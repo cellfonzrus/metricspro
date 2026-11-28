@@ -18,7 +18,7 @@ page's filter and the seven below are the checks for ONE store in ONE pay period
     7 run         Run it, and the rest    the run is recorded, with its tax and expenses
 
 THE RUN RECORD IS MONTH-GRAINED, AND THIS DOES NOT PRETEND OTHERWISE. `payroll_gross_ledger`,
-`payroll_tax_ledger` and `payroll_expense_item` are all keyed on `period = "YYYY-MM"` (migs 404,
+`payroll_tax_ledger` and `payroll_expense_ledger` are all keyed on `period = "YYYY-MM"` (migs 404,
 405), while an approval row is keyed on `period_start`/`period_end`. A tenant paying fortnightly
 therefore has pay periods that do not line up with the record of the push. Step 7 says so in words
 and answers the question it CAN answer — whether the month this period falls in has been run —
@@ -45,6 +45,7 @@ from datetime import date
 
 from app.modules.core import guided_workflow as gw
 from app.modules.storeops import clock_variance as _cv
+from app.modules.storeops import payroll_expenses as _payex
 from app.modules.storeops import payroll_hours_basis as _hb
 
 # ── The step keys. Nothing outside this module spells one. ───────────────────────────────────────
@@ -373,17 +374,22 @@ def _preflight_verdict(blocking, employee_rows, paid_employee_ids, declared) -> 
 def _run_verdict(run_rows, tax_rows, expense_rows, declared) -> dict:
     """Whether the run is RECORDED — at the grain the record actually has.
 
-    `payroll_gross_ledger`, `payroll_tax_ledger` and `payroll_expense_item` are keyed on a MONTH
+    `payroll_gross_ledger`, `payroll_tax_ledger` and `payroll_expense_ledger` are keyed on a MONTH
     (`YYYY-MM`), not on a pay period, so for a tenant paying fortnightly this answers "has the month
     this period falls in been run", and `detail['grain_note']` says that in words. Reading a
     per-period run would be reading something nothing writes.
+
+    THE EMPLOYER-BURDEN AND AMOUNT KEYS ARE DEREFERENCED, never spelled. A row arrives shaped by
+    `payroll_expenses`' own writer, and this read asked for `employer_total` — a name nothing writes
+    — so the burden summed to $0.00 even on a month that HAD run (§STOREOPS-16.2).
     """
     d = _declared(declared)
     runs = [r for r in (run_rows or ()) if r]
     wages = round(sum(_f((r or {}).get("wages")) for r in runs), 2)
-    tax = round(sum(_f((r or {}).get("employer_total") or (r or {}).get("employer_tax_total"))
-                    for r in (tax_rows or ()) if r), 2)
-    expenses = round(sum(_f((r or {}).get("amount")) for r in (expense_rows or ()) if r), 2)
+    tax_key = _payex.TAX_LEDGER_COLUMN["employer_total"]
+    amount_key = _payex.EXPENSE_LEDGER_COLUMN["amount"]
+    tax = round(sum(_f((r or {}).get(tax_key)) for r in (tax_rows or ()) if r), 2)
+    expenses = round(sum(_f((r or {}).get(amount_key)) for r in (expense_rows or ()) if r), 2)
     months_run = sorted({_s((r or {}).get("period")) for r in runs if _s((r or {}).get("period"))})
     missing_months = [m for m in d["months"] if m not in months_run]
     detail = {"months": list(d["months"]), "months_run": months_run,

@@ -315,6 +315,97 @@ def rollup_cells(tax_stores: Dict[str, dict], item_stores: Dict[str, Dict[str, f
     return out
 
 
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# WHAT A RECORDED PAYROLL RUN IS WRITTEN INTO — the ONE home for the relation AND the column that
+# answers each question about it (owner 2026-11-28; index §STOREOPS-16.2).
+#
+# THE DEFECT THIS EXISTS TO END. The payroll-run board asked these ledgers for columns nobody writes:
+# `payroll_tax_ledger.employer_total` (the employer burden is `total_tax`), and a period/store/amount
+# out of `payroll_expense_item` — which is the SETTINGS table listing WHICH components a tenant books,
+# not what a run booked. Both reads failed with a bare `APIError`, so the board reported "could not be
+# read" on every store, for every tenant, from the day it shipped.
+#
+# THE CLASS, not the instance: a reader naming a ledger's columns by hand is a SECOND copy of a fact
+# this module already owns, because the row builders below are what write those columns. A second copy
+# is a future divergence, and here it was wrong on arrival. So the columns are declared ONCE, next to
+# the writer, and every reader dereferences them.
+#
+# LOCKED by `backend/harness_payroll_ledger_shape.py`, which RUNS the real builders below on a
+# synthetic result and fails the build if a declared column is not a key the builder actually writes,
+# or if a reader outside this module spells one of these relations in a `.select(` of its own.
+TAX_LEDGER = "payroll_tax_ledger"
+EXPENSE_LEDGER = "payroll_expense_ledger"
+#: The SETTINGS table — which burden components this tenant books, and how each is calculated. It is
+#: NOT a record of a run, and is named here so nobody reaches for it expecting a period or an amount.
+EXPENSE_ITEM_SETTINGS = "payroll_expense_item"
+
+#: role -> the column on `TAX_LEDGER` that answers it. `employer_total` is the whole employer burden
+#: for one employee in one period; the four taxable-wage roles are what later periods' wage-base room
+#: is computed from.
+TAX_LEDGER_COLUMN = {
+    "period": "period",
+    "employee": "employee_id",
+    "wages": "wages",
+    "employer_total": "total_tax",
+    "ss_taxable": "ss_taxable_wages",
+    "medicare_taxable": "medicare_taxable_wages",
+    "futa_taxable": "futa_taxable_wages",
+    "suta_taxable": "suta_taxable_wages",
+    #: The four components the employer total is made of. Declared so a surface that wants to show
+    #: the burden broken out does not have to spell them, and so a rename reddens the lock.
+    "fica_ss": "fica_ss_tax",
+    "medicare": "medicare_tax",
+    "futa": "futa_tax",
+    "suta": "suta_tax",
+}
+
+#: role -> the column on `EXPENSE_LEDGER` that answers it. A row is ONE component of ONE store's
+#: burden for ONE period, so `category` is the kind of component ("tax" or "item"), never a store.
+EXPENSE_LEDGER_COLUMN = {
+    "period": "period",
+    "store": "store",
+    "amount": "amount",
+    "category": "component_type",
+    "component": "component_key",
+    "label": "label",
+}
+
+
+#: When the run that wrote these rows happened — the same column on BOTH ledgers, so "has this period
+#: been run" can be answered from either without a caller spelling it. The row builders do NOT set it:
+#: the relation defaults it, which is why it is declared here rather than derived from a builder key.
+EXPENSE_LEDGER_RUN_AT = "run_at"
+
+
+def tax_ledger_select(*roles: str) -> str:
+    """The `select` string for a read of `TAX_LEDGER`, by ROLE rather than by column name.
+
+    An unknown role RAISES rather than being dropped, because a silently thinner select is how a
+    caller comes to sum a column that was never fetched and report $0.00 as a fact.
+    """
+    return _select(TAX_LEDGER, TAX_LEDGER_COLUMN, roles)
+
+
+def expense_ledger_select(*roles: str) -> str:
+    """The `select` string for a read of `EXPENSE_LEDGER`, by ROLE. Unknown roles RAISE."""
+    return _select(EXPENSE_LEDGER, EXPENSE_LEDGER_COLUMN, roles)
+
+
+def _select(relation: str, columns: Dict[str, str], roles) -> str:
+    asked = tuple(str(r or "").strip() for r in (roles or ()))
+    unknown = [r for r in asked if r not in columns]
+    if unknown or not asked:
+        raise ValueError(f"{relation} has no column for {unknown or ['(nothing asked)']} — the roles "
+                         f"it answers are {sorted(columns)}")
+    seen, out = set(), []
+    for r in asked:
+        c = columns[r]
+        if c not in seen:
+            seen.add(c)
+            out.append(c)
+    return ",".join(out)
+
+
 # ── ledger row shaping (pure — the router just deletes-by-period then inserts what this returns) ────
 TAX_COMPONENT_LABELS = {
     "fica_ss": "FICA Social Security (employer)",

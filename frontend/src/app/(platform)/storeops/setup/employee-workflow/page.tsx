@@ -74,7 +74,10 @@ type Board = {
   summary: { total: number; by_status: Record<string, number>; finished: number; open: number; stuck_at: Stuck[] }
   rows: Person[]
   inactive_hidden: number
-  blockers: { table: string; reason: string }[]
+  // `detail` is the failed read's own words, trimmed by `core/guided_workflow.read_failed`.
+  // Without it this list said "APIError" and nothing else, which took a database read to
+  // diagnose (§STOREOPS-16.2).
+  blockers: { table: string; reason: string; detail?: string | null }[]
 }
 
 // The lamp colour per status. The WORDS come from the server; only the colour is the page's, and
@@ -221,7 +224,10 @@ export default function EmployeeSetupWorkflowPage() {
           <strong>Some of this could not be read, so the board may be incomplete.</strong>
           <ul style={{ margin: '6px 0 0 18px', fontSize: 13, color: 'var(--text2)' }}>
             {data.blockers.map((b, i) => (
-              <li key={i}><strong>{sourceLabel(b.table) || 'a data source'}</strong> — {b.reason}</li>
+              <li key={i}>
+                <strong>{sourceLabel(b.table) || 'a data source'}</strong> — {b.reason}
+                {b.detail && <span style={{ opacity: 0.8 }}> · {b.detail}</span>}
+              </li>
             ))}
           </ul>
         </div>

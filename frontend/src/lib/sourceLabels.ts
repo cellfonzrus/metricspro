@@ -101,6 +101,11 @@ const SOURCE_LABEL: Record<string, string> = {
   // tax figure cannot be read from a wage alone, so both are named on its drill rows.
   payroll_tax_config: 'your payroll tax settings',
   payroll_tax_ledger: 'payroll runs already booked this year',
+  // What a run BOOKED, broken out per store and component — the record the payroll-run board
+  // reads to answer "has this month been run". Distinct from `payroll_expense_item`, which is the
+  // settings list of WHICH components a company books.
+  payroll_expense_ledger: 'payroll expenses already booked',
+  payroll_expense_item: 'payroll expense settings',
   payroll_settings: 'payroll withholding setup',
   store_lease: 'store lease & insurance setup',
   // The targets family (§CORE-17.3m). A TARGET is a number somebody typed into a settings screen,

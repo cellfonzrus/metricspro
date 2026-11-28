@@ -51,6 +51,11 @@ from app.modules.storeops.payroll_expenses import (
     tax_ledger_rows as payex_tax_ledger_rows,
     expense_ledger_rows as payex_expense_ledger_rows,
 )
+# THE RELATIONS AND COLUMNS a recorded payroll run is written into, dereferenced rather than spelled
+# (§STOREOPS-16.2). The two YTD wage-base reads below used to name those columns themselves; the
+# payroll-run board's own copy of the same fact was WRONG on arrival, which is why the fact has one
+# home beside its writer now.
+from app.modules.storeops import payroll_expenses as payex
 # The 'payroll_gross' line's per-store figure moved to salary_expense.py + get_payroll_by_store on
 # 2026-09-08 (owner directive). payroll_expenses.gross_payroll_cells / gross_payroll_ledger_rows are
 # no longer imported here: they shaped a `shifts.actual_hours`-only wage base that ignored timelog
@@ -1700,8 +1705,9 @@ def _employer_tax_inputs(org_id: str, lo, hi):
     try:
         month = str(lo)[:7]
         year = month.split("-")[0]
-        hist = (sb().table("payroll_tax_ledger")
-                .select("employee_id,ss_taxable_wages,futa_taxable_wages,suta_taxable_wages")
+        hist = (sb().table(payex.TAX_LEDGER)
+                .select(payex.tax_ledger_select("employee", "ss_taxable", "futa_taxable",
+                                                "suta_taxable"))
                 .eq("org_id", org_id).gte("period", f"{year}-01").lt("period", month).execute().data) or []
         for h in hist:
             eid = h.get("employee_id")
@@ -10470,8 +10476,9 @@ def _payex_gather(org_id: str, period: str):
     year = str(period).split("-")[0]
     ytd_taxable_before: dict = {}
     try:
-        hist = (sb().table("payroll_tax_ledger")
-                .select("employee_id,ss_taxable_wages,futa_taxable_wages,suta_taxable_wages")
+        hist = (sb().table(payex.TAX_LEDGER)
+                .select(payex.tax_ledger_select("employee", "ss_taxable", "futa_taxable",
+                                                "suta_taxable"))
                 .eq("org_id", org_id).gte("period", f"{year}-01").lt("period", period).execute().data) or []
         for h in hist:
             eid = h.get("employee_id")
@@ -10517,7 +10524,7 @@ def get_payroll_expenses(period: str, authorization: str = Header(default=""), o
     g = _payex_gather(org_id, period)
     last_run_at = None
     try:
-        rows = (sb().table("payroll_expense_ledger").select("run_at").eq("org_id", org_id).eq("period", period)
+        rows = (sb().table(payex.EXPENSE_LEDGER).select(payex.EXPENSE_LEDGER_RUN_AT).eq("org_id", org_id).eq("period", period)
                 .order("run_at", desc=True).limit(1).execute().data) or []
         last_run_at = rows[0]["run_at"] if rows else None
     except Exception:
@@ -10643,16 +10650,16 @@ def run_payroll_expenses(period: str, authorization: str = Header(default=""), o
     g = _payex_gather(org_id, period)
 
     tax_rows = payex_tax_ledger_rows(org_id, period, g["tax"], run_by=run_by)
-    sb().table("payroll_tax_ledger").delete().eq("org_id", org_id).eq("period", period).execute()
+    sb().table(payex.TAX_LEDGER).delete().eq("org_id", org_id).eq("period", period).execute()
     if tax_rows:
         for i in range(0, len(tax_rows), 500):
-            sb().table("payroll_tax_ledger").insert(tax_rows[i:i + 500]).execute()
+            sb().table(payex.TAX_LEDGER).insert(tax_rows[i:i + 500]).execute()
 
     exp_rows = payex_expense_ledger_rows(org_id, period, g["tax"], g["items"], run_by=run_by)
-    sb().table("payroll_expense_ledger").delete().eq("org_id", org_id).eq("period", period).execute()
+    sb().table(payex.EXPENSE_LEDGER).delete().eq("org_id", org_id).eq("period", period).execute()
     if exp_rows:
         for i in range(0, len(exp_rows), 500):
-            sb().table("payroll_expense_ledger").insert(exp_rows[i:i + 500]).execute()
+            sb().table(payex.EXPENSE_LEDGER).insert(exp_rows[i:i + 500]).execute()
 
     push = _payex_push_expense_line(org_id, period, g["cells"], authorization) if g["cells"] else {"pushed": False, "status": None, "note": "no store activity this period — nothing to push"}
 

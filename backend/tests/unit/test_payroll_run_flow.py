@@ -19,6 +19,7 @@ import pytest
 
 from app.modules.core import guided_workflow as gw
 from app.modules.storeops import clock_variance as cv
+from app.modules.storeops import payroll_expenses as payex
 from app.modules.storeops import payroll_hours_basis as hb
 from app.modules.storeops import payroll_run_flow as flow
 
@@ -46,7 +47,7 @@ def _facts(**over):
          "employees": [HOURLY], "paid_employee_ids": ["E1"], "salary_rows": [],
          "run_rows": [{"period": "2026-11", "store": "B-117", "wages": 4000,
                        "run_at": "2026-11-23T02:00:00Z"}],
-         "tax_rows": [{"employee_id": "E1", "employer_total": 320}],
+         "tax_rows": [{"employee_id": "E1", "total_tax": 320}],
          "expense_rows": [{"amount": 100}]}
     f.update(over)
     return f
@@ -271,20 +272,20 @@ def test_a_month_that_has_not_been_run_is_named():
 
 
 def test_a_period_straddling_a_month_end_needs_both_months_and_names_the_missing_one():
-    v = flow._run_verdict([{"period": "2026-10", "wages": 100}], [{"employer_total": 1}], [],
+    v = flow._run_verdict([{"period": "2026-10", "wages": 100}], [{"total_tax": 1}], [],
                           STRADDLES)
     assert gw.status_of(v) == gw.NEEDS_INPUT and "2026-11" in v["needs_input"][0]
     assert v["detail"]["months"] == ["2026-10", "2026-11"]
 
 
 def test_the_step_says_in_words_that_the_record_is_by_month_and_not_by_pay_period():
-    v = flow._run_verdict([{"period": "2026-11", "wages": 10}], [{"employer_total": 1}], [],
+    v = flow._run_verdict([{"period": "2026-11", "wages": 10}], [{"total_tax": 1}], [],
                           FORTNIGHT)
     assert "recorded by MONTH, not by pay period" in v["detail"]["grain_note"]
 
 
 def test_a_run_that_pushed_nothing_for_this_store_is_named_rather_than_counted_as_done():
-    v = flow._run_verdict([{"period": "2026-11", "wages": 0}], [{"employer_total": 1}], [], WEEKLY)
+    v = flow._run_verdict([{"period": "2026-11", "wages": 0}], [{"total_tax": 1}], [], WEEKLY)
     assert gw.status_of(v) == gw.NEEDS_INPUT and "$0.00 of wages" in v["needs_input"][0]
 
 
@@ -294,7 +295,7 @@ def test_employer_tax_not_recorded_is_named():
 
 
 def test_no_expenses_is_a_note_not_a_refusal_because_a_tenant_may_book_none():
-    v = flow._run_verdict([{"period": "2026-11", "wages": 100}], [{"employer_total": 10}], [],
+    v = flow._run_verdict([{"period": "2026-11", "wages": 100}], [{"total_tax": 10}], [],
                           WEEKLY)
     assert gw.status_of(v) == gw.DONE
     assert "correct for a tenant that books none" in v["detail"]["expenses_note"]
@@ -302,11 +303,53 @@ def test_no_expenses_is_a_note_not_a_refusal_because_a_tenant_may_book_none():
 
 def test_a_recorded_run_reports_the_money_it_pushed():
     v = flow._run_verdict([{"period": "2026-11", "wages": 4000, "run_at": "2026-11-23T02:00:00Z"}],
-                          [{"employer_total": 320}], [{"amount": 100}], WEEKLY)
+                          [{"total_tax": 320}], [{"amount": 100}], WEEKLY)
     assert gw.status_of(v) == gw.DONE
     assert (v["detail"]["wages"], v["detail"]["employer_tax"], v["detail"]["expenses"]) == (
         4000.0, 320.0, 100.0)
     assert v["detail"]["last_run_at"] == "2026-11-23T02:00:00Z"
+
+
+# ── THE REPORTED DEFECT (owner 2026-11-28) ───────────────────────────────────────────────────────
+def test_the_employer_burden_is_read_from_the_column_the_writer_actually_writes():
+    """THE REGRESSION. Step 7 read `employer_total` — a name nothing writes — so a month that HAD
+    run reported $0.00 of employer tax and then refused itself for not having recorded any.
+
+    Asserted against a row the REAL writer shapes, so a renamed column fails here rather than
+    reading as a tenant who never ran payroll."""
+    rows = payex.tax_ledger_rows("org", "2026-11", {
+        "employees": {"E1": {"wages": 1000.0, "ss_taxable_wages": 1000.0, "fica_ss_tax": 62.0,
+                             "medicare_taxable_wages": 1000.0, "medicare_tax": 14.5,
+                             "futa_taxable_wages": 1000.0, "futa_tax": 6.0,
+                             "suta_taxable_wages": 1000.0, "suta_tax": 30.0, "total_tax": 112.5}},
+        "stores": {},
+    }, run_by="t")
+    v = flow._run_verdict([{"period": "2026-11", "wages": 1000}], rows, [], WEEKLY)
+    assert v["detail"]["employer_tax"] == 112.5
+    assert gw.status_of(v) == gw.DONE
+
+
+def test_the_old_fictional_column_is_not_counted_as_a_burden():
+    """The negative half: a row carrying only the name that was asked for must NOT be summed, or the
+    fix would be satisfied by accepting both spellings — which is the two-copies defect again."""
+    v = flow._run_verdict([{"period": "2026-11", "wages": 1000}], [{"employer_total": 999}], [],
+                          WEEKLY)
+    assert v["detail"]["employer_tax"] == 0.0
+    assert "Employer tax" in v["needs_input"][0]
+
+
+def test_the_expense_rows_are_the_ledgers_own_and_carry_a_component_not_a_store():
+    """The second half of the defect: the board asked `payroll_expense_item`, the SETTINGS table, for
+    a period, a store_code and an amount. The record of what a run booked is the expense LEDGER, one
+    row per store per component."""
+    rows = payex.expense_ledger_rows("org", "2026-11",
+                                     {"stores": {"S1": {"fica_ss": 62.0}}},
+                                     {"items": [{"key": "wc", "label": "Workers Comp",
+                                                 "by_store": {"S1": 25.0}}]}, run_by="t")
+    assert {r[payex.EXPENSE_LEDGER_COLUMN["category"]] for r in rows} == {"tax", "item"}
+    assert payex.EXPENSE_LEDGER_COLUMN["store"] in rows[0]
+    v = flow._run_verdict([{"period": "2026-11", "wages": 1000}], [{"total_tax": 1}], rows, WEEKLY)
+    assert v["detail"]["expenses"] == 87.0
 
 
 # ── the whole flow: resume, progress, the board ──────────────────────────────────────────────────
