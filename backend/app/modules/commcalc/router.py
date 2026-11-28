@@ -17765,8 +17765,16 @@ def _fold_is_one_identity(org_id: str, fold: str, cmap=None) -> bool:
 
     THE IDENTITY UNIVERSE is every name the platform has declared to be a person: the org's roster
     (`storeops.employees`) plus both sides of the alias map (`commcalc.name_map` + `rep_aliases`,
-    via `_rep_canon_map`). Each such name is reduced to its CANONICAL spelling first, so a rep's
-    own three declared spellings count as one identity while two separate employees count as two.
+    via `_rep_canon_map`). Those names are then GROUPED by what the declarations actually say —
+    `person_identity.declared_identities`, the one home for that question — so a rep's own three
+    declared spellings count as one identity while two separate employees count as two.
+
+    GROUPING, NOT ONE HOP. The first version of this gate canonicalized each name by following its
+    alias row ONE step. That is right only if every alias row agrees on which spelling is canonical,
+    and production's do not: two rows can name each other (`A -> B` and `B -> A`), so one hop
+    canonicalizes A to B and B to A and the gate counts two identities where a human declared one.
+    Live, that withheld the fold from two real employees. The chain walk refuses 0 of 186 folds
+    where one hop refused 2, and it still refuses a pair of people nobody linked (§CORE-33.5b).
 
     Fails CLOSED in every uncertain case, and BOTH halves of the universe count: an unreadable or
     incompletely-read roster, an alias map that was never read (`cmap is None` — "no aliases exist"
@@ -17801,6 +17809,7 @@ def _fold_is_one_identity(org_id: str, fold: str, cmap=None) -> bool:
         # can raise belongs on this side of the guard.
         from app.modules.commcalc import payout_audience as _pa_fold
         from app.modules.core import feed_read as _feed_read
+        from app.modules.core import person_identity as _pi_identity
         # Read through the shared paged home, which RAISES rather than returning a short list. A
         # `.limit(20000)` here would have been a silent truncation, and a truncation that drops the
         # second colliding identity turns two people into one and OPENS the gate — the one failure
@@ -17813,18 +17822,18 @@ def _fold_is_one_identity(org_id: str, fold: str, cmap=None) -> bool:
         return False
     universe = [r.get("name") for r in rows]
     universe += list(cmap.keys()) + list(cmap.values())
-    # Count DISTINCT IDENTITIES, not names and not rows. A name is reduced to its canonical
-    # spelling, so one person's roster name plus their two declared aliases count once — while a
-    # duplicate roster row for the caller (two employee_id rows for one human is exactly what the
-    # rep-merge screen exists to tidy) also counts once, and does not refuse them their own fold.
-    who = set()
-    for n in universe:
-        if _pa_fold.name_fold(n) != want:
-            continue
-        canon = cmap.get(str(n or "").strip().upper()) or n
-        who.add(str(canon or "").strip().upper())
-    who.discard("")
-    return len(who) == 1
+    # Only the names that actually carry this fold can bear on the question.
+    mine = [n for n in universe if _pa_fold.name_fold(n) == want]
+    # Count DISTINCT IDENTITIES, not names and not rows — through the one home for "has somebody
+    # DECLARED these to be the same person" (§CORE-08.3). One person's roster name plus their two
+    # declared aliases count once; a duplicate roster row for them counts once; two employees a
+    # human never linked still count twice, which is the refusal this gate exists for.
+    #
+    # It walks the whole CHAIN of declarations, not one hop. One hop was wrong whenever the alias
+    # rows disagree about which spelling is canonical, and production's do — see
+    # `declared_identities`. That cost two real employees their fold (§CORE-33.5b).
+    groups = _pi_identity.declared_identities(mine, cmap)
+    return len(set(groups.values())) == 1
 
 
 # ── Ops-accountability chargebacks (retail-ops' commcalc.ops_chargeback) ───────────────────────────

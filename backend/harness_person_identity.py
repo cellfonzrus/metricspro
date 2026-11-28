@@ -398,5 +398,63 @@ check("...where the key who-worked uses does not",
       len(PI_MOD.collapse(["Martínez, LESLIEE", "LESLIEE Martinez"], None, KEY)), 1)
 
 
+# ── §H  declared_identities — HOW MANY PEOPLE, given what humans have DECLARED ───────────────────
+# The fifth question (§CORE-33.5b). The other four ask whether two STRINGS look like one person;
+# this one asks whether somebody has SAID they are. Added because §CORE-33.5a's authorization gate
+# needs to count people, and counting them by following each alias row ONCE was measurably wrong.
+print("\n§H declared_identities — the declared-link grouping")
+DI = PI_MOD.declared_identities
+
+
+def _n(names, links=None):
+    """How many distinct people this bag of names describes."""
+    return len(set(DI(names, links).values()))
+
+
+# ★ THE DEFECT, from production 2026-11-28. Both live cycles, by name, so a revert is red.
+UDHAI = (["Daniel Udhai", "DANIEL UDHAI", "UDHAI, DANIEL"],
+         {"DANIEL UDHAI": "UDHAI, DANIEL", "UDHAI, DANIEL": "Daniel Udhai"})
+SIMAR = (["Simarjyot Singh", "SIMARJYOT SINGH", "SINGH, SIMARJYOT"],
+         {"SIMARJYOT": "Simarjyot Singh", "SIMARJYOT SINGH": "Simarjyot",
+          "SINGH, SIMARJYOT": "Simarjyot Singh"})
+check("H1 a contradictory pair of declarations is ONE person (Daniel Udhai, live)", _n(*UDHAI), 1)
+check("H2 ...and the second live cycle too (Simarjyot Singh)", _n(*SIMAR), 1)
+# ARMED: the one-hop rule these replaced really did answer 2 — so H1/H2 are not vacuous.
+_hop = {str(k).strip().upper(): str(v).strip().upper() for k, v in UDHAI[1].items()}
+check("H3 ARMED: following each declaration ONCE answers 2 for that one person — the defect",
+      len({_hop.get(n.strip().upper(), n.strip().upper()) for n in UDHAI[0]}), 2)
+
+# ★ THE GUARANTEE THAT MUST SURVIVE ★ — grouping by declared links must never become
+# "group anything that looks alike". Two people a human has NOT linked stay two.
+check("H4 two colleagues who fold alike but are NOT linked stay TWO people",
+      _n(["Mark Kellie", "Kellie Mark"], {"KELLIE, MARK": "Mark Kellie"}), 2)
+check("H5 ...and with no declarations at all, every distinct spelling is its own person",
+      _n(["Mark Kellie", "Kellie Mark", "Ana Lopez"], {}), 3)
+check("H6 a declaration joins a CHAIN of three spellings into one person",
+      _n(["A B", "B, A", "AB"], {"A B": "B, A", "B, A": "AB"}), 1)
+check("H7 ...and two separate chains stay two people",
+      _n(["A B", "B, A", "C D", "D, C"], {"A B": "B, A", "C D": "D, C"}), 2)
+check("H8 a chain may pass THROUGH a spelling the caller never asked about",
+      _n(["X Y", "Y, X"], {"X Y": "middle", "MIDDLE": "Y, X"}), 1)
+
+# The id is arbitrary but must be REPRODUCIBLE: never dependent on which feed loaded first.
+_a = DI(["Daniel Udhai", "UDHAI, DANIEL"], UDHAI[1])
+_b = DI(["UDHAI, DANIEL", "Daniel Udhai"], UDHAI[1])
+check("H9 the identity id does not depend on input order", _a, _b)
+check("H10 ...and the map is keyed by the UPPER spelling, every name present",
+      sorted(DI(["Daniel Udhai", "x y"], {}).keys()), ["DANIEL UDHAI", "X Y"])
+
+# NEVER RAISES and never answers "one person" for nothing — its caller's enclosing except treats
+# failure as UNRESTRICTED, and `len(set()) == 1` is False, so an empty answer fails CLOSED.
+for _bad in (None, [], [""], ["  "], [None]):
+    check("H11 declared_identities(%r) answers an EMPTY map rather than raising" % (_bad,),
+          DI(_bad, None), {})
+check("H12 ...and a None links map is simply no declarations", _n(["A B"], None), 1)
+check("H13 a self-declaration (a name declared equal to itself) is still one person",
+      _n(["A B"], {"A B": "A B"}), 1)
+check("H14 CONTROL a cycle of THREE declarations is still one person",
+      _n(["P Q", "Q, P", "PQ"], {"P Q": "Q, P", "Q, P": "PQ", "PQ": "P Q"}), 1)
+
+
 print("\n%d passed, %d failed" % (_pass, _fail))
 sys.exit(1 if _fail else 0)

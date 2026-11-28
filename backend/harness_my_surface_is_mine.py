@@ -235,8 +235,31 @@ _amb = py_code_only(ast.get_source_segment(_src, _fns["_fold_is_one_identity"]) 
 ok("return False" in _amb and "read_all" in _amb,
    "…and that gate fails CLOSED on an unreadable roster, reading through the shared paged home "
    "(which RAISES) so a truncation can never turn two colliding people into one")
-ok("cmap" in _amb and "who.add" in _amb,
-   "…and its universe is the roster PLUS the declared alias map, reduced to canonical identities")
+ok("cmap" in _amb and "universe" in _amb,
+   "…and its universe is the roster PLUS the declared alias map, reduced to declared identities")
+
+# ★ THE LOCK FOR §CORE-33.5b ★ — the gate must GROUP the declarations, never walk one alias hop.
+# One hop answers "which spelling is canonical", and two alias rows that name each other give it
+# two different answers for one person, so the gate counted two identities and withheld the fold
+# from two real employees. The fix is a chain walk, and it lives in the one home for the question.
+# Pinned as a dereference PLUS an absence of the thing it replaced, so a future edit cannot quietly
+# re-inline the hop beside it.
+ok("declared_identities" in _amb,
+   "the gate counts identities through person_identity.declared_identities — the ONE home for "
+   "\"has somebody DECLARED these spellings to be one person\" (§CORE-08.3)")
+ok("cmap.get(" not in _amb and ".get(n, n)" not in _amb and ".get(x, x)" not in _amb,
+   "…and it canonicalizes nothing by hand: a one-hop `cmap.get(name, name)` in this gate is the "
+   "§CORE-33.5b defect restored, and it reads as a refinement rather than a regression")
+ok(hasattr(_pi, "declared_identities"),
+   "…and that home really exports it")
+# ARMED: the production cycle, so the lock is not merely textual. One hop would answer 2 here.
+_CY = {"DANIEL UDHAI": "UDHAI, DANIEL", "UDHAI, DANIEL": "DANIEL UDHAI"}
+ok(len(set(_pi.declared_identities(list(_CY), _CY).values())) == 1,
+   "ARMED: a contradictory PAIR of alias rows (each naming the other canonical) is ONE person — "
+   "the live shape that cost two employees their own name matching")
+ok(len(set(_pi.declared_identities([TWIN_A, TWIN_B], {}).values())) == 2,
+   "…and grouping never WIDENS: two spellings no human linked are still two identities, so the "
+   "gate still refuses the fold they share")
 
 # ★ THE LOCK THAT HOLE 3 NEEDED ★ — found by the SECOND security pass on this change. The first
 # gate asked its question of the roster NAME and added the ALIAS folds un-gated beside it, excused

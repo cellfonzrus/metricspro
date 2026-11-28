@@ -179,3 +179,67 @@ def collapse(names, roster=None, key=None) -> dict:
         buckets.setdefault(keyf(s), set()).add(s)
     return {k: {"name": best_spelling(v, roster, keyf), "variants": sorted(v)}
             for k, v in buckets.items()}
+
+
+def declared_identities(names, links=None) -> dict:
+    """{<name UPPER>: <identity id>} — how many PEOPLE a bag of declared names describes. PURE.
+
+    The fifth named question, and the only one that reads DECLARATIONS rather than spelling alone:
+    `person_key` / `token_key` / `folded_token_key` ask *do these two strings look like one person*;
+    this asks *has somebody SAID they are*. `collapse` above groups by a key function only, so it
+    cannot answer it — two spellings a human tied together by hand share no key until this runs.
+
+    `links` is the declared "these are the same person" pairs — `commcalc.name_map` (POS spelling →
+    roster spelling) and `commcalc.rep_aliases` (a human's own merge) — as `{alias_UPPER: canonical}`,
+    the shape `commcalc.router._rep_canon_map` already returns. Two names land on one identity when a
+    chain of links joins them IN EITHER DIRECTION; the id itself is arbitrary (the group's
+    alphabetically first spelling) and only its equality is meaningful.
+
+    ★ WHY A CHAIN AND NOT ONE HOP ★ — measured in production 2026-11-28. Reading each name's
+    canonical spelling by following its link ONCE is wrong whenever the declarations disagree about
+    which spelling is canonical, and real alias rows do:
+
+        `Daniel Udhai` → `UDHAI, DANIEL`   and   `Udhai, Daniel` → `Daniel Udhai`
+
+    One hop from the first lands on `UDHAI, DANIEL`; one hop from the third lands on `Daniel Udhai`.
+    Two answers, so a caller counting identities counts two — for ONE person. Live, that made
+    §CORE-33.5a's authorization gate withhold the order-free fold from two real employees (2 of 186
+    folds org-wide, and BOTH were this, neither of them two humans). A cycle in one person's own
+    declarations is a contradiction about naming, never evidence of a second person.
+
+    It groups and never splits, so it cannot merge two people a human did NOT link: unrelated names
+    stay unrelated however their letters fall. That is the guarantee an authorization caller needs,
+    and the reason this is safe where a fuzzy rule would not be.
+    """
+    parent = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            # Lower spelling wins, so the id is reproducible and never depends on insertion order.
+            lo, hi = sorted((ra, rb))
+            parent[hi] = lo
+
+    known = set()
+    for raw in (names or []):
+        s = str(raw or "").strip().upper()
+        if s:
+            known.add(s)
+            find(s)
+    for alias, canon in (links or {}).items():
+        a = str(alias or "").strip().upper()
+        c = str(canon or "").strip().upper()
+        if not a or not c:
+            continue
+        # A declaration joins its two spellings whether or not either is in `names`: the link is the
+        # fact, and a chain may pass THROUGH a spelling the caller never asked about.
+        find(a), find(c)
+        union(a, c)
+    return {n: find(n) for n in sorted(known)}
