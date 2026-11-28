@@ -13,6 +13,7 @@ import { api } from '@/lib/client'
 import { useAuth } from '@/lib/auth-context'
 import { isPlatformAdmin } from '@/lib/rbac'
 import { ReportShell } from '@/components/ReportShell'
+import { FixItNotice, useFixGuide } from '@/lib/fix-it'
 import type { ExportColumn } from '@/lib/export'
 
 type DocRow = {
@@ -78,6 +79,11 @@ export default function TenantReadiness() {
   const [err, setErr] = useState('')
   const [tick, setTick] = useState(0)
   const [loaded, setLoaded] = useState(false)
+  // A row reading "not set up" / "no sign-in saved" is the dead end §CORE-39 forbids, so the REMEDY
+  // comes from the registry's own `connector_credentials` entry and is rendered as the server wrote
+  // it. One notice for the table, because it is one gap however many rows show it — and no second
+  // spelling of the steps lives here.
+  const connectorFix = useFixGuide('connector_credentials', 'Onboarding & Integrations')
   const reload = useCallback(() => setTick(t => t + 1), [])
 
   // The fetch is STARTED in the effect and every setState happens in its callbacks — a state write in
@@ -114,6 +120,12 @@ export default function TenantReadiness() {
     state: stateText(i.state), connected: i.connected ? 'Yes' : 'No',
     enabled: i.enabled ? 'On' : 'Off', last: day(i.last_run_at), lastStatus: i.last_status || '',
   }))), [data])
+
+  // Show the remedy only when a row above is actually a dead end: a connector this company is
+  // offered and has not connected. A manual-only source owes nothing, and nor does one that does not
+  // apply, so neither one summons a notice about credentials.
+  const gapShown = useMemo(() => (data?.tenants || []).some(t => t.integrations.some(
+    i => i.applies !== false && (i.state === 'not_set_up' || i.state === 'no_credentials' || i.state === 'failing'))), [data])
 
   const docCols: ExportColumn[] = useMemo(() => [
     { header: 'Company', field: 'company', get: r => r.company, role: 'store' },
@@ -228,6 +240,11 @@ export default function TenantReadiness() {
         collapsibleGroups
         stickyHeader
       />
+      {gapShown && (
+        <div style={{ marginTop: 14, maxWidth: 620 }}>
+          <FixItNotice fix={connectorFix} lead="Some of the rows above are not connected yet." />
+        </div>
+      )}
     </div>
   )
 }
