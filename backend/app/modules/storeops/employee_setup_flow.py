@@ -105,13 +105,16 @@ def _declared(declared) -> dict:
 
 
 # ── The steps ────────────────────────────────────────────────────────────────────────────────────
-def steps(declared) -> tuple:
-    """The six steps, validated and frozen by the shared home.
+def shape() -> tuple:
+    """THE ONE DECLARATION of employee setup's steps: their identity, order, titles and screens.
 
-    `declared` is validated here too, so a caller cannot reach the rail without having asked the
-    organisation for its vocabulary.
+    Split out from `steps()` on 2026-11-28 (index §CORE-54) so the workflow INDEX can read it
+    without being handed a tenant's declarations. A step's order and the screen it is done on are
+    the product's structure, not any tenant's vocabulary — and if navigation needed the vocabulary
+    then a tenant that has declared none would be given no Back and no Next, which is the dead end
+    being fixed. `steps()` below still validates the declarations, unchanged, for every caller that
+    goes on to ask for a VERDICT. Nothing is copied: there is one list and both doors reach it.
     """
-    _declared(declared)
     return gw.declare([
         gw.step(STEP_IDENTITY, "Who and where",
                 why="Their name, employee ID, home store and role.",
@@ -132,6 +135,16 @@ def steps(declared) -> tuple:
                 why="Send the invite, collect the documents, HR verifies them.",
                 depends_on=(STEP_IDENTITY,), screen=SCREENS[STEP_ONBOARDING]),
     ])
+
+
+def steps(declared) -> tuple:
+    """The six steps, validated and frozen by the shared home.
+
+    `declared` is validated here too, so a caller cannot reach the rail without having asked the
+    organisation for its vocabulary.
+    """
+    _declared(declared)
+    return shape()
 
 
 # ── Step 1 · who and where ───────────────────────────────────────────────────────────────────────

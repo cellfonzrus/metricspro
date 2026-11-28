@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import { INCLUDE_INACTIVE_PARAM, rosterIsActive } from '@/lib/roster-visibility'
+import { hrefForStep } from '@/lib/workflow-step'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
 import DateField from '@/components/DateField'
 import { FixItNotice, useFixGuide } from '@/lib/fix-it'
@@ -43,7 +44,9 @@ type Step = {
   blocked_by: string[]
   detail: Record<string, unknown>
 }
-type StepDecl = { key: string; title: string; why: string; required: boolean; screen: string }
+// `href` is the screen PLUS which step it is (index §CORE-54), so arriving there
+// offers Back and Next. `screen` stays for any reader that wants the bare page.
+type StepDecl = { key: string; title: string; why: string; required: boolean; screen: string; href?: string }
 type StatusDecl = { key: string; label: string }
 /** WHAT EACH COLUMN SORTS ON. Hours and `Steps done` sort on the NUMBER, not the rendered string,
  *  so 10 does not fall between 1 and 2. A store whose hours were never measured, or whose progress
@@ -341,7 +344,7 @@ export default function ScheduleWorkflowPage() {
           <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 4 }}>
             {steps.map(s => (
               <li key={s.key} style={{ fontSize: 13 }}>
-                <Link href={s.screen}>{s.title}</Link>
+                <Link href={hrefForStep(steps, s.key, s.screen)}>{s.title}</Link>
                 {!s.required && <span style={{ ...chip, marginLeft: 6 }}>optional</span>}
                 <span style={{ color: 'var(--text2)' }}> — {s.why}</span>
               </li>
@@ -447,7 +450,7 @@ export default function ScheduleWorkflowPage() {
                             </div>
                           )}
                         </div>
-                        <Link href={s.screen} style={{ ...btn, textDecoration: 'none', flex: '0 0 auto' }}>
+                        <Link href={hrefForStep(steps, s.key, s.screen)} style={{ ...btn, textDecoration: 'none', flex: '0 0 auto' }}>
                           Go →
                         </Link>
                       </div>
