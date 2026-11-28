@@ -741,6 +741,14 @@ on:
       - "backend/harness_payroll_run_flow.py"
       - "backend/app/modules/storeops/payroll_run_flow.py"
       - "backend/app/modules/storeops/payroll_run_api.py"
+      # index §STOREOPS-16.2 — the payroll-ledger-shape lock RUNS the real row builders, so it reads
+      # the module that writes the ledgers, every caller that reads them, and the one shape a failed
+      # read is described in
+      - "backend/harness_payroll_ledger_shape.py"
+      - "backend/app/modules/storeops/payroll_expenses.py"
+      - "backend/app/modules/core/guided_workflow.py"
+      - "backend/app/modules/storeops/employee_setup_api.py"
+      - "backend/app/modules/storeops/schedule_week_api.py"
       # index §STOREOPS-17 — the work-week lock reads the ONE home for "which seven days is this
       # store's week", its migration, and the five places that each used to answer it themselves
       - "backend/harness_work_week.py"
@@ -3316,6 +3324,27 @@ jobs:
         working-directory: backend
         shell: bash
         run: python3 harness_payroll_run_flow.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # THE PAYROLL LEDGER SHAPE LOCK (index §STOREOPS-16.2) RUNS the real row builders in
+  # `storeops/payroll_expenses` and checks the declaration against the keys they actually write. It
+  # exists because the payroll board asked `payroll_tax_ledger` for `employer_total` (nothing writes
+  # it) and asked the SETTINGS table for a period and an amount — two bare `APIError` blockers on
+  # every store of every tenant. §C is the one that bites: no file outside the one home may write a
+  # quoted column list containing a distinctive ledger column, in EITHER the `.select("a,b")` or the
+  # `_rows(table, "a,b")` shape.
+  payroll-ledger-shape-lock:
+    name: Payroll ledger shape lock (a run record's columns have one home, and a failed read says what failed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Install the backend's dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run the payroll-ledger-shape lock (every declared role maps to a column the real writer writes; no hand-written ledger select outside the home; an unknown role is refused, never quietly dropped; a blocker carries words, not only an exception's type — index §STOREOPS-16.2)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_payroll_ledger_shape.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # THE WORK-WEEK LOCK (index §STOREOPS-17) imports the pure core of `storeops/work_week` and reads
   # its five former callers as source. DB-free, but it needs the backend's dependencies because the

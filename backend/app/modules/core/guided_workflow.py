@@ -219,6 +219,33 @@ def blocking(steps, verdicts) -> tuple:
                  if r["required"] and r["status"] not in SETTLED_STATUSES)
 
 
+# ── A READ THAT FAILED, DESCRIBED ONCE ───────────────────────────────────────────────────────────
+#: How much of a failed read's own words a board may carry. Enough to name a missing column or a
+#: refused grant; short enough that a stack of them is not a wall of text.
+BLOCKER_DETAIL_CHARS = 240
+
+
+def read_failed(table: str, exc) -> dict:
+    """ONE shape for "we could not look here", for every guided board (§CORE-51.4).
+
+    WHY THIS EXISTS. Each board shaped its own `{"table", "reason"}` and put `type(exc).__name__` in
+    the reason, so a payroll board that was asking two ledgers for columns nobody writes reported
+    exactly `APIError` — twice, on every store, for every tenant, and said nothing a reader could act
+    on (owner 2026-11-28, §STOREOPS-16.2). The class is not the wrong column: it is that a swallowed
+    error was described by its TYPE, which is the one part of it that carries no information.
+
+    `reason` keeps the type, because existing copy and tests read it. `detail` carries the words,
+    trimmed, so the next failure of this kind names itself on the screen instead of taking a
+    database read to diagnose.
+    """
+    said = " ".join(str(exc or "").split())[:BLOCKER_DETAIL_CHARS]
+    out = {"table": str(table or "").strip(), "reason": type(exc).__name__ if exc is not None
+           else "unknown"}
+    if said:
+        out["detail"] = said
+    return out
+
+
 def is_finished(steps, verdicts) -> bool:
     """THE predicate a caller honours. Every REQUIRED step settled; an optional one need not be."""
     return not blocking(steps, verdicts)

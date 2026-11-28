@@ -39,6 +39,7 @@ from app.modules.core import guided_workflow as gw
 from app.modules.core import workflow_index as _wi
 from app.modules.core import roster_visibility as _rv
 from app.modules.storeops import clock_variance as _cv
+from app.modules.storeops import payroll_expenses as _payex
 from app.modules.storeops import payroll_hours_basis as _hb
 from app.modules.storeops import payroll_run_flow as _flow
 from app.modules.storeops import payroll_salary as _salary
@@ -82,7 +83,7 @@ def _rows(table, select, org_id, blockers, *, schema=None, **eqs):
             q = q.eq(k, v)
         return q.execute().data or []
     except Exception as e:
-        blockers.append({"table": table, "reason": type(e).__name__})
+        blockers.append(gw.read_failed(table, e))
         return []
 
 
@@ -103,7 +104,7 @@ def _period(org_id, start, end, blockers):
     except HTTPException:
         raise
     except Exception as e:
-        blockers.append({"table": "tenants", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("tenants", e))
         today = date.today()
         raise HTTPException(409, "This organisation's pay cycle could not be read, so the period "
                                  f"cannot be resolved (as at {today.isoformat()}).")
@@ -126,7 +127,7 @@ def _variance_bundle(org_id, lo, hi, blockers):
         from app.modules.storeops import clock_variance_api as _cva
         res = _cva._assemble(org_id, lo.isoformat(), hi.isoformat())
     except Exception as e:
-        blockers.append({"table": "timelog", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("timelog", e))
         return {"rows": [], "bundle": {}, "variance_config": None}
     for b in (res.get("blockers") or ()):
         if isinstance(b, dict):
@@ -143,7 +144,7 @@ def _paid_rows(org_id, lo, hi, authorization, blockers):
         return get_payroll(start=lo.isoformat(), end=hi.isoformat(),
                            authorization=authorization or "", org_id=org_id) or []
     except Exception as e:
-        blockers.append({"table": "shifts", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("shifts", e))
         return []
 
 
@@ -157,7 +158,7 @@ def _salary_figures(org_id, employees, lo, hi, blockers):
             .eq("org_id", org_id).limit(1).execute().data) or []
         settings = _salary.tenant_pay_period_settings(rows[0]) if rows else None
     except Exception as e:
-        blockers.append({"table": "tenants", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("tenants", e))
         settings = None
     out = []
     for e in (employees or ()):
@@ -186,18 +187,28 @@ def _approvals(org_id, lo, hi, blockers):
                 .eq("org_id", org_id).eq("period_start", lo.isoformat())
                 .eq("period_end", hi.isoformat()).limit(5000).execute().data) or []
     except Exception as e:
-        blockers.append({"table": "payroll_approval", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("payroll_approval", e))
         return []
 
 
 def _run_records(org_id, months, blockers):
+    """What a payroll run RECORDED for these months — read through the shape its writer declares.
+
+    Every relation and column here is dereferenced from `payroll_expenses`, the module that writes
+    these rows (§STOREOPS-16.2). Naming them here instead is how this read shipped asking for
+    `payroll_tax_ledger.employer_total`, which nothing writes, and for a period and an amount out of
+    `payroll_expense_item`, which is the SETTINGS table and holds neither — two bare `APIError`
+    blockers on every store of every tenant.
+    """
     runs, taxes, expenses = [], [], []
     for m in months:
         runs += _rows("payroll_gross_ledger", "period,store,wages,headcount,run_at,run_by",
                       org_id, blockers, period=m)
-        taxes += _rows("payroll_tax_ledger", "period,employee_id,wages,employer_total",
+        taxes += _rows(_payex.TAX_LEDGER,
+                       _payex.tax_ledger_select("period", "employee", "wages", "employer_total"),
                        org_id, blockers, period=m)
-        expenses += _rows("payroll_expense_item", "period,store_code,amount,category",
+        expenses += _rows(_payex.EXPENSE_LEDGER,
+                          _payex.expense_ledger_select("period", "store", "amount", "category"),
                           org_id, blockers, period=m)
     return runs, taxes, expenses
 

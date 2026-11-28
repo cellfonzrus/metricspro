@@ -65,6 +65,12 @@ from app.modules.core import guided_workflow as gw              # noqa: E402
 from app.modules.storeops import clock_variance as cv           # noqa: E402
 from app.modules.storeops import payroll_hours_basis as hb      # noqa: E402
 from app.modules.storeops import payroll_run_flow as flow       # noqa: E402
+from app.modules.storeops import payroll_expenses as _payex
+
+#: The column a payroll run writes the employer burden into, DEREFERENCED rather than spelled.
+#: This harness carried `employer_total` — a name nothing writes — and so proved the board
+#: correct while it failed on every tenant (owner 2026-11-28, §STOREOPS-16.2).
+_BURDEN = _payex.TAX_LEDGER_COLUMN["employer_total"]
 
 WEEKLY = {"period_start": "2026-11-16", "period_end": "2026-11-22"}
 FORTNIGHT = {"period_start": "2026-11-09", "period_end": "2026-11-22"}
@@ -88,7 +94,7 @@ def _facts(**over):
          "employees": [HOURLY], "paid_employee_ids": ["E1"], "salary_rows": [],
          "run_rows": [{"period": "2026-11", "store": "B-117", "wages": 4000,
                        "run_at": "2026-11-23T02:00:00Z"}],
-         "tax_rows": [{"employee_id": "E1", "employer_total": 320}],
+         "tax_rows": [{"employee_id": "E1", _BURDEN: 320}],
          "expense_rows": [{"amount": 100}]}
     f.update(over)
     return f
@@ -231,21 +237,21 @@ check("F1 a month that has not been run is named",
                                                                     WEEKLY)["needs_input"][0])
 check("F2 a straddling period needs BOTH months and names the missing one",
       "2026-11" in flow._run_verdict([{"period": "2026-10", "wages": 1}],
-                                     [{"employer_total": 1}], [], STRADDLES)["needs_input"][0])
+                                     [{_BURDEN: 1}], [], STRADDLES)["needs_input"][0])
 check("F3 the step says IN WORDS that the record is by month and not by pay period",
       "recorded by MONTH, not by pay period"
-      in flow._run_verdict([{"period": "2026-11", "wages": 1}], [{"employer_total": 1}], [],
+      in flow._run_verdict([{"period": "2026-11", "wages": 1}], [{_BURDEN: 1}], [],
                            FORTNIGHT)["detail"]["grain_note"])
 check("F4 a run that pushed nothing for this store is named, not counted as done",
       "$0.00 of wages" in flow._run_verdict([{"period": "2026-11", "wages": 0}],
-                                            [{"employer_total": 1}], [],
+                                            [{_BURDEN: 1}], [],
                                             WEEKLY)["needs_input"][0])
 check("F5 employer tax not recorded is named",
       "Employer tax" in flow._run_verdict([{"period": "2026-11", "wages": 1}], [], [],
                                           WEEKLY)["needs_input"][0])
 check("F6 no expenses is a NOTE, because a tenant may legitimately book none",
       gw.status_of(flow._run_verdict([{"period": "2026-11", "wages": 1}],
-                                     [{"employer_total": 1}], [], WEEKLY)) == gw.DONE)
+                                     [{_BURDEN: 1}], [], WEEKLY)) == gw.DONE)
 check("F7-lock nothing here reads a per-period run, because nothing writes one",
       "period_start" not in FLOW_SRC.split("def _run_verdict")[1].split("def ")[0])
 

@@ -55110,6 +55110,66 @@ flows) · §29.12 (the workflow this was asked to resemble) · §14y (what is pa
 (the gate and the $0.00 question) · §STOREOPS-07 (the one pay derivation, and the column nothing
 writes) · §CORE-45 (open-stores-only, one spelling) · §3d (the standard filter bar and the Send bar).
 
+### §STOREOPS-16.2 THE RUN RECORD'S SHAPE HAS ONE HOME, AND A FAILED READ SAYS WHAT FAILED (owner 2026-11-28)
+
+**What was reported.** The payroll board, read by its owner: *"payroll runs already booked this year
+— APIError"* and *"Payroll expense item — APIError"*, under *"Some of this could not be read, so the
+board may be incomplete."* Every store, every tenant, from the day the board shipped.
+
+**The two defects, measured against production.** Step 7's read asked for columns nothing writes:
+
+| it asked | what exists | what that cost |
+|---|---|---|
+| `payroll_tax_ledger.employer_total` | the employer burden is `total_tax` | the whole read failed, so the burden summed to $0.00 and the step then refused itself for "employer tax not recorded" |
+| `payroll_expense_item` for a `period`, a `store_code` and an `amount` | that is the SETTINGS table (`key`, `name`, `calc_method`, `rate_or_amount`, `scope`, `enabled`) — what a run BOOKED is `payroll_expense_ledger` (`period`, `store`, `component_type`, `component_key`, `label`, `amount`) | a settings list was read as a record of a run; the relation holding the record was never read at all |
+
+**The class, not the instance.** A reader naming a ledger's columns by hand is a SECOND copy of a
+fact the WRITER already owns — and here the copy was wrong on arrival. Two sibling reads of the same
+ledger (`storeops/router`'s two YTD wage-base reads) happened to spell it right; one of three copies
+being wrong is the duplicate defect wearing a hat. A second class sat on top of it: the blocker was
+described by `type(e).__name__`, the one part of a failure carrying no information, so the screen
+said `APIError` and diagnosing it took a database read.
+
+**The fix.** `storeops/payroll_expenses.py` — the module whose `tax_ledger_rows` /
+`expense_ledger_rows` WRITE these rows — now declares `TAX_LEDGER`, `EXPENSE_LEDGER`,
+`EXPENSE_ITEM_SETTINGS` (named so nobody reaches for it expecting a period), `TAX_LEDGER_COLUMN`,
+`EXPENSE_LEDGER_COLUMN` and the two `*_ledger_select(*roles)` helpers, which REFUSE an unknown role
+rather than returning a thinner read. Five call sites dereference them: `payroll_run_api._run_records`,
+`payroll_run_flow._run_verdict`, and `storeops/router`'s two YTD reads plus its run-at read.
+`core/guided_workflow.read_failed(table, exc)` is the one shape for "we could not look here" across
+all three guided boards (17 hand-shaped copies before), and carries the failure's own words as
+`detail`, trimmed to `BLOCKER_DETAIL_CHARS`; the three board pages render it after the reason.
+
+**A LIVE-DATA FACT, reported rather than coded around.** All three run ledgers are EMPTY on every
+tenant (measured 2026-11-28): no payroll run has ever been recorded. So step 7's honest answer is
+"payroll has not been run for this month", which is what it now says. The board's own summary agrees
+with that independently — 0 of 29 Cellfonz stores ready, 22 stopping at step 1, `punches`.
+
+**Why the tests did not catch it.** They carried the same fiction: `test_payroll_run_flow.py`,
+`test_payroll_workflow_endpoint.py` and `harness_payroll_run_flow.py` all typed out an
+`employer_total` row and a `payroll_expense_item` holding a period and a `store_code`. A row the
+writer did not shape cannot prove a reader right, and the in-memory double validates no columns. The
+integration fixtures are now BUILT BY CALLING the real row builders, and the harness dereferences
+`TAX_LEDGER_COLUMN["employer_total"]` instead of spelling it.
+
+**Tests.** `backend/tests/unit/test_payroll_run_flow.py` grew the regression in three parts (the
+burden read off a row the real writer shaped; the old fictional column NOT counted, so the fix cannot
+be satisfied by accepting both spellings; the expense rows carrying a component rather than a store),
+`backend/tests/integration/test_payroll_workflow_endpoint.py` two more over HTTP (neither relation
+appears in `blockers`; a failed read carries its own words).
+
+**Lock.** `backend/harness_payroll_ledger_shape.py` (53), CI job `payroll-ledger-shape-lock`. It RUNS
+the real row builders and fails the build if a declared role maps to a column the builder does not
+write, if an undeclared column appears, if any file outside `payroll_expenses.py` writes a quoted
+column list containing a distinctive ledger column (both the `.select("a,b")` and the
+`_rows(table, "a,b")` shapes — a `.select(`-only scan let the first armed revert through), if a select
+helper stops refusing an unknown role, or if a guided board stops going through `read_failed`.
+
+**Cross-references:** §CORE-51 (the shared home, and `read_failed`) · §STOREOPS-08 (the employer
+burden these ledgers record) · §STOREOPS-14 and §STOREOPS-15 (the other two boards, whose blockers
+share the shape) · §CORE-54 (the workflow index) · §CORE-17.3 (provenance naming of these relations).
+
+
 ---
 
 ## §STOREOPS-17. A WORK WEEK BELONGS TO A MARKET (owner 2026-11-26)

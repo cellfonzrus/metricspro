@@ -72,7 +72,7 @@ def _rows(table, select, org_id, blockers, *, schema=None, **eqs):
             q = q.eq(k, v)
         return q.execute().data or []
     except Exception as e:
-        blockers.append({"table": table, "reason": type(e).__name__})
+        blockers.append(gw.read_failed(table, e))
         return []
 
 
@@ -95,7 +95,7 @@ def _declarations(org_id, blockers, *, market=None, open_dows=None) -> dict:
     try:
         w = _ww.start_dow_for(org_id, market=market)
     except Exception as e:                        # degrades by NAME, never 500s
-        blockers.append({"table": "tenants", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("tenants", e))
         w = {"dow": _ww.HOUSE_START_DOW, "level": _ww.LEVEL_HOUSE, "declared": False}
     od = open_dows if open_dows is not None else {"dows": (), "declared": False, "level": None}
     return {"week_start_dow": w["dow"],
@@ -140,7 +140,7 @@ def _shifts_in_week(org_id, days, blockers):
                 .lte("shift_date", days[-1].isoformat())
                 .limit(20000).execute().data) or []
     except Exception as e:
-        blockers.append({"table": "shifts", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("shifts", e))
         return []
     return rows
 
@@ -155,7 +155,7 @@ def _time_off_in_week(org_id, days, blockers):
                 .gte("end_date", days[0].isoformat())
                 .limit(5000).execute().data) or []
     except Exception as e:
-        blockers.append({"table": "time_off_requests", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("time_off_requests", e))
         return []
     return rows
 
@@ -228,7 +228,7 @@ def _assemble(org_id, week_start_in, *, include_inactive=False, store_code=None)
     try:
         opens = _ww.open_dows_map(org_id, [_s(r.get("store_code")) for r in stores])
     except Exception as e:
-        blockers.append({"table": "stores", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("stores", e))
     by_market, anchor = {}, (week_start_in or date.today())
     for r in stores:
         mk = _ww._market_key(r.get("market"))

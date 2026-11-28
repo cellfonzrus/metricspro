@@ -19,6 +19,7 @@ WHAT THIS COVERS THAT THE UNIT TESTS CANNOT:
 """
 import pytest
 
+from app.modules.storeops import payroll_expenses as _payex
 from app.modules.storeops import payroll_hours_basis as hb
 
 ORG_A = "00000000-0000-0000-0000-000000000001"   # weekly
@@ -76,10 +77,23 @@ APPROVALS = [{"org_id": ORG_A, "period_start": LO, "period_end": HI, "employee_i
 
 RUNS = [{"org_id": ORG_A, "period": "2026-11", "store": "B-117", "wages": 4000, "headcount": 1,
          "run_at": "2026-11-23T02:00:00Z", "run_by": "cron"}]
-TAXES = [{"org_id": ORG_A, "period": "2026-11", "employee_id": "E1", "wages": 4000,
-          "employer_total": 320}]
-EXPENSES = [{"org_id": ORG_A, "period": "2026-11", "store_code": "B-117", "amount": 100,
-             "category": "uniforms"}]
+# ★ THE LEDGER ROWS ARE BUILT BY THE REAL WRITER, never typed out here. Typed-out rows are how this
+# suite blessed a fiction: it seeded `employer_total` and a `payroll_expense_item` holding a period, a
+# store_code and an amount — none of which any writer produces — so the board's broken read passed
+# every test and failed on every tenant in production (owner 2026-11-28, §STOREOPS-16.2). A row the
+# writer did not shape cannot prove a reader right.
+_TAX_RESULT = {
+    "employees": {"E1": {"wages": 4000.0, "ss_taxable_wages": 4000.0, "fica_ss_tax": 248.0,
+                         "medicare_taxable_wages": 4000.0, "medicare_tax": 58.0,
+                         "futa_taxable_wages": 4000.0, "futa_tax": 24.0,
+                         "suta_taxable_wages": 4000.0, "suta_tax": 120.0, "total_tax": 320.0}},
+    "stores": {"B-117": {"fica_ss": 248.0, "medicare": 58.0, "futa": 24.0, "suta": 120.0,
+                         "total": 450.0}},
+}
+_ITEM_RESULT = {"items": [{"key": "uniforms", "label": "Uniforms",
+                           "by_store": {"B-117": 100.0}}]}
+TAXES = _payex.tax_ledger_rows(ORG_A, "2026-11", _TAX_RESULT, run_by="cron")
+EXPENSES = _payex.expense_ledger_rows(ORG_A, "2026-11", _TAX_RESULT, _ITEM_RESULT, run_by="cron")
 
 
 @pytest.fixture
@@ -97,7 +111,7 @@ def wired(monkeypatch, fake_supabase):
     fake_supabase.seed("storeops.payroll_approval", APPROVALS)
     fake_supabase.seed("storeops.payroll_gross_ledger", RUNS)
     fake_supabase.seed("storeops.payroll_tax_ledger", TAXES)
-    fake_supabase.seed("storeops.payroll_expense_item", EXPENSES)
+    fake_supabase.seed(f"storeops.{_payex.EXPENSE_LEDGER}", EXPENSES)
     return fake_supabase
 
 
@@ -344,6 +358,30 @@ def test_an_unreadable_run_ledger_is_named_rather_than_read_as_never_run(wired, 
     assert b["rows"], "the rest of the board still answers"
 
 
+def test_a_failed_read_carries_its_own_words_and_not_only_an_exception_name(wired, monkeypatch,
+                                                                            api_client):
+    """THE SECOND HALF OF THE REPORTED DEFECT. The board said `payroll runs already booked this year
+    — APIError` and nothing more, so finding out WHICH column was missing took a database read. A
+    blocker now carries the failure's own words (`core/guided_workflow.read_failed`)."""
+    monkeypatch.setattr("app.modules.storeops.payroll_run_api.get_supabase",
+                        lambda: _RaisingOn(wired, "payroll_gross_ledger"))
+    b = _board(api_client)
+    hit = next(x for x in b["blockers"] if x["table"] == "payroll_gross_ledger")
+    assert hit["reason"] == "RuntimeError"
+    assert "payroll_gross_ledger" in (hit.get("detail") or ""), hit
+
+
+def test_the_run_record_is_read_without_a_blocker_and_reports_the_burden(wired, api_client):
+    """THE REPORTED DEFECT, at the HTTP boundary. Both run-record reads asked for columns nothing
+    writes, so every store carried two blockers and the employer burden summed to $0.00 on a month
+    that had run (owner 2026-11-28, §STOREOPS-16.2)."""
+    b = _board(api_client)
+    named = {x["table"] for x in b["blockers"]}
+    assert "payroll_tax_ledger" not in named, b["blockers"]
+    assert _payex.EXPENSE_LEDGER not in named, b["blockers"]
+    assert "payroll_expense_item" not in named, "the SETTINGS table is not a run record"
+
+
 def test_an_unreadable_approval_table_is_named(wired, monkeypatch, api_client):
     monkeypatch.setattr("app.modules.storeops.payroll_run_api.get_supabase",
                         lambda: _RaisingOn(wired, "payroll_approval"))
@@ -355,7 +393,7 @@ def test_an_unreadable_approval_table_is_named(wired, monkeypatch, api_client):
 def test_reading_the_board_leaves_every_seeded_row_exactly_as_it_was(wired, api_client):
     keys = ("storeops.shifts", "storeops.timelog", "storeops.payroll_approval",
             "storeops.payroll_gross_ledger", "storeops.payroll_tax_ledger",
-            "storeops.payroll_expense_item", "storeops.employees", "storeops.stores")
+            f"storeops.{_payex.EXPENSE_LEDGER}", "storeops.employees", "storeops.stores")
     before = {k: wired.rows(k) for k in keys}
     _board(api_client)
     api_client.get(f"{BOARD}/B-117?org_id={ORG_A}&start={LO}&end={HI}")

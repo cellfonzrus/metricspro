@@ -69,7 +69,7 @@ def _rows(table, select, org_id, blockers, **eqs):
             q = q.eq(k, v)
         return q.execute().data or []
     except Exception as e:
-        blockers.append({"table": table, "reason": type(e).__name__})
+        blockers.append(gw.read_failed(table, e))
         return []
 
 
@@ -97,12 +97,12 @@ def _declarations(org_id, blockers) -> dict:
         plans_declared = bool(plans)
     except Exception as e:
         plan_blocked = True
-        blockers.append({"table": "commission_plan", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("commission_plan", e))
 
     try:
         cfg = _hours_basis.load_config(sb(), org_id)
     except Exception as e:
-        blockers.append({"table": "payroll_hours_basis_config", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("payroll_hours_basis_config", e))
         cfg = dict(_hours_basis.DEFAULT_CONFIG)
     from_clock = (cfg.get("hours_basis_mode") == _hours_basis.MODE_CLOCKED_ONLY
                   or not cfg.get("pay_from_schedule_default"))
@@ -141,7 +141,7 @@ def _plans_by_employee(org_id, blockers) -> dict:
         from app.modules.commcalc.router import commission_plan_roster
         res = commission_plan_roster(org_id=org_id, include_inactive=True) or {}
     except Exception as e:
-        blockers.append({"table": "commission_plan_assignment", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("commission_plan_assignment", e))
         return {}
     if not res.get("ready"):
         blockers.append({"table": "commission_plan_assignment", "reason": "not_ready"})
@@ -188,7 +188,7 @@ def _employees(org_id, blockers, employee_id=None) -> list:
         eq = {"employee_id": employee_id} if employee_id else None
         return _employees_with_pay_fields(org_id, EMP_FIELDS, eq=eq, so=sb()) or []
     except Exception as e:
-        blockers.append({"table": "employees", "reason": type(e).__name__})
+        blockers.append(gw.read_failed("employees", e))
         return []
 
 
