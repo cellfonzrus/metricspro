@@ -51178,6 +51178,43 @@ read zero).
 
 No migration. No schema or permission change.
 
+### §CORE-42.9 A GAP MUST NAME ITS CAUSE (2026-11-28)
+
+Found on the **first ever measured run of the `rep` persona** (the run §CORE-42.8 unblocked). The
+run was clean — 47 manager surfaces judged across two modules, 0 findings — and it reported **23
+`not_measured` rows carrying `why: None`**.
+
+**The class.** A report that says a question was not asked, without saying *why*, sends the reader
+hunting the wrong thing. That is not a hypothetical cost here: the run immediately before it was
+§CORE-42.8, five runs spent hunting a credential that was present, because the gap did not state
+its cause. A gap without a reason is the same defect, so it gets the same treatment — and the
+reason is **derived from the rules that produce the gap**, never prose written at the report edge.
+
+**ONE HOME:** `security_probe.not_measured_why(probe, foreign_markers, body)`. Pure, DB-free. It
+answers in one sentence and returns `""` for a judgeable row, so a caller cannot dress a measured
+answer as a gap. The three reasons a gap exists today, each dereferencing the rule that decides it:
+
+| reason | the rule it asks | what the reader should do |
+| --- | --- | --- |
+| `WHY_UNPROBED_WRITE` | `probe == UNPROBED` (§CORE-42.2's 405 oracle) | the write needs a preview host; production cannot measure it |
+| `WHY_NO_FOREIGN_DECLARED` | `judgeable_verdict` (§CORE-53, `MARKER_DEPENDENT`) | declare a second tenant's account — **this is not a clean answer** |
+| `WHY_OTHER_DOOR` | `blinded_verdict` (`BLINDED_MARKS`) | a different door stopped the probe; the gate under test was never reached |
+
+`run()` ASKS for the reason in both result-builder branches and invents none of its own.
+
+**THE LOCK:** `harness_security_probe.py` §N, 13 checks (199 -> 212). N7 is the invariant end to
+end, through the real `gaps()`: **every row a report carries names its cause.** N8 is its armed
+control (drop one reason and N7 must fire). N9/N10 are the anti-un-wiring. Verified armed by two
+disarm runs, counting the `✗` marker `ok()` actually prints: blanking the one home trips
+N1/N2/N3/N7/N8, and un-wiring `run()` from it trips exactly N9/N10.
+
+**STILL OPEN, deliberately.** The probe has no way to express *"rep A must not see rep B within one
+tenant"* — `foreign_markers` is cross-tenant only, which is the blind spot that let the
+§STOREOPS-07.65 leak through. It is not built yet because the two probe accounts carry no shift,
+punch or time-off rows, so the test would be unfalsifiable on the day it shipped.
+
+No migration. No schema or permission change.
+
 ## §ACCOUNT-02. A FROZEN COPY OF A MEASUREMENT MUST NOT OUTRANK IT IN SILENCE (reported 2026-11-12)
 
 Owner, verbatim, after pressing **⚙️ Compute statements** on `/accounts`: *"in the accoutn module i
