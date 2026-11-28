@@ -148,6 +148,25 @@ check("C4 the row says whether the platform requires it",
       [(d["key"], d["required"]) for d in docs])
 check("C5 the row carries where to get the file, so the board can tell a tenant",
       all(("download_url" in d and "download_steps" in d and "upload_path" in d) for d in docs))
+# OWNER 2026-11-28: *"a link to upload the report must be provided for luxelink or any other carrier when
+# thier metrics come to play"*. "Where do I upload this" must therefore have an answer for EVERY document —
+# a blank is a dead end, and the document a tenant is being asked for is exactly the one it cannot find.
+check("C5b every document says where to UPLOAD it, with no blank anywhere",
+      all(d.get("upload_link") for d in docs), [(d["key"], d.get("upload_link")) for d in docs])
+check("C5c a document whose own page is named in the registry links to THAT page, not the wizard",
+      SD.upload_link(kind("own_page", landing="module", upload_path="/accounts/royalty")) == "/accounts/royalty",
+      SD.upload_link(kind("own_page", landing="module", upload_path="/accounts/royalty")))
+check("C5d a document whose upload control is ON the wizard links to the wizard, never to nothing",
+      SD.upload_link(GENERIC) == SD.WIZARD_PATH, SD.upload_link(GENERIC))
+check("C5e a document the guided intake takes links to the intake",
+      SD.upload_link(kind("intake_doc", landing="commission")) == SD.INTAKE_PATH,
+      SD.upload_link(kind("intake_doc", landing="commission")))
+check("C5f upload_link is DEFINED IN TERMS OF upload_path — not a second rule beside it",
+      "upload_path(" in inspect.getsource(SD.upload_link), inspect.getsource(SD.upload_link))
+# The lock that matters for the owner's ask: a NEW house kind cannot reach the board with no upload link.
+check("C5g EVERY house kind in the registry's own mirror has an upload link",
+      all(SD.upload_link(RK.normalise_row(k)) for k in RK.HOUSE_KINDS),
+      [k["key"] for k in RK.HOUSE_KINDS if not SD.upload_link(RK.normalise_row(k))])
 # Counts: what the board's summary says.
 summary = TR.document_summary(docs)
 check("C6 the summary counts applicable / required / arrived / missing-required",

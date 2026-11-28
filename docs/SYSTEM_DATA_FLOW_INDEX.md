@@ -19109,6 +19109,16 @@ registry rows and declarations for all four live companies, 2026-11-28). `tenant
   tenant surface — it is not on offer — and wrong here: it is the 2026-09-21 defect seen from the other side, and
   only this board can see it.
 
+**EVERY DOCUMENT SAYS WHERE TO UPLOAD IT** (owner 2026-11-28: *"a link to upload the report must be provided for
+luxelink or any other carrier when thier metrics come to play"*). `setup_documents.upload_link` is that answer and is
+NEVER None: the registry's own page when it names one, else the guided intake for a landing the intake takes, else
+the Upload Wizard. It is DEFINED IN TERMS OF `upload_path` rather than beside it — `upload_path` keeps its narrower
+meaning ("a page other than the wizard?", whose honest answer is None for a document whose upload control sits ON the
+wizard), and any other surface listing that document would turn that None into a dead end for exactly the document
+somebody is being chased for. `allow_paths` now includes `upload_link`, so the page a document's link points at is
+one a gated admin may actually open. §C5b–C5g fail the build if any registry row can reach a surface with no upload
+link, and an integration test asserts it for every company's every document.
+
 **Security pass** (the 2026-10-30 rule, done before merge). The super-admin gate runs before any read; no org comes
 from the caller's own header; every per-company read is org-scoped AT the query; `_connector_creds` discards the
 password and the integration test asserts a seeded one appears nowhere in the payload. One finding fixed: a

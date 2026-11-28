@@ -19,6 +19,7 @@ type DocRow = {
   key: string; label: string; what_in_it: string | null; required: boolean; carriers: string[]
   download_steps: string | null; download_url: string | null; source_hint: string | null
   upload_types: string[]; upload_path: string | null; landing: string | null
+  upload_link: string
   cadence: string | null; scheduled: boolean; uploaded: boolean; last_uploaded_at: string | null
   state: string; skipped: boolean
 }
@@ -101,7 +102,7 @@ export default function TenantReadiness() {
     arrived: d.uploaded ? 'Yes' : 'No', last: day(d.last_uploaded_at),
     cadence: d.cadence || '', scheduled: d.scheduled ? 'Yes' : 'No',
     where: d.download_steps || d.source_hint || '', link: webLink(d.download_url || ''),
-    uploadPath: d.upload_path || '', state: d.state, skipped: d.skipped,
+    uploadPath: d.upload_path || '', uploadLink: d.upload_link || '', state: d.state, skipped: d.skipped,
   }))), [data])
 
   const intRows = useMemo(() => (data?.tenants || []).flatMap(t => t.integrations.map(i => ({
@@ -124,6 +125,12 @@ export default function TenantReadiness() {
     { header: 'Last upload', field: 'last', type: 'date', get: r => r.last },
     { header: 'How often', field: 'cadence', get: r => r.cadence },
     { header: 'Reminder on?', field: 'scheduled', get: r => r.scheduled },
+    // OWNER 2026-11-28: every expected report carries a link to upload it. The backend guarantees one for
+    // every document (setup_documents.upload_link), so this column is never a dead end.
+    { header: 'Upload it here', field: 'uploadLink', get: r => r.uploadLink,
+      render: r => (r.uploadLink
+        ? <a href={r.uploadLink} style={{ color: 'var(--link, var(--text2))' }}>Upload →</a>
+        : <span style={{ color: 'var(--text3)' }}>—</span>) },
     { header: 'Where the company gets it', field: 'where', get: r => r.where,
       render: r => (r.link
         ? <a href={r.link} target="_blank" rel="noreferrer" style={{ color: 'var(--link, var(--text2))' }}>{r.where || r.link}</a>

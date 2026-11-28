@@ -43,7 +43,8 @@ KINDS = [
     {"key": "inventory_aging", "label": "Inventory aging", "landing": "inventory",
      "upload_types": ["inventory_aging"], "required": False, "default_cadence": "weekly", "sort_order": 40},
     {"key": "royalty_report", "label": "Franchise royalty report", "landing": "module",
-     "applies_to_vertical": ["ups_store"], "required": True, "default_cadence": "monthly", "sort_order": 50},
+     "applies_to_vertical": ["ups_store"], "required": True, "default_cadence": "monthly",
+     "upload_path": "/accounts/royalty", "sort_order": 50},
 ]
 ARRIVED = "2026-11-27T12:00:00Z"
 
@@ -155,6 +156,18 @@ def test_a_document_that_arrived_is_ticked_off_and_one_that_did_not_is_not(api_c
     assert docs["payment_detail"]["uploaded"] is True, docs["payment_detail"]
     assert docs["sales_imei_phone"]["uploaded"] is False, docs["sales_imei_phone"]
     assert docs["sales_imei_phone"]["state"] == "never"
+
+
+def test_every_document_carries_a_link_to_upload_it(api_client, wired):
+    """OWNER 2026-11-28: *"a link to upload the report must be provided for luxelink or any other carrier when
+    thier metrics come to play"*. Asserted for EVERY company's EVERY document, because the one that is blank is
+    the one somebody is being chased for."""
+    body = _get(api_client, SUPER).json()
+    blank = [(t["name"], d["key"]) for t in body["tenants"] for d in t["documents"] if not d.get("upload_link")]
+    assert not blank, blank
+    # And the document whose own page the registry names links THERE, not to the shared wizard.
+    royalty = next(d for d in _card(body, ORG_C)["documents"] if d["key"] == "royalty_report")
+    assert royalty["upload_link"] == "/accounts/royalty", royalty["upload_link"]
 
 
 def test_the_summary_counts_what_is_missing(api_client, wired):

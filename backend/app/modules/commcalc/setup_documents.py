@@ -147,11 +147,28 @@ def upload_path(kind, fields=None):
     return INTAKE_PATH if (kind.get("landing") in RK.INTAKE_LANDINGS) else None
 
 
+def upload_link(kind, fields=None):
+    """WHERE A PERSON GOES TO UPLOAD THIS DOCUMENT — always a page, never None (owner 2026-11-28: *"a link to
+    upload the report must be provided for luxelink or any other carrier when thier metrics come to play"*).
+
+    `upload_path` answers the NARROWER question "is there a page other than the wizard?", and None is its honest
+    answer for a document whose upload control sits ON the wizard — the setup wizard renders that control itself,
+    so None means "right here". Any OTHER surface that lists a document, though, turns that None into a dead end:
+    the document a company is being asked for is exactly the one it then cannot find. So the fallback lives here,
+    DEFINED IN TERMS OF `upload_path` rather than beside it, and `harness_tenant_readiness.py` §C5 fails the build
+    if a registry row can reach a surface with no upload link at all.
+    """
+    f = fields or setup_fields(kind)
+    return upload_path(kind, f) or f.get("upload_path") or WIZARD_PATH
+
+
 def allow_paths(docs):
     """The pages a gated admin may still open: the wizard, and every page a document's upload / automation needs."""
     out = [WIZARD_PATH, INTAKE_PATH, EMAIL_AUTOMATION_PATH]
     for d in docs or []:
-        for p in (d.get("upload_path"), (d.get("automation") or {}).get("setup_link")):
+        # `upload_link` is included so the page the document's own link POINTS AT is a page the gated admin may
+        # actually open — a link the gate then refuses is the same dead end from the other side.
+        for p in (d.get("upload_path"), d.get("upload_link"), (d.get("automation") or {}).get("setup_link")):
             if p and p not in out:
                 out.append(p)
     return out
@@ -235,6 +252,8 @@ def document_status(kind, feed, status, proof, now=None):
         "download_steps": f["download_steps"], "download_url": f["download_url"],
         "source_hint": kind.get("source_hint"), "upload_types": list(kind.get("upload_types") or []),
         "upload_path": upload_path(kind, f),
+        # Always a page — see upload_link. `upload_path` keeps its narrower meaning for the wizard's own gate.
+        "upload_link": upload_link(kind, f),
         "landing": kind.get("landing"),
         "cadence": cadence_of((feed or {}).get("cadence_hours")) or f["default_cadence"],
         "default_cadence": f["default_cadence"],
