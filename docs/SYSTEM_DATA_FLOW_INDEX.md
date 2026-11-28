@@ -51217,6 +51217,84 @@ punch or time-off rows, so the test would be unfalsifiable on the day it shipped
 
 No migration. No schema or permission change.
 
+### §CORE-42.10 "WHOSE ROWS CAME BACK" IS TWO QUESTIONS, AND ONE WAS NEVER ASKED (2026-11-28)
+
+**The class, named from the incident rather than from the code.** §CORE-42 exists because two real
+leaks were found by accident. The probe was built able to ask the FIRST one's question — can a
+confined employee reach a manager's URL — and, from 2026-11-23, whether another TENANT's rows came
+back in an answer. It could not express the **SECOND** one's question at all (§STOREOPS-07.65):
+*can rep A read rep B's hours, inside one company?* Manan's case needed no second tenant — his
+colleague's rows were in his own request, on a surface he is **supposed** to reach. A control that
+cannot ask the question its own founding incident poses is the §CORE-42 accident happening to
+§CORE-42, which is the same shape as §CORE-42.8.
+
+**Why it hid.** `foreign_markers` is derived from the OTHER tenants' declarations, so with one
+tenant declared the set is empty, and from 2026-11-27 (§CORE-53) an empty set is correctly refused
+rather than read as clean. The refusal was right and the report honest — but the *peer* question was
+not unmeasured, it was **absent**. Nothing in the report said it existed.
+
+**A PERSON MARKER IS A DIFFERENT FACT FROM A TENANT MARKER.** The two reps who make this question
+askable share every tenant marker they have (both NY LOGISTICS accounts sit in store 7710), so a
+store code proves nothing about *which colleague*. An account therefore declares `person_markers`
+(an employee id, their own name) beside `markers`, and `peer_markers()` is built from the OTHER
+accounts in the SAME tenant, person markers only — never from the account's own, or every honest
+answer would read as a leak.
+
+**A QUESTION IS A ROW, not a request.** One answer is judged ONCE PER QUESTION
+(`questions_for(persona, expect)`), because folding both into one verdict would let a measured peer
+answer read as though the tenant question had been asked of it too — §CORE-53's defect wearing the
+other hat. A refusal settles every question at once and yields one row; only a body that is actually
+read is judged twice. The peer question is asked of an EMPLOYEE identity only: a tenant's own admin
+reading that tenant's rows is the job.
+
+| one home | answers |
+| --- | --- |
+| `peer_markers(accounts, label)` | whose rows this rep must never see inside their own tenant |
+| `questions_for(persona, expect)` | which "whose rows" questions one answer can settle |
+| `unseeable_markers(accounts, persona)` | both marker sets, BY QUESTION — kept separate, never unioned |
+| `whose_rows_verdict(probe)` | `PEER_ROWS` or `FOREIGN_ROWS` — which leak it is |
+| `WHY_NO_PEER_DECLARED` | the gap's own reason (§CORE-42.9), distinct from the tenant one |
+
+`PEER_ROWS` is severity **high**, the same as `FOREIGN_ROWS`: Manan's case *was* the colleague one.
+
+**THE LOCK:** `harness_security_probe.py` §O, 24 checks + §N14/N15 (212 -> 239). O16/O17 are the
+empty-set rule for the new question (`200 []` with no colleague declared is a GAP, which is exactly
+what production answered on 2026-11-28). O20/O21 are the anti-un-wiring: `run()` must ask both one
+homes and must no longer judge a body against the foreign set alone. Verified armed by two disarm
+runs, counting the `✗` marker: blanking `peer_markers` trips O1 and the integration leak test;
+removing the peer question trips O7/O23 and three integration tests.
+
+**TESTS:** four more in `tests/integration/test_security_probe_accounts.py`, driving the REAL
+`run()` — a colleague's row in a rep's own answer is a `peer_rows` finding and is NOT reported as a
+cross-tenant one; the rep's OWN rows never are (★ NO LOCKOUT ★ stays honest); one rep alone makes
+the peer question a GAP naming the missing colleague; and both questions are asked of one answer.
+
+**WHAT THE OWNER MUST ADD** for this to measure anything in production: `person_markers` on each
+`PROBE_ACCOUNTS` row (the employee id — NY LOGISTICS' two accounts are `E297` and `E298`). Without
+them the probe now reports the peer question as an explicit gap instead of omitting it.
+
+**★ MEASURED AGAINST PRODUCTION THE SAME DAY, WITH A POSITIVE CONTROL.** 359 probes on `storeops`,
+0 findings, both reps' 23 peer surfaces judged (no peer gaps). The clean answer is only evidence
+because a dirty one was possible, so it was proved reachable rather than assumed:
+
+```
+rep E297  GET /api/v1/storeops/timeclock/list   200   2 bytes  []         peer marker E298: absent
+rep E298  GET /api/v1/storeops/timeclock/list   200 911 bytes  own punch  own marker  E298: PRESENT
+```
+
+The row exists, the surface serves it to its owner in a shape the marker matches, and it does not
+reach the colleague. Full run: `/mnt/project-files/security-probe/2026-11-28_storeops_PEER_FIRST.json`
+and `..._PEER_QUESTION_MEASURED.md`.
+
+**STILL OPEN, and named because nothing else names it: 22 of the 23 peer surfaces hold no data for
+anybody.** Only `/timeclock/list` has a row today, so "no colleague's rows came back" from
+`/time-off` or `/shifts` is true but weak — there was nothing there to leak. A clean answer from an
+empty surface is not the same fact as a clean answer from a populated one, and the probe cannot yet
+tell them apart. The fix is a PER-SURFACE POSITIVE CONTROL: prove the surface serves its OWNER
+before trusting its silence toward a colleague. Not built.
+
+No migration. No schema or permission change.
+
 ## §ACCOUNT-02. A FROZEN COPY OF A MEASUREMENT MUST NOT OUTRANK IT IN SILENCE (reported 2026-11-12)
 
 Owner, verbatim, after pressing **⚙️ Compute statements** on `/accounts`: *"in the accoutn module i

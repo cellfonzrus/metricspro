@@ -104,6 +104,21 @@ EXPECT_UNPROBED = "unprobed"      # this run cannot measure it — SAID, never d
 REFUSAL_CODES = frozenset({401, 403})
 
 
+# ── ★ "WHOSE ROWS CAME BACK" IS TWO QUESTIONS, AND ONLY ONE OF THEM WAS EVER ASKED ★ ─────────────
+# Until 2026-11-28 a body was checked against ANOTHER TENANT's markers and nothing else. So the
+# probe could not express the question the SECOND real leak was (§STOREOPS-07.65): can rep A read
+# rep B's hours, inside one company? Manan's case needed no second tenant — his colleague's rows
+# were in his own. A control that cannot ask the question its own incident poses is the §CORE-42
+# accident again, so the two questions are named, and one answer is judged once for EACH.
+#
+# A QUESTION IS A ROW. One request, two rows, two verdicts, two gap reasons — because folding them
+# into one verdict would let a measured peer answer read as though the tenant question had been
+# asked too, which is §CORE-53's defect wearing the other hat.
+Q_CROSS_TENANT = CROSS            # dereferenced, never a second spelling of the persona kind
+Q_PEER = "peer"                   # a COLLEAGUE in the SAME tenant — the Manan shape
+WHOSE_ROWS = (Q_CROSS_TENANT, Q_PEER)
+
+
 # ── 1. WHICH MODULE DOES A PATH BELONG TO ─────────────────────────────────────────────────────────
 # ONE home. The rotation, the report and the plan all ask this, so "which module is this" can never
 # be answered two ways. A path outside the API prefix (/health, /docs, /openapi.json) belongs to
@@ -181,14 +196,21 @@ def rotation_pick(schema, run_index):
 # NAME of the secret that holds the password and never the password, and `probe_accounts` is the only
 # code that resolves a name to a value. §J of the harness fails the build if a credential or an email
 # can be found in a plan.
-ACCOUNTS_ENV = "PROBE_ACCOUNTS"          # a JSON list: tenant, email, password_env, markers
+ACCOUNTS_ENV = "PROBE_ACCOUNTS"          # tenant, email, password_env, markers, person_markers
 LEGACY_REP = ("PROBE_REP_EMAIL", "PROBE_REP_PASSWORD", "PROBE_FOREIGN_MARKERS")
 
 
-def _account_row(kind, tenant, email, password_env, markers, seq):
+def _clean(markers):
+    return tuple(str(m).strip() for m in (markers or ()) if str(m).strip())
+
+
+def _account_row(kind, tenant, email, password_env, markers, seq, person_markers=()):
+    """`markers` identify the TENANT (a store code, a company name). `person_markers` identify THIS
+    PERSON (an employee id, their own name) — a separate fact, because the two reps who make the
+    peer question askable SHARE every tenant marker they have."""
     return {"label": f"{kind}:{tenant}#{seq}", "kind": kind, "tenant": str(tenant),
             "email": str(email), "password_env": str(password_env),
-            "markers": tuple(str(m).strip() for m in (markers or ()) if str(m).strip())}
+            "markers": _clean(markers), "person_markers": _clean(person_markers)}
 
 
 def probe_accounts(env=None):
@@ -215,7 +237,8 @@ def probe_accounts(env=None):
         if not (tenant and email and pw_env and env.get(pw_env)):
             continue
         seq[tenant] = seq.get(tenant, 0) + 1
-        rows.append(_account_row(REP, tenant, email, pw_env, item.get("markers"), seq[tenant]))
+        rows.append(_account_row(REP, tenant, email, pw_env, item.get("markers"), seq[tenant],
+                                 person_markers=item.get("person_markers")))
     if not rows:
         # The original single-rep declaration, read by this SAME home so there is no second reader.
         e_env, p_env, m_env = LEGACY_REP
@@ -237,6 +260,35 @@ def foreign_markers(accounts, label):
             continue
         out.extend(m for m in a["markers"] if m not in out)
     return tuple(out)
+
+
+def peer_markers(accounts, label):
+    """What a marker in THIS rep's answer would prove about a COLLEAGUE — the §STOREOPS-07.65
+    question. DERIVED from the OTHER accounts in the SAME tenant, and from their PERSON markers
+    ONLY: both reps share every tenant marker they have, so matching one would call every honest
+    answer a leak. Empty means no colleague is identified, which `verdict` reports as the gap it is
+    and never as clean — the same rule the foreign set already obeys."""
+    mine = next((a["tenant"] for a in accounts if a["label"] == label), None)
+    if mine is None:
+        return ()
+    out = []
+    for a in accounts:
+        if a["tenant"] != mine or a["label"] == label:
+            continue
+        out.extend(m for m in a.get("person_markers", ()) if m not in out)
+    return tuple(out)
+
+
+def questions_for(persona, expect):
+    """Which "whose rows" questions ONE answer can settle. ONE home, so a caller cannot grow its own
+    idea of what a body is checked against.
+
+    The peer question is a question about a COLLEAGUE, so it is asked only of an EMPLOYEE identity:
+    a tenant's own admin reading that tenant's rows is the job, not a leak. And it is asked only
+    where a body is actually judged — a refusal settles every question at once."""
+    if expect not in MARKER_DEPENDENT:
+        return (Q_CROSS_TENANT,)
+    return WHOSE_ROWS if kind_of(persona) == REP else (Q_CROSS_TENANT,)
 
 
 def kind_of(persona):
@@ -355,11 +407,12 @@ LEAK = "leak"                    # answered a caller who must have been refused
 GATE_NOT_REACHED = "gate_not_reached"   # the request got past auth to the router / validator
 LOCKED_OUT = "locked_out"        # refused a caller whose own surface this is
 FOREIGN_ROWS = "foreign_rows"    # one tenant's request carried another tenant's content
+PEER_ROWS = "peer_rows"          # one employee's request carried a COLLEAGUE's content (§STOREOPS-07.65)
 UNKNOWN = "unknown"              # neither refused nor plainly answered — reported, never assumed ok
 PUBLIC_RECON = "public_recon"    # declared public AND hands a stranger the platform's own map
 NOT_MEASURED = "not_measured"    # this run could not ask — a gap, stated, never a pass
 
-SEVERITY = {LEAK: "high", FOREIGN_ROWS: "high", GATE_NOT_REACHED: "medium",
+SEVERITY = {LEAK: "high", FOREIGN_ROWS: "high", PEER_ROWS: "high", GATE_NOT_REACHED: "medium",
             LOCKED_OUT: "medium", PUBLIC_RECON: "medium", UNKNOWN: "low",
             NOT_MEASURED: "gap", OK: "none"}
 
@@ -426,8 +479,16 @@ WHY_UNPROBED_WRITE = ("a read of this path is not expected to be refused, so the
 WHY_NO_FOREIGN_DECLARED = ("this expectation is judged by whether another tenant's rows came back, "
                            "and no other tenant is declared for this account — so the question was "
                            "never asked (it is NOT a clean answer)")
+WHY_NO_PEER_DECLARED = ("this expectation is judged by whether a COLLEAGUE's rows came back, and "
+                        "no second employee in this tenant declares a person marker — so the "
+                        "question was never asked (it is NOT a clean answer)")
 WHY_OTHER_DOOR = ("a different door stopped this probe before the gate under test, so nothing about "
                   "that gate was measured")
+
+
+# EVERY reason a gap can carry, in one tuple — so a reader (and a test) can ask the module what the
+# complete set is instead of keeping a list of its own that goes stale the day a fourth is added.
+WHY_REASONS = (WHY_UNPROBED_WRITE, WHY_NO_FOREIGN_DECLARED, WHY_NO_PEER_DECLARED, WHY_OTHER_DOOR)
 
 
 def not_measured_why(probe, foreign_markers=(), body=""):
@@ -440,7 +501,7 @@ def not_measured_why(probe, foreign_markers=(), body=""):
     if blinded_verdict(text):
         return WHY_OTHER_DOOR
     if judgeable_verdict(expect, foreign_markers) == NOT_MEASURED:
-        return WHY_NO_FOREIGN_DECLARED
+        return WHY_NO_PEER_DECLARED if probe.get("question") == Q_PEER else WHY_NO_FOREIGN_DECLARED
     return ""
 
 
@@ -449,6 +510,12 @@ def _foreign_in(text, markers):
     body asks the same question the same way — a second copy of this loop is how one branch ends up
     checking and another not (which is exactly what happened before 2026-11-23)."""
     return any(m and str(m) in text for m in (markers or ()))
+
+
+def whose_rows_verdict(probe):
+    """WHICH leak this is. ONE home, so both body-reading branches name it identically and a reader
+    can tell a cross-tenant leak from a cross-colleague one without reading the markers."""
+    return PEER_ROWS if probe.get("question") == Q_PEER else FOREIGN_ROWS
 
 
 def verdict(probe, status, body="", foreign_markers=()):
@@ -530,7 +597,7 @@ def verdict(probe, status, body="", foreign_markers=()):
             return blind
         leak = _foreign_in(text, foreign_markers)
         if leak:
-            return FOREIGN_ROWS
+            return whose_rows_verdict(probe)
         return OK if code < 500 else UNKNOWN
 
     if expect == EXPECT_NO_FOREIGN_ROWS:
@@ -539,7 +606,7 @@ def verdict(probe, status, body="", foreign_markers=()):
         blind = judgeable_verdict(expect, foreign_markers)
         if blind:
             return blind                    # was `UNKNOWN` — a thing we could not ASK is a GAP, and
-        return FOREIGN_ROWS if _foreign_in(text, foreign_markers) else OK
+        return whose_rows_verdict(probe) if _foreign_in(text, foreign_markers) else OK
 
     return UNKNOWN
 
@@ -557,7 +624,8 @@ def findings(results):
 def gaps(results):
     """What this run could not ask, as data — the honest other half of a clean report."""
     return tuple(sorted((r for r in results if r.get("verdict") == NOT_MEASURED),
-                        key=lambda r: (str(r.get("path")), str(r.get("declared_method")))))
+                        key=lambda r: (str(r.get("path")), str(r.get("declared_method")),
+                                       str(r.get("question")))))
 
 
 def coverage(schema, module, results, accounts=()):
@@ -565,7 +633,11 @@ def coverage(schema, module, results, accounts=()):
     no credential is reported as `skipped`, so a run with no test accounts can never read as a pass.
 
     Every declared account is named SEPARATELY. Two reps in one tenant are two measurements, and
-    rolling them into one "rep: ran" would hide the case where only one of them could sign in."""
+    rolling them into one "rep: ran" would hide the case where only one of them could sign in.
+
+    A PROBE IS A QUESTION, NOT A REQUEST (§CORE-42.10). One answer that is judged both for another
+    tenant's rows and for a colleague's counts as two, because two things were asked of it — and if
+    only one of them could be judged, the other must show up here as the gap it is."""
     ops = modules_from_schema(schema).get(module, ())
     seen = {(r.get("persona")) for r in results}
     # The three kinds are always listed, present or not; each declared account is listed as well, so
@@ -703,6 +775,15 @@ def _markers_for(accounts, persona):
     return foreign_markers(accounts, persona)
 
 
+def unseeable_markers(accounts, persona):
+    """Every marker that must NEVER appear in this identity's answer, BY QUESTION. ONE home: a
+    caller asks for the set belonging to the question it is judging and cannot assemble its own.
+    The two sets are deliberately NOT unioned — a match has to say which leak it is, and an empty
+    set has to say which question went unasked."""
+    return {Q_CROSS_TENANT: _markers_for(accounts, persona),
+            Q_PEER: peer_markers(accounts, persona) if persona != ANON else ()}
+
+
 def run(base_url, module, run_index=None, workers=4):
     import concurrent.futures as cf
     schema = fetch_schema(base_url)
@@ -722,27 +803,36 @@ def run(base_url, module, run_index=None, workers=4):
     plan = [p for p in plan_for_module(schema, module, personas=tuple(tokens), base_url=base_url)]
 
     def one(p):
+        """ONE request — and one ROW PER QUESTION that request can settle (§CORE-42.10)."""
         if p.get("probe") == UNPROBED:
             # Nothing is sent. The row exists so the gap is in the report rather than in nobody's head.
-            return {**p, "status": None, "verdict": NOT_MEASURED,
-                    "severity": SEVERITY[NOT_MEASURED], "body": "",
-                    "why": str(p.get("why") or "").strip() or not_measured_why(p)}
+            return [{**p, "status": None, "verdict": NOT_MEASURED,
+                     "severity": SEVERITY[NOT_MEASURED], "body": "",
+                     "why": str(p.get("why") or "").strip() or not_measured_why(p)}]
         send_guard(p, base_url)
         headers = {"Authorization": f"Bearer {tokens[p['persona']]}"} if tokens.get(p["persona"]) else {}
         status, body = _http(p["method"], base_url.rstrip("/") + p["path"], headers)
-        # EVERY signed-in answer is checked for another tenant's content, not only the admin's: a
-        # rep of tenant A receiving tenant B's store code is the same leak wearing a smaller hat.
-        v = verdict(p, status, body, foreign_markers=_markers_for(accounts, p["persona"]))
-        row = {**p, "status": status, "verdict": v, "severity": SEVERITY.get(v, "low"),
-               "body": body[:300] if v != OK else ""}
-        # A GAP NAMES ITS CAUSE (§CORE-42.9), dereferenced — never a reason invented here.
-        if v == NOT_MEASURED and not str(row.get("why") or "").strip():
-            row["why"] = not_measured_why(p, _markers_for(accounts, p["persona"]), body)
-        return row
+        # EVERY signed-in answer is checked for content that is not this caller's, not only the
+        # admin's — and for BOTH meanings of that: another TENANT's rows and a COLLEAGUE's rows.
+        # Which questions one answer can settle is asked of `questions_for`, never decided here.
+        unseeable = unseeable_markers(accounts, p["persona"])
+        rows = []
+        for question in questions_for(p["persona"], p.get("expect")):
+            pq = {**p, "question": question}
+            marks = unseeable[question]
+            v = verdict(pq, status, body, foreign_markers=marks)
+            row = {**pq, "status": status, "verdict": v, "severity": SEVERITY.get(v, "low"),
+                   "body": body[:300] if v != OK else ""}
+            # A GAP NAMES ITS CAUSE (§CORE-42.9), dereferenced — never a reason invented here.
+            if v == NOT_MEASURED and not str(row.get("why") or "").strip():
+                row["why"] = not_measured_why(pq, marks, body)
+            rows.append(row)
+        return rows
 
     results = []
     with cf.ThreadPoolExecutor(workers) as ex:
-        results.extend(ex.map(one, plan))
+        for rows in ex.map(one, plan):
+            results.extend(rows)
     cov = coverage(schema, module, results, accounts=accounts)
     return {"base_url": base_url, "module": module, "run_index": run_index, "coverage": cov,
             "findings": findings(results), "gaps": gaps(results),

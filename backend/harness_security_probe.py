@@ -611,12 +611,89 @@ ok(_run.count("not_measured_why(") == 2,
 ok("could not" not in _run and "never asked" not in _run,
    "N10 run() invents no reason text of its own")
 ok(_PSRC.count("def not_measured_why(") == 1, "N11 ONE home for 'why was this not measured'")
+ok(len(set(sp.WHY_REASONS)) == len(sp.WHY_REASONS) >= 4 and all(sp.WHY_REASONS),
+   "N14 the complete set of reasons is DECLARED, so nothing asks for a list of its own")
+for _r in (sp.not_measured_why(_UNPROBED_ROW), sp.not_measured_why(_NO_MARKER_ROW, (), "[]")):
+    ok(_r in sp.WHY_REASONS, "N15 every reason the one home returns is one it declares")
 # The reasons must be DERIVED from the rules, not re-spelled beside them.
 _why = _PSRC.split("def not_measured_why(")[-1].split("\ndef ")[0]
 ok("judgeable_verdict(" in _why and "blinded_verdict(" in _why,
    "N12 ★ the reason asks the verdict rules; it keeps no second copy of them")
 ok("MARKER_DEPENDENT" not in _why and "BLINDED_MARKS" not in _why,
    "N13 and reaches past them to no declaration of its own")
+
+
+# ── §O  "whose rows" is TWO questions, and both are asked ─────────────────────────────────────────
+section("§O  a colleague's rows inside one tenant is its own question (§CORE-42.10)")
+# WHY THIS EXISTS. §CORE-42 was built because two real leaks were found by accident. The SECOND one
+# (§STOREOPS-07.65) needed no second tenant at all: Manan's colleague's hours came back in Manan's
+# own request. Until 2026-11-28 this probe checked a body against ANOTHER TENANT's markers and
+# nothing else, so the question its own founding incident poses could not be expressed. A control
+# that cannot ask its own incident's question is the §CORE-42 accident happening to §CORE-42.
+_A1 = sp._account_row(sp.REP, "ta", "a1@x", "P1", ("TENANT-A",), 1, person_markers=("E297",))
+_A2 = sp._account_row(sp.REP, "ta", "a2@x", "P2", ("TENANT-A",), 2, person_markers=("E298",))
+_B1 = sp._account_row(sp.REP, "tb", "b1@x", "P3", ("TENANT-B",), 1, person_markers=("E401",))
+_ACCTS = (_A1, _A2, _B1)
+ok(sp.peer_markers(_ACCTS, _A1["label"]) == ("E298",),
+   "O1 ★ a rep's peer set is their COLLEAGUE's person marker — the question Manan's case poses")
+ok("E297" not in sp.peer_markers(_ACCTS, _A1["label"]),
+   "O2 an account's OWN person marker is never in its peer set, or every honest answer leaks")
+ok("TENANT-A" not in sp.peer_markers(_ACCTS, _A1["label"]),
+   "O3 ★ a TENANT marker is never a peer marker — both reps share it, so it proves nothing")
+ok("E401" not in sp.peer_markers(_ACCTS, _A1["label"]),
+   "O4 another tenant's rep is a cross-tenant question, not a peer one")
+ok(sp.peer_markers((_A1,), _A1["label"]) == (),
+   "O5 one rep alone has NO peer set — and an empty set is a gap, never a clean answer")
+ok(sp.peer_markers(_ACCTS, "rep:nobody#9") == (), "O6 an unknown label invents no peer set")
+# The two sets stay SEPARATE: a match must say which leak it is, an empty set which question is unasked.
+ok(sp.questions_for(_A1["label"], sp.EXPECT_REACH) == sp.WHOSE_ROWS,
+   "O7 ★ an employee's own surface is judged for BOTH a tenant's rows and a colleague's")
+ok(sp.questions_for(sp.CROSS, sp.EXPECT_NO_FOREIGN_ROWS) == (sp.Q_CROSS_TENANT,),
+   "O8 a tenant's OWN admin reading that tenant's rows is the job, not a peer leak")
+ok(sp.questions_for(_A1["label"], sp.EXPECT_REFUSE) == (sp.Q_CROSS_TENANT,),
+   "O9 a refusal settles every question at once — no body is read, so no second row")
+ok(sp.questions_for(_A1["label"], sp.EXPECT_PUBLIC) == (sp.Q_CROSS_TENANT,),
+   "O10 and so does a declared-public surface")
+# The verdicts: a leak must name WHICH leak, and the peer one is high, like the other.
+_PEER_PROBE = {"persona": _A1["label"], "method": "GET", "path": "/p", "probe": sp.DIRECT_PROBE,
+               "expect": sp.EXPECT_REACH, "question": sp.Q_PEER}
+_XT_PROBE = {**_PEER_PROBE, "question": sp.Q_CROSS_TENANT}
+ok(sp.verdict(_PEER_PROBE, 200, '[{"employee_id": "E298"}]', ("E298",)) == sp.PEER_ROWS,
+   "O11 ★ a COLLEAGUE's row in a rep's own answer is a finding — the §STOREOPS-07.65 class")
+ok(sp.verdict(_XT_PROBE, 200, '[{"store": "TENANT-B"}]', ("TENANT-B",)) == sp.FOREIGN_ROWS,
+   "O12 and a cross-tenant leak is still named as that, not folded into one verdict")
+ok(sp.SEVERITY[sp.PEER_ROWS] == sp.SEVERITY[sp.FOREIGN_ROWS] == "high",
+   "O13 a colleague's rows is as severe as another tenant's — Manan's case WAS the colleague one")
+ok(sp.verdict(_PEER_PROBE, 200, '[{"employee_id": "E297"}]', ("E298",)) == sp.OK,
+   "O14 the rep's OWN rows on their own surface are not a finding (★ NO LOCKOUT ★ stays honest)")
+ok(sp.verdict(_PEER_PROBE, 403, "[]", ("E298",)) == sp.LOCKED_OUT,
+   "O15 the door question is still answered first and is unchanged by this")
+# ★ AND THE EMPTY-SET RULE, WHICH IS THE WHOLE POINT: no colleague declared is a GAP, with its own
+# reason. `200 []` from a rep's surface is exactly what production answered on 2026-11-28, and
+# reading it as clean is what this section exists to prevent.
+ok(sp.verdict(_PEER_PROBE, 200, "[]", ()) == sp.NOT_MEASURED,
+   "O16 ★ no colleague declared is NOT_MEASURED — an empty answer proves nothing")
+ok(sp.not_measured_why(_PEER_PROBE, (), "[]") == sp.WHY_NO_PEER_DECLARED,
+   "O17 ★ and the gap says a COLLEAGUE was never identified, not that a tenant was")
+ok(sp.not_measured_why(_XT_PROBE, (), "[]") == sp.WHY_NO_FOREIGN_DECLARED,
+   "O18 while the cross-tenant gap keeps its own, different reason")
+ok(sp.WHY_NO_PEER_DECLARED != sp.WHY_NO_FOREIGN_DECLARED,
+   "O19 two questions, two reasons — one reason for both would send the reader to the wrong fix")
+# ANTI-UN-WIRING: `run()` must ask BOTH one-homes rather than check one set of its own.
+_r = _PSRC.split("\ndef run(")[-1]
+ok("questions_for(" in _r and "unseeable_markers(" in _r,
+   "O20 ★ run() dereferences which questions to ask AND whose markers to ask with")
+ok("_markers_for(" not in _r,
+   "O21 ★ and no longer judges a body against the foreign set alone (un-wire it and this trips)")
+ok(_PSRC.count("def peer_markers(") == 1 and _PSRC.count("def questions_for(") == 1
+   and _PSRC.count("def unseeable_markers(") == 1 and _PSRC.count("def whose_rows_verdict(") == 1,
+   "O22 ONE home each")
+_q = _PSRC.split("def questions_for(")[-1].split("\ndef ")[0]
+ok("MARKER_DEPENDENT" in _q and "kind_of(" in _q,
+   "O23 which questions an answer settles is derived from the declared rules, not a path list")
+_u = _PSRC.split("def unseeable_markers(")[-1].split("\ndef ")[0]
+ok("peer_markers(" in _u and "_markers_for(" in _u,
+   "O24 the marker home assembles from the two one-homes and declares nothing itself")
 
 
 # ── §H  no second copy of any declaration ─────────────────────────────────────────────────────────
