@@ -604,7 +604,7 @@ def sign_in(account):
         email, password = os.environ.get(creds[0]), os.environ.get(creds[1])
     else:
         email, password = account.get("email"), os.environ.get(account.get("password_env", ""))
-    sb_url, sb_key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_ANON_KEY")
+    sb_url, sb_key = os.environ.get("SUPABASE_URL"), sign_in_key()
     if not (email and password and sb_url and sb_key):
         return None
     import urllib.error
@@ -618,6 +618,53 @@ def sign_in(account):
             return json.loads(r.read())["access_token"]
     except Exception:
         return None
+
+
+# ── THE SIGN-IN KEY — one home, dereferenced (index §CORE-42.8) ──────────────────────────────────
+# WHY THIS EXISTS. For five runs (2026-11-23 .. 2026-11-27) every signed-in persona reported
+# `skipped / measured: False` for "no credential", and the credential was present the whole time
+# under the HOUSE's own name. This file had invented `SUPABASE_ANON_KEY`; the platform calls that
+# fact `SUPABASE_KEY` (`app/core/config.Settings.SUPABASE_KEY`, the fallback
+# `app/core/database.get_supabase` already uses). A second name for one fact is the duplicate defect
+# CLAUDE.md forbids, and here it disabled THE CONTROL: the probe reported a gap it had manufactured,
+# which is precisely the accident §CORE-42 exists to prevent.
+#
+# ★ A SERVICE-CLASS CREDENTIAL IS REFUSED, NOT USED ★ `apikey` on /auth/v1/token is a PUBLIC key by
+# design. If the house variable ever holds a service_role key, presenting it here would hand a
+# privileged credential to an auth endpoint, so this returns None and the persona is reported
+# unmeasured — the same answer as "no key", because an unusable key is not a key.
+_SERVICE_PREFIXES = ("sb_secret_",)
+
+
+def _is_service_class(key):
+    """True when this key is a service_role credential. Never raises, never logs the value."""
+    k = str(key or "")
+    if k.startswith(_SERVICE_PREFIXES):
+        return True
+    parts = k.split(".")
+    if len(parts) != 3:                      # not a JWT; a publishable key is anon-class
+        return False
+    import base64
+    try:
+        pad = parts[1] + "=" * (-len(parts[1]) % 4)
+        return json.loads(base64.urlsafe_b64decode(pad)).get("role") == "service_role"
+    except Exception:
+        return False                         # undecodable is not evidence of privilege
+
+
+def sign_in_key(env=None):
+    """THE key a password grant is sent with. ONE HOME: the platform's own `SUPABASE_KEY`.
+
+    `PROBE_SUPABASE_ANON_KEY` overrides it for the case where the probe must sign in against a
+    DIFFERENT project than the backend reads — an explicit override, not a second name for the same
+    fact. The legacy `SUPABASE_ANON_KEY` is still honoured so an environment already carrying it
+    keeps working. Returns None when nothing usable is configured."""
+    env = os.environ if env is None else env
+    for name in ("PROBE_SUPABASE_ANON_KEY", "SUPABASE_ANON_KEY", "SUPABASE_KEY"):
+        key = str(env.get(name, "") or "").strip()
+        if key and not _is_service_class(key):
+            return key
+    return None
 
 
 def _markers_for(accounts, persona):

@@ -51129,6 +51129,55 @@ pure harness cannot reach. Account recipe for the owner:
 `/mnt/project-files/security-probe/TEST_ACCOUNTS_2026-11-23.md`. The six logins are the owner's to
 create; nothing here creates or alters an account.
 
+### §CORE-42.8 THE CONTROL MANUFACTURED THE GAP IT REPORTED (2026-11-28)
+
+For **five consecutive runs** (2026-11-23 .. 2026-11-27) every signed-in persona was reported
+`skipped / measured: False` with the reason *"no credential configured"*, and the credential was
+configured the whole time — under the platform's own name.
+
+`security_probe.sign_in` read `SUPABASE_ANON_KEY`. This platform calls that fact **`SUPABASE_KEY`**
+(`app/core/config.Settings.SUPABASE_KEY`, the fallback `app/core/database.get_supabase` already
+dereferences). One fact, two names, and the reader knew only the one nobody sets. The environment's
+key was verified anon-class by its own `role` claim before any of this was concluded.
+
+**Why it is worse than an ordinary duplicate.** The duplicate rule (CLAUDE.md, §19.18) exists
+because two copies drift. Here the second name did not drift — it was simply never filled, and the
+component it disabled was **the control**. §CORE-42 exists because two real leaks were found by
+accident rather than by a check; this probe then spent five runs reporting a gap **of its own
+making**, in the one persona that is the Manan case. A green control measuring nothing is the
+accident §CORE-42 was built to prevent, happening to §CORE-42.
+
+**Two other things believed to be blockers, and neither was.** Both were told to the owner as
+blockers and both were wrong, so they are recorded here rather than quietly dropped:
+- `app_users.must_reset_password = true` is enforced **only in the browser**
+  (`frontend/.../layout.tsx` redirects to the password screen). There is no backend check, so it
+  cannot stop a probe that calls the API with a bearer token. The account recipe's "trap 3" is a
+  trap for a *human* signing in, not for the probe.
+- `app_users.store_code` does not need setting: `core/scope` documents four REAL rep logins in
+  production carrying `store_code=NULL` with only `employees.home_store` set, and
+  `self_store_codes` falls back to it. The NULL shape is the *realistic* one.
+
+**ONE HOME:** `security_probe.sign_in_key()`. It dereferences `SUPABASE_KEY`, honours the legacy
+`SUPABASE_ANON_KEY` so a configured environment is never broken, and accepts
+`PROBE_SUPABASE_ANON_KEY` as an EXPLICIT override for signing in against a different project — an
+override is a choice, not a second name for one fact.
+
+**★ A SERVICE-CLASS CREDENTIAL IS REFUSED, NOT USED ★** `apikey` on `/auth/v1/token` is a public key
+by design. If the house variable ever holds a `service_role` key, presenting it would hand a
+privileged credential to an auth endpoint, so `sign_in_key` returns `None` and the persona reads
+unmeasured — the same answer as "no key", because an unusable key is not a key. Detected by the JWT
+`role` claim and by the `sb_secret_` prefix; an undecodable key is never treated as evidence of
+privilege.
+
+**THE LOCK:** `harness_security_probe.py` §M, 11 checks (188 -> 199). M1 is the incident itself: the
+house name alone must suffice. M5–M7 are the service-key refusal. **M9/M10 are the anti-un-wiring** —
+`sign_in` must ASK the one home and keep no variable name of its own; verified armed by un-wiring it
+and watching exactly those two trip, not assumed (the §CORE-53 lesson: a source-text lock can pass
+while the fix is un-wired, and the first measurement of that here used the wrong failure marker and
+read zero).
+
+No migration. No schema or permission change.
+
 ## §ACCOUNT-02. A FROZEN COPY OF A MEASUREMENT MUST NOT OUTRANK IT IN SILENCE (reported 2026-11-12)
 
 Owner, verbatim, after pressing **⚙️ Compute statements** on `/accounts`: *"in the accoutn module i
