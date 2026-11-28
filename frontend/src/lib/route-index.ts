@@ -89,6 +89,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/admin/support/failures' },
   { path: '/admin/support/fix-requests' },
   { path: '/admin/tenant-gates' },
+  { path: '/admin/tenant-readiness' },
   { path: '/admin/tenant-settings' },
   { path: '/admin/tenants' },
   { path: '/admin/training' },

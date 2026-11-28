@@ -1889,7 +1889,31 @@ _all_routes = _flatten_routes(real_app.routes)
 # `payroll_approval._resolve_period` (owner 2026-10-30) — the integration test proves a weekly tenant
 # and a fortnightly one each get their own period from the same request, and that neither tenant's
 # stores, hours, approvals or run records reach the other's board.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1880"))
+# 1880 -> 1881, 2026-11-28 (PR for §39.4, the super admin's per-company ONBOARDING & INTEGRATIONS
+# board). RE-VERIFIED THE HOUSE WAY: `git fetch origin main` first, then
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly ONE added route and
+# none removed (re-counted after merging a newer main, which had moved the base pin to 1880 itself —
+# the pin is that number plus this PR's one, never the figure this branch measured before the merge):
+#   GET /commcalc/setup-documents/tenants  — per company: the files it owes because of what IT
+#                                            declared, ticked off, and the integrations it will have
+# Gate: `setup_router._require_super_admin` (core/router's own super-admin gate), checked BEFORE any
+# read — the board is cross-tenant by nature, so there is no tenant-scoped mode of it, and
+# harness_tenant_readiness.py §F fails the build if a read is placed above the gate or if the route
+# starts taking its scope from the caller's own `x-active-org` header. It FAILS CLOSED: a caller who
+# is not a platform super admin gets 401/403 and no company is named in the refusal.
+# Money: NONE, and structurally so. The route is a GET and the whole surface is READ-ONLY —
+# `setup_documents.checklist` registers no feed and stamps no `documents_setup_done_at`, which §C7 of
+# the lock fails the build over, and the integration test asserts that opening the board leaves
+# `core.import_feed`, `storeops.tenants` and `commcalc.connector_instances` byte-identical. No rate,
+# payout, commission or tax figure is read: the only figures are COUNTS of documents and connectors.
+# Cross-tenant negatives: every per-company read is org-scoped AT the query, and WHICH DOCUMENTS AND
+# CONNECTORS A COMPANY HAS is a REQUIRED argument — `tenant_readiness.integrations` and `tenant_card`
+# take `declaration` with no house default behind it (owner 2026-10-30), which §E of the lock
+# enforces. The integration test proves two companies on different carriers each get their own
+# documents and connectors from the same request, that a franchise company running no carrier is
+# asked for no wireless report, and that a seeded portal PASSWORD appears nowhere in the payload
+# (only `_connector_creds`' presence flags, which discard the value).
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1881"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

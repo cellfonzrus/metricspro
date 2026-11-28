@@ -74,19 +74,21 @@ def is_generic(kind):
     return not kind.get("applies_to_carrier") and not kind.get("applies_to_vertical")
 
 
+def applicable_documents(visible, uses_carriers=True):
+    """EVERY setup document that applies to THIS tenant, required or not: its visible kinds (the ONE visibility
+    function already applied), minus the generic wireless reports a business type that runs no carrier never sees —
+    the vertical's own `uses_carriers` DATA, so a franchise store is never asked for an IMEI sales report.
+
+    THE ONE ANSWER to "which documents apply to this tenant" (owner 2026-11-28: the super-admin board lists the
+    optional ones too, so it can show what we upload as well as what we owe). `required_documents` is this list
+    FILTERED — the board's checklist and the setup gate therefore cannot ask different questions."""
+    return [k for k in (visible or []) if not (is_generic(k) and uses_carriers is False)]
+
+
 def required_documents(visible, uses_carriers=True):
-    """The documents THIS tenant must upload: its visible kinds (the ONE visibility function already applied) that the
-    platform marks required. A generic (unscoped) document is required only for a business type that uses carriers —
-    the vertical's own `uses_carriers` DATA, so a franchise store is never asked for an IMEI sales report."""
-    out = []
-    for k in visible or []:
-        f = setup_fields(k)
-        if not f["required"]:
-            continue
-        if is_generic(k) and uses_carriers is False:
-            continue
-        out.append(k)
-    return out
+    """The documents THIS tenant MUST upload — `applicable_documents` filtered to the ones the platform marks
+    required. The gate and the reminders read this; the super-admin board reads the whole list."""
+    return [k for k in applicable_documents(visible, uses_carriers) if setup_fields(k)["required"]]
 
 
 def sweep_upload_types():
@@ -145,11 +147,28 @@ def upload_path(kind, fields=None):
     return INTAKE_PATH if (kind.get("landing") in RK.INTAKE_LANDINGS) else None
 
 
+def upload_link(kind, fields=None):
+    """WHERE A PERSON GOES TO UPLOAD THIS DOCUMENT — always a page, never None (owner 2026-11-28: *"a link to
+    upload the report must be provided for luxelink or any other carrier when thier metrics come to play"*).
+
+    `upload_path` answers the NARROWER question "is there a page other than the wizard?", and None is its honest
+    answer for a document whose upload control sits ON the wizard — the setup wizard renders that control itself,
+    so None means "right here". Any OTHER surface that lists a document, though, turns that None into a dead end:
+    the document a company is being asked for is exactly the one it then cannot find. So the fallback lives here,
+    DEFINED IN TERMS OF `upload_path` rather than beside it, and `harness_tenant_readiness.py` §C5 fails the build
+    if a registry row can reach a surface with no upload link at all.
+    """
+    f = fields or setup_fields(kind)
+    return upload_path(kind, f) or f.get("upload_path") or WIZARD_PATH
+
+
 def allow_paths(docs):
     """The pages a gated admin may still open: the wizard, and every page a document's upload / automation needs."""
     out = [WIZARD_PATH, INTAKE_PATH, EMAIL_AUTOMATION_PATH]
     for d in docs or []:
-        for p in (d.get("upload_path"), (d.get("automation") or {}).get("setup_link")):
+        # `upload_link` is included so the page the document's own link POINTS AT is a page the gated admin may
+        # actually open — a link the gate then refuses is the same dead end from the other side.
+        for p in (d.get("upload_path"), d.get("upload_link"), (d.get("automation") or {}).get("setup_link")):
             if p and p not in out:
                 out.append(p)
     return out
@@ -233,6 +252,8 @@ def document_status(kind, feed, status, proof, now=None):
         "download_steps": f["download_steps"], "download_url": f["download_url"],
         "source_hint": kind.get("source_hint"), "upload_types": list(kind.get("upload_types") or []),
         "upload_path": upload_path(kind, f),
+        # Always a page — see upload_link. `upload_path` keeps its narrower meaning for the wizard's own gate.
+        "upload_link": upload_link(kind, f),
         "landing": kind.get("landing"),
         "cadence": cadence_of((feed or {}).get("cadence_hours")) or f["default_cadence"],
         "default_cadence": f["default_cadence"],
@@ -242,6 +263,61 @@ def document_status(kind, feed, status, proof, now=None):
         "skipped": skipped, "skipped_until": (feed or {}).get("muted_until") if skipped else None,
         "automation": proof,
     }
+
+
+def _build_docs(kinds, feed_for, evidence, runs, now=None):
+    """THE ONE PLACE a document becomes a row. Both callers go through it — the tenant's setup wizard
+    (`_evaluate`, whose feeds already carry import_health's verdict) and the super admin's per-tenant board
+    (`checklist`, which judges un-registered documents against their own candidate) — so "has this document
+    arrived" cannot have two answers that drift (CLAUDE.md, "a fix is a DESIGN fix").
+
+    `feed_for(kind)` returns the tenant's own core.import_feed row when the document has one, else None. An
+    un-registered document is judged against `feed_candidate`'s probes — the row it WOULD carry once registered —
+    rather than reading as "never": an optional document the tenant uploads every month is uploaded, and a board
+    that said otherwise would be inventing a gap.
+    """
+    now = now or _now()
+    out = []
+    for k in kinds or []:
+        fr = feed_for(k) if feed_for else None
+        base = fr or feed_candidate(k) or {}
+        status = base if "state" in base else IH.feed_status(base, evidence or [], now)
+        out.append(document_status(k, base, status, automation_proof(k, runs, now), now))
+    return out
+
+
+def document_feeds(client, org_id):
+    """{feed_key: row} — the tenant's OWN setup-document feeds (core.import_feed, `kind:` namespace). Read, never
+    derived: the super-admin board must not register a feed in somebody else's tenant just by being looked at."""
+    try:
+        rows = (client.schema("core").table("import_feed").select("*")
+                .eq("org_id", org_id).limit(5000).execute().data) or []
+    except Exception as e:                                              # pragma: no cover - I/O guard
+        print(f"WARN setup_documents could not read document feeds for {org_id}: {e}")
+        return {}
+    # The `kind:` namespace is selected HERE rather than with a server-side pattern: one org's feeds are a small
+    # bounded set either way, and a pattern operator the test double does not implement failed SILENTLY into the
+    # I/O guard above — every document read as un-registered and the board lost the tenant's chosen cadence.
+    return {r["feed_key"]: r for r in rows
+            if str(r.get("feed_key") or "").startswith(FEED_PREFIX)}
+
+
+def checklist(client, org_id, evidence=None, runs=None, now=None):
+    """EVERY document this tenant could upload, required or not, ticked off against what actually arrived — the
+    super admin's per-tenant view (owner 2026-11-28, index §39.4).
+
+    READ-ONLY by design. This is a read of SOMEBODY ELSE'S tenant: it registers no feed, stamps no setup-done and
+    writes nothing, so looking at a company on the board can never change that company's state. The arrival verdict
+    is import_health's own (`feed_status` over the kind's probes), the same one the wizard and the reminder read.
+    """
+    visible, uses_carriers, done_at, name = tenant_context(client, org_id)
+    kinds = applicable_documents(visible, uses_carriers)
+    feeds = document_feeds(client, org_id)
+    ev = evidence if evidence is not None else IH.read_evidence(client, org_id)
+    docs = _build_docs(kinds, lambda k: feeds.get(feed_key(k["key"])),
+                       ev, runs if runs is not None else load_automation_runs(client), now)
+    return {"company": name, "documents": docs, "uses_carriers": uses_carriers,
+            "gate": gate(docs, done_at), "setup_done_at": done_at}
 
 
 def gate(docs, done_at):
@@ -389,10 +465,9 @@ def _evaluate(client, org_id, persist=True):
     by_key = {f.get("feed_key"): f for f in health.get("feeds") or []}
     runs = load_automation_runs(client)
     now = _now()
-    docs = []
-    for k in docs_kinds:
-        fr = by_key.get(feed_key(k["key"]))
-        docs.append(document_status(k, fr, fr, automation_proof(k, runs, now), now))
+    # THE ONE BUILDER (see _build_docs): the feeds import_health returned already carry its verdict, so the
+    # wizard's rows and the super-admin board's rows are assembled by the same code from the same facts.
+    docs = _build_docs(docs_kinds, lambda k: by_key.get(feed_key(k["key"])), None, runs, now)
     g = gate(docs, done_at)
     if persist and done_at is None and g["complete"]:
         try:

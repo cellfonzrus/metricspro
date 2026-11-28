@@ -7923,6 +7923,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `PUT /tile-layout` (fail-closed: house/foreign → super-admin; own org → `menu_layout` grant) | `commcalc/router.py` (`put_tile_layout`) | §14 D1 |
 | `GET/PUT /tile-layout?module=super-admin-toolbox` — the Super Admin Toolbox's tile arrangement (NO new endpoint: the same D1 pair; the built-in tiling is `NavItem.tile` data, a saved layout wins) | `commcalc/router.py` (`get_tile_layout` / `put_tile_layout`) | §38 |
 | `GET /commcalc/setup-documents` · `GET /commcalc/setup-documents/gate` · `PUT /commcalc/setup-documents/{key}` (import-health view / edit gates) · `GET/PUT/POST /commcalc/report-kinds/house` · `POST /commcalc/setup-documents/reopen` (super admin) | `commcalc/setup_router.py` → `commcalc/setup_documents.py` | §39 |
+| `GET /commcalc/setup-documents/tenants` (super admin; `?org_id=` narrows) — THE per-company onboarding & integrations board | `commcalc/setup_router.py::get_tenant_readiness` → `commcalc/tenant_readiness.py` + `setup_documents.checklist` + `connector_registry.visible` | §39.4 |
 | `POST /nav-labels`, `POST /nav-layout` (RETROFIT 2026-09-01: were UNGATED — now fail-closed `menu_layout` gate, non-super pinned to own org) | `commcalc/router.py` (`set_nav_label`/`set_nav_layout`) | §14 D1 |
 | `POST /notify/send`, `POST /notify/run-due` → report keys `storeops_payroll` / `storeops_hours_approval` / `storeops_payroll_tax` / `storeops_payroll_expenses` / `storeops_attendance` / `storeops_lateness` (W3 scheduled workforce reports) | `notify/router.py` `_dispatch` → `report_registry.build_payload` → `notify/workforce_reports.py` builders | §14 W3 |
 | `GET /storeops/payroll-raw` (payroll-tax page inputs; mig-434 pay gate, FAIL-CLOSED 403 — ALL-money feed, §19.12 closed 2026-09-01; route `payroll_raw_route`, shared `payroll_raw()` stays ungated for pre-gated in-process callers) | `storeops/router.py` (`payroll_raw_route`) | §14 W3 |
@@ -19092,6 +19093,78 @@ job runs via `_SWEEP_SPECS`); §D gate + reminders (one per cycle, never before 
 validation + gates; §F wiring (feed registration in import_health's row shape, the sweep writer's job_run, the hourly tick, feed ownership, no portal
 word in code, the pure frontend gate, the alert scope listed); §G this section. Tested on local PG16: runs, re-runs without
 change, keeps an edit.
+
+### 39.4 ONBOARDING & INTEGRATIONS — the per-company board (owner 2026-11-28)
+
+Owner, verbatim: *"for teh superadmin dashboard need to add what files will be uploaded by which kind of carrier then
+list all files to be check ed off what we upload, then it shoudl also have whinch integrations it will HAVE"*.
+
+**Duplicate check (the build gate), stated so nobody re-derives it.** All three facts already had a home; what did not
+exist was a surface that JOINED them per company. Nothing was declared and no table was added:
+
+| The board shows | Read from (its one home) |
+|---|---|
+| which files, for which kind of carrier | `commcalc.report_kind` (mig 1010 + 1028) through **`report_kinds.visible_kinds`** — THE one visibility function — and the new `setup_documents.applicable_documents` (§39.1's list, widened to the OPTIONAL kinds too, since the owner asked for "all files"). `required_documents` is now literally that list FILTERED, so the checklist and the setup gate cannot ask different questions. Edited on `/admin/carrier-documents`. |
+| whether each file arrived | `setup_documents.checklist` → `setup_documents._build_docs` → **`core/import_health.py::feed_status`** over the kind's own `evidence_probes`. `_build_docs` is THE one place a document becomes a row and BOTH callers go through it (the tenant wizard's `_evaluate` and this board), so "has this document arrived" has one answer. A document with no `core.import_feed` row yet is judged against `feed_candidate`'s probes rather than reading "never". |
+| which integrations, and live or not | **`connector_registry.visible`** (mig 1014) for the SET — the same predicate every connector surface asks, so the board cannot offer what the product then refuses — and that company's own `commcalc.connector_instances` row plus `router._connector_status` / `_connector_creds` (credential PRESENCE only; no secret reaches the board) for `tenant_readiness.instance_state`. |
+
+**New:** `backend/app/modules/commcalc/tenant_readiness.py` (PURE composer: `integrations`, `instance_state`,
+`document_summary`, `integration_summary`, `tenant_card`, `STATES`, the `NOTICE_*` sentences) ·
+`GET /commcalc/setup-documents/tenants` (super admin only, cross-tenant by nature; `?org_id=` narrows) ·
+`setup_documents.applicable_documents` / `_build_docs` / `document_feeds` / `checklist` ·
+page `/admin/tenant-readiness` ("Onboarding & Integrations", Super Admin Toolbox → Companies & Onboarding, beside
+Carrier Documents), both tables in `ReportShell` so the standard filters, export and Send bar come for free.
+
+**READ-ONLY by design.** `checklist` registers no feed, stamps no `documents_setup_done_at` and writes nothing: looking
+at a company on this board can never change that company's state (`test_opening_the_board_writes_nothing…`).
+
+**EVERY TENANT, against its OWN declaration** (CLAUDE.md 2026-10-30). `declaration` is a REQUIRED argument of every
+function in `tenant_readiness` — never a parameter with a house default behind it — and a company that has declared
+nothing is TOLD so (`NOTICE_NOTHING_DECLARED` / `NOTICE_NO_DOCUMENTS`) rather than shown a green "0 of 0", which is the
+plausible-looking zero. **Gap reported, not guessed (measured live 2026-11-28):** only two carriers have any
+carrier-specific document declared, so the other companies' cards legitimately show generic reports only — that is a
+list to fill in on Carrier Documents, not a defect in the board.
+
+**WHAT "CONNECTED" MEANS, and the three things the first cut got wrong** (found by running the real production
+registry rows and declarations for all four live companies, 2026-11-28). `tenant_readiness.STATES` =
+`connected` / `failing` / `awaiting_run` / `no_credentials` / `manual_only` / `not_set_up`.
+- **A source with nothing to dispatch is `manual_only`, not a missing sign-in.** `tenant_readiness.dispatches`
+  decides it from the ROW'S OWN STRUCTURE — a `connector_instances` row with no `config_table` names no sweep
+  config, and `automatable=false` is the operator's own statement of the same thing (`implementation_spine
+  .automation_for`'s `manual_only`). Deciding it by the placeholder slug `POST /commcalc/connectors` defaults to
+  would be RULE TWO's vendor word in code AND would miss a row that carries a slug but still has no config. Four
+  such rows live today. Counted apart from `pending`, because a hand-uploaded source is working as intended.
+- **Unregistered sources are kept PER ROW, never folded under their slug** — several legitimately share that
+  placeholder slug, and folding them made two different vendors read as one integration.
+- **A connector a company HAS RUNNING that its declaration does not justify is REPORTED** (`applies: false` plus
+  the registry's own `why`, counted as `set_up_but_not_applicable`), not dropped. Withholding it is right on a
+  tenant surface — it is not on offer — and wrong here: it is the 2026-09-21 defect seen from the other side, and
+  only this board can see it.
+
+**EVERY DOCUMENT SAYS WHERE TO UPLOAD IT** (owner 2026-11-28: *"a link to upload the report must be provided for
+luxelink or any other carrier when thier metrics come to play"*). `setup_documents.upload_link` is that answer and is
+NEVER None: the registry's own page when it names one, else the guided intake for a landing the intake takes, else
+the Upload Wizard. It is DEFINED IN TERMS OF `upload_path` rather than beside it — `upload_path` keeps its narrower
+meaning ("a page other than the wizard?", whose honest answer is None for a document whose upload control sits ON the
+wizard), and any other surface listing that document would turn that None into a dead end for exactly the document
+somebody is being chased for. `allow_paths` now includes `upload_link`, so the page a document's link points at is
+one a gated admin may actually open. §C5b–C5g fail the build if any registry row can reach a surface with no upload
+link, and an integration test asserts it for every company's every document.
+
+**Security pass** (the 2026-10-30 rule, done before merge). The super-admin gate runs before any read; no org comes
+from the caller's own header; every per-company read is org-scoped AT the query; `_connector_creds` discards the
+password and the integration test asserts a seeded one appears nowhere in the payload. One finding fixed: a
+`download_url` is validated to http(s) by `clean_house_patch`, but a row written straight into the database bypasses
+that validator and the page is the only thing that turns it into a clickable `href` — the scheme is checked at the
+render too, and anything else is text.
+
+**Proof + lock.** `backend/harness_tenant_readiness.py` (stdlib, CI): §A one answer to "which documents apply"
+(required ⊂ applicable); §B one doc-row builder (both callers go through `_build_docs`, `document_status` has no other
+call site); §C the checklist ticks off what arrived and persists nothing; §D integrations (set = the registry's own
+`visible`, connected only from the company's own evidence, an unregistered slug never withheld); §E cross-tenant (the
+declaration is required, no company's documents or connectors reach another); §F super-admin authority before any
+read; §G this section. Integration: `backend/tests/integration/test_tenant_readiness_endpoint.py` — three companies of
+three shapes through the real app, including that no credential value is ever in the payload.
 
 ---
 

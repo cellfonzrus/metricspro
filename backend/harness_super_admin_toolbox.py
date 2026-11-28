@@ -138,6 +138,9 @@ operator_dir = os.path.join(APP, "(operator)")
 TOOLBOX_NATIVE = {
     "/admin/carrier-documents": "index §39 — the per-carrier setup-document list; a platform super-admin editor with no "
                                 "tenant-facing home, so the toolbox IS its home",
+    "/admin/tenant-readiness": "index \u00a739.4 \u2014 the per-company companion to Carrier Documents: what each company "
+                              "owes, ticked off, plus its integrations. A cross-tenant board only a platform super-admin "
+                              "may read, so it has no tenant-facing home either",
 }
 for i in copies:
     h = field(i, "href")

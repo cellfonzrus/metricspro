@@ -12,6 +12,7 @@ only HTTP: who may call, what they may change.
     PUT  /commcalc/report-kinds/house/{key}        edit one
     POST /commcalc/report-kinds/house              add one
     POST /commcalc/setup-documents/reopen          walk one tenant's admins through the wizard again
+    GET  /commcalc/setup-documents/tenants         THE per-company onboarding & integrations board (index §39.4)
 """
 import re
 from typing import Any, Optional
@@ -22,6 +23,7 @@ from app.core.database import get_supabase
 from app.core.schemas import LaxModel
 from app.modules.commcalc import report_kinds as RK
 from app.modules.commcalc import setup_documents as SD
+from app.modules.commcalc import tenant_readiness as TR
 from app.modules.core import import_health as IH
 
 router = APIRouter(prefix="/commcalc", tags=["setup-documents"])
@@ -227,6 +229,69 @@ def post_house_kind(body: HouseKindIn, authorization: str = Header(default=""), 
     except Exception as e:
         raise HTTPException(400, f"Could not add ({str(e)[:200]}).")
     return {"ok": True, "key": key}
+
+
+@router.get("/setup-documents/tenants")
+def get_tenant_readiness(org_id: str = "", authorization: str = Header(default=""),
+                         x_active_org: str = Header(default="")):
+    """THE SUPER ADMIN'S ONBOARDING & INTEGRATIONS BOARD (owner 2026-11-28, index §39.4): for every company, the
+    documents it is expected to upload — because of the carrier / POS / business type IT declared — ticked off
+    against what actually arrived, and the integrations it will have with connected or not.
+
+    Cross-tenant by nature, so super admin only; `?org_id=` narrows to one company. READ-ONLY: `SD.checklist`
+    registers no feed and stamps nothing, so opening the board can never change a company's state."""
+    _require_super_admin(authorization, x_active_org)
+    client = sb()
+    want = (org_id or "").strip()
+    try:
+        tenants = (client.schema("storeops").table("tenants").select("*").execute().data) or []
+    except Exception as e:
+        raise HTTPException(503, f"The company list could not be read ({str(e)[:160]}).")
+    if want:
+        tenants = [t for t in tenants if str(t.get("org_id")) == want]
+        if not tenants:
+            raise HTTPException(404, "no company with that id")
+    runs = SD.load_automation_runs(client)
+    cards, degraded = [], []
+    for t in sorted(tenants, key=lambda r: (r.get("name") or "").lower()):
+        org = str(t.get("org_id") or "")
+        if not org:
+            continue
+        try:
+            cards.append(_readiness_card(client, t, org, runs))
+        except Exception as e:                      # one unreadable company never blanks the board
+            degraded.append({"org_id": org, "name": t.get("name"), "error": str(e)[:200]})
+    return {"tenants": cards, "unreadable": degraded, "states": list(TR.STATES),
+            "carrier_documents_path": "/admin/carrier-documents",
+            "migrations": ["1010_report_kind_registry.sql", "1028_setup_documents.sql",
+                           "1014_connector_registry.sql"]}
+
+
+def _readiness_card(client, tenant, org, runs):
+    """One company's card — each fact through its own one home (see commcalc/tenant_readiness)."""
+    from app.modules.commcalc import connector_registry as CR
+    from app.modules.commcalc.router import _connector_creds, _connector_status
+    decl = RK.tenant_declaration(client, org)
+    cl = SD.checklist(client, org, runs=runs)
+    reg_rows, _ready = CR.load_registry(client, org)
+    caps = CR.load_caps(client, org)
+    posture = CR.load_posture(client, org)
+    try:
+        instances = (client.schema("commcalc").table("connector_instances").select("*")
+                     .eq("org_id", org).order("sort_order").execute().data) or []
+    except Exception:
+        instances = []
+    # The sweep-config projection the connectors page already uses — status and CREDENTIAL PRESENCE only;
+    # `_connector_creds` discards the password, so no secret reaches the board.
+    for inst in instances:
+        cfg = inst.get("config_table")
+        inst["status"] = _connector_status(client, org, cfg)
+        inst["creds"] = _connector_creds(client, org, cfg)
+    ints = TR.integrations(reg_rows, decl, caps, instances, posture=posture, org_id=org)
+    card = TR.tenant_card({**tenant, "org_id": org}, decl, cl["documents"], ints)
+    card["uses_carriers"] = cl.get("uses_carriers")
+    card["setup_complete"] = bool((cl.get("gate") or {}).get("complete"))
+    return card
 
 
 @router.post("/setup-documents/reopen")

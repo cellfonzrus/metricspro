@@ -1454,6 +1454,9 @@ on:
       - "backend/harness_setup_documents.py"
       - "backend/app/modules/commcalc/setup_documents.py"
       - "backend/app/modules/commcalc/setup_router.py"
+      - "backend/harness_tenant_readiness.py"
+      - "backend/app/modules/commcalc/tenant_readiness.py"
+      - "frontend/src/app/(platform)/admin/tenant-readiness/page.tsx"
       - "backend/app/modules/core/import_health.py"
       - "database/migrations/1028_setup_documents.sql"
       - "frontend/src/lib/setup-gate.ts"
@@ -3350,6 +3353,10 @@ jobs:
         working-directory: backend
         shell: bash
         run: python3 harness_setup_documents.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the onboarding & integrations board lock (one answer to which documents apply; ONE doc-row builder; the board persists nothing; integrations come from the connector registry; no company's declaration reaches another's card — index §39.4)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_tenant_readiness.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # THE BASE-URL LOCK (index §41) drives the REAL browser_service_url(), the REAL proxy handler in app.main and the REAL
   # Settings, so it needs the backend's dependencies. It fails the build if an operator-typed service address stops going
