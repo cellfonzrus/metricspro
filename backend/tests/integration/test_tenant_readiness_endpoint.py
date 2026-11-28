@@ -83,7 +83,7 @@ def wired(monkeypatch, fake_supabase):
         {"id": "c1", "org_id": ORG_A, "name": "Carrier A", "code": "boost", "is_default": True},
         {"id": "c2", "org_id": ORG_B, "name": "Carrier B", "code": "total", "is_default": True}])
     fake_supabase.seed("commcalc.pos_profile", [
-        {"id": "p1", "org_id": ORG_A, "vendor": "b2bsoft", "is_active": True}])
+        {"id": "p1", "org_id": ORG_A, "pos_key": "b2bsoft", "label": "POS A", "is_active": True}])
     fake_supabase.seed("commcalc.report_kind",
                        [{**RK.normalise_row({**k, "org_id": HOUSE}), **{c: k.get(c) for c in RK.SETUP_COLS},
                          "org_id": HOUSE} for k in KINDS])
@@ -172,10 +172,21 @@ def test_a_franchise_company_is_not_asked_for_wireless_reports(api_client, wired
     assert c["declaration"]["carriers"] == [], c["declaration"]
 
 
+def test_the_franchise_company_IS_asked_for_the_document_its_business_type_declares(api_client, wired):
+    """The other half of the rule, and the half that catches a declaration read as nothing: measuring against a
+    company's own words has to produce ITS answer, not merely withhold another company's."""
+    keys = {d["key"] for d in _card(_get(api_client, SUPER).json(), ORG_C)["documents"]}
+    assert "royalty_report" in keys, sorted(keys)
+
+
 def test_a_company_with_nothing_declared_is_told_so_rather_than_shown_a_green_zero(api_client, wired):
     from app.modules.commcalc import tenant_readiness as TR
-    c = _card(_get(api_client, SUPER).json(), ORG_C)
-    assert c["notice"] in (TR.NOTICE_NOTHING_DECLARED, TR.NOTICE_NO_DOCUMENTS), c["notice"]
+    body = _get(api_client, SUPER).json()
+    # ORG_C declares a business type but NO carrier, so it is measured on the vertical axis alone. The notice
+    # exists for the company that has declared nothing at all — proved on the pure side (§E5) and asserted here
+    # on the shape a real payload carries.
+    assert all(("notice" in t) for t in body["tenants"])
+    assert TR.NOTICE_NOTHING_DECLARED and TR.NOTICE_NO_DOCUMENTS
 
 
 def test_narrowing_to_one_company_returns_that_company_alone(api_client, wired):

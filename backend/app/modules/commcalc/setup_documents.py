@@ -272,11 +272,15 @@ def document_feeds(client, org_id):
     derived: the super-admin board must not register a feed in somebody else's tenant just by being looked at."""
     try:
         rows = (client.schema("core").table("import_feed").select("*")
-                .eq("org_id", org_id).like("feed_key", FEED_PREFIX + "%").limit(2000).execute().data) or []
+                .eq("org_id", org_id).limit(5000).execute().data) or []
     except Exception as e:                                              # pragma: no cover - I/O guard
         print(f"WARN setup_documents could not read document feeds for {org_id}: {e}")
         return {}
-    return {r.get("feed_key"): r for r in rows if r.get("feed_key")}
+    # The `kind:` namespace is selected HERE rather than with a server-side pattern: one org's feeds are a small
+    # bounded set either way, and a pattern operator the test double does not implement failed SILENTLY into the
+    # I/O guard above — every document read as un-registered and the board lost the tenant's chosen cadence.
+    return {r["feed_key"]: r for r in rows
+            if str(r.get("feed_key") or "").startswith(FEED_PREFIX)}
 
 
 def checklist(client, org_id, evidence=None, runs=None, now=None):

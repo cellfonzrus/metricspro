@@ -33,8 +33,10 @@ STATE_CONNECTED = "connected"            # it has run, and the last run did not 
 STATE_FAILING = "failing"                # it has run and the last run failed — set up, but not working
 STATE_AWAITING_RUN = "awaiting_run"      # credentials are in, nothing has run yet
 STATE_NO_CREDENTIALS = "no_credentials"  # the connector exists for this tenant, with no sign-in to use it
+STATE_MANUAL_ONLY = "manual_only"        # a source with nothing to dispatch — its reports arrive by hand
 STATE_NOT_SET_UP = "not_set_up"          # the tenant has no instance of it at all
-STATES = (STATE_CONNECTED, STATE_FAILING, STATE_AWAITING_RUN, STATE_NO_CREDENTIALS, STATE_NOT_SET_UP)
+STATES = (STATE_CONNECTED, STATE_FAILING, STATE_AWAITING_RUN, STATE_NO_CREDENTIALS, STATE_MANUAL_ONLY,
+          STATE_NOT_SET_UP)
 # A last_status that means the run did not work. The sweeps write their own words, so this matches on
 # the stem rather than on a fixed list that the next sweep would not be in.
 _FAIL_STEMS = ("err", "fail", "exception", "denied", "timeout", "refus")
@@ -75,10 +77,22 @@ def _failed(last_status):
     return bool(s) and any(stem in s for stem in _FAIL_STEMS)
 
 
+def dispatches(instance):
+    """Does this source have anything to RUN? Asked of the row's own structure, never of a vocabulary word: a
+    `connector_instances` row with no `config_table` names no sweep config, so there is nothing to dispatch and
+    nothing a sign-in would unlock — `commcalc/router.list_connectors` reads status and credentials out of that very
+    table, and `automatable=false` is the operator's own statement of the same thing (implementation_spine
+    .automation_for's `manual_only`). Spelling the placeholder slug instead would be RULE TWO's vendor word in code
+    and would also miss a row that carries a slug but still has no config."""
+    if not instance:
+        return False
+    return bool(_s(instance.get("config_table"))) and instance.get("automatable") is not False
+
+
 def instance_state(instance):
-    """The connected state of ONE connector instance. PURE. `instance` is a `connector_instances` row as the
-    connectors endpoint already projects it: its own columns plus `status` (the sweep-config schedule/last-run
-    projection) and `creds` (PRESENCE of a sign-in — never a value; no secret reaches this module)."""
+    """The connected state of ONE source. PURE. `instance` is a `connector_instances` row as the connectors
+    endpoint already projects it: its own columns plus `status` (the sweep-config schedule/last-run projection) and
+    `creds` (PRESENCE of a sign-in — never a value; no secret reaches this module)."""
     if not instance:
         return STATE_NOT_SET_UP
     st = instance.get("status") or {}
@@ -86,6 +100,10 @@ def instance_state(instance):
     last_run = _s(st.get("last_run_at"))
     if last_run:
         return STATE_FAILING if _failed(st.get("last_status")) else STATE_CONNECTED
+    if not dispatches(instance):
+        # Not a gap to chase: a hand-uploaded source is working as intended, and asking for a sign-in it has
+        # nowhere to put is the "fix the symptom" reading of a state that is simply not automated.
+        return STATE_MANUAL_ONLY
     if creds.get("has_user") and creds.get("has_pass"):
         return STATE_AWAITING_RUN
     return STATE_NO_CREDENTIALS
@@ -101,36 +119,58 @@ def integrations(rows, declaration, caps, instances, posture=None, org_id=None):
     """
     from app.modules.commcalc import connector_registry as CR
     reg = list(rows or [])
-    by_slug = {}
+    by_slug, loose = {}, []
     for inst in instances or []:
         row = CR.resolve(reg, inst.get("sweep_kind"))
-        key = (row or {}).get("key") or CR.slug(inst.get("sweep_kind"))
-        if not key:
+        if row:
+            # A registered connector is ONE integration however many rows point at it; the first wins.
+            by_slug.setdefault(row["key"], inst)
             continue
-        # The first instance wins; a second one for the same connector is the same integration.
-        by_slug.setdefault(key, inst)
-    out, seen = [], set()
+        # A source the registry does not know is kept PER ROW, not folded under its slug. Several of them
+        # legitimately share the non-dispatching placeholder slug that `POST /commcalc/connectors` defaults to,
+        # and folding them lost every one but the first — two different vendors read as one integration.
+        loose.append(inst)
+    out = []
     for v in _visible(reg, declaration, caps, org_id, posture):
         inst = by_slug.get(v["key"])
         state = instance_state(inst)
         st = (inst or {}).get("status") or {}
-        seen.add(v["key"])
         out.append({"key": v["key"], "label": v.get("label") or v["key"], "host": v.get("host"),
-                    "kind": v.get("kind"), "registered": True, "provenance": v.get("provenance"),
+                    "kind": v.get("kind"), "registered": True, "applies": True, "why": "",
+                    "provenance": v.get("provenance"),
                     "applies_to_carrier": list(v.get("applies_to_carrier") or []),
                     "applies_to_pos": list(v.get("applies_to_pos") or []),
                     "state": state, "connected": state in (STATE_CONNECTED, STATE_FAILING),
                     "enabled": bool((inst or {}).get("enabled")),
                     "last_run_at": st.get("last_run_at") or None, "last_status": st.get("last_status") or None,
                     "instance_label": _s((inst or {}).get("label")) or None})
+    # A connector THIS COMPANY HAS SET UP that the registry says does not apply to it. Withholding it is right
+    # on a tenant surface (it is not on offer) and WRONG here: a running sweep the declaration does not justify is
+    # the 2026-09-21 defect seen from the other side, and only this board can see it. Reported, never dropped.
+    offered_keys = {r["key"] for r in out}
     for key, inst in sorted(by_slug.items()):
-        if key in seen:
+        if key in offered_keys:
             continue
+        sc = CR.scope(reg, declaration, key, caps, org_id, posture)
         state = instance_state(inst)
         st = inst.get("status") or {}
-        out.append({"key": key, "label": _s(inst.get("label")) or _s(inst.get("vendor_name")) or key,
+        out.append({"key": key, "label": sc.get("label") or key, "host": sc.get("host"),
+                    "kind": sc.get("kind"), "registered": True, "applies": False,
+                    "why": sc.get("why") or "", "provenance": None,
+                    "applies_to_carrier": [], "applies_to_pos": [],
+                    "state": state, "connected": state in (STATE_CONNECTED, STATE_FAILING),
+                    "enabled": bool(inst.get("enabled")),
+                    "last_run_at": st.get("last_run_at") or None, "last_status": st.get("last_status") or None,
+                    "instance_label": _s(inst.get("label")) or None})
+    for inst in loose:
+        key = CR.slug(inst.get("sweep_kind"))
+        state = instance_state(inst)
+        st = inst.get("status") or {}
+        out.append({"key": _s(inst.get("id")) or key,
+                    "label": _s(inst.get("label")) or _s(inst.get("vendor_name")) or key,
                     "host": _s(inst.get("portal_url")) or None, "kind": None, "registered": False,
-                    "provenance": None, "applies_to_carrier": [], "applies_to_pos": [],
+                    "applies": True, "why": "", "provenance": None,
+                    "applies_to_carrier": [], "applies_to_pos": [],
                     "state": state, "connected": state in (STATE_CONNECTED, STATE_FAILING),
                     "enabled": bool(inst.get("enabled")),
                     "last_run_at": st.get("last_run_at") or None, "last_status": st.get("last_status") or None,
@@ -145,9 +185,15 @@ def _visible(rows, declaration, caps, org_id, posture):
 
 
 def integration_summary(ints):
-    rows = list(ints or [])
+    """`manual_only` is counted SEPARATELY rather than folded into `pending`: a source whose reports arrive by hand
+    is working as intended, and a board that called it pending would send a super admin hunting a sign-in that has
+    nowhere to go. `pending` is what is genuinely waiting on somebody."""
+    rows = [i for i in (ints or []) if i.get("applies") is not False]
+    off = [i for i in (ints or []) if i.get("applies") is False]
     connected = len([i for i in rows if i.get("connected")])
-    return {"offered": len(rows), "connected": connected, "pending": len(rows) - connected}
+    manual = len([i for i in rows if i.get("state") == STATE_MANUAL_ONLY])
+    return {"offered": len(rows), "connected": connected, "manual_only": manual,
+            "pending": len(rows) - connected - manual, "set_up_but_not_applicable": len(off)}
 
 
 # ── one company's card ────────────────────────────────────────────────────────────────────────────────────────────

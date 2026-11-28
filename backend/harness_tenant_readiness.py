@@ -201,9 +201,44 @@ check("D7 a connector the registry does not know is listed, never withheld",
       and next(i for i in unknown if i["key"] == "homegrown")["registered"] is False,
       [i["key"] for i in unknown])
 isum = TR.integration_summary(ints_a)
-check("D8 the summary counts offered / connected / pending",
-      isum == {"offered": 3, "connected": 1, "pending": 2}, isum)
+check("D8 the summary counts offered / connected / manual-only / pending",
+      isum == {"offered": 3, "connected": 1, "manual_only": 0, "pending": 2,
+               "set_up_but_not_applicable": 0}, isum)
+# A source with NOTHING TO DISPATCH is not a gap to chase. `commcalc.connector_instances` rows with no
+# `config_table` are how a hand-uploaded vendor is recorded, and several of them share the placeholder slug
+# `POST /commcalc/connectors` defaults to — measured live 2026-11-28: four such rows across three companies.
+HAND = [{"id": "r1", "sweep_kind": "x", "label": "First hand-uploaded vendor", "config_table": None,
+         "enabled": False, "status": {}, "creds": {}},
+        {"id": "r2", "sweep_kind": "x", "vendor_name": "Second hand-uploaded vendor", "label": "",
+         "config_table": None, "enabled": True, "status": {}, "creds": {}}]
+hand = [i for i in TR.integrations(CONNS, DECL_A, {}, HAND) if not i["registered"]]
+check("D9 a source with no sweep config reads 'arrives by hand', not 'no sign-in saved'",
+      [i["state"] for i in hand] == [TR.STATE_MANUAL_ONLY, TR.STATE_MANUAL_ONLY], hand)
+check("D10 two hand-uploaded sources sharing the placeholder slug stay TWO integrations",
+      len(hand) == 2 and len({i["key"] for i in hand}) == 2, [(i["key"], i["label"]) for i in hand])
+check("D11 each one is named by its own label, falling back to the vendor when the label is blank",
+      [i["label"] for i in hand] == ["First hand-uploaded vendor", "Second hand-uploaded vendor"],
+      [i["label"] for i in hand])
+check("D12 a hand-uploaded source is counted apart from what is genuinely pending",
+      TR.integration_summary(hand) == {"offered": 2, "connected": 0, "manual_only": 2, "pending": 0,
+                                       "set_up_but_not_applicable": 0},
+      TR.integration_summary(hand))
+check("D13 'dispatches' is asked of the row's structure, not of a vocabulary word (RULE TWO)",
+      TR.dispatches({"config_table": "a_sweep_config"}) is True
+      and TR.dispatches({"config_table": None}) is False
+      and TR.dispatches({"config_table": "a_sweep_config", "automatable": False}) is False,
+      "dispatches() disagrees with the row")
 
+
+# A connector THIS company has running that its declaration does not justify: only this board can see it.
+other = TR.integrations(CONNS, DECL_B, {}, INSTANCES)            # B declares the OTHER carrier
+by_b = {i["key"]: i for i in other}
+check("D14 a connector the company has SET UP that does not apply to it is reported, never dropped",
+      "epay" in by_b and by_b["epay"]["applies"] is False and by_b["epay"]["why"], by_b.get("epay"))
+check("D15 it is NOT counted among the integrations the company is offered",
+      TR.integration_summary(other)["set_up_but_not_applicable"] == 2
+      and "epay" not in {i["key"] for i in other if i["applies"]},
+      TR.integration_summary(other))
 
 # ── E. cross-tenant ───────────────────────────────────────────────────────────────────────────────────────────────
 print("\nE. cross-tenant: nothing is answered without the tenant's own declaration")

@@ -25,10 +25,11 @@ type DocRow = {
 type IntRow = {
   key: string; label: string; host: string | null; kind: string | null; registered: boolean
   applies_to_carrier: string[]; applies_to_pos: string[]; state: string; connected: boolean
+  applies: boolean; why: string
   enabled: boolean; last_run_at: string | null; last_status: string | null; instance_label: string | null
 }
 type DocSummary = { applicable: number; required: number; arrived: number; required_arrived: number; missing_required: number; complete: boolean }
-type IntSummary = { offered: number; connected: number; pending: number }
+type IntSummary = { offered: number; connected: number; manual_only: number; pending: number; set_up_but_not_applicable: number }
 type Card = {
   org_id: string; name: string; vertical: string | null; is_active: boolean
   declaration: { carriers: string[]; pos: string[]; pos_declared: boolean; reasons: string[] }
@@ -45,6 +46,10 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const card: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: 10, padding: 14, background: 'var(--surface)', marginBottom: 12 }
 const chip: React.CSSProperties = { fontSize: 11, padding: '2px 8px', borderRadius: 10, whiteSpace: 'nowrap', background: 'var(--surface2)', color: 'var(--text3)' }
 const day = (s: string | null) => (s ? String(s).slice(0, 10) : '')
+// A `download_url` is super-admin-entered and validated to http(s) by setup_router.clean_house_patch — but a row
+// written straight into the database bypasses that validator, and this page is the only thing that turns it into a
+// clickable href. So the scheme is checked HERE too: anything else renders as text, never as a link.
+const webLink = (u: string): string => (/^https?:\/\//i.test(u || '') ? u : '')
 const words = (xs: string[] | null | undefined) => (xs && xs.length ? xs.join(' / ') : '')
 
 // The connected-state words the BACKEND uses, turned into something a person reads. The keys are the
@@ -55,6 +60,7 @@ const STATE_TEXT: Record<string, string> = {
   failing: '⚠ last run failed',
   awaiting_run: '· sign-in saved, no run yet',
   no_credentials: '· no sign-in saved',
+  manual_only: '· uploaded by hand (nothing to automate)',
   not_set_up: '· not set up',
 }
 const stateText = (s: string) => STATE_TEXT[s] || s
@@ -94,7 +100,7 @@ export default function TenantReadiness() {
     applies: words(d.carriers) || 'Every carrier',
     arrived: d.uploaded ? 'Yes' : 'No', last: day(d.last_uploaded_at),
     cadence: d.cadence || '', scheduled: d.scheduled ? 'Yes' : 'No',
-    where: d.download_steps || d.source_hint || '', link: d.download_url || '',
+    where: d.download_steps || d.source_hint || '', link: webLink(d.download_url || ''),
     uploadPath: d.upload_path || '', state: d.state, skipped: d.skipped,
   }))), [data])
 
@@ -103,6 +109,7 @@ export default function TenantReadiness() {
     integration: i.label, host: i.host || '', channel: i.kind || '',
     applies: words(i.applies_to_carrier) || words(i.applies_to_pos) || 'Every company',
     known: i.registered ? 'Platform' : 'Set up by the company',
+    declaredFor: i.applies ? 'Yes' : 'No — ' + (i.why || 'this company has not declared what it needs'),
     state: stateText(i.state), connected: i.connected ? 'Yes' : 'No',
     enabled: i.enabled ? 'On' : 'Off', last: day(i.last_run_at), lastStatus: i.last_status || '',
   }))), [data])
@@ -134,6 +141,10 @@ export default function TenantReadiness() {
     { header: 'Last result', field: 'lastStatus', get: r => r.lastStatus },
     { header: 'How it reaches us', field: 'channel', get: r => r.channel },
     { header: 'Where it is declared', field: 'known', get: r => r.known },
+    // A connector a company has running that its declaration does not justify is the one thing only this
+    // board can see, so it is a column rather than a row that quietly disappears.
+    { header: 'Declared for this company?', field: 'declaredFor', get: r => r.declaredFor,
+      render: r => (r.declaredFor === 'Yes' ? <span>Yes</span> : <Pill warn>{r.declaredFor}</Pill>) },
   ], [])
 
   if (loading) return <div className="card" style={{ padding: 24 }}>Loading…</div>
@@ -179,6 +190,8 @@ export default function TenantReadiness() {
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <span style={chip}>{t.document_summary.arrived} of {t.document_summary.applicable} files uploaded</span>
               <span style={chip}>{t.integration_summary.connected} of {t.integration_summary.offered} integrations connected</span>
+              {t.integration_summary.manual_only > 0 && <span style={chip}>{t.integration_summary.manual_only} uploaded by hand</span>}
+              {t.integration_summary.set_up_but_not_applicable > 0 && <Pill warn>{t.integration_summary.set_up_but_not_applicable} set up but not declared for</Pill>}
             </div>
             {t.notice && <div style={{ fontSize: 12, color: 'var(--amber)', marginTop: 8 }}>{t.notice}</div>}
           </div>
