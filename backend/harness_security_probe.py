@@ -517,6 +517,45 @@ ok(sp.coverage(SCHEMA, "storeops", ran, accounts=accts)["measured"] is False,
    "★ still NOT measured while the cross-tenant ADMIN persona has no account — reps are not admins")
 
 
+# ── §M  the sign-in key has ONE home ──────────────────────────────────────────────────────────────
+section("§M  the sign-in credential is the HOUSE's, not a second name for it")
+# THE INCIDENT (2026-11-28): five consecutive runs reported every signed-in persona `skipped` for
+# "no credential" while the credential WAS configured — under the platform's own name
+# (`SUPABASE_KEY`). This file had invented `SUPABASE_ANON_KEY`. A control that manufactures the gap
+# it reports is the §CORE-42 accident happening to §CORE-42 itself, so it gets a lock.
+_ANON_JWT = ("eyJhbGciOiJIUzI1NiJ9."
+             + __import__("base64").urlsafe_b64encode(b'{"role":"anon"}').decode().rstrip("=")
+             + ".sig")
+_SVC_JWT = ("eyJhbGciOiJIUzI1NiJ9."
+            + __import__("base64").urlsafe_b64encode(b'{"role":"service_role"}').decode().rstrip("=")
+            + ".sig")
+ok(sp.sign_in_key({"SUPABASE_KEY": _ANON_JWT}) == _ANON_JWT,
+   "M1 ★ the HOUSE's own SUPABASE_KEY is enough on its own — the five-run incident cannot recur")
+ok(sp.sign_in_key({"SUPABASE_ANON_KEY": _ANON_JWT}) == _ANON_JWT,
+   "M2 the legacy name still works, so a configured environment is never broken by this fix")
+ok(sp.sign_in_key({"PROBE_SUPABASE_ANON_KEY": "sb_publishable_over",
+                   "SUPABASE_KEY": _ANON_JWT}) == "sb_publishable_over",
+   "M3 an EXPLICIT override wins (a different project), which is a choice and not a second name")
+ok(sp.sign_in_key({}) is None, "M4 nothing configured is None — never a guess")
+ok(sp.sign_in_key({"SUPABASE_KEY": _SVC_JWT}) is None,
+   "M5 ★ a service_role JWT is REFUSED, never presented to /auth/v1/token")
+ok(sp.sign_in_key({"SUPABASE_KEY": "sb_secret_abc"}) is None,
+   "M6 ★ and so is a non-JWT secret key, by prefix")
+ok(sp.sign_in_key({"SUPABASE_KEY": "sb_publishable_abc"}) == "sb_publishable_abc",
+   "M7 a publishable (anon-class) non-JWT key IS accepted")
+ok(sp.sign_in_key({"SUPABASE_KEY": _SVC_JWT, "SUPABASE_ANON_KEY": _ANON_JWT}) == _ANON_JWT,
+   "M8 a refused key does not shadow a usable one later in the order")
+# ANTI-UN-WIRING: sign_in must ASK the one home rather than read an environment variable itself.
+_PSRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "security_probe.py"), encoding="utf-8").read()
+_si = _PSRC.split("def sign_in(")[-1].split("\ndef ")[0]
+ok("sign_in_key()" in _si,
+   "M9 ★ sign_in DEREFERENCES the one home (un-wire it and this check trips)")
+ok('environ.get("SUPABASE_ANON_KEY")' not in _si and 'environ.get("SUPABASE_KEY")' not in _si,
+   "M10 ★ and keeps no copy of the variable name of its own")
+ok(_PSRC.count("def sign_in_key(") == 1, "M11 ONE home for the sign-in key")
+
+
 # ── §H  no second copy of any declaration ─────────────────────────────────────────────────────────
 section("§H  no second copy, no tenant literal (RULE TWO + the one-home rule)")
 SRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "security_probe.py")).read()
