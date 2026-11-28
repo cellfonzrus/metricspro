@@ -148,9 +148,16 @@ def week_days(week_start, declared) -> tuple:
 
 
 # ── The steps ────────────────────────────────────────────────────────────────────────────────────
-def steps(declared) -> tuple:
-    """The five checks a store-week passes through, validated and frozen by the shared home."""
-    _declared(declared)
+def shape() -> tuple:
+    """THE ONE DECLARATION of scheduling's steps: their identity, order, titles and screens.
+
+    Split out from `steps()` on 2026-11-28 (index §CORE-54) so the workflow INDEX can read it
+    without being handed a tenant's declarations. A step's order and the screen it is done on are
+    the product's structure, not any tenant's vocabulary — and if navigation needed the vocabulary
+    then a tenant that has declared none would be given no Back and no Next, which is the dead end
+    being fixed. `steps()` below still validates the declarations, unchanged, for every caller that
+    goes on to ask for a VERDICT. Nothing is copied: there is one list and both doors reach it.
+    """
     return gw.declare([
         gw.step(STEP_BUDGET, "Hours budget",
                 why="How many hours this store may be scheduled in a week.",
@@ -168,6 +175,12 @@ def steps(declared) -> tuple:
                 why="Send the week's rota so people know when they are on.",
                 required=False, depends_on=(STEP_SHIFTS,), screen=SCREENS[STEP_TELL]),
     ])
+
+
+def steps(declared) -> tuple:
+    """The five checks a store-week passes through, validated and frozen by the shared home."""
+    _declared(declared)
+    return shape()
 
 
 # ── Step 1 · the hours budget ────────────────────────────────────────────────────────────────────

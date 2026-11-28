@@ -36,6 +36,7 @@ from fastapi import APIRouter, Header, HTTPException, Response
 
 from app.core.database import get_supabase
 from app.modules.core import guided_workflow as gw
+from app.modules.core import workflow_index as _wi
 from app.modules.core import roster_visibility as _rv
 from app.modules.storeops import clock_variance as _cv
 from app.modules.storeops import payroll_hours_basis as _hb
@@ -384,9 +385,10 @@ def payroll_workflow_board(start: str = None, end: str = None, include_inactive:
             "declared": {"gate_enabled": declared["gate_enabled"],
                          "clock_coverage_floor": declared["clock_coverage_floor"]},
             "can_see_pay": see_pay,
-            "steps": [{"key": s["key"], "title": s["title"], "why": s["why"],
-                       "required": s["required"], "screen": s["screen"]}
-                      for s in _flow.steps(declared)],
+            # THE STEP LIST AND ITS LINKS, built by the one workflow index (§CORE-54) — each
+            # link carries which step it is, so the screen it opens can offer Back and
+            # Next instead of stranding somebody.
+            "steps": _wi.step_rows("payroll_run", _flow.steps(declared)),
             "statuses": [{"key": s, "label": gw.LABELS[s]} for s in gw.STATUSES],
             "bases": {b: _hb.basis_reason(b) for b in _hb.ALL_BASES},
             "summary": _flow.summarize(described),

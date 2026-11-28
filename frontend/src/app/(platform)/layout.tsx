@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useMemo, useRef, useCallback, type CSSProperties } from 'react'
+import { Suspense, useState, useEffect, useMemo, useRef, useCallback, type CSSProperties } from 'react'
 import ThemeToggle from '@/components/ThemeToggle'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -21,6 +21,7 @@ import ChatEnvelope from '@/components/ChatEnvelope'
 import NotificationBell from '@/components/NotificationBell'
 import PlatformBanners from '@/components/PlatformBanners'
 import FlowReturnBar from '@/components/FlowReturnBar'
+import WorkflowStepBar from '@/components/WorkflowStepBar'
 import { apiUrl } from '@/lib/apiBase'
 import { menuFrame, useNarrowViewport } from '@/lib/viewport'
 import { tileOnlySkipped } from '@/lib/tile-hubs'
@@ -420,6 +421,19 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
         that ships later is covered the day it exists. Renders nothing until a setup flow has
         actually been visited — it never invents a destination. */}
     <FlowReturnBar />
+    {/* BACK AND NEXT ON A WORKFLOW STEP (owner 2026-11-28, index §CORE-54) — "when you leave one
+        step to go the next it does not let you go anywhere and yth euser has to search what next".
+        Mounted here for the same reason as the bar above: the eleven screens the three workflows
+        hand off to would otherwise be eleven edits, and the next workflow a twelfth. It renders
+        nothing unless the link that opened the page names a workflow and a step.
+
+        ITS OWN SUSPENSE BOUNDARY. It reads the query string — three scheduling steps share one path,
+        so the step changes without the path changing — and the framework renders the tree up to the
+        nearest boundary on the client when a component does that. Giving it one of its own is the
+        documented fix and keeps every page above it unaffected. */}
+    <Suspense fallback={null}>
+      <WorkflowStepBar />
+    </Suspense>
     <div style={{ display: 'flex', flex: 1, minHeight: 0, background: 'var(--bg)' }}>
       {/* THE SCRIM. A phone's menu covers the page, so there has to be somewhere to tap that means
           "put it back" — the usual way out of an overlay, and the one a thumb finds first. */}
