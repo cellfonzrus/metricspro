@@ -42,7 +42,9 @@ HOUSE_VERTICALS = [
          "/commcalc/plan-installments", "/commcalc/payout-schedules", "/commcalc/settings",
          "/commcalc/carrier-mapping", "/commcalc/commission-category-map", "/commcalc/ma-product-class",
          "/commcalc/accessory-definition", "/commcalc/commission-import", "/commcalc/targets$",
-         "/commcalc/financing", "/commcalc/atu-opportunity", "/employee", "/commcalc/gp",
+         "/commcalc/financing", "/commcalc/atu-opportunity", "/commcalc/gp",
+         # "/employee" is NOT hidden: mig 1137. The owner asked that a franchise rep keep My
+         # commissions, shown from whatever that tenant entered or uploaded (§CORE-33.8).
          "/accounts/device-purchases", "/accounts/device-payable", "/accounts/residual-per-sub",
          "/hub/assets", "/commcalc/asset$", "/commcalc/asset/marketplace-purchases",
          "/commcalc/asset/dashboard", "/commcalc/asset/owed-weekly", "/commcalc/asset/aging",
