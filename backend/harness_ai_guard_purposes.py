@@ -81,6 +81,14 @@ EVERYONE = {"anonymous": None, "super-admin": SUPER, "helpdesk operator": OPERAT
 
 # A subject that PASSES gate 3 for each subject rule, so a refusal below is always the gate under
 # test and never an input-shape accident.
+#
+# AND THAT IS EXACTLY THE BLIND SPOT THIS HARNESS HAD. Every `registry_key` purpose was proved
+# against this invented key, so no purpose's REAL subject — the one its call site computes — was
+# ever put through gate 3 at all. `dropoff_label_transcribe` built `"photo:" + digest`, a colon is
+# not legal in a registry key, and the guard refused every photograph in every tenant for eight
+# days while this file reported fifteen green checks on that purpose (2026-11-28). Section A2 below
+# now feeds each purpose the subject its own call site produces. Same lesson as the role row in
+# section G2: a fixture that invents the caller's input proves nothing about the caller.
 GOOD_SUBJECT = {cb.SUBJECT_REGISTRY_KEY: "a_registered_subject",
                 cb.SUBJECT_BOUNDED_TEXT: "the printer queue is stuck for store 42"}
 KNOWN = ("a_registered_subject",)
@@ -95,6 +103,11 @@ def decide(caller, purpose, **kw):
         kw.setdefault("lamp", "red")
     return cb.ai_guard_decision(caller, purpose=purpose, **{**BASE, **kw})
 
+
+# Somebody who holds each purpose's own door, for the end-to-end assertions in A2 and E.
+HOLDERS_A2 = {"control_box_triage": SUPER, "remediation_diagnose": OPERATOR,
+              "lease_extraction": LEASE_HOLDER, "data_qa": DATA_QA_USER,
+              "dropoff_label_transcribe": DROPOFF_REP}
 
 print("\nA. every registered purpose is well-formed — a mis-declared row cannot be a quiet hole")
 for name, spec in sorted(cb.AI_PURPOSES.items()):
@@ -121,6 +134,49 @@ check("bounded_text (caller free text) is OPT-IN, never the default",
       sorted(n for n, s in cb.AI_PURPOSES.items()
              if s.get("subject_rule") == cb.SUBJECT_BOUNDED_TEXT)
       == ["data_qa", "remediation_diagnose"])
+
+print("\nA2. the subject each call site REALLY produces passes that purpose's own gate 3")
+# One producer per `registry_key` purpose, taking the shape of the real thing, so gate 3 is proved
+# against what the platform actually hands it. Where the call site has a producer function, this
+# DEREFERENCES it rather than restating the format — a copy of the format here would have agreed
+# with the broken copy there.
+from app.modules.storeops.dropoff_label_api import _photo_subject as _PHOTO  # noqa: E402
+
+REAL_SUBJECT = {
+    # the control box hands in a check key off its own board, e.g. `stale_feed_boost`
+    "control_box_triage": lambda: "stale_feed_boost",
+    # storeops/router.py hands in the tenant's own document id (a uuid from PostgREST)
+    "lease_extraction": lambda: "7b0d41e8-2f6a-4c21-9f4e-5a1d3c8e9b02",
+    # storeops/dropoff_label_api.py hashes the uploaded photo's bytes — the REAL producer, called
+    "dropoff_label_transcribe": lambda: _PHOTO(b"\xff\xd8\xff\xe0 jpeg-ish bytes \x00\x01"),
+}
+for name, spec in sorted(cb.AI_PURPOSES.items()):
+    if (spec.get("subject_rule") or cb.SUBJECT_REGISTRY_KEY) != cb.SUBJECT_REGISTRY_KEY:
+        continue
+    check("purpose %r declares the subject its call site produces" % name, name in REAL_SUBJECT)
+    subj = REAL_SUBJECT[name]()
+    check("★ %r's REAL subject survives gate 3 (the key shape, not an invented one)" % name,
+          cb.validate_check_key(subj, [subj]) == subj, subj)
+    check("★ …and the purpose ALLOWS it end to end for a holder of its own door" % (),
+          decide(HOLDERS_A2[name], name, subject=subj, known_keys=(subj,))["allow"] is True,
+          decide(HOLDERS_A2[name], name, subject=subj, known_keys=(subj,)))
+# THE REGRESSION, in the shape it actually shipped: the old hand-formatted photo subject.
+_OLD_PHOTO = "photo:" + ("a" * 32)
+check("★ REGRESSION: the old `photo:<digest>` subject is refused — this was the live defect",
+      decide(DROPOFF_REP, "dropoff_label_transcribe",
+             subject=_OLD_PHOTO, known_keys=(_OLD_PHOTO,))["code"] == "unknown_check")
+check("★ …and the producer no longer makes one like it (no colon, and it validates)",
+      ":" not in _PHOTO(b"x") and cb.validate_check_key(_PHOTO(b"x"), [_PHOTO(b"x")]) is not None)
+check("the producer is STABLE for the same bytes (the audit trail can be joined on it)",
+      _PHOTO(b"same") == _PHOTO(b"same"))
+check("…and different for different bytes", _PHOTO(b"a") != _PHOTO(b"b"))
+check("a prefix with illegal characters cannot smuggle one into a key",
+      cb.validate_check_key(cb.digest_subject_key("Photo: Of A Label!", b"x"),
+                            [cb.digest_subject_key("Photo: Of A Label!", b"x")]) is not None)
+check("the key stays inside the validator's length ceiling",
+      len(cb.digest_subject_key("p" * 200, b"x")) <= cb.REGISTRY_KEY_MAX)
+check("CONTROL: the validator really does refuse the character that caused this",
+      cb.validate_check_key("photo:abc", ["photo:abc"]) is None)
 
 print("\nB. per-purpose predicate resolution — the right door for the right purpose")
 check("a super-admin is allowed on control_box_triage",
