@@ -43,6 +43,31 @@ def check(name, cond, detail=""):
     print(("PASS" if cond else "FAIL") + f"  {name}" + (f"  [{detail}]" if detail and not cond else ""))
 
 
+# ── §A the subject set, DECLARED — never a lower bound on what the sweep found ───────────────────
+# `len(ROWS) >= 30` was the first spelling of A1, and `harness_guard_blind_spots` was RIGHT to
+# refuse it: a bare floor on a set derived from the code is the very vacuity this PR documents
+# (§CORE-52's control met its floor with `/health`; §CORE-53 judged an empty set). A sweep that
+# silently found thirty of the WRONG routes would have passed it. So the routes are declared here,
+# a human wrote them, and the sweep must match EXACTLY — a route added or renamed trips this and is
+# re-read by a person rather than absorbed into a count.
+EXPECTED_ROUTES = {
+    "DELETE /checklist-items/{item_id}", "DELETE /visit-assignments/{assignment_id}",
+    "DELETE /visit-priority-rules/{rule_id}", "GET /alerts/config", "GET /checklist-items",
+    "GET /config", "GET /dm-visit-performance", "GET /health", "GET /scheduled-rep",
+    "GET /stores", "GET /visit-assignments", "GET /visit-plan/health",
+    "GET /visit-priority-options", "GET /visit-priority-rules", "GET /visit-quota-config",
+    "GET /visits", "GET /visits/{visit_id}", "GET /visits/{visit_id}/action",
+    "GET /visits/{visit_id}/todos", "PATCH /checklist-items/{item_id}",
+    "PATCH /visit-assignments/{assignment_id}", "PATCH /visits/{visit_id}",
+    "POST /alerts/run-due", "POST /alerts/run-now", "POST /checklist-items",
+    "POST /visit-assignments", "POST /visit-assignments/auto-fill",
+    "POST /visit-assignments/auto-fill/run-due", "POST /visits",
+    "POST /visits/{visit_id}/photo", "POST /visits/{visit_id}/signoff",
+    "POST /visits/{visit_id}/submit", "PUT /alerts/config", "PUT /config",
+    "PUT /visit-priority-rules", "PUT /visit-quota-config",
+    "PUT /visits/{visit_id}/action-items", "PUT /visits/{visit_id}/action-plan",
+}
+
 ROWS = ra.classify_routes()
 BY_KEY = {r["key"]: r for r in ROWS}
 
@@ -59,8 +84,9 @@ WIRED = {
 
 print("\n§A  no WRITE route asks nobody\n")
 uw = ra.ungated_writes(ROWS)
-check("A1 the module defines routes at all (the sweep is not silently empty)", len(ROWS) >= 30,
-      f"{len(ROWS)} routes")
+_found = {r["key"] for r in ROWS}
+check("A1 the sweep found EXACTLY the declared storevisit routes", _found == EXPECTED_ROUTES,
+      f"missing={sorted(EXPECTED_ROUTES - _found)} unexpected={sorted(_found - EXPECTED_ROUTES)}")
 check("A2 NO storevisit write route is ungated", not uw,
       "ungated: " + ", ".join(sorted(r["key"] for r in uw)))
 check("A3 every write either takes authorization or carries a shared secret",
