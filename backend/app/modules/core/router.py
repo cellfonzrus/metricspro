@@ -32,6 +32,7 @@ from app.modules.core.entitlements import (
 from app.modules.core import auth_security as _sec
 from app.modules.core.safe_href import is_safe_href
 from app.modules.core import setup_fix as _setup_fix
+from app.modules.core import workflow_index as _workflow_index
 from app.modules.core import auth_notify as _anotify
 # Canonical tenant-membership primitives — the ONE rule for "which tenant is this login acting as",
 # shared so every module (e.g. storeops._caller_identity) resolves it identically (no drift).
@@ -5761,6 +5762,35 @@ from app.modules.core import platform_attention as _platform_attention   # noqa:
 from app.modules.core import onboarding as _onboarding   # noqa: E402  (bottom-of-file mount)
 
 router.include_router(_onboarding.router)
+
+
+# ── THE INDEX OF WORKFLOWS (owner 2026-11-28, index §CORE-54) ───────────────────────────────────
+# "first i would put all workflows in one endex so getting to them becomes easy then if a change is
+# needed we know where to look for the rest of the workflows rather than do one anot address the
+# others."
+#
+# ONE read serves BOTH jobs the owner asked for: a list of every workflow (so they are easy to get
+# to) and, for a screen a workflow sent somebody to, the step either side of it (so leaving a step
+# is not a dead end). Both come from `core/workflow_index`, which reads each flow's own declaration
+# of its steps — see that module's header for why this is not a copy and why it needs no tenant
+# declarations.
+#
+# NO TENANT DATA CROSSES THIS ROUTE. It returns the product's own structure: workflow titles, step
+# titles and screen addresses, identical for every tenant. It is still behind the ordinary gate
+# (the middleware refuses an unauthenticated caller like any other path), because a map of the
+# platform's internals is not something to hand a stranger.
+@router.get("/workflows")
+def get_workflows(wf: str = "", wfstep: str = ""):
+    """Every guided workflow, and — when `wf`/`wfstep` name one — where that step sits.
+
+    `located` is null for an unknown or stale pair rather than a guess, so a screen opened with a
+    hand-typed link renders no navigation instead of a confident wrong one.
+    """
+    return {"workflows": _workflow_index.catalog(),
+            "params": {"workflow": _workflow_index.PARAM_WORKFLOW,
+                       "step": _workflow_index.PARAM_STEP},
+            "located": _workflow_index.locate(wf, wfstep)}
+
 
 # ── Platform Operator Console (migs 980/981, owner directive 2026-09-05) ─────────────────────────
 # "Need to separate the super admin access … from Cellfonz r us tenant, make a separate view for the

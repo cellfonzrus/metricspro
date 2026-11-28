@@ -1596,6 +1596,11 @@ _all_routes = _flatten_routes(real_app.routes)
 # stored total, statement, GP, commission, payable or tax figure can move. Cross-tenant and
 # authority negatives: backend/tests/integration/test_tenant_gates_endpoint.py (23 cases, two
 # tenants with different declared carriers).
+# Re-pinned 1879 -> 1880 on 2026-11-28. The delta is exactly the ONE index-of-workflows read
+# (§CORE-54), counted against origin/main with this file's own _flatten_routes, and nothing was
+# removed:
+#     + /core/workflows  GET
+
 # Re-pinned 1844 -> 1849 on 2026-11-16 (§COMMCALC-76, the Weekly Performance Review). Verified the
 # house way, NOT by arithmetic: `git diff origin/main..HEAD -- backend/ | grep -E '^[+-].*@router\.'`
 # printed exactly FIVE added decorators and NONE removed:
@@ -1884,10 +1889,11 @@ _all_routes = _flatten_routes(real_app.routes)
 # `payroll_approval._resolve_period` (owner 2026-10-30) — the integration test proves a weekly tenant
 # and a fortnightly one each get their own period from the same request, and that neither tenant's
 # stores, hours, approvals or run records reach the other's board.
-# 1879 -> 1880, 2026-11-28 (PR for §39.4, the super admin's per-company ONBOARDING & INTEGRATIONS
+# 1880 -> 1881, 2026-11-28 (PR for §39.4, the super admin's per-company ONBOARDING & INTEGRATIONS
 # board). RE-VERIFIED THE HOUSE WAY: `git fetch origin main` first, then
 # `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly ONE added route and
-# none removed:
+# none removed (re-counted after merging a newer main, which had moved the base pin to 1880 itself —
+# the pin is that number plus this PR's one, never the figure this branch measured before the merge):
 #   GET /commcalc/setup-documents/tenants  — per company: the files it owes because of what IT
 #                                            declared, ticked off, and the integrations it will have
 # Gate: `setup_router._require_super_admin` (core/router's own super-admin gate), checked BEFORE any
@@ -1907,7 +1913,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # documents and connectors from the same request, that a franchise company running no carrier is
 # asked for no wireless report, and that a seeded portal PASSWORD appears nowhere in the payload
 # (only `_connector_creds`' presence flags, which discard the value).
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1880"))
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1881"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

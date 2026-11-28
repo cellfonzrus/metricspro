@@ -32,6 +32,7 @@ from fastapi import APIRouter, Header, HTTPException, Response
 
 from app.core.database import get_supabase
 from app.modules.core import guided_workflow as gw
+from app.modules.core import workflow_index as _wi
 from app.modules.core import roster_visibility as _rv
 from app.modules.storeops import employee_setup_flow as _flow
 from app.modules.storeops import payroll_hours_basis as _hours_basis
@@ -282,9 +283,10 @@ def employee_setup_board(include_inactive: bool = False, markets: str = None, st
                          "pays_incentive_plans": declared["pays_incentive_plans"],
                          "hours_from_clock": declared["hours_from_clock"],
                          "hours_basis_mode": declared["hours_basis_mode"]},
-            "steps": [{"key": s["key"], "title": s["title"], "why": s["why"],
-                       "required": s["required"], "screen": s["screen"]}
-                      for s in (_flow.steps(declared) if declared["roles"] else ())],
+            # THE STEP LIST AND ITS LINKS, built by the one workflow index (§CORE-54) — each
+            # link carries which step it is, so the screen it opens can offer Back and
+            # Next instead of stranding somebody.
+            "steps": _wi.step_rows("employee_setup", (_flow.steps(declared) if declared["roles"] else ())),
             "statuses": [{"key": s, "label": gw.LABELS[s]} for s in gw.STATUSES],
             "summary": _flow.summarize(described),
             "rows": rows,

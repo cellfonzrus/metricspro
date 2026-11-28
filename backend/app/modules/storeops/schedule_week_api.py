@@ -34,6 +34,7 @@ from fastapi import APIRouter, Header, HTTPException, Response
 
 from app.core.database import get_supabase
 from app.modules.core import guided_workflow as gw
+from app.modules.core import workflow_index as _wi
 from app.modules.core import roster_visibility as _rv
 from app.modules.storeops import schedule_week_flow as _flow
 from app.modules.storeops import work_week as _ww
@@ -413,9 +414,10 @@ def schedule_workflow_board(week_start: str = None, include_inactive: bool = Fal
                          # week is the tenant's and each row carries its own (§STOREOPS-17).
                          "weeks_on_this_board": sorted({r.get("week_start") for r in rows
                                                         if r.get("week_start")})},
-            "steps": [{"key": s["key"], "title": s["title"], "why": s["why"],
-                       "required": s["required"], "screen": s["screen"]}
-                      for s in _flow.steps(declared)],
+            # THE STEP LIST AND ITS LINKS, built by the one workflow index (§CORE-54) — each
+            # link carries which step it is, so the screen it opens can offer Back and
+            # Next instead of stranding somebody.
+            "steps": _wi.step_rows("schedule_week", _flow.steps(declared)),
             "statuses": [{"key": s, "label": gw.LABELS[s]} for s in gw.STATUSES],
             "summary": _flow.summarize(described),
             "rows": rows,
