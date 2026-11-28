@@ -16,6 +16,11 @@ from app.modules.supply import shopify_draft_order as _shopify
 # the same question ("was this person at this store?"). It gets the same answer, not a second one.
 from app.modules.core import store_geofence as _sgeo
 from app.core.schemas import LaxModel
+# THE gate for "this act is a manager's" (storeops/router, owner directive 2026-11-20) and THE
+# answer to "what is this authorization argument, as a string" (core/auth_header, §CORE-36).
+# Dereferenced, never copied: storevisit introduces no role test of its own. §CORE-55.
+from app.modules.storeops.router import require_not_individual_contributor
+from app.modules.core.auth_header import auth_str
 from datetime import datetime, timezone
 import uuid
 
@@ -329,7 +334,10 @@ def list_visits(market: str = None, store_code: str = None, status: str = None,
 
 
 @router.post("/visits")
-def create_visit(payload: CreateVisitIn, org_id: str = ORG_ID):
+def create_visit(payload: CreateVisitIn, org_id: str = ORG_ID,
+                 authorization: str = Header(default="")):
+    require_not_individual_contributor(auth_str(authorization), org_id,
+                                       "Starting a store visit")
     body = {
         "org_id": org_id,
         "store_code": payload.store_code,
@@ -410,7 +418,10 @@ def get_visit(visit_id: str, org_id: str = ORG_ID):
 
 
 @router.patch("/visits/{visit_id}")
-def update_visit(visit_id: str, payload: UpdateVisitIn, org_id: str = ORG_ID):
+def update_visit(visit_id: str, payload: UpdateVisitIn, org_id: str = ORG_ID,
+                 authorization: str = Header(default="")):
+    require_not_individual_contributor(auth_str(authorization), org_id,
+                                       "Editing a store visit")
     header = ("store_code", "store_address", "market", "dm_email", "dm_name", "check_out_at",
               "scheduled_rep", "actual_rep", "rep_discrepancy_reason", "extra_notes",
               "check_in_lat", "check_in_lng", "check_in_accuracy")
@@ -455,7 +466,8 @@ def update_visit(visit_id: str, payload: UpdateVisitIn, org_id: str = ORG_ID):
 
 
 @router.post("/visits/{visit_id}/submit")
-def submit_visit(visit_id: str, background: BackgroundTasks = None, org_id: str = ORG_ID):
+def submit_visit(visit_id: str, background: BackgroundTasks = None, org_id: str = ORG_ID,
+                 authorization: str = Header(default="")):
     """Complete the visit — and tell the managers NOW.
 
     OWNER, 2026-10-03: *"every sore visti as soon as it is uploaded should be emailed as soon as the
@@ -472,6 +484,8 @@ def submit_visit(visit_id: str, background: BackgroundTasks = None, org_id: str 
     wifi, and the rep must get their confirmation whether or not an email provider answers. A send
     that fails leaves no `alert_log` row, so the next sweep retries it — which is exactly what
     "an alert that reached nobody is not already alerted" already means everywhere else here."""
+    require_not_individual_contributor(auth_str(authorization), org_id,
+                                       "Submitting a store visit")
     sb().table("store_visits").update({
         "status": "submitted", "submitted_at": _now(), "updated_at": _now(),
     }).eq("id", visit_id).eq("org_id", org_id).execute()
@@ -495,7 +509,10 @@ async def _alert_on_submit(org_id, visit_id):
 # ── Photo upload (clean-store photo or a per-item photo) ──────────────────────────────────
 @router.post("/visits/{visit_id}/photo")
 async def upload_photo(visit_id: str, kind: str = Form("clean_store"),
-                       file: UploadFile = File(...), org_id: str = ORG_ID):
+                       file: UploadFile = File(...), org_id: str = ORG_ID,
+                       authorization: str = Header(default="")):
+    require_not_individual_contributor(auth_str(authorization), org_id,
+                                       "Attaching a photo to a store visit")
     contents = await file.read()
     client = _ensure_bucket()
     ext = "jpg"
@@ -546,8 +563,11 @@ def get_visit_action(visit_id: str, org_id: str = ORG_ID):
 
 
 @router.put("/visits/{visit_id}/action-items")
-def save_action_items(visit_id: str, payload: SaveActionItemsIn, org_id: str = ORG_ID):
+def save_action_items(visit_id: str, payload: SaveActionItemsIn, org_id: str = ORG_ID,
+                      authorization: str = Header(default="")):
     """Full replace of the DM's discussion overlay for this visit (delete-then-insert)."""
+    require_not_individual_contributor(auth_str(authorization), org_id,
+                                       "Saving a store visit's action items")
     sb().table("visit_action_items").delete().eq("visit_id", visit_id).eq("org_id", org_id).execute()
     rows = []
     for it in (payload.items or []):
@@ -567,8 +587,11 @@ def save_action_items(visit_id: str, payload: SaveActionItemsIn, org_id: str = O
 
 
 @router.put("/visits/{visit_id}/action-plan")
-def save_action_plan(visit_id: str, payload: SaveActionPlanIn, org_id: str = ORG_ID):
+def save_action_plan(visit_id: str, payload: SaveActionPlanIn, org_id: str = ORG_ID,
+                     authorization: str = Header(default="")):
     """Full replace of the agreed rep action plan for this visit (delete-then-insert)."""
+    require_not_individual_contributor(auth_str(authorization), org_id,
+                                       "Saving a store visit's action plan")
     sb().table("visit_action_plan").delete().eq("visit_id", visit_id).eq("org_id", org_id).execute()
     rows = []
     for p in (payload.plan or []):
@@ -587,8 +610,11 @@ def save_action_plan(visit_id: str, payload: SaveActionPlanIn, org_id: str = ORG
 
 
 @router.post("/visits/{visit_id}/signoff")
-def signoff(visit_id: str, payload: SignoffIn, org_id: str = ORG_ID):
+def signoff(visit_id: str, payload: SignoffIn, org_id: str = ORG_ID,
+            authorization: str = Header(default="")):
     """Record a rep or DM sign-off on the agreed action plan."""
+    require_not_individual_contributor(auth_str(authorization), org_id,
+                                       "Recording a store-visit sign-off")
     who = (payload.who or "").lower()
     name = payload.name or ""
     if who not in ("rep", "dm"):

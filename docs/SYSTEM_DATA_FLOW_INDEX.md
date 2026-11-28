@@ -244,6 +244,7 @@ Primary code homes:
 | CORE-52 | **A derivation that answers five for a 1,558-path app has not found the routes** | The in-process control built so that a declared-public link can never be locked out again was sweeping FIVE paths — the docs pages and `/health` — of the 21 declared-public GETs the app really serves, and its own non-vacuity guard was satisfied by `/health`. Two failures at once, neither with a symptom. Who owns "what paths does this app serve", why does the prefix-stripped answer read as a confident "not declared", and what fails the build when a control's derivation goes vacuous? |
 | CORE-53 | **"Did the door open" and "whose rows came out" are two questions, and the second one can be unaskable** | The probe's cross-tenant read refused to judge a body when no marker named another tenant's content; the rep's OWN surface fell through to `ok` on the same input, though the function's docstring promises an empty marker set is never read as clean. One branch honoured the rule and the other did not — with no symptom, because it only bites when exactly ONE tenant is declared, which is the state the platform enters the moment the first tenant's test accounts exist. What makes an answer judgeable at all, and why is that asked per-branch rather than up front? |
 | CORE-54 | **Every workflow is in one index, and a step screen is not a dead end** | *"when you leave one step to go the next it does not let you go anywhere and yth euser has to search what next, the whole idea of the work flow is lost"*. §CORE-51 gives each step the address of the screen where the work is really done — and that screen has never heard of the workflow, so following a step was a one-way door. Who knows what the workflows ARE, where does Back and Next come from, why can a step not be identified from the path, and what fails the build when a fourth workflow forgets the index or a board goes back to linking a bare screen? |
+| CORE-55 | **A one home the siblings cannot dereference is not a one home** | The daily access probe found seven storevisit visit-lifecycle writes that took no `authorization` parameter at all, so they could not ask who was calling — while the sibling router in the same module asks on all nine of its writes. And the control built to catch exactly this, one day earlier, swept only its OWN directory. Who owns the sweep now, why is a module's gate vocabulary a required argument, what is deliberately left to the owner, and what fails the build when a route stops asking? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
 | CORE-32 | **A guard that reads source code must be told f-strings exist** | Found by running the suite on a newer interpreter than CI's: the guard that stops our own setup internals reaching a customer was RED on Python 3.13 and GREEN on 3.11. PEP 701 stopped making an f-string one string token, so it had stopped seeing f-strings — and the same file held a SECOND reader of the same fact that had been taught the new shape. What proves a capability that depends on the interpreter, when CI pins one? |
@@ -27119,6 +27120,7 @@ status word rather than a blank that reads as nil.
 | CORE-52 | core |
 | CORE-53 | core |
 | CORE-54 | core, storeops |
+| CORE-55 | core, storevisit, storeops |
 | STOREOPS-14 | storeops, hr, core |
 | STOREOPS-15 | storeops, core, notify |
 | STOREOPS-16 | storeops, core |
@@ -55218,6 +55220,123 @@ for the other door; the new home sits beside it under the same rule rather than 
 many-tenant accounts and `_foreign_in` as one home) · §CORE-48 (NO LOCKOUT, the door question this
 fix must not eat) · §CORE-52 (a control that cannot fail — the same vacuity class, found the day
 before) · §CORE-01.5 (the section register).
+
+---
+
+## §CORE-55. A ONE HOME THE SIBLINGS CANNOT DEREFERENCE IS NOT A ONE HOME (measured 2026-11-28)
+
+Found by the daily security pass (§CORE-42) on its `storevisit` rotation, run 333.
+
+### §CORE-55.1 What was measured, and what was not
+
+**Measured, by hand, against `https://api.metricspro.tech` (live commit `c955d42`).** A stranger is
+refused on every storevisit path: `GET /visits`, `/visits/{id}`, `/visits/{id}/action`,
+`/visits/{id}/todos`, `/stores`, `/config`, `/scheduled-rep`, `/visit-quota-config` and
+`/visit-priority-rules` all answer `401 {"detail":"authentication required"}`, including with a
+foreign `?org_id=`. The write oracle — an unauthenticated read sent to a write-only path — answers
+`401` and not `405` on `/visits/{id}/signoff`, `/submit` and `/action-plan`, so the gate fires
+BEFORE route matching. `app.core.rep_surface.api_allowed` refuses a confined employee every
+storevisit path, so the Manan shape (§CORE-33) is declared closed here too. 28 anon probes, **0
+findings**, 10 write routes `unprobed` (they need a preview host for the oracle).
+
+**NOT measured, said plainly.** No signed-in persona exists in this environment — `rep` and
+`cross_tenant` reported `skipped` / `measured: False` for the sixth consecutive run — so NONE of the
+signed-in reach below was reproduced from outside. The defect is a source reading plus the sibling
+comparison; only the stranger's refusal is a measurement.
+
+### §CORE-55.2 The defect — an asymmetry inside one module, and a control that could not see it
+
+The blast-radius question found **seven visit-lifecycle WRITE routes that took no `authorization`
+parameter at all**, so they could not ask who was calling: `POST /visits`,
+`PATCH /visits/{visit_id}`, `POST /visits/{visit_id}/submit`, `POST /visits/{visit_id}/photo`,
+`PUT /visits/{visit_id}/action-items`, `PUT /visits/{visit_id}/action-plan` and
+`POST /visits/{visit_id}/signoff`. Meanwhile `visit_plan_router.py` — the DM plan surface, in the
+SAME module — asks on all nine of its writes, and `router.py`'s own four SETTINGS writes ask through
+`_can_edit_visit_setting`. A route that cannot ask has only the tenant as a boundary, so every
+signed-in person in that tenant is equal on it however the UI is drawn. That is the owner's own
+2026-08-05 ruling (`harness_privesc_rbac_gates`: *"these endpoints self-gated on nothing but the UI
+hiding the control"*), and it is the third sighting of the class after §STOREOPS-07.65 and
+§STOREOPS-07.8.
+
+**★ And the control built to catch exactly this, one day earlier, could not see this module. ★**
+`storeops/route_authority.classify_routes` swept `os.path.dirname(__file__)` — its own directory,
+with no way for a caller to point it elsewhere — and `harness_storeops_route_authority.py` has zero
+mentions of any other module. So the answer to "does a route ask who is calling" was correct, armed,
+in CI, and **structurally incapable of being asked about the module next door**. A one home the
+siblings cannot dereference is a first copy waiting for a second: the §19.18 pattern the house rules
+name, located in the control rather than in the code it guards. This is the same vacuity class as
+§CORE-52 (a sweep whose floor was met by `/health`) and §CORE-53 (a verdict on an empty set).
+
+### §CORE-55.3 The design fix
+
+**One fact, one home, dereferenced — and the vocabulary is REQUIRED, never defaulted.**
+
+**Module:** `backend/app/core/route_authority.py` — THE mechanism, for every module.
+`classify_routes(module_dir, *, gates, secret_gates)` takes all three as **required** arguments and
+raises `ValueError` without them. That is the owner's 2026-10-30 directive applied to a control: a
+module's gate vocabulary is the module's own words, so a caller that has not said which gates count
+must not be able to answer — otherwise storevisit's routes would read as "gated" because a storeops
+helper's name appeared in them. There is deliberately no house default.
+· `backend/app/modules/storeops/route_authority.py` keeps its vocabulary and its pinned debt and now
+DEREFERENCES core; the AST walk is gone from it (101/101 checks still green, `10` ungated writes and
+`9` ungated reads unchanged, so the move is behaviour-preserving).
+· `backend/app/modules/storevisit/route_authority.py` — NEW, storevisit's own vocabulary and its
+excused-read map.
+· `backend/app/modules/storevisit/router.py` — the seven writes wired to
+`require_not_individual_contributor` (storeops/router, owner 2026-11-20) through
+`core/auth_header.auth_str` (§CORE-36). **No new rule and no copy:** the gate tests no role NAME so
+it holds for every tenant, and it is exactly consistent with the declaration already in force, since
+`rep_surface` carves every storevisit path out for a confined employee.
+
+**★ NO LOCKOUT ★** (§22, §CORE-48): a district manager is not a self-scoped role, so the people whose
+job this is keep every one of the seven routes, and the gate still FAILS OPEN for a caller it cannot
+identify — pinned by its own test, so wiring storevisit to it never strands an in-process sweep or a
+tenant with logins off.
+
+### §CORE-55.4 What is deliberately NOT fixed — the owner's ruling, not an agent's guess
+
+- **`POST /visits/{visit_id}/signoff` takes the signer's NAME from the request body.** The frontend
+  types it into a text box on the DM's own device (`VisitActions.tsx` — the rep signs on the DM's
+  tablet), so "the server decides who signed" would BREAK the real workflow rather than secure it.
+  The sign-off is a captured attestation, not an identity claim. Whether that is strong enough is
+  the owner's call; it was reported and left alone.
+- **The per-visit READS** (`GET /visits`, `/visits/{id}`, `/visits/{id}/action`, `/todos`,
+  `/scheduled-rep`) are org-scoped only, so any signed-in non-confined person in the tenant may read
+  a DM's write-up of any store. Narrowing that is an audience decision. Excused BY NAME in the
+  module's `EXCUSED_READS`, never hidden inside a count.
+- **`GET /alerts/config` takes `authorization` and never reads it**, so it LOOKS gated and is not —
+  worse than not taking it, because a reader stops asking. Named in the excuse map for that reason.
+
+### §CORE-55.5 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+Searched the index for an existing mechanism answering "does this route ask who is calling":
+§STOREOPS-07.8 is it, and it is EXTENDED here rather than copied — its module keeps its own
+vocabulary and debt and reads the shared sweep. `harness_security_probe` (§CORE-42) answers the
+outside question and is untouched. No second gate, no second role test, no second AST walk: §E of
+each lock asserts exactly that.
+
+### §CORE-55.6 The lock
+
+`backend/harness_storevisit_route_authority.py` — 25 checks, DB-free, `ast` over the shipped source.
+§A no storevisit write is ungated (must stay EMPTY) · §B no unexcused ungated read, excuses may only
+SHRINK and may never forgive a write · §C each of the seven wired routes still dereferences the gate
+BY NAME · §D armed controls · §E one home — the module keeps no copy of the walk, and core REFUSES
+to classify without the module's own vocabulary, without a directory, or to judge reads without an
+excused map. **Armed, verified:** un-wiring `signoff` alone trips 2 checks (25 → 23) and names the
+route. Plus `backend/tests/integration/test_storevisit_route_authority.py` — 22 tests through the
+real app: every write refuses an individual contributor, a **negative control** for each one (the
+gate removed, the same request accepted — without which a 403 from any other cause would read as a
+pass), a **no-lockout** case for each, "a refused sign-off signed nothing", "a refused edit edited
+nothing", the fail-open contract, and the settings writes keeping their own older gate.
+
+**Migration:** none. No permission row and no schema change — this wires callers to a gate that
+already exists.
+
+**Cross-references:** §CORE-42 (the outside pass and its three personas) · §STOREOPS-07.8 (the same
+question, one module over, and the one home this generalises) · §STOREOPS-07.65 (a person-keyed read
+that never asked whose person) · §CORE-33 (what a confined employee may reach) · §CORE-36
+(`auth_str`, the one home for the authorization argument) · §CORE-52 and §CORE-53 (the vacuous
+control class) · §CORE-48 / §22 (NO LOCKOUT) · §CORE-01.5 (the section register).
 
 ---
 
