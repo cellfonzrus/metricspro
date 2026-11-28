@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import { api } from '@/lib/client'
+import { hrefForStep } from '@/lib/workflow-step'
 import { ExportButtons, type ExportColumn, type ExportPayload } from '@/lib/export'
 import { SendReportButton } from '@/lib/send-report'
 import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
@@ -36,7 +37,9 @@ type Step = {
   blocked_by: string[]
   detail: Record<string, unknown>
 }
-type StepDecl = { key: string; title: string; why: string; required: boolean; screen: string }
+// `href` is the screen PLUS which step it is (index §CORE-54), so arriving there
+// offers Back and Next. `screen` stays for any reader that wants the bare page.
+type StepDecl = { key: string; title: string; why: string; required: boolean; screen: string; href?: string }
 type StatusDecl = { key: string; label: string }
 type Person = {
   employee_id: string
@@ -271,7 +274,7 @@ export default function EmployeeSetupWorkflowPage() {
           <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 4 }}>
             {steps.map(s => (
               <li key={s.key} style={{ fontSize: 13 }}>
-                <Link href={s.screen}>{s.title}</Link>
+                <Link href={hrefForStep(steps, s.key, s.screen)}>{s.title}</Link>
                 {!s.required && <span style={{ ...chip, marginLeft: 6 }}>optional</span>}
                 <span style={{ color: 'var(--text2)' }}> — {s.why}</span>
               </li>
@@ -368,7 +371,7 @@ export default function EmployeeSetupWorkflowPage() {
                             </div>
                           )}
                         </div>
-                        <Link href={s.screen} style={{ ...btn, textDecoration: 'none', flex: '0 0 auto' }}>
+                        <Link href={hrefForStep(steps, s.key, s.screen)} style={{ ...btn, textDecoration: 'none', flex: '0 0 auto' }}>
                           Go →
                         </Link>
                       </div>

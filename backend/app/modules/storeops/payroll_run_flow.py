@@ -138,9 +138,16 @@ def months_of(declared) -> tuple:
 
 
 # ── The steps ────────────────────────────────────────────────────────────────────────────────────
-def steps(declared) -> tuple:
-    """The seven checks a store's pay period passes through, validated by the shared home."""
-    _declared(declared)
+def shape() -> tuple:
+    """THE ONE DECLARATION of the payroll run's steps: their identity, order, titles and screens.
+
+    Split out from `steps()` on 2026-11-28 (index §CORE-54) so the workflow INDEX can read it
+    without being handed a tenant's declarations. A step's order and the screen it is done on are
+    the product's structure, not any tenant's vocabulary — and if navigation needed the vocabulary
+    then a tenant that has declared none would be given no Back and no Next, which is the dead end
+    being fixed. `steps()` below still validates the declarations, unchanged, for every caller that
+    goes on to ask for a VERDICT. Nothing is copied: there is one list and both doors reach it.
+    """
     return gw.declare([
         gw.step(STEP_PUNCHES, "The punches",
                 why="Nobody still clocked in, and anybody who worked clocked in at all.",
@@ -165,6 +172,12 @@ def steps(declared) -> tuple:
                 why="The run is recorded, with its employer tax and its expenses.",
                 depends_on=(STEP_APPROVAL, STEP_PREFLIGHT), screen=SCREENS[STEP_RUN]),
     ])
+
+
+def steps(declared) -> tuple:
+    """The seven checks a store's pay period passes through, validated by the shared home."""
+    _declared(declared)
+    return shape()
 
 
 # ── Step 1 · the punches ─────────────────────────────────────────────────────────────────────────

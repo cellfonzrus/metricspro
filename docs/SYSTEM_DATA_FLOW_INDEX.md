@@ -243,6 +243,7 @@ Primary code homes:
 | CORE-51 | **"How far through is this flow, and where do I pick it up" has one home** | Three flows were asked for in one sentence (employee setup, scheduling, running payroll). Answering the rail, the lamps, the resume and the progress count once per flow is three homes for one question, and the third copy drifts. Who owns a step's status, what makes a missing answer a refusal rather than a silent "not started", and what fails the build when a fourth copy appears? |
 | CORE-52 | **A derivation that answers five for a 1,558-path app has not found the routes** | The in-process control built so that a declared-public link can never be locked out again was sweeping FIVE paths — the docs pages and `/health` — of the 21 declared-public GETs the app really serves, and its own non-vacuity guard was satisfied by `/health`. Two failures at once, neither with a symptom. Who owns "what paths does this app serve", why does the prefix-stripped answer read as a confident "not declared", and what fails the build when a control's derivation goes vacuous? |
 | CORE-53 | **"Did the door open" and "whose rows came out" are two questions, and the second one can be unaskable** | The probe's cross-tenant read refused to judge a body when no marker named another tenant's content; the rep's OWN surface fell through to `ok` on the same input, though the function's docstring promises an empty marker set is never read as clean. One branch honoured the rule and the other did not — with no symptom, because it only bites when exactly ONE tenant is declared, which is the state the platform enters the moment the first tenant's test accounts exist. What makes an answer judgeable at all, and why is that asked per-branch rather than up front? |
+| CORE-54 | **Every workflow is in one index, and a step screen is not a dead end** | *"when you leave one step to go the next it does not let you go anywhere and yth euser has to search what next, the whole idea of the work flow is lost"*. §CORE-51 gives each step the address of the screen where the work is really done — and that screen has never heard of the workflow, so following a step was a one-way door. Who knows what the workflows ARE, where does Back and Next come from, why can a step not be identified from the path, and what fails the build when a fourth workflow forgets the index or a board goes back to linking a bare screen? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
 | CORE-32 | **A guard that reads source code must be told f-strings exist** | Found by running the suite on a newer interpreter than CI's: the guard that stops our own setup internals reaching a customer was RED on Python 3.13 and GREEN on 3.11. PEP 701 stopped making an f-string one string token, so it had stopped seeing f-strings — and the same file held a SECOND reader of the same fact that had been taught the new shape. What proves a capability that depends on the interpreter, when CI pins one? |
@@ -27044,6 +27045,7 @@ status word rather than a blank that reads as nil.
 | CORE-51 | core |
 | CORE-52 | core |
 | CORE-53 | core |
+| CORE-54 | core, storeops |
 | STOREOPS-14 | storeops, hr, core |
 | STOREOPS-15 | storeops, core, notify |
 | STOREOPS-16 | storeops, core |
@@ -55143,3 +55145,100 @@ for the other door; the new home sits beside it under the same rule rather than 
 many-tenant accounts and `_foreign_in` as one home) · §CORE-48 (NO LOCKOUT, the door question this
 fix must not eat) · §CORE-52 (a control that cannot fail — the same vacuity class, found the day
 before) · §CORE-01.5 (the section register).
+
+---
+
+## §CORE-54. EVERY WORKFLOW IS IN ONE INDEX, AND A STEP SCREEN IS NOT A DEAD END (owner 2026-11-28)
+
+**What was asked for**, verbatim: *"employee set up workflow looks good but when you leave one step
+to go the next it does not let you go anywhere and yth euser has to search what next, the whole idea
+of the work flow is lost,, the system should give 2 options either go back or go to teh next step,
+when using the work flow and this should be a part of all work flows, first i would put all workflows
+in one endex so getting to them becomes easy then if a change is needed we know where to look for the
+rest of the workflows rather than do one anot address the others."*
+
+### §CORE-54.1 The defect, and why it was built in
+
+§CORE-51's rail gives every step the address of the screen where the work is really done —
+deliberately, so a workflow never becomes a second place to do the work. The three boards then linked
+that bare address. So following a step landed somebody on an ordinary screen that has never heard of
+the workflow: nothing on it said which step this was, what came before, or what came next. The flow
+was a one-way door, and a flow a new person abandons halfway is the one thing the package exists to
+prevent.
+
+**The class, which is what the owner's second sentence is about.** The instance is "employee setup
+strands you". The class is **a step screen cannot say where it sits in a flow, because no single
+place knows what the flows ARE** — and the proof that it is a class is that fixing it per workflow is
+three edits that drift, which is "do one anot address the others" exactly.
+
+### §CORE-54.2 The one index
+
+`backend/app/modules/core/workflow_index.py`. One row per guided workflow — key, title, the subject
+one run is about, its board, its index section — and `shape`, **a reference to the flow module's own
+declaration of its steps**, never a copy. `catalog()` is the map; `locate(workflow, step)` is the
+answer a screen needs; `step_rows(workflow, steps)` is the step list a board's payload carries, with
+each step's link.
+
+| | |
+|---|---|
+| **Tenant-independent by construction** | `catalog()` takes no arguments. A step's identity, order and screen are the PRODUCT's structure — a policy in the terms of the 2026-10-30 directive — not a vocabulary any tenant declares. It has to be this way: a flow's VERDICTS require the tenant's own declarations, and if navigation needed them too then a tenant that has not declared its roles yet would be given no Back and no Next. **An absent declaration must never remove the way out.** Pinned by an integration test that replaces the database client with one that RAISES. |
+| **`shape()` split from `steps(declared)`** | Each flow now declares its steps in `shape()`, and `steps(declared)` validates the tenant's vocabulary exactly as before and then reads `shape()`. One list, two doors. Every caller of `steps()` is unchanged, and §A4/§A5 of the lock fail the build if the vocabulary gate is lost. |
+| **The link carries the step** | `/storeops/setup/employees` is two steps of employee setup AND one step of the payroll run; `/storeops/schedule` is three steps of one flow. A path cannot say which, so `step_href_for` writes `?wf=…&wfstep=…` and the screen reads it back. A path lookup would pick one and be wrong most of the time. |
+| **Back, Next and the board** | `locate` returns the step before and the step after, from the declared order. Where there is none — the first step, the last step — that end is the workflow board, flagged `is_board`: a flow has to begin and end somewhere, and offering a step that does not exist is the same dead end facing the other way. The board is offered from **every** step as well, so nobody three steps in needs the browser's history. |
+| **Nothing is invented** | An unknown workflow or a step renamed since a link was bookmarked locates to `None`. The screen then renders no bar. A navigation aid that guesses is worse than one that is absent. |
+
+### §CORE-54.3 What a person sees, and where it is mounted
+
+`GET /api/v1/core/workflows` returns the catalog, the parameter names it used, and `located` for the
+pair in the query string. `frontend/src/lib/workflow-step.ts` (PURE) reads the two parameters and
+decides what to paint; `frontend/src/components/WorkflowStepBar.tsx` paints it —
+*Step 3 of 7 · Running payroll*, **All steps**, **← What is paying them**, **Next: Hours approved →**
+— and on the last step the forward control says *Finish in Running payroll →* rather than promising a
+step that does not exist.
+
+It is mounted **once**, in `frontend/src/app/(platform)/layout.tsx` beside `FlowReturnBar`, so all
+eleven screens the three workflows hand off to are covered and the next workflow is covered the day
+it is added to the index. Eleven pages opting in would be eleven places to forget. It has **its own
+Suspense boundary**: it reads the query string (three scheduling steps share one path, so the step
+changes without the path changing), and the framework renders the tree up to the nearest boundary on
+the client when a component does that — giving it one of its own is the documented fix and leaves
+every page above it unaffected.
+
+### §CORE-54.4 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+| asked | found | what was done |
+|---|---|---|
+| "is there already a way back from a hand-off?" | **Yes** — `frontend/src/lib/flow-return.ts` (owner 2026-09-13), a remembered trail and one bar in the platform layout, matched on how a path ENDS. | **Not duplicated and not replaced.** What it cannot answer is NEXT: a trail records where you have BEEN, and a next step is a fact about declared ORDER. The two bars answer different questions and are deliberately styled apart (amber for "back to the setup you came from", blue for "you are on step 3 of 7"). |
+| "does anything already know what the workflows are?" | **No.** `core/guided_workflow` (§CORE-51) knows how far through a flow a SUBJECT is and nothing about which flows exist; `core/onboarding.build_status` is a per-tenant task list with no steps. | This index is the first answer, so it is the only one. |
+| "is the step list already built somewhere?" | **Three times** — the same dict comprehension in `employee_setup_api`, `schedule_week_api` and `payroll_run_api`, each writing `screen` as the link. | **Factored into `step_rows`.** That triplicate was where the dead-end link lived; one place builds it now, and `href` was added to all three at once. |
+| "could the browser build the link itself?" | It could, and that would be a second answer to "what is this step's address". | `hrefForStep` is a **lookup** by step key in the list the server already sent, not a builder. Falls back to the bare screen so a board whose server is older still links somewhere. |
+
+### §CORE-54.5 The lock
+
+`backend/harness_workflow_index.py` (**86 checks**, DB-free), CI job `workflow-index-lock`. It fails
+the build when:
+
+| | |
+|---|---|
+| **§A** | a workflow's steps are copied into the index rather than read from the flow's own `shape()`, the index declares a step of its own, or `steps(declared)` stops validating the tenant's vocabulary (`steps({})` must still refuse) |
+| **§B** | a board hands out a link that forgets the step — **the reported defect** — or builds the query string itself. Both link sites on each board are read as source |
+| **§C** | the bar is not mounted in the layout, is mounted a second time, loses its Suspense boundary, or starts counting steps itself instead of rendering the server's answer |
+| **§D** | a guided flow module exists that the index does not name. **Derived** from the modules on disk (a flow that declares steps through the shared home), not a list kept by hand — a fourth flow is red the day it ships (§CORE-10) |
+| **§E** | Back and Next stop being the order the flow declared, or the board stops being offered from every step |
+| **§F** | the browser's parameter names drift from the server's |
+| **§G** | a step's screen, or a board, is not a page this app serves |
+| **§Z** | nine controls: a planted two-step and one-step flow through the real `locate`, a link appended to a screen's own parameters, a link asked for a step that does not exist (must RAISE), and the assertion that a screen really is shared by more than one step — which is why the link carries it |
+
+Armed, not assumed: reverting one board's link to the bare screen and removing the layout mount turns
+§B7, §B8, §C1 and §C3 red by name.
+
+**Tests.** `backend/tests/unit/test_workflow_index.py` (15, the order and what is refused),
+`backend/tests/integration/test_workflow_index_endpoint.py` (16 — the route, the same map for two
+tenants both ways, the database client that raises, every step located over HTTP, and five shapes
+that must answer `located: null`), and `frontend/prove_workflow_step.mjs` (30, the browser's rules
+and the words on both controls).
+
+**Cross-references:** §CORE-51 (the shared home for a flow's progress; this is its map) §
+§STOREOPS-14 / §STOREOPS-15 / §STOREOPS-16 (the three workflows indexed) § §CORE-39 (the Fix It
+notice a step shows when it is waiting on a declaration) § §28 (the way back from a hand-off, which
+this does not replace) § §CORE-01.5 (the section register).
