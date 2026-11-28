@@ -105,6 +105,21 @@ def test_a_tenant_that_declares_nothing_reads_the_default_and_inherits_no_other_
         assert not V.href_hidden(href, out["nav_hidden"])
 
 
+def test_a_franchise_rep_keeps_my_commissions(wired):
+    """Owner decision 2026-11-28: *"Ny logistics keep my commission based on the data they entered or
+    what we uploaded"* (mig 1137).
+
+    `/employee` sat in the franchise hide-list from mig 1020, when the list only dimmed sidebar rows.
+    Once §CORE-33.7 made a rep's TILES obey the same list, that one entry silently took My commissions
+    away from every franchise rep — a side effect of making the gate correct, not something anybody
+    asked for. Asserted against the real declaration, so the entry cannot come back unnoticed.
+    """
+    nav = _payload(wired, ORG_UPS)["nav_hidden"]
+    assert "/employee" not in nav
+    for href in ("/employee", "/employee/", "/employee?period=2026-10"):
+        assert not V.href_hidden(href, nav), f"{href} is hidden from {UPS_KEY}"
+
+
 def test_an_unknown_value_is_reported_rather_than_silently_another_types_gates(wired):
     assert _payload(wired, ORG_JUNK)["source"] == "unknown_value"
     assert _payload(wired, ORG_UNSET)["source"] == "default"

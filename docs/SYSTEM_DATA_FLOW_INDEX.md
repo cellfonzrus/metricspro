@@ -48415,11 +48415,46 @@ shell survives; the split is in the migration and no vertical key is in the decl
 A13/A17/A21–A21e/A22–A23 (157), `harness_tenant_vertical.py` (84, §A folds mig 1136 back),
 `tests/integration/test_rep_surface_gate.py` (both tenants, a business type declared by the test
 itself: no tile, no read, and the shell intact), `frontend/tools/rep-surface-nav-proof.mjs` (57).
-Migration 1135 is config-only, idempotent, additive, money-neutral.
+Migration 1136 is config-only, idempotent, additive, money-neutral. APPLIED 2026-11-28 and
+verified against the mirror (both rows hash-equal).
 
 Cross-references: §CORE-33.6 (the role's switch — the same one answer) · §CORE-33.3 (the kiosk offers
 no surface the gate refuses) · §CORE-33.4 (a granted page with no tile) · §35 (the business type) ·
 §COMMCALC-35 (the aging snapshot the shelf reads) · §CORE-06.5 (the UPS hide-list's over-reach).
+
+### CORE-33.8 Making the gate correct is not licence to take a tile away — a franchise rep keeps My commissions (owner 2026-11-28)
+
+Owner, answering the one question §CORE-33.7 left open: *"Ny logistics keep my commission based on the
+data they entered or what we uploaded"*.
+
+**What happened.** §CORE-33.7 made a rep's tiles obey `core.tenant_vertical.nav_hidden`, which was
+right. The franchise list had carried `/employee` since **mig 1020**, when the list only dimmed
+SIDEBAR rows — and `/employee` is where **My commissions** lives. So a correct gate removed a tile
+nobody had asked to remove. The class: **a hide-list written for one surface silently becomes policy
+for the next surface that starts obeying it.** Nothing had ever compared the list against a rep's own
+tiles.
+
+**The fix.** Migration **1137** re-declares the franchise list with that one entry gone (95 entries,
+the other 94 byte-identical to mig 1136), mirrored in `verticals.HOUSE_VERTICALS`. Measured first, so
+the surface is honest rather than surprising: NY LOGISTICS has **0** rows in
+`commcalc.rep_commissions` (wireless tenants hold 428 / 196 / 80), while the page's schedule, shift
+and KPI panels do have data — the commission figure reads as nothing recorded until that tenant's
+data arrives, which is what the owner asked for.
+
+**The lock, which is the real deliverable.** `harness_rep_surface_lock.py` §6f10 enumerates every
+(business type × rep tile page) pairing from the declaration and requires each hidden pairing to be
+listed in `_MAY_HIDE` **with a reason**; the three intended pairings are listed and anything else
+fails the build. §6f11 pins `/employee` as reachable. `tests/integration/
+test_vertical_nav_reachability.py::test_a_franchise_rep_keeps_my_commissions` asserts the same against
+the real declaration read through `me_payload`, and that file's default-type expectation now reads the
+mirror instead of `[]` — it had been asserting a fact about the mig-1020 seed, not an invariant.
+
+Checks: `harness_rep_surface_lock.py` (143) · `harness_tenant_vertical.py` (84, §A folds mig 1137) ·
+`tests/integration/test_vertical_nav_reachability.py` (10). Migration 1137 is config-only,
+idempotent, additive, money-neutral; it creates no relation, so no grant.
+
+Cross-references: §CORE-33.7 (the business-type subtraction it corrects) · §CORE-33.6 (the role's
+switch) · §35 (the business type) · §CORE-06.5 (the same list's earlier over-reach).
 
 ---
 

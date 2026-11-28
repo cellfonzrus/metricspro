@@ -545,6 +545,8 @@ ctl("6e can go red", _rs.page_allowed("/commcalc/targets/my"))
 # this file still spells no vertical (RULE TWO).
 print("\n6f the tenant's business type")
 VERT = read("backend", "app", "modules", "core", "verticals.py")
+from app.modules.core import verticals as _V        # the ONE matching rule and the ONE mirror
+_UPS_HIDDEN = next(v["nav_hidden"] for v in _V.HOUSE_VERTICALS if not v["is_default"])
 MIG = read("database", "migrations", "1136_business_type_rep_tiles.sql")
 _HIDE = ["/commcalc/asset/my-shelf", "/commcalc/device-history", "/storeops/dropoff-barcode"]
 check("6f1 a hidden page has no tile",
@@ -576,6 +578,29 @@ check("6f9 the UPS/wireless split is a config row, not code",
       "/storeops/dropoff-barcode" in MIG and "wireless_retail" in MIG
       and "/commcalc/asset/my-shelf" in MIG and "ups_store" in MIG
       and "wireless_retail" not in RS and "ups_store" not in RS)
+# WHICH TILES A BUSINESS TYPE MAY TAKE AWAY IS DECLARED, NOT INCIDENTAL. Mig 1136 made the tiles obey
+# the hide-list, which was right — and in doing so took My commissions away from every franchise rep,
+# because that list had carried "/employee" since mig 1020 as a SIDEBAR hide and nobody had ever
+# compared the list against the rep's own tiles. The owner's answer, 2026-11-28: *"Ny logistics keep
+# my commission based on the data they entered or what we uploaded"* (mig 1137). So the pairing is
+# pinned here BY REASON: a business type that starts hiding another rep tile fails the build until
+# somebody says, in this table, that it was meant to.
+_MAY_HIDE = {
+    ("wireless_retail", "/storeops/dropoff-barcode"):
+        "the drop-off barcode rescue is a franchise counter job; a wireless store has no such flow",
+    ("ups_store", "/commcalc/asset/my-shelf"):
+        "a franchise shipping store sells no handsets, so the phone-aging shelf can only read empty",
+    ("ups_store", "/commcalc/device-history"):
+        "device lookup is a handset history; the owner scoped it to wireless stores only",
+}
+_pairs = {(v["key"], p) for v in _V.HOUSE_VERTICALS
+          for p in [t["page"] for t in _rs.tiles()] if p and _V.href_hidden(p, v["nav_hidden"])}
+check("6f10 every tile a business type takes away is declared here, with a reason",
+      _pairs == set(_MAY_HIDE) and all(len(r) > 30 for r in _MAY_HIDE.values()))
+check("6f11 a franchise rep keeps My commissions (owner decision 2026-11-28, mig 1137)",
+      not _V.href_hidden(_rs.tile_page("/employee/**"), _UPS_HIDDEN)
+      and "/employee" not in _UPS_HIDDEN
+      and "1137" in read("database", "migrations", "1137_ups_reps_keep_my_commissions.sql"))
 ctl("6f can go red", _rs.page_allowed("/storeops/dropoff-barcode"))
 
 # ── 7. RULE TWO + EVERY TENANT ───────────────────────────────────────────────────────────────────
