@@ -19,8 +19,9 @@ that asks nothing fails the build; it cannot be added back quietly.
 """
 from __future__ import annotations
 
-import ast
 import os
+
+from app.core import route_authority as _ra
 
 # ── the vocabulary of ASKING ──────────────────────────────────────────────────────────────────────
 # A helper that resolves the CALLER and refuses somebody. Each one already exists and is already the
@@ -77,83 +78,29 @@ EXCUSED_READS = {
     "GET /dropoff-label/scans": "per-store scan list, org-scoped only; same debt, §STOREOPS-07.9",
 }
 
-_WRITE_DECORATORS = (".post(", ".put(", ".patch(", ".delete(")
-
-
-def _module_dir() -> str:
-    return os.path.dirname(os.path.abspath(__file__))
-
-
-def _route_decorators(src: str, node: ast.AST) -> list[str]:
-    out = []
-    for d in getattr(node, "decorator_list", ()) or ():
-        seg = ast.get_source_segment(src, d) or ""
-        if "router." in seg:
-            out.append(seg.strip())
-    return out
-
-
-def _path_and_methods(dec: str) -> tuple[str, tuple[str, ...]]:
-    """("/org/units", ("POST",)) from '@router.post("/org/units")'."""
-    verb = dec.split("router.", 1)[-1].split("(", 1)[0].strip().upper()
-    path = ""
-    for q in ('"', "'"):
-        if q in dec:
-            parts = dec.split(q)
-            if len(parts) > 1:
-                path = parts[1]
-                break
-    return path, (verb,)
+# ── the mechanism lives in ONE home, for every module ─────────────────────────────────────────────
+# The AST sweep used to live HERE, nailed to this directory by a `_module_dir()` that returned
+# `os.path.dirname(__file__)`. That is why the identical class went unseen in `storevisit` one day
+# later (§CORE-55): the control could not be pointed at the module next door. The sweep now lives in
+# `app.core.route_authority` and this module DEREFERENCES it, passing its own directory and its own
+# vocabulary. There is no copy of the walk here, and the vocabulary above is still storeops' own.
 
 
 def classify_routes() -> list[dict]:
-    """Every storeops route, with how (and whether) it asks who is calling.
-
-    Pure AST over the shipped source — no import, no DB, no network, so the lock that reads this is
-    DB-free by construction and cannot be fooled by a monkeypatch.
-    """
-    rows: list[dict] = []
-    d = _module_dir()
-    for fn in sorted(os.listdir(d)):
-        if not fn.endswith(".py") or fn == os.path.basename(__file__):
-            continue
-        src = open(os.path.join(d, fn), encoding="utf-8").read()
-        try:
-            tree = ast.parse(src)
-        except SyntaxError:
-            continue
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            decs = _route_decorators(src, node)
-            if not decs:
-                continue
-            body = ast.get_source_segment(src, node) or ""
-            args = [a.arg for a in node.args.args] + [a.arg for a in node.args.kwonlyargs]
-            takes_auth = "authorization" in args
-            gates = tuple(g for g in AUTHORITY_GATES if g in body)
-            secret = any(s in body or s in args for s in SECRET_GATES)
-            for dec in decs:
-                path, methods = _path_and_methods(dec)
-                for m in methods:
-                    rows.append({
-                        "file": fn, "line": node.lineno, "func": node.name,
-                        "method": m, "path": path, "key": f"{m} {path}",
-                        "takes_authorization": takes_auth,
-                        "gates": gates, "secret_gated": secret,
-                        "is_write": any(w in dec for w in _WRITE_DECORATORS),
-                        "asks": bool(secret or (takes_auth and gates)),
-                    })
-    return rows
+    """Every storeops route, with how (and whether) it asks who is calling."""
+    return _ra.classify_routes(
+        os.path.dirname(os.path.abspath(__file__)),
+        gates=AUTHORITY_GATES,
+        secret_gates=SECRET_GATES,
+        skip_files=(os.path.basename(__file__),),
+    )
 
 
 def ungated_writes(rows=None) -> list[dict]:
-    """Every WRITE route that asks nobody. This list must stay EMPTY."""
-    return [r for r in (rows if rows is not None else classify_routes())
-            if r["is_write"] and not r["asks"]]
+    """Every WRITE route that asks nobody. This list must stay within the pinned debt."""
+    return _ra.ungated_writes(rows if rows is not None else classify_routes())
 
 
 def ungated_reads(rows=None) -> list[dict]:
     """Every READ route that asks nobody and is NOT excused by name above."""
-    return [r for r in (rows if rows is not None else classify_routes())
-            if (not r["is_write"]) and (not r["asks"]) and r["key"] not in EXCUSED_READS]
+    return _ra.ungated_reads(rows if rows is not None else classify_routes(), EXCUSED_READS)
