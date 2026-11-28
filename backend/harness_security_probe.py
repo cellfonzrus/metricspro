@@ -611,8 +611,14 @@ ok(_run.count("not_measured_why(") == 2,
 ok("could not" not in _run and "never asked" not in _run,
    "N10 run() invents no reason text of its own")
 ok(_PSRC.count("def not_measured_why(") == 1, "N11 ONE home for 'why was this not measured'")
-ok(len(set(sp.WHY_REASONS)) == len(sp.WHY_REASONS) >= 4 and all(sp.WHY_REASONS),
-   "N14 the complete set of reasons is DECLARED, so nothing asks for a list of its own")
+# The complete set is DECLARED HERE BY NAME rather than bounded by a count: a size floor would let a
+# fifth reason slip in unnamed, and `harness_subject_set_lock` fails the build for exactly that.
+_REASONS_DECLARED = (sp.WHY_UNPROBED_WRITE, sp.WHY_NO_FOREIGN_DECLARED,
+                     sp.WHY_NO_PEER_DECLARED, sp.WHY_OTHER_DOOR)
+ok(set(sp.WHY_REASONS) == set(_REASONS_DECLARED),
+   "N14 the reasons are EXACTLY the declared four — a fifth has to name itself here")
+ok(len(set(sp.WHY_REASONS)) == len(sp.WHY_REASONS) and all(sp.WHY_REASONS),
+   "N14b no reason is empty and none is a duplicate of another")
 for _r in (sp.not_measured_why(_UNPROBED_ROW), sp.not_measured_why(_NO_MARKER_ROW, (), "[]")):
     ok(_r in sp.WHY_REASONS, "N15 every reason the one home returns is one it declares")
 # The reasons must be DERIVED from the rules, not re-spelled beside them.
