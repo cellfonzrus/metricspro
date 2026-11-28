@@ -1596,6 +1596,11 @@ _all_routes = _flatten_routes(real_app.routes)
 # stored total, statement, GP, commission, payable or tax figure can move. Cross-tenant and
 # authority negatives: backend/tests/integration/test_tenant_gates_endpoint.py (23 cases, two
 # tenants with different declared carriers).
+# Re-pinned 1879 -> 1880 on 2026-11-28. The delta is exactly the ONE index-of-workflows read
+# (§CORE-54), counted against origin/main with this file's own _flatten_routes, and nothing was
+# removed:
+#     + /core/workflows  GET
+
 # Re-pinned 1844 -> 1849 on 2026-11-16 (§COMMCALC-76, the Weekly Performance Review). Verified the
 # house way, NOT by arithmetic: `git diff origin/main..HEAD -- backend/ | grep -E '^[+-].*@router\.'`
 # printed exactly FIVE added decorators and NONE removed:
@@ -1884,7 +1889,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # `payroll_approval._resolve_period` (owner 2026-10-30) — the integration test proves a weekly tenant
 # and a fortnightly one each get their own period from the same request, and that neither tenant's
 # stores, hours, approvals or run records reach the other's board.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1879"))
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1880"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
