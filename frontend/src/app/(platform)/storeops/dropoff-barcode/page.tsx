@@ -128,8 +128,18 @@ const REASONS: Record<string, string> = {
   // bother — nobody looked. Printing the first when the second is true sends a store back to
   // re-shoot a label that was never going to be read (2026-11-20). The server decides which it is,
   // in ONE place (`dropoff_label_api.unread_reason`); this page only names them.
+  // THREE DIFFERENT THINGS, said differently (2026-11-28). This used to be one sentence ending
+  // "tell your manager the photo reading is not switched on" — and it was shown six times to a rep
+  // whose company HAD it switched on, while the real cause was a defect in the platform's own
+  // gate. A fault reported as a setting sends the store to change something that is already right.
+  // Which one it is comes from the SERVER (`dropoff_label_api.unread_reason`); this page only names
+  // them, and every branch ends with the thing that always works: type the reference in.
   text_read_did_not_run:
-    'The barcode could not be read, and reading the printed characters did not run on this photo — so this is not a problem with your photograph. Type the reference in by hand to carry on, and tell your manager the photo reading is not switched on.',
+    'The barcode could not be read, and the printed-character read could not run on this photo — so this is not a problem with your photograph, and nothing on your side needs changing. The platform has recorded why. Type the reference in by hand to carry on.',
+  text_read_not_enabled:
+    'The barcode could not be read, and reading the printed characters is not switched on for your company — so there is nothing wrong with your photograph. Type the reference in by hand to carry on.',
+  text_read_limit_reached:
+    "The barcode could not be read, and today's allowance for reading printed characters has been used up. Type the reference in by hand to carry on — photo reading works again later.",
   not_read_yet: 'Not read — the batch ran out of time. Send this one again on its own.',
 }
 

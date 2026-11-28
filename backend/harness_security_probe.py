@@ -556,6 +556,69 @@ ok('environ.get("SUPABASE_ANON_KEY")' not in _si and 'environ.get("SUPABASE_KEY"
 ok(_PSRC.count("def sign_in_key(") == 1, "M11 ONE home for the sign-in key")
 
 
+# ── §N  a gap must name its cause ─────────────────────────────────────────────────────────────────
+section("§N  every gap in a report says WHY it could not be measured (§CORE-42.9)")
+# WHY THIS IS A LOCK. The first measured run of the rep persona (2026-11-28) reported 23
+# `not_measured` rows carrying `why: None`. A reader of that report can see that a question was not
+# asked but not which thing to go fix — and the run immediately before it was §CORE-42.8, where a
+# gap whose cause was not stated cost five runs of hunting the wrong thing. A gap without a reason
+# is the same defect, so it gets the same treatment: the reason is DERIVED from the rules that
+# produce it, and this section fails the build if a row can reach a report without one.
+_UNPROBED_ROW = {"persona": sp.ANON, "method": "POST", "path": "/x", "probe": sp.UNPROBED,
+                 "declared_method": "POST", "expect": sp.EXPECT_UNPROBED}
+_NO_MARKER_ROW = {"persona": "rep-a", "method": "GET", "path": "/y", "probe": sp.DIRECT_PROBE,
+                  "expect": sp.EXPECT_NO_FOREIGN_ROWS}
+ok(sp.not_measured_why(_UNPROBED_ROW) == sp.WHY_UNPROBED_WRITE,
+   "N1 an unprobed write says the oracle could not cover it")
+ok(sp.not_measured_why(_NO_MARKER_ROW, (), "[]") == sp.WHY_NO_FOREIGN_DECLARED,
+   "N2 ★ an empty marker set says the question was never asked — NOT that it came back clean")
+ok(sp.not_measured_why(_NO_MARKER_ROW, ("2224 Avenue U",),
+                       sp.BLINDED_MARKS[0]) == sp.WHY_OTHER_DOOR,
+   "N3 a different door having stopped us is named as that, not as a marker problem")
+ok(sp.not_measured_why({"persona": "rep-a", "method": "GET", "path": "/y",
+                        "probe": sp.DIRECT_PROBE, "expect": sp.EXPECT_REFUSE}, (), "{}") == "",
+   "N4 ★ a JUDGEABLE answer gets NO reason — a caller cannot dress a measured row as a gap")
+ok(sp.not_measured_why(_NO_MARKER_ROW, ("2224 Avenue U",), "[]") == "",
+   "N5 and neither does one whose markers WERE declared")
+
+
+def _reasonless(report_gaps):
+    """The invariant, stated once: which rows reached a report without saying why."""
+    return [g for g in report_gaps if not str(g.get("why") or "").strip()]
+
+
+# END TO END, through the real `gaps()`: a result set shaped like the 2026-11-28 run, built the way
+# `run()` builds it, must come out of `gaps()` with a reason on every row.
+_RESULTS = []
+for _p in (_UNPROBED_ROW, _NO_MARKER_ROW):
+    _r = {**_p, "status": None, "verdict": sp.NOT_MEASURED, "severity": sp.SEVERITY[sp.NOT_MEASURED],
+          "body": ""}
+    _r["why"] = sp.not_measured_why(_p, (), "[]")
+    _RESULTS.append(_r)
+_RESULTS.append({"persona": sp.ANON, "method": "GET", "path": "/z", "probe": sp.DIRECT_PROBE,
+                 "expect": sp.EXPECT_REFUSE, "status": 403, "verdict": sp.OK, "severity": "none"})
+ok(len(sp.gaps(_RESULTS)) == 2, "N6 gaps() returns the two unjudgeable rows and not the clean one")
+ok(_reasonless(sp.gaps(_RESULTS)) == [],
+   "N7 ★ EVERY gap a report carries names its cause")
+# ARMED CONTROL: the check above is worth nothing unless it fires. Drop one reason and it must.
+_BROKEN = [dict(_RESULTS[0], why=None)] + _RESULTS[1:]
+ok(len(_reasonless(sp.gaps(_BROKEN))) == 1,
+   "N8 ★ and the check FIRES when a reason is dropped (armed control)")
+# ANTI-UN-WIRING: `run()` must ASK for the reason rather than carry words of its own.
+_run = _PSRC.split("\ndef run(")[-1]
+ok(_run.count("not_measured_why(") == 2,
+   "N9 ★ both result-builder branches in run() dereference the one home")
+ok("could not" not in _run and "never asked" not in _run,
+   "N10 run() invents no reason text of its own")
+ok(_PSRC.count("def not_measured_why(") == 1, "N11 ONE home for 'why was this not measured'")
+# The reasons must be DERIVED from the rules, not re-spelled beside them.
+_why = _PSRC.split("def not_measured_why(")[-1].split("\ndef ")[0]
+ok("judgeable_verdict(" in _why and "blinded_verdict(" in _why,
+   "N12 ★ the reason asks the verdict rules; it keeps no second copy of them")
+ok("MARKER_DEPENDENT" not in _why and "BLINDED_MARKS" not in _why,
+   "N13 and reaches past them to no declaration of its own")
+
+
 # ── §H  no second copy of any declaration ─────────────────────────────────────────────────────────
 section("§H  no second copy, no tenant literal (RULE TWO + the one-home rule)")
 SRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "security_probe.py")).read()

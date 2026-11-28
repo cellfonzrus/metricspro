@@ -11731,6 +11731,37 @@ its own harness. **A REFUSAL IS AUDITED** (`harness_dropoff_label.py` §I): the 
 refusal left no row, so the cause had to be reconstructed from the refused person's role record
 instead of read from the trail.
 
+**A SUBJECT IS BUILT BY THE GUARD, NEVER FORMATTED AT THE CALL SITE (§CORE-20.9, 2026-11-28).**
+The shape of a `registry_key` subject has ONE home: `control_box.REGISTRY_KEY_RE` /
+`REGISTRY_KEY_MAX`, which `validate_check_key` ENFORCES and `control_box.digest_subject_key(prefix,
+raw)` BUILDS to — raising rather than returning a key its own validator would refuse. Call sites
+whose subject is not an identifier they can name (an uploaded photo, a file) ask for one;
+`storeops/dropoff_label_api._photo_subject` is the first such caller. **Why:** that function
+formatted its own, `"photo:" + digest`, and a COLON is not legal in a registry key, so gate 3
+refused **every photograph, in every tenant**, with `unknown_check` — from the day the feature
+shipped (2026-11-20) until the cause was read off `core.ai_call_audit` eight days later. The feature
+was authorized, switched on, funded and completely dead. **Why the harness said otherwise:**
+`harness_ai_guard_purposes.py` proved every `registry_key` purpose against an INVENTED subject
+(`"a_registered_subject"`), so no purpose's real subject had ever been through gate 3. Section **A2**
+now feeds each one the subject its own call site produces, dereferencing the producer function where
+there is one, and pins the old `photo:<digest>` shape as a refused regression;
+`harness_dropoff_label.py` **§J** fails the build if that module formats a subject again. Same lesson
+as the role fixture in §G2 and as §COMMCALC-49.10: **a fixture that invents the input proves nothing
+about the caller.** The method that found it was the refusal audit added the week before — six rows,
+one deny code, no guesswork.
+
+**A FAULT IS NEVER REPORTED AS A SETTING (§STOREOPS-12, 2026-11-28).** `dropoff_label_api.unread_reason`
+— already the ONE home for "why did this photo yield nothing" — now separates `text_read_not_enabled`
+(`disabled` / `no_key`: off on purpose, nothing is broken), `text_read_limit_reached`
+(`rate_limited` / `budget_exhausted`: it worked earlier and will work again) and
+`text_read_did_not_run` (anything else: the platform could not do what it was funded to do, and has
+recorded why). The single sentence they shared ended *"tell your manager the photo reading is not
+switched on"*, and it was shown six times to a rep whose tenant HAD it on — sending a store to change
+a setting that was already right while the real cause sat in the audit trail. An unrecognised refusal
+code falls to the platform's-fault branch, never to the setting branch. Pinned in
+`harness_dropoff_label.py` §H, including that the screen copy for the fault branch does not contain
+the words "not switched on", and that every reason the server can return has a sentence on the page.
+
 **ONE READER FOR THE VERDICT (2026-11-20, §20 AI path).** `control_box.decision_allows(decision)` is
 THE only place the verdict's field is spelled, and every call site asks it —
 `control_box_api`, `remediation/router`, `storeops/router`, `core/data_qa_agent`, `core/data_qa_api`,
@@ -51235,6 +51266,43 @@ house name alone must suffice. M5–M7 are the service-key refusal. **M9/M10 are
 and watching exactly those two trip, not assumed (the §CORE-53 lesson: a source-text lock can pass
 while the fix is un-wired, and the first measurement of that here used the wrong failure marker and
 read zero).
+
+No migration. No schema or permission change.
+
+### §CORE-42.9 A GAP MUST NAME ITS CAUSE (2026-11-28)
+
+Found on the **first ever measured run of the `rep` persona** (the run §CORE-42.8 unblocked). The
+run was clean — 47 manager surfaces judged across two modules, 0 findings — and it reported **23
+`not_measured` rows carrying `why: None`**.
+
+**The class.** A report that says a question was not asked, without saying *why*, sends the reader
+hunting the wrong thing. That is not a hypothetical cost here: the run immediately before it was
+§CORE-42.8, five runs spent hunting a credential that was present, because the gap did not state
+its cause. A gap without a reason is the same defect, so it gets the same treatment — and the
+reason is **derived from the rules that produce the gap**, never prose written at the report edge.
+
+**ONE HOME:** `security_probe.not_measured_why(probe, foreign_markers, body)`. Pure, DB-free. It
+answers in one sentence and returns `""` for a judgeable row, so a caller cannot dress a measured
+answer as a gap. The three reasons a gap exists today, each dereferencing the rule that decides it:
+
+| reason | the rule it asks | what the reader should do |
+| --- | --- | --- |
+| `WHY_UNPROBED_WRITE` | `probe == UNPROBED` (§CORE-42.2's 405 oracle) | the write needs a preview host; production cannot measure it |
+| `WHY_NO_FOREIGN_DECLARED` | `judgeable_verdict` (§CORE-53, `MARKER_DEPENDENT`) | declare a second tenant's account — **this is not a clean answer** |
+| `WHY_OTHER_DOOR` | `blinded_verdict` (`BLINDED_MARKS`) | a different door stopped the probe; the gate under test was never reached |
+
+`run()` ASKS for the reason in both result-builder branches and invents none of its own.
+
+**THE LOCK:** `harness_security_probe.py` §N, 13 checks (199 -> 212). N7 is the invariant end to
+end, through the real `gaps()`: **every row a report carries names its cause.** N8 is its armed
+control (drop one reason and N7 must fire). N9/N10 are the anti-un-wiring. Verified armed by two
+disarm runs, counting the `✗` marker `ok()` actually prints: blanking the one home trips
+N1/N2/N3/N7/N8, and un-wiring `run()` from it trips exactly N9/N10.
+
+**STILL OPEN, deliberately.** The probe has no way to express *"rep A must not see rep B within one
+tenant"* — `foreign_markers` is cross-tenant only, which is the blind spot that let the
+§STOREOPS-07.65 leak through. It is not built yet because the two probe accounts carry no shift,
+punch or time-off rows, so the test would be unfalsifiable on the day it shipped.
 
 No migration. No schema or permission change.
 
