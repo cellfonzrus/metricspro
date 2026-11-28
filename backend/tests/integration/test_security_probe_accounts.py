@@ -169,3 +169,52 @@ def test_no_credential_or_email_appears_anywhere_in_the_report(platform, monkeyp
     blob = json.dumps(_run(platform), default=str)
     for secret in ("secret", "PW1", "PW2", "PW3", "a1@probe.test", "b1@probe.test", "tok-a1"):
         assert secret not in blob, f"{secret!r} reached the report"
+
+
+def _declare_one_tenant(monkeypatch, base):
+    """The REAL 2026-11-28 shape: one tenant declared, so every rep's foreign marker set is empty
+    and §CORE-53 refuses to judge the expectations that turn on whose rows came back."""
+    _declare(monkeypatch, base)
+    monkeypatch.setenv("PROBE_ACCOUNTS", json.dumps([
+        {"tenant": "ta", "email": "a1@probe.test", "password_env": "PW1", "markers": []},
+        {"tenant": "ta", "email": "a2@probe.test", "password_env": "PW2", "markers": []},
+    ]))
+
+
+def test_every_gap_in_the_report_says_why_it_could_not_be_measured(platform, monkeypatch):
+    """★ THE REGRESSION (index §CORE-42.9). The first measured run of the rep persona reported 23
+    `not_measured` rows with `why: None`. A gap that does not state its cause sends the reader
+    hunting the wrong thing — which is literally what the run before it (§CORE-42.8) cost five runs
+    of. This drives the REAL `run()`, so it fails if either result-builder branch stops asking."""
+    _declare_one_tenant(monkeypatch, platform)
+    ANSWERS.clear()
+    rep = _run(platform)
+    assert rep["gaps"], "a one-tenant run has unjudgeable rows; without them this proves nothing"
+    reasonless = [g for g in rep["gaps"] if not str(g.get("why") or "").strip()]
+    assert reasonless == [], f"{len(reasonless)} gap(s) reached the report without naming a cause"
+
+
+def test_an_empty_marker_set_is_named_as_a_question_never_asked(platform, monkeypatch):
+    """A reason is only worth carrying if it is the RIGHT one: an empty marker set must say the
+    question was never asked, never that the answer came back clean (owner 2026-10-30)."""
+    import security_probe as sp
+    _declare_one_tenant(monkeypatch, platform)
+    ANSWERS.clear()
+    rep = _run(platform)
+    reasons = {g["why"] for g in rep["gaps"]}
+    assert sp.WHY_NO_FOREIGN_DECLARED in reasons
+    assert reasons <= {sp.WHY_UNPROBED_WRITE, sp.WHY_NO_FOREIGN_DECLARED, sp.WHY_OTHER_DOOR}, \
+        "a reason was invented at the report edge instead of derived from the verdict rules"
+
+
+def test_a_blinded_run_says_a_different_door_stopped_it(platform, monkeypatch):
+    """The other cause: 2FA stopping the probe is a fact about a DIFFERENT door, and the gap must
+    say so rather than send the reader after the gate that was never reached."""
+    import security_probe as sp
+    _declare(monkeypatch, platform)
+    ANSWERS.clear()
+    for tok in TOKENS.values():
+        ANSWERS[tok] = (401, {"detail": "two-factor authentication required", "code": "2fa_required"})
+    rep = _run(platform)
+    assert rep["gaps"], "a blinded run is all gaps"
+    assert {g["why"] for g in rep["gaps"]} == {sp.WHY_OTHER_DOOR}

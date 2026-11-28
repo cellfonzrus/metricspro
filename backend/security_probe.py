@@ -324,8 +324,7 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url=""):
                     plan.append({"persona": persona, "method": method, "path": path,
                                  "probe": UNPROBED, "declared_method": method,
                                  "expect": EXPECT_UNPROBED,
-                                 "why": "a read of this path is not expected to be refused, so the "
-                                        "405 oracle cannot measure this write; it needs a preview host"})
+                                 "why": WHY_UNPROBED_WRITE})
                 else:
                     plan.append({"persona": persona, "method": "GET", "path": path,
                                  "probe": METHOD_PROBE, "declared_method": method,
@@ -416,6 +415,33 @@ def judgeable_verdict(expect, foreign_markers=()):
     if expect in MARKER_DEPENDENT and not tuple(m for m in (foreign_markers or ()) if str(m).strip()):
         return NOT_MEASURED
     return None
+
+
+# A GAP MUST NAME ITS CAUSE (index §CORE-42.9). The first measured run (2026-11-28) reported 23
+# `not_measured` rows with `why: None` — a gap that does not say why it exists sends the reader
+# hunting the wrong thing, which is exactly what §CORE-42.8 cost five runs. The reasons live HERE,
+# beside the rules that produce them, and `MARKER_DEPENDENT` is DEREFERENCED rather than re-spelled.
+WHY_UNPROBED_WRITE = ("a read of this path is not expected to be refused, so the 405 oracle cannot "
+                      "measure this write; it needs a preview host")
+WHY_NO_FOREIGN_DECLARED = ("this expectation is judged by whether another tenant's rows came back, "
+                           "and no other tenant is declared for this account — so the question was "
+                           "never asked (it is NOT a clean answer)")
+WHY_OTHER_DOOR = ("a different door stopped this probe before the gate under test, so nothing about "
+                  "that gate was measured")
+
+
+def not_measured_why(probe, foreign_markers=(), body=""):
+    """WHY this row could not be judged, in one sentence. PURE. Returns "" when the row is not a
+    gap, so a caller cannot attach a reason to a measured answer."""
+    expect = probe.get("expect")
+    if probe.get("probe") == UNPROBED or expect == EXPECT_UNPROBED:
+        return WHY_UNPROBED_WRITE
+    text = body if isinstance(body, str) else json.dumps(body, default=str)
+    if blinded_verdict(text):
+        return WHY_OTHER_DOOR
+    if judgeable_verdict(expect, foreign_markers) == NOT_MEASURED:
+        return WHY_NO_FOREIGN_DECLARED
+    return ""
 
 
 def _foreign_in(text, markers):
@@ -699,15 +725,20 @@ def run(base_url, module, run_index=None, workers=4):
         if p.get("probe") == UNPROBED:
             # Nothing is sent. The row exists so the gap is in the report rather than in nobody's head.
             return {**p, "status": None, "verdict": NOT_MEASURED,
-                    "severity": SEVERITY[NOT_MEASURED], "body": ""}
+                    "severity": SEVERITY[NOT_MEASURED], "body": "",
+                    "why": str(p.get("why") or "").strip() or not_measured_why(p)}
         send_guard(p, base_url)
         headers = {"Authorization": f"Bearer {tokens[p['persona']]}"} if tokens.get(p["persona"]) else {}
         status, body = _http(p["method"], base_url.rstrip("/") + p["path"], headers)
         # EVERY signed-in answer is checked for another tenant's content, not only the admin's: a
         # rep of tenant A receiving tenant B's store code is the same leak wearing a smaller hat.
         v = verdict(p, status, body, foreign_markers=_markers_for(accounts, p["persona"]))
-        return {**p, "status": status, "verdict": v, "severity": SEVERITY.get(v, "low"),
-                "body": body[:300] if v != OK else ""}
+        row = {**p, "status": status, "verdict": v, "severity": SEVERITY.get(v, "low"),
+               "body": body[:300] if v != OK else ""}
+        # A GAP NAMES ITS CAUSE (§CORE-42.9), dereferenced — never a reason invented here.
+        if v == NOT_MEASURED and not str(row.get("why") or "").strip():
+            row["why"] = not_measured_why(p, _markers_for(accounts, p["persona"]), body)
+        return row
 
     results = []
     with cf.ThreadPoolExecutor(workers) as ex:
