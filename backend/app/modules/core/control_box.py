@@ -827,14 +827,45 @@ def is_auth_denial(code):
     return str(code or "") in AI_AUTH_DENY_CODES
 
 
+# THE SHAPE of a `registry_key` subject, in ONE place. `validate_check_key` ENFORCES it and
+# `digest_subject_key` BUILDS to it, so a producer and the validator cannot disagree about what a
+# legal key looks like. They did, for eight days: see `digest_subject_key`.
+REGISTRY_KEY_MAX = 80
+REGISTRY_KEY_RE = re.compile(r"[a-z0-9_.\-]+")
+
+
 def validate_check_key(key, known_keys):
     """The ONLY caller-supplied input on a `registry_key` purpose. A key must be a short, plain
     identifier AND already exist in the server-side registry — so nothing a caller types ever
     reaches the model as text."""
     k = str(key or "").strip()
-    if not k or len(k) > 80 or not re.fullmatch(r"[a-z0-9_.\-]+", k):
+    if not k or len(k) > REGISTRY_KEY_MAX or not REGISTRY_KEY_RE.fullmatch(k):
         return None
     return k if k in set(known_keys or ()) else None
+
+
+def digest_subject_key(prefix, raw):
+    """Build a `registry_key` subject from bytes the SERVER holds. PURE.
+
+    For a call site whose subject is not an identifier it can name — an uploaded photo, a file — the
+    subject is a digest of the thing itself, so the audit trail says WHICH upload was read without
+    ever becoming a copy of it.
+
+    WHY THIS IS A FUNCTION AND NOT A FORMATTED STRING AT THE CALL SITE. The drop-off label read
+    spelled its own subject, `"photo:" + digest`, and a COLON is not in `REGISTRY_KEY_RE`. So gate 3
+    refused every photograph, in every tenant, with `unknown_check` — from the day it shipped
+    (2026-11-20) until it was read off the audit trail (2026-11-28). The feature was authorized,
+    switched on, funded and completely dead, and the screen blamed the photograph.
+
+    A producer that cannot satisfy this platform's own validator is a defect HERE, so it raises
+    rather than returning a key the guard will refuse at the far end of the call.
+    """
+    p = re.sub(r"[^a-z0-9]+", "-", str(prefix or "").lower()).strip("-") or "subject"
+    data = raw if isinstance(raw, (bytes, bytearray)) else str(raw or "").encode("utf-8", "replace")
+    key = ("%s-%s" % (p, hashlib.sha256(bytes(data)).hexdigest()[:32]))[:REGISTRY_KEY_MAX]
+    if validate_check_key(key, [key]) != key:          # unreachable by construction, asserted anyway
+        raise ValueError("digest_subject_key built a key its own validator refuses: %r" % key)
+    return key
 
 
 _CTRL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")

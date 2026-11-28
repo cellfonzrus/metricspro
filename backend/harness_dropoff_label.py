@@ -348,9 +348,37 @@ check("★ a photo the text read was REFUSED on is not called unreadable",
 check("★ …nor when the guard itself could not be reached",
       WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate_unavailable:TimeoutError"}, text=""),
       "text_read_did_not_run")
-check("★ …nor when no AI key is configured on the backend",
+# WHICH KIND of "did not run" — pinned separately (2026-11-28), because the one sentence that used
+# to cover all of them ended "tell your manager the photo reading is not switched on", and a rep at
+# a tenant that HAD it switched on was shown it six times while the real cause was a defect in the
+# platform's own gate. A fault must never be reported as a setting, and a setting never as a fault.
+check("★ a tenant that has this switched OFF is told that, not that something failed",
+      WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:disabled"}, text=""),
+      "text_read_not_enabled")
+check("★ …and so is a backend with no AI key — nothing is broken, it is just not on",
       WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:no_key"}, text=""),
+      "text_read_not_enabled")
+check("a spent hourly allowance says so (it worked earlier and will work again)",
+      WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:rate_limited"}, text=""),
+      "text_read_limit_reached")
+check("…and so does a spent daily budget",
+      WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:budget_exhausted"}, text=""),
+      "text_read_limit_reached")
+check("★ THE LIVE DEFECT: a key the guard refuses is the PLATFORM's fault, not a setting",
+      WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:unknown_check"}, text=""),
       "text_read_did_not_run")
+check("an unrecognised refusal code is treated as the platform's fault, never as a setting",
+      WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:some_code_shipped_later"}, text=""),
+      "text_read_did_not_run")
+check("CONTROL: 'off' and 'failed' really are different answers",
+      WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:disabled"}, text="")
+      != WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:unknown_check"}, text=""))
+check("the screen never tells anybody to switch on something that IS on",
+      "not switched on" in open(os.path.join(
+          os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "src", "app",
+          "(platform)", "storeops", "dropoff-barcode", "page.tsx"),
+          encoding="utf-8").read().split("text_read_did_not_run:")[1].split("text_read_not_enabled")[0],
+      False)
 check("★ but a photo that WAS read and yielded nothing IS called unreadable",
       WHY(profiles=TENANT_A, ai_meta={"skipped": "not_attempted"}, text="RED Fri 11/13 no reference"),
       "nothing_readable")
@@ -367,7 +395,8 @@ _page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file
                           "frontend", "src", "app", "(platform)", "storeops",
                           "dropoff-barcode", "page.tsx"), encoding="utf-8").read()
 _named = set(_re.findall(r"^\s{2}([a-z_]+):", _page[_page.index("const REASONS"):], _re.M))
-_returned = {"no_label_types_declared", "nothing_readable", "text_read_did_not_run"}
+_returned = {"no_label_types_declared", "nothing_readable", "text_read_did_not_run",
+             "text_read_not_enabled", "text_read_limit_reached"}
 check("every reason the server can return has a sentence on the screen",
       sorted(_returned - _named), [])
 check("CONTROL: the screen-copy scan actually found the reasons",
@@ -381,6 +410,7 @@ section("I. the guard's refusal is AUDITED — a denial nobody records is not a 
 # module's own header says a wall of denials IS the signal that something is wrong.
 import inspect as _inspect                                                   # noqa: E402
 from app.modules.storeops import dropoff_label_api as _API                   # noqa: E402
+from app.modules.core import control_box as _CB                              # noqa: E402
 
 _src = _inspect.getsource(_API._transcribe)
 _refusal = _src[_src.index("decision_allows(decision)"):]
@@ -393,6 +423,23 @@ check("a failing audit never costs the person their read (the typing path must s
       "except Exception:" in _refusal and "pass" in _refusal)
 check("CONTROL: the scan is reading the real refusal branch, not the whole file",
       "transcribe_label(" not in _refusal.split("return")[0])
+
+# ── J. the subject's shape has ONE home ─────────────────────────────────────────────────────────
+section("J. the photo's guard subject is BUILT by the guard, never formatted here")
+# THE DEFECT THIS PINS (2026-11-28). This module formatted its own subject — `"photo:" + digest` —
+# and a colon is not legal in a `registry_key` subject, so the guard refused every photograph in
+# every tenant with `unknown_check` from the day the feature shipped. The producer and the validator
+# now live in the same file (`core/control_box.digest_subject_key` / `validate_check_key`), and this
+# check fails the build if this module starts formatting one again.
+_subj_src = _inspect.getsource(_API._photo_subject)
+check("it asks control_box for the key", "digest_subject_key(" in _subj_src)
+check("★ it does NOT hash or format one of its own", "hashlib" in _subj_src or "sha256" in _subj_src,
+      False)
+check("★ …and no colon is spelled anywhere in it (the character that broke it)",
+      ":" in _subj_src.split('"""')[-1], False)
+check("the key it returns satisfies the guard's own validator",
+      _CB.validate_check_key(_API._photo_subject(b"jpeg"), [_API._photo_subject(b"jpeg")])
+      == _API._photo_subject(b"jpeg"))
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 sys.exit(1 if FAIL else 0)

@@ -269,18 +269,39 @@ def unread_reason(*, profiles: list, ai_meta: dict, text: str) -> str:
         return "nothing_readable"
     if skipped == "no_label_types_declared":
         return "no_label_types_declared"
-    return "text_read_did_not_run"
+    # WHICH KIND OF "did not run" — because the three ask different things of the person holding the
+    # package, and the screen was telling all three of them to go and ask a manager to switch a
+    # setting on. On 2026-11-28 that sentence was shown six times to a rep whose tenant HAD it
+    # switched on: the read was failing, and the copy reported the platform's own defect as a
+    # setting nobody needed to change. A fault dressed as a switch sends people to fix the wrong
+    # thing, which is the dead-end class §CORE-39 exists to stop.
+    code = skipped.split(":", 1)[1] if skipped.startswith("ai_gate:") else ""
+    if code in _NOT_ENABLED_CODES:
+        return "text_read_not_enabled"        # off on purpose, or no key — nothing is broken
+    if code in _LIMIT_CODES:
+        return "text_read_limit_reached"      # it worked earlier today and will work again
+    return "text_read_did_not_run"            # the platform could not read it; recorded, not theirs
+
+
+# The guard's refusal codes that mean "switched off", and those that mean "spent for now". Anything
+# else is the platform failing at something it was asked and funded to do.
+_NOT_ENABLED_CODES = ("disabled", "no_key")
+_LIMIT_CODES = ("rate_limited", "budget_exhausted")
 
 
 def _photo_subject(raw: bytes) -> str:
     """The bounded SUBJECT for the guard: a short digest of the photo's own bytes.
 
-    Hashed here rather than handing the guard the image, because `bounded_text` would otherwise
-    stringify several megabytes of JPEG into the decision path on every single photo of every batch.
-    What the audit stores is this, so the trail says WHICH photo was read without ever holding it.
+    Hashed rather than handing the guard the image, because `bounded_text` would otherwise stringify
+    several megabytes of JPEG into the decision path on every single photo of every batch. What the
+    audit stores is this, so the trail says WHICH photo was read without ever holding it.
+
+    BUILT BY THE GUARD'S OWN PRODUCER, never formatted here. This function used to return
+    `"photo:" + digest`, and the colon is not a legal character in a `registry_key` subject, so the
+    guard refused every photo in every tenant with `unknown_check` for eight days (2026-11-28). The
+    shape of a key now has one home, and the only way to make one is to ask for it.
     """
-    import hashlib as _h
-    return "photo:" + _h.sha256(raw or b"").hexdigest()[:32]
+    return _cbx.digest_subject_key("photo", raw)
 
 
 def _transcribe(raw: bytes, ext: str, *, authorization: str, org_id: str, declared: bool):

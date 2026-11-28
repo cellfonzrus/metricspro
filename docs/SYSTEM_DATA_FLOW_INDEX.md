@@ -11730,6 +11730,37 @@ its own harness. **A REFUSAL IS AUDITED** (`harness_dropoff_label.py` §I): the 
 refusal left no row, so the cause had to be reconstructed from the refused person's role record
 instead of read from the trail.
 
+**A SUBJECT IS BUILT BY THE GUARD, NEVER FORMATTED AT THE CALL SITE (§CORE-20.9, 2026-11-28).**
+The shape of a `registry_key` subject has ONE home: `control_box.REGISTRY_KEY_RE` /
+`REGISTRY_KEY_MAX`, which `validate_check_key` ENFORCES and `control_box.digest_subject_key(prefix,
+raw)` BUILDS to — raising rather than returning a key its own validator would refuse. Call sites
+whose subject is not an identifier they can name (an uploaded photo, a file) ask for one;
+`storeops/dropoff_label_api._photo_subject` is the first such caller. **Why:** that function
+formatted its own, `"photo:" + digest`, and a COLON is not legal in a registry key, so gate 3
+refused **every photograph, in every tenant**, with `unknown_check` — from the day the feature
+shipped (2026-11-20) until the cause was read off `core.ai_call_audit` eight days later. The feature
+was authorized, switched on, funded and completely dead. **Why the harness said otherwise:**
+`harness_ai_guard_purposes.py` proved every `registry_key` purpose against an INVENTED subject
+(`"a_registered_subject"`), so no purpose's real subject had ever been through gate 3. Section **A2**
+now feeds each one the subject its own call site produces, dereferencing the producer function where
+there is one, and pins the old `photo:<digest>` shape as a refused regression;
+`harness_dropoff_label.py` **§J** fails the build if that module formats a subject again. Same lesson
+as the role fixture in §G2 and as §COMMCALC-49.10: **a fixture that invents the input proves nothing
+about the caller.** The method that found it was the refusal audit added the week before — six rows,
+one deny code, no guesswork.
+
+**A FAULT IS NEVER REPORTED AS A SETTING (§STOREOPS-12, 2026-11-28).** `dropoff_label_api.unread_reason`
+— already the ONE home for "why did this photo yield nothing" — now separates `text_read_not_enabled`
+(`disabled` / `no_key`: off on purpose, nothing is broken), `text_read_limit_reached`
+(`rate_limited` / `budget_exhausted`: it worked earlier and will work again) and
+`text_read_did_not_run` (anything else: the platform could not do what it was funded to do, and has
+recorded why). The single sentence they shared ended *"tell your manager the photo reading is not
+switched on"*, and it was shown six times to a rep whose tenant HAD it on — sending a store to change
+a setting that was already right while the real cause sat in the audit trail. An unrecognised refusal
+code falls to the platform's-fault branch, never to the setting branch. Pinned in
+`harness_dropoff_label.py` §H, including that the screen copy for the fault branch does not contain
+the words "not switched on", and that every reason the server can return has a sentence on the page.
+
 **ONE READER FOR THE VERDICT (2026-11-20, §20 AI path).** `control_box.decision_allows(decision)` is
 THE only place the verdict's field is spelled, and every call site asks it —
 `control_box_api`, `remediation/router`, `storeops/router`, `core/data_qa_agent`, `core/data_qa_api`,
