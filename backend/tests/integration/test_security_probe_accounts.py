@@ -21,6 +21,9 @@ import pytest
 pytestmark = pytest.mark.integration
 
 MARK_A, MARK_B = "AAA-STORE-1", "BBB-STORE-9"
+# A PERSON marker is a separate fact from a tenant marker: the two reps of tenant A SHARE MARK_A,
+# so only these can answer "did rep A just read rep B's rows" (§CORE-42.10).
+WHO_A1, WHO_A2, WHO_B1 = "E-A-ONE", "E-A-TWO", "E-B-ONE"
 TOKENS = {"a1@probe.test": "tok-a1", "a2@probe.test": "tok-a2", "b1@probe.test": "tok-b1"}
 # What the fake platform answers each identity on one gated path, keyed by bearer token.
 ANSWERS = {}
@@ -79,9 +82,12 @@ def _declare(monkeypatch, base):
     monkeypatch.setenv("SUPABASE_URL", base)
     monkeypatch.setenv("SUPABASE_ANON_KEY", "anon-key")
     monkeypatch.setenv("PROBE_ACCOUNTS", json.dumps([
-        {"tenant": "ta", "email": "a1@probe.test", "password_env": "PW1", "markers": [MARK_A]},
-        {"tenant": "ta", "email": "a2@probe.test", "password_env": "PW2", "markers": [MARK_A]},
-        {"tenant": "tb", "email": "b1@probe.test", "password_env": "PW3", "markers": [MARK_B]},
+        {"tenant": "ta", "email": "a1@probe.test", "password_env": "PW1", "markers": [MARK_A],
+         "person_markers": [WHO_A1]},
+        {"tenant": "ta", "email": "a2@probe.test", "password_env": "PW2", "markers": [MARK_A],
+         "person_markers": [WHO_A2]},
+        {"tenant": "tb", "email": "b1@probe.test", "password_env": "PW3", "markers": [MARK_B],
+         "person_markers": [WHO_B1]},
     ]))
     for v in ("PW1", "PW2", "PW3"):
         monkeypatch.setenv(v, "secret")
@@ -203,7 +209,7 @@ def test_an_empty_marker_set_is_named_as_a_question_never_asked(platform, monkey
     rep = _run(platform)
     reasons = {g["why"] for g in rep["gaps"]}
     assert sp.WHY_NO_FOREIGN_DECLARED in reasons
-    assert reasons <= {sp.WHY_UNPROBED_WRITE, sp.WHY_NO_FOREIGN_DECLARED, sp.WHY_OTHER_DOOR}, \
+    assert reasons <= set(sp.WHY_REASONS), \
         "a reason was invented at the report edge instead of derived from the verdict rules"
 
 
@@ -218,3 +224,63 @@ def test_a_blinded_run_says_a_different_door_stopped_it(platform, monkeypatch):
     rep = _run(platform)
     assert rep["gaps"], "a blinded run is all gaps"
     assert {g["why"] for g in rep["gaps"]} == {sp.WHY_OTHER_DOOR}
+
+
+def test_a_colleagues_rows_in_a_reps_own_answer_is_a_finding(platform, monkeypatch):
+    """★ THE SECOND REAL LEAK'S OWN QUESTION (§STOREOPS-07.65, index §CORE-42.10). Manan's case
+    needed no second tenant: his COLLEAGUE's hours came back in his own request, on a surface he is
+    supposed to reach. Until 2026-11-28 this probe checked a body against another TENANT's markers
+    and nothing else, so it could not express the question its founding incident poses."""
+    import security_probe as sp
+    _declare(monkeypatch, platform)
+    ANSWERS.clear()
+    ANSWERS[("tok-a1", OWN_PATH)] = (200, {"rows": [{"employee_id": WHO_A2, "hours": 7.5}]})
+    rep = _run(platform)
+    peer = [f for f in rep["findings"] if f["verdict"] == sp.PEER_ROWS]
+    assert peer, "rep A was handed rep B's row and the probe called it clean"
+    assert peer[0]["path"] == OWN_PATH and peer[0]["severity"] == "high"
+    assert [f for f in rep["findings"] if f["verdict"] == sp.FOREIGN_ROWS] == [], \
+        "a colleague's rows must not be reported as another TENANT's — different fix, different fault"
+
+
+def test_a_reps_own_rows_on_their_own_surface_are_never_a_finding(platform, monkeypatch):
+    """The other half of the same gate: ★ NO LOCKOUT ★ means a rep's own clock must come back, and
+    a probe that called that a leak would push somebody to break it."""
+    import security_probe as sp
+    _declare(monkeypatch, platform)
+    ANSWERS.clear()
+    ANSWERS[("tok-a1", OWN_PATH)] = (200, {"rows": [{"employee_id": WHO_A1, "hours": 7.5}]})
+    rep = _run(platform)
+    assert [f for f in rep["findings"] if f["verdict"] == sp.PEER_ROWS] == []
+
+
+def test_with_one_rep_declared_the_peer_question_is_a_gap_and_never_a_pass(platform, monkeypatch):
+    """What production actually answered on 2026-11-28: `200 []` from the rep's own surface. With no
+    colleague identified that proves NOTHING, so it must be a gap naming the missing colleague —
+    the §CORE-53 rule applied to the question §CORE-42.10 adds."""
+    import security_probe as sp
+    _declare(monkeypatch, platform)
+    monkeypatch.setenv("PROBE_ACCOUNTS", json.dumps([
+        {"tenant": "ta", "email": "a1@probe.test", "password_env": "PW1", "markers": [MARK_A],
+         "person_markers": [WHO_A1]},
+    ]))
+    ANSWERS.clear()
+    rep = _run(platform)
+    peer_gaps = [g for g in rep["gaps"] if g.get("question") == sp.Q_PEER]
+    assert peer_gaps, "the peer question was never asked AND never reported — the worst of both"
+    assert {g["why"] for g in peer_gaps} == {sp.WHY_NO_PEER_DECLARED}
+    assert rep["coverage"]["unprobed"] >= len(peer_gaps)
+
+
+def test_both_questions_are_asked_of_one_answer(platform, monkeypatch):
+    """One request, two rows. Folding them into one verdict would let a measured peer answer read as
+    though the tenant question had been asked of it too."""
+    import security_probe as sp
+    _declare(monkeypatch, platform)
+    ANSWERS.clear()
+    ANSWERS[("tok-a1", OWN_PATH)] = (200, {"rows": []})
+    rep = _run(platform)
+    asked = {(g.get("question")) for g in rep["gaps"]}
+    judged = sp.questions_for("rep:ta#1", sp.EXPECT_REACH)
+    assert set(judged) == set(sp.WHOSE_ROWS), "both questions must be reachable for an employee"
+    assert asked <= set(sp.WHOSE_ROWS) | {None}
