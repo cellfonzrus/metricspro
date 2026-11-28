@@ -19092,6 +19092,29 @@ plausible-looking zero. **Gap reported, not guessed (measured live 2026-11-28):*
 carrier-specific document declared, so the other companies' cards legitimately show generic reports only — that is a
 list to fill in on Carrier Documents, not a defect in the board.
 
+**WHAT "CONNECTED" MEANS, and the three things the first cut got wrong** (found by running the real production
+registry rows and declarations for all four live companies, 2026-11-28). `tenant_readiness.STATES` =
+`connected` / `failing` / `awaiting_run` / `no_credentials` / `manual_only` / `not_set_up`.
+- **A source with nothing to dispatch is `manual_only`, not a missing sign-in.** `tenant_readiness.dispatches`
+  decides it from the ROW'S OWN STRUCTURE — a `connector_instances` row with no `config_table` names no sweep
+  config, and `automatable=false` is the operator's own statement of the same thing (`implementation_spine
+  .automation_for`'s `manual_only`). Deciding it by the placeholder slug `POST /commcalc/connectors` defaults to
+  would be RULE TWO's vendor word in code AND would miss a row that carries a slug but still has no config. Four
+  such rows live today. Counted apart from `pending`, because a hand-uploaded source is working as intended.
+- **Unregistered sources are kept PER ROW, never folded under their slug** — several legitimately share that
+  placeholder slug, and folding them made two different vendors read as one integration.
+- **A connector a company HAS RUNNING that its declaration does not justify is REPORTED** (`applies: false` plus
+  the registry's own `why`, counted as `set_up_but_not_applicable`), not dropped. Withholding it is right on a
+  tenant surface — it is not on offer — and wrong here: it is the 2026-09-21 defect seen from the other side, and
+  only this board can see it.
+
+**Security pass** (the 2026-10-30 rule, done before merge). The super-admin gate runs before any read; no org comes
+from the caller's own header; every per-company read is org-scoped AT the query; `_connector_creds` discards the
+password and the integration test asserts a seeded one appears nowhere in the payload. One finding fixed: a
+`download_url` is validated to http(s) by `clean_house_patch`, but a row written straight into the database bypasses
+that validator and the page is the only thing that turns it into a clickable `href` — the scheme is checked at the
+render too, and anything else is text.
+
 **Proof + lock.** `backend/harness_tenant_readiness.py` (stdlib, CI): §A one answer to "which documents apply"
 (required ⊂ applicable); §B one doc-row builder (both callers go through `_build_docs`, `document_status` has no other
 call site); §C the checklist ticks off what arrived and persists nothing; §D integrations (set = the registry's own
