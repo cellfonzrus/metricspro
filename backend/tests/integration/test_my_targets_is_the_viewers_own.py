@@ -452,6 +452,83 @@ def test_the_gate_judges_the_fold_not_the_spelling_that_produced_it(api_client, 
     assert cr._fold_is_one_identity(ORG_A, "") is False
 
 
+# ── THE ALIAS CYCLE: a contradictory pair of declarations is not two people ───────────────────────
+# Measured in production 2026-11-28 while scoping the §CORE-33.5a residual: the shipped gate refused
+# 2 of 186 folds org-wide and BOTH were this shape, neither of them two humans. Live rows:
+#   `Daniel Udhai` -> `UDHAI, DANIEL`   AND   `Udhai, Daniel` -> `Daniel Udhai`
+#   `Singh, Simarjyot` -> `Simarjyot Singh` AND `Simarjyot Singh` -> `Simarjyot`
+# Following each spelling ONE hop lands on two different answers for ONE person, so the gate counted
+# two identities and withheld the fold. A lockout, not a leak — which is why the tests that hunted
+# for leaks all passed. Both of these people are real staff.
+CYCLE = "Daniel Udhai"
+CYCLE_POS = "Udhai, Daniel"
+CYCLE_SHOUT = "UDHAI, DANIEL"
+CYCLE_FEED = "DANIEL  UDHAI"        # the feed's own spacing — what the fold exists to rescue
+
+
+@pytest.fixture
+def cycle(monkeypatch, fake_supabase, wired):
+    """One employee whose declared aliases point back at each other, exactly as production holds."""
+    from app.modules.commcalc import router as cr
+    fake_supabase.seed("storeops.app_users", [
+        {"id": "au-cy", "org_id": ORG_A, "auth_id": "uid-cy", "role": "sales_rep",
+         "employee_id": "E900A", "store_code": "S1", "is_active": True}])
+    fake_supabase.seed("storeops.employees", [
+        {"id": "9A", "org_id": ORG_A, "employee_id": "E900A", "name": CYCLE,
+         "home_store": "S1", "is_active": True}])
+    fake_supabase.seed("commcalc.name_map", [
+        {"id": "nm-c1", "org_id": ORG_A, "epay_salesperson": CYCLE,
+         "storeops_name": CYCLE_SHOUT},
+        {"id": "nm-c2", "org_id": ORG_A, "epay_salesperson": CYCLE_POS,
+         "storeops_name": CYCLE}])
+    UID["cy"], HDR["cy"] = "uid-cy", "Bearer cy"
+    _BY_TOKEN["Bearer cy"] = "uid-cy"
+    rows = [{"store_code": "S1", "rep_name": CYCLE_FEED, "sale_date": "2026-11-03",
+             "activations": 4, "upgrades": 2, "accessories_amount": 120.0}]
+    monkeypatch.setattr(cr, "_fetch_actuals", lambda client, org_id, *a, **k:
+                        list(rows) if org_id == ORG_A else [], raising=False)
+    monkeypatch.setattr(cr, "_fetch_shifts", lambda client, s, e, org_id, *a, **k:
+                        [{"store_code": "S1", "employee_name": CYCLE_FEED,
+                          "shift_date": "2026-11-03", "hours": 8.0}]
+                        if org_id == ORG_A else [], raising=False)
+    return fake_supabase
+
+
+def test_a_contradictory_pair_of_aliases_is_still_one_person(api_client, cycle):
+    """★ THE DEFECT ★ — the gate must not read a cycle in one person's own declarations as two
+    people. It cost Daniel Udhai and Simarjyot Singh their name matching in production."""
+    from app.modules.commcalc import router as cr
+    name, keys = cr._caller_rep_identity(HDR["cy"], ORG_A)
+    assert name == CYCLE and keys is not None
+    assert "fold:daniel|udhai" in keys, (
+        "a cycle in ONE person's declarations was counted as two people, so they lost the fold: %s"
+        % sorted(keys))
+
+
+def test_the_cycle_rep_reads_their_own_feed_spelling(api_client, cycle):
+    """What the lockout actually cost: the feed spells them with two spaces, which only the fold
+    forgives. Without it their own figures read as somebody else's."""
+    r = _cal(api_client, "cy", ORG_A, "S1", scope="rep", rep=CYCLE.replace(" ", "%20"))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body.get("rep") == CYCLE
+    assert not body.get("rep_unmatched"), \
+        "the viewer was reported as unmatchable against a feed row that IS theirs"
+
+
+def test_a_genuine_two_person_collision_is_still_refused(api_client, twins):
+    """★ THE GUARANTEE THAT MUST SURVIVE ★ — grouping linked spellings must not become 'group
+    everything'. Two UNLINKED people who fold alike are still two identities, so the fold stays
+    withheld and neither can read the other."""
+    from app.modules.commcalc import router as cr
+    name, keys = cr._caller_rep_identity(HDR["twin"], ORG_A)
+    assert name == TWIN_A and keys is not None
+    assert "fold:kellie|mark" not in keys, \
+        "grouping by declared links widened into grouping two real colleagues: %s" % sorted(keys)
+    r = _cal(api_client, "twin", ORG_A, "S1", scope="rep", rep=TWIN_B.replace(" ", "%20"))
+    assert r.status_code == 403, r.text
+
+
 def test_the_filter_options_do_not_enumerate_colleagues(api_client, twins):
     """Flagged by the same pass: `filters.reps` was every rep in the org's sales for the period, with
     no store bound and no person bound — a roster of colleagues to read a name from and feed back

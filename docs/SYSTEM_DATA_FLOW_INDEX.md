@@ -31016,7 +31016,7 @@ the owner looks at grew the weakest answer in the codebase: none.
 
 `backend/app/modules/core/person_identity.py` is the one home. It is **pure at import time** (`re`
 only; the accent fold's import is deferred to call time), so every module above can read it and none
-can cycle on it. Four questions, named apart so they cannot be mistaken for one another:
+can cycle on it. Five questions, named apart so they cannot be mistaken for one another:
 
 | function | forgives | for |
 |---|---|---|
@@ -31024,6 +31024,7 @@ can cycle on it. Four questions, named apart so they cannot be mistaken for one 
 | `token_key` | all of the above **and** bare word order | the 2026-09-02 schedule↔POS target join (`KELLIE MARK` vs `Kellie, Mark`) |
 | `folded_token_key` | all of the above **and accents** | **the key new code should join on**, and the one the who-worked signal and the clock-feed matcher use (`Martínez, LESLIEE` == `LESLIEE Martinez`) |
 | `loosely_same_person` | a shared first token, a substring | a generous **screening** rule — proven non-transitive in the lock (`Amir Khan` ~ `Amir` ~ `Amir Hassan`), so never a grouping key |
+| `declared_identities` | nothing on its own — it reads **DECLARATIONS**, transitively | the only one that asks *has somebody SAID these are one person* rather than *do these strings look alike*. Union-find over the alias links, so a pair of rows naming each other is ONE person; it groups and never splits. The fold-as-authorization gate (§CORE-33.5b) |
 
 Plus the presentation fact collapsing two spellings immediately raises — *which one do we show?*
 `best_spelling` / `collapse`: the **roster's** spelling wins (what an administrator typed), else a
@@ -48270,6 +48271,63 @@ pattern defect #1 was, so any surface newly granted to an employee must be check
 section first.
 
 ---
+
+### CORE-33.5b One alias hop is not an identity, and two rows that name each other cost two real employees their own name matching (owner 2026-11-28: *"fix it"*)
+
+The §CORE-33.5a gate decides whether an order-free fold names exactly ONE declared person. To do
+that it has to reduce a bag of spellings to identities, and the first version did it by following
+each name's alias row **one step**: `cmap.get(name, name)`.
+
+**That is only correct if every alias row agrees on which spelling is canonical.** Production's do
+not. `commcalc.name_map` and `commcalc.rep_aliases` are written by hand, in both directions, by
+different people at different times, so the live data holds pairs that name each other:
+
+```
+Daniel Udhai  ->  UDHAI, DANIEL        (one row)
+Udhai, Daniel ->  Daniel Udhai         (another row)
+```
+
+One hop canonicalizes the first to `UDHAI, DANIEL` and the second to `DANIEL UDHAI`, counts two
+identities, and the gate REFUSES the fold — for one person, on the strength of two rows both saying
+they are one person. Measured against the live alias map over exactly the dict the code receives:
+**one hop refused 2 of 186 folds org-wide, and both refusals were this shape — neither was two
+humans.** A cycle in one person's own declarations is a contradiction about naming; it is never
+evidence of a second person.
+
+The cost was a lockout, not a leak: those two employees matched only their exact spellings, so the
+feed's own spacing/comma variant of their name read as somebody else's row and their "My" surfaces
+showed less than their own work. §CORE-33.5a had already named lockout the worse failure on a payout
+read.
+
+**THE FIX — group the chain, in the one home.** `core/person_identity.declared_identities(names,
+links)` is the fifth named question in that module and the only one that reads DECLARATIONS rather
+than spelling alone: `person_key` / `token_key` / `folded_token_key` ask *do these two strings look
+like one person*; this asks *has somebody SAID they are*. `collapse` could not answer it — it groups
+by a key function, and two spellings a human tied together by hand share no key until the links are
+walked. So the function went into that home rather than beside it (duplicate check, index rule).
+
+It is a union-find over the declared links: every name is its own identity until a declaration joins
+it to another, transitively, with the lower spelling as the group id so the answer is reproducible
+and never depends on insertion order. **It groups and never splits**, so it cannot merge two people
+a human did not link — the refusal the gate exists for still fires, and that guarantee is pinned
+twice (`harness_person_identity.py` §H, and the two-person collision test). After the fix the gate
+refuses **0 of 186** folds, and still refuses a planted pair of colleagues who fold alike.
+
+**LOCKED three ways.** `harness_my_surface_is_mine.py` requires the gate to dereference
+`declared_identities` AND forbids hand-rolled canonicalization in it (`cmap.get(` must be absent),
+because a one-hop reduction reads as a refinement rather than a regression; it also runs the live
+cycle and the two-person pair as ARMED checks, so the lock is not merely textual.
+`harness_person_identity.py` §H (14 checks) pins both live cycles by name, keeps an ARMED control
+proving one hop answered 2, and pins the no-widening, reproducibility and never-raises properties.
+`core/module_graph.py` registers the router's binding, so a caller that stops dereferencing the home
+fails the build. Both mutations were planted — restoring the hop, and making the grouping widen —
+and each turns the harnesses red and fails integration tests.
+
+No migration; no money moves. The contradictory alias rows are REPORTED, not rewritten: the gate is
+now immune to them, and tidying them at source is the owner's call.
+
+---
+
 
 ### CORE-33.6 A grant here was a MANDATE, and a granted page may not call an API the gate refuses (owner 2026-11-27)
 

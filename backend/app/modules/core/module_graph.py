@@ -1945,6 +1945,11 @@ FACTS: dict[str, dict] = {
             # their own rows whenever the feed spelled them "Last, First" or kept an accent, which
             # on a payout read is a lockout rather than a leak.
             'app/modules/commcalc/payout_audience.py': ('_pi',),
+            # `declared_identities` — the fold-as-authorization gate (§CORE-33.5b). It asks how
+            # many PEOPLE a bag of declared spellings describes, and it must GROUP the chain of
+            # declarations rather than walk one alias hop: production holds alias rows that name
+            # each other, so one hop answered "two" for one person and withheld their own fold.
+            'app/modules/commcalc/router.py': ('_pi_identity',),
             # The closing module: `_name_match` (the screening rule) AND the who-worked signal,
             # which is the surface the owner reported.
             'app/modules/closing/router.py': ('_person_identity',),
