@@ -1330,6 +1330,9 @@ export const NAV: NavGroup[] = [
     // Carrier Documents (index §39) — THE per-carrier list of documents a new tenant uploads at setup (house rows of the
     // report-kind registry). Platform-only page: its only home is this toolbox.
     { href: '/admin/carrier-documents', label: 'Carrier Documents', icon: '📑', module: 'admin', tileOnly: true, tile: 'Companies & Onboarding' },
+    // Onboarding & Integrations (index §39.4) — the PER-COMPANY companion to Carrier Documents: what each
+    // company owes because of what it declared, ticked off, plus the integrations it will have (owner 2026-11-28).
+    { href: '/admin/tenant-readiness', label: 'Onboarding & Integrations', icon: '🧾', module: 'admin', tileOnly: true, tile: 'Companies & Onboarding' },
     { href: '/admin/tenant-settings', label: 'Pay Period & Work-Week', icon: '📅', module: 'admin', tileOnly: true, tile: 'Companies & Onboarding' },
     { href: '/admin/billing', label: 'Billing (Tenants)', icon: '💳', module: 'admin', tileOnly: true, tile: 'Billing & Pricing' },
     { href: '/admin/pricing', label: 'Pricing & Free Trial', icon: '🏷️', module: 'admin', tileOnly: true, tile: 'Billing & Pricing' },
