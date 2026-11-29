@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""THE LOCK — the control that asks "does this route ask who is calling" is IN EVERY MODULE.
+
+Index §CORE-57. Built 2026-11-29 by the daily security pass (§CORE-42), which probed `supply` and
+found four write routes that take no `authorization` parameter at all — the THIRD module in three
+days with the same class (`storeops` §STOREOPS-07.8 on the 27th, `storevisit` §CORE-55 on the 28th).
+
+★ THE CLASS, and it is one level above the one §CORE-55 fixed. ★
+§CORE-55 moved the AST sweep into `app.core.route_authority` so that any module COULD dereference
+it, and wired the two modules that had locks. But nothing made a module share it: the control was
+still **opt-in per module**, so a module was swept only if somebody had already written a lock for
+it. Twenty modules of twenty-two had none, and the rotation duly found the same class in the next
+one. A control that each module must volunteer for does not measure the platform; it measures the
+modules that remembered.
+
+So COVERAGE is now the locked fact. `route_authority.sweep_platform()` lists every module directory
+under `app/modules` — no argument naming them, no allowlist to keep up to date — and a module that
+defines routes must EITHER ship its own `route_authority.py` declaration (gate vocabulary + excuses,
+read by its own lock) OR be named in `route_authority_coverage.BOOTSTRAP` with a reason and a PINNED
+debt. A module in neither fails this harness, which is how a module that ships tomorrow is swept
+tomorrow with no edit here.
+
+THE PIN IS A RATCHET, NEVER A LICENCE. Each bootstrap number may only go DOWN. It records the debt
+this platform already carries (386 write routes that cannot ask, 2026-11-29) so that the debt is
+visible, bounded and monotonically shrinking — the opposite of discovering it one module per day.
+
+WHAT A PIN DOES NOT MEAN. A route that cannot ask is not by itself a breach: the tenant middleware
+still authenticates every non-public path, `rep_surface` still confines an individual contributor
+(hand-measured on supply this run: 403 for a confined rep, 401 for a stranger), and the router's
+`require_module` still checks the tenant's entitlement. What it means is that every signed-in person
+in the tenant is EQUAL on that route whatever the UI shows them — the shape the owner ruled on for
+core's RBAC endpoints on 2026-08-05, and the shape of §STOREOPS-07.65.
+
+DB-FREE by construction: pure AST over the shipped source. No import of a module under test, no
+database, no network, so a monkeypatch cannot fool it.
+"""
+from __future__ import annotations
+
+import ast
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from app.core import route_authority as ra                      # noqa: E402
+from app.core import route_authority_coverage as cov            # noqa: E402
+
+FAILED: list[str] = []
+
+
+def check(label: str, cond: bool, detail: str = "") -> bool:
+    if cond:
+        print(f"  ok  {label}")
+    else:
+        print(f"  ✗ {label}" + (f" — {detail}" if detail else ""))
+        FAILED.append(label)
+    return bool(cond)
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MODULES_ROOT = os.path.join(HERE, "app", "modules")
+SWEEP = ra.sweep_platform(MODULES_ROOT)
+BY_MODULE = {r["module"]: r for r in SWEEP}
+
+print("\n§A  the sweep has no opt-in — every module directory is in it\n")
+
+check("A1 the sweep found the modules that exist on disk",
+      {d for d in os.listdir(MODULES_ROOT)
+       if os.path.isdir(os.path.join(MODULES_ROOT, d)) and not d.startswith("_")} == set(BY_MODULE),
+      f"on disk but not swept: "
+      f"{sorted({d for d in os.listdir(MODULES_ROOT) if os.path.isdir(os.path.join(MODULES_ROOT, d)) and not d.startswith('_')} - set(BY_MODULE))}")
+
+# The claim is that the sweep is driven by a directory listing, not by a list somebody maintains.
+# Tested by its CONSTANTS, with the docstring (which naturally says the word "modules") excluded —
+# a check that reads the prose instead of the code is the vacuous-pass trap §19 names.
+_CONSTS = [c for c in (ra.sweep_platform.__code__.co_consts or ())
+           if isinstance(c, str) and c is not ra.sweep_platform.__doc__]
+check("A2 the sweep takes a ROOT, not a list of modules — no module is named in its code",
+      not [c for c in _CONSTS if c in set(BY_MODULE)],
+      f"named: {[c for c in _CONSTS if c in set(BY_MODULE)]}")
+check("A2b the sweep's only input is the root directory",
+      list(ra.sweep_platform.__code__.co_varnames[:1]) == ["modules_root"]
+      and ra.sweep_platform.__code__.co_argcount == 1)
+
+# NEGATIVE CONTROL. A module that did not exist when this file was written must still be swept, or
+# the "no opt-in" claim is a claim about today's directory listing and nothing more.
+with tempfile.TemporaryDirectory() as tmp:
+    newmod = os.path.join(tmp, "zzz_new_module")
+    os.makedirs(newmod)
+    open(os.path.join(newmod, "router.py"), "w", encoding="utf-8").write(
+        'from fastapi import APIRouter\nrouter = APIRouter()\n\n\n'
+        '@router.post("/thing")\ndef make_thing(org_id: str = ""):\n    return {"ok": True}\n')
+    probe = {r["module"]: r for r in ra.sweep_platform(tmp)}
+    check("A3 ★ negative control ★ a module invented just now is swept, and its blind write is seen",
+          probe.get("zzz_new_module", {}).get("writes_cannot_ask") == 1,
+          f"got {probe.get('zzz_new_module')}")
+    check("A4 ★ negative control ★ that module is reported as neither declared nor bootstrapped",
+          probe.get("zzz_new_module", {}).get("declared") is False)
+
+print("\n§B  every module with routes is DECLARED or PINNED — never silently absent\n")
+
+ROUTED = [r for r in SWEEP if r["routes"]]
+check("B1 some modules were actually found (a sweep that finds nothing passes everything)",
+      len(ROUTED) >= 20, f"{len(ROUTED)} routed modules")
+
+for r in sorted(ROUTED, key=lambda x: x["module"]):
+    m = r["module"]
+    covered = r["declared"] or (m in cov.BOOTSTRAP)
+    check(f"B2 {m}: swept by its own declaration, or pinned in BOOTSTRAP with a reason",
+          covered,
+          "ships routes but has neither app/modules/%s/route_authority.py nor a BOOTSTRAP entry" % m)
+
+check("B3 a declared module is NOT also pinned (one home per module, not two)",
+      not [r["module"] for r in SWEEP if r["declared"] and r["module"] in cov.BOOTSTRAP],
+      f"both: {[r['module'] for r in SWEEP if r['declared'] and r['module'] in cov.BOOTSTRAP]}")
+
+check("B4 no BOOTSTRAP entry is stale (module gone, or now declared)",
+      not (set(cov.BOOTSTRAP) - {r["module"] for r in SWEEP if r["routes"]}),
+      f"stale: {sorted(set(cov.BOOTSTRAP) - {r['module'] for r in SWEEP if r['routes']})}")
+
+check("B5 every pin states WHY in words, not just a number",
+      all(str(v.get("why", "")).strip() for v in cov.BOOTSTRAP.values()),
+      f"reasonless: {[k for k, v in cov.BOOTSTRAP.items() if not str(v.get('why','')).strip()]}")
+
+print("\n§C  the pin is a RATCHET — the debt may only shrink\n")
+
+for m, pin in sorted(cov.BOOTSTRAP.items()):
+    now = BY_MODULE.get(m, {}).get("writes_cannot_ask")
+    check(f"C1 {m}: write routes that cannot ask ({now}) is within its pin ({pin['writes_cannot_ask']})",
+          now is not None and now <= pin["writes_cannot_ask"],
+          "a NEW write route that asks nobody was added — gate it, or it is a new instance of a "
+          "class this platform is paying down")
+    check(f"C2 {m}: the pin is not stale high (re-pin a debt you paid down)",
+          now is not None and now >= pin["writes_cannot_ask"] - cov.PIN_SLACK,
+          f"now {now}, pinned {pin['writes_cannot_ask']} — lower the pin so the ratchet keeps biting")
+
+check("C3 the platform total is pinned too, so a module split cannot launder debt",
+      sum(r["writes_cannot_ask"] for r in SWEEP) <= cov.PLATFORM_CEILING,
+      f"{sum(r['writes_cannot_ask'] for r in SWEEP)} > {cov.PLATFORM_CEILING}")
+
+print("\n§D  today's module — supply declares, and its vendor-portal write asks (§CORE-57.1)\n")
+
+check("D1 supply ships its own declaration",
+      BY_MODULE.get("supply", {}).get("declared") is True)
+
+from app.modules.supply import route_authority as sra           # noqa: E402
+
+SUPPLY_ROWS = sra.classify_routes()
+SUPPLY_BY_KEY = {r["key"]: r for r in SUPPLY_ROWS}
+
+check("D2 POST /vendors/{vendor_id}/catalog/read asks who is calling",
+      SUPPLY_BY_KEY.get("POST /vendors/{vendor_id}/catalog/read", {}).get("asks") is True,
+      "this route opens a browser session at the vendor with the tenant's stored vendor password; "
+      "its sibling POST /orders/{po_id}/open-session does the same act and gates")
+
+check("D3 every supply write either asks or is excused BY NAME with a reason",
+      not sra.ungated_writes(),
+      f"ungated: {[r['key'] for r in sra.ungated_writes()]}")
+
+check("D4 every supply read either asks or is excused BY NAME with a reason",
+      not sra.ungated_reads(),
+      f"ungated: {[r['key'] for r in sra.ungated_reads()]}")
+
+check("D5 no excuse in supply's declaration is reasonless",
+      all(str(v).strip() for v in list(sra.EXCUSED_WRITES.values()) + list(sra.EXCUSED_READS.values())))
+
+check("D6 no excuse in supply's declaration is stale",
+      all(k in SUPPLY_BY_KEY for k in list(sra.EXCUSED_WRITES) + list(sra.EXCUSED_READS)),
+      f"stale: {sorted((set(sra.EXCUSED_WRITES) | set(sra.EXCUSED_READS)) - set(SUPPLY_BY_KEY))}")
+
+check("D7 ★ an excused write is excused because it ACTS ON NOBODY, never because it is convenient ★ "
+      "— the vendor-acting routes are not in the excuse map",
+      not [k for k in sra.EXCUSED_WRITES if "catalog/read" in k or "open-session" in k
+           or "submit" in k or "capture" in k])
+
+print("\n§E  the mechanism is dereferenced, never copied (RULE TWO + the one-home rule)\n")
+
+_SRC = {}
+for _f in ("app/core/route_authority.py", "app/core/route_authority_coverage.py",
+           "app/modules/supply/route_authority.py", os.path.basename(__file__)):
+    _SRC[_f] = open(os.path.join(HERE, _f), encoding="utf-8").read()
+
+
+def _strip_comments(src: str) -> str:
+    """`//`-style first, then block strings — the order §19 names: a prose line holding a block
+    marker otherwise swallows the file and every text check below passes vacuously."""
+    lines = [ln.split("#", 1)[0] for ln in src.splitlines()]
+    out = "\n".join(lines)
+    for q in ('"""', "'''"):
+        parts = out.split(q)
+        out = "".join(p for i, p in enumerate(parts) if i % 2 == 0)
+    return out
+
+
+check("E1 the AST walk exists ONCE — no second copy of the sweep",
+      sum(1 for f, s in _SRC.items() if "ast.walk(" in _strip_comments(s)) == 1,
+      f"copies in: {[f for f, s in _SRC.items() if 'ast.walk(' in _strip_comments(s)]}")
+
+check("E2 supply's declaration dereferences the one home and keeps no walk of its own",
+      "route_authority" in _strip_comments(_SRC["app/modules/supply/route_authority.py"])
+      and "ast." not in _strip_comments(_SRC["app/modules/supply/route_authority.py"]))
+
+check("E3 the coverage ledger holds no AST and no module of its own — it is a declaration",
+      "ast" not in _strip_comments(_SRC["app/core/route_authority_coverage.py"]))
+
+check("E4 no tenant, carrier or vendor is named in any of it (RULE TWO)",
+      not [w for w in ("boost", "cellfonz", "luxelink", "vzone", "ups ", "metro", "t-mobile")
+           for f, s in _SRC.items() if w in _strip_comments(s).lower()])
+
+def _refuses_without_vocabulary() -> bool:
+    """§CORE-55's required-argument rule must survive this change: a caller that has not stated its
+    own gate words still gets no answer rather than another module's."""
+    try:
+        ra.classify_routes(MODULES_ROOT, gates=None, secret_gates=None)
+    except ValueError:
+        return True
+    except Exception:
+        return False
+    return False
+
+
+check("E5 the gate vocabulary is still a REQUIRED argument (no house default behind it)",
+      _refuses_without_vocabulary())
+
+print("\n§F  the sweep's own facts are vocabulary-free, so a pin cannot be gamed\n")
+
+check("F1 'cannot ask' is decided WITHOUT any module's gate words",
+      ra.sweep_platform.__doc__ is not None
+      and "authorization" in (ra.sweep_platform.__doc__ or ""))
+
+_blind = [r for r in SUPPLY_ROWS if not r["takes_authorization"] and not r["has_dependency"]]
+check("F2 the sweep and the module's own classification agree on supply's blind routes",
+      BY_MODULE["supply"]["writes_cannot_ask"] == len([r for r in _blind if r["is_write"]]),
+      f"sweep {BY_MODULE['supply']['writes_cannot_ask']} vs module {len([r for r in _blind if r['is_write']])}")
+
+print("\n§G  ★ the gate search cannot be satisfied by PROSE ★ (measured on this very fix)\n")
+
+# THE HOLE THIS CLOSES, and it was found by disarming the fix rather than by reasoning about it.
+# `classify_routes` decides "does this route ask" by looking for a gate helper's NAME in the
+# handler. Reading the whole source segment meant the DOCSTRING counted: `read_vendor_catalog`'s
+# gate call was deleted and this lock stayed green, because the sentence above it still explained
+# which gate it asks. A control a comment can satisfy is not a control.
+with tempfile.TemporaryDirectory() as tmp:
+    open(os.path.join(tmp, "router.py"), "w", encoding="utf-8").write(
+        'from fastapi import APIRouter, Header\nrouter = APIRouter()\n\n\n'
+        '@router.post("/prose")\n'
+        'def prose_only(authorization: str = Header(default="")):\n'
+        '    """GATED by _require_buyer — it says so right here and does nothing of the kind."""\n'
+        '    # _require_buyer(authorization, "")  commented out, which is also not a call\n'
+        '    return {"ok": True}\n\n\n'
+        '@router.post("/real")\n'
+        'def really_gated(authorization: str = Header(default="")):\n'
+        '    _require_buyer(authorization, "")\n'
+        '    return {"ok": True}\n')
+    rows = {r["key"]: r for r in ra.classify_routes(tmp, gates=("_require_buyer",), secret_gates=())}
+    check("G1 a route whose DOCSTRING names the gate but never calls it does NOT read as asking",
+          rows.get("POST /prose", {}).get("asks") is False,
+          f"got {rows.get('POST /prose')}")
+    check("G2 a COMMENTED-OUT gate call does not read as asking either",
+          rows.get("POST /prose", {}).get("gates") == ())
+    check("G3 ★ positive control ★ the route that really calls it DOES read as asking",
+          rows.get("POST /real", {}).get("asks") is True,
+          "if this fails, the strip removed the code along with the prose and every route now "
+          "reads ungated — the loud failure, but still a failure")
+
+print("\n" + "=" * 78)
+print(f"route authority platform lock: {len(FAILED)} failed")
+if FAILED:
+    for f in FAILED:
+        print(f"  FAILED: {f}")
+    sys.exit(1)

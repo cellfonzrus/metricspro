@@ -280,6 +280,8 @@ jobs:
         run: cd backend && python harness_storeops_route_authority.py
       - name: harness_storevisit_route_authority (every write asks who is calling)
         run: cd backend && python harness_storevisit_route_authority.py
+      - name: harness_route_authority_platform (EVERY module is swept, and the debt only shrinks)
+        run: cd backend && python harness_route_authority_platform.py
       - run: pip install pytest
       - name: the regression and the end-to-end composition
         run: cd backend && python -m pytest tests/unit/test_public_path_gate_standdown.py tests/integration/test_public_path_reaches_its_handler.py -q

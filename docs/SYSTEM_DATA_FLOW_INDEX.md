@@ -246,6 +246,7 @@ Primary code homes:
 | CORE-53 | **"Did the door open" and "whose rows came out" are two questions, and the second one can be unaskable** | The probe's cross-tenant read refused to judge a body when no marker named another tenant's content; the rep's OWN surface fell through to `ok` on the same input, though the function's docstring promises an empty marker set is never read as clean. One branch honoured the rule and the other did not — with no symptom, because it only bites when exactly ONE tenant is declared, which is the state the platform enters the moment the first tenant's test accounts exist. What makes an answer judgeable at all, and why is that asked per-branch rather than up front? |
 | CORE-54 | **Every workflow is in one index, and a step screen is not a dead end** | *"when you leave one step to go the next it does not let you go anywhere and yth euser has to search what next, the whole idea of the work flow is lost"*. §CORE-51 gives each step the address of the screen where the work is really done — and that screen has never heard of the workflow, so following a step was a one-way door. Who knows what the workflows ARE, where does Back and Next come from, why can a step not be identified from the path, and what fails the build when a fourth workflow forgets the index or a board goes back to linking a bare screen? |
 | CORE-55 | **A one home the siblings cannot dereference is not a one home** | The daily access probe found seven storevisit visit-lifecycle writes that took no `authorization` parameter at all, so they could not ask who was calling — while the sibling router in the same module asks on all nine of its writes. And the control built to catch exactly this, one day earlier, swept only its OWN directory. Who owns the sweep now, why is a module's gate vocabulary a required argument, what is deliberately left to the owner, and what fails the build when a route stops asking? |
+| CORE-57 | **A control each module must volunteer for does not measure the platform** | Three modules in three days were found with write routes that take no `authorization` parameter at all and so cannot ask who is calling — `storeops`, then `storevisit`, then `supply` — each one by the rotation happening to land on it, because the sweep built to catch the class was opt-in and only two modules of twenty-two had opted in. Who sweeps every module now with no list to maintain, how big is the debt really, why is it declared rather than gated in one change, and what stops a gate's own DOCSTRING satisfying the check? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
 | CORE-32 | **A guard that reads source code must be told f-strings exist** | Found by running the suite on a newer interpreter than CI's: the guard that stops our own setup internals reaching a customer was RED on Python 3.13 and GREEN on 3.11. PEP 701 stopped making an f-string one string token, so it had stopped seeing f-strings — and the same file held a SECOND reader of the same fact that had been taught the new shape. What proves a capability that depends on the interpreter, when CI pins one? |
@@ -27264,6 +27265,7 @@ status word rather than a blank that reads as nil.
 | STOREOPS-16 | storeops, core |
 | STOREOPS-17 | storeops, core, notify |
 | CORE-56 | core |
+| CORE-57 | core, supply |
 <!-- SECTION-REGISTER:END -->
 
 ### CORE-01.6 Modules no section documents yet
@@ -56235,3 +56237,133 @@ class) § §CORE-25 (why a narrow viewport never shows the rail) § §CORE-15 (t
 switch names no colour of its own against) § §38 (the platform-only group gate the derivation
 honours) § §19.36 / §19.38 (why a failed save names no database error) § §CORE-01.5 (the section
 register).
+
+## §CORE-57. A CONTROL EACH MODULE MUST VOLUNTEER FOR DOES NOT MEASURE THE PLATFORM (measured 2026-11-29)
+
+### §CORE-57.1 What was measured, and what was not
+
+The daily access probe (§CORE-42) ran its rotation on **`supply`** against production
+`https://api.metricspro.tech` (commit `f4ff7f0`): 39 probes, **0 findings**, 1 unprobed write (the
+405 oracle cannot cover `POST /supply/vendors`, §CORE-42 trap 1). Hand-verified rather than inferred:
+
+| persona | request | answer |
+|---|---|---|
+| stranger (no header) | `GET /api/v1/supply/{vendors,compare,orders,summary}` | `401 {"detail":"authentication required"}` |
+| confined rep (scope `self`, NY LOGISTICS) | the same four | `403` naming the surfaces they DO have — no lockout, no leak |
+
+`cross_tenant` remains **`skipped` / `measured: False`** — it needs an admin login in a second
+tenant, which does not exist. It has never run. `person_markers` are still absent from the probe
+accounts, so the colleague question (§CORE-42.10) reports as an explicit gap on this module too.
+
+**The probe's own verdict was clean. Both defects below came from the blast-radius question asked
+afterwards** — "who else can reach this, and can the route even ask?" — which is now the sixth time
+that has been true and the standing reason a clean report is the moment to audit the control.
+
+### §CORE-57.2 The defect in the code — two vendor-acting writes that asked nobody
+
+| route | what it does | what it asked |
+|---|---|---|
+| `POST /supply/vendors/{vendor_id}/catalog/read` | opens a live browser session **at the vendor's portal with the tenant's stored vendor password** (commcalc `live_login_start`), or calls the vendor's API with its stored credentials | took no `authorization` parameter at all |
+| `POST /supply/orders/{po_id}/capture` | reads the vendor's confirmation page, writes the order reference and total back and flips the purchase order to `submitted` | took `authorization` for `_who()` **attribution only** — which is not a gate |
+
+Neither is a cross-tenant leak: `require_org` and the middleware's `org_id` rewrite keep both inside
+the caller's tenant, and `rep_surface` refuses the whole module to a confined employee (measured
+above). What they were is **flat inside the tenant**: every signed-in person the confinement does not
+catch — a store manager, an assistant manager — was equal to a buyer on them. The cost is the
+vendor rate-limiting or locking the company's portal account (the cooldown logic in `live_login_start`
+exists because that happens) and someone gated out of buying reading the vendor's cost catalogue.
+
+★ **Both had a sibling that already gated.** `POST /orders/{po_id}/open-session` performs the same
+`live_login` act behind `_require_buyer`; `submit`, `confirm-manual` and `order_status` all record
+the same kind of fact behind the same gate. One route gated and its twin open is the same defect
+wearing a hat — which is why the sibling sweep, not the probe, found the second one.
+
+### §CORE-57.3 The class, named before the fix
+
+§STOREOPS-07.8 (27 Nov) found this in `storeops`. §CORE-55 (28 Nov) found it in `storevisit` and
+moved the AST sweep into `app/core/route_authority.py` so that any module COULD dereference it.
+It wired the two modules that had locks — and **nothing made a module share it**. The sweep stayed
+**opt-in**: a module was measured only if somebody had already written a lock for it, so twenty
+modules of twenty-two were never looked at and the rotation duly found the same class in the next
+one. ★ A control each module must volunteer for does not measure the platform; it measures the
+modules that remembered. ★
+
+### §CORE-57.4 The design fix — coverage is the locked fact
+
+- **`route_authority.sweep_platform(modules_root)`** lists every directory under `app/modules` and
+  nothing else. No module is named in its code (§A2 pins that), so a module that ships tomorrow is
+  swept tomorrow with no edit here. Its fact is deliberately **vocabulary-free** — "cannot ask"
+  means no `authorization` parameter AND no `Depends(...)` default, so it needs no module's gate
+  words and cannot answer one module's question with another's (the required-argument rule of
+  §CORE-55 is unchanged and still enforced, §E5).
+- **`route_authority_coverage.py`** is the declaration: every routed module is either swept by its
+  own `route_authority.py` or **pinned with a reason and a number**. A module in neither fails the
+  build.
+- **The pin is a ratchet.** 385 write routes across the platform cannot ask, measured this day
+  (`commcalc` 180, `hr` 34, `closing` 27, `helpdesk` 25, `account` 23, `pos` 19, `asset` 18,
+  `notify` 11, `core` 8, `payables` 7, `vision` 7, `recovery` 6, `crm` 3, `remediation` 3,
+  `referral` 1, plus `storeops` 8 and `storevisit` 2 held by their own locks). A count that RISES
+  fails; a count sitting more than `PIN_SLACK` under its pin fails too, so a debt paid down is
+  re-pinned rather than left as slack. A platform ceiling stops a module split laundering debt.
+- **Why declared and not gated.** Gating 385 routes in one change would be the worse defect:
+  ★ NO LOCKOUT ★ is of equal weight, and a gate guessed for a route whose audience nobody has
+  thought about takes a screen away from the people whose job it is. Several rows are also other
+  agents' by owner directive (`hr` → payroll-workforce, `account`/`payables` → finance). The debt is
+  now visible, bounded and monotonic instead of being discovered one module per day.
+- **`app/modules/supply/route_authority.py`** is the worked example: supply's own gate vocabulary,
+  `catalog/read` and `capture` gated with the gates their own siblings already ask, and three writes
+  (`favorites/remove`, `favorites/qty`, `cart/optimize`) excused BY NAME with a reason because they
+  act on nobody. `POST /cart/place` is excused and **reported**: it raises DRAFT purchase orders and
+  nothing is placed or spent until `open-session`/`submit`, both of which ask — whether raising a
+  draft PO should itself need the buyer grant is the owner's call, not an agent's.
+
+### §CORE-57.5 The hole the disarm test found in the control itself
+
+The gate call was deleted from `read_vendor_catalog` and **the lock stayed green**. `classify_routes`
+searched the whole function source for a gate helper's name, and the docstring above the call still
+explained which gate it asks. ★ A control a comment can satisfy is not a control ★ — and this house
+has been bitten by that exact shape before (a source-text lock anchored on a name matching the
+declaration and passing while un-wired). `_code_text` now drops the docstring
+STRUCTURALLY — as the AST node it is, never by matching quote characters, so the comment-strip-order
+trap (§19) cannot apply — and strips `#` comments from what remains, before any name search. The
+SIGNATURE deliberately stays, because a route may ask through a `Depends(...)` default and a module
+that names that dependency must still find it; dropping it with the docstring silently unmatched
+every dependency-gated route, which is why that is a test and not a comment. §G1–G3 pin it with a
+negative control
+(a route whose docstring names the gate reads as NOT asking) and a positive one (a route that really
+calls it still does). Found by disarming the fix, not by reasoning about it.
+
+### §CORE-57.6 The performance fact, because a gate nobody can run gets removed
+
+The first sweep took **7m39s** — `ast.get_source_segment` re-splits the whole file on every call, and
+`commcalc`'s 644 routes live in a 45,000-line router. `_seg` slices a pre-split line list instead:
+**3.8s**, same answer. Column offsets are ignored because every reader does a name search, never a
+re-parse.
+
+### §CORE-57.7 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+Searched the index and the tree for an existing answer to "does a route ask who is calling" before
+building: found `storeops/route_authority.py` (§STOREOPS-07.8), `storevisit/route_authority.py` and
+`app/core/route_authority.py` (§CORE-55) — and EXTENDED the last one rather than writing a second
+sweep. Both existing locks still read it and keep no copy; §E1 fails the build if a second
+`ast.walk(` of this question appears. `harness_route_table.py` (§CORE-52) answers a different
+question — which paths the app SERVES — and is untouched.
+
+### §CORE-57.8 Gates, proofs and tests
+
+`harness_route_authority_platform.py` (new, wired into `security.yml` as "EVERY module is swept, and
+the debt only shrinks"): §A the sweep has no opt-in, with a negative control that invents a module
+in a temp directory and checks it is swept; §B every routed module is declared or pinned, with no
+stale and no reasonless pin; §C the ratchet, per module and platform-wide; §D supply's own routes,
+including the two gates by name; §E the mechanism is dereferenced never copied, and RULE TWO; §F the
+sweep and the module's own classification agree; §G the prose immunity above.
+`harness_storeops_route_authority.py` (101 checks) and `harness_storevisit_route_authority.py` (25)
+both still pass unchanged against the edited one home, which is the evidence that stripping the
+docstring changed no existing verdict.
+
+§CROSS-REFERENCES: §CORE-55 (the one home this extends, and the required-argument rule) §
+§STOREOPS-07.8 (the first module swept) § §STOREOPS-07.65 (the person-keyed read that is this class
+one surface over) § §CORE-42 (the daily probe whose rotation found it) § §CORE-42.10 (the colleague
+question, still a gap here) § §CORE-33 (what a confined employee may reach, which refuses supply
+outright) § §CORE-53 (why a measurement must not refuse to measure) § §36 (the supply ordering
+module itself) § §CORE-01.5 (the section register).
