@@ -275,6 +275,14 @@ def unread_reason(*, profiles: list, ai_meta: dict, text: str) -> str:
     # switched on: the read was failing, and the copy reported the platform's own defect as a
     # setting nobody needed to change. A fault dressed as a switch sends people to fix the wrong
     # thing, which is the dead-end class §CORE-39 exists to stop.
+    # THE PHOTO ITSELF was the problem — a format the model cannot read, or more bytes than one
+    # request may carry. Said as itself (2026-11-29): both used to fall through to "the platform
+    # could not read it", which tells a rep nothing they can act on, when in fact retaking the
+    # photo or changing the phone's format setting is exactly what fixes it.
+    if skipped == "unsupported_photo_format":
+        return "photo_format_not_readable"
+    if skipped == "photo_too_large_to_read":
+        return "photo_too_large"
     code = skipped.split(":", 1)[1] if skipped.startswith("ai_gate:") else ""
     if code in _NOT_ENABLED_CODES:
         return "text_read_not_enabled"        # off on purpose, or no key — nothing is broken

@@ -136,6 +136,10 @@ const REASONS: Record<string, string> = {
   // them, and every branch ends with the thing that always works: type the reference in.
   text_read_did_not_run:
     'The barcode could not be read, and the printed-character read could not run on this photo — so this is not a problem with your photograph, and nothing on your side needs changing. The platform has recorded why. Type the reference in by hand to carry on.',
+  photo_format_not_readable:
+    'The barcode could not be read, and this photo is in a format the text reader cannot open — phones often save photos as HEIC. Type the reference in by hand to carry on, or set the camera to save photos as JPEG and take it again.',
+  photo_too_large:
+    'The barcode could not be read, and this photo is too large to read text from. Type the reference in by hand to carry on, or take the photo closer in so the file is smaller.',
   text_read_not_enabled:
     'The barcode could not be read, and reading the printed characters is not switched on for your company — so there is nothing wrong with your photograph. Type the reference in by hand to carry on.',
   text_read_limit_reached:
@@ -173,15 +177,52 @@ export default function DropoffBarcodePage() {
   // screen is broken. Their own sheet is in step 3, which is the part of it that is theirs.
   useEffect(() => { loadProfiles(); if (!confined) loadScans() }, [loadProfiles, loadScans, confined])
 
+  // WHAT A PHONE HANDS US IS NOT WHAT THE READERS WANT. A current phone photographs a label at
+  // 4000px and several megabytes, and that hurts twice: the request can exceed what one image may
+  // carry (refused outright, 2026-11-29), and every one of those megabytes crosses a store's
+  // connection before anything is read. A label fills the frame, so 2000px on the long edge keeps
+  // every character the readers use.
+  //
+  // DRAWING IT ALSO NORMALISES THE FORMAT, which is the half that matters most here: whatever the
+  // phone saved — HEIC included — `canvas.toDataURL('image/jpeg')` hands the server a JPEG. The
+  // server still sniffs the bytes and still refuses what it cannot read; this just means the
+  // common case stops arriving unreadable.
+  //
+  // DEGRADES RATHER THAN BREAKS: a browser that cannot decode the file into an image (an older
+  // Safari with HEIC, a corrupt file) falls back to sending the original bytes, and the server's
+  // own refusal then names the format. Never silently drops a photo.
+  const MAX_EDGE = 2000
+  const JPEG_QUALITY = 0.9
+  async function shrink(f: File): Promise<PhotoUpload> {
+    const original = () => new Promise<PhotoUpload>((resolve, reject) => {
+      const fr = new FileReader()
+      fr.onload = () => resolve({ name: f.name, image: String(fr.result || '') })
+      fr.onerror = () => reject(new Error(`could not read ${f.name}`))
+      fr.readAsDataURL(f)
+    })
+    try {
+      const bitmap = await createImageBitmap(f)
+      const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height))
+      if (scale >= 1 && f.size < 4_000_000) { bitmap.close?.(); return await original() }
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      const ctx = canvas.getContext('2d')
+      if (!ctx) { bitmap.close?.(); return await original() }
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      bitmap.close?.()
+      const image = canvas.toDataURL('image/jpeg', JPEG_QUALITY)
+      if (!image.startsWith('data:image/jpeg')) return await original()
+      return { name: f.name, image }
+    } catch {
+      return await original()
+    }
+  }
+
   async function onPhotos(files: FileList) {
     setBusy(true); setMsg(''); setMade([]); setRows([]); setUnread([])
     try {
-      const photos = await Promise.all(Array.from(files).slice(0, 25).map(f => new Promise<PhotoUpload>((resolve, reject) => {
-        const fr = new FileReader()
-        fr.onload = () => resolve({ name: f.name, image: String(fr.result || '') })
-        fr.onerror = () => reject(new Error(`could not read ${f.name}`))
-        fr.readAsDataURL(f)
-      })))
+      const photos = await Promise.all(Array.from(files).slice(0, 25).map(f => shrink(f)))
       const r: ReadBatchResponse = await api(`${BASE}/read-batch`, { method: 'POST', body: JSON.stringify({ photos }) })
       const next: Row[] = []
       const missed: { name: string; reason: string | null }[] = []

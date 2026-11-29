@@ -7,6 +7,7 @@ in commcalc.* (migration 029).
 from typing import Any
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, BackgroundTasks, Header
 from app.core.database import get_supabase
+from app.core import upload_format as _upload_format
 from app.core.config import settings
 from app.core.run_secret import verify_notify_secret
 from app.core.schemas import LaxModel
@@ -4480,7 +4481,17 @@ async def _ocr_bank_deposit_slip(raw: bytes, ext: str, model: str):
         import json as _json
         cli = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
                              timeout=CLOSING_OCR_TIMEOUT_S, max_retries=CLOSING_OCR_MAX_RETRIES)
-        media = "image/png" if ext == "png" else "image/jpeg"
+        # WHAT THESE BYTES ARE — sniffed by the one home, never guessed from the extension
+        # (index §CORE-20.10). A deposit slip photographed on a phone can arrive as HEIC, and a
+        # media type that does not match the bytes is refused by the provider before it reads
+        # anything, with nothing in the trail to say so.
+        media = _upload_format.vision_media_type(raw)
+        if not media or _upload_format.vision_too_large(len(raw)):
+            detected = _upload_format.sniff(raw) or (str(ext).lower().strip(".") or None)
+            return None, {"skipped": "unreadable_photo_format",
+                          "refused_because": (_upload_format.vision_refusal_sentence(detected)
+                                              if not media else "This photo is too large to read."),
+                          "detected_format": detected}, "ocr_unavailable"
         b64 = base64.b64encode(raw).decode("ascii")
         msg = await cli.messages.create(
             model=model, max_tokens=300,
@@ -7924,7 +7935,17 @@ def _ocr_deposit_amount(raw: bytes, ext: str):
         # of them stuck and the backend has no free worker for ANY request. See closing/ai_limits.py.
         cli = Anthropic(api_key=settings.ANTHROPIC_API_KEY,
                         timeout=CLOSING_OCR_TIMEOUT_S, max_retries=CLOSING_OCR_MAX_RETRIES)
-        media = "image/png" if ext == "png" else "image/jpeg"
+        # WHAT THESE BYTES ARE — sniffed by the one home, never guessed from the extension
+        # (index §CORE-20.10). A deposit slip photographed on a phone can arrive as HEIC, and a
+        # media type that does not match the bytes is refused by the provider before it reads
+        # anything, with nothing in the trail to say so.
+        media = _upload_format.vision_media_type(raw)
+        if not media or _upload_format.vision_too_large(len(raw)):
+            detected = _upload_format.sniff(raw) or (str(ext).lower().strip(".") or None)
+            return None, {"skipped": "unreadable_photo_format",
+                          "refused_because": (_upload_format.vision_refusal_sentence(detected)
+                                              if not media else "This photo is too large to read."),
+                          "detected_format": detected}
         b64 = base64.b64encode(raw).decode("ascii")
         msg = cli.messages.create(
             model=settings.ACCOUNT_ENGINE_MODEL, max_tokens=300,

@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from app.core.database import get_supabase
+from app.core import upload_format as _upload_format
 from app.core.config import settings
 from app.modules.commcalc import agency_billing as AB
 
@@ -660,8 +661,21 @@ async def _ocr_parse_transfer_async(data, filename, mimetype):
         from anthropic import AsyncAnthropic
         cli = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
                              timeout=AGENCY_AI_TIMEOUT_S, max_retries=AGENCY_AI_MAX_RETRIES)
-        media = "application/pdf" if (mimetype or "").endswith("pdf") or str(filename).lower().endswith(".pdf") else "image/png"
-        block = {"type": "document" if media == "application/pdf" else "image",
+        # WHAT THESE BYTES ARE — the one home sniffs them (index §CORE-20.10). This line used to
+        # read `"application/pdf" if name endswith .pdf else "image/png"`, so EVERY photographed or
+        # scanned invoice that was not a PDF went to the model declared `image/png` whatever it
+        # really was — a JPEG from a phone included. A media type that does not match the bytes is a
+        # 400 before the model reads anything.
+        sniffed = _upload_format.sniff(data)
+        if sniffed == "pdf":
+            media, kind = "application/pdf", "document"
+        else:
+            media, kind = _upload_format.vision_media_type(data), "image"
+        if not media or (kind == "image" and _upload_format.vision_too_large(len(data))):
+            return ([], "unreadable_upload_format",
+                    _upload_format.vision_refusal_sentence(sniffed or None) if not media
+                    else "This file is too large to read.")
+        block = {"type": kind,
                  "source": {"type": "base64", "media_type": media, "data": base64.b64encode(data).decode()}}
         prompt = ("Extract the equipment line items from this transfer/purchase invoice as STRICT JSON: "
                   '{"lines":[{"equip_class_value":"device|accessory","product_desc":"","qty":0,"unit_cost":0}]}. '
