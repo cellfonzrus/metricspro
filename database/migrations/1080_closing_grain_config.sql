@@ -55,6 +55,16 @@ COMMENT ON TABLE commcalc.closing_grain_config IS
   'the org default row (store_code IS NULL), which overrides the code house default. A tenant with '
   'no row here, and a tenant on which this migration has not run, resolve to store_day.';
 
+-- A MIGRATION GRANTS WHAT IT CREATES (house rule; Supabase stopped auto-granting Data API access to
+-- new tables on 2026-10-30). This file is numbered below the grant guard's CUTOFF and was therefore
+-- grandfathered as an already-applied table — it is NOT applied: measured 2026-11-29, PostgREST
+-- answers "Could not find the table 'commcalc.closing_grain_config'" on the live project, so every
+-- tenant's grain read returns [] and resolves to the house default. Applying the file without this
+-- grant would create a table the backend cannot reach (42501), which reads as "no rows", which is
+-- the SAME house default — the defect would survive its own fix, silently. service_role only: the
+-- browser never reads a table here, so an anon grant would widen exposure rather than fix anything.
+GRANT SELECT, INSERT, UPDATE, DELETE ON commcalc.closing_grain_config TO service_role;
+
 -- ── House default (org 00000000-0000-0000-0000-000000000001) ─────────────────────────────────────
 -- Seeded EXPLICITLY at the new behaviour so the house row documents the decision rather than leaving
 -- it implicit in code. Idempotent: ON CONFLICT DO NOTHING never overwrites an admin's edit.

@@ -12428,6 +12428,22 @@ class PutClosingGrainIn(LaxModel):
     store_code: Any = None     # blank / omitted → the ORG DEFAULT row
     store_codes: Any = None    # SEVERAL stores in one call (the Store Setup multi-select dropdown)
     grain: Any = None          # 'store_day' | 'rep_day'
+    clear: Any = False         # with a store code: drop the override so the store follows the org default
+
+
+def _closing_grain_clear_one(client, org_id: str, code: str) -> None:
+    """Drop ONE store's override so the store follows the org default again. The only delete of
+    `closing_grain_config` in the codebase, and the same shape as `_closing_source_clear_one` — the
+    Store Setup column offers "company default" for this setting exactly as it does for the closing
+    source, and without this an override could be set and never taken off."""
+    try:
+        (client.schema("commcalc").table("closing_grain_config").delete()
+         .eq("org_id", org_id).eq("store_code", code).execute())
+    except Exception as e:
+        print(f"WARN closing grain override clear failed (org {org_id}, store {code}): {e}")
+        raise HTTPException(400, "Could not clear this store's setting for how many closings a "
+                                 "store-day takes. The setting is not available on this tenant yet "
+                                 "— contact support.")
 
 
 def _closing_grain_write_one(client, org_id: str, rows: list, code, raw: str, email) -> None:
@@ -12462,12 +12478,27 @@ def put_closing_grain_config(payload: PutClosingGrainIn, org_id: str = ORG_ID,
     client = sb()
     if not _can_edit_closing_setting(_caller_perms(client, authorization)):
         raise HTTPException(403, "Changing how many closings a store-day takes is permission-restricted.")
-    raw = str(payload.grain or "").strip().lower()
-    if raw not in _grain_src.GRAINS:
-        raise HTTPException(400, f"grain must be one of {', '.join(_grain_src.GRAINS)}")
     codes = _closing_src.normalize_store_codes(
         payload.store_codes if payload.store_codes is not None else payload.store_code)
     rows = _closing_grain_rows(client, org_id)
+    # CLEAR an override so the store follows the org default again (the "company default" option on
+    # the Store Setup column). The ORG DEFAULT itself cannot be cleared — there is nothing above it
+    # but the code's house default, and a tenant that wants that sets the row to it explicitly.
+    if payload.clear:
+        if not codes:
+            raise HTTPException(400, "The company default cannot be cleared — set it to one of the "
+                                     "two choices instead.")
+        for code in codes:
+            _closing_grain_clear_one(client, org_id, code)
+        left = [r for r in rows
+                if str(r.get("store_code") or "").strip().upper() not in {c.upper() for c in codes}]
+        return {"ok": True, "store_code": codes[0], "store_codes": codes, "cleared": True,
+                "count": len(codes), "grain": _grain_src.resolve(left, codes[0]),
+                "grains": {c: _grain_src.resolve(left, c) for c in codes},
+                "scope": "store"}
+    raw = str(payload.grain or "").strip().lower()
+    if raw not in _grain_src.GRAINS:
+        raise HTTPException(400, f"grain must be one of {', '.join(_grain_src.GRAINS)}")
     email = _caller_email(client, authorization)
     for code in (codes or [None]):
         _closing_grain_write_one(client, org_id, rows, code, raw, email)

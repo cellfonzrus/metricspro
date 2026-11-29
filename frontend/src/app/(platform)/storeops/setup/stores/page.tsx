@@ -22,6 +22,18 @@ const CLOSING_SRC_LABEL: Record<string, string> = {
   b2b_derived: 'Derived from the sales feed',
 }
 
+// HOW MANY CLOSINGS ONE STORE-DAY TAKES (owner 2026-10-13, then 2026-11-29; mig 1080, index §29.13).
+// The words, the help sentence and the two choices are the BACKEND's — `closing/closing_grain.py` is
+// the one home for them and this screen renders what the API returns. Nothing is re-worded here.
+type ClosingGrainCfg = {
+  org_default: string
+  house_default: string
+  grains: string[]
+  labels: Record<string, string>
+  help: Record<string, string>
+  overrides: { store_code: string; grain: string; updated_at?: string; updated_by?: string }[]
+}
+
 export default function StoreSetupPage() {
   const [stores, setStores] = useState<any[]>([])
   const [origStores, setOrigStores] = useState<Record<string, any>>({})
@@ -45,6 +57,14 @@ export default function StoreSetupPage() {
   // this screen is the only place the answer is SET and nothing re-derives it.
   const [srcCfg, setSrcCfg] = useState<ClosingSrcCfg | null>(null)
   const [srcBusy, setSrcBusy] = useState<Record<string, boolean>>({})
+  // HOW MANY CLOSINGS A STORE-DAY TAKES (owner 2026-11-29: a rep at a store that runs an envelope
+  // per rep was refused because a colleague had closed the day). The setting, its endpoints and its
+  // locks have existed since 2026-10-13 and had NO SCREEN, so every company was pinned to the house
+  // default — one closing a day — with no way to say otherwise. This is that screen, and it sits
+  // beside the closing-source setting rather than becoming a second one.
+  const [grnCfg, setGrnCfg] = useState<ClosingGrainCfg | null>(null)
+  const [grnBulkCodes, setGrnBulkCodes] = useState<string[]>([])
+  const [grnBulkValue, setGrnBulkValue] = useState('rep_day')
   // BACKFILL (owner 2026-10-02: "do it retroactive from the data you can pull for whatever time").
   // The endpoint has existed since the backfill PR; without a button the only way to run it was a
   // hand-made HTTP call, which is not a thing a tenant admin should have to do. Preview first is the
@@ -67,7 +87,7 @@ export default function StoreSetupPage() {
   async function loadAll() {
     setLoading(true)
     try {
-      const [s, mk, cs] = await Promise.all([
+      const [s, mk, cs, gc] = await Promise.all([
         // 2026-08-06: GET /stores now defaults to active-only (the disabled-T-store picker-leak fix)
         // — this page manages/re-enables stores, so it MUST keep seeing inactive ones.
         api('/api/v1/storeops/stores?include_inactive=true').catch(() => []),
@@ -75,11 +95,16 @@ export default function StoreSetupPage() {
         // Never fails this page: a tenant on a deploy without migration 1035 gets null and the
         // column falls back to the house default (reps submit), which is what the backend resolves too.
         api('/api/v1/closing/source-config').catch(() => null),
+        // Never fails this page either: a tenant on a deploy where migration 1080 has not been
+        // applied gets null, and the controls fall back to the house default — the same answer the
+        // backend's resolver gives when the config table cannot be read.
+        api('/api/v1/closing/grain-config').catch(() => null),
       ])
       const sList = (s || []).map((x: any) => ({ ...x }))
       setStores(sList)
       setMarkets(mk?.markets || [])
       setSrcCfg(cs || null)
+      setGrnCfg(gc || null)
       setOrigStores(Object.fromEntries(sList.map((x: any) => [x.id, { ...x }])))
       setRowMsg({})
     } catch (err: any) { setMsg('Load failed: ' + (err?.message || err)) }
@@ -216,6 +241,52 @@ export default function StoreSetupPage() {
       setMsg(`Company default for new stores: ${value === 'b2b_derived' ? 'derived from the sales feed' : 'sales reps submit it'}.`)
     } catch (err: any) { setMsg('Could not save the company default: ' + (err?.message || err)) }
     finally { setSrcBusy(b => ({ ...b, [key]: false })) }
+  }
+
+  // ---- how many closings a store-day takes (per store, over the org default) ----
+  const grnOf = (code: string) => {
+    const ov = (grnCfg?.overrides || []).find(o => (o.store_code || '').toUpperCase() === (code || '').toUpperCase())
+    return ov ? ov.grain : (grnCfg?.org_default || grnCfg?.house_default || 'store_day')
+  }
+  const grnIsOverride = (code: string) =>
+    (grnCfg?.overrides || []).some(o => (o.store_code || '').toUpperCase() === (code || '').toUpperCase())
+  const grnLabel = (v: string) => grnCfg?.labels?.[v] || v
+
+  // One PUT, then re-read, so the screen shows what the server stored and never its own guess.
+  async function putGrain(body: any, busyKey: string, done: (r: any) => void, fail: (m: string) => void) {
+    setSrcBusy(b => ({ ...b, [busyKey]: true }))
+    try {
+      const r = await api('/api/v1/closing/grain-config', { method: 'PUT', body: JSON.stringify(body) })
+      const gc = await api('/api/v1/closing/grain-config')
+      setGrnCfg(gc || null)
+      done(r)
+    } catch (err: any) { fail(err?.message || 'not saved') }
+    finally { setSrcBusy(b => ({ ...b, [busyKey]: false })) }
+  }
+
+  // `value` is '' for "follow the company default" (clears the override), else a grain key.
+  async function saveStoreGrain(rowId: any, code: string, value: string) {
+    if (!code) return
+    await putGrain(value ? { store_code: code, grain: value } : { store_code: code, clear: true },
+      `grn-${code}`,
+      () => flashRow(`store-${rowId}`, '✓ closings per day saved'),
+      m => flashRow(`store-${rowId}`, '✗ ' + m, 5000))
+  }
+
+  async function saveOrgGrain(value: string) {
+    setMsg('')
+    await putGrain({ grain: value }, 'grn-org',
+      () => setMsg(`Company default for how many closings a store-day takes: ${grnLabel(value).toLowerCase()}.`),
+      m => setMsg('Could not save the company default: ' + m))
+  }
+
+  async function applyGrainToStores() {
+    if (!grnBulkCodes.length) { setMsg('Pick at least one store in the dropdown first.'); return }
+    setMsg('')
+    await putGrain(grnBulkValue ? { store_codes: grnBulkCodes, grain: grnBulkValue }
+      : { store_codes: grnBulkCodes, clear: true }, 'grn-bulk',
+      r => setMsg(`${r?.count || grnBulkCodes.length} store(s) set to ${grnBulkValue ? grnLabel(grnBulkValue).toLowerCase() : 'the company default'}: ${grnBulkCodes.join(', ')}.`),
+      m => setMsg('Could not set those stores: ' + m))
   }
 
   // ONE call for the whole selection: the endpoint takes `store_codes` and fans out through its own
@@ -376,6 +447,60 @@ export default function StoreSetupPage() {
               unless its own row below says otherwise. Switching a store to the feed means nobody
               there submits a closing: it is written from the sales feed each night, and cash pickup,
               the envelope report and every closing report then run on it exactly as they do today. */}
+          {/* HOW MANY CLOSINGS A STORE-DAY TAKES (owner 2026-10-13 and 2026-11-29). One a day is the
+              house rule: whoever closes first owns the day and a second person is turned away and
+              told who holds it, so one day's cash can never be declared twice. A store where every
+              rep really banks their own envelope says so here, and then each rep's closing is kept
+              and counted — the day's cash is the sum of the envelopes, not the last one typed. */}
+          <div className="card" style={{ padding: 14, marginBottom: 14 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>🧮 Closings per store, per day</div>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 13, color: 'var(--text2)' }}>Company default:</span>
+              <select style={{ ...sel, width: 300 }}
+                value={grnCfg?.org_default || grnCfg?.house_default || 'store_day'}
+                disabled={!!srcBusy['grn-org']}
+                onChange={e => saveOrgGrain(e.target.value)}
+                title="What a store does when its own setting below is left on the company default">
+                {(grnCfg?.grains || ['store_day', 'rep_day']).map(v =>
+                  <option key={v} value={v}>{grnLabel(v)}</option>)}
+              </select>
+              {srcBusy['grn-org'] && <span style={{ fontSize: 12, color: 'var(--text3)' }}>Saving…</span>}
+            </div>
+            {/* The help sentence is the BACKEND's, one per choice — it says what each one COSTS. */}
+            <ul className="pg-note" style={{ color: 'var(--text2)', fontSize: 13, margin: '8px 0 0', paddingLeft: 18 }}>
+              {(grnCfg?.grains || []).map(v => (
+                <li key={v} style={{ marginBottom: 4 }}>
+                  <strong>{grnLabel(v)}</strong> — {grnCfg?.help?.[v]}
+                </li>
+              ))}
+            </ul>
+            <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Set several stores at once</div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <StoreMultiSelect stores={stores} value={grnBulkCodes} onChange={setGrnBulkCodes}
+                  width={300} placeholder="Select stores…" disabled={!!srcBusy['grn-bulk']} />
+                <span style={{ fontSize: 13, color: 'var(--text2)' }}>take</span>
+                <select style={{ ...sel, width: 300 }} value={grnBulkValue}
+                  disabled={!!srcBusy['grn-bulk']}
+                  onChange={e => setGrnBulkValue(e.target.value)}>
+                  {(grnCfg?.grains || ['store_day', 'rep_day']).map(v =>
+                    <option key={v} value={v}>{grnLabel(v)}</option>)}
+                  <option value="">Company default ({grnLabel(grnCfg?.org_default || grnCfg?.house_default || 'store_day')})</option>
+                </select>
+                <button className="btn" disabled={!!srcBusy['grn-bulk'] || !grnBulkCodes.length}
+                  onClick={applyGrainToStores}
+                  title="Applies this one setting to every store ticked in the dropdown">
+                  {srcBusy['grn-bulk'] ? 'Saving…' : `Apply to ${grnBulkCodes.length || 0} store(s)`}
+                </button>
+              </div>
+              <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 13, margin: '8px 0 0' }}>
+                Each store&apos;s own setting is also in the <strong>Closings/day</strong> column below.
+                Changing this does not touch any closing already submitted: it decides what happens the
+                next time somebody submits.
+              </p>
+            </div>
+          </div>
+
           <div className="card" style={{ padding: 14, marginBottom: 14 }}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>🧾 Daily closing source</div>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -537,7 +662,7 @@ export default function StoreSetupPage() {
           <div className="table-wrapper">
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>
-                {['Store code', 'Address', 'Market', 'Time zone', 'Map pin', 'Monthly target', 'Daily closing', 'Active', ''].map(h =>
+                {['Store code', 'Address', 'Market', 'Time zone', 'Map pin', 'Monthly target', 'Daily closing', 'Closings/day', 'Active', ''].map(h =>
                   <th key={h} style={{ textAlign: 'left', padding: '8px', fontSize: 11, fontWeight: 600, color: 'var(--text2)', textTransform: 'uppercase' }}>{h}</th>)}
               </tr></thead>
               <tbody>
@@ -579,6 +704,22 @@ export default function StoreSetupPage() {
                         </option>
                         {(srcCfg?.sources || ['rep_entry', 'b2b_derived']).map(v =>
                           <option key={v} value={v}>{srcCfg?.labels?.[v] || CLOSING_SRC_LABEL[v] || v}</option>)}
+                      </select>
+                    </td>
+                    {/* How many closings this store-day takes — blank = follow the company default,
+                        so changing the default later does not leave every store pinned to the old
+                        answer. Auto-saves, and never touches a closing already submitted. */}
+                    <td style={cell}>
+                      <select style={{ ...sel, width: 230 }}
+                        value={grnIsOverride(s.store_code) ? grnOf(s.store_code) : ''}
+                        disabled={!s.store_code || !!srcBusy[`grn-${s.store_code}`]}
+                        onChange={ev => saveStoreGrain(s.id, s.store_code, ev.target.value)}
+                        title="How many daily closings this store accepts for one day — auto-saves immediately">
+                        <option value="">
+                          Company default ({grnLabel(grnCfg?.org_default || grnCfg?.house_default || 'store_day')})
+                        </option>
+                        {(grnCfg?.grains || ['store_day', 'rep_day']).map(v =>
+                          <option key={v} value={v}>{grnLabel(v)}</option>)}
                       </select>
                     </td>
                     <td style={cell}>
