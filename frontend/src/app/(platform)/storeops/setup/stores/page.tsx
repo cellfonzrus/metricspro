@@ -474,7 +474,11 @@ export default function StoreSetupPage() {
                 </li>
               ))}
             </ul>
-            <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12 }}>
+            {/* `--border`, not the `--line` its neighbours use: `--line` is declared nowhere, so it
+                paints NO border at all (the dark-theme lock registers 9 such reads and the register
+                may only shrink). The 9 are left alone — giving them a visible border is a change to
+                screens this work was not asked to touch. */}
+            <div style={{ borderTop: '1px solid var(--border)', marginTop: 12, paddingTop: 12 }}>
               <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Set several stores at once</div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <StoreMultiSelect stores={stores} value={grnBulkCodes} onChange={setGrnBulkCodes}
