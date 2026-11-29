@@ -225,6 +225,7 @@ Primary code homes:
 | COMMCALC-83 | **A credential may not travel through a file to reach the database** | Asked to ENTER the 29 per-store back-office logins himself, the owner's own route would have been a SQL script — which means 29 plaintext passwords in a project file, a commit and a chat message, the exact thing the credential registry exists to prevent. There was no door between "one login on a form" and "a script": a tenant whose every store has its own login could only be served 29 visits at a time. One POST now takes a pasted block and stores each row through the SAME writer the form uses, so the sealing cannot be true of one door and not the other, and a store this organisation has not declared is REPORTED rather than guessed at — "29 entered" must never mean 23. Nothing it answers carries a password: a line is quoted back with every cell it cannot NAME, and the password, replaced by its length. |
 | COMMCALC-84 | **How next month's goal follows from this month's is a POLICY, not a constant** | "it will be the same if they did not achieve the goal if they met the goal then it will be 10% higher than they achieved" — and the platform already carried a missed goal forward and stretched a met one by 10%, so the ask looked done. It stretched off the GOAL rather than off what was ACHIEVED: on live October data all five store-categories that beat their goal got the SMALLER stretch, and the divergence is widest where a store does best. The rate was `STRETCH_FACTOR = 1.10` in a router, which is the shape RULE TWO forbids — a tenant wanting 5%, or wanting to stretch the plan, had nowhere to say so. Both halves are one class, so the rule, its basis and its rate are DECLARED per tenant over ONE arithmetic every caller dereferences. A tenant with no row gets the house rule, never another tenant's; a category with no prior goal reads BLANK, never as a goal of zero; the declared categories roll for the first time; and the monthly fill schedules itself, because an automation whose repair step is a human click defeats the automation. |
 | COMMCALC-85 | **A declaration nobody can apply twice is a defect generator** | The 29 per-store back-office logins of §COMMCALC-83 arrived sealed and unusable: a login cannot store a row until it DECLARES which report to pull and where that report's rows land, and the editor that writes a declaration had no field for the landing at all — so no declared report anywhere on the platform carried one, which is also why the Team Portal's fifteen reports have imported zero rows since 2026. Two halves of one class. The landing is now the CONNECTOR's own answer, read from the connector and offered per connector rather than typed, so a row cannot be given a landing its connector does not have; and one post applies a declaration to every login of a connector, because typing one identical thing 27 times is not a configuration step. Safe by default: a login that already declares reports is skipped unless overwrite, a dry run writes nothing, and a read that FAILED refuses rather than report success over logins it never touched. |
+| COMMCALC-86 | **A policy declared for a period is not a figure about that period** | Carrier App % was blank on every Cellfonz R Us rep for October and November 2026. Nothing failed to upload: the numerator `raw_dlar_rep.boost_ready_bounty` arrived every month (Sep 426 · Oct 452 · Nov 377). `payout_config` is keyed (org_id, period), the owner's 2026-09-27 ruling about the DENOMINATOR was stored on the September row, and the pay engine read the basis off the ONE row for the period it was calculating — so the ruling scored September (40 of 44 reps, up to 90.3%) and evaporated in October, whose row carried NULL, and in November, which has no row at all. Both fell back to `feed_prepaid`, whose denominator stopped arriving from the portal in July 2026, so the KPI read `no_data` and the owner read a blank column as nothing sold. Which declaration is IN FORCE for a period now has one home, `kpi_failing.basis_in_force` — the latest declaration AT OR BEFORE the period — so a declared policy stands until it is changed and no month before the declaration is re-scored. A blank column is not a declaration; an unrecognised value is reported rather than obeyed. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Corrected 2026-11-17 (§COMMCALC-76.8):** profit now quotes the P&L's own `profit_by_store`, not the GP report (the two differed by $366k on one org in one month); aging quotes the whole shelf per carrier, not the owed>0 subset in which everything is already overdue; and a row the scope cannot match is kept on the consolidated pack and counted, never dropped — which is what had made October's commission read as nothing. Every item now carries the sentences that explain it, and the pack downloads as a deck (§COMMCALC-76.9) whose DESIGN has one home in `notify/render.build_pptx` — tone, stat cards, charts and banded tables, so every caller of the house file writer gets the same face (§COMMCALC-76.10). |
 | PAYABLES-02 | **A payment date nobody declared is not a payment date** | "i need a report for the expected payments for teh next payout cycle by the day as acalender display for all tenants, also the foloowing report will be how much is owed, which we already ahave and the thent eh irs will be after offseting the payments what isteh cash flow" — and he is right that the owed half exists. The inbound half never did: *when does a carrier pay us* has never been a fact anywhere in this platform. The obvious build puts a day-of-month literal in the report, or infers a weekday from the last few statements, which is one tenant's commercial arrangement answering for all four. What may a calendar draw on a day nobody named, and which way must a cash position point when half of it was never measured? |
 | STOREOPS-01 | **A typed payroll figure saves on its own, and a save says what it will cost before it lands** | "i havd to enter hours for simarjyot 3 times to get the correct horus and still i cannot see the correnct hours" — and the board had no Save button at all: the only way to persist a figure was to approve in the same click, and every reload threw the typed boxes away, including the reload after a refusal. Three attempts, one change-log row. Which click is a measurement and which is a signature, and what may a screen show a reviewer that is not the number the server will pay? |
@@ -8198,7 +8199,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | VHI/FIOS / home-internet count | `raw_sales` product tokens / `installment_category.py:82` | `_mi_resolve_numbers` `28843`; `installment_category` (plan-mode, runtime-only) |
 | Failing-KPI classification (store/rep below target; `no_data` never fails) | `raw_dlar_store` KPI columns (store grain, `kpi_failing.STORE_KPI_COLUMNS`) + `rep_commissions.kpi_values` (rep grain) vs `payout_config.kpi_*_target` falling back to `carrier_kpi_metric.target_default` | `kpi_failing.evaluate/store_rows/rep_rows` via `GET /kpi-failing/{period}` (§10)  **DRILL-DOWN §CORE-17.3t:** every failing count opens to the rows behind it at its OWN grain, and a metric with `no_data` is shown WITHOUT a figure with its own reason — a metric nobody published a value for is reported, never counted as a failure against anybody |
 | ATU % | `raw_dlar_store.atu` / `raw_dlar_rep.atu_pct` / `store_kpis.atu_pct` | `_cr_resolve_kpi_metrics` `25656`; MI ATU RPC mig `032`; the pay engine via `kpi_failing.rep_kpi_values` (§19.28) |
-| Boost App % / Carrier App (`boostapp`) | **DERIVED by us, and the denominator is the OWNER'S RULING (2026-09-27, §19.31):** `boost_ready_bounty` over the store's own NEW ACTIVATIONS (`line_class.new_activation_units` — Executive MTD's Total Activation less Upgrade less swap), resolved at SCORE time through `kpi_failing.REP_DERIVED_RATES` + `kpi_failing.derived_rate`. The LEGACY value is `raw_dlar_rep.boost_app_pct`, which `dlar_sweep.derived_rate(boost_ready_bounty, ga_prepaid)` wrote at INGEST; it is still read for historical rows and is what a tenant on `payout_config.kpi_boostapp_basis = 'feed_prepaid'` (the default) gets. **`None` when there is no denominator, never a measured 0** (§19.28) | `kpi_failing.rep_kpi_values(..., basis=…)` → `kpi_failing.score`; the basis comes from `calculator.calc_rep_commissions`; no store-grain column exists |
+| Boost App % / Carrier App (`boostapp`) | **DERIVED by us, and the denominator is the OWNER'S RULING (2026-09-27, §19.31):** `boost_ready_bounty` over the store's own NEW ACTIVATIONS (`line_class.new_activation_units` — Executive MTD's Total Activation less Upgrade less swap), resolved at SCORE time through `kpi_failing.REP_DERIVED_RATES` + `kpi_failing.derived_rate`. The LEGACY value is `raw_dlar_rep.boost_app_pct`, which `dlar_sweep.derived_rate(boost_ready_bounty, ga_prepaid)` wrote at INGEST; it is still read for historical rows and is what a tenant on `payout_config.kpi_boostapp_basis = 'feed_prepaid'` (the default) gets. **WHICH BASIS APPLIES TO A PERIOD IS `kpi_failing.basis_in_force`, never the period's own row** (§COMMCALC-86): the column is per-period, but the choice is a POLICY, so the latest declaration at or before the period stands — reading one row made the ruling evaporate the month after it was declared and blanked the metric on every rep. **`None` when there is no denominator, never a measured 0** (§19.28) | `kpi_failing.rep_kpi_values(..., basis=…)` → `kpi_failing.score`; the basis comes from `calculator.calc_rep_commissions`; no store-grain column exists |
 | NEW ACTIVATIONS (how many — any surface) | DERIVED from the classified sale lines: `line_class.new_activation_units` over `activation_units`, per the org's `accessory_config.activation_details_rules.new_activation` (`classes` + `exclusions`; house = the owner's ruling: activation + port + byod, less swap). **ONE home** (§19.31) | the shared cell field `act_new_activation` (`router._apply_activation_basis`) → Executive MTD's `new_activation` column, the Boost pay engine's Ready App denominator, `GET /dlar-vs-platform/{period}` |
 | WHY A UNIT DOES NOT COUNT (swap / ineligible) | `line_class.exclusion_class(row, rules)` over the org's `exclusions` words, on the SAME fields the class predicate reads. **ONE home** — it replaced bare substring tests in `_sales_cell_agg`, `ma_recon._is_activation_line` and the chargeback detector (§19.31) | `router._sales_cell_agg` (`_swap`), `ma_recon._is_activation_line`, `_run_calculation`'s chargeback detector, `line_class.new_activation_units` |
 | PORT-IN THAT PORTED OUT AGAIN (the fraud signal) | OUR transaction supplies the activation date (`raw_sales.trans_date` on a line whose `line_class.activation_class == 'port'`); the CARRIER supplies the port-out (`raw_mi.subscriber_status == 'PORTED-OUT'`, dated by `mi_deactivation_date` → `residual_transfer_out_date` → the monthly snapshot transition). FOUR states — `flagged` / `cleared` / `retained` / `undecidable`-with-a-reason; a port-out we cannot DATE is undecidable, and a port-out date BEFORE our sale is a recycled number, never the report's worst case | `portout_fraud.evaluate` / `.report` via `GET /portout-fraud` (§19.32); the lookup is `event_sales.line_feed_state`, shared with §23s.5 |
@@ -27187,6 +27188,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-83 | commcalc |
 | COMMCALC-84 | commcalc |
 | COMMCALC-85 | commcalc |
+| COMMCALC-86 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -54709,6 +54711,127 @@ declaration before it has an upload door) · §COMMCALC-48 (the editable declara
 (one declaration, one filter — and never overwriting a corrected selector) · §PAYABLES-02 (a row
 count is not a measurement).
 
+
+## §COMMCALC-86. A POLICY DECLARED FOR A PERIOD IS NOT A FIGURE ABOUT THAT PERIOD (owner report 2026-11-29)
+
+Owner, verbatim: *"for cellfonz r us Carrier App % is not being uploaded from teh elevate go
+reporting , check and fix"*.
+
+**It was not an upload.** Measured live, read-only, on the house org the hour the report came in:
+
+| | Sep 2026 | Oct 2026 | Nov 2026 |
+| --- | --- | --- | --- |
+| `raw_dlar_rep.boost_ready_bounty` — THE NUMERATOR | 426 | 452 | 377 |
+| `raw_dlar_rep.gross_adds` | 1,003 | 1,016 | 813 |
+| `raw_dlar_rep.ga_prepaid` — the legacy DENOMINATOR | 0 | **NULL** | **NULL** |
+| `payout_config.kpi_boostapp_basis` | `exec_new_activations` | NULL | *no row at all* |
+| `rep_commissions.kpi_values->>'boostapp'` | **40 of 44 reps, max 90.3%** | **0 of 44** | **0 of 42** |
+
+Every month's feed arrived; the nightly sweep ran at 01:00 on 2026-11-29 and wrote 28 stores and 47
+reps. What was missing was the bottom of the fraction.
+
+### COMMCALC-86.1 THE MECHANISM, stated once
+
+`commcalc.payout_config` is keyed **(org_id, period)**, and `kpi_boostapp_basis` (mig `1029`) is the
+column that chooses the Ready App denominator: the owner's 2026-09-27 ruling
+(`exec_new_activations`, §19.31) or the pre-ruling `feed_prepaid`. `router._calc_inputs` handed the
+engine `cfg` — the ONE row for the period being calculated — and `calc_rep_commissions` read
+`cfg.get('kpi_boostapp_basis')` off it. The owner set the basis on the **September** row. So:
+
+- **September** scored on the ruling, correctly.
+- **October** got a fresh row whose basis column was NULL → `resolve_boostapp_basis(None)` →
+  `feed_prepaid` → the stored `boost_app_pct`, which is NULL because `ga_prepaid` stopped arriving in
+  July 2026 (§19.28's own feed break) → `no_data`.
+- **November** has no `payout_config` row at all → `cfg = {}` → the same fall back.
+
+And it would have been blank in **December, and every month after**, each time for the first time.
+
+### COMMCALC-86.2 THE CLASS, not the instance
+
+**A POLICY is not a figure about a month.** A target, a rate for one month, a goal — those are
+per-period figures and the column is keyed right. But *how we measure* is a standing choice: it holds
+until it is changed. A mechanism that makes the owner re-declare it every month is the patchwork
+CLAUDE.md forbids, and this one fails **silently in the accusing direction** — the blank reads as
+"these reps attached nothing", which is the §19.28 reading the owner already refused once.
+
+Two siblings were checked in the same change and are excused, with the reason:
+
+| the other path that reads this KPI | why it is not the same defect |
+| --- | --- |
+| `GET /kpi-failing/{period}`, `/coaching`, the action plan | they read `rep_commissions.kpi_values` — what the pay engine already stored — so they inherit the fix and hold no second opinion |
+| `dlar_vs_platform._platform_side` (`boostapp_rate`) | it ALWAYS computes the ruling's arithmetic, deliberately: that report exists to show the carrier's stored rate beside the rate the ruling produces, so a config basis there would hide the comparison it is for |
+
+### COMMCALC-86.3 THE ONE HOME
+
+**`kpi_failing.basis_in_force(rows, period)`** — "which declaration is in force for this period":
+
+```
+{"basis": one of BOOSTAPP_BASES, "declared_in": "September 2026" | None, "ignored": ((period, value), …)}
+```
+
+- **the LATEST declaration AT OR BEFORE the period**, so a policy carries forward and **no month
+  before the first declaration is ever re-scored** — the property the per-period column was
+  introduced for, kept rather than traded away.
+- **a NULL / blank column is NOT a declaration.** It is "nobody said anything about this month",
+  which is what every pre-ruling row in production is. Reading it as "revert to the feed basis" is
+  the same defect wearing the opposite hat.
+- **an unrecognised value is not a declaration either, and is REPORTED in `ignored`** rather than
+  obeyed (§19.26, missing beats wrong on a money gate) — a typo must neither move the money nor
+  quietly displace the policy already in force.
+- **going back to `feed_prepaid` is itself a declaration** and carries forward, so a tenant is never
+  trapped on the newer basis.
+- period spelling is `device_history.period_sort_key`'s job, dereferenced — `'July 2026'` and
+  `'2026-07'` are one month here as everywhere, and a row whose period cannot be read can never be
+  the latest declaration.
+- **PURE**, never raises, never mutates its rows; nothing declared returns `BOOSTAPP_BASIS_DEFAULT`,
+  byte-identical to every caller's behaviour before it existed.
+
+`router._calc_inputs` threads the org's declarations into `cfg` as `boostapp_basis_declarations` —
+the same org-scoped `payout_config` read as `cfg_rows`, **without the period filter** — and
+`calc_rep_commissions` dereferences the home. A caller that threads no declarations falls back to its
+own period's row, which is byte-identical to the line that was replaced.
+
+### COMMCALC-86.4 Every tenant
+
+The declaration is read per org and no tenant's declaration can reach another's calculation; proved
+at the engine for THREE tenants with three different declaration shapes — one that declared the
+ruling in September, one that has never declared anything (and must stay `None`, not 0%), and one
+that declared the ruling and then deliberately went back to the feed basis — plus the cross-tenant
+negative and the org-scoping of the read itself.
+
+### COMMCALC-86.5 Locked
+
+- **`backend/harness_ready_app_basis_lock.py`** (39 checks, 8 negative controls each shown to fire;
+  CI step *Run the Ready App basis lock* in `carrier-vocab-guard.yml`). RED if the engine goes back
+  to the single-row read, if the gathering period-filters the declarations or stops threading them,
+  if a second module sorts or `max()`es declaration rows, if any module outside the home / engine /
+  gathering names the basis column, if the home grows its own month vocabulary, or if a blank column
+  starts reading as a declaration.
+- **`backend/harness_activation_event_lock.py`** — its `calc_rep_commissions` pin now requires
+  `basis_in_force` rather than `resolve_boostapp_basis`, so the move cannot un-wire the §19.31 chain.
+- **`backend/tests/unit/test_ready_app_basis_in_force.py`** — 31 units over the live declaration
+  shape, written before the function.
+- **`backend/tests/integration/test_ready_app_basis_carries_forward.py`** — 11 tests through the real
+  gathering and the real engine over three tenants. Verified to FAIL on the unfixed tree (October and
+  November `None`) and pass on the fixed one.
+
+### COMMCALC-86.6 What this does NOT fix, stated plainly
+
+**The carrier's own Ready App report is still not imported.** `dlar_sweep.PORTAL_REPORTS` declares
+`boost_ready_by_advocate` (`/reports/boost-ready/by-advocate`, the owner's own ask, quoted in that declaration) with
+`normalize: None`, and `resolve_report_set` refuses to enable a report that has no normalizer —
+because a guessed key mapping on a number that tiers pay is §19.26's defect. It needs ONE sample of
+that report's `/inline` JSON. This change makes the metric fill from data already held; it does not
+pretend to have the carrier's published figure.
+
+**And the October/November re-score is NOT applied here.** Carrier App % feeds `kpis_met` → `tier` →
+commission dollars, so recomputing those two months is a money event and goes to the owner for
+approval before it is run, per CLAUDE.md. The code fix changes no stored row on its own.
+
+**Cross-references:** §19.31 (the ruling, and the one new-activation count this basis names) §
+§19.28 (the honest denominator, and `ga_prepaid`'s July 2026 break) § §19.26 (missing beats wrong on
+a money gate) § §COMMCALC-16 (the field-arrival diagnostic that named the renames) § §CORE-01.5 (the
+section register).
 
 ## §REFERRAL-01. "WHICH REFERRAL MAY THIS CALLER TOUCH" IS ONE FACT — THE READS ASKED IT, THE TEN ACTIONS DID NOT (measured 2026-11-25)
 
