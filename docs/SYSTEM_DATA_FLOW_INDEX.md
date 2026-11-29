@@ -16223,7 +16223,7 @@ insert. The same rep resubmitting without a release is refused exactly as before
 `_closing_grain_write_one`, the ONE writer) — gated to the same `closing` settings area as the closing-source and
 tender config.
 
-**LOCK:** `backend/harness_closing_store_day_grain.py`, **119 checks** (82 + §J-§M of §29.13a), wired into
+**LOCK:** `backend/harness_closing_store_day_grain.py`, **135 checks** (82 + §J-§N of §29.13a), wired into
 `carrier-vocab-guard.yml` as its own job (`closing-store-day-grain-lock`) and named in the paths filter. It drives the
 REAL submit endpoint and the REAL sheet ingest against the shared `harness_intake_fakes.FakeDB`, reproduces the
 Nostrand 2026-10-10 shape as its regression, and fails the build if `create_row` or the sheet upload stops
@@ -16288,14 +16288,33 @@ pattern.
   verified correction is store-day grained and still overrides the sum (`verified_overlay`). The same rep submitting
   twice is still `duplicate_already_submitted`: a second shift is not built, and is not pretended to be.
 
-**TESTS** (`harness_closing_store_day_grain.py`, 119 passed / 0 failed, DB-free):
+**THE SECURITY PASS FOUND TWO, AND BOTH SIBLINGS ARE FIXED** (2026-11-29). Neither crossed a privilege
+boundary; both made a DELETE do the wrong thing, and both lived in the closing-**source** endpoint
+since October and were inherited by the grain endpoint along with its `clear`:
+1. `clear: Any` was TRUTHINESS-tested, so the string `"false"` — and `"0"`, and `"no"` — asked to KEEP
+   a setting and DELETED it. A client that serialises booleans as strings would have taken a store off
+   its override while saying not to. One home now: `closing_source.declared_true` (a real bool, a
+   non-zero number, or a declared affirmative word; **anything unrecognised is False**, because the
+   safe reading of a flag we cannot parse is "the caller did not ask to delete the row").
+2. the delete filtered `eq("store_code", code)` — case-SENSITIVE, while the unique index is on
+   `upper(store_code)` and `resolve` folds case. So clearing an override saved under another casing
+   removed nothing and left the store on its old setting, silently; the store-code casing trap has
+   already produced a phantom store in this schema. One home now:
+   `closing_source.override_row_id` matches the way `resolve` matches and the delete is **by `id`**, so
+   it can never widen either.
+Fixing one endpoint and not the other would be the same defect wearing a hat, so both dereference both
+helpers and §N14/§N15 FAIL THE BUILD if either stops, or if either spelling comes back.
+
+**TESTS** (`harness_closing_store_day_grain.py`, 135 passed / 0 failed, DB-free):
 §J every tenant reads **its own** declaration — the live 7710 shape accepts both reps, stores both envelopes, sums
 them to $170 and gives them different dedup keys, while the tenant that declared nothing is still refused at its
 second person, and one tenant's row never answers another tenant's question (the org scope of the ONE read is the
 only thing keeping them apart, and §J8 locks it); §K the screen is wired — reads, writes the company default, writes
 AND clears a per-store override, sets several at once, re-words none of the API's copy, names no tenant; §L the
 migration grants `service_role` and only `service_role`, after the create; §M the endpoints driven for real,
-including that a store-scoped, market-scoped or unresolved caller is refused **403** and writes nothing.
+including that a store-scoped, market-scoped or unresolved caller is refused **403** and writes nothing;
+§N the two findings above, proved on both endpoints at the casing that used to fail, with locks and a
+negative control.
 
 
 ### 29.14 A MANAGER MOVES A CLOSING TO THE RIGHT STORE (owner 2026-10-13)

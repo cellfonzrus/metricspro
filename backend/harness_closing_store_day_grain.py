@@ -712,6 +712,98 @@ check("M11 a company-wide admin CAN declare it (the setting must be reachable, w
       "whole defect)",
       cr.put_closing_grain_config(cr.PutClosingGrainIn(grain="rep_day"), org_id=NYLOG)["ok"])
 
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+# N. THE TWO THINGS THE SECURITY PASS NAMED (2026-11-29) — fixed for BOTH siblings
+#
+#  1. `clear: Any` was TRUTHINESS-tested, so the string "false" (and "0", and "no") asked to KEEP a
+#     setting and DELETED it. A client that serialises booleans as strings would have taken a store
+#     off its override while saying not to.
+#  2. the delete filtered `eq("store_code", code)`, which is case-SENSITIVE, while the unique index
+#     is on `upper(store_code)` and `resolve` folds case — so clearing an override saved under
+#     another casing removed nothing and left the store on its old setting, silently. (The store-code
+#     casing trap has already produced a phantom store in this schema.)
+#
+# Both lived in the closing-SOURCE endpoint since October and were inherited by the grain endpoint
+# with its `clear`. Fixing one and not the other is the same defect wearing a hat (CLAUDE.md, "find
+# the siblings before you ship"), so ONE home answers both for both: `closing_source.declared_true`
+# and `closing_source.override_row_id`.
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\n== N. a flag is declared, and an override is found however it was cased ==")
+from app.modules.closing import closing_source as cs             # noqa: E402
+
+check("N1 a real boolean is honoured both ways",
+      cs.declared_true(True) is True and cs.declared_true(False) is False)
+check("N2 the STRING 'false' does NOT delete a row — the defect",
+      all(cs.declared_true(v) is False for v in ("false", "False", "0", "no", "off", "n", "")))
+check("N3 the affirmative spellings a client may send DO",
+      all(cs.declared_true(v) is True for v in ("true", "TRUE", " yes ", "1", "on", "y", 1, 2.5)))
+check("N4 an unrecognised value is NOT a delete — the safe reading of a flag we cannot parse",
+      all(cs.declared_true(v) is False for v in (None, "maybe", {}, [], "null", 0, 0.0)))
+
+_rows_n = [{"id": "r1", "store_code": "b-1115", "grain": "rep_day"},
+           {"id": "r2", "store_code": None, "grain": "store_day"}]
+check("N5 an override is found however the caller cased the code (the index folds case, so must this)",
+      cs.override_row_id(_rows_n, "B-1115") == "r1"
+      and cs.override_row_id(_rows_n, "b-1115") == "r1"
+      and cs.override_row_id(_rows_n, " B-1115 ") == "r1")
+check("N6 the ORG DEFAULT row (blank store code) can never be found by a clear",
+      cs.override_row_id(_rows_n, "") is None and cs.override_row_id(_rows_n, None) is None)
+check("N7 a store with no override resolves to None — nothing to clear is not an error",
+      cs.override_row_id(_rows_n, "7710") is None)
+
+# N8-N11 — BEHAVIOURAL, through the real endpoints, at the casing that used to fail.
+_dbn = wire(org=NYLOG)
+cr._caller_perms = lambda client, auth: {"__super_admin": True, "__resolved": True}
+cr.put_closing_grain_config(cr.PutClosingGrainIn(store_code="b-1115", grain="rep_day"), org_id=NYLOG)
+check("N8 an override saved as 'b-1115' is cleared by a request that says 'B-1115'",
+      cr.put_closing_grain_config(cr.PutClosingGrainIn(store_code="B-1115", clear=True),
+                                  org_id=NYLOG).get("cleared") is True
+      and cr.get_closing_grain_config(org_id=NYLOG)["overrides"] == [])
+cr.put_closing_grain_config(cr.PutClosingGrainIn(store_code="7710", grain="rep_day"), org_id=NYLOG)
+try:
+    _kept = cr.put_closing_grain_config(cr.PutClosingGrainIn(store_code="7710", clear="false"), org_id=NYLOG)
+except HTTPException as e:
+    _kept = (e.status_code, str(e.detail))
+check("N9 clear='false' does NOT delete the override — it is read as a write and refused for want "
+      "of a grain, rather than quietly removing the row",
+      [o["store_code"] for o in cr.get_closing_grain_config(org_id=NYLOG)["overrides"]] == ["7710"],
+      detail=str(_kept))
+check("N10 the org-default row survives a store clear, whatever the casing",
+      cr.get_closing_grain_config(org_id=NYLOG)["org_default"] in cg.GRAINS)
+_none = cr.put_closing_grain_config(cr.PutClosingGrainIn(store_code="NO-SUCH", clear=True), org_id=NYLOG)
+check("N11 clearing a store that has no override is a no-op, not an error",
+      _none.get("cleared") is True
+      and [o["store_code"] for o in cr.get_closing_grain_config(org_id=NYLOG)["overrides"]] == ["7710"])
+
+# N12-N15 — THE SIBLING. The closing-SOURCE endpoint carried both defects first; it is fixed in the
+# same change, and the lock below fails the build if either endpoint stops dereferencing the home.
+_dbs = wire(org=NYLOG)
+cr.put_closing_source_config(cr.PutClosingSourceIn(store_code="b-1115", source="b2b_derived"), org_id=NYLOG)
+check("N12 the SIBLING clears an override saved under another casing too",
+      cr.put_closing_source_config(cr.PutClosingSourceIn(store_code="B-1115", clear=True),
+                                   org_id=NYLOG).get("cleared") is True
+      and cr.get_closing_source_config(org_id=NYLOG)["store_overrides"] == [])
+cr.put_closing_source_config(cr.PutClosingSourceIn(store_code="7710", source="b2b_derived"), org_id=NYLOG)
+try:
+    cr.put_closing_source_config(cr.PutClosingSourceIn(store_code="7710", clear="0"), org_id=NYLOG)
+except HTTPException:
+    pass   # refused for want of a source, which is the point: it did not DELETE
+check("N13 and clear='0' does not delete the sibling's override either",
+      [o["store_code"] for o in cr.get_closing_source_config(org_id=NYLOG)["store_overrides"]] == ["7710"])
+_PUT_GRAIN, _PUT_SRC = fn_src("put_closing_grain_config"), fn_src("put_closing_source_config")
+_CLR_GRAIN, _CLR_SRC = fn_src("_closing_grain_clear_one"), fn_src("_closing_source_clear_one")
+check("N14 LOCK — BOTH endpoints dereference the one flag reader; neither truthiness-tests the flag",
+      all("_closing_src.declared_true(payload.clear)" in f for f in (_PUT_GRAIN, _PUT_SRC))
+      and not any(re.search(r"if\s+payload\.clear\s*:", f) for f in (_PUT_GRAIN, _PUT_SRC)))
+check("N15 LOCK — BOTH deleters find the row through the one matcher and delete by id, never by a "
+      "case-sensitive store_code filter",
+      all("_closing_src.override_row_id(rows, code)" in f and '.eq("id", _row_id)' in f
+          and 'eq("store_code", code)' not in f for f in (_CLR_GRAIN, _CLR_SRC)))
+check("N16 NEGATIVE CONTROL — the old spellings WOULD trip N14 and N15",
+      bool(re.search(r"if\s+payload\.clear\s*:", "    if payload.clear:"))
+      and 'eq("store_code", code)' in '.eq("org_id", org_id).eq("store_code", code)')
+
 print(f"\n{len(PASS)} passed / {len(FAIL)} failed")
 if FAIL:
     print("FAILED:")
