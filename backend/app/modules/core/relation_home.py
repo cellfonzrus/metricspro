@@ -382,6 +382,7 @@ SCHEMA_OF = {
     "training_tour_step": "core",
     "twofa_device": "core",
     "users": "core",
+    "user_ui_pref": "core",
     "vision_activity_bucket": "core",
     "vision_audit": "core",
     "vision_behavior_rule": "core",

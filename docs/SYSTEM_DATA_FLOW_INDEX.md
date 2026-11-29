@@ -55974,6 +55974,7 @@ which are shown, and ONE place the person's choice lives.
 | is the left bar an icon rail right now | `frontend/src/lib/sidebar-mode.sidebarRail(pinned, peek, narrow)` | `(platform)/layout.tsx`, which keeps no rail state of its own |
 | is a group a derived report category | `rbac.isReportCategoryGroup` | the sidebar's `tileOnly` skip (§CORE-06.5) and the landing's derivation — the sidebar carried a private `new Set(REPORT_CATEGORIES.map(…))` before this |
 | what this person has chosen | `backend/app/modules/core/user_ui_pref.py` over `core.user_ui_pref` (mig `1139`); on the client, ONE state in `lib/ui-pref.LandingPrefProvider`, mounted above both readers | `GET`/`PUT /core/ui-pref`; the sidebar writes it, the landing reads it, neither owns it |
+| which schema `user_ui_pref` lives in | `core/relation_home.py` (§CORE-30) | registered there in the same PR — that lock re-derives every relation from `database/migrations/` and goes red on a NEW table nobody named, which is how this one was caught |
 
 ### §CORE-56.4 A tile is never a dead card
 
