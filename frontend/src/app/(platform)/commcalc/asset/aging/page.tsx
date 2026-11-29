@@ -60,6 +60,18 @@ type Aging = {
     by_carrier: { carrier_id: string; label: string|null; unsold_source: string
                   sell_within_days: number; warn_after_days: number; declared: boolean }[]
   }
+  /** WHICH CARRIERS THIS COMPANY DECLARES, and which payment-source rows were therefore not read
+   *  as a carrier of its own (owner report 2026-11-29: a company was shown a carrier it does not
+   *  have, and that row's 12-day window became the deadline printed over every device, because the
+   *  banner prints the SHORTEST declared window when carriers disagree). The absence is stated
+   *  below rather than being one row fewer on the screen. */
+  carrier_gate?: {
+    declared: string[]; nothing_declared: boolean
+    /** The carrier list could not be READ — which is not the same as there being none, and must
+     *  never be reported as this company's own setup gap. */
+    declaration_unreadable?: boolean
+    not_this_company: { carrier_id: string|null; label: string|null; reason: string }[]
+  }
   sources?: { asset_ledger: number; payable_ledger: number }
   /** §CORE-17.3y — one panel per band, folded by the SERVER over that band's own device rows.
    *  Each row names its store, market, purchase date and days held, and which of the two
@@ -460,6 +472,21 @@ export default function AgingPage() {
                 {data.out_of_pocket.not_measured > 0 && <> {data.out_of_pocket.not_measured} more carry no
                 date to judge by and are reported as unmeasured, not as settled.</>}
               </div>
+            </div>
+          )}
+          {/* A CARRIER THIS COMPANY DOES NOT DECLARE IS NOT ON THIS REPORT — said out loud, because
+              a row that simply disappears is indistinguishable from a read that failed. The gate is
+              the server's (`payables/unsold_inventory.load_carrier_gate`); this prints its words. */}
+          {!!data.carrier_gate?.not_this_company?.length && (
+            <div style={{ fontSize:12, color:'var(--text3)', marginBottom:14 }}>
+              ℹ︎ {data.carrier_gate.not_this_company.map(c => c.label || 'an unnamed carrier').join(', ')}
+              {data.carrier_gate.not_this_company.length > 1 ? ' have' : ' has'} payment settings
+              saved here, but {data.carrier_gate.not_this_company[0].reason}.
+              {/* THE ADVICE BELONGS TO ONE OF THE TWO STATES ONLY. Where the carrier list could not
+                  be READ, telling somebody to go and add a carrier accuses them of a setup gap they
+                  do not have — the read is the thing that failed, and it says so above. */}
+              {!data.carrier_gate.declaration_unreadable
+                && <> Add the carrier under Admin → Carriers if that is wrong.</>}
             </div>
           )}
           {/* WARN alert — the window is the CARRIER'S declared number (mig 1091), never a literal.
