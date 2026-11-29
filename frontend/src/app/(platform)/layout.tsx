@@ -657,9 +657,13 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
             <div key={group} style={{ marginBottom: collapsed ? 0 : 1 }}>
               {!collapsed && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 2, paddingRight: 6 }}>
+                {/* The accent slot is handed over WHOLE and unspread, because prove_nav_accents.mjs
+                    §H reads this spelling — and no inline override is needed to sit beside the
+                    switch: `width: 100%` on .mp-nav-group with a flex item's default flex-shrink
+                    of 1 already yields the space the switch takes. */}
                 <button onClick={() => setOpenGroup(g => (g === group ? null : group))}
                   className="mp-nav-group" aria-expanded={isOpen}
-                  style={{ ...accentStyle(groupIndex), flex: 1, minWidth: 0, width: 'auto' }}>
+                  style={accentStyle(groupIndex)}>
                   {/* The heading's own icon. It comes from rbac's one home through applyNavLayout, so a
                       tenant-created group gets the fallback instead of a gap where its neighbours have
                       one, and this file names no icon of its own. */}
@@ -686,7 +690,7 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
                       ? `Hide the ${labelOf('group:' + group, group)} tile on your landing page`
                       : `Show the ${labelOf('group:' + group, group)} tile on your landing page`}
                     aria-label={`Show the ${labelOf('group:' + group, group)} tile on the landing page`}
-                    style={{ fontSize: 12 }}>{tileChoice.get(group) ? '☑' : '☐'}</button>
+                    style={{ fontSize: 12, flexShrink: 0 }}>{tileChoice.get(group) ? '☑' : '☐'}</button>
                 )}
                 </div>
               )}
