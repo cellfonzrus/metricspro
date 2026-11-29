@@ -101,8 +101,26 @@ with tempfile.TemporaryDirectory() as tmp:
 print("\n§B  every module with routes is DECLARED or PINNED — never silently absent\n")
 
 ROUTED = [r for r in SWEEP if r["routes"]]
-check("B1 some modules were actually found (a sweep that finds nothing passes everything)",
-      len(ROUTED) >= 20, f"{len(ROUTED)} routed modules")
+DECLARED_SUBJECTS = set(cov.SWEPT_BY_OWN_DECLARATION) | set(cov.BOOTSTRAP)
+
+# ★ NOT a lower bound on the derived set. ★ §CORE-10 and the owner's 2026-10-14 directive: a guard
+# whose subjects come from the code decides for itself what it is guarding, so a set that SHRANK is
+# indistinguishable from a set that is clean. The modules found are compared with the DECLARED set
+# both ways, so a module that leaves names itself and a module that arrives must be declared.
+check("B1 the modules that ship routes are EXACTLY the declared + pinned set",
+      {r["module"] for r in ROUTED} == DECLARED_SUBJECTS,
+      f"found-not-declared: {sorted({r['module'] for r in ROUTED} - DECLARED_SUBJECTS)}; "
+      f"declared-not-found: {sorted(DECLARED_SUBJECTS - {r['module'] for r in ROUTED})}")
+
+check("B1b every module named as self-declaring really ships its own route_authority.py",
+      all(BY_MODULE.get(m, {}).get("declared") for m in cov.SWEPT_BY_OWN_DECLARATION),
+      f"claimed but absent: "
+      f"{[m for m in cov.SWEPT_BY_OWN_DECLARATION if not BY_MODULE.get(m, {}).get('declared')]}")
+
+check("B1c no module ships its own declaration without being named as doing so",
+      {r["module"] for r in SWEEP if r["declared"]} == set(cov.SWEPT_BY_OWN_DECLARATION),
+      f"undeclared declarers: "
+      f"{sorted({r['module'] for r in SWEEP if r['declared']} - set(cov.SWEPT_BY_OWN_DECLARATION))}")
 
 for r in sorted(ROUTED, key=lambda x: x["module"]):
     m = r["module"]

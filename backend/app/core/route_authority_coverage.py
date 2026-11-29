@@ -40,6 +40,14 @@ PIN_SLACK = 2
 # and storeops' 8 + storevisit's 2 are pinned by their own locks.
 PLATFORM_CEILING = 385
 
+# ── the modules swept by their OWN declaration ────────────────────────────────────────────────────
+# Declared here rather than counted from the files, so that the lock can compare the modules it FOUND
+# against a declared set BOTH WAYS (index §CORE-10, owner directive 2026-10-14). A module that leaves
+# this set NAMES ITSELF instead of quietly shrinking the subjects, and a module that arrives has to be
+# declared by a person. Each name must really ship `app/modules/<name>/route_authority.py`, which the
+# lock also checks, so this tuple cannot drift from the tree.
+SWEPT_BY_OWN_DECLARATION: tuple[str, ...] = ("storeops", "storevisit", "supply")
+
 # ── the ledger: module → the debt it carries and why it is not closed in this change ──────────────
 # `writes_cannot_ask` is the count measured on 2026-11-29. It may only go DOWN.
 BOOTSTRAP: dict[str, dict] = {
