@@ -7972,7 +7972,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /closing/external-credit-recon` (CARD SETTLEMENT RECON — declared closing card figures, incl. the external credit machine, vs each processor's scraped daily settlement; RULE FIVE filters + `role`/`status`; GATED market-manager-and-above via `billpay_pickup.can_see_cash_recon`, fail-closed 403, plus the manager keyset); W3 report key `closing_external_credit_recon` | `closing/router.py` (`external_credit_recon`; feed resolution `_settlement_feed_spec`/`_settlement_rows_for_days` through mig-207 `report_pull_map`, tolerance `_settlement_tolerance` through mig-923 `metric_source_of_truth`); pure `closing/external_credit_recon.py`; `notify/closing_reports.py` | §12 external credit machine + card settlement recon |
 | `GET /closing/entry-quality`, `GET /closing/entry-quality/me`, `POST /closing/entry-quality/run-due` + `/run` | `closing/router.py` (`entry_quality_report`/`entry_quality_me`/`entry_quality_run_due`) | §12 entry-quality coaching |
 | `GET/PUT /closing/source-config` (WHERE a store's daily closing comes from — org default + per-store override; the PUT gated to the 'closing' settings area), `POST /closing/derive-day` (manual / backfill; `dry_run=`), `POST /closing/derive-due` (NOTIFY_RUN_SECRET nightly sweep, only tenants with a derived store), `POST /closing/derive-range` (retroactive backfill, `start=`/`end=`/`dry_run=`, bounded by `MAX_DERIVE_BACKFILL_DAYS`); the PUT takes `store_codes[]` (the Store Setup multi-select) as well as one `store_code`, fanning out through the single `_closing_source_write_one` | `closing/router.py` (`get_closing_source_config`/`put_closing_source_config`/`derive_closing_day`/`derive_closing_due`/`derive_closing_range`; ONE read `_closing_source_rows`, ONE resolver `_closing_source`/`_closing_source_map`, ONE writer `_derive_write`, money + counts from the shared `_b2b_day`); pure `closing/closing_source.py`; mig `1035`; screen `/storeops/setup/stores` | §19.39 |
-| `GET/PUT /closing/grain-config` (**HOW MANY closings one store-day takes** — `store_day` (house default: whoever closes first owns the day, a second person is refused and told who holds it) or `rep_day` (an envelope per rep); org default + per-store override, the PUT gated to the 'closing' settings area and taking `store_codes[]` as well as one `store_code`, fanning out through the single `_closing_grain_write_one`) | `closing/router.py` (`get_closing_grain_config`/`put_closing_grain_config`; ONE read `_closing_grain_rows`, ONE resolver `_closing_grain`/`_closing_grain_map`); pure `closing/closing_grain.py`; mig `1080`; **no screen yet** | §29.13 |
+| `GET/PUT /closing/grain-config` (**HOW MANY closings one store-day takes** — `store_day` (house default: whoever closes first owns the day, a second person is refused and told who holds it) or `rep_day` (an envelope per rep); org default + per-store override, the PUT gated to the 'closing' settings area and taking `store_codes[]` as well as one `store_code`, fanning out through the single `_closing_grain_write_one`, and now taking **`clear`** so a per-store override can be taken off again through the one deleter `_closing_grain_clear_one` — the ORG DEFAULT cannot be cleared) | `closing/router.py` (`get_closing_grain_config`/`put_closing_grain_config`; ONE read `_closing_grain_rows`, ONE resolver `_closing_grain`/`_closing_grain_map`); pure `closing/closing_grain.py`; mig `1080` (which now GRANTS itself to `service_role` — it was never applied, so the grant guard's grandfathering never covered it); screen **Store Setup** (`storeops/setup/stores` — company default, the per-store **Closings/day** column, set-several-at-once, all through ONE browser-side caller `putGrain`) — §29.13a | §29.13 |
 | `POST /closing/row/{row_id}/refile` (**move a closing to the store it belongs to**, with every row keyed to it — `dry_run` returns the plan and writes nothing; refuses when the destination store-day is already closed, when money is settled against the day, or when a one-per-store-day satellite already stands at the destination) | `closing/router.py` (`refile_closing_row`, `_refile_satellite`); pure registry `closing/closing_refile.py`; mig `1081` (audit columns only); gate `_can_mgmt_review` (the release gate, DMs excluded) | §29.14 |
 | `GET /closing/billpay-pickups` (envelopes carry `credit` = declared bill-pay-on-card + `total_credit`, mig `944`; POS comparison base = declared cash+credit; `market=` resolves via the shared `_resolve_market_filter` — comma-joined multi-market grants match per-component, 2026-09-02 DM-envelopes fix, same as `GET /closing/pickups`), `POST /closing/billpay-pickup` (+`/undo`, `/deposit`), `GET/PUT /closing/billpay-pickup-config` (mig `942` — the cash-pickup machinery, parameterized, on the sibling `billpay_pickup` table) | `closing/router.py` (`billpay_pickups`/`billpay_confirm_pickup`/`billpay_undo_pickup`/`billpay_record_deposit`; core `_billpay_position_core`, pure `closing/billpay_pickup.py`) | §12 Bill Payment Pickup / §12 3-way recon / §12 multi-market-grant filter |
 | `GET /closing/cash-recon-management` (GATED market-manager-and-above via `billpay_pickup.can_see_cash_recon`, fail-closed 403; declared vs pickups vs POS on one screen, bill-pay mismatch flag; since mig `944` ALSO the 3-WAY bill-pay recon — declared vs sales-tx (tender-split) vs processor, `three_way_status` per row + `three_way` summary); W3 scheduled report key `closing_billpay_recon` | `closing/router.py` (`cash_recon_management`; POS sides via the shared `_pos_tenders_for_days`/`_pos_billpay_for_days`, sales side via `_sales_billpay_for_days` → `commcalc.router._billpay_sales_by_store_day`; pure math `metric_recon.reconcile_billpay_three_way_days`); `notify/closing_reports.py` | §12 management cash recon / §12 3-way recon |
@@ -8130,7 +8130,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **What a customer is told when a feature's setup is not finished** ("This feature isn't switched on for your company yet. Contact support to enable it.") — never a migration, table or SQL-editor instruction; the technical detail for the platform super admin only | the pages' existing `ready` / `state_ready` / `registry_ready` flags (unchanged) | backend `core/setup_notice.py` (`SETUP_NOTICE`, `SETUP_INTERNAL`, `neutralize`, `SetupNoticeMiddleware`; `report_registry.build_payload`); frontend `lib/setupNotice.tsx` (`<SetupNotice/>`, `setupFailed`); lock `harness_carrier_vocab_guard.py` §SETUP, CI `carrier-vocab-guard.yml` (§19.36) |
 | **Is what the person typed on an employee row saved?** (pay rate, pay basis, lunch, face, details, email) — pending = any field differing from the last-saved snapshot | the row in page state vs its snapshot (`GET /storeops/employees`, `GET /core/employees`) | `frontend/src/lib/rowSave.ts` (`fieldsDirty` / `planRowSave` / `pendingRowCount`) over `lib/employeeRowSlices.ts`; leave guard `lib/useUnsavedGuard.ts`; lock `harness_row_save_lock.py` + proof `prove_row_save.mjs`, CI job *One row, one save* (§19.35) 
 | **Where does THIS store's daily closing come from — a rep typing it, or the sales feed?** (and therefore: is a store with no closing row a person who didn't submit, or a derivation that didn't run?) | `commcalc.closing_source_config` (mig `1035`): `store_code IS NULL` = the org default, a row per store = the override; house default `rep_entry` | ONE registry `closing/closing_source.py` (`resolve`, `expects_rep_submission`, `is_derived`, `derivable`, `derive_row`, `plan_day` — pure); ONE read `closing/router._closing_source_rows`, ONE resolver `_closing_source`/`_closing_source_map`, dereferenced by the submit endpoint, `closing_stores`, `_run_closing_missing_alerts` and `attention_providers._p_closing_stale_stores`; lock `harness_closing_source_lock.py`, proofs `harness_closing_source.py` + `harness_closing_source_sweep.py` + `harness_closing_source_multistore.py` (§19.39) |
-| **How many daily closings does ONE STORE-DAY take — and is a second person's submit a duplicate?** (before 2026-10-13 the answer was carried in the dedup key as "only if the same REP closed it", so two reps declared one day's cash twice and nothing noticed: Nostrand / 2026-10-10, $370 against a POS day of $140) | `commcalc.closing_grain_config` (mig `1080`): `store_code IS NULL` = the org default, a row per store = the override; house default `store_day` | ONE registry `closing/closing_grain.py` (`resolve`, `blocks_other_reps`, `key_omits_employee` — pure); ONE read `closing/router._closing_grain_rows`, ONE resolver `_closing_grain`/`_closing_grain_map`, dereferenced by `create_row` (refusal `store_day_already_closed`), by `dedup_key.for_row` (so the EXISTING unique index enforces it) and by the closing-sheet upload `_ingest_dataframe` (skips + reports); the derive sweep is excused and the excuse is locked; lock `harness_closing_store_day_grain.py` (§29.13) |
+| **How many daily closings does ONE STORE-DAY take — and is a second person's submit a duplicate?** (before 2026-10-13 the answer was carried in the dedup key as "only if the same REP closed it", so two reps declared one day's cash twice and nothing noticed: Nostrand / 2026-10-10, $370 against a POS day of $140) | `commcalc.closing_grain_config` (mig `1080`): `store_code IS NULL` = the org default, a row per store = the override; house default `store_day` | ONE registry `closing/closing_grain.py` (`resolve`, `blocks_other_reps`, `key_omits_employee` — pure); ONE read `closing/router._closing_grain_rows`, ONE resolver `_closing_grain`/`_closing_grain_map`, dereferenced by `create_row` (refusal `store_day_already_closed`), by `dedup_key.for_row` (so the EXISTING unique index enforces it) and by the closing-sheet upload `_ingest_dataframe` (skips + reports); the derive sweep is excused and the excuse is locked; **declared on Store Setup** since 2026-11-29 — before that the mechanism had no surface and mig 1080 was unapplied, so EVERY tenant resolved to the house default and none could say otherwise (§29.13a); lock `harness_closing_store_day_grain.py` (§29.13) |
 | **A closing was filed against the WRONG store — what has to move with it, and when must the move be refused?** (before 2026-10-13 the only repair was hand-written SQL that moved `daily_closing` alone and left fifteen other store-day-keyed tables behind) | no new table — the ruling is CODE: `closing/closing_refile.TABLES` (FOLLOWS / STAYS / BLOCKS / REVIEW), re-derived from the migrations by its harness so an unclassified table fails the build; audit columns `daily_closing.refiled_*` (mig `1081`) | ONE registry `closing/closing_refile.py` (`plan`, `classify`, `store_patch` — pure), ONE endpoint `closing/router.refile_closing_row` (`POST /closing/row/{id}/refile`), dereferencing `closing_grain` for *is the destination already closed* and `dedup_key.for_row` for the new key; lock `harness_closing_refile.py` (§29.14) |
 | **Did the server actually STORE what an employee-row Save sent?** (vs a 2xx whose gate dropped a field) | the endpoint's reply: `update_employee`'s `UPDATE … RETURNING` row + `pay_fields_ignored`; the lunch / face configs' saved columns | `frontend/src/lib/rowSave.ts::notPersisted` (`NOT_SAVED_KEYS`, `sameStoredValue`) over each slice's `echo` in `lib/employeeRowSlices.ts`, applied by `runRowSave`; lock `harness_row_save_lock.py` §8, proof `prove_row_save.mjs` §V (§19.37) |
 | **Does a keystroke reach the field the user is typing in?** (vs the input being destroyed and re-created on each render, which drops focus after one character) | nothing stored — the element TYPE React is handed on each render | every form component at MODULE scope, never inside another component: the marketing controls in `frontend/src/lib/marketingForm.tsx` (`Field` / `Area` / `Picker`), dereferenced by both `marketing/events` pages; lock `harness_inner_component_inputs.py`, CI job *Nothing a user types into is declared inside another component* (§19.56) |
@@ -16223,7 +16223,7 @@ insert. The same rep resubmitting without a release is refused exactly as before
 `_closing_grain_write_one`, the ONE writer) — gated to the same `closing` settings area as the closing-source and
 tender config.
 
-**LOCK:** `backend/harness_closing_store_day_grain.py`, **82 checks**, wired into
+**LOCK:** `backend/harness_closing_store_day_grain.py`, **119 checks** (82 + §J-§M of §29.13a), wired into
 `carrier-vocab-guard.yml` as its own job (`closing-store-day-grain-lock`) and named in the paths filter. It drives the
 REAL submit endpoint and the REAL sheet ingest against the shared `harness_intake_fakes.FakeDB`, reproduces the
 Nostrand 2026-10-10 shape as its regression, and fails the build if `create_row` or the sheet upload stops
@@ -16240,8 +16240,62 @@ assertion *"two reps at one store on one day are two keys, by design"* **was** t
 - **A rep with no POS activity at the store they are closing is still not flagged.** `_b2b_day`'s `by_rep` already
   holds the answer and the gate already reads it; turning it into a hard refusal would turn away a legitimate rep on a
   no-sale shift or a late feed, so the honest shape is a non-blocking management flag. Not built here.
-- The Store Setup screen has no control for the grain yet — the endpoints above are the whole surface, so switching a
-  tenant to `rep_day` is an API call today.
+- ~~The Store Setup screen has no control for the grain yet~~ — **CLOSED 2026-11-29, §29.13a.** It had cost the
+  owner a real refusal on another tenant before anybody noticed that a declaration nobody can declare is the house
+  answer everywhere.
+
+### 29.13a The declaration was unreachable — the surface, for every tenant (owner report 2026-11-29)
+
+OWNER REPORT, verbatim: *"Abdullah was trying to close ny logistics but it gave hike rot that somebody had already
+closed , it should be able to take multiple closing s"*.
+
+**MEASURED LIVE FIRST** (read-only, Supabase REST, 2026-11-29), org `ba084e25-…`, store `7710`:
+
+| when | who | answer |
+|---|---|---|
+| 2026-11-28 23:37 | Ahmed | accepted, `t_cash` 130.00 |
+| 2026-11-28 23:43 / 23:44 / 23:45 | Mohammad Ansari | refused x3 — `store_day_already_closed`, *"store '7710' on 2026-11-28 is already closed by 'Ahmed'"* |
+
+Not an instance: the same refusal on **2026-11-22** (Ahmed, held by Zohaib Ali) and **2026-11-13** (Zohaib Ali, held
+by Manan Ali). The store really does run an envelope per rep. And **`commcalc.closing_grain_config` does not exist on
+the live project** — PostgREST answers *"Could not find the table"*, so `_closing_grain_rows` returns `[]` for every
+tenant and every one of them resolves to the house default.
+
+**THE CLASS, NOT THE INSTANCE.** "NY LOGISTICS cannot take two closings" is the instance. The general fact that was
+wrong is that **a tenant's declared answer to this question was UNREACHABLE.** The registry, the resolver, the
+endpoints and the locks were all correct and all dereferenced each other; migration 1080 had never been applied and
+§29.13 recorded *"no screen yet"*, so no admin of ANY tenant could write the row the resolver reads. **A declaration
+with no surface is the house answer everywhere, silently** — the same defect class as a declaration with a second
+copy. The fix is therefore the surface for every tenant plus the grant, not a config row for one store.
+
+**NOTHING NEW WAS CREATED** (duplicate-check gate): no table, no endpoint, no resolver, no second screen. The control
+goes on the Store Setup page that already owns the closing-**source** setting, through that page's own multi-store
+pattern.
+
+- **The migration grants what it creates.** Mig 1080 is numbered below `harness_data_api_grant_guard.CUTOFF` (1089)
+  and was grandfathered **as an already-applied table**. It is not applied, and Supabase stopped auto-granting new
+  tables on 2026-10-30, so applying it as written would create a relation PostgREST cannot serve: every read
+  `42501`, swallowed by `_closing_grain_rows` into `[]`, which resolves to the house default — **the defect
+  surviving its own fix.** The grant is added to 1080 itself because the file has never run; there is nothing to
+  preserve. Generalisable: *below the CUTOFF* means *grandfathered*, and grandfathering assumes applied.
+- **`clear` on the PUT** (one deleter `_closing_grain_clear_one`, the shape `_closing_source_clear_one` already has),
+  without which the column's *company default* option could never take an override off. The ORG DEFAULT itself
+  cannot be cleared — nothing sits above it but the code's house default.
+- **What multiple closings MEAN for the money, stated rather than assumed.** At `rep_day` each envelope is its own
+  `daily_closing` row with its own dedup key, and the store-day reads the **SUM** —
+  `deposit_recon.closing_cash_raw_by_store_day` already aggregates per store-day and always has, which is why this
+  is the pre-2026-10-13 behaviour restored for the tenants that ask for it rather than new arithmetic. A DM's
+  verified correction is store-day grained and still overrides the sum (`verified_overlay`). The same rep submitting
+  twice is still `duplicate_already_submitted`: a second shift is not built, and is not pretended to be.
+
+**TESTS** (`harness_closing_store_day_grain.py`, 119 passed / 0 failed, DB-free):
+§J every tenant reads **its own** declaration — the live 7710 shape accepts both reps, stores both envelopes, sums
+them to $170 and gives them different dedup keys, while the tenant that declared nothing is still refused at its
+second person, and one tenant's row never answers another tenant's question (the org scope of the ONE read is the
+only thing keeping them apart, and §J8 locks it); §K the screen is wired — reads, writes the company default, writes
+AND clears a per-store override, sets several at once, re-words none of the API's copy, names no tenant; §L the
+migration grants `service_role` and only `service_role`, after the create; §M the endpoints driven for real,
+including that a store-scoped, market-scoped or unresolved caller is refused **403** and writes nothing.
 
 
 ### 29.14 A MANAGER MOVES A CLOSING TO THE RIGHT STORE (owner 2026-10-13)
