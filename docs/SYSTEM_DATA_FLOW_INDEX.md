@@ -19239,6 +19239,34 @@ declaration is required, no company's documents or connectors reach another); §
 read; §G this section. Integration: `backend/tests/integration/test_tenant_readiness_endpoint.py` — three companies of
 three shapes through the real app, including that no credential value is ever in the payload.
 
+**A CONNECTOR IS SCOPED TO THE CARRIER ITS DOCUMENTS BELONG TO** (owner 2026-11-28: *"onboarding and integration in
+super admin is meant to gate those carriers which the specific upload does nto belong to so the is less clutter"*;
+**mig 1138**). The board surfaced a declaration that had gone stale. The `dlar` row of `commcalc.connector_registry`
+(mig 1014) carried `applies_to_carrier = '{}'` (= ANY), and its own note said why: *"Any-scope because its report kinds
+(dlar_rep / dlar_store) are any-scope; narrow it here, never in code."* Both kinds were narrowed to `{boost}` on
+2026-09-20 — **the documents narrowed and the connector that fetches them did not**, so every company was offered a
+Boost KPI portal (`boostelevatego.com`), a UPS Store franchise and a Verizon company among them. Mig 1138 narrows the
+house row, which is where its own note said to do it.
+
+- **Measured against the live rows through the real composer**, 2026-11-28: Vzone 12 → 11 integration rows, NY
+  LOGISTICS 11 → 10, Luxelink 12 → 11, Cellfonz 15 → 15 (it is the Boost company). Only Cellfonz has a `dlar`
+  instance, so **no configured connection disappears**; and a connector a company HAS set up that its declaration no
+  longer justifies is still listed, with `applies: false` and the reason, so a narrowing can never hide a live one.
+- **The documents side needed no change**, and that is measured too: every report kind with no carrier scope is
+  generic by nature, and no company is offered another carrier's document. The connector side was the only carrier
+  gating missing.
+- **An UPDATE, not a seed edit.** `connector_registry.HOUSE_CONNECTORS` is the byte-equal mirror of the seeds in
+  `MIGRATIONS` — its whole contract, pinned by `harness_connector_scope_lock` §A — so a later migration updates the
+  live row and the mirror keeps showing what 1014 seeded, exactly as mig 1022/1028 do to `commcalc.report_kind`. The
+  live scope is what runs: `visible()` is called with rows read from the database, never from the mirror.
+- **WHAT IS NOT LOCKED, said plainly.** A connector's carrier scope is declared independently of the report kinds it
+  fetches; there is no column linking the two, so nothing fails the build when one moves and the other does not —
+  which is exactly how this survived from 2026-09-20 to 2026-11-28. A DB-free lock cannot close it either, because the
+  live scope legitimately differs from the seed the harness can read. Closing it needs the link declared (a connector
+  naming the kinds it lands, or each kind naming its connector) so the scope can be DERIVED rather than kept in step
+  by hand. Until then, the naming convention `dlar` → `dlar_rep`/`dlar_store` is the only evidence of the link, and it
+  covers two families only (`dlar`, `vip`).
+
 ---
 
 ## 40. ONE DOMAIN — the browser talks only to the customer-facing site (owner 2026-09-28)
