@@ -25,6 +25,22 @@ const CLOSING_SRC_LABEL: Record<string, string> = {
 // HOW MANY CLOSINGS ONE STORE-DAY TAKES (owner 2026-10-13, then 2026-11-29; mig 1080, index §29.13).
 // The words, the help sentence and the two choices are the BACKEND's — `closing/closing_grain.py` is
 // the one home for them and this screen renders what the API returns. Nothing is re-worded here.
+// What a grain write carries, and what the endpoint answers — TYPED rather than `any`, because the
+// frontend lint register counts `no-explicit-any` per file and may only shrink.
+type ClosingGrainWrite = {
+  store_code?: string
+  store_codes?: string[]
+  grain?: string
+  clear?: true
+}
+
+type ClosingGrainPutResult = {
+  ok?: boolean
+  count?: number
+  cleared?: boolean
+  grain?: string
+}
+
 type ClosingGrainCfg = {
   org_default: string
   house_default: string
@@ -253,19 +269,20 @@ export default function StoreSetupPage() {
   const grnLabel = (v: string) => grnCfg?.labels?.[v] || v
 
   // One PUT, then re-read, so the screen shows what the server stored and never its own guess.
-  async function putGrain(body: any, busyKey: string, done: (r: any) => void, fail: (m: string) => void) {
+  async function putGrain(body: ClosingGrainWrite, busyKey: string,
+                          done: (r: ClosingGrainPutResult) => void, fail: (m: string) => void) {
     setSrcBusy(b => ({ ...b, [busyKey]: true }))
     try {
       const r = await api('/api/v1/closing/grain-config', { method: 'PUT', body: JSON.stringify(body) })
       const gc = await api('/api/v1/closing/grain-config')
       setGrnCfg(gc || null)
       done(r)
-    } catch (err: any) { fail(err?.message || 'not saved') }
+    } catch (err: unknown) { fail(err instanceof Error ? err.message : String(err) || 'not saved') }
     finally { setSrcBusy(b => ({ ...b, [busyKey]: false })) }
   }
 
   // `value` is '' for "follow the company default" (clears the override), else a grain key.
-  async function saveStoreGrain(rowId: any, code: string, value: string) {
+  async function saveStoreGrain(rowId: string, code: string, value: string) {
     if (!code) return
     await putGrain(value ? { store_code: code, grain: value } : { store_code: code, clear: true },
       `grn-${code}`,
