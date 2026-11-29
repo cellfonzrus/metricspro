@@ -25,8 +25,28 @@ why that class of defect hides (index §COMMCALC-49.10).
 
 THE ONE THING THAT IS NOT A DECLARATION: decoding the bars. Code 128 is a published symbology with
 its own check symbol, so a decoded barcode is self-verifying and tenant-neutral — it is a POLICY,
-and a house default is right for a policy. That is why `resolve_reading` prefers the decoded bars
-over any text match: a decode is a fact, a text read is a guess.
+and a house default is right for a policy.
+
+BUT A DECODE IS A FACT ABOUT THE BARS, NOT ABOUT THE PACKAGE (measured 2026-11-29, index
+§STOREOPS-12.4). This file used to read "the bars checked out" as "this is the reference", and a
+real customer drop-off disproved it: instead of the carrier label, the package carried **The UPS
+Store's own Drop-Off Package Receipt**, which prints the Amazon reference as text
+(`TRACKING/REFERENCE  D2N0RfHYRRMA`) and carries a barcode of its OWN — the iShip receipt id
+`EEB53D0B28464DF98B378A3D7DE37CE8`. Decoding those bars is correct and tells you nothing about the
+return. The old order handed that id back as the reference with `confirm_required: False`, i.e.
+printed a fresh barcode, with full confidence, for a string no system is holding the package under.
+
+So the question splits in two, and only the FIRST half is published policy:
+
+  · what do these bars say?      — Code 128 answers it, self-verifying, no declaration needed.
+  · is that this package's ref?  — only the tenant's declared label types can answer that.
+
+`decode_carries_the_reference` is the one home for the second half, and the ranking follows from
+it: a decode that MATCHES a declaration wins outright (a fact in the right shape); otherwise a
+printed reference that matches a declaration is preferred over bars that match nothing; and an
+unmatched decode is still returned — never discarded, it may be all there is — but it is handed
+over for a person to look at, with the reason named. Nothing is thrown away; what changes is which
+reading the screen leads with and whether it asks for eyes.
 
 WHY A TEXT READ IS ALWAYS CONFIRMED BY A HUMAN. These references are mixed case and the characters
 that matter most are the ones a camera blurs together: 1/l/I and 0/O and 5/S. Getting one wrong
@@ -44,6 +64,35 @@ from typing import Any, Iterable
 # Characters a camera genuinely confuses, with what each might be instead. Used to ASK a person,
 # never to silently substitute: an automatic correction here would be the platform guessing at a
 # reference number, which is the one thing this feature must not do.
+# A GLYPH ALIAS IS NOT A LOOK-ALIKE, and the difference decides whether substituting is honest.
+#
+#   · A look-alike is TWO DIFFERENT CHARACTERS a camera blurs together (`0` and `O`). Choosing
+#     between them is guessing at somebody's reference number, so this file never does it — see
+#     LOOKALIKES below, which exists to ASK.
+#   · A glyph alias is ONE CHARACTER DRAWN DIFFERENTLY by a font. `Ø` in a receipt printer's
+#     typeface is a slashed ZERO, not the Danish letter; `‐ ‑ ‒ – —` are all a hyphen. There is no
+#     second candidate to choose between, so normalising is reading the character, not guessing it.
+#
+# Measured: The UPS Store's drop-off receipt prints its reference `D2NØRfHYRRMA`. Without this the
+# reader matched NOTHING on a receipt whose reference was perfectly legible (§STOREOPS-12.4).
+# Every normalisation is reported on the candidate so the screen can show what was re-read.
+GLYPH_ALIASES: dict[str, str] = {
+    "\u00d8": "0", "\u00f8": "0",          # Ø ø  slashed zero — the receipt-printer convention
+    "\u2010": "-", "\u2011": "-", "\u2012": "-",   # ‐ ‑ ‒
+    "\u2013": "-", "\u2014": "-", "\u2015": "-",   # – — ―
+    "\u00a0": " ",                          # a non-breaking space is a space
+}
+
+
+def normalize_glyphs(text: str) -> str:
+    """Re-draw a font's glyphs as the characters they ARE. Pure; never chooses between look-alikes."""
+    out = text or ""
+    for bad, good in GLYPH_ALIASES.items():
+        if bad in out:
+            out = out.replace(bad, good)
+    return out
+
+
 LOOKALIKES: dict[str, str] = {
     "0": "O", "O": "0", "1": "lI", "l": "1I", "I": "1l", "5": "S", "S": "5",
     "8": "B", "B": "8", "2": "Z", "Z": "2", "6": "G", "G": "6",
@@ -112,7 +161,10 @@ def read_reference(text: str, profiles: list[dict]) -> dict:
         raise TypeError("read_reference needs the organisation's declared label types")
     if not profiles:
         return {"identified": False, "reason": "no_label_types_declared", "candidates": []}
-    body = (text or "")[:MAX_TEXT]
+    raw_body = (text or "")[:MAX_TEXT]
+    # A font's glyphs are re-drawn as the characters they are BEFORE matching. Not a look-alike
+    # guess: see GLYPH_ALIASES. What changed is reported per candidate, never hidden.
+    body = normalize_glyphs(raw_body)
     # SEARCHED, not tokenised. An earlier version split the text on every non-alphanumeric character
     # and tested the pieces — which silently refused every reference containing a hyphen or a slash,
     # i.e. one of the two tenant shapes this was written for. The declaration says what a reference
@@ -133,16 +185,43 @@ def read_reference(text: str, profiles: list[dict]) -> dict:
             if tok in seen:
                 continue
             seen.add(tok)
+            # Which characters in THIS token were re-drawn from a glyph alias, so the screen can
+            # say "read Ø as 0" rather than silently presenting a character nobody printed.
+            span = raw_body[m.start():m.end()]
+            redrawn = [{"index": i, "printed": a, "read_as": b}
+                       for i, (a, b) in enumerate(zip(span, tok)) if a != b] if len(span) == len(tok) else []
             candidates.append({
                 "reference": tok,
                 "label_name": profile.get("label_name"),
                 "profile_id": profile.get("id"),
                 "ambiguous": ambiguous_positions(tok),
+                "redrawn": redrawn,
             })
     if not candidates:
         return {"identified": False, "reason": "no_reference_matched_a_declared_label_type",
                 "candidates": []}
     return {"identified": True, "candidates": candidates}
+
+
+def decode_carries_the_reference(decoded: str, profiles: Iterable[dict]) -> bool:
+    """Do these decoded bars carry THIS package's reference? THE one home for that question.
+
+    Decoding is published policy and needs no declaration; deciding that the decoded string is the
+    reference a store will look this package up by is the tenant's declaration's call, because a
+    page can carry a barcode that belongs to the PAPER rather than to the return — a drop-off
+    receipt's own iShip id is exactly that (§STOREOPS-12.4).
+
+    False is not "ignore this decode". It means: do not lead with it unconfirmed. Every caller
+    still returns the decoded string, because for a tenant that has declared nothing it may be the
+    only reading there is.
+    """
+    return bool((decoded or "").strip()) and matches_any(decoded, profiles or []) is not None
+
+
+def _why_unmatched(profiles: Iterable[dict]) -> str:
+    """Why an otherwise-good decode is being handed over for a person to look at."""
+    return ("no_label_types_declared" if not list(profiles or [])
+            else "decoded_code_matches_no_declared_label_type")
 
 
 def resolve_reading(*, barcode: dict | None, text: str, profiles: list[dict]) -> dict:
@@ -158,41 +237,55 @@ def resolve_reading(*, barcode: dict | None, text: str, profiles: list[dict]) ->
     ever returns a reference it is not prepared to name the provenance of.
     """
     decoded = ((barcode or {}).get("best") or "").strip()
-    if decoded:
-        hit = matches_any(decoded, profiles or [])
+    hit = matches_any(decoded, profiles or []) if decoded else None
+
+    # 1. BARS THAT MATCH A DECLARATION. A check-verified fact in the shape this organisation says
+    #    its references take — the strongest reading there is, and the only one printed unasked.
+    if decoded and hit is not None:
         return {
-            "source": "barcode",
-            "reference": decoded,
-            # A decode is trustworthy even when it matches nothing declared — the bars checked out.
-            # Saying WHICH declared type it matched is useful; requiring one would make a correct
-            # reading unusable because the paperwork had not been described yet.
-            "label_name": (hit or {}).get("label_name"),
-            "profile_id": (hit or {}).get("id"),
-            "matched_declaration": hit is not None,
-            "confirm_required": False,
-            "ambiguous": [],
-            "candidates": [],
+            "source": "barcode", "reference": decoded,
+            "label_name": hit.get("label_name"), "profile_id": hit.get("id"),
+            "matched_declaration": True, "confirm_required": False,
+            "ambiguous": [], "candidates": [], "other_codes": [], "reason": None,
+        }
+
+    read = read_reference(text, profiles if profiles is not None else [])
+
+    # 2. A PRINTED REFERENCE THAT MATCHES A DECLARATION beats bars that match nothing. This is the
+    #    drop-off-receipt case: the page's own barcode decodes perfectly and is not the return.
+    if read.get("identified"):
+        first = read["candidates"][0]
+        return {
+            "source": "text", "reference": first["reference"],
+            "label_name": first.get("label_name"), "profile_id": first.get("profile_id"),
+            "matched_declaration": True,
+            # ALWAYS true for a text read, even when nothing looks ambiguous: the model read a
+            # photograph, and the cost of a wrong reference is a package sent to the wrong vendor.
+            "confirm_required": True,
+            "ambiguous": first.get("ambiguous") or [],
+            "redrawn": first.get("redrawn") or [],
+            "candidates": read["candidates"],
+            # The decode is NOT discarded — it is reported as what else is printed on this page, so
+            # a person can see the platform read the bars and chose the declared reference over them.
+            "other_codes": [decoded] if decoded else [],
             "reason": None,
         }
-    read = read_reference(text, profiles if profiles is not None else [])
-    if not read.get("identified"):
-        return {"source": None, "reference": None, "label_name": None, "profile_id": None,
-                "matched_declaration": False, "confirm_required": True, "ambiguous": [],
-                "candidates": [], "reason": read.get("reason")}
-    first = read["candidates"][0]
-    return {
-        "source": "text",
-        "reference": first["reference"],
-        "label_name": first.get("label_name"),
-        "profile_id": first.get("profile_id"),
-        "matched_declaration": True,
-        # ALWAYS true for a text read, even when nothing looks ambiguous: the model read a
-        # photograph, and the cost of a wrong reference is a package delivered to the wrong vendor.
-        "confirm_required": True,
-        "ambiguous": first.get("ambiguous") or [],
-        "candidates": read["candidates"],
-        "reason": None,
-    }
+
+    # 3. BARS THAT MATCH NOTHING DECLARED, and no declared text to prefer. Still returned — for a
+    #    tenant that has declared nothing it is the only reading there is, and a stranded package
+    #    is the thing being fixed — but handed over for a person to look at, with the reason said.
+    if decoded:
+        return {
+            "source": "barcode", "reference": decoded,
+            "label_name": None, "profile_id": None,
+            "matched_declaration": False, "confirm_required": True,
+            "ambiguous": [], "candidates": [], "other_codes": [],
+            "reason": _why_unmatched(profiles),
+        }
+
+    return {"source": None, "reference": None, "label_name": None, "profile_id": None,
+            "matched_declaration": False, "confirm_required": True, "ambiguous": [],
+            "candidates": [], "other_codes": [], "reason": read.get("reason")}
 
 
 def resolve_readings(*, barcode: dict | None, text: str, profiles: list[dict]) -> list[dict]:
@@ -218,16 +311,24 @@ def resolve_readings(*, barcode: dict | None, text: str, profiles: list[dict]) -
     best = ((barcode or {}).get("best") or "").strip()
     if best and best not in decoded:
         decoded.insert(0, best)
+
+    # 1. Decodes that match a declaration — each a check-verified fact in the declared shape.
+    unmatched: list[str] = []
     for ref in decoded:
         if not ref or ref in seen:
             continue
         seen.add(ref)
         hit = matches_any(ref, profiles or [])
-        out.append({"source": "barcode", "reference": ref, "label_name": (hit or {}).get("label_name"),
-                    "profile_id": (hit or {}).get("id"), "matched_declaration": hit is not None,
+        if hit is None:
+            unmatched.append(ref)        # kept, ranked below the printed text — see §STOREOPS-12.4
+            continue
+        out.append({"source": "barcode", "reference": ref, "label_name": hit.get("label_name"),
+                    "profile_id": hit.get("id"), "matched_declaration": True,
                     "confirm_required": False, "ambiguous": [], "reason": None})
     if out:
         return out
+
+    # 2. Printed references this organisation recognises, preferred over bars that match nothing.
     read = read_reference(text, profiles if profiles is not None else [])
     for c in read.get("candidates") or []:
         if c["reference"] in seen:
@@ -235,21 +336,18 @@ def resolve_readings(*, barcode: dict | None, text: str, profiles: list[dict]) -
         seen.add(c["reference"])
         out.append({"source": "text", "reference": c["reference"], "label_name": c.get("label_name"),
                     "profile_id": c.get("profile_id"), "matched_declaration": True,
-                    "confirm_required": True, "ambiguous": c.get("ambiguous") or [], "reason": None})
+                    "confirm_required": True, "ambiguous": c.get("ambiguous") or [],
+                    "redrawn": c.get("redrawn") or [], "reason": None})
+    if out:
+        return out
+
+    # 3. Nothing declared matched anything. An unmatched decode is still a reading — returned for a
+    #    person to look at rather than dropped, which would stand a package back on the shelf.
+    for ref in unmatched:
+        out.append({"source": "barcode", "reference": ref, "label_name": None, "profile_id": None,
+                    "matched_declaration": False, "confirm_required": True, "ambiguous": [],
+                    "reason": _why_unmatched(profiles)})
     return out
-
-
-# ── What the vision model is asked ───────────────────────────────────────────────────────────────
-# Deliberately NOT "find the RMA". The model is asked to TRANSCRIBE, and this module decides what
-# counts as a reference using the tenant's declarations. A prompt that names one tenant's field
-# ("RMA") would be that tenant's vocabulary smuggled into shared code — RULE TWO — and would read
-# nothing on a label that calls it something else.
-TRANSCRIBE_PROMPT = (
-    "This is a photo of a parcel/return shipping label. Transcribe EVERY line of printed text you "
-    "can see, exactly as printed, one line per line, preserving upper and lower case precisely. "
-    "Do not interpret, translate, correct or re-order anything. If a character is unclear, "
-    "transcribe your best reading of it. Return ONLY the transcribed text, no prose, no code fences."
-)
 
 
 def transcribe_label(raw: bytes, ext: str, *, model: str, timeout_s: float, max_retries: int,

@@ -54422,6 +54422,63 @@ would land a rep on a bare fallback string.
 declaration, and typing a reference by hand always worked. Only the camera read of printed
 characters was dead.
 
+### §STOREOPS-12.4. A BARCODE ON THE PAGE IS NOT AUTOMATICALLY THIS PACKAGE'S REFERENCE (2026-11-29)
+
+Owner, sending a photograph: *"This is another type of discrepancy we come across, the customer put
+their receipt instead of red blue or green, the reference number is there, now we need to use this
+to create a bar code also, add this to the ocr also"*.
+
+**MEASURED on that photograph, not reasoned.** The package carried **The UPS Store's own "Drop-Off
+Package Receipt"** in place of the carrier label. It prints the Amazon reference as text
+(`TRACKING/REFERENCE  D2NØRfHYRRMA`) and carries **a barcode of its own** — the iShip receipt id
+`EEB53D0B28464DF98B378A3D7DE37CE8`. Two defects, and the second is the serious one:
+
+| | what happened |
+| --- | --- |
+| The glyph | The receipt prints zero as a slashed **Ø**. `read_reference` matched **nothing** on a receipt whose reference was perfectly legible |
+| The bars | Decoding them is correct and tells you nothing about the return. The old order returned that id as the reference with `confirm_required: false` — a freshly printed barcode, offered with full confidence, for a string no system holds the package under |
+
+**THE CLASS, named rather than the instance.** This file had been treating *"the bars checked out"*
+as *"this is the reference"*. Those are two questions and only the first is published policy:
+
+- **what do these bars say?** — Code 128 answers it, self-verifying, no declaration needed.
+- **is that this package's reference?** — only the tenant's declared label types can answer it.
+
+**ONE HOME for the second question:** `dropoff_label.decode_carries_the_reference(decoded,
+profiles)`. The ranking follows from it, in all three places that had their own copy of the old
+assumption:
+
+1. `resolve_reading` / `resolve_readings` — a decode that MATCHES a declaration wins outright; a
+   printed reference that matches a declaration beats bars that match nothing; an unmatched decode
+   is still returned (for a tenant that declared nothing it may be all there is) but asks for eyes
+   and names why (`decoded_code_matches_no_declared_label_type` / `no_label_types_declared`).
+   Nothing is discarded — the unmatched code rides along in `other_codes` so the screen can show
+   that the platform read the bars and chose the declared reference over them.
+2. `dropoff_label_api` `/read` and `/read-batch` — the text read was skipped whenever ANY barcode
+   decoded, so on this receipt the one string worth reading was never looked at. Both now gate on
+   `decode_carries_the_reference`.
+3. The screen — `needsEyes` was `r.source !== 'barcode'`, a second copy of a decision the server
+   already makes. The copies disagreed the moment a decodable code could fail to be the reference:
+   the server asked for confirmation and the page did not. It now reads `confirm_required`.
+
+**A GLYPH ALIAS IS NOT A LOOK-ALIKE,** and the difference decides whether substituting is honest.
+A look-alike is two DIFFERENT characters a camera blurs together (`0` and `O`) — choosing between
+them is guessing at somebody's reference, and `LOOKALIKES` exists to ASK, never to correct. A glyph
+alias is ONE character a font DRAWS differently: `Ø` in a receipt printer's typeface is a slashed
+zero, `‐ ‑ ‒ – —` are all a hyphen. There is no second candidate, so `GLYPH_ALIASES` /
+`normalize_glyphs` re-read it — and every re-drawn character is reported on the candidate
+(`redrawn`) so the screen shows "read Ø as 0" rather than presenting a character nobody printed.
+
+**NO NEW DECLARATION WAS NEEDED.** `D2N0RfHYRRMA` already fits the `D[A-Za-z0-9]{7}RRMA` pattern
+every tenant declared on 2026-11-20 — the receipt is a different DOCUMENT, not a different
+reference shape. Which is why the fix is a ranking rule and not a per-document branch.
+
+**Locks:** `harness_dropoff_label.py` §K (23 checks, 113 → 136). K1 reproduces the old order by
+RUNNING it, not by asserting it from memory. K18–K19 are negative controls: a declared decode still
+wins outright and needs no confirmation, and `0`/`O` are still never substituted. K20–K23 pin the
+other two copies — both endpoints and the page. Mutation-tested: making
+`decode_carries_the_reference` return true for any decode turns K2–K6 red.
+
 ### STILL OPEN, not coded around
 
 What a Happy Returns QR actually encodes is unconfirmed — a re-printed one is the platform's
