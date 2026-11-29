@@ -128,7 +128,14 @@ check("a decoded barcode is attributed to the declaration it matches", r["label_
 r0 = L.resolve_reading(barcode={"best": "DTHdkRH1RRMA"}, text="", profiles=[])
 check("★ a decode works for a tenant that has declared nothing", r0["reference"], "DTHdkRH1RRMA")
 check("…and says it matched no declaration", r0["matched_declaration"], False)
-check("…and still does not ask for confirmation", r0["confirm_required"], False)
+# CHANGED 2026-11-29, deliberately, and not a relaxation: the reference is still returned, so a
+# tenant that has declared nothing still rescues the package. What changed is that it is handed
+# over for a person to look at, because with no declaration the platform genuinely cannot tell a
+# return reference from the drop-off receipt's own iShip id (§STOREOPS-12.4).
+check("…and now DOES ask for a person to look, because nothing says what a reference looks like",
+      r0["confirm_required"], True)
+check("…with that reason said out loud, not left as a bare flag",
+      r0["reason"], "no_label_types_declared")
 
 rt = L.resolve_reading(barcode={"best": None}, text=A_LABEL, profiles=TENANT_A)
 check("a text read is the source when the bars could not be decoded", rt["source"], "text")
@@ -461,6 +468,110 @@ check("CONTROL: a real JPEG is NOT refused by either guard (it gets as far as th
 check("the key it returns satisfies the guard's own validator",
       _CB.validate_check_key(_API._photo_subject(b"jpeg"), [_API._photo_subject(b"jpeg")])
       == _API._photo_subject(b"jpeg"))
+
+
+# ── K. A BARCODE ON THE PAGE IS NOT AUTOMATICALLY THIS PACKAGE'S REFERENCE (§STOREOPS-12.4) ───────
+# MEASURED from a real customer drop-off photographed 2026-11-29: the package carried The UPS
+# Store's own "Drop-Off Package Receipt" instead of the carrier label. It prints the Amazon
+# reference as text and carries a barcode of its OWN — the iShip receipt id. Before this section
+# the receipt id came back as the reference with confirm_required False.
+section("K. a decode is a fact about the bars, not about the package")
+
+RECEIPT_ID = "EEB53D0B28464DF98B378A3D7DE37CE8"
+RECEIPT_TEXT = (
+    "Drop-Off Package Receipt: 1 of 1\n"
+    "THIS IS NOT A SHIPPING LABEL. PLEASE SAVE FOR YOUR RECORDS.\n"
+    "DROP-OFF LOCATION: The UPS Store #7710, 2224 AVENUE U, BROOKLYN NY 11229-3648\n"
+    "DROP-OFF DATE/TIME: Thu 17 Sep 2026 3:45 PM\n"
+    "TRACKING/REFERENCE\nD2N\u00d8RfHYRRMA\n"          # a slashed ZERO, as the receipt prints it
+    "CARRIER & SERVICE  Contact Amazon for status\nWEIGHT 5.0 lb\n"
+    + RECEIPT_ID + "\nPowered by iShip(r) :S  09/17/2026 12:45 PM Pacific Time\n"
+)
+
+# K1 REPRODUCE the defect, by running the OLD rule rather than asserting it from memory: "any
+# decode wins, and a decode never needs confirmation".
+def _old_order(decoded, text, profiles):
+    if (decoded or "").strip():
+        hit = L.matches_any(decoded, profiles or [])
+        return {"source": "barcode", "reference": decoded,
+                "matched_declaration": hit is not None, "confirm_required": False}
+    return {"source": None, "reference": None, "confirm_required": True}
+
+
+_was = _old_order(RECEIPT_ID, RECEIPT_TEXT, TENANT_A)
+check("K1 REPRODUCE the old order returned the receipt's own id as the reference",
+      _was["reference"], RECEIPT_ID)
+check("K1b …with full confidence, which is what printed a barcode nobody is holding the package by",
+      _was["confirm_required"], False)
+
+k = L.resolve_reading(barcode={"best": RECEIPT_ID}, text=RECEIPT_TEXT, profiles=TENANT_A)
+check("K2 the declared PRINTED reference wins over bars that match no declaration",
+      k["reference"], "D2N0RfHYRRMA")
+check("K3 …attributed to the text, not the bars", k["source"], "text")
+check("K4 …and confirmed by a person, as every text read is", k["confirm_required"], True)
+check("K5 the receipt's own code is NOT returned as the reference",
+      RECEIPT_ID not in str(k["reference"]), True)
+check("K6 …but it is not thrown away either — the page says what else it carries",
+      k["other_codes"], [RECEIPT_ID])
+check("K7 the slashed zero the receipt prints is read as a zero",
+      "\u00d8" not in k["reference"], True)
+check("K8 …and what was re-drawn is reported, never silently presented",
+      [(d["printed"], d["read_as"]) for d in k["redrawn"]], [("\u00d8", "0")])
+
+# K9-K11: the ONE home, and the rule it encodes.
+check("K9 bars in the declared shape DO carry the reference",
+      L.decode_carries_the_reference("DTHdkRH1RRMA", TENANT_A), True)
+check("K10 the receipt's own id does not", L.decode_carries_the_reference(RECEIPT_ID, TENANT_A), False)
+check("K11 …and neither does anything, for a tenant that declared nothing",
+      L.decode_carries_the_reference("DTHdkRH1RRMA", []), False)
+
+# K12-K14: an unmatched decode with NO declared text to prefer is still a reading.
+ku = L.resolve_reading(barcode={"best": RECEIPT_ID}, text="no reference printed here",
+                       profiles=TENANT_A)
+check("K12 an unmatched decode is still returned — a package on a shelf helps nobody",
+      ku["reference"], RECEIPT_ID)
+check("K13 …but it asks for eyes", ku["confirm_required"], True)
+check("K14 …and names why", ku["reason"], "decoded_code_matches_no_declared_label_type")
+
+# K15-K17: the bulk form ranks identically.
+kb = L.resolve_readings(barcode={"references": [RECEIPT_ID]}, text=RECEIPT_TEXT, profiles=TENANT_A)
+check("K15 in bulk too, the declared printed reference is what comes back",
+      [x["reference"] for x in kb], ["D2N0RfHYRRMA"])
+check("K16 …from the text", [x["source"] for x in kb], ["text"])
+kb2 = L.resolve_readings(barcode={"references": [RECEIPT_ID]}, text="nothing here",
+                         profiles=TENANT_A)
+check("K17 …and an unmatched decode alone still comes back, flagged",
+      [(x["reference"], x["confirm_required"]) for x in kb2], [(RECEIPT_ID, True)])
+
+# K18-K19: NEGATIVE CONTROLS — the strong case must not have been weakened.
+kg = L.resolve_readings(barcode={"references": ["DTHdkRH1RRMA", "DxJKPcHgRRMA"]},
+                        text=RECEIPT_TEXT, profiles=TENANT_A)
+check("K18 NEG declared decodes still win outright and need no confirmation",
+      [(x["reference"], x["source"], x["confirm_required"]) for x in kg],
+      [("DTHdkRH1RRMA", "barcode", False), ("DxJKPcHgRRMA", "barcode", False)])
+check("K19 NEG a glyph alias is not a look-alike: 0 and O are still never substituted",
+      L.normalize_glyphs("D0O1lRRMA"), "D0O1lRRMA")
+
+# K20: the API must not skip the text read when the bars matched nothing — the second copy of the
+# same assumption, which is what made the printed reference unreachable on this receipt.
+_api_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "app", "modules", "storeops", "dropoff_label_api.py"),
+                encoding="utf-8").read()
+check("K20 both read endpoints gate the text read on decode_carries_the_reference, not on a decode",
+      _api_src.count("decode_carries_the_reference"), 2)
+check("K21 …and neither still gates it on a bare decode",
+      ('if not barcode.get("best") and not body.get("skip_text")' not in _api_src
+       and 'if not barcode.get("references") and not body.get("skip_text")' not in _api_src), True)
+
+# K22: the SCREEN must read the server's verdict, not re-derive it from the source.
+_page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "src",
+                          "app", "(platform)", "storeops", "dropoff-barcode", "page.tsx"),
+             encoding="utf-8").read()
+check("K22 the page asks for eyes on the server's confirm_required",
+      "r.include && r.reading.confirm_required" in _page, True)
+check("K23 …and no longer keeps its own copy of that decision",
+      "r.include && r.source !== 'barcode'" not in _page, True)
+
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 sys.exit(1 if FAIL else 0)

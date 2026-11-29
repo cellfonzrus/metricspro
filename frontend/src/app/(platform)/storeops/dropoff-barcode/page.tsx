@@ -47,6 +47,12 @@ interface Reading {
   matched_declaration: boolean
   confirm_required: boolean
   ambiguous: { index: number; char: string; could_be: string[] }[]
+  // Characters re-drawn from a font glyph (the receipt printer's slashed zero), so the screen can
+  // show what was re-read rather than presenting a character nobody printed.
+  redrawn?: { index: number; printed: string; read_as: string }[]
+  // Other barcodes found on the same page that are NOT this package's reference — a drop-off
+  // receipt's own iShip id, for instance. Shown, never silently dropped.
+  other_codes?: string[]
   reason: string | null
 }
 interface BatchItem { name: string; readings: Reading[]; reason: string | null; skipped?: boolean }
@@ -346,7 +352,11 @@ export default function DropoffBarcodePage() {
   }
 
   const chosenCount = rows.filter(r => r.include && r.reference.trim()).length
-  const needsEyes = rows.some(r => r.include && r.source !== 'barcode')
+  // WHETHER A READING NEEDS EYES IS THE SERVER'S VERDICT, NOT THIS PAGE'S GUESS. This line used to
+  // read `r.source !== 'barcode'`, a second copy of a decision the backend already makes — and the
+  // copies disagreed the moment bars could be decoded that are not the reference (a drop-off
+  // receipt's own code, §STOREOPS-12.4): the server asked for confirmation and the screen did not.
+  const needsEyes = rows.some(r => r.include && r.reading.confirm_required)
 
   // ── The rescued-packages report: standard filters + the export/send bar (project rule 2026-10-30)
   const [filt, setFilt] = useState<StandardFilterValue>(emptyStandardFilter())
@@ -481,10 +491,21 @@ export default function DropoffBarcodePage() {
                     </div>
                   )}
                   <div className="dbr-meta">
-                    {r.source === 'barcode'
+                    {r.source === 'barcode' && !r.reading.confirm_required
                       ? <span style={{ color: 'var(--c-fg-166534)' }}>read from the barcode ✓</span>
+                      : r.source === 'barcode'
+                      ? <span style={{ color: 'var(--c-fg-92400e)' }}>
+                          read from a barcode on the page, but it is not the shape your return
+                          references take — check it is the right code
+                        </span>
                       : r.source === 'text' ? 'read from the printed text — check it against the label'
                       : 'typed in by hand'}
+                    {!!r.reading.redrawn?.length && (
+                      <span> · read {r.reading.redrawn.map(d => `${d.printed} as ${d.read_as}`).join(', ')}</span>
+                    )}
+                    {!!r.reading.other_codes?.length && (
+                      <span> · the page also carries {r.reading.other_codes.join(', ')}, which is not a return reference</span>
+                    )}
                     {r.label_name ? ` · ${r.label_name}` : ''}
                     {r.photo ? ` · ${r.photo}` : ''}
                   </div>

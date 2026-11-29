@@ -224,8 +224,13 @@ def read_label(body: dict = Body(...), authorization: str = Header(default=""),
     except _photo.PhotoReadUnavailable as e:
         barcode = {"best": None, "found": [], "votes": 0, "unavailable": str(e)}
 
+    # THE TEXT READ IS SKIPPED ONLY WHEN THE BARS ALREADY ANSWERED THE QUESTION — which means a
+    # decode that matches a declared label type, not merely a decode (§STOREOPS-12.4). A drop-off
+    # receipt carries the paper's OWN barcode beside the printed return reference; skipping the
+    # text there meant the one string worth reading was never looked at.
     text, ai_meta = "", {"skipped": "not_attempted"}
-    if not barcode.get("best") and not body.get("skip_text"):
+    if not _label.decode_carries_the_reference(barcode.get("best") or "", profiles) \
+            and not body.get("skip_text"):
         text, ai_meta = _transcribe(raw, ext, authorization=authorization, org_id=org_id,
                                     declared=bool(profiles))
 
@@ -398,8 +403,11 @@ def read_labels(body: dict = Body(...), authorization: str = Header(default=""),
                 raw, expect_many=True, budget_s=max(0.5, (deadline - _time.monotonic()) / left))
         except _photo.PhotoReadUnavailable:
             barcode = {"best": None, "references": []}
+        # Same rule as /read: bars that match no declared label type have not answered the
+        # question, so the printed text still gets its say (§STOREOPS-12.4).
         text, ai_meta = "", {"skipped": "not_attempted"}
-        if not barcode.get("references") and not body.get("skip_text"):
+        if not any(_label.decode_carries_the_reference(r, profiles)
+                   for r in (barcode.get("references") or [])) and not body.get("skip_text"):
             text, ai_meta = _transcribe(raw, ext, authorization=authorization, org_id=org_id,
                                         declared=bool(profiles))
         readings = _label.resolve_readings(barcode=barcode, text=text, profiles=profiles)
