@@ -7358,6 +7358,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 ## 16. Cross-reference: by TABLE
 
+- `core.user_ui_pref` (mig `1139`) — WHAT THIS PERSON HAS CHOSEN about how their app looks: one row per (`org_id`, `user_id`, `pref_key`), and that primary key IS "a second save replaces the choice". `pref_key` is a value from `core/user_ui_pref.ALLOWED_KEYS` (today: `landing`) and a CHECK constraint says the same thing at the table, so the JSONB can only ever hold what that file declares a preference is — it is deliberately NOT a free-form per-user bag. The `landing` value carries exactly two fields, `hidden_modules` (the module tiles this person turned off, by HOUSE group name so a tenant renaming its menu cannot forget the choice) and `sidebar_pinned`. **Keyed per TENANT as well as per person**, because a login that belongs to two companies has two different module lists. Read and written in ONE place, `core/user_ui_pref.py`, which normalizes before storing and degrades a failed read to the declared default — every tile shown, the bar pinned open, i.e. today's behaviour, which is also the whole window before this migration is applied. Nothing on any data path reads it (§CORE-56).
 - `core.notification_inbox` (mig `1129`) — THE company notification inbox: one row per (`org_id`, `scope`, `inbox_key`), and that unique index IS "overwrite if it is the same message everyday". `inbox_key` is the finding's STABLE identity — the feed, the connector, the document — and a date in it is the defect the table exists to remove, so the backend REFUSES an empty key and a CHECK refuses a blank one. `first_seen_at` is how old the problem is, `occurrences` how many times it has been reported, `resolved_at` is set by the next check that no longer reports it. Read and written in ONE place, `core/notification_inbox.py`; no other module may name the relation (`harness_notification_inbox.py` H5) (§CORE-49).
 - `storeops.alert_route` (migs `1129`, `1130`) — WHICH route a company+scope takes: `message` | `inbox` | `both`. A POLICY, which is where a house default is right (owner 2026-10-30), so the house row declares `connector` and `upload_due` as `inbox` and every tenant inherits it; a tenant's own row wins for that tenant and reaches no other. An **undeclared scope reads `message`**, so nothing changes until it is declared, and an unknown route value reads `message` too — guessing `inbox` from a typo would SILENCE an alert. Resolved in ONE place, `notification_inbox.route_for`, dereferenced by `closing/_send_alert` for company alerts and by `notify/digest_delivery.deliver_digests` for the ADDRESSED per-manager digests — two senders, one route table, no second mechanism (mig `1130` declares `epay_discrepancy`) (§CORE-49, §CORE-49.9).
 - `storeops.dropoff_label_profile` (mig `1127`) — WHICH return labels a tenant handles and what their references look like, in that tenant's OWN words: `label_name`, an anchored `reference_pattern`, and the `symbology` its code is drawn in (`code128b` | `qr`). **Seeded with NOTHING, not even for the tenant that asked** — a house default here would be one tenant's description of one vendor's paperwork answering for every tenant (owner 2026-10-30), so an org that has declared none is told so and the printed-text read stays inert for it. Read in ONE place, `storeops/dropoff_label_api._profiles`, and passed as a REQUIRED argument to `dropoff_label.read_reference`. Decoding the BARS reads none of this: a published symbology is a POLICY (§STOREOPS-12).
@@ -7653,6 +7654,7 @@ route here NOT granted to a confined employee — a rep rescues the package in f
 every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | endpoint | code | what it is the one home of |
 | --- | --- | --- |
+| `GET /core/ui-pref` · `PUT /core/ui-pref` | `core/router.get_ui_pref` / `put_ui_pref` → `core/user_ui_pref.read_pref` / `write_pref` | a person's OWN UI preference — which module tiles their landing page draws, and whether their left module bar starts pinned open. **The routes take no user and no org**: both ids come from the request's own token (`_uid_from_token`) and its acting membership (`_resolve_caller`), so no shape of this API reads or writes somebody else's row, and `harness_landing_tiles_lock.py` §E3b fails the build if either signature grows one. No role gate, and that is the design: it decides only which of the tiles a person can ALREADY open their landing draws — the same posture as `/account/password`. An undeclared `key` is a 400 before anything is stored; a failed save is a 503 that names no schema or database error (§19.36 / §19.38 would rewrite the sentence if it did) (§CORE-56) |
 | `GET /core/notifications` · `POST /core/notifications/read` · `GET /core/notifications/routes` | the company notification inbox's read surface. **No new gate and no new org clamp**: both are `import_health._gate` (`can_view_attention` + the caller's own org), which is who already hears about broken feeds — a tenant that granted `/admin/import-health` has already decided that. `read_ok` is the silent-zero guard: a caller can tell "nothing to report" from "the read did not happen" | `core/notification_inbox_api.py` → `core/notification_inbox.list_items` | §CORE-49 |
 | `GET /storeops/shifts?mine=1` | the employee's OWN published shifts — the question `/my/schedule` and the `/my` preview ask, answered from the TOKEN (never a client-supplied id) and applied ON TOP of the §14w people gate, so it can only ever narrow. A caller the token cannot name gets NOTHING, the opposite posture to `schedule_emp_ids` on purpose. Matches BOTH id forms of the one person through `payroll_identity.own_id_forms` → `business_id_alias_map`, because a Schedule-page shift stores the numeric `employees.id` while a login carries the business id | `storeops/router.get_shifts` → `own_emp_ids` → `payroll_identity.own_id_forms` | §CORE-33.2 · §14w |
 | `GET /core/filter-options` | the org-scoped option source behind the shared `StandardFilterBar` — stores (+markets) from `storeops.stores` ∪ `commcalc.store_mapping`, reps from `storeops.employees` ∪ `storeops.app_users`. **ACTIVE-ONLY since 2026-11-14** through `core/roster_visibility`, with `include_inactive=1` and an `inactive_hidden` count so hiding is never silent | `core/router.filter_options` → `StandardFilterBar` `optionsUrl` | §CORE-45 · §3d |
@@ -27261,6 +27263,7 @@ status word rather than a blank that reads as nil.
 | STOREOPS-15 | storeops, core, notify |
 | STOREOPS-16 | storeops, core |
 | STOREOPS-17 | storeops, core, notify |
+| CORE-56 | core |
 <!-- SECTION-REGISTER:END -->
 
 ### CORE-01.6 Modules no section documents yet
@@ -56053,3 +56056,182 @@ and the words on both controls).
 §STOREOPS-14 / §STOREOPS-15 / §STOREOPS-16 (the three workflows indexed) § §CORE-39 (the Fix It
 notice a step shows when it is waiting on a declaration) § §28 (the way back from a hand-off, which
 this does not replace) § §CORE-01.5 (the section register).
+
+## §CORE-56. THE LANDING PAGE IS A TILE PER MODULE, AND A CHECKBOX AND ITS TILE ARE ONE FACT (owner 2026-11-29)
+
+**What was asked for**, verbatim: *"make the landing page of the app.metricspro.com as tiled instead
+of the modules on the left and data on teh right , the modules will stay on the left but priorty
+tiles will be displayed on the main page, a checkbox against each module on the left will either
+display that tile or hide that tile to reduce clutter and make the left module bar collapsible so
+when you click on the button it stays opened when you hiover over it it opes and closes"*.
+
+### §CORE-56.1 What the landing page was, and why that was wrong
+
+`rbac.homeFor` fell back to **`/commcalc`** — the Commissions dashboard. So every role without a
+configured `home` landed inside one module's report whether or not commissions were their work, and a
+role whose report clearance did not reach it was bounced from there into `safeHomeFor`'s
+first-nav-item fallback, which is alphabetical accident rather than a decision. The owner's sentence
+names the shape that is right instead: the first screen says *what this person has*, and the modules
+stay exactly where they are.
+
+**There was already a tiled landing on this platform, and it is NOT this one.** A confined employee
+and a store manager land on `/my` (`rbac.REP_LANDING`, declared by `backend/app/core/rep_surface`,
+§CORE-33). That page answers *"what are MY things"* — my commissions, my clock, my schedule. This one
+answers *"which MODULES do I have"*. Two questions, so a sibling page — but the duplicate check
+(CLAUDE.md, 2026-09-02) made the shared parts shared rather than re-derived: both go through the one
+viewer gate (`lib/hub-gate`, §CORE-14), both render through `components/HubTiles`, and both obey the
+rule that a tile's href is an ADDRESS and never a permission pattern (§CORE-33.2).
+
+### §CORE-56.2 The class, named before the fix
+
+The instance is "the landing page shows one module's report". The class the owner's second sentence
+is about is harder and is what this section exists for: **a checkbox and the tile it controls are the
+same fact seen in two places, and the natural way to build that is two lists.** The switch lives in
+the sidebar; the tile lives on the page; they are different components in different parts of the
+tree. Two `useState`s and two derivations would disagree the instant one of them saved — and the
+symptom is the worst kind, because both halves look right on their own: a checkbox for a tile that
+does not exist, or a tile with no way to turn it off.
+
+So there is ONE derivation of "which modules does this viewer have", ONE pair of functions that say
+which are shown, and ONE place the person's choice lives.
+
+### §CORE-56.3 The one homes
+
+| fact | one home | who dereferences it |
+| --- | --- | --- |
+| the landing's route | `rbac.MODULE_LANDING` (`/home`), beside `REP_LANDING` for the same reason | `homeFor`'s fallback, `canAccessPath`'s admission, `landing-tiles` re-exports it as `LANDING_PAGE`; the literal is typed NOWHERE else in the frontend and the lock §A4 sweeps every `.ts`/`.tsx` for a second one |
+| which modules this viewer has | `frontend/src/lib/viewer-modules.useViewerModules()` | the sidebar's checkboxes AND the `/home` tiles — the same value, so they cannot disagree |
+| which of them are on the landing | `frontend/src/lib/landing-tiles.ts` — `moduleTiles` (the page) and `moduleChoices` (the switches), over one `LandingPref` | `(platform)/home/page.tsx`, `(platform)/layout.tsx` |
+| is the left bar an icon rail right now | `frontend/src/lib/sidebar-mode.sidebarRail(pinned, peek, narrow)` | `(platform)/layout.tsx`, which keeps no rail state of its own |
+| is a group a derived report category | `rbac.isReportCategoryGroup` | the sidebar's `tileOnly` skip (§CORE-06.5) and the landing's derivation — the sidebar carried a private `new Set(REPORT_CATEGORIES.map(…))` before this |
+| what this person has chosen | `backend/app/modules/core/user_ui_pref.py` over `core.user_ui_pref` (mig `1139`); on the client, ONE state in `lib/ui-pref.LandingPrefProvider`, mounted above both readers | `GET`/`PUT /core/ui-pref`; the sidebar writes it, the landing reads it, neither owns it |
+| which schema `user_ui_pref` lives in | `core/relation_home.py` (§CORE-30) | registered there in the same PR — that lock re-derives every relation from `database/migrations/` and goes red on a NEW table nobody named, which is how this one was caught |
+
+### §CORE-56.4 A tile is never a dead card
+
+Three defects on this platform have been a card or a row that opens nothing — §CORE-33.2 (the rep
+landing's tiles linked to permission PATTERNS and 404'd on every tenant), §CORE-06.5 (a `tileOnly`
+page stranded when its hub was hidden), §CORE-54 (a workflow step with no way forward). So
+`moduleTiles` refuses to emit one:
+
+- every href is asked `isAddress` — it starts with `/`, it is not protocol-relative, and its path
+  carries no `*` or `?`. **The permission and the SHAPE are two questions**, which is §CORE-33.2's
+  whole lesson: `page_allowed('/employee/**')` answers True, because the `/**` reads as a CHILD.
+- a module left with no way in — every page gated away, or nothing but patterns — gets no tile, and
+  offers no checkbox either, because there would be nothing to show.
+- a module that declares a dashboard LEADS with it, read off the group's own items through
+  `tile-hubs.groupHubItem` (§CORE-06.5's one home) rather than rebuilt from the group's title, and
+  admitted only if `hub-gate.canOpen` says this viewer may open it.
+- **a module the preference has never heard of is SHOWN.** Hiding is opt-in, so a module that ships
+  after a person saved their choice cannot silently vanish — the same invariant
+  `tile-hubs.mergeUnplacedItems` keeps for a newly-shipped page.
+- hiding every module leaves an empty page with a **"Show all module tiles"** button ON it, because
+  the checkboxes are in a bar that may itself be collapsed to icons.
+
+### §CORE-56.5 The pin and the peek
+
+The owner asked for two controls over one appearance, and they are two different facts: a CLICK that
+persists (the pin) and a HOVER that lasts as long as the pointer does (the peek). `sidebarRail`
+takes both — plus `narrow`, **which is the input a call site forgets**. Before this the rail was a
+plain `collapsed` boolean that `viewport.menuFrame` ignored on a phone but that every
+`{!collapsed && …}` label in the sidebar still read: a person who collapsed the menu on a desk and
+then picked up a phone got §CORE-25's wall of 182 unlabelled icons back. One function with three
+inputs is why that cannot happen again, and `peekApplies` keeps the hover handlers inert while the
+bar is pinned so a pinned menu never flickers under a passing pointer.
+
+### §CORE-56.6 Every tenant, by construction (owner directive 2026-10-30)
+
+Nothing in the derivation is a house default standing in for a tenant's vocabulary — the rule the
+device-line test broke (§COMMCALC-49.10). A module's displayed name is THIS tenant's own nav-config
+nickname and falls back to the **house group name**, which is a name in code and not another
+tenant's words. The preference is keyed on that house group name, not the nickname, so an admin
+renaming the menu cannot make a person's choice evaporate. A tenant whose business type hides a
+module (`core.tenant_vertical.nav_hidden`, §CORE-06.5) simply has no tile for it, because the gate
+removed its pages before this code saw them. The proof runs its invariants over the REAL NAV as well
+as synthetic shapes, and asserts that nothing but the caller's own gated items can reach a tile.
+
+### §CORE-56.7 The preference, and what happens before migration 1139
+
+`core.user_ui_pref` is generic on purpose: one row per (tenant, person, declared key), so the next UI
+choice is a key in `ALLOWED_KEYS` rather than a column on `app_users`. An **undeclared key is
+refused** — by the endpoint, by the normalizer, and by a CHECK at the table — so it cannot become a
+free-form per-user bag.
+
+**The feature works with the migration unapplied**, which is the posture every additive table here
+takes: a failed read answers the declared default (every tile shown, bar pinned open — byte-for-byte
+today's behaviour), and a failed WRITE is REPORTED. The report names no schema, table or database
+error: `app/core/setup_notice.py` (§19.36 / §19.38) is the boundary that decides who may read one,
+and it would rewrite the whole sentence — taking the half that tells the person what to expect with
+it. The landing page says the plain thing instead ("these choices are not saved yet"), and only to
+somebody who has actually made one.
+
+### §CORE-56.8 What the security pass changed
+
+Two things, neither exploitable, both now locked:
+
+- **Viewing as an employee no longer rewrites their settings.** `_uid_from_token` resolves to the
+  TARGET employee while an admin impersonates (§CORE-33's one swap). That is RIGHT for the read — an
+  admin checking what a rep sees should see the rep's own landing — and WRONG for the write: an admin
+  who collapsed the menu or unticked a module while viewing as somebody would silently change that
+  person's saved choices, and they would have no idea why their app had moved. The write is refused
+  with the same 503 the unapplied-migration path returns, which the client already handles by keeping
+  the change for the visit and saying it is not being kept. `_real_uid_from_token` is deliberately
+  NOT used to write the admin's own row instead: the session is rendering as the employee, so a pin
+  saved against the admin's id would apply to a surface they are not looking at. Lock §E14 / §E14b.
+- **RLS on the new table**, with no policy — the convention migs 1131 and 1132 follow. It grants and
+  blocks nothing today (`service_role` bypasses RLS, and mig 722 already revokes default privileges
+  from `anon` and `authenticated`), but if a future migration ever hands either role a grant on this
+  schema, the table refuses by default instead of serving every person's row to the browser. Lock §E13.
+
+Checked and found sound, with evidence, rather than taken on trust: the routes take no user or org
+and `_pick_membership` cannot invent a membership from `x-active-org`; `LaxModel` is `extra="ignore"`
+so a smuggled `user_id` never reaches the store; `canAccessPath`'s admission of the landing is an
+EXACT match (unlike the rep landing's deliberate prefix), so nothing under `/home` escapes the
+ladder; `pref_key` is constrained three times (the endpoint, the normalizer, the table CHECK) so only
+the literal `landing` ever reaches PostgREST; and `hidden_modules` is never rendered anywhere — the
+strings are only ever COMPARED, and every label on screen comes from the nav.
+
+### §CORE-56.9 Gates, proofs and tests
+
+- `frontend/prove_landing_tiles.mjs` (62) — the pure logic, **driven through the REAL shipped
+  modules**. `frontend/ts_import.mjs` registers one resolve hook for the `@/` alias and Node 22
+  strips the TypeScript itself, so `landing-tiles.ts`, `sidebar-mode.ts` and the real `NAV` out of
+  `rbac.ts` are what the checks run against. That replaces this house's older proof pattern — a
+  VERBATIM RE-IMPLEMENTATION of the shipped logic inside the proof file ("KEEP IN SYNC", see
+  `scratchpad/prove_tile_hubs.mjs`) — which is a second copy of the very fact the proof pins, and can
+  be corrected while the shipped module is not.
+- `backend/harness_user_ui_pref.py` (39) — the store, DB-free, over a client double that records the
+  SCOPE of every read and write.
+- `backend/harness_landing_tiles_lock.py` (56) — THE un-wiring lock. §A the route is named once
+  (sweeping every frontend source), §B the layout ASKS `sidebarRail` and keeps no rail state, §C the
+  checkboxes and the tiles are one derivation and neither side filters by hand, §D the client and
+  server defaults are EQUAL across the two runtimes, §E one store, one key, no `localStorage` copy,
+  the migration grants what it creates and no `anon` grant, §F negative controls.
+- `backend/harness_hub_viewer_gate.py` — EXTENDED: it carried a hardcoded list of HubTiles consumers
+  and assumed each called the gate itself. It now asks each consumer which file carries its gate, so
+  the landing can reach it through the shared derivation the sidebar also reads, and pins that the
+  derivation imports the one home and retypes no predicate.
+- `backend/tests/unit/test_user_ui_pref.py` (15) and
+  `backend/tests/integration/test_ui_pref_endpoint.py` (12, the real app, TWO tenants, including the
+  login that belongs to both, and the impersonating admin).
+- Re-pinned with their reasons: `harness_nav_reachability` §E2/§E2b (the skip's last argument now
+  reads rbac's one home), `harness_db_resilience` I0 (1881 → 1883).
+
+**A LOCK-WRITING TRAP WORTH CARRYING, found by this lock going red on code that was right.** A
+source-text lock that strips comments must strip `//` LINE comments **before** `/* */` blocks. The
+platform layout contains the prose `/commcalc/* page` inside a `//` comment; strip blocks first and
+that stray `/*` opens a 123-line "comment" that swallows real code, and three checks passed
+vacuously over source they never read. Any harness in this repo that strips block comments first has
+the same hole.
+
+**Migration `1139_user_ui_pref.sql` — WRITTEN, NOT APPLIED, surfaced for owner approval.** Additive,
+one new table, no column on an existing one, no money. Applying it changes nothing on its own: with
+no row anywhere every reader answers the declared default.
+
+**Cross-references:** §CORE-33 / §CORE-33.2 (the REP landing, its tiles, and the pattern-as-href
+defect this page's `isAddress` exists for) § §CORE-14 (`lib/hub-gate`, the one viewer gate every
+tiled surface shares) § §CORE-06.5 (`tile-hubs`, the hub a group declares, and the stranded-page
+class) § §CORE-25 (why a narrow viewport never shows the rail) § §CORE-15 (the theme tokens the
+switch names no colour of its own against) § §38 (the platform-only group gate the derivation
+honours) § §19.36 / §19.38 (why a failed save names no database error) § §CORE-01.5 (the section
+register).

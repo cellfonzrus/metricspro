@@ -1729,6 +1729,15 @@ on:
       - "backend/harness_pl_filter_semantics.py"
       - "backend/app/modules/account/statement_filter.py"
       - "backend/harness_export_xss_upload.py"
+      # index §CORE-56 — THE TILED LANDING PAGE. Named individually for the §13e reason the entries
+      # below are: each lock's own harness sits at the backend ROOT, outside the `backend/app/**`
+      # glob, and the proof plus its TS importer sit at the frontend root, outside `frontend/src/**`
+      # — so a change to the very thing a lock guards would otherwise SKIP that lock.
+      - "backend/harness_user_ui_pref.py"
+      - "backend/harness_landing_tiles_lock.py"
+      - "frontend/prove_landing_tiles.mjs"
+      - "frontend/ts_import.mjs"
+      - "database/migrations/1139_user_ui_pref.sql"
       # index §19.40 — the nav deep-link lock reads every page, NAV, ScreenLink, backend notices and the help docs
       - "backend/harness_nav_deep_link_lock.py"
       - "frontend/prove_nav_deep_link.mjs"
@@ -2098,6 +2107,12 @@ jobs:
       - name: Run the nav reachability lock (every page a business type leaves visible has a door; a tileOnly row is skipped only while its hub dashboard is there; a bare hide-list entry's swept children are pinned — index §CORE-06.5)
         working-directory: backend
         run: python3 harness_nav_reachability.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the per-user UI preference proof (an undeclared key is refused not stored; a shape error degrades to today's behaviour; a read is scoped to the caller's own org, user and key; a write that did not happen raises — index §CORE-56)
+        working-directory: backend
+        run: python3 harness_user_ui_pref.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the tiled-landing un-wiring lock (the route is named once; the sidebar ASKS sidebarRail rather than re-deriving the rail; the checkboxes and the tiles are ONE derivation; the client and server defaults are equal; the preference has one store and no per-device copy — index §CORE-56)
+        working-directory: backend
+        run: python3 harness_landing_tiles_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the Super Admin Toolbox lock (platform-only tiles are copies with a real home and a real route; one gate reads super_admin, never modules.admin; every NAV consumer asks platformOK or reads TENANT_NAV — index §38)
         working-directory: backend
         run: python3 harness_super_admin_toolbox.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2561,6 +2576,23 @@ jobs:
   # dereference it, the two sides agree on how many colours there are, neighbours never share one, and
   # every state's label contrast is COMPUTED against the navy rail rather than eyeballed — so the next
   # change cannot buy "stands out" with unreadable text or quietly grow a second copy of the palette.
+  landing-tiles-proof:
+    # THE TILED LANDING's pure logic (index §CORE-56), driven through the REAL shipped modules rather
+    # than a re-implementation of them: `frontend/ts_import.mjs` registers one resolve hook for the
+    # `@/` alias and Node 22 strips the TypeScript itself, so `src/lib/landing-tiles.ts`,
+    # `src/lib/sidebar-mode.ts` and the REAL NAV out of `rbac.ts` are what these checks run against.
+    # Node 22 is PINNED for that reason — native type stripping, and the hook API this uses, are not
+    # in Node 20, which is what the rest of CI builds with.
+    name: Tiled-landing proof (module tiles, the show/hide switch, and the pin/hover rail)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the tiled-landing proof (a tile is never a dead card; hiding is per module and per user and a NEW module is shown by default; nothing but the caller's own gated items can reach a tile; no tile href in the whole real NAV is a permission pattern; the rail obeys pin, hover and a narrow viewport)
+        working-directory: frontend
+        run: node prove_landing_tiles.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
   nav-accent-proof:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)
     runs-on: ubuntu-latest
