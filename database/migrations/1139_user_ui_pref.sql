@@ -57,10 +57,17 @@ CREATE TABLE IF NOT EXISTS core.user_ui_pref (
 -- would let any visitor read every person's row.
 GRANT SELECT, INSERT, UPDATE, DELETE ON core.user_ui_pref TO service_role;
 
+-- RLS ON, with no policy, which is the house convention every recent table follows (migs 1131, 1132).
+-- It grants nothing and blocks nothing the backend does — `service_role` bypasses RLS — but it means
+-- that if a future migration ever hands `anon` or `authenticated` a grant on this schema, this table
+-- refuses by default instead of serving every person's row to the browser. Belt as well as braces:
+-- mig 722 already revokes default privileges from both roles.
+ALTER TABLE core.user_ui_pref ENABLE ROW LEVEL SECURITY;
+
 NOTIFY pgrst, 'reload schema';
 
 -- REVERT:
---   DROP TABLE IF EXISTS core.user_ui_pref;
+--   DROP TABLE IF EXISTS core.user_ui_pref;   -- drops its RLS and grants with it
 --   (Dropping it restores the pre-1139 behaviour exactly: every reader degrades to the declared
 --    default — every module tile shown, the left module bar pinned open. No other table is touched
 --    and no saved figure anywhere depends on this one.)

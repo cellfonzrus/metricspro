@@ -55910,7 +55910,33 @@ and it would rewrite the whole sentence — taking the half that tells the perso
 it. The landing page says the plain thing instead ("these choices are not saved yet"), and only to
 somebody who has actually made one.
 
-### §CORE-56.8 Gates, proofs and tests
+### §CORE-56.8 What the security pass changed
+
+Two things, neither exploitable, both now locked:
+
+- **Viewing as an employee no longer rewrites their settings.** `_uid_from_token` resolves to the
+  TARGET employee while an admin impersonates (§CORE-33's one swap). That is RIGHT for the read — an
+  admin checking what a rep sees should see the rep's own landing — and WRONG for the write: an admin
+  who collapsed the menu or unticked a module while viewing as somebody would silently change that
+  person's saved choices, and they would have no idea why their app had moved. The write is refused
+  with the same 503 the unapplied-migration path returns, which the client already handles by keeping
+  the change for the visit and saying it is not being kept. `_real_uid_from_token` is deliberately
+  NOT used to write the admin's own row instead: the session is rendering as the employee, so a pin
+  saved against the admin's id would apply to a surface they are not looking at. Lock §E14 / §E14b.
+- **RLS on the new table**, with no policy — the convention migs 1131 and 1132 follow. It grants and
+  blocks nothing today (`service_role` bypasses RLS, and mig 722 already revokes default privileges
+  from `anon` and `authenticated`), but if a future migration ever hands either role a grant on this
+  schema, the table refuses by default instead of serving every person's row to the browser. Lock §E13.
+
+Checked and found sound, with evidence, rather than taken on trust: the routes take no user or org
+and `_pick_membership` cannot invent a membership from `x-active-org`; `LaxModel` is `extra="ignore"`
+so a smuggled `user_id` never reaches the store; `canAccessPath`'s admission of the landing is an
+EXACT match (unlike the rep landing's deliberate prefix), so nothing under `/home` escapes the
+ladder; `pref_key` is constrained three times (the endpoint, the normalizer, the table CHECK) so only
+the literal `landing` ever reaches PostgREST; and `hidden_modules` is never rendered anywhere — the
+strings are only ever COMPARED, and every label on screen comes from the nav.
+
+### §CORE-56.9 Gates, proofs and tests
 
 - `frontend/prove_landing_tiles.mjs` (62) — the pure logic, **driven through the REAL shipped
   modules**. `frontend/ts_import.mjs` registers one resolve hook for the `@/` alias and Node 22
@@ -55921,7 +55947,7 @@ somebody who has actually made one.
   be corrected while the shipped module is not.
 - `backend/harness_user_ui_pref.py` (39) — the store, DB-free, over a client double that records the
   SCOPE of every read and write.
-- `backend/harness_landing_tiles_lock.py` (53) — THE un-wiring lock. §A the route is named once
+- `backend/harness_landing_tiles_lock.py` (56) — THE un-wiring lock. §A the route is named once
   (sweeping every frontend source), §B the layout ASKS `sidebarRail` and keeps no rail state, §C the
   checkboxes and the tiles are one derivation and neither side filters by hand, §D the client and
   server defaults are EQUAL across the two runtimes, §E one store, one key, no `localStorage` copy,
@@ -55931,8 +55957,8 @@ somebody who has actually made one.
   the landing can reach it through the shared derivation the sidebar also reads, and pins that the
   derivation imports the one home and retypes no predicate.
 - `backend/tests/unit/test_user_ui_pref.py` (15) and
-  `backend/tests/integration/test_ui_pref_endpoint.py` (11, the real app, TWO tenants, including the
-  login that belongs to both).
+  `backend/tests/integration/test_ui_pref_endpoint.py` (12, the real app, TWO tenants, including the
+  login that belongs to both, and the impersonating admin).
 - Re-pinned with their reasons: `harness_nav_reachability` §E2/§E2b (the skip's last argument now
   reads rbac's one home), `harness_db_resilience` I0 (1881 → 1883).
 

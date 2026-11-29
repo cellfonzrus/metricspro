@@ -209,6 +209,18 @@ check("E11 the table is keyed per (tenant, person, preference)",
       "PRIMARY KEY (org_id, user_id, pref_key)" in mig)
 check("E12 no anon grant — the browser never reads this table",
       "TO anon" not in mig and "to anon" not in mig)
+check("E13 RLS is on, the house convention every recent table follows (migs 1131, 1132)",
+      "ENABLE ROW LEVEL SECURITY" in mig)
+# RAISED BY THE SECURITY PASS ON THIS PR. `_uid_from_token` resolves to the TARGET employee while an
+# admin is impersonating — right for the READ, wrong for the WRITE: an admin who unticks a module
+# while viewing as somebody would silently change that person's own saved choices.
+_put_body = brouter.split('@router.put("/ui-pref")', 1)[-1][:2600]
+check("E14 a save is REFUSED while viewing as another person",
+      "_impersonation.is_impersonating()" in _put_body
+      and "viewing as another person" in _put_body, _put_body[:200])
+check("E14b …and the READ is not, so an admin sees what that person sees",
+      "is_impersonating" not in brouter.split('@router.get("/ui-pref")', 1)[-1]
+      .split('@router.put("/ui-pref")', 1)[0])
 
 print("\n§F  negative controls (a planted defect must go RED)")
 _c = code(layout).replace("const collapsed = sidebarRail(pinned, peek, narrow)",

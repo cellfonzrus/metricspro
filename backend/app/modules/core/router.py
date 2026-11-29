@@ -5866,6 +5866,20 @@ def put_ui_pref(body: UiPrefIn, authorization: str = Header(default=""),
     if not _ui_pref.is_allowed_key(key):
         raise HTTPException(400, "Unknown preference '%s'." % (key or ""))
     org_id, uid = _ui_pref_who(authorization, x_active_org)
+    # VIEWING AS AN EMPLOYEE DOES NOT REWRITE THEIR SETTINGS (security pass on this PR).
+    # `_uid_from_token` resolves to the TARGET employee while an admin is impersonating — that is the
+    # one swap that makes the whole app render as them, and it is right for the READ above: an admin
+    # checking what a rep sees should see the rep's own landing. It is wrong for the WRITE. An admin
+    # who collapses the menu or unticks a module while viewing as somebody would silently change that
+    # person's own saved choices, and the person would have no idea why their app moved. Refused, with
+    # the same 503 the unapplied-migration path returns — the client already handles that by keeping
+    # the change for this visit and saying it is not being kept, which is exactly the right behaviour
+    # here. `_real_uid_from_token` is deliberately NOT used to write the admin's own row instead: the
+    # session is rendering as the employee, so a pin saved against the admin's id would apply to a
+    # surface they are not looking at.
+    if _impersonation.is_impersonating():
+        raise HTTPException(503, "You are viewing as another person, so this choice is not saved to "
+                                 "their account — it applies on this screen for now.")
     try:
         value = _ui_pref.write_pref(get_supabase(), org_id, uid, key, body.value)
     except Exception:

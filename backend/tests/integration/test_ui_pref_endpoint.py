@@ -182,3 +182,39 @@ def test_the_table_missing_reads_as_the_default_and_a_save_says_so(api_client, w
     # which would take this sentence's useful half with it. The real text goes to the log.
     for internal in ("user_ui_pref", "relation", "core.", "does not exist"):
         assert internal not in r.json()["detail"], r.json()["detail"]
+
+
+# ── viewing as an employee does not rewrite their settings ───────────────────────────────────────
+@pytest.mark.integration
+def test_viewing_as_an_employee_reads_their_landing_but_cannot_save_to_it(api_client, wired,
+                                                                          monkeypatch):
+    """Raised by the security pass on this PR. `_uid_from_token` resolves to the TARGET while an
+    admin is impersonating — the one swap that makes the whole app render as them. That is right for
+    the READ (an admin checking what a rep sees should see the rep's own landing) and wrong for the
+    WRITE: an admin who unticks a module while viewing as somebody would silently change that
+    person's saved choices, and they would have no idea why their app moved."""
+    from app.core import impersonation
+
+    # The rep's own saved choice, made by the rep.
+    _put(api_client, "repA", {"hidden_modules": ["Finance"]})
+
+    monkeypatch.setattr(impersonation, "is_impersonating", lambda: True)
+    # The admin's token now resolves to the rep, exactly as the real swap does.
+    monkeypatch.setattr("app.modules.core.router._uid_from_token",
+                        lambda a: UID["repA"] if (a or "").strip() == HDR["adminA"]
+                        else UID.get(_BY_TOKEN.get((a or "").strip(), "")))
+
+    # READ: the admin sees what the rep sees.
+    seen = api_client.get("/api/v1/core/ui-pref?key=landing",
+                          headers={"Authorization": HDR["adminA"]})
+    assert seen.status_code == 200
+    assert seen.json()["value"]["hidden_modules"] == ["Finance"]
+
+    # WRITE: refused, and the rep's row is untouched.
+    r = api_client.put("/api/v1/core/ui-pref",
+                       json={"key": "landing", "value": {"hidden_modules": []}},
+                       headers={"Authorization": HDR["adminA"]})
+    assert r.status_code == 503
+    assert "viewing as another person" in r.json()["detail"]
+    rows = [x for x in wired.rows("core.user_ui_pref") if x["user_id"] == UID["repA"]]
+    assert len(rows) == 1 and rows[0]["value"]["hidden_modules"] == ["Finance"], rows
