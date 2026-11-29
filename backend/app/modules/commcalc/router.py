@@ -17153,7 +17153,16 @@ def _calc_inputs(client, org_id, period):
            'kpi_defs': _kpi_defs(org_id, _kpi_carrier_id(client, org_id)),
            # Measured values for registry metrics no carrier feed fills (commcalc.kpi_actual, store
            # grain). EMPTY platform-wide as at 2026-09-26, so inert until a tenant enters one.
-           'kpi_actuals': _kpi_actuals_by_store(client, org_id, period)}
+           'kpi_actuals': _kpi_actuals_by_store(client, org_id, period),
+           # WHICH READY APP BASIS THE OWNER HAS DECLARED, over EVERY period he has declared one in —
+           # not just this month's row (defect measured 2026-11-29; index §COMMCALC-86). `cfg` above is
+           # the ONE row for the period being calculated, and `kpi_boostapp_basis` is a POLICY rather
+           # than a month's figure: stored on the September 2026 row, it applied to September alone and
+           # October (NULL) and November (no row) fell back to a denominator the portal stopped sending
+           # in July 2026, blanking Carrier App % on every rep. The engine dereferences
+           # `kpi_failing.basis_in_force` over these rows; the read is the same org-scoped
+           # `payout_config` read as `cfg_rows`, without the period filter.
+           'boostapp_basis_declarations': fetch('payout_config')}
 
     # Resolve payment categories
     cat_map = {r['description'].strip(): r['category'] for r in pay_cats if r.get('description')}
