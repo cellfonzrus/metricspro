@@ -612,7 +612,6 @@ check("K3e and the ORG DEFAULT itself cannot be cleared — there is nothing abo
 check("K4 the words come from the API's own labels/help, not re-worded in the browser "
       "(one fact, one home)",
       not re.search(r"One closing (for|per)", _page) and "grnCfg?.labels" in _page)
-_new_copy = " ".join(re.findall(r">([^<>{}]{8,})<", _page))
 check("K5 RULE TWO — no tenant, store or carrier name in the new copy",
       not re.search(r"ny\s*logistics|luxelink|cellfonz|vzone|boost|7710|nostrand",
                     _page, re.I), detail="a tenant name reached the page")
