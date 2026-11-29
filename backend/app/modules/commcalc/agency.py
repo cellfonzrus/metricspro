@@ -659,8 +659,6 @@ async def _ocr_parse_transfer_async(data, filename, mimetype):
         # SEV-1 2026-07-30 — this MUST be the ASYNC client and MUST be awaited. Do NOT reintroduce
         # `Anthropic(` here: the sync client blocks the event loop for the entire HTTP call.
         from anthropic import AsyncAnthropic
-        cli = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
-                             timeout=AGENCY_AI_TIMEOUT_S, max_retries=AGENCY_AI_MAX_RETRIES)
         # WHAT THESE BYTES ARE — the one home sniffs them (index §CORE-20.10). This line used to
         # read `"application/pdf" if name endswith .pdf else "image/png"`, so EVERY photographed or
         # scanned invoice that was not a PDF went to the model declared `image/png` whatever it
@@ -675,6 +673,8 @@ async def _ocr_parse_transfer_async(data, filename, mimetype):
             return ([], "unreadable_upload_format",
                     _upload_format.vision_refusal_sentence(sniffed or None) if not media
                     else "This file is too large to read.")
+        cli = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
+                             timeout=AGENCY_AI_TIMEOUT_S, max_retries=AGENCY_AI_MAX_RETRIES)
         block = {"type": kind,
                  "source": {"type": "base64", "media_type": media, "data": base64.b64encode(data).decode()}}
         prompt = ("Extract the equipment line items from this transfer/purchase invoice as STRICT JSON: "
