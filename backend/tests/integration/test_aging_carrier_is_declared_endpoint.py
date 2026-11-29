@@ -173,3 +173,56 @@ def test_C1_every_aging_cell_carries_its_own_within_the_window_count(wired, api_
     assert cell["missed"] == 1                 # the one from January
     assert cell["within_window"] + cell["missed"] + cell["unknown_age"] == cell["devices"]
     assert fold["within_window"] == 1
+
+
+# ── D. A FAILED READ IS NOT A CONFIGURATION ANSWER ───────────────────────────────────────────────
+# Found by the security pass on PR #779 before it merged. When the carrier read FAILED, the gate
+# handed the fold an empty carrier list, so the report said "this company has not declared a carrier
+# yet" and told an administrator to add a carrier they already had — a false statement about their
+# setup, caused by a transient read. The platform's own rule: an unreadable feed is not an empty one.
+def test_D1_a_carrier_read_that_fails_is_reported_as_a_failure_not_as_a_setup_gap(
+        wired, api_client, monkeypatch):
+    from app.modules.payables import unsold_inventory as U
+    real = wired.schema
+
+    class _Boom(Exception):
+        pass
+
+    def _schema(name):
+        sch = real(name)
+        real_table = sch.table
+
+        def table(t):
+            if t == "carrier":
+                raise _Boom("carrier unreadable")
+            return real_table(t)
+        sch.table = table
+        return sch
+
+    monkeypatch.setattr(wired, "schema", _schema)
+    gate = _aging(api_client, HOUSE)["carrier_gate"]
+    assert gate["declaration_unreadable"] is True
+    assert gate["nothing_declared"] is False, "nobody said nothing — we could not ask"
+    assert gate["not_this_company"], "the maps are still reported, with the true reason"
+    assert all(d["reason"] == U.DROP_UNREADABLE for d in gate["not_this_company"])
+
+
+def test_D2_a_failed_carrier_read_still_identifies_no_carrier(wired, api_client, monkeypatch):
+    """The safe direction is kept: a failure must not widen what is attributed to a carrier."""
+    real = wired.schema
+
+    def _schema(name):
+        sch = real(name)
+        real_table = sch.table
+
+        def table(t):
+            if t == "carrier":
+                raise RuntimeError("carrier unreadable")
+            return real_table(t)
+        sch.table = table
+        return sch
+
+    monkeypatch.setattr(wired, "schema", _schema)
+    fold = _aging(api_client, HOUSE)["aging_by_carrier"]
+    assert [c["carrier_id"] for c in fold["by_carrier"]] == [None]
+    assert fold["devices"] == 2 and fold["devices_with_no_carrier"] == 2

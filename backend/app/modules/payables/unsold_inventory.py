@@ -81,6 +81,12 @@ DROP_NOT_DECLARED = ("this company does not declare that carrier, so its payment
                      "read and its devices are not aged under it")
 DROP_NOTHING_DECLARED = ("this company has not declared a carrier yet, so no payment settings can "
                          "be attributed to one")
+#: AND THE THIRD REASON, which is NOT a statement about the configuration. A read that FAILED used to
+#: arrive here as an empty carrier list and so was reported as "nothing declared" — the screen then
+#: told an administrator to go and add a carrier they had already added. An unreadable feed is not an
+#: empty one, and a transient failure must never be described as the tenant's own setup gap.
+DROP_UNREADABLE = ("this company's carriers could not be read just now, so no payment settings can "
+                   "be attributed to one. Nothing has changed — try again in a moment")
 
 
 def _carrier_code(value):
@@ -90,38 +96,57 @@ def _carrier_code(value):
     return _rl.normalize_carrier_code(value)
 
 
-def maps_declared(maps, carrier_rows):
+def maps_declared(maps, carrier_rows, *, declaration_read=True):
     """PURE. The subset of `maps` that belongs to the carriers THIS tenant declares, and why.
 
     `carrier_rows` is the org's own `commcalc.carrier` rows — a REQUIRED argument, never a default
     with a house carrier behind it. A caller that has not asked the org must not be able to answer.
+
+    `declaration_read` is the caller saying whether it actually GOT an answer. False means the read
+    failed, which is not the same fact as an empty declaration and must not be described as one: the
+    reason becomes `DROP_UNREADABLE` and `declaration_unreadable` says so. It is a house default
+    (a switch, not a tenant's vocabulary), so every existing caller reads exactly as before.
 
     A map belongs when it names a carrier row the tenant still has (`carrier_id`), else when its own
     label folds to a code the tenant declared — which is how a map orphaned by a replaced carrier
     row keeps its devices instead of dropping them onto the unnamed row. Nothing declared keeps
     nothing.
 
-    Returns {maps, dropped, declared, matched_by, nothing_declared} — the dropped rows carry a
-    `reason` in words, so a surface can state the absence rather than silently showing one row less.
+    Returns {maps, dropped, declared, matched_by, nothing_declared, declaration_unreadable} — the
+    dropped rows carry a `reason` in words, so a surface can state the absence rather than silently
+    showing one row less.
     """
     rows = [r for r in (carrier_rows or []) if r]
     ids = {str(r.get("id")) for r in rows if r.get("id")}
     declared = sorted({c for c in (_carrier_code(r.get("code") or r.get("name")) for r in rows) if c})
+    # WHY A MAP WAS NOT THIS TENANT'S, in the three shapes that are three different facts.
+    if not declaration_read:
+        no_answer = DROP_UNREADABLE
+    elif not declared:
+        no_answer = DROP_NOTHING_DECLARED
+    else:
+        no_answer = DROP_NOT_DECLARED
     kept, dropped, matched = [], [], {}
-    for m in (maps or []):
+    for i, m in enumerate(maps or []):
         cid = str((m or {}).get("carrier_id") or "")
+        # KEYED ON THE MAP, not on its carrier id: two maps orphaned of their carrier both carry a
+        # blank id and collided on one entry, so a second rescued row had no verdict of its own.
+        key = cid or f"{(m or {}).get('id') or ''}#{i}"
         if cid and cid in ids:
             kept.append(m)
-            matched[cid] = MATCH_CARRIER_ID
+            matched[key] = MATCH_CARRIER_ID
             continue
         if declared and _carrier_code((m or {}).get("label")) in declared:
             kept.append(m)
-            matched[cid] = MATCH_DECLARED_LABEL
+            matched[key] = MATCH_DECLARED_LABEL
             continue
         dropped.append({"carrier_id": cid or None, "label": (m or {}).get("label"),
-                        "reason": (DROP_NOTHING_DECLARED if not declared else DROP_NOT_DECLARED)})
+                        "reason": no_answer})
     return {"maps": kept, "dropped": dropped, "declared": declared, "matched_by": matched,
-            "nothing_declared": not declared}
+            # "nobody declared anything" and "we could not ask" are two facts, and a surface that
+            # cannot tell them apart blames the tenant for a failed read.
+            "nothing_declared": bool(declaration_read and not declared),
+            "declaration_unreadable": not declaration_read}
 
 
 def policies_from(maps):
@@ -143,13 +168,17 @@ def load_carrier_gate(client, org_id):
     except Exception as e:
         print(f"WARN payables load_carrier_gate: source maps unreadable (house default applies): {e}")
         maps = []
+    carrier_rows, read = [], True
     try:
         carrier_rows = (client.schema("commcalc").table("carrier").select("id,name,code,is_default")
                         .eq("org_id", org_id).limit(200).execute().data) or []
     except Exception as e:
+        # THE FAILURE IS CARRIED, not flattened into "they declared nothing". Both answers identify
+        # no map — the safe direction — but only one of them is true, and the other one accuses the
+        # tenant of a setup gap they do not have.
         print(f"WARN payables load_carrier_gate: carrier rows unreadable (nothing identified): {e}")
-        carrier_rows = []
-    return maps_declared(maps, carrier_rows)
+        read = False
+    return maps_declared(maps, carrier_rows, declaration_read=read)
 
 
 def load_policies(client, org_id):

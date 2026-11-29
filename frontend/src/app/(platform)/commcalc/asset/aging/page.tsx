@@ -67,6 +67,9 @@ type Aging = {
    *  below rather than being one row fewer on the screen. */
   carrier_gate?: {
     declared: string[]; nothing_declared: boolean
+    /** The carrier list could not be READ — which is not the same as there being none, and must
+     *  never be reported as this company's own setup gap. */
+    declaration_unreadable?: boolean
     not_this_company: { carrier_id: string|null; label: string|null; reason: string }[]
   }
   sources?: { asset_ledger: number; payable_ledger: number }
@@ -478,8 +481,12 @@ export default function AgingPage() {
             <div style={{ fontSize:12, color:'var(--text3)', marginBottom:14 }}>
               ℹ︎ {data.carrier_gate.not_this_company.map(c => c.label || 'an unnamed carrier').join(', ')}
               {data.carrier_gate.not_this_company.length > 1 ? ' have' : ' has'} payment settings
-              saved here, but {data.carrier_gate.not_this_company[0].reason}. Add the carrier under
-              Admin → Carriers if that is wrong.
+              saved here, but {data.carrier_gate.not_this_company[0].reason}.
+              {/* THE ADVICE BELONGS TO ONE OF THE TWO STATES ONLY. Where the carrier list could not
+                  be READ, telling somebody to go and add a carrier accuses them of a setup gap they
+                  do not have — the read is the thing that failed, and it says so above. */}
+              {!data.carrier_gate.declaration_unreadable
+                && <> Add the carrier under Admin → Carriers if that is wrong.</>}
             </div>
           )}
           {/* WARN alert — the window is the CARRIER'S declared number (mig 1091), never a literal.

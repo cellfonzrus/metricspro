@@ -151,8 +151,10 @@ check("b2. the carrier-word fold is the one home's, not a second copy",
 # ── (c) THE DECLARATION IS A REQUIRED ARGUMENT ───────────────────────────────────────────────────
 _sig = inspect.signature(U.maps_declared)
 check("c1. maps_declared requires the org's carrier rows",
-      list(_sig.parameters) == ["maps", "carrier_rows"]
-      and all(p.default is inspect.Parameter.empty for p in _sig.parameters.values()))
+      [n for n, p in _sig.parameters.items()
+       if p.kind is not inspect.Parameter.KEYWORD_ONLY] == ["maps", "carrier_rows"]
+      and all(p.default is inspect.Parameter.empty for p in _sig.parameters.values()
+              if p.kind is not inspect.Parameter.KEYWORD_ONLY))
 try:
     U.maps_declared([{"carrier_id": "x", "label": "Y"}])
     _refused = False
@@ -175,6 +177,24 @@ check("d2. every dropped row says why, in words",
 _none = U.maps_declared(_MAPS, [])
 check("d3. nothing declared keeps nothing and says so",
       _none["maps"] == [] and _none["nothing_declared"] is True and len(_none["dropped"]) == 2)
+# A FAILED READ IS NOT A CONFIGURATION ANSWER (found by the security pass on PR #779 before it
+# merged). The gate used to hand an empty carrier list to the fold when the read had merely FAILED,
+# so the surface said "this company has not declared a carrier yet" and told an administrator to add
+# a carrier they already had. The platform's own rule: an unreadable feed is not an empty one.
+_unread = U.maps_declared(_MAPS, [], declaration_read=False)
+check("d3a. an unreadable declaration says so and never blames the setup",
+      _unread["declaration_unreadable"] is True and _unread["nothing_declared"] is False
+      and all(d["reason"] == U.DROP_UNREADABLE for d in _unread["dropped"]), _unread)
+check("d3b. and it still identifies nothing — the safe direction is kept",
+      _unread["maps"] == [])
+check("d3c. the three reasons are three different sentences",
+      len({U.DROP_UNREADABLE, U.DROP_NOTHING_DECLARED, U.DROP_NOT_DECLARED}) == 3)
+check("d3d. the gate carries a failed carrier read through instead of flattening it",
+      "declaration_read=read" in UNSOLD_CODE.split("def load_carrier_gate", 1)[1]
+      .split("\ndef ", 1)[0])
+check("d3e. two orphans rescued by their own words each get their own verdict",
+      len(U.maps_declared([{"carrier_id": None, "label": "Shape One"},
+                           {"carrier_id": "", "label": "Shape One"}], _ROWS)["matched_by"]) == 2)
 check("d4. an orphaned id whose own words ARE declared keeps its devices",
       [m["label"] for m in U.maps_declared(
           [{"carrier_id": "gone", "label": "Shape One"}], _ROWS)["maps"]] == ["Shape One"])
@@ -186,6 +206,10 @@ _AGING = ASSET.split("async def get_aging", 1)[1].split("\n@router", 1)[0]
 check("e1. the aging report reads the gate", "load_carrier_gate(" in _AGING)
 check("e2. and publishes what the gate did not treat as this tenant's",
       '"carrier_gate"' in _AGING and "not_this_company" in _AGING)
+check("e2a. and says when the declaration could not be READ, not that there is none",
+      "declaration_unreadable" in _AGING
+      and "declaration_unreadable" in src("frontend/src/app/(platform)/commcalc/asset/aging/"
+                                          "page.tsx", base=ROOT))
 check("e3. the per-carrier fold and the window ladder are both built from the gated maps",
       "aging_by_carrier(all_rows, policies, maps" in _AGING
       and "policies_from(maps)" in _AGING
@@ -241,6 +265,9 @@ check("h2. control: the carrier-word scan matches a spelled carrier",
 check("h3. control: the gate can refuse every map",
       U.maps_declared(_MAPS, [{"id": "nobody", "name": "Shape Nine", "code": "shape-nine"}])
       ["maps"] == [])
+check("h3a. control: the fold can tell a failed read from an empty one",
+      U.maps_declared(_MAPS, [])["dropped"][0]["reason"]
+      != U.maps_declared(_MAPS, [], declaration_read=False)["dropped"][0]["reason"])
 check("h4. control: a map naming a live carrier row is kept by that id",
       U.maps_declared([_MAPS[0]], _ROWS)["matched_by"]["live-1"] == U.MATCH_CARRIER_ID)
 

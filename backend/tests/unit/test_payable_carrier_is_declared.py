@@ -147,3 +147,37 @@ def test_C1_every_unattributed_device_is_counted_not_just_the_first():
     shelf = [{"aging_bucket": A.BUCKET_MISSED, "owed_to_vip": 1.0} for _ in range(7)]
     fold = U.aging_by_carrier(shelf, U.policies_from(two), two)
     assert fold["devices_with_no_carrier"] == 7
+
+
+# ── D. A FAILED READ IS NOT A CONFIGURATION ANSWER ───────────────────────────────────────────────
+# Found by the security pass on PR #779 before it merged. The gate's fail-soft path handed
+# `maps_declared` an EMPTY carrier list when the read had merely FAILED, so the surface said "this
+# company has not declared a carrier yet" and told the admin to go and add one — a false statement
+# about their configuration, attributed to a transient read. The platform's own rule: an unreadable
+# feed is not an empty one.
+def test_D1_an_unreadable_declaration_says_so_and_never_blames_the_setup():
+    gate = U.maps_declared(HOUSE_MAPS, [], declaration_read=False)
+    assert gate["declaration_unreadable"] is True
+    assert gate["nothing_declared"] is False, "nobody said nothing — we could not ask"
+    assert all(d["reason"] == U.DROP_UNREADABLE for d in gate["dropped"])
+    assert U.DROP_UNREADABLE != U.DROP_NOTHING_DECLARED
+
+
+def test_D2_a_genuinely_empty_declaration_still_reads_as_nothing_declared():
+    gate = U.maps_declared(HOUSE_MAPS, [])
+    assert gate["nothing_declared"] is True and gate["declaration_unreadable"] is False
+    assert all(d["reason"] == U.DROP_NOTHING_DECLARED for d in gate["dropped"])
+
+
+def test_D3_an_unreadable_declaration_still_identifies_nothing():
+    """The safe direction is kept: a failed read must not widen what is attributed."""
+    assert U.maps_declared(HOUSE_MAPS, [], declaration_read=False)["maps"] == []
+
+
+def test_D4_two_orphans_rescued_by_their_own_words_each_get_their_own_verdict():
+    """`matched_by` was keyed on `carrier_id`, so two maps with no id collided on one entry."""
+    orphans = [{"carrier_id": None, "label": "Shape One"}, {"carrier_id": "", "label": "Shape One"}]
+    gate = U.maps_declared(orphans, [{"id": "live", "name": "Shape One", "code": "shape-one"}])
+    assert len(gate["maps"]) == 2
+    assert len(gate["matched_by"]) == 2
+    assert set(gate["matched_by"].values()) == {U.MATCH_DECLARED_LABEL}

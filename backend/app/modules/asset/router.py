@@ -1960,6 +1960,10 @@ async def get_aging(
         "carrier_gate": {
             "declared": carrier_gate["declared"],
             "nothing_declared": carrier_gate["nothing_declared"],
+            # A READ THAT FAILED IS NOT A CONFIGURATION ANSWER. Both states identify no carrier, but
+            # only one of them is the tenant's own setup, and a screen that cannot tell them apart
+            # tells an administrator to add a carrier they have already added.
+            "declaration_unreadable": carrier_gate["declaration_unreadable"],
             "not_this_company": carrier_gate["dropped"],
         },
         "aging_policy": {

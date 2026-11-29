@@ -36165,6 +36165,31 @@ surfaced as a 500.
 
 No migration. No new table, endpoint or report.
 
+**THE SECURITY PASS (project rule 2026-10-30), and the defect it caught before merge.** Verdict:
+PASS — no cross-tenant exposure, every new and moved read org-scoped. Both reads in
+`load_carrier_gate` carry the SAME `org_id`, so one tenant's maps can never meet another tenant's
+carrier rows; the label-fold is a pure string function with no client and no org; `carrier_gate`
+publishes only the requester's own `declared` codes and its own dropped rows' label + reason (never
+`maps` or `matched_by`, so no `source_table` / `imei_field` rides along); `item_columns` is a static
+code constant with no tenant data; and the change is strictly narrowing — rows shown can only shrink.
+
+It also found a **correctness defect in the fail-soft path**, which is the house's "an unreadable
+feed is not an empty one" rule arriving here: a carrier read that merely FAILED arrived at the fold
+as an empty carrier list, so the surface reported `nothing_declared` — *"this company has not
+declared a carrier yet"* — and the screen told an administrator to go and add a carrier they already
+had. A transient failure described as the tenant's own setup gap, and on a tenant whose devices come
+through `ledger_sourced_maps` it would have produced an EMPTY aging report that blamed their setup.
+There are now **three** reasons, because they are three different facts: `DROP_NOT_DECLARED`,
+`DROP_NOTHING_DECLARED` and `DROP_UNREADABLE`. `maps_declared(..., declaration_read=)` carries the
+caller's answer (a switch, so a house default is right here and every existing caller is
+byte-identical), `/asset/aging` publishes `carrier_gate.declaration_unreadable`, and the screen
+withholds the "add the carrier" advice in that state. The safe direction is unchanged: a failed read
+still identifies nothing. Locked by §d3a–d3e and §e2a, with a negative control; regressions in both
+the unit and the integration file.
+
+A second, cosmetic finding fixed in the same pass: `matched_by` was keyed on `carrier_id`, so two
+maps orphaned of their carrier both carried a blank id and collided on one entry.
+
 ---
 
 ## §COMMCALC-27. THE OPERATOR'S INPUT IS SERVICED BEFORE THE NEXT FRAME TICK (owner report 2026-10-22)
