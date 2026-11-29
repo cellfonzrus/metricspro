@@ -291,6 +291,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/helpdesk/dashboard' },
   { path: '/helpdesk/new' },
   { path: '/helpdesk/settings' },
+  { path: '/home', label: 'Home', aliases: ['home', 'landing page', 'my modules', 'module tiles', 'dashboard tiles', 'start page'], menuless: 'the tiled landing page (§CORE-56) — it IS where the sidebar lands you, so listing it as a row inside the sidebar would be a module group linking to the page that draws the module groups; reached by the brand mark, by rbac.homeFor after sign-in, and findable by name from either search box' },
   { path: '/hr' },
   { path: '/hr/compliance' },
   { path: '/hr/employee-database' },

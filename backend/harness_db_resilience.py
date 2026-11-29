@@ -1913,7 +1913,27 @@ _all_routes = _flatten_routes(real_app.routes)
 # documents and connectors from the same request, that a franchise company running no carrier is
 # asked for no wireless report, and that a seeded portal PASSWORD appears nowhere in the payload
 # (only `_connector_creds`' presence flags, which discard the value).
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1881"))
+# 1881 -> 1883, 2026-11-29 (PR for §CORE-56, the tiled landing page). RE-VERIFIED THE HOUSE WAY:
+# `git fetch origin main` first, then `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'`
+# shows exactly TWO added routes and none removed:
+#   GET /core/ui-pref   — THIS person's own stored UI preference for a declared key
+#   PUT /core/ui-pref   — save it
+# Gate: NONE beyond "signed in", and that is the design, not an omission. These decide only which of
+# the tiles a person can ALREADY open their own landing page draws, and whether their own left bar
+# starts pinned — the same posture as `/account/password`, and refusing a rep here would land them on
+# a page they cannot configure. WHAT A TILE MAY CONTAIN is gated elsewhere, by `lib/hub-gate`, which
+# every tiled surface in this product shares.
+# Money: NONE, and structurally so. No ledger, rate, amount, period or commission figure is read or
+# written, and nothing on any data path reads `core.user_ui_pref` — the integration test asserts the
+# whole payload is two declared fields, `hidden_modules` and `sidebar_pinned`.
+# Cross-tenant negatives: THE ROUTES TAKE NO USER AND NO ORG. Both ids come from the request's own
+# token (`_uid_from_token`) and its acting membership (`_resolve_caller`), so there is no shape of
+# this API that reads or writes somebody else's row — `harness_landing_tiles_lock.py` §E3b fails the
+# build if either signature grows one. The integration test proves a login that belongs to TWO
+# tenants keeps a separate choice in each, that a caller smuggling `user_id`/`org_id` in the body AND
+# the query still writes only its own row, and that an `x-active-org` naming a tenant the login is
+# not in falls back to its own membership rather than writing there.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1883"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

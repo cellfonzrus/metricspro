@@ -95,7 +95,9 @@ const toHubItem = (it: NavItem): HubItem => ({
   href: it.href, icon: it.icon || ITEM_ICON, label: it.label || it.href, desc: '',
 })
 // Deterministic one-line tile description from its items: first three labels, elided when longer.
-const tileDesc = (items: HubItem[]): string => {
+// EXPORTED since 2026-11-29 (§CORE-56) so `lib/landing-tiles.ts` describes a module tile the same way
+// a module's own hub describes its tiles — one wording rule, dereferenced, never a second copy.
+export const tileDesc = (items: HubItem[]): string => {
   const labels = items.map(i => i.label).slice(0, 3)
   return labels.join(' · ') + (items.length > 3 ? ' · …' : '')
 }

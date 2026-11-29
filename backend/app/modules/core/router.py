@@ -5792,6 +5792,88 @@ def get_workflows(wf: str = "", wfstep: str = ""):
             "located": _workflow_index.locate(wf, wfstep)}
 
 
+# ── A PERSON'S OWN UI PREFERENCE (owner 2026-11-29, index §CORE-56, mig 1139) ───────────────────
+# *"a checkbox against each module on the left will either display that tile or hide that tile to
+# reduce clutter and make the left module bar collapsible"*. The checkbox has to be remembered, per
+# PERSON, so these two routes are its store.
+#
+# THE SECURITY PROPERTY, STATED ONCE. The row these routes touch is keyed on (org, user, key), and
+# BOTH of those ids come from the request's OWN token — `_uid_from_token` for the person and
+# `_resolve_caller`'s acting membership for the tenant. There is no parameter here that names a user
+# or an org, so no shape of this API can read or write somebody else's preference, and a login that
+# belongs to two companies keeps a separate choice in each. The declared `key` is checked against
+# `user_ui_pref.ALLOWED_KEYS` so this cannot become a free-form per-user blob store (and `pref_key`
+# carries a CHECK constraint in mig 1139 saying the same thing a second time, at the table).
+#
+# NO ROLE GATE, DELIBERATELY. This decides only which of the tiles a person can ALREADY open their
+# own landing page draws, and whether their own menu starts pinned. It reveals nothing, grants
+# nothing and is refusable to nobody — the same posture as `/account/password`. What a tile may
+# contain is decided elsewhere, by the gate every tiled surface shares (`lib/hub-gate`).
+from app.modules.core import user_ui_pref as _ui_pref   # noqa: E402
+
+
+class UiPrefIn(LaxModel):
+    key: str = ""
+    value: Any = None
+
+
+def _ui_pref_who(authorization: str, active_org: str):
+    """The caller, resolved from their OWN token: (org_id, user_id). 401 with no valid token, 503
+    when the membership store cannot answer (an honest "can't tell", never a silent yes), 403 for a
+    token with no tenant."""
+    uid = _uid_from_token(authorization)
+    if not uid:
+        raise HTTPException(401, "Sign in to save how your app looks.")
+    try:
+        caller = _resolve_caller(get_supabase(), uid, active_org)
+    except Exception:
+        raise HTTPException(503, "Your account is temporarily unavailable — try again in a moment.")
+    if not caller or not caller.get("org_id"):
+        raise HTTPException(403, "Your login is not a member of a company yet.")
+    return caller["org_id"], uid
+
+
+@router.get("/ui-pref")
+def get_ui_pref(key: str = "landing", authorization: str = Header(default=""),
+                x_active_org: str = Header(default="")):
+    """THIS person's own stored UI preference for `key`, normalized.
+
+    `stored` is False when nothing was read — no row yet, or migration 1139 not applied — and
+    `value` is then the declared default, which is today's behaviour exactly (every module tile
+    shown, the left module bar pinned open). A surface can therefore say "not saved yet" rather
+    than imply a choice that was never made."""
+    if not _ui_pref.is_allowed_key(key):
+        raise HTTPException(400, "Unknown preference '%s'." % key)
+    org_id, uid = _ui_pref_who(authorization, x_active_org)
+    out = _ui_pref.read_pref(get_supabase(), org_id, uid, key)
+    return {"key": key.strip(), "value": out["value"], "stored": out["stored"]}
+
+
+@router.put("/ui-pref")
+def put_ui_pref(body: UiPrefIn, authorization: str = Header(default=""),
+                x_active_org: str = Header(default="")):
+    """Save THIS person's own UI preference. The value is normalized before it is stored, so a row
+    can hold neither an undeclared field nor an unbounded list.
+
+    A write that did not happen is REPORTED, never reported as a success (§19.41). NOTHING about WHY
+    is interpolated into the sentence, deliberately: the commonest cause is this platform's own
+    `relation … does not exist` before migration 1139 is applied, and a database's error text in
+    customer-facing copy is §19.36 / §19.38's defect — `app/core/setup_notice.py` is the boundary
+    that already decides who may read it, and it would rewrite this whole sentence if one appeared,
+    taking the half that tells the person what to expect with it. The real text reaches the log and
+    the platform super admin through that boundary."""
+    key = (body.key or "").strip()
+    if not _ui_pref.is_allowed_key(key):
+        raise HTTPException(400, "Unknown preference '%s'." % (key or ""))
+    org_id, uid = _ui_pref_who(authorization, x_active_org)
+    try:
+        value = _ui_pref.write_pref(get_supabase(), org_id, uid, key, body.value)
+    except Exception:
+        raise HTTPException(503, "Your choice could not be saved just now — it applies on this "
+                                 "screen for now.")
+    return {"key": key, "value": value, "stored": True}
+
+
 # ── Platform Operator Console (migs 980/981, owner directive 2026-09-05) ─────────────────────────
 # "Need to separate the super admin access … from Cellfonz r us tenant, make a separate view for the
 # super admin but the option for the super admin to log in to any tenant from it".

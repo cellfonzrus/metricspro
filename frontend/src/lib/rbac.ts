@@ -1607,6 +1607,18 @@ const GROUP_ICON: Record<string, string> = {
 }
 export function groupIcon(group: string): string { return GROUP_ICON[group] || GROUP_ICON_FALLBACK }
 
+// IS THIS GROUP ONE OF THE DERIVED REPORT-DIRECTORY CATEGORIES? — the one home (§CORE-56).
+// `applyNavLayout` duplicates the SAME NavItem objects into these categories, so a surface that
+// walks the arranged groups sees every report page twice: once in its module group and once here.
+// The sidebar wants that (the directory is a second way to find a report); a surface that draws ONE
+// card per module does not, or every report would get a duplicate module tile. Both now ask this
+// rather than keeping a private `new Set(REPORT_CATEGORIES.map(c => c.label))` — the platform layout
+// had exactly that copy, which is one rename away from disagreeing with the declaration above.
+const REPORT_CATEGORY_NAMES = new Set(REPORT_CATEGORIES.map(c => c.label))
+export function isReportCategoryGroup(group: string): boolean {
+  return REPORT_CATEGORY_NAMES.has(group)
+}
+
 // Apply a per-org sidebar layout (admin config) ON TOP of the already-filtered groups: move an item to
 // a different group, DUPLICATE it into additional groups (`also`), or hide it. Items with no override
 // keep their built-in group. Default group order is preserved; a brand-new group name lands at the end.
@@ -2214,8 +2226,26 @@ function pageOverrideForPath(perms: Permissions, path: string): boolean | undefi
 // landing (who lands there, which tiles it carries) comes from the server, never from here.
 export const REP_LANDING = '/my'
 
+// THE MODULE LANDING (owner 2026-11-29, index §CORE-56). Where a viewer with no landing of their own
+// arrives: one tile per module they have, instead of a module's report. Named ONCE, here beside
+// REP_LANDING and for the same reason — it is a route, so the frontend must spell it in one place and
+// `backend/harness_landing_tiles_lock.py` fails the build if the literal appears a second time.
+//
+// WHY IT IS THE DEFAULT HOME. Before this, `homeFor` fell back to '/commcalc' — the Commissions
+// dashboard. That is a POLICY default (a page), not a tenant's vocabulary, so changing it is a
+// house-wide decision and not the per-tenant code RULE TWO forbids. A role with a configured `home`
+// keeps it; a viewer the server declares a landing for (`rep_surface.landing`) keeps theirs.
+export const MODULE_LANDING = '/home'
+
 export function canAccessPath(perms: Permissions, path: string): boolean {
   if (path === '/' || path.startsWith('/account/password')) return true
+  // THE MODULE LANDING is never refusable, for the same reason the rep landing above is not: it
+  // shows a person only tiles for modules they can ALREADY open, and it is where this app lands a
+  // viewer with no home of their own. Without this it would fall through to the module ladder,
+  // match no nav item, and bounce every non-super-admin straight off the page they were sent to —
+  // the "Redirecting…" loop the comment below this function's fallback already warns about.
+  // What a tile may CONTAIN is gated elsewhere, by `lib/hub-gate`, which every tiled surface shares.
+  if (path === MODULE_LANDING) return true
   // The landing shows a person their own things only, so it is never refusable — the same posture as
   // the password page. Without this a store manager, who is NOT confined and therefore gated on a
   // nav item's module like anyone else, could be bounced off the page they are being landed on.
@@ -2305,7 +2335,12 @@ export function homeFor(perms: Permissions): string {
   // The SERVER decides whether this viewer is landed on the tiled page (owner 2026-11-04: "when the
   // sales reps or the store manager logs in they land on that landing page"). It sends `landing`
   // only for a viewer that applies to, so a market/company role keeps its configured home exactly.
-  return perms.rep_surface?.landing || perms.home || '/commcalc'
+  // The house default is the MODULE LANDING (owner 2026-11-29, §CORE-56) — one tile per module this
+  // viewer has, rather than one module's report. '/commcalc' was the old fallback, which landed every
+  // role without a configured home inside the Commissions dashboard whether or not commissions were
+  // their work (and bounced the ones whose report clearance did not reach it, into safeHomeFor's
+  // first-nav-item fallback). A role WITH a configured `home` is untouched.
+  return perms.rep_surface?.landing || perms.home || MODULE_LANDING
 }
 
 // A landing the user can actually open. The configured home may be gated off — e.g. it
