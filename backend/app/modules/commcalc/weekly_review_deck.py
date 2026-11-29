@@ -23,17 +23,54 @@ cannot describe one figure three ways.
 #: and the deck's table are the same question asked twice, so the shape is declared ONCE, here, and
 #: the frontend reads it from the payload rather than keeping its own copy.
 #:
-#: `(heading, field)` — the field is the row key as the fold serves it.
+#: `(heading, field, kind)` — the field is the row key as the fold serves it, and the kind is what
+#: the number MEANS, so a renderer formats it without keeping its own opinion per column. The kinds
+#: are the only vocabulary a caller needs: `text`, `money`, `count`, `days`.
+#:
+#: THE COLUMN THAT WENT MISSING (owner report 2026-11-29: *"Boost / VIP 60 days 1704 841
+#: $196,251.05"* — five cells under six headings). "Within the window" was shown on the screen and
+#: in the spreadsheet, each deriving it from the buckets itself, and this declaration — the deck's —
+#: did not carry it at all. Three copies of one table's shape, and the copy that lost a column
+#: rendered every number after `Devices` one column to the left. The shape now has ONE home: this
+#: table, served on the pack (`item_columns`) and rendered by the screen from the payload, so a
+#: column cannot exist on one surface and not another.
+COL_TEXT, COL_MONEY, COL_COUNT, COL_DAYS = "text", "money", "count", "days"
+
 ITEM_COLUMNS = {
-    "profit": (("Store", "address"), ("Revenue", "revenue"), ("Net", "net_profit")),
-    "accessory": (("Store", "store_code"), ("Target", "target"), ("Sold", "achieved"),
-                  ("Gap", "gap")),
-    "commission": (("Rep", "rep"), ("Store", "store_code"), ("Payout", "payout")),
-    "rep_watch": (("Rep", "rep"), ("Store", "store_code"), ("Why", "verdict")),
-    "aging": (("Carrier", "label"), ("Sell within", "sell_within_days"), ("Devices", "devices"),
-              ("Past the window", "missed"), ("Owed", "owed")),
-    "payroll": (("Store", "store_code"), ("Payroll", "amount")),
+    "profit": (("Store", "address", COL_TEXT), ("Revenue", "revenue", COL_MONEY),
+               ("Net", "net_profit", COL_MONEY)),
+    "accessory": (("Store", "store_code", COL_TEXT), ("Target", "target", COL_MONEY),
+                  ("Sold", "achieved", COL_MONEY), ("Gap", "gap", COL_MONEY)),
+    "commission": (("Rep", "rep", COL_TEXT), ("Store", "store_code", COL_TEXT),
+                   ("Payout", "payout", COL_MONEY)),
+    "rep_watch": (("Rep", "rep", COL_TEXT), ("Store", "store_code", COL_TEXT),
+                  ("Why", "verdict", COL_TEXT)),
+    "aging": (("Carrier", "label", COL_TEXT), ("Sell within", "sell_within_days", COL_DAYS),
+              ("Devices", "devices", COL_COUNT), ("Within the window", "within_window", COL_COUNT),
+              ("Past the window", "missed", COL_COUNT), ("Owed", "owed", COL_MONEY)),
+    "payroll": (("Store", "store_code", COL_TEXT), ("Payroll", "amount", COL_MONEY)),
 }
+
+
+#: The two columns that are not simply "print this field": a store whose address the profit report
+#: knows and whose code it does not, and a gap that is NULL because nobody set a target — which
+#: must not render as "—", because an empty gap reads as nothing owing. Declared here so the whole
+#: table shape stays in one home rather than half of it living in a screen's switch statement.
+COLUMN_NOTES = {
+    ("profit", "address"): {"fallback": "store_code"},
+    ("accessory", "gap"): {"null_text": "no target saved"},
+}
+
+
+def item_columns_payload():
+    """The table shape every surface renders, as the pack serves it. PURE.
+
+    The screen reads THIS rather than keeping its own header list and its own cell list — the
+    arrangement that let one copy lose a column. `harness_weekly_review_table_shape.py` fails the
+    build if a surface grows its own copy back."""
+    return {key: [{"heading": h, "field": f, "kind": k, **COLUMN_NOTES.get((key, f), {})}
+                  for h, f, k in cols]
+            for key, cols in ITEM_COLUMNS.items()}
 
 #: How many rows of an item's table a slide carries. A slide is not a spreadsheet: the point is the
 #: worst few, and the exported file carries every row.
@@ -83,8 +120,8 @@ def item_table(item, limit=ROWS_PER_SLIDE):
     rows = item_rows(item, limit)
     if not rows:
         return None
-    return {"headers": [h for h, _k in cols],
-            "rows": [[r.get(k) for _h, k in cols] for r in rows]}
+    return {"headers": [h for h, _f, _k in cols],
+            "rows": [[r.get(f) for _h, f, _k in cols] for r in rows]}
 
 
 #: The column a slide CHARTS for each item, and the row label beside it. A chart is the same rows

@@ -7,8 +7,8 @@ import ReportExportBar from '@/components/ReportExportBar'
 import DrillDownPanel, { type DrillPanel } from '@/components/DrillDownPanel'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
 import {
-  WR_WINDOW_WORD, reviewsOf, rowMoney, rowText, screenFigure, weeklyReviewSheets,
-  type Review, type ReviewItem, type ReviewPack, type ReviewRow,
+  WR_WINDOW_WORD, columnText, columnValue, reviewsOf, screenFigure, weeklyReviewSheets,
+  type ItemColumn, type Review, type ReviewItem, type ReviewPack, type ReviewRow,
 } from '@/lib/weekly-review-export'
 
 // WEEKLY PERFORMANCE REVIEW — the Monday review pack (owner 2026-11-16, index §COMMCALC-76).
@@ -54,10 +54,12 @@ const tabBtn = (on: boolean): React.CSSProperties => ({
   background: on ? 'var(--surface2)' : 'var(--surface)', fontWeight: on ? 700 : 400,
 })
 
-function ItemCard({ item, panel, refusal }: {
+function ItemCard({ item, panel, refusal, columns }: {
   item: ReviewItem
   panel?: DrillPanel
   refusal?: Refusal
+  /** The table shape for THIS item, as the pack declared it. */
+  columns?: ItemColumn[]
 }) {
   const [open, setOpen] = useState(false)
   const measured = item.state === 'measured'
@@ -88,7 +90,7 @@ function ItemCard({ item, panel, refusal }: {
         </div>
       )}
 
-      {measured && !!item.rows.length && <ItemRows item={item} />}
+      {measured && !!item.rows.length && <ItemRows item={item} columns={columns} />}
 
       {/* WHERE THE FIGURE CAME FROM — the shared panel where the relation behind every row is
           certain, and the server's own refusal, naming the report that does answer, where it is
@@ -111,69 +113,45 @@ function ItemCard({ item, panel, refusal }: {
   )
 }
 
-/** What each column of an item's table COMPARES, aligned with its headers below — the raw figure, not
- *  the formatted cell, so "$1,000" does not sort before "$9" and a missing figure stays missing. At
- *  module scope because `useTableSort` memoises on the reader's identity. */
-const ROW_VALUES: Record<string, (r: ReviewRow) => (string | number | boolean | null | undefined)[]> = {
-  profit: r => [r.address || r.store_code, r.revenue, r.net_profit],
-  accessory: r => [r.store_code, r.target, r.achieved, r.gap],
-  commission: r => [r.rep, r.store_code, r.payout],
-  rep_watch: r => [r.rep, r.store_code, r.verdict],
-  aging: r => [r.label, r.sell_within_days, r.devices,
-               Number(r.under45 || 0) + Number(r.warn || 0), r.missed, r.owed],
-  payroll: r => [r.store_code, r.amount],
-}
-
-/** The rows behind a measured item, in the shape that item carries. Rendering only; the server
- *  decided what a row says. */
-function ItemRows({ item }: { item: ReviewItem }) {
+/** The rows behind a measured item, in the shape the SERVER declares for that item.
+ *
+ *  Rendering only — and now not even the shape is this file's. Owner report 2026-11-29: an aging
+ *  row showed five cells under six headings, because the headers and the cells were two separate
+ *  hand-written lists here and a third lived in the deck. The pack serves `item_columns`
+ *  (`commcalc/weekly_review_deck.ITEM_COLUMNS`) and this renders it, so a heading without its cell
+ *  is no longer something a table can express. */
+function ItemRows({ item, columns }: { item: ReviewItem; columns?: ItemColumn[] }) {
   const head: React.CSSProperties = { textAlign: 'left', fontSize: 11, color: 'var(--text3)',
                                       padding: '4px 8px 4px 0', fontWeight: 600 }
   const cell: React.CSSProperties = { fontSize: 12, padding: '3px 8px 3px 0' }
-  const headers: Record<string, string[]> = {
-    profit: ['Store', 'Revenue', 'Net profit'],
-    accessory: ['Store', 'Target', 'Achieved', 'Gap'],
-    commission: ['Rep', 'Store', 'Payout'],
-    rep_watch: ['Rep', 'Store', 'Verdict'],
-    aging: ['Carrier', 'Sell within', 'Devices', 'Within the window', 'Past the window', 'Owed'],
-    payroll: ['Store', 'Payroll'],
-  }
-  const cells = (r: ReviewRow): string[] => {
-    switch (item.key) {
-      case 'profit': return [rowText(r.address || r.store_code), rowMoney(r.revenue),
-                             rowMoney(r.net_profit)]
-      // A store with no saved target says so in the cell: a gap of "—" could be read as nothing
-      // owing, and nobody set it a goal at all.
-      case 'accessory': return [rowText(r.store_code), rowMoney(r.target), rowMoney(r.achieved),
-                                r.gap === null ? 'no target saved' : rowMoney(r.gap)]
-      case 'commission': return [rowText(r.rep), rowText(r.store_code), rowMoney(r.payout)]
-      case 'rep_watch': return [rowText(r.rep), rowText(r.store_code), rowText(r.verdict)]
-      case 'aging': return [rowText(r.label),
-                            r.sell_within_days === null || r.sell_within_days === undefined
-                              ? '—' : `${r.sell_within_days} days`,
-                            rowText(r.devices), rowText(r.missed), rowMoney(r.owed)]
-      case 'payroll': return [rowText(r.store_code), rowMoney(r.amount)]
-      default: return ['—']
-    }
-  }
-  const cols = headers[item.key] || []
+  // Memoised because `useTableSort` memoises on the reader's identity, and a fresh array every
+  // render would make the reader fresh every render too.
+  const cols = useMemo(() => columns || [], [columns])
   // Sort the WHOLE set and then take the first 25: sorting the 25 already taken would answer
-  // "the largest of an arbitrary 25", which reads like the largest of all.
+  // "the largest of an arbitrary 25", which reads like the largest of all. The comparison is the
+  // raw figure the column names, never the formatted cell.
   const getCell = useCallback(
-    (r: ReviewRow, field: string) => (ROW_VALUES[item.key]?.(r) || [])[Number(field)],
-    [item.key])
+    (r: ReviewRow, field: string) => {
+      const col = cols[Number(field)]
+      return col ? columnValue(r, col) : undefined
+    },
+    [cols])
   const { sorted, sort, toggle } = useTableSort(item.rows, getCell)
   const rows = sorted.slice(0, 25)
-  if (!headers[item.key]) return null
+  if (!cols.length) return null
   return (
     <div style={{ marginTop: 10, overflowX: 'auto' }}>
       <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-        <thead><tr>{cols.map((h, j) => (
-          <SortableTh key={h} field={String(j)} sort={sort} onSort={toggle} style={head}>{h}</SortableTh>
+        <thead><tr>{cols.map((c, j) => (
+          <SortableTh key={c.heading} field={String(j)} sort={sort} onSort={toggle} style={head}>
+            {c.heading}
+          </SortableTh>
         ))}</tr></thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i}>{cells(r).map((c, j) => <td key={j} style={cell}>{c}</td>)}</tr>
+            <tr key={i}>{cols.map((c, j) => (
+              <td key={j} style={cell}>{columnText(r, c)}</td>
+            ))}</tr>
           ))}
         </tbody>
       </table>
@@ -185,6 +163,7 @@ function ItemRows({ item }: { item: ReviewItem }) {
     </div>
   )
 }
+
 
 export default function WeeklyReviewPage() {
   const today = new Date()
@@ -342,7 +321,8 @@ export default function WeeklyReviewPage() {
           {current.items.map(i => (
             <ItemCard key={i.key} item={i}
                       panel={(current.drilldown || {})[i.key]}
-                      refusal={(current.drilldown_refused || {})[i.key]} />
+                      refusal={(current.drilldown_refused || {})[i.key]}
+                      columns={(pack?.item_columns || {})[i.key]} />
           ))}
           <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 10 }}>
             {current.scope.store_codes.length} store(s) in this scope.

@@ -53716,6 +53716,12 @@ async def _weekly_review_pack(client, org_id, authorization, as_of, cfg, markets
     pack["period"] = period
     pack["config"] = dict(cfg)
     pack["filters"] = {"markets": sorted(declared.keys())}
+    # THE TABLE SHAPE, SERVED (owner report 2026-11-29). The screen, the deck and the spreadsheet
+    # each held their own copy of which columns an item's table shows, and the copy that lost
+    # "Within the window" rendered every number after it one column to the left. One declaration
+    # (`weekly_review_deck.ITEM_COLUMNS`), served here, rendered there.
+    from app.modules.commcalc import weekly_review_deck as _wrdeck
+    pack["item_columns"] = _wrdeck.item_columns_payload()
     return pack
 
 

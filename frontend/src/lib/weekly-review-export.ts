@@ -33,10 +33,53 @@ export type Review = {
   /** The pack's own opening — what this review is and how complete it is. Server-side, one home. */
   headline?: string[]
 }
+/** ONE COLUMN OF AN ITEM'S TABLE, as the SERVER declares it.
+ *
+ *  Owner report 2026-11-29: an aging row rendered five cells under six headings, so every number
+ *  after `Devices` sat one column to the left. The cause was three copies of one table's shape —
+ *  this screen's headers, this screen's cells, and the deck's `ITEM_COLUMNS` — and the copy that
+ *  had lost "Within the window" was the one the deck read. The shape now has one home
+ *  (`commcalc/weekly_review_deck.ITEM_COLUMNS`), served on the pack, and this file renders it:
+ *  a column cannot exist on one surface and be missing on another.
+ *
+ *  `kind` is what the figure MEANS, not how it looks — the formatting ruling stays here, with the
+ *  money home. `fallback` is the field to read when the first is blank; `null_text` is the word a
+ *  NULL must show instead of an em dash, because an empty gap reads as nothing owing. */
+export type ItemColumn = {
+  heading: string; field: string
+  kind: 'text' | 'money' | 'count' | 'days'
+  fallback?: string; null_text?: string
+}
+export type ItemColumns = Record<string, ItemColumn[]>
+
 export type ReviewPack = {
   as_of: string; period: string
   week: Review['week']
   company: Review | null; markets: Review[]; unplaced: Review | null
+  /** The table shape for each item, declared by the server. Absent only on a pack served by a
+   *  backend older than this field; `itemColumns` then renders nothing rather than guessing. */
+  item_columns?: ItemColumns
+}
+
+/** The raw figure a column COMPARES when the table is sorted — not the formatted cell, so "$1,000"
+ *  does not sort before "$9" and a missing figure stays missing. */
+export function columnValue(r: ReviewRow, col: ItemColumn): ReviewRow[string] {
+  const v = r[col.field]
+  if ((v === null || v === undefined || v === '') && col.fallback) return r[col.fallback]
+  return v
+}
+
+/** And the same cell as text. `days` carries its unit, because a bare 60 beside a bare 1,704 is two
+ *  numbers that look like the same kind of thing. */
+export function columnText(r: ReviewRow, col: ItemColumn): string {
+  const v = columnValue(r, col)
+  if (v === null || v === undefined) {
+    if (col.null_text) return col.null_text
+    return col.kind === 'money' ? rowMoney(v) : '—'
+  }
+  if (col.kind === 'money') return rowMoney(v)
+  if (col.kind === 'days') return `${v} days`
+  return rowText(v)
 }
 
 /** THE STATE IN WORDS — one home. The page and the file say the same thing about the same item. */
@@ -128,7 +171,10 @@ export function weeklyReviewSheets(pack: ReviewPack | null): ExportSheet[] {
       Carrier: c.label,
       'Sell within (days)': c.sell_within_days ?? '',
       'Window declared': c.declared ? 'yes' : 'no — the house default answered',
-      Devices: c.devices, 'Within the window': Number(c.under45 || 0) + Number(c.warn || 0),
+      // DEREFERENCED, never re-summed here: the server's fold counts the devices inside each
+      // carrier's own window and serves it on the cell (`within_window`). Adding the buckets up in
+      // this file was one of the three copies that let the column go missing elsewhere.
+      Devices: c.devices, 'Within the window': c.within_window,
       'Past the window': c.missed, Owed: c.owed,
       'Carrier named by': rowText(c.attribution),
     }))

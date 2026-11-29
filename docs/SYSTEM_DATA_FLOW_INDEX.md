@@ -7881,6 +7881,8 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /payables/filter-options` | `payables/router.py` `payables_filter_options` (canonical §13c; every option carries `store_key`) | §15 (module 095), §COMMCALC-25 |
 | `POST /payables/rebuild` | `payables/router.py` → `engine.build_ledger` | §15 (module 095) |
 | `GET /commcalc/my-shelf` | `commcalc/router.py` `my_shelf` — the rep's own shelf: composes `storeops.scope_keyset` (span), `commcalc/inventory_stock_age` (arrival + shelf test), `device_aging_policy` over declared `payable_source_map` (window) and `asset/inventory_buckets.inv_bucket` (device type). Owns NO arithmetic; reads `inventory_aging_device` and deliberately NOT `device_payable_ledger` (§COMMCALC-35.3) | §COMMCALC-31, §COMMCALC-35 |
+| `GET /asset/aging` (which carriers it shows, and the window it prints) | `payables/unsold_inventory.load_carrier_gate` — the org's `payable_source_map` rows gated by the org's own `commcalc.carrier` declaration, so a map left behind by a replaced carrier row is neither a row on the table nor the shortest window on the banner. Publishes `carrier_gate.not_this_company` with its reason in words. Lock `harness_payable_carrier_declared.py` | §COMMCALC-26.9, §39.4 |
+| `GET /commcalc/weekly-review` (the shape of every item's table) | `commcalc/weekly_review_deck.ITEM_COLUMNS` → `item_columns_payload()` on the pack; the screen and the deck render the same declaration, and the aging cell's `within_window` is the fold's own count | §COMMCALC-26.9, §COMMCALC-76 |
 | `GET /plan-installments` | `10726` | §8 |
 | `GET /payout-schedule` | `11948` | §7 |
 | `GET/POST /management-incentive/plans` | `28527/28534` | §9 |
@@ -36013,6 +36015,9 @@ Setting `net_terms_days = 12` would have invented a payment deadline no feed sta
 | --- | --- |
 | how long may a handset sit unsold, and when is it OUT OF POCKET | **`commcalc/device_aging_policy.py`** — PURE. `resolve_policy` (window + warn edge DERIVED from one declared fraction), `bucket`, `bucket_ladder`, `days_held`, `due_on`, `out_of_pocket` (three states: True / False / **None = not measured**, with its `basis` named — `due_date` beats `window`, and a SOLD device is never out of pocket) |
 | which devices are unsold, from whichever feed this carrier declares | **`payables/unsold_inventory.py`** — `load_policies`, `ledger_sourced_maps`, `fetch_unsold_from_ledger` (shapes the per-IMEI ledger into the aging report's own vocabulary), `stamp_aging` (THE universal flag, one computation feeding both the headline and every row) |
+| **which of these payment-source maps are THIS tenant's own carriers** | **`payables/unsold_inventory.load_carrier_gate`** (§COMMCALC-26.9) — the ONE reader of `payable_source_map` for a window or an attribution, dereferencing the org's `commcalc.carrier` rows through `report_labels.normalize_carrier_code`. Pure half `maps_declared(maps, carrier_rows)`, carrier rows REQUIRED; `policies_from(maps)` builds the windows from the gated maps alone. `load_policies` goes through it, so no caller can forget |
+| how many of a carrier's devices are INSIDE its window | **`payables/unsold_inventory.aging_by_carrier`** — `within_window`, a field of the cell (§COMMCALC-26.9). Every surface quotes it; none adds `under45 + warn` up itself |
+| which columns an item's table shows, and what each figure MEANS | **`commcalc/weekly_review_deck.ITEM_COLUMNS`** `(heading, field, kind)` — served on the pack as `item_columns` and rendered by the screen from the payload (§COMMCALC-26.9), so a heading over a missing cell cannot be expressed |
 | what the distributor's own feed says is due, at INVOICE grain | **`payables/vendor_invoice.py`** — `is_debt_line` (the debt test **shared** with the Daily Owed tab's date-grain read, so two grains cannot disagree about the same money), `group_invoices`, `summarize` |
 | what a handset cost | **`account/device_cogs.ma_unit_price_from_rows`** — already the P&L's price home. READ, never re-derived |
 | which days are in scope | **`commcalc/date_window.py`** (§COMMCALC-25) |
@@ -36055,7 +36060,108 @@ Same class: §COMMCALC-25 (the filters on the same screens, and the window home 
 (§3), §19.18 (a mechanism written and its callers left unwired is not a fix). Neighbours: §15 (module
 095 and `payable_source_map`), §23z (Device Payable as at a date — the other windowed payable surface,
 and the leading-edge lesson that a feed's own incompleteness is not a defect), §COMMCALC-03 (the
-handset price home this dereferences), §13a (the store→market resolver the ledger rows use).
+handset price home this dereferences), §13a (the store→market resolver the ledger rows use), §39.4
+(mig 1138 — a connector scoped to the carrier its documents belong to; the same declaration,
+dereferenced for a different surface the day before §COMMCALC-26.9).
+
+### COMMCALC-26.9 A CARRIER ON A TENANT'S REPORT IS A CARRIER THAT TENANT DECLARES (owner report 2026-11-29)
+
+Owner, verbatim: *"i ran performance overview and it showed me total in boost tenat … Boost / VIP 60
+days 1704 841 $196,251.05 / Total / MA 12 days 0 0 $0.00 … this needs to be fixed here and
+everywhere"*.
+
+**Two defects in one screenshot**, and the second one is visible in the owner's own paste: the row has
+FIVE cells under SIX headings, so `841` sits under "Within the window" and the money under "Past the
+window".
+
+**THE CLASS — a payment-source row is not a carrier declaration.** `commcalc.payable_source_map`
+(mig 095) was being read as the answer to *"which carriers does this tenant have"*. It is not that
+fact: it is the tenant's payment-source CONFIGURATION — where each carrier's devices, prices and
+sold-status are read from — and mig 095 seeded one row per carrier that existed at the time. A carrier
+row later replaced leaves its map behind, and the map goes on answering a question it was never the
+record of. The declaration already has a home: `commcalc.carrier` for the org, folded by
+`report_labels.normalize_carrier_code` — the same fold `report_kinds.tenant_declaration` uses to gate
+report kinds and connectors (§39.4, mig 1138, the day before).
+
+**MEASURED LIVE 2026-11-29, read-only, before anything was changed.** The house org holds **one**
+carrier row (`Boost Mobile`) and **two** active maps; the second names `carrier_id b6b2d596-…`, which
+exists in no `commcalc.carrier` row of any org. That one stale row was answering on **three** surfaces
+at once:
+
+| surface | what the stale row did |
+| --- | --- |
+| the weekly review pack's "Inventory aging by carrier" | the row the owner reported — a carrier the tenant does not have, 0 devices, $0.00 |
+| the aging report's own window banner | it prints the SHORTEST declared window when carriers disagree, so a **60-day company was told to sell within 12 days** and its windows called "mixed" |
+| `asset/router`'s weekly billing cadence | resolved from `maps[0]` — whichever row the database returned first |
+
+**THE DESIGN FIX.** `payables/unsold_inventory.load_carrier_gate` is now the ONE reader of
+`payable_source_map` for a window or an attribution, and it dereferences the org's own carrier rows.
+`load_policies` goes through it, so no surface can forget. The pure half is
+`maps_declared(maps, carrier_rows)` — the carrier rows are a **required** argument, never a default
+with a house carrier behind it (owner directive 2026-10-30): a caller that has not asked the org must
+not be able to answer. A map belongs when it names a carrier row the tenant still has, else when its
+own label folds to a code the tenant declared — which is how a map **orphaned** by a replaced carrier
+row keeps its devices instead of dropping them onto the unnamed row. **Nothing declared identifies
+nothing**, and the devices are then counted on the named "carrier not declared" row.
+
+**AN ABSENCE IS AN ANSWER.** `/asset/aging` publishes `carrier_gate.not_this_company` with a reason in
+words, and the aging page prints it — a row that simply disappears is indistinguishable from a read
+that failed.
+
+**VERIFIED THROUGH THE SHIPPED FUNCTIONS against the live rows, every tenant:**
+
+| tenant | declares | maps on file | on the report | window banner |
+| --- | --- | --- | --- | --- |
+| Cellfonz R Us | the one it declared | 2 | **1** (the other named in words) | **12 → 60 days** |
+| Luxelink Wireless LLC | the one it declared | 1 | 1 (matched by `carrier_id`) | 10 days, unchanged |
+| NY LOGISTICS | the one it declared | 0 | 0 | house default, unchanged |
+| Vzone | the one it declared | 0 | 0 | house default, unchanged |
+
+And the house shelf is **untouched**: 1,704 devices, 863 within, 841 past, $196,251.05 owed, 0
+unattributed — before the gate and after it. The foreign row goes; not one device moves.
+
+**THE SECOND DEFECT — one table, three shapes.** "Within the window" was derived at each surface that
+showed it (the screen's cells, the spreadsheet's sheet, the review's prose) and the deck's
+`ITEM_COLUMNS` did not carry it at all. Three copies of one table's shape, and the copy that lost a
+column rendered every number after `Devices` one column to the left. Fixed in two places at once:
+the count is now a field of the cell `payables/unsold_inventory.aging_by_carrier` produces
+(`within_window`), and the SHAPE is declared once in `weekly_review_deck.ITEM_COLUMNS`
+(`(heading, field, kind)`), served on the pack as `item_columns`, and rendered by the screen from the
+payload. A heading over a missing cell is no longer something a table can express.
+
+**A THIRD DEFECT, found by the new regression, not by reading.** `devices_with_no_carrier` was
+incremented inside the "first time this cell appears" branch, so it counted **one** however many
+devices were unattributed — and the prose quoting it says "N devices could not be attributed to a
+carrier". Latent on every tenant until one declared no carrier. Now counted per device.
+
+**THE SIBLINGS — checked, and one excused in the open.** `payables/engine.build_ledger` and
+`payables/refresh.refresh` also read every map, to delete+insert that carrier's leg of
+`device_payable_ledger`. Gating the BUILD on the declaration would **delete** a carrier's ledger rows
+the moment its carrier row went stale — a money change, which this house surfaces for the owner's
+approval rather than shipping inside a display fix. The READ side is gated either way, so no
+undeclared carrier reaches a screen; the stale house map has **0** unsold ledger rows, so nothing is
+hidden by the choice. The admin editor (`/payables/source-maps`) deliberately still lists every row:
+it is where a stale row is deleted.
+
+**LOCKED SO IT CANNOT UN-WIRE.** `backend/harness_payable_carrier_declared.py` (**34 checks, 4 armed
+negative controls**) — §a every reader of `payable_source_map` is a named one and `load_policies` no
+longer reads the table itself · §b the gate dereferences the declaration and spells no carrier's name
+· §c the declaration is a required argument, proved by calling without it · §d nothing declared
+identifies nothing, checked behaviourally · §e every caller is wired and the absence is published ·
+§f one "within the window", with the forbidden `under45 + warn` arithmetic scanned for in all four
+surfaces · §g one table shape, with the screen's own header list and cell list gone. Runs in
+`carrier-vocab-guard.yml`.
+
+**Tests (TDD — written RED first).** `backend/tests/unit/test_payable_carrier_is_declared.py` (10
+units over the live map and carrier shapes) · `backend/tests/integration/test_aging_carrier_is_declared_endpoint.py`
+(8 tests through the REAL app for three tenants, incl. one that declares nothing and the cross-tenant
+negative) · `frontend/src/lib/__tests__/weekly-review-columns.test.ts` (7, over the owner's own row).
+Two older fixtures that TYPED OUT the fold's output shape now BUILD it by calling the fold, because
+the hand-written copy is what went stale. `tests/fakes/supabase.py` gained `like`/`ilike`: the aging
+endpoint composes `.ilike("category", …)` and the double raised `AttributeError`, which the endpoint
+surfaced as a 500.
+
+No migration. No new table, endpoint or report.
 
 ---
 
