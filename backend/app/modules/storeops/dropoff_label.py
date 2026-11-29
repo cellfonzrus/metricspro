@@ -350,6 +350,19 @@ def resolve_readings(*, barcode: dict | None, text: str, profiles: list[dict]) -
     return out
 
 
+# ── What the vision model is asked ───────────────────────────────────────────────────────────────
+# Deliberately NOT "find the RMA". The model is asked to TRANSCRIBE, and this module decides what
+# counts as a reference using the tenant's declarations. A prompt that names one tenant's field
+# ("RMA") would be that tenant's vocabulary smuggled into shared code — RULE TWO — and would read
+# nothing on a label that calls it something else.
+TRANSCRIBE_PROMPT = (
+    "This is a photo of a parcel/return shipping label. Transcribe EVERY line of printed text you "
+    "can see, exactly as printed, one line per line, preserving upper and lower case precisely. "
+    "Do not interpret, translate, correct or re-order anything. If a character is unclear, "
+    "transcribe your best reading of it. Return ONLY the transcribed text, no prose, no code fences."
+)
+
+
 def transcribe_label(raw: bytes, ext: str, *, model: str, timeout_s: float, max_retries: int,
                      api_key: str) -> tuple[str, dict]:
     """Photo bytes → (transcribed text, meta). NEVER raises, and never returns a partial guess as
