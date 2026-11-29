@@ -11756,6 +11756,55 @@ as the role fixture in §G2 and as §COMMCALC-49.10: **a fixture that invents th
 about the caller.** The method that found it was the refusal audit added the week before — six rows,
 one deny code, no guesswork.
 
+#### §CORE-20.10. What kind of bytes are these is asked of the BYTES — for a vision call too (2026-11-29)
+
+`app/core/upload_format.py` was already THE one home for "what format may an
+uploaded document be" (§POS-16.3, *a file IS what its bytes say*). It now also answers **what media
+type an outbound vision request may declare**: `VISION_MEDIA_TYPES` (jpeg/png/gif/webp — the
+provider's supported set, a platform POLICY identical for every tenant, RULE TWO),
+`vision_media_type(data)`, `vision_refusal_sentence(detected)`, and the published per-image ceilings
+`VISION_MAX_BASE64_BYTES` / `VISION_MAX_EDGE_PX` with `base64_len_of` / `vision_too_large` (the
+ceiling is an ENCODED size, which `len(raw)` under-reports by a third — exactly the margin a phone
+photograph sits in). `MAGIC` gained the camera formats (gif, webp, heic, avif, tiff, bmp);
+**recognising a format is not accepting one** — `allowed()` still requires the tenant's list and
+`DEFAULT_FORMATS` is unchanged, so no upload route widened. What it buys is the ability to NAME what
+arrived, and "your phone saved this as HEIC" is actionable where "could not be recognized" is not.
+
+**Why.** THREE outbound vision calls each answered this from the FILENAME —
+`storeops/dropoff_label.transcribe_label` (`"image/png" if ext == "png" else "image/jpeg"`),
+`closing/router` twice (the same line), and `commcalc/agency` (`"image/png"` for anything not a
+PDF). So a photograph a phone saved as HEIC, or a JPEG named `.png`, was sent **declared as
+something it is not**, which the provider refuses with a 400 before reading anything. The drop-off
+label text read failed on every photograph in production for this reason — the gate had just been
+fixed (§CORE-20.9) and the read still produced nothing.
+
+**And the reason was unknowable, which is the other half.** `transcribe_label` returned
+`{"error": type(e).__name__}` — the exception's CLASS with the provider's own explanation thrown
+away — so `core.ai_call_audit` recorded that a 400 had happened and nothing about why. It now
+carries `"{class}: {message}"`, bounded and redacted by the one home that already does that
+(`ai_meter.build_row`, `redact(error)[:300]`); the screen still shows only the sentence the page
+chooses. Same lesson as the refusal audit the week before: **a failure nobody records the reason for
+is not a signal.** The three screens also stopped guessing: `unread_reason` returns
+`photo_format_not_readable` / `photo_too_large`, and the page names HEIC and says what to do.
+
+**Upstream, where it is cheapest:** the drop-off page now draws each photo to a canvas at 2000px on
+the long edge and uploads JPEG, so the common case never arrives unreadable and a store's connection
+carries kilobytes instead of megabytes; a browser that cannot decode the file falls back to the
+original bytes and the server's refusal names the format.
+
+**Locks (both mutation-tested).** `harness_pos_wholesale_w9.py` **§K** (16 checks) — the one home
+holds the formats and media types, each of the three call sites dereferences it, and **none keeps an
+extension-guessed media type of its own** (scanned over CODE with comments stripped, so a comment
+quoting the old line is not read as the old line); a HEIC photo is refused before any spend and the
+refusal names the format; the encoded-size ceiling; the error recorded is the reason, not the class.
+`harness_dropoff_label.py` §H/§J — the two new screen reasons and the refusals through the real
+transcriber, with a control proving a real JPEG passes both guards.
+`harness_agency_ocr_async.py` — its invented fixtures (`b"\x89PNG fake"`, which is not a PNG, and
+`b"x"` standing in for a PDF) were replaced with real headers, and a JPEG-named-`.png` case added;
+its deliberate drift and import tripwires were **re-pinned, not relaxed** — the media-type decision
+is normalised out of BOTH bodies symmetrically and the import is allow-listed by name, so a stray
+import still trips it (proved by adding one).
+
 **A FAULT IS NEVER REPORTED AS A SETTING (§STOREOPS-12, 2026-11-28).** `dropoff_label_api.unread_reason`
 — already the ONE home for "why did this photo yield nothing" — now separates `text_read_not_enabled`
 (`disabled` / `no_key`: off on purpose, nothing is broken), `text_read_limit_reached`

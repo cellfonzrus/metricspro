@@ -3734,7 +3734,7 @@ FACTS: dict[str, dict] = {
                     'as the declared default rather than as "anything goes". One refusal wording, '
                     'so two upload screens cannot differ.',
         "homes": ('app/core/upload_format.py',),
-        "index": ('POS-16',),
+        "index": ('POS-16', 'CORE-20.10'),
         "locks": ('harness_pos_wholesale_w9.py',),
         # SNAPSHOT — written BY HAND, never blessed (§50).
         "callers": {
@@ -3742,6 +3742,16 @@ FACTS: dict[str, dict] = {
             # W-9 return upload. Neither keeps a sniffer, a magic-byte table or a refusal of its own.
             'app/modules/hr/router.py': ('_upload_format',),
             'app/modules/pos/router.py': ('_upload_format',),
+            # THE THREE OUTBOUND VISION CALLS (2026-11-29, index §CORE-20.10). Each answered this
+            # same question from the FILENAME — `"image/png" if ext == "png" else "image/jpeg"` in
+            # the drop-off label read and twice in closing's deposit-slip OCR, `"image/png"` for
+            # anything not a PDF in the invoice read — so a HEIC photograph or a mis-named JPEG was
+            # declared to the model as something it was not and the request was refused before
+            # anything was read. They now dereference `vision_media_type`, which is the same
+            # sniffer answering "and may this be sent at all". Locked by that harness's §K.
+            'app/modules/storeops/dropoff_label.py': ('_fmt',),
+            'app/modules/closing/router.py': ('_upload_format',),
+            'app/modules/commcalc/agency.py': ('_upload_format',),
         },
     },
     # ── §POS-19 (owner ask 2026-10-31) — what a customer still owes us, and how late ───────────

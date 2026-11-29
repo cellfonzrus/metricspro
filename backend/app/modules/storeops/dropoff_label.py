@@ -36,6 +36,8 @@ positions named, and the screen makes the person look at them.
 """
 from __future__ import annotations
 
+from app.core import upload_format as _fmt
+
 import re
 from typing import Any, Iterable
 
@@ -262,10 +264,31 @@ def transcribe_label(raw: bytes, ext: str, *, model: str, timeout_s: float, max_
     """
     if not api_key or not raw:
         return "", {"skipped": "no_vision_key"}
+    # WHAT THESE BYTES ARE, asked of the one home that sniffs them (`core/upload_format`), never
+    # guessed from the file's name. This line used to read
+    #     media = "image/png" if str(ext).lower() == "png" else "image/jpeg"
+    # so a phone photograph saved as HEIC — or any JPEG a phone named `.png` — was sent DECLARED AS
+    # SOMETHING IT IS NOT, and the provider refused the request before reading it. That is why the
+    # text read failed on every photograph while the trail said only `BadRequestError`
+    # (index §CORE-20.10, 2026-11-29). `ext` is now read only to word a message, as the house rule
+    # for this question has always required.
+    media = _fmt.vision_media_type(raw)
+    if not media:
+        detected = _fmt.sniff(raw) or (str(ext).lower().strip(".") or None)
+        return "", {"skipped": "unsupported_photo_format",
+                    "refused_because": _fmt.vision_refusal_sentence(detected),
+                    "detected_format": detected}
+    if _fmt.vision_too_large(len(raw)):
+        # The provider's published ceiling, refused HERE rather than spending a round trip to be
+        # told. Not a dead end: the bars were already tried locally, and the screen's own copy
+        # offers typing the reference in.
+        return "", {"skipped": "photo_too_large_to_read",
+                    "refused_because": ("This photo is too large to read text from "
+                                        f"({len(raw) // (1024 * 1024)} MB). Type the reference in "
+                                        "by hand, or take the photo closer in.")}
     try:
         from anthropic import Anthropic
         cli = Anthropic(api_key=api_key, timeout=timeout_s, max_retries=max_retries)
-        media = "image/png" if str(ext).lower() == "png" else "image/jpeg"
         import base64 as _b64
         msg = cli.messages.create(
             model=model, max_tokens=1200,
@@ -276,7 +299,12 @@ def transcribe_label(raw: bytes, ext: str, *, model: str, timeout_s: float, max_
         text = "".join(getattr(b, "text", "") for b in (msg.content or []))
         return text.strip(), {"model": model, "response": msg}
     except Exception as e:   # never surface a provider string or a stack trace to a store screen
-        return "", {"error": f"{type(e).__name__}"}
+        # THE CLASS NAME IS NOT THE REASON. This returned `{"error": "BadRequestError"}` and threw
+        # the provider's own explanation away, so the audit row said a 400 had happened and nothing
+        # about WHY — the exact failure this module spent a day diagnosing by elimination. The
+        # reason is now carried for the TRAIL (bounded and stripped by `ai_meter.build_row`); the
+        # screen still shows only the sentence the page chooses, never this.
+        return "", {"error": f"{type(e).__name__}: {str(e)}"}
 
 
 def scan_row(*, org_id: str, store_code: str | None, reading: dict, confirmed_reference: str,

@@ -437,6 +437,27 @@ check("★ it does NOT hash or format one of its own", "hashlib" in _subj_src or
       False)
 check("★ …and no colon is spelled anywhere in it (the character that broke it)",
       ":" in _subj_src.split('"""')[-1], False)
+check("★ a photo format the model cannot read is said as the PHOTO's problem, not the platform's",
+      WHY(profiles=TENANT_A, ai_meta={"skipped": "unsupported_photo_format"}, text=""),
+      "photo_format_not_readable")
+check("★ …and so is a photo too large to send",
+      WHY(profiles=TENANT_A, ai_meta={"skipped": "photo_too_large_to_read"}, text=""),
+      "photo_too_large")
+check("the transcriber refuses an unreadable format BEFORE it spends anything",
+      L.transcribe_label(bytes(4) + b"ftypheic" + bytes(40), "jpg", model="m", timeout_s=1,
+                         max_retries=0, api_key="k")[1].get("skipped"),
+      "unsupported_photo_format")
+check("…and names the format in the refusal it hands back",
+      "HEIC" in (L.transcribe_label(bytes(4) + b"ftypheic" + bytes(40), "jpg", model="m",
+                                    timeout_s=1, max_retries=0,
+                                    api_key="k")[1].get("refused_because") or ""))
+check("a photo past the provider's size ceiling is refused before it is encoded",
+      L.transcribe_label(b"\xff\xd8\xff" + bytes(11 * 1024 * 1024), "jpg", model="m",
+                         timeout_s=1, max_retries=0, api_key="k")[1].get("skipped"),
+      "photo_too_large_to_read")
+check("CONTROL: a real JPEG is NOT refused by either guard (it gets as far as the call)",
+      L.transcribe_label(b"\xff\xd8\xff" + bytes(400), "jpg", model="m", timeout_s=1,
+                         max_retries=0, api_key="k")[1].get("skipped") is None)
 check("the key it returns satisfies the guard's own validator",
       _CB.validate_check_key(_API._photo_subject(b"jpeg"), [_API._photo_subject(b"jpeg")])
       == _API._photo_subject(b"jpeg"))
