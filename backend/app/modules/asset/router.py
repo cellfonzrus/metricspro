@@ -1745,9 +1745,19 @@ async def get_aging(
     #    explaining that the program does not apply to them. The source is now each carrier's own
     #    `payable_source_map.unsold_source` (mig 1091), read through the ONE home for it
     #    (payables/unsold_inventory) which also owns the shape — never a second derivation.
+    #
+    #    AND WHICH CARRIERS ARE THIS TENANT'S IS DECLARED TOO (owner report 2026-11-29: *"i ran
+    #    performance overview and it showed me total in boost tenat"*). A map left behind by a
+    #    replaced carrier row was still being shown as a carrier — on this report's window banner,
+    #    which prints the SHORTEST declared window and so told a 60-day tenant to sell within 12
+    #    days, and on every surface quoting the per-carrier fold. The gate is the one home's
+    #    (`unsold_inventory.load_carrier_gate`), and the rows it did NOT treat as this tenant's are
+    #    published below in words rather than silently missing.
     from app.modules.payables import unsold_inventory as _unsold
     from app.modules.commcalc import device_aging_policy as _aging
-    policies, maps = _unsold.load_policies(client, org_id)
+    carrier_gate = _unsold.load_carrier_gate(client, org_id)
+    maps = carrier_gate["maps"]
+    policies = _unsold.policies_from(maps)
     rows = [r for r in fetch(lambda q: q) if _acq_in_period(r)]
     ledger_maps = _unsold.ledger_sourced_maps(maps)
     ledger_rows = []
@@ -1945,6 +1955,17 @@ async def get_aging(
         "aging_by_carrier": _unsold.aging_by_carrier(all_rows, policies, maps, today=today),
         # The window each carrier declared, so the screen can print the right deadline instead of
         # one carrier's. `declared` False = the house default answered.
+        # WHICH CARRIERS THIS TENANT DECLARES, and which payment-source rows were therefore not
+        # read as a carrier of its own — so an absent row is an ANSWER on the screen and not a gap.
+        "carrier_gate": {
+            "declared": carrier_gate["declared"],
+            "nothing_declared": carrier_gate["nothing_declared"],
+            # A READ THAT FAILED IS NOT A CONFIGURATION ANSWER. Both states identify no carrier, but
+            # only one of them is the tenant's own setup, and a screen that cannot tell them apart
+            # tells an administrator to add a carrier they have already added.
+            "declaration_unreadable": carrier_gate["declaration_unreadable"],
+            "not_this_company": carrier_gate["dropped"],
+        },
         "aging_policy": {
             "house": house_policy,
             "by_carrier": [{"carrier_id": m.get("carrier_id"), "label": m.get("label"),

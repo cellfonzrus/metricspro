@@ -1585,6 +1585,14 @@ on:
       - "backend/app/modules/commcalc/weekly_review_drilldown.py"
       - "frontend/src/app/(platform)/commcalc/weekly-review/page.tsx"
       - "frontend/src/lib/weekly-review-export.ts"
+      # index §COMMCALC-26.9 — a carrier on a tenant's report is a carrier that tenant DECLARES, and
+      # a table's shape has one home. The lock reads the payables config spine's one home, the aging
+      # endpoint, the review's prose and deck declaration, and the three surfaces that render the
+      # aging table, so a change to any of them must run it.
+      - "backend/harness_payable_carrier_declared.py"
+      - "backend/app/modules/payables/unsold_inventory.py"
+      - "backend/app/modules/commcalc/weekly_review_deck.py"
+      - "frontend/src/app/(platform)/commcalc/asset/aging/page.tsx"
       # index §COMMCALC-54 — "which incentive plan am I on, and what can replace it?" has ONE home,
       # the payout hub dereferences its predicate, and the guided screen renders the steps the
       # backend declares instead of spelling its own. The lock reads the module, the router block,
@@ -2419,6 +2427,9 @@ jobs:
       - name: Run the weekly performance review lock (the review pack derives nothing — every figure is quoted from the report that owns it; an item nobody measured carries NO figure and says why; a store no market claims is reviewed in a scope of its own; the market vocabulary is a required argument; and the admin gate is the server's on every door — owner 2026-11-16, index §COMMCALC-76)
         working-directory: backend
         run: python3 harness_weekly_review.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the declared-carrier lock (a carrier on a tenant's report is a carrier that tenant DECLARES — a payment-source row left behind by a replaced carrier is neither a row on the aging table nor the shortest window on its banner; the declaration is a REQUIRED argument and nothing declared identifies nothing; the absence is published in words; and one table shape is served to every surface, so a heading cannot sit over a missing cell — owner 2026-11-29, index §COMMCALC-26.9)
+        working-directory: backend
+        run: python3 harness_payable_carrier_declared.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the incentive-plan workflow lock (one answer to "which plan am I on" — the payout hub dereferences the predicate instead of keeping its own; no third write path, the two existing doors only; a plan the workflow creates is switched OFF with nobody assigned, so it cannot move pay; the screen spells no option kind, no step list and no endpoint of its own — owner 2026-11-01, index §COMMCALC-54)
         working-directory: backend
         run: python3 harness_plan_workflow_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
