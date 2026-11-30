@@ -1793,6 +1793,17 @@ export function isSuperAdmin(perms: Permissions): boolean {
 //   · a per-role grant for this page decides either way, before the scope tier, as it does for every
 //     other function on /admin/roles — except for a super-admin, who is never locked out.
 //
+// THE ONE PLACE THIS MIRROR CANNOT FOLLOW THE SERVER, stated rather than glossed (security pass
+// 2026-11-30, F5): `isSuperAdmin` reads `perms.modules.admin`, which is a per-tenant grant. The
+// PLATFORM super-admin is a different fact — `user.super_admin`, read by `isPlatformAdmin` — and
+// `canSeeItem` is handed only `perms`, so this function cannot see it. The server answers the
+// platform flag FIRST precisely so no stored permission can lock the platform's administrator out;
+// here, a platform super-admin whose acting role lacks `modules.admin` and whose scope is narrower
+// than market loses the TILE. It is cosmetic and nothing more: the page does not gate on this
+// mirror — it renders the server's own `pack.access` — so the URL still opens. Widening it would
+// mean threading the user object through every `canSeeItem` caller, which is a bigger change than
+// a hidden tile is worth; the limit is tested, so it cannot be forgotten.
+//
 // The server refuses the read, the deck, the config and the on-demand run independently, and the
 // config WRITE and the on-demand run stay administrators-only.
 export function canOpenWeeklyReview(perms: Permissions): boolean {

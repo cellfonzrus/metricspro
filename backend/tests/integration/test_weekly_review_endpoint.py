@@ -233,8 +233,42 @@ def test_A7_a_market_they_do_not_cover_is_not_on_their_pack_even_when_they_ask_f
         pytest.skip("this tenant declared one market")
     pack = _pack(api_client, wired, org, who=REGIONAL, markets=[other])
     assert pack["markets"] == [], "asking for a market you do not manage returns none of it"
-    for review in list(pack["markets"]):
+    # NOT ONLY `markets`. The 2026-11-30 security pass found the leak hiding in the UNPLACED scope,
+    # which every earlier assertion here looked straight past: the loop below was empty, so it
+    # proved nothing. A bound that is only checked where the data is absent is not a bound.
+    other_codes = set(OWN_MARKETS[org][other])
+    for review in list(pack["markets"]) + [pack.get("unplaced")]:
+        if not review:
+            continue
+        assert not (other_codes & set(review["scope"]["store_codes"])), \
+            "a store of a market they may not see, outside the consolidated pack: %s" % review[
+                "scope"]["label"]
         assert other not in str(review)
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_A7b_the_unplaced_pack_holds_only_stores_no_market_claims(wired, api_client, org):
+    """THE REGRESSION the security pass found. "Stores with no market" is a COMPLEMENT, and the
+    router used to subtract only the caller's OWN markets from the estate — so for a bounded caller
+    the pack relabelled every other market's stores, with their per-rep payouts and names, as
+    belonging to no market at all. It reached the JSON, the deck and the spreadsheet, and the whole
+    suite stayed green because nothing looked outside `pack["markets"]`."""
+    mine = _pack(api_client, wired, org, who=REGIONAL)
+    admin = _pack(api_client, wired, org, who=ADMIN)
+    mine_unplaced = (mine.get("unplaced") or {}).get("scope", {}).get("store_codes") or []
+    admin_unplaced = (admin.get("unplaced") or {}).get("scope", {}).get("store_codes") or []
+    assert sorted(mine_unplaced) == sorted(admin_unplaced), \
+        "the unplaced scope is a fact about the tenant's org tree, identical for both tiers"
+    claimed = {c for codes in OWN_MARKETS[org].values() for c in codes}
+    assert not (set(mine_unplaced) & claimed), \
+        "no store that a declared market claims may appear as unplaced"
+    # NON-VACUITY: there has to be something to leak. The uncovered market's stores must really be
+    # in this tenant's estate, or the assertion above would hold for an empty pack.
+    other = _uncovered_market(org)
+    if other is not None:
+        assert set(OWN_MARKETS[org][other]) & set(
+            admin["company"]["scope"]["store_codes"]), \
+            "fixture gives nothing for the bound to withhold"
 
 
 @pytest.mark.parametrize("org", TENANTS)

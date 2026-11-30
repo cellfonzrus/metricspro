@@ -206,7 +206,7 @@ def _facts_for(codes):
 
 def test_one_review_per_declared_market_plus_a_consolidated_company_review():
     scopes = wr.scopes(markets={"Chicago": ["A-1", "A-2"], "New York": ["B-1"]},
-                       store_codes=["A-1", "A-2", "B-1"])
+                       store_codes=["A-1", "A-2", "B-1"], visible_markets=None)
     kinds = [s["kind"] for s in scopes]
     assert kinds.count("company") == 1
     assert sorted(s["label"] for s in scopes if s["kind"] == "market") == ["Chicago", "New York"]
@@ -215,7 +215,7 @@ def test_one_review_per_declared_market_plus_a_consolidated_company_review():
 
 
 def test_a_store_no_market_claims_is_reviewed_in_a_scope_of_its_own():
-    scopes = wr.scopes(markets={"Chicago": ["A-1"]}, store_codes=["A-1", "ORPHAN"])
+    scopes = wr.scopes(markets={"Chicago": ["A-1"]}, store_codes=["A-1", "ORPHAN"], visible_markets=None)
     unplaced = [s for s in scopes if s["kind"] == "unplaced"]
     assert unplaced and unplaced[0]["store_codes"] == ["ORPHAN"]
     assert "market" in unplaced[0]["note"].lower()
@@ -226,19 +226,19 @@ def test_a_store_no_market_claims_is_reviewed_in_a_scope_of_its_own():
 def test_nothing_declared_means_nothing_identified_and_the_review_says_so():
     # No markets declared for this tenant: there is no market report to give, and the company
     # review still stands. A house market vocabulary must never appear here.
-    scopes = wr.scopes(markets={}, store_codes=["A-1"])
+    scopes = wr.scopes(markets={}, store_codes=["A-1"], visible_markets=None)
     assert [s["kind"] for s in scopes] == ["company", "unplaced"]
     assert "no market" in scopes[-1]["note"].lower()
 
 
 def test_the_market_vocabulary_is_a_required_argument():
     with pytest.raises(TypeError):
-        wr.scopes(store_codes=["A-1"])          # type: ignore[call-arg]
+        wr.scopes(store_codes=["A-1"], visible_markets=None)          # type: ignore[call-arg]
 
 
 def test_the_company_review_totals_what_the_market_reviews_total():
     scopes = wr.scopes(markets={"Chicago": ["A-1", "A-2"], "New York": ["B-1"]},
-                       store_codes=["A-1", "A-2", "B-1"])
+                       store_codes=["A-1", "A-2", "B-1"], visible_markets=None)
     pack = wr.build(scopes, facts=_facts_for(["A-1", "A-2", "B-1"]), week=_WEEK,
                     as_of="2026-11-16")
     def profit(review):
@@ -249,7 +249,7 @@ def test_the_company_review_totals_what_the_market_reviews_total():
 
 
 def test_every_review_carries_the_week_and_its_scope_so_a_pack_cannot_be_read_out_of_context():
-    scopes = wr.scopes(markets={"Chicago": ["A-1"]}, store_codes=["A-1"])
+    scopes = wr.scopes(markets={"Chicago": ["A-1"]}, store_codes=["A-1"], visible_markets=None)
     pack = wr.build(scopes, facts=_facts_for(["A-1"]), week=_WEEK, as_of="2026-11-16")
     for review in [pack["company"]] + list(pack["markets"]):
         assert review["scope"]["kind"] in ("company", "market", "unplaced")
@@ -312,17 +312,44 @@ def test_the_scope_authority_is_a_required_argument():
         wr.review_access({"perms": {"scope": "region"}})
 
 
-def test_a_covered_caller_is_served_their_markets_by_being_handed_only_those():
+def test_a_covered_caller_sees_their_market_packs_and_the_whole_company():
     """Owner 2026-11-30 chose "markets + consolidated": the company's own week is the context their
-    markets are read in. So WHICH markets a pack holds is the caller's question, answered by handing
-    in only theirs — and the company and unplaced scopes are the whole estate for every viewer."""
-    scoped = wr.scopes(markets={"NYC": ["B-1"]}, store_codes=["B-1", "B-9", "B-7"])
+    markets are read in. WHICH markets they get a pack FOR is a separate argument from which markets
+    EXIST, because the unplaced scope is a COMPLEMENT and a complement is only as narrow as the set
+    it subtracts (security pass 2026-11-30)."""
+    scoped = wr.scopes(markets={"NYC": ["B-1"], "NJ": ["B-2"]},
+                       store_codes=["B-1", "B-2", "B-9", "B-7"],
+                       visible_markets={"NYC"})
     assert [s["kind"] for s in scoped] == ["company", "market", "unplaced"]
-    assert scoped[0]["store_codes"] == ["B-1", "B-9", "B-7"], \
+    assert scoped[0]["store_codes"] == ["B-1", "B-2", "B-9", "B-7"], \
         "the consolidated pack is the whole estate, never the assignment"
-    assert scoped[1]["store_codes"] == ["B-1"]
+    assert scoped[1]["label"] == "NYC" and scoped[1]["store_codes"] == ["B-1"]
     assert scoped[2]["store_codes"] == ["B-9", "B-7"] and scoped[2]["note"], \
-        "a store no declared market claims is still not dropped (rule 2)"
+        "a store no DECLARED market claims is still not dropped (rule 2)"
+
+
+def test_the_unplaced_pack_is_never_the_markets_a_caller_may_not_see():
+    """THE REGRESSION. Until the security pass the router handed `scopes` only the caller's own
+    markets, so `claimed` shrank with the declaration and "stores no market claims" became "stores
+    no market of YOURS claims" — the other market's stores, with their rows, under a note saying no
+    market could carry them."""
+    markets = {"North": ["N-1", "N-2"], "South": ["S-1", "S-2"]}
+    codes = ["N-1", "N-2", "S-1", "S-2", "ORPHAN"]
+    scoped = wr.scopes(markets=markets, store_codes=codes, visible_markets={"North"})
+    unplaced = [s for s in scoped if s["kind"] == "unplaced"][0]
+    assert unplaced["store_codes"] == ["ORPHAN"]
+    assert not [c for s in scoped if s["kind"] != "company"
+                for c in s["store_codes"] if c in ("S-1", "S-2")], \
+        "not one store of a market they may not see, outside the consolidated pack"
+    # The control: the old shape really did leak, so the assertion above is not vacuous.
+    leaky = wr.scopes(markets={"North": markets["North"]}, store_codes=codes, visible_markets=None)
+    assert [s for s in leaky if s["kind"] == "unplaced"][0]["store_codes"] \
+        == ["S-1", "S-2", "ORPHAN"]
+
+
+def test_which_markets_exist_and_which_may_be_seen_are_both_required():
+    with pytest.raises(TypeError):
+        wr.scopes(markets={"NYC": ["B-1"]}, store_codes=["B-1"])
 
 
 _WEEK = {"date_from": "2026-11-09", "date_to": "2026-11-15", "week_ending": "2026-11-15",

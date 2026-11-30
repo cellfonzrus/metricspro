@@ -161,27 +161,39 @@ def _code(v):
     return str(v or "").strip().upper()
 
 
-def scopes(*, markets, store_codes):
+def scopes(*, markets, store_codes, visible_markets):
     """The packs to produce for ONE tenant: the company, then each market it DECLARED, then the
     stores no market claims.
 
     `markets` is {market label -> [store codes]} as the tenant's own market index answers it
     (`app.core.scope.market_index` — the one home that unions both market vocabularies). It is a
     REQUIRED argument with no default: a report that could answer without asking the org which
-    markets exist would be answering with somebody else's words.
+    markets exist would be answering with somebody else's words. It is ALWAYS the tenant's WHOLE
+    declared set, whoever is looking.
 
-    WHICH MARKETS a pack holds is the CALLER's question, not this function's: a viewer who may see
-    only their own markets is served by handing in only those markets (owner 2026-11-30, the covered
-    tier — see `review_access`). The company and unplaced scopes are the whole estate either way,
-    because rule 2 of this module is that a store is never dropped.
+    `visible_markets` is which of those labels this caller gets a pack FOR — `None` for every one of
+    them, or a set of labels for a caller bounded to their own (owner 2026-11-30, the covered tier;
+    see `review_access`). It is REQUIRED and has no default, because the two facts are different
+    questions and a caller that answered them with one value is how the 2026-11-30 leak happened:
+    a bounded caller was served by handing in only their markets, so `claimed` — the stores some
+    market accounts for — shrank with it, and "stores no market claims" silently became "stores no
+    market of YOURS claims", i.e. every other market's stores, under a note saying the opposite.
+    WHICH MARKETS EXIST and WHICH MARKETS YOU MAY SEE are now separate arguments, so the unplaced
+    scope means what it says for both tiers and rule 2 (a store is never dropped) still holds.
     """
     present = [c for c in dict.fromkeys(_code(c) for c in (store_codes or [])) if c]
     out = [{"kind": "company", "key": "company", "label": "Company (consolidated)",
             "store_codes": list(present), "note": ""}]
+    shown = (None if visible_markets is None
+             else {str(m).strip().lower() for m in visible_markets})
     claimed = set()
     for label in sorted((markets or {}).keys(), key=lambda s: str(s).lower()):
         codes = [c for c in dict.fromkeys(_code(c) for c in (markets[label] or [])) if c in present]
+        # CLAIMED COUNTS EVERY DECLARED MARKET, seen or not — that is what makes the unplaced scope
+        # mean "no market accounts for this store" rather than "no market of yours does".
         claimed.update(codes)
+        if shown is not None and str(label).strip().lower() not in shown:
+            continue
         out.append({"kind": "market", "key": f"market:{label}", "label": str(label),
                     "store_codes": codes, "note": ""})
     unplaced = [c for c in present if c not in claimed]

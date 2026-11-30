@@ -52946,24 +52946,25 @@ a panel whose provenance is a guess (`report_drilldown.origin`'s own rule).
 
 ### COMMCALC-76.6 TESTS AND THE LOCK
 
-- Unit (TDD, written first): `backend/tests/unit/test_weekly_review.py` (29 — the last eight are
+- Unit (TDD, written first): `backend/tests/unit/test_weekly_review.py` (31 — the last ten are
   the two-tier gate: the required scope argument, the per-role grant either way, no widening to the
   company, and the covered caller's unplaced stores),
   `backend/tests/unit/test_weekly_review_drilldown.py` (6),
   `frontend/src/lib/weekly-review-export.test.ts` (10).
 - Integration, through the REAL app for THREE tenants:
-  `backend/tests/integration/test_weekly_review_endpoint.py` (47) — the gate on every door, one pack
+  `backend/tests/integration/test_weekly_review_endpoint.py` (48) — the gate on every door, one pack
   per declared market, the unplaced scope, nothing reported as zero, no tenant's market or store in
   another's pack, and (2026-11-30) an assigned regional manager per tenant: their markets only, the
   consolidated pack as the administrator reads it, a market they do not cover withheld even when
   they ask for it, no assignment ⇒
   a 403 naming it, the config write and the stored run still refused, one tenant's assignment never
   answering another's request, and the deck carrying exactly what their screen does.
-- Lock: `backend/harness_weekly_review.py` (97 checks), wired into `carrier-vocab-guard.yml`.
+- Lock: `backend/harness_weekly_review.py` (120 checks), wired into `carrier-vocab-guard.yml`.
   §E10–E19 lock the second tier: the scope authority is dereferenced rather than re-spelled, the
   coverage read is dereferenced rather than re-run, a manager with no assignment is refused in words,
   the assignment is applied before the market filter, the consolidated pack is withheld, the unplaced
   store survives, the policy doors stay `admin_only=True`, and the tier is SERVED to the page.
+  **§N (11) is the security pass's own lock** — see §COMMCALC-76.12.
   §J and §K are the 2026-11-17 defect locks; the per-carrier aging fold's own proofs are
   `harness_device_aging_policy.py` §I, and the profit producer's are `harness_profit_by_store.py`.
 
@@ -53093,6 +53094,59 @@ union-find appears. `tests/unit/test_weekly_review_rep_count.py` (9) is the regr
 **Registers nothing new.** No table, no migration, no endpoint, no report — one FIELD meaning
 corrected on an answer the pack already gave. Duplicate check: the identity question had one home
 already and was EXTENDED, not siblinged.
+
+### COMMCALC-76.12 A COMPLEMENT IS ONLY AS NARROW AS WHAT IT SUBTRACTS (security pass 2026-11-30)
+
+The two-tier gate went through the house's pre-go-live security pass (the 2026-10-30 rule). It found
+a **HIGH** leak in the PR's own bound, plus four smaller findings. All are fixed in the same PR.
+
+**The leak.** `scopes()` produces the unplaced pack as a COMPLEMENT: `present - claimed`, where
+`claimed` is every store some declared market accounts for. The router bounded a covered caller by
+handing in **only their own markets** — so `claimed` shrank with the declaration and "stores no
+market claims" silently became *"stores no market of YOURS claims"*: **every other market's stores,
+with their per-store profit, their per-rep payouts and their rep names, under a note stating that no
+market could carry them.** No parameter was needed; `GET /weekly-review` was enough. It reached the
+JSON, the **deck** and the spreadsheet export. In a two-market tenant the unplaced pack simply *was*
+the other market's pack, relabelled.
+
+**Why every test passed.** Each assertion looked at `pack["markets"]`, which was correctly empty —
+A7's own loop over it never ran, and A11 only checked that the uncovered market's *label string* was
+absent from the deck bytes (it was; the stores were not). **A bound that is only checked where the
+data is absent is not a bound.**
+
+**The class.** *Which markets EXIST* and *which markets you may SEE* are different facts, and a
+caller that answered both with one value made a subtraction mean something it does not say. They are
+now **separate required arguments**: `scopes(markets=…, store_codes=…, visible_markets=…)`, where
+`markets` is always the tenant's whole declared index and `visible_markets` is `None` for every
+market or a set of labels for a bounded caller. `claimed` is computed over the whole declaration, so
+the unplaced scope means what its note says for **both** tiers and rule 2 (a store is never dropped)
+still holds. The router no longer narrows `declared` at all; the caller's requested filter can only
+narrow what the assignment already allowed.
+
+**Locked.** `harness_weekly_review.py` §N (11) — the bounded caller's market packs, the unplaced
+pack holding only genuinely unclaimed stores, the regression itself (no store of an unseen market in
+any scope but the consolidated one), both arguments required, the admin tier unchanged, the router
+handing the whole declaration, and **n11, a control that runs the OLD shape and asserts it really
+does leak**, so the checks above can never go vacuous. Plus `test_weekly_review.py`'s two new unit
+tests and the endpoint's `A7` (strengthened past its empty loop) and new `A7b`.
+
+**The four smaller findings, all fixed here.**
+
+| # | severity | what | fix |
+|---|---|---|---|
+| F2 | high, **pre-existing and platform-wide** | the admin tier returned before any org-scoped read, and nothing compared the caller's acting tenant to the `org_id` on the request — `pick_membership` silently falls back to the login's own default row. The `TenantScopeMiddleware` that would catch it ships **gated off** (`MULTI_TENANT_ENFORCE`, `main.py`). The COVERED tier was never exposed: its coverage read is org-scoped, so a foreign login resolves no employee row and is refused | `_require_weekly_review` now refuses a non-platform-super-admin whose acting `org_id` is not the one the request names. **At the door, not in a middleware somebody can deploy with `=0`.** The flag's production value is the owner's to check; this check holds either way |
+| F3 | medium | the consolidated pack serialises `rows`, so a covered caller reads every rep's pay and every store's profit company-wide — broader than the words the 2026-11-30 choice was made in | **Reported to the owner, not changed**: it follows from his own "markets + consolidated". A change here is his call |
+| F4 | medium | a FAILED coverage read fell into the same refusal as no coverage, telling an assigned manager their configuration was missing | `_weekly_review_covered` returns a third value saying a read failed; that case answers 503 and says it is our side. Still fails CLOSED — the direction never changes, only the sentence |
+| F5 | low | the frontend mirror reads `perms.modules.admin` and cannot see the PLATFORM flag (`user.super_admin`), which the server answers first so no stored permission can lock the platform's admin out. The TILE can hide from one | cosmetic only (the page renders the server's `pack.access`, so the URL opens). **Stated in the comment and pinned by a test** rather than threading the user object through every `canSeeItem` caller |
+| F6 | low | the deck route's docstring still asserted the superseded design ("no consolidated section at all") | corrected; the bound is now `scopes`' own, so the route gets it by construction |
+
+Also: the Generate-now button defaulted to SHOWN when the server sent no access block (`?? true`),
+and now defaults to hidden — an affordance shaped like a gate defaults to refused.
+
+**What the pass could not measure, said plainly.** No probe credentials exist in that environment, so
+nothing here is a measurement of the running host: the leak was reproduced DB-free against the real
+code, and F2 was established by reading the resolution chain. `MULTI_TENANT_ENFORCE`'s production
+value and `org_span_for_manager`'s own SQL were not read.
 
 ### COMMCALC-76.7 WHAT THIS DOES NOT DO, said plainly
 

@@ -278,7 +278,10 @@ export default function WeeklyReviewPage() {
                 administrator's button. A covered viewer's own review is recomputed by Refresh,
                 which is the same figures without writing somebody else's markets into the
                 tenant's record of the week. */}
-            {(pack?.access?.may_generate ?? true) && (
+            {/* FAIL CLOSED when the server did not say (security pass 2026-11-30): `?? true` showed
+                Generate whenever a pack came back without an access block — after an error, say —
+                and the POST then 403'd. An affordance shaped like a gate defaults to refused. */}
+            {(pack?.access?.may_generate ?? false) && (
               <button className="btn" onClick={generate} disabled={generating}>
                 {generating ? 'Generating…' : '▶ Generate now'}
               </button>

@@ -75,3 +75,25 @@ describe('the sidebar asks that one mirror, not a module tick of its own', () =>
     expect(navBlockReason(perms({ scope: 'market', modules: {} }), item())).toBeNull()
   })
 })
+
+describe('the limits of a mirror that is handed only `perms`', () => {
+  // Security pass 2026-11-30, F5. The server answers the PLATFORM super-admin flag before any
+  // stored permission, so nothing on /admin/roles can lock the platform's administrator out. This
+  // mirror reads `perms.modules.admin`, a per-tenant grant, and never sees `user.super_admin` —
+  // `canSeeItem` is not given the user. So the tile can be hidden from a platform super-admin whose
+  // acting role is narrow. This test exists so that gap is a recorded fact rather than a surprise,
+  // and so that widening the mirror later makes it fail loudly instead of silently.
+  it('cannot see the platform super-admin flag, so the TILE may hide from one', () => {
+    const narrowPlatformAdmin = perms({ scope: 'store', modules: {}, super_admin: true })
+    expect(canOpenWeeklyReview(narrowPlatformAdmin)).toBe(false)
+  })
+
+  it('...and that is cosmetic only: the refusal names a way in, and the server decides the page', () => {
+    const why = navBlockReason(perms({ scope: 'store', modules: {} }), item())
+    expect(String(why?.detail)).toMatch(/tick this function/i)
+  })
+
+  it('a per-tenant admin module is still the admin tier, as the server reads it', () => {
+    expect(canOpenWeeklyReview(perms({ scope: 'store', modules: { admin: true } }))).toBe(true)
+  })
+})

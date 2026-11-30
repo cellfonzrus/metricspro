@@ -277,12 +277,12 @@ check("e16. the bound is WHICH MARKET PACKS, never a narrowed store set: the con
       "the whole estate for every viewer the gate admits (owner 2026-11-30, "
       "\"markets + consolidated\"), so `scopes` takes no switch for it",
       "include_company" not in BLOCK + code_of(WR)
-      and [s_["kind"] for s_ in W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"])]
+      and [s_["kind"] for s_ in W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"], visible_markets=None)]
       == ["company", "market", "unplaced"]
-      and W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"])[0]["store_codes"]
+      and W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"], visible_markets=None)[0]["store_codes"]
       == ["A-1", "A-9"])
 check("e17. …and a store no declared market claims is still not dropped (rule 2)",
-      W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"])[-1]["store_codes"] == ["A-9"])
+      W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"], visible_markets=None)[-1]["store_codes"] == ["A-9"])
 _admin_doors = [h for h in _handlers
                 if "def put_weekly_review_config" in h or "def run_weekly_review_now" in h]
 check("e18. the tenant's POLICY and its STORED pack stay administrator-only — reviewing your "
@@ -317,16 +317,16 @@ check("f1. `scopes` takes the org's markets with NO default — a report that co
       _sig.parameters["markets"].default is inspect.Parameter.empty
       and _sig.parameters["markets"].kind is inspect.Parameter.KEYWORD_ONLY)
 try:
-    W.scopes(store_codes=["A-1"])
+    W.scopes(store_codes=["A-1"], visible_markets=None)
     _refused = False
 except TypeError:
     _refused = True
 check("f2. NEGATIVE CONTROL — calling it without the vocabulary raises rather than defaulting",
       _refused)
-_none = W.scopes(markets={}, store_codes=["A-1"])
+_none = W.scopes(markets={}, store_codes=["A-1"], visible_markets=None)
 check("f3. nothing declared means nothing identified, and the pack SAYS so",
       [s["kind"] for s in _none] == ["company", "unplaced"] and _none[-1]["note"])
-_some = W.scopes(markets={"Chicago": ["A-1"]}, store_codes=["A-1", "ORPHAN"])
+_some = W.scopes(markets={"Chicago": ["A-1"]}, store_codes=["A-1", "ORPHAN"], visible_markets=None)
 check("f4. a store no market claims is reviewed in a scope of its own, never dropped",
       any(s["kind"] == "unplaced" and s["store_codes"] == ["ORPHAN"] for s in _some)
       and "ORPHAN" in [s for s in _some if s["kind"] == "company"][0]["store_codes"])
@@ -635,6 +635,60 @@ check("m11. the words say people, and say how many rows those people hold",
 check("m12. control: a `len(` count of a people key would be caught",
       '"reps": len(' not in _WR_FOLDS and 'len(' in _WR_FOLDS)
 
+
+print("\n== N. A COMPLEMENT IS ONLY AS NARROW AS WHAT IT SUBTRACTS (security pass 2026-11-30) ==")
+# The leak, in one sentence: a bounded caller was served by handing `scopes` only THEIR markets, so
+# `claimed` shrank with the declaration and the "stores no market claims" pack became "stores no
+# market of YOURS claims" — every other market's stores, with their per-rep payouts, their profit
+# and their names, under a note saying no market could carry them. It passed the whole suite because
+# every assertion looked at `pack["markets"]`, which was correctly empty.
+_N_MK = {"North": ["N-1", "N-2"], "South": ["S-1", "S-2"]}
+_N_ALL = ["N-1", "N-2", "S-1", "S-2", "ORPHAN"]
+_bounded = W.scopes(markets=_N_MK, store_codes=_N_ALL, visible_markets={"North"})
+_byk = {s["kind"]: s for s in _bounded}
+check("n1. a bounded caller gets a pack ONLY for the markets they may see",
+      [s["label"] for s in _bounded if s["kind"] == "market"] == ["North"])
+check("n2. ...and the UNPLACED pack holds only the stores NO declared market claims — never the "
+      "stores of a market they may not see",
+      _byk["unplaced"]["store_codes"] == ["ORPHAN"])
+check("n3. REGRESSION, the leak itself: not one store of the unseen market appears in any scope "
+      "other than the consolidated one the owner asked for",
+      [c for s in _bounded if s["kind"] != "company" for c in s["store_codes"]
+       if c in ("S-1", "S-2")] == [])
+check("n4. the note the unplaced pack carries is TRUE of what is in it",
+      "no declared market" in _byk["unplaced"]["note"]
+      and all(not any(c in (_N_MK.get(l) or []) for l in _N_MK)
+              for c in _byk["unplaced"]["store_codes"]))
+check("n5. the two facts are SEPARATE required arguments, so a caller cannot answer both with one "
+      "value (which is what made the complement wrong)",
+      _requires_kw(W.scopes, "visible_markets")
+      and inspect.signature(W.scopes).parameters["visible_markets"].default
+      is inspect.Parameter.empty)
+check("n6. an unbounded caller (`None`) still gets every declared market, so the admin tier is "
+      "unchanged and rule 2 still holds",
+      [s["label"] for s in W.scopes(markets=_N_MK, store_codes=_N_ALL, visible_markets=None)
+       if s["kind"] == "market"] == ["North", "South"])
+check("n7. the ROUTER hands the whole declaration and bounds VISIBILITY apart — it must not narrow "
+      "`declared` before calling `scopes`",
+      "visible_markets=visible" in BLOCK
+      and "declared = {k: v for k, v in declared.items()" not in BLOCK)
+check("n8. ...and the requested filter can only narrow what the assignment already allowed",
+      "visible = asked if visible is None else (visible & asked)" in BLOCK)
+check("n9. NEGATIVE CONTROL — a visible set naming an UNDECLARED market yields no market pack and "
+      "still never empties `claimed`",
+      [s["kind"] for s in W.scopes(markets=_N_MK, store_codes=_N_ALL,
+                                   visible_markets={"Nowhere"})] == ["company", "unplaced"])
+# THE OLD SHAPE, run on purpose: handing in only the caller's markets (which is what the router did
+# until the security pass) makes the unplaced pack the other market's stores. This is the control
+# that proves n2/n3 are not vacuous — it must stay RED-shaped forever.
+_leaky = W.scopes(markets={"North": _N_MK["North"]}, store_codes=_N_ALL, visible_markets=None)
+check("n11. CONTROL — subtracting a NARROWED declaration really does produce the leak, so the "
+      "checks above are testing something",
+      [s for s in _leaky if s["kind"] == "unplaced"][0]["store_codes"]
+      == ["S-1", "S-2", "ORPHAN"])
+check("n10. ...and that caller's unplaced pack is STILL only the unclaimed store",
+      [s for s in W.scopes(markets=_N_MK, store_codes=_N_ALL, visible_markets={"Nowhere"})
+       if s["kind"] == "unplaced"][0]["store_codes"] == ["ORPHAN"])
 
 print("\n" + "=" * 60)
 print("%d passed, %d failed" % (PASS, FAIL))
