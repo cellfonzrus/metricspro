@@ -219,16 +219,19 @@ _CACHE = {}
 _MAX_ROUTER_DEPTH = 8
 
 
-def route_table(node, prefix="", _depth=0):
-    """Every FULL route template under an app or router WITH the HTTP methods it declares, as a list
-    of `(template, frozenset(methods))`. ONE walk — `route_templates` dereferences this rather than
-    keeping a second copy of the router recursion.
+def route_rows(node, prefix="", _depth=0):
+    """Every FULL route template under an app or router WITH its methods AND its ENDPOINT, as a list
+    of `(template, frozenset(methods), endpoint)`.
 
-    WHY THE METHODS (access probe run 328, 2026-11-24, index §CORE-50). A template alone cannot
-    answer "may an anonymous caller use THIS method on this path". `tenant_middleware` derives its
-    cron-sweep allowlist from this walk, and a sweep is a cron entrypoint for the method it declares
-    (POST) and for no other — a GET on the same path is routed to whatever parameterised route also
-    matches it. Reading the template without the methods is asking half the question.
+    THE ONE WALK. `route_table` and `route_templates` both dereference this, so there is exactly one
+    copy of the router recursion (including the `_IncludedRouter` descent, which a hand-written walk
+    gets wrong — index §CORE-52).
+
+    WHY THE ENDPOINT (access probe run 335, 2026-11-30, index §CORE-59). `tenant_middleware` derived
+    "which routes are JWT-less cron entrypoints" from the template's SPELLING (`endswith("/run-due")`).
+    A name is not the fact: three secret-gated sweeps named otherwise were refused by the middleware
+    before their own credential check could run. The fact lives in the route's SIGNATURE — it asks for
+    the house run secret — so the derivation needs the endpoint, not the name.
 
     `methods` is empty for a container/mount that declares none. Never raises."""
     out = []
@@ -246,17 +249,32 @@ def route_table(node, prefix="", _depth=0):
                     methods = frozenset(str(m).upper() for m in (ms or ()))
                 except Exception:
                     methods = frozenset()
-                out.append((prefix + f, methods))
+                out.append((prefix + f, methods, getattr(r, "endpoint", None)))
             nested = getattr(r, "original_router", None) or getattr(r, "router", None)
             if nested is not None and nested is not r and nested is not node:
                 ctx = getattr(r, "include_context", None)
                 sub = getattr(ctx, "prefix", None) or getattr(r, "prefix", None) or ""
                 if not isinstance(sub, str):
                     sub = ""
-                out.extend(route_table(nested, prefix + sub, _depth + 1))
+                out.extend(route_rows(nested, prefix + sub, _depth + 1))
     except Exception:
         pass
     return out
+
+
+def route_table(node, prefix="", _depth=0):
+    """Every FULL route template under an app or router WITH the HTTP methods it declares, as a list
+    of `(template, frozenset(methods))`. ONE walk — `route_templates` dereferences this rather than
+    keeping a second copy of the router recursion.
+
+    WHY THE METHODS (access probe run 328, 2026-11-24, index §CORE-50). A template alone cannot
+    answer "may an anonymous caller use THIS method on this path". `tenant_middleware` derives its
+    cron-sweep allowlist from this walk, and a sweep is a cron entrypoint for the method it declares
+    (POST) and for no other — a GET on the same path is routed to whatever parameterised route also
+    matches it. Reading the template without the methods is asking half the question.
+
+    `methods` is empty for a container/mount that declares none. Never raises."""
+    return [(t, m) for t, m, _ep in route_rows(node, prefix, _depth)]
 
 
 def route_templates(node, prefix="", _depth=0):

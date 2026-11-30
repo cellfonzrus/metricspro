@@ -305,8 +305,33 @@ def _is_public(method, path):
     one home for "declared public for this path AND this method" — the same single call the
     middleware's dispatch makes, so this probe cannot drift from what the platform actually does.
     (Until 2026-11-23 this function re-combined `_is_public` and `_PUBLIC_METHODS` itself: a second
-    copy of the answer, which is what the house rule against copies exists to prevent.)"""
-    return tm.public_surface_allows(path, str(method).upper())
+    copy of the answer, which is what the house rule against copies exists to prevent.)
+
+    ★ AND IT MUST ASK THE WHOLE QUESTION (run 335, 2026-11-30, index §CORE-59). `cron_paths` is the
+    third argument of that one home, and leaving it out does not mean "no cron paths" — it means the
+    middleware's documented FAIL-SAFE, which answers from the route NAME's suffix. So for every cron
+    entrypoint this probe was reading a DIFFERENT answer from the one the platform uses, and three
+    secret-gated sweeps whose names do not end in "/run-due" read as "not declared public" — which
+    made the 401 they really answer look CORRECT. A lockout the control cannot see is the §CORE-48.4
+    defect again, in the argument it forgot to pass."""
+    return tm.public_surface_allows(path, str(method).upper(), cron_paths=_cron_paths())
+
+
+_CRON_PATHS = None
+
+
+def _cron_paths():
+    """The platform's OWN derived cron declaration, asked of the one home. Memoised; None when the app
+    cannot be built here, which restores the documented fail-safe rather than raising — this probe
+    must keep running against a host whose code it cannot import."""
+    global _CRON_PATHS
+    if _CRON_PATHS is None:
+        try:
+            from app.main import app as _app
+            _CRON_PATHS = tm.cron_paths_for_app(_app) or False
+        except Exception:
+            _CRON_PATHS = False
+    return _CRON_PATHS or None
 
 
 def expectation(persona, method, path):

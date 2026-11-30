@@ -279,9 +279,37 @@ else:
     # asserted below, so the allowlist still cannot grow by accident: anything OTHER than this path
     # appearing fails the build exactly as before.
     EMAIL_WH = "/api/v1/notify/email-webhook"
-    ck("no public path ADDED vs main but the one declared provider webhook",
-       (now_exact | now_pre) - (main_exact | main_pre) <= {EMAIL_WH},
-       )
+    # 2026-11-30 (§CORE-59) adds the POS special-order VENDOR-FACING inbound API, for the third time
+    # the same reason: a dropship vendor is not an org member and has NO login, so the member-JWT
+    # requirement fired before `pos/vendor_api._connector_from_token` could check the opaque bearer
+    # token the vendor DOES carry. Measured on production by the access probe: every caller, token or
+    # not, got 401 and the handler never ran — the integration was unreachable by its only audience.
+    # Named here, and asserted below, so the allowlist still cannot grow by accident.
+    # It is a PREFIX (two routes, one of them parameterised) like /vision/edge and /core/fix-pipeline,
+    # NOT an exact entry — so the method-inheritance trap this file warns about applies, and the
+    # assertion below closes it: EVERY served path under the prefix must carry its own
+    # `_PUBLIC_METHODS` entry, which fails the build the day a route is added under it.
+    VENDOR_API = "/api/v1/vendor-api"
+    ck("no public path ADDED vs main but the declared provider webhook and vendor API",
+       (now_exact | now_pre) - (main_exact | main_pre) <= {EMAIL_WH, VENDOR_API})
+    ck("the vendor API is a PREFIX entry, matched at a segment boundary",
+       VENDOR_API in now_pre and VENDOR_API not in now_exact)
+    try:
+        from app.main import app as _vapp
+        from app.core import tenant_middleware as _tm
+        from app.core.path_redact import route_rows as _rr
+        _under = sorted({(t, m) for t, ms, _e in _rr(_vapp)
+                         for m in (ms or ()) if m not in ("HEAD", "OPTIONS")
+                         and (t == VENDOR_API or t.startswith(VENDOR_API + "/"))})
+        _undeclared = [(t, m) for t, m in _under if t not in _tm._PUBLIC_METHODS]
+        ck("every route under the vendor-API prefix declares its OWN public methods "
+           "(no method rides in on the prefix)", _undeclared == [])
+        ck("control: there really are routes under that prefix to check", len(_under) >= 2)
+        ck("and a method NEITHER route declares is refused",
+           _tm.public_surface_allows(VENDOR_API + "/orders", "DELETE") is False)
+    except Exception as _vexc:                       # pragma: no cover
+        print("   vendor-API prefix not checkable: %s" % repr(_vexc)[:120])
+        ck("the vendor-API prefix is checkable against the real route table", False)
     ck("nothing public was REMOVED vs main either",
        (main_exact | main_pre) - (now_exact | now_pre) == set())
     ck("the new webhook is on the EXACT list, never the PREFIX list",
@@ -300,7 +328,9 @@ else:
         ck("webhook is on the EXACT public list, not the PREFIX list (%s)" % who,
            WH in exact and WH not in pre)
     ck("nothing else left the exact list", main_exact - now_exact == set())
-    ck("nothing else joined the prefix list", now_pre - main_pre == set())
+    # The SAME question the delta assertion above asks, so it reads the SAME named allowance rather
+    # than keeping a second, absolute expectation that must be edited in two places (§CORE-59).
+    ck("nothing else joined the prefix list", now_pre - main_pre <= {VENDOR_API})
     # This used to pin `_is_public`'s body BYTE-IDENTICAL to main. That pin has outlived its
     # usefulness in exactly the way §19 already records for harness_portal_secret_lock F5: it forbids
     # ever FIXING the function, and on 2026-10-28 it did — the sweep allowlist stopped matching a
