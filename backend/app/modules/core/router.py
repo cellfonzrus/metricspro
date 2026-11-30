@@ -33,6 +33,7 @@ from app.modules.core import auth_security as _sec
 from app.modules.core.safe_href import is_safe_href
 from app.modules.core import setup_fix as _setup_fix
 from app.modules.core import workflow_index as _workflow_index
+from app.modules.core import role_home as _role_home   # THE answer to "where does this viewer land" (§CORE-56.10)
 from app.modules.core import auth_notify as _anotify
 # Canonical tenant-membership primitives — the ONE rule for "which tenant is this login acting as",
 # shared so every module (e.g. storeops._caller_identity) resolves it identically (no drift).
@@ -515,6 +516,12 @@ def _me_payload(client, uid, x_active_org="", x_2fa_token="", rows=None,
             perms = {**perms, "rep_surface": _rsv}
     except Exception:
         pass
+    # WHERE THIS VIEWER LANDS (owner 2026-11-30, index §CORE-56.10). THE one answer
+    # `core/role_home.landing` — a landing the SETUP wrote is a default, not a decision, and resolves
+    # to the tiled module page; one an admin really chose is served exactly as stored. Resolved HERE,
+    # where the viewer's own permissions are composed, so `lib/rbac.ts` holds no copy of the retired
+    # list and the roles row itself is untouched (the Roles screen still shows what is stored).
+    perms = _role_home.resolved_perms(perms)
     return {"provisioned": True, "user": u, "permissions": perms,
             "active": bool(u.get("is_active", True)), "tenant": tenant, "carriers": carriers,
             "password_policy": pw_policy, "twofa": twofa,
@@ -969,8 +976,12 @@ def _mods(**on):
 # tenant CREATION; it never rewrites an existing tenant's role rows, so the house/Boost org is untouched
 # (byte-identical). An existing tenant grants/revokes any module per role on /admin/roles.
 _BASE_ROLES = [
-    ("admin", "Admin", {"modules": _mods(commissions=True, targets=True, asset=True, vip=True, storeops=True, closing=True, notify=True, helpdesk=True, hr=True, ai_assistant=True, admin=True, franchise_ops=True, supply_ordering=True, royalty=True), "scope": "all", "home": "/commcalc"}),
-    ("market_manager", "Market Manager", {"modules": _mods(commissions=True, targets=True, asset=True, vip=True, storeops=True, closing=True, notify=True, helpdesk=True, hr=True, ai_assistant=True, franchise_ops=True, supply_ordering=True, royalty=True), "scope": "market", "home": "/commcalc/targets"}),
+    # NO "home" KEY, DELIBERATELY (owner 2026-11-30, §CORE-56.10): a seeded landing is a copy of the
+    # house default inside a data row, and a copy cannot be changed by changing the default — that is
+    # exactly why §CORE-56's new landing reached nobody. A role with no `home` reads
+    # `core/role_home.DEFAULT`. `/my` below is NOT a default but the rep landing (§CORE-33), so it stays.
+    ("admin", "Admin", {"modules": _mods(commissions=True, targets=True, asset=True, vip=True, storeops=True, closing=True, notify=True, helpdesk=True, hr=True, ai_assistant=True, admin=True, franchise_ops=True, supply_ordering=True, royalty=True), "scope": "all"}),
+    ("market_manager", "Market Manager", {"modules": _mods(commissions=True, targets=True, asset=True, vip=True, storeops=True, closing=True, notify=True, helpdesk=True, hr=True, ai_assistant=True, franchise_ops=True, supply_ordering=True, royalty=True), "scope": "market"}),
     ("store_manager", "Store Manager", {"modules": _mods(commissions=True, targets=True, asset=True, storeops=True, closing=True, helpdesk=True, ai_assistant=True, franchise_ops=True, supply_ordering=True), "scope": "store", "home": "/my"}),
     ("sales_rep", "Sales Rep", {"modules": _mods(targets=True, helpdesk=True), "scope": "self", "home": "/my"}),
 ]
@@ -2732,14 +2743,15 @@ def _level_role_perms(rank: int) -> dict:
     # _BASE_ROLES. FORWARD-ONLY (INSERT of a level-derived role); never rewrites an existing role row.
     if rank <= 1:    # Executive / Director — company-wide leadership: full reports + HR
         return {"modules": M(commissions=True, targets=True, asset=True, vip=True, storeops=True, closing=True, hr=True, notify=True),
-                "reports": R(True), "scope": "all", "home": "/commcalc"}
+                "reports": R(True), "scope": "all"}
     if rank <= 3:    # Regional / District manager — market scope: operational only, NO reports by default
         return {"modules": M(commissions=True, targets=True, asset=True, storeops=True, closing=True, notify=True),
-                "reports": R(False), "scope": "market", "home": "/commcalc/targets"}
+                "reports": R(False), "scope": "market"}
     if rank == 4:    # Store manager — store scope: NO reports by default
         return {"modules": M(commissions=True, targets=True, asset=True, storeops=True, closing=True),
-                "reports": R(False), "scope": "store", "home": "/commcalc/targets"}
-    return {"modules": M(targets=True), "reports": R(False), "scope": "self", "home": "/commcalc/targets/my"}  # rep
+                "reports": R(False), "scope": "store"}
+    # No "home": see _BASE_ROLES above — the landing is read from core/role_home, never copied here.
+    return {"modules": M(targets=True), "reports": R(False), "scope": "self"}  # rep
 
 
 def _ensure_roles_for_levels(client, org_id: str) -> None:
@@ -5791,6 +5803,102 @@ def get_workflows(wf: str = "", wfstep: str = ""):
             "params": {"workflow": _workflow_index.PARAM_WORKFLOW,
                        "step": _workflow_index.PARAM_STEP},
             "located": _workflow_index.locate(wf, wfstep)}
+
+
+# ── A PERSON'S OWN UI PREFERENCE (owner 2026-11-29, index §CORE-56, mig 1139) ───────────────────
+# *"a checkbox against each module on the left will either display that tile or hide that tile to
+# reduce clutter and make the left module bar collapsible"*. The checkbox has to be remembered, per
+# PERSON, so these two routes are its store.
+#
+# THE SECURITY PROPERTY, STATED ONCE. The row these routes touch is keyed on (org, user, key), and
+# BOTH of those ids come from the request's OWN token — `_uid_from_token` for the person and
+# `_resolve_caller`'s acting membership for the tenant. There is no parameter here that names a user
+# or an org, so no shape of this API can read or write somebody else's preference, and a login that
+# belongs to two companies keeps a separate choice in each. The declared `key` is checked against
+# `user_ui_pref.ALLOWED_KEYS` so this cannot become a free-form per-user blob store (and `pref_key`
+# carries a CHECK constraint in mig 1139 saying the same thing a second time, at the table).
+#
+# NO ROLE GATE, DELIBERATELY. This decides only which of the tiles a person can ALREADY open their
+# own landing page draws, and whether their own menu starts pinned. It reveals nothing, grants
+# nothing and is refusable to nobody — the same posture as `/account/password`. What a tile may
+# contain is decided elsewhere, by the gate every tiled surface shares (`lib/hub-gate`).
+from app.modules.core import user_ui_pref as _ui_pref   # noqa: E402
+
+
+class UiPrefIn(LaxModel):
+    key: str = ""
+    value: Any = None
+
+
+def _ui_pref_who(authorization: str, active_org: str):
+    """The caller, resolved from their OWN token: (org_id, user_id). 401 with no valid token, 503
+    when the membership store cannot answer (an honest "can't tell", never a silent yes), 403 for a
+    token with no tenant."""
+    uid = _uid_from_token(authorization)
+    if not uid:
+        raise HTTPException(401, "Sign in to save how your app looks.")
+    try:
+        caller = _resolve_caller(get_supabase(), uid, active_org)
+    except Exception:
+        raise HTTPException(503, "Your account is temporarily unavailable — try again in a moment.")
+    if not caller or not caller.get("org_id"):
+        raise HTTPException(403, "Your login is not a member of a company yet.")
+    return caller["org_id"], uid
+
+
+@router.get("/ui-pref")
+def get_ui_pref(key: str = "landing", authorization: str = Header(default=""),
+                x_active_org: str = Header(default="")):
+    """THIS person's own stored UI preference for `key`, normalized.
+
+    `stored` is False when nothing was read — no row yet, or migration 1139 not applied — and
+    `value` is then the declared default, which is today's behaviour exactly (every module tile
+    shown, the left module bar pinned open). A surface can therefore say "not saved yet" rather
+    than imply a choice that was never made."""
+    if not _ui_pref.is_allowed_key(key):
+        raise HTTPException(400, "Unknown preference '%s'." % key)
+    org_id, uid = _ui_pref_who(authorization, x_active_org)
+    out = _ui_pref.read_pref(get_supabase(), org_id, uid, key)
+    return {"key": key.strip(), "value": out["value"], "stored": out["stored"]}
+
+
+@router.put("/ui-pref")
+def put_ui_pref(body: UiPrefIn, authorization: str = Header(default=""),
+                x_active_org: str = Header(default="")):
+    """Save THIS person's own UI preference. The value is normalized before it is stored, so a row
+    can hold neither an undeclared field nor an unbounded list.
+
+    A write that did not happen is REPORTED, never reported as a success (§19.41). NOTHING about WHY
+    is interpolated into the sentence, deliberately: the commonest cause is this platform's own
+    `relation … does not exist` before migration 1139 is applied, and a database's error text in
+    customer-facing copy is §19.36 / §19.38's defect — `app/core/setup_notice.py` is the boundary
+    that already decides who may read it, and it would rewrite this whole sentence if one appeared,
+    taking the half that tells the person what to expect with it. The real text reaches the log and
+    the platform super admin through that boundary."""
+    key = (body.key or "").strip()
+    if not _ui_pref.is_allowed_key(key):
+        raise HTTPException(400, "Unknown preference '%s'." % (key or ""))
+    org_id, uid = _ui_pref_who(authorization, x_active_org)
+    # VIEWING AS AN EMPLOYEE DOES NOT REWRITE THEIR SETTINGS (security pass on this PR).
+    # `_uid_from_token` resolves to the TARGET employee while an admin is impersonating — that is the
+    # one swap that makes the whole app render as them, and it is right for the READ above: an admin
+    # checking what a rep sees should see the rep's own landing. It is wrong for the WRITE. An admin
+    # who collapses the menu or unticks a module while viewing as somebody would silently change that
+    # person's own saved choices, and the person would have no idea why their app moved. Refused, with
+    # the same 503 the unapplied-migration path returns — the client already handles that by keeping
+    # the change for this visit and saying it is not being kept, which is exactly the right behaviour
+    # here. `_real_uid_from_token` is deliberately NOT used to write the admin's own row instead: the
+    # session is rendering as the employee, so a pin saved against the admin's id would apply to a
+    # surface they are not looking at.
+    if _impersonation.is_impersonating():
+        raise HTTPException(503, "You are viewing as another person, so this choice is not saved to "
+                                 "their account — it applies on this screen for now.")
+    try:
+        value = _ui_pref.write_pref(get_supabase(), org_id, uid, key, body.value)
+    except Exception:
+        raise HTTPException(503, "Your choice could not be saved just now — it applies on this "
+                                 "screen for now.")
+    return {"key": key, "value": value, "stored": True}
 
 
 # ── Platform Operator Console (migs 980/981, owner directive 2026-09-05) ─────────────────────────

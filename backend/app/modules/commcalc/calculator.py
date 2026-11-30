@@ -314,7 +314,21 @@ def calc_rep_commissions(
     # pays them, nor from the number Executive MTD prints. Which basis the rate uses is CONFIG
     # (`payout_config.kpi_boostapp_basis`, mig 1029); the default is the pre-ruling `feed_prepaid`, so a
     # closed month is never re-scored by shipping this and the flip is the owner's config row.
-    _boostapp_basis = _kpi_failing.resolve_boostapp_basis(cfg.get('kpi_boostapp_basis'))
+    #
+    # WHICH PERIOD'S DECLARATION APPLIES IS NOT DECIDED HERE (defect measured 2026-11-29). This read
+    # the basis off the ONE row for the period being calculated, so the owner's ruling — stored on the
+    # September 2026 row — applied to September and EVAPORATED in October, which carried NULL, and in
+    # November, which has no row at all. Both fell back to `feed_prepaid`, whose denominator stopped
+    # arriving from the portal in July 2026, so Carrier App % went blank on every rep in both months
+    # while its numerator arrived in full. A policy is not a month's figure: the declaration IN FORCE
+    # for a period is `kpi_failing.basis_in_force`'s single answer, and this engine dereferences it.
+    # A caller that threads no declarations gets its own period's row, which is byte-identical to the
+    # line this replaces.
+    _boostapp_decls = cfg.get('boostapp_basis_declarations')
+    if _boostapp_decls is None:
+        _boostapp_decls = [{'period': period, 'kpi_boostapp_basis': cfg.get('kpi_boostapp_basis')}]
+    _boostapp_in_force = _kpi_failing.basis_in_force(_boostapp_decls, period)
+    _boostapp_basis = _boostapp_in_force['basis']
     _newact = _lc.new_activation_units(
         valid, _line_rules, units=_units,
         txn_of=lambda _r: str(_r.get('trans_id', '')).replace('.0', '').strip(), require_txn=False)

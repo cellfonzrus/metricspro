@@ -84,6 +84,49 @@ def normalize_store_codes(value) -> list:
     return out
 
 
+def declared_true(value) -> bool:
+    """THE ONE answer to "did the caller ASK for this flag", for the per-store closing settings whose
+    `clear` option DELETES a row (`closing/router._closing_source_clear_one` /
+    `_closing_grain_clear_one`).
+
+    Both endpoints take `clear: Any` through `LaxModel`, so the value arrives as whatever JSON carried
+    it. A plain truthiness test reads the STRING `"false"` — and `"0"`, and `"no"` — as true, so a
+    client that serialises its booleans as strings asks to keep a setting and deletes it instead. The
+    security pass on 2026-11-29 named it on the grain endpoint; the closing-source endpoint shipped
+    with it in October, and fixing one and not the other is the same defect wearing a hat
+    (CLAUDE.md, "find the siblings before you ship").
+
+    Strict and small: a real bool, a number that is not zero, or one of a declared set of affirmative
+    words. Everything else — including an unrecognised string — is False, because the safe reading of
+    "I do not understand this flag" is "the caller did not ask to delete the row".
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value != 0
+    return str(value or "").strip().lower() in ("true", "1", "yes", "on", "y", "t")
+
+
+def override_row_id(cfg_rows, store_code):
+    """The `id` of the row that overrides `store_code`, matched the way `resolve` matches it —
+    CASE-INSENSITIVELY — or None when no override stands.
+
+    Why the clear paths dereference this instead of filtering on the code. The unique index is on
+    `upper(store_code)` and `resolve` folds case, so `b-1115` and `B-1115` are ONE override; a delete
+    filtered with `eq("store_code", code)` is case-SENSITIVE, so clearing an override saved under
+    another casing silently removed nothing and left the store on its old setting (the store-code
+    casing trap that has already produced a phantom store in this schema). Matching here, once, and
+    deleting by `id` also means the delete can never widen: an `id` is one row.
+    """
+    code = str(store_code or "").strip().upper()
+    if not code:
+        return None
+    for r in (cfg_rows or []):
+        if str((r or {}).get("store_code") or "").strip().upper() == code:
+            return (r or {}).get("id")
+    return None
+
+
 def resolve(cfg_rows, store_code=None) -> str:
     """THE RESOLVER. `cfg_rows` are the org's `commcalc.closing_source_config` rows (the caller does the
     read); the row with a blank `store_code` is the org default, a row matching `store_code`

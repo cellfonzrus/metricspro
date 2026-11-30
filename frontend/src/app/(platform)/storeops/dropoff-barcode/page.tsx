@@ -47,6 +47,12 @@ interface Reading {
   matched_declaration: boolean
   confirm_required: boolean
   ambiguous: { index: number; char: string; could_be: string[] }[]
+  // Characters re-drawn from a font glyph (the receipt printer's slashed zero), so the screen can
+  // show what was re-read rather than presenting a character nobody printed.
+  redrawn?: { index: number; printed: string; read_as: string }[]
+  // Other barcodes found on the same page that are NOT this package's reference — a drop-off
+  // receipt's own iShip id, for instance. Shown, never silently dropped.
+  other_codes?: string[]
   reason: string | null
 }
 interface BatchItem { name: string; readings: Reading[]; reason: string | null; skipped?: boolean }
@@ -136,6 +142,10 @@ const REASONS: Record<string, string> = {
   // them, and every branch ends with the thing that always works: type the reference in.
   text_read_did_not_run:
     'The barcode could not be read, and the printed-character read could not run on this photo — so this is not a problem with your photograph, and nothing on your side needs changing. The platform has recorded why. Type the reference in by hand to carry on.',
+  photo_format_not_readable:
+    'The barcode could not be read, and this photo is in a format the text reader cannot open — phones often save photos as HEIC. Type the reference in by hand to carry on, or set the camera to save photos as JPEG and take it again.',
+  photo_too_large:
+    'The barcode could not be read, and this photo is too large to read text from. Type the reference in by hand to carry on, or take the photo closer in so the file is smaller.',
   text_read_not_enabled:
     'The barcode could not be read, and reading the printed characters is not switched on for your company — so there is nothing wrong with your photograph. Type the reference in by hand to carry on.',
   text_read_limit_reached:
@@ -173,15 +183,52 @@ export default function DropoffBarcodePage() {
   // screen is broken. Their own sheet is in step 3, which is the part of it that is theirs.
   useEffect(() => { loadProfiles(); if (!confined) loadScans() }, [loadProfiles, loadScans, confined])
 
+  // WHAT A PHONE HANDS US IS NOT WHAT THE READERS WANT. A current phone photographs a label at
+  // 4000px and several megabytes, and that hurts twice: the request can exceed what one image may
+  // carry (refused outright, 2026-11-29), and every one of those megabytes crosses a store's
+  // connection before anything is read. A label fills the frame, so 2000px on the long edge keeps
+  // every character the readers use.
+  //
+  // DRAWING IT ALSO NORMALISES THE FORMAT, which is the half that matters most here: whatever the
+  // phone saved — HEIC included — `canvas.toDataURL('image/jpeg')` hands the server a JPEG. The
+  // server still sniffs the bytes and still refuses what it cannot read; this just means the
+  // common case stops arriving unreadable.
+  //
+  // DEGRADES RATHER THAN BREAKS: a browser that cannot decode the file into an image (an older
+  // Safari with HEIC, a corrupt file) falls back to sending the original bytes, and the server's
+  // own refusal then names the format. Never silently drops a photo.
+  const MAX_EDGE = 2000
+  const JPEG_QUALITY = 0.9
+  async function shrink(f: File): Promise<PhotoUpload> {
+    const original = () => new Promise<PhotoUpload>((resolve, reject) => {
+      const fr = new FileReader()
+      fr.onload = () => resolve({ name: f.name, image: String(fr.result || '') })
+      fr.onerror = () => reject(new Error(`could not read ${f.name}`))
+      fr.readAsDataURL(f)
+    })
+    try {
+      const bitmap = await createImageBitmap(f)
+      const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height))
+      if (scale >= 1 && f.size < 4_000_000) { bitmap.close?.(); return await original() }
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      const ctx = canvas.getContext('2d')
+      if (!ctx) { bitmap.close?.(); return await original() }
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      bitmap.close?.()
+      const image = canvas.toDataURL('image/jpeg', JPEG_QUALITY)
+      if (!image.startsWith('data:image/jpeg')) return await original()
+      return { name: f.name, image }
+    } catch {
+      return await original()
+    }
+  }
+
   async function onPhotos(files: FileList) {
     setBusy(true); setMsg(''); setMade([]); setRows([]); setUnread([])
     try {
-      const photos = await Promise.all(Array.from(files).slice(0, 25).map(f => new Promise<PhotoUpload>((resolve, reject) => {
-        const fr = new FileReader()
-        fr.onload = () => resolve({ name: f.name, image: String(fr.result || '') })
-        fr.onerror = () => reject(new Error(`could not read ${f.name}`))
-        fr.readAsDataURL(f)
-      })))
+      const photos = await Promise.all(Array.from(files).slice(0, 25).map(f => shrink(f)))
       const r: ReadBatchResponse = await api(`${BASE}/read-batch`, { method: 'POST', body: JSON.stringify({ photos }) })
       const next: Row[] = []
       const missed: { name: string; reason: string | null }[] = []
@@ -305,7 +352,11 @@ export default function DropoffBarcodePage() {
   }
 
   const chosenCount = rows.filter(r => r.include && r.reference.trim()).length
-  const needsEyes = rows.some(r => r.include && r.source !== 'barcode')
+  // WHETHER A READING NEEDS EYES IS THE SERVER'S VERDICT, NOT THIS PAGE'S GUESS. This line used to
+  // read `r.source !== 'barcode'`, a second copy of a decision the backend already makes — and the
+  // copies disagreed the moment bars could be decoded that are not the reference (a drop-off
+  // receipt's own code, §STOREOPS-12.4): the server asked for confirmation and the screen did not.
+  const needsEyes = rows.some(r => r.include && r.reading.confirm_required)
 
   // ── The rescued-packages report: standard filters + the export/send bar (project rule 2026-10-30)
   const [filt, setFilt] = useState<StandardFilterValue>(emptyStandardFilter())
@@ -440,10 +491,21 @@ export default function DropoffBarcodePage() {
                     </div>
                   )}
                   <div className="dbr-meta">
-                    {r.source === 'barcode'
+                    {r.source === 'barcode' && !r.reading.confirm_required
                       ? <span style={{ color: 'var(--c-fg-166534)' }}>read from the barcode ✓</span>
+                      : r.source === 'barcode'
+                      ? <span style={{ color: 'var(--c-fg-92400e)' }}>
+                          read from a barcode on the page, but it is not the shape your return
+                          references take — check it is the right code
+                        </span>
                       : r.source === 'text' ? 'read from the printed text — check it against the label'
                       : 'typed in by hand'}
+                    {!!r.reading.redrawn?.length && (
+                      <span> · read {r.reading.redrawn.map(d => `${d.printed} as ${d.read_as}`).join(', ')}</span>
+                    )}
+                    {!!r.reading.other_codes?.length && (
+                      <span> · the page also carries {r.reading.other_codes.join(', ')}, which is not a return reference</span>
+                    )}
                     {r.label_name ? ` · ${r.label_name}` : ''}
                     {r.photo ? ` · ${r.photo}` : ''}
                   </div>

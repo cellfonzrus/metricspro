@@ -358,10 +358,19 @@ export function hasDataGrant(perms: Permissions, key: string): boolean {
 // `tile` (optional, index §38): the master tile this item sits on in its group's /hub dashboard when no
 // layout is saved and the tenant menu names no sub-category (tile-hubs.subsFromItemTiles). DATA only —
 // the Dashboard Designer's saved layout still wins over it.
+// `workflow` + `blurb` (optional, index §CORE-58, owner 2026-11-30 "make schduling and payroll workflos as
+// a separate tiles under schdueling and payroll & hr respectively"): THIS ROW IS THE ONE HOME for where a
+// guided workflow (core/workflow_index.WORKFLOWS) lives. `workflow` is that index's key, `tile` is the
+// master tile the workflow IS — not one it sits inside — and `blurb` is the line that tile shows. The two
+// hand-woven hubs (/storeops, /payroll) DEREFERENCE these rows through tile-hubs.workflowTileGroups, so
+// the group a workflow belongs to is stated once, here, and cannot disagree with the hub that renders it.
+// Before this the payroll-run board sat in the Workforce group AND inside the Workforce hub's 'Schedule'
+// tile, because the two lists were written by hand. harness_workflow_tiles.py fails the build if a
+// workflow has no row, has two, or if a hub page stops reading them.
 // `platformOnly` (optional, index §38.6): the PAGE itself is for the platform super admin alone (its
 // endpoints call _require_super_admin), so every other viewer never sees it — in the sidebar, search,
 // any hub, or by URL (platformPathOK). Same field and same gate (`platformOK`) as NavGroup.platformOnly.
-export type NavItem = { href: string; label: string; icon: string; module: string; scopes?: Scope[]; cap?: string; tileOnly?: boolean; tile?: string; platformOnly?: boolean }
+export type NavItem = { href: string; label: string; icon: string; module: string; scopes?: Scope[]; cap?: string; tileOnly?: boolean; tile?: string; workflow?: string; blurb?: string; platformOnly?: boolean }
 
 // ── DEEP-LINK ENTRIES — a second DOOR into a page, never a second GATE (owner 2026-10-02, index §19.40) ──
 // Owner: *"make Employees & Pay its own menu item"*. Employees & Pay is a TAB of /hr, so its menu entry is
@@ -1074,9 +1083,10 @@ export const NAV: NavGroup[] = [
     // Employee Setup WORKFLOW (index §STOREOPS-14). Same module and scopes as the form it leads
     // into: it reads an employee's own setup state and nothing else, so anybody who may open the
     // form may read where it got to.
-    { href: '/storeops/setup/employee-workflow', label: 'Employee Setup Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true },
-    { href: '/storeops/schedule-workflow', label: 'Scheduling Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true },
-    { href: '/storeops/payroll-workflow', label: 'Payroll Run Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/storeops/setup/employee-workflow', label: 'Employee Setup Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true, workflow: 'employee_setup', tile: 'Employee Setup Workflow', blurb: 'Six steps to a person being ready, ending with onboarding \u2014 leave it half-done and pick up where you left off.' },
+    // SCHEDULING WORKFLOW (index §STOREOPS-15) — a tile of its OWN under Workforce (owner 2026-11-30),
+    // not a card inside the Schedule tile. Same module + scopes as before: the move is placement only.
+    { href: '/storeops/schedule-workflow', label: 'Scheduling Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true, workflow: 'schedule_week', tile: 'Scheduling Workflow', blurb: 'Five steps to a store\u2019s week being scheduled and the team told \u2014 leave it half-done and pick up where you left off.' },
     { href: '/storeops/setup/employees', label: 'Employee Setup', icon: '🧑‍🔧', module: 'storeops', scopes: ['all', 'market'], tileOnly: true },
     // Insurance & Leases (owner directive 2026-09-05, migs 964-967): ONE insurance policy covering
     // MANY stores, its document + AI reading, and the lease/COI expiry notices. Same module +
@@ -1121,6 +1131,13 @@ export const NAV: NavGroup[] = [
     { href: '/hr/letters', label: 'HR Communications', icon: '✉️', module: 'hr', scopes: ['all', 'market'], tileOnly: true },
     { href: '/hr', label: 'HR · Total Comp', icon: '📊', module: 'hr', scopes: ['all', 'market'], tileOnly: true },
     { href: '/hr/payroll-expenses', label: 'Payroll Expenses', icon: '💼', module: 'hr', scopes: ['all', 'market'], tileOnly: true },
+    // PAYROLL RUN WORKFLOW (index §STOREOPS-16) — MOVED HERE from the Workforce group (owner 2026-11-30:
+    // *"make schduling and payroll workflos as a separate tiles under schdueling and payroll & hr
+    // respectively"*). Running a pay period is payroll, so its row and its tile belong to this group; it sat
+    // in Workforce and inside that hub's 'Schedule' tile, two clicks deep in a tile about next week's shifts.
+    // module 'storeops' + ['all', 'market'] are BYTE-IDENTICAL to the row it replaces, so no role is
+    // re-seeded and no permission surface moved with the tile.
+    { href: '/storeops/payroll-workflow', label: 'Payroll Run Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true, workflow: 'payroll_run', tile: 'Payroll Run Workflow', blurb: 'Seven checks before a pay period can be run \u2014 punches, basis, exceptions, approvals, rates, the gate, then the run itself.' },
     { href: '/storeops/payroll', label: 'Payroll', icon: '💵', module: 'storeops', scopes: ['all', 'market'], tileOnly: true },
     // Weekly hours approval (mig 431, owner directive 2026-08-10). Scoped 'all' + 'market' + 'store':
     // the DM ('market') is the FIRST gate and must reach it, and a store manager standing in for an
@@ -1606,6 +1623,18 @@ const GROUP_ICON: Record<string, string> = {
   ...Object.fromEntries(REPORT_CATEGORIES.map(c => [c.label, c.icon])),
 }
 export function groupIcon(group: string): string { return GROUP_ICON[group] || GROUP_ICON_FALLBACK }
+
+// IS THIS GROUP ONE OF THE DERIVED REPORT-DIRECTORY CATEGORIES? — the one home (§CORE-56).
+// `applyNavLayout` duplicates the SAME NavItem objects into these categories, so a surface that
+// walks the arranged groups sees every report page twice: once in its module group and once here.
+// The sidebar wants that (the directory is a second way to find a report); a surface that draws ONE
+// card per module does not, or every report would get a duplicate module tile. Both now ask this
+// rather than keeping a private `new Set(REPORT_CATEGORIES.map(c => c.label))` — the platform layout
+// had exactly that copy, which is one rename away from disagreeing with the declaration above.
+const REPORT_CATEGORY_NAMES = new Set(REPORT_CATEGORIES.map(c => c.label))
+export function isReportCategoryGroup(group: string): boolean {
+  return REPORT_CATEGORY_NAMES.has(group)
+}
 
 // Apply a per-org sidebar layout (admin config) ON TOP of the already-filtered groups: move an item to
 // a different group, DUPLICATE it into additional groups (`also`), or hide it. Items with no override
@@ -2214,8 +2243,26 @@ function pageOverrideForPath(perms: Permissions, path: string): boolean | undefi
 // landing (who lands there, which tiles it carries) comes from the server, never from here.
 export const REP_LANDING = '/my'
 
+// THE MODULE LANDING (owner 2026-11-29, index §CORE-56). Where a viewer with no landing of their own
+// arrives: one tile per module they have, instead of a module's report. Named ONCE, here beside
+// REP_LANDING and for the same reason — it is a route, so the frontend must spell it in one place and
+// `backend/harness_landing_tiles_lock.py` fails the build if the literal appears a second time.
+//
+// WHY IT IS THE DEFAULT HOME. Before this, `homeFor` fell back to '/commcalc' — the Commissions
+// dashboard. That is a POLICY default (a page), not a tenant's vocabulary, so changing it is a
+// house-wide decision and not the per-tenant code RULE TWO forbids. A role with a configured `home`
+// keeps it; a viewer the server declares a landing for (`rep_surface.landing`) keeps theirs.
+export const MODULE_LANDING = '/home'
+
 export function canAccessPath(perms: Permissions, path: string): boolean {
   if (path === '/' || path.startsWith('/account/password')) return true
+  // THE MODULE LANDING is never refusable, for the same reason the rep landing above is not: it
+  // shows a person only tiles for modules they can ALREADY open, and it is where this app lands a
+  // viewer with no home of their own. Without this it would fall through to the module ladder,
+  // match no nav item, and bounce every non-super-admin straight off the page they were sent to —
+  // the "Redirecting…" loop the comment below this function's fallback already warns about.
+  // What a tile may CONTAIN is gated elsewhere, by `lib/hub-gate`, which every tiled surface shares.
+  if (path === MODULE_LANDING) return true
   // The landing shows a person their own things only, so it is never refusable — the same posture as
   // the password page. Without this a store manager, who is NOT confined and therefore gated on a
   // nav item's module like anyone else, could be bounced off the page they are being landed on.
@@ -2305,7 +2352,19 @@ export function homeFor(perms: Permissions): string {
   // The SERVER decides whether this viewer is landed on the tiled page (owner 2026-11-04: "when the
   // sales reps or the store manager logs in they land on that landing page"). It sends `landing`
   // only for a viewer that applies to, so a market/company role keeps its configured home exactly.
-  return perms.rep_surface?.landing || perms.home || '/commcalc'
+  // The house default is the MODULE LANDING (owner 2026-11-29, §CORE-56) — one tile per module this
+  // viewer has, rather than one module's report. '/commcalc' was the old fallback, which landed every
+  // role without a configured home inside the Commissions dashboard whether or not commissions were
+  // their work (and bounced the ones whose report clearance did not reach it, into safeHomeFor's
+  // first-nav-item fallback).
+  //
+  // A role WITH a configured `home` is untouched — and `perms.home` ARRIVES ALREADY RESOLVED (owner
+  // 2026-11-30, §CORE-56.10). Changing this fallback alone reached nobody: every role row carried a
+  // landing the SETUP had written, and a stored value wins, so the tiled page the new checkboxes
+  // control was a page no login ever opened. The server now answers that question once, in
+  // `core/role_home.landing`, which is why this file holds NO list of retired seed values: a second
+  // copy of that policy is what the lock forbids.
+  return perms.rep_surface?.landing || perms.home || MODULE_LANDING
 }
 
 // A landing the user can actually open. The configured home may be gated off — e.g. it

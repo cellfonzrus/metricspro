@@ -42,18 +42,155 @@ SOURCE_LEDGER = "payable_ledger"
 SOURCE_FIELD = "_source"
 
 
-def load_policies(client, org_id):
-    """{carrier_id: resolved policy} for the org, plus the maps themselves.
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# WHICH OF THESE MAPS ARE THIS TENANT'S OWN CARRIERS (owner report 2026-11-29)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+#
+# OWNER REPORT, verbatim: *"i ran performance overview and it showed me total in boost tenat"* —
+# and *"this needs to be fixed here and everywhere"*.
+#
+# THE CLASS, not the instance. `commcalc.payable_source_map` was being read as the answer to
+# "which carriers does this tenant have". It is not that fact. It is the tenant's PAYMENT-SOURCE
+# configuration — where each carrier's devices, prices and sold-status are read from — and mig 095
+# SEEDED one row per carrier that existed at the time. A carrier row that is later replaced leaves
+# its map behind, and the map goes on answering a question it was never the record of.
+#
+# MEASURED LIVE 2026-11-29. The house org holds exactly ONE carrier row, and TWO active maps; the
+# second names a carrier id that exists in no carrier row of any org. That one stale row was being
+# shown as a carrier on three surfaces at once:
+#   · the weekly review pack's "Inventory aging by carrier" table — the row the owner reported;
+#   · the aging report's own window banner, which prints the SHORTEST declared window and was
+#     therefore telling a 60-day tenant to sell within 12 days, and calling its windows "mixed";
+#   · the billing-cadence read at `asset/router`, which resolves the cadence from `maps[0]` — i.e.
+#     from whichever row the database returned first.
+#
+# ONE FACT, ONE HOME, DEREFERENCED. "Which carriers has this tenant declared" is already owned by
+# `commcalc.carrier` and folded by `report_labels.normalize_carrier_code` (the same fold
+# `report_kinds.tenant_declaration` uses to gate report kinds and connectors). This gate READS that
+# fold; it does not keep a second copy of it, and it holds no carrier's words of its own.
+#
+# NOTHING DECLARED MEANS NOTHING IDENTIFIED (project rule 2026-10-30). A tenant with no carrier row
+# identifies no map. Keeping the maps "because they are all we have" would be one tenant's
+# vocabulary answering for a tenant that never said it, which is exactly the class that rule names.
 
-    Returns (policies, maps). Fail-soft: an unreadable config yields ({}, []) and every caller then
-    uses the house default, which is what the platform showed before any of this was declarable."""
+MATCH_CARRIER_ID = "carrier_id"          # the map names a carrier row this tenant still has
+MATCH_DECLARED_LABEL = "declared_label"  # the id is an orphan, but the map's own words are declared
+
+#: Why a map was not treated as this tenant's. Words, in one place, so every surface says the same.
+DROP_NOT_DECLARED = ("this company does not declare that carrier, so its payment settings are not "
+                     "read and its devices are not aged under it")
+DROP_NOTHING_DECLARED = ("this company has not declared a carrier yet, so no payment settings can "
+                         "be attributed to one")
+#: AND THE THIRD REASON, which is NOT a statement about the configuration. A read that FAILED used to
+#: arrive here as an empty carrier list and so was reported as "nothing declared" — the screen then
+#: told an administrator to go and add a carrier they had already added. An unreadable feed is not an
+#: empty one, and a transient failure must never be described as the tenant's own setup gap.
+DROP_UNREADABLE = ("this company's carriers could not be read just now, so no payment settings can "
+                   "be attributed to one. Nothing has changed — try again in a moment")
+
+
+def _carrier_code(value):
+    """The tenant-vocabulary fold, dereferenced from the home that owns it. Imported at call time so
+    this module keeps no import-time dependency on the reporting side."""
+    from app.modules.commcalc import report_labels as _rl
+    return _rl.normalize_carrier_code(value)
+
+
+def maps_declared(maps, carrier_rows, *, declaration_read=True):
+    """PURE. The subset of `maps` that belongs to the carriers THIS tenant declares, and why.
+
+    `carrier_rows` is the org's own `commcalc.carrier` rows — a REQUIRED argument, never a default
+    with a house carrier behind it. A caller that has not asked the org must not be able to answer.
+
+    `declaration_read` is the caller saying whether it actually GOT an answer. False means the read
+    failed, which is not the same fact as an empty declaration and must not be described as one: the
+    reason becomes `DROP_UNREADABLE` and `declaration_unreadable` says so. It is a house default
+    (a switch, not a tenant's vocabulary), so every existing caller reads exactly as before.
+
+    A map belongs when it names a carrier row the tenant still has (`carrier_id`), else when its own
+    label folds to a code the tenant declared — which is how a map orphaned by a replaced carrier
+    row keeps its devices instead of dropping them onto the unnamed row. Nothing declared keeps
+    nothing.
+
+    Returns {maps, dropped, declared, matched_by, nothing_declared, declaration_unreadable} — the
+    dropped rows carry a `reason` in words, so a surface can state the absence rather than silently
+    showing one row less.
+    """
+    rows = [r for r in (carrier_rows or []) if r]
+    ids = {str(r.get("id")) for r in rows if r.get("id")}
+    declared = sorted({c for c in (_carrier_code(r.get("code") or r.get("name")) for r in rows) if c})
+    # WHY A MAP WAS NOT THIS TENANT'S, in the three shapes that are three different facts.
+    if not declaration_read:
+        no_answer = DROP_UNREADABLE
+    elif not declared:
+        no_answer = DROP_NOTHING_DECLARED
+    else:
+        no_answer = DROP_NOT_DECLARED
+    kept, dropped, matched = [], [], {}
+    for i, m in enumerate(maps or []):
+        cid = str((m or {}).get("carrier_id") or "")
+        # KEYED ON THE MAP, not on its carrier id: two maps orphaned of their carrier both carry a
+        # blank id and collided on one entry, so a second rescued row had no verdict of its own.
+        key = cid or f"{(m or {}).get('id') or ''}#{i}"
+        if cid and cid in ids:
+            kept.append(m)
+            matched[key] = MATCH_CARRIER_ID
+            continue
+        if declared and _carrier_code((m or {}).get("label")) in declared:
+            kept.append(m)
+            matched[key] = MATCH_DECLARED_LABEL
+            continue
+        dropped.append({"carrier_id": cid or None, "label": (m or {}).get("label"),
+                        "reason": no_answer})
+    return {"maps": kept, "dropped": dropped, "declared": declared, "matched_by": matched,
+            # "nobody declared anything" and "we could not ask" are two facts, and a surface that
+            # cannot tell them apart blames the tenant for a failed read.
+            "nothing_declared": bool(declaration_read and not declared),
+            "declaration_unreadable": not declaration_read}
+
+
+def policies_from(maps):
+    """PURE. {carrier_id: resolved policy} for maps that are already this tenant's. The window's
+    edges are the carrier's contract, resolved by the one home that owns them."""
+    return {m.get("carrier_id"): _aging.resolve_policy(m) for m in (maps or [])}
+
+
+def load_carrier_gate(client, org_id):
+    """THE one reader of `payable_source_map` for policy, gated by the tenant's own declaration.
+
+    Every caller goes through here (directly, or through `load_policies` below), so no surface can
+    forget to dereference the declaration — which is the only way this fix cannot un-wire.
+    Fail-soft: an unreadable config identifies nothing and says so, rather than widening.
+    """
     try:
         maps = (client.schema("commcalc").table("payable_source_map").select("*")
                 .eq("org_id", org_id).eq("is_active", True).limit(200).execute().data) or []
     except Exception as e:
-        print(f"WARN payables load_policies failed (house default applies): {e}")
-        return {}, []
-    return {m.get("carrier_id"): _aging.resolve_policy(m) for m in maps}, maps
+        print(f"WARN payables load_carrier_gate: source maps unreadable (house default applies): {e}")
+        maps = []
+    carrier_rows, read = [], True
+    try:
+        carrier_rows = (client.schema("commcalc").table("carrier").select("id,name,code,is_default")
+                        .eq("org_id", org_id).limit(200).execute().data) or []
+    except Exception as e:
+        # THE FAILURE IS CARRIED, not flattened into "they declared nothing". Both answers identify
+        # no map — the safe direction — but only one of them is true, and the other one accuses the
+        # tenant of a setup gap they do not have.
+        print(f"WARN payables load_carrier_gate: carrier rows unreadable (nothing identified): {e}")
+        read = False
+    return maps_declared(maps, carrier_rows, declaration_read=read)
+
+
+def load_policies(client, org_id):
+    """{carrier_id: resolved policy} for the org, plus the maps themselves.
+
+    Returns (policies, maps) — the maps GATED by the tenant's own carrier declaration (see the
+    section above). Fail-soft: an unreadable config yields ({}, []) and every caller then uses the
+    house default, which is what the platform showed before any of this was declarable. Callers that
+    need to explain an absence read `load_carrier_gate` instead and keep its `dropped` rows.
+    """
+    gate = load_carrier_gate(client, org_id)
+    return policies_from(gate["maps"]), gate["maps"]
 
 
 def policy_for(policies, carrier_id):
@@ -300,6 +437,13 @@ def aging_by_carrier(rows, policies, maps, *, today=None):
                 "warn_after_days": policy["warn_after_days"],
                 "declared": bool(policy["declared"]),
                 "attribution": attribution,
+                # DEVICES INSIDE THE WINDOW, counted HERE and nowhere else. Every surface that
+                # shows this table used to add `under45 + warn` itself — the screen, the
+                # spreadsheet and the prose each with its own copy — and the deck, having no copy,
+                # simply left the column out, so its rows rendered one cell short of their own
+                # headings and every number after Devices slid one column left (owner report
+                # 2026-11-29). The count is a property of the cell.
+                "within_window": 0,
                 "devices": 0, "owed": 0.0, "owed_missed": 0.0,
                 _aging.BUCKET_FRESH: 0, _aging.BUCKET_WARN: 0, _aging.BUCKET_MISSED: 0,
                 _aging.BUCKET_UNKNOWN: 0}
@@ -314,9 +458,15 @@ def aging_by_carrier(rows, policies, maps, *, today=None):
     uncertain = 0
     for r in rows or []:
         cid, how = carrier_of_row(r, maps)
+        # COUNTED PER DEVICE, not per cell. This used to sit inside the `cid not in cells` branch
+        # below, so it incremented once — the first time an unattributed device appeared — and
+        # `devices_with_no_carrier` was therefore 1 however many there were. The prose that quotes
+        # it says "N devices could not be attributed to a carrier", so the under-count read as a
+        # single stray row rather than the whole shelf. Latent until a tenant declared no carrier
+        # (found by the §COMMCALC-26.6 regression, 2026-11-29).
+        if cid is None:
+            uncertain += 1
         if cid not in cells:
-            if cid is None:
-                uncertain += 1
             cells[cid] = _cell(cid, (LABEL_UNCERTAIN if cid is None else "(unnamed carrier)"),
                                policy_for(policies, cid), how)
         cell = cells[cid]
@@ -325,6 +475,8 @@ def aging_by_carrier(rows, policies, maps, *, today=None):
         b = str(r.get("aging_bucket") or _aging.BUCKET_UNKNOWN)
         cell[b] = cell.get(b, 0) + 1
         cell["devices"] += 1
+        if b in (_aging.BUCKET_FRESH, _aging.BUCKET_WARN):
+            cell["within_window"] += 1
         try:
             owed = float(r.get("owed_to_vip") or 0.0)
         except (TypeError, ValueError):
@@ -344,6 +496,7 @@ def aging_by_carrier(rows, policies, maps, *, today=None):
                                              "sell_within_days": c["sell_within_days"]})]
     return {"by_carrier": out,
             "devices": sum(c["devices"] for c in out),
+            "within_window": sum(c["within_window"] for c in out),
             "missed": sum(c[_aging.BUCKET_MISSED] for c in out),
             "owed": round(sum(c["owed"] for c in out), 2),
             "carriers": len([c for c in out if c["carrier_id"]]),

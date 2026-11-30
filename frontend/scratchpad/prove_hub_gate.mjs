@@ -41,13 +41,42 @@ const litHrefs = src => {
   return [...g.matchAll(/href: '([^']+)'/g)].map(m => m[1])
 }
 const kpiHrefs = src => [...src.matchAll(/<StatTile\b[\s\S]*?href="([^"]+)"/g)].map(m => m[1])
-const WF_TILES = litHrefs(WF), WF_KPI = kpiHrefs(WF), PR_TILES = litHrefs(PR)
+// THE DERIVED WORKFLOW TILES (index §CORE-58, owner 2026-11-30). Since that change neither hub WRITES
+// its guided-workflow cards: each spreads `tile-hubs.workflowTileGroups(hub)`, which reads the
+// workflow rows of the NAV group carrying that hub page — one home for which group a workflow lives
+// in. So this proof assembles each hub's offer the same way the page does, rather than re-pinning its
+// counts downwards: the three boards are still OFFERED by a hub and still gated by the same stack, and
+// a count that stopped including them would quietly stop measuring them.
+const groupWorkflowHrefs = group => {
+  const body = RBAC.slice(RBAC.indexOf('export const NAV: NavGroup[] = ['))
+  const part = body.split(`\n  { group: '${group}'`)[1]
+  if (!part) return []
+  const upto = part.split(/\n  \{ group: '/)[0]
+  return [...upto.matchAll(/\{ href: '([^']+)',([^\n]*)\}/g)]
+    .filter(m => /workflow:\s*'/.test(m[2])).map(m => m[1])
+}
+const WF_WORKFLOWS = groupWorkflowHrefs('Workforce')
+const PR_WORKFLOWS = groupWorkflowHrefs('Payroll & HR')
+const WF_TILES = [...WF_WORKFLOWS, ...litHrefs(WF)], WF_KPI = kpiHrefs(WF)
+const PR_TILES = [...PR_WORKFLOWS, ...litHrefs(PR)]
+ok('the Workforce hub offers its own group\'s workflow tiles, read off NAV (§CORE-58)',
+  WF_WORKFLOWS.length === 2, WF_WORKFLOWS.join(' '))
+ok('the Payroll hub offers the payroll run, which used to sit in the Workforce literal (§CORE-58)',
+  PR_WORKFLOWS.length === 1 && PR_WORKFLOWS[0] === '/storeops/payroll-workflow', PR_WORKFLOWS.join(' '))
 // RE-PINNED 22 -> 25 on 2026-11-26: the three guided-workflow tiles — Employee Setup
 // (index §STOREOPS-14), Scheduling (§STOREOPS-15) and the Payroll Run (§STOREOPS-16). The pin exists
 // so that a page reaching reps is a WRITTEN decision — all three are scoped ['all','market'],
 // exactly like the surfaces they lead into, so all three are gated away from a store-scoped rep and
-// that is counted in §1 below.
-ok('parsed the Workforce tile literal', WF_TILES.length === 25, `${WF_TILES.length} items`)
+// that is counted in §1 below. RE-PINNED 25 -> 24 on 2026-11-30 (§CORE-58): the Workforce hub still
+// offers the employee-setup and scheduling flows — now through its NAV rows rather than its literal,
+// which itself carries 22 — and the PAYROLL RUN left for the Payroll hub, where the check above
+// pins it. Nothing was dropped: the count fell by exactly the tile that moved, and both halves are
+// asserted, so a tile vanishing from both hubs cannot pass as a move.
+ok('parsed the Workforce tile offer (22 in the literal + its 2 workflow rows)',
+  WF_TILES.length === 24, `${WF_TILES.length} items`)
+ok('the three workflows are offered ONCE between the two hubs — none in both, none in neither',
+  new Set([...WF_WORKFLOWS, ...PR_WORKFLOWS]).size === 3,
+  [...WF_WORKFLOWS, ...PR_WORKFLOWS].join(' '))
 ok('parsed the Workforce KPI row', WF_KPI.length === 6, `${WF_KPI.length} tiles`)
 ok('parsed the Payroll tile literal', PR_TILES.length > 10, `${PR_TILES.length} items`)
 
@@ -109,8 +138,12 @@ const deadTiles = dead(rep, WF_TILES), deadKpi = dead(rep, WF_KPI)
 console.log(`    Cellfonz sales_rep: ${deadTiles.length}/${WF_TILES.length} tile links and ${deadKpi.length}/${WF_KPI.length} KPI tiles bounce`)
 // RE-PINNED 11 -> 14 on 2026-11-26 for those three tiles: a management surface offered to a rep who
 // cannot open it is the defect this harness was written for, and the GATE (not the literal) is what
-// keeps it off their hub — proved per role in §2.
-ok('§1 a store-scoped rep saw 14 of 25 tile links that bounce', deadTiles.length === 14, deadTiles.join(' '))
+// keeps it off their hub — proved per role in §2. RE-PINNED 14 -> 13 on 2026-11-30 (§CORE-58): the
+// payroll-run tile moved to the Payroll hub, and the Payroll check below counts it there.
+ok('§1 a store-scoped rep saw 13 of 24 Workforce tile links that bounce',
+  deadTiles.length === 13, deadTiles.join(' '))
+ok('§1 the payroll-run flow is among the Payroll hub links that bounce for a rep (it moved hubs)',
+  dead(rep, PR_TILES).includes('/storeops/payroll-workflow'), dead(rep, PR_TILES).join(' '))
 ok('§1 ...and 2 of 6 KPI tiles that bounce', deadKpi.length === 2, deadKpi.join(' '))
 for (const h of ['/storeops/employees', '/storeops/attendance', '/storeops/setup/stores', '/storeops/reports'])
   ok(`§1 ${h} was offered and bounces`, WF_TILES.includes(h) && !canOpen(rep, h))

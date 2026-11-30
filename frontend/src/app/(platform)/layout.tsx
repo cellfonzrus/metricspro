@@ -12,7 +12,7 @@ import { useAuth, useActiveCarrier } from '@/lib/auth-context'
 import { setActiveOrg, api } from '@/lib/client'
 import { setupRedirect, setupGateApplies, confineRedirect, clockGateConfinement, type SetupGate } from '@/lib/setup-gate'
 import { apiCached, CONFIG } from '@/lib/cache'
-import { NAV, platformOK, platformPathOK, isPlatformAdmin, canSeeItem, canAccessPath, carrierOKActive, verticalOK, verticalPathOK, isSuperAdmin, safeHomeFor, applyNavLayout, carrierCode, REPORT_CATEGORIES, type NavItem, type NavLayout, type Scope } from '@/lib/rbac'
+import { NAV, platformOK, platformPathOK, isPlatformAdmin, canSeeItem, canAccessPath, carrierOKActive, verticalOK, verticalPathOK, isSuperAdmin, safeHomeFor, applyNavLayout, carrierCode, isReportCategoryGroup, type NavItem, type NavLayout, type Scope } from '@/lib/rbac'
 import { carrierDisplayName } from '@/lib/carrier-scope'
 import { actingCompany, switcherOptions, switcherVisible, switchConfirmText } from '@/lib/tenant-scope'
 import HelpPanel from '@/components/HelpPanel'
@@ -25,6 +25,14 @@ import WorkflowStepBar from '@/components/WorkflowStepBar'
 import { apiUrl } from '@/lib/apiBase'
 import { menuFrame, useNarrowViewport } from '@/lib/viewport'
 import { tileOnlySkipped } from '@/lib/tile-hubs'
+// THE TILED LANDING (owner 2026-11-29, index §CORE-56). The checkbox beside each module here and the
+// tile on /home are ONE fact: the modules come from `useViewerModules`, which of them are shown comes
+// from `moduleChoices`, and the person's choice is stored once by `LandingPrefProvider`. Nothing about
+// the landing is decided in this file — it only draws the switch.
+import { sidebarRail, peekApplies } from '@/lib/sidebar-mode'
+import { moduleChoices, setModuleShown } from '@/lib/landing-tiles'
+import { useViewerModules } from '@/lib/viewer-modules'
+import { LandingPrefProvider, useLandingPref } from '@/lib/ui-pref'
 // ONE findable world for BOTH search boxes (§54.12). The sidebar's ⌘K search used to build its own
 // index from NAV alone and rank it with its own private ladder, so 27 menu-less pages could not be
 // found here while ⌘/ found every one of them. Both now gate and fold through `viewerCatalog` and
@@ -43,10 +51,13 @@ import { SCREENS } from '@/components/ScreenLink'
 const NAV_ACCENT_SLOTS = 2
 
 
-// Reports-directory category names ('Reports · Sales', …). tileOnly filtering (below) never applies
-// inside these groups: applyNavLayout duplicates the SAME NavItem objects into them, and the owner's
-// W2.1 cleanup targets the MODULE groups only — the categorized report directory must stay complete.
-const REPORT_CAT_NAMES = new Set(REPORT_CATEGORIES.map(c => c.label))
+// Reports-directory category names ('Reports · Sales', …) now come from rbac's one home
+// (`isReportCategoryGroup`, §CORE-56) rather than the private `new Set(REPORT_CATEGORIES.map(…))`
+// that used to sit here: the tiled landing asks the SAME question (one card per module, so the
+// duplicated report categories must not draw a second tile), and one rename of a category label
+// would have left two answers to it. tileOnly filtering (below) never applies inside these groups:
+// applyNavLayout duplicates the SAME NavItem objects into them, and the owner's W2.1 cleanup targets
+// the MODULE groups only — the categorized report directory must stay complete.
 
 function Splash({ text }: { text: string }) {
   return (
@@ -247,7 +258,23 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
   // screen, and a phone never shows the rail at all — it opens the full, labelled menu OVER the
   // page. So `collapsed` is simply ignored while narrow, and the phone's open/shut is its own
   // state, defaulting shut so the page starts with its whole width.
-  const [collapsed, setCollapsed] = useState(false)
+  // THE LEFT BAR'S TWO CONTROLS (owner 2026-11-29, §CORE-56): *"when you click on the button it
+  // stays opened when you hiover over it it opes and closes"*. The CLICK is a pin, persisted per
+  // person; the HOVER is a peek, which lives for as long as the pointer does. Which of the two (and
+  // the viewport) wins is `lib/sidebar-mode.sidebarRail` — one answer, so this file cannot forget
+  // the third input, which is exactly what it used to do: a plain `collapsed` boolean was ignored by
+  // `menuFrame` on a phone but still read by every `{!collapsed && …}` label below, so a desk user
+  // who collapsed the menu and then picked up a phone got §CORE-25's unlabelled icon wall back.
+  const { pref: landingPref, save: saveLandingPref } = useLandingPref()
+  const pinned = landingPref.sidebar_pinned
+  const [peek, setPeek] = useState(false)
+  const collapsed = sidebarRail(pinned, peek, narrow)
+  // Pinning is the person's own choice and is REMEMBERED. Setting it also drops any peek, so the bar
+  // does not sit hover-open over a pin the user just released.
+  const setPinned = useCallback((v: boolean) => {
+    setPeek(false)
+    saveLandingPref({ ...landingPref, sidebar_pinned: v })
+  }, [landingPref, saveLandingPref])
   // The phone menu's own open/shut. Named for the NAV so it cannot be confused with `menuOpen`,
   // which is the account dropdown in the top bar.
   const [navOpen, setNavOpen] = useState(false)
@@ -325,6 +352,18 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
     if (activeGroup) setOpenGroup(activeGroup)
   }
 
+  // THE LANDING SWITCHES (owner 2026-11-29, §CORE-56). `useViewerModules` is the ONE derivation of
+  // "which modules does this viewer have", shared with /home, so a checkbox here and a tile there
+  // cannot disagree — and it is gated by `lib/hub-gate`, the one home every tiled surface shares.
+  // Keyed by the HOUSE group name, which is what the preference stores: a tenant renaming its menu
+  // must not forget the person's choice.
+  const viewerModules = useViewerModules()
+  const tileChoice = useMemo(() => {
+    const m = new Map<string, boolean>()
+    for (const c of moduleChoices(viewerModules, landingPref)) m.set(c.group, c.shown)
+    return m
+  }, [viewerModules, landingPref])
+
   const initials = (user?.full_name || user?.email || '?').split(/[\s@.]+/).filter(Boolean)
     .slice(0, 2).map(s => s[0]?.toUpperCase()).join('') || 'U'
 
@@ -397,13 +436,15 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault(); setCollapsed(false)
+        // ⌘K is an explicit "give me the menu", so it PINS rather than peeks: a peek ends the
+        // moment the pointer moves, which would collapse the box mid-keystroke.
+        e.preventDefault(); setPinned(true)
         setTimeout(() => searchRef.current?.focus(), 0)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [setPinned])
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg)', flexDirection: 'column' }}>
@@ -441,16 +482,29 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
         <div onClick={() => setNavOpen(false)} aria-hidden
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 299 }} />
       )}
-      <aside className="mp-sidebar" style={{ ...menuFrame(narrow, collapsed, navOpen),
+      <aside className="mp-sidebar"
+        // THE PEEK. Only while the bar is unpinned on a desk (`peekApplies`), so a pinned menu never
+        // flickers under a passing pointer and a phone — whose menu is an overlay with its own
+        // open/shut — is never touched by a hover at all.
+        onMouseEnter={() => { if (peekApplies(pinned, narrow)) setPeek(true) }}
+        onMouseLeave={() => setPeek(false)}
+        style={{ ...menuFrame(narrow, collapsed, navOpen),
         display: 'flex', flexDirection: 'column',
         transition: narrow ? 'transform 0.2s ease' : 'width 0.18s ease', overflow: 'hidden' }}>
         {/* Brand + collapse. The mark keeps the rail identifiable when the wordmark is hidden. */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10,
           padding: collapsed ? '16px 0' : '16px 14px', justifyContent: collapsed ? 'center' : 'flex-start' }}>
-          <div style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, display: 'flex',
+          {/* THE WAY HOME (§CORE-56). The mark is the one thing on screen in every state of this
+              bar — full, rail and phone overlay — so it carries the link to the landing page, and
+              it goes through `safeHomeFor` rather than naming a route: a viewer the server lands on
+              their OWN page (`rep_surface.landing`) must not be sent to the module landing by the
+              logo. */}
+          <Link href={safeHomeFor(permissions, tenant?.vertical)} title="Home" aria-label="Home"
+            onClick={() => { if (narrow) setNavOpen(false) }}
+            style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, display: 'flex',
             alignItems: 'center', justifyContent: 'center', color: 'var(--c-fg-ffffff)', fontSize: 13, fontWeight: 800,
             letterSpacing: '-0.02em', background: 'linear-gradient(135deg,var(--c-bg-3b82f6),var(--c-bg-2e75b6))',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.35)' }}>M</div>
+            boxShadow: '0 1px 3px rgba(0,0,0,0.35)', textDecoration: 'none' }}>M</Link>
           {!collapsed && (
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ color: 'rgba(255,255,255,0.95)', fontWeight: 650, fontSize: 14, letterSpacing: '-0.01em' }}>MetricsPro</div>
@@ -470,9 +524,13 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
               {/* The way back to the light app, beside the collapse control because both are about how
                   the app LOOKS rather than what it shows. index §CORE-15. */}
               <ThemeToggle />
-              <button className="mp-icon-btn" onClick={() => narrow ? setNavOpen(false) : setCollapsed(true)}
-                title={narrow ? 'Close menu' : 'Collapse menu'}
-                aria-label={narrow ? 'Close menu' : 'Collapse menu'}>{narrow ? '✕' : '‹'}</button>
+              {/* ONE control, two states. Pinned → collapse it. Unpinned (so this row is only on
+                  screen because the pointer is here) → pin it open. Without the second state a peek
+                  would have no way to become a stay, which is the owner's whole ask. */}
+              <button className="mp-icon-btn" onClick={() => narrow ? setNavOpen(false) : setPinned(!pinned)}
+                title={narrow ? 'Close menu' : pinned ? 'Collapse menu' : 'Keep menu open'}
+                aria-label={narrow ? 'Close menu' : pinned ? 'Collapse menu' : 'Keep menu open'}
+                aria-pressed={narrow ? undefined : pinned}>{narrow ? '✕' : pinned ? '‹' : '📌'}</button>
             </div>
           )}
         </div>
@@ -480,7 +538,7 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
         {/* MODULE SEARCH. In the rail it degrades to a button that expands + focuses (⌘K does the same). */}
         {collapsed ? (
           <button className="mp-icon-btn" title="Search modules (⌘K)" aria-label="Search modules"
-            onClick={() => { setCollapsed(false); setTimeout(() => searchRef.current?.focus(), 0) }}
+            onClick={() => { setPinned(true); setTimeout(() => searchRef.current?.focus(), 0) }}
             style={{ margin: '0 auto 6px', fontSize: 14 }}>⌕</button>
         ) : (
           <div style={{ padding: '0 12px 10px', position: 'relative' }}>
@@ -563,7 +621,7 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
             // /hub/[group] resolves it. It reveals nothing a gate hid: `items` is already gated.
             const declaredItems = NAV.find(g => g.group === group)?.items
             const shown = (it: NavItem) =>
-              !tileOnlySkipped(it, group, declaredItems, items, REPORT_CAT_NAMES.has(group))
+              !tileOnlySkipped(it, group, declaredItems, items, isReportCategoryGroup(group))
             // Sub-categories (tenant layout, roadmap #5). `items` carries EVERY item in the group, so
             // the loose list is whatever no sub claimed — that keeps a group with no subs identical to
             // before, and an item whose sub was deleted still renders instead of vanishing.
@@ -598,8 +656,14 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
             return (
             <div key={group} style={{ marginBottom: collapsed ? 0 : 1 }}>
               {!collapsed && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 2, paddingRight: 6 }}>
+                {/* The accent slot is handed over WHOLE and unspread, because prove_nav_accents.mjs
+                    §H reads this spelling — and no inline override is needed to sit beside the
+                    switch: `width: 100%` on .mp-nav-group with a flex item's default flex-shrink
+                    of 1 already yields the space the switch takes. */}
                 <button onClick={() => setOpenGroup(g => (g === group ? null : group))}
-                  className="mp-nav-group" aria-expanded={isOpen} style={accentStyle(groupIndex)}>
+                  className="mp-nav-group" aria-expanded={isOpen}
+                  style={accentStyle(groupIndex)}>
                   {/* The heading's own icon. It comes from rbac's one home through applyNavLayout, so a
                       tenant-created group gets the fallback instead of a gap where its neighbours have
                       one, and this file names no icon of its own. */}
@@ -610,6 +674,25 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
                   <span aria-hidden style={{ fontSize: 8, opacity: 0.75, display: 'inline-block',
                     transition: 'transform 0.15s ease', transform: isOpen ? 'rotate(90deg)' : 'none' }}>▶</span>
                 </button>
+                {/* THE CHECKBOX THE OWNER ASKED FOR: *"a checkbox against each module on the left
+                    will either display that tile or hide that tile to reduce clutter"*. It does
+                    nothing to the MENU — every page stays exactly where it is and stays openable —
+                    it only decides whether this module draws a tile on the landing page. A group
+                    with no tile of its own (the duplicated report-directory categories) offers no
+                    switch, because there would be nothing to show.
+                    A <button role="switch"> rather than an <input type="checkbox"> so it inherits
+                    the rail's own control styling and names no colour of its own (§CORE-15). */}
+                {tileChoice.has(group) && (
+                  <button type="button" role="switch" aria-checked={!!tileChoice.get(group)}
+                    className="mp-icon-btn"
+                    onClick={() => saveLandingPref(setModuleShown(landingPref, group, !tileChoice.get(group)))}
+                    title={tileChoice.get(group)
+                      ? `Hide the ${labelOf('group:' + group, group)} tile on your landing page`
+                      : `Show the ${labelOf('group:' + group, group)} tile on your landing page`}
+                    aria-label={`Show the ${labelOf('group:' + group, group)} tile on the landing page`}
+                    style={{ fontSize: 12, flexShrink: 0 }}>{tileChoice.get(group) ? '☑' : '☐'}</button>
+                )}
+                </div>
               )}
               {isOpen && loose.map(it => renderItem(it))}
               {/* Sub-categories render AFTER the loose items so an unassigned page never hides below a
@@ -635,8 +718,8 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
           display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between',
           color: 'rgba(255,255,255,0.34)', fontSize: 10.5 }}>
           {collapsed
-            ? <button className="mp-icon-btn" onClick={() => setCollapsed(false)} title="Expand menu"
-                aria-label="Expand menu">›</button>
+            ? <button className="mp-icon-btn" onClick={() => setPinned(true)} title="Keep menu open"
+                aria-label="Keep menu open">›</button>
             : <><span>v1.0</span><span>{searchCatalog.length} pages</span></>}
         </div>
       </aside>
@@ -971,11 +1054,16 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
   return (
     <PeriodProvider>
       <HelpProvider>
+        {/* THE PERSON'S OWN UI CHOICE, ABOVE BOTH SURFACES THAT READ IT (§CORE-56). The sidebar's
+            checkboxes write it and the /home tiles read it; mounting the state here, over both the
+            shell and the page, is what makes them one answer rather than two that drift. */}
         {/* Tab title from the route's OWN nav label (owner 2026-09-27, "generic page titles").
             Outside <Guard> so the tab is named even while the guard is deciding — a tab that reads
             the product name until auth resolves is fine; eight identical tabs are not. */}
-        <DocumentTitle />
-        <Guard>{children}</Guard>
+        <LandingPrefProvider>
+          <DocumentTitle />
+          <Guard>{children}</Guard>
+        </LandingPrefProvider>
       </HelpProvider>
     </PeriodProvider>
   )

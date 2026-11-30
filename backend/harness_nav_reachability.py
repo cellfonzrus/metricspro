@@ -213,10 +213,21 @@ for _v in V.HOUSE_VERTICALS:
 print("§E the sidebar dereferences the one home")
 lay = read(LAYOUT)
 check("E1 the sidebar imports the predicate", "from '@/lib/tile-hubs'" in lay and "tileOnlySkipped" in lay)
+# The report-category argument moved to rbac's own one home on 2026-11-29 (§CORE-56): the tiled
+# landing asks the same "is this group a derived report category" question, and the sidebar's private
+# `new Set(REPORT_CATEGORIES.map(…))` would have been a second answer to it. The CALL is still what
+# this pins; only the spelling of its last argument changed.
 check("E2 the sidebar's skip IS the call, not a private copy",
-      "!tileOnlySkipped(it, group, declaredItems, items, REPORT_CAT_NAMES.has(group))" in lay)
+      "!tileOnlySkipped(it, group, declaredItems, items, isReportCategoryGroup(group))" in lay)
+# CODE ONLY. A `//` line that merely NAMES the copy this check forbids — the note saying the private
+# Set moved to rbac — is prose, and a lock that cannot tell prose from code is a lock that gets
+# relaxed (harness_hub_viewer_gate C7/C8 make the same distinction the other way round).
+_lay_code = "\n".join(re.sub(r"//.*$", "", ln) for ln in lay.splitlines())
+check("E2b the report-category argument comes from rbac's one home, not a local Set",
+      "isReportCategoryGroup" in _lay_code and "new Set(REPORT_CATEGORIES" not in _lay_code)
 check("E3 no second copy of the old skip survives",
-      "!it.tileOnly || REPORT_CAT_NAMES.has(group)" not in lay)
+      "!it.tileOnly || REPORT_CAT_NAMES.has(group)" not in lay
+      and "!it.tileOnly || isReportCategoryGroup(group)" not in lay)
 check("E4 the sidebar keeps no hub list of its own",
       "'/hub/" not in lay.split("const shown =", 1)[1][:400])
 

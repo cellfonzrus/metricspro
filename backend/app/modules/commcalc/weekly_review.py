@@ -241,6 +241,38 @@ def row_store_key(row):
                  or r.get("address"))
 
 
+#: Stamped by the router from the ONE identity home (`core/person_identity.people`), exactly as the
+#: store key is stamped from the one store resolver. The fold never decides who is one person.
+PERSON_KEY_FIELD = "_person_key"
+
+
+def row_person_key(row):
+    """Which PERSON a rep row names: the stamped identity, or the row's own spelling folded to UPPER.
+
+    ★ A COUNT OF ROWS IS NOT A COUNT OF PEOPLE ★ (owner report 2026-11-30: *"we dont have 84 reps,
+    why it shows 84 reps"*). The Daily Action Plan this report quotes returns one row per rep PER
+    STORE, and the pay engine can pay one rep at two stores: 84 rows named 40 people on the measured
+    November pack. Every item whose UNIT is people therefore counts THESE, not rows.
+
+    The fallback to the raw spelling DEGRADES OPEN: a pack whose identity pass failed over-counts
+    (two spellings of one person read as two) rather than reporting two people as one, which is the
+    direction that hides a person.
+    """
+    r = row or {}
+    v = r.get(PERSON_KEY_FIELD)
+    if str(v or "").strip():
+        return str(v).strip().upper()
+    for f in ("rep", "storeops_name", "epay_salesperson", "salesperson", "name"):
+        if str(r.get(f) or "").strip():
+            return str(r[f]).strip().upper()
+    return ""
+
+
+def people_count(rows):
+    """How many PEOPLE these rep rows name. A row naming nobody counts as nobody."""
+    return len({k for k in (row_person_key(r) for r in (rows or [])) if k})
+
+
 def fact_rows(fact):
     """The ROWS inside a fact, whichever shape it arrives in.
 
@@ -407,8 +439,12 @@ def _commission(fact, scope):
                     "units": _f(r.get("units")) if r.get("units") is not None else None})
     out.sort(key=lambda r: r["payout"] or 0.0, reverse=True)
     total = sum(r["payout"] or 0.0 for r in out)
+    # `reps` IS PEOPLE and `rep_store_rows` is rows: the pay engine can pay one rep at two stores,
+    # and `len(out)` used to be printed as a headcount (owner 2026-11-30). Every row is still paid —
+    # only the count changed.
     return _item("commission", state=MEASURED, figure=_money(total), rows=out,
-                 detail={"reps": len(out), "top": out[:5], "bottom": out[-5:],
+                 detail={"reps": people_count(rows), "rep_store_rows": len(out),
+                         "top": out[:5], "bottom": out[-5:],
                          "unattached_rows": len(unattached),
                          "stores_outside_the_roster": outside})
 
@@ -419,12 +455,20 @@ def _rep_watch(fact, scope):
         return _nothing("rep_watch", "the rep rankings were not measured for this period")
     if not rows:
         return _nothing("rep_watch", "no rep in this scope was ranked this period")
+    behind_rows = [r for r in rows if r.get("behind")]
     behind = [{"rep": r.get("rep") or r.get("name") or "",
                "store_code": _code(r.get("store_code") or r.get("store")),
                "verdict": r.get("verdict") or r.get("reason") or "",
-               "rank": r.get("rank")} for r in rows if r.get("behind")]
-    return _item("rep_watch", state=MEASURED, figure=len(behind), rows=behind,
-                 detail={"reps_ranked": len(rows), "reps_behind": len(behind),
+               "rank": r.get("rank")} for r in behind_rows]
+    # PEOPLE, not rows (owner 2026-11-30). The action plan judges a rep AT A STORE, so one person
+    # worked across four stores arrived as four "reps"; the measured November pack said 84 where the
+    # tenant has 40. A person behind at any of their stores is behind, once — the table still shows
+    # which store, because that is where the conversation happens.
+    return _item("rep_watch", state=MEASURED, figure=people_count(behind_rows), rows=behind,
+                 detail={"reps_ranked": people_count(rows),
+                         "reps_behind": people_count(behind_rows),
+                         "rep_store_rows": len(rows),
+                         "rep_store_rows_behind": len(behind_rows),
                          "stores_outside_the_roster": outside})
 
 
@@ -462,8 +506,11 @@ def _aging(fact, scope):
                          "carriers_with_no_declared_window":
                              fact.get("carriers_with_no_declared_window"),
                          "devices_with_no_carrier": fact.get("devices_with_no_carrier"),
-                         "within_window": sum((c.get("under45") or 0) + (c.get("warn") or 0)
-                                              for c in cells),
+                         # DEREFERENCED, never re-summed: the fold counts the devices inside each
+                         # carrier's window (`aging_by_carrier`), and this prose quotes it. Adding
+                         # the buckets up here was a second copy of that arithmetic, and the third
+                         # copy — the deck's — did not exist at all (owner report 2026-11-29).
+                         "within_window": fact.get("within_window"),
                          "basis": fact.get("basis"), "covers": _AGING_COVERS})
 
 
@@ -707,11 +754,24 @@ def narrative(item, scope=None):
         if d.get("unattached_rows"):
             out.append(f"{_count(d.get('unattached_rows'), 'row')} name no store, so they are "
                        f"counted in the consolidated pack and on no market pack.")
+        _crows, _creps = d.get("rep_store_rows"), d.get("reps")
+        if _crows and _creps and _crows > _creps:
+            out.append(f"Those {_count(_creps, 'rep')} hold {_count(_crows, 'pay row')} between "
+                       f"them — a rep paid at more than one store carries a row per store, and "
+                       f"every row is in the total.")
     elif key == "rep_watch":
         out.append(f"{_count(fig, 'rep is', 'reps are')} behind, of "
                    f"{_count(d.get('reps_ranked'), 'rep')} ranked {when}.")
         out.append("Each verdict is the Daily Action Plan's own — a rep behind their own store's "
                    "conversion, or short on a KPI this tenant declared.")
+        # PEOPLE AND ROWS, BOTH SAID (owner 2026-11-30). The plan judges a rep AT A STORE, so a rep
+        # who worked at four stores is four verdicts and one person. Naming the gap is what stops
+        # the row count being read as a headcount again.
+        _rows, _ranked = d.get("rep_store_rows"), d.get("reps_ranked")
+        if _rows and _ranked and _rows > _ranked:
+            out.append(f"Those {_count(_ranked, 'rep')} were judged {_count(_rows, 'time')} — the "
+                       f"plan judges a rep at each store they worked, so somebody who covered "
+                       f"several stores appears once per store in the table.")
     elif key == "aging":
         within = d.get("within_window")
         out.append(f"{_count(fig, 'unsold device is', 'unsold devices are')} past the selling "

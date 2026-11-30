@@ -26,6 +26,7 @@ Stdlib only. No network, no credentials, no postgrest import.
 """
 from __future__ import annotations
 
+import re
 import copy
 import uuid as _uuid
 from typing import Any, Dict, Iterable, List, Optional
@@ -96,6 +97,18 @@ class _Query:
 
     def is_(self, col: str, val: Any) -> "_Query":
         self._filters.append(("is", col, val)); return self
+
+    def like(self, col: str, pattern: str) -> "_Query":
+        self._filters.append(("like", col, pattern)); return self
+
+    def ilike(self, col: str, pattern: str) -> "_Query":
+        """PostgREST's case-insensitive LIKE. `%` is the only wildcard this codebase uses.
+
+        Added 2026-11-29 while testing the aging report's carrier gate: `asset/router.get_aging`
+        composes `.ilike("category", "%On Inventory%")` and the double raised AttributeError, which
+        the endpoint surfaced as a 500. A read that works in production must not fail here.
+        """
+        self._filters.append(("ilike", col, pattern)); return self
 
     @property
     def not_(self) -> "_Not":
@@ -192,6 +205,16 @@ class _Query:
             if isinstance(val, str) and val.strip().lower() in ("true", "false"):
                 return bool(got) is (val.strip().lower() == "true")
             return got == val
+        if op in ("like", "ilike"):
+            if got is _MISSING or got is None:
+                return False
+            hay, pat = str(got), str(val)
+            if op == "ilike":
+                hay, pat = hay.lower(), pat.lower()
+            # `%` is the wildcard; everything else is literal. `fnmatch` would also treat `*`, `?`
+            # and `[...]` as wildcards, which PostgREST does not.
+            return re.fullmatch("".join("." + "*" if ch == "%" else re.escape(ch) for ch in pat),
+                                hay, re.S) is not None
         if op in ("gt", "gte", "lt", "lte"):
             if got is _MISSING or got is None:
                 return False
@@ -320,6 +343,12 @@ class _Not:
 
     def in_(self, col: str, vals: Iterable[Any]) -> "_Query":
         return self._add("in", col, list(vals))
+
+    def like(self, col: str, pattern: str) -> "_Query":
+        return self._add("like", col, pattern)
+
+    def ilike(self, col: str, pattern: str) -> "_Query":
+        return self._add("ilike", col, pattern)
 
     def __getattr__(self, name: str):
         raise NotImplementedError(

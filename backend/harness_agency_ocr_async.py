@@ -237,12 +237,33 @@ check("D8 max_tokens still 1500", Cli.seen.get("max_tokens") == 1500, str(Cli.se
 check("D9 model resolved from ACCOUNT_ENGINE_MODEL", Cli.seen.get("model") == "claude-opus-4-8")
 
 ImgCli = _install_fake_anthropic("ok", 0.01)
-out_img = asyncio.run(A._ocr_parse_transfer_async(b"\x89PNG fake", "scan.png", "image/png"))
+# A REAL PNG SIGNATURE, not a plausible-looking one. This fixture was `b"\x89PNG fake"`, which is
+# not a PNG — the real header is 8 bytes ending `\r\n\x1a\n`. It passed only because the call site
+# took the media type from the FILENAME, and it stopped passing the moment the bytes decided
+# (index §CORE-20.10, 2026-11-29). Same lesson as every other invented fixture here: the harness
+# must hand the code what production hands it.
+_PNG = b"\x89PNG\r\n\x1a\n" + bytes(64)
+out_img = asyncio.run(A._ocr_parse_transfer_async(_PNG, "scan.png", "image/png"))
 check("D10 non-PDF sent as an `image` block with media_type image/png",
       ImgCli.seen["messages"][0]["content"][0]["type"] == "image"
       and ImgCli.seen["messages"][0]["content"][0]["source"]["media_type"] == "image/png",
       str(ImgCli.seen["messages"][0]["content"][0])[:160])
 check("D11 image path still returns rows", out_img[0] and out_img[2] == 0.9, str(out_img[1:]))
+# THE BYTES DECIDE, HERE TOO. A JPEG named `.png` used to be declared `image/png` and refused by
+# the provider; it is now declared for what it is. And a file whose header matches nothing known is
+# refused BEFORE the call, rather than spending a request to be told.
+JpgCli = _install_fake_anthropic("ok", 0.01)
+out_jpg = asyncio.run(A._ocr_parse_transfer_async(b"\xff\xd8\xff\xe0" + bytes(64),
+                                                 "scan.png", "image/png"))
+check("D10b ★ a JPEG named .png is declared image/jpeg, not image/png",
+      JpgCli.seen["messages"][0]["content"][0]["source"]["media_type"] == "image/jpeg",
+      str(JpgCli.seen["messages"][0]["content"][0])[:160])
+check("D10c ★ rows still come back on that path", bool(out_jpg[0]), str(out_jpg[1:]))
+NoneCli = _install_fake_anthropic("ok", 0.01)
+out_bad = asyncio.run(A._ocr_parse_transfer_async(b"not any known header", "scan.png", "image/png"))
+check("D10d ★ an unrecognised file is refused before any request is made",
+      NoneCli.seen is None and out_bad[0] == [] and out_bad[1] == "unreadable_upload_format",
+      str(out_bad))
 
 out, ticks, _, _ = asyncio.run(_await_scenario("timeout"))
 check("D12 APITimeoutError degrades to ([], 'error', None) — same as before",
@@ -267,7 +288,10 @@ async_out = asyncio.run(A._ocr_parse_transfer_async(b"%PDF-1.4 fake", "inv.pdf",
 check("E1 bridge OFF the loop returns exactly what awaiting returns", sync_out == async_out, str(sync_out))
 _install_fake_anthropic("boom", 0.01)
 check("E2 bridge degrades to ([], 'error', None) on failure",
-      A._ocr_parse_transfer(b"x", "a.pdf", "application/pdf") == ([], "error", None))
+      # `b"%PDF-1.4"`, not `b"x"`: the point of this check is that a PROVIDER failure degrades, so
+      # the input has to reach the provider. `b"x"` is not a PDF and is now refused before the call
+      # (index §CORE-20.10) — the fixture was standing in for a document it did not resemble.
+      A._ocr_parse_transfer(b"%PDF-1.4 fake", "a.pdf", "application/pdf") == ([], "error", None))
 A.settings.ANTHROPIC_API_KEY = ""
 check("E3 bridge with no key still returns ([], 'deterministic', None)",
       A._ocr_parse_transfer(b"x", "a.pdf", "application/pdf") == ([], "deterministic", None))
@@ -403,10 +427,56 @@ class _DropMetering(ast.NodeTransformer):
         return None if "ai_meter" in ast.dump(node) else node
 
 
+class _DropFormatGuard(ast.NodeTransformer):
+    """Normalise away the MEDIA-TYPE DECISION — the statements that assign `media`, `kind` or
+    `block` — on BOTH sides of the comparison (index §CORE-20.10, 2026-11-29).
+
+    WHY THIS IS NORMALISED AND NOT RE-BASELINED. F1 asks one question — "did the EXTRACTION logic
+    drift?" — and the answer must stay no. Deciding what kind of bytes arrived, and refusing bytes
+    the model cannot read, is not extraction logic; it changed on purpose, because the old line took
+    the media type from the FILENAME and so declared a HEIC photograph or a mis-named JPEG as
+    something it was not. Re-pinning the whole body to today's file would disarm this tripwire for
+    every future change, so instead three named targets are dropped from the NEW and the BASE body
+    alike, symmetrically, and everything else — the client construction, the prompt, the
+    `messages.create` call that consumes `block`, the parsing, the degradation — is still compared
+    statement for statement.
+
+    THE GAP THIS LEAVES IS COVERED, ARMED AND MUTATION-TESTED, not taken on trust:
+      · D7 / D10 / D10b / D10c / D10d here — the block a real PDF, a real PNG, a JPEG named `.png`
+        and an unrecognised file each produce, through the real function.
+      · `harness_pos_wholesale_w9.py` §K2/§K3/§K12 — this call site must dereference
+        `core/upload_format` and must keep no extension-guessed media type of its own.
+    """
+
+    _NAMES = ("media", "kind", "block")
+
+    def _targets(self, node):
+        out = []
+        for t in getattr(node, "targets", []):
+            out.extend(n.id for n in ast.walk(t) if isinstance(n, ast.Name))
+        return out
+
+    def visit_Assign(self, node):
+        if any(n in self._NAMES for n in self._targets(node)):
+            return None
+        return None if "_upload_format" in ast.dump(node) else node
+
+    def visit_If(self, node):
+        d = ast.dump(node)
+        if "_upload_format" in d and "unreadable_upload_format" in d:
+            return None           # the refusal: no counterpart on main, and it is the fix itself
+        self.generic_visit(node)
+        # An `if` that existed only to choose the media type is empty once its assigns are gone.
+        if not node.body:
+            return None
+        return node
+
 def _drop_metering(stmts):
     out = []
     for st in stmts:
         st = _DropMetering().visit(copy.deepcopy(st))
+        if st is not None:
+            st = _DropFormatGuard().visit(st)
         if st is not None:
             out.append(st)
     return out
@@ -414,6 +484,8 @@ def _drop_metering(stmts):
 
 norm_new = [ast.dump(ast.fix_missing_locations(_Norm().visit(copy.deepcopy(s))))
             for s in _drop_metering(_stmts(aio))]
+# SYMMETRIC: the same normalisation runs over the base body, so the comparison stays a real
+# equality over everything it still covers rather than a one-sided exemption.
 norm_base = [ast.dump(ast.fix_missing_locations(_Norm().visit(copy.deepcopy(s))))
              for s in _drop_metering(_stmts(base_fn))] if _base_is_async else \
             [ast.dump(s) for s in _stmts(base_fn)]
@@ -490,9 +562,15 @@ imported = _imports(TREE)
 # `app.modules.commcalc.router._xlsx_read` is the ONE tolerant workbook reader every upload payload rides
 # (2026-09-20, the xl/sharedStrings.xml blocker; locked by harness_xlsx_tolerant §H) — a lazy, in-function
 # import in parse_csv_bytes, ALLOWED here as an import.
+# `app.core.upload_format` is THE one home for "what format are these bytes, and what media type may
+# a vision request declare for them" (index §CORE-20.10, 2026-11-29) — ALLOWED here as an import,
+# and required: §K of harness_pos_wholesale_w9.py fails the build if this module stops dereferencing
+# it, or keeps a media type guessed from a filename. It is pure (stdlib only, no IO, no app
+# imports), so it cannot reintroduce blocking work on the event loop — the concern section H owns.
 want = (_imports(BASE_TREE) - {"anthropic.Anthropic"}
         | {"anthropic.AsyncAnthropic", "os", "asyncio", "concurrent.futures"}
         | {"app.modules.billing", "app.modules.billing.ai_meter"}
+        | {"app.core", "app.core.upload_format"}
         | {"app.modules.commcalc.router", "app.modules.commcalc.router._xlsx_read"})
 tbls = {getattr(c.args[0], "value", "") for c in ast.walk(TREE)
         if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "table" and c.args}

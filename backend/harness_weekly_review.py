@@ -429,13 +429,19 @@ check("k4. money the store rows cannot account for makes the pack SAY the store 
       and "incomplete" in " ".join(W.narrative(_P_UNEXPLAINED, _COMPANY)),
       W.narrative(_P_UNEXPLAINED, _COMPANY))
 
-_AGING_FACT = {"by_carrier": [{"carrier_id": "c", "label": "Carrier", "sell_within_days": 60,
-                               "declared": True, "attribution": "declared", "devices": 100,
-                               "under45": 60, "warn": 10, "missed": 30, "unknown_age": 0,
-                               "owed": 9.0}],
-               "devices": 100, "missed": 30, "owed": 9.0, "carriers": 1,
-               "carriers_with_no_declared_window": 0, "devices_with_no_carrier": 0,
-               "basis": "the shelf"}
+# BUILT BY THE REAL FOLD, not typed out. A hand-written fact here is a second copy of the fold's
+# output shape, and on 2026-11-29 that copy is exactly what went stale: the fold gained a
+# `within_window` field per cell and this fixture, carrying the old shape, kept asserting against a
+# fact no caller is ever served. The fold is pure and DB-free, so the lock can simply call it.
+from app.modules.payables import unsold_inventory as _UNSOLD              # noqa: E402
+_AGING_MAPS = [{"carrier_id": "c", "label": "Carrier", "sell_within_days": 60,
+                "warn_after_days": 45}]
+_AGING_SHELF = ([{"aging_bucket": "under45", "owed_to_vip": 0.09}] * 60
+                + [{"aging_bucket": "warn", "owed_to_vip": 0.09}] * 10
+                + [{"aging_bucket": "missed", "owed_to_vip": 0.09}] * 30)
+_AGING_FACT = dict(_UNSOLD.aging_by_carrier(_AGING_SHELF,
+                                            _UNSOLD.policies_from(_AGING_MAPS), _AGING_MAPS),
+                   basis="the shelf")
 _A = W._aging(_AGING_FACT, _COMPANY)
 check("k5. the aging item counts the WHOLE shelf and reports what is still inside the window — the "
       "defect was a subset in which everything was already past it",
@@ -507,6 +513,65 @@ check("l15. control: the chart fold refuses a row whose value is not a number",
       DK.item_chart({"key": "profit", "rows": [{"address": "A", "net_profit": "n/a"},
                                                {"address": "B", "net_profit": "n/a"},
                                                {"address": "C", "net_profit": "n/a"}]}) is None)
+
+print("\n== M. a count of ROWS is not a count of PEOPLE (owner report 2026-11-30) ==")
+#
+# *"we dont have 84 reps , why it shows 84 reps"*. The Daily Action Plan judges a rep AT A STORE and
+# the pay engine can pay a rep at two stores, so `len(rows)` was a headcount of nobody: measured on
+# the live November pack, 84 rep rows named 40 people. The class is the label, not the item — a
+# figure whose UNIT is people must be counted in people — so this section locks the class.
+_PEOPLE_DETAIL_KEYS = ("reps", "reps_ranked", "reps_behind")
+_WR_FOLDS = WR_CODE
+check("m1. the fold counts people through ONE function, and that function reads the stamped "
+      "identity rather than a spelling it folds itself",
+      "def people_count" in _WR_FOLDS and "def row_person_key" in _WR_FOLDS
+      and "folded_token_key" not in _WR_FOLDS and "person_key(" not in _WR_FOLDS.split("def row_person_key")[0])
+check("m2. every people-unit count in the fold is `people_count`, never `len(`",
+      all(f'"{k}": people_count(' in _WR_FOLDS or f"'{k}': people_count(" in _WR_FOLDS
+          for k in _PEOPLE_DETAIL_KEYS),
+      [k for k in _PEOPLE_DETAIL_KEYS if f'"{k}": people_count(' not in _WR_FOLDS])
+check("m3. …and the rows are still reported, as rows — nothing is hidden by counting people",
+      '"rep_store_rows": len(' in _WR_FOLDS)
+check("m4. the rep-behind FIGURE is people too, which is what the slide headlines",
+      "figure=people_count(behind_rows)" in _WR_FOLDS)
+check("m5. WHO IS ONE PERSON is decided by the one identity home and handed in — the fold imports "
+      "nothing and the router dereferences `person_identity.people`",
+      # The router's alias for the home is `_pi_identity` — the ONE alias this module already binds
+      # it under (harness_module_graph_guard pins the binding, so a second alias reddens the graph).
+      "person_identity" not in _WR_FOLDS
+      and "_pi_identity.people(" in BLOCK and "person_identity as _pi_identity" in BLOCK)
+check("m6. …over the tenant's OWN declared alias map, not a spelling rule alone",
+      "_rep_canon_map(sb(), org_id)" in BLOCK.split("def _weekly_review_stamp_people")[1]
+                                            .split("async def _weekly_review_facts")[0])
+check("m7. the identity pass DEGRADES OPEN: an unstamped row counts by its own spelling, so a "
+      "failed pass over-counts rather than reporting two people as one",
+      W.people_count([{"rep": "Syed Ahmed"}, {"rep": "AHMED, SYED"}]) == 2
+      and W.people_count([{"rep": "Syed Ahmed", W.PERSON_KEY_FIELD: "X"},
+                          {"rep": "AHMED, SYED", W.PERSON_KEY_FIELD: "X"}]) == 1)
+check("m8. a row naming nobody counts as nobody",
+      W.people_count([{"rep": ""}, {"rep": None}]) == 0)
+check("m9. the one home groups a declared link AND an order-free spelling, and refuses to merge two "
+      "people nobody linked",
+      (lambda _p: (len(set(_p(["Abdullah Mohammed", "MOHAMMED, ABDULLAH"]).values())) == 1
+                   and len(set(_p(["Amir Khan", "Ismail Khan"]).values())) == 2
+                   and len(set(_p(["Rana", "Rana Akhtar"],
+                                  links={"RANA": "Rana Akhtar"}).values())) == 1))(
+          __import__("app.modules.core.person_identity", fromlist=["people"]).people))
+check("m10. and the gates still ask `declared_identities`, which groups DECLARATIONS alone — a fold "
+      "is a count's answer, never an authorization's",
+      "declared_identities" in code_of(ROUTER))
+# The sentences are wrapped across source lines, so they are matched against the file with its
+# string-continuation seams closed up — the sentence is the fact, not its line breaks.
+_WR_SPEECH = re.sub(r'"\s*\n\s*(?:f?")', "", WR)
+check("m11. the words say people, and say how many rows those people hold",
+      "the plan judges a rep at each store they worked" in _WR_SPEECH
+      and "a rep paid at more than one store carries a row per store" in _WR_SPEECH,
+      "the narrative must name the people/rows gap rather than leaving a row count to be read as a "
+      "headcount")
+# Negative control: the scan can fail.
+check("m12. control: a `len(` count of a people key would be caught",
+      '"reps": len(' not in _WR_FOLDS and 'len(' in _WR_FOLDS)
+
 
 print("\n" + "=" * 60)
 print("%d passed, %d failed" % (PASS, FAIL))

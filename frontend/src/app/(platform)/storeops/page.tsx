@@ -12,12 +12,18 @@
 // "Store Ops" master tile here. Tile taxonomy: Schedule · Shift Approvals · Attendance (incl. the
 // page renamed 'Lateness %') · Employees · Reports · Store Ops (W2.1) · Store Setup + Employee
 // Setup as SEPARATE tiles (the /storeops/admin split).
+//
+// 2026-11-30 (owner, index §CORE-58): the two GUIDED WORKFLOWS this group owns lead the hub as tiles of
+// their OWN, derived from the group's NAV rows; the payroll-run flow left for /payroll, where it belongs.
 import { useState, useEffect } from 'react'
 import { api } from '@/lib/client'
 import { apiCached, LOOKUP } from '@/lib/cache'
 import Link from 'next/link'
 import StatTile from '@/components/StatTile'
 import HubTiles, { type HubGroup } from '@/components/HubTiles'
+// The guided-workflow tiles are READ off this group's NAV rows — the one home for where a workflow
+// lives (§CORE-58). Writing them here is what let the payroll run end up inside the Schedule tile.
+import { workflowTileGroups } from '@/lib/tile-hubs'
 // VIEWER GATE — the ONE home (lib/hub-gate.ts, owner report 2026-10-14). The tile literal below and
 // the KPI row are a MENU: every entry has to pass the same gate the sidebar and the route guard
 // apply, or a rep lands here (the only door to the tileOnly Schedule page) on a dashboard whose
@@ -35,13 +41,17 @@ function weekRange() {
 }
 
 const GROUPS: HubGroup[] = [
+  // THE GUIDED WORKFLOWS, EACH ITS OWN TILE (owner 2026-11-30, index §CORE-58). Not written here: the
+  // tiles are DERIVED from this group's own NAV rows (`NavItem.workflow` / `tile` / `blurb`), which is
+  // the one home for where a workflow lives. Two 🧭 cards used to sit INSIDE the Schedule tile below —
+  // one of them the payroll run, which is not scheduling at all and now has its own tile on /payroll.
+  // They lead the hub because a guided flow is where a new person should start.
+  ...workflowTileGroups('/storeops'),
   {
     title: 'Schedule',
     icon: '📅',
     desc: 'Build the week and manage every change to it.',
     items: [
-      { href: '/storeops/schedule-workflow', icon: '🧭', label: 'Scheduling Workflow', desc: 'Five steps to a store\u2019s week being scheduled and the team told — leave it half-done and pick up where you left off.' },
-      { href: '/storeops/payroll-workflow', icon: '🧭', label: 'Payroll Run Workflow', desc: 'Seven checks before a pay period can be run \u2014 punches, basis, exceptions, approvals, rates, the gate, then the run itself.' },
       { href: '/storeops/schedule', icon: '📅', label: 'Schedule', desc: 'Build and edit weekly shifts — the week defaults to the current pay period.' },
       { href: '/storeops/timeoff', icon: '🌴', label: 'Time Off', desc: 'Requests & approvals — PTO, sick, unpaid.' },
       { href: '/storeops/swaps', icon: '🔄', label: 'Shift Swaps', desc: 'Swap requests & approvals; approving reassigns the shift(s).' },
@@ -114,9 +124,9 @@ const GROUPS: HubGroup[] = [
     icon: '🧑‍🔧',
     desc: 'Names, IDs, home stores, contact info, active flags — plus bulk upload.',
     items: [
-      // THE GUIDED WORKFLOW (index §STOREOPS-14) is listed FIRST, because it is the step list a new
-      // person should start from; the form below it is step 1's own door.
-      { href: '/storeops/setup/employee-workflow', icon: '🧭', label: 'Employee Setup Workflow', desc: 'Six steps to a person being ready, ending with onboarding — leave it half-done and pick up where you left off.' },
+      // THE GUIDED WORKFLOW (index §STOREOPS-14) is no longer a card in here: it is a tile of its own,
+      // led by `workflowTileGroups` above, under the same rule as the other two (§CORE-58). This tile
+      // is step 1's own door.
       { href: '/storeops/setup/employees', icon: '🧑‍🔧', label: 'Employee Setup', desc: 'Names, IDs, home stores, contact info, active flags — plus bulk upload.' },
     ],
   },

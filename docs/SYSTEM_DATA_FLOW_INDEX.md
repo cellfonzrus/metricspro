@@ -225,6 +225,7 @@ Primary code homes:
 | COMMCALC-83 | **A credential may not travel through a file to reach the database** | Asked to ENTER the 29 per-store back-office logins himself, the owner's own route would have been a SQL script — which means 29 plaintext passwords in a project file, a commit and a chat message, the exact thing the credential registry exists to prevent. There was no door between "one login on a form" and "a script": a tenant whose every store has its own login could only be served 29 visits at a time. One POST now takes a pasted block and stores each row through the SAME writer the form uses, so the sealing cannot be true of one door and not the other, and a store this organisation has not declared is REPORTED rather than guessed at — "29 entered" must never mean 23. Nothing it answers carries a password: a line is quoted back with every cell it cannot NAME, and the password, replaced by its length. |
 | COMMCALC-84 | **How next month's goal follows from this month's is a POLICY, not a constant** | "it will be the same if they did not achieve the goal if they met the goal then it will be 10% higher than they achieved" — and the platform already carried a missed goal forward and stretched a met one by 10%, so the ask looked done. It stretched off the GOAL rather than off what was ACHIEVED: on live October data all five store-categories that beat their goal got the SMALLER stretch, and the divergence is widest where a store does best. The rate was `STRETCH_FACTOR = 1.10` in a router, which is the shape RULE TWO forbids — a tenant wanting 5%, or wanting to stretch the plan, had nowhere to say so. Both halves are one class, so the rule, its basis and its rate are DECLARED per tenant over ONE arithmetic every caller dereferences. A tenant with no row gets the house rule, never another tenant's; a category with no prior goal reads BLANK, never as a goal of zero; the declared categories roll for the first time; and the monthly fill schedules itself, because an automation whose repair step is a human click defeats the automation. |
 | COMMCALC-85 | **A declaration nobody can apply twice is a defect generator** | The 29 per-store back-office logins of §COMMCALC-83 arrived sealed and unusable: a login cannot store a row until it DECLARES which report to pull and where that report's rows land, and the editor that writes a declaration had no field for the landing at all — so no declared report anywhere on the platform carried one, which is also why the Team Portal's fifteen reports have imported zero rows since 2026. Two halves of one class. The landing is now the CONNECTOR's own answer, read from the connector and offered per connector rather than typed, so a row cannot be given a landing its connector does not have; and one post applies a declaration to every login of a connector, because typing one identical thing 27 times is not a configuration step. Safe by default: a login that already declares reports is skipped unless overwrite, a dry run writes nothing, and a read that FAILED refuses rather than report success over logins it never touched. |
+| COMMCALC-86 | **A policy declared for a period is not a figure about that period** | Carrier App % was blank on every Cellfonz R Us rep for October and November 2026. Nothing failed to upload: the numerator `raw_dlar_rep.boost_ready_bounty` arrived every month (Sep 426 · Oct 452 · Nov 377). `payout_config` is keyed (org_id, period), the owner's 2026-09-27 ruling about the DENOMINATOR was stored on the September row, and the pay engine read the basis off the ONE row for the period it was calculating — so the ruling scored September (40 of 44 reps, up to 90.3%) and evaporated in October, whose row carried NULL, and in November, which has no row at all. Both fell back to `feed_prepaid`, whose denominator stopped arriving from the portal in July 2026, so the KPI read `no_data` and the owner read a blank column as nothing sold. Which declaration is IN FORCE for a period now has one home, `kpi_failing.basis_in_force` — the latest declaration AT OR BEFORE the period — so a declared policy stands until it is changed and no month before the declaration is re-scored. A blank column is not a declaration; an unrecognised value is reported rather than obeyed. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Corrected 2026-11-17 (§COMMCALC-76.8):** profit now quotes the P&L's own `profit_by_store`, not the GP report (the two differed by $366k on one org in one month); aging quotes the whole shelf per carrier, not the owed>0 subset in which everything is already overdue; and a row the scope cannot match is kept on the consolidated pack and counted, never dropped — which is what had made October's commission read as nothing. Every item now carries the sentences that explain it, and the pack downloads as a deck (§COMMCALC-76.9) whose DESIGN has one home in `notify/render.build_pptx` — tone, stat cards, charts and banded tables, so every caller of the house file writer gets the same face (§COMMCALC-76.10). |
 | PAYABLES-02 | **A payment date nobody declared is not a payment date** | "i need a report for the expected payments for teh next payout cycle by the day as acalender display for all tenants, also the foloowing report will be how much is owed, which we already ahave and the thent eh irs will be after offseting the payments what isteh cash flow" — and he is right that the owed half exists. The inbound half never did: *when does a carrier pay us* has never been a fact anywhere in this platform. The obvious build puts a day-of-month literal in the report, or infers a weekday from the last few statements, which is one tenant's commercial arrangement answering for all four. What may a calendar draw on a day nobody named, and which way must a cash position point when half of it was never measured? |
 | STOREOPS-01 | **A typed payroll figure saves on its own, and a save says what it will cost before it lands** | "i havd to enter hours for simarjyot 3 times to get the correct horus and still i cannot see the correnct hours" — and the board had no Save button at all: the only way to persist a figure was to approve in the same click, and every reload threw the typed boxes away, including the reload after a refusal. Three attempts, one change-log row. Which click is a measurement and which is a signature, and what may a screen show a reviewer that is not the number the server will pay? |
@@ -245,6 +246,8 @@ Primary code homes:
 | CORE-53 | **"Did the door open" and "whose rows came out" are two questions, and the second one can be unaskable** | The probe's cross-tenant read refused to judge a body when no marker named another tenant's content; the rep's OWN surface fell through to `ok` on the same input, though the function's docstring promises an empty marker set is never read as clean. One branch honoured the rule and the other did not — with no symptom, because it only bites when exactly ONE tenant is declared, which is the state the platform enters the moment the first tenant's test accounts exist. What makes an answer judgeable at all, and why is that asked per-branch rather than up front? |
 | CORE-54 | **Every workflow is in one index, and a step screen is not a dead end** | *"when you leave one step to go the next it does not let you go anywhere and yth euser has to search what next, the whole idea of the work flow is lost"*. §CORE-51 gives each step the address of the screen where the work is really done — and that screen has never heard of the workflow, so following a step was a one-way door. Who knows what the workflows ARE, where does Back and Next come from, why can a step not be identified from the path, and what fails the build when a fourth workflow forgets the index or a board goes back to linking a bare screen? |
 | CORE-55 | **A one home the siblings cannot dereference is not a one home** | The daily access probe found seven storevisit visit-lifecycle writes that took no `authorization` parameter at all, so they could not ask who was calling — while the sibling router in the same module asks on all nine of its writes. And the control built to catch exactly this, one day earlier, swept only its OWN directory. Who owns the sweep now, why is a module's gate vocabulary a required argument, what is deliberately left to the owner, and what fails the build when a route stops asking? |
+| CORE-57 | **A control each module must volunteer for does not measure the platform** | Three modules in three days were found with write routes that take no `authorization` parameter at all and so cannot ask who is calling — `storeops`, then `storevisit`, then `supply` — each one by the rotation happening to land on it, because the sweep built to catch the class was opt-in and only two modules of twenty-two had opted in. Who sweeps every module now with no list to maintain, how big is the debt really, why is it declared rather than gated in one change, and what stops a gate's own DOCSTRING satisfying the check? |
+| CORE-58 | **A guided workflow is its own tile, in the group its row declares** | *"make schduling and payroll workflos as a separate tiles under schdueling and payroll & hr respectively"*. The payroll-run flow was a card stacked inside the WORKFORCE hub's 'Schedule' tile, and Payroll & HR had no workflow tile at all — because "which group does a workflow belong to" was answered twice, by the row's position in NAV and by whichever hub page's literal listed it. Where is placement declared now, why is the report category deliberately left alone, and what fails the build when a fourth workflow is placed twice or not at all? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
 | CORE-32 | **A guard that reads source code must be told f-strings exist** | Found by running the suite on a newer interpreter than CI's: the guard that stops our own setup internals reaching a customer was RED on Python 3.13 and GREEN on 3.11. PEP 701 stopped making an f-string one string token, so it had stopped seeing f-strings — and the same file held a SECOND reader of the same fact that had been taught the new shape. What proves a capability that depends on the interpreter, when CI pins one? |
@@ -7357,6 +7360,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 ## 16. Cross-reference: by TABLE
 
+- `core.user_ui_pref` (mig `1139`) — WHAT THIS PERSON HAS CHOSEN about how their app looks: one row per (`org_id`, `user_id`, `pref_key`), and that primary key IS "a second save replaces the choice". `pref_key` is a value from `core/user_ui_pref.ALLOWED_KEYS` (today: `landing`) and a CHECK constraint says the same thing at the table, so the JSONB can only ever hold what that file declares a preference is — it is deliberately NOT a free-form per-user bag. The `landing` value carries exactly two fields, `hidden_modules` (the module tiles this person turned off, by HOUSE group name so a tenant renaming its menu cannot forget the choice) and `sidebar_pinned`. **Keyed per TENANT as well as per person**, because a login that belongs to two companies has two different module lists. Read and written in ONE place, `core/user_ui_pref.py`, which normalizes before storing and degrades a failed read to the declared default — every tile shown, the bar pinned open, i.e. today's behaviour, which is also the whole window before this migration is applied. Nothing on any data path reads it (§CORE-56).
 - `core.notification_inbox` (mig `1129`) — THE company notification inbox: one row per (`org_id`, `scope`, `inbox_key`), and that unique index IS "overwrite if it is the same message everyday". `inbox_key` is the finding's STABLE identity — the feed, the connector, the document — and a date in it is the defect the table exists to remove, so the backend REFUSES an empty key and a CHECK refuses a blank one. `first_seen_at` is how old the problem is, `occurrences` how many times it has been reported, `resolved_at` is set by the next check that no longer reports it. Read and written in ONE place, `core/notification_inbox.py`; no other module may name the relation (`harness_notification_inbox.py` H5) (§CORE-49).
 - `storeops.alert_route` (migs `1129`, `1130`) — WHICH route a company+scope takes: `message` | `inbox` | `both`. A POLICY, which is where a house default is right (owner 2026-10-30), so the house row declares `connector` and `upload_due` as `inbox` and every tenant inherits it; a tenant's own row wins for that tenant and reaches no other. An **undeclared scope reads `message`**, so nothing changes until it is declared, and an unknown route value reads `message` too — guessing `inbox` from a typo would SILENCE an alert. Resolved in ONE place, `notification_inbox.route_for`, dereferenced by `closing/_send_alert` for company alerts and by `notify/digest_delivery.deliver_digests` for the ADDRESSED per-manager digests — two senders, one route table, no second mechanism (mig `1130` declares `epay_discrepancy`) (§CORE-49, §CORE-49.9).
 - `storeops.dropoff_label_profile` (mig `1127`) — WHICH return labels a tenant handles and what their references look like, in that tenant's OWN words: `label_name`, an anchored `reference_pattern`, and the `symbology` its code is drawn in (`code128b` | `qr`). **Seeded with NOTHING, not even for the tenant that asked** — a house default here would be one tenant's description of one vendor's paperwork answering for every tenant (owner 2026-10-30), so an org that has declared none is told so and the printed-text read stays inert for it. Read in ONE place, `storeops/dropoff_label_api._profiles`, and passed as a REQUIRED argument to `dropoff_label.read_reference`. Decoding the BARS reads none of this: a published symbology is a POLICY (§STOREOPS-12).
@@ -7652,6 +7656,7 @@ route here NOT granted to a confined employee — a rep rescues the package in f
 every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | endpoint | code | what it is the one home of |
 | --- | --- | --- |
+| `GET /core/ui-pref` · `PUT /core/ui-pref` | `core/router.get_ui_pref` / `put_ui_pref` → `core/user_ui_pref.read_pref` / `write_pref` | a person's OWN UI preference — which module tiles their landing page draws, and whether their left module bar starts pinned open. **The routes take no user and no org**: both ids come from the request's own token (`_uid_from_token`) and its acting membership (`_resolve_caller`), so no shape of this API reads or writes somebody else's row, and `harness_landing_tiles_lock.py` §E3b fails the build if either signature grows one. No role gate, and that is the design: it decides only which of the tiles a person can ALREADY open their landing draws — the same posture as `/account/password`. An undeclared `key` is a 400 before anything is stored; a failed save is a 503 that names no schema or database error (§19.36 / §19.38 would rewrite the sentence if it did) (§CORE-56) |
 | `GET /core/notifications` · `POST /core/notifications/read` · `GET /core/notifications/routes` | the company notification inbox's read surface. **No new gate and no new org clamp**: both are `import_health._gate` (`can_view_attention` + the caller's own org), which is who already hears about broken feeds — a tenant that granted `/admin/import-health` has already decided that. `read_ok` is the silent-zero guard: a caller can tell "nothing to report" from "the read did not happen" | `core/notification_inbox_api.py` → `core/notification_inbox.list_items` | §CORE-49 |
 | `GET /storeops/shifts?mine=1` | the employee's OWN published shifts — the question `/my/schedule` and the `/my` preview ask, answered from the TOKEN (never a client-supplied id) and applied ON TOP of the §14w people gate, so it can only ever narrow. A caller the token cannot name gets NOTHING, the opposite posture to `schedule_emp_ids` on purpose. Matches BOTH id forms of the one person through `payroll_identity.own_id_forms` → `business_id_alias_map`, because a Schedule-page shift stores the numeric `employees.id` while a login carries the business id | `storeops/router.get_shifts` → `own_emp_ids` → `payroll_identity.own_id_forms` | §CORE-33.2 · §14w |
 | `GET /core/filter-options` | the org-scoped option source behind the shared `StandardFilterBar` — stores (+markets) from `storeops.stores` ∪ `commcalc.store_mapping`, reps from `storeops.employees` ∪ `storeops.app_users`. **ACTIVE-ONLY since 2026-11-14** through `core/roster_visibility`, with `include_inactive=1` and an `inactive_hidden` count so hiding is never silent | `core/router.filter_options` → `StandardFilterBar` `optionsUrl` | §CORE-45 · §3d |
@@ -7881,6 +7886,8 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /payables/filter-options` | `payables/router.py` `payables_filter_options` (canonical §13c; every option carries `store_key`) | §15 (module 095), §COMMCALC-25 |
 | `POST /payables/rebuild` | `payables/router.py` → `engine.build_ledger` | §15 (module 095) |
 | `GET /commcalc/my-shelf` | `commcalc/router.py` `my_shelf` — the rep's own shelf: composes `storeops.scope_keyset` (span), `commcalc/inventory_stock_age` (arrival + shelf test), `device_aging_policy` over declared `payable_source_map` (window) and `asset/inventory_buckets.inv_bucket` (device type). Owns NO arithmetic; reads `inventory_aging_device` and deliberately NOT `device_payable_ledger` (§COMMCALC-35.3) | §COMMCALC-31, §COMMCALC-35 |
+| `GET /asset/aging` (which carriers it shows, and the window it prints) | `payables/unsold_inventory.load_carrier_gate` — the org's `payable_source_map` rows gated by the org's own `commcalc.carrier` declaration, so a map left behind by a replaced carrier row is neither a row on the table nor the shortest window on the banner. Publishes `carrier_gate.not_this_company` with its reason in words. Lock `harness_payable_carrier_declared.py` | §COMMCALC-26.9, §39.4 |
+| `GET /commcalc/weekly-review` (the shape of every item's table) | `commcalc/weekly_review_deck.ITEM_COLUMNS` → `item_columns_payload()` on the pack; the screen and the deck render the same declaration, and the aging cell's `within_window` is the fold's own count | §COMMCALC-26.9, §COMMCALC-76 |
 | `GET /plan-installments` | `10726` | §8 |
 | `GET /payout-schedule` | `11948` | §7 |
 | `GET/POST /management-incentive/plans` | `28527/28534` | §9 |
@@ -7972,7 +7979,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /closing/external-credit-recon` (CARD SETTLEMENT RECON — declared closing card figures, incl. the external credit machine, vs each processor's scraped daily settlement; RULE FIVE filters + `role`/`status`; GATED market-manager-and-above via `billpay_pickup.can_see_cash_recon`, fail-closed 403, plus the manager keyset); W3 report key `closing_external_credit_recon` | `closing/router.py` (`external_credit_recon`; feed resolution `_settlement_feed_spec`/`_settlement_rows_for_days` through mig-207 `report_pull_map`, tolerance `_settlement_tolerance` through mig-923 `metric_source_of_truth`); pure `closing/external_credit_recon.py`; `notify/closing_reports.py` | §12 external credit machine + card settlement recon |
 | `GET /closing/entry-quality`, `GET /closing/entry-quality/me`, `POST /closing/entry-quality/run-due` + `/run` | `closing/router.py` (`entry_quality_report`/`entry_quality_me`/`entry_quality_run_due`) | §12 entry-quality coaching |
 | `GET/PUT /closing/source-config` (WHERE a store's daily closing comes from — org default + per-store override; the PUT gated to the 'closing' settings area), `POST /closing/derive-day` (manual / backfill; `dry_run=`), `POST /closing/derive-due` (NOTIFY_RUN_SECRET nightly sweep, only tenants with a derived store), `POST /closing/derive-range` (retroactive backfill, `start=`/`end=`/`dry_run=`, bounded by `MAX_DERIVE_BACKFILL_DAYS`); the PUT takes `store_codes[]` (the Store Setup multi-select) as well as one `store_code`, fanning out through the single `_closing_source_write_one` | `closing/router.py` (`get_closing_source_config`/`put_closing_source_config`/`derive_closing_day`/`derive_closing_due`/`derive_closing_range`; ONE read `_closing_source_rows`, ONE resolver `_closing_source`/`_closing_source_map`, ONE writer `_derive_write`, money + counts from the shared `_b2b_day`); pure `closing/closing_source.py`; mig `1035`; screen `/storeops/setup/stores` | §19.39 |
-| `GET/PUT /closing/grain-config` (**HOW MANY closings one store-day takes** — `store_day` (house default: whoever closes first owns the day, a second person is refused and told who holds it) or `rep_day` (an envelope per rep); org default + per-store override, the PUT gated to the 'closing' settings area and taking `store_codes[]` as well as one `store_code`, fanning out through the single `_closing_grain_write_one`) | `closing/router.py` (`get_closing_grain_config`/`put_closing_grain_config`; ONE read `_closing_grain_rows`, ONE resolver `_closing_grain`/`_closing_grain_map`); pure `closing/closing_grain.py`; mig `1080`; **no screen yet** | §29.13 |
+| `GET/PUT /closing/grain-config` (**HOW MANY closings one store-day takes** — `store_day` (house default: whoever closes first owns the day, a second person is refused and told who holds it) or `rep_day` (an envelope per rep); org default + per-store override, the PUT gated to the 'closing' settings area and taking `store_codes[]` as well as one `store_code`, fanning out through the single `_closing_grain_write_one`, and now taking **`clear`** so a per-store override can be taken off again through the one deleter `_closing_grain_clear_one` — the ORG DEFAULT cannot be cleared) | `closing/router.py` (`get_closing_grain_config`/`put_closing_grain_config`; ONE read `_closing_grain_rows`, ONE resolver `_closing_grain`/`_closing_grain_map`); pure `closing/closing_grain.py`; mig `1080` (which now GRANTS itself to `service_role` — it was never applied, so the grant guard's grandfathering never covered it); screen **Store Setup** (`storeops/setup/stores` — company default, the per-store **Closings/day** column, set-several-at-once, all through ONE browser-side caller `putGrain`) — §29.13a | §29.13 |
 | `POST /closing/row/{row_id}/refile` (**move a closing to the store it belongs to**, with every row keyed to it — `dry_run` returns the plan and writes nothing; refuses when the destination store-day is already closed, when money is settled against the day, or when a one-per-store-day satellite already stands at the destination) | `closing/router.py` (`refile_closing_row`, `_refile_satellite`); pure registry `closing/closing_refile.py`; mig `1081` (audit columns only); gate `_can_mgmt_review` (the release gate, DMs excluded) | §29.14 |
 | `GET /closing/billpay-pickups` (envelopes carry `credit` = declared bill-pay-on-card + `total_credit`, mig `944`; POS comparison base = declared cash+credit; `market=` resolves via the shared `_resolve_market_filter` — comma-joined multi-market grants match per-component, 2026-09-02 DM-envelopes fix, same as `GET /closing/pickups`), `POST /closing/billpay-pickup` (+`/undo`, `/deposit`), `GET/PUT /closing/billpay-pickup-config` (mig `942` — the cash-pickup machinery, parameterized, on the sibling `billpay_pickup` table) | `closing/router.py` (`billpay_pickups`/`billpay_confirm_pickup`/`billpay_undo_pickup`/`billpay_record_deposit`; core `_billpay_position_core`, pure `closing/billpay_pickup.py`) | §12 Bill Payment Pickup / §12 3-way recon / §12 multi-market-grant filter |
 | `GET /closing/cash-recon-management` (GATED market-manager-and-above via `billpay_pickup.can_see_cash_recon`, fail-closed 403; declared vs pickups vs POS on one screen, bill-pay mismatch flag; since mig `944` ALSO the 3-WAY bill-pay recon — declared vs sales-tx (tender-split) vs processor, `three_way_status` per row + `three_way` summary); W3 scheduled report key `closing_billpay_recon` | `closing/router.py` (`cash_recon_management`; POS sides via the shared `_pos_tenders_for_days`/`_pos_billpay_for_days`, sales side via `_sales_billpay_for_days` → `commcalc.router._billpay_sales_by_store_day`; pure math `metric_recon.reconcile_billpay_three_way_days`); `notify/closing_reports.py` | §12 management cash recon / §12 3-way recon |
@@ -8130,7 +8137,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **What a customer is told when a feature's setup is not finished** ("This feature isn't switched on for your company yet. Contact support to enable it.") — never a migration, table or SQL-editor instruction; the technical detail for the platform super admin only | the pages' existing `ready` / `state_ready` / `registry_ready` flags (unchanged) | backend `core/setup_notice.py` (`SETUP_NOTICE`, `SETUP_INTERNAL`, `neutralize`, `SetupNoticeMiddleware`; `report_registry.build_payload`); frontend `lib/setupNotice.tsx` (`<SetupNotice/>`, `setupFailed`); lock `harness_carrier_vocab_guard.py` §SETUP, CI `carrier-vocab-guard.yml` (§19.36) |
 | **Is what the person typed on an employee row saved?** (pay rate, pay basis, lunch, face, details, email) — pending = any field differing from the last-saved snapshot | the row in page state vs its snapshot (`GET /storeops/employees`, `GET /core/employees`) | `frontend/src/lib/rowSave.ts` (`fieldsDirty` / `planRowSave` / `pendingRowCount`) over `lib/employeeRowSlices.ts`; leave guard `lib/useUnsavedGuard.ts`; lock `harness_row_save_lock.py` + proof `prove_row_save.mjs`, CI job *One row, one save* (§19.35) 
 | **Where does THIS store's daily closing come from — a rep typing it, or the sales feed?** (and therefore: is a store with no closing row a person who didn't submit, or a derivation that didn't run?) | `commcalc.closing_source_config` (mig `1035`): `store_code IS NULL` = the org default, a row per store = the override; house default `rep_entry` | ONE registry `closing/closing_source.py` (`resolve`, `expects_rep_submission`, `is_derived`, `derivable`, `derive_row`, `plan_day` — pure); ONE read `closing/router._closing_source_rows`, ONE resolver `_closing_source`/`_closing_source_map`, dereferenced by the submit endpoint, `closing_stores`, `_run_closing_missing_alerts` and `attention_providers._p_closing_stale_stores`; lock `harness_closing_source_lock.py`, proofs `harness_closing_source.py` + `harness_closing_source_sweep.py` + `harness_closing_source_multistore.py` (§19.39) |
-| **How many daily closings does ONE STORE-DAY take — and is a second person's submit a duplicate?** (before 2026-10-13 the answer was carried in the dedup key as "only if the same REP closed it", so two reps declared one day's cash twice and nothing noticed: Nostrand / 2026-10-10, $370 against a POS day of $140) | `commcalc.closing_grain_config` (mig `1080`): `store_code IS NULL` = the org default, a row per store = the override; house default `store_day` | ONE registry `closing/closing_grain.py` (`resolve`, `blocks_other_reps`, `key_omits_employee` — pure); ONE read `closing/router._closing_grain_rows`, ONE resolver `_closing_grain`/`_closing_grain_map`, dereferenced by `create_row` (refusal `store_day_already_closed`), by `dedup_key.for_row` (so the EXISTING unique index enforces it) and by the closing-sheet upload `_ingest_dataframe` (skips + reports); the derive sweep is excused and the excuse is locked; lock `harness_closing_store_day_grain.py` (§29.13) |
+| **How many daily closings does ONE STORE-DAY take — and is a second person's submit a duplicate?** (before 2026-10-13 the answer was carried in the dedup key as "only if the same REP closed it", so two reps declared one day's cash twice and nothing noticed: Nostrand / 2026-10-10, $370 against a POS day of $140) | `commcalc.closing_grain_config` (mig `1080`): `store_code IS NULL` = the org default, a row per store = the override; house default `store_day` | ONE registry `closing/closing_grain.py` (`resolve`, `blocks_other_reps`, `key_omits_employee` — pure); ONE read `closing/router._closing_grain_rows`, ONE resolver `_closing_grain`/`_closing_grain_map`, dereferenced by `create_row` (refusal `store_day_already_closed`), by `dedup_key.for_row` (so the EXISTING unique index enforces it) and by the closing-sheet upload `_ingest_dataframe` (skips + reports); the derive sweep is excused and the excuse is locked; **declared on Store Setup** since 2026-11-29 — before that the mechanism had no surface and mig 1080 was unapplied, so EVERY tenant resolved to the house default and none could say otherwise (§29.13a); lock `harness_closing_store_day_grain.py` (§29.13) |
 | **A closing was filed against the WRONG store — what has to move with it, and when must the move be refused?** (before 2026-10-13 the only repair was hand-written SQL that moved `daily_closing` alone and left fifteen other store-day-keyed tables behind) | no new table — the ruling is CODE: `closing/closing_refile.TABLES` (FOLLOWS / STAYS / BLOCKS / REVIEW), re-derived from the migrations by its harness so an unclassified table fails the build; audit columns `daily_closing.refiled_*` (mig `1081`) | ONE registry `closing/closing_refile.py` (`plan`, `classify`, `store_patch` — pure), ONE endpoint `closing/router.refile_closing_row` (`POST /closing/row/{id}/refile`), dereferencing `closing_grain` for *is the destination already closed* and `dedup_key.for_row` for the new key; lock `harness_closing_refile.py` (§29.14) |
 | **Did the server actually STORE what an employee-row Save sent?** (vs a 2xx whose gate dropped a field) | the endpoint's reply: `update_employee`'s `UPDATE … RETURNING` row + `pay_fields_ignored`; the lunch / face configs' saved columns | `frontend/src/lib/rowSave.ts::notPersisted` (`NOT_SAVED_KEYS`, `sameStoredValue`) over each slice's `echo` in `lib/employeeRowSlices.ts`, applied by `runRowSave`; lock `harness_row_save_lock.py` §8, proof `prove_row_save.mjs` §V (§19.37) |
 | **Does a keystroke reach the field the user is typing in?** (vs the input being destroyed and re-created on each render, which drops focus after one character) | nothing stored — the element TYPE React is handed on each render | every form component at MODULE scope, never inside another component: the marketing controls in `frontend/src/lib/marketingForm.tsx` (`Field` / `Area` / `Picker`), dereferenced by both `marketing/events` pages; lock `harness_inner_component_inputs.py`, CI job *Nothing a user types into is declared inside another component* (§19.56) |
@@ -8198,7 +8205,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | VHI/FIOS / home-internet count | `raw_sales` product tokens / `installment_category.py:82` | `_mi_resolve_numbers` `28843`; `installment_category` (plan-mode, runtime-only) |
 | Failing-KPI classification (store/rep below target; `no_data` never fails) | `raw_dlar_store` KPI columns (store grain, `kpi_failing.STORE_KPI_COLUMNS`) + `rep_commissions.kpi_values` (rep grain) vs `payout_config.kpi_*_target` falling back to `carrier_kpi_metric.target_default` | `kpi_failing.evaluate/store_rows/rep_rows` via `GET /kpi-failing/{period}` (§10)  **DRILL-DOWN §CORE-17.3t:** every failing count opens to the rows behind it at its OWN grain, and a metric with `no_data` is shown WITHOUT a figure with its own reason — a metric nobody published a value for is reported, never counted as a failure against anybody |
 | ATU % | `raw_dlar_store.atu` / `raw_dlar_rep.atu_pct` / `store_kpis.atu_pct` | `_cr_resolve_kpi_metrics` `25656`; MI ATU RPC mig `032`; the pay engine via `kpi_failing.rep_kpi_values` (§19.28) |
-| Boost App % / Carrier App (`boostapp`) | **DERIVED by us, and the denominator is the OWNER'S RULING (2026-09-27, §19.31):** `boost_ready_bounty` over the store's own NEW ACTIVATIONS (`line_class.new_activation_units` — Executive MTD's Total Activation less Upgrade less swap), resolved at SCORE time through `kpi_failing.REP_DERIVED_RATES` + `kpi_failing.derived_rate`. The LEGACY value is `raw_dlar_rep.boost_app_pct`, which `dlar_sweep.derived_rate(boost_ready_bounty, ga_prepaid)` wrote at INGEST; it is still read for historical rows and is what a tenant on `payout_config.kpi_boostapp_basis = 'feed_prepaid'` (the default) gets. **`None` when there is no denominator, never a measured 0** (§19.28) | `kpi_failing.rep_kpi_values(..., basis=…)` → `kpi_failing.score`; the basis comes from `calculator.calc_rep_commissions`; no store-grain column exists |
+| Boost App % / Carrier App (`boostapp`) | **DERIVED by us, and the denominator is the OWNER'S RULING (2026-09-27, §19.31):** `boost_ready_bounty` over the store's own NEW ACTIVATIONS (`line_class.new_activation_units` — Executive MTD's Total Activation less Upgrade less swap), resolved at SCORE time through `kpi_failing.REP_DERIVED_RATES` + `kpi_failing.derived_rate`. The LEGACY value is `raw_dlar_rep.boost_app_pct`, which `dlar_sweep.derived_rate(boost_ready_bounty, ga_prepaid)` wrote at INGEST; it is still read for historical rows and is what a tenant on `payout_config.kpi_boostapp_basis = 'feed_prepaid'` (the default) gets. **WHICH BASIS APPLIES TO A PERIOD IS `kpi_failing.basis_in_force`, never the period's own row** (§COMMCALC-86): the column is per-period, but the choice is a POLICY, so the latest declaration at or before the period stands — reading one row made the ruling evaporate the month after it was declared and blanked the metric on every rep. **`None` when there is no denominator, never a measured 0** (§19.28) | `kpi_failing.rep_kpi_values(..., basis=…)` → `kpi_failing.score`; the basis comes from `calculator.calc_rep_commissions`; no store-grain column exists |
 | NEW ACTIVATIONS (how many — any surface) | DERIVED from the classified sale lines: `line_class.new_activation_units` over `activation_units`, per the org's `accessory_config.activation_details_rules.new_activation` (`classes` + `exclusions`; house = the owner's ruling: activation + port + byod, less swap). **ONE home** (§19.31) | the shared cell field `act_new_activation` (`router._apply_activation_basis`) → Executive MTD's `new_activation` column, the Boost pay engine's Ready App denominator, `GET /dlar-vs-platform/{period}` |
 | WHY A UNIT DOES NOT COUNT (swap / ineligible) | `line_class.exclusion_class(row, rules)` over the org's `exclusions` words, on the SAME fields the class predicate reads. **ONE home** — it replaced bare substring tests in `_sales_cell_agg`, `ma_recon._is_activation_line` and the chargeback detector (§19.31) | `router._sales_cell_agg` (`_swap`), `ma_recon._is_activation_line`, `_run_calculation`'s chargeback detector, `line_class.new_activation_units` |
 | PORT-IN THAT PORTED OUT AGAIN (the fraud signal) | OUR transaction supplies the activation date (`raw_sales.trans_date` on a line whose `line_class.activation_class == 'port'`); the CARRIER supplies the port-out (`raw_mi.subscriber_status == 'PORTED-OUT'`, dated by `mi_deactivation_date` → `residual_transfer_out_date` → the monthly snapshot transition). FOUR states — `flagged` / `cleared` / `retained` / `undecidable`-with-a-reason; a port-out we cannot DATE is undecidable, and a port-out date BEFORE our sale is a recycled number, never the report's worst case | `portout_fraud.evaluate` / `.report` via `GET /portout-fraud` (§19.32); the lookup is `event_sales.line_feed_state`, shared with §23s.5 |
@@ -11750,6 +11757,55 @@ there is one, and pins the old `photo:<digest>` shape as a refused regression;
 as the role fixture in §G2 and as §COMMCALC-49.10: **a fixture that invents the input proves nothing
 about the caller.** The method that found it was the refusal audit added the week before — six rows,
 one deny code, no guesswork.
+
+#### §CORE-20.10. What kind of bytes are these is asked of the BYTES — for a vision call too (2026-11-29)
+
+`app/core/upload_format.py` was already THE one home for "what format may an
+uploaded document be" (§POS-16.3, *a file IS what its bytes say*). It now also answers **what media
+type an outbound vision request may declare**: `VISION_MEDIA_TYPES` (jpeg/png/gif/webp — the
+provider's supported set, a platform POLICY identical for every tenant, RULE TWO),
+`vision_media_type(data)`, `vision_refusal_sentence(detected)`, and the published per-image ceilings
+`VISION_MAX_BASE64_BYTES` / `VISION_MAX_EDGE_PX` with `base64_len_of` / `vision_too_large` (the
+ceiling is an ENCODED size, which `len(raw)` under-reports by a third — exactly the margin a phone
+photograph sits in). `MAGIC` gained the camera formats (gif, webp, heic, avif, tiff, bmp);
+**recognising a format is not accepting one** — `allowed()` still requires the tenant's list and
+`DEFAULT_FORMATS` is unchanged, so no upload route widened. What it buys is the ability to NAME what
+arrived, and "your phone saved this as HEIC" is actionable where "could not be recognized" is not.
+
+**Why.** THREE outbound vision calls each answered this from the FILENAME —
+`storeops/dropoff_label.transcribe_label` (`"image/png" if ext == "png" else "image/jpeg"`),
+`closing/router` twice (the same line), and `commcalc/agency` (`"image/png"` for anything not a
+PDF). So a photograph a phone saved as HEIC, or a JPEG named `.png`, was sent **declared as
+something it is not**, which the provider refuses with a 400 before reading anything. The drop-off
+label text read failed on every photograph in production for this reason — the gate had just been
+fixed (§CORE-20.9) and the read still produced nothing.
+
+**And the reason was unknowable, which is the other half.** `transcribe_label` returned
+`{"error": type(e).__name__}` — the exception's CLASS with the provider's own explanation thrown
+away — so `core.ai_call_audit` recorded that a 400 had happened and nothing about why. It now
+carries `"{class}: {message}"`, bounded and redacted by the one home that already does that
+(`ai_meter.build_row`, `redact(error)[:300]`); the screen still shows only the sentence the page
+chooses. Same lesson as the refusal audit the week before: **a failure nobody records the reason for
+is not a signal.** The three screens also stopped guessing: `unread_reason` returns
+`photo_format_not_readable` / `photo_too_large`, and the page names HEIC and says what to do.
+
+**Upstream, where it is cheapest:** the drop-off page now draws each photo to a canvas at 2000px on
+the long edge and uploads JPEG, so the common case never arrives unreadable and a store's connection
+carries kilobytes instead of megabytes; a browser that cannot decode the file falls back to the
+original bytes and the server's refusal names the format.
+
+**Locks (both mutation-tested).** `harness_pos_wholesale_w9.py` **§K** (16 checks) — the one home
+holds the formats and media types, each of the three call sites dereferences it, and **none keeps an
+extension-guessed media type of its own** (scanned over CODE with comments stripped, so a comment
+quoting the old line is not read as the old line); a HEIC photo is refused before any spend and the
+refusal names the format; the encoded-size ceiling; the error recorded is the reason, not the class.
+`harness_dropoff_label.py` §H/§J — the two new screen reasons and the refusals through the real
+transcriber, with a control proving a real JPEG passes both guards.
+`harness_agency_ocr_async.py` — its invented fixtures (`b"\x89PNG fake"`, which is not a PNG, and
+`b"x"` standing in for a PDF) were replaced with real headers, and a JPEG-named-`.png` case added;
+its deliberate drift and import tripwires were **re-pinned, not relaxed** — the media-type decision
+is normalised out of BOTH bodies symmetrically and the import is allow-listed by name, so a stray
+import still trips it (proved by adding one).
 
 **A FAULT IS NEVER REPORTED AS A SETTING (§STOREOPS-12, 2026-11-28).** `dropoff_label_api.unread_reason`
 — already the ONE home for "why did this photo yield nothing" — now separates `text_read_not_enabled`
@@ -16223,7 +16279,7 @@ insert. The same rep resubmitting without a release is refused exactly as before
 `_closing_grain_write_one`, the ONE writer) — gated to the same `closing` settings area as the closing-source and
 tender config.
 
-**LOCK:** `backend/harness_closing_store_day_grain.py`, **82 checks**, wired into
+**LOCK:** `backend/harness_closing_store_day_grain.py`, **135 checks** (82 + §J-§N of §29.13a), wired into
 `carrier-vocab-guard.yml` as its own job (`closing-store-day-grain-lock`) and named in the paths filter. It drives the
 REAL submit endpoint and the REAL sheet ingest against the shared `harness_intake_fakes.FakeDB`, reproduces the
 Nostrand 2026-10-10 shape as its regression, and fails the build if `create_row` or the sheet upload stops
@@ -16240,8 +16296,81 @@ assertion *"two reps at one store on one day are two keys, by design"* **was** t
 - **A rep with no POS activity at the store they are closing is still not flagged.** `_b2b_day`'s `by_rep` already
   holds the answer and the gate already reads it; turning it into a hard refusal would turn away a legitimate rep on a
   no-sale shift or a late feed, so the honest shape is a non-blocking management flag. Not built here.
-- The Store Setup screen has no control for the grain yet — the endpoints above are the whole surface, so switching a
-  tenant to `rep_day` is an API call today.
+- ~~The Store Setup screen has no control for the grain yet~~ — **CLOSED 2026-11-29, §29.13a.** It had cost the
+  owner a real refusal on another tenant before anybody noticed that a declaration nobody can declare is the house
+  answer everywhere.
+
+### 29.13a The declaration was unreachable — the surface, for every tenant (owner report 2026-11-29)
+
+OWNER REPORT, verbatim: *"Abdullah was trying to close ny logistics but it gave hike rot that somebody had already
+closed , it should be able to take multiple closing s"*.
+
+**MEASURED LIVE FIRST** (read-only, Supabase REST, 2026-11-29), org `ba084e25-…`, store `7710`:
+
+| when | who | answer |
+|---|---|---|
+| 2026-11-28 23:37 | Ahmed | accepted, `t_cash` 130.00 |
+| 2026-11-28 23:43 / 23:44 / 23:45 | Mohammad Ansari | refused x3 — `store_day_already_closed`, *"store '7710' on 2026-11-28 is already closed by 'Ahmed'"* |
+
+Not an instance: the same refusal on **2026-11-22** (Ahmed, held by Zohaib Ali) and **2026-11-13** (Zohaib Ali, held
+by Manan Ali). The store really does run an envelope per rep. And **`commcalc.closing_grain_config` does not exist on
+the live project** — PostgREST answers *"Could not find the table"*, so `_closing_grain_rows` returns `[]` for every
+tenant and every one of them resolves to the house default.
+
+**THE CLASS, NOT THE INSTANCE.** "NY LOGISTICS cannot take two closings" is the instance. The general fact that was
+wrong is that **a tenant's declared answer to this question was UNREACHABLE.** The registry, the resolver, the
+endpoints and the locks were all correct and all dereferenced each other; migration 1080 had never been applied and
+§29.13 recorded *"no screen yet"*, so no admin of ANY tenant could write the row the resolver reads. **A declaration
+with no surface is the house answer everywhere, silently** — the same defect class as a declaration with a second
+copy. The fix is therefore the surface for every tenant plus the grant, not a config row for one store.
+
+**NOTHING NEW WAS CREATED** (duplicate-check gate): no table, no endpoint, no resolver, no second screen. The control
+goes on the Store Setup page that already owns the closing-**source** setting, through that page's own multi-store
+pattern.
+
+- **The migration grants what it creates.** Mig 1080 is numbered below `harness_data_api_grant_guard.CUTOFF` (1089)
+  and was grandfathered **as an already-applied table**. It is not applied, and Supabase stopped auto-granting new
+  tables on 2026-10-30, so applying it as written would create a relation PostgREST cannot serve: every read
+  `42501`, swallowed by `_closing_grain_rows` into `[]`, which resolves to the house default — **the defect
+  surviving its own fix.** The grant is added to 1080 itself because the file has never run; there is nothing to
+  preserve. Generalisable: *below the CUTOFF* means *grandfathered*, and grandfathering assumes applied.
+- **`clear` on the PUT** (one deleter `_closing_grain_clear_one`, the shape `_closing_source_clear_one` already has),
+  without which the column's *company default* option could never take an override off. The ORG DEFAULT itself
+  cannot be cleared — nothing sits above it but the code's house default.
+- **What multiple closings MEAN for the money, stated rather than assumed.** At `rep_day` each envelope is its own
+  `daily_closing` row with its own dedup key, and the store-day reads the **SUM** —
+  `deposit_recon.closing_cash_raw_by_store_day` already aggregates per store-day and always has, which is why this
+  is the pre-2026-10-13 behaviour restored for the tenants that ask for it rather than new arithmetic. A DM's
+  verified correction is store-day grained and still overrides the sum (`verified_overlay`). The same rep submitting
+  twice is still `duplicate_already_submitted`: a second shift is not built, and is not pretended to be.
+
+**THE SECURITY PASS FOUND TWO, AND BOTH SIBLINGS ARE FIXED** (2026-11-29). Neither crossed a privilege
+boundary; both made a DELETE do the wrong thing, and both lived in the closing-**source** endpoint
+since October and were inherited by the grain endpoint along with its `clear`:
+1. `clear: Any` was TRUTHINESS-tested, so the string `"false"` — and `"0"`, and `"no"` — asked to KEEP
+   a setting and DELETED it. A client that serialises booleans as strings would have taken a store off
+   its override while saying not to. One home now: `closing_source.declared_true` (a real bool, a
+   non-zero number, or a declared affirmative word; **anything unrecognised is False**, because the
+   safe reading of a flag we cannot parse is "the caller did not ask to delete the row").
+2. the delete filtered `eq("store_code", code)` — case-SENSITIVE, while the unique index is on
+   `upper(store_code)` and `resolve` folds case. So clearing an override saved under another casing
+   removed nothing and left the store on its old setting, silently; the store-code casing trap has
+   already produced a phantom store in this schema. One home now:
+   `closing_source.override_row_id` matches the way `resolve` matches and the delete is **by `id`**, so
+   it can never widen either.
+Fixing one endpoint and not the other would be the same defect wearing a hat, so both dereference both
+helpers and §N14/§N15 FAIL THE BUILD if either stops, or if either spelling comes back.
+
+**TESTS** (`harness_closing_store_day_grain.py`, 135 passed / 0 failed, DB-free):
+§J every tenant reads **its own** declaration — the live 7710 shape accepts both reps, stores both envelopes, sums
+them to $170 and gives them different dedup keys, while the tenant that declared nothing is still refused at its
+second person, and one tenant's row never answers another tenant's question (the org scope of the ONE read is the
+only thing keeping them apart, and §J8 locks it); §K the screen is wired — reads, writes the company default, writes
+AND clears a per-store override, sets several at once, re-words none of the API's copy, names no tenant; §L the
+migration grants `service_role` and only `service_role`, after the create; §M the endpoints driven for real,
+including that a store-scoped, market-scoped or unresolved caller is refused **403** and writes nothing;
+§N the two findings above, proved on both endpoints at the casing that used to fail, with locks and a
+negative control.
 
 
 ### 29.14 A MANAGER MOVES A CLOSING TO THE RIGHT STORE (owner 2026-10-13)
@@ -19012,6 +19141,9 @@ toolbox under different tiles to make it easy"*.
   groups: what the tenant configuration screens list.
 - **`NavItem.tile`** — the master tile an item sits on when nothing is saved. **`tile-hubs.subsFromItemTiles(items)`** turns it
   into sub-categories. Hub precedence: saved layout > tenant `/admin/menu` subs > `NavItem.tile` > auto-chunking.
+  The SAME field is the second door's fact: on a row that also declares `workflow` it names the tile that workflow IS, and
+  the two HAND-WOVEN hubs (`/storeops`, `/payroll`) read it through **`tile-hubs.workflowTileGroups(hubPath)`** — one home for
+  which group a guided workflow lives in (§CORE-58).
 
 ### 38.3 The tiles (built-in; the Designer can re-arrange)
 | Tile | Screens (each a copy — real home in brackets) |
@@ -19165,6 +19297,34 @@ call site); §C the checklist ticks off what arrived and persists nothing; §D i
 declaration is required, no company's documents or connectors reach another); §F super-admin authority before any
 read; §G this section. Integration: `backend/tests/integration/test_tenant_readiness_endpoint.py` — three companies of
 three shapes through the real app, including that no credential value is ever in the payload.
+
+**A CONNECTOR IS SCOPED TO THE CARRIER ITS DOCUMENTS BELONG TO** (owner 2026-11-28: *"onboarding and integration in
+super admin is meant to gate those carriers which the specific upload does nto belong to so the is less clutter"*;
+**mig 1138**). The board surfaced a declaration that had gone stale. The `dlar` row of `commcalc.connector_registry`
+(mig 1014) carried `applies_to_carrier = '{}'` (= ANY), and its own note said why: *"Any-scope because its report kinds
+(dlar_rep / dlar_store) are any-scope; narrow it here, never in code."* Both kinds were narrowed to `{boost}` on
+2026-09-20 — **the documents narrowed and the connector that fetches them did not**, so every company was offered a
+Boost KPI portal (`boostelevatego.com`), a UPS Store franchise and a Verizon company among them. Mig 1138 narrows the
+house row, which is where its own note said to do it.
+
+- **Measured against the live rows through the real composer**, 2026-11-28: Vzone 12 → 11 integration rows, NY
+  LOGISTICS 11 → 10, Luxelink 12 → 11, Cellfonz 15 → 15 (it is the Boost company). Only Cellfonz has a `dlar`
+  instance, so **no configured connection disappears**; and a connector a company HAS set up that its declaration no
+  longer justifies is still listed, with `applies: false` and the reason, so a narrowing can never hide a live one.
+- **The documents side needed no change**, and that is measured too: every report kind with no carrier scope is
+  generic by nature, and no company is offered another carrier's document. The connector side was the only carrier
+  gating missing.
+- **An UPDATE, not a seed edit.** `connector_registry.HOUSE_CONNECTORS` is the byte-equal mirror of the seeds in
+  `MIGRATIONS` — its whole contract, pinned by `harness_connector_scope_lock` §A — so a later migration updates the
+  live row and the mirror keeps showing what 1014 seeded, exactly as mig 1022/1028 do to `commcalc.report_kind`. The
+  live scope is what runs: `visible()` is called with rows read from the database, never from the mirror.
+- **WHAT IS NOT LOCKED, said plainly.** A connector's carrier scope is declared independently of the report kinds it
+  fetches; there is no column linking the two, so nothing fails the build when one moves and the other does not —
+  which is exactly how this survived from 2026-09-20 to 2026-11-28. A DB-free lock cannot close it either, because the
+  live scope legitimately differs from the seed the harness can read. Closing it needs the link declared (a connector
+  naming the kinds it lands, or each kind naming its connector) so the scope can be DERIVED rather than kept in step
+  by hand. Until then, the naming convention `dlar` → `dlar_rep`/`dlar_store` is the only evidence of the link, and it
+  covers two families only (`dlar`, `vip`).
 
 ---
 
@@ -27086,6 +27246,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-83 | commcalc |
 | COMMCALC-84 | commcalc |
 | COMMCALC-85 | commcalc |
+| COMMCALC-86 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -27156,6 +27317,9 @@ status word rather than a blank that reads as nil.
 | STOREOPS-15 | storeops, core, notify |
 | STOREOPS-16 | storeops, core |
 | STOREOPS-17 | storeops, core, notify |
+| CORE-56 | core |
+| CORE-57 | core, supply |
+| CORE-58 | core, storeops |
 <!-- SECTION-REGISTER:END -->
 
 ### CORE-01.6 Modules no section documents yet
@@ -31120,7 +31284,7 @@ the owner looks at grew the weakest answer in the codebase: none.
 
 `backend/app/modules/core/person_identity.py` is the one home. It is **pure at import time** (`re`
 only; the accent fold's import is deferred to call time), so every module above can read it and none
-can cycle on it. Five questions, named apart so they cannot be mistaken for one another:
+can cycle on it. Six questions, named apart so they cannot be mistaken for one another:
 
 | function | forgives | for |
 |---|---|---|
@@ -31129,6 +31293,7 @@ can cycle on it. Five questions, named apart so they cannot be mistaken for one 
 | `folded_token_key` | all of the above **and accents** | **the key new code should join on**, and the one the who-worked signal and the clock-feed matcher use (`Martínez, LESLIEE` == `LESLIEE Martinez`) |
 | `loosely_same_person` | a shared first token, a substring | a generous **screening** rule — proven non-transitive in the lock (`Amir Khan` ~ `Amir` ~ `Amir Hassan`), so never a grouping key |
 | `declared_identities` | nothing on its own — it reads **DECLARATIONS**, transitively | the only one that asks *has somebody SAID these are one person* rather than *do these strings look alike*. Union-find over the alias links, so a pair of rows naming each other is ONE person; it groups and never splits. The fold-as-authorization gate (§CORE-33.5b) |
+| `people` | a DECLARATION **or** an order-free spelling match — the two unioned | **HOW MANY PEOPLE a bag of spellings describes.** Added 2026-11-30 because a count of ROWS was printed as a headcount (§COMMCALC-76.11): it folds the spellings with `folded_token_key`, hands the resulting pairs to `declared_identities` as extra links, and so answers `{spelling → person id}`. A fold is a **count's** answer and never a **gate's** — the authorization question (§CORE-33.5b) keeps calling `declared_identities` alone |
 
 Plus the presentation fact collapsing two spellings immediately raises — *which one do we show?*
 `best_spelling` / `collapse`: the **roster's** spelling wins (what an administrator typed), else a
@@ -31153,13 +31318,13 @@ worked)`.
 
 ### CORE-08.4 PROOF
 
-- `backend/harness_person_identity.py` — **95 passed / 0 failed**. §A is byte-identity: replicas of
+- `backend/harness_person_identity.py` — **126 passed / 0 failed**. §A is byte-identity: replicas of
   all five moved rules as they stood on `main` are the oracle over a 47-name corpus of the live
   spellings, so the move is proven not to have changed any caller's answer. §A2 pins the two modules
   that each claimed the question. §B reproduces the owner's cell. §D the non-fuzzy guarantees. §E the
   non-transitivity that justifies the fourth function. §F the lock: nine dereferences each one line,
   no seventh copy of the comma reorder or the first-token fallback anywhere, the home's import-time
-  purity, and every screen rendering the guess apart. §G six controls.
+  purity, and every screen rendering the guess apart. §G six controls. **§I (13)** locks the counting question added 2026-11-30: the live November pairs fold to one person, two unlinked people stay two, a declaration cycle is still one person, a dropped middle initial is still NOT merged, it never raises, the id is reproducible (the group's alphabetically first spelling), it DEREFERENCES both the fold and the declared grouping rather than writing a second union-find, and the authorization question still refuses an order-free match.
 - `backend/harness_cash_pickup_who_worked.py` — **35 passed / 0 failed**, extended with §9, which
   drives the **real** classifier over the in-memory client on the owner's own fixture: one punch, one
   sale, two spellings, **one** entry, tagged `clocked+sold`, with both raw spellings kept for the
@@ -35912,6 +36077,9 @@ Setting `net_terms_days = 12` would have invented a payment deadline no feed sta
 | --- | --- |
 | how long may a handset sit unsold, and when is it OUT OF POCKET | **`commcalc/device_aging_policy.py`** — PURE. `resolve_policy` (window + warn edge DERIVED from one declared fraction), `bucket`, `bucket_ladder`, `days_held`, `due_on`, `out_of_pocket` (three states: True / False / **None = not measured**, with its `basis` named — `due_date` beats `window`, and a SOLD device is never out of pocket) |
 | which devices are unsold, from whichever feed this carrier declares | **`payables/unsold_inventory.py`** — `load_policies`, `ledger_sourced_maps`, `fetch_unsold_from_ledger` (shapes the per-IMEI ledger into the aging report's own vocabulary), `stamp_aging` (THE universal flag, one computation feeding both the headline and every row) |
+| **which of these payment-source maps are THIS tenant's own carriers** | **`payables/unsold_inventory.load_carrier_gate`** (§COMMCALC-26.9) — the ONE reader of `payable_source_map` for a window or an attribution, dereferencing the org's `commcalc.carrier` rows through `report_labels.normalize_carrier_code`. Pure half `maps_declared(maps, carrier_rows)`, carrier rows REQUIRED; `policies_from(maps)` builds the windows from the gated maps alone. `load_policies` goes through it, so no caller can forget |
+| how many of a carrier's devices are INSIDE its window | **`payables/unsold_inventory.aging_by_carrier`** — `within_window`, a field of the cell (§COMMCALC-26.9). Every surface quotes it; none adds `under45 + warn` up itself |
+| which columns an item's table shows, and what each figure MEANS | **`commcalc/weekly_review_deck.ITEM_COLUMNS`** `(heading, field, kind)` — served on the pack as `item_columns` and rendered by the screen from the payload (§COMMCALC-26.9), so a heading over a missing cell cannot be expressed |
 | what the distributor's own feed says is due, at INVOICE grain | **`payables/vendor_invoice.py`** — `is_debt_line` (the debt test **shared** with the Daily Owed tab's date-grain read, so two grains cannot disagree about the same money), `group_invoices`, `summarize` |
 | what a handset cost | **`account/device_cogs.ma_unit_price_from_rows`** — already the P&L's price home. READ, never re-derived |
 | which days are in scope | **`commcalc/date_window.py`** (§COMMCALC-25) |
@@ -35954,7 +36122,133 @@ Same class: §COMMCALC-25 (the filters on the same screens, and the window home 
 (§3), §19.18 (a mechanism written and its callers left unwired is not a fix). Neighbours: §15 (module
 095 and `payable_source_map`), §23z (Device Payable as at a date — the other windowed payable surface,
 and the leading-edge lesson that a feed's own incompleteness is not a defect), §COMMCALC-03 (the
-handset price home this dereferences), §13a (the store→market resolver the ledger rows use).
+handset price home this dereferences), §13a (the store→market resolver the ledger rows use), §39.4
+(mig 1138 — a connector scoped to the carrier its documents belong to; the same declaration,
+dereferenced for a different surface the day before §COMMCALC-26.9).
+
+### COMMCALC-26.9 A CARRIER ON A TENANT'S REPORT IS A CARRIER THAT TENANT DECLARES (owner report 2026-11-29)
+
+Owner, verbatim: *"i ran performance overview and it showed me total in boost tenat … Boost / VIP 60
+days 1704 841 $196,251.05 / Total / MA 12 days 0 0 $0.00 … this needs to be fixed here and
+everywhere"*.
+
+**Two defects in one screenshot**, and the second one is visible in the owner's own paste: the row has
+FIVE cells under SIX headings, so `841` sits under "Within the window" and the money under "Past the
+window".
+
+**THE CLASS — a payment-source row is not a carrier declaration.** `commcalc.payable_source_map`
+(mig 095) was being read as the answer to *"which carriers does this tenant have"*. It is not that
+fact: it is the tenant's payment-source CONFIGURATION — where each carrier's devices, prices and
+sold-status are read from — and mig 095 seeded one row per carrier that existed at the time. A carrier
+row later replaced leaves its map behind, and the map goes on answering a question it was never the
+record of. The declaration already has a home: `commcalc.carrier` for the org, folded by
+`report_labels.normalize_carrier_code` — the same fold `report_kinds.tenant_declaration` uses to gate
+report kinds and connectors (§39.4, mig 1138, the day before).
+
+**MEASURED LIVE 2026-11-29, read-only, before anything was changed.** The house org holds **one**
+carrier row (`Boost Mobile`) and **two** active maps; the second names `carrier_id b6b2d596-…`, which
+exists in no `commcalc.carrier` row of any org. That one stale row was answering on **three** surfaces
+at once:
+
+| surface | what the stale row did |
+| --- | --- |
+| the weekly review pack's "Inventory aging by carrier" | the row the owner reported — a carrier the tenant does not have, 0 devices, $0.00 |
+| the aging report's own window banner | it prints the SHORTEST declared window when carriers disagree, so a **60-day company was told to sell within 12 days** and its windows called "mixed" |
+| `asset/router`'s weekly billing cadence | resolved from `maps[0]` — whichever row the database returned first |
+
+**THE DESIGN FIX.** `payables/unsold_inventory.load_carrier_gate` is now the ONE reader of
+`payable_source_map` for a window or an attribution, and it dereferences the org's own carrier rows.
+`load_policies` goes through it, so no surface can forget. The pure half is
+`maps_declared(maps, carrier_rows)` — the carrier rows are a **required** argument, never a default
+with a house carrier behind it (owner directive 2026-10-30): a caller that has not asked the org must
+not be able to answer. A map belongs when it names a carrier row the tenant still has, else when its
+own label folds to a code the tenant declared — which is how a map **orphaned** by a replaced carrier
+row keeps its devices instead of dropping them onto the unnamed row. **Nothing declared identifies
+nothing**, and the devices are then counted on the named "carrier not declared" row.
+
+**AN ABSENCE IS AN ANSWER.** `/asset/aging` publishes `carrier_gate.not_this_company` with a reason in
+words, and the aging page prints it — a row that simply disappears is indistinguishable from a read
+that failed.
+
+**VERIFIED THROUGH THE SHIPPED FUNCTIONS against the live rows, every tenant:**
+
+| tenant | declares | maps on file | on the report | window banner |
+| --- | --- | --- | --- | --- |
+| Cellfonz R Us | the one it declared | 2 | **1** (the other named in words) | **12 → 60 days** |
+| Luxelink Wireless LLC | the one it declared | 1 | 1 (matched by `carrier_id`) | 10 days, unchanged |
+| NY LOGISTICS | the one it declared | 0 | 0 | house default, unchanged |
+| Vzone | the one it declared | 0 | 0 | house default, unchanged |
+
+And the house shelf is **untouched**: 1,704 devices, 863 within, 841 past, $196,251.05 owed, 0
+unattributed — before the gate and after it. The foreign row goes; not one device moves.
+
+**THE SECOND DEFECT — one table, three shapes.** "Within the window" was derived at each surface that
+showed it (the screen's cells, the spreadsheet's sheet, the review's prose) and the deck's
+`ITEM_COLUMNS` did not carry it at all. Three copies of one table's shape, and the copy that lost a
+column rendered every number after `Devices` one column to the left. Fixed in two places at once:
+the count is now a field of the cell `payables/unsold_inventory.aging_by_carrier` produces
+(`within_window`), and the SHAPE is declared once in `weekly_review_deck.ITEM_COLUMNS`
+(`(heading, field, kind)`), served on the pack as `item_columns`, and rendered by the screen from the
+payload. A heading over a missing cell is no longer something a table can express.
+
+**A THIRD DEFECT, found by the new regression, not by reading.** `devices_with_no_carrier` was
+incremented inside the "first time this cell appears" branch, so it counted **one** however many
+devices were unattributed — and the prose quoting it says "N devices could not be attributed to a
+carrier". Latent on every tenant until one declared no carrier. Now counted per device.
+
+**THE SIBLINGS — checked, and one excused in the open.** `payables/engine.build_ledger` and
+`payables/refresh.refresh` also read every map, to delete+insert that carrier's leg of
+`device_payable_ledger`. Gating the BUILD on the declaration would **delete** a carrier's ledger rows
+the moment its carrier row went stale — a money change, which this house surfaces for the owner's
+approval rather than shipping inside a display fix. The READ side is gated either way, so no
+undeclared carrier reaches a screen; the stale house map has **0** unsold ledger rows, so nothing is
+hidden by the choice. The admin editor (`/payables/source-maps`) deliberately still lists every row:
+it is where a stale row is deleted.
+
+**LOCKED SO IT CANNOT UN-WIRE.** `backend/harness_payable_carrier_declared.py` (**34 checks, 4 armed
+negative controls**) — §a every reader of `payable_source_map` is a named one and `load_policies` no
+longer reads the table itself · §b the gate dereferences the declaration and spells no carrier's name
+· §c the declaration is a required argument, proved by calling without it · §d nothing declared
+identifies nothing, checked behaviourally · §e every caller is wired and the absence is published ·
+§f one "within the window", with the forbidden `under45 + warn` arithmetic scanned for in all four
+surfaces · §g one table shape, with the screen's own header list and cell list gone. Runs in
+`carrier-vocab-guard.yml`.
+
+**Tests (TDD — written RED first).** `backend/tests/unit/test_payable_carrier_is_declared.py` (10
+units over the live map and carrier shapes) · `backend/tests/integration/test_aging_carrier_is_declared_endpoint.py`
+(8 tests through the REAL app for three tenants, incl. one that declares nothing and the cross-tenant
+negative) · `frontend/src/lib/__tests__/weekly-review-columns.test.ts` (7, over the owner's own row).
+Two older fixtures that TYPED OUT the fold's output shape now BUILD it by calling the fold, because
+the hand-written copy is what went stale. `tests/fakes/supabase.py` gained `like`/`ilike`: the aging
+endpoint composes `.ilike("category", …)` and the double raised `AttributeError`, which the endpoint
+surfaced as a 500.
+
+No migration. No new table, endpoint or report.
+
+**THE SECURITY PASS (project rule 2026-10-30), and the defect it caught before merge.** Verdict:
+PASS — no cross-tenant exposure, every new and moved read org-scoped. Both reads in
+`load_carrier_gate` carry the SAME `org_id`, so one tenant's maps can never meet another tenant's
+carrier rows; the label-fold is a pure string function with no client and no org; `carrier_gate`
+publishes only the requester's own `declared` codes and its own dropped rows' label + reason (never
+`maps` or `matched_by`, so no `source_table` / `imei_field` rides along); `item_columns` is a static
+code constant with no tenant data; and the change is strictly narrowing — rows shown can only shrink.
+
+It also found a **correctness defect in the fail-soft path**, which is the house's "an unreadable
+feed is not an empty one" rule arriving here: a carrier read that merely FAILED arrived at the fold
+as an empty carrier list, so the surface reported `nothing_declared` — *"this company has not
+declared a carrier yet"* — and the screen told an administrator to go and add a carrier they already
+had. A transient failure described as the tenant's own setup gap, and on a tenant whose devices come
+through `ledger_sourced_maps` it would have produced an EMPTY aging report that blamed their setup.
+There are now **three** reasons, because they are three different facts: `DROP_NOT_DECLARED`,
+`DROP_NOTHING_DECLARED` and `DROP_UNREADABLE`. `maps_declared(..., declaration_read=)` carries the
+caller's answer (a switch, so a house default is right here and every existing caller is
+byte-identical), `/asset/aging` publishes `carrier_gate.declaration_unreadable`, and the screen
+withholds the "add the carrier" advice in that state. The safe direction is unchanged: a failed read
+still identifies nothing. Locked by §d3a–d3e and §e2a, with a negative control; regressions in both
+the unit and the integration file.
+
+A second, cosmetic finding fixed in the same pass: `matched_by` was keyed on `carrier_id`, so two
+maps orphaned of their carrier both carried a blank id and collided on one entry.
 
 ---
 
@@ -52718,6 +53012,38 @@ cards, real charts and banded tables. Two decks about the same week looked like 
   (11) opens the written file and asserts the theme reached it — the slide numbering, the tone on the
   title, a chart where an item declares one, a table where it does not, and never both.
 
+### COMMCALC-76.11 A COUNT OF ROWS IS NOT A COUNT OF PEOPLE (owner 2026-11-30)
+
+Owner: *"we dont have 84 reps , why it shows 84 reps"*. He was right, and nothing was double-paid.
+
+**The instance.** `commcalc/router.get_action_plan` answers one row per rep **per store** — a rep who
+worked at seven stores is judged seven times, which is what the plan is for. `_rep_watch` printed
+`len(rows)` as `reps_ranked` and `len(behind)` as its figure; `_commission` printed `len(out)` as
+`reps`. On the Cellfonz November company pack those 84 rows named **40 people** (Syed Ahmed ×7, Harsh
+Chauhan ×5, Amir Khan ×5, Akber Awais ×5 …). Measured live after the fix: **40 ranked, 37 behind**
+(was 84 / 74), commission **40 people over 40 rows**, and every dollar still in the total — the
+figures the pack quotes did not move, only the headcounts did.
+
+**The class.** A row count printed where a reader expects a headcount. It is a class because the same
+pack asks it in two items, and because answering it needs the identity question §CORE-08 already owns
+— which spellings are one human. The fold is *not* re-spelled here: `core/person_identity.people` is
+the new sixth named question (§CORE-08.3), unioning a DECLARED alias link with an order-free spelling
+match, and the router stamps each row's person id with it before the fold ever sees the rows
+(`_weekly_review_stamp_people`, which degrades OPEN and never raises). **The fold stays pure**: the
+stamp is handed in, exactly as the market vocabulary and the scope authority are.
+
+**The sentences changed too**, because a reader counts what the words say: the plan "judges a rep at
+each store they worked" and the pay rows "hold N pay rows between them — a rep paid at more than one
+store carries a row per store".
+
+**Lock.** `harness_weekly_review.py` §M (12 checks) and `harness_person_identity.py` §I (13) fail the
+build if a figure goes back to counting rows, if the stamp stops being dereferenced, or if a second
+union-find appears. `tests/unit/test_weekly_review_rep_count.py` (9) is the regression.
+
+**Registers nothing new.** No table, no migration, no endpoint, no report — one FIELD meaning
+corrected on an answer the pack already gave. Duplicate check: the identity question had one home
+already and was EXTENDED, not siblinged.
+
 ### COMMCALC-76.7 WHAT THIS DOES NOT DO, said plainly
 
 - **It sends nothing by itself.** The standing run GENERATES and stores the pack; the Send bar on the
@@ -54136,6 +54462,63 @@ would land a rep on a bare fallback string.
 declaration, and typing a reference by hand always worked. Only the camera read of printed
 characters was dead.
 
+### §STOREOPS-12.4. A BARCODE ON THE PAGE IS NOT AUTOMATICALLY THIS PACKAGE'S REFERENCE (2026-11-29)
+
+Owner, sending a photograph: *"This is another type of discrepancy we come across, the customer put
+their receipt instead of red blue or green, the reference number is there, now we need to use this
+to create a bar code also, add this to the ocr also"*.
+
+**MEASURED on that photograph, not reasoned.** The package carried **The UPS Store's own "Drop-Off
+Package Receipt"** in place of the carrier label. It prints the Amazon reference as text
+(`TRACKING/REFERENCE  D2NØRfHYRRMA`) and carries **a barcode of its own** — the iShip receipt id
+`EEB53D0B28464DF98B378A3D7DE37CE8`. Two defects, and the second is the serious one:
+
+| | what happened |
+| --- | --- |
+| The glyph | The receipt prints zero as a slashed **Ø**. `read_reference` matched **nothing** on a receipt whose reference was perfectly legible |
+| The bars | Decoding them is correct and tells you nothing about the return. The old order returned that id as the reference with `confirm_required: false` — a freshly printed barcode, offered with full confidence, for a string no system holds the package under |
+
+**THE CLASS, named rather than the instance.** This file had been treating *"the bars checked out"*
+as *"this is the reference"*. Those are two questions and only the first is published policy:
+
+- **what do these bars say?** — Code 128 answers it, self-verifying, no declaration needed.
+- **is that this package's reference?** — only the tenant's declared label types can answer it.
+
+**ONE HOME for the second question:** `dropoff_label.decode_carries_the_reference(decoded,
+profiles)`. The ranking follows from it, in all three places that had their own copy of the old
+assumption:
+
+1. `resolve_reading` / `resolve_readings` — a decode that MATCHES a declaration wins outright; a
+   printed reference that matches a declaration beats bars that match nothing; an unmatched decode
+   is still returned (for a tenant that declared nothing it may be all there is) but asks for eyes
+   and names why (`decoded_code_matches_no_declared_label_type` / `no_label_types_declared`).
+   Nothing is discarded — the unmatched code rides along in `other_codes` so the screen can show
+   that the platform read the bars and chose the declared reference over them.
+2. `dropoff_label_api` `/read` and `/read-batch` — the text read was skipped whenever ANY barcode
+   decoded, so on this receipt the one string worth reading was never looked at. Both now gate on
+   `decode_carries_the_reference`.
+3. The screen — `needsEyes` was `r.source !== 'barcode'`, a second copy of a decision the server
+   already makes. The copies disagreed the moment a decodable code could fail to be the reference:
+   the server asked for confirmation and the page did not. It now reads `confirm_required`.
+
+**A GLYPH ALIAS IS NOT A LOOK-ALIKE,** and the difference decides whether substituting is honest.
+A look-alike is two DIFFERENT characters a camera blurs together (`0` and `O`) — choosing between
+them is guessing at somebody's reference, and `LOOKALIKES` exists to ASK, never to correct. A glyph
+alias is ONE character a font DRAWS differently: `Ø` in a receipt printer's typeface is a slashed
+zero, `‐ ‑ ‒ – —` are all a hyphen. There is no second candidate, so `GLYPH_ALIASES` /
+`normalize_glyphs` re-read it — and every re-drawn character is reported on the candidate
+(`redrawn`) so the screen shows "read Ø as 0" rather than presenting a character nobody printed.
+
+**NO NEW DECLARATION WAS NEEDED.** `D2N0RfHYRRMA` already fits the `D[A-Za-z0-9]{7}RRMA` pattern
+every tenant declared on 2026-11-20 — the receipt is a different DOCUMENT, not a different
+reference shape. Which is why the fix is a ranking rule and not a per-document branch.
+
+**Locks:** `harness_dropoff_label.py` §K (23 checks, 113 → 136). K1 reproduces the old order by
+RUNNING it, not by asserting it from memory. K18–K19 are negative controls: a declared decode still
+wins outright and needs no confirmation, and `0`/`O` are still never substituted. K20–K23 pin the
+other two copies — both endpoints and the page. Mutation-tested: making
+`decode_carries_the_reference` return true for any decode turns K2–K6 red.
+
 ### STILL OPEN, not coded around
 
 What a Happy Returns QR actually encodes is unconfirmed — a re-printed one is the platform's
@@ -54609,6 +54992,127 @@ declaration before it has an upload door) · §COMMCALC-48 (the editable declara
 count is not a measurement).
 
 
+## §COMMCALC-86. A POLICY DECLARED FOR A PERIOD IS NOT A FIGURE ABOUT THAT PERIOD (owner report 2026-11-29)
+
+Owner, verbatim: *"for cellfonz r us Carrier App % is not being uploaded from teh elevate go
+reporting , check and fix"*.
+
+**It was not an upload.** Measured live, read-only, on the house org the hour the report came in:
+
+| | Sep 2026 | Oct 2026 | Nov 2026 |
+| --- | --- | --- | --- |
+| `raw_dlar_rep.boost_ready_bounty` — THE NUMERATOR | 426 | 452 | 377 |
+| `raw_dlar_rep.gross_adds` | 1,003 | 1,016 | 813 |
+| `raw_dlar_rep.ga_prepaid` — the legacy DENOMINATOR | 0 | **NULL** | **NULL** |
+| `payout_config.kpi_boostapp_basis` | `exec_new_activations` | NULL | *no row at all* |
+| `rep_commissions.kpi_values->>'boostapp'` | **40 of 44 reps, max 90.3%** | **0 of 44** | **0 of 42** |
+
+Every month's feed arrived; the nightly sweep ran at 01:00 on 2026-11-29 and wrote 28 stores and 47
+reps. What was missing was the bottom of the fraction.
+
+### COMMCALC-86.1 THE MECHANISM, stated once
+
+`commcalc.payout_config` is keyed **(org_id, period)**, and `kpi_boostapp_basis` (mig `1029`) is the
+column that chooses the Ready App denominator: the owner's 2026-09-27 ruling
+(`exec_new_activations`, §19.31) or the pre-ruling `feed_prepaid`. `router._calc_inputs` handed the
+engine `cfg` — the ONE row for the period being calculated — and `calc_rep_commissions` read
+`cfg.get('kpi_boostapp_basis')` off it. The owner set the basis on the **September** row. So:
+
+- **September** scored on the ruling, correctly.
+- **October** got a fresh row whose basis column was NULL → `resolve_boostapp_basis(None)` →
+  `feed_prepaid` → the stored `boost_app_pct`, which is NULL because `ga_prepaid` stopped arriving in
+  July 2026 (§19.28's own feed break) → `no_data`.
+- **November** has no `payout_config` row at all → `cfg = {}` → the same fall back.
+
+And it would have been blank in **December, and every month after**, each time for the first time.
+
+### COMMCALC-86.2 THE CLASS, not the instance
+
+**A POLICY is not a figure about a month.** A target, a rate for one month, a goal — those are
+per-period figures and the column is keyed right. But *how we measure* is a standing choice: it holds
+until it is changed. A mechanism that makes the owner re-declare it every month is the patchwork
+CLAUDE.md forbids, and this one fails **silently in the accusing direction** — the blank reads as
+"these reps attached nothing", which is the §19.28 reading the owner already refused once.
+
+Two siblings were checked in the same change and are excused, with the reason:
+
+| the other path that reads this KPI | why it is not the same defect |
+| --- | --- |
+| `GET /kpi-failing/{period}`, `/coaching`, the action plan | they read `rep_commissions.kpi_values` — what the pay engine already stored — so they inherit the fix and hold no second opinion |
+| `dlar_vs_platform._platform_side` (`boostapp_rate`) | it ALWAYS computes the ruling's arithmetic, deliberately: that report exists to show the carrier's stored rate beside the rate the ruling produces, so a config basis there would hide the comparison it is for |
+
+### COMMCALC-86.3 THE ONE HOME
+
+**`kpi_failing.basis_in_force(rows, period)`** — "which declaration is in force for this period":
+
+```
+{"basis": one of BOOSTAPP_BASES, "declared_in": "September 2026" | None, "ignored": ((period, value), …)}
+```
+
+- **the LATEST declaration AT OR BEFORE the period**, so a policy carries forward and **no month
+  before the first declaration is ever re-scored** — the property the per-period column was
+  introduced for, kept rather than traded away.
+- **a NULL / blank column is NOT a declaration.** It is "nobody said anything about this month",
+  which is what every pre-ruling row in production is. Reading it as "revert to the feed basis" is
+  the same defect wearing the opposite hat.
+- **an unrecognised value is not a declaration either, and is REPORTED in `ignored`** rather than
+  obeyed (§19.26, missing beats wrong on a money gate) — a typo must neither move the money nor
+  quietly displace the policy already in force.
+- **going back to `feed_prepaid` is itself a declaration** and carries forward, so a tenant is never
+  trapped on the newer basis.
+- period spelling is `device_history.period_sort_key`'s job, dereferenced — `'July 2026'` and
+  `'2026-07'` are one month here as everywhere, and a row whose period cannot be read can never be
+  the latest declaration.
+- **PURE**, never raises, never mutates its rows; nothing declared returns `BOOSTAPP_BASIS_DEFAULT`,
+  byte-identical to every caller's behaviour before it existed.
+
+`router._calc_inputs` threads the org's declarations into `cfg` as `boostapp_basis_declarations` —
+the same org-scoped `payout_config` read as `cfg_rows`, **without the period filter** — and
+`calc_rep_commissions` dereferences the home. A caller that threads no declarations falls back to its
+own period's row, which is byte-identical to the line that was replaced.
+
+### COMMCALC-86.4 Every tenant
+
+The declaration is read per org and no tenant's declaration can reach another's calculation; proved
+at the engine for THREE tenants with three different declaration shapes — one that declared the
+ruling in September, one that has never declared anything (and must stay `None`, not 0%), and one
+that declared the ruling and then deliberately went back to the feed basis — plus the cross-tenant
+negative and the org-scoping of the read itself.
+
+### COMMCALC-86.5 Locked
+
+- **`backend/harness_ready_app_basis_lock.py`** (39 checks, 8 negative controls each shown to fire;
+  CI step *Run the Ready App basis lock* in `carrier-vocab-guard.yml`). RED if the engine goes back
+  to the single-row read, if the gathering period-filters the declarations or stops threading them,
+  if a second module sorts or `max()`es declaration rows, if any module outside the home / engine /
+  gathering names the basis column, if the home grows its own month vocabulary, or if a blank column
+  starts reading as a declaration.
+- **`backend/harness_activation_event_lock.py`** — its `calc_rep_commissions` pin now requires
+  `basis_in_force` rather than `resolve_boostapp_basis`, so the move cannot un-wire the §19.31 chain.
+- **`backend/tests/unit/test_ready_app_basis_in_force.py`** — 31 units over the live declaration
+  shape, written before the function.
+- **`backend/tests/integration/test_ready_app_basis_carries_forward.py`** — 11 tests through the real
+  gathering and the real engine over three tenants. Verified to FAIL on the unfixed tree (October and
+  November `None`) and pass on the fixed one.
+
+### COMMCALC-86.6 What this does NOT fix, stated plainly
+
+**The carrier's own Ready App report is still not imported.** `dlar_sweep.PORTAL_REPORTS` declares
+`boost_ready_by_advocate` (`/reports/boost-ready/by-advocate`, the owner's own ask, quoted in that declaration) with
+`normalize: None`, and `resolve_report_set` refuses to enable a report that has no normalizer —
+because a guessed key mapping on a number that tiers pay is §19.26's defect. It needs ONE sample of
+that report's `/inline` JSON. This change makes the metric fill from data already held; it does not
+pretend to have the carrier's published figure.
+
+**And the October/November re-score is NOT applied here.** Carrier App % feeds `kpis_met` → `tier` →
+commission dollars, so recomputing those two months is a money event and goes to the owner for
+approval before it is run, per CLAUDE.md. The code fix changes no stored row on its own.
+
+**Cross-references:** §19.31 (the ruling, and the one new-activation count this basis names) §
+§19.28 (the honest denominator, and `ga_prepaid`'s July 2026 break) § §19.26 (missing beats wrong on
+a money gate) § §COMMCALC-16 (the field-arrival diagnostic that named the renames) § §CORE-01.5 (the
+section register).
+
 ## §REFERRAL-01. "WHICH REFERRAL MAY THIS CALLER TOUCH" IS ONE FACT — THE READS ASKED IT, THE TEN ACTIONS DID NOT (measured 2026-11-25)
 
 **How it was found.** The daily adversarial access probe (§CORE-42), run 330, module `referral`.
@@ -54919,7 +55423,7 @@ test, and §G5 of the lock fails the build on a literal copy.
 |---|---|
 | `GET /storeops/employee-setup` | the BOARD: every person's status, where each picks up, `summary` (count per status + `stuck_at`), the six step declarations, every status word, `inactive_hidden`, `blockers`. ALL the standard filters (`stores` / `markets` / `reps`) plus `status`, and **active-only by default through `core/roster_visibility` with `include_inactive` as the one spelling** (§CORE-45) |
 | `GET /storeops/employee-setup/{employee_id}` | one person's rail: the six steps, what each is waiting on, and where to go and do it. An INACTIVE person is readable and says so — a 404 there would read as "this person does not exist" |
-| screen `/storeops/setup/employee-workflow` | "Employee Setup Workflow", a Workforce-hub tile (`tileOnly`, scopes `all`/`market` — the same audience as the form it leads into). Exports + the Send bar, the standard filter bar, the step list, the board, and one person's rail inline. It words **no status of its own**: `statuses` arrives with the response |
+| screen `/storeops/setup/employee-workflow` | "Employee Setup Workflow", a Workforce-hub tile OF ITS OWN since 2026-11-30 (§CORE-58 — it was a card inside the Employee Setup tile; `tileOnly`, scopes `all`/`market` — the same audience as the form it leads into). Exports + the Send bar, the standard filter bar, the step list, the board, and one person's rail inline. It words **no status of its own**: `statuses` arrives with the response |
 
 No migration, no table, no money. The flow reads `storeops.employees`, `storeops.app_users`,
 `storeops.roles`, `storeops.employee_onboarding(_profile)`, `storeops.onboarding_task` and
@@ -55014,7 +55518,7 @@ lamps, resume, progress — §CORE-51), `storeops/schedule_hours.shift_hours` / 
 |---|---|
 | what the five steps mean, and what each is waiting on | `backend/app/modules/storeops/schedule_week_flow.py` (pure) |
 | the board, and one store-week's rail | `backend/app/modules/storeops/schedule_week_api.py` — `GET /storeops/schedule-workflow`, `GET /storeops/schedule-workflow/{store_code}` |
-| the screen | `frontend/src/app/(platform)/storeops/schedule-workflow/page.tsx` (Workforce hub tile, scopes `all` + `market`) |
+| the screen | `frontend/src/app/(platform)/storeops/schedule-workflow/page.tsx` (its OWN tile on the Workforce hub since 2026-11-30, §CORE-58; scopes `all` + `market`) |
 
 **Tests.** `backend/tests/unit/test_schedule_week_flow.py` (52) and
 `backend/tests/integration/test_schedule_workflow_endpoint.py` (27, over two tenants with different
@@ -55097,7 +55601,7 @@ new was derived, and there is no migration.
 |---|---|
 | what the seven checks mean, and what each waits on | `backend/app/modules/storeops/payroll_run_flow.py` (pure) |
 | the board, and one store's rail | `backend/app/modules/storeops/payroll_run_api.py` — `GET /storeops/payroll-workflow`, `GET /storeops/payroll-workflow/{store_code}` |
-| the screen | `frontend/src/app/(platform)/storeops/payroll-workflow/page.tsx` (Workforce hub tile, scopes `all` + `market`) |
+| the screen | `frontend/src/app/(platform)/storeops/payroll-workflow/page.tsx` (its OWN tile on the **Payroll & HR** hub `/payroll`, and a Payroll & HR menu row, since 2026-11-30 — §CORE-58 moved both out of Workforce; scopes `all` + `market`, unchanged) |
 
 **Tests.** `backend/tests/unit/test_payroll_run_flow.py` (54) and
 `backend/tests/integration/test_payroll_workflow_endpoint.py` (30, over a weekly and a fortnightly
@@ -55698,6 +56202,463 @@ and the words on both controls).
 §STOREOPS-14 / §STOREOPS-15 / §STOREOPS-16 (the three workflows indexed) § §CORE-39 (the Fix It
 notice a step shows when it is waiting on a declaration) § §28 (the way back from a hand-off, which
 this does not replace) § §CORE-01.5 (the section register).
+
+## §CORE-56. THE LANDING PAGE IS A TILE PER MODULE, AND A CHECKBOX AND ITS TILE ARE ONE FACT (owner 2026-11-29)
+
+**What was asked for**, verbatim: *"make the landing page of the app.metricspro.com as tiled instead
+of the modules on the left and data on teh right , the modules will stay on the left but priorty
+tiles will be displayed on the main page, a checkbox against each module on the left will either
+display that tile or hide that tile to reduce clutter and make the left module bar collapsible so
+when you click on the button it stays opened when you hiover over it it opes and closes"*.
+
+### §CORE-56.1 What the landing page was, and why that was wrong
+
+`rbac.homeFor` fell back to **`/commcalc`** — the Commissions dashboard. So every role without a
+configured `home` landed inside one module's report whether or not commissions were their work, and a
+role whose report clearance did not reach it was bounced from there into `safeHomeFor`'s
+first-nav-item fallback, which is alphabetical accident rather than a decision. The owner's sentence
+names the shape that is right instead: the first screen says *what this person has*, and the modules
+stay exactly where they are.
+
+**There was already a tiled landing on this platform, and it is NOT this one.** A confined employee
+and a store manager land on `/my` (`rbac.REP_LANDING`, declared by `backend/app/core/rep_surface`,
+§CORE-33). That page answers *"what are MY things"* — my commissions, my clock, my schedule. This one
+answers *"which MODULES do I have"*. Two questions, so a sibling page — but the duplicate check
+(CLAUDE.md, 2026-09-02) made the shared parts shared rather than re-derived: both go through the one
+viewer gate (`lib/hub-gate`, §CORE-14), both render through `components/HubTiles`, and both obey the
+rule that a tile's href is an ADDRESS and never a permission pattern (§CORE-33.2).
+
+### §CORE-56.2 The class, named before the fix
+
+The instance is "the landing page shows one module's report". The class the owner's second sentence
+is about is harder and is what this section exists for: **a checkbox and the tile it controls are the
+same fact seen in two places, and the natural way to build that is two lists.** The switch lives in
+the sidebar; the tile lives on the page; they are different components in different parts of the
+tree. Two `useState`s and two derivations would disagree the instant one of them saved — and the
+symptom is the worst kind, because both halves look right on their own: a checkbox for a tile that
+does not exist, or a tile with no way to turn it off.
+
+So there is ONE derivation of "which modules does this viewer have", ONE pair of functions that say
+which are shown, and ONE place the person's choice lives.
+
+### §CORE-56.3 The one homes
+
+| fact | one home | who dereferences it |
+| --- | --- | --- |
+| the landing's route | `rbac.MODULE_LANDING` (`/home`), beside `REP_LANDING` for the same reason | `homeFor`'s fallback, `canAccessPath`'s admission, `landing-tiles` re-exports it as `LANDING_PAGE`; the literal is typed NOWHERE else in the frontend and the lock §A4 sweeps every `.ts`/`.tsx` for a second one |
+| which modules this viewer has | `frontend/src/lib/viewer-modules.useViewerModules()` | the sidebar's checkboxes AND the `/home` tiles — the same value, so they cannot disagree |
+| which of them are on the landing | `frontend/src/lib/landing-tiles.ts` — `moduleTiles` (the page) and `moduleChoices` (the switches), over one `LandingPref` | `(platform)/home/page.tsx`, `(platform)/layout.tsx` |
+| is the left bar an icon rail right now | `frontend/src/lib/sidebar-mode.sidebarRail(pinned, peek, narrow)` | `(platform)/layout.tsx`, which keeps no rail state of its own |
+| is a group a derived report category | `rbac.isReportCategoryGroup` | the sidebar's `tileOnly` skip (§CORE-06.5) and the landing's derivation — the sidebar carried a private `new Set(REPORT_CATEGORIES.map(…))` before this |
+| what this person has chosen | `backend/app/modules/core/user_ui_pref.py` over `core.user_ui_pref` (mig `1139`); on the client, ONE state in `lib/ui-pref.LandingPrefProvider`, mounted above both readers | `GET`/`PUT /core/ui-pref`; the sidebar writes it, the landing reads it, neither owns it |
+| which schema `user_ui_pref` lives in | `core/relation_home.py` (§CORE-30) | registered there in the same PR — that lock re-derives every relation from `database/migrations/` and goes red on a NEW table nobody named, which is how this one was caught |
+
+### §CORE-56.4 A tile is never a dead card
+
+Three defects on this platform have been a card or a row that opens nothing — §CORE-33.2 (the rep
+landing's tiles linked to permission PATTERNS and 404'd on every tenant), §CORE-06.5 (a `tileOnly`
+page stranded when its hub was hidden), §CORE-54 (a workflow step with no way forward). So
+`moduleTiles` refuses to emit one:
+
+- every href is asked `isAddress` — it starts with `/`, it is not protocol-relative, and its path
+  carries no `*` or `?`. **The permission and the SHAPE are two questions**, which is §CORE-33.2's
+  whole lesson: `page_allowed('/employee/**')` answers True, because the `/**` reads as a CHILD.
+- a module left with no way in — every page gated away, or nothing but patterns — gets no tile, and
+  offers no checkbox either, because there would be nothing to show.
+- a module that declares a dashboard LEADS with it, read off the group's own items through
+  `tile-hubs.groupHubItem` (§CORE-06.5's one home) rather than rebuilt from the group's title, and
+  admitted only if `hub-gate.canOpen` says this viewer may open it.
+- **a module the preference has never heard of is SHOWN.** Hiding is opt-in, so a module that ships
+  after a person saved their choice cannot silently vanish — the same invariant
+  `tile-hubs.mergeUnplacedItems` keeps for a newly-shipped page.
+- hiding every module leaves an empty page with a **"Show all module tiles"** button ON it, because
+  the checkboxes are in a bar that may itself be collapsed to icons.
+
+### §CORE-56.5 The pin and the peek
+
+The owner asked for two controls over one appearance, and they are two different facts: a CLICK that
+persists (the pin) and a HOVER that lasts as long as the pointer does (the peek). `sidebarRail`
+takes both — plus `narrow`, **which is the input a call site forgets**. Before this the rail was a
+plain `collapsed` boolean that `viewport.menuFrame` ignored on a phone but that every
+`{!collapsed && …}` label in the sidebar still read: a person who collapsed the menu on a desk and
+then picked up a phone got §CORE-25's wall of 182 unlabelled icons back. One function with three
+inputs is why that cannot happen again, and `peekApplies` keeps the hover handlers inert while the
+bar is pinned so a pinned menu never flickers under a passing pointer.
+
+### §CORE-56.6 Every tenant, by construction (owner directive 2026-10-30)
+
+Nothing in the derivation is a house default standing in for a tenant's vocabulary — the rule the
+device-line test broke (§COMMCALC-49.10). A module's displayed name is THIS tenant's own nav-config
+nickname and falls back to the **house group name**, which is a name in code and not another
+tenant's words. The preference is keyed on that house group name, not the nickname, so an admin
+renaming the menu cannot make a person's choice evaporate. A tenant whose business type hides a
+module (`core.tenant_vertical.nav_hidden`, §CORE-06.5) simply has no tile for it, because the gate
+removed its pages before this code saw them. The proof runs its invariants over the REAL NAV as well
+as synthetic shapes, and asserts that nothing but the caller's own gated items can reach a tile.
+
+### §CORE-56.7 The preference, and what happens before migration 1139
+
+`core.user_ui_pref` is generic on purpose: one row per (tenant, person, declared key), so the next UI
+choice is a key in `ALLOWED_KEYS` rather than a column on `app_users`. An **undeclared key is
+refused** — by the endpoint, by the normalizer, and by a CHECK at the table — so it cannot become a
+free-form per-user bag.
+
+**The feature works with the migration unapplied**, which is the posture every additive table here
+takes: a failed read answers the declared default (every tile shown, bar pinned open — byte-for-byte
+today's behaviour), and a failed WRITE is REPORTED. The report names no schema, table or database
+error: `app/core/setup_notice.py` (§19.36 / §19.38) is the boundary that decides who may read one,
+and it would rewrite the whole sentence — taking the half that tells the person what to expect with
+it. The landing page says the plain thing instead ("these choices are not saved yet"), and only to
+somebody who has actually made one.
+
+### §CORE-56.8 What the security pass changed
+
+Two things, neither exploitable, both now locked:
+
+- **Viewing as an employee no longer rewrites their settings.** `_uid_from_token` resolves to the
+  TARGET employee while an admin impersonates (§CORE-33's one swap). That is RIGHT for the read — an
+  admin checking what a rep sees should see the rep's own landing — and WRONG for the write: an admin
+  who collapsed the menu or unticked a module while viewing as somebody would silently change that
+  person's saved choices, and they would have no idea why their app had moved. The write is refused
+  with the same 503 the unapplied-migration path returns, which the client already handles by keeping
+  the change for the visit and saying it is not being kept. `_real_uid_from_token` is deliberately
+  NOT used to write the admin's own row instead: the session is rendering as the employee, so a pin
+  saved against the admin's id would apply to a surface they are not looking at. Lock §E14 / §E14b.
+- **RLS on the new table**, with no policy — the convention migs 1131 and 1132 follow. It grants and
+  blocks nothing today (`service_role` bypasses RLS, and mig 722 already revokes default privileges
+  from `anon` and `authenticated`), but if a future migration ever hands either role a grant on this
+  schema, the table refuses by default instead of serving every person's row to the browser. Lock §E13.
+
+Checked and found sound, with evidence, rather than taken on trust: the routes take no user or org
+and `_pick_membership` cannot invent a membership from `x-active-org`; `LaxModel` is `extra="ignore"`
+so a smuggled `user_id` never reaches the store; `canAccessPath`'s admission of the landing is an
+EXACT match (unlike the rep landing's deliberate prefix), so nothing under `/home` escapes the
+ladder; `pref_key` is constrained three times (the endpoint, the normalizer, the table CHECK) so only
+the literal `landing` ever reaches PostgREST; and `hidden_modules` is never rendered anywhere — the
+strings are only ever COMPARED, and every label on screen comes from the nav.
+
+### §CORE-56.9 Gates, proofs and tests
+
+- `frontend/prove_landing_tiles.mjs` (62) — the pure logic, **driven through the REAL shipped
+  modules**. `frontend/ts_import.mjs` registers one resolve hook for the `@/` alias and Node 22
+  strips the TypeScript itself, so `landing-tiles.ts`, `sidebar-mode.ts` and the real `NAV` out of
+  `rbac.ts` are what the checks run against. That replaces this house's older proof pattern — a
+  VERBATIM RE-IMPLEMENTATION of the shipped logic inside the proof file ("KEEP IN SYNC", see
+  `scratchpad/prove_tile_hubs.mjs`) — which is a second copy of the very fact the proof pins, and can
+  be corrected while the shipped module is not.
+- `backend/harness_user_ui_pref.py` (39) — the store, DB-free, over a client double that records the
+  SCOPE of every read and write.
+- `backend/harness_landing_tiles_lock.py` (56) — THE un-wiring lock. §A the route is named once
+  (sweeping every frontend source), §B the layout ASKS `sidebarRail` and keeps no rail state, §C the
+  checkboxes and the tiles are one derivation and neither side filters by hand, §D the client and
+  server defaults are EQUAL across the two runtimes, §E one store, one key, no `localStorage` copy,
+  the migration grants what it creates and no `anon` grant, §F negative controls.
+- `backend/harness_hub_viewer_gate.py` — EXTENDED: it carried a hardcoded list of HubTiles consumers
+  and assumed each called the gate itself. It now asks each consumer which file carries its gate, so
+  the landing can reach it through the shared derivation the sidebar also reads, and pins that the
+  derivation imports the one home and retypes no predicate.
+- `backend/tests/unit/test_user_ui_pref.py` (15) and
+  `backend/tests/integration/test_ui_pref_endpoint.py` (12, the real app, TWO tenants, including the
+  login that belongs to both, and the impersonating admin).
+- Re-pinned with their reasons: `harness_nav_reachability` §E2/§E2b (the skip's last argument now
+  reads rbac's one home), `harness_db_resilience` I0 (1881 → 1883).
+
+**A LOCK-WRITING TRAP WORTH CARRYING, found by this lock going red on code that was right.** A
+source-text lock that strips comments must strip `//` LINE comments **before** `/* */` blocks. The
+platform layout contains the prose `/commcalc/* page` inside a `//` comment; strip blocks first and
+that stray `/*` opens a 123-line "comment" that swallows real code, and three checks passed
+vacuously over source they never read. Any harness in this repo that strips block comments first has
+the same hole.
+
+**Migration `1139_user_ui_pref.sql` — WRITTEN, NOT APPLIED, surfaced for owner approval.** Additive,
+one new table, no column on an existing one, no money. Applying it changes nothing on its own: with
+no row anywhere every reader answers the declared default.
+
+**Cross-references:** §CORE-33 / §CORE-33.2 (the REP landing, its tiles, and the pattern-as-href
+defect this page's `isAddress` exists for) § §CORE-14 (`lib/hub-gate`, the one viewer gate every
+tiled surface shares) § §CORE-06.5 (`tile-hubs`, the hub a group declares, and the stranded-page
+class) § §CORE-25 (why a narrow viewport never shows the rail) § §CORE-15 (the theme tokens the
+switch names no colour of its own against) § §38 (the platform-only group gate the derivation
+honours) § §19.36 / §19.38 (why a failed save names no database error) § §CORE-01.5 (the section
+register).
+
+### §CORE-56.10 A LANDING THE SETUP WROTE IS NOT A DECISION (owner 2026-11-30)
+
+Owner, the day after §CORE-56 shipped: *"landing page should be app.metricspro,tech and it is not
+showing the tiles , i just unchesked a fe boxes but it does not show anything"*.
+
+**The tiles were never broken; nobody reached them.** §CORE-56 made the tiled page the house landing
+by changing the FALLBACK in `rbac.homeFor` — and the fallback is dead code in production. A role's
+landing is stored on its `storeops.roles.permissions` row, a stored value wins, and **34 of the 35
+role rows live on 2026-11-30 carried one, every single one written by the setup**:
+
+| stored landing | rows | who wrote it |
+| --- | --- | --- |
+| `/commcalc` | 16 | mig 015 admin seed, `_BASE_ROLES` admin, `_level_role_perms` rank ≤ 1 |
+| `/commcalc/targets` | 13 | mig 015 market/store seeds, `_BASE_ROLES` market, `_level_role_perms` rank ≤ 4 |
+| `/commcalc/targets/my` | 5 | mig 015 rep seed, `_level_role_perms` rep |
+| `/admin/support` | 1 | mig 715 — a DECISION |
+| `/hr/people` | 1 | a DECISION |
+
+So every login landed in one module's report as before, the sidebar's new show/hide switches saved
+correctly, and the page they control was one nobody ever opened.
+
+**THE CLASS: a default copied into data is no longer a default.** It cannot be changed by changing
+the default, and once it sits in a row it is indistinguishable from a decision. The only thing that
+tells them apart is knowing which values the setup itself ever wrote — so that set is DECLARED, with
+the writer of each one named beside it, and the seeds stop writing any.
+
+| fact | one home | who dereferences it |
+| --- | --- | --- |
+| the house landing | `backend/app/modules/core/role_home.DEFAULT` — equal to `rbac.MODULE_LANDING` by a check that fails the build, because a viewer sent where the client does not admit is an endless redirect (it presents as *"I can't log in"*, §CORE-05's `safeHomeFor` lesson) | the me payload; `rbac.homeFor`'s own last resort |
+| which stored landings are defaults, not decisions | `role_home.RETIRED_SEED_HOMES` (3 values, each naming its writer; `/my` is NOT among them — the rep landing is a decision, §CORE-33) | `role_home.landing()` only |
+| what THIS viewer lands on | `role_home.landing(stored)`, dereferenced ONCE where the viewer's permissions are composed (`core/router._me_payload` → `resolved_perms`) | the browser reads `permissions.home`; `lib/rbac.ts` holds no copy of the retired list |
+
+**The row is never rewritten by being read**, so the Roles screen still shows an admin what is
+actually stored and *"not set"* reads as not set.
+
+**`database/migrations/1140_role_home_retire_seed_defaults.sql` — NOT REQUIRED FOR THE FIX**, and
+surfaced for approval. `landing()` already answers correctly over an un-migrated row; the migration
+only deletes the dead `home` keys so this retirement list can shrink one day instead of growing. It
+creates no relation (nothing to grant), touches only `storeops.roles`, names the three values one by
+one, is guarded on the key still being present, and leaves every other landing — `/my`,
+`/admin/support`, `/hr/people`, anything an admin picks — exactly as it is.
+
+**Gate:** `backend/harness_role_home_lock.py` (34) — §A the two runtimes' default is the same page
+and every retired value names its writer, §B no seed and no other backend module copies the default
+or a retired value into a row, §C the me payload asks the one home and the write paths do not, §D the
+client carries no second copy of the list, §E the migration cleans data and nothing else, §F six
+planted controls. Tests: `tests/unit/test_role_home.py` (22),
+`tests/integration/test_role_home_landing.py` (5, the real app, both tenants).
+
+**Cross-references:** §CORE-56 (the landing itself) § §CORE-33 (the rep landing, which wins before
+this is asked) § §CORE-05 (`safeHomeFor`, the redirect loop a wrong landing causes) § §CORE-12
+(`self_lockout`, the other guard over role permission writes) § §CORE-01.5 (the section register).
+
+## §CORE-57. A CONTROL EACH MODULE MUST VOLUNTEER FOR DOES NOT MEASURE THE PLATFORM (measured 2026-11-29)
+
+### §CORE-57.1 What was measured, and what was not
+
+The daily access probe (§CORE-42) ran its rotation on **`supply`** against production
+`https://api.metricspro.tech` (commit `f4ff7f0`): 39 probes, **0 findings**, 1 unprobed write (the
+405 oracle cannot cover `POST /supply/vendors`, §CORE-42 trap 1). Hand-verified rather than inferred:
+
+| persona | request | answer |
+|---|---|---|
+| stranger (no header) | `GET /api/v1/supply/{vendors,compare,orders,summary}` | `401 {"detail":"authentication required"}` |
+| confined rep (scope `self`, NY LOGISTICS) | the same four | `403` naming the surfaces they DO have — no lockout, no leak |
+
+`cross_tenant` remains **`skipped` / `measured: False`** — it needs an admin login in a second
+tenant, which does not exist. It has never run. `person_markers` are still absent from the probe
+accounts, so the colleague question (§CORE-42.10) reports as an explicit gap on this module too.
+
+**The probe's own verdict was clean. Both defects below came from the blast-radius question asked
+afterwards** — "who else can reach this, and can the route even ask?" — which is now the sixth time
+that has been true and the standing reason a clean report is the moment to audit the control.
+
+### §CORE-57.2 The defect in the code — two vendor-acting writes that asked nobody
+
+| route | what it does | what it asked |
+|---|---|---|
+| `POST /supply/vendors/{vendor_id}/catalog/read` | opens a live browser session **at the vendor's portal with the tenant's stored vendor password** (commcalc `live_login_start`), or calls the vendor's API with its stored credentials | took no `authorization` parameter at all |
+| `POST /supply/orders/{po_id}/capture` | reads the vendor's confirmation page, writes the order reference and total back and flips the purchase order to `submitted` | took `authorization` for `_who()` **attribution only** — which is not a gate |
+
+Neither is a cross-tenant leak: `require_org` and the middleware's `org_id` rewrite keep both inside
+the caller's tenant, and `rep_surface` refuses the whole module to a confined employee (measured
+above). What they were is **flat inside the tenant**: every signed-in person the confinement does not
+catch — a store manager, an assistant manager — was equal to a buyer on them. The cost is the
+vendor rate-limiting or locking the company's portal account (the cooldown logic in `live_login_start`
+exists because that happens) and someone gated out of buying reading the vendor's cost catalogue.
+
+★ **Both had a sibling that already gated.** `POST /orders/{po_id}/open-session` performs the same
+`live_login` act behind `_require_buyer`; `submit`, `confirm-manual` and `order_status` all record
+the same kind of fact behind the same gate. One route gated and its twin open is the same defect
+wearing a hat — which is why the sibling sweep, not the probe, found the second one.
+
+### §CORE-57.3 The class, named before the fix
+
+§STOREOPS-07.8 (27 Nov) found this in `storeops`. §CORE-55 (28 Nov) found it in `storevisit` and
+moved the AST sweep into `app/core/route_authority.py` so that any module COULD dereference it.
+It wired the two modules that had locks — and **nothing made a module share it**. The sweep stayed
+**opt-in**: a module was measured only if somebody had already written a lock for it, so twenty
+modules of twenty-two were never looked at and the rotation duly found the same class in the next
+one. ★ A control each module must volunteer for does not measure the platform; it measures the
+modules that remembered. ★
+
+### §CORE-57.4 The design fix — coverage is the locked fact
+
+- **`route_authority.sweep_platform(modules_root)`** lists every directory under `app/modules` and
+  nothing else. No module is named in its code (§A2 pins that), so a module that ships tomorrow is
+  swept tomorrow with no edit here. Its fact is deliberately **vocabulary-free** — "cannot ask"
+  means no `authorization` parameter AND no `Depends(...)` default, so it needs no module's gate
+  words and cannot answer one module's question with another's (the required-argument rule of
+  §CORE-55 is unchanged and still enforced, §E5).
+- **`route_authority_coverage.py`** is the declaration: every routed module is either swept by its
+  own `route_authority.py` or **pinned with a reason and a number**. A module in neither fails the
+  build.
+- **The pin is a ratchet.** 385 write routes across the platform cannot ask, measured this day
+  (`commcalc` 180, `hr` 34, `closing` 27, `helpdesk` 25, `account` 23, `pos` 19, `asset` 18,
+  `notify` 11, `core` 8, `payables` 7, `vision` 7, `recovery` 6, `crm` 3, `remediation` 3,
+  `referral` 1, plus `storeops` 8 and `storevisit` 2 held by their own locks). A count that RISES
+  fails; a count sitting more than `PIN_SLACK` under its pin fails too, so a debt paid down is
+  re-pinned rather than left as slack. A platform ceiling stops a module split laundering debt.
+- **Why declared and not gated.** Gating 385 routes in one change would be the worse defect:
+  ★ NO LOCKOUT ★ is of equal weight, and a gate guessed for a route whose audience nobody has
+  thought about takes a screen away from the people whose job it is. Several rows are also other
+  agents' by owner directive (`hr` → payroll-workforce, `account`/`payables` → finance). The debt is
+  now visible, bounded and monotonic instead of being discovered one module per day.
+- **`app/modules/supply/route_authority.py`** is the worked example: supply's own gate vocabulary,
+  `catalog/read` and `capture` gated with the gates their own siblings already ask, and three writes
+  (`favorites/remove`, `favorites/qty`, `cart/optimize`) excused BY NAME with a reason because they
+  act on nobody. `POST /cart/place` is excused and **reported**: it raises DRAFT purchase orders and
+  nothing is placed or spent until `open-session`/`submit`, both of which ask — whether raising a
+  draft PO should itself need the buyer grant is the owner's call, not an agent's.
+
+### §CORE-57.5 The hole the disarm test found in the control itself
+
+The gate call was deleted from `read_vendor_catalog` and **the lock stayed green**. `classify_routes`
+searched the whole function source for a gate helper's name, and the docstring above the call still
+explained which gate it asks. ★ A control a comment can satisfy is not a control ★ — and this house
+has been bitten by that exact shape before (a source-text lock anchored on a name matching the
+declaration and passing while un-wired). `_code_text` now drops the docstring
+STRUCTURALLY — as the AST node it is, never by matching quote characters, so the comment-strip-order
+trap (§19) cannot apply — and strips `#` comments from what remains, before any name search. The
+SIGNATURE deliberately stays, because a route may ask through a `Depends(...)` default and a module
+that names that dependency must still find it; dropping it with the docstring silently unmatched
+every dependency-gated route, which is why that is a test and not a comment. §G1–G3 pin it with a
+negative control
+(a route whose docstring names the gate reads as NOT asking) and a positive one (a route that really
+calls it still does). Found by disarming the fix, not by reasoning about it.
+
+### §CORE-57.6 The performance fact, because a gate nobody can run gets removed
+
+The first sweep took **7m39s** — `ast.get_source_segment` re-splits the whole file on every call, and
+`commcalc`'s 644 routes live in a 45,000-line router. `_seg` slices a pre-split line list instead:
+**3.8s**, same answer. Column offsets are ignored because every reader does a name search, never a
+re-parse.
+
+### §CORE-57.7 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+Searched the index and the tree for an existing answer to "does a route ask who is calling" before
+building: found `storeops/route_authority.py` (§STOREOPS-07.8), `storevisit/route_authority.py` and
+`app/core/route_authority.py` (§CORE-55) — and EXTENDED the last one rather than writing a second
+sweep. Both existing locks still read it and keep no copy; §E1 fails the build if a second
+`ast.walk(` of this question appears. `harness_route_table.py` (§CORE-52) answers a different
+question — which paths the app SERVES — and is untouched.
+
+### §CORE-57.8 Gates, proofs and tests
+
+`harness_route_authority_platform.py` (new, wired into `security.yml` as "EVERY module is swept, and
+the debt only shrinks"): §A the sweep has no opt-in, with a negative control that invents a module
+in a temp directory and checks it is swept; §B every routed module is declared or pinned, with no
+stale and no reasonless pin; §C the ratchet, per module and platform-wide; §D supply's own routes,
+including the two gates by name; §E the mechanism is dereferenced never copied, and RULE TWO; §F the
+sweep and the module's own classification agree; §G the prose immunity above.
+`harness_storeops_route_authority.py` (101 checks) and `harness_storevisit_route_authority.py` (25)
+both still pass unchanged against the edited one home, which is the evidence that stripping the
+docstring changed no existing verdict.
+
+§CROSS-REFERENCES: §CORE-55 (the one home this extends, and the required-argument rule) §
+§STOREOPS-07.8 (the first module swept) § §STOREOPS-07.65 (the person-keyed read that is this class
+one surface over) § §CORE-42 (the daily probe whose rotation found it) § §CORE-42.10 (the colleague
+question, still a gap here) § §CORE-33 (what a confined employee may reach, which refuses supply
+outright) § §CORE-53 (why a measurement must not refuse to measure) § §36 (the supply ordering
+module itself) § §CORE-01.5 (the section register).
+
+## §CORE-58. A GUIDED WORKFLOW IS ITS OWN TILE, IN THE GROUP ITS ROW DECLARES (owner 2026-11-30)
+
+**What was asked for**, verbatim: *"make schduling and payroll workflos as a separate tiles under
+schdueling and payroll & hr respectively"*.
+
+### §CORE-58.1 The instance
+
+The three guided workflows of §CORE-54 each have a board. Two of them — the scheduling flow
+(§STOREOPS-15) and the payroll-run flow (§STOREOPS-16) — were stacked as 🧭 CARDS INSIDE the
+Workforce hub's **'Schedule'** master tile, and all three menu rows sat in the **Workforce** NAV
+group. Payroll & HR, which has its own group and its own hub, carried no workflow row and no
+workflow tile at all. So the one guided flow somebody opens to RUN A PAY PERIOD — seven checks
+ending at the run gate — was two clicks deep inside a tile about building next week's shifts, in
+the wrong module's hub.
+
+### §CORE-58.2 The class, named before the fix
+
+The instance is "the payroll board is in the Schedule tile". The class is that **"which group does
+a workflow belong to" was answered TWICE** — once by the row's position in `rbac.NAV`, and once by
+whichever hand-woven hub page's `GROUPS` literal happened to list it — and the two could disagree
+with nothing failing, because both halves look right on their own. That is the duplicate defect the
+index rules already forbid, and this instance was the two answers disagreeing at once. A fourth
+workflow written by hand could land in one group's menu and the other group's hub, or in two hubs,
+or in none.
+
+### §CORE-58.3 The one home
+
+| fact | one home | who dereferences it |
+| --- | --- | --- |
+| what the workflows ARE (key, title, board, steps) | `backend/app/modules/core/workflow_index.WORKFLOWS` (§CORE-54), unchanged — it gains NO group field, because placement is a menu fact and a copy there would be the second answer again | the boards, the step bar, and this lock's expected set |
+| WHICH GROUP a workflow lives in, and the tile it IS | **the workflow's own NAV row** in `frontend/src/lib/rbac.ts` — it already carried the board, label, icon, module and scopes, and now carries `workflow` (the index key), `tile` (the master tile it IS, the field §38 already defined for this question) and `blurb` (the line that tile shows) | the sidebar (as before), and both hand-woven hubs through the reader below |
+| the tiles a hand-woven hub renders for them | `frontend/src/lib/tile-hubs.workflowTileGroups(hubPath)` — resolves the GROUP from the hub path (the group that carries that page as an item), then emits one tile per workflow row, each holding exactly ONE item so `HubTiles` renders a card that navigates directly | `(platform)/storeops/page.tsx`, `(platform)/payroll/page.tsx` — each spreads it at the head of its `GROUPS` literal and still passes the whole literal through `hub-gate.gateHubGroups` |
+| which `tile` a page sits on for a `/hub/…` designed dashboard | `tile-hubs.subsFromItemTiles` (§38), unchanged | the generic hub + the Dashboard Designer — **the same `tile` field, read by the other door**, which is why this is an extension rather than a sibling |
+
+Reading `TENANT_NAV` rather than bare `NAV` is deliberate (§38.6): a platform-only group is not a
+tenant's menu, and `harness_super_admin_toolbox` §E1 fails the build on a consumer that walks the
+unfiltered list. Every per-viewer gate stays in `hub-gate` where the caller applies it — this
+function decides placement, never permission.
+
+### §CORE-58.4 What moved, and what deliberately did not
+
+- The payroll-run **row** moved from the Workforce group to Payroll & HR; its `module: 'storeops'`
+  and `scopes: ['all', 'market']` are byte-identical, so **no role is re-seeded and no permission
+  surface changed**. `tileOnly` stays true on all three, and each now has a tile of its own, so
+  nothing is stranded (`harness_nav_reachability`, §CORE-06.5).
+- The employee-setup flow is **also** its own tile now, led off the same declaration. The rule is
+  "a guided workflow is its own tile", not "these two are" — one mechanism, no special case.
+- `REPORT_DIRECTORY` is **untouched**: all three boards stay in the `ops` report category. Which
+  report AREA a page is filed under is a different fact from which module group owns it (plenty of
+  pages differ), and moving it would change which report-area grant reveals the board — a
+  permission change nobody asked for.
+- No migration, no money path, no endpoint: `GET /api/v1/core/workflows` and the three board
+  endpoints are unchanged.
+
+### §CORE-58.5 Every tenant, by construction
+
+Nothing here is a house default standing in for a tenant's vocabulary (the 2026-10-30 directive).
+The tiles are each tenant's OWN gated surfaces: the rows pass through the same `hub-gate` stack the
+sidebar and the route guard apply, a tile left with no reachable page is dropped whole, and a
+tenant whose business type hides the group simply has no hub to render them on. A tenant's menu
+nickname renames the GROUP it displays; placement keys on the house group name, so renaming cannot
+move a workflow.
+
+### §CORE-58.6 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+| asked | found | what was done |
+|---|---|---|
+| "does anything already answer *which tile does this page sit on*?" | **Yes** — `NavItem.tile` + `tile-hubs.subsFromItemTiles` (§38), for groups with a `/hub/…` designed dashboard. | **EXTENDED, not duplicated.** The workflow rows declare their tile in that same field; the new reader is the second door onto one fact, and §D9 of the lock fails the build if the `/hub/…` door stops reading it. |
+| "does anything already know what the workflows are?" | **Yes** — `core/workflow_index` (§CORE-54). | Not copied: the lock derives its expected set from it, and §A8 fails the build if that index ever grows a group field of its own. |
+| "is there already a gate for what a hub may offer a viewer?" | **Yes** — `lib/hub-gate.useHubGate` (§CORE-06, `harness_hub_viewer_gate`). | Reused verbatim: the derived tiles go through `gateHubGroups` with the rest of the literal; the new function applies no predicate. |
+| "could the hub pages keep their own cards and just be checked?" | They could, and that is what they did. | Rejected: a hand-edited pair of lists verified by a lock is still two copies, and CLAUDE.md's 2026-09-20 directive names writing the registry without wiring the callers as "not a fix at all". |
+
+### §CORE-58.7 The lock, the proof, and the gates
+
+- `backend/harness_workflow_tiles.py` (**56 checks**, DB-free, stdlib only), CI job
+  `workflow-tile-placement-lock`. It fails the build when a workflow has no NAV row or two, when a
+  row's href is not the board the index declares, when a row loses `tile` / `blurb` / `tileOnly` /
+  its module+scopes, when a workflow sits in a group the lock's module-level declaration does not
+  name (asserted by **equality**, never a size bound — `harness_subject_set_lock` §B1), when either
+  hub page stops asking `workflowTileGroups`, types a board path or a workflow key itself, or stops
+  passing its literal through the viewer gate, when ANY other frontend surface types a board path,
+  and when the reader starts naming a group, a hub or a key of its own. §F patches the pre-fix
+  source back in: **armed, not assumed** — restoring the payroll row to Workforce and the hand-written
+  card to the Workforce hub turns §B1, §B2, §C2, §C3, §C7 and §C8 red by name.
+- `frontend/prove_workflow_tiles.mjs` (**22 checks**), CI job `workflow-tiles-proof` — the REAL
+  `rbac.ts` and `tile-hubs.ts` under Node 22 via `ts_import.mjs`: each hub renders exactly its own
+  group's workflows, every tile holds one item, the payroll board is absent from the Workforce hub,
+  an unknown hub renders nothing, and the two hubs partition the three workflows.
+
+**Cross-references:** §CORE-54 (the workflow index, the authority on what a workflow is) §
+§STOREOPS-14 / §STOREOPS-15 / §STOREOPS-16 (the three flows) § §38 / §38.6 (`NavItem.tile` and the
+platform-only gate this reader honours) § §CORE-06.5 (a `tileOnly` row is only skipped while its
+tile exists) § §CORE-56 (the tiled landing, one tile per module — the group tiles this sits inside)
+§ §CORE-01.5 (the section register).
 
 ## §CORE-59. A CRON ENTRYPOINT IS NOT A NAME, AND A VENDOR IS NOT A MEMBER (probe run 335, 2026-11-30)
 

@@ -17,7 +17,13 @@
 // from their own single-link tiles) · Payroll
 // (Hours Approval, Payroll, Payroll Expenses, Payroll Tax — plus the two previously-orphaned
 // surfaces, Payroll Change Log and Salary Advances, which had no menu entry at all) · HR Total Comp.
+//
+// 2026-11-30 (owner, index §CORE-58): the Payroll Run Workflow leads the hub as a tile of its OWN,
+// derived from this group's NAV rows — it used to be a card inside the WORKFORCE hub's Schedule tile.
 import HubTiles, { type HubGroup } from '@/components/HubTiles'
+// The guided-workflow tiles are READ off this group's NAV rows — the one home for where a workflow
+// lives (§CORE-58), so the payroll-run flow cannot sit in two groups or in none.
+import { workflowTileGroups } from '@/lib/tile-hubs'
 // VIEWER GATE — the ONE home (lib/hub-gate.ts, owner report 2026-10-14). Sibling of the Workforce
 // hub: a hand-woven tile literal is a MENU, so every entry passes the same gate the sidebar and the
 // route guard apply. Most of these pages are admin/HR-only, so before this a store-scoped viewer was
@@ -25,6 +31,12 @@ import HubTiles, { type HubGroup } from '@/components/HubTiles'
 import { useHubGate } from '@/lib/hub-gate'
 
 const GROUPS: HubGroup[] = [
+  // THE PAYROLL RUN WORKFLOW, ITS OWN TILE (owner 2026-11-30, index §CORE-58): *"make schduling and
+  // payroll workflos as a separate tiles under schdueling and payroll & hr respectively"*. Running a
+  // pay period is payroll, and until now its board was a card inside the WORKFORCE hub's 'Schedule'
+  // tile. Not written here either: derived from the Payroll & HR NAV rows, so the group a workflow
+  // belongs to is stated once. It leads the hub because it is the guided way through everything below.
+  ...workflowTileGroups('/payroll'),
   {
     title: 'Payroll Setup',
     icon: '🛠️',

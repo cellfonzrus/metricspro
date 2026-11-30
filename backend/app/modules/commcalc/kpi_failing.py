@@ -37,6 +37,11 @@ report must never accuse a store/rep off a blank cell. Only metrics with an actu
 # It is deliberately NOT the same fact as the registry (`carrier_kpi_metric`): the registry says what
 # a TENANT has defined, this says what the platform can actually MEASURE without help. A metric in
 # the registry but not here (or in STORE_KPI_COLUMNS) has no automated feed — see `auto_fed`.
+# THE one home of "is this the same month, however it was spelled" — 'July 2026' and '2026-07'
+# collapse there and nowhere else (index §COMMCALC-28). This module stays PURE: device_history
+# reads no database and imports nothing but the stdlib and device_aging_policy.
+from app.modules.commcalc import device_history as _dh
+
 BUILTIN_KPI_DEFS = (
     ("atu",        "ATU",         "kpi_atu_target",        55),
     ("protect",    "Protect",     "kpi_protect_target",    80),
@@ -83,6 +88,75 @@ BOOSTAPP_BASIS_EXEC = "exec_new_activations"     # the owner's ruling: the store
 BOOSTAPP_BASIS_FEED = "feed_prepaid"             # pre-ruling: the stored, ingest-derived boost_app_pct
 BOOSTAPP_BASES = (BOOSTAPP_BASIS_EXEC, BOOSTAPP_BASIS_FEED)
 BOOSTAPP_BASIS_DEFAULT = BOOSTAPP_BASIS_FEED
+
+
+# ── WHICH DECLARATION IS IN FORCE — because a POLICY must not evaporate when a month turns over ──
+# MEASURED DEFECT, production, 2026-11-29 (house org). `payout_config` is keyed (org_id, period) and
+# the engine read the basis off the ONE row for the period it was calculating. The owner's 2026-09-27
+# ruling was therefore stored on the September row and NOWHERE ELSE: October's row carried NULL and
+# November had no row at all, so both fell back to the pre-ruling `feed_prepaid` — whose denominator
+# (`raw_dlar_rep.ga_prepaid`) STOPPED ARRIVING from the portal in July 2026. The result on the report
+# the owner reads: `kpi_values->>'boostapp'` populated on 40 of 44 reps in September and on ZERO of
+# 44 in October and ZERO of 42 in November, while the numerator `boost_ready_bounty` arrived every
+# single month (Sep 426 · Oct 452 · Nov 377). Nothing failed to upload.
+#
+# THE CLASS, not the instance (CLAUDE.md 2026-09-20). A declaration about HOW to measure is a POLICY,
+# not a month's figure: it stands until it is changed. Re-declaring it every month is the patchwork
+# treadmill — the next month is blank again, silently, and the silence looks like "nobody sold any".
+# So "which basis applies to this period" gets ONE home, here, and it is the LATEST DECLARATION AT OR
+# BEFORE the period. That also PRESERVES the property the per-period column was added for (mig 1029):
+# a month before the first declaration keeps exactly what it was paid on, so nothing is re-scored
+# backwards by shipping this.
+def basis_in_force(rows=None, period=None):
+    """Which Ready App (Carrier App %) basis is IN FORCE for `period` → dict. PURE, never raises.
+
+    `rows` = the org's `commcalc.payout_config` rows (any order, any period spelling), each carrying
+    `period` and `kpi_boostapp_basis`. Returns::
+
+        {"basis": one of BOOSTAPP_BASES,          # what to score on
+         "declared_in": "September 2026" | None,  # the period whose row declared it
+         "ignored": ((period, value), …)}         # rows that named something this engine does not know
+
+    WHAT COUNTS AS A DECLARATION, stated once so no caller re-decides it:
+
+      · a RECOGNISED value is a declaration, and it carries forward until a later period declares
+        another. Going back to `feed_prepaid` is itself a declaration, so a tenant is never trapped.
+      · a NULL / blank column is NOT a declaration. It means nobody said anything about that month,
+        which is what every pre-ruling row in production is — reading it as "revert to the feed
+        basis" is exactly the defect above, wearing the opposite hat.
+      · an UNRECOGNISED value is not a declaration either and is REPORTED in `ignored` rather than
+        obeyed (§19.26, missing beats wrong on a money gate): a typo must not quietly move the money,
+        and it must not quietly stand in for the policy already in force.
+      · a row whose period cannot be read can never be the latest declaration (`period_sort_key`
+        sentinels it to the far future, which would otherwise make garbage outrank every real month).
+
+    Nothing declared → `BOOSTAPP_BASIS_DEFAULT`, the pre-ruling behaviour, which is byte-identical to
+    what every caller got before this existed.
+    """
+    asked = _dh.period_sort_key(period)
+    if asked >= 10 ** 9:                 # the period asked about is not a month we can place
+        return {"basis": BOOSTAPP_BASIS_DEFAULT, "declared_in": None, "ignored": ()}
+    best_key, best = None, None
+    ignored = []
+    for row in rows or ():
+        if not isinstance(row, dict):
+            continue
+        key = _dh.period_sort_key(row.get("period"))
+        if key >= 10 ** 9 or key > asked:
+            continue
+        raw = str(row.get("kpi_boostapp_basis") or "").strip().lower()
+        if not raw:
+            continue                     # nobody said anything about this month
+        if raw not in BOOSTAPP_BASES:
+            ignored.append((_dh.canon_display_period(row.get("period")),
+                            str(row.get("kpi_boostapp_basis"))))
+            continue
+        if best_key is None or key > best_key:
+            best_key, best = key, (raw, _dh.canon_display_period(row.get("period")))
+    if best is None:
+        return {"basis": BOOSTAPP_BASIS_DEFAULT, "declared_in": None,
+                "ignored": tuple(ignored)}
+    return {"basis": best[0], "declared_in": best[1], "ignored": tuple(ignored)}
 
 
 def resolve_boostapp_basis(raw=None):
