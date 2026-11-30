@@ -1018,10 +1018,25 @@ def pos_sale_note(meta):
     return " ".join(bits)
 
 
-#: The sale-line columns the pairing needs. `voided` and `trans_type` are carried so a voided line is
-#: dropped and a RETURN keeps its negative quantity — netting is `inventory_sold_recon.net_sold`'s
-#: job, not a filter's.
-POS_SALE_COLUMNS = ("serial_1", "quantity", "trans_id", "trans_date", "department", "category")
+#: The sale-line columns the pairing needs, and every one of them exists in BOTH tables of the union.
+#:
+#: `quantity` IS DELIBERATELY NOT HERE, for two measured reasons. (1) `daily_sales_feed` does not
+#: carry the column at all, and selecting a feed-absent column THROWS — which would have degraded
+#: this money path to the monthly archive alone, and the house org has no archive row for September,
+#: October or November 2026, so it would have recognised NOTHING. (2) Even where the column exists it
+#: cannot carry the sign: measured live (house org, Jul–Aug 2026) all 215 `trans_type = 'Return'`
+#: lines carry a POSITIVE quantity, so quantity-based netting would recognise a refunded handset's
+#: cost TWICE instead of netting it to zero.
+#:
+#: So the SIGN comes from the one home that already decides what a return is
+#: (`gp_report.countable_sale_skip_reason`), and the netting arithmetic stays
+#: `inventory_sold_recon.net_sold`'s. A serialised handset is ONE unit per line, because the line
+#: names one serial.
+POS_SALE_COLUMNS = ("serial_1", "trans_id", "trans_date", "department", "category",
+                    "trans_type", "voided", "salesperson", "store")
+
+#: The field name the signed unit is written under before the pairing is asked. Local to this leg.
+SIGNED_UNITS_FIELD = "_signed_units"
 
 
 def load_pos_sold_index(client, org_id, period, depts=None):
@@ -1031,6 +1046,12 @@ def load_pos_sold_index(client, org_id, period, depts=None):
       · the sale rows        `commcalc.router._sales_rows_union_txn` — THE pay-eligible,
                              transaction-grain feed∪archive union. Reading `raw_sales` alone is what
                              made November's not-yet-promoted days invisible to a money path.
+      · voided / a RETURN     `commcalc.gp_report.countable_sale_skip_reason` — the canonical
+                              "is this a countable sale line, and if not why". A voided line is
+                              dropped; a RETURN is kept with a NEGATIVE unit so the pairing nets it
+                              (see `POS_SALE_COLUMNS` for why the sign cannot come from `quantity`);
+                              an UNATTRIBUTED line is kept at full value, because a handset rung out
+                              by an admin pseudo-rep still left the door and still cost what it cost.
       · which line is a phone `demand_projection.is_device_line` over
                               `device_vocabulary.declared_device_departments` — the ORG'S OWN words,
                               required, with no house default behind them (§COMMCALC-49.10).
@@ -1064,6 +1085,7 @@ def load_pos_sold_index(client, org_id, period, depts=None):
         from app.modules.commcalc import demand_projection as _dp
         from app.modules.commcalc import device_cost_recon as _dcr
         from app.modules.commcalc import inventory_sold_recon as _isr
+        from app.modules.commcalc import gp_report as _gp
         from app.modules.commcalc import router as _crouter
     except Exception as e:                                        # pragma: no cover - defensive
         out["reason"] = ("the point-of-sale pairing could not be loaded (%s), so no handset is "
@@ -1085,26 +1107,37 @@ def load_pos_sold_index(client, org_id, period, depts=None):
         return out
     try:
         rows, union_meta = _crouter._sales_rows_union_txn(
-            client, org_id, period, cols=",".join(POS_SALE_COLUMNS + ("voided", "trans_type")))
+            client, org_id, period, cols=",".join(POS_SALE_COLUMNS))
     except Exception as e:
         _log.warning("device_cogs: POS sales union unavailable — %s: %s", type(e).__name__, e)
         out["reason"] = ("the point-of-sale feed could not be read (%s), so no handset is recognised "
                          "on the POS-sale basis this run — reported, never guessed" % type(e).__name__)
         return out
-    device_rows, voided = [], 0
+    device_rows, voided, returns, unattributed = [], 0, 0, 0
     for r in rows or ():
         r = r or {}
-        if str(r.get("voided") or "").strip().upper() == "YES":
+        reason = ""
+        try:
+            reason = _gp.countable_sale_skip_reason(r) or ""
+        except Exception:                                         # pragma: no cover - defensive
+            reason = ""
+        if reason == "voided":
             voided += 1
             continue
         if not _dp.is_device_line(r.get("department"), r.get("category"), depts):
             continue
-        device_rows.append(r)
-    out["index"] = _isr.sales_detail_index(device_rows, _dcr.device_key)
+        if reason == "return":
+            returns += 1
+        elif reason == "unattributed":
+            unattributed += 1
+        device_rows.append(dict(r, **{SIGNED_UNITS_FIELD: -1.0 if reason == "return" else 1.0}))
+    out["index"] = _isr.sales_detail_index(device_rows, _dcr.device_key,
+                                           qty_field=SIGNED_UNITS_FIELD)
     out["ok"] = True
     out["meta"] = {"declared_departments": len(depts),
                    "sale_rows": len(rows or ()), "device_sale_lines": len(device_rows),
-                   "voided_dropped": voided, "devices_paired": len(out["index"]),
+                   "voided_dropped": voided, "returns_signed_negative": returns,
+                   "unattributed_kept": unattributed, "devices_paired": len(out["index"]),
                    "union": {k: (union_meta or {}).get(k)
                              for k in ("primary", "other", "primary_rows", "other_rows")}}
     return out

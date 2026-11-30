@@ -2675,7 +2675,7 @@ def build_inputs(client, org_id, period):
     except Exception as e:
         _warn("mig-314 line-label override skipped", e)
 
-    # ── IS THIS LINE'S FEED AS DEEP AS THE PERIOD? (owner report 2026-11-30, index §77) ──────────
+    # ── IS THIS LINE'S FEED AS DEEP AS THE PERIOD? (owner report 2026-11-30, index §ACCOUNT-07) ──────────
     # The fourth case beside the declared zero. `honest_zero` says a $0.00 was DECLARED; the §70
     # passthrough says a figure MOVED; `unpriced_handsets_note` says a cost is short by handsets
     # nothing could price. None of them could say *this amount covers only part of this period*, so

@@ -222,8 +222,12 @@ SALES_ROWS = [
     ("990000000000007", DEPT, 1, "2026-11-27", "T7"),
     ("990000000000008", DEPT, 1, "2026-11-28", "T8"),
     # SOLD THEN REFUNDED inside the same period: nets to zero, so nothing went out of the door.
+    # NOTE THE LIVE SHAPE — the refund line carries a POSITIVE unit and is a refund only because
+    # `trans_type` says so (measured live, house org Jul–Aug 2026: all 215 `Return` lines carry a
+    # positive quantity). A netting that takes its sign from the quantity would recognise this
+    # handset's cost TWICE.
     ("990000000000011", DEPT, 1, "2026-11-10", "T9"),
-    ("990000000000011", DEPT, -1, "2026-11-11", "T10"),
+    ("990000000000011", DEPT, 1, "2026-11-11", "T10"),
     # A handset the POS rang out that the distributor's ledger does not know AT ALL — a trade-in, a
     # brought device, or a feed that has not landed. Never an estimate.
     ("990000000000013", DEPT, 1, "2026-11-23", "T12"),
@@ -232,13 +236,26 @@ SALES_ROWS = [
 ]
 
 
-def sale_rows(dept_of=None, org=ORG):
+#: The one refund line in the fixture, named so the shape is impossible to misread.
+REFUND_TRANS_ID = "T10"
+
+
+def sale_rows(dept_of=None, org=ORG, with_quantity=False):
+    """The period's POS lines in the LIVE feed's shape: NO `quantity` column (the feed has none) and
+    a refund identified only by `trans_type`. `with_quantity=True` adds the monthly archive's
+    `quantity` column — POSITIVE on the refund line, as the live archive carries it — so §I can prove
+    the sign is not taken from it."""
     out = []
     for imei, dept, qty, day, tid in SALES_ROWS:
         d = dept if dept == "Ondigo" else (dept_of or dept)
-        out.append({"serial_1": imei, "department": d, "category": "", "quantity": qty,
-                    "trans_date": day, "trans_id": tid, "voided": "", "trans_type": "",
-                    "period": PERIOD, "org_id": org, "id": tid})
+        r = {"serial_1": imei, "department": d, "category": "",
+             "trans_date": day, "trans_id": tid, "voided": "",
+             "trans_type": "Return" if tid == REFUND_TRANS_ID else "Sale",
+             "salesperson": "A Rep", "store": STORE_A,
+             "period": PERIOD, "org_id": org, "id": tid}
+        if with_quantity:
+            r["quantity"] = abs(qty)
+        out.append(r)
     return out
 
 
@@ -251,10 +268,19 @@ def tables(dept=DEPT, org=ORG, ledger=None, sales=None):
     }
 
 
-def sold_index(dept=DEPT):
-    rows = [r for r in sale_rows(dept)
-            if dp.is_device_line(r.get("department"), r.get("category"), (dept,))]
-    return isr.sales_detail_index(rows, dcr.device_key)
+def sold_index(dept=DEPT, with_quantity=False):
+    """The pairing as `load_pos_sold_index` builds it: the one home's `sales_detail_index`, asked for
+    the SIGNED unit this leg writes, with the sign taken from `gp_report`'s verdict."""
+    from app.modules.commcalc import gp_report as gp
+    rows = []
+    for r in sale_rows(dept, with_quantity=with_quantity):
+        reason = gp.countable_sale_skip_reason(r) or ""
+        if reason == "voided":
+            continue
+        if not dp.is_device_line(r.get("department"), r.get("category"), (dept,)):
+            continue
+        rows.append(dict(r, **{dc.SIGNED_UNITS_FIELD: -1.0 if reason == "return" else 1.0}))
+    return isr.sales_detail_index(rows, dcr.device_key, qty_field=dc.SIGNED_UNITS_FIELD)
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -265,8 +291,13 @@ check("the pairing is the one home's, over this org's declared device lines only
       set(idx) == {"99000000000000%d" % n for n in (1, 2, 3, 4, 5, 6, 7, 8)}
       | {"990000000000011", "990000000000013"},
       sorted(idx))
-check("a sold-then-refunded handset nets to ZERO in the pairing",
+check("a sold-then-refunded handset nets to ZERO in the pairing, with the sign taken from "
+      "`trans_type` because the live feed's refund line carries a POSITIVE unit",
       idx["990000000000011"]["net"] == 0.0, idx["990000000000011"])
+check("…and it nets to zero EVEN WHEN the archive's positive `quantity` column is present, because "
+      "the sign is never taken from it",
+      sold_index(with_quantity=True)["990000000000011"]["net"] == 0.0,
+      sold_index(with_quantity=True)["990000000000011"])
 
 # THE DISTRIBUTOR'S STAMP (mig 1041): only the units it has got round to stamping.
 stamped = dc.pos_sale_bookings(
@@ -463,6 +494,21 @@ check("placement still goes through the §70 one home, so no store moves for a N
       "cost_store(st, key, activation)" in DC_SRC)
 check("the fee exclusion dereferences the one FEE_CATEGORIES declaration",
       "_ledger_by_device(ledger_rows, device_key, FEE_CATEGORIES)" in DC_SRC)
+check("'is this a countable sale line, and is it a RETURN' is dereferenced from its one home, "
+      "never spelled as a literal here",
+      "countable_sale_skip_reason" in DC_SRC
+      and not re.search(r'["\']Return["\']', executable_source(DC_SRC))
+      and not re.search(r'["\']YES["\']', executable_source(DC_SRC)),
+      "device_cogs spelled a void or return token itself")
+check("`quantity` is NOT selected from the union: the feed does not carry it and selecting a "
+      "feed-absent column throws, which would degrade this MONEY path to the archive alone",
+      "quantity" not in executable_source(DC_SRC)
+      and "quantity" not in " ".join(dc.POS_SALE_COLUMNS),
+      dc.POS_SALE_COLUMNS)
+check("every column this leg selects exists in BOTH tables of the union",
+      set(dc.POS_SALE_COLUMNS) == {"serial_1", "trans_id", "trans_date", "department", "category",
+                                   "trans_type", "voided", "salesperson", "store"},
+      dc.POS_SALE_COLUMNS)
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -618,6 +664,25 @@ check("an unreadable device token joins nothing: it is refused, not guessed",
 check("a sale entry with no `net` at all books nothing rather than raising",
       dc.pos_sale_bookings(LEDGER, {"990000000000001": {}},
                            device_key=dcr.device_key)["cost"] == 0.0)
+live = dc.load_pos_sold_index(FakeClient(tables()), ORG, PERIOD)
+check("the I/O leg signs the refund NEGATIVE and says how many it signed",
+      live["ok"] and live["meta"]["returns_signed_negative"] == 1, live["meta"])
+check("…and an UNATTRIBUTED line is kept at full value: a handset rung out by an admin pseudo-rep "
+      "still left the door and still cost what it cost",
+      "unattributed" in DC_SRC and live["meta"]["unattributed_kept"] == 0, live["meta"])
+_admin = [dict(r, salesperson="admin") for r in sale_rows()]
+_adm = dc.load_pos_sold_index(FakeClient(tables(sales=_admin)), ORG, PERIOD)
+# The refund line is a RETURN first: `countable_sale_skip_reason` tests the return before the rep,
+# so it is signed negative rather than merely counted as unattributed. Every OTHER line is kept.
+check("…proved: every line rung out by the admin pseudo-rep is still paired, and the refund is "
+      "still signed as a refund rather than reclassified",
+      _adm["meta"]["unattributed_kept"] == _adm["meta"]["device_sale_lines"] - 1
+      and _adm["meta"]["returns_signed_negative"] == 1
+      and _adm["meta"]["devices_paired"] == live["meta"]["devices_paired"], _adm["meta"])
+_void = [dict(r, voided="Yes") for r in sale_rows()]
+_vd = dc.load_pos_sold_index(FakeClient(tables(sales=_void)), ORG, PERIOD)
+check("a VOIDED line is dropped, counted, and recognises nothing",
+      _vd["meta"]["voided_dropped"] == len(SALES_ROWS) and _vd["index"] == {}, _vd["meta"])
 check("the restatement count is only ever REPORTED — it never changes an amount",
       dc.pos_sale_bookings(LEDGER, idx, device_key=dcr.device_key,
                            estimate_basis=dc.ESTIMATE_MODEL_MEDIAN, model_medians=medians,
