@@ -8040,6 +8040,9 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `POST /notify/send-file` · `POST /notify/send` · `POST /notify/send-to-designated` — their `outcome` | `notify/send_outcome.summarize` over the `send_log` rows the send just built | WHAT A SEND ACTUALLY DID: every recipient NOT reached, on which channel, why, and the remedy a human applies — counted per (channel, target), so five people missing two attachments each is `5`, never `10`. `sent` / `failed` stay as attempt counts for existing callers; they are a count, never a reason (§NOTIFY-01) |
 | `GET /notify/send-log` — the `failure_reason` / `failure_fix` / `failure_code` stamp | `notify/send_outcome.stamp` (on the READ, after `send_identity.stamp_display`) | why a history row failed, in the same words the Send box used — including rows written before the module existed, because a display fact is resolved on read and never assumed stored (§NOTIFY-01, §13b.1 pattern) |
 
+- `POST /vision/google/events` — Google Pub/Sub PUSH of a camera event. **Public by necessity**: its only authentication is the OIDC token Pub/Sub attaches, verified against the two server variables through the ONE home `vision/onboarding.push_config_problem` (§49.6) — unset config refuses everything, a token for another audience or another service account is refused, and the refusal is a 401 (retryable) rather than a 204 (accepted and dropped). Tenancy comes from `vision_camera`, never from the body.
+- `GET /vision/onboarding` — the camera setup wizard's steps resolved against this tenant's state: `push_ready` / `push_problem` (the same answer the push endpoint refuses on, §49.6) and step 4's redirect URIs derived for EVERY address the app is served at (`cors_policy.APP_SITE_ORIGINS`, §49.7). `POST /vision/onboarding/verify/{step}` observes a step rather than taking the operator's word; `server_setting` reads the RUNNING server, so an undeployed variable cannot read as done.
+
 ## 18. Cross-reference: by METRIC / KPI
 
 | metric | basis | where it is decided |
@@ -21616,6 +21619,69 @@ never reported. Five mutations armed, all caught.
 
 **No money math touched.** Every figure is a timestamp, a count or a lamp. Registry:
 `docs/SELF_HEALING_REGISTRY.md`. Index: §49.
+
+### 49.6 "Is the push endpoint configured" had two answers, and they disagreed (2026-11-30)
+
+Sanjot, reading the wizard's last busy-hours step: *"Finally, an administrator sets
+VISION_PUBSUB_SA_EMAIL on the API server … how to do this."* The step said what to set and named
+nothing about WHERE, so the question had to be asked — and answering it surfaced the defect below.
+
+**The class.** Not "the audience wording is wrong". *A configuration question answered in two places
+will be answered two ways, and the one on the screen is the one nobody can check.*
+
+| | Before | After |
+|---|---|---|
+| The gate | `router._verify_pubsub`: refuses unless **both** `VISION_PUBSUB_SA_EMAIL` and `VISION_PUBSUB_AUDIENCE` are set — correct, since verifying Google's OIDC token needs the audience AND the signer | dereferences the one home |
+| The wizard's lamp | `"push_ready": bool(SA_EMAIL or AUDIENCE)` — **reported ready on one variable** | `not _push_problem()` |
+| The prose | *"Leave the audience blank … set `VISION_PUBSUB_AUDIENCE` **if** you set an audience"* — so the DOCUMENTED path produced the half-configured state | the audience is required, and the step hands over the endpoint URL, which is what Google signs when the Audience box is blank |
+
+Half-configured, the setup screen said the push endpoint was ready while every camera event was
+refused — and a refused push is silent by design (Google retries into the void, no console marks
+anything red), so the only symptom was a busy-hours chart that stayed empty.
+
+| Piece | What it is |
+|---|---|
+| `vision/onboarding.push_config_problem(sa_email, audience)` | **THE one home.** `None` when the endpoint can authenticate Google, else which variable is missing, by name. Pure — it takes both values as required arguments, so a caller cannot answer from one of them. |
+| `vision/router._push_settings` | the ONLY read of `settings.VISION_PUBSUB_*` in the codebase |
+| `vision/router._push_problem` | dereferenced by the gate, the wizard's `push_ready` / `push_problem`, the done-map's `server_setting` and the step verifier |
+| Step `server_setting` (*"Have an administrator set the two server variables"*) | new wizard step, `verify="probe"` — **observed on the running server, never acknowledged**, because an administrator's tick is not a deployed variable. Carries <https://railway.com/dashboard> (the API host: backend service → Variables → **Deploy**) and <https://console.cloud.google.com/iam-admin/serviceaccounts> (where the service-account email is found). |
+| Surface | `GET /vision/onboarding` gains `push_problem`; the onboarding page shows it instead of "not configured on the server yet", which sent an administrator to read the source |
+
+**Lock.** `harness_vision_onboarding.py` §push (+18 checks) fails the build if either caller stops
+dereferencing the one home, if a second read of the two variables appears in any module, or if the
+subscription step goes back to calling the audience optional. Tests:
+`tests/unit/test_vision_push_is_configured.py`,
+`tests/integration/test_vision_push_endpoint_configuration.py` (the half-configured server refused
+at the HTTP boundary, and the lamp equal to the gate for all four states).
+
+**Reported, not fixed:** the pair is platform-wide, so the endpoint trusts ONE service account. A
+second tenant's own push service account is refused. `vision_credential.pubsub_sa_email` already
+stores a per-tenant value and the gate does not read it — written up in
+`docs/VISION_CAMERA_ANALYTICS.md` §5.2b as a known limit.
+
+### 49.7 "Register the redirect URI" — the app is served at two addresses and the wizard knew one (2026-11-30)
+
+Sanjot, connecting the cameras: *"You can't sign in to this app because it doesn't comply with
+Google's OAuth 2.0 policy … register the redirect URI … redirect_uri=`https://app.metricspro.tech/vision/settings`"*.
+
+Nothing was broken. The OAuth client had been created while the wizard was open on the vercel alias,
+so it carried that host's two URIs, and the wizard builds the list it hands over from the browser's
+CURRENT origin — right for whoever creates the client, wrong for everybody who arrives later on the
+other host. Google compares the URI byte for byte and its message names neither host.
+
+**The class:** *"where is this app served" is one fact, and the wizard kept its own answer.*
+
+| Piece | What it is |
+|---|---|
+| `core.cors_policy.APP_SITE_ORIGINS` | **THE one home** for the addresses the app's own pages are served at (`app.metricspro.tech`, the vercel alias). `DEFAULT_ORIGINS` is now built from it plus the marketing hosts and localhost — which are NOT redirect addresses: no app page is served there. |
+| `vision/onboarding.redirect_uris(app_base, app_origins)` | two URIs (`/vision/onboarding`, `/vision/settings`) per address, the operator's own origin first because it is the one they can check against the address bar. `app_origins` is a **required argument** — a caller that has not asked where the app is served must not be able to answer, since the plausible answer ("just this origin") is the defect. Trailing slashes cannot produce `…app//vision/settings`, which Google treats as a different address. |
+| Step 4 (`oauth_client`) | its `copy` is DERIVED (`copy_from="redirect_uris"`), labelled "n of N" over the real total — a hard-coded "1 of 2" could not grow a third address, and gaining a second host is exactly what went wrong. Its trap quotes Google's own sentence, so an operator searching the words on their screen lands here. |
+
+**Lock.** `harness_vision_onboarding.py` (+19 checks): two URIs per declared address, the operator's
+origin first, no duplicate, labels counting the real total, **no host literal in `onboarding.py`**,
+and the router filling the context from `cors_policy.APP_SITE_ORIGINS` rather than a literal. Tests:
+`tests/unit/test_vision_redirect_uris_cover_every_app_address.py`. Operator-facing steps:
+`docs/VISION_CAMERA_ANALYTICS.md` §5.2.
 
 ## 50. THE MODULE GRAPH — "what else answers this question?", asked by the build (owner directive 2026-10-04)
 

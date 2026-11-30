@@ -93,6 +93,87 @@ def full_topic(gcp_project: str, topic: str) -> str:
     return f"projects/{p}/topics/{t}" if p and t else ""
 
 
+# ══════════════════════════════════════════════════════════════════════════════════════════════
+# THE TWO SERVER SETTINGS, NAMED ONCE
+# ══════════════════════════════════════════════════════════════════════════════════════════════
+# The push endpoint's ONLY authentication is the OIDC token Pub/Sub attaches, and verifying it needs
+# both of these. They are set by an administrator on the API host (Railway → the backend service →
+# Variables), not by the operator in a Google console, which is why this is the one step of the
+# wizard nobody sitting in front of the consoles can finish.
+#
+# THE DEFECT THIS EXISTS FOR (2026-11-30): "is the push endpoint configured" had TWO answers that
+# DISAGREED. The gate in router._verify_pubsub refused unless BOTH were set; the wizard's readiness
+# lamp was `bool(SA_EMAIL or AUDIENCE)`. Set one and the setup screen said ready while every single
+# camera event was refused — and a refused push is silent by design, so the operator sees an empty
+# busy-hours chart and no error anywhere. Worse, the prose told them the audience was OPTIONAL, so
+# the documented happy path produced exactly that state. One home, dereferenced by both callers;
+# harness_vision_onboarding.py §push fails the build if either stops dereferencing it.
+PUSH_SA_VAR = "VISION_PUBSUB_SA_EMAIL"
+PUSH_AUDIENCE_VAR = "VISION_PUBSUB_AUDIENCE"
+PUSH_PATH = "/api/v1/vision/google/events"
+# Where an administrator sets them. The API runs on Railway; the variables live on the BACKEND
+# service, not the frontend, and Railway only applies them on the next deploy.
+RAILWAY_DASHBOARD = "https://railway.com/dashboard"
+GCP_SERVICE_ACCOUNTS = "https://console.cloud.google.com/iam-admin/serviceaccounts"
+
+
+def push_config_problem(sa_email, audience):
+    """None when the API server can authenticate a Pub/Sub push, else why it cannot — in the
+    administrator's terms, naming the variable.
+
+    The ONE answer to "is the push endpoint configured". Both the gate that refuses a push and the
+    wizard's readiness lamp read it, so the screen can never say ready while the endpoint refuses.
+    Pure: it takes the two values rather than reading settings, so it is provable offline and so a
+    caller cannot accidentally answer the question from one variable."""
+    sa = str(sa_email or "").strip()
+    aud = str(audience or "").strip()
+    missing = [name for name, val in ((PUSH_SA_VAR, sa), (PUSH_AUDIENCE_VAR, aud)) if not val]
+    if missing:
+        return (f"{' and '.join(missing)} not set on the API server. BOTH are required — the push "
+                f"endpoint refuses every camera event until they are set, deliberately, so that "
+                f"nobody can post fake camera events at us.")
+    if "@" not in sa or " " in sa:
+        return (f"{PUSH_SA_VAR} is not a service-account email. It is the address in the Email "
+                f"column at {GCP_SERVICE_ACCOUNTS}, shaped "
+                f"'vision-push@<your-cloud-project>.iam.gserviceaccount.com'.")
+    if " " in aud:
+        return (f"{PUSH_AUDIENCE_VAR} contains a space. It must match the subscription's Audience "
+                f"byte for byte — or, when that box is left blank, the push endpoint URL.")
+    return None
+
+
+def redirect_uris(app_base, app_origins):
+    """Every address Google may be told to return the operator to — for EVERY address this app is
+    served at, not just the one the operator happens to be sitting on.
+
+    THE DEFECT THIS EXISTS FOR (2026-11-30, index §49.7): Google answered the camera sign-in with
+    *"this app doesn't comply with Google's OAuth 2.0 policy … register the redirect URI"*, naming
+    the settings page on the app's customer-facing host. Nothing was broken. The OAuth client had
+    been created while the wizard was open on the OTHER address the app is served at, so it carried
+    that one's two URIs — and the wizard built its list from the browser's current origin alone,
+    which is right for the person creating the client and wrong for everybody who later arrives on
+    the other host. Google compares the address byte for byte and its message names neither host.
+    No host is spelled here on purpose: they are declared in core.cors_policy.APP_SITE_ORIGINS and
+    the harness fails the build if one reappears in this file.
+
+    `app_origins` is a REQUIRED argument, dereferenced from the one place that declares where this
+    app is served (`core.cors_policy.APP_SITE_ORIGINS`). It is not a default with hard-coded hosts
+    behind it: a caller that has not asked must not be able to answer, because the answer that looks
+    plausible — "just this origin" — is the defect.
+
+    The operator's own origin comes FIRST (it is the one they can verify by looking at the address
+    bar), then every other declared one. Order is stable, duplicates are dropped, and a trailing
+    slash on any of them cannot produce '…app//vision/settings', which Google treats as a different
+    address and refuses the same way."""
+    origins, seen = [], set()
+    for raw in [app_base] + list(app_origins or []):
+        o = str(raw or "").strip().rstrip("/")
+        if o and o not in seen:
+            seen.add(o)
+            origins.append(o)
+    return [o + path for o in origins for path in (WIZARD_PATH, SETTINGS_PATH)]
+
+
 def check_value(kind: str, value):
     """None when `value` is a usable <kind>, else a message naming what was pasted instead.
 
@@ -235,21 +316,21 @@ STEPS = [
         why="These are the keys the app uses to ask for permission to see your cameras.",
         body=[
             "Press CREATE CREDENTIALS → OAuth client ID. Application type: WEB APPLICATION.",
-            "Under 'Authorized redirect URIs', press ADD URI and paste BOTH of the addresses "
-            "below — one at a time. Both are needed: one is this wizard, the other is the "
-            "settings page you will use later.",
+            "Under 'Authorized redirect URIs', press ADD URI and paste EVERY address below, one "
+            "at a time. For each address this app is served at there are two: one is this wizard, "
+            "the other is the settings page you will use to reconnect later. Registering only the "
+            "address you happen to be on today is what produces a refused sign-in on the other.",
             "Press CREATE. Google shows the client ID and the client secret. Copy the ID into the "
             "box below. Keep the tab open, or download the JSON — you need the secret in {step:authorize} "
             "and Google will not show it again.",
         ],
-        copy=[
-            dict(label="Authorized redirect URI (1 of 2)", value="{app_base}" + WIZARD_PATH,
-                 note="This wizard. Paste it exactly — Google compares character by character."),
-            dict(label="Authorized redirect URI (2 of 2)", value="{app_base}" + SETTINGS_PATH,
-                 note="The settings page, for reconnecting later."),
-        ],
-        gotcha="No trailing slash, and https not http. A redirect URI that differs by one character "
-               "produces 'redirect_uri_mismatch' at {step:authorize} with no hint as to which character.",
+        # Derived, not listed: one pair per address this app is served at (`redirect_uris`). Listing
+        # them by hand is how the wizard came to hand over only the host the operator was sitting on.
+        copy_from="redirect_uris",
+        gotcha="Paste EVERY address below, not only the one you are on. Google compares a redirect "
+               "URI byte for byte and refuses a sign-in started from an address that is not "
+               "registered — 'redirect_uri_mismatch', or 'this app doesn't comply with Google's "
+               "OAuth 2.0 policy', naming neither host. No trailing slash, https not http.",
         expect="A client ID ending in '.apps.googleusercontent.com', plus a secret you have saved.",
     ),
 
@@ -355,24 +436,71 @@ STEPS = [
             "Press CREATE SUBSCRIPTION. Pick your topic. Delivery type: PUSH.",
             "Paste the endpoint URL below.",
             "Tick ENABLE AUTHENTICATION and choose (or create) a service account. Any name will "
-            "do — 'vision-push' is fine. Note the full service-account email; you need it below.",
-            "Leave the audience blank unless you have a reason not to; if you set one, it must "
-            "match the server setting exactly.",
-            "Finally, an administrator sets VISION_PUBSUB_SA_EMAIL on the API server to that "
-            "service-account email (and VISION_PUBSUB_AUDIENCE if you set an audience). Until "
-            "those are set the endpoint refuses every push — deliberately, so that nobody can post "
-            "fake camera events at us.",
+            "do — 'vision-push' is fine. Copy the full service-account email; {step:server_setting} "
+            "needs it.",
+            "Leave the AUDIENCE box blank. Google then signs the token for the endpoint URL itself, "
+            "which is the value {step:server_setting} uses — one less string to keep in step. If you do "
+            "type an audience, {step:server_setting} must carry that exact string instead.",
+            "This step is not finished when the subscription saves. An administrator has to set two "
+            "variables on the API server — {step:server_setting} — or the endpoint refuses every push.",
         ],
         copy=[
-            dict(label="Endpoint URL", value="{api_base}/api/v1/vision/google/events",
-                 note="Where Google posts each sighting."),
-            dict(label="Server setting · VISION_PUBSUB_SA_EMAIL", value="{sa_email}",
-                 note="The service account you just picked. Set on the API server."),
+            dict(label="Endpoint URL", value="{api_base}" + PUSH_PATH,
+                 note="Where Google posts each sighting. Also the audience, when the box is blank."),
+            dict(label="Service-account email (for the next step)", value="{sa_email}",
+                 note="The account you just picked. An administrator sets it on the API server."),
         ],
         gotcha="A wrong push subscription is completely silent. Google retries into the void for "
                "days and no console anywhere shows a red mark. That is why the last step of this "
                "wizard has you walk past a camera while we watch.",
         expect="The subscription is listed as Push, with authentication enabled.",
+    ),
+    dict(
+        key="server_setting", group="Busy hours (optional)", optional=True,
+        title="Have an administrator set the two server variables", minutes=5,
+        needs=["push_subscription"], verify="probe",
+        link=RAILWAY_DASHBOARD,
+        why="The push endpoint authenticates every camera event against these two values, and it "
+            "fails CLOSED: until both are set it refuses every push, so that nobody on the "
+            "internet can post fake camera events at us. This is the one step that happens on our "
+            "API server rather than in a Google console, so whoever administers the deployment has "
+            "to do it — not the person sitting in front of Google.",
+        body=[
+            "Find the service-account email, if you did not keep it: open the Google Cloud service "
+            "accounts page (second link below), check the project picker says your CLOUD project, "
+            "and copy the Email column of the account you picked in {step:push_subscription}.",
+            "Open the Railway dashboard (first link) and click the MetricsPro project, then the "
+            "BACKEND service — the FastAPI one that serves the address shown below. Not the "
+            "frontend, which is on Vercel and has no part in this.",
+            "Open the VARIABLES tab. Press New Variable and add " + PUSH_SA_VAR + " with the "
+            "service-account email as its value.",
+            "Press New Variable again and add " + PUSH_AUDIENCE_VAR + ". Its value is the endpoint "
+            "URL below, unless you typed something into the subscription's Audience box in "
+            "{step:push_subscription} — then it is that string, byte for byte.",
+            "Railway holds the changes until you press DEPLOY (or 'Apply changes') at the top. "
+            "Press it and wait for the deployment to go green — a variable that has not been "
+            "deployed is a variable the server cannot see.",
+            "Come back here and press the check button. It reads the running server, so it answers "
+            "for the deployment that is actually live rather than for what was typed.",
+        ],
+        copy=[
+            dict(label="Where to set them (Railway → backend service → Variables)",
+                 value=RAILWAY_DASHBOARD,
+                 note="The backend service, then the Variables tab. Deploy afterwards."),
+            dict(label="Where to find the service-account email", value=GCP_SERVICE_ACCOUNTS,
+                 note="Google Cloud → IAM & Admin → Service accounts, in your CLOUD project."),
+            dict(label=PUSH_SA_VAR, value="{sa_email}",
+                 note="The service account the subscription authenticates as."),
+            dict(label=PUSH_AUDIENCE_VAR, value="{api_base}" + PUSH_PATH,
+                 note="The endpoint URL, when the subscription's Audience box is blank."),
+        ],
+        gotcha="Setting ONE of the two is the trap, and it used to be an encouraged one: the "
+               "audience was described here as optional while the endpoint has always required "
+               "both. Half-configured, the endpoint refuses every event and says so only in the "
+               "server log — the charts simply stay empty. The check button below reads the same "
+               "one answer the endpoint itself uses, so the screen cannot say ready while pushes "
+               "are being refused.",
+        expect="This step reports the push endpoint as configured, and {step:walk_test} can see an event.",
     ),
 
     # ── CONNECT ───────────────────────────────────────────────────────────────────────────────
@@ -496,7 +624,7 @@ def _fmt(template, ctx: dict) -> str:
 
 
 def context(*, api_base="", app_base="", gcp_project="", gcp_number="", da_project="",
-            client_id="", topic="", sa_email="") -> dict:
+            client_id="", topic="", sa_email="", app_origins=()) -> dict:
     """Everything the steps interpolate, in one place. `full_topic` is derived rather than stored,
     so the long form Device Access wants can never drift from the short id the operator typed."""
     ctx = dict(api_base=str(api_base or "").rstrip("/"), app_base=str(app_base or "").rstrip("/"),
@@ -507,7 +635,40 @@ def context(*, api_base="", app_base="", gcp_project="", gcp_number="", da_proje
                topic=str(topic or "").strip(),
                sa_email=str(sa_email or "").strip())
     ctx["full_topic"] = full_topic(ctx["gcp_project"], ctx["topic"])
+    # Where this app is served, dereferenced by the caller from core.cors_policy.APP_SITE_ORIGINS.
+    # Empty is honest: the steps then hand over the operator's own origin and nothing invented.
+    ctx["app_origins"] = [str(o or "").strip().rstrip("/") for o in (app_origins or [])
+                          if str(o or "").strip()]
     return ctx
+
+
+def _derived_copy(kind: str, ctx: dict) -> list:
+    """The copy entries for a step whose list LENGTH depends on the deployment.
+
+    Only `redirect_uris` so far. A step that hard-codes "1 of 2" cannot grow a third address, and
+    the day the app gained a second host that is precisely what went wrong."""
+    if kind != "redirect_uris":
+        return []
+    uris = redirect_uris(ctx.get("app_base"), ctx.get("app_origins"))
+    if not uris:
+        # Nothing known yet: hand over the shape with a VISIBLE placeholder rather than an empty
+        # list, which would read as "no redirect URI is needed".
+        return [dict(label="Authorized redirect URI (1 of 2)",
+                     value=_fmt("{app_base}" + WIZARD_PATH, ctx),
+                     note="This wizard. Paste it exactly — Google compares character by character."),
+                dict(label="Authorized redirect URI (2 of 2)",
+                     value=_fmt("{app_base}" + SETTINGS_PATH, ctx),
+                     note="The settings page, for reconnecting later.")]
+    notes = {WIZARD_PATH: "This wizard. Paste it exactly — Google compares character by character.",
+             SETTINGS_PATH: "The settings page, for reconnecting later."}
+    out = []
+    for i, uri in enumerate(uris, start=1):
+        path = WIZARD_PATH if uri.endswith(WIZARD_PATH) else SETTINGS_PATH
+        out.append(dict(label=f"Authorized redirect URI ({i} of {len(uris)})", value=uri,
+                        note=notes[path] + ("" if len(uris) <= 2 else
+                                            " This app is served at more than one address and "
+                                            "every one of them needs both URIs registered.")))
+    return out
 
 
 def field_kit(step_key: str, ctx: dict) -> dict:
@@ -529,8 +690,9 @@ def field_kit(step_key: str, ctx: dict) -> dict:
         "gotcha": _fmt(s.get("gotcha"), ctx) if s.get("gotcha") else "",
         "expect": _fmt(s.get("expect"), ctx) if s.get("expect") else "",
         "link": _fmt(s["link"], ctx) if s.get("link") else "",
-        "copy": [dict(label=c["label"], value=_fmt(c["value"], ctx), note=c.get("note") or "")
-                 for c in (s.get("copy") or [])],
+        "copy": (_derived_copy(s["copy_from"], ctx) if s.get("copy_from") else
+                 [dict(label=c["label"], value=_fmt(c["value"], ctx), note=c.get("note") or "")
+                  for c in (s.get("copy") or [])]),
         "verify": s.get("verify") or "ack",
         "field": s.get("field") or "",
         "check": s.get("check") or "",
