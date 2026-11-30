@@ -379,10 +379,12 @@ def pl_line_feeds(device_cost_basis=None, device_reimb_source=None):
     # split out of — asked of the module that owns the split, never re-keyed here, so a future ruling
     # that re-sources the commission line carries its twin with it.
     try:
-        from app.modules.account import ma_store_pnl as _msp_feed
-        _src = _msp_feed.carrier_comm_source_line()
+        # The SAME alias this module already binds `ma_store_pnl` under elsewhere. A second alias for
+        # one home is a second binding of one fact, which the module graph refuses (and rightly).
+        from app.modules.account import ma_store_pnl as _msp
+        _src = _msp.carrier_comm_source_line()
         if _src in feeds:
-            feeds[_msp_feed.CARRIER_COMM_TRAILING_LINE] = feeds[_src]
+            feeds[_msp.CARRIER_COMM_TRAILING_LINE] = feeds[_src]
     except Exception:
         pass
     # ── THE TWO CONFIG-RESOLVED LINES ───────────────────────────────────────────────────────────

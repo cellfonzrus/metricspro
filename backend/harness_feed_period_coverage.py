@@ -167,8 +167,25 @@ ok(nov_closed["lines"]["vip_reimb"]["days_short"] == 3,
 
 # ── B. omission does not compile ────────────────────────────────────────────────────────────────
 section("B. every gross-profit line declares its feed, or declares that it has none")
+#: THE DECLARED SUBJECT SET — human-written, asserted by EQUALITY, never bounded by size. A line
+#: that drops out of the chart (or joins it) must NAME ITSELF here rather than hide inside a count
+#: that still clears a lower bound (lock: `harness_subject_set_lock.py` §B1). Every one of these is
+#: a revenue or COGS line of `coa.PL_SPEC` whose kind begins `auto` — the lines a feed depth is owed
+#: for — and each must appear in `pl_line_feeds()` or in `PL_LINE_FEED_UNDATED` with its reason.
+EXPECTED_GROSS_PROFIT_LINES = {
+    "accessory_cost", "accessory_rev", "atu_income", "billpay_collected", "billpay_offset",
+    "carrier_comm", "carrier_comm_trailing", "commission_income", "device_cost", "device_rebate",
+    "device_rev", "epay_fee_income", "fee_income", "financing_income", "ma_device_margin",
+    "ma_merchant_discount", "mdf_income", "merchandise_sales", "mi_income", "rebate_income",
+    "service_income", "service_sales", "shipping_sales", "vip_device_pay", "vip_fees", "vip_reimb",
+}
 _gp = coa.gross_profit_auto_lines()
-ok(len(_gp) >= 20, "the gross-profit auto lines are DERIVED from the chart, not hand-listed (%d found)" % len(_gp))
+ok(set(_gp) == EXPECTED_GROSS_PROFIT_LINES,
+   "the gross-profit auto lines are exactly the declared set (%d lines)" % len(EXPECTED_GROSS_PROFIT_LINES),
+   "only in chart: %s | only declared: %s"
+   % (sorted(set(_gp) - EXPECTED_GROSS_PROFIT_LINES) or "-",
+      sorted(EXPECTED_GROSS_PROFIT_LINES - set(_gp)) or "-"))
+ok(len(set(_gp)) == len(_gp), "and the chart names each of them once")
 ok("device_cost" in _gp and "vip_reimb" in _gp, "including the two lines the defect turned on")
 ok(all(str(k).startswith("_") is False for k in _gp), "and no side entry is mistaken for a line")
 for basis in ("asset_ledger", None):
