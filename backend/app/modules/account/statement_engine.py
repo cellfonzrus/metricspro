@@ -613,6 +613,15 @@ def side_meta(inputs):
     r = inputs.get("_royalty_coverage")
     if r:
         out["royalty"] = {k: r.get(k) for k in ("reports", "book_pl", "booked", "excluded", "unmapped")}
+    # HOW DEEP EACH GROSS-PROFIT LINE'S FEED LANDED (owner report 2026-11-30, index §77). Carried in
+    # statement META, beside the two above — the P&L payload itself stays byte-identical except for
+    # the `note` the short lines already carry through the existing passthrough. A statement whose
+    # cost feed stopped nine days before its revenue feed must be able to SAY so to a reader that
+    # never drills into a line.
+    c = inputs.get("_feed_period_coverage")
+    if c:
+        out["feed_coverage"] = {k: c.get(k) for k in ("period", "month_state", "horizon", "basis",
+                                                      "short", "measured", "note", "lines")}
     return out
 
 

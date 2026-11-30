@@ -294,6 +294,7 @@ def _insert_leg_split_line(spec):
 
 _insert_leg_split_line(PL_SPEC)
 
+
 # ── THE PER-ORG P&L LINES — one home, dereferenced, never copied (owner ask 2026-11-13) ─────────
 # `PL_SPEC` above is the chart every tenant shares. Some lines, though, EXIST PER ORG because the
 # org declared them: the owner's 2026-11-13 ask — *"if we add another level the expense report should
@@ -2660,5 +2661,48 @@ def build_inputs(client, org_id, period):
             _msp.apply_line_labels(L, _ma314_cfg.get("line_labels"))
     except Exception as e:
         _warn("mig-314 line-label override skipped", e)
+
+    # ── IS THIS LINE'S FEED AS DEEP AS THE PERIOD? (owner report 2026-11-30, index §77) ──────────
+    # The fourth case beside the declared zero. `honest_zero` says a $0.00 was DECLARED; the §70
+    # passthrough says a figure MOVED; `unpriced_handsets_note` says a cost is short by handsets
+    # nothing could price. None of them could say *this amount covers only part of this period*, so
+    # November 2026 rendered 18 days of device cost against 27 days of the reimbursement revenue it
+    # pays for and read as a $207,645.25 profit.
+    #
+    # DISPLAY ONLY — NOT ONE NUMBER MOVES. The rule (`feed_day_coverage.period_depth`) reads no
+    # dollar, and this block only APPENDS to the existing `note` passthrough and writes `meta`, the
+    # same two channels the three cases above use. `_feed_period_coverage` is a `_`-prefixed SIDE
+    # ENTRY with empty `by_store` / `company_wide`, because `engine.compute_and_store` walks
+    # `ln["by_store"]` over every value of L and dollars under those keys would be bookable.
+    try:
+        from app.modules.commcalc import feed_day_coverage as _fdc
+        # The DECLARATION and the depth read live in the coverage home too — `coa.py` is pinned
+        # AST-identical by the money proof (`harness_finance_sync_in_async.py` §5) and holds only
+        # this dereference, adding no function of its own. The chart is INJECTED, because the chart
+        # is this module's fact and the coverage module keeps no copy of it (§COMMCALC-49.10).
+        # The chart and its SPLIT relationships are this module's facts and are handed down, so the
+        # coverage home keeps no copy of either (§COMMCALC-49.10's rule, applied to a chart).
+        _inherits = {}
+        try:
+            _inherits = {_msp.CARRIER_COMM_TRAILING_LINE: _msp.carrier_comm_source_line()}
+        except Exception:
+            _inherits = {}
+        _depths = _fdc.feed_line_depths(client, org_id, period, _basis.get("basis"),
+                                        (_cdc_cfg or {}).get("device_reimb_source"),
+                                        spec=pl_spec_for(L), inherits=_inherits)
+        _cov = _fdc.period_depth(period, _depths)
+        for _k in _cov["short"]:
+            if _k not in L:
+                continue
+            _line_note = _fdc.line_depth_note(_k, _cov["lines"][_k], _cov["horizon"], _cov["basis"])
+            if not _line_note:
+                continue
+            # APPENDED, never replacing: a declared zero, a restatement and an incomplete feed are
+            # separate facts and more than one can be true of the same line at once.
+            L[_k]["note"] = ((L[_k].get("note") or "") + " " + _line_note).strip()
+            L[_k]["meta"] = {**(L[_k].get("meta") or {}), "feed_coverage": _cov["lines"][_k]}
+        L["_feed_period_coverage"] = dict(_cov, by_store={}, company_wide=0.0)
+    except Exception as e:
+        _warn("feed-depth coverage skipped — every line keeps its figure and says nothing", e)
 
     return L
