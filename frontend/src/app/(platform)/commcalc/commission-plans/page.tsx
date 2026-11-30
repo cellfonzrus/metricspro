@@ -95,6 +95,7 @@ const FIELD_HELP: Record<string, string> = {
   trans_type: 'e.g. Sale, Return',
   accessory: 'catalog/dept/category-classified accessory — value "yes" (needs a catalog + classification on)',
   activation_bucket: 'premium / upgrade / byod — resolved from this tenant’s classification settings, so BLANK Contract Type still counts',
+  box_class: 'phone / tablet / home_internet / sim — what KIND of box the line is, among the departments THIS company declared a box department. Use it instead of “department” when routers or SIM kits are filed under the same department as handsets.',
   any: 'matches every line (a blanket rule)',
 }
 
@@ -338,6 +339,7 @@ export default function CommissionPlansPage() {
             product_desc: { ...mk(sf.products), free_text: true }, trans_type: mk(sf.trans_types),
             sku: mk([]), accessory: { values: [{ value: 'yes' }, { value: 'no' }], closed: true },
             activation_bucket: { values: [{ value: 'premium' }, { value: 'upgrade' }, { value: 'byod' }], closed: true },
+            box_class: { values: [{ value: 'phone' }, { value: 'tablet' }, { value: 'watch' }, { value: 'home_internet' }, { value: 'sim' }, { value: 'accessory' }, { value: 'unknown' }, { value: 'unclassified' }], closed: true },
           },
         })
       } catch { setPlanOpts({ ready: false, vocab: FALLBACK_VOCAB, fields: {}, facets: null, periods: [] }) }

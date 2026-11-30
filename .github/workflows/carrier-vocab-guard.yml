@@ -1408,6 +1408,18 @@ on:
       # reader whose pre-floor branch must stay byte-for-byte what it is today.
       - "backend/harness_incentive_clock_weight.py"
       - "backend/app/modules/commcalc/incentive_clock_floor.py"
+      # index §COMMCALC-87 — a commission tier threshold may be a RATIO (boxes per 100 scheduled
+      # hours; accessory dollars per box) and a ratio answers WITH ITS BASIS. Both harnesses name
+      # themselves for the §13e reason above, and they name their subjects because a change to ANY of
+      # them must re-run the lock: the pure home, the department declaration the pay path dereferences,
+      # the engine that stamps the synthetic field, the save path that must round-trip every tier
+      # column, and the return-token home the ratchet counts copies against.
+      - "backend/harness_plan_ratio_tiers.py"
+      - "backend/harness_plan_ratio_tiers_lock.py"
+      - "backend/app/modules/commcalc/plan_productivity.py"
+      - "backend/app/modules/commcalc/device_vocabulary.py"
+      - "backend/app/modules/commcalc/commission_engine.py"
+      - "backend/app/modules/commcalc/gp_report.py"
       - "backend/harness_clock_feed.py"
       - "backend/harness_clock_variance.py"
       - "backend/harness_clock_variance_api.py"
@@ -2311,6 +2323,12 @@ jobs:
       - name: Run the incentive clock-weight proof + lock (an hours-split pool is weighted by CLOSED punches only, a hand-corrected day carries NO weight while payroll still PAYS it, the floor is read as stored so a backfilled punch cannot restate a paid period, and an absent floor keeps today's split exactly - index 76.4)
         working-directory: backend
         run: python3 harness_incentive_clock_weight.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the ratio-tier proof (a band chosen by boxes per 100 SCHEDULED hours or accessory dollars per box; a rep whose hours cannot be measured is NAMED, never scored zero and never multiplied by a silent 1.0; and an armed negative control proving byte-identity while the columns are NULL - index COMMCALC-87)
+        working-directory: backend
+        run: python3 harness_plan_ratio_tiers.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the ratio-tier lock (the department declaration stays a REQUIRED argument, no department or rate literal comes back, every mig-059/273/1142 tier column stays round-tripped through the one save path, the measuring bases stay an allowlist, the hours join stays on token_key, and the return-token copy count may only SHRINK - index COMMCALC-87)
+        working-directory: backend
+        run: python3 harness_plan_ratio_tiers_lock.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the declared-metric catalog lock (ONE home for what a business declares daily; no second copy of the vocabulary, no caller reaching past it - index 72)
         working-directory: backend
         run: python3 harness_metric_catalog_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"

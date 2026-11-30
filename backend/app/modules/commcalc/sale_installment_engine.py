@@ -45,6 +45,9 @@ from app.modules.commcalc.installment_engine import (
 from app.modules.commcalc.commission_engine import (
     _load_plans, _resolve_plan_for, _read_sales, _read_store_market, _rule_matches, _norm_mdn,
     _read_employee_roles, _canon_person,
+    # THE ONE DATE PARSER for plan windows — dereferenced, never re-written here, so the installment
+    # engine and the plan engine can never disagree about what `effective_to` means (§COMMCALC-87.10).
+    _as_date as _ce_as_date, sale_as_of as _sale_as_of,
 )
 from app.modules.commcalc import installment_month as _im
 from app.modules.commcalc import installment_category as icat
@@ -1639,7 +1642,21 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
                 continue
             store = str(line.get("store", "") or "").strip()
             market = store_market.get(store.lower()) or store_market.get(store.split(" ")[0].lower(), "")
-            plan = _resolve_plan_for(rep, store, market, plans, rep_role=role_by_rep.get(_canon_person(rep)))
+            # ★ WHICH PLAN GOVERNED **THIS SALE**, NOT WHICH GOVERNS TODAY ★ (mig 1142, §COMMCALC-87.10).
+            # This loop runs over the lines of a PAST period — a month-3 installment landing in
+            # December is resolved from an October sale — and until 2026-11-30 it asked the resolver
+            # with no date, so it answered from TODAY'S plan table and TODAY'S assignments. Both of the
+            # obvious cutover moves therefore stopped money already earned, silently and with no row
+            # saying why: deactivating the old plan made the resolver skip it, and moving the
+            # assignments to the new plan made `sched.plan_id != plan.id` below fail. The owner asked
+            # for the opposite (2026-11-30): *"the old payments will still be paid out from the old
+            # engine ... in parallel"*. Passing the SALE'S OWN DATE is what makes the old plan keep
+            # servicing its accrued installments while new sales resolve to the new plan.
+            # `_sale_as_of` is None for a line with no usable date, which restores the undated
+            # behaviour for that line rather than dropping its pay.
+            plan = _resolve_plan_for(rep, store, market, plans,
+                                     rep_role=role_by_rep.get(_canon_person(rep)),
+                                     as_of=_sale_as_of(line, sale_period))
             if not plan:
                 continue
             for sched in scheds:

@@ -142,14 +142,37 @@ print("\n== D. every caller really dereferences it ==")
 # WRITING THE REGISTRY AND LEAVING THE CALLERS UNWIRED IS NOT A FIX AT ALL (CLAUDE.md §19.18, which
 # records it happening three times here). So each caller is checked for the import AND for a real
 # call, not just the import — the §CORE-17 batch-19 lesson about matching the use and not the name.
+#
+# THE FACT HAS TWO HOMES (`FACTS[...]["homes"]`): the ARITHMETIC home (`demand_projection`) and the
+# DECLARATION home (`device_vocabulary` — this org's own words for which department is a device,
+# §COMMCALC-49.2/49.10). A caller dereferences this fact by reading EITHER, so the predicate is
+# DERIVED from `homes` instead of naming one of them. Hard-coding the arithmetic home made this
+# check narrower than the fact it guards, and it reddened on two callers wired only to the
+# declaration home (`commission_engine`'s box_class stamp, `plan_options`' facet) — wired, not
+# unwired. A home added to the graph with no entry points named here fails loudly on the assert
+# rather than passing vacuously.
+HOME_ENTRY_POINTS = {
+    "demand_projection": ("projection", "projected_units", "is_device_line", "recommend_qty",
+                          "velocity", "HOUSE_DEVICE_DEPARTMENTS"),
+    "device_vocabulary": ("declared_device_departments", "declared_device_departments_with_basis",
+                          "is_box_department", "box_class_of", "box_classes_for_plan",
+                          "NOT_DECLARED_MESSAGE", "NOT_A_BOX_DEPARTMENT", "UNCLASSIFIED"),
+}
+_home_mods = tuple(os.path.basename(h)[:-3] for h in _mg.FACTS["demand_projection"]["homes"])
+assert set(_home_mods) == set(HOME_ENTRY_POINTS), (
+    f"a home in the graph has no entry points named in this lock: {_home_mods}")
 for c in CALLERS:
     body = src(c)
-    has_import = re.search(r"from app\.modules\.commcalc import .*demand_projection", body)
-    has_call = re.search(r"(demand_projection|_dp)\.(projection|projected_units|is_device_line|"
-                         r"recommend_qty|HOUSE_DEVICE_DEPARTMENTS)", body)
-    check(f"D[{os.path.basename(c)}] imports the one home AND actually calls it",
-          bool(has_import and has_call),
-          f"import={bool(has_import)} call={bool(has_call)}")
+    wired = []
+    for mod in _home_mods:
+        if not re.search(rf"^from app\.modules\.commcalc import [^\n]*\b{mod}\b", body, re.M):
+            continue
+        # The binding is often aliased (`device_vocabulary as _device_vocab`), so the CALL is
+        # matched on the ENTRY POINT under any binding, not on the module's own name.
+        if re.search(r"\.(" + "|".join(HOME_ENTRY_POINTS[mod]) + r")\b", body):
+            wired.append(mod)
+    check(f"D[{os.path.basename(c)}] imports one of the fact's homes AND actually calls it",
+          bool(wired), f"wired to: {wired or 'nothing'}")
 
 
 print("\n== E. the arithmetic is what the two callers were already running ==")

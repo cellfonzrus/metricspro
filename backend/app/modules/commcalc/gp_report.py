@@ -199,6 +199,30 @@ def is_voided(v) -> bool:
     return str(v or "").strip().lower() in VOID_TOKENS
 
 
+#: WHICH `trans_type` VALUES MEAN THE CUSTOMER GAVE IT BACK — one home, beside the void tokens, for
+#: the same reason they live here (owner directive: one fact, one home, dereferenced). Before mig
+#: 1142 this predicate was spelled inline in THREE readers — `router` (the box/unit tally),
+#: `financing_report` and `sales_comparison` — each as its own `trans_type == 'return'` literal. A
+#: fourth copy for the ratio tiers would have been the duplicate defect, so all of them now read this.
+#:
+#: IT HOLDS EXACTLY THE ONE TOKEN THOSE THREE READERS ALREADY USED, SO REWIRING THEM MOVES NOTHING.
+#: Widening it (to 'returns', 'refund', 'credit', …) would change what three money-adjacent reports
+#: count, and that is a separate decision needing a measurement of the live feeds behind it — not
+#: something to smuggle in while consolidating a literal. Measured on LuxeLink's 2026 feed, the only
+#: `trans_type` values present are 'Sale', 'Return' and 'Exchange'.
+RETURN_TOKENS = ('return',)
+
+
+def is_return(v) -> bool:
+    """True when a raw_sales/daily_sales_feed `trans_type` cell means the sale came BACK. PURE.
+
+    Case/space-insensitive over RETURN_TOKENS. Blank / None / 'Sale' / 'Exchange' / anything else is
+    NOT a return, so an un-populated column never turns a sale into a credit. Callers that count
+    units subtract a return rather than dropping it: a returned box must not leave a rep's
+    productivity looking the same as never having sold it."""
+    return str(v or "").strip().lower() in RETURN_TOKENS
+
+
 def safe_float(v) -> float:
     try: return float(v or 0)
     except: return 0.0
