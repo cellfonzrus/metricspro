@@ -1834,9 +1834,14 @@ def build_inputs(client, org_id, period):
         # `period` is passed for ONE purpose: §70 asks §65 where each device was ACTIVATED, so a
         # handset stocked at one store and sold at another expenses where the carrier paid. Inert
         # until an org declares the activating basis.
+        # `recognition` and `estimate_basis` are two FIELDS of the one resolution already loaded
+        # above — passed through, never re-derived here and never a basis-name comparison in this
+        # module's own words (mig 1141, §ACCOUNT-08; RULE TWO).
         _dev = _device_cogs.resolve(client, org_id, period_keys, pm, py,
                                     _in_period, resolve_store, device_cogs_mode,
-                                    ma_acct_index=_ma_acct_index, period=period)
+                                    ma_acct_index=_ma_acct_index, period=period,
+                                    recognition=_basis.get("recognition"),
+                                    estimate_basis=_basis.get("estimate_basis"))
     except Exception as e:
         _warn("device COGS invoice source unavailable — falling back to POS", e)
     if _dev.get("active"):
@@ -1899,6 +1904,14 @@ def build_inputs(client, org_id, period):
     _unpriced_note = _device_cogs.unpriced_handsets_note(_dev.get("meta") or {})
     if _unpriced_note:
         L["device_cost"]["note"] = ((L["device_cost"].get("note") or "") + " " + _unpriced_note).strip()
+    # mig 1141 / §ACCOUNT-08 — on the POS-SALE basis the figure is PART measurement and PART
+    # estimate, and the amount alone cannot say which. Same single `note` passthrough, same one home
+    # (`device_cogs.pos_sale_note`), APPENDED: the honest zero, the §70 restatement, the unpriced
+    # handsets and this are separate facts and more than one can be true at once. Returns None on
+    # every other basis, so no org that has not declared it sees a character change.
+    _possale_note = _device_cogs.pos_sale_note(((_dev.get("meta") or {}).get("vip")) or {})
+    if _possale_note:
+        L["device_cost"]["note"] = ((L["device_cost"].get("note") or "") + " " + _possale_note).strip()
 
     # asset_ledger — the distributor's reimbursement CLAIM, VIP fees (COGS), inventory value (BS),
     # owed-to-VIP (BS). One scan, multiple lines.
@@ -2662,7 +2675,7 @@ def build_inputs(client, org_id, period):
     except Exception as e:
         _warn("mig-314 line-label override skipped", e)
 
-    # ── IS THIS LINE'S FEED AS DEEP AS THE PERIOD? (owner report 2026-11-30, index §77) ──────────
+    # ── IS THIS LINE'S FEED AS DEEP AS THE PERIOD? (owner report 2026-11-30, index §ACCOUNT-07) ──────────
     # The fourth case beside the declared zero. `honest_zero` says a $0.00 was DECLARED; the §70
     # passthrough says a figure MOVED; `unpriced_handsets_note` says a cost is short by handsets
     # nothing could price. None of them could say *this amount covers only part of this period*, so

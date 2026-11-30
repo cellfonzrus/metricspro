@@ -1687,6 +1687,14 @@ on:
       - "backend/harness_device_inventory_cogs.py"
       - "backend/app/modules/account/device_cogs.py"
       - "database/migrations/1069_device_cost_store_basis.sql"
+      # index §ACCOUNT-08 — SOLD MEANS SOLD: the same ledger's charge recognised at the POINT OF
+      # SALE instead of at the distributor's own stamp (mig 1141). It shares the one declaration
+      # home and the §70 placement with the two locks above, and it DEREFERENCES the sale pairing,
+      # so a change to the pairing, the vocabulary or the union must run it.
+      - "backend/harness_device_pos_sale_cogs.py"
+      - "database/migrations/1141_device_cost_pos_sale_basis.sql"
+      - "backend/app/modules/commcalc/inventory_sold_recon.py"
+      - "backend/app/modules/commcalc/device_vocabulary.py"
       - "database/runbooks/device_cost_store_activating.sql"
       - "frontend/src/app/(platform)/commcalc/device-line-reimbursement/page.tsx"
       # index §68 — an entitlement is a COUNT OF MONTHS per store: which store-month inside a store's
@@ -3743,6 +3751,14 @@ jobs:
       - name: Run the device inventory→COGS proof (unsold sits, sold moves, once; the identity closes; the cash line double-counts — index §42)
         working-directory: backend
         run: python3 harness_device_inventory_cogs.py | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
+      # index §ACCOUNT-08 — the owner's 2026-11-30 decision, "Book it at the POS sale". Drives the
+      # REAL recogniser and its I/O leg over an in-memory ledger and sales union at November's own
+      # shape: a billed-but-unstamped cohort lands, an estimate is counted apart from a measurement,
+      # an unpriceable handset books nothing and is reported, and one tenant's declared vocabulary
+      # cannot be reached from another tenant's read.
+      - name: Run the POS-sale device-COGS proof (sold means sold; an estimate is never a measurement; every tenant against its own declarations — index §ACCOUNT-08)
+        working-directory: backend
+        run: python3 harness_device_pos_sale_cogs.py | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # THE BILL-PAY FEE / ACTIVATION-CANDIDATE PROOF (index §19.42) drives the REAL
   # router._classification_gaps / _txn_activation_candidate / _accessory_config_uncached over in-memory rows

@@ -1924,7 +1924,7 @@ single-month read was FACTORED OUT and LOOPED; no second P&L derivation exists.
   Rep Incentive CSV) is a second payload→CSV emitter without the H7 guard; it is commission-agent code and its proof
   tool needs that module import-free, so it is left for the commission agent (reported).
 
-**Proof:** `backend/harness_pl_range.py` (**106 checks**, DB-free, the REAL router / statement_filter / coa company +
+**Proof:** `backend/harness_pl_range.py` (**108 checks**, DB-free, the REAL router / statement_filter / coa company +
 market resolution over an in-memory client; statements built by the REAL `engine._assemble` over `coa.PL_SPEC`):
 §A `get_pl` JSON-identical to its old inline body; §B every month column == `get_pl(month)` for consolidated, both
 companies, a store, a store filter, a market filter (both casings), a company composed with a market — every line,
@@ -7523,7 +7523,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.account_statements` | `statement_engine.compute_and_store` (purge-then-insert per period; statement_types `pl`/`balance_sheet`/**`cash_flow`**) — legacy writer `engine.compute_and_store` retained | `GET /account/pl|balance-sheet|cash-flow/{period}`, `/account/overview` (company scopes cross-checked against `coa.org_companies` via `coa.filter_org_scopes` — §13b; **the stored `scope_label` is NOT the display name — every read stamps `scope_display` from `coa.scope_display_label`, §13b.1, 2026-10-03**), `statement_filter.filtered_statement`, `engine._prior_accum_ni`, `statement_engine._stored_bs` (prior-BS for cash flow), notify `account_pl`/`account_balance_sheet`/**`account_pl_range`**; **the P&L month range (§4c, 2026-09-26)** — `router.pl_single_month` (THE single-month read, `get_pl` returns it) looped by `router.get_pl_range` over `_period.month_range`; **the Account hub's Expenses column + per-scope drill-down (2026-09-21)** — `analysis.pl_totals` is the ONE home for the headline figures incl. `expenses` (Σ `analysis.EXPENSE_SECTIONS`), read by `/account/overview` and by the drill-down through `GET /account/pl/{period}?scope=`; **Print each store (§4d, 2026-10-01)** — `GET /account/pl/{period}?stores=<one store>` per store via `accounts/_components/plStatement.plQuery` / `PLPerStorePrint.tsx` |
 | `commcalc.companies` | `POST/PATCH /account/companies` (org_id in payload/filter; mig `952` removed the two 2026-06-27 wrong-org LuxeLink rows) | ONLY `coa.org_companies` (§13b canonical fail-closed enumeration; CI-pinned by `harness_org_scope_guard.py`) → `list_companies`/`list_stores`/journal echo/`overview`/`analysis`/`finance_attention`/`store_company_map`⇒`company_assignment`; billing `per_entity` org-scoped count probe |
 | `commcalc.account_config` (per-org finance config, migs `611`/`613`/`621`/`933`/`938`/`941`/`954`) | `PUT /account/config` (incl. the mig-954 tenant mapping `distributor_payable_basis`/`distributor_payable_line`/`asset_ledger_open_statuses`); mig-933 columns (`inventory_basis`, `handset_payable_order_types`) seeded per org behind the owner gate; mig-941 columns (`projection_config`, `valuation_config` JSONB — display-only assumptions, org seeds gated) | `coa._account_config` (rates/K2/K3), `balance_sheet.load_bs_config` (mig-933/938 knobs, adaptive), `projection_engine.load_projection_config`, `valuation.load_valuation_config` (mig-941, adaptive); **mig-954 distributor-payable mapping** via `balance_sheet.load_bs_config` → `resolve_payable_basis`/`resolve_payable_line` (org column > carrier preset > declared mig-933 family > off) |
-| `commcalc.asset_ledger` (consignment / asset-lending ledger; wipe-and-reinsert CURRENT snapshot) | mod-asset upload `process_asset_ledger_bytes`, `vip_sweep.run_asset_ledger_sweep` | asset dashboard `GET /asset/summary` ("Open Balance Owed" = Σ `owed_to_vip` where `status='Open'`), `account/device_cogs` (consignment COGS), `coa.build_inputs` (`vip_reimb`/`vip_fees`, and the legacy `owed_vip`/`inventory` `status='on inventory'` predicate that matches NOTHING on the live feed), **the ASSET half under `device_cost_basis='asset_ledger'`** (`balance_sheet.asset_ledger_unsold_cells` / `asset_ledger_purchases` via `statement_engine._fetch_asset_ledger_unsold`, mig `1041`, §42.7 — the as-of unsold derivation over `acquired_date`/`date_sold`/`owed_to_vip` that replaced the dead `status` predicate; identity `inventory(open) + purchases − COGS == inventory(close)` closes to $0.00 on every month of live 2026), **BS distributor payable under `distributor_payable_basis='asset_ledger'`** (`balance_sheet.asset_ledger_open_bookings` via `statement_engine._fetch_asset_ledger_open`, mig `954`; money column `owed_to_vip` ONLY; as-of = `period_as_of`) and the SAME derivation behind `GET /account/liabilities-due`; statement staleness probe (`autocompute._POINT_IN_TIME_SOURCES`) ; **the inventory→COGS transition §42** (`device_cogs._vip_sold_cost` recognises `owed_to_vip` at `date_sold`; the UNSOLD side of the same ledger is booked by nothing — `coa`'s `status=='on inventory'` inventory predicate matches 0 of 35,346 live rows) ; **Device Payable as at a date** (`account/device_payable`, §23z — the PAID-ON side: **AND IT IS ASKED TWO DIFFERENT QUESTIONS BY TWO DIFFERENT P&L LINES, whose depths differ: `acquired_date` (what the lineage registry declares, and what `vip_fees` books on) against `date_sold` (what `device_cost` books on under the accrual basis) — 2026-11-30: 11-12 against 11-18, while the carrier revenue feed stood at 11-27. So the (table, column) PAIR is the fact the feed-depth declaration keys, never the table (`feed_day_coverage.pl_line_feeds`, §ACCOUNT-07).** `payg_date` is the ONLY per-unit PAYMENT DATE in the platform and the only thing that can backdate a payable, licensed by agreeing to within 2.7% with the settled payment batches; `owed_to_vip` the money; `acquired_date` drives the DERIVED coverage window, because this snapshot has been PRUNED — 72 rows in 2023 and 1,391 in 2024 against 1,504 and 16,195 units actually invoiced, so a payable for a 2024 date returns "not measured" rather than a small confident wrong number) |
+| `commcalc.asset_ledger` (consignment / asset-lending ledger; wipe-and-reinsert CURRENT snapshot) | mod-asset upload `process_asset_ledger_bytes`, `vip_sweep.run_asset_ledger_sweep` | asset dashboard `GET /asset/summary` ("Open Balance Owed" = Σ `owed_to_vip` where `status='Open'`), `account/device_cogs` (consignment COGS), `coa.build_inputs` (`vip_reimb`/`vip_fees`, and the legacy `owed_vip`/`inventory` `status='on inventory'` predicate that matches NOTHING on the live feed), **the ASSET half under `device_cost_basis='asset_ledger'`** (`balance_sheet.asset_ledger_unsold_cells` / `asset_ledger_purchases` via `statement_engine._fetch_asset_ledger_unsold`, mig `1041`, §42.7 — the as-of unsold derivation over `acquired_date`/`date_sold`/`owed_to_vip` that replaced the dead `status` predicate; identity `inventory(open) + purchases − COGS == inventory(close)` closes to $0.00 on every month of live 2026), **BS distributor payable under `distributor_payable_basis='asset_ledger'`** (`balance_sheet.asset_ledger_open_bookings` via `statement_engine._fetch_asset_ledger_open`, mig `954`; money column `owed_to_vip` ONLY; as-of = `period_as_of`) and the SAME derivation behind `GET /account/liabilities-due`; statement staleness probe (`autocompute._POINT_IN_TIME_SOURCES`) ; **the inventory→COGS transition §42** (`device_cogs._vip_sold_cost` recognises `owed_to_vip` at `date_sold`; the UNSOLD side of the same ledger is booked by nothing — `coa`'s `status=='on inventory'` inventory predicate matches 0 of 35,346 live rows) ; **Device Payable as at a date** (`account/device_payable`, §23z — the PAID-ON side: **AND IT IS ASKED TWO DIFFERENT QUESTIONS BY TWO DIFFERENT P&L LINES, whose depths differ: `acquired_date` (what the lineage registry declares, and what `vip_fees` books on) against `date_sold` (what `device_cost` books on under the accrual basis) — 2026-11-30: 11-12 against 11-18, while the carrier revenue feed stood at 11-27. So the (table, column) PAIR is the fact the feed-depth declaration keys, never the table (`feed_day_coverage.pl_line_feeds`, §ACCOUNT-07). AND FROM 2026-11-30 THE SAME `device_cost` LINE CAN ASK IT A THIRD WAY: under `device_cost_basis='pos_sale'` (mig 1141, §ACCOUNT-08) the charge is the SAME `owed_to_vip`, recognised at the POINT OF SALE instead of at `date_sold` — so this ledger is joined to the sale feed by IMEI through `inventory_sold_recon`, and its own `date_sold` stops being a recognition date at all for that org.** `payg_date` is the ONLY per-unit PAYMENT DATE in the platform and the only thing that can backdate a payable, licensed by agreeing to within 2.7% with the settled payment batches; `owed_to_vip` the money; `acquired_date` drives the DERIVED coverage window, because this snapshot has been PRUNED — 72 rows in 2023 and 1,391 in 2024 against 1,504 and 16,195 units actually invoiced, so a payable for a 2024 date returns "not measured" rather than a small confident wrong number) |
 | `core.system_check` (mig `970`; per-tenant OVERRIDES over the code-derived check registry — retune / disable / DECLARE a check) | `PUT`-less by design today: rows are written by SQL/console; the board never writes them | `control_box_api.effective_registry` (code defaults < HOUSE rows < org rows) → `GET /core/control-box` |
 | `core.system_check_run` (mig `970`; daily-run history — the PROOF the check ran + the baseline escalation compares against) | `control_box_api._persist_run` (from `POST /core/control-box/run` and `/run-due`) | `GET /core/control-box/history`; `_previous_results` → `control_box.escalations` (notify-once) |
 | `core.system_check_state` (mig `970`; per-org `enabled`/`cadence_hours`/`last_run_at`/`next_run_at`) | `control_box_api._persist_run` upsert | `control_box.due_orgs` (which tenants are due) + `control_box.selfcheck_row` (the board's row about ITSELF) |
@@ -8296,6 +8296,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **P&L for a range of months** (a column per month + Total, the page's lines, drill rows and filters) | the STORED `commcalc.account_statements` P&L snapshots (or their store / market filtered sum), one per month — exactly what `/accounts/pl` shows for that month | **ONE read** `account/router.pl_single_month` looped by `get_pl_range` over `_period.month_range`; layout + Total (Σ month cells, exact cents; blank months excluded, never $0.00) `account/pl_range.assemble` / `export_sheet`. Proof `harness_pl_range.py`, lock `harness_pl_range_lock.py` (§4c, 2026-09-26) |
 | **P&L for each store, one per printed page** (the page's lines, any company scope / store / market pick) | the STORED per-store `commcalc.account_statements` P&L snapshots, read through the store-filtered view — exactly what `/accounts/pl` shows with that store alone selected | `GET /account/pl/{period}` (`pl_single_month`) once per store from `PLPerStorePrint.tsx` via `plStatement.plQuery`; store list = that read's `filtered_stores`; layout `plStatement.plStatementRows` / `perStorePayload`; one page per store via `lib/export` `pageBreakBefore`. Lock `harness_pl_range_lock.py` L7c (§4d, 2026-10-01) |
 | **Has this P&L line's feed reached the end of the period, or is the figure only part of it?** Five states, not two: `measured` / `short` / `not_landed` / `unread` (the read FAILED — nothing is claimed) / `undated` (no day-dated feed). The HORIZON is the CALENDAR for a closed month and the DEEPEST feed behind the statement for an open one, both dereferenced from `feed_period` | the newest day each line's own declared feed EVENT holds inside the period — `feed_day_coverage.pl_line_feeds` names the (table, date column) pair per line, resolved from the org's own `device_cost_basis` (mig 1041) and `pl_device_reimb_source` (mig 1062); table names dereference `data_lineage_registry` | **ONE home** `commcalc/feed_day_coverage` — `period_depth` / `line_depth_note` / `coverage_depth_note` (PURE, no dollar) AND the declaration + `feed_line_depths` (the I/O leg) — dereferenced by the one pass in `coa.build_inputs`, which adds no function to a module the money proof pins AST-identical (the note passthrough, beside `honest_zero`) and carried in statement META by `statement_engine.side_meta` as `feed_coverage`. DISPLAY ONLY — not one number moves. Holes INSIDE a landed window stay `pay_data_quality.statement_month_coverage`'s question and are not re-answered. Omission does not compile: every auto revenue/COGS line declares a feed or a reason. Proofs `harness_feed_period_coverage.py` (84) + `harness_device_inventory_cogs.py` §J — §ACCOUNT-07, the +$207,645.25 November the owner reported |
+| **WHEN is a handset's cost recognised, and is the figure a measurement or part estimate?** Three recognition events, NAMED on the resolution and never inferred from a basis name: `pos_cost` (`ext − gp` at the sale), `distributor_stamp` (`asset_ledger.date_sold`, mig 1041) and `pos_sale` (the POINT OF SALE sold it, net of refunds — mig 1141, the owner's "sold means sold"). Per unit: `ledger` (billed — a MEASUREMENT), `estimate` (not billed; the median realised `owed_to_vip` of the same `device_model`, booked and counted SEPARATELY) or `unpriced` (books NOTHING and is REPORTED, never $0.00) | the SAME `commcalc.asset_ledger.owed_to_vip` charge on every ledger basis; what moves is the EVENT. The POS sale event is `commcalc/inventory_sold_recon.sales_detail_index` (net of refunds) over the pay-eligible `commcalc/router._sales_rows_union_txn`, keyed by `commcalc/device_cost_recon.device_key`, filtered to handsets by `commcalc/demand_projection.is_device_line` over the org's own `commcalc/device_vocabulary.declared_device_departments` | **ONE home** `account/device_cogs` — `resolve_device_cost_basis` returns the basis, the recognition event AND the estimate basis TOGETHER (they cannot be set apart: only `pos_sale` can have unpriced units), `pos_sale_bookings` / `model_median_prices` are PURE, `load_pos_sold_index` / `_vip_pos_sale_cost` are the I/O legs, and `pos_sale_note` is the sentence. `coa.build_inputs` passes the two fields through and appends the note to the one `note` passthrough, adding no function to a module the money proof pins AST-identical. Placement is UNCHANGED (`cost_store`, §70). Proof `harness_device_pos_sale_cogs.py` (108) — §ACCOUNT-08 |
 | **Expenses for a scope and period** (the Account hub column, the P&L's own expense total) | the STORED `commcalc.account_statements` P&L payload — Σ subtotals of the sections below gross profit (`analysis.EXPENSE_SECTIONS` = `('opex','other')` ≡ `statement_engine.PL_SECTIONS` minus revenue/COGS). NEVER re-summed from `commcalc.store_expenses` or any other source feed, and never netted as GP − NI | **ONE home** `account/analysis.pl_totals(payload)['expenses']` → `GET /account/overview/{period}` (the hub column + export), `router._consolidated_pl` (narrative), and the per-scope drill-down via `GET /account/pl/{period}?scope=` (the same read `/accounts/pl` does). Identity `gross_profit − expenses == net_income`. Absent P&L ⇒ NO key ⇒ 'not reported', never $0.00. Proofs `harness_account_expenses_one_home.py` (CI lock) + `prove_accounts_expenses_column.mjs` (§4, 2026-09-21) |
 | Store salary expense for a MONTH (the `payroll_gross` P&L/GP line) | `get_payroll_by_store` — ACTUAL hours where MEASURED (a closed `storeops.timelog` punch or a manual `shifts.actual_hours>0` correction), SCHEDULED hours only where NOT measured; salaried via `payroll_salary.py`, never hours×`pay_rate`. A MEASURED ZERO pays zero and never falls back. No measurement AND no schedule ⇒ WITHHELD, never $0.00 | `storeops/salary_expense.py` via `router._salary_expense_gather` → `POST /storeops/payroll-expenses/run/{period}` → `commcalc.store_expenses` `source_key='payroll_gross'` → `account/coa.py` `wages`. Proof `harness_salary_expense.py` (§14s) |
 | Withholding estimate (gross/FICA/federal/state/net) | `storeops.timelog`+`manual_hours` hours × `employees.pay_rate` × `payroll_settings` W-4 | browser: `frontend/src/lib/payroll-tax.ts computePay`; server twin: `storeops/payroll_tax_estimate.compute_pay` (§14 W3 — keep in lockstep) |
@@ -27324,6 +27325,7 @@ status word rather than a blank that reads as nil.
 | CORE-58 | core, storeops |
 | CORE-59 | core, pos, closing, crm, storeops |
 | ACCOUNT-07 | account, commcalc |
+| ACCOUNT-08 | account, commcalc |
 <!-- SECTION-REGISTER:END -->
 
 ### CORE-01.6 Modules no section documents yet
@@ -57060,3 +57062,209 @@ no new feed, no new endpoint.
 Related: §42 / §42.7 (the device-cost basis this measures the depth of) · §COMMCALC-82 (the three-state
 discipline) · §COMMCALC-76.8 (the review quotes the P&L and was faithful) · §ACCOUNT-03 (the labour
 authority §ACCOUNT-07.2's hole sits in) · §ACCOUNT-08 (the BASIS fix the owner approved on 2026-11-30).
+
+## §ACCOUNT-08. SOLD MEANS SOLD — DEVICE COST RECOGNISED AT THE POINT OF SALE (owner decision 2026-11-30)
+
+Owner, on the decision card: *"Book it at the POS sale"*. The card read: "Matches your own rule
+(sold = sold). Costs stop lagging, but it restates September, October and November, so past profit
+figures change." He has seen and accepted that past profit figures move. **That approval is for the
+BASIS.** It is not approval to apply a migration, to recompute a period, or to write to production,
+and this change does none of them.
+
+His own rule, 2026-09-29: *"cogs will be those phones which are activated and sold"*. **SOLD** —
+which the platform measures every day at the point of sale — not "stamped sold by the distributor",
+which is what `commcalc.asset_ledger.date_sold` actually means and which lags the sale by one to
+three weeks.
+
+### §ACCOUNT-08.1 What the lag did, measured (house org, read-only 2026-11-30)
+
+§ACCOUNT-07 named the disclosure defect. This is the BASIS defect behind it. `vip_reimb` revenue
+comes off the carrier statement, swept daily and deep to 2026-11-27; `device_cost` came off the
+distributor's own stamp, which stood at 2026-11-18 and then read **exactly zero for twelve
+consecutive days**. Joined by IMEI, **325 of the 340** ledger-known handsets the point of sale rang
+out on 11-19…11-30 still had no `date_sold`, against **0 of 554** for the 11-01…11-18 cohort.
+
+It also mis-states CLOSED months after the fact: September's accrual device cost was measured at
+$274,482.69 on 2026-09-29 and again on 2026-10-03, and the identical derivation now reads
+$419,348.87. A basis whose answer for a settled month keeps changing is not a basis.
+
+### §ACCOUNT-08.2 The restatement this basis produces
+
+Measured live, read-only, over this org's DECLARED device departments only:
+
+| month | units (net) | priced | priced COGS | estimated | estimated COGS | unpriceable | not on ledger | NEW COGS | now (`date_sold`) | Δ COGS |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-09 | 1,112 | 1,109 | 416,878.91 | 0 | 0.00 | 0 | 3 | 416,878.91 | 419,348.87 | **−2,469.96** |
+| 2026-10 | 1,163 | 1,154 | 441,128.46 | 9 | 2,609.91 | 0 | 0 | 443,738.37 | 441,638.46 | **+2,099.91** |
+| 2026-11 | 895 | 489 | 180,355.11 | 361 | 146,176.39 | 5 | 40 | 326,531.50 | 169,395.49 | **+157,136.01** |
+
+"units (net)" is net of refunds, with the sign taken from `trans_type`: the unsigned line counts are
+1,121 / 1,165 / 899, so **9, 2 and 4 refunded handsets** respectively would otherwise have had their
+cost recognised. That correction is why these figures differ slightly from the first measurement —
+see §ACCOUNT-08.8.
+
+**Read the shape, because it is the argument for the basis.** For the two SETTLED months the
+restatement is immaterial (+$1,770 and +$2,460) — once the distributor catches up the two bases
+agree. The whole effect is the OPEN month, which is exactly the defect. On the device line alone,
+November goes from +$207,645.25 to **+$50,509.24** and October from −$28,443.17 to
+**−$30,543.08**; September's device cost FALLS by $2,469.96, so its net income improves by that much.
+With §ACCOUNT-07.2's separate labour hole also stated (no wages and no rep commission booked for
+October or November — $127,289.93 of salaries plus $16,446.01 of rep commission = $143,735.94 a
+month — because `store_expenses` ends at September and the payroll ledgers have never held a row for
+this org), November reads **≈−$93,227** and October **≈−$174,279**.
+
+With estimate basis `none` November would still read **≈+$196,686**, because the 361 handsets the
+distributor has not billed would book nothing. That is why `model_median` is the resolved default
+for this basis and not a neutral-looking `none`.
+
+### §ACCOUNT-08.3 Duplicate check (the build gate)
+
+The matching is NOT rebuilt. "Which units did the POS sell this period, net of refunds?" already had
+ONE home, which detects exactly these 325 units as `SOLD_NOT_CLEARED` and which the P&L's COGS
+simply never asked.
+
+| question | the home that already answers it | what this change did |
+|---|---|---|
+| which units did the POS sell, net of refunds | `commcalc/inventory_sold_recon.sales_detail_index` (`net_sold` underneath) | **dereferenced**, injected as an argument |
+| what is THE cross-source device key | `commcalc/device_cost_recon.device_key` | **dereferenced**, injected |
+| which POS line sold a handset | `commcalc/demand_projection.is_device_line` over `commcalc/device_vocabulary.declared_device_departments` | **dereferenced**, declaration required |
+| the feed∪archive sales rows a MONEY path may read | `commcalc/router._sales_rows_union_txn` (the pay-eligible, transaction-grain union; the per-day one is not) | **dereferenced** |
+| which store carries a handset's cost | `account/device_cogs.cost_store` (§70) | **unchanged** — recognition moved, placement did not |
+| which rows are fees, not device cost | `account/device_cogs.FEE_CATEGORIES` | **dereferenced** |
+| on what basis does this org expense a handset | `account/device_cogs.resolve_device_cost_basis` (§42.7, mig 1041) | **extended** with one more value and one more field |
+
+No new table, no new endpoint, no new feed, no second matcher and no second union.
+
+### §ACCOUNT-08.4 The declaration
+
+`commcalc.account_config.device_cost_basis` (mig 1041) gains the value **`'pos_sale'`**: the SAME
+per-unit `owed_to_vip` charge off the SAME ledger, recognised when the point of sale sold the
+handset, net of refunds. `commcalc.account_config.device_cost_estimate_basis` (mig **1141**) says how
+a handset the POS has sold but the distributor has not BILLED yet is valued — `'none'` (books
+nothing, REPORTED on the line) or `'model_median'` (the median realised `owed_to_vip` of the same
+`device_model`, booked and **counted separately**).
+
+**The estimate basis is not a switch of its own.** Only `'pos_sale'` can HAVE unpriced units — on
+the distributor's stamp the price and the stamp arrive in the same snapshot, and the legacy POS basis
+reads no ledger at all — so `resolve_device_cost_estimate_basis` returns `'none'` for every other
+basis whatever the column says, and both come back from ONE resolution
+(`resolve_device_cost_basis`). That is the §42.7 rule ("one declaration, three inseparable
+consequences") applied to one more consequence: an org cannot be left half-switched. Both ledger
+bases are accrual and carry the same three consequences — the PayGo cash line leaves COGS, the BS
+inventory line comes from the same ledger — and differ ONLY in the recognition EVENT, which the
+resolution NAMES (`recognition`) so that no caller infers it from a basis name.
+
+NULL on either column is NOT a third basis: it is "not declared", and it resolves byte-identically
+to the pre-1141 behaviour for every org.
+
+### §ACCOUNT-08.5 An estimate never passes as a measurement
+
+A figure that is part measurement and part estimate cannot say which from the amount, and
+`engine._assemble` rebuilds a line from key/label/amount/kind/detail, so `meta` never reaches a
+reader. So: measured and estimated units are counted apart, their money is carried apart, they carry
+**different drill labels** ("Consignment device" against "Consignment device (cost ESTIMATED — not
+yet billed)"), and `device_cogs.pos_sale_note` says it in words through the SAME single `note`
+passthrough the declared zero (ruling K3(b)), the §70 restatement and the unpriced-handset note use
+— **appended, never replacing**, because more than one can be true at once.
+
+A handset nothing can value books **NOTHING and is reported**, never $0.00. Measured live for
+November 2026 that is **5 units across 4 models the distributor has never priced at all** — 2×
+`Renewed BSamsungGalaxyA16 128GB`, 1× `BAppleiphone18 Pro 256GB Black`, 1× `… Burgundy`, 1×
+`Plug CPO AppleIphone13 128GB Midnight`: new and renewed SKUs with no realised charge anywhere on the
+ledger, which is exactly the short list the note is meant to put in front of a reader. A handset the
+POS rang out that the ledger does not know at all is its own fact (`sold_not_in_ledger`: 40 units in
+November — a trade-in, a brought device, or a feed that has not landed) and is never estimated into
+existence.
+
+**The limit, stated rather than guessed at.** Recognition is "net POS sales for this unit are
+positive IN THIS PERIOD", so a unit sold, returned in a LATER period and resold would be recognised
+in both. The pure recogniser cannot see other periods to net that across, and it does not pretend
+to: the class already has a home that measures it (`inventory_sold_recon.integrity`'s
+`returned_commission_kept` / `duplicate_on_hand`). Measured on the live house feed Sep–Nov 2026,
+**23 IMEIs of ~3,100 (0.7%)** appear in more than one month.
+
+### §ACCOUNT-08.6 A REPORTED PLATFORM DEFECT found while building this
+
+`commcalc/device_vocabulary.declared_device_departments` promises in its own docstring that `()` is
+an honest answer and that it is "NOT backfilled with another tenant's vocabulary, which is the defect
+this module exists to close". **It is backfilled, one layer down.**
+`commcalc/router._accessory_config` falls back to the code constant
+`_BOX_DEPTS = {'Android - XP', 'IPHONE - XP', 'TABLET - XP'}` — the HOUSE org's own POS labels — for
+every org that has declared no `accessory_config.box_departments`. So an undeclared tenant is
+silently measured against another tenant's words, and `declared_device_departments` can never
+actually return `()`.
+
+That is exactly the class §COMMCALC-49.10 already ruled on ("a vocabulary a tenant declares is a
+REQUIRED argument, never a default with house words behind it"), and it reaches **every** caller of
+that function: `asset/purchase_orders.py`, `payables/router.py`, `commcalc/router.py` and
+`account/device_cogs.py`.
+
+**Live state, measured read-only 2026-11-30.** Cellfonz R Us declares 3 departments, LuxeLink 5
+(the same 3 plus its own two handset words), Vzone 3, and **NY LOGISTICS declares 0 — so it silently
+receives Cellfonz's words.**
+
+**Blast radius TODAY is zero, and that is the only reason this is not a stop-ship.**
+`commcalc.daily_sales_feed` holds rows for Cellfonz and LuxeLink only, and both declare their own
+vocabulary. NY LOGISTICS and Vzone have no POS feed, so nothing is currently being measured against
+the wrong words. **It bites the next tenant onboarded, on a money path** — which is why it is
+recorded here rather than left in a commit message. It also means the §ACCOUNT-08.2 restatement
+stands as measured: Cellfonz's November device COGS was measured against Cellfonz's own three
+declared departments.
+
+It is **REPORTED, not coded around** — fixing it moves figures on surfaces
+outside the finance module and is not this change's to make. What this change does instead:
+`load_pos_sold_index` takes the declaration as an INJECTABLE argument so its fail-closed branch is
+correct and provable the moment the fallback is removed, and
+`harness_device_pos_sale_cogs.py` §G carries a labelled **tripwire that reddens when the defect is
+fixed**, so whoever fixes it must come back and prove the branch through the live reader.
+
+### §ACCOUNT-08.8 A REFUND IS NOT A NEGATIVE QUANTITY ON THIS PLATFORM'S POS FEEDS
+
+Found by measurement while building this, before it shipped, and it would have recognised refunded
+handsets' cost.
+
+`inventory_sold_recon.net_sold` — the one home for "net units sold" — nets on a QUANTITY column.
+Measured live (house org, Jul–Aug 2026): **all 215 `trans_type = 'Return'` lines on `raw_sales` carry
+a POSITIVE quantity**, and `commcalc.daily_sales_feed` **has no `quantity` column at all**. So:
+
+- A sign taken from the quantity nets nothing: a sold-then-refunded handset reads as two sales and
+  its cost is recognised **twice**.
+- Selecting `quantity` from the union **throws** on the feed side, which degrades the read to the
+  monthly archive — and the house org has **no `raw_sales` row for September, October or November
+  2026** (those months live only in the feed), so this money path would have recognised **nothing**.
+
+The netting arithmetic was NOT re-implemented. The SIGN is taken from the one home that already
+decides what a return is (`gp_report.countable_sale_skip_reason`, which also owns the void tokens),
+written onto the row as a signed unit, and handed to `net_sold` as its `qty_field`. A VOIDED line is
+dropped and counted; a RETURN is kept at −1 so the pairing nets it; an UNATTRIBUTED line (blank or
+`admin` pseudo-rep) is kept at full value, because a handset rung out by an admin pseudo-rep still
+left the door and still cost what it cost. `harness_device_pos_sale_cogs.py` §E fails the build if a
+void or return token is ever spelled in `device_cogs` itself, or if `quantity` is ever added to the
+selected columns.
+
+### §ACCOUNT-08.7 Files
+
+`backend/app/modules/account/device_cogs.py` — the declaration (`DEVICE_COST_BASES` gains
+`'pos_sale'`, `DEVICE_COST_ESTIMATE_BASES`, `RECOGNITION_*`, `PRICED_*`),
+`resolve_device_cost_estimate_basis`, `load_basis` (one more defensive column read), the PURE
+recogniser `pos_sale_bookings` / `model_median_prices` / `_ledger_by_device`, the reader
+`pos_sale_note`, and the I/O legs `load_pos_sold_index` / `_vip_pos_sale_cost` plus the one-line
+dispatch in `resolve` ·
+`backend/app/modules/account/coa.py` — `build_inputs` passes the resolution's `recognition` and
+`estimate_basis` through and appends `pos_sale_note` to the one `note` passthrough; it re-derives
+nothing and adds no function, so the money proof's AST pin on that module is untouched ·
+`backend/app/modules/account/router.py` — `put_config` validates `device_cost_estimate_basis`
+against the declared tuple. The GET helper `_device_cost_basis_config` is pinned by the money proof
+and was deliberately NOT changed: it already returns the whole resolution verbatim, so both new
+fields reach the screen without touching it ·
+`database/migrations/1141_device_cost_pos_sale_basis.sql` — **written, NOT applied.** One nullable
+column and one widened CHECK; it books no money, restates no period and sets no org's basis.
+Declaring the basis is a separate, owner-approved statement and the UPDATE is in the PR body ·
+**proof** `backend/harness_device_pos_sale_cogs.py` (**108 checks**, stdlib, DB-free, November's real
+shape as the regression; both tenant shapes; the cross-tenant leakage check; the tripwire of
+§ACCOUNT-08.6) · `backend/harness_device_inventory_cogs.py` and
+`backend/harness_finance_sync_in_async.py` re-run green, unchanged.
+
+Related: §42 / §42.7 (the one declaration this extends) · §70 (the placement it does not touch) ·
+§ACCOUNT-07 (the disclosure that named it, and which ships first) · §COMMCALC-49.10 (the class of
+§ACCOUNT-08.6) · §COMMCALC-20 (the other tenant's separate, documented device-cost defect).

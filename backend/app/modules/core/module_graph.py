@@ -1064,6 +1064,15 @@ FACTS: dict[str, dict] = {
                                                'bucket_map', 'calc_gp_report',
                                                'device_department_test'),
             # ── IMPORTERS OF THE VOID-TOKEN VOCABULARY IN THE SAME MODULE (not of this fact) ────
+            # THE P&L'S DEVICE COGS (§ACCOUNT-08, mig 1141, 2026-11-30). The POS-sale basis needs the
+            # SIGN of each sale line, not only whether to skip it: a VOIDED line is dropped, a RETURN
+            # is kept at −1 so `inventory_sold_recon.net_sold` nets the refunded handset, and an
+            # UNATTRIBUTED line is kept at full value because a handset rung out by the admin
+            # pseudo-rep still left the door and still cost what it cost. It asks THIS home rather
+            # than testing the tokens itself, which matters more than usual here: measured live
+            # (house org, Jul–Aug 2026) all 215 `Return` lines carry a POSITIVE quantity, so a caller
+            # that spelled its own rule would have recognised every refunded handset's cost twice.
+            'app/modules/account/device_cogs.py': ('_gp',),
             'app/modules/commcalc/calculator.py': ('_VOID_TOKENS', '_is_voided'),
             'app/modules/commcalc/commission_drilldown.py': ('_is_voided',),
             'app/modules/commcalc/commission_engine.py': ('_VOID_TOKENS', '_is_voided'),
@@ -1655,6 +1664,13 @@ FACTS: dict[str, dict] = {
             # unit rule above allowing it beside the two callers that count days and the one that
             # counts months.
             'app/modules/commcalc/month_trend.py': ('_dp',),
+            # THE P&L'S DEVICE COGS (§ACCOUNT-08, mig 1141, 2026-11-30). The POS-sale basis asks
+            # which point-of-sale lines sold a HANDSET before it prices them off the distributor's
+            # ledger, and it asks THIS home with the org's own declaration — a fifth caller of the
+            # same test rather than a fifth spelling of it. It is also the first caller on the MONEY
+            # path, which is why the declaration is injectable there: the fail-closed branch for an
+            # org that has declared no vocabulary must be provable without a database.
+            'app/modules/account/device_cogs.py': ('_dp', '_dv'),
         },
     },
     'device_model_family': {
