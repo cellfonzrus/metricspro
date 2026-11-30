@@ -202,9 +202,21 @@ def _install_fake_anthropic(mode):
 
 
 # Extract just _ocr_bank_deposit_slip and exec it standalone (no DB / no app import needed).
+# `_upload_format` is the REAL one home (app/core/upload_format.py, index §CORE-20.10) — DB-free and
+# network-free, so it is dereferenced here rather than stubbed. A stub would let the media-type
+# decision drift away from the module that actually makes it in production.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from app.core import upload_format as _REAL_UPLOAD_FORMAT   # noqa: E402
+
 G = {"settings": types.SimpleNamespace(ANTHROPIC_API_KEY="sk-test"),
      "base64": _b64,
+     "_upload_format": _REAL_UPLOAD_FORMAT,
      "CLOSING_OCR_TIMEOUT_S": 30.0, "CLOSING_OCR_MAX_RETRIES": 1}
+
+# A REAL PNG header. The old fixture was b"\x89PNG-fake-bytes", which no sniffer would accept —
+# it passed only while the media type was guessed from the filename. (Same class as the invented
+# subject in harness_ai_guard_purposes §A2.)
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(64)
 _ocr_bare = copy.deepcopy(ocr)
 exec(compile(ast.fix_missing_locations(ast.Module(body=[_ocr_bare], type_ignores=[])),
              "<_ocr_bank_deposit_slip>", "exec"), G)
@@ -224,7 +236,7 @@ async def _scenario(mode):
             ticks += 1
 
     hb = asyncio.create_task(heartbeat())
-    out = await ocr_fn(b"\x89PNG-fake-bytes", "png", "claude-haiku-4-5-20251001")
+    out = await ocr_fn(PNG, "png", "claude-haiku-4-5-20251001")
     hb.cancel()
     return out, ticks, Cli
 
@@ -266,7 +278,7 @@ async def _no_key():
     _ocr_bare2 = copy.deepcopy(ocr)
     exec(compile(ast.fix_missing_locations(ast.Module(body=[_ocr_bare2], type_ignores=[])),
                  "<_ocr_bank_deposit_slip2>", "exec"), G2)
-    return await G2["_ocr_bank_deposit_slip"](b"abc", "png", "m")
+    return await G2["_ocr_bank_deposit_slip"](PNG, "png", "m")
 
 
 amt, detail, status = asyncio.run(_no_key())
@@ -284,6 +296,35 @@ sys.modules.pop("anthropic", None)   # simulate the lib genuinely missing for th
 amt, detail, status = asyncio.run(_no_raw())
 check("E3 empty raw bytes -> graceful ocr_unavailable (short-circuits before any import)",
       amt is None and status == "ocr_unavailable", str((amt, detail, status)))
+
+async def _bad_format():
+    Cli = _install_fake_anthropic("ok")
+    out = await ocr_fn(b"GARBAGE-not-an-image" * 4, "png", "m")
+    return out, Cli
+
+
+(amt, detail, status), Cli = asyncio.run(_bad_format())
+check("E3b a file whose BYTES are not a readable image is refused (never sent as image/png)",
+      amt is None and status == "ocr_unavailable"
+      and detail.get("skipped") == "unreadable_photo_format", str((amt, detail, status)))
+check("E3c …before any provider call is made (nothing spent on a request that must 400)",
+      Cli.last is None, str(Cli.last))
+check("E3d …and the refusal names what arrived instead",
+      bool(detail.get("refused_because")), str(detail))
+
+
+async def _too_big():
+    Cli = _install_fake_anthropic("ok")
+    big = _REAL_UPLOAD_FORMAT.VISION_MAX_BASE64_BYTES  # bytes: base64 of this is ~4/3 of it
+    out = await ocr_fn(PNG + bytes(big), "png", "m")
+    return out, Cli
+
+
+(amt, detail, status), Cli = asyncio.run(_too_big())
+check("E3e a photo over the provider's per-image ceiling is refused before any spend",
+      amt is None and status == "ocr_unavailable"
+      and detail.get("skipped") == "unreadable_photo_format" and Cli.last is None,
+      str((amt, status, Cli.last)))
 
 check("E4 model id is a parameter, not hard-coded (per-tenant configurable, mig 502)",
       any(a.arg == "model" for a in ocr.args.args))

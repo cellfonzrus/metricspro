@@ -490,13 +490,19 @@ check("k4. money the store rows cannot account for makes the pack SAY the store 
       and "incomplete" in " ".join(W.narrative(_P_UNEXPLAINED, _COMPANY)),
       W.narrative(_P_UNEXPLAINED, _COMPANY))
 
-_AGING_FACT = {"by_carrier": [{"carrier_id": "c", "label": "Carrier", "sell_within_days": 60,
-                               "declared": True, "attribution": "declared", "devices": 100,
-                               "under45": 60, "warn": 10, "missed": 30, "unknown_age": 0,
-                               "owed": 9.0}],
-               "devices": 100, "missed": 30, "owed": 9.0, "carriers": 1,
-               "carriers_with_no_declared_window": 0, "devices_with_no_carrier": 0,
-               "basis": "the shelf"}
+# BUILT BY THE REAL FOLD, not typed out. A hand-written fact here is a second copy of the fold's
+# output shape, and on 2026-11-29 that copy is exactly what went stale: the fold gained a
+# `within_window` field per cell and this fixture, carrying the old shape, kept asserting against a
+# fact no caller is ever served. The fold is pure and DB-free, so the lock can simply call it.
+from app.modules.payables import unsold_inventory as _UNSOLD              # noqa: E402
+_AGING_MAPS = [{"carrier_id": "c", "label": "Carrier", "sell_within_days": 60,
+                "warn_after_days": 45}]
+_AGING_SHELF = ([{"aging_bucket": "under45", "owed_to_vip": 0.09}] * 60
+                + [{"aging_bucket": "warn", "owed_to_vip": 0.09}] * 10
+                + [{"aging_bucket": "missed", "owed_to_vip": 0.09}] * 30)
+_AGING_FACT = dict(_UNSOLD.aging_by_carrier(_AGING_SHELF,
+                                            _UNSOLD.policies_from(_AGING_MAPS), _AGING_MAPS),
+                   basis="the shelf")
 _A = W._aging(_AGING_FACT, _COMPANY)
 check("k5. the aging item counts the WHOLE shelf and reports what is still inside the window — the "
       "defect was a subset in which everything was already past it",

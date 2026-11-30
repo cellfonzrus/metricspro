@@ -60,8 +60,13 @@ NEWACT = {
     ("modules/commcalc/router.py", "_row"): ["'new_activation': d['new_activation']",
                                              "'swap_excluded': d['swap_excluded']",
                                              "'cross_bucket': d['cross_bucket']"],
+    # WHICH PERIOD'S DECLARATION APPLIES moved to its own one home on 2026-11-29 (index §COMMCALC-77):
+    # `resolve_boostapp_basis` judged ONE value, so the engine was reading the basis off the single
+    # payout_config row for the period it was calculating, and the owner's ruling evaporated the month
+    # after he declared it. `basis_in_force` answers over every declaration the org has made, and THAT
+    # is what the engine must dereference — reverting to the single-value read is the defect returning.
     ("modules/commcalc/calculator.py", "calc_rep_commissions"): ["_lc.new_activation_units(",
-                                                                 "_kpi_failing.resolve_boostapp_basis("],
+                                                                 "_kpi_failing.basis_in_force("],
     # the difference report COMPOSES the platform count; it must never classify a line itself
     ("modules/commcalc/router.py", "get_dlar_vs_platform"): ["_lc.new_activation_units(",
                                                              'a.get("act_new_activation"'],
@@ -69,7 +74,8 @@ NEWACT = {
 # the KPI resolver is the one place a DERIVED rep-grain rate is resolved, and the one arithmetic
 DERIVED = {
     ("modules/commcalc/kpi_failing.py", None): ["REP_DERIVED_RATES", "def derived_rate(",
-                                                "def resolve_boostapp_basis(", "SOURCE_REP_DERIVED"],
+                                                "def resolve_boostapp_basis(", "def basis_in_force(",
+                                                "SOURCE_REP_DERIVED"],
 }
 # a bare swap/ineligible substring test over a sale line is the vocabulary escaping its home again
 BARE_EXCL = re.compile(r"""["'](?:swap|ineligible)["']\s+in\s+\w*(?:ct|contract_type|category|product)""", re.I)

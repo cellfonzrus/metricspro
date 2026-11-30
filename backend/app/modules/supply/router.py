@@ -279,7 +279,8 @@ def _read_catalog_via_portal(client, org_id: str, v: dict, confirm: bool) -> dic
 
 
 @router.post("/vendors/{vendor_id}/catalog/read")
-async def read_vendor_catalog(vendor_id: str, confirm: bool = False, org_id: str = ORG_ID):
+async def read_vendor_catalog(vendor_id: str, confirm: bool = False,
+                              authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Read this vendor's catalog NOW. ONE endpoint for "read this vendor's prices", whichever way
     this vendor is reached: it DEREFERENCES the route the vendor already declares for orders
     (order_transport.transport_for, §51) instead of asking the caller to pick.
@@ -287,7 +288,15 @@ async def read_vendor_catalog(vendor_id: str, confirm: bool = False, org_id: str
     A second endpoint per route would be two paths answering one question, and the screen would have
     to carry a copy of "which vendors are on the API" to choose between them. The answer reports
     which route ran, so nothing has to infer it.
+
+    GATED (§CORE-57.1, 2026-11-29). This signs in AT THE VENDOR with the tenant's stored vendor
+    password, which is the same act its sibling `POST /orders/{po_id}/open-session` performs behind
+    `_require_buyer`; this one asked nobody, so any signed-in person the `rep_surface` confinement
+    did not catch could trigger a vendor login and burn the portal's rate limit. The gate is the
+    one every OTHER button on the `/supply/vendors` page already asks, so nobody loses a button
+    they have today (★ NO LOCKOUT ★).
     """
+    _require_vendor_admin(authorization, org_id)
     from app.modules.supply import order_transport as _tr
     client = sb()
     try:
@@ -739,7 +748,16 @@ def _live_pull(org_id, sid, po_id, mode, timeout=240):
 def capture_confirmation(po_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Read the page the live vendor window is on NOW. When it is the vendor's confirmation page (the
     configured pattern), the order number / total / screenshot are written back and the PO becomes
-    submitted. When it is not, nothing is written and the answer says so."""
+    submitted. When it is not, nothing is written and the answer says so.
+
+    GATED (§CORE-57.1, 2026-11-29) — the SIBLING of the vendor-portal defect, found by sweeping this
+    module's own writes rather than waiting for the next rotation. It took `authorization` only to
+    ATTRIBUTE the capture (`_who`), and a parameter used for attribution is not a gate: it recorded a
+    vendor order reference and flipped a purchase order to `submitted` for anybody signed in, while
+    its three neighbours that record the same kind of fact — submit, confirm-manual, status — all ask
+    `_require_buyer`. Nobody loses a button: reaching a live vendor window at all goes through
+    `open-session`, which already asks the same gate."""
+    _require_buyer(authorization, org_id)
     from app.core.service_role import require_browser_service
     require_browser_service()
     client = sb()

@@ -61,6 +61,28 @@ Proves:
            human's row.
   I. NEGATIVE CONTROLS — the lock fails on code that reintroduces the defect, so a green §H means
      something.
+
+SECOND OWNER REPORT (2026-11-29), verbatim: *"Abdullah was trying to close ny logistics but it gave
+hike rot that somebody had already closed , it should be able to take multiple closing s"*. The
+mechanism above was right and UNREACHABLE: migration 1080 had never been applied (measured — the
+live project answers "Could not find the table 'commcalc.closing_grain_config'"), so every tenant's
+read returned [] and resolved to the house default, and §29.13 recorded "no screen yet", so no admin
+of any tenant could have written the row either. A declaration with no surface is the house answer
+everywhere, silently. Added for that:
+
+  J. EVERY TENANT reads ITS OWN declaration — the live NY LOGISTICS / 7710 / 2026-11-28 shape
+     accepts both reps and SUMS their envelopes, while the tenant that declared nothing is still
+     protected; and one tenant's row never answers another tenant's question.
+  K. THE SETTING IS REACHABLE — the Store Setup screen (the one that already owns the
+     closing-source setting, so not a second screen) reads it, writes the company default, writes
+     and clears a per-store override, sets several stores at once, and re-words none of the copy.
+  L. THE MIGRATION CAN BE APPLIED — it grants `service_role` what it creates. 1080 is numbered below
+     the grant guard's CUTOFF and was grandfathered as applied; it is not, so without the grant
+     applying it would create a table PostgREST cannot serve, every read would come back empty, and
+     the defect would survive its own fix.
+  M. THE ENDPOINTS, DRIVEN FOR REAL — GET/PUT, the clear path, the refused vocabulary, and WHO may
+     declare it (a store- or market-scoped caller and an unresolved one are all refused 403 and
+     write nothing).
 """
 import sys
 import os
@@ -479,6 +501,308 @@ _old_for_row = f"{LUXE}|Nostrand|rana bilal|2026-10-10"
 check("I5 the OLD key really did let two reps through — the defect reproduces on the old formula",
       _old_for_row != dk.for_row(LUXE, "Nostrand", "moza ali", "2026-10-10", grain=cg.GRAIN_REP_DAY))
 
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+# J. EVERY TENANT, MEASURED AGAINST ITS OWN DECLARATION (owner directive 2026-10-30)
+#
+# OWNER REPORT (2026-11-29), verbatim: *"Abdullah was trying to close ny logistics but it gave hike
+# rot that somebody had already closed , it should be able to take multiple closing s"*.
+#
+# MEASURED LIVE BEFORE WRITING A LINE (read-only, Supabase REST, 2026-11-29), org
+# ba084e25-adcf-4d4d-9cc5-d3728775513f, store 7710:
+#   · 2026-11-28 — Ahmed accepted 23:37 ($130 cash); Mohammad Ansari refused THREE times (23:43,
+#     23:44, 23:45), `refusal_code = store_day_already_closed`, detail *"store '7710' on 2026-11-28
+#     is already closed by 'Ahmed'"*.
+#   · The same refusal on 2026-11-22 (Ahmed, held by Zohaib Ali) and 2026-11-13 (Zohaib Ali, held by
+#     Manan Ali). The store really does run an envelope per rep; it is on the wrong side of a rule.
+#   · `commcalc.closing_grain_config` DOES NOT EXIST in the live project (PostgREST: *"Could not
+#     find the table"*). Migration 1080 was never applied, so `_closing_grain_rows` returns [] for
+#     EVERY tenant and every one of them resolves to the house default with no way to say otherwise
+#     — and §29.13 recorded "no screen yet", so nothing could have written the row either.
+#
+# THE CLASS, NOT THE INSTANCE. "NY LOGISTICS cannot take two closings" is the instance. The general
+# fact that was wrong is that **a tenant's declared answer to "how many closings does one store-day
+# take" was unreachable**: the registry, the resolver, the endpoints and the locks all existed and
+# all dereferenced each other correctly, and no admin of ANY tenant could set the row they read. A
+# declaration with no surface is the same defect as a declaration with a second copy — the house
+# answer wins everywhere, silently, for everybody. So the fix is not a row for one store: it is the
+# surface, for every tenant, plus the grant that lets the table be applied at all (§L).
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\n== J. every tenant reads ITS OWN declaration, and never another tenant's ==")
+NYLOG = "ba084e25-adcf-4d4d-9cc5-d3728775513f"
+
+# J1-J4 — the live shape, reproduced: two tenants, the same store code, opposite declarations.
+_dbj = wire(grain_rows=[{"id": "g1", "org_id": NYLOG, "store_code": None, "grain": "rep_day"}])
+_a = submit("Ahmed", store="7710", cash="130", date="2026-11-28", org=NYLOG)
+_b = submit("Mohammad Ansari", store="7710", cash="40", date="2026-11-28", org=NYLOG)
+check("J1 the tenant that DECLARED an envelope per rep accepts the second person",
+      _a is None and _b is None, detail=f"first={_a} second={_b}")
+_rows_j = [r for r in _dbj.tables.get("daily_closing", [])
+           if r.get("store_code") == "7710" and r.get("close_date") == "2026-11-28"]
+check("J2 both envelopes are STORED — each counted, neither overwriting the other",
+      len(_rows_j) == 2, detail=f"{len(_rows_j)} rows")
+check("J3 the store-day's declared cash is the SUM of the envelopes ($130 + $40)",
+      round(sum(float(r.get("t_cash") or 0) for r in _rows_j), 2) == 170.0,
+      detail=str([r.get("t_cash") for r in _rows_j]))
+check("J4 the two rows carry DIFFERENT dedup keys, so the database index lets both stand",
+      len({r.get("dedup_key") for r in _rows_j}) == 2,
+      detail=str([r.get("dedup_key") for r in _rows_j]))
+
+# J5 — the leak direction. The SAME config rows, asked by a DIFFERENT tenant: one tenant declaring
+# `rep_day` must never answer another tenant's question, or a store-day's cash doubles on a tenant
+# that never asked for it. This is the cross-tenant half the 2026-10-30 rule requires.
+_dbk = wire(grain_rows=[{"id": "g1", "org_id": NYLOG, "store_code": None, "grain": "rep_day"}])
+_c = submit("Rana Bilal", store="Nostrand", cash="230", org=LUXE)
+_d = submit("moza ali", store="Nostrand", cash="140", org=LUXE)
+check("J5 the OTHER tenant is still protected — its second person is refused",
+      _c is None and _d is not None and _d[0] == 409, detail=f"first={_c} second={_d}")
+check("J6 and no second row reached its store-day",
+      len(closings(_dbk)) == 1, detail=f"{len(closings(_dbk))} rows")
+check("J7 one tenant's row never resolves another tenant's question (pure)",
+      cg.resolve([{"org_id": NYLOG, "store_code": None, "grain": "rep_day"}]) == cg.GRAIN_REP_DAY
+      and "org_id" not in cg.resolve.__doc__.split("Precedence")[0].split("cfg_rows")[0])
+check("J8 the config read is ORG-SCOPED at the one read site — the rows a resolver sees are "
+      "already one tenant's",
+      '.eq("org_id", org_id)' in fn_src("_closing_grain_rows"))
+check("J9 a store override in one tenant is keyed by store ALONE, so the org scope of the READ is "
+      "the only thing keeping tenants apart — and it is locked by J8",
+      cg.resolve([{"store_code": "7710", "grain": "rep_day"}], "7710") == cg.GRAIN_REP_DAY)
+
+# J10 — the vocabulary this registry owns is a POLICY (a switch), not a tenant's own words, so a
+# house default is RIGHT here and the 2026-10-30 ban on defaulted vocabularies does not apply. Said
+# explicitly because the two rules look alike and the next author will have to tell them apart.
+check("J10 the grain is a POLICY switch with a house default, not a tenant's own vocabulary "
+      "(so `for_row` may default it, and §A6 folds an unknown value rather than inventing a third)",
+      cg.HOUSE_DEFAULT in cg.GRAINS and len(cg.GRAINS) == 2
+      and dk.for_row(NYLOG, "7710", "Ahmed", "2026-11-28")
+      == dk.for_row(NYLOG, "7710", "Ahmed", "2026-11-28", grain=cg.HOUSE_DEFAULT))
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+# K. THE SETTING IS REACHABLE — an admin can declare it, on the screen that already owns the
+#    closing-source setting (no second screen: the duplicate-check gate, CLAUDE.md)
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\n== K. the screen: an admin of any tenant can declare the grain ==")
+STORES_PAGE = "../frontend/src/app/(platform)/storeops/setup/stores/page.tsx"
+_page = open(STORES_PAGE).read()
+check("K1 the Store Setup page READS the setting", "'/api/v1/closing/grain-config'" in _page)
+check("K2 it writes the COMPANY DEFAULT — a grain and NO store code, which is the org-default row",
+      "putGrain({ grain: value }" in _page)
+check("K3 it writes a PER-STORE override, and CLEARS it back to the company default",
+      "{ store_code: code, grain: value }" in _page and "{ store_code: code, clear: true }" in _page)
+check("K3b and it sets SEVERAL stores in one call, through the same endpoint",
+      "{ store_codes: grnBulkCodes, grain: grnBulkValue }" in _page)
+_grain_puts = len(re.findall(r"grain-config'\s*,\s*\{\s*method:\s*'PUT'", _page))
+check("K3c every write goes through ONE browser-side caller, so a second write path cannot behave "
+      "differently (the same reason the backend has one row-writer)",
+      _grain_puts == 1 and "async function putGrain(" in _page,
+      detail=f"{_grain_puts} PUT call sites")
+check("K3f and that one caller RE-READS the setting afterwards, so the screen shows what the "
+      "server stored rather than what the browser hoped",
+      bool(re.search(r"async function putGrain\(.*?method: 'PUT'.*?await api\('/api/v1/closing/grain-config'\)"
+                     r"\s*\n\s*setGrnCfg", _page, re.S)))
+check("K3d the endpoint can actually clear an override (without it the column's "
+      "\u2018company default\u2019 option would 400 forever)",
+      "_closing_grain_clear_one" in ROUTER_SRC
+      and "payload.clear" in fn_src("put_closing_grain_config"))
+check("K3e and the ORG DEFAULT itself cannot be cleared — there is nothing above it but the "
+      "code's house default",
+      "cannot be cleared" in fn_src("put_closing_grain_config"))
+check("K4 the words come from the API's own labels/help, not re-worded in the browser "
+      "(one fact, one home)",
+      not re.search(r"One closing (for|per)", _page) and "grnCfg?.labels" in _page)
+check("K5 RULE TWO — no tenant, store or carrier name in the new copy",
+      not re.search(r"ny\s*logistics|luxelink|cellfonz|vzone|boost|7710|nostrand",
+                    _page, re.I), detail="a tenant name reached the page")
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+# L. THE MIGRATION CAN ACTUALLY BE APPLIED — it grants what it creates
+#
+# Mig 1080 is numbered below `harness_data_api_grant_guard.CUTOFF` (1089) and was therefore
+# GRANDFATHERED by that gate as an already-applied table. It is not applied: the table does not
+# exist in the live project (measured above). Supabase stopped auto-granting new tables on
+# 2026-10-30, so applying 1080 as written would create a table PostgREST cannot serve and every
+# read would come back `42501 permission denied` — the config would read as "no rows", i.e. the
+# house default, i.e. exactly the defect it is meant to end, and silently. The grant is added here
+# rather than in a new migration because the file has never run: there is nothing to preserve.
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\n== L. the migration grants what it creates (house rule, Supabase 2026-10-30) ==")
+check("L1 migration 1080 grants closing_grain_config to service_role",
+      re.search(r"grant\s+[^;]*\bon\s+commcalc\.closing_grain_config\s+to\s+service_role",
+                _mig, re.I) is not None)
+check("L2 the grant comes AFTER the create table (a grant on nothing is a no-op)",
+      (_mig.lower().find("grant") > _mig.lower().find("create table if not exists commcalc.closing_grain_config")))
+check("L3 service_role ONLY — no anon / authenticated grant widens exposure",
+      not re.search(r"grant\s+[^;]*\bon\s+commcalc\.closing_grain_config\s+to\s+[^;]*\b(anon|authenticated)\b",
+                    _mig, re.I))
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+# M. THE ENDPOINTS, DRIVEN FOR REAL — what the screen in §K is talking to (integration)
+#    Same in-memory client, the real `get_closing_grain_config` / `put_closing_grain_config`.
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\n== M. the endpoints behind the screen ==")
+_dbm = wire(org=NYLOG)
+_got = cr.get_closing_grain_config(org_id=NYLOG)
+check("M1 GET offers both choices, the house default, and a label + help sentence for each",
+      set(_got["grains"]) == set(cg.GRAINS) and _got["house_default"] == cg.HOUSE_DEFAULT
+      and all(_got["labels"].get(g) and _got["help"].get(g) for g in cg.GRAINS))
+check("M2 a tenant with no row reads the house default — one closing a day",
+      _got["org_default"] == cg.GRAIN_STORE_DAY and _got["overrides"] == [])
+
+_put = cr.put_closing_grain_config(cr.PutClosingGrainIn(grain="rep_day"), org_id=NYLOG)
+check("M3 PUT with no store code sets the COMPANY DEFAULT",
+      _put["ok"] and _put["scope"] == "org_default"
+      and cr.get_closing_grain_config(org_id=NYLOG)["org_default"] == cg.GRAIN_REP_DAY)
+_put2 = cr.put_closing_grain_config(
+    cr.PutClosingGrainIn(store_code="7710", grain="store_day"), org_id=NYLOG)
+_got2 = cr.get_closing_grain_config(store_code="7710", org_id=NYLOG)
+check("M4 PUT with a store code sets an OVERRIDE that beats the company default",
+      _put2["scope"] == "store" and _got2["effective"] == cg.GRAIN_STORE_DAY
+      and [o["store_code"] for o in _got2["overrides"]] == ["7710"])
+_cl = cr.put_closing_grain_config(
+    cr.PutClosingGrainIn(store_code="7710", clear=True), org_id=NYLOG)
+_got3 = cr.get_closing_grain_config(store_code="7710", org_id=NYLOG)
+check("M5 CLEAR removes the override and the store follows the company default again",
+      _cl.get("cleared") is True and _got3["overrides"] == []
+      and _got3["effective"] == cg.GRAIN_REP_DAY)
+try:
+    cr.put_closing_grain_config(cr.PutClosingGrainIn(clear=True), org_id=NYLOG)
+    _org_clear = None
+except HTTPException as e:
+    _org_clear = (e.status_code, str(e.detail))
+check("M6 the COMPANY DEFAULT cannot be cleared — there is nothing above it to fall back to",
+      bool(_org_clear) and _org_clear[0] == 400, detail=str(_org_clear))
+try:
+    cr.put_closing_grain_config(cr.PutClosingGrainIn(grain="whenever"), org_id=NYLOG)
+    _bad = None
+except HTTPException as e:
+    _bad = (e.status_code, str(e.detail))
+check("M7 a value outside the vocabulary is REFUSED at the endpoint, not folded quietly",
+      bool(_bad) and _bad[0] == 400, detail=str(_bad))
+# M8-M10 — WHO may declare it. Whether a store-day may hold two declarations of the SAME cash is a
+# company-wide setting, so a store- or market-scoped caller (the DM / rep shape) must not reach it,
+# and an unresolved caller — a missing or invalid Authorization header, which arrives as `{}` — must
+# not be treated as company-wide (the 2026-07-26 settings audit's defect, locked here for this
+# endpoint too).
+for _label, _perms, _code in (
+        ("M8 a store-scoped caller (the confined rep/DM shape) is refused 403",
+         {"__resolved": True, "scope": "store"}, 403),
+        ("M9 a market-scoped caller is refused 403",
+         {"__resolved": True, "scope": "market"}, 403),
+        ("M10 an UNRESOLVED caller — no valid token at all — is refused, never read as company-wide",
+         {}, 403)):
+    _mdb = wire(org=NYLOG)
+    cr._caller_perms = lambda client, auth, _p=_perms: dict(_p)
+    try:
+        cr.put_closing_grain_config(cr.PutClosingGrainIn(grain="rep_day"), org_id=NYLOG)
+        _perm = None
+    except HTTPException as e:
+        _perm = (e.status_code, str(e.detail))
+    check(_label, bool(_perm) and _perm[0] == _code, detail=str(_perm))
+    check(_label.split()[0] + "b and the refused PUT wrote NOTHING",
+          not _mdb.tables.get("closing_grain_config"),
+          detail=str(_mdb.tables.get("closing_grain_config")))
+# M11 — a company-wide admin CAN, or the setting would be unreachable again, which is this defect.
+_mdb = wire(org=NYLOG)
+cr._caller_perms = lambda client, auth: {"__resolved": True, "scope": "all"}
+check("M11 a company-wide admin CAN declare it (the setting must be reachable, which is the "
+      "whole defect)",
+      cr.put_closing_grain_config(cr.PutClosingGrainIn(grain="rep_day"), org_id=NYLOG)["ok"])
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+# N. THE TWO THINGS THE SECURITY PASS NAMED (2026-11-29) — fixed for BOTH siblings
+#
+#  1. `clear: Any` was TRUTHINESS-tested, so the string "false" (and "0", and "no") asked to KEEP a
+#     setting and DELETED it. A client that serialises booleans as strings would have taken a store
+#     off its override while saying not to.
+#  2. the delete filtered `eq("store_code", code)`, which is case-SENSITIVE, while the unique index
+#     is on `upper(store_code)` and `resolve` folds case — so clearing an override saved under
+#     another casing removed nothing and left the store on its old setting, silently. (The store-code
+#     casing trap has already produced a phantom store in this schema.)
+#
+# Both lived in the closing-SOURCE endpoint since October and were inherited by the grain endpoint
+# with its `clear`. Fixing one and not the other is the same defect wearing a hat (CLAUDE.md, "find
+# the siblings before you ship"), so ONE home answers both for both: `closing_source.declared_true`
+# and `closing_source.override_row_id`.
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\n== N. a flag is declared, and an override is found however it was cased ==")
+from app.modules.closing import closing_source as cs             # noqa: E402
+
+check("N1 a real boolean is honoured both ways",
+      cs.declared_true(True) is True and cs.declared_true(False) is False)
+check("N2 the STRING 'false' does NOT delete a row — the defect",
+      all(cs.declared_true(v) is False for v in ("false", "False", "0", "no", "off", "n", "")))
+check("N3 the affirmative spellings a client may send DO",
+      all(cs.declared_true(v) is True for v in ("true", "TRUE", " yes ", "1", "on", "y", 1, 2.5)))
+check("N4 an unrecognised value is NOT a delete — the safe reading of a flag we cannot parse",
+      all(cs.declared_true(v) is False for v in (None, "maybe", {}, [], "null", 0, 0.0)))
+
+_rows_n = [{"id": "r1", "store_code": "b-1115", "grain": "rep_day"},
+           {"id": "r2", "store_code": None, "grain": "store_day"}]
+check("N5 an override is found however the caller cased the code (the index folds case, so must this)",
+      cs.override_row_id(_rows_n, "B-1115") == "r1"
+      and cs.override_row_id(_rows_n, "b-1115") == "r1"
+      and cs.override_row_id(_rows_n, " B-1115 ") == "r1")
+check("N6 the ORG DEFAULT row (blank store code) can never be found by a clear",
+      cs.override_row_id(_rows_n, "") is None and cs.override_row_id(_rows_n, None) is None)
+check("N7 a store with no override resolves to None — nothing to clear is not an error",
+      cs.override_row_id(_rows_n, "7710") is None)
+
+# N8-N11 — BEHAVIOURAL, through the real endpoints, at the casing that used to fail.
+_dbn = wire(org=NYLOG)
+cr._caller_perms = lambda client, auth: {"__super_admin": True, "__resolved": True}
+cr.put_closing_grain_config(cr.PutClosingGrainIn(store_code="b-1115", grain="rep_day"), org_id=NYLOG)
+check("N8 an override saved as 'b-1115' is cleared by a request that says 'B-1115'",
+      cr.put_closing_grain_config(cr.PutClosingGrainIn(store_code="B-1115", clear=True),
+                                  org_id=NYLOG).get("cleared") is True
+      and cr.get_closing_grain_config(org_id=NYLOG)["overrides"] == [])
+cr.put_closing_grain_config(cr.PutClosingGrainIn(store_code="7710", grain="rep_day"), org_id=NYLOG)
+try:
+    _kept = cr.put_closing_grain_config(cr.PutClosingGrainIn(store_code="7710", clear="false"), org_id=NYLOG)
+except HTTPException as e:
+    _kept = (e.status_code, str(e.detail))
+check("N9 clear='false' does NOT delete the override — it is read as a write and refused for want "
+      "of a grain, rather than quietly removing the row",
+      [o["store_code"] for o in cr.get_closing_grain_config(org_id=NYLOG)["overrides"]] == ["7710"],
+      detail=str(_kept))
+check("N10 the org-default row survives a store clear, whatever the casing",
+      cr.get_closing_grain_config(org_id=NYLOG)["org_default"] in cg.GRAINS)
+_none = cr.put_closing_grain_config(cr.PutClosingGrainIn(store_code="NO-SUCH", clear=True), org_id=NYLOG)
+check("N11 clearing a store that has no override is a no-op, not an error",
+      _none.get("cleared") is True
+      and [o["store_code"] for o in cr.get_closing_grain_config(org_id=NYLOG)["overrides"]] == ["7710"])
+
+# N12-N15 — THE SIBLING. The closing-SOURCE endpoint carried both defects first; it is fixed in the
+# same change, and the lock below fails the build if either endpoint stops dereferencing the home.
+_dbs = wire(org=NYLOG)
+cr.put_closing_source_config(cr.PutClosingSourceIn(store_code="b-1115", source="b2b_derived"), org_id=NYLOG)
+check("N12 the SIBLING clears an override saved under another casing too",
+      cr.put_closing_source_config(cr.PutClosingSourceIn(store_code="B-1115", clear=True),
+                                   org_id=NYLOG).get("cleared") is True
+      and cr.get_closing_source_config(org_id=NYLOG)["store_overrides"] == [])
+cr.put_closing_source_config(cr.PutClosingSourceIn(store_code="7710", source="b2b_derived"), org_id=NYLOG)
+try:
+    cr.put_closing_source_config(cr.PutClosingSourceIn(store_code="7710", clear="0"), org_id=NYLOG)
+except HTTPException:
+    pass   # refused for want of a source, which is the point: it did not DELETE
+check("N13 and clear='0' does not delete the sibling's override either",
+      [o["store_code"] for o in cr.get_closing_source_config(org_id=NYLOG)["store_overrides"]] == ["7710"])
+_PUT_GRAIN, _PUT_SRC = fn_src("put_closing_grain_config"), fn_src("put_closing_source_config")
+_CLR_GRAIN, _CLR_SRC = fn_src("_closing_grain_clear_one"), fn_src("_closing_source_clear_one")
+check("N14 LOCK — BOTH endpoints dereference the one flag reader; neither truthiness-tests the flag",
+      all("_closing_src.declared_true(payload.clear)" in f for f in (_PUT_GRAIN, _PUT_SRC))
+      and not any(re.search(r"if\s+payload\.clear\s*:", f) for f in (_PUT_GRAIN, _PUT_SRC)))
+check("N15 LOCK — BOTH deleters find the row through the one matcher and delete by id, never by a "
+      "case-sensitive store_code filter",
+      all("_closing_src.override_row_id(rows, code)" in f and '.eq("id", _row_id)' in f
+          and 'eq("store_code", code)' not in f for f in (_CLR_GRAIN, _CLR_SRC)))
+check("N16 NEGATIVE CONTROL — the old spellings WOULD trip N14 and N15",
+      bool(re.search(r"if\s+payload\.clear\s*:", "    if payload.clear:"))
+      and 'eq("store_code", code)' in '.eq("org_id", org_id).eq("store_code", code)')
 
 print(f"\n{len(PASS)} passed / {len(FAIL)} failed")
 if FAIL:

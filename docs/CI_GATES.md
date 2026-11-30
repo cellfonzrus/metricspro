@@ -18,7 +18,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 |---|---|---|
 | `access-probe-rotation.yml` | 1 | `schedule`, `workflow_dispatch` |
 | `branch-base-guard.yml` | 1 | `pull_request_target`, `workflow_dispatch` |
-| `carrier-vocab-guard.yml` | 57 | `pull_request`, `push`, `workflow_dispatch` |
+| `carrier-vocab-guard.yml` | 58 | `pull_request`, `push`, `workflow_dispatch` |
 | `data-qa-guard.yml` | 4 | `pull_request`, `push`, `workflow_dispatch` |
 | `deploy-reachability.yml` | 1 | `deployment_status`, `workflow_dispatch` |
 | `deploy-website.yml` | 1 | `push`, `workflow_dispatch` |
@@ -33,7 +33,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 659 gates
+## Gated — 666 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -343,6 +343,7 @@ the Runs on column is how you can tell.
 | `harness_labour_vocabulary.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_landing_identity.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_landing_identity_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_landing_tiles_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ledger_batch.py` | `carrier-vocab-guard.yml` | Multi-month ledger upload proof (DB-free, the real endpoints) (`ledger-batch-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ledger_batch_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ledger_identity_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -439,6 +440,7 @@ the Runs on column is how you can tell.
 | `harness_pay_visibility.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pay_write_gate_lock.py` | `org-scope-guard.yml` | Employee pay writes + change-log identity (`employee-write-locks`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payable_attributes.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_payable_carrier_declared.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payable_rebuild_preflight.py` | `carrier-vocab-guard.yml` | Payable rebuild write-preflight proof (a rebuild never deletes what it cannot replace) (`payable-rebuild-preflight-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payables_declared_source.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payables_device_rows.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -533,6 +535,7 @@ the Runs on column is how you can tell.
 | `harness_punch_driven_pay.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_py_string_reader_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rbac_superadmin_any_membership.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_ready_app_basis_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ready_app_denominator.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_receipt_formats.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_recompute_rep_e2e.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -555,11 +558,13 @@ the Runs on column is how you can tell.
 | `harness_report_toolbar_coverage.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_residual_per_sub.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_revenue_scope.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_role_home_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_roles_module_catalog.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rollup_keyset_scope.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_roster_reach.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_roster_visibility.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_round_trip_ratchet.py` | `org-scope-guard.yml` | Round-trip ratchet (no page load queries once per item; the backlog only shrinks) (`round-trip-ratchet`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_route_authority_platform.py` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_route_table.py` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_router_gate_dereference.py` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_row_save_lock.py` | `org-scope-guard.yml` | One row, one save (employee-record editors) (`row-save-lock`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -660,6 +665,7 @@ the Runs on column is how you can tell.
 | `harness_undefined_names_lock.py` | `org-scope-guard.yml` | No undefined names under backend/app (`undefined-names`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_unique_numbers_lock.py` | `org-scope-guard.yml` | Migration and index numbers are claimed once (`unique-numbers`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_upload_trace_coverage.py` | `carrier-vocab-guard.yml` | Store-takeover evaluation proof (DB-free, the real booking homes) (`store-takeover-eval-proof`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_user_ui_pref.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_valuation.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_vendor_price_compare.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_vendor_rebate_landing.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |

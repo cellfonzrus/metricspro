@@ -281,6 +281,73 @@ check("H5 an empty allow-list reads as the declared default, not as anything goe
       uf.allowed(b"%PDF-1.7", "w9.pdf", ())[0] is True
       and uf.allowed(b"\x89PNG\r\n\x1a\n", "w9.png", ())[0] is False)
 
+print("\n§K  WHAT MEDIA TYPE A VISION REQUEST DECLARES HAS THE SAME ONE HOME")
+# THE DEFECT THIS PINS (2026-11-29, index §CORE-20.10). THREE outbound vision calls each answered
+# "what kind of bytes are these" from the FILENAME — `"image/png" if ext == "png" else "image/jpeg"`
+# in the drop-off label read and twice in closing's deposit-slip OCR, and `"image/png"` for anything
+# not a PDF in commcalc's invoice read. A phone photograph saved as HEIC, or a JPEG named `.png`,
+# was therefore DECLARED AS SOMETHING IT IS NOT, and the provider refused the request before reading
+# anything. The drop-off text read failed on EVERY photograph in production for that reason while
+# the audit trail said only `BadRequestError` — because the call site kept the exception's class and
+# threw the provider's explanation away. Both halves are locked here.
+DROPOFF_LABEL = os.path.join(ROOT, "backend/app/modules/storeops/dropoff_label.py")
+CLOSING = os.path.join(ROOT, "backend/app/modules/closing/router.py")
+AGENCY = os.path.join(ROOT, "backend/app/modules/commcalc/agency.py")
+_dl, _cl, _ag = read(DROPOFF_LABEL), read(CLOSING), read(AGENCY)
+
+
+def _code_only(src: str) -> str:
+    """The file's CODE, with comments removed — so a comment that QUOTES the defect it fixed does
+    not read as the defect. The old line is worth keeping written down next to the new one; it must
+    not be what this lock sees."""
+    out = []
+    for line in src.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("#"):
+            continue
+        out.append(line.split("  # ", 1)[0] if "  # " in line else line)
+    return "\n".join(out)
+
+
+_dl_code, _cl_code, _ag_code = _code_only(_dl), _code_only(_cl), _code_only(_ag)
+_VISION_SITES = {"storeops/dropoff_label.py": _dl_code, "closing/router.py": _cl_code,
+                 "commcalc/agency.py": _ag_code}
+
+check("K1 the supported formats and the media type each declares live in the one home",
+      "VISION_MEDIA_TYPES = {" in read(FORMAT_HOME)
+      and sorted(uf.VISION_MEDIA_TYPES) == ["gif", "jpeg", "png", "webp"])
+for _name, _src in sorted(_VISION_SITES.items()):
+    check("K2 [%s] asks the one home for the media type" % _name,
+          "vision_media_type(" in _src)
+    check("K3 [%s] keeps NO extension-guessed media type of its own" % _name,
+          'if ext == "png"' not in _src and 'if str(ext).lower() == "png"' not in _src
+          and 'else "image/jpeg"' not in _src and 'endswith(".pdf") else "image/png"' not in _src)
+check("K4 ★ a HEIC photograph is NOT declared as a JPEG — it is refused, before any spend",
+      uf.vision_media_type(bytes(4) + b"ftypheic" + bytes(32)) is None
+      and uf.sniff(bytes(4) + b"ftypheic" + bytes(32)) == "heic")
+check("K5 ★ …and the refusal NAMES the format, which is the part a rep can act on",
+      "HEIC" in uf.vision_refusal_sentence("heic")
+      and "JPEG" in uf.vision_refusal_sentence("heic"))
+check("K6 the bytes decide, never the name: a JPEG called .png is declared image/jpeg",
+      uf.vision_media_type(b"\xff\xd8\xff\xe0" + bytes(32)) == "image/jpeg")
+check("K7 every format the model accepts really is sniffable (no unreachable row)",
+      all(f in uf.MAGIC for f in uf.VISION_MEDIA_TYPES))
+check("K8 recognising a camera format did NOT widen any upload route",
+      uf.DEFAULT_FORMATS == ("pdf", "jpeg")
+      and uf.allowed(bytes(4) + b"ftypheic", "photo.jpg", ())[0] is False
+      and uf.allowed(b"RIFF1234WEBPxx", "photo.webp", ())[0] is False)
+check("K9 the provider's published size ceiling is compared against the ENCODED length",
+      uf.base64_len_of(3) == 4 and uf.base64_len_of(1) == 4
+      and uf.vision_too_large(8 * 1024 * 1024) is True        # 8 MB raw -> ~10.7 MB base64
+      and uf.vision_too_large(7 * 1024 * 1024) is False)
+check("K10 ★ the error recorded for a failed call is the REASON, not just the class",
+      'f"{type(e).__name__}: {str(e)}"' in _dl_code
+      and '{"error": f"{type(e).__name__}"}' not in _dl_code)
+check("K11 …and the trail bounds and redacts it in the one home, not at the call site",
+      'redact(error)[:300]' in read(os.path.join(ROOT, "backend/app/modules/billing/ai_meter.py")))
+check("K12 CONTROL: the scan is reading real call sites, not empty strings",
+      all(len(v) > 2000 and "messages.create(" in v for v in _VISION_SITES.values()))
+
 print("\n§I  WIRING")
 check("I1 the router imports the one home", "import wholesale_w9 as _w9" in ROUTER_SRC)
 check("I2 the checkout asks it before anything is written",

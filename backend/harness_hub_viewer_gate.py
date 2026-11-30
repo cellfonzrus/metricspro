@@ -50,6 +50,18 @@ VIEWER_HUBS = {
     "workforce (curated)": os.path.join(PLAT, "storeops", "page.tsx"),
     "payroll (curated)": os.path.join(PLAT, "payroll", "page.tsx"),
 }
+# THE MODULE LANDING (§CORE-56, owner 2026-11-29) renders HubTiles too — one tile per module this
+# viewer has. It reaches the gate THROUGH `lib/viewer-modules.tsx`, which is the one derivation of
+# "which modules does this viewer have" that the SIDEBAR's checkboxes read as well. A page cannot
+# call `useHubGate` itself AND read a shared derivation of it without having two answers, so this
+# lock now asks each consumer for the file that carries its gate call rather than assuming it is the
+# page — and the indirection is pinned, so the landing cannot quietly stop going through it.
+VIEWER_HUBS["module landing"] = os.path.join(PLAT, "home", "page.tsx")
+#: consumer → the file that must import and call the one home (default: the page itself)
+GATE_VIA = {"module landing": os.path.join(FRONT, "lib", "viewer-modules.tsx")}
+#: consumer → what the page must import to reach it, when not the gate directly
+GATE_IMPORT = {"module landing": "@/lib/viewer-modules"}
+
 DESIGNER = os.path.join(PLAT, "admin", "dashboards", "page.tsx")
 # The curated hubs are the ones holding a hand-woven HubGroup[] literal AND a KPI/StatTile row.
 CURATED = {"workforce (curated)", "payroll (curated)"}
@@ -118,8 +130,18 @@ print("\n§B  every HubTiles consumer dereferences the one home")
 for name, path in sorted(VIEWER_HUBS.items()):
     src = read(path) if os.path.exists(path) else ""
     check("%s: exists" % name, bool(src), path)
-    check("%s: imports the one home" % name, "@/lib/hub-gate" in src)
-    check("%s: calls useHubGate()" % name, calls(src, "useHubGate"))
+    # The page imports whatever carries its gate: the gate itself, or the shared derivation that
+    # does. Either way the CALL has to be in that file, which is what the next check asks.
+    check("%s: imports the one home" % name, GATE_IMPORT.get(name, "@/lib/hub-gate") in src,
+          "expected %s" % GATE_IMPORT.get(name, "@/lib/hub-gate"))
+    via = GATE_VIA.get(name, path)
+    gsrc = read(via) if os.path.exists(via) else ""
+    check("%s: calls useHubGate() (in %s)" % (name, os.path.basename(via)), calls(gsrc, "useHubGate"))
+    if via != path:
+        check("%s: its derivation imports the one home" % name, "@/lib/hub-gate" in gsrc, via)
+        check("%s: and widens nothing — it retypes no predicate" % name,
+              not [pr for pr in ("canSeeItem", "carrierOKActive", "verticalOK") if calls(gsrc, pr)],
+              "read them from lib/hub-gate.ts")
     # What it renders must be the GATED set, never the raw literal/nav items.
     rendered = re.search(r"<HubTiles\s+groups=\{([A-Za-z0-9_.]+)\}", src)
     check("%s: renders a gated groups value" % name, rendered is not None, "no <HubTiles groups={…}>")

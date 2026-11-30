@@ -145,16 +145,25 @@ def test_the_accessory_gap_is_measured_against_the_targets_the_tenant_saved():
 # stock — and report every device as past its window. The per-carrier fold over the WHOLE shelf has
 # one home (`payables/unsold_inventory.aging_by_carrier`, proved by `harness_device_aging_policy.py`
 # §I) and the review QUOTES it. What is pinned here is that the quote is honest.
+#: Two carriers, with the windows and shelves this test needs — and BUILT BY THE REAL FOLD rather
+#: than typed out. A hand-written fact is a second copy of the fold's output shape, and on
+#: 2026-11-29 that copy went stale: the fold gained a `within_window` field per cell and this
+#: fixture, carrying the old shape, went on asserting against a fact no caller is ever served.
+#: `aging_by_carrier` is pure and DB-free, so the test can just call it.
+_AGING_MAPS = [{"carrier_id": "c1", "label": "Shape One", "sell_within_days": 12,
+                "warn_after_days": 8},
+               # DECLARES NO WINDOW: the house default answers for it, and the cell says so.
+               {"carrier_id": "c2", "label": "Shape Two"}]
+_AGING_SHELF = [{"carrier_id": "c1", "aging_bucket": "warn", "owed_to_vip": 300.0},
+                {"carrier_id": "c1", "aging_bucket": "missed", "owed_to_vip": 100.0},
+                {"carrier_id": "c2", "aging_bucket": "under45", "owed_to_vip": 50.0}]
+
+
 def _aging_fact(**over):
-    fact = {"by_carrier": [{"carrier_id": "c1", "label": "Total", "sell_within_days": 12,
-                            "declared": True, "attribution": "declared", "devices": 2,
-                            "under45": 0, "warn": 1, "missed": 1, "unknown_age": 0, "owed": 400.0},
-                           {"carrier_id": "c2", "label": "Boost", "sell_within_days": 60,
-                            "declared": False, "attribution": "source", "devices": 1,
-                            "under45": 1, "warn": 0, "missed": 0, "unknown_age": 0, "owed": 50.0}],
-            "devices": 3, "missed": 1, "owed": 450.0, "carriers": 2,
-            "carriers_with_no_declared_window": 1, "devices_with_no_carrier": 0,
-            "basis": "every unsold device handed in"}
+    from app.modules.payables import unsold_inventory as _unsold
+    fact = dict(_unsold.aging_by_carrier(_AGING_SHELF, _unsold.policies_from(_AGING_MAPS),
+                                         _AGING_MAPS),
+                basis="every unsold device handed in")
     fact.update(over)
     return fact
 
@@ -168,10 +177,10 @@ def test_inventory_aging_quotes_the_whole_shelf_per_carrier_with_each_declared_w
     # pack built from the owed>0 subset could never say.
     assert item["detail"]["devices"] == 3 and item["detail"]["within_window"] == 2
     by_carrier = {c["label"]: c for c in item["rows"]}
-    assert by_carrier["Total"]["sell_within_days"] == 12
-    assert by_carrier["Total"]["missed"] == 1 and by_carrier["Total"]["owed"] == 400.0
+    assert by_carrier["Shape One"]["sell_within_days"] == 12
+    assert by_carrier["Shape One"]["missed"] == 1 and by_carrier["Shape One"]["owed"] == 400.0
     # A carrier that declared no window is still reported, saying the house default answered.
-    assert by_carrier["Boost"]["declared"] is False
+    assert by_carrier["Shape Two"]["declared"] is False
     assert item["detail"]["carriers_with_no_declared_window"] == 1
 
 

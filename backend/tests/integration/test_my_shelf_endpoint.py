@@ -67,10 +67,18 @@ def wired(monkeypatch, fake_supabase):
         {"org_id": org, "store_code": OWN_STORE[org], "store_address": f"{OWN_STORE[org]} Main St",
          "market": "Queens"} for org in TENANTS])
     fake_supabase.seed("commcalc.inventory_aging_device", [_device(org) for org in TENANTS])
+    # THE CARRIER EACH TENANT DECLARES, and the payment-source map that belongs to it. Both halves
+    # are seeded because both are read: a map belongs to a tenant only while the tenant still
+    # declares that carrier (`unsold_inventory.load_carrier_gate`, owner report 2026-11-29). This
+    # fixture used to seed the map alone, with `carrier_id: None` — a shape `payable_source_map`
+    # forbids (mig 095 declares the column NOT NULL), so it modelled nothing production can hold.
+    fake_supabase.seed("commcalc.carrier", [
+        {"id": f"carrier-{org[-2:]}", "org_id": org, "name": f"Shape {org[-2:]}",
+         "code": f"shape-{org[-2:]}", "is_default": True} for org in TENANTS])
     # The declared selling window, through the payables source map the shared loader reads.
     fake_supabase.seed("commcalc.payable_source_map", [
-        {"org_id": org, "carrier_id": None, "is_active": True,
-         "sell_within_days": OWN_WINDOW[org]}
+        {"org_id": org, "carrier_id": f"carrier-{org[-2:]}", "label": f"Shape {org[-2:]}",
+         "is_active": True, "sell_within_days": OWN_WINDOW[org]}
         for org in TENANTS])
     return fake_supabase
 

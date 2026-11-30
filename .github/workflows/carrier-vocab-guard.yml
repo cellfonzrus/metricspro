@@ -851,6 +851,7 @@ on:
       - "backend/app/core/import_batches.py"
       - "backend/harness_activation_event.py"
       - "backend/harness_ready_app_denominator.py"
+      - "backend/harness_ready_app_basis_lock.py"
       - "backend/harness_dlar_vs_platform.py"
       - "backend/harness_portal_cell.py"
       - "backend/app/modules/commcalc/portal_cell.py"
@@ -1584,6 +1585,14 @@ on:
       - "backend/app/modules/commcalc/weekly_review_drilldown.py"
       - "frontend/src/app/(platform)/commcalc/weekly-review/page.tsx"
       - "frontend/src/lib/weekly-review-export.ts"
+      # index §COMMCALC-26.9 — a carrier on a tenant's report is a carrier that tenant DECLARES, and
+      # a table's shape has one home. The lock reads the payables config spine's one home, the aging
+      # endpoint, the review's prose and deck declaration, and the three surfaces that render the
+      # aging table, so a change to any of them must run it.
+      - "backend/harness_payable_carrier_declared.py"
+      - "backend/app/modules/payables/unsold_inventory.py"
+      - "backend/app/modules/commcalc/weekly_review_deck.py"
+      - "frontend/src/app/(platform)/commcalc/asset/aging/page.tsx"
       # index §COMMCALC-54 — "which incentive plan am I on, and what can replace it?" has ONE home,
       # the payout hub dereferences its predicate, and the guided screen renders the steps the
       # backend declares instead of spelling its own. The lock reads the module, the router block,
@@ -1720,6 +1729,18 @@ on:
       - "backend/harness_pl_filter_semantics.py"
       - "backend/app/modules/account/statement_filter.py"
       - "backend/harness_export_xss_upload.py"
+      # index §CORE-56 — THE TILED LANDING PAGE. Named individually for the §13e reason the entries
+      # below are: each lock's own harness sits at the backend ROOT, outside the `backend/app/**`
+      # glob, and the proof plus its TS importer sit at the frontend root, outside `frontend/src/**`
+      # — so a change to the very thing a lock guards would otherwise SKIP that lock.
+      - "backend/harness_user_ui_pref.py"
+      - "backend/harness_landing_tiles_lock.py"
+      - "backend/harness_role_home_lock.py"
+      - "backend/app/modules/core/role_home.py"
+      - "database/migrations/1140_role_home_retire_seed_defaults.sql"
+      - "frontend/prove_landing_tiles.mjs"
+      - "frontend/ts_import.mjs"
+      - "database/migrations/1139_user_ui_pref.sql"
       # index §19.40 — the nav deep-link lock reads every page, NAV, ScreenLink, backend notices and the help docs
       - "backend/harness_nav_deep_link_lock.py"
       - "frontend/prove_nav_deep_link.mjs"
@@ -2089,6 +2110,15 @@ jobs:
       - name: Run the nav reachability lock (every page a business type leaves visible has a door; a tileOnly row is skipped only while its hub dashboard is there; a bare hide-list entry's swept children are pinned — index §CORE-06.5)
         working-directory: backend
         run: python3 harness_nav_reachability.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the per-user UI preference proof (an undeclared key is refused not stored; a shape error degrades to today's behaviour; a read is scoped to the caller's own org, user and key; a write that did not happen raises — index §CORE-56)
+        working-directory: backend
+        run: python3 harness_user_ui_pref.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the tiled-landing un-wiring lock (the route is named once; the sidebar ASKS sidebarRail rather than re-deriving the rail; the checkboxes and the tiles are ONE derivation; the client and server defaults are equal; the preference has one store and no per-device copy — index §CORE-56)
+        working-directory: backend
+        run: python3 harness_landing_tiles_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the role-landing un-wiring lock (the two runtimes name the SAME landing; no seed copies the default back into a data row; the me payload asks the one home; the client keeps no copy of the retired list — index §CORE-56.10)
+        working-directory: backend
+        run: python3 harness_role_home_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the Super Admin Toolbox lock (platform-only tiles are copies with a real home and a real route; one gate reads super_admin, never modules.admin; every NAV consumer asks platformOK or reads TENANT_NAV — index §38)
         working-directory: backend
         run: python3 harness_super_admin_toolbox.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2364,6 +2394,9 @@ jobs:
       - name: Run the Ready App denominator proof (ONE new-activation count = Exec MTD Total Activation less Upgrade less swap; the carrier reconciliation 8/13; the derived rate resolved at score time; house pay byte-identical until the basis column is set — owner 2026-09-27, index §19.31)
         working-directory: backend
         run: python3 harness_ready_app_denominator.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the Ready App basis lock (which basis is IN FORCE for a period has ONE home and the pay engine dereferences it; a declared policy stands until it is changed instead of evaporating the next month; a blank column is not a declaration and a typo is reported rather than obeyed; no closed month before the declaration is re-scored — defect measured 2026-11-29, index §COMMCALC-86)
+        working-directory: backend
+        run: python3 harness_ready_app_basis_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the feed-vs-transactions proof (every difference attributed to a counting definition, held undecidable behind a stale slice, or reported as the finding; absence is never zero on either side — owner 2026-09-27, index §19.31)
         working-directory: backend
         run: python3 harness_dlar_vs_platform.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2415,6 +2448,9 @@ jobs:
       - name: Run the weekly performance review lock (the review pack derives nothing — every figure is quoted from the report that owns it; an item nobody measured carries NO figure and says why; a store no market claims is reviewed in a scope of its own; the market vocabulary is a required argument; and the admin gate is the server's on every door — owner 2026-11-16, index §COMMCALC-76)
         working-directory: backend
         run: python3 harness_weekly_review.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the declared-carrier lock (a carrier on a tenant's report is a carrier that tenant DECLARES — a payment-source row left behind by a replaced carrier is neither a row on the aging table nor the shortest window on its banner; the declaration is a REQUIRED argument and nothing declared identifies nothing; the absence is published in words; and one table shape is served to every surface, so a heading cannot sit over a missing cell — owner 2026-11-29, index §COMMCALC-26.9)
+        working-directory: backend
+        run: python3 harness_payable_carrier_declared.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the incentive-plan workflow lock (one answer to "which plan am I on" — the payout hub dereferences the predicate instead of keeping its own; no third write path, the two existing doors only; a plan the workflow creates is switched OFF with nobody assigned, so it cannot move pay; the screen spells no option kind, no step list and no endpoint of its own — owner 2026-11-01, index §COMMCALC-54)
         working-directory: backend
         run: python3 harness_plan_workflow_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2546,6 +2582,23 @@ jobs:
   # dereference it, the two sides agree on how many colours there are, neighbours never share one, and
   # every state's label contrast is COMPUTED against the navy rail rather than eyeballed — so the next
   # change cannot buy "stands out" with unreadable text or quietly grow a second copy of the palette.
+  landing-tiles-proof:
+    # THE TILED LANDING's pure logic (index §CORE-56), driven through the REAL shipped modules rather
+    # than a re-implementation of them: `frontend/ts_import.mjs` registers one resolve hook for the
+    # `@/` alias and Node 22 strips the TypeScript itself, so `src/lib/landing-tiles.ts`,
+    # `src/lib/sidebar-mode.ts` and the REAL NAV out of `rbac.ts` are what these checks run against.
+    # Node 22 is PINNED for that reason — native type stripping, and the hook API this uses, are not
+    # in Node 20, which is what the rest of CI builds with.
+    name: Tiled-landing proof (module tiles, the show/hide switch, and the pin/hover rail)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the tiled-landing proof (a tile is never a dead card; hiding is per module and per user and a NEW module is shown by default; nothing but the caller's own gated items can reach a tile; no tile href in the whole real NAV is a permission pattern; the rail obeys pin, hover and a narrow viewport)
+        working-directory: frontend
+        run: node prove_landing_tiles.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
   nav-accent-proof:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)
     runs-on: ubuntu-latest

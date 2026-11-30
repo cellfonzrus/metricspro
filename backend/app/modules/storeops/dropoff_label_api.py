@@ -224,8 +224,13 @@ def read_label(body: dict = Body(...), authorization: str = Header(default=""),
     except _photo.PhotoReadUnavailable as e:
         barcode = {"best": None, "found": [], "votes": 0, "unavailable": str(e)}
 
+    # THE TEXT READ IS SKIPPED ONLY WHEN THE BARS ALREADY ANSWERED THE QUESTION — which means a
+    # decode that matches a declared label type, not merely a decode (§STOREOPS-12.4). A drop-off
+    # receipt carries the paper's OWN barcode beside the printed return reference; skipping the
+    # text there meant the one string worth reading was never looked at.
     text, ai_meta = "", {"skipped": "not_attempted"}
-    if not barcode.get("best") and not body.get("skip_text"):
+    if not _label.decode_carries_the_reference(barcode.get("best") or "", profiles) \
+            and not body.get("skip_text"):
         text, ai_meta = _transcribe(raw, ext, authorization=authorization, org_id=org_id,
                                     declared=bool(profiles))
 
@@ -275,6 +280,14 @@ def unread_reason(*, profiles: list, ai_meta: dict, text: str) -> str:
     # switched on: the read was failing, and the copy reported the platform's own defect as a
     # setting nobody needed to change. A fault dressed as a switch sends people to fix the wrong
     # thing, which is the dead-end class §CORE-39 exists to stop.
+    # THE PHOTO ITSELF was the problem — a format the model cannot read, or more bytes than one
+    # request may carry. Said as itself (2026-11-29): both used to fall through to "the platform
+    # could not read it", which tells a rep nothing they can act on, when in fact retaking the
+    # photo or changing the phone's format setting is exactly what fixes it.
+    if skipped == "unsupported_photo_format":
+        return "photo_format_not_readable"
+    if skipped == "photo_too_large_to_read":
+        return "photo_too_large"
     code = skipped.split(":", 1)[1] if skipped.startswith("ai_gate:") else ""
     if code in _NOT_ENABLED_CODES:
         return "text_read_not_enabled"        # off on purpose, or no key — nothing is broken
@@ -390,8 +403,11 @@ def read_labels(body: dict = Body(...), authorization: str = Header(default=""),
                 raw, expect_many=True, budget_s=max(0.5, (deadline - _time.monotonic()) / left))
         except _photo.PhotoReadUnavailable:
             barcode = {"best": None, "references": []}
+        # Same rule as /read: bars that match no declared label type have not answered the
+        # question, so the printed text still gets its say (§STOREOPS-12.4).
         text, ai_meta = "", {"skipped": "not_attempted"}
-        if not barcode.get("references") and not body.get("skip_text"):
+        if not any(_label.decode_carries_the_reference(r, profiles)
+                   for r in (barcode.get("references") or [])) and not body.get("skip_text"):
             text, ai_meta = _transcribe(raw, ext, authorization=authorization, org_id=org_id,
                                         declared=bool(profiles))
         readings = _label.resolve_readings(barcode=barcode, text=text, profiles=profiles)

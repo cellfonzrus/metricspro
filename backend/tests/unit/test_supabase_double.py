@@ -167,8 +167,31 @@ def test_only_the_negated_term_is_inverted():
 
 
 def test_a_not_operator_the_double_cannot_read_raises_rather_than_matching_everything():
+    # `cs` (contains) is a PostgREST operator nothing in this codebase composes yet. `like` and
+    # `ilike` were the example here until 2026-11-29, when the aging report's `ilike` turned out to
+    # be a read that works in production and 500s under the double — so they are implemented now,
+    # and asserted below rather than used as the stand-in for "not implemented".
     with pytest.raises(NotImplementedError):
-        _ts().table("daily_sales_feed").select("*").not_.like("trans_id", "T%")
+        _ts().table("daily_sales_feed").select("*").not_.cs("tags", ["x"])
+
+
+def test_like_and_ilike_match_the_pattern_and_nothing_else():
+    """`asset/router.get_aging` composes `.ilike("category", "%On Inventory%")`; the double used to
+    raise AttributeError, which the endpoint surfaced as a 500."""
+    q = _ts().schema("commcalc").table("daily_sales_feed").select("*")
+    assert sorted(r["trans_id"] for r in q.eq("org_id", ORG).ilike("trans_id", "t-%").execute().data
+                  ) == ["T-1", "T-2", "T-3"]
+    assert (_ts().schema("commcalc").table("daily_sales_feed").select("*")
+            .eq("org_id", ORG).like("trans_id", "t-%").execute().data) == []
+    assert [r["trans_id"] for r in _ts().schema("commcalc").table("daily_sales_feed").select("*")
+            .eq("org_id", ORG).like("trans_id", "T-1").execute().data] == ["T-1"]
+
+
+def test_a_like_pattern_treats_only_percent_as_a_wildcard():
+    """A glob matcher would read `*` and `?` as wildcards too, which PostgREST does not."""
+    rows = (_ts().schema("commcalc").table("daily_sales_feed").select("*")
+            .eq("org_id", ORG).like("trans_id", "T-?").execute().data)
+    assert rows == []
 
 
 # ── A CREATE GETS A KEY, because the column it lands in has one ──────────────────────────────────

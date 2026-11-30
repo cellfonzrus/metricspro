@@ -467,8 +467,11 @@ def _aging(fact, scope):
                          "carriers_with_no_declared_window":
                              fact.get("carriers_with_no_declared_window"),
                          "devices_with_no_carrier": fact.get("devices_with_no_carrier"),
-                         "within_window": sum((c.get("under45") or 0) + (c.get("warn") or 0)
-                                              for c in cells),
+                         # DEREFERENCED, never re-summed: the fold counts the devices inside each
+                         # carrier's window (`aging_by_carrier`), and this prose quotes it. Adding
+                         # the buckets up here was a second copy of that arithmetic, and the third
+                         # copy — the deck's — did not exist at all (owner report 2026-11-29).
+                         "within_window": fact.get("within_window"),
                          "basis": fact.get("basis"), "covers": _AGING_COVERS})
 
 

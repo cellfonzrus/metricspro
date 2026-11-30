@@ -64,11 +64,39 @@ def test_a_declaration_that_cannot_compile_is_named():
         L._compiled({"label_name": "broken", "reference_pattern": "D[("})
 
 
-def test_a_decoded_barcode_beats_a_text_read_and_needs_no_declaration():
+def test_a_decoded_barcode_still_rescues_a_tenant_that_declared_nothing():
+    """CHANGED 2026-11-29 (index §STOREOPS-12.4), deliberately and not a relaxation.
+
+    The decode is still returned — an org that has declared no label types still rescues the
+    package, which is the capability this test was written to protect. What changed is that it is
+    handed over for a person to LOOK at: with no declaration the platform cannot tell a return
+    reference from a barcode belonging to the paper itself, which is what a real drop-off receipt
+    turned out to carry.
+    """
     r = L.resolve_reading(barcode={"best": "DTHdkRH1RRMA"}, text=AMAZON_LABEL, profiles=[])
+    assert (r["source"], r["reference"]) == ("barcode", "DTHdkRH1RRMA")
+    assert r["matched_declaration"] is False
+    assert r["confirm_required"] is True
+    assert r["reason"] == "no_label_types_declared"
+
+
+def test_a_decoded_barcode_in_the_declared_shape_needs_no_confirmation():
+    """The strong case is untouched: bars that check out AND match a declaration print unasked."""
+    r = L.resolve_reading(barcode={"best": "DTHdkRH1RRMA"}, text=AMAZON_LABEL, profiles=AMAZON)
     assert (r["source"], r["reference"], r["confirm_required"]) == (
         "barcode", "DTHdkRH1RRMA", False)
-    assert r["matched_declaration"] is False
+    assert r["matched_declaration"] is True
+
+
+def test_the_pages_own_barcode_does_not_win_over_the_declared_printed_reference():
+    """A UPS Store drop-off receipt carries the return reference as TEXT and an iShip id in BARS."""
+    receipt = ("Drop-Off Package Receipt\nTRACKING/REFERENCE  D2N\u00d8RfHYRRMA\n"
+               "EEB53D0B28464DF98B378A3D7DE37CE8\nPowered by iShip(r)")
+    r = L.resolve_reading(barcode={"best": "EEB53D0B28464DF98B378A3D7DE37CE8"},
+                          text=receipt, profiles=AMAZON)
+    assert (r["source"], r["reference"]) == ("text", "D2N0RfHYRRMA")
+    assert r["confirm_required"] is True
+    assert r["other_codes"] == ["EEB53D0B28464DF98B378A3D7DE37CE8"]
 
 
 def test_a_text_read_is_always_confirmed_and_names_its_lookalikes():
