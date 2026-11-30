@@ -34,6 +34,7 @@ from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 
+from app.core import cors_policy
 from app.core.config import settings
 from app.core.crypto import encrypt, decrypt
 from app.core.database import get_supabase
@@ -677,6 +678,24 @@ def google_link(body: GoogleLinkIn, org_id: str = ORG_ID, authorization: str = H
             "project_id": cred.get("project_id")}
 
 
+def _push_settings():
+    """The two server variables, read in ONE place: (audience, service-account email).
+
+    Every other caller asks O.push_config_problem about these values rather than reading the
+    settings itself — a second read of `settings.VISION_PUBSUB_*` is how the gate and the wizard's
+    lamp came to disagree, and harness_vision_onboarding.py §push fails the build if one reappears
+    outside this function."""
+    return ((getattr(settings, "VISION_PUBSUB_AUDIENCE", "") or "").strip(),
+            (getattr(settings, "VISION_PUBSUB_SA_EMAIL", "") or "").strip())
+
+
+def _push_problem() -> str:
+    """'' when the push endpoint can authenticate Google, else why not — the ONE answer, read by the
+    gate, the wizard's readiness lamp, the done-map and the step verifier."""
+    aud, sa = _push_settings()
+    return O.push_config_problem(sa, aud) or ""
+
+
 def _verify_pubsub(request: Request) -> str:
     """'' when this really is our Pub/Sub push; otherwise why not, for the log.
 
@@ -686,10 +705,14 @@ def _verify_pubsub(request: Request) -> str:
     and a token from a different service account is refused — without that last check any
     Google-issued OIDC token in the world would pass, which is not a gate at all.
     """
-    aud = (settings.VISION_PUBSUB_AUDIENCE or "").strip()
-    sa = (settings.VISION_PUBSUB_SA_EMAIL or "").strip()
-    if not aud or not sa:
-        return "VISION_PUBSUB_AUDIENCE / VISION_PUBSUB_SA_EMAIL not configured"
+    # ONE HOME for "is the push endpoint configured" (O.push_config_problem). The wizard's readiness
+    # lamp dereferences the same function, so the setup screen can never report ready while this
+    # gate is refusing — which is exactly what it did while the lamp asked `SA or AUDIENCE` and this
+    # gate required both.
+    problem = _push_problem()
+    if problem:
+        return problem
+    aud, sa = _push_settings()
     header = (request.headers.get("authorization") or "").strip()
     if not header.lower().startswith("bearer "):
         return "no bearer token"
@@ -858,12 +881,18 @@ def _wizard_ctx(org_id: str, cred: dict, app_base: str) -> dict:
         # The browser's own origin wins: a tenant on a custom domain must be handed the redirect URI
         # for the host they are actually sitting on, or Google rejects it byte for byte.
         app_base=str(app_base or "").strip() or str(getattr(settings, "APP_PUBLIC_URL", "") or ""),
+        # EVERY address this app is served at, dereferenced from the one place that declares them,
+        # so the OAuth client is registered for all of them rather than only for the host the
+        # operator created it from (§49.7 — the refused sign-in on app.metricspro.tech).
+        app_origins=tuple(cors_policy.APP_SITE_ORIGINS)
+        + ((str(getattr(settings, "APP_PUBLIC_URL", "") or "").strip(),)
+           if str(getattr(settings, "APP_PUBLIC_URL", "") or "").strip() else ()),
         gcp_project=cred.get("cloud_project_id") or "",
         gcp_number=cred.get("cloud_project_number") or "",
         da_project=cred.get("project_id") or "",
         client_id=cred.get("client_id") or "",
         topic=cred.get("pubsub_topic") or "",
-        sa_email=cred.get("pubsub_sa_email") or getattr(settings, "VISION_PUBSUB_SA_EMAIL", "") or "",
+        sa_email=cred.get("pubsub_sa_email") or _push_settings()[1],
     )
 
 
@@ -903,6 +932,9 @@ def _wizard_done(org_id: str, cred: dict, acks: dict) -> dict:
         "publisher_role": bool(acks.get("publisher_role")),
         "link_topic": bool(acks.get("link_topic")),
         "push_subscription": bool(acks.get("push_subscription")),
+        # OBSERVED on the running server, not acknowledged: the variables are either deployed and
+        # visible to this process or they are not, and the same one home answers it.
+        "server_setting": not _push_problem(),
         # Observed, every one of these:
         "authorize": bool(cred.get("refresh_token_enc")),
         "sync": len(cams) > 0,
@@ -949,8 +981,12 @@ def onboarding_state(app_base: str = "", org_id: str = ORG_ID,
                                              bool(cred.get("refresh_token_enc"))),
         # The server settings an ADMIN has to apply for the push endpoint to accept anything. Shown
         # so "0 events" can be attributed to this rather than to the operator's console work.
-        "push_ready": bool(getattr(settings, "VISION_PUBSUB_SA_EMAIL", "")
-                           or getattr(settings, "VISION_PUBSUB_AUDIENCE", "")),
+        # THE ONE ANSWER, the same one _verify_pubsub refuses on: `SA or AUDIENCE` reported ready
+        # while the endpoint required both, so a half-configured server looked finished here and
+        # refused every event in silence. `push_problem` says WHICH variable is missing, because
+        # "not configured" sends an administrator to read the source.
+        "push_ready": not _push_problem(),
+        "push_problem": _push_problem(),
     }
 
 
@@ -1103,6 +1139,16 @@ def onboarding_verify(step: str, org_id: str = ORG_ID,
                     "help": "Only needed for in/out counting and the heat map. Busy hours works "
                             "without it."}
         return {"ok": True, "message": f"{n} entrance camera(s) marked."}
+
+    if step == "server_setting":
+        problem = _push_problem()
+        if problem:
+            return {"ok": False, "message": problem,
+                    "help": "Set them on the API host — Railway, the BACKEND service, the Variables "
+                            "tab — then press Deploy. A variable that has not been deployed is a "
+                            "variable this server cannot see."}
+        return {"ok": True, "message": "The push endpoint is configured and will accept Google's "
+                                       "events. Walk past a camera to prove the whole chain."}
 
     if step in ("walk_test", "push_subscription"):
         ev = _event_health(org_id)

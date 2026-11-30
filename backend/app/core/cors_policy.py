@@ -33,7 +33,18 @@ import re
 # The origins allowed when CORS_ORIGINS is unset. The marketing site on its own host reads one public
 # endpoint; localhost covers a Next dev server calling a local API directly. The app's canonical
 # origin is added separately (always).
-DEFAULT_ORIGINS = (
+# WHICH ADDRESSES THE APP'S OWN PAGES ARE SERVED AT — one home, because more than CORS asks.
+# A Google OAuth client has to register a redirect URI for EVERY one of these: Google compares the
+# address byte for byte, so a client created while sitting on one of them refuses a sign-in started
+# from the other, with a message that names neither (`redirect_uri_mismatch` — Sanjot, 2026-11-30,
+# on app.metricspro.tech against a client registered for the vercel alias). The camera setup wizard
+# dereferences this list rather than keeping its own copy of "where does this app live"; see
+# vision/onboarding.redirect_uris and index §49.7.
+#
+# The marketing hosts (apex / www) are NOT here: they serve the marketing site, no app page, and no
+# OAuth redirect. Localhost is not here either — it is a developer's own machine, not an address
+# this app is served at.
+APP_SITE_ORIGINS = (
     # The production app's platform alias — an EXACT origin we own, not a pattern. Kept so the two
     # hosts can deploy in either order: until the frontend's canonical-host redirect is live, users on
     # this alias still make direct-class calls from it. Remove once that redirect has been live a while.
@@ -41,6 +52,9 @@ DEFAULT_ORIGINS = (
     # The app's customer-facing site (owner 2026-09-28: app.metricspro.tech; the apex stays the marketing site).
     # APP_PUBLIC_URL adds it anyway once set — listed so the direct-class calls work in either deploy order.
     "https://app.metricspro.tech",
+)
+
+DEFAULT_ORIGINS = APP_SITE_ORIGINS + (
     "https://metricspro.tech",
     "https://www.metricspro.tech",
     "http://localhost:3000",

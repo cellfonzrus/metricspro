@@ -114,8 +114,24 @@ idempotent; re-runnable.
    this same setup, and pasting the Cloud one is the commonest mistake here — it saves fine and then
    404s every device call from a URL the operator never sees. `POST /vision/google/link` rejects it
    at save time and names which id was pasted (`google_sdm.project_id_problem`).
-2. Create an OAuth client (Web application) in the linked Google Cloud project. Add
-   `https://<your-app>/vision/settings` as an authorized redirect URI.
+2. Create an OAuth client (Web application) in the linked Google Cloud project at
+   <https://console.cloud.google.com/apis/credentials>. Under **Authorized redirect URIs**, add
+   **two URIs for EVERY address the app is served at** — `…/vision/onboarding` (the setup wizard)
+   and `…/vision/settings` (reconnecting later):
+
+   | Address the app is served at | Redirect URIs to register |
+   |---|---|
+   | `https://app.metricspro.tech` | `https://app.metricspro.tech/vision/onboarding` · `https://app.metricspro.tech/vision/settings` |
+   | `https://metricspro-five.vercel.app` | `https://metricspro-five.vercel.app/vision/onboarding` · `https://metricspro-five.vercel.app/vision/settings` |
+
+   **Registering only the host you happen to be on is the commonest failure here**, and the one
+   Sanjot hit on 2026-11-30: a client created from the vercel alias refuses a sign-in started on
+   `app.metricspro.tech` with *"this app doesn't comply with Google's OAuth 2.0 policy … register
+   the redirect URI"*, which names neither host. Google compares the URI byte for byte — no
+   trailing slash, `https` not `http`. The hosts are declared ONCE in
+   `core.cors_policy.APP_SITE_ORIGINS`; the wizard's step 4 derives this list from it
+   (`vision/onboarding.redirect_uris`, index §49.7) rather than keeping its own copy, so a third
+   address appears there automatically. Extra entries are harmless; leave old ones in place.
 3. In **Vision → Settings → 3 · Google**, paste the project id, client id and client secret, press
    *Save & get the Google consent link*, authorize with the Google account that owns the cameras, and
    paste back the `?code=` value.
@@ -126,6 +142,43 @@ there is **no endpoint that reads them back**.
 
 > If Google returns no refresh token, it reused an existing grant — revoke the app at
 > <https://myaccount.google.com/permissions> and link again.
+
+### 5.2b Camera events: the two variables an administrator sets on the API server
+
+Busy-hours reporting arrives as a Google Cloud **Pub/Sub push** into
+`POST /api/v1/vision/google/events`. That endpoint is public by necessity, so its ONLY
+authentication is the OIDC token Pub/Sub attaches — and verifying it needs two values that are set
+on the API host, not in any Google console. **Until BOTH are set the endpoint refuses every push**,
+deliberately: without them, anybody on the internet could post fake camera events.
+
+| Variable | Value |
+|---|---|
+| `VISION_PUBSUB_SA_EMAIL` | the push subscription's service-account email — the Email column at <https://console.cloud.google.com/iam-admin/serviceaccounts> in your **Cloud** project, shaped `vision-push@<project>.iam.gserviceaccount.com` |
+| `VISION_PUBSUB_AUDIENCE` | the subscription's **Audience**, byte for byte. Leave that box blank in Google and Google signs the token for the endpoint URL itself, so this is then `https://api.metricspro.tech/api/v1/vision/google/events` — one string instead of two to keep in step |
+
+Setting them, step by step:
+
+1. Open <https://railway.com/dashboard> and click the MetricsPro project.
+2. Click the **backend** service — the FastAPI one serving `api.metricspro.tech`. Not the frontend,
+   which is on Vercel and has no part in this.
+3. **Variables** tab → **New Variable** → add each of the two above.
+4. Press **Deploy** / *Apply changes* and wait for green. **A variable that has not been deployed is
+   a variable the server cannot see** — this is the step people skip.
+5. In the app, **Vision → Setup**, the step *"Have an administrator set the two server variables"*
+   reads the running server and says which variable is still missing. Then walk past a camera: that
+   is the only honest proof of the whole chain, because Google offers no test button.
+
+**One answer, two readers.** `vision/onboarding.push_config_problem(sa_email, audience)` is the one
+home for *"is the push endpoint configured"*; `router._verify_pubsub` refuses on it and the wizard's
+readiness lamp reads it. They used to disagree — the lamp asked `SA_EMAIL or AUDIENCE` while the gate
+required both — so a half-configured server reported ready and refused every event in silence
+(index §49.6). `harness_vision_onboarding.py` fails the build if either caller stops dereferencing
+it, or if a second read of those variables appears.
+
+> **Known limit, stated rather than discovered.** The pair is a single platform-wide value, so the
+> push endpoint trusts exactly ONE service account. A second tenant that stands up its own cameras
+> with its own push service account has its events refused. The wizard already stores a per-tenant
+> `pubsub_sa_email`, and the gate does not read it. Unfixed as of 2026-11-30.
 
 ### 5.3 Homes (which of this Google account's homes belong to this company)
 

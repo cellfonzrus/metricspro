@@ -57,6 +57,9 @@ interface Wizard {
   last_error: string; last_error_help: string | null
   token_warning: string | null
   push_ready: boolean
+  /** Why the push endpoint is not configured, from the ONE answer the endpoint itself refuses on
+   *  (index §49.6). "Not configured" alone sends an administrator to read the source. */
+  push_problem?: string
 }
 interface VerifyResult { ok: boolean; message: string; help?: string | null }
 
@@ -417,7 +420,9 @@ export default function VisionOnboardingPage() {
             <span>Cameras: <b style={{ color: (w?.cameras || 0) > 0 ? OK : 'var(--text3)' }}>{w?.cameras ?? 0}</b></span>
             <span>Events (7d): <b style={{ color: (w?.events?.last_7d || 0) > 0 ? OK : 'var(--text3)' }}>{w?.events?.last_7d ?? 0}</b></span>
             {!w?.push_ready && (
-              <span style={{ color: WARN }}>Push endpoint not configured on the server yet</span>
+              <span style={{ color: WARN }} title={w?.push_problem || ''}>
+                {w?.push_problem || 'Push endpoint not configured on the server yet'}
+              </span>
             )}
           </div>
         </div>

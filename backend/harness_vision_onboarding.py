@@ -150,6 +150,55 @@ ck("the wizard's own redirect is one of them",
 ck("the settings page redirect is the other",
    "https://metricspro-five.vercel.app/vision/settings" in uris, uris)
 ck("no redirect URI has a trailing slash", all(not u.endswith("/") for u in uris))
+
+# ── EVERY ADDRESS THIS APP IS SERVED AT, not only the one in the address bar ────────────────────
+# THE DEFECT (2026-11-30, Sanjot): Google refused the camera sign-in on app.metricspro.tech against
+# a client registered from the vercel alias — "register the redirect URI", naming neither host. The
+# list was built from the browser's origin alone, which is right for whoever creates the client and
+# wrong for everybody who arrives later on the other host.
+DECLARED = ("https://metricspro-five.vercel.app", "https://app.metricspro.tech")
+both = O.context(app_base="https://app.metricspro.tech", app_origins=DECLARED)
+both_uris = [c["value"] for c in O.field_kit("oauth_client", both)["copy"]]
+eq("two URIs per address this app is served at", len(both_uris), 4)
+for _origin in DECLARED:
+    for _path in (O.WIZARD_PATH, O.SETTINGS_PATH):
+        ck(f"{_origin}{_path} is handed over", _origin + _path in both_uris, both_uris)
+ck("the operator's OWN origin comes first, because it is the one they can verify",
+   both_uris[0].startswith("https://app.metricspro.tech"), both_uris)
+ck("an origin named twice is handed over once",
+   len([u for u in both_uris if u == "https://app.metricspro.tech" + O.WIZARD_PATH]) == 1)
+ck("every label counts the real total, so a third address cannot read as '2 of 2'",
+   all("of 4)" in c["label"] for c in O.field_kit("oauth_client", both)["copy"]))
+ck("a trailing slash on a DECLARED origin cannot produce '…app//vision/settings'",
+   all("//vision" not in u for u in
+       O.redirect_uris("https://a.example/", ["https://b.example/"])),
+   O.redirect_uris("https://a.example/", ["https://b.example/"]))
+eq("nothing declared and no origin: nothing invented",
+   O.redirect_uris("", []), [])
+ck("the step says to paste every one of them, not both of two",
+   "EVERY address" in " ".join(O._BY_KEY["oauth_client"]["body"]))
+ck("...and its trap names what Google actually says",
+   "OAuth 2.0 policy" in O._BY_KEY["oauth_client"]["gotcha"])
+# THE LOCK: the list is DEREFERENCED from the one declaration, never re-listed here.
+ck("app_origins is a required argument of redirect_uris, not a default with hosts behind it",
+   "def redirect_uris(app_base, app_origins)" in open(
+       os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                    "app/modules/vision/onboarding.py")).read())
+_onb_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "app/modules/vision/onboarding.py")).read()
+_onb_code = "\n".join(l for l in _onb_src.split("\n") if not l.lstrip().startswith("#"))
+for _host in ("app.metricspro.tech", "metricspro-five.vercel.app"):
+    ck(f"onboarding.py keeps no copy of the host '{_host}'", _host not in _onb_code)
+from app.core import cors_policy as CP   # noqa: E402
+ck("the declaration this dereferences exists and names the app's own sites",
+   set(DECLARED) == set(CP.APP_SITE_ORIGINS), CP.APP_SITE_ORIGINS)
+ck("the marketing hosts are NOT offered as redirect URIs — no app page is served there",
+   not any("www.metricspro.tech" in u for u in both_uris), both_uris)
+_router_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "app/modules/vision/router.py")).read()
+_router_src_code = "\n".join(l for l in _router_src.split("\n") if not l.lstrip().startswith("#"))
+ck("the wizard's context is filled from that declaration rather than a literal",
+   "cors_policy.APP_SITE_ORIGINS" in _router_src_code)
 # THE REGRESSION: app_base arriving with a trailing slash would produce '...app//vision/onboarding',
 # which Google treats as a different address and rejects with redirect_uri_mismatch.
 slashy = O.context(app_base="https://metricspro-five.vercel.app/")
@@ -318,6 +367,117 @@ for _msg in ("redirect_uri_mismatch", "access_denied", "invalid_grant", "invalid
     ck(f"'{_msg}' explanation carries no bare step number",
        not _re.search(r"step \d", _out), _out)
 eq("None in, nothing out", O.explain_google_error(None), None)
+
+print("── the two server variables: ONE answer, and both are required ─────────────────────────")
+# THE DEFECT THIS SECTION EXISTS FOR (2026-11-30). "Is the push endpoint configured" had two
+# answers. router._verify_pubsub refused a push unless BOTH VISION_PUBSUB_SA_EMAIL and
+# VISION_PUBSUB_AUDIENCE were set; the wizard's readiness lamp was `bool(SA or AUDIENCE)`. Set one
+# and the setup screen said ready while every camera event was refused — and a refused push is
+# silent by design, so the only symptom was an empty chart. The wizard's own prose made that the
+# DOCUMENTED path: it called the audience optional.
+SA_OK = "vision-push@metrics-pro-506103.iam.gserviceaccount.com"
+AUD_OK = "https://api.metricspro.tech/api/v1/vision/google/events"
+eq("both set, correctly shaped: nothing to report",
+   O.push_config_problem(SA_OK, AUD_OK), None)
+ck("neither set names BOTH variables",
+   all(v in (O.push_config_problem("", "") or "") for v in (O.PUSH_SA_VAR, O.PUSH_AUDIENCE_VAR)),
+   O.push_config_problem("", ""))
+ck("the service account alone is NOT configured — the gate needs both",
+   O.push_config_problem(SA_OK, "") is not None, O.push_config_problem(SA_OK, ""))
+ck("...and it names the one that is missing, not the one that is set",
+   O.PUSH_AUDIENCE_VAR in (O.push_config_problem(SA_OK, "") or "")
+   and O.PUSH_SA_VAR not in (O.push_config_problem(SA_OK, "") or ""),
+   O.push_config_problem(SA_OK, ""))
+ck("the audience alone is NOT configured either",
+   O.push_config_problem("", AUD_OK) is not None)
+ck("...naming the service-account variable",
+   O.PUSH_SA_VAR in (O.push_config_problem("", AUD_OK) or ""))
+ck("whitespace is not a value", O.push_config_problem("   ", "  ") is not None)
+ck("a value pasted into the wrong box is named as such, not accepted",
+   O.push_config_problem(AUD_OK, AUD_OK) is not None, O.push_config_problem(AUD_OK, AUD_OK))
+ck("a trailing space is stripped rather than refused",
+   O.push_config_problem(SA_OK + " ", AUD_OK + "  ") is None)
+ck("an audience with a space INSIDE it is refused, because Google compares byte for byte",
+   O.push_config_problem(SA_OK, "two words") is not None)
+ck("every refusal says BOTH are required, so nobody sets one and waits",
+   "BOTH" in (O.push_config_problem("", "") or ""))
+ck("no refusal leaks a value back at the reader",
+   SA_OK not in (O.push_config_problem(SA_OK, "") or ""))
+
+print("── the step that sets them is reachable, and points at the right consoles ───────────────")
+_srv = O.field_kit("server_setting", FULL)
+ck("the server-settings step exists", bool(_srv), list(O.STEP_KEYS))
+ck("it names both variables in what the administrator reads",
+   all(v in " ".join([_srv["title"]] + list(_srv["body"]) + [c["label"] for c in _srv["copy"]])
+       for v in (O.PUSH_SA_VAR, O.PUSH_AUDIENCE_VAR)))
+ck("it links to where the variables are actually set (the API host)",
+   _srv["link"] == O.RAILWAY_DASHBOARD, _srv["link"])
+ck("it also hands over where to FIND the service-account email",
+   any(c["value"] == O.GCP_SERVICE_ACCOUNTS for c in _srv["copy"]), _srv["copy"])
+ck("it says the variables must be DEPLOYED, which is the step people skip",
+   "eploy" in " ".join(_srv["body"]))
+ck("it comes after the subscription that produces the service account",
+   O.STEP_KEYS.index("server_setting") > O.STEP_KEYS.index("push_subscription"))
+ck("...and before the walk test that can only pass once it is done",
+   O.STEP_KEYS.index("server_setting") < O.STEP_KEYS.index("walk_test"))
+ck("it is observed, not acknowledged — an admin's word is not a deployed variable",
+   O._BY_KEY["server_setting"]["verify"] == "probe",
+   O._BY_KEY["server_setting"]["verify"])
+ck("it is optional, like the rest of busy hours",
+   O._BY_KEY["server_setting"].get("optional") is True)
+ck("the audience it hands over is the push endpoint, which is what Google signs when the "
+   "Audience box is left blank",
+   any(c["value"].endswith(O.PUSH_PATH) for c in _srv["copy"]), _srv["copy"])
+_pushsub_text = " ".join(O.field_kit("push_subscription", FULL)["body"])
+ck("the subscription step no longer calls the audience optional",
+   "unless you have a reason not to" not in _pushsub_text, _pushsub_text)
+ck("...and hands the administrator's work to the step that owns it",
+   "server_setting" in " ".join(O._BY_KEY["push_subscription"]["body"]),
+   O._BY_KEY["push_subscription"]["body"])
+
+print("── the lock: one home, dereferenced, and no second copy of the two variables ────────────")
+# WITHOUT THIS the patchwork comes back the way it arrived: a caller that wants to know whether push
+# is configured reads `settings.VISION_PUBSUB_*` itself, answers from one variable, and disagrees
+# with the gate again.
+_router = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "app/modules/vision/router.py")).read()
+_router_code = "\n".join(l for l in _router.split("\n") if not l.lstrip().startswith("#"))
+ck("the gate dereferences the one home rather than comparing variables itself",
+   "_push_problem()" in _router_code)
+ck("the wizard's readiness lamp dereferences the same one home",
+   '"push_ready": not _push_problem()' in _router_code)
+ck("the done-map answers from it too, so a step cannot be 'done' while pushes are refused",
+   '"server_setting": not _push_problem()' in _router_code)
+_reads = [l for l in _router_code.split("\n")
+          if "VISION_PUBSUB_SA_EMAIL" in l or "VISION_PUBSUB_AUDIENCE" in l]
+ck("the two variables are read in exactly ONE function in the router (_push_settings)",
+   len(_reads) == 2, _reads)
+ck("...and that function is the only place the names appear in code",
+   all("getattr(settings" in l for l in _reads), _reads)
+_modules = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app/modules")
+_elsewhere = []
+for _root, _dirs, _files in os.walk(_modules):
+    for _f in _files:
+        if not _f.endswith(".py"):
+            continue
+        _path = os.path.join(_root, _f)
+        # onboarding.py DECLARES the two names (PUSH_SA_VAR / PUSH_AUDIENCE_VAR) — that is the
+        # home. router.py reads them from settings in _push_settings, once. Anywhere else is a copy.
+        if _path.endswith("vision/router.py") or _path.endswith("vision/onboarding.py"):
+            continue
+        _txt = "\n".join(l for l in open(_path).read().split("\n")
+                         if not l.lstrip().startswith("#"))
+        if "VISION_PUBSUB_SA_EMAIL" in _txt or "VISION_PUBSUB_AUDIENCE" in _txt:
+            _elsewhere.append(_path)
+ck("no other module reads the two variables at all", not _elsewhere, _elsewhere)
+_onb = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "app/modules/vision/onboarding.py")).read()
+ck("onboarding.py declares the names and never reads an environment for them",
+   "os.environ" not in _onb and "from app.core.config" not in _onb)
+ck("the one home takes the values as arguments, so it cannot read a half-set environment",
+   "def push_config_problem(sa_email, audience)" in open(
+       os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                    "app/modules/vision/onboarding.py")).read())
 
 print("── nothing here reaches for the network, a clock, or a database ─────────────────────────")
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
