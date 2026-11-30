@@ -358,10 +358,19 @@ export function hasDataGrant(perms: Permissions, key: string): boolean {
 // `tile` (optional, index §38): the master tile this item sits on in its group's /hub dashboard when no
 // layout is saved and the tenant menu names no sub-category (tile-hubs.subsFromItemTiles). DATA only —
 // the Dashboard Designer's saved layout still wins over it.
+// `workflow` + `blurb` (optional, index §CORE-58, owner 2026-11-30 "make schduling and payroll workflos as
+// a separate tiles under schdueling and payroll & hr respectively"): THIS ROW IS THE ONE HOME for where a
+// guided workflow (core/workflow_index.WORKFLOWS) lives. `workflow` is that index's key, `tile` is the
+// master tile the workflow IS — not one it sits inside — and `blurb` is the line that tile shows. The two
+// hand-woven hubs (/storeops, /payroll) DEREFERENCE these rows through tile-hubs.workflowTileGroups, so
+// the group a workflow belongs to is stated once, here, and cannot disagree with the hub that renders it.
+// Before this the payroll-run board sat in the Workforce group AND inside the Workforce hub's 'Schedule'
+// tile, because the two lists were written by hand. harness_workflow_tiles.py fails the build if a
+// workflow has no row, has two, or if a hub page stops reading them.
 // `platformOnly` (optional, index §38.6): the PAGE itself is for the platform super admin alone (its
 // endpoints call _require_super_admin), so every other viewer never sees it — in the sidebar, search,
 // any hub, or by URL (platformPathOK). Same field and same gate (`platformOK`) as NavGroup.platformOnly.
-export type NavItem = { href: string; label: string; icon: string; module: string; scopes?: Scope[]; cap?: string; tileOnly?: boolean; tile?: string; platformOnly?: boolean }
+export type NavItem = { href: string; label: string; icon: string; module: string; scopes?: Scope[]; cap?: string; tileOnly?: boolean; tile?: string; workflow?: string; blurb?: string; platformOnly?: boolean }
 
 // ── DEEP-LINK ENTRIES — a second DOOR into a page, never a second GATE (owner 2026-10-02, index §19.40) ──
 // Owner: *"make Employees & Pay its own menu item"*. Employees & Pay is a TAB of /hr, so its menu entry is
@@ -1074,9 +1083,10 @@ export const NAV: NavGroup[] = [
     // Employee Setup WORKFLOW (index §STOREOPS-14). Same module and scopes as the form it leads
     // into: it reads an employee's own setup state and nothing else, so anybody who may open the
     // form may read where it got to.
-    { href: '/storeops/setup/employee-workflow', label: 'Employee Setup Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true },
-    { href: '/storeops/schedule-workflow', label: 'Scheduling Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true },
-    { href: '/storeops/payroll-workflow', label: 'Payroll Run Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/storeops/setup/employee-workflow', label: 'Employee Setup Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true, workflow: 'employee_setup', tile: 'Employee Setup Workflow', blurb: 'Six steps to a person being ready, ending with onboarding \u2014 leave it half-done and pick up where you left off.' },
+    // SCHEDULING WORKFLOW (index §STOREOPS-15) — a tile of its OWN under Workforce (owner 2026-11-30),
+    // not a card inside the Schedule tile. Same module + scopes as before: the move is placement only.
+    { href: '/storeops/schedule-workflow', label: 'Scheduling Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true, workflow: 'schedule_week', tile: 'Scheduling Workflow', blurb: 'Five steps to a store\u2019s week being scheduled and the team told \u2014 leave it half-done and pick up where you left off.' },
     { href: '/storeops/setup/employees', label: 'Employee Setup', icon: '🧑‍🔧', module: 'storeops', scopes: ['all', 'market'], tileOnly: true },
     // Insurance & Leases (owner directive 2026-09-05, migs 964-967): ONE insurance policy covering
     // MANY stores, its document + AI reading, and the lease/COI expiry notices. Same module +
@@ -1121,6 +1131,13 @@ export const NAV: NavGroup[] = [
     { href: '/hr/letters', label: 'HR Communications', icon: '✉️', module: 'hr', scopes: ['all', 'market'], tileOnly: true },
     { href: '/hr', label: 'HR · Total Comp', icon: '📊', module: 'hr', scopes: ['all', 'market'], tileOnly: true },
     { href: '/hr/payroll-expenses', label: 'Payroll Expenses', icon: '💼', module: 'hr', scopes: ['all', 'market'], tileOnly: true },
+    // PAYROLL RUN WORKFLOW (index §STOREOPS-16) — MOVED HERE from the Workforce group (owner 2026-11-30:
+    // *"make schduling and payroll workflos as a separate tiles under schdueling and payroll & hr
+    // respectively"*). Running a pay period is payroll, so its row and its tile belong to this group; it sat
+    // in Workforce and inside that hub's 'Schedule' tile, two clicks deep in a tile about next week's shifts.
+    // module 'storeops' + ['all', 'market'] are BYTE-IDENTICAL to the row it replaces, so no role is
+    // re-seeded and no permission surface moved with the tile.
+    { href: '/storeops/payroll-workflow', label: 'Payroll Run Workflow', icon: '🧭', module: 'storeops', scopes: ['all', 'market'], tileOnly: true, workflow: 'payroll_run', tile: 'Payroll Run Workflow', blurb: 'Seven checks before a pay period can be run \u2014 punches, basis, exceptions, approvals, rates, the gate, then the run itself.' },
     { href: '/storeops/payroll', label: 'Payroll', icon: '💵', module: 'storeops', scopes: ['all', 'market'], tileOnly: true },
     // Weekly hours approval (mig 431, owner directive 2026-08-10). Scoped 'all' + 'market' + 'store':
     // the DM ('market') is the FIRST gate and must reach it, and a store manager standing in for an
