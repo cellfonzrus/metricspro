@@ -36,6 +36,13 @@ from datetime import datetime, timezone
 from app.modules.commcalc import commission_engine
 from app.modules.commcalc import accessory_catalog as _cache
 from app.modules.commcalc import attach_qualifier as _aq
+from app.modules.commcalc import installment_category as _icat
+# The field NAME has ONE spelling, `plan_productivity.BOX_CLASS_FIELD`, and this module
+# dereferences it rather than repeating it — `harness_plan_ratio_tiers_lock.py` §d1 fails the
+# build the day a second literal appears (a rename that left a stale copy here would show the
+# owner a picker entry the engine no longer stamps).
+from app.modules.commcalc import plan_productivity as _plan_productivity
+from app.modules.commcalc import device_vocabulary as _device_vocab
 
 # ── vocabulary (the ENGINE is the source of truth) ────────────────────────────────────────────────
 # Operators, verbatim from commission_engine._rule_matches: 'contains' (substring), 'in' (comma list),
@@ -52,6 +59,14 @@ MATCH_OPS = ("equals", "contains", "in")
 SYNTHETIC_VALUES = {
     "accessory": ("yes", "no"),
     "activation_bucket": ("premium", "upgrade", "byod"),
+    # WHAT KIND OF BOX a line is, among the departments this org declared a box department (mig 1142,
+    # §COMMCALC-87.11). DEREFERENCED from THE ONE DEVICE CLASSIFIER's own category vocabulary rather
+    # than listed here, so a key that classifier gains — or one a tenant's own rule names — is
+    # offerable the day it exists and this picker cannot drift from what the engine can stamp.
+    # `device_vocabulary.NOT_A_BOX_DEPARTMENT` ('') is deliberately NOT offered: "not in a box
+    # department" is the absence of a class, not a value anybody writes a pay rule against.
+    **{_plan_productivity.BOX_CLASS_FIELD:
+       tuple(_icat.CATEGORY_KEYS) + (_device_vocab.UNCLASSIFIED,)},
 }
 
 # The real sales columns the facet aggregate covers = every engine match field that is an actual column.
@@ -112,6 +127,13 @@ FIELD_HELP = {
     "accessory": "the shared accessory classification of the line (catalog + department/category/keyword)",
     "activation_bucket": ("the activation bucket resolved from THIS tenant's classification settings — "
                           "so a BLANK Contract Type can still count"),
+    _plan_productivity.BOX_CLASS_FIELD: ("what KIND of box the line is, among the departments THIS tenant declared a box "
+                  "department (Accessory settings → Box departments) — 'phone,tablet' is the device "
+                  "box, 'home_internet' is a router, 'sim' a SIM kit. Use this rather than "
+                  "'department' when routers or SIM kits are filed under the same department as "
+                  "handsets, which is how most POS exports arrive. A line outside the declared "
+                  "departments matches nothing here, and one the classifier cannot name is "
+                  "'unclassified' and is reported rather than paid"),
 }
 
 PAYOUT_KIND_LABELS = {
@@ -402,6 +424,11 @@ def _ct_context(client, org_id):
         "buckets_from_rules": rule_buckets,
         "ct_map": ct_map or {},
         "line_rules": line_rules,
+        # WHICH DEPARTMENTS THIS ORG DECLARED A BOX DEPARTMENT, through the ONE home the pay path
+        # dereferences — so the picker can never describe a box_class the engine would not stamp, and
+        # an org that declared none is TOLD so in the picker instead of discovering a $0 month
+        # (§COMMCALC-49.10). The declaration ALONE, not the house fallback.
+        "box_departments": _device_vocab.declared_device_departments_with_basis(client, org_id)[0],
     }
 
 
@@ -493,6 +520,17 @@ def field_options(client, org_id, months=3, period="", limit=4000, value_limit=4
     for f, vals in SYNTHETIC_VALUES.items():
         entry = {"values": [{"value": v} for v in vals], "distinct": len(vals), "truncated": False,
                  "free_text": False, "closed": True, "note": None}
+        if f == _plan_productivity.BOX_CLASS_FIELD:
+            # Which departments this org declared is the fact a reader needs beside these values: an
+            # org that declared none matches NOTHING here, and that must be visible in the picker
+            # rather than discovered as a $0 month (owner directive 2026-10-30, §COMMCALC-49.10).
+            _bd = list(ctx.get("box_departments") or ())
+            entry["note"] = (
+                ("Resolved per line from the departments this tenant declared a box department ("
+                 + ", ".join(_bd) + "), then named by the shared device classifier.")
+                if _bd else
+                (_device_vocab.NOT_DECLARED_MESSAGE
+                 + " Until then a box_class rule matches no line at all."))
         if f == "activation_bucket":
             entry["note"] = (
                 f"Resolved from this tenant's own classification settings: "

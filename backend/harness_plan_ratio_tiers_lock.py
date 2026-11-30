@@ -411,6 +411,55 @@ ok("i7 the quantities helper takes the declaration as a REQUIRED keyword",
    _q is not None and "boxes_declared" in [a.arg for a in _q.args.kwonlyargs]
    and all(d is None for d in _q.args.kw_defaults))
 
+# (j) THE PICKER CAN ONLY OFFER WHAT THE ENGINE CAN STAMP
+# A match field the engine stamps but the editor cannot select is a feature only an SQL user has, and
+# a field the editor offers but the engine cannot stamp is a rule that silently pays nothing. The
+# LIVE vocabulary is `plan_options.vocabulary()`, which DEREFERENCES `commission_engine.MATCH_FIELDS`
+# — so that half cannot drift by construction. The browser's OFFLINE fallback is a second copy (it
+# predates this change and exists so a backend hiccup degrades to today's editor rather than an empty
+# one), and this is the check that stops it drifting: it must list exactly the engine's fields.
+from app.modules.commcalc import plan_options as _PO_MOD  # noqa: E402
+from app.modules.commcalc import commission_engine as _CE_MOD  # noqa: E402
+
+CE_MATCH_FIELDS = tuple(_CE_MOD.MATCH_FIELDS)
+
+FE_MATCH = os.path.join(_HERE, "..", "frontend", "src", "app", "(platform)", "commcalc",
+                        "_lib", "planMatch.tsx")
+FE_PAGE = os.path.join(_HERE, "..", "frontend", "src", "app", "(platform)", "commcalc",
+                       "commission-plans", "page.tsx")
+ok("j1 the served vocabulary DEREFERENCES the engine's field set, never a copy of it",
+   "commission_engine.MATCH_FIELDS" in func_src(
+       os.path.join(APP, "modules", "commcalc", "plan_options.py"), "vocabulary"))
+ok("j2 the new field is a CLOSED vocabulary, so the picker offers no free text",
+   "box_class" in _PO_MOD.SYNTHETIC_VALUES)
+ok("j3 …whose values are the ONE CLASSIFIER's own keys, not a list typed here",
+   all(k in tuple(_IC_MOD.CATEGORY_KEYS) + (_VOCAB_MOD.UNCLASSIFIED,)
+       for k in _PO_MOD.SYNTHETIC_VALUES["box_class"])
+   and all(k in _PO_MOD.SYNTHETIC_VALUES["box_class"] for k in _IC_MOD.CATEGORY_KEYS))
+ok("j4 …and every synthetic field carries help text, so a picker entry is never unexplained",
+   not [f for f in _PO_MOD.SYNTHETIC_VALUES if not _PO_MOD.FIELD_HELP.get(f)],
+   f"missing help for {[f for f in _PO_MOD.SYNTHETIC_VALUES if not _PO_MOD.FIELD_HELP.get(f)]}")
+ok("j5 the picker TELLS a tenant that declared no box departments that nothing will match",
+   "NOT_DECLARED_MESSAGE" in src(os.path.join(APP, "modules", "commcalc", "plan_options.py")))
+if os.path.exists(FE_MATCH):
+    _fe = src(FE_MATCH)
+    _m = re.search(r"match_fields:\s*\[([^\]]*)\]", _fe, re.S)
+    _fe_fields = set(re.findall(r"'([a-z_]+)'", _m.group(1) if _m else ""))
+    ok("j6 the browser's OFFLINE fallback lists exactly the engine's match fields",
+       _fe_fields == set(CE_MATCH_FIELDS),
+       f"frontend-only {sorted(_fe_fields - set(CE_MATCH_FIELDS))}, "
+       f"engine-only {sorted(set(CE_MATCH_FIELDS) - _fe_fields)}")
+    ok("j7 …and a synthetic field is marked as classified-per-line rather than faceted",
+       "'box_class'" in _fe)
+else:                                        # pragma: no cover - the frontend is always checked out
+    ok("j6 the browser's OFFLINE fallback lists exactly the engine's match fields", False,
+       f"could not read {FE_MATCH}")
+if os.path.exists(FE_PAGE):
+    ok("j8 the editor explains the field to the person choosing it",
+       "box_class:" in src(FE_PAGE))
+else:                                        # pragma: no cover
+    ok("j8 the editor explains the field to the person choosing it", False, "no page.tsx")
+
 print(f"\n{'=' * 78}")
 for f in FAIL:
     print(f"  ✗ {f}")

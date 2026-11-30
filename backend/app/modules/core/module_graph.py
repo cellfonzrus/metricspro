@@ -1060,17 +1060,37 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/router.py': ('DEVICE_DEPTS', 'GP_CATEGORIES', 'ONDIGO_DEPT',
                                                '_GP_CATEGORIES_SET', '_GP_CATS_DEFAULT',
                                                '_GP_VOID_TOKENS', '_dept_classifier', '_gp',
-                                               '_gp_is_voided', '_gp_skip_reason', '_ik',
-                                               'bucket_map', 'calc_gp_report',
+                                               '_gp_is_return', '_gp_is_voided', '_gp_skip_reason',
+                                               '_ik', 'bucket_map', 'calc_gp_report',
                                                'device_department_test'),
             # ── IMPORTERS OF THE VOID-TOKEN VOCABULARY IN THE SAME MODULE (not of this fact) ────
+            # 2026-11-30: that vocabulary gained its RETURN half (`RETURN_TOKENS` / `is_return`),
+            # beside the void half and for the same reason — "is this line a return" was spelled
+            # inline in every reader that needed it. Three copies were folded onto it here
+            # (`financing_report`, `sales_comparison`, and the commcalc router's box/unit tally), so
+            # those modules appear in this list as importers of the home, NOT as classifiers of a
+            # department. TEN further copies remain, in `asset/purchase_orders`, `asset/router`,
+            # `closing/router`, `commcalc/billpay_extract`, `commcalc/byod_upgrade_day`,
+            # `commcalc/commission_drilldown`, `commcalc/plan_options`, `commcalc/router`,
+            # `commcalc/whatif` and `payables/router` — EXPLICITLY EXCUSED rather than quietly left:
+            # rewiring ten money-adjacent reports was not in that change, so
+            # `harness_plan_ratio_tiers_lock.py` §h holds them as a RATCHET that may only SHRINK (a
+            # new eleventh copy fails the build, and a folded copy must be deleted from the baseline
+            # in the same change). Index §COMMCALC-87.3.
             'app/modules/commcalc/calculator.py': ('_VOID_TOKENS', '_is_voided'),
             'app/modules/commcalc/commission_drilldown.py': ('_is_voided',),
-            'app/modules/commcalc/commission_engine.py': ('_VOID_TOKENS', '_is_voided'),
+            # The plan engine binds the RETURN predicate as well, and deliberately: it INJECTS it
+            # into `plan_productivity.quantities_from_lines`, because the pure ratio home must not
+            # define the return vocabulary — a local copy there would be a second answer to "is this
+            # line a return" sitting on a pay path.
+            'app/modules/commcalc/commission_engine.py': ('_VOID_TOKENS', '_gp_is_return',
+                                                          '_is_voided'),
+            'app/modules/commcalc/financing_report.py': ('VOID_TOKENS', '_gp_is_return'),
             'app/modules/commcalc/flags.py': ('_is_voided',),
             'app/modules/commcalc/ma_recon.py': ('_is_voided',),
             'app/modules/commcalc/plan_impact.py': ('_is_voided',),
             'app/modules/commcalc/sale_installment_engine.py': ('_VOID_TOKENS', '_is_voided'),
+            'app/modules/commcalc/sales_comparison.py': ('VOID_TOKENS', '_gp_is_return'),
             'app/modules/commcalc/tax_collected.py': ('VOID_TOKENS', 'is_voided', 'safe_float'),
             'app/modules/commcalc/void_watchdog.py': ('_skip',),
             'app/modules/commcalc/watchdog_router.py': ('is_voided',),
@@ -1655,6 +1675,22 @@ FACTS: dict[str, dict] = {
             # unit rule above allowing it beside the two callers that count days and the one that
             # counts months.
             'app/modules/commcalc/month_trend.py': ('_dp',),
+
+            # THE PAY PATH (mig 1142, §COMMCALC-87.11, 2026-11-30). The commission engine stamps the
+            # `box_class` synthetic match field, so a plan rule can pay a box rate on the departments
+            # the ORG declared — and it asks HERE, through
+            # `declared_device_departments_with_basis`, for the declaration ALONE. That is the
+            # difference that matters on a pay path: `router._accessory_config` applies the house
+            # `_BOX_DEPTS` fallback, which is right for the display readers it was built for and is
+            # the §COMMCALC-49.10 defect itself when it decides money — one tenant's POS labels
+            # answering for a tenant that declared none, with zero as a plausible-looking result. It
+            # holds NO department literal of its own (`harness_plan_ratio_tiers_lock.py` §b2 fails
+            # the build if one appears).
+            'app/modules/commcalc/commission_engine.py': ('_device_vocab',),
+            # The plan editor's vocabulary endpoint. It names the declared departments in the picker
+            # so a tenant that declared NONE is told that a box_class rule will match no line, rather
+            # than discovering it as a $0 month. Reads the same declaration, never a second copy.
+            'app/modules/commcalc/plan_options.py': ('_device_vocab',),
         },
     },
     'device_model_family': {
@@ -3060,6 +3096,30 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/line_class.py': ('_icat',),
             'app/modules/commcalc/plan_pay_gate.py': ('_icat',),
             'app/modules/commcalc/sales_comparison.py': ('_icat',),
+
+            # THE PAY PATH'S BOX CLASS (mig 1142, §COMMCALC-87.11, 2026-11-30). The owner ruled that
+            # "home internet routers count as a line", and on the live feed 149 router lines sit in
+            # the SAME department AND the SAME category as 613 handsets — so nothing but the
+            # product's own name separates them, and a product-name pattern in code is what RULE TWO
+            # forbids. Both of these ask THIS classifier rather than growing a sixth one:
+            # `device_vocabulary.box_class_of` names the line (gating first on the org's own declared
+            # box departments), and the commission engine stamps that answer as the `box_class`
+            # match field so the owner separates the $8 box from the $4 router entirely in config.
+            # ⚠ ONE DELIBERATE DEPARTURE, and it is a READ-SIDE choice that moves nothing here:
+            # `box_class_of` blanks `department` and `category` before asking
+            # (`device_vocabulary.GATE_CONSUMED_FIELDS`), because this classifier's built-in `phone`
+            # rules include *department contains 'handset'* at priority 32/34 — STRONGER than its SIM
+            # rules at 40/44. Those priorities are right for the question this home was built for
+            # (resolving a whole ACTIVATION, where "a phone sold with a SIM kit is a PHONE") and
+            # wrong for ONE line, where they made 25 SIM kits and 6 earphones read as `phone`. The
+            # shared priorities are UNTOUCHED, so no multi-month money moves, and lock check c2d
+            # fails the build if that tuple ever grows without a measurement.
+            'app/modules/commcalc/device_vocabulary.py': ('resolve',),
+            'app/modules/commcalc/commission_engine.py': ('_inst_category',),
+            # The plan editor's vocabulary endpoint offers the `box_class` values, and takes them
+            # from THIS home's own CATEGORY_KEYS rather than a list typed in the picker — so a key
+            # this classifier gains is offerable the day it exists.
+            'app/modules/commcalc/plan_options.py': ('_icat',),
         },
     },
     'payout_slice_evidence': {

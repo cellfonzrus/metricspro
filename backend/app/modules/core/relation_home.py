@@ -208,6 +208,7 @@ SCHEMA_OF = {
     "plan_installment_line": "commcalc",
     "plan_installment_schedule": "commcalc",
     "plan_installment_schedule_audit": "commcalc",
+    "plan_ratio_metric": "commcalc",   # mig 1142 — the per-org ratio-metric vocabulary (§COMMCALC-87)
     "po_number_seq": "commcalc",
     "po_receipt": "commcalc",
     "po_receipt_unit": "commcalc",

@@ -61,7 +61,11 @@ export type MatchRule = { match_field?: string; match_op?: string; match_value?:
 // The vocabulary the page falls back to if the endpoint is unreachable — identical to what the pages
 // hard-coded before, so a backend hiccup degrades to today's behaviour instead of an empty editor.
 export const FALLBACK_VOCAB: Vocab = {
-  match_fields: ['any', 'contract_type', 'tender_type', 'department', 'category', 'product_desc', 'sku', 'trans_type', 'accessory', 'activation_bucket']
+  // Kept in step with `commission_engine.MATCH_FIELDS` by harness_plan_ratio_tiers_lock.py §j: this
+  // list is only the OFFLINE fallback (the live vocabulary is served by plan_options.vocabulary(),
+  // which dereferences the engine), and a field the engine can stamp but this list omits would be
+  // unreachable the moment the endpoint hiccups.
+  match_fields: ['any', 'contract_type', 'tender_type', 'department', 'category', 'product_desc', 'sku', 'trans_type', 'accessory', 'activation_bucket', 'box_class']
     .map(v => ({ value: v, label: v })),
   match_ops: ['equals', 'contains', 'in'].map(v => ({ value: v, label: v })),
   payout_kinds: [
@@ -419,7 +423,7 @@ export function MatchWarnings({ opts, rules, stats, index, windowLabel }: {
   if (!opts?.facets || !me) return null
   if (!me.analysable) {
     return <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>
-      {f === 'accessory' || f === 'activation_bucket'
+      {f === 'accessory' || f === 'activation_bucket' || f === 'box_class'
         ? 'classified per line at calculation time — no preview count here'
         : 'no observed values for this field'}
     </div>
