@@ -218,7 +218,7 @@ Primary code homes:
 | COMMCALC-77 | **A tenant's own sales report answers its own declared categories** | A tenant's daily incentive plan was five correct, active config rows paying off what the reps declare at closing — and its reps had declared ONE line in a month, so a store that traded every day computed to ~$0 while its own POS export carried all 31 days. Which code turns a tenant's own export into the categories IT declared, when that export states no quantity, carries two columns that could both be the category, and writes a sale NEGATIVE — and who decides whether the rep's declaration or the store's own report is the authority? |
 | COMMCALC-78 | **What a day pays, and why every rule paid what it paid** | The engine has answered "what does this store-day owe each person" since mig 1072, and for five weeks NOTHING in the browser called it: a tenant could declare its rules, upload its day, and still have no way to SEE a payout. And the one rule it did run paid $0.00 forever, because the rules editor promises in words that a pool with no categories ticked is "a percentage of the whole day's gross revenue" and then stored a basis that sums the categories it was given — none. Who shows the answer, and who decides what a payout measures? |
 | COMMCALC-79 | **Where must the year land, and is it going to** | Every target figure here was a MONTH or a window over one, so a store could carry twelve monthly targets that each looked reasonable and summed to well under the year it was aiming at, with nothing saying so. And "a million in annual sale **including the commission earned**" means at least two different things for a shipping store. Who decides what counts toward a goal, and who may answer "what do I still need" — once? |
-| COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. |
+| COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
 | COMMCALC-82 | **"I could not look" is not "there is nothing there"** | The processor's back office refuses automated clients from every address tried, and offers no delivery of its own, so each store's file arrives because a PERSON fetched it — 29 logins, every day. That is only survivable if a screen says what is still outstanding, and the question nothing answered was the NEGATIVE one: the feed knew what had landed and nobody could ask what had not. Writing it exposed the worse half: both legs of the fee reconciliation answered `{}` when their read FAILED, which is the same answer they give for a genuinely empty table — so an unreadable feed flagged a variance on every store-day against zero, and a coverage grid would have sent a person to download 29 files a day that were already landed. Three states, not two: have, missing, unknown. |
@@ -226,7 +226,7 @@ Primary code homes:
 | COMMCALC-84 | **How next month's goal follows from this month's is a POLICY, not a constant** | "it will be the same if they did not achieve the goal if they met the goal then it will be 10% higher than they achieved" — and the platform already carried a missed goal forward and stretched a met one by 10%, so the ask looked done. It stretched off the GOAL rather than off what was ACHIEVED: on live October data all five store-categories that beat their goal got the SMALLER stretch, and the divergence is widest where a store does best. The rate was `STRETCH_FACTOR = 1.10` in a router, which is the shape RULE TWO forbids — a tenant wanting 5%, or wanting to stretch the plan, had nowhere to say so. Both halves are one class, so the rule, its basis and its rate are DECLARED per tenant over ONE arithmetic every caller dereferences. A tenant with no row gets the house rule, never another tenant's; a category with no prior goal reads BLANK, never as a goal of zero; the declared categories roll for the first time; and the monthly fill schedules itself, because an automation whose repair step is a human click defeats the automation. |
 | COMMCALC-85 | **A declaration nobody can apply twice is a defect generator** | The 29 per-store back-office logins of §COMMCALC-83 arrived sealed and unusable: a login cannot store a row until it DECLARES which report to pull and where that report's rows land, and the editor that writes a declaration had no field for the landing at all — so no declared report anywhere on the platform carried one, which is also why the Team Portal's fifteen reports have imported zero rows since 2026. Two halves of one class. The landing is now the CONNECTOR's own answer, read from the connector and offered per connector rather than typed, so a row cannot be given a landing its connector does not have; and one post applies a declaration to every login of a connector, because typing one identical thing 27 times is not a configuration step. Safe by default: a login that already declares reports is skipped unless overwrite, a dry run writes nothing, and a read that FAILED refuses rather than report success over logins it never touched. |
 | COMMCALC-86 | **A policy declared for a period is not a figure about that period** | Carrier App % was blank on every Cellfonz R Us rep for October and November 2026. Nothing failed to upload: the numerator `raw_dlar_rep.boost_ready_bounty` arrived every month (Sep 426 · Oct 452 · Nov 377). `payout_config` is keyed (org_id, period), the owner's 2026-09-27 ruling about the DENOMINATOR was stored on the September row, and the pay engine read the basis off the ONE row for the period it was calculating — so the ruling scored September (40 of 44 reps, up to 90.3%) and evaporated in October, whose row carried NULL, and in November, which has no row at all. Both fell back to `feed_prepaid`, whose denominator stopped arriving from the portal in July 2026, so the KPI read `no_data` and the owner read a blank column as nothing sold. Which declaration is IN FORCE for a period now has one home, `kpi_failing.basis_in_force` — the latest declaration AT OR BEFORE the period — so a declared policy stands until it is changed and no month before the declaration is re-scored. A blank column is not a declaration; an unrecognised value is reported rather than obeyed. |
-| COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Corrected 2026-11-17 (§COMMCALC-76.8):** profit now quotes the P&L's own `profit_by_store`, not the GP report (the two differed by $366k on one org in one month); aging quotes the whole shelf per carrier, not the owed>0 subset in which everything is already overdue; and a row the scope cannot match is kept on the consolidated pack and counted, never dropped — which is what had made October's commission read as nothing. Every item now carries the sentences that explain it, and the pack downloads as a deck (§COMMCALC-76.9) whose DESIGN has one home in `notify/render.build_pptx` — tone, stat cards, charts and banded tables, so every caller of the house file writer gets the same face (§COMMCALC-76.10). |
+| COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Corrected 2026-11-17 (§COMMCALC-76.8):** profit now quotes the P&L's own `profit_by_store`, not the GP report (the two differed by $366k on one org in one month); aging quotes the whole shelf per carrier, not the owed>0 subset in which everything is already overdue; and a row the scope cannot match is kept on the consolidated pack and counted, never dropped — which is what had made October's commission read as nothing. Every item now carries the sentences that explain it, and the pack downloads as a deck (§COMMCALC-76.9) whose DESIGN has one home in `notify/render.build_pptx` — tone, stat cards, charts and banded tables, so every caller of the house file writer gets the same face (§COMMCALC-76.10). **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers — an administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) and no consolidated pack, and a manager with no assignment is refused in words rather than handed an empty review. |
 | PAYABLES-02 | **A payment date nobody declared is not a payment date** | "i need a report for the expected payments for teh next payout cycle by the day as acalender display for all tenants, also the foloowing report will be how much is owed, which we already ahave and the thent eh irs will be after offseting the payments what isteh cash flow" — and he is right that the owed half exists. The inbound half never did: *when does a carrier pay us* has never been a fact anywhere in this platform. The obvious build puts a day-of-month literal in the report, or infers a weekday from the last few statements, which is one tenant's commercial arrangement answering for all four. What may a calendar draw on a day nobody named, and which way must a cash position point when half of it was never measured? |
 | STOREOPS-01 | **A typed payroll figure saves on its own, and a save says what it will cost before it lands** | "i havd to enter hours for simarjyot 3 times to get the correct horus and still i cannot see the correnct hours" — and the board had no Save button at all: the only way to persist a figure was to approve in the same click, and every reload threw the typed boxes away, including the reload after a refusal. Three attempts, one change-log row. Which click is a measurement and which is a signature, and what may a screen show a reviewer that is not the number the server will pay? |
 | STOREOPS-02 | **A card for many stores costs a fixed number of reads** | "Give me the fixes [for the extra round trips]. Which screens ask the database once per store, what does one store's card cost, and what stops the next caller from looping over it again?" |
@@ -52877,13 +52877,53 @@ Three refusals carry the honesty:
   default: the market vocabulary is `core.scope.market_index`'s, and nothing declared means nothing
   identified, said on the surface.
 
-### COMMCALC-76.3 ADMINISTRATORS ONLY, ON THE SERVER
+### COMMCALC-76.3 WHO MAY OPEN IT, AND WHAT OF IT — TWO TIERS, ON THE SERVER
 
-`weekly_review.review_allowed` is the ONE rule: the `admin` module on the role, or a platform
-super-admin. A company-wide REPORTING scope (`scope: 'all'`) is deliberately **not** enough — the
-pack carries payroll, rep pay and store profitability on one screen. Every route calls
-`_require_weekly_review`; the nav entry carries `module: 'admin'` so the tile is not offered, and
-hiding a tile is never the gate. Frontend mirror: `canOpenWeeklyReview` in `rbac.ts`.
+`weekly_review.review_access` is the ONE rule, and it answers with a TIER rather than a yes/no:
+
+| tier | who | what they get |
+| --- | --- | --- |
+| `ACCESS_ALL` | the `admin` module on the role, or a platform super-admin | every scope — the consolidated company pack, every declared market, the unplaced stores — plus the config WRITE and the on-demand run that stores the tenant's pack |
+| `ACCESS_COVERED` | a role whose reporting scope is market or wider, or any role an admin ticked this page for on /admin/roles | the consolidated company pack and the unplaced stores, **plus one pack per market they are assigned to manage** — never another manager's market pack. No config write, no stored run. (Owner 2026-11-30 chose "markets + consolidated" over "their markets only": the company's own week is the context their markets are read in.) |
+| `ACCESS_NONE` | everybody else, and any caller the platform could not resolve | a 403 naming what is missing |
+
+A company-wide REPORTING scope (`scope: 'all'`) is still **not** the administrator tier — the
+2026-11-16 ruling, intact: the admin tier also carries the tenant's policy and its stored snapshot.
+
+**The two facts the pure fold cannot ask for itself are handed in**, which is why it stays pure:
+
+- *is this role market-or-wider* — `app.core.scope.is_market_or_wider` (§62), passed as a REQUIRED
+  keyword, so a caller that has not asked the authority cannot answer. `default=""`: a role with no
+  scope recorded is NOT admitted by omission on this surface.
+- *which stores does this login manage* — `storeops.router._caller_org_unit_codes`, the org-tree span
+  over **explicit `storeops.org_managers` rows**. Never `employees.org_unit_id` (where a person is
+  PLACED, not what they are responsible for — project memory `org-unit-id-is-not-coverage`) and never
+  the market pinned on the login (the widening §14w closed). Stores become markets through
+  `core.scope.market_by_code`, the canonical union of both market vocabularies.
+
+**A coverage of nothing is not a pack of nothing.** A manager with no assignment is refused in words
+naming the assignment that is missing, because zero is a plausible-looking answer on a review pack
+(CLAUDE.md 2026-10-30). The assignment is applied BEFORE the requested `markets` filter, so a filter
+can only narrow it, never reach past it. The bound is WHICH MARKET PACKS, never a narrowed store
+set — `scopes()` carries no switch for the consolidated pack — and the pack serves `access`
+(`level`, `markets`, `consolidated`, `may_generate`, `note`) so the page renders what the server
+decided rather than deciding again.
+
+Every route calls `_require_weekly_review`, and the two that are not the review itself —
+`PUT /weekly-review/config` and `POST /weekly-review/run-now` — pass `admin_only=True`. The nav entry
+is in `REVIEW_GATED`, so `canSeeItem` asks `canOpenWeeklyReview` (the mirror of `review_access`)
+rather than a module tick of its own, and `navBlockReason` explains it in the Roles UI. Hiding a tile
+is never the gate.
+
+**Owner ask 2026-11-30, verbatim:** *"Weekly Performance Review needs access by regional manager in
+cellfonzrus"*. Measured live the same day: Cellfonz R Us declares four markets (NYC, NJ, LI, PA) and
+has 14 `org_managers` rows; E007 Ismail and E022 Gerardo are each assigned to NYC Region, NJ Region
+and LI District, so each resolves 19 stores = the LI + NJ + NYC packs. PA's 9 stores sit under no org
+unit, so nobody's span reaches them and no market pack for PA is offered to anyone but an
+administrator — a gap in the org tree, visible rather than papered over. Neither login holds the
+`regional_manager` role today (both are `district_manager`, scope `market`), which is a role row to
+change, not code: both already resolve at the covered tier because the rule is the SCOPE plus the
+ASSIGNMENT, never a role's name (RULE TWO).
 
 ### COMMCALC-76.4 ON DEMAND, AND THE STANDING END-OF-WEEK RUN
 
@@ -52907,14 +52947,25 @@ a panel whose provenance is a guess (`report_drilldown.origin`'s own rule).
 
 ### COMMCALC-76.6 TESTS AND THE LOCK
 
-- Unit (TDD, written first): `backend/tests/unit/test_weekly_review.py` (22),
+- Unit (TDD, written first): `backend/tests/unit/test_weekly_review.py` (31 — the last ten are
+  the two-tier gate: the required scope argument, the per-role grant either way, no widening to the
+  company, and the covered caller's unplaced stores),
   `backend/tests/unit/test_weekly_review_drilldown.py` (6),
   `frontend/src/lib/weekly-review-export.test.ts` (10).
 - Integration, through the REAL app for THREE tenants:
-  `backend/tests/integration/test_weekly_review_endpoint.py` (39) — the admin gate on every door, one
-  pack per declared market, the unplaced scope, nothing reported as zero, and no tenant's market or
-  store in another's pack.
-- Lock: `backend/harness_weekly_review.py` (72 checks), wired into `carrier-vocab-guard.yml`.
+  `backend/tests/integration/test_weekly_review_endpoint.py` (48) — the gate on every door, one pack
+  per declared market, the unplaced scope, nothing reported as zero, no tenant's market or store in
+  another's pack, and (2026-11-30) an assigned regional manager per tenant: their markets only, the
+  consolidated pack as the administrator reads it, a market they do not cover withheld even when
+  they ask for it, no assignment ⇒
+  a 403 naming it, the config write and the stored run still refused, one tenant's assignment never
+  answering another's request, and the deck carrying exactly what their screen does.
+- Lock: `backend/harness_weekly_review.py` (120 checks), wired into `carrier-vocab-guard.yml`.
+  §E10–E19 lock the second tier: the scope authority is dereferenced rather than re-spelled, the
+  coverage read is dereferenced rather than re-run, a manager with no assignment is refused in words,
+  the assignment is applied before the market filter, the consolidated pack is withheld, the unplaced
+  store survives, the policy doors stay `admin_only=True`, and the tier is SERVED to the page.
+  **§N (11) is the security pass's own lock** — see §COMMCALC-76.12.
   §J and §K are the 2026-11-17 defect locks; the per-carrier aging fold's own proofs are
   `harness_device_aging_policy.py` §I, and the profit producer's are `harness_profit_by_store.py`.
 
@@ -53044,6 +53095,59 @@ union-find appears. `tests/unit/test_weekly_review_rep_count.py` (9) is the regr
 **Registers nothing new.** No table, no migration, no endpoint, no report — one FIELD meaning
 corrected on an answer the pack already gave. Duplicate check: the identity question had one home
 already and was EXTENDED, not siblinged.
+
+### COMMCALC-76.12 A COMPLEMENT IS ONLY AS NARROW AS WHAT IT SUBTRACTS (security pass 2026-11-30)
+
+The two-tier gate went through the house's pre-go-live security pass (the 2026-10-30 rule). It found
+a **HIGH** leak in the PR's own bound, plus four smaller findings. All are fixed in the same PR.
+
+**The leak.** `scopes()` produces the unplaced pack as a COMPLEMENT: `present - claimed`, where
+`claimed` is every store some declared market accounts for. The router bounded a covered caller by
+handing in **only their own markets** — so `claimed` shrank with the declaration and "stores no
+market claims" silently became *"stores no market of YOURS claims"*: **every other market's stores,
+with their per-store profit, their per-rep payouts and their rep names, under a note stating that no
+market could carry them.** No parameter was needed; `GET /weekly-review` was enough. It reached the
+JSON, the **deck** and the spreadsheet export. In a two-market tenant the unplaced pack simply *was*
+the other market's pack, relabelled.
+
+**Why every test passed.** Each assertion looked at `pack["markets"]`, which was correctly empty —
+A7's own loop over it never ran, and A11 only checked that the uncovered market's *label string* was
+absent from the deck bytes (it was; the stores were not). **A bound that is only checked where the
+data is absent is not a bound.**
+
+**The class.** *Which markets EXIST* and *which markets you may SEE* are different facts, and a
+caller that answered both with one value made a subtraction mean something it does not say. They are
+now **separate required arguments**: `scopes(markets=…, store_codes=…, visible_markets=…)`, where
+`markets` is always the tenant's whole declared index and `visible_markets` is `None` for every
+market or a set of labels for a bounded caller. `claimed` is computed over the whole declaration, so
+the unplaced scope means what its note says for **both** tiers and rule 2 (a store is never dropped)
+still holds. The router no longer narrows `declared` at all; the caller's requested filter can only
+narrow what the assignment already allowed.
+
+**Locked.** `harness_weekly_review.py` §N (11) — the bounded caller's market packs, the unplaced
+pack holding only genuinely unclaimed stores, the regression itself (no store of an unseen market in
+any scope but the consolidated one), both arguments required, the admin tier unchanged, the router
+handing the whole declaration, and **n11, a control that runs the OLD shape and asserts it really
+does leak**, so the checks above can never go vacuous. Plus `test_weekly_review.py`'s two new unit
+tests and the endpoint's `A7` (strengthened past its empty loop) and new `A7b`.
+
+**The four smaller findings, all fixed here.**
+
+| # | severity | what | fix |
+|---|---|---|---|
+| F2 | high, **pre-existing and platform-wide** | the admin tier returned before any org-scoped read, and nothing compared the caller's acting tenant to the `org_id` on the request — `pick_membership` silently falls back to the login's own default row. The `TenantScopeMiddleware` that would catch it ships **gated off** (`MULTI_TENANT_ENFORCE`, `main.py`). The COVERED tier was never exposed: its coverage read is org-scoped, so a foreign login resolves no employee row and is refused | `_require_weekly_review` now refuses a non-platform-super-admin whose acting `org_id` is not the one the request names. **At the door, not in a middleware somebody can deploy with `=0`.** The flag's production value is the owner's to check; this check holds either way |
+| F3 | medium | the consolidated pack serialises `rows`, so a covered caller reads every rep's pay and every store's profit company-wide — broader than the words the 2026-11-30 choice was made in | **Reported to the owner, not changed**: it follows from his own "markets + consolidated". A change here is his call |
+| F4 | medium | a FAILED coverage read fell into the same refusal as no coverage, telling an assigned manager their configuration was missing | `_weekly_review_covered` returns a third value saying a read failed; that case answers 503 and says it is our side. Still fails CLOSED — the direction never changes, only the sentence |
+| F5 | low | the frontend mirror reads `perms.modules.admin` and cannot see the PLATFORM flag (`user.super_admin`), which the server answers first so no stored permission can lock the platform's admin out. The TILE can hide from one | cosmetic only (the page renders the server's `pack.access`, so the URL opens). **Stated in the comment and pinned by a test** rather than threading the user object through every `canSeeItem` caller |
+| F6 | low | the deck route's docstring still asserted the superseded design ("no consolidated section at all") | corrected; the bound is now `scopes`' own, so the route gets it by construction |
+
+Also: the Generate-now button defaulted to SHOWN when the server sent no access block (`?? true`),
+and now defaults to hidden — an affordance shaped like a gate defaults to refused.
+
+**What the pass could not measure, said plainly.** No probe credentials exist in that environment, so
+nothing here is a measurement of the running host: the leak was reproduced DB-free against the real
+code, and F2 was established by reading the resolution chain. `MULTI_TENANT_ENFORCE`'s production
+value and `org_span_for_manager`'s own SQL were not read.
 
 ### COMMCALC-76.7 WHAT THIS DOES NOT DO, said plainly
 

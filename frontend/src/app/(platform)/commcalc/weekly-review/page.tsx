@@ -24,9 +24,14 @@ import {
 // particular this screen never fills a blank with a 0: a blank means nobody measured it, and the
 // item says so in its own words beside the figure.
 //
-// ACCESS. Administrators only, and the refusal is the SERVER'S (`weekly_review.review_allowed`).
-// The nav entry carries `module: 'admin'` so the tile is not offered to anyone else, but hiding a
-// tile is not access control — a typed URL lands on the 403 below.
+// ACCESS, in two tiers, and the refusal is the SERVER'S (`weekly_review.review_access`; the mirror
+// that decides what is OFFERED is `canOpenWeeklyReview` in rbac.ts, through REVIEW_GATED). An
+// administrator opens every market's pack; a manager at market level or wider opens the consolidated
+// company pack and one pack per market they are ASSIGNED to manage — explicit `storeops.org_managers`
+// rows, never where somebody is placed (owner 2026-11-30: *"Weekly Performance Review needs access
+// by regional manager in cellfonzrus"*). The report's settings and the stored weekly pack stay
+// administrators-only. Hiding a tile is not access control — a typed URL lands on the 403 below, and
+// so does a manager with no assignment, in words naming the assignment that is missing.
 //
 // STANDARD FILTERS (RULE FIVE §3d) — the period and the markets. `stores` is deliberately NOT shown:
 // the pack's grain is a MARKET and the company, and a single-store review is the Gross Profit report
@@ -39,6 +44,12 @@ const iso = (d: Date) => d.toISOString().slice(0, 10)
 type Pack = ReviewPack & {
   config?: { week_ends_on: number; weekly_run_enabled: boolean }
   filters?: { markets: string[] }
+  // WHAT THIS VIEWER IS LOOKING AT, as the SERVER decided it (owner 2026-11-30: a regional manager
+  // reviews the markets they are assigned to manage). The page renders this rather than deciding
+  // again, so the screen and the gate cannot disagree — and a market that is absent is absent
+  // because it is not this person's, which the note says in words.
+  access?: { level: 'all' | 'covered'; markets: string[]; consolidated: boolean
+             may_generate: boolean; note: string }
   error?: string
 }
 type Refusal = { reason: string; report: string | null }
@@ -237,9 +248,15 @@ export default function WeeklyReviewPage() {
     <div style={{ padding: 20, maxWidth: 1180, margin: '0 auto' }}>
       <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>📋 Weekly Performance Review</h1>
       <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 6 }}>
-        The week that closed before the meeting — one review per market and one consolidated for the
-        company. Administrators only.
+        The week that closed before the meeting — one consolidated review for the company and one
+        per market.
       </div>
+      {pack?.access?.note && (
+        <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 8 }}>
+          {pack.access.note}{pack.access.markets?.length
+            ? ` (${pack.access.markets.join(', ')})` : ''}
+        </div>
+      )}
       {pack?.week && (
         <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 10 }}>
           Week of <b>{pack.week.label}</b> ({pack.week.date_from} to {pack.week.date_to}) ·
@@ -257,9 +274,18 @@ export default function WeeklyReviewPage() {
                     disabled={loading}>
               &#8635; Refresh
             </button>
-            <button className="btn" onClick={generate} disabled={generating}>
-              {generating ? 'Generating…' : '▶ Generate now'}
-            </button>
+            {/* The on-demand run STORES the tenant's pack for the week, whole — so it is the
+                administrator's button. A covered viewer's own review is recomputed by Refresh,
+                which is the same figures without writing somebody else's markets into the
+                tenant's record of the week. */}
+            {/* FAIL CLOSED when the server did not say (security pass 2026-11-30): `?? true` showed
+                Generate whenever a pack came back without an access block — after an error, say —
+                and the POST then 403'd. An affordance shaped like a gate defaults to refused. */}
+            {(pack?.access?.may_generate ?? false) && (
+              <button className="btn" onClick={generate} disabled={generating}>
+                {generating ? 'Generating…' : '▶ Generate now'}
+              </button>
+            )}
             {pack && !pack.error && (
               <button className="btn btn-secondary" onClick={downloadDeck} disabled={decking}>
                 {decking ? 'Building…' : '⬇ Download deck'}

@@ -161,22 +161,39 @@ def _code(v):
     return str(v or "").strip().upper()
 
 
-def scopes(*, markets, store_codes):
+def scopes(*, markets, store_codes, visible_markets):
     """The packs to produce for ONE tenant: the company, then each market it DECLARED, then the
     stores no market claims.
 
     `markets` is {market label -> [store codes]} as the tenant's own market index answers it
     (`app.core.scope.market_index` — the one home that unions both market vocabularies). It is a
     REQUIRED argument with no default: a report that could answer without asking the org which
-    markets exist would be answering with somebody else's words.
+    markets exist would be answering with somebody else's words. It is ALWAYS the tenant's WHOLE
+    declared set, whoever is looking.
+
+    `visible_markets` is which of those labels this caller gets a pack FOR — `None` for every one of
+    them, or a set of labels for a caller bounded to their own (owner 2026-11-30, the covered tier;
+    see `review_access`). It is REQUIRED and has no default, because the two facts are different
+    questions and a caller that answered them with one value is how the 2026-11-30 leak happened:
+    a bounded caller was served by handing in only their markets, so `claimed` — the stores some
+    market accounts for — shrank with it, and "stores no market claims" silently became "stores no
+    market of YOURS claims", i.e. every other market's stores, under a note saying the opposite.
+    WHICH MARKETS EXIST and WHICH MARKETS YOU MAY SEE are now separate arguments, so the unplaced
+    scope means what it says for both tiers and rule 2 (a store is never dropped) still holds.
     """
     present = [c for c in dict.fromkeys(_code(c) for c in (store_codes or [])) if c]
     out = [{"kind": "company", "key": "company", "label": "Company (consolidated)",
             "store_codes": list(present), "note": ""}]
+    shown = (None if visible_markets is None
+             else {str(m).strip().lower() for m in visible_markets})
     claimed = set()
     for label in sorted((markets or {}).keys(), key=lambda s: str(s).lower()):
         codes = [c for c in dict.fromkeys(_code(c) for c in (markets[label] or [])) if c in present]
+        # CLAIMED COUNTS EVERY DECLARED MARKET, seen or not — that is what makes the unplaced scope
+        # mean "no market accounts for this store" rather than "no market of yours does".
         claimed.update(codes)
+        if shown is not None and str(label).strip().lower() not in shown:
+            continue
         out.append({"kind": "market", "key": f"market:{label}", "label": str(label),
                     "store_codes": codes, "note": ""})
     unplaced = [c for c in present if c not in claimed]
@@ -594,33 +611,109 @@ def build(scope_list, *, facts, week, as_of, facts_by_scope=None, period=""):
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-# 5. THE GATE — administrators only (owner 2026-11-16: "allow access only for the admins")
+# 5. THE GATE — two tiers, and the second is bounded by what the person is ASSIGNED to manage
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-def review_allowed(caller):
-    """May this caller open the weekly review? ADMINISTRATORS ONLY, enforced on the server.
+#
+# Owner 2026-11-16: *"allow access only for the admins"*. Owner 2026-11-30: *"Weekly Performance
+# Review needs access by regional manager in cellfonzrus"*. Both hold, because they are answers to
+# different questions — WHO may open it, and WHAT they may see when they do.
+#
+#   ACCESS_ALL      an administrator: every scope (the consolidated company pack, every market, the
+#                   stores no market claims), the config write and the standing-run control.
+#   ACCESS_COVERED  a manager at market level or wider: the consolidated company pack, plus ONE pack
+#                   per market they are ASSIGNED to manage — never a market pack for somebody else's
+#                   market. No config write and no on-demand run that writes the tenant's snapshot.
+#                   (Owner 2026-11-30 chose "markets + consolidated" over "their markets only": the
+#                   company's own week is the context their markets are read in.)
+#   ACCESS_NONE     everybody else, and anybody this platform could not resolve.
+#
+# THE TWO FACTS THIS CANNOT ASK FOR ITSELF are handed in, because this module is pure:
+#
+#   · `market_or_wider` — the one home for "is this role's reporting scope a market or wider" is
+#     `app.core.scope.is_market_or_wider` (index §62, which exists because that tuple had three
+#     copies). It is a REQUIRED keyword for exactly the reason `scopes`' `markets` is: a caller that
+#     has not asked the authority must not be able to answer.
+#   · the coverage itself — the stores this login manages come from EXPLICIT `storeops.org_managers`
+#     assignments (`storeops.router._caller_org_unit_codes`, the org tree alone). Never from
+#     `employees.org_unit_id`, which says where a person is PLACED, not what they are responsible
+#     for (project memory `org-unit-id-is-not-coverage`), and never from a market pinned on the
+#     login, which is the widening §14w already closed.
+#
+# A COVERAGE OF NOTHING IS NOT A PACK OF NOTHING. A manager with no assignment is told so, in words
+# naming what is missing — never handed an empty review, because zero is a plausible-looking answer
+# (CLAUDE.md 2026-10-30: "nothing declared means nothing identified, and the surface says so").
+ACCESS_ALL = "all"
+ACCESS_COVERED = "covered"
+ACCESS_NONE = "none"
 
-    An administrator is a login holding the `admin` module on its role, or a platform super-admin.
-    A company-wide REPORTING scope ('all') is deliberately NOT enough: a regional leader who may see
-    every store's numbers is not thereby an administrator, and this pack carries payroll, rep pay and
-    store profitability side by side. Degrades CLOSED — an unresolvable caller is refused.
+#: The report's own page, which is also the key an admin grants or denies per role on /admin/roles.
+PAGE = "/commcalc/weekly-review"
+
+
+def _perms_of(caller):
+    if not isinstance(caller, dict) or not caller:
+        return None
+    perms = caller.get("perms")
+    return perms if isinstance(perms, dict) else caller
+
+
+def _is_admin(caller, perms):
+    if caller.get("super_admin") or caller.get("__super_admin"):
+        return True
+    mods = (perms or {}).get("modules") or []
+    if isinstance(mods, dict):
+        mods = [k for k, v in mods.items() if v]
+    return any(str(m).strip().lower() == "admin" for m in mods)
+
+
+def review_access(caller, *, market_or_wider):
+    """Which TIER this caller opens the weekly review at: ACCESS_ALL / ACCESS_COVERED / ACCESS_NONE.
+
+    Precedence, and each step is a decision somebody made rather than a convenience:
+
+      1. No caller at all — REFUSED. The platform could not resolve who is asking, and the cost of
+         guessing is a rep reading the company's payroll.
+      2. A platform super-admin or a role holding the `admin` module — ACCESS_ALL. A super-admin is
+         answered BEFORE the per-role grant below, so no stored permission can lock the platform's
+         own administrator out of it (★ NO LOCKOUT ★).
+      3. An explicit per-role grant for this page (`permissions.pages[PAGE]`) decides either way, as
+         it does for every other function on /admin/roles — config, never code (RULE TWO). A grant
+         admits at the COVERED tier: it says "this role may review", never "this role is an
+         administrator".
+      4. Otherwise the role's reporting scope: market or wider — ACCESS_COVERED. A company-wide
+         reporting scope is still NOT the administrator tier, which is the 2026-11-16 ruling kept
+         intact: it decides what a person may SEE, and this pack's admin tier also carries the
+         tenant's config and its stored snapshot.
+
+    PURE; never raises — an exception anywhere degrades to ACCESS_NONE.
+    """
+    try:
+        perms = _perms_of(caller)
+        if perms is None:
+            return ACCESS_NONE
+        if _is_admin(caller, perms):
+            return ACCESS_ALL
+        explicit = (perms.get("pages") or {}).get(PAGE)
+        if isinstance(explicit, bool):
+            return ACCESS_COVERED if explicit else ACCESS_NONE
+        return ACCESS_COVERED if market_or_wider else ACCESS_NONE
+    except Exception:
+        return ACCESS_NONE
+
+
+def review_allowed(caller, *, market_or_wider=False):
+    """May this caller open the weekly review AT ALL? Derived from `review_access`, never a second
+    rule — the tier is what decides what they then see.
+
+    `market_or_wider` defaults to False so that asking without the scope authority answers the
+    narrower, 2026-11-16 question ("is this an administrator"), which is the only honest answer a
+    caller who has not asked can be given.
 
     Frontend mirror: `canOpenWeeklyReview` in `frontend/src/lib/rbac.ts`.
     """
-    try:
-        if not caller:
-            return False
-        if caller.get("super_admin") or caller.get("__super_admin"):
-            return True
-        perms = caller.get("perms") if isinstance(caller.get("perms"), dict) else caller
-        mods = (perms or {}).get("modules") or []
-        if isinstance(mods, dict):
-            mods = [k for k, v in mods.items() if v]
-        return any(str(m).strip().lower() == "admin" for m in mods)
-    except Exception:
-        return False
+    return review_access(caller, market_or_wider=market_or_wider) != ACCESS_NONE
 
 
-# ══════════════════════════════════════════════════════════════════════════════════════════════════
 # 6. WHAT EACH NUMBER SAYS — the words, folded once (owner 2026-11-17)
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 #

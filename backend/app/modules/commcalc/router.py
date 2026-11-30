@@ -53440,18 +53440,115 @@ def _weekly_review_caller(authorization, org_id):
         return None
 
 
-def _require_weekly_review(authorization, org_id):
-    """ADMINISTRATORS ONLY, enforced on the server (owner: "allow access only for the admins").
+def _weekly_review_covered(authorization, org_id):
+    """(store codes, market labels) this login is ASSIGNED to manage — both DEREFERENCED, never derived.
 
-    Hiding the tile is not a gate: the refusal lives here so a typed URL, a saved link or a direct
-    API call is refused the same way. `weekly_review.review_allowed` is the one rule and the page
-    mirrors it in `rbac.ts`."""
+    · the stores  ← `storeops.router._caller_org_unit_codes`, the org tree ALONE: the span RPC over
+      explicit `storeops.org_managers` rows. NOT `employees.org_unit_id`, which says where a person
+      is PLACED rather than what they are responsible for (and reading it as coverage is the defect
+      project memory `org-unit-id-is-not-coverage` was written for), and NOT the market pinned on the
+      login, which is the widening §14w closed.
+    · the markets ← `app.core.scope.market_by_code`, the one canonical union of both market
+      vocabularies — so a store that is only spelled in `store_mapping` still names its market.
+
+    Empty is EMPTY, never "everything": a manager with no assignment is refused in words.
+
+    THE THIRD VALUE SAYS WHETHER A READ FAILED, because "we found no assignment for you" and "we
+    could not ask" are different facts and only one of them is the caller's to fix (security pass
+    2026-11-30, F4). Both still fail CLOSED — the direction never changes — but a transient RPC
+    fault must not tell an assigned manager that their configuration is missing."""
+    failed = False
+    try:
+        from app.modules.storeops.router import _caller_org_unit_codes
+        codes = {str(c).strip().upper() for c in (_caller_org_unit_codes(authorization, org_id) or [])
+                 if str(c or "").strip()}
+    except Exception as e:
+        print(f"WARN weekly-review coverage read failed for {org_id}: {e}")
+        codes, failed = set(), True
+    markets = set()
+    if codes:
+        try:
+            from app.core import scope as _cscope
+            by_code = _cscope.market_by_code(sb(), org_id) or {}
+            for code, market in by_code.items():
+                if str(code or "").strip().upper() in codes and str(market or "").strip():
+                    markets.add(str(market).strip())
+        except Exception as e:
+            print(f"WARN weekly-review market index failed for {org_id}: {e}")
+            failed = True
+    return codes, sorted(markets), failed
+
+
+def _require_weekly_review(authorization, org_id, *, admin_only=False):
+    """WHO MAY OPEN THE PACK, AND WHAT OF IT — enforced on the server, on every door.
+
+    Owner 2026-11-16: *"allow access only for the admins"*. Owner 2026-11-30: *"Weekly Performance
+    Review needs access by regional manager in cellfonzrus"*. `weekly_review.review_access` is the
+    ONE rule (the page mirrors it in `rbac.ts`); this function is the READ that gives it the two
+    facts it cannot ask for itself, and then bounds the COVERED access by the assignment.
+
+    Returns `(caller, access, markets)`. `markets` is None at the administrator level, meaning every
+    declared market; at the covered level it is the market(s) that person is assigned to manage, and
+    never empty — an empty assignment is refused here rather than served as an empty review.
+
+    `admin_only=True` is for the doors that are not the review itself — the config WRITE and the
+    on-demand run that stores the tenant's snapshot. Reviewing your markets is not the same authority
+    as changing the tenant's policy or writing its stored pack.
+
+    Hiding the tile is not a gate: a typed URL, a saved link and a direct API call are refused here.
+    """
     caller = _weekly_review_caller(authorization, org_id)
-    if not _wrev.review_allowed(caller):
-        raise HTTPException(403, "The Weekly Performance Review is restricted to administrators. "
-                                 "Ask an admin to give your role the 'admin' module on "
+    perms = None
+    if isinstance(caller, dict):
+        perms = caller.get("perms") if isinstance(caller.get("perms"), dict) else caller
+    # THE ONE HOME for "is this role's reporting scope a market or wider" (index §62). `default=""`
+    # so a role with NO scope recorded is not admitted by omission — this surface is deliberately
+    # narrow, and `is_market_or_wider`'s own docstring makes that the caller's decision.
+    try:
+        from app.core import scope as _cscope
+        market_or_wider = _cscope.is_market_or_wider(perms, default="")
+    except Exception:
+        market_or_wider = False
+    access = _wrev.review_access(caller, market_or_wider=market_or_wider)
+    if access == _wrev.ACCESS_NONE:
+        raise HTTPException(403, "The Weekly Performance Review is open to administrators and to a "
+                                 "manager assigned to a market. Ask an admin to give your role the "
+                                 "'admin' module, or to tick this report for your role, on "
                                  "/admin/roles.")
-    return caller
+    if admin_only and access != _wrev.ACCESS_ALL:
+        raise HTTPException(403, "Only an administrator may change this report's settings or write "
+                                 "the stored weekly pack. You can open and download the review for "
+                                 "the markets you manage.")
+    # WHOSE TENANT DOES THE id NAME? The gate above establishes WHO is asking; this asks whether the
+    # `org_id` on the request is one of THEIR memberships. `pick_membership` silently falls back to
+    # the login's own default row when it is not (core/membership.py), so without this the admin
+    # level `all` would resolve as an admin of its own tenant and then build the pack for the tenant
+    # the query named. The covered level was never exposed — its coverage read is org-scoped, so a
+    # foreign login resolves no employee row and is refused — and that asymmetry is exactly why the
+    # check belongs at the door rather than in a middleware that ships gated off
+    # (`MULTI_TENANT_ENFORCE`, main.py). A platform super-admin is deliberately exempt: crossing
+    # tenants is their job. Found by the security pass 2026-11-30 (F2).
+    if isinstance(caller, dict) and not (caller.get("super_admin") or caller.get("__super_admin")):
+        acting = str(caller.get("org_id") or "").strip()
+        asked = str(org_id or "").strip()
+        if acting and asked and acting != asked:
+            raise HTTPException(403, "This review belongs to another company. You are signed in to "
+                                     "a different one, so there is nothing here for you to open.")
+    if access == _wrev.ACCESS_ALL:
+        return caller, access, None
+    _codes, markets, failed = _weekly_review_covered(authorization, org_id)
+    if not markets and failed:
+        # NOT the caller's configuration to fix, so do not blame it. Still closed.
+        raise HTTPException(503, "We could not read which markets you manage just now, so the "
+                                 "review is not being shown rather than shown wrong. This is on "
+                                 "our side — please try again in a moment.")
+    if not markets:
+        raise HTTPException(403, "You are not assigned to manage any market yet, so there is no "
+                                 "review to show you — this report is never guessed from where "
+                                 "somebody is placed. Ask an admin to assign you to your market(s) "
+                                 "on /storeops/org (Managers), or to give your role the 'admin' "
+                                 "module on /admin/roles.")
+    return caller, access, markets
 
 
 def _weekly_review_org_label(client, org_id):
@@ -53705,9 +53802,17 @@ def _weekly_review_growth_by_scope(scopes, store_week, prior_week):
     return out
 
 
-async def _weekly_review_pack(client, org_id, authorization, as_of, cfg, markets=None):
+async def _weekly_review_pack(client, org_id, authorization, as_of, cfg, markets=None,
+                              only_markets=None):
     """THE PACK: one review per declared market, one consolidated for the company, and a named scope
-    for the stores no market claims."""
+    for the stores no market claims.
+
+    `only_markets` (a list of market labels, or None for unbounded) is the caller's own assignment,
+    applied BEFORE the requested `markets` filter so a filter can only ever narrow it further —
+    never reach past it. It is decided by `_require_weekly_review`, never by the request. The
+    CONSOLIDATED and unplaced scopes are the whole estate for every viewer the gate admits (owner
+    2026-11-30), so nothing here narrows a store set: what a covered viewer loses is somebody
+    else's MARKET pack, not the company's own week."""
     week = _wrev.week_window(as_of, cfg["week_ends_on"])
     period = _weekly_review_period(week["week_ending"])
     # THE ONE RESOLVER, built once: every fact row and every scope's store list pass through it, so
@@ -53742,11 +53847,23 @@ async def _weekly_review_pack(client, org_id, authorization, as_of, cfg, markets
                for key in ("profit", "commission", "accessory", "rep_watch", "payroll")
                for r in _wrev.fact_rows(facts.get(key))]
     codes = sorted({c for c in list(roster) + list(present) if c})
+    # THE CALLER'S OWN ASSIGNMENT, applied first — a market they are not assigned to is not theirs,
+    # so the requested filter below can narrow this and never widen it.
+    # `declared` STAYS WHOLE from here on. Narrowing it was the 2026-11-30 leak: `scopes()` subtracts
+    # the claimed stores to find the unplaced ones, so a shrunken declaration turned "no market
+    # claims this store" into "no market of YOURS claims it" — every other market's stores, with
+    # their rows, under a note saying they belonged to nobody. Visibility is a SEPARATE argument.
+    visible = None
+    if only_markets is not None:
+        _mine = {str(m).strip().lower() for m in only_markets}
+        visible = {k for k in declared if str(k).strip().lower() in _mine}
     if markets:
         wanted = {str(m).strip().lower() for m in markets}
-        declared = {k: v for k, v in declared.items() if str(k).strip().lower() in wanted}
-        codes = sorted({c for v in declared.values() for c in v if c in set(codes)})
-    scope_list = _wrev.scopes(markets=declared, store_codes=codes)
+        asked = {k for k in declared if str(k).strip().lower() in wanted}
+        # The requested filter can only narrow what the assignment already allowed.
+        visible = asked if visible is None else (visible & asked)
+        codes = sorted({c for k in visible for c in declared[k] if c in set(codes)})
+    scope_list = _wrev.scopes(markets=declared, store_codes=codes, visible_markets=visible)
     pack = _wrev.build(scope_list, facts=facts, week=week, as_of=str(as_of)[:10], period=period,
                        facts_by_scope=_weekly_review_growth_by_scope(scope_list, store_week,
                                                                      prior_week))
@@ -53773,6 +53890,25 @@ async def _weekly_review_pack(client, org_id, authorization, as_of, cfg, markets
     return pack
 
 
+def _weekly_review_access_block(pack, access, covered):
+    """WHAT THIS VIEWER IS LOOKING AT, said on the pack itself (owner 2026-11-30).
+
+    The page must not re-decide the access — it renders what the server says, so the screen and the
+    gate cannot disagree. `markets` is the viewer's own assignment, which is also the honest answer
+    to "is a market missing from my pack": it is missing because it is not mine, not because the
+    week was quiet."""
+    if not isinstance(pack, dict):
+        return pack
+    pack["access"] = {"level": access,
+                      "markets": list(covered or []),
+                      "consolidated": True,
+                      "may_generate": access == _wrev.ACCESS_ALL,
+                      "note": ("" if access == _wrev.ACCESS_ALL else
+                               "You are reviewing the company's week and the market(s) you are "
+                               "assigned to manage.")}
+    return pack
+
+
 @router.get("/weekly-review")
 async def get_weekly_review(as_of: str = "", markets: Optional[List[str]] = Query(default=None),
                             authorization: str = Header(default=""), org_id: str = ORG_ID):
@@ -53786,7 +53922,7 @@ async def get_weekly_review(as_of: str = "", markets: Optional[List[str]] = Quer
     Every item states whether it was measured and, when it was not, why — a review item that printed
     0 for a read that failed would send a district manager after a store that is fine."""
     require_org(org_id)
-    _require_weekly_review(authorization, org_id)
+    _caller, access, covered = _require_weekly_review(authorization, org_id)
     client = sb()
     cfg, _source = _weekly_review_config(client, org_id)
     from datetime import datetime as _dtm, timezone as _tzc
@@ -53796,15 +53932,17 @@ async def get_weekly_review(as_of: str = "", markets: Optional[List[str]] = Quer
     except Exception:
         today = _dtm.now(_tzc.utc).date().isoformat()
     try:
-        return await _weekly_review_pack(client, org_id, authorization, (as_of or today)[:10], cfg,
-                                         markets=markets)
+        pack = await _weekly_review_pack(client, org_id, authorization, (as_of or today)[:10], cfg,
+                                         markets=markets, only_markets=covered)
     except _wrev.ConfigRefused as e:
         raise HTTPException(400, f"Weekly review config refused: {e}")
+    return _weekly_review_access_block(pack, access, covered)
 
 
 @router.get("/weekly-review/config")
 def get_weekly_review_config(authorization: str = Header(default=""), org_id: str = ORG_ID):
-    """The resolved weekly-review config and where each value came from."""
+    """The resolved weekly-review config and where each value came from. Readable at either access —
+    the page asks it for the week's closing day, which is the same week for everybody."""
     require_org(org_id)
     _require_weekly_review(authorization, org_id)
     cfg, source = _weekly_review_config(sb(), org_id)
@@ -53822,9 +53960,12 @@ class WeeklyReviewConfigIn(LaxModel):
 def put_weekly_review_config(body: WeeklyReviewConfigIn, authorization: str = Header(default=""),
                              org_id: str = ORG_ID):
     """Save this tenant's weekly-review policy. Validated BEFORE it is stored, so a closing weekday
-    the report refuses is a 400 naming it rather than a row that makes every pack cover no week."""
+    the report refuses is a 400 naming it rather than a row that makes every pack cover no week.
+
+    ADMINISTRATORS ONLY: this is the TENANT'S policy, not one market's. Reviewing the markets you
+    manage is not authority to change when every market's week closes."""
     require_org(org_id)
-    _require_weekly_review(authorization, org_id)
+    _require_weekly_review(authorization, org_id, admin_only=True)
     sent = {k: v for k, v in body.model_dump().items() if v is not None}
     if not sent:
         raise HTTPException(400, "Nothing to update.")
@@ -53868,12 +54009,18 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
 
     The SAME pack the screen renders, so the deck and the page can never disagree — the slides are
     folded by `weekly_review_deck.deck_payload` (pure) and drawn by `notify/render`, which is
-    already the one home for turning a payload into a file. ADMINISTRATORS ONLY, the same gate as
-    the review itself: a deck of store profitability, rep pay and payroll is the review, in another
-    container.
+    THE SAME GATE AND THE SAME BOUNDS as the review itself — a deck of store profitability, rep pay
+    and payroll is the review, in another container, so a covered caller's deck carries exactly the
+    scopes their screen does — a market pack only for the markets they are assigned to, the stores
+    no DECLARED market claims, and the consolidated company section the owner asked for on
+    2026-11-30 ("markets + consolidated"). The deck is where the 2026-11-30 leak reached furthest,
+    because it is bytes rather than JSON and nothing read inside it: it carried the unplaced section
+    whenever that section had stores, and that section had been quietly redefined as every market
+    the caller may NOT see. The bound is now `scopes`' own (`visible_markets`), so this route gets
+    it by construction rather than by remembering to ask.
     """
     require_org(org_id)
-    _require_weekly_review(authorization, org_id)
+    _caller, access, covered = _require_weekly_review(authorization, org_id)
     client = sb()
     cfg, _source = _weekly_review_config(client, org_id)
     from datetime import datetime as _dtm, timezone as _tzc
@@ -53884,7 +54031,7 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
         today = _dtm.now(_tzc.utc).date().isoformat()
     try:
         pack = await _weekly_review_pack(client, org_id, authorization, (as_of or today)[:10], cfg,
-                                         markets=markets)
+                                         markets=markets, only_markets=covered)
     except _wrev.ConfigRefused as e:
         raise HTTPException(400, f"Weekly review config refused: {e}")
     from app.modules.commcalc import weekly_review_deck as _wrdeck
@@ -53907,10 +54054,16 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
 async def run_weekly_review_now(as_of: str = "", authorization: str = Header(default=""),
                                 org_id: str = ORG_ID):
     """GENERATE THE PACK NOW and store the snapshot — the button on the report (owner: *"is there
-    any way we can make this on demand"* / *"let us make it on demand"*). Administrators only.
-    Writes nothing but the snapshot: no money, no config, no pay."""
+    any way we can make this on demand"* / *"let us make it on demand"*). Writes nothing but the
+    snapshot: no money, no config, no pay.
+
+    ADMINISTRATORS ONLY, and the snapshot is why: this stores THE TENANT'S pack for the week, whole
+    — every market, consolidated. A covered caller's own review is recomputed on open (the Refresh
+    button), which is the same figures without writing somebody else's markets into the tenant's
+    record of the week."""
     require_org(org_id)
-    caller = _require_weekly_review(authorization, org_id)
+    caller, _access, _covered = _require_weekly_review(authorization, org_id,
+                                                        admin_only=True)
     client = sb()
     cfg, _s = _weekly_review_config(client, org_id)
     from datetime import datetime as _dtm, timezone as _tzc
