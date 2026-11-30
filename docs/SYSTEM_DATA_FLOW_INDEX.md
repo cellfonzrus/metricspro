@@ -248,6 +248,7 @@ Primary code homes:
 | CORE-55 | **A one home the siblings cannot dereference is not a one home** | The daily access probe found seven storevisit visit-lifecycle writes that took no `authorization` parameter at all, so they could not ask who was calling — while the sibling router in the same module asks on all nine of its writes. And the control built to catch exactly this, one day earlier, swept only its OWN directory. Who owns the sweep now, why is a module's gate vocabulary a required argument, what is deliberately left to the owner, and what fails the build when a route stops asking? |
 | CORE-57 | **A control each module must volunteer for does not measure the platform** | Three modules in three days were found with write routes that take no `authorization` parameter at all and so cannot ask who is calling — `storeops`, then `storevisit`, then `supply` — each one by the rotation happening to land on it, because the sweep built to catch the class was opt-in and only two modules of twenty-two had opted in. Who sweeps every module now with no list to maintain, how big is the debt really, why is it declared rather than gated in one change, and what stops a gate's own DOCSTRING satisfying the check? |
 | CORE-58 | **A guided workflow is its own tile, in the group its row declares** | *"make schduling and payroll workflos as a separate tiles under schdueling and payroll & hr respectively"*. The payroll-run flow was a card stacked inside the WORKFORCE hub's 'Schedule' tile, and Payroll & HR had no workflow tile at all — because "which group does a workflow belong to" was answered twice, by the row's position in NAV and by whichever hub page's literal listed it. Where is placement declared now, why is the report category deliberately left alone, and what fails the build when a fourth workflow is placed twice or not at all? |
+| CORE-59 | **A cron entrypoint is not a name, and a vendor is not a member** | The daily access probe reported module `vendor-api` CLEAN, and the blast-radius question then found FOUR surfaces refused before their own credential check could run: the vendor-facing inbound API, which no declaration named, and three secret-gated sweeps, because "is this the scheduler calling" was answered by whether the path ENDS IN `/run-due` — a question about the route's NAME, which this same file already recorded going wrong once and had patched by adding that one sweep's spelling. What declares a cron entrypoint now, why is the new answer strictly narrower than the old one, why could the probe itself not see any of it, and what fails the build when a sweep stops asking or a route joins the vendor prefix undeclared? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
 | CORE-32 | **A guard that reads source code must be told f-strings exist** | Found by running the suite on a newer interpreter than CI's: the guard that stops our own setup internals reaching a customer was RED on Python 3.13 and GREEN on 3.11. PEP 701 stopped making an f-string one string token, so it had stopped seeing f-strings — and the same file held a SECOND reader of the same fact that had been taught the new shape. What proves a capability that depends on the interpreter, when CI pins one? |
@@ -27320,6 +27321,7 @@ status word rather than a blank that reads as nil.
 | CORE-56 | core |
 | CORE-57 | core, supply |
 | CORE-58 | core, storeops |
+| CORE-59 | core, pos, closing, crm, storeops |
 <!-- SECTION-REGISTER:END -->
 
 ### CORE-01.6 Modules no section documents yet
@@ -27335,7 +27337,6 @@ it is removed.
 |---|---|
 | approvals | the approvals engine is covered only by `harness_approvals_engine.py`; no section describes it |
 | asset | its paths appear in passing in §34 only; no section documents the asset module itself |
-| crm | undocumented |
 | helpdesk | undocumented |
 | recovery | undocumented |
 | remediation | undocumented |
@@ -56763,3 +56764,139 @@ move a workflow.
 platform-only gate this reader honours) § §CORE-06.5 (a `tileOnly` row is only skipped while its
 tile exists) § §CORE-56 (the tiled landing, one tile per module — the group tiles this sits inside)
 § §CORE-01.5 (the section register).
+
+## §CORE-59. A CRON ENTRYPOINT IS NOT A NAME, AND A VENDOR IS NOT A MEMBER (probe run 335, 2026-11-30)
+
+Found by the daily adversarial access probe (§CORE-42) on module `vendor-api`. The probe's own verdict
+was **clean** — 4 probes, 0 findings, anon `401`, both confined reps `403` with the no-lockout message.
+Every finding below came from the blast-radius question asked afterwards: *who else can reach this, and
+can the route even ask?* That is now the fifth consecutive run where the verdict was clean and the
+blast-radius question was not.
+
+### §CORE-59.1 What was measured, and what was not
+
+| persona | state | what it answered |
+|---|---|---|
+| `anon` | measured | `401` on both vendor-api operations (middleware, before route matching) |
+| `rep` × 2 (NY LOGISTICS, scope `self`) | measured | `403 not_your_access`, naming what they CAN use — no lockout |
+| `cross_tenant` | **skipped** | needs an ADMIN login in a second tenant; `measured: False` on every run to date |
+| the PEER question (§CORE-42.10) | **not asked** | `PROBE_ACCOUNTS` carries no `person_markers`, so no colleague is identified |
+
+The peer question is the Manan case itself, so the founding incident's own question is still unasked.
+Never read this run as a full pass.
+
+### §CORE-59.2 The defect — four surfaces locked out of their own authenticator
+
+`/api/v1/vendor-api/*` is the POS special-order **vendor-facing** inbound API (mig 866). A dropship
+vendor is not an org member and has no login; it authenticates with its own opaque bearer token, which
+`pos/vendor_api._connector_from_token` SHA-256s against the one active `inbound_api` connector's
+`inbound_token_hash` and resolves `(org_id, vendor_key)` from the CONNECTOR ROW, never the request.
+That handler never ran in production. `_PUBLIC_*` never named the path, so the member-JWT requirement
+fired first and every caller — token or not — got the same `401 {"detail":"authentication required"}`.
+
+Then the blast radius. `tenant_middleware` already DERIVES the sweep allowlist from the route table
+(§CORE-50) — but it asked whether the template **ends in** `/run-due` or `/promote-due`. That is a
+question about the route's NAME. Measured on production, with the positive control that makes a clean
+answer worth something:
+
+```
+POST /api/v1/closing/derive-due                            401  middleware   "pg_cron entrypoint"
+POST /api/v1/crm/run-reminders                             401  middleware   "pg_cron, every 15 min"
+POST /api/v1/storeops/payroll/approvals/run-weekly-notice  401  middleware   "pg_cron entrypoint"
+POST /api/v1/notify/run-due                   (control)    403  THE HANDLER  wrong secret, refused
+GET  /api/v1/vendor-api/orders                             401  middleware
+```
+
+Same wrong secret on every line. The three answered by the middleware never reached their own check;
+the control proves a different answer was possible.
+
+★ **AND THIS FILE ALREADY RECORDED THE CLASS HAPPENING ONCE.** `_PROMOTE_DUE_SUFFIX` exists because
+ONE secret-gated sweep predated the naming convention and *"got the middleware's 401 on every tick —
+never reaching the handler's own verify_notify_secret"*. The repair was to add **that sweep's
+spelling**. Fixing the instance left the class open, and it took three more sweeps. ★
+
+### §CORE-59.3 The design fix — one fact, one home, dereferenced
+
+A cron entrypoint is a route **whose handler ASKS FOR THE HOUSE RUN SECRET**. That is declared in the
+route's own signature, cannot be spelled wrong, and registers a new sweep the moment it asks.
+
+- `core/path_redact.route_rows(app)` → `(template, methods, endpoint)` is **the one walk**.
+  `route_table` and `route_templates` both dereference it, so the `_IncludedRouter` descent (§CORE-52)
+  has exactly one copy.
+- `core/tenant_middleware.declares_cron_secret(endpoint)` is **the one home** for "is this a cron
+  entrypoint". It answers from the declared parameter (name **and** FastAPI `alias`) **and** from the
+  handler's own source asking for the header by name — `recovery.run_due` reads it off `request.headers`
+  and a signature-only answer missed it, which is the same one-spelling defect one level down.
+- `cron_paths_for_app` dereferences it. 40 name-matched → **44** derived; the suffix test survives only
+  as the fail-safe net for a route whose signature cannot be read (never a lockout).
+- **Strictly narrower than the suffix test, never wider.** The §CORE-48/50 smuggling class stays closed
+  twice over: a parameterised template is still excluded, AND `/commcalc/config/{period}` does not ask
+  for the secret, so no value typed into a URL can make it a sweep.
+- `/api/v1/vendor-api` joins `_PUBLIC_PREFIXES` with both operations **method-scoped** in
+  `_PUBLIC_METHODS` — the same shape as `/vision/edge` and `/core/fix-pipeline`. The HQ-only connector
+  admin routes under `/pos/vendor-connectors` are a different prefix and keep full auth.
+- ★ **AND IN `_PUBLIC_SELF_IDENTIFYING`, which the first version of this fix forgot.** CI's
+  `test_public_path_reaches_its_handler` refused the declaration without it, correctly: declaring a
+  path public is only HALF of saying what "public" means for it. The other half is whether an
+  anonymous 401 is the handler ANSWERING (the vendor's token is the auth) or a lockout, and
+  `public_path_verifies_its_own_caller` is the one home for that. Two declarations, one fact, and the
+  integration test is what links them — the same completeness defect as the one being fixed, one
+  level on, caught by a gate rather than by a probe.
+- `core/router.prune_audit_logs` kept its OWN `hmac.compare_digest` against the PRIMARY secret, so a
+  rotation through `NOTIFY_RUN_SECRET_NEXT` would have locked that one sweep out while the other 42
+  kept working. Rewired to `core.run_secret.verify_notify_secret`.
+- **The control could not see any of it.** `security_probe._is_public` called `public_surface_allows`
+  without `cron_paths`, and omitting that argument does not mean "no cron paths" — it means the
+  middleware's documented FAIL-SAFE, which answers from the NAME. So the probe read a different
+  declaration from the platform's, and the three lockouts read as correct refusals. §CORE-48.4 again,
+  in the argument it forgot to pass. `security_probe._cron_paths()` now dereferences the real derivation.
+
+### §CORE-59.4 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+Searched the index for an existing mechanism before building. Found and **extended** rather than
+duplicated: `public_surface_allows` (§CORE-48, the one home for "declared public"), `cron_paths_for_app`
+(§CORE-50, the derived sweep set), `path_redact.route_table` (the one router walk), `core.run_secret`
+(the one secret verifier), `harness_public_allowlist_lock.py` (the existing CI gate for this question)
+and `harness_identity_backend_503.py` (the existing gate against the public surface widening). No new
+harness, no new module, no second declaration.
+
+### §CORE-59.5 The lock
+
+`harness_public_allowlist_lock.py` 90 → **106** checks (CI gate "A parameterised route can never be
+public"), against the REAL 1,881-route table:
+
+- **H1** every route that ASKS for the run secret IS a derived cron entrypoint — ★ NO LOCKOUT ★.
+- **H2** every route that asks for it VERIFIES it through the one home, so a rotation reaches all 44.
+  This is what makes the source-text arm of `declares_cron_secret` safe: the only way it can be wrong
+  is to include a route that mentions the header without verifying it, and that **fails the build**
+  instead of quietly widening the public surface.
+- **H3/H4/H5** the derivation carries METHODS, the three measured sweeps are registered, and it did not
+  become "everything" (a route that does not ask is not in it).
+- Both positive controls are the **declared-set** form, not a lower bound: `CRON_ASKERS_DECLARED = 44`
+  and `VENDOR_API_SURFACE`. `harness_subject_set_lock` (§CORE-10) failed the first version for exactly
+  the `len(derived) >= N` shape it exists to ratchet out — a bare bound tolerates the scan's own axis
+  going blind and never names what left.
+- **H6** the vendor API is public for exactly the two `(path, method)` pairs its router declares, and a
+  method neither declares is refused.
+- **D+** the derived set is STRICTLY MORE than the name-matched set — the defect was real.
+- `harness_identity_backend_503.py` 109 → **113**: the prefix addition is NAMED (so the allowlist still
+  cannot grow by accident), and **every served path under the vendor-API prefix must carry its own
+  `_PUBLIC_METHODS` entry** — which fails the build the day a route is added under it, closing the
+  method-inheritance trap a PREFIX entry otherwise carries.
+
+Disarm test: reverting the derivation to the name trips 8 checks (106 → 98); removing the vendor-API
+declaration trips 2.
+
+### §CORE-59.6 Reported, never "fixed" — 5 scheduled jobs on an unsubstituted placeholder
+
+Found in the same pass, in live data, so it is REPORTED and the SQL is the owner's to run (CLAUDE.md):
+`b2b-sweep-run-due`, `dlar-sweep-run-due`, `epay-sweep-run-due`, `ftp-sweep-run-due` and
+`vip-sweep-run-due` are scheduled against the **literal** `https://<WORKER-DOMAIN>/…` — migration STEP 2
+was pasted without substituting the placeholder. `pg_net` cannot build that URL, so all five have
+failed on **every** firing since 2026-09-01 (~21,600 firings; `last_ok` is NULL for each) with
+`ERROR: Quote command returned error`. The other 25 jobs point at real hosts and succeed.
+
+**No data is missing**: `commcalc.daily_sales_feed` (last upload 2026-11-30 19:07, trans_date
+2026-11-30) and `commcalc.raw_dlar_store` (2026-11-30 18:30) are both current — another path feeds them.
+So the cost is not an outage but a **90-day blind spot**: a quarter of this platform's scheduled jobs
+have been red the whole time, which is exactly the noise a real sweep failure would hide behind.
