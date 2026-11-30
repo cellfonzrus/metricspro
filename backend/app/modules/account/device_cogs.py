@@ -201,11 +201,83 @@ FEE_CATEGORIES = ("PROCESSING FEE", "SHIPPING", "SIM KIT")
 # NULL/'' is NOT a third basis — it is "not declared", and it resolves to `undeclared`, which
 # reproduces today's behaviour for that org byte for byte, including the known double-book it leaves
 # in place. That is what makes this change inert until the owner declares a basis per org.
-DEVICE_COST_BASES = ("pos", "asset_ledger")
+#
+# ── THE POS-SALE BASIS — SOLD MEANS SOLD (owner decision 2026-11-30, mig 1141, index §ACCOUNT-08) ─
+# OWNER, on the decision card: *"Book it at the POS sale"* — the card read: "Matches your own rule
+# (sold = sold). Costs stop lagging, but it restates September, October and November, so past profit
+# figures change." He has seen and accepted that past profit figures move.
+#
+# HIS OWN RULE, from 2026-09-29: *"cogs will be those phones which are activated and sold"*. SOLD —
+# which the platform measures every day at the point of sale — not "stamped sold by the distributor",
+# which is what `asset_ledger.date_sold` actually means and which lags the sale by one to three
+# weeks. Measured live 2026-11-30 (§ACCOUNT-07): 325 of the 340 ledger-known handsets the POS rang
+# out on 11-19…11-30 still had no `date_sold`, against 0 of 554 for the 11-01…11-18 cohort, so
+# ≈$156k of November's device cost sat outside the books and the month read as a $207,645.25 profit.
+#
+# WHAT CHANGES AND WHAT DOES NOT. This basis changes WHEN a handset's cost is recognised — the POS
+# sale instead of the distributor's stamp. It does NOT change WHERE that cost is placed: every unit
+# still goes through `cost_store` (§70), the one home, so no store's figure moves for a new reason.
+# And it does not change WHAT the cost IS: the amount is still the distributor's own `owed_to_vip`
+# for that IMEI, read off the same ledger.
+#
+# DUPLICATE CHECK, STATED (build gate). The matching is NOT rebuilt. "Which units did the POS sell
+# this period, net of refunds?" already has ONE home — `commcalc/inventory_sold_recon`, which detects
+# exactly these units as `SOLD_NOT_CLEARED` and which the P&L's COGS simply never asked. So:
+#   · `inventory_sold_recon.sales_detail_index` is the pairing (net units, last sold day, per device);
+#   · `device_cost_recon.device_key` is THE cross-source device key, injected, never re-spelled;
+#   · `commcalc.router._sales_rows_union_txn` is THE pay-eligible, transaction-grain feed∪archive
+#     union — the only union a money path may read (its own docstring), so the open month's
+#     not-yet-promoted days are never invisible;
+#   · `demand_projection.is_device_line` + `device_vocabulary.declared_device_departments` decide
+#     which POS lines are a HANDSET — the org's OWN declaration, a REQUIRED argument with no house
+#     default (§COMMCALC-49.10: a default that is really one tenant's vocabulary is the per-tenant
+#     code RULE TWO forbids);
+#   · `cost_store` (§70) is the placement, `FEE_CATEGORIES` the fee exclusion, and
+#     `resolve_device_cost_basis` the one declaration home this basis joins.
+# No new table, no new endpoint, no new feed, no second matcher and no second union.
+DEVICE_COST_BASES = ("pos", "asset_ledger", "pos_sale")
 BASIS_UNDECLARED = "undeclared"
 
+DEVICE_COST_ESTIMATE_BASES = ("none", "model_median")
+ESTIMATE_NONE = "none"
+ESTIMATE_MODEL_MEDIAN = "model_median"
 
-def resolve_device_cost_basis(org_basis, carrier_preset_basis=None, legacy_cogs_mode=None):
+#: WHEN a handset's cost is recognised, carried on the resolution so a reader never infers it.
+RECOGNITION_POS_COST = "pos_cost"                     # `ext − gp` at the sale (the legacy basis)
+RECOGNITION_DISTRIBUTOR_STAMP = "distributor_stamp"   # `asset_ledger.date_sold` (mig 1041)
+RECOGNITION_POS_SALE = "pos_sale"                     # the POS sale event, ledger price (mig 1141)
+
+#: Why a unit's cost is what it is. Carried per unit so an ESTIMATE can never read as a measurement.
+PRICED_LEDGER = "ledger"              # the distributor has billed this IMEI
+PRICED_ESTIMATE = "estimate"          # it has not; the org's declared estimate basis valued it
+PRICED_UNKNOWN = "unpriced"           # it has not, and nothing could value it — REPORTED, never $0
+
+
+def resolve_device_cost_estimate_basis(org_value, basis):
+    """PURE: the estimate basis for the units the distributor has not priced yet, resolved WITH the
+    cost basis — never as a switch of its own.
+
+    Only the POS-sale basis can HAVE unpriced units: the distributor's stamp and its price arrive in
+    the same snapshot, so a unit recognised on `date_sold` is always priced, and the legacy POS basis
+    reads no ledger at all. So every other basis resolves to 'none', whatever the column says, and an
+    org cannot be left half-switched — the §42.7 rule applied to one more consequence.
+
+    The house default FOR THE POS-SALE BASIS is 'model_median', and that is a deliberate choice with
+    a measured reason: with 'none', November 2026 recognises only the 487 already-billed handsets
+    ($179,555.13) and the 363 the POS sold but the distributor has not billed are merely REPORTED,
+    so the month still reads +$197,485.61 and the owner's complaint is unanswered. It is a POLICY
+    default (which valuation rule to apply), not a tenant's vocabulary, which is the one thing a
+    house default is right for."""
+    want = str(org_value or "").strip().lower()
+    if basis != "pos_sale":
+        return ESTIMATE_NONE
+    if want in DEVICE_COST_ESTIMATE_BASES:
+        return want
+    return ESTIMATE_MODEL_MEDIAN
+
+
+def resolve_device_cost_basis(org_basis, carrier_preset_basis=None, legacy_cogs_mode=None,
+                             org_estimate_basis=None):
     """PURE. The WHOLE device-cost decision, as one dict, from one declaration.
 
     `org_basis`            the org's own `account_config.device_cost_basis` (mig 1041). None/'' =
@@ -224,7 +296,11 @@ def resolve_device_cost_basis(org_basis, carrier_preset_basis=None, legacy_cogs_
     inventory nothing ever booked (§42.3). So the resolution returns all three together and
     `harness_device_inventory_cogs.py` §G fails the build if they can ever disagree:
 
-      accrual              → recognise the distributor's per-unit charge at `date_sold`
+      accrual              → recognise the distributor's per-unit charge, at `date_sold` on the
+                             'asset_ledger' basis and at the POINT OF SALE on 'pos_sale' (mig 1141).
+                             `recognition` says WHICH, so no caller ever has to infer it from the
+                             basis name, and `estimate_basis` rides with it because only the POS-sale
+                             recogniser can meet a unit the distributor has not billed yet.
       suppress_cash_cogs   → `vip_device_pay` (the PayGo cash settlement) leaves COGS. It is not
                              lost: the liability it settles is already carried on `owed_vip`, so
                              cash paid against a booked payable is a settlement, not an expense.
@@ -254,19 +330,34 @@ def resolve_device_cost_basis(org_basis, carrier_preset_basis=None, legacy_cogs_
             "basis": BASIS_UNDECLARED, "source": "legacy device_cogs_mode (no basis declared)",
             "cogs_mode": legacy, "accrual": False,
             "suppress_cash_cogs": False, "ledger_inventory": False,
+            # An undeclared org on 'auto'/'invoice' already recognises the distributor's charge at
+            # the distributor's own stamp — said out loud rather than left to be inferred.
+            "recognition": (RECOGNITION_DISTRIBUTOR_STAMP if legacy in ("auto", "invoice")
+                            else RECOGNITION_POS_COST),
+            "estimate_basis": ESTIMATE_NONE,
             "legacy_cogs_mode": legacy,
             # An org left undeclared on 'auto'/'invoice' recognises the distributor's charge AND
             # still books the cash settlement in COGS. REPORTED on every statement rather than
             # silently corrected, because correcting it unasked would restate that org's books.
             "double_book_risk": legacy in ("auto", "invoice"),
         }
-    accrual = basis == "asset_ledger"
+    # BOTH ledger bases are accrual and carry the SAME three inseparable consequences — only the
+    # recognition EVENT differs. Writing it as a membership test rather than an equality is the
+    # whole point: a third basis cannot be added that is accrual in COGS but not on the cash line
+    # or the balance sheet, which is the half-switched org §42.7 exists to prevent.
+    accrual = basis in ("asset_ledger", "pos_sale")
+    recognition = (RECOGNITION_POS_SALE if basis == "pos_sale"
+                   else RECOGNITION_DISTRIBUTOR_STAMP if basis == "asset_ledger"
+                   else RECOGNITION_POS_COST)
     return {
         "basis": basis, "source": source,
         "cogs_mode": "invoice" if accrual else "off",
         "accrual": accrual,
         "suppress_cash_cogs": accrual,
         "ledger_inventory": accrual,
+        "recognition": recognition,
+        # Resolved HERE, with the basis, never as a switch of its own.
+        "estimate_basis": resolve_device_cost_estimate_basis(org_estimate_basis, basis),
         "legacy_cogs_mode": str(legacy_cogs_mode or "").strip().lower() or None,
         "double_book_risk": False,
     }
@@ -370,7 +461,7 @@ def load_basis(client, org_id, carrier_preset=None):
     `device_cogs_mode` (§G locks that). Each column is its own defensive read, the mig-954 pattern:
     a pre-1041 database simply has no `device_cost_basis` column and every org stays undeclared,
     i.e. byte-identical. NEVER raises."""
-    org_basis, legacy = None, "off"
+    org_basis, legacy, org_estimate = None, "off", None
     try:
         rows = (client.schema("commcalc").table("account_config")
                 .select("device_cost_basis").eq("org_id", org_id).limit(1).execute().data) or []
@@ -378,6 +469,16 @@ def load_basis(client, org_id, carrier_preset=None):
             org_basis = rows[0].get("device_cost_basis")
     except Exception:
         org_basis = None
+    # Its own defensive read (the mig-954 pattern): a pre-1141 database has no
+    # `device_cost_estimate_basis` column, every org reads None, and the resolution is byte-identical.
+    try:
+        rows = (client.schema("commcalc").table("account_config")
+                .select("device_cost_estimate_basis").eq("org_id", org_id).limit(1)
+                .execute().data) or []
+        if rows:
+            org_estimate = rows[0].get("device_cost_estimate_basis")
+    except Exception:
+        org_estimate = None
     try:
         rows = (client.schema("commcalc").table("account_config")
                 .select("device_cogs_mode").eq("org_id", org_id).limit(1).execute().data) or []
@@ -391,7 +492,8 @@ def load_basis(client, org_id, carrier_preset=None):
             carrier_preset = _se.carrier_finance_preset(client, org_id, "device_cost")
         except Exception:
             carrier_preset = ""
-    return resolve_device_cost_basis(org_basis, carrier_preset, legacy)
+    return resolve_device_cost_basis(org_basis, carrier_preset, legacy,
+                                     org_estimate_basis=org_estimate)
 
 
 def load_activation_index(client, org_id, period, basis=None):
@@ -702,8 +804,323 @@ def unpriced_handsets_note(meta):
             % ("{:,}".format(n), named))
 
 
+# ══ THE POS-SALE RECOGNISER (mig 1141, index §ACCOUNT-08) ════════════════════════════════════════
+# PURE below, I/O in `load_pos_sold_index` / `_vip_pos_sale_cost`. The pairing, the device key, the
+# sales union and the device vocabulary are all DEREFERENCED, never rebuilt — see the module header.
+
+
+def model_median_prices(ledger_rows, model_field="device_model", amount_field="owed_to_vip"):
+    """PURE: {model: median realised cost} over the PRICED ledger rows — the 'model_median' estimate.
+
+    The median, not the mean: a re-bill or a credit memo puts outliers at both ends of this column,
+    and one $0.01 amendment should not drag a model's estimate. A model with no priced row at all
+    gets NO entry, so the caller reports the unit as unpriced rather than valuing it at $0.00.
+    Fee rows are the caller's to exclude (`FEE_CATEGORIES`) — this function values what it is given.
+    """
+    buckets = {}
+    for r in ledger_rows or ():
+        model = str((r or {}).get(model_field) or "").strip()
+        amt = safe_float((r or {}).get(amount_field))
+        if not model or amt <= 0:
+            continue
+        buckets.setdefault(model, []).append(amt)
+    out = {}
+    for model, amounts in buckets.items():
+        amounts.sort()
+        n = len(amounts)
+        mid = n // 2
+        out[model] = round(amounts[mid] if n % 2 else (amounts[mid - 1] + amounts[mid]) / 2.0, 2)
+    return out
+
+
+def _ledger_by_device(ledger_rows, device_key, fee_categories):
+    """PURE: {device key: the ONE ledger row that prices this handset}, fee rows excluded.
+
+    The live feed carries AMENDMENT rows — the same IMEI re-billed, or billed then credited — and one
+    handset carries one charge, ever (the rule `_vip_sold_cost` already applies by IMEI-deduping).
+    The PRICED row wins over an unpriced one, because a unit the distributor has since billed is a
+    unit with a price; between two priced rows the FIRST is kept and the rest counted, exactly as the
+    sale-time recogniser counts its drops. Returns (index, dropped, fee_rows) so nothing is silent.
+    """
+    fees = {str(c).strip().upper() for c in (fee_categories or ())}
+    index, dropped, fee_rows = {}, 0, 0
+    for r in ledger_rows or ():
+        r = r or {}
+        if str(r.get("category") or "").strip().upper() in fees:
+            fee_rows += 1
+            continue
+        key = device_key(r.get("esn_imei"))
+        if not key:
+            continue
+        have = index.get(key)
+        if have is None:
+            index[key] = r
+            continue
+        dropped += 1
+        if safe_float(have.get("owed_to_vip")) <= 0 < safe_float(r.get("owed_to_vip")):
+            index[key] = r          # an unpriced row is superseded by the billed one
+    return index, dropped, fee_rows
+
+
+def pos_sale_bookings(ledger_rows, sold_index, *, device_key, resolve_store=None,
+                      estimate_basis=ESTIMATE_NONE, model_medians=None, activation=None,
+                      period_month=None):
+    """PURE: the POS-SALE device COGS — what the distributor charges for the handsets THIS PERIOD'S
+    POINT OF SALE actually sold, net of refunds. The owner's own rule: sold means sold.
+
+    `ledger_rows`  the org's asset ledger (the same read the sale-time recogniser does).
+    `sold_index`   `inventory_sold_recon.sales_detail_index` over the period's DEVICE sale lines,
+                   keyed by `device_cost_recon.device_key` — THE pairing, injected, never rebuilt.
+                   Its `net` is units net of refunds, so a sold-then-returned handset nets to zero
+                   and books nothing.
+    `device_key`   the one cross-source key normaliser, injected.
+    `resolve_store` / `activation`  the store and §70's per-device verdict; placement is `cost_store`.
+    `estimate_basis` / `model_medians`  how to value a unit the distributor has not billed YET.
+    `period_month` 'YYYY-MM', used only to COUNT how many units this basis re-times out of the month
+                   the distributor's own stamp would have put them in — the restatement, made visible.
+
+    THREE KINDS OF UNIT, and the third is why this function reports as much as it books:
+      · PRICED    the ledger has billed this IMEI → `owed_to_vip`, a MEASUREMENT.
+      · ESTIMATED it has not, and the org's declared estimate basis can value it → booked and
+                  COUNTED SEPARATELY, so an estimate never passes as a measurement on any surface.
+      · UNPRICED  it has not, and nothing can value it → books NOTHING and is REPORTED. Valuing it at
+                  $0.00 would be the silent zero this house forbids (ruling K3(b)).
+    A handset the POS sold that the ledger does not know at all is `sold_not_in_ledger` — a trade-in,
+    a brought device or a feed gap, never an estimate: this basis prices the distributor's units and
+    says so about everything else.
+
+    LIMIT, STATED RATHER THAN GUESSED AT. Recognition is "net POS sales for this unit are positive IN
+    THIS PERIOD". A unit sold, returned in a LATER period and resold would be recognised in both, and
+    this function cannot see other periods to net that across. It is not papered over with a guess:
+    the class already has a home that measures it — `inventory_sold_recon.integrity`'s
+    `returned_commission_kept` / `duplicate_on_hand` — and the owner reads it there. Measured on the
+    live house feed, Sep–Nov 2026: 23 IMEIs of ~3,100 appear in more than one month (0.7%).
+
+    NEVER RAISES on a shape it does not recognise: a sale entry with no `net` books nothing.
+    """
+    index, dropped, fee_rows = _ledger_by_device(ledger_rows, device_key, FEE_CATEGORIES)
+    medians = model_medians or {}
+    by_store, detail = {}, {}
+    priced_units, priced_cost = 0, 0.0
+    est_units, est_cost, unpriced_units = 0, 0.0, 0
+    unpriced_models, restated, matched = {}, 0, 0
+    moved = {"devices": 0, "amount": 0.0, "pairs": set()}
+    held = {"devices": 0, "amount": 0.0}
+
+    for key, sale in sorted((sold_index or {}).items()):
+        if safe_float((sale or {}).get("net")) <= 0:
+            continue                      # refunded to zero: nothing went out of the door
+        row = index.get(key)
+        if row is None:
+            continue                      # counted below as sold_not_in_ledger
+        matched += 1
+        owed = safe_float(row.get("owed_to_vip"))
+        model = str(row.get("device_model") or "").strip()
+        if owed > 0:
+            amount, kind = owed, PRICED_LEDGER
+        elif estimate_basis == ESTIMATE_MODEL_MEDIAN and medians.get(model):
+            amount, kind = float(medians[model]), PRICED_ESTIMATE
+        else:
+            unpriced_units += 1
+            if model:
+                unpriced_models[model] = unpriced_models.get(model, 0) + 1
+            continue
+        st = (resolve_store(row.get("store")) if (resolve_store and row.get("store"))
+              else row.get("store"))
+        placed = cost_store(st, key, activation)
+        if placed["basis"] == PLACED_ACTIVATION:
+            moved["devices"] += 1
+            moved["amount"] = round(moved["amount"] + amount, 2)
+            moved["pairs"].add((placed["moved_from"], placed["store"]))
+        elif placed["withheld"]:
+            held["devices"] += 1
+            held["amount"] = round(held["amount"] + amount, 2)
+        bucket = placed["store"] or "(company-wide)"
+        by_store[bucket] = round(by_store.get(bucket, 0.0) + amount, 2)
+        label = ("Consignment device" if kind == PRICED_LEDGER
+                 else "Consignment device (cost ESTIMATED — not yet billed)")
+        detail[label] = round(detail.get(label, 0.0) + amount, 2)
+        if kind == PRICED_LEDGER:
+            priced_units += 1
+            priced_cost = round(priced_cost + amount, 2)
+        else:
+            est_units += 1
+            est_cost = round(est_cost + amount, 2)
+        # The restatement, made visible: this unit's cost would have landed in the month the
+        # DISTRIBUTOR stamped it (or in no month at all, while it stayed unstamped).
+        if period_month and str(row.get("date_sold") or "")[:7] != str(period_month)[:7]:
+            restated += 1
+
+    sold_keys = {k for k, v in (sold_index or {}).items() if safe_float((v or {}).get("net")) > 0}
+    not_in_ledger = sold_keys - set(index)
+    total = round(sum(by_store.values()), 2)
+    return {
+        "cost": total,
+        "by_store": by_store,
+        "detail": detail,
+        "meta": {
+            "source": "asset_ledger priced at the POS SALE (owner decision 2026-11-30)",
+            "recognition": RECOGNITION_POS_SALE,
+            "estimate_basis": estimate_basis,
+            "ledger_rows": len(ledger_rows or ()), "ledger_fee_rows": fee_rows,
+            "ledger_dedup_dropped": dropped,
+            "sold_units": len(sold_keys), "matched_units": matched,
+            "priced_units": priced_units, "priced_cost": priced_cost,
+            "estimated_units": est_units, "estimated_cost": est_cost,
+            "unpriced_units": unpriced_units, "unpriced_models": unpriced_models,
+            "sold_not_in_ledger": len(not_in_ledger),
+            "restated_units": restated,
+            "cost_store_basis": (activation or {}).get("basis") or STORE_BASIS_STOCKING,
+            "cost_store_reason": (activation or {}).get("reason") or "",
+            "moved_to_activating_store": {"devices": moved["devices"], "amount": moved["amount"],
+                                          "store_pairs": len(moved["pairs"])},
+            "unmeasured_stayed_put": {"devices": held["devices"], "amount": held["amount"]},
+        },
+    }
+
+
+def pos_sale_note(meta):
+    """PURE: the device-cost `meta` -> the sentence a reader needs when any of this period's handsets
+    was ESTIMATED or could not be priced, or None when every recognised unit was billed.
+
+    RULING K3(b)'s discipline, applied to a figure that is PART measurement and PART estimate: the
+    amount alone cannot say which, and `engine._assemble` rebuilds a line from key/label/amount/
+    kind/detail, so `meta` never reaches a reader. This goes on the line through the SAME single
+    `note` passthrough the declared zero and the §70 restatement use — appended, never replacing.
+    """
+    m = meta or {}
+    if (m.get("recognition") or "") != RECOGNITION_POS_SALE:
+        return None
+    est_n = int(m.get("estimated_units") or 0)
+    unp_n = int(m.get("unpriced_units") or 0)
+    nil_n = int(m.get("sold_not_in_ledger") or 0)
+    if not (est_n or unp_n or nil_n):
+        return None
+    bits = ["Device cost is recognised when the POINT OF SALE sold the handset, not when the "
+            "distributor got round to stamping it sold."]
+    if est_n:
+        bits.append("{n:,} of this period's handset(s), worth ${a:,.2f}, are NOT YET BILLED by the "
+                    "distributor and their cost is an ESTIMATE on the '{b}' basis, not a "
+                    "measurement; it is replaced by the billed amount when the ledger carries it."
+                    .format(n=est_n, a=float(m.get("estimated_cost") or 0.0),
+                            b=m.get("estimate_basis") or "none"))
+    if unp_n:
+        models = sorted((m.get("unpriced_models") or {}).items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+        named = ", ".join("%s x%d" % (mm, c) for mm, c in models)
+        bits.append("{n:,} handset(s) could not be priced at all and book NOTHING — device cost is "
+                    "understated by whatever they cost, which is reported rather than valued at "
+                    "$0.00.{m}".format(n=unp_n, m=(" Biggest: %s." % named) if named else ""))
+    if nil_n:
+        bits.append("{n:,} handset(s) the point of sale rang out are not on the distributor's ledger "
+                    "at all (a trade-in, a brought device, or a feed that has not landed); this "
+                    "basis prices the distributor's units and deliberately estimates nothing for "
+                    "these.".format(n=nil_n))
+    return " ".join(bits)
+
+
+#: The sale-line columns the pairing needs. `voided` and `trans_type` are carried so a voided line is
+#: dropped and a RETURN keeps its negative quantity — netting is `inventory_sold_recon.net_sold`'s
+#: job, not a filter's.
+POS_SALE_COLUMNS = ("serial_1", "quantity", "trans_id", "trans_date", "department", "category")
+
+
+def load_pos_sold_index(client, org_id, period):
+    """The one READ of "which handsets did THIS ORG'S point of sale sell this period, net of refunds".
+
+    I/O ONLY. Every question it asks is answered by an existing home, dereferenced:
+      · the sale rows        `commcalc.router._sales_rows_union_txn` — THE pay-eligible,
+                             transaction-grain feed∪archive union. Reading `raw_sales` alone is what
+                             made November's not-yet-promoted days invisible to a money path.
+      · which line is a phone `demand_projection.is_device_line` over
+                              `device_vocabulary.declared_device_departments` — the ORG'S OWN words,
+                              required, with no house default behind them (§COMMCALC-49.10).
+      · the device key        `device_cost_recon.device_key`.
+      · the pairing           `inventory_sold_recon.sales_detail_index`.
+
+    Returns `{"index", "ok", "reason", "meta"}`. NEVER RAISES, and it fails CLOSED: `ok` False with
+    the reason recorded means the caller recognises NOTHING on this basis rather than recognising a
+    partial month as if it were whole. An org that has declared no device vocabulary is exactly that
+    case — nothing declared means nothing identified, and the surface says so.
+    """
+    out = {"index": {}, "ok": False, "reason": "", "meta": {}}
+    try:
+        from app.modules.commcalc import device_vocabulary as _dv
+        from app.modules.commcalc import demand_projection as _dp
+        from app.modules.commcalc import device_cost_recon as _dcr
+        from app.modules.commcalc import inventory_sold_recon as _isr
+        from app.modules.commcalc import router as _crouter
+    except Exception as e:                                        # pragma: no cover - defensive
+        out["reason"] = ("the point-of-sale pairing could not be loaded (%s), so no handset is "
+                         "recognised on the POS-sale basis this run" % type(e).__name__)
+        return out
+    depts = ()
+    try:
+        depts = _dv.declared_device_departments(client, org_id)
+    except Exception as e:                                        # pragma: no cover - defensive
+        _log.warning("device_cogs: device vocabulary unreadable — %s: %s", type(e).__name__, e)
+    if not depts:
+        out["reason"] = ("this org has declared no device departments, so NO point-of-sale line can "
+                         "be identified as a handset — nothing is recognised and this is reported "
+                         "rather than read as a month with no device sales. Declare the device/box "
+                         "departments in the admin screen to measure it.")
+        out["meta"] = {"declared_departments": 0}
+        return out
+    try:
+        rows, union_meta = _crouter._sales_rows_union_txn(
+            client, org_id, period, cols=",".join(POS_SALE_COLUMNS + ("voided", "trans_type")))
+    except Exception as e:
+        _log.warning("device_cogs: POS sales union unavailable — %s: %s", type(e).__name__, e)
+        out["reason"] = ("the point-of-sale feed could not be read (%s), so no handset is recognised "
+                         "on the POS-sale basis this run — reported, never guessed" % type(e).__name__)
+        return out
+    device_rows, voided = [], 0
+    for r in rows or ():
+        r = r or {}
+        if str(r.get("voided") or "").strip().upper() == "YES":
+            voided += 1
+            continue
+        if not _dp.is_device_line(r.get("department"), r.get("category"), depts):
+            continue
+        device_rows.append(r)
+    out["index"] = _isr.sales_detail_index(device_rows, _dcr.device_key)
+    out["ok"] = True
+    out["meta"] = {"declared_departments": len(depts),
+                   "sale_rows": len(rows or ()), "device_sale_lines": len(device_rows),
+                   "voided_dropped": voided, "devices_paired": len(out["index"]),
+                   "union": {k: (union_meta or {}).get(k)
+                             for k in ("primary", "other", "primary_rows", "other_rows")}}
+    return out
+
+
+def _vip_pos_sale_cost(client, org_id, period, resolve_store, activation=None,
+                       estimate_basis=ESTIMATE_NONE):
+    """The POS-SALE sibling of `_vip_sold_cost`: the SAME ledger, the SAME per-unit charge, the SAME
+    placement — recognised when the POINT OF SALE sold the handset (mig 1141).
+
+    I/O ONLY: it reads the ledger through the one paged reader and the sale pairing through
+    `load_pos_sold_index`, then hands both to the PURE `pos_sale_bookings`. Nothing is derived here.
+    """
+    sold = load_pos_sold_index(client, org_id, period)
+    rows = _page(client, "asset_ledger",
+                 "esn_imei,store,category,owed_to_vip,date_sold,device_model", {"org_id": org_id})
+    if not sold["ok"]:
+        return {"cost": 0.0, "by_store": {}, "detail": {},
+                "meta": {"source": "asset_ledger priced at the POS SALE (owner decision 2026-11-30)",
+                         "recognition": RECOGNITION_POS_SALE, "estimate_basis": estimate_basis,
+                         "ledger_rows": len(rows), "pairing_unavailable": sold["reason"],
+                         "pos": sold["meta"]}}
+    medians = (model_median_prices(rows) if estimate_basis == ESTIMATE_MODEL_MEDIAN else {})
+    from app.modules.commcalc import device_cost_recon as _dcr
+    out = pos_sale_bookings(rows, sold["index"], device_key=_dcr.device_key,
+                            resolve_store=resolve_store, estimate_basis=estimate_basis,
+                            model_medians=medians, activation=activation, period_month=period)
+    out["meta"]["pos"] = sold["meta"]
+    out["meta"]["estimate_models_priced"] = len(medians)
+    return out
+
+
 def resolve(client, org_id, period_keys, pm, py, in_period, resolve_store, mode,
-            ma_acct_index=None, period=None):
+            ma_acct_index=None, period=None, recognition=None, estimate_basis=None):
     """The one entry point `coa.build_inputs` calls.
 
     Returns a dict:
@@ -718,9 +1135,14 @@ def resolve(client, org_id, period_keys, pm, py, in_period, resolve_store, mode,
       'auto'         → invoice-first; caller falls back to POS only if no invoice source answered.
       'invoice'      → invoice only; caller NEVER books POS cost (correct where POS cost is negative).
 
-    `period` is the period SPELLING, needed only to ask §65 where each device was activated (§70).
-    None means no activation index is read and every cost books to the distributor ledger's store —
-    the pre-§70 behaviour.
+    `period` is the period SPELLING. It asks §65 where each device was activated (§70), and on the
+    POS-sale basis it is also the period whose point-of-sale lines are paired. None means no
+    activation index is read and every cost books to the distributor ledger's store — the pre-§70
+    behaviour.
+
+    `recognition` / `estimate_basis` come from `resolve_device_cost_basis` and are NOT re-derived
+    here: they are two fields of the one resolution, passed through. None means the distributor's
+    own `date_sold` stamp, which is every org's behaviour before mig 1141 — byte-identical.
 
     NEVER RAISES. Any failure degrades to active=False, i.e. exactly the pre-621 POS behaviour, with
     the reason recorded in `meta` so a silent $0 is never mistaken for a real zero.
@@ -749,7 +1171,13 @@ def resolve(client, org_id, period_keys, pm, py, in_period, resolve_store, mode,
         _log.warning("device_cogs: MA/VidaPay invoice source unavailable — %s: %s", type(e).__name__, e)
         out["meta"]["ma_error"] = "%s: %s" % (type(e).__name__, e)
     try:
-        vip = _vip_sold_cost(client, org_id, pm, py, in_period, resolve_store, activation=_act)
+        # WHICH EVENT recognises the charge is the one declaration's answer, dereferenced — never a
+        # basis-name comparison in this function's own words (RULE TWO; §G locks it).
+        if recognition == RECOGNITION_POS_SALE:
+            vip = _vip_pos_sale_cost(client, org_id, period, resolve_store, activation=_act,
+                                     estimate_basis=estimate_basis or ESTIMATE_NONE)
+        else:
+            vip = _vip_sold_cost(client, org_id, pm, py, in_period, resolve_store, activation=_act)
     except Exception as e:
         _log.warning("device_cogs: VIP consignment source unavailable — %s: %s", type(e).__name__, e)
         out["meta"]["vip_error"] = "%s: %s" % (type(e).__name__, e)
@@ -787,8 +1215,14 @@ def resolve(client, org_id, period_keys, pm, py, in_period, resolve_store, mode,
     # is the honest-zero-with-reason ruling K3(b) requires for the pre-`raw_ma_commission` months.
     if mode == "invoice" and not out["active"]:
         out["active"] = True
-        out["meta"]["honest_zero"] = (
+        # A ZERO HAS TWO DIFFERENT REASONS AND THEY MUST NOT WEAR THE SAME SENTENCE. On the POS-sale
+        # basis the cost can be zero because the PAIRING could not be read (no declared device
+        # vocabulary, an unreadable sales union) rather than because no invoice covers the period.
+        # Saying "upload the distributor's sheets" to an org whose real problem is an undeclared
+        # vocabulary would send the owner to fix the wrong thing.
+        _pair_gap = ((out["meta"].get("vip") or {}).get("pairing_unavailable")) or ""
+        out["meta"]["honest_zero"] = (_pair_gap or (
             "mode=invoice and no invoice source produced a cost for this period — device COGS is $0.00 "
             "BY DECLARATION, not by measurement. The POS fallback is deliberately NOT used because POS "
-            "cost on a subsidised handset is negative.")
+            "cost on a subsidised handset is negative."))
     return out
