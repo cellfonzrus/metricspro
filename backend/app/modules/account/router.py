@@ -587,15 +587,18 @@ def put_config(body: AccountPutConfigIn, org_id: str = ORG_ID):
     # MONEY-TOUCHING under 'pos_sale': it changes what an unbilled handset is worth, so every period
     # computed afterwards RESTATES. An EXPLICIT null clears it back to "not declared", which resolves
     # to the house default for the basis in force.
+    # It reuses the `_dccfg` binding the basis block above already made of the SAME one home: the
+    # module graph records one binding per module per fact, and a second alias for a home a file
+    # already binds is a divergence waiting to happen.
     if "device_cost_estimate_basis" in body.model_fields_set:
-        from app.modules.account import device_cogs as _dcecfg
+        from app.modules.account import device_cogs as _dccfg
         if body.device_cost_estimate_basis in (None, ""):
             row["device_cost_estimate_basis"] = None
         else:
             b = str(body.device_cost_estimate_basis).strip().lower()
-            if b not in _dcecfg.DEVICE_COST_ESTIMATE_BASES:
+            if b not in _dccfg.DEVICE_COST_ESTIMATE_BASES:
                 raise HTTPException(400, "device_cost_estimate_basis must be one of: "
-                                         + ", ".join(_dcecfg.DEVICE_COST_ESTIMATE_BASES))
+                                         + ", ".join(_dccfg.DEVICE_COST_ESTIMATE_BASES))
             row["device_cost_estimate_basis"] = b
     # mig 1069 — WHICH STORE CARRIES THE COST (§70). Declaring 'activating' makes a handset's cost
     # follow the store the CARRIER PAID, for the devices §65's per-device reconciliation PROVED were

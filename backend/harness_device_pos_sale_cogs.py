@@ -357,6 +357,23 @@ check("every basis resolution answers the same key set — a half-switched org c
       set(r_pos_sale) == set(r_stamp) == set(r_pos) == set(r_undecl),
       sorted(set(r_pos_sale) ^ set(r_undecl)))
 
+# §ACCOUNT-07's disclosure keys the (table, column) PAIR each line's figure rests on. Moving the
+# recognition event moves which feed's DEPTH matters, and the two mechanisms must agree about it
+# without either one knowing about the other.
+from app.modules.commcalc import feed_day_coverage as _fdc                      # noqa: E402
+check("the feed-depth disclosure follows the recognition event: on 'pos_sale' the depth that "
+      "matters is the SALES feed's, not the distributor stamp's",
+      _fdc.pl_line_feeds(device_cost_basis="pos_sale")["device_cost"]
+      == _fdc.pl_line_feeds(device_cost_basis="pos")["device_cost"]
+      != _fdc.pl_line_feeds(device_cost_basis="asset_ledger")["device_cost"],
+      (_fdc.pl_line_feeds(device_cost_basis="pos_sale")["device_cost"],
+       _fdc.pl_line_feeds(device_cost_basis="asset_ledger")["device_cost"]))
+check("…and that is why this basis answers the owner's report: the cost line and the revenue line "
+      "now rest on feeds that landed to the SAME depth",
+      _fdc.pl_line_feeds(device_cost_basis="pos_sale")["device_cost"][0][0]
+      == _fdc.pl_line_feeds(device_cost_basis="pos_sale")["accessory_rev"][0][0],
+      _fdc.pl_line_feeds(device_cost_basis="pos_sale")["device_cost"])
+
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 section("§C  AN ESTIMATE NEVER PASSES AS A MEASUREMENT")

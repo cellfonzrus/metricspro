@@ -1655,6 +1655,13 @@ FACTS: dict[str, dict] = {
             # unit rule above allowing it beside the two callers that count days and the one that
             # counts months.
             'app/modules/commcalc/month_trend.py': ('_dp',),
+            # THE P&L'S DEVICE COGS (§ACCOUNT-08, mig 1141, 2026-11-30). The POS-sale basis asks
+            # which point-of-sale lines sold a HANDSET before it prices them off the distributor's
+            # ledger, and it asks THIS home with the org's own declaration — a fifth caller of the
+            # same test rather than a fifth spelling of it. It is also the first caller on the MONEY
+            # path, which is why the declaration is injectable there: the fail-closed branch for an
+            # org that has declared no vocabulary must be provable without a database.
+            'app/modules/account/device_cogs.py': ('_dp', '_dv'),
         },
     },
     'device_model_family': {
