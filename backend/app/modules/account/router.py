@@ -470,6 +470,9 @@ class AccountPutConfigIn(LaxModel):
     device_cogs_mode: Any = None
     # mig 1041 — THE ONE device-cost basis (owner report 2026-10-03). MONEY-TOUCHING.
     device_cost_basis: Any = None
+    # mig 1141 — how a handset the POS has sold but the distributor has not BILLED yet is valued,
+    # under device_cost_basis = 'pos_sale' only (owner decision 2026-11-30). MONEY-TOUCHING.
+    device_cost_estimate_basis: Any = None
     # mig 1069 — WHICH STORE carries a handset's cost (owner directive 2026-10-10). MONEY-TOUCHING.
     device_cost_store_basis: Any = None
     # mig 954 — the TENANT-SETUP mapping (owner directive 2026-09-04 §C: "these should be mapped
@@ -577,6 +580,23 @@ def put_config(body: AccountPutConfigIn, org_id: str = ORG_ID):
                 raise HTTPException(400, "device_cost_basis must be one of: "
                                          + ", ".join(_dccfg.DEVICE_COST_BASES))
             row["device_cost_basis"] = b
+    # mig 1141 — THE ESTIMATE BASIS, and it is deliberately NOT a basis of its own. Only 'pos_sale'
+    # can meet a handset the point of sale has sold and the distributor has not billed yet, so
+    # `resolve_device_cost_estimate_basis` returns 'none' for every other basis whatever this column
+    # says. Setting it is therefore safe in any order, and an org cannot be left half-switched.
+    # MONEY-TOUCHING under 'pos_sale': it changes what an unbilled handset is worth, so every period
+    # computed afterwards RESTATES. An EXPLICIT null clears it back to "not declared", which resolves
+    # to the house default for the basis in force.
+    if "device_cost_estimate_basis" in body.model_fields_set:
+        from app.modules.account import device_cogs as _dcecfg
+        if body.device_cost_estimate_basis in (None, ""):
+            row["device_cost_estimate_basis"] = None
+        else:
+            b = str(body.device_cost_estimate_basis).strip().lower()
+            if b not in _dcecfg.DEVICE_COST_ESTIMATE_BASES:
+                raise HTTPException(400, "device_cost_estimate_basis must be one of: "
+                                         + ", ".join(_dcecfg.DEVICE_COST_ESTIMATE_BASES))
+            row["device_cost_estimate_basis"] = b
     # mig 1069 — WHICH STORE CARRIES THE COST (§70). Declaring 'activating' makes a handset's cost
     # follow the store the CARRIER PAID, for the devices §65's per-device reconciliation PROVED were
     # activated elsewhere; everything it could not measure stays on the distributor ledger's store

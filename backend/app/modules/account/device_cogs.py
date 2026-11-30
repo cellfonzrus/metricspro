@@ -1024,7 +1024,7 @@ def pos_sale_note(meta):
 POS_SALE_COLUMNS = ("serial_1", "quantity", "trans_id", "trans_date", "department", "category")
 
 
-def load_pos_sold_index(client, org_id, period):
+def load_pos_sold_index(client, org_id, period, depts=None):
     """The one READ of "which handsets did THIS ORG'S point of sale sell this period, net of refunds".
 
     I/O ONLY. Every question it asks is answered by an existing home, dereferenced:
@@ -1037,10 +1037,26 @@ def load_pos_sold_index(client, org_id, period):
       · the device key        `device_cost_recon.device_key`.
       · the pairing           `inventory_sold_recon.sales_detail_index`.
 
+    `depts` lets a caller INJECT the org's declared departments instead of having them read here;
+    None reads the one home. It exists so the fail-closed branch below can be proved without a
+    database, and so a caller that has ALREADY asked the org does not ask twice.
+
     Returns `{"index", "ok", "reason", "meta"}`. NEVER RAISES, and it fails CLOSED: `ok` False with
     the reason recorded means the caller recognises NOTHING on this basis rather than recognising a
     partial month as if it were whole. An org that has declared no device vocabulary is exactly that
     case — nothing declared means nothing identified, and the surface says so.
+
+    ⚠ A REPORTED PLATFORM DEFECT THIS BRANCH CANNOT CURRENTLY BE REACHED THROUGH (2026-11-30).
+    `device_vocabulary.declared_device_departments` promises in its own docstring that `()` is an
+    honest answer and that it is "NOT backfilled with another tenant's vocabulary". It is, one layer
+    down: `commcalc.router._accessory_config` falls back to the code constant
+    `_BOX_DEPTS = {'Android - XP', 'IPHONE - XP', 'TABLET - XP'}` — the HOUSE org's own POS labels —
+    for every org that has declared no `accessory_config.box_departments`. So an undeclared tenant is
+    silently measured against another tenant's words, which is the exact class of
+    §COMMCALC-49.10, and it reaches every caller of that function (`asset/purchase_orders`,
+    `payables/router`, `commcalc/router`, and this one). It is REPORTED, not coded around: this
+    branch is written to be correct the moment the fallback is removed, and
+    `harness_device_pos_sale_cogs.py` §G carries a tripwire that reddens when it is.
     """
     out = {"index": {}, "ok": False, "reason": "", "meta": {}}
     try:
@@ -1053,11 +1069,13 @@ def load_pos_sold_index(client, org_id, period):
         out["reason"] = ("the point-of-sale pairing could not be loaded (%s), so no handset is "
                          "recognised on the POS-sale basis this run" % type(e).__name__)
         return out
-    depts = ()
-    try:
-        depts = _dv.declared_device_departments(client, org_id)
-    except Exception as e:                                        # pragma: no cover - defensive
-        _log.warning("device_cogs: device vocabulary unreadable — %s: %s", type(e).__name__, e)
+    if depts is None:
+        depts = ()
+        try:
+            depts = _dv.declared_device_departments(client, org_id)
+        except Exception as e:                                    # pragma: no cover - defensive
+            _log.warning("device_cogs: device vocabulary unreadable — %s: %s", type(e).__name__, e)
+    depts = tuple(d for d in (depts or ()) if str(d).strip())
     if not depts:
         out["reason"] = ("this org has declared no device departments, so NO point-of-sale line can "
                          "be identified as a handset — nothing is recognised and this is reported "
@@ -1093,14 +1111,14 @@ def load_pos_sold_index(client, org_id, period):
 
 
 def _vip_pos_sale_cost(client, org_id, period, resolve_store, activation=None,
-                       estimate_basis=ESTIMATE_NONE):
+                       estimate_basis=ESTIMATE_NONE, depts=None):
     """The POS-SALE sibling of `_vip_sold_cost`: the SAME ledger, the SAME per-unit charge, the SAME
     placement — recognised when the POINT OF SALE sold the handset (mig 1141).
 
     I/O ONLY: it reads the ledger through the one paged reader and the sale pairing through
     `load_pos_sold_index`, then hands both to the PURE `pos_sale_bookings`. Nothing is derived here.
     """
-    sold = load_pos_sold_index(client, org_id, period)
+    sold = load_pos_sold_index(client, org_id, period, depts=depts)
     rows = _page(client, "asset_ledger",
                  "esn_imei,store,category,owed_to_vip,date_sold,device_model", {"org_id": org_id})
     if not sold["ok"]:
