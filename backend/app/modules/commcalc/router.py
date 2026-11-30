@@ -53549,13 +53549,13 @@ def _weekly_review_stamp_people(facts, org_id):
     if not rows:
         return facts
     try:
-        from app.modules.core import person_identity as _pi
+        from app.modules.core import person_identity as _pi_identity
         try:
             links = _rep_canon_map(sb(), org_id) or {}
         except Exception as e:
             print(f"WARN weekly-review alias map unreadable for {org_id}: {e}")
             links = {}
-        groups = _pi.people([_wrev.row_person_key(r) for r in rows], links=links)
+        groups = _pi_identity.people([_wrev.row_person_key(r) for r in rows], links=links)
         for r in rows:
             r[_wrev.PERSON_KEY_FIELD] = groups.get(_wrev.row_person_key(r), "")
     except Exception as e:

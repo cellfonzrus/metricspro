@@ -536,8 +536,10 @@ check("m4. the rep-behind FIGURE is people too, which is what the slide headline
       "figure=people_count(behind_rows)" in _WR_FOLDS)
 check("m5. WHO IS ONE PERSON is decided by the one identity home and handed in — the fold imports "
       "nothing and the router dereferences `person_identity.people`",
+      # The router's alias for the home is `_pi_identity` — the ONE alias this module already binds
+      # it under (harness_module_graph_guard pins the binding, so a second alias reddens the graph).
       "person_identity" not in _WR_FOLDS
-      and "_pi.people(" in BLOCK and "person_identity as _pi" in BLOCK)
+      and "_pi_identity.people(" in BLOCK and "person_identity as _pi_identity" in BLOCK)
 check("m6. …over the tenant's OWN declared alias map, not a spelling rule alone",
       "_rep_canon_map(sb(), org_id)" in BLOCK.split("def _weekly_review_stamp_people")[1]
                                             .split("async def _weekly_review_facts")[0])
