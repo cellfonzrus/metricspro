@@ -11,7 +11,7 @@
 // sees is the server's assignment read; neither is decided here. This pins the OFFER, and that the
 // sidebar asks this one mirror rather than a module tick of its own.
 import { describe, it, expect } from 'vitest'
-import { canOpenWeeklyReview, canSeeItem, navBlockReason, REVIEW_GATED, NAV } from '@/lib/rbac'
+import { canOpenWeeklyReview, canSeeItem, navBlockReason, REVIEW_GATED, TENANT_NAV } from '@/lib/rbac'
 import type { Permissions } from '@/lib/rbac'
 
 // `Scope` is narrower than the scopes real role rows carry ('region' / 'regional' are live words the
@@ -20,8 +20,10 @@ import type { Permissions } from '@/lib/rbac'
 const perms = (p: Record<string, unknown>) => p as unknown as Permissions
 
 const PAGE = '/commcalc/weekly-review'
+// TENANT_NAV, not bare NAV: the review is a TENANT tile, and reading the gated declaration is what
+// every other consumer of the nav does (§38 locks exactly that, and a test is no exception).
 const item = () => {
-  for (const g of NAV) for (const it of g.items) if (it.href === PAGE) return it
+  for (const g of TENANT_NAV) for (const it of g.items) if (it.href === PAGE) return it
   throw new Error('the Weekly Performance Review has no nav entry')
 }
 
