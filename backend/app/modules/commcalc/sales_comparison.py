@@ -47,7 +47,12 @@ from app.modules.commcalc import financing_registry as _finreg
 # exactly as they are to the carry-forward rule itself — dereferenced, never re-spelled.
 from app.modules.commcalc.expenses_effective import period_sort_key as _period_key
 
-VOID_TOKENS = ("true", "yes", "1", "voided", "void")
+# ONE home for both sale-line token sets (mig 1142): `gp_report` holds VOID_TOKENS /
+# RETURN_TOKENS and every reader dereferences them, so a void or return spelling cannot be
+# widened in one report and not another. The tuple this module used to define locally was
+# byte-identical, so nothing this file counts changes.
+from app.modules.commcalc.gp_report import (VOID_TOKENS,  # noqa: F401  (re-exported name)
+                                            is_return as _gp_is_return)
 
 
 # ── scenario helpers (pure; the router feeds these two windows into build) ──────────────────────────
@@ -101,7 +106,7 @@ def is_live_line(r):
     report applies before counting anything. PURE."""
     if str(r.get("voided") or "").strip().lower() in VOID_TOKENS:
         return False
-    if str(r.get("trans_type") or "").strip().lower() == "return":
+    if _gp_is_return(r.get("trans_type")):     # ONE home: gp_report.RETURN_TOKENS (mig 1142)
         return False
     return True
 

@@ -226,6 +226,7 @@ Primary code homes:
 | COMMCALC-84 | **How next month's goal follows from this month's is a POLICY, not a constant** | "it will be the same if they did not achieve the goal if they met the goal then it will be 10% higher than they achieved" — and the platform already carried a missed goal forward and stretched a met one by 10%, so the ask looked done. It stretched off the GOAL rather than off what was ACHIEVED: on live October data all five store-categories that beat their goal got the SMALLER stretch, and the divergence is widest where a store does best. The rate was `STRETCH_FACTOR = 1.10` in a router, which is the shape RULE TWO forbids — a tenant wanting 5%, or wanting to stretch the plan, had nowhere to say so. Both halves are one class, so the rule, its basis and its rate are DECLARED per tenant over ONE arithmetic every caller dereferences. A tenant with no row gets the house rule, never another tenant's; a category with no prior goal reads BLANK, never as a goal of zero; the declared categories roll for the first time; and the monthly fill schedules itself, because an automation whose repair step is a human click defeats the automation. |
 | COMMCALC-85 | **A declaration nobody can apply twice is a defect generator** | The 29 per-store back-office logins of §COMMCALC-83 arrived sealed and unusable: a login cannot store a row until it DECLARES which report to pull and where that report's rows land, and the editor that writes a declaration had no field for the landing at all — so no declared report anywhere on the platform carried one, which is also why the Team Portal's fifteen reports have imported zero rows since 2026. Two halves of one class. The landing is now the CONNECTOR's own answer, read from the connector and offered per connector rather than typed, so a row cannot be given a landing its connector does not have; and one post applies a declaration to every login of a connector, because typing one identical thing 27 times is not a configuration step. Safe by default: a login that already declares reports is skipped unless overwrite, a dry run writes nothing, and a read that FAILED refuses rather than report success over logins it never touched. |
 | COMMCALC-86 | **A policy declared for a period is not a figure about that period** | Carrier App % was blank on every Cellfonz R Us rep for October and November 2026. Nothing failed to upload: the numerator `raw_dlar_rep.boost_ready_bounty` arrived every month (Sep 426 · Oct 452 · Nov 377). `payout_config` is keyed (org_id, period), the owner's 2026-09-27 ruling about the DENOMINATOR was stored on the September row, and the pay engine read the basis off the ONE row for the period it was calculating — so the ruling scored September (40 of 44 reps, up to 90.3%) and evaporated in October, whose row carried NULL, and in November, which has no row at all. Both fell back to `feed_prepaid`, whose denominator stopped arriving from the portal in July 2026, so the KPI read `no_data` and the owner read a blank column as nothing sold. Which declaration is IN FORCE for a period now has one home, `kpi_failing.basis_in_force` — the latest declaration AT OR BEFORE the period — so a declared policy stands until it is changed and no month before the declaration is re-scored. A blank column is not a declaration; an unrecognised value is reported rather than obeyed. |
+| COMMCALC-87 | **A tier threshold may be a ratio, and a ratio answers with its basis** | Sanjot's slide 12 asked for one LuxeLink plan paying $8.00 a device box, $4.00 a BYOD line, $0.00 an upgrade, accessories at 8%/12%/16% by the rep's OWN accessory dollars per box, and then a x0.75/x1.00/x1.15 productivity multiplier on boxes per 100 SCHEDULED hours. Two of the four parts were already config rows; the other two could not be written down at all, because `commission_tier` had only an integer unit COUNT and a financing-target ATTAINMENT PERCENT to threshold on and only a multiplier and a per-unit DOLLAR rate to pay with, and `commission_engine.py` read no hours at all. Migration `1142` adds the ratio threshold and the percentage payout to the tier table migration 273 already extended, with the metric vocabulary as per-org config rows; the engine gains a third synthetic match field, `box_class`, dereferencing each org's OWN declared departments as a REQUIRED argument. Every answer carries its BASIS: a rep whose hours cannot be measured is named and reported, never scored zero and never multiplied by a silent 1.0. Inert by construction - with no `min_ratio` row anywhere, which is every tenant today, the payout is byte-identical. It also closes a latent wipe: no writer had ever round-tripped migration 273's tier columns, so a financing rate tier would have been deleted by the next plan save. **Four owner rulings of 2026-11-30 folded in**: a router is a LINE not a box and no department or category can say so (149 of LuxeLink's routers sit in the same department AND category as 613 handsets, so `box_class` resolves through THE ONE DEVICE CLASSIFIER instead of a boolean); which plan governed a sale is a question about the SALE'S DATE, so `effective_from`/`effective_to` let the retiring plan keep servicing its accrued 3MR installments while new sales resolve to the new plan — deactivating it is what would have stopped them; BYOD as the owner defined it resolves 85 lines worth $340.00 of October and is REPORTED as near-zero rather than shipped as a rate that pays nobody; and the 50/0/50 installment option is specified but NOT built, because a percentage of EARNED commission needs the per-line rule payout factored out of the plan engine first and a second copy of rule arithmetic on a money path is the duplicate defect. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Corrected 2026-11-17 (§COMMCALC-76.8):** profit now quotes the P&L's own `profit_by_store`, not the GP report (the two differed by $366k on one org in one month); aging quotes the whole shelf per carrier, not the owed>0 subset in which everything is already overdue; and a row the scope cannot match is kept on the consolidated pack and counted, never dropped — which is what had made October's commission read as nothing. Every item now carries the sentences that explain it, and the pack downloads as a deck (§COMMCALC-76.9) whose DESIGN has one home in `notify/render.build_pptx` — tone, stat cards, charts and banded tables, so every caller of the house file writer gets the same face (§COMMCALC-76.10). **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers — an administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) and no consolidated pack, and a manager with no assignment is refused in words rather than handed an empty review. |
 | PAYABLES-02 | **A payment date nobody declared is not a payment date** | "i need a report for the expected payments for teh next payout cycle by the day as acalender display for all tenants, also the foloowing report will be how much is owed, which we already ahave and the thent eh irs will be after offseting the payments what isteh cash flow" — and he is right that the owed half exists. The inbound half never did: *when does a carrier pay us* has never been a fact anywhere in this platform. The obvious build puts a day-of-month literal in the report, or infers a weekday from the last few statements, which is one tenant's commercial arrangement answering for all four. What may a calendar draw on a day nobody named, and which way must a cash position point when half of it was never measured? |
 | STOREOPS-01 | **A typed payroll figure saves on its own, and a save says what it will cost before it lands** | "i havd to enter hours for simarjyot 3 times to get the correct horus and still i cannot see the correnct hours" — and the board had no Save button at all: the only way to persist a figure was to approve in the same click, and every reload threw the typed boxes away, including the reload after a refusal. Three attempts, one change-log row. Which click is a measurement and which is a signature, and what may a screen show a reviewer that is not the number the server will pay? |
@@ -7361,6 +7362,11 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 ## 16. Cross-reference: by TABLE
 
+- `commcalc.plan_ratio_metric` (mig `1142`) — THE ratio metrics a commission plan may tier on: one row per (`org_id`, `metric_key`), declaring what a ratio IS (`numerator` / `denominator` / `scale`) and never what it pays. Per org with HOUSE-org defaults a tenant row overrides on the same key — the `report_pull_map` inheritance shape (mig `207`) — which is right here because a metric DEFINITION is a policy, not a tenant's own words. `numerator` and `denominator` may only name a quantity the engine can MEASURE, and that allowlist lives in exactly one place, `commcalc/plan_productivity.RATIO_NUMERATORS` / `RATIO_DENOMINATORS`; a row naming anything else is REFUSED by the normalizer and reported, never measured as zero. Two house rows are seeded (`boxes_per_100_hours`, `accessory_dollars_per_box`) and they pay nobody anything: a metric no `commission_tier` row refers to is never measured. Read in ONE place, `plan_productivity.load_metrics` → `normalise_metrics`. `service_role` grant in the same file (§COMMCALC-87).
+- `commcalc.commission_tier.min_ratio` / `ratio_metric` / `tier_pct` (mig `1142`, all NULLABLE, no default, no backfill) — a tier threshold that is a RATIO of two measured quantities instead of a unit count, the metric it is measured in, and the PERCENTAGE a rule-scoped tier substitutes for its rule's own rate. The percentage sibling of mig `273`'s `unit_rate`, for the %-of-basis payout kinds a per-unit dollar rate cannot express. **NULL `min_ratio` = this row keeps its `min_count` / `min_attainment_pct` threshold**, which is every row today, so the ladder is byte-identical. A rule-scoped row with a `min_ratio` and no `ratio_metric` is INCOMPLETE and is reported, never guessed. A `NOT VALID` CHECK refuses a negative ratio or percentage on every future write without scanning or locking the money table (§COMMCALC-87).
+- `commcalc.commission_plan.box_classes` (mig `1142`, NULLABLE TEXT, comma list) — WHICH of THE ONE DEVICE CLASSIFIER's categories this plan counts as a device box, for the PRODUCTIVITY RATIO. It exists because the RULES already say what each class is PAID (a `match_value`) and the ratio must count the same thing: without it a plan could pay a box rate on home internet while its own multiplier silently did not count those boxes. Blank inherits `device_vocabulary.DEFAULT_BOX_CLASSES` (`phone`, `tablet`) — the PERMITTED kind of house default, because these are the platform's own closed category keys and not one tenant's words (the DEPARTMENTS, which are a tenant's words, have no default at all). Read in ONE place, `device_vocabulary.box_classes_for_plan`; round-tripped by `router.save_commission_plan` (§COMMCALC-87.11).
+- `commcalc.commission_plan.effective_from` / `effective_to` (mig `1142`, DATE, both NULLABLE, inclusive) — THE SALE DATES this plan governs. NULL = no bound, which is every plan today, so nothing moves on apply. **Setting `effective_to` is how a plan stops taking new sales while its in-flight multi-month installments keep paying to term** — the parallel run the owner asked for on 2026-11-30. Deactivating the plan instead STOPS those installments, because `sale_installment_engine` re-resolves the plan for each historic sale through `_resolve_plan_for`, which skips an inactive plan; `is_active` is therefore deliberately NOT repurposed. Judged in ONE pure predicate `commission_engine.plan_governs_date`, against the SALE's own date (`commission_engine.sale_as_of`), never the pay period. A `NOT VALID` CHECK refuses `from > to` on future writes without scanning the table (§COMMCALC-87.10).
+- `commcalc.commission_plan.tier_ratio_metric` (mig `1142`, NULLABLE) — WHICH ratio this plan's tier ladder is selected by. Set = the ladder is chosen by that ratio and `base_tier_metric` / `tier_count_basis` are not consulted for the threshold; NULL (every plan today) = the count ladder of migs `059`/`232`, unchanged. A plan naming a metric the org has not declared pays a multiplier of 1.0 and the run REPORTS the metric as undeclared — it never silently falls back to a count ladder, because a count and a ratio are different policies and swapping them would pay the wrong reps. Round-tripped through `router.save_commission_plan` (§COMMCALC-87).
 - `core.user_ui_pref` (mig `1139`) — WHAT THIS PERSON HAS CHOSEN about how their app looks: one row per (`org_id`, `user_id`, `pref_key`), and that primary key IS "a second save replaces the choice". `pref_key` is a value from `core/user_ui_pref.ALLOWED_KEYS` (today: `landing`) and a CHECK constraint says the same thing at the table, so the JSONB can only ever hold what that file declares a preference is — it is deliberately NOT a free-form per-user bag. The `landing` value carries exactly two fields, `hidden_modules` (the module tiles this person turned off, by HOUSE group name so a tenant renaming its menu cannot forget the choice) and `sidebar_pinned`. **Keyed per TENANT as well as per person**, because a login that belongs to two companies has two different module lists. Read and written in ONE place, `core/user_ui_pref.py`, which normalizes before storing and degrades a failed read to the declared default — every tile shown, the bar pinned open, i.e. today's behaviour, which is also the whole window before this migration is applied. Nothing on any data path reads it (§CORE-56).
 - `core.notification_inbox` (mig `1129`) — THE company notification inbox: one row per (`org_id`, `scope`, `inbox_key`), and that unique index IS "overwrite if it is the same message everyday". `inbox_key` is the finding's STABLE identity — the feed, the connector, the document — and a date in it is the defect the table exists to remove, so the backend REFUSES an empty key and a CHECK refuses a blank one. `first_seen_at` is how old the problem is, `occurrences` how many times it has been reported, `resolved_at` is set by the next check that no longer reports it. Read and written in ONE place, `core/notification_inbox.py`; no other module may name the relation (`harness_notification_inbox.py` H5) (§CORE-49).
 - `storeops.alert_route` (migs `1129`, `1130`) — WHICH route a company+scope takes: `message` | `inbox` | `both`. A POLICY, which is where a house default is right (owner 2026-10-30), so the house row declares `connector` and `upload_due` as `inbox` and every tenant inherits it; a tenant's own row wins for that tenant and reaches no other. An **undeclared scope reads `message`**, so nothing changes until it is declared, and an unknown route value reads `message` too — guessing `inbox` from a typo would SILENCE an alert. Resolved in ONE place, `notification_inbox.route_for`, dereferenced by `closing/_send_alert` for company alerts and by `notify/digest_delivery.deliver_digests` for the ADDRESSED per-manager digests — two senders, one route table, no second mechanism (mig `1130` declares `epay_discrepancy`) (§CORE-49, §CORE-49.9).
@@ -7666,6 +7672,8 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /storeops/stores/geo-pins` · `PUT /storeops/stores/{store_code}/geo-pin` | `storeops/router.py` → `core/store_geofence.store_pin` | declaring where a store is, and which stores are NOT declared. Audited (`geo_pinned_by`/`geo_pinned_at`), org-scoped by construction (another tenant's store is a 404, never a pin), store code matched case-folded through `_norm_store` because `'b-1115'` once created a phantom store holding a day's money, and half a pin is a 400 rather than a store on the prime meridian (§STOREOPS-04) |
 | `POST /core/location-fixes/prune/run-due` | `core/router.py` → `core/geo_retention.sweep_all` | THE GPS retention sweep for every relation that stores where a person was. Clears COORDINATES, keeps the verdict and the distance. Run-secret guarded with a constant-time compare, platform-wide (a scheduler job honouring each tenant's own window, never a tenant request), keyset-paged and bounded, `dry_run` reports before anything is irreversible, and it degrades to `ok: false` naming the migration rather than 500ing the scheduler (§CORE-31) |
 | `GET /core/location-fixes/retention` | `core/router.py` → `core/geo_retention.retention_summary` | What this tenant holds, what is due, and what carries no commitment at all — the measurable replacement for the control box's `unmonitored` declaration. Super-admin; COUNTS ONLY, never a coordinate (§CORE-31) |
+| `GET /commcalc/commission-plans/preview` | `commcalc/router.preview_commission_plans` → `commcalc/commission_engine.preview` → `commcalc/plan_productivity` | WHAT A PLAN WOULD PAY, now including a band chosen by a RATIO. Gains `box_vocabulary` (which departments this org declared a device, with its basis) and `ratio_tiers` — the metrics read, the metrics REFUSED, the hours basis and window, and every rep who could not be measured, by name and reason. Org-scoped at every read including the declaration itself. Absent any `min_ratio` row the two keys are omitted and every figure is byte-identical (§COMMCALC-87) |
+| `POST /commcalc/commission-plans` | `commcalc/router.save_commission_plan` | THE one writer of a plan and its rules and tiers, and it is DELETE-THEN-INSERT over an EXPLICIT column list — which is why a column it does not name is silently destroyed on the next save. It now round-trips mig `273`'s `rule_id` / `unit_rate` / `min_attainment_pct` / `label` (**never round-tripped by any writer before 2026-11-30**) and mig `1142`'s `min_ratio` / `ratio_metric` / `tier_pct` + `commission_plan.tier_ratio_metric`, each behind a column-presence probe so an un-migrated database behaves exactly as today. A blank stays NULL, not 0. Lock (f) of `harness_plan_ratio_tiers_lock.py` fails the build if a tier column exists in a migration and this path does not round-trip it (§COMMCALC-87.6) |
 | `GET /storeops/timeclock/attendance-exceptions` (the `geo` block + `off_site_clock_in` / `off_site_clock_out` rows) | `storeops/attendance_exceptions.compute_attendance_exceptions` pass 3 → `core/store_geofence.punch_off_site_flags` / `punch_geo_coverage` | an off-site punch reaching management, on the board they ALREADY review — not a second report nobody opens. One row per END of the punch. The row carries the DISTANCE and never the coordinates (§23.5). The `geo` block says how many stores are pinned and how many punches could be judged, so zero flags cannot be mistaken for a clean result (§STOREOPS-04) |
 | `GET /commcalc/sales-comparison` | `commcalc/sales_comparison.build` + `expenses_effective.effective_series` / `totals_by_store` | period-over-period change per item sold in **units AND dollars**, plus the month's **store expenses** per store on the same two windows — reported beside the sales and never inside them (§COMMCALC-18); the tile row is SENDABLE through `frontend/src/lib/tile-snapshot.tileSnapshotSheet` + the one sender `SendReportButton`, and a change between two copies of ONE carried expense sheet is withheld as `change_measured: false` by `sales_comparison.expense_change_measured` rather than printed as ± 0% (§COMMCALC-19); a CARRIED month inherits the rent and never the platform's own labour — salary and rep commission come from that month's own actuals through `commcalc/labour_actuals`, with `labour_measured` saying when a month's payroll could not be read (§COMMCALC-23). **DRILL-DOWN §CORE-17.3r:** every per-item and overall figure opens to the rows it was folded from, and THE TWO WINDOWS OPEN SEPARATELY naming their own provenance off each read's OWN meta, because a comparison window is a different period and the union may have answered out of different tables for it (§CORE-17.3n). THREE row lists, therefore three catalogues — the store-and-item rows, the per-store summary and the expense rows, because an expense is not an item sold. Every `Change` and `Change %` gets NO panel (subtracted at the TOTAL, §CORE-17.3k, and both sides drill) and neither do the expense line's unit columns, which the producer pins at 0 because an expense has no unit. Server-folded: the pickers are query parameters. Declaration `commcalc/sales_margin_drilldown.py` (`comparison_drilldowns`), proof `harness_batch18_drilldown.py` §D |
 | `POST /commcalc/upload-mapped` (`upload_type` `clock_punch`) · the email sweep | `commcalc/router.py:_ingest_mapped_df` post-step (d) → `storeops/clock_feed.normalize` | the ONLY way the B2B clock report enters the system. A file whose rows do not tie to its own trailer total is REJECTED with both numbers, rather than landed short (§14z) |
@@ -8058,6 +8066,12 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **Punch coverage %**, and THE INTERLOCK | measured employee-days ÷ scheduled employee-days for the period, **counting only days on or after this org's `clocked_basis_effective_from`** | `payroll_hours_basis.coverage` / `interlock` — below `min_punch_coverage_pct` (default 85) a clocked-only period is REFUSED and reported as a data defect, never paid as a shortfall. Pre-floor days are excluded and counted in `pre_effective_from_days`, else June 2026 (no punches by construction) would refuse a period forever (§14y, §14y.1) |
 | **When does the clocked-only basis START for this org?** | one config date, `payroll_hours_basis_config.clocked_basis_effective_from` (NULL = no floor) | `payroll_hours_basis.effective_from` / `day_is_before_floor` / `config_for_day` — THE one place the boundary is decided; every resolver routes through it and no date is spelled in code (§14y.1, mig `1076`) |
 | **The period's punches and corrections, for a pay path** | `storeops.timelog` + `storeops.manual_hours` over `[lo, hi)`, org-scoped | `storeops/payroll_evidence.read_pay_evidence` — the ONE read; `period_evidence` returns it WITH `coverage` + `interlock`, so no caller can get the evidence without the verdict on it (§14y.1) |
+| **Which commission BAND does this rep land in, when the band is a RATIO?** | the rep's own measured ratio (boxes per 100 scheduled hours; accessory dollars per box) against the `commission_tier` rows the owner typed — highest `min_ratio` at or below the measured value wins, exactly as `min_count` does | `commcalc/plan_productivity.measure` → `.select_tier` → `.multiplier_for` / `.rule_pct_for` — pure, so the band is provable with no database. Returns the band WITH its `basis`; the paying bases are an ALLOWLIST (`MEASURING_BASES`, the §66 posture). Below the lowest band is `below_lowest_tier`, which keeps the rule's own declared rate rather than paying zero. Lock: `harness_plan_ratio_tiers_lock.py` (§COMMCALC-87) |
+| **Can this rep's productivity be measured at all?** | whether the org declared the metric, whether the metric's quantities are measurable, whether this org declared which departments are a box, and whether the rep has a denominator | `plan_productivity.measure`'s `basis` — `measured`, or one of four `not_measured_*` reasons. An unmeasured rep keeps a multiplier of 1.0 **and is reported by name** in the run's `reps_not_measured`: scoring them zero would cut the pay of whoever the schedule failed to record, and a silent 1.0 is indistinguishable from a 1.0 somebody earned. Same refusal `financing_tiers` makes for a store with no target (§COMMCALC-87.4) |
+| **Which plan governed THIS sale?** | the SALE'S OWN DATE against that plan's `effective_from` / `effective_to` window — inclusive at both ends, NULL meaning no bound | `commission_engine.plan_governs_date` + `commission_engine.sale_as_of` — one predicate and one date, dereferenced by BOTH the plan engine and the sale-triggered installment engine, because a cutover that worked in one and not the other is the same defect wearing a hat. `as_of=None` is byte-identical to the pre-1142 resolution, and an undated plan governs every date. A malformed date is NO bound, never an exclusion. A window that splits a period is REPORTED (`plan_window_splits_period`), never silently rounded. Lock: `harness_plan_ratio_tiers_lock.py` f7–f13 (§COMMCALC-87.10) |
+| **What KIND of box is this sale line?** | the org's declared box departments as a GATE, then THE ONE DEVICE CLASSIFIER's category for the line | `commcalc/device_vocabulary.box_class_of` → `installment_category.resolve_line_category` — a DEREFERENCE, never a sixth classifier, which is what lets a router and a handset filed under the SAME department AND the SAME category come out differently. `''` outside the declared departments; `unclassified` for a line in one that nothing names, which pays nothing and is reported. `department` / `category` are blanked first (`GATE_CONSUMED_FIELDS`) because the gate already consumed them and at line grain they let the container out-vote the product's own name — the shared priorities are untouched, so no multi-month money moves (§COMMCALC-87.11) |
+| **Which POS departments does THIS org call a device box?** | that org's own `commcalc.accessory_config.box_departments` declaration (mig `218`) and nothing else | `commcalc/device_vocabulary.declared_device_departments_with_basis` / `.is_box_department` — `departments` is POSITIONAL with **no default**, so a caller that has not asked the org cannot answer (owner directive 2026-10-30). Nothing declared → `not_declared`, nothing identified, and the surface SAYS so; the house `_BOX_DEPTS` fallback stays on the display key `box_departments` and is never reachable from a pay path, which reads `box_departments_declared`. Lock: checks (a)–(d) (§COMMCALC-87.3, §COMMCALC-49.10) |
+| **Is this POS line a return?** | one token, `'return'`, on `trans_type` | `commcalc/gp_report.is_return` / `RETURN_TOKENS` — beside the existing `is_voided` / `VOID_TOKENS`, the shared pay+display token home. It holds exactly the token its readers already used, so folding `financing_report`, `sales_comparison` and `commission_engine` onto it moved no money; widening it is a separate decision needing a measurement. **Ten further copies remain and are REPORTED**, held by a ratchet that may only shrink (§COMMCALC-87.3) |
 | **Clock variance** (ours vs the B2B report), per store-employee-day | both numbers, our basis, the classified kind, and whether it blocks | `storeops/clock_variance.compare` — nine kinds, an unruled kind BLOCKS, a day with no file is its own kind (§14z) |
 | **Reconciled paid hours**, and the sentence saying why | the window the two clock records agree on (house default), or the ruling read literally, or ours alone — declared per org | `payroll_hours_basis.reconcile_clock_records`. Measured 2026-10-09 across 16 pairs: today 146.42h/$2,156.45 · literal 143.63h/$2,113.60 · house default 142.98h/$2,102.63 (§14z) |
 | **Employees a payroll run would price at $0.00** | an active hourly employee with no `pay_rate` | `clock_variance.employees_without_rate` → `payroll_run_gate`, which REFUSES and names them. Measured 2026-10-10: 13 of 46 house hourly employees (§14z) |
@@ -27249,6 +27263,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-84 | commcalc |
 | COMMCALC-85 | commcalc |
 | COMMCALC-86 | commcalc |
+| COMMCALC-87 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -57060,3 +57075,368 @@ no new feed, no new endpoint.
 Related: §42 / §42.7 (the device-cost basis this measures the depth of) · §COMMCALC-82 (the three-state
 discipline) · §COMMCALC-76.8 (the review quotes the P&L and was faithful) · §ACCOUNT-03 (the labour
 authority §ACCOUNT-07.2's hole sits in) · §ACCOUNT-08 (the BASIS fix the owner approved on 2026-11-30).
+
+## §COMMCALC-87. A TIER THRESHOLD MAY BE A RATIO, AND A RATIO ANSWERS WITH ITS BASIS (owner ask 2026-11-17, mig `1142`)
+
+Sanjot, slide 12 of the LuxeLink Zoom deck (17 Nov 2026), one commission plan for BOTH markets in
+place of the per-market split (Chicago $0/box + flat 17.5% accessories; New York $10/box + flat 10%):
+*"$8.00 a device box, $4.00 a BYOD line, $0.00 an upgrade, accessories at 8% below $60 a box / 12%
+from $60 to $89 / 16% at $90 and above — then a productivity multiplier of ×0.75 under 15, ×1.00 from
+15 to 24 and ×1.15 at 25 and above boxes per 100 SCHEDULED hours, on everything earned above."*
+
+### §COMMCALC-87.1 WHAT THE EXISTING CONFIG COULD AND COULD NOT SAY (measured against live schema, 2026-11-30)
+
+Two of the four parts were already pure config rows and needed no code at all:
+
+| part of the ask | expressible before mig `1142`? | how |
+| --- | --- | --- |
+| **$8.00 a device box** | YES | a `commission_rule` with `payout_type = 'flat_per_unit'`, `unit_amount = 8.00` — but matched on the POS **department**, not `contract_type`, which was blank on 8,472 of LuxeLink's 8,889 October lines |
+| **$4.00 a BYOD line** | YES | `match_field = 'contract_type'` (or the mig-232 `activation_bucket` synthetic) |
+| **$0.00 an upgrade** | YES | an explicit rule, so the surface SAYS zero rather than a line falling through unmatched |
+| **accessories at 8% / 12% / 16% by the rep's own accessory dollars per box** | **NO** | a RATIO threshold and a PERCENTAGE payout; `commission_tier` had neither |
+| **×0.75 / ×1.00 / ×1.15 by boxes per 100 scheduled hours** | **NO** | a RATIO threshold with an HOURS denominator; `commission_engine.py` carried **zero** references to `scheduled_hours` or `shifts` |
+
+`commcalc.commission_tier` had exactly two threshold columns and two payout columns — `min_count`
+(an integer unit COUNT, mig `059`), `min_attainment_pct` (a percent of a store's FINANCING target,
+mig `273`), `multiplier` (what a plan-wide tier multiplies `tiered` rules by, mig `059`) and
+`unit_rate` (the per-unit DOLLAR rate a rule-scoped tier substitutes, mig `273`). **Neither threshold
+is a ratio of two measured quantities and neither payout column is a percentage**, so neither of the
+last two rows above could be written down. `commission_plan` also has no `effective_from`, which is
+why the draft plan ships `is_active = false` rather than date-gated.
+
+### §COMMCALC-87.2 THE DUPLICATE CHECK — WHAT WAS REUSED RATHER THAN REBUILT (CLAUDE.md build gate)
+
+Everything this needs existed somewhere; none of it existed on the PAY path. Nothing new was derived
+twice:
+
+- **The tier table itself.** `commission_tier` is EXTENDED, with the same reasoning migration `273`
+  wrote down for the same table: the plan engine already loads, resolves, edits and audits tiers, and
+  a second tier table would drift. `tier_pct` is the percentage sibling of `273`'s `unit_rate`.
+- **The synthetic match field.** `box_department` is the THIRD member of an established pattern, not a
+  new mechanism: `accessory` (migs `230`/`231`, stamped from the org's accessory declaration) and
+  `activation_bucket` (mig `232`, from `contract_type_map` + `activation_rules`) are its siblings, and
+  it is stamped in the same per-line loop in `commission_engine.preview`.
+- **Which departments are a box.** `device_vocabulary.declared_device_departments` has been THE one
+  home for that question since §COMMCALC-49.10; this adds `declared_device_departments_with_basis`
+  beside it and dereferences it. No department literal was written.
+- **The arithmetic.** `spiff_impact.units_per_100_boxes` and `product_mix.accessory_per_box` already
+  compute these exact ratios **for reports**; `storeops/payroll_hours_basis` (§14y) is already the one
+  home for hours, and Boost's `calculator.py` already derives per-rep scheduled hours. The plan engine
+  was the one caller of none of them.
+- **The refusal.** "No target set → keep the declared figure and REPORT it" is `financing_tiers`'
+  existing posture for a store with no financing target; the unmeasured rep takes the same shape.
+- **Returns.** The rewiring folded three local copies of `trans_type == 'return'` onto one home rather
+  than adding a fourth (§COMMCALC-87.3).
+
+### §COMMCALC-87.3 ONE FACT, ONE HOME — THE FOUR HOMES THIS SHIPS OR DEREFERENCES
+
+1. **`commcalc/plan_productivity.py` — what a ratio IS, what band it lands in, and the BASIS of the
+   answer.** Pure (`load_metrics` / `load_scheduled_hours` are the only readers), so the proof harness
+   exercises the real business rules with no database. **No rate, threshold, department or dollar
+   figure is written in it**: bands are `commission_tier` rows the owner types, metric definitions are
+   `commcalc.plan_ratio_metric` rows, and the departments come from the org's own declaration.
+2. **`commcalc/device_vocabulary.declared_device_departments_with_basis` / `.is_box_department`** —
+   which POS departments THIS org calls a device. `departments` is a POSITIONAL argument with **no
+   default**: a caller that has not asked the org cannot answer (owner directive 2026-10-30). An org
+   that has declared none reads `not_declared` and identifies NOTHING, and the surface says so —
+   never another tenant's words, which is the defect that read 1,034 handsets as zero.
+3. **`router._accessory_config` now returns BOTH answers** — `box_departments` (the existing key, with
+   the house `_BOX_DEPTS` fallback applied, so every display reader is byte-identical) and
+   `box_departments_declared` (the declaration ALONE). The fallback is right for a display reader and
+   is the §COMMCALC-49.10 defect on a pay path, so the pay path reads the second key.
+4. **`commcalc/gp_report.RETURN_TOKENS` / `is_return`** — beside the existing `VOID_TOKENS` /
+   `is_voided`, which has been the shared pay+display token home. It holds exactly the one token its
+   readers already used, so the rewiring moved no money; widening it is a separate decision needing a
+   measurement. `financing_report`, `sales_comparison` and `commission_engine` were folded onto it.
+   ⚠ **REPORTED, NOT FIXED HERE: ten further copies of `trans_type == 'return'` remain** — in
+   `asset/purchase_orders`, `asset/router`, `closing/router`, `commcalc/billpay_extract`,
+   `commcalc/byod_upgrade_day`, `commcalc/commission_drilldown`, `commcalc/plan_options`,
+   `commcalc/router`, `commcalc/whatif` and `payables/router`. Rewiring ten money-adjacent reports was
+   not in this change's scope, so the lock holds them as a **RATCHET** (`_RETURN_COPY_BASELINE`) that
+   may only ever SHRINK: a new eleventh copy fails the build, and a folded copy must be deleted from
+   the baseline in the same change.
+
+### §COMMCALC-87.4 ★ IT ANSWERS WITH THE BASIS, NEVER THE NUMBER ALONE ★
+
+The §14y rule, here because this is exactly where it bites. A rep with no schedule row has an UNKNOWN
+ratio, not a ratio of zero.
+
+- Scoring them **zero** cuts the pay of whoever the schedule failed to record.
+- Scoring them **1.0 in silence** pays full rate to precisely the people an hours-weighted gate was
+  written to measure, **and no reader can tell that 1.0 apart from a 1.0 somebody earned.**
+
+So every answer carries a `basis`; the paying bases are an **ALLOWLIST** (`MEASURING_BASES`, the §66
+posture — a basis this version has never heard of does not pay); and an unmeasured rep keeps 1.0 **and
+is reported**, by name, in `reps_not_measured` with a reason. The bases are `measured`,
+`not_measured_no_denominator`, `not_measured_metric_undeclared`, `not_measured_metric_malformed`,
+`not_measured_vocabulary_undeclared`, `below_lowest_tier` and `no_ratio_tiers`.
+
+**`shifts.actual_hours` is not usable as the denominator** and was not considered: it carries a figure
+on 7 of 7,740 live LuxeLink rows (§14y), so SCHEDULED hours is the only measurable one — which is also
+what the owner asked for.
+
+**The name bridge, and why `person_key` was the wrong join.** Scheduled hours are joined to a rep
+through `core.person_identity.token_key` (word-order-insensitive, sorted uppercase tokens), never
+through `commission_engine._canon_person` (= `person_key`). The feed spells the rep `"Kellie, Mark"`
+and the roster `"Kellie Mark"`; `person_key` maps those to `'mark kellie'` and `'kellie mark'`, which
+do not join — every rep would have read `not_measured` and the multiplier would have been a silent
+1.0. The same defect once zeroed every per-employee daily target share, which `person_identity`'s own
+docstring records. The operator's `name_map` / `rep_aliases` identity map is applied FIRST
+(`_ratio_hours_key`), so the write and read sides of the hours map share one key. Lock: i8/i9/i10.
+
+### §COMMCALC-87.5 ★ INERT BY CONSTRUCTION ★
+
+`plan_productivity.active()` is False unless the tenant has at least one `commission_tier` row
+carrying a `min_ratio`. With no such row — **every tenant today, and every tenant after mig `1142`
+runs** — the commission engine never calls anything else in the module, and the payout is
+BYTE-IDENTICAL line for line. Every column mig `1142` adds is NULLABLE with no default and no
+backfill. **Applying the migration moves no money and alters no stored payout.** What would move pay
+is an owner declaring tier rows on a plan and then running Calculate — a money action for the owner.
+
+The two seeded `plan_ratio_metric` rows are on the HOUSE org only and are measurement **vocabulary,
+not policy**: they say what "boxes per 100 hours" MEANS, never that anybody is paid for it.
+
+### §COMMCALC-87.6 THE LATENT WIPE THIS CHANGE ALSO CLOSES
+
+`router.save_commission_plan` is delete-then-insert over an **explicit column list**, and **no writer
+anywhere in the backend or frontend had ever round-tripped migration `273`'s `rule_id` / `unit_rate` /
+`min_attainment_pct` / `label`.** A financing rate tier typed into the database would have been
+silently deleted by the next plan save from the UI. Both generations of column — mig `273`'s four and
+mig `1142`'s three, plus `commission_plan.tier_ratio_metric` — are now round-tripped behind
+column-presence probes (`_tier_rate_cols_present` / `_tier_ratio_cols_present` /
+`_plan_ratio_cols_present`), so an un-migrated database behaves exactly as today, and a blank stays
+NULL rather than becoming 0. **Lock (f) fails the build if a tier column exists in a migration and the
+save path does not round-trip it** — which is what stops this recurring for the next column.
+
+### §COMMCALC-87.7 EVIDENCE-FIRST BLOCKERS — REPORTED IN LIVE DATA, NOT CODED AROUND
+
+Measured read-only against production, 2026-11-30. None of these is fixed by this change; each is the
+owner's to rule on before the plan is activated:
+
+- **183 of October's 1,030 LuxeLink "box department" lines are not a handset, tablet or port** — 152
+  Home Internet Routers, 25 SIM kits (total value $9.00) and 6 misfiled accessories. At $8.00 each
+  that is ≈ **$1,464 the box rule would pay for something the owner did not describe as a box.**
+- **The declared `activation_rules` identify ZERO byod lines in October**, so the $4.00 BYOD rate pays
+  ≈ $0 as declared today.
+- **The 3MR installment schedule is keyed on the Chicago plan** and paid $513.37 of October; retiring
+  that plan without re-keying the schedule stops those installments.
+- **`setup_fee_pay.by_market.NY` survives "one plan for both markets"** — it is not plan-scoped.
+- **`Total Comp Sales manager` has zero rules**, and **six of 39 Chicago employee assignments are
+  duplicate spellings of the same person.**
+
+Reproduced from live data: the deck's October restatement is **$13,648.21** against the slide's
+$13,652 (within $3.79) and $12,305 paid. `METHOD_AND_SOURCES.md`'s $13,505 was a stale pass and has
+been corrected in the project-files doc.
+
+### §COMMCALC-87.8 PROOF, AND THE LOCKS THAT KEEP IT WIRED
+
+- `backend/harness_plan_ratio_tiers.py` — **94 checks, DB-free**, exercising the real rules: the
+  accessory bands either side of $59.99 / $60.00 / $89.99 / $90.00, the multiplier bands either side
+  of 14.99 / 15.00 / 24.99 / 25.00, zero / None / negative scheduled hours, cross-tenant vocabulary
+  non-leak, determinism and order-independence, the worked example (25 boxes / 100 hours → ×1.15;
+  $22,500 / 25 boxes → $900 a box → 16%; `(25×8 + 22500×0.16) × 1.15 = $4,370.00`), the
+  count-vs-ratio regression, the silent-1.0 regression, the `person_key`-vs-`token_key` name-bridge
+  regression (R6–R9), and §Z, an **armed negative control**: byte-identity against the legacy
+  `_tier_multiplier` with both columns NULL, which fires on six deliberately wrong expectations.
+- `backend/harness_plan_ratio_tiers_lock.py` — **45 checks**, static AST + text scan, the "lock it so
+  it cannot un-wire" half: (a) the vocabulary argument stays REQUIRED, (b) no department / rate /
+  threshold literal in the homes or the engine, (c) callers dereference the declaration, (d) the
+  `"box_department"` spelling exists in exactly ONE module, (e) only the save path touches
+  `min_ratio` / `tier_pct` outside the home, (f) every mig `059`/`273`/`1142` tier column is
+  round-tripped, (g) the home stays pure, (h) the return-token ratchet, (i) the measuring bases stay
+  an allowlist and the hours join stays on `token_key`.
+- `backend/tests/unit/test_plan_productivity.py` — 42 tests.
+- `backend/tests/integration/test_commission_plan_ratio_tiers.py` — 16 tests through the REAL app over
+  `FakeSupabase`: no-ratio byte-identity, the $8 box rule paying $240.00 **from the declaration
+  alone**, ×1.15 → $276.00, ×0.75 → $180.00, the accessory band → $168.00, the unmeasured rep keeping
+  $240.00 with basis `not_measured_no_denominator`, two tenants' declarations each producing their own
+  answer with neither leaking, an undeclared org getting 0 boxes and being TOLD so, and three
+  save-path round-trip tests.
+
+### §COMMCALC-87.10 WHICH PLAN GOVERNED THIS SALE IS A QUESTION ABOUT THE SALE'S DATE
+
+Owner ruling 2026-11-30, verbatim: *"The old payments will still be paid out from the old engine,
+which means the system will parallelly generate their old commission to be paid out in the 3rd
+month."*
+
+**THE CLASS, NAMED.** `commission_engine._resolve_plan_for` answered *"which plan pays this rep"*
+from TODAY'S plan table and TODAY'S assignments — and `sale_installment_engine` calls that SAME
+resolver for a sale made two months ago, then pays only when `schedule.plan_id == plan.id`. So a
+historic sale's governing plan was re-derived from current configuration, and **both** of the obvious
+cutover moves stopped money already earned, with nothing failing and no row saying why:
+
+| the cutover move | what it does to an accrued installment |
+| --- | --- |
+| deactivate the old plan (`is_active = false`) | `_resolve_plan_for` skips it → no plan → the chain is dropped |
+| move the assignments to the new plan | the resolver returns the NEW plan → `sched.plan_id != plan.id` → the chain is dropped |
+
+LuxeLink's in-flight 3MR schedule paid **$513.37 of October**, so this is measured, not theoretical.
+**Confirmed against the live schema: `commission_plan` had no `effective_from` / `effective_to`**,
+while `plan_installment_schedule` has carried both since mig `201` — the SCHEDULE could be windowed
+and the PLAN could not.
+
+**THE FIX IS THE DATE, IN ONE PLACE, FOR EVERY CALLER.** `commission_plan.effective_from` /
+`effective_to` (mig `1142`, both NULLABLE) + `_resolve_plan_for(..., as_of=None)`, decided by ONE pure
+predicate `commission_engine.plan_governs_date`, and the date itself resolved by ONE home
+`commission_engine.sale_as_of` which the installment engine dereferences rather than copying.
+
+- **`as_of=None` is byte-identical to today**, for every caller not yet taught the date, and an
+  **undated plan governs every date**, which is every plan in production. Nothing moves on apply.
+- **The installment engine passes the SALE'S OWN `trans_date`** — the one place the date must come
+  from. A line dated only to a month resolves at that month's last day; a period string the parser
+  cannot read yields NO date (the parse is CORROBORATED against the string, because `parse_period`
+  answers January for `'nonsense'`) and the line falls back to the undated question rather than to a
+  confident wrong plan.
+- **The plan engine asks ONCE per period, as at the period's last day**, because nothing in it can pay
+  one rep under two plans for one month. A window that SPLITS the period is therefore reported —
+  `plan_window.warnings` with code `plan_window_splits_period`, naming the plan and the day — never
+  silently rounded. `out["plan_window"]` also states `as_of` and, for every dated plan, whether it
+  governs and why not.
+- **`is_active` is NOT repurposed.** It remains the hard "this plan pays nothing at all" switch, which
+  is exactly why the cutover has to be a date. ⚠ **So the instruction to the owner is: set
+  `effective_to` on the retiring plan and `effective_from` on the new one, and leave the retiring plan
+  ACTIVE.** Deactivating it is what stops the installments.
+- A malformed date is **NO bound**, never an exclusion — refusing to pay a rep because a config string
+  was mistyped is the silent cut this area exists to refuse — and the save path stores a window only
+  when `commission_engine._as_date` parses it, so a junk string cannot sit in the column LOOKING set.
+- The two misses have **their own words** (`PLAN_MISS_NOT_YET_EFFECTIVE` /
+  `PLAN_MISS_NO_LONGER_EFFECTIVE` / `PLAN_MISS_INACTIVE`), because "closed before that sale" and
+  "switched off" are different facts a human acts on differently, and the drill-down narrates
+  whichever happened.
+
+Proof: `harness_plan_ratio_tiers.py` §S (20 checks, DB-free) — the October sale still paying under the
+closed plan, the November sale resolving to the new one, the inclusive boundary either side of
+31 December, the gap between two windows resolving to NEITHER, the undated negative control, and the
+unparseable period refusing rather than guessing. Lock: f7–f13. Integration:
+`TestAClosedPlanStillServicesWhatItAccrued` (6 tests).
+
+### §COMMCALC-87.11 A ROUTER IS A LINE, NOT A BOX — AND NO DEPARTMENT CAN SAY SO
+
+Owner ruling 2026-11-30, verbatim: *"Home internet routers count as a line."*
+
+**THE MEASUREMENT THAT DECIDES THE SHAPE.** LuxeLink's live October feed, inside the departments it
+declared a box department (1,010 lines after voids and returns):
+
+| what the line is | lines | revenue | department / category it is filed under |
+| --- | --- | --- | --- |
+| phone | 613 | $22,533.91 | `BrandedHandset` / `KittedBranded` |
+| tablet | 217 | $2,559.38 | `BrandedHandset` / `KittedBranded` |
+| **home internet router** | **149** | **$1,699.15** | **`BrandedHandset` / `KittedBranded` — the SAME as the handsets** |
+| SIM kit | 25 | $9.00 | `Handset` / `SimMarketplace` |
+| unclassified | 6 | $105.93 | `Handset` / `Accessories` |
+
+**There is no department to exclude and no category either.** The only thing separating a router from
+a phone in this feed is the PRODUCT DESCRIPTION — and a product-name pattern written in code is
+exactly what RULE TWO forbids. So the synthetic field's value became a CLASS instead of a yes/no:
+
+- **`box_class`** resolves to `''` outside the departments this org declared, and otherwise to THE ONE
+  DEVICE CLASSIFIER's category for the line (`commcalc/installment_category`, index §6n — already the
+  platform's one answer to "what did this line sell", per-org rules with a built-in tail). **No sixth
+  classifier, no new declaration table.** The owner separates the rates entirely in config:
+  `box_class in phone,tablet` pays $8.00, `box_class in home_internet` pays $4.00.
+- **An `unclassified` line in a box department pays nothing and is REPORTED**, by count and class, in
+  `box_vocabulary.by_class`. Paying it the box rate would hide a mapping a human should fix.
+- **THE TWO VOCABULARIES DIFFER IN KIND**, and the 2026-10-30 directive applies to exactly one:
+  *which departments are a box* is the TENANT'S OWN WORDS (a required argument, no default, nothing
+  declared means nothing identified), while *which classes count as a box* is a POLICY over the
+  PLATFORM'S closed category vocabulary — so `device_vocabulary.DEFAULT_BOX_CLASSES` (`phone`,
+  `tablet`) is the PERMITTED kind of house default, overridable per plan by
+  `commission_plan.box_classes`.
+- **The ratio counts what the plan's rules pay for.** `quantities_from_lines(..., box_classes=…)` is
+  REQUIRED with no default, for that reason alone: a default would let a plan pay a box rate on home
+  internet while its own multiplier silently did not count those boxes, and no reader could see the
+  disagreement. The run reports the plan's `box_classes` beside the boxes it counted.
+
+⚠ **ONE DELIBERATE DEPARTURE FROM THE SHARED CLASSIFIER, STATED.** `box_class_of` blanks `department`
+and `category` before asking (`device_vocabulary.GATE_CONSUMED_FIELDS`). That is not a special case —
+it removes a TAUTOLOGY: the gate has already established the department, so a rule firing on it can
+only restate what we know. It MATTERS because the classifier's built-in `phone` rules include
+*department contains 'handset'* at priority 32/34, STRONGER than its SIM rules at 40/44 — priorities
+that are right for the question that classifier was built for (resolving a whole ACTIVATION, where "a
+phone sold with a SIM kit is a PHONE") and wrong for one line, where they made LuxeLink's 25 SIM kits
+and 6 earphones read as `phone`, i.e. as $8.00 boxes. **The shared priorities are untouched**, so no
+multi-month money moves. A tenant wanting a class of its own inside a box department declares it on
+`product_desc` / `sku` / `catalog_category` / `serial_kind`; lock check c2d fails the build if that
+tuple grows without a measurement.
+
+**Re-costed October on this split** (config only, before the bands and the multiplier): 830 boxes ×
+$8.00 = **$6,640.00** (down $1,280.00 from counting every box-department line), home internet as a
+line 149 × $4.00 = **$596.00**, SIM kits and unclassified **$0.00**. Also found: 247 lines OUTSIDE the
+box departments classify as `tablet` on their description ("Tablet Plan" airtime at ≈$2 a line) —
+**without the department gate the $8.00 rule would have paid $1,976.00 for plan lines**, which is the
+concrete case for keeping it.
+
+Proof: `harness_plan_ratio_tiers.py` §G2 (24 checks) — the router and the handset in the same
+department AND category coming out differently, the SIM kit, the unclassified earphone, the
+out-of-department sentinel, both vocabularies required, a tenant rule outranking the built-in tail,
+and the ratio counting only what the plan calls a box. Lock: c2–c2d, d1–d5. Integration:
+`TestARouterIsALineNotABox` (6 tests).
+
+### §COMMCALC-87.12 BYOD AS THE OWNER DEFINED IT — MEASURED, AND REPORTED AS NEARLY NOTHING
+
+Owner ruling 2026-11-30, verbatim: *"Byod will pay only for the lines where the customers bring their
+own phone which means a new number is generated, a payment is made for that new number but a device is
+not sold from the system."*
+
+**MEASURED FIRST, BUILT SECOND — and the measurement says the rate pays almost nobody.** October 2026,
+LuxeLink, after voids and returns:
+
+| clause of the owner's test | observable? | what the feed says |
+| --- | --- | --- |
+| "a new number is generated" | ⚠ **NO** | `mdn` is populated on **9 of 9,483 lines**. The number itself is not in this feed, so the nearest observable statement is the `contract_type` activation/port bucket (an Activation or a Port, not an Upgrade) — a per-org declaration that already exists (`activation_rules` / `contract_type_map`, mig `232`) |
+| "a payment is made for that new number" | YES, at TRANSACTION grain | the transaction's own net revenue |
+| "a device is not sold from the system" | YES | no `box_class` in the plan's box classes anywhere on the transaction — the SAME classification the box rate uses, so the two can never disagree |
+
+Two readings, both measured:
+
+- **The literal `contract_type ILIKE 'byod%'` reading**: 11 transactions carry such a line; **10 of
+  them have a payment and no device** (one, `18943`, sold a device and is excluded by the owner's own
+  negative clause). 19 qualifying lines → **$76.00 for the whole of October**. Every one of those
+  BYOD-labelled lines carries $0.00 of its own revenue, so the payment clause can only ever be met at
+  transaction grain.
+- **The reading the owner's WORDS describe** — any new-number activation or port on a paying
+  transaction that sold no device: **85 lines across 49 transactions and 21 reps → $340.00**, or
+  $196.00 if "a BYOD line" means one per transaction rather than one per activation line. 18 of 19
+  stores report `contract_type` on some lines, so this is not a one-store artefact.
+
+**EITHER WAY IT IS NEAR ZERO, AND THAT IS THE REPORT, NOT A ROUNDING.** The owner asked to be told
+plainly if the rate pays nobody; at $340.00 against a ≈$12,000 month it is 2.8% of the plan.
+
+⚠ **NOT BUILT IN THIS CHANGE.** The test is TRANSACTION-grain with a NEGATIVE condition ("no device
+anywhere on this transaction"), which `commission_engine._rule_matches` cannot express — it evaluates
+one line against one field. The shape it needs is a fourth synthetic, `byod_line`, stamped in the same
+per-line loop but from a transaction-level pass: for each `trans_id`, whether any line's `box_class`
+is in the plan's box classes, and whether the transaction's net revenue is above zero. It dereferences
+three homes that already exist (`activation_bucketing` for the bucket, `box_class` for the device,
+`gp_report.is_return` for the sign) and introduces no new declaration. It is specified here rather
+than half-shipped.
+
+### §COMMCALC-87.13 THE 50 / 0 / 50 INSTALLMENT OPTION — SPECIFIED, NOT BUILT
+
+Owner ruling 2026-11-30, verbatim: *"paid in 2 installments - 1st month carries 50% and the 3rd month
+carries 50%."*
+
+This is a payout schedule on the EARNED COMMISSION, not a percentage of MRC. The mechanism to extend
+is the existing one and it is already the right shape: `commcalc.plan_installment_schedule` +
+`plan_installment_line` pay Chicago's 3MR as `m1 pct_mrc 5%`, `m2 flat 0`, `m3 pct_mrc 13%`, so
+`num_months = 3` with `m1 50% / m2 0 / m3 50%` is the same ladder with a different basis. Only two
+payout kinds exist today (`flat`, `pct_mrc`), so this adds a third — `pct_earned`, with its own
+`earned_pct` column — and an `is_active` schedule row is already the "switchable off, default off"
+option the owner asked for.
+
+⚠ **NOT BUILT IN THIS CHANGE, AND THE REASON IS LOAD-BEARING.** `pct_mrc` multiplies a basis the
+installment engine can read off the sale line itself. `pct_earned` multiplies *what the plan's rules
+earned on that sale*, which only `commission_engine.preview` computes — so shipping it means either a
+cross-engine dependency on a per-line earned amount or a second copy of the rule arithmetic, and a
+second copy of rule arithmetic on a money path is precisely the duplicate defect these rules forbid.
+The honest next step is to factor the per-line rule payout out of `preview` into a pure helper both
+engines dereference, and that refactor is its own change with its own byte-identity proof — not a
+rider on this one.
+
+### §COMMCALC-87.9 WHAT IS NOT APPLIED
+
+The migration is **not applied**, no plan is activated and no commission row is written. The draft
+plan SQL for Sanjot to review and paste himself lives outside the repo at
+`/mnt/project-files/luxelink-commission-2026-11/CREATE_luxelink_performance_plan.sql` with an UNDO
+file beside it; it creates the plan `is_active = false` and its `ON CONFLICT` clause deliberately
+EXCLUDES `is_active`, so a re-run can never switch a plan on.

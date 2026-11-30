@@ -82,6 +82,7 @@ from app.modules.commcalc import whatif_gates
 from app.modules.commcalc import pay_simulator
 from app.modules.commcalc.gp_report import (calc_gp_report, VOID_TOKENS as _GP_VOID_TOKENS,
                                              is_voided as _gp_is_voided,
+                                             is_return as _gp_is_return,
                                              countable_sale_skip_reason as _gp_skip_reason)
 from app.modules.commcalc.flags import calc_flags
 from app.modules.commcalc.portout_flags import calc_portout_flags
@@ -14567,6 +14568,16 @@ def _accessory_config_uncached(client, org_id):
         box_depts = [b for b in (_ac.get("box_departments") or []) if b]
     except Exception:
         box_depts = []
+    # WHAT THE ORG ITSELF DECLARED, kept BEFORE the house fallback below (owner directive
+    # 2026-10-30, §COMMCALC-49.10). The fallback is right for the DISPLAY readers this key was built
+    # for — it keeps the house tenant's box numbers byte-identical — and wrong on a PAY path, where
+    # one tenant's POS labels answering for a tenant that declared none is the per-tenant-code defect
+    # RULE TWO forbids. Both facts now come off ONE read: `box_departments` (fallback applied, every
+    # existing reader byte-identical) and `box_departments_declared` (the declaration alone, empty
+    # when there is none), dereferenced by
+    # `commcalc/device_vocabulary.declared_device_departments_with_basis`. The fallback itself stays
+    # here, its single home, so no caller holds a department literal.
+    box_depts_declared = list(box_depts)
     if not box_depts:
         box_depts = list(_BOX_DEPTS)
     # Device SET-UP FEE keywords (mig 217 — Package A field, surfaced here so the shared Classification-
@@ -14717,6 +14728,9 @@ def _accessory_config_uncached(client, org_id):
             "trade_in_payment_types_list": _ti_ptypes,
             "box_departments": {b.strip() for b in box_depts},
             "box_departments_list": box_depts,
+            # The org's OWN declaration, with NO house fallback applied — empty when it declared
+            # none. For the pay path; see the comment beside `box_depts_declared` above.
+            "box_departments_declared": box_depts_declared,
             "setup_fee_products": {k.strip().lower() for k in setup_kws},
             "setup_fee_keywords_list": setup_kws,
             "billpay_products": {p.strip().lower() for p in billpay_products},
@@ -22346,6 +22360,15 @@ class SaveCommissionPlanIn(LaxModel):
     tier_match_op: Any = None
     tier_match_value: Any = None
     tier_below_min_multiplier: Any = None
+    # mig 1142 (§COMMCALC-87): which commcalc.plan_ratio_metric key this plan's tier ladder is
+    # measured in. Absent from the body = not restated = left exactly as stored.
+    tier_ratio_metric: Any = None
+    # mig 1142 (§COMMCALC-87.2) — which `box_class` values this plan counts as a device box.
+    box_classes: Any = None
+    # mig 1142 (§COMMCALC-87.10) — the SALE DATES this plan governs. Setting `effective_to` is how a
+    # plan stops taking new sales while its in-flight installments keep paying to term.
+    effective_from: Any = None
+    effective_to: Any = None
     activation_source: Any = None
     commission_basis: Any = None
     mtd_rates: Any = None
@@ -22427,6 +22450,28 @@ def save_commission_plan(body: SaveCommissionPlanIn, org_id: str = ORG_ID):
             _m = body.tier_below_min_multiplier
             plan_row["tier_below_min_multiplier"] = (
                 None if _m is None or str(_m).strip() == "" else safe_float(_m))
+    # WHICH RATIO THIS PLAN'S TIER LADDER IS MEASURED IN (mig 1142, §COMMCALC-87). Same
+    # delete-then-insert hazard as every column above: not written back = wiped on the next save.
+    # A blank stays NULL, and NULL is what keeps the count ladder — and every existing payout —
+    # byte-identical.
+    if _plan_ratio_cols_present(client) and "tier_ratio_metric" in body.model_fields_set:
+        plan_row["tier_ratio_metric"] = (
+            str(body.tier_ratio_metric or "").strip().lower() or None)
+    # WHICH CLASSES THIS PLAN CALLS A BOX (mig 1142, §COMMCALC-87.2) and WHICH SALE DATES IT GOVERNS
+    # (§COMMCALC-87.10). Same wipe hazard; same posture — a blank stays NULL, which inherits the house
+    # box policy and leaves the plan undated, i.e. today's behaviour for every plan.
+    if _plan_box_class_col_present(client) and "box_classes" in body.model_fields_set:
+        _bc = ",".join(k for k in (
+            str(part).strip().lower() for part in str(body.box_classes or "").split(",")) if k)
+        plan_row["box_classes"] = _bc or None
+    if _plan_effective_cols_present(client):
+        for _col in ("effective_from", "effective_to"):
+            if _col in body.model_fields_set:
+                _d = str(getattr(body, _col) or "").strip()[:10]
+                # Stored only when it IS a date. A junk string is dropped rather than written, because
+                # a plan window the engine cannot parse would govern every date and the owner would
+                # believe they had dated it (`commission_engine._as_date` is the one parser).
+                plan_row[_col] = _d if commission_engine._as_date(_d) is not None else None
     # PER-PLAN ACTIVATION SOURCE (mig 297) — money-safe: this only persists the flag the engine already
     # reads (commission_engine._plan_activation_source, p.get("activation_source") default 'inherit'); it
     # moves no money by itself. Written only when the caller sent the field AND the column exists, so a
@@ -22546,6 +22591,18 @@ def save_commission_plan(body: SaveCommissionPlanIn, org_id: str = ORG_ID):
             client.schema('commcalc').table('commission_rule').insert(rules).execute()
 
         tiers = []
+        # ⚠️ THIS SAVE PATH IS DELETE-THEN-INSERT OVER AN EXPLICIT COLUMN LIST (see the note on the
+        # rule block above): a tier column NOT written back here is WIPED the next time anybody saves
+        # the plan in the editor — §19.18 at its most expensive, because what it erases is money
+        # policy. MEASURED 2026-11-30: no writer anywhere in this backend or the frontend had EVER
+        # round-tripped migration 273's `rule_id` / `unit_rate` / `min_attainment_pct` / `label`, so a
+        # financing rate tier typed straight into the database would have been deleted by the next
+        # plan save — the mechanism was shipped and its caller never wired. Both generations of column
+        # are round-tripped below, each behind its own presence probe so a pre-migration database
+        # saves exactly as it does today, and `harness_plan_ratio_tiers_lock.py` §S fails the build if
+        # a column is dropped from this list again.
+        _tier_273 = _tier_rate_cols_present(client)
+        _tier_1142 = _tier_ratio_cols_present(client)
         for i, t in enumerate(body.tiers or []):
             tiers.append({
                 "org_id": org_id, "plan_id": plan_id,
@@ -22554,6 +22611,32 @@ def save_commission_plan(body: SaveCommissionPlanIn, org_id: str = ORG_ID):
                 "multiplier": safe_float(t.get("multiplier")) or 1,
                 "sort": int(t.get("sort") if t.get("sort") is not None else i),
             })
+            if _tier_273:
+                # A tier scoped to ONE rule, carrying a per-unit DOLLAR rate and/or an attainment-%
+                # threshold (mig 273). A BLANK stays NULL — "not stated", never 0, which the engine
+                # would read as a real rate of zero dollars.
+                _rid_t = str(t.get("rule_id") or "").strip() or None
+                tiers[-1]["rule_id"] = _rid_t
+                tiers[-1]["unit_rate"] = (safe_float(t.get("unit_rate"))
+                                          if t.get("unit_rate") not in (None, "") else None)
+                tiers[-1]["min_attainment_pct"] = (
+                    safe_float(t.get("min_attainment_pct"))
+                    if t.get("min_attainment_pct") not in (None, "") else None)
+                tiers[-1]["label"] = str(t.get("label") or "").strip() or None
+            if _tier_1142:
+                # A RATIO threshold and the PERCENTAGE a rule-scoped band substitutes (mig 1142).
+                # Same blank-stays-NULL rule: a NULL min_ratio is what makes the whole ratio path
+                # inert, so writing 0 instead would switch a ladder on by accident. The metric key is
+                # validated against the org's OWN declared vocabulary rather than a list in code, and
+                # an unknown key is stored as NULL and REPORTED by the run, never guessed.
+                _mr = t.get("min_ratio")
+                tiers[-1]["min_ratio"] = safe_float(_mr) if _mr not in (None, "") else None
+                _rm_t = str(t.get("ratio_metric") or "").strip().lower() or None
+                tiers[-1]["ratio_metric"] = _rm_t if tiers[-1]["min_ratio"] is not None else None
+                _tp = t.get("tier_pct")
+                tiers[-1]["tier_pct"] = (safe_float(_tp)
+                                         if (tiers[-1]["min_ratio"] is not None
+                                             and _tp not in (None, "")) else None)
         if tiers:
             client.schema('commcalc').table('commission_tier').insert(tiers).execute()
 
@@ -22702,6 +22785,77 @@ def _rule_qualifier_cols_present(client):
         except Exception:
             _RULE_QUALIFIER_COLS_OK["ok"] = False
     return _RULE_QUALIFIER_COLS_OK["ok"]
+
+
+_TIER_RATE_COLS_OK = {}
+_TIER_RATIO_COLS_OK = {}
+_PLAN_RATIO_COLS_OK = {}
+
+
+def _tier_rate_cols_present(client):
+    """True when commcalc.commission_tier carries the mig-273 rule-scoped rate columns.
+    Probed once per process; False on a pre-273 database, which then saves exactly as before."""
+    if "ok" not in _TIER_RATE_COLS_OK:
+        try:
+            (client.schema('commcalc').table('commission_tier')
+             .select('rule_id,unit_rate,min_attainment_pct,label').limit(1).execute())
+            _TIER_RATE_COLS_OK["ok"] = True
+        except Exception:
+            _TIER_RATE_COLS_OK["ok"] = False
+    return _TIER_RATE_COLS_OK["ok"]
+
+
+def _tier_ratio_cols_present(client):
+    """True when commcalc.commission_tier carries the mig-1142 ratio columns (§COMMCALC-87).
+    Probed once per process; False on a pre-1142 database, which then saves exactly as before."""
+    if "ok" not in _TIER_RATIO_COLS_OK:
+        try:
+            (client.schema('commcalc').table('commission_tier')
+             .select('min_ratio,ratio_metric,tier_pct').limit(1).execute())
+            _TIER_RATIO_COLS_OK["ok"] = True
+        except Exception:
+            _TIER_RATIO_COLS_OK["ok"] = False
+    return _TIER_RATIO_COLS_OK["ok"]
+
+
+_PLAN_BOX_CLASS_COL_OK = {}
+_PLAN_EFFECTIVE_COLS_OK = {}
+
+
+def _plan_box_class_col_present(client):
+    """True when commcalc.commission_plan carries the mig-1142 `box_classes` column."""
+    if "ok" not in _PLAN_BOX_CLASS_COL_OK:
+        try:
+            (client.schema('commcalc').table('commission_plan')
+             .select('box_classes').limit(1).execute())
+            _PLAN_BOX_CLASS_COL_OK["ok"] = True
+        except Exception:
+            _PLAN_BOX_CLASS_COL_OK["ok"] = False
+    return _PLAN_BOX_CLASS_COL_OK["ok"]
+
+
+def _plan_effective_cols_present(client):
+    """True when commcalc.commission_plan carries the mig-1142 plan-window columns."""
+    if "ok" not in _PLAN_EFFECTIVE_COLS_OK:
+        try:
+            (client.schema('commcalc').table('commission_plan')
+             .select('effective_from,effective_to').limit(1).execute())
+            _PLAN_EFFECTIVE_COLS_OK["ok"] = True
+        except Exception:
+            _PLAN_EFFECTIVE_COLS_OK["ok"] = False
+    return _PLAN_EFFECTIVE_COLS_OK["ok"]
+
+
+def _plan_ratio_cols_present(client):
+    """True when commcalc.commission_plan carries the mig-1142 `tier_ratio_metric` column."""
+    if "ok" not in _PLAN_RATIO_COLS_OK:
+        try:
+            (client.schema('commcalc').table('commission_plan')
+             .select('tier_ratio_metric').limit(1).execute())
+            _PLAN_RATIO_COLS_OK["ok"] = True
+        except Exception:
+            _PLAN_RATIO_COLS_OK["ok"] = False
+    return _PLAN_RATIO_COLS_OK["ok"]
 
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -25812,7 +25966,7 @@ def get_gp_department_items(department: str = "", period: str = "", org_id: str 
         a['lines'] += 1
         a['gp'] += safe_float(r.get('gp'))
         a['ext_price'] += safe_float(r.get('ext_price'))
-        if str(r.get('trans_type') or '').strip().lower() == 'return':
+        if _gp_is_return(r.get('trans_type')):     # ONE home: gp_report.RETURN_TOKENS (mig 1142)
             a['returns'] += 1
         a.setdefault('desc', str(r.get('product_desc') or '').strip())
         a.setdefault('sku', str(r.get('sku') or '').strip())

@@ -32,7 +32,12 @@ from datetime import date
 from app.modules.commcalc import financing_registry as _reg
 from app.modules.commcalc import financing_tiers as _ftier
 
-VOID_TOKENS = ("true", "yes", "1", "voided", "void")
+# ONE home for both sale-line token sets (mig 1142): `gp_report` holds VOID_TOKENS /
+# RETURN_TOKENS and every reader dereferences them, so a void or return spelling cannot be
+# widened in one report and not another. The tuple this module used to define locally was
+# byte-identical, so nothing this file counts changes.
+from app.modules.commcalc.gp_report import (VOID_TOKENS,  # noqa: F401  (re-exported name)
+                                            is_return as _gp_is_return)
 
 
 def _f(v, default=0.0):
@@ -49,7 +54,7 @@ def is_live_line(r):
     commcalc report applies before counting anything."""
     if str(r.get("voided") or "").strip().lower() in VOID_TOKENS:
         return False
-    if str(r.get("trans_type") or "").strip().lower() == "return":
+    if _gp_is_return(r.get("trans_type")):     # ONE home: gp_report.RETURN_TOKENS (mig 1142)
         return False
     return True
 

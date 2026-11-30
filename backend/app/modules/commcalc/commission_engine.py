@@ -21,7 +21,17 @@ from app.modules.core import person_identity as _person_identity
 from app.modules.commcalc.calculator import safe_float
 from app.modules.commcalc import line_class as _lc    # THE activation-type predicate (2026-09-21)
 # ONE shared voided token set for pay + display (owner 2026-07-25) — see gp_report.VOID_TOKENS.
-from app.modules.commcalc.gp_report import is_voided as _is_voided, VOID_TOKENS as _VOID_TOKENS
+from app.modules.commcalc.gp_report import (is_voided as _is_voided, VOID_TOKENS as _VOID_TOKENS,
+                                            is_return as _gp_is_return)
+# RATIO TIERS + the box-department vocabulary (mig 1142). Both are PURE, stdlib-only and import
+# nothing from this package, so there is no cycle: `plan_productivity` holds the ratio arithmetic and
+# the ONE spelling of the synthetic match field; `device_vocabulary` holds the dereference of the
+# org's own box declaration and the pure predicate over it.
+from app.modules.commcalc import plan_productivity
+from app.modules.commcalc import device_vocabulary as _device_vocab
+# THE ONE DEVICE CLASSIFIER (index §6n) — dereferenced for the `box_class` synthetic so that
+# "what did this line sell" has exactly one answer on the pay path and the multi-month path alike.
+from app.modules.commcalc import installment_category as _inst_category
 
 ORG_ID = "00000000-0000-0000-0000-000000000001"
 
@@ -40,7 +50,18 @@ MATCH_FIELDS = {"contract_type", "tender_type", "department", "category",
                 # it calls the SAME resolver the Sales Report / Exec MTD / Daily Targets already use.
                 # Stamped in preview() ONLY when a rule/tier actually uses it → inert + byte-identical
                 # otherwise. MONEY-ADJACENT: pay moves only after an owner writes such a rule AND recalcs.
-                "activation_bucket"}
+                "activation_bucket",
+                # SYNTHETIC (mig 1142): 'box_department' resolves to 'yes'/'no' per line from THIS ORG'S OWN
+                # `accessory_config.box_departments` declaration (mig 218) — the same declaration the box
+                # count, the product mix, `gp_report.device_department_test` and `multi_handset_day` already
+                # read. A plan can therefore pay per DEVICE BOX counted from the POS department, which is
+                # what a tenant whose `contract_type` arrives blank on 95% of lines actually has (luxelink
+                # October 2026: 8,472 of 8,889). It DEREFERENCES the declaration rather than copying a
+                # department list into `match_value`, so editing the declaration moves the money with it —
+                # §COMMCALC-49.10's whole point, and why the vocabulary is a REQUIRED argument downstream.
+                # An org that declared NOTHING identifies nothing and the run REPORTS it; it is never given
+                # the house labels. Stamped in preview() ONLY when a rule/tier uses it → inert otherwise.
+                plan_productivity.BOX_CLASS_FIELD}
 PAYOUT_KINDS = {"flat_per_unit", "pct_mrc", "pct_gp", "pct_price", "pct_price_over_cost", "flat"}
 
 
@@ -194,8 +215,91 @@ def accessory_slice(rules, rule_breakdown, tier_multiplier=1.0):
     return round(out, 2)
 
 
+#: WHY a plan was not considered, when a DATE put it out of scope. Its own reasons, because "this plan
+#: was closed before that sale" and "this plan is switched off" are different facts a human acts on
+#: differently — and the drill-down narrates whichever one happened.
+PLAN_MISS_INACTIVE = "plan is inactive"
+PLAN_MISS_NOT_YET_EFFECTIVE = "plan does not govern sales before its effective_from date"
+PLAN_MISS_NO_LONGER_EFFECTIVE = "plan no longer governs sales after its effective_to date"
+
+
+def plan_governs_date(plan, as_of):
+    """Does this plan govern a sale made on `as_of`? `(True, None)` or `(False, reason)`. PURE.
+
+    `as_of` of None means the caller is not asking a dated question, and EVERY plan governs — which is
+    byte-identically what happened before mig 1142, for every caller that has not been taught the
+    date. An UNDATED plan likewise governs every date, which is every plan today.
+
+    The window is INCLUSIVE at both ends, because an owner typing "this plan ran through 31 December"
+    means the 31st was paid under it. A date that cannot be parsed is treated as NO bound rather than
+    as an exclusion: refusing to pay a rep because a config string was malformed would be the silent
+    cut this whole area exists to refuse, and the malformed value is reported by the caller instead.
+    """
+    if as_of is None:
+        return True, None
+    d = _as_date(as_of)
+    if d is None:
+        return True, None
+    lo, hi = _as_date(plan.get("effective_from")), _as_date(plan.get("effective_to"))
+    if lo is not None and d < lo:
+        return False, PLAN_MISS_NOT_YET_EFFECTIVE
+    if hi is not None and d > hi:
+        return False, PLAN_MISS_NO_LONGER_EFFECTIVE
+    return True, None
+
+
+def _as_date(v):
+    """A `datetime.date` from a date, a datetime or an ISO-ish string; None when it is not one. PURE."""
+    import datetime as _dt
+    if isinstance(v, _dt.datetime):
+        return v.date()
+    if isinstance(v, _dt.date):
+        return v
+    t = str(v or "").strip()
+    if not t:
+        return None
+    try:
+        return _dt.date.fromisoformat(t[:10])
+    except Exception:
+        return None
+
+
+def sale_as_of(line, sale_period):
+    """THE DATE a sale happened, for dated plan resolution. PURE.
+
+    Lives HERE, beside `plan_governs_date` and `_as_date`, because "which date do we resolve a plan
+    at" is one fact and the sale-triggered installment engine and this engine must not answer it
+    differently — a second copy would be a cutover that worked in one engine and not the other.
+
+    The line's own `trans_date` when it has one — the exact answer. Otherwise the LAST day of the sale
+    period, so a line the feed dated only to a month still resolves through the plan that governed
+    that month rather than through today's. None when neither is available, which hands
+    `_resolve_plan_for` the undated question it has always been asked, rather than dropping pay.
+    """
+    import calendar as _cal
+    import datetime as _dt
+    d = _as_date(line.get("trans_date") or line.get("trans_ts"))
+    if d is not None:
+        return d.isoformat()
+    try:
+        from app.modules.commcalc.calculator import parse_period as _pp
+        pv = _pp(sale_period)
+        # `parse_period` DEFAULTS rather than raising on an unrecognised string (it answers January of
+        # the current year for 'nonsense'), and a defaulted date here would resolve a sale through
+        # whichever plan happened to govern January. So the parse must be CORROBORATED by the string
+        # itself: no matching year AND month name in the text, no date from it, and the caller falls
+        # back to the undated question rather than to a confident wrong answer.
+        txt = str(sale_period or "").lower()
+        if str(pv["year"]) not in txt or _cal.month_name[pv["month"]][:3].lower() not in txt:
+            return None
+        return _dt.date(pv["year"], pv["month"],
+                        _cal.monthrange(pv["year"], pv["month"])[1]).isoformat()
+    except Exception:
+        return None
+
+
 def _resolve_plan_for(rep_name, store, market, plans, rep_role=None, explain=False, store_keys=None,
-                      identity_map=None):
+                      identity_map=None, as_of=None):
     """Most-specific assignment wins: employee > role > store > market > default. Returns the plan or None.
 
     EMPLOYEE scope_value is matched to the rep's name name-order-insensitively via `_canon_person`
@@ -250,13 +354,20 @@ def _resolve_plan_for(rep_name, store, market, plans, rep_role=None, explain=Fal
     best, best_key, best_assign = None, (-1, -1), None
     considered = [] if explain else None
     for p in plans:
-        if not p.get("is_active", True):
+        # WHICH PLAN GOVERNED THIS SALE IS A QUESTION ABOUT THE SALE'S DATE (mig 1142, §COMMCALC-87.10).
+        # `as_of=None` — every caller that has not been taught the date — makes `_dated` True for every
+        # plan, so this loop is byte-identical to the pre-1142 engine.
+        _dated, _date_reason = plan_governs_date(p, as_of)
+        if not p.get("is_active", True) or not _dated:
             if explain:
+                _why = PLAN_MISS_INACTIVE if not p.get("is_active", True) else _date_reason
                 for a in p.get("assignments", []):
                     considered.append({"plan_id": p.get("id"), "plan_name": p.get("name"),
                                        "scope": (a.get("scope") or "default"), "scope_value": a.get("scope_value"),
                                        "priority": int(a.get("priority") or 0), "rank": None,
-                                       "matched": False, "reason": "plan is inactive"})
+                                       "matched": False, "reason": _why,
+                                       "effective_from": p.get("effective_from"),
+                                       "effective_to": p.get("effective_to")})
             continue
         for a in p.get("assignments", []):
             scope = (a.get("scope") or "default").strip().lower()
@@ -1477,6 +1588,133 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
                     _acc_stamp["yes"] += 1
                 r["accessory"] = "yes" if _y else "no"
 
+    # ── SYNTHETIC 'box_class' (mig 1142) — THE ORG'S OWN BOX DECLARATION, DEREFERENCED ───────────
+    # Stamped ONLY when a rule or a tier matcher actually references it, so for every tenant today
+    # this block does not run, no extra read happens, no row is touched and `_rule_matches` is
+    # byte-identical. MONEY-ADJACENT: nothing moves until an owner writes such a rule AND recalcs.
+    #
+    # THE VOCABULARY IS THIS ORG'S OWN AND IS NEVER DEFAULTED (owner directive 2026-10-30,
+    # §COMMCALC-49.10). `declared_device_departments_with_basis` answers with the declaration AND
+    # whether there IS one. An org that declared none identifies NOTHING — every line stamps 'no' and
+    # the run reports `box_vocabulary_undeclared` — because handing it another tenant's POS labels is
+    # exactly the defect that read 1,034 handsets as zero, and zero is a plausible-looking answer.
+    # Any ACTIVE plan carrying a ratio tier row (mig 1142). False for every tenant today, which keeps
+    # the whole ratio path — and the box stamp it needs — out of the run entirely.
+    _ratio_any = any(plan_productivity.active(p, p.get("tiers"))
+                     for p in plans if p.get("is_active", True))
+    _uses_box_dept = any(
+        (rule.get("match_field") or "").strip().lower() == plan_productivity.BOX_CLASS_FIELD
+        for p in plans for rule in (p.get("rules") or [])) or any(
+        (p.get("tier_match_field") or "").strip().lower() == plan_productivity.BOX_CLASS_FIELD
+        for p in plans) or _ratio_any   # a ratio on `boxes` needs the same declaration
+    # WHAT KIND OF BOX, NOT WHETHER (owner ruling 2026-11-30: *"Home internet routers count as a
+    # line."*). The value is `device_vocabulary.box_class_of`, which gates on this org's declared
+    # departments and then asks THE ONE DEVICE CLASSIFIER (`installment_category`, index §6n) what the
+    # line is. No second classifier, no product-name pattern in code, and the owner separates the $8
+    # box from the $4 router line entirely in `match_value` — which is the only place that separation
+    # can live, because on the live feed the routers share both the department AND the category of the
+    # handsets beside them.
+    _box_vocab, _box_basis = (), _device_vocab.NOT_DECLARED
+    _box_stamp = None
+    if _uses_box_dept:
+        _box_vocab, _box_basis = _device_vocab.declared_device_departments_with_basis(client, org_id)
+        # The org's OWN category rules plus the built-in tail — the same loader the installment engine
+        # uses, so a tenant that has taught the platform what its routers are called has taught it
+        # once (`_cat_rules_failed` keeps a read failure visible instead of classifying as if the
+        # tenant had declared nothing).
+        _cat_rules, _cat_rules_failed = (), None
+        try:
+            _cat_rules = _inst_category.load_category_rules(client, org_id)
+        except Exception as _ce:      # pragma: no cover - load_category_rules never raises today
+            _cat_rules, _cat_rules_failed = (), str(_ce)
+        _box_stamp = {"lines": 0, "in_box_department": 0, "basis": _box_basis,
+                      "departments": list(_box_vocab), "by_class": {},
+                      "category_rules": len(_cat_rules or ()),
+                      "category_rules_error": _cat_rules_failed,
+                      "message": (None if _box_basis == _device_vocab.DECLARED
+                                  else _device_vocab.NOT_DECLARED_MESSAGE)}
+        for r in valid:
+            _box_stamp["lines"] += 1
+            _bc = _device_vocab.box_class_of(r, _box_vocab, _cat_rules)
+            if _bc != _device_vocab.NOT_A_BOX_DEPARTMENT:
+                _box_stamp["in_box_department"] += 1
+                _box_stamp["by_class"][_bc] = _box_stamp["by_class"].get(_bc, 0) + 1
+            r[plan_productivity.BOX_CLASS_FIELD] = _bc
+
+    # ── RATIO TIERS (mig 1142) — the metric vocabulary and this period's SCHEDULED hours ──────────
+    # Both loads are guarded behind `_ratio_any`, so a tenant with no ratio tier row causes no extra
+    # query and `_ratio_ctx` stays None; every number below is then byte-identical to the pre-1142
+    # engine, which `harness_plan_ratio_tiers.py` §Z asserts rather than assumes.
+    #
+    # SCHEDULED hours, not actual: `storeops.shifts.actual_hours` carries a figure on 7 of 7,740 live
+    # rows (§14y), so an `actual or scheduled` expression would read as the schedule on essentially
+    # every row while telling no reader which it used.
+    #
+    # THE NAME BRIDGE IS `person_identity.token_key` (§CORE-08), NOT `_canon_person` — and the
+    # difference is load-bearing, not stylistic. `_canon_person` (= `person_key`) answers "is this the
+    # same spelling" and is right for picking which plan pays a rep, because merging two real people
+    # there would pay the wrong one. The hours join is the OTHER question: which human in the SCHEDULE
+    # is this human in the POS FEED, across two systems that spell word order differently. Measured on
+    # LuxeLink 2026-11-30: of 35 reps who sold in October, `person_key` matches the schedule for none
+    # of a whole class of them — the feed says 'Kellie, Mark' and the roster 'Kellie Mark', which
+    # `person_key` reads as two different people. `token_key` sorts the tokens and matches them, and
+    # its own docstring records the identical defect in the daily targets (every per-employee share
+    # silently zero). Getting this wrong here would hand every rep an UNMEASURED 1.0 — the exact
+    # silence this whole feature is built to refuse. The explicit `name_map` / `rep_aliases` identity
+    # map still canonicalises FIRST, so an operator's own alias row outranks the format fallback.
+    # Two spellings `token_key` still refuses to merge stay unmatched BY DESIGN and that rep is
+    # REPORTED not_measured, never guessed at.
+    _ratio_ctx = None
+    if _ratio_any:
+        _rm, _rm_refused = plan_productivity.load_metrics(client, org_id)
+        _hrs_by_rep, _hrs_start, _hrs_end = {}, None, None
+        try:
+            import datetime as _dt
+            from app.modules.commcalc.calculator import parse_period as _pp
+            _pv = _pp(period)
+            _hrs_start = _dt.date(_pv["year"], _pv["month"], 1).isoformat()
+            _hrs_end = (_dt.date(_pv["year"] + (_pv["month"] == 12),
+                                 1 if _pv["month"] == 12 else _pv["month"] + 1, 1)).isoformat()
+        except Exception as _pe:
+            print(f"WARN ratio tiers: period {period!r} could not be bounded ({_pe}); "
+                  f"scheduled hours unavailable, every rep will be reported not_measured")
+        if _hrs_start and _hrs_end:
+            _hrs_by_rep = plan_productivity.load_scheduled_hours(
+                client, org_id, start=_hrs_start, end=_hrs_end,
+                canon=_person_identity.token_key)
+
+        def _ratio_hours_key(_pos_name, _idm=(identity_map or {})):
+            """The POS rep's key in the hours map: the operator's OWN alias row first (the explicit
+            `name_map` / `rep_aliases` canonicalisation the calc already loads), then the
+            word-order-insensitive person key. One place, so the write side and the read side of the
+            hours map cannot drift."""
+            _n = str(_pos_name or "").strip()
+            return _person_identity.token_key(_idm.get(_n.upper(), _n))
+
+        _ratio_ctx = {
+            "metrics": _rm, "refused_metrics": _rm_refused, "hours": _hrs_by_rep,
+            "hours_window": [_hrs_start, _hrs_end],
+            "hours_basis": "scheduled",
+            "box_vocabulary_basis": _box_basis,
+            "box_vocabulary_declared": _box_basis == _device_vocab.DECLARED,
+            "reps_measured": 0, "reps_not_measured": 0,
+            "by_basis": {}, "applied": [], "warnings": [],
+        }
+        if _box_basis != _device_vocab.DECLARED:
+            _ratio_ctx["warnings"].append({
+                "code": "box_vocabulary_undeclared", "severity": "high",
+                "message": _device_vocab.NOT_DECLARED_MESSAGE})
+        for _bad in _rm_refused:
+            _ratio_ctx["warnings"].append({
+                "code": "ratio_metric_malformed", "severity": "high",
+                "metric": _bad.get("metric_key"), "message": _bad.get("reason")})
+        if not _hrs_by_rep:
+            _ratio_ctx["warnings"].append({
+                "code": "no_scheduled_hours", "severity": "high",
+                "message": ("No scheduled shifts were found for this period, so no rep could be "
+                            "measured on an hours-based band and nobody's pay was scaled. "
+                            "Publish the schedule for this month, then recalculate.")})
+
     # SYNTHETIC 'activation_bucket' + optional 'mapped' contract-type resolution (mig 232). Both reuse the
     # tenant's EXISTING display classification config (contract_type_map mig 213 + activation_rules mig 224)
     # via the SHARED resolver — no new classifier. Built ONLY when a rule/tier actually references
@@ -1818,6 +2056,46 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
             return bool(st and otok) and (st <= otok or otok <= st)
         reps = {k: e for k, e in reps.items() if _rep_pick(e["name"])}
 
+    # ── WHICH PLAN GOVERNS THIS PERIOD (mig 1142, §COMMCALC-87.10) ────────────────────────────────
+    # A rep pays under ONE plan for a period, so this engine asks the dated question ONCE, with the
+    # period's LAST day: a plan an owner dated to start in this month does take effect in this month,
+    # which is what typing that date means. `_as_of` is None when the period cannot be bounded, which
+    # restores the undated resolution exactly.
+    #
+    # A WINDOW THAT SPLITS THE PERIOD IS REPORTED, NEVER SILENTLY ROUNDED. Nothing in this engine can
+    # pay one rep under two plans for one month, so a cutover dated mid-month is a configuration the
+    # owner has to see: `plan_window_warnings` names each such plan and the day it moves, and the
+    # figures say which plan they were produced under.
+    _as_of, _p_lo, _p_hi = None, None, None
+    try:
+        import calendar as _cal
+        import datetime as _dt2
+        from app.modules.commcalc.calculator import parse_period as _pp2
+        _pv2 = _pp2(period)
+        if str(_pv2["year"]) in str(period or "") and \
+                _cal.month_name[_pv2["month"]][:3].lower() in str(period or "").lower():
+            _p_lo = _dt2.date(_pv2["year"], _pv2["month"], 1)
+            _p_hi = _dt2.date(_pv2["year"], _pv2["month"],
+                              _cal.monthrange(_pv2["year"], _pv2["month"])[1])
+            _as_of = _p_hi.isoformat()
+    except Exception:
+        _as_of = None
+    _plan_window_warnings = []
+    if _p_lo is not None:
+        for _p in plans:
+            for _col in ("effective_from", "effective_to"):
+                _d = _as_date(_p.get(_col))
+                if _d is not None and _p_lo < _d <= _p_hi and not (_col == "effective_to" and _d == _p_hi):
+                    _plan_window_warnings.append({
+                        "code": "plan_window_splits_period", "severity": "high",
+                        "plan_id": _p.get("id"), "plan_name": _p.get("name"),
+                        "column": _col, "date": _d.isoformat(),
+                        "message": (f"Plan '{_p.get('name')}' has {_col} = {_d.isoformat()}, which falls "
+                                    f"inside {period}. A rep is paid under one plan for a whole period, "
+                                    f"so this period was resolved as at {_as_of} and sales on the other "
+                                    f"side of that date were NOT paid under the other plan. Date the "
+                                    f"cutover to a month boundary.")})
+
     out_rows, grand = [], 0.0
     unassigned = []
     for key, e in reps.items():
@@ -1837,14 +2115,16 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
         resolution = None
         if detail:
             resolution = _resolve_plan_for(e["name"], store, market, plans, rep_role=rep_role,
-                                           explain=True, store_keys=_skeys, identity_map=identity_map)
+                                           explain=True, store_keys=_skeys, identity_map=identity_map,
+                                           as_of=_as_of)
             plan = forced_plan or resolution.get("plan")
         else:
             # money path: EXACTLY the original lazy short-circuit — when plan_id forces a plan,
             # _resolve_plan_for is never called (so the delta vs the pre-drill engine is exactly zero,
             # incl. the case where a non-numeric assignment field would make the resolver raise).
             plan = forced_plan or _resolve_plan_for(e["name"], store, market, plans, rep_role=rep_role,
-                                                    store_keys=_skeys, identity_map=identity_map)
+                                                    store_keys=_skeys, identity_map=identity_map,
+                                                    as_of=_as_of)
         # ── PER-REP ACTIVATION SOURCE GATE (mig 297) ──────────────────────────────────────────────────
         # Decide THIS rep's activation source from their EFFECTIVE (paying) plan. A rep pays under exactly
         # ONE plan (most-specific assignment wins), so the effective plan is unambiguous — that is the
@@ -1857,13 +2137,13 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
             _plan_is_ad = bool(plan) and plan.get("id") in _ad_plan_ids
             if _has_detail and not _plan_is_ad and _ad_idmap:
                 _pb = _resolve_plan_for(e["name"], store, market, plans, rep_role=rep_role,
-                                        store_keys=_skeys, identity_map=_ad_idmap)
+                                        store_keys=_skeys, identity_map=_ad_idmap, as_of=_as_of)
                 if _pb is not None and _pb.get("id") in _ad_plan_ids:
                     plan = _pb
                     if detail:
                         resolution = _resolve_plan_for(
                             e["name"], store, market, plans, rep_role=rep_role, explain=True,
-                            store_keys=_skeys, identity_map=_ad_idmap)
+                            store_keys=_skeys, identity_map=_ad_idmap, as_of=_as_of)
         _rep_ad = bool(plan) and (plan.get("id") in _ad_plan_ids)
         if _ad_any:
             if _rep_ad:
@@ -1931,6 +2211,12 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
         _fin_lines = {}       # rule_id -> [(row, line_detail, paid)] for financing-tier re-pricing
         base_total = 0.0      # payout that is NOT tiered
         tiered_total = 0.0    # payout that IS tiered (scaled by multiplier later)
+        # RATIO TIERS (mig 1142) — which of THIS plan's rules carry a rule-scoped ratio ladder with a
+        # `tier_pct`, and the lines each of them paid. Empty for every tenant today, so the
+        # re-pricing block after the loop never runs and the arithmetic is byte-identical.
+        _ratio_tiers = (plan.get("tiers") or []) if _ratio_ctx is not None else []
+        _ratio_pct_rules = plan_productivity.pct_banded_rule_ids(_ratio_tiers)
+        _ratio_lines = {}     # rule_id -> [(row, line_detail, paid)] for ratio-band re-pricing
 
         for rule in rules:
             kind = (rule.get("payout_kind") or "flat_per_unit").strip().lower()
@@ -2158,6 +2444,10 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
                     ldet["amount"] = pay
                 if _fin_on and kind == "flat_per_unit" and str(rid) in (_fin_ctx.get("rules") or {}):
                     _fin_lines.setdefault(str(rid), []).append((row, ldet, pay))
+                # A ratio band re-rates a PERCENTAGE, so only the %-of-basis kinds can carry one. A
+                # flat per-unit rule's ladder is `unit_rate` (mig 273) and is handled above.
+                if _ratio_pct_rules and str(rid) in _ratio_pct_rules and kind.startswith("pct_"):
+                    _ratio_lines.setdefault(str(rid), []).append((row, ldet, pay))
                 if is_tiered:
                     tiered_total += pay
                 else:
@@ -2209,12 +2499,122 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
                     _rbf["financing_attainment_pct"] = _adj["attainment_pct"]
                 _fin_applied.append(_adj)
 
+        # ── RATIO TIERS (mig 1142) — THE REP'S OWN RATIOS, MEASURED ONCE, WITH THEIR BASIS ───────
+        # Measured from the lines this engine is already paying on, so the ratio and the dollars it
+        # re-rates can never be classified differently. `_ratio_q` is None for every tenant today.
+        _ratio_q, _ratio_rep = None, None
+        if _ratio_ctx is not None:
+            _ratio_q = plan_productivity.quantities_from_lines(
+                e["lines"],
+                scheduled_hours=_ratio_ctx["hours"].get(_ratio_hours_key(e["name"])),
+                boxes_declared=_ratio_ctx["box_vocabulary_declared"],
+                # WHICH CLASSES THIS PLAN CALLS A BOX — read off the plan that is paying this rep, so
+                # the productivity ratio counts exactly what that plan's box rules pay for. Blank
+                # inherits the house policy, which is every plan today.
+                box_classes=_device_vocab.box_classes_for_plan(plan),
+                is_return=_gp_is_return, price_of=safe_float)
+            _ratio_rep = {"boxes": _ratio_q["boxes"],
+                          "accessory_dollars": _ratio_q["accessory_dollars"],
+                          "scheduled_hours": _ratio_q["scheduled_hours"],
+                          "hours_basis": _ratio_ctx["hours_basis"],
+                          "box_classes": list(_device_vocab.box_classes_for_plan(plan)),
+                          "bands": []}
+
+        # ① THE RULE-SCOPED PERCENTAGE BAND (the slide's accessory ladder). A %-of-basis payout is
+        # LINEAR in its rate, so a band is applied by scaling what the rule already paid — which
+        # keeps one arithmetic for the rule's dollars instead of a second pricing path that could
+        # disagree with it. `pct is None` (no ladder, unmeasured rep, or below the lowest band) means
+        # the rule keeps its own declared rate and the run REPORTS why: a config hole or a missing
+        # schedule must never silently cut a rep's accessory rate. Same contract as financing_tiers.
+        if _ratio_ctx is not None and _ratio_lines:
+            for _rrid, _ritems in _ratio_lines.items():
+                _rrule = next((r for r in rules if str(r.get("id")) == _rrid), None)
+                if _rrule is None:
+                    continue
+                try:
+                    _band = plan_productivity.rule_pct_for(
+                        _rrule, _ratio_tiers, _ratio_q, _ratio_ctx["metrics"])
+                except Exception as _rbe:
+                    print(f"WARN ratio band skipped for rule {_rrid}: {_rbe}")
+                    continue
+                _own = safe_float(_rrule.get("pct"))
+                _rec = {"rule_id": _rrid, "rule": _rrule.get("label"), "rep": e["name"],
+                        "store": store, "kind": "rule_pct", "metric": _band["metric_key"],
+                        "label": _band["label"], "value": _band["value"],
+                        "basis": _band["basis"], "reason": _band["reason"],
+                        "pct_before": _own, "pct_after": _band["pct"],
+                        "amount_before": round(sum(safe_float(p) for (_r, _d, p) in _ritems), 2),
+                        "amount_after": None, "delta": 0.0, "applied": False}
+                if _band["pct"] is None or _own <= 0 or _band["pct"] == _own:
+                    # Nothing re-rated. Still recorded, because "why is this rep on 8% and not 16%"
+                    # is the question this row exists to answer.
+                    _rec["amount_after"] = _rec["amount_before"]
+                    if _ratio_rep is not None:
+                        _ratio_rep["bands"].append(_rec)
+                    _ratio_ctx["by_basis"][_band["basis"]] = \
+                        _ratio_ctx["by_basis"].get(_band["basis"], 0) + 1
+                    continue
+                _scale = _band["pct"] / _own
+                _after, _delta = 0.0, 0.0
+                for (_row, _ldet, _paid) in _ritems:
+                    _new = round(safe_float(_paid) * _scale, 2)
+                    _after += _new
+                    _delta += _new - safe_float(_paid)
+                    if _ldet is not None:
+                        _ldet["amount"] = _new
+                        _ldet["amount_before_ratio_band"] = round(safe_float(_paid), 2)
+                        _ldet["ratio_band"] = _band["label"]
+                        _ldet["ratio_band_pct"] = _band["pct"]
+                        _ldet["ratio_value"] = _band["value"]
+                _rec["amount_after"] = round(_after, 2)
+                _rec["delta"] = round(_delta, 2)
+                _rec["applied"] = abs(_rec["delta"]) > 0.0000001
+                if bool(_rrule.get("tiered")):
+                    tiered_total += _rec["delta"]
+                else:
+                    base_total += _rec["delta"]
+                _rbr = rule_breakdown.get(_rrule.get("id"))
+                if _rbr is not None:
+                    _rbr["payout"] = round(_rbr["payout"] + _rec["delta"], 2)
+                    _rbr["ratio_band"] = _band["label"]
+                    _rbr["ratio_band_pct"] = _band["pct"]
+                    _rbr["ratio_value"] = _band["value"]
+                if _ratio_rep is not None:
+                    _ratio_rep["bands"].append(_rec)
+                if len(_ratio_ctx["applied"]) < _GUARD_CAP:
+                    _ratio_ctx["applied"].append(_rec)
+                _ratio_ctx["by_basis"][_band["basis"]] = \
+                    _ratio_ctx["by_basis"].get(_band["basis"], 0) + 1
+
         # TIER ATTAINMENT (mig 232): a plan may DEFINE what its tier counts (distinct activation
         # transactions, matched lines, …). Legacy plans return (None, 'rule_units') → the historic
         # qualifying-unit total is used, byte-identical.
         _tier_n, _tier_basis_used = _tier_metric_count(plan, e["lines"])
         tier_units = qualifying_units if _tier_n is None else _tier_n
-        mult = _tier_multiplier(plan, tier_units)
+        # ② THE PLAN-WIDE MULTIPLIER (the slide's productivity ladder). A plan whose own tier ladder
+        # carries `min_ratio` rows is selected by the RATIO, and the count ladder is NOT consulted —
+        # a count and a ratio are different policies, and quietly falling back from one to the other
+        # would pay the wrong reps. A plan with no such row takes the historic count path, untouched.
+        _ratio_mult = None
+        if _ratio_ctx is not None and plan_productivity._ladder_for(
+                _ratio_tiers, plan.get("tier_ratio_metric"), rule_id=None):
+            _ratio_mult = plan_productivity.multiplier_for(
+                plan, _ratio_tiers, _ratio_q, _ratio_ctx["metrics"])
+            mult = _ratio_mult["multiplier"]
+            if plan_productivity.basis_is_measured(_ratio_mult["basis"]):
+                _ratio_ctx["reps_measured"] += 1
+            else:
+                _ratio_ctx["reps_not_measured"] += 1
+            _ratio_ctx["by_basis"][_ratio_mult["basis"]] = \
+                _ratio_ctx["by_basis"].get(_ratio_mult["basis"], 0) + 1
+            if _ratio_rep is not None:
+                _ratio_rep["multiplier"] = mult
+                _ratio_rep["multiplier_basis"] = _ratio_mult["basis"]
+                _ratio_rep["multiplier_reason"] = _ratio_mult["reason"]
+                _ratio_rep["multiplier_metric"] = _ratio_mult["metric_key"]
+                _ratio_rep["multiplier_value"] = _ratio_mult["value"]
+        else:
+            mult = _tier_multiplier(plan, tier_units)
         total = round(base_total + tiered_total * mult, 2)
         # ── ITEMISATION: THE ACCESSORY SLICE, NAMED (owner 2026-09-17, "Did the gap") ───────────
         # A plan-mode `rep_commissions` row stored acc_comm = 0.00 beside a CORRECT total_payout, so a
@@ -2286,6 +2686,12 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
             # its OWN key, added only when a tier actually re-priced this rep's units - so a tenant with
             # no financing tiers receives a rep row byte-identical to the pre-2026-08-04 engine.
             out_rows[-1]["financing_tiers"] = _fin_applied
+        if _ratio_rep is not None:
+            # Its OWN key on the rep row, added only for a tenant with a ratio tier — so a tenant
+            # with none receives a row byte-identical to the pre-1142 engine. It carries the BASIS
+            # beside the multiplier on purpose: a 1.0 nobody measured and a 1.0 somebody earned must
+            # be distinguishable from the row alone, which is the whole §14y lesson.
+            out_rows[-1]["ratio_tiers"] = _ratio_rep
         if _sf_pay or (_sf_on and e["name"] in _sf_guard["by_rep"]):
             # its OWN line on the rep row — never blended into base/tiered, never into an accessory total
             out_rows[-1]["setup_fee_comm"] = _sf_pay
@@ -2338,6 +2744,57 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
             "basis": ("The tier a store reaches sets the per-unit rate for EVERY financing unit of that "
                       "month (whole-month), and attainment is measured monthly against the store's "
                       "financing target - owner decision 2026-08-04."),
+        }
+    # BOX-DEPARTMENT VOCABULARY REPORT (mig 1142). Emitted whenever a rule or a ratio asked "is this
+    # line a box", so the answer "none of them, because this company declared no box departments" is
+    # VISIBLE rather than arriving as a confident $0. Zero is a plausible-looking answer, which is
+    # how §COMMCALC-49.10's class hides. A tenant that asks the question never produces this key.
+    if _box_stamp is not None:
+        out["box_vocabulary"] = dict(_box_stamp)
+    # THE PLAN WINDOW (mig 1142, §COMMCALC-87.10). Reported whenever anything was dated at all, so
+    # "which plan governed this period, as at which day" is answerable from the run itself. Omitted
+    # entirely when no plan carries a date, which is every tenant today, so no surface changes.
+    if _as_of is not None and any(p.get("effective_from") or p.get("effective_to") for p in plans):
+        out["plan_window"] = {
+            "as_of": _as_of,
+            "period_start": _p_lo.isoformat() if _p_lo else None,
+            "period_end": _p_hi.isoformat() if _p_hi else None,
+            "dated_plans": [{"plan_id": p.get("id"), "plan_name": p.get("name"),
+                             "effective_from": p.get("effective_from"),
+                             "effective_to": p.get("effective_to"),
+                             "governs": plan_governs_date(p, _as_of)[0],
+                             "reason": plan_governs_date(p, _as_of)[1]}
+                            for p in plans
+                            if p.get("effective_from") or p.get("effective_to")],
+            "warnings": _plan_window_warnings,
+        }
+    # RATIO TIER REPORT (mig 1142, §COMMCALC-87). Emitted whenever the tenant has a ratio tier row AT
+    # ALL — including when every rep was banded and nothing needed saying — because "how many reps
+    # could we not measure" is the first question an hours-weighted plan has to answer, and a silent
+    # 1.0 for a rep with no schedule is exactly the failure this report exists to make visible. A
+    # tenant with no ratio row produces no key and a result dict byte-identical to the pre-1142
+    # engine. `reasons` ships the words so no surface composes its own explanation of a pay decision.
+    if _ratio_ctx is not None:
+        out["ratio_tiers"] = {
+            "metrics": sorted(_ratio_ctx["metrics"]),
+            "refused_metrics": _ratio_ctx["refused_metrics"],
+            "hours_basis": _ratio_ctx["hours_basis"],
+            "hours_window": _ratio_ctx["hours_window"],
+            "reps_with_hours": len(_ratio_ctx["hours"]),
+            "box_vocabulary_basis": _ratio_ctx["box_vocabulary_basis"],
+            "box_departments": list(_box_vocab),
+            "reps_measured": _ratio_ctx["reps_measured"],
+            "reps_not_measured": _ratio_ctx["reps_not_measured"],
+            "by_basis": _ratio_ctx["by_basis"],
+            "applied": _ratio_ctx["applied"],
+            "warnings": _ratio_ctx["warnings"],
+            "reasons": dict(plan_productivity.REASONS),
+            "basis": ("A band is chosen by a RATIO this rep produced — boxes per 100 scheduled hours, "
+                      "or their own accessory dollars per box — measured from the same sale lines "
+                      "this run pays on and from the published schedule. A rep nothing measured "
+                      "keeps a multiplier of 1.0 and is reported here as not measured; they are "
+                      "never scored as zero and never silently treated as though a band had been "
+                      "earned."),
         }
     # ATTACH-QUALIFIER REPORT (§COMMCALC-06). Emitted whenever a rule carries a condition AT ALL —
     # including when every sale met it — because "nobody fell short" is itself the answer to "is this
