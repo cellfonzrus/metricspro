@@ -54,6 +54,13 @@ from app.modules.commcalc import weekly_review as W                 # noqa: E402
 from app.modules.commcalc import weekly_review_drilldown as D       # noqa: E402
 from app.modules.commcalc import weekly_review_deck as DK          # noqa: E402
 
+def _requires_kw(fn, name):
+    """Is `name` a KEYWORD-ONLY parameter with NO default — a fact the caller must hand in?"""
+    p_ = inspect.signature(fn).parameters.get(name)
+    return (p_ is not None and p_.kind is inspect.Parameter.KEYWORD_ONLY
+            and p_.default is inspect.Parameter.empty)
+
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PASS = 0
@@ -223,17 +230,68 @@ _ungated = [h.split("\n", 1)[0] for h in _handlers
 check("e2. every human-facing route calls the gate — hiding a tile is not access control",
       _ungated == [], _ungated)
 check("e3. the gate has ONE rule and the router dereferences it rather than spelling its own",
-      "_wrev.review_allowed(caller)" in BLOCK
+      "_wrev.review_access(caller, market_or_wider=market_or_wider)" in BLOCK
       and not re.search(r"modules.*admin", code_of(BLOCK)),
       "the router must not re-decide who an administrator is")
-check("e4. an administrator passes and a company-wide REPORTING scope does not",
-      W.review_allowed({"perms": {"modules": ["admin"]}}) is True
-      and W.review_allowed({"super_admin": True, "perms": {}}) is True
-      and W.review_allowed({"perms": {"scope": "all"}}) is False)
+check("e4. an administrator passes and a company-wide REPORTING scope is not the ADMIN tier",
+      W.review_access({"perms": {"modules": ["admin"]}}, market_or_wider=True) == W.ACCESS_ALL
+      and W.review_access({"super_admin": True, "perms": {}},
+                          market_or_wider=False) == W.ACCESS_ALL
+      and W.review_access({"perms": {"scope": "all"}},
+                          market_or_wider=True) == W.ACCESS_COVERED)
 check("e5. an unresolvable caller is refused — the gate degrades CLOSED",
-      W.review_allowed(None) is False and W.review_allowed({}) is False)
+      W.review_access(None, market_or_wider=True) == W.ACCESS_NONE
+      and W.review_access({}, market_or_wider=True) == W.ACCESS_NONE
+      and W.review_allowed(None) is False and W.review_allowed({}) is False)
 check("e6. the frontend MIRRORS it and says so",
-      "canOpenWeeklyReview" in RBAC and "review_allowed" in RBAC)
+      "canOpenWeeklyReview" in RBAC and "review_access" in RBAC)
+
+# ── THE SECOND TIER (owner 2026-11-30: "needs access by regional manager in cellfonzrus") ─────────
+check("e10. a store- or self-scoped login is refused, and a market-or-wider one opens the COVERED "
+      "tier — never the administrator tier",
+      W.review_access({"perms": {"scope": "self"}}, market_or_wider=False) == W.ACCESS_NONE
+      and W.review_access({"perms": {"scope": "region"}},
+                          market_or_wider=True) == W.ACCESS_COVERED)
+check("e11. the SCOPE AUTHORITY is a required argument — a caller that has not asked "
+      "`core.scope.is_market_or_wider` must not be able to answer",
+      _requires_kw(W.review_access, "market_or_wider"))
+check("e12. …and the router asks THAT one home, never a scope tuple of its own",
+      "is_market_or_wider" in BLOCK
+      and not re.search(r"""['"](?:market|region|regional)['"]\s*,\s*['"]""", code_of(BLOCK)),
+      "no second copy of MARKET_OR_WIDER_SCOPES in the weekly-review block")
+check("e13. COVERAGE comes from the EXPLICIT assignment and nothing else: the org-tree span, "
+      "dereferenced — never a second run of the RPC, never a READ of `employees.org_unit_id` "
+      "(which says where a person is PLACED), never the market pinned on the login",
+      "_caller_org_unit_codes" in BLOCK
+      and "org_span_for_manager" not in BLOCK
+      and not re.search(r"""(?:select|get)\(\s*['"][^'"]*org_unit_id""", BLOCK)
+      and not re.search(r"""(?:select|get)\(\s*['"][^'"]*\bmarket['"]""", BLOCK),
+      "the weekly review must dereference the one coverage read, not re-run or re-derive it")
+check("e14. a manager with NO assignment is REFUSED IN WORDS — never handed an empty review, "
+      "because zero is a plausible-looking answer on a review pack",
+      "not assigned to manage any market" in BLOCK)
+check("e15. the covered tier is bounded BEFORE the requested market filter, so a filter can only "
+      "narrow the assignment and never reach past it",
+      BLOCK.index("if only_codes is not None:") < BLOCK.index("    if markets:\n        wanted"))
+check("e16. the consolidated company pack is withheld from the covered tier — it spans markets "
+      "that person does not manage",
+      "include_company=(access == _wrev.ACCESS_ALL)" in BLOCK
+      and [s_["kind"] for s_ in W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1"],
+                                         include_company=False)] == ["market"])
+check("e17. …and a store the manager covers that NO market claims is still not dropped (rule 2)",
+      [s_["kind"] for s_ in W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"],
+                                     include_company=False)] == ["market", "unplaced"])
+_admin_doors = [h for h in _handlers
+                if "def put_weekly_review_config" in h or "def run_weekly_review_now" in h]
+check("e18. the tenant's POLICY and its STORED pack stay administrator-only — reviewing your "
+      "markets is not authority to change when every market's week closes, nor to write the "
+      "tenant's own record of the week",
+      BLOCK.count("admin_only=True)") == 2 and len(_admin_doors) == 2
+      and all("admin_only=True" in h for h in _admin_doors),
+      [h.split("\n", 1)[0] for h in _admin_doors])
+check("e19. the viewer's tier is SERVED, so the page renders what the server decided rather than "
+      "deciding again",
+      "_weekly_review_access_block(pack, access, covered)" in BLOCK and '"level": access' in BLOCK)
 _due = [h for h in _handlers if h.split("\n", 1)[0].startswith('"/weekly-review/run-due"')]
 check("e8. the standing run carries the SWEEP gate — it reads every tenant under the root client, so "
       "no caller's own org could scope it, and without a gate a stranger could name another tenant "
@@ -243,8 +301,11 @@ check("e8. the standing run carries the SWEEP gate — it reads every tenant und
       "the run-due handler must refuse a caller with no NOTIFY_RUN_SECRET")
 check("e9. …and an admin token is not that secret — the two gates are different authorities",
       len(_due) == 1 and "_require_weekly_review" not in _due[0])
-check("e7. the nav entry is admin-gated too, so the tile is not offered to anyone else",
-      re.search(r"href: '/commcalc/weekly-review'[^}]*module: 'admin'", RBAC) is not None)
+check("e7. the nav entry mirrors the SAME rule — the tile is offered to exactly the two tiers the "
+      "server admits, through the one frontend mirror and not a module tick of its own",
+      "REVIEW_GATED" in RBAC
+      and re.search(r"canSeeItem[\s\S]{0,1200}REVIEW_GATED[\s\S]{0,200}canOpenWeeklyReview", RBAC)
+      is not None)
 
 
 print("\n== F. the tenant's own words are a REQUIRED argument ==")

@@ -1,0 +1,75 @@
+// WHO IS OFFERED THE WEEKLY PERFORMANCE REVIEW — the frontend half of §COMMCALC-76.3.
+//
+// Owner 2026-11-16: *"allow access only for the admins"*. Owner 2026-11-30: *"Weekly Performance
+// Review needs access by regional manager in cellfonzrus"*. Both hold, and the second is the reason
+// this file exists: the tile used to be gated on `module: 'admin'`, so a manager the server now
+// admits would have had no door to the page it serves them. A mirror that disagrees with the server
+// is worse than no mirror — in one direction it hides a page somebody may open, in the other it
+// offers one they will be refused.
+//
+// The AUTHORITY is `commcalc/weekly_review.review_access` and the bound on what a covered manager
+// sees is the server's assignment read; neither is decided here. This pins the OFFER, and that the
+// sidebar asks this one mirror rather than a module tick of its own.
+import { describe, it, expect } from 'vitest'
+import { canOpenWeeklyReview, canSeeItem, navBlockReason, REVIEW_GATED, NAV } from '@/lib/rbac'
+import type { Permissions } from '@/lib/rbac'
+
+// `Scope` is narrower than the scopes real role rows carry ('region' / 'regional' are live words the
+// backend's MARKET_OR_WIDER_SCOPES has always accepted), so a role row is built here as the stored
+// JSONB it is rather than pretended into the narrower union.
+const perms = (p: Record<string, unknown>) => p as unknown as Permissions
+
+const PAGE = '/commcalc/weekly-review'
+const item = () => {
+  for (const g of NAV) for (const it of g.items) if (it.href === PAGE) return it
+  throw new Error('the Weekly Performance Review has no nav entry')
+}
+
+describe('canOpenWeeklyReview mirrors the server\'s two tiers', () => {
+  it('offers it to an administrator', () => {
+    expect(canOpenWeeklyReview(perms({ scope: 'all', modules: { admin: true } }))).toBe(true)
+  })
+
+  it('offers it to a manager at market level or wider', () => {
+    for (const scope of ['market', 'region', 'regional', 'all']) {
+      expect(canOpenWeeklyReview(perms({ scope, modules: { commissions: true } }))).toBe(true)
+    }
+  })
+
+  it('refuses a store- or self-scoped login', () => {
+    expect(canOpenWeeklyReview(perms({ scope: 'store', modules: { commissions: true } }))).toBe(false)
+    expect(canOpenWeeklyReview(perms({ scope: 'self' }))).toBe(false)
+  })
+
+  it('refuses a role with NO scope recorded — this surface is deliberately narrow', () => {
+    expect(canOpenWeeklyReview(perms({ modules: { commissions: true } }))).toBe(false)
+  })
+
+  it('honours an explicit per-role grant either way, and never locks a super-admin out', () => {
+    expect(canOpenWeeklyReview(perms({ scope: 'store', pages: { [PAGE]: true } }))).toBe(true)
+    expect(canOpenWeeklyReview(perms({ scope: 'region', pages: { [PAGE]: false } }))).toBe(false)
+    expect(canOpenWeeklyReview(perms({ modules: { admin: true }, pages: { [PAGE]: false } }))).toBe(true)
+  })
+})
+
+describe('the sidebar asks that one mirror, not a module tick of its own', () => {
+  it('has the page in REVIEW_GATED', () => {
+    expect(REVIEW_GATED.has(PAGE)).toBe(true)
+  })
+
+  it('shows the tile to exactly the logins the mirror admits', () => {
+    const regional = perms({ scope: 'region', modules: { commissions: true } })
+    const rep = perms({ scope: 'self', modules: {} })
+    expect(canSeeItem(regional, item())).toBe(true)
+    expect(canSeeItem(rep, item())).toBe(false)
+    expect(canSeeItem(regional, item())).toBe(canOpenWeeklyReview(regional))
+    expect(canSeeItem(rep, item())).toBe(canOpenWeeklyReview(rep))
+  })
+
+  it('explains the refusal in the Roles UI rather than leaving it to be guessed', () => {
+    const why = navBlockReason(perms({ scope: 'self', modules: {} }), item())
+    expect(why).not.toBeNull()
+    expect(String(why?.detail)).toMatch(/market/i)
+    expect(navBlockReason(perms({ scope: 'market', modules: {} }), item())).toBeNull()
+  })
+})
