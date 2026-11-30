@@ -21,6 +21,12 @@ ROUTER = HERE / "app" / "modules" / "core" / "router.py"
 RBAC = ROOT / "frontend" / "src" / "lib" / "rbac.ts"
 MIGRATION = ROOT / "database" / "migrations" / "1140_role_home_retire_seed_defaults.sql"
 
+# THE SET, DECLARED — not a size. Measured live on 2026-11-30: these are every value the setup itself
+# ever wrote as a role's landing (16 + 13 + 5 of the 35 role rows). A bare `len(...) >= 3` would let a
+# value leave the retirement list silently, which is the blindness harness_subject_set_lock forbids;
+# written out, a value that goes names itself here and a human decides whether that is right.
+EXPECTED_RETIRED = {"/commcalc", "/commcalc/targets", "/commcalc/targets/my"}
+
 ok = fail = 0
 
 
@@ -76,7 +82,8 @@ def main() -> int:
        "client does not admit is a redirect loop", default is not None and default == front,
        f"backend={default!r} frontend={front!r}")
     retired = py_retired(rh)
-    ck("A5 the retired-seed list is declared and not empty", len(retired) >= 3, retired)
+    ck("A5 the retired-seed list is EXACTLY the set the setup wrote — a value leaving it names itself",
+       set(retired) == EXPECTED_RETIRED, sorted(set(retired) ^ EXPECTED_RETIRED))
     ck("A6 every retired value is an address", all(r.startswith("/") and "*" not in r for r in retired), retired)
     ck("A7 the default is NOT itself retired — that would resolve to itself forever",
        default not in set(retired), f"{default!r} in {retired}")
