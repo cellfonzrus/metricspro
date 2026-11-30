@@ -15,6 +15,13 @@
 // after an admin designed the dashboard still appears — it is never silently unreachable.
 import type { HubGroup, HubItem } from '@/components/HubTiles'
 import type { NavItem, NavSub, NavLayout } from '@/lib/rbac'
+// VALUE import (the only one here): `workflowTileGroups` reads the NAV rows themselves, because the
+// row IS the one home for where a guided workflow lives (§CORE-58). `navPath` is rbac's own one home
+// for "the path an href gates on"; re-stripping the query here would be a second copy of it.
+// TENANT_NAV, not bare NAV (§38.6): a platform-only GROUP is not a tenant's menu, and reading the
+// unfiltered list is what harness_super_admin_toolbox §E1 fails the build over. The per-ITEM half of
+// the same gate, and every other viewer gate, stays with `hub-gate` where the caller applies it.
+import { TENANT_NAV, navPath } from '@/lib/rbac'
 
 // Canonical API layout shape — mirror of backend tile_layout.sanitize_tile_layout output.
 export type TileLayoutItem = { href: string; icon?: string; label?: string; desc?: string }
@@ -188,6 +195,44 @@ export function subsFromItemTiles(items: NavItem[]): NavSub[] {
     byName[t].push(it)
   }
   return names.map(name => ({ name, items: byName[name] }))
+}
+
+// ── A GUIDED WORKFLOW IS ITS OWN TILE, IN THE GROUP ITS ROW DECLARES (index §CORE-58) ────────────
+// Owner Sanjot, 2026-11-30: *"make schduling and payroll workflos as a separate tiles under
+// schdueling and payroll & hr respectively"*.
+//
+// THE CLASS, not the instance. The instance is "the payroll-run board is a card inside the Workforce
+// hub's Schedule tile". The class is that **"which group does a workflow belong to" was answered
+// twice** — by the row's position in NAV, and by whichever hub page's hand-written `GROUPS` literal
+// listed it — and the two could disagree with nothing failing. So the NAV ROW is the one home
+// (`NavItem.workflow` / `tile` / `blurb`, see rbac.ts) and both hand-woven hubs read it here. The
+// two `/hub/…` paths above are untouched: a group with a designed dashboard already resolves its
+// tiles through `subsFromItemTiles`, which is the same fact read by the other door.
+/** The guided-workflow master tiles of one hand-woven hub page (`/storeops`, `/payroll`): one tile
+ *  per workflow row the hub's OWN NAV group declares, in NAV order.
+ *
+ *  The group is READ off the hub path — the group that carries this page as an item — rather than
+ *  passed in beside it, because a second spelling of "this hub belongs to that group" is the very
+ *  copy this function exists to remove. Each tile holds exactly ONE item, its board, which is how
+ *  `HubTiles` renders it as a card that navigates directly instead of expanding. A hub no group
+ *  declares gets `[]`: a navigation aid that guesses is worse than one that is absent (§CORE-54).
+ *  Gating is NOT done here — the caller passes the result through `hub-gate.gateHubGroups`, the one
+ *  home for "may this viewer open it" (§CORE-06, harness_hub_viewer_gate). PURE. */
+export function workflowTileGroups(hubPath: string): HubGroup[] {
+  const path = navPath(String(hubPath || ''))
+  if (!path || path === '/') return []
+  const group = TENANT_NAV.find(g => g.items.some(it => navPath(it.href) === path))
+  if (!group) return []
+  const out: HubGroup[] = []
+  for (const it of group.items) {
+    const key = (it.workflow || '').trim()
+    const title = (it.tile || '').trim()
+    if (!key || !title) continue
+    const desc = (it.blurb || '').trim()
+    out.push({ title, icon: it.icon, desc,
+               items: [{ href: it.href, icon: it.icon, label: it.label, desc }] })
+  }
+  return out
 }
 
 // ── layout ⇄ HubGroup converters ─────────────────────────────────────────────────────────────────

@@ -723,6 +723,17 @@ on:
       - "frontend/src/components/WorkflowStepBar.tsx"
       - "frontend/src/app/(platform)/layout.tsx"
       - "frontend/prove_workflow_step.mjs"
+      # index §CORE-58 — a guided workflow is its OWN tile, in the group its NAV ROW declares. Named
+      # individually for the §13e reason: the lock sits at the backend root and the proof plus its TS
+      # importer at the frontend root, outside the `backend/app/**` and `frontend/src/**` globs, so a
+      # change to the very thing this lock guards would otherwise SKIP it.
+      - "backend/harness_workflow_tiles.py"
+      - "frontend/prove_workflow_tiles.mjs"
+      - "frontend/src/lib/tile-hubs.ts"
+      - "frontend/src/lib/rbac.ts"
+      - "frontend/src/app/(platform)/storeops/page.tsx"
+      - "frontend/src/app/(platform)/payroll/page.tsx"
+      - "frontend/ts_import.mjs"
       # index §CORE-51 / §STOREOPS-14 — the guided-workflow lock reads the shared home, the
       # Employee Setup flow and its endpoint surface, HR's stage-word home and HR's router
       - "backend/harness_guided_workflow.py"
@@ -3299,6 +3310,42 @@ jobs:
         working-directory: backend
         shell: bash
         run: python3 harness_workflow_index.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # THE WORKFLOW-TILE PLACEMENT LOCK (index §CORE-58, owner 2026-11-30: *"make schduling and payroll
+  # workflos as a separate tiles under schdueling and payroll & hr respectively"*). "Which group does a
+  # workflow belong to" was answered twice — the row's position in NAV, and whichever hand-woven hub's
+  # GROUPS literal listed it — so the payroll-run board sat inside the WORKFORCE hub's Schedule tile. The
+  # row is now the one home and both hubs dereference it; this fails the build if a workflow has no row,
+  # has two, lands in a group nobody declared, or if a hub page starts typing a board path again. It
+  # imports the pure workflow index, so it needs the backend's dependencies; DB-free.
+  workflow-tile-placement-lock:
+    name: Workflow tile placement lock (one home for which group a workflow lives in; both hubs read it)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Install the backend's dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run the workflow-tile placement lock (each workflow is its own tile, in the group its NAV row declares; the payroll run is out of Workforce — index §CORE-58)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_workflow_tiles.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  workflow-tiles-proof:
+    name: A workflow is its own tile (the real rbac.ts + tile-hubs.ts under Node, no React)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Install the frontend's dependencies
+        working-directory: frontend
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prove the tiles each hub renders are derived from its own NAV rows (one item per tile, the payroll board absent from the Workforce hub — index §CORE-58)
+        working-directory: frontend
+        shell: bash
+        run: node prove_workflow_tiles.mjs | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
 
   workflow-step-bar-proof:
     name: Back and Next on a workflow step (the browser's own rules, no React)

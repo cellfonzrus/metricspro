@@ -247,6 +247,7 @@ Primary code homes:
 | CORE-54 | **Every workflow is in one index, and a step screen is not a dead end** | *"when you leave one step to go the next it does not let you go anywhere and yth euser has to search what next, the whole idea of the work flow is lost"*. §CORE-51 gives each step the address of the screen where the work is really done — and that screen has never heard of the workflow, so following a step was a one-way door. Who knows what the workflows ARE, where does Back and Next come from, why can a step not be identified from the path, and what fails the build when a fourth workflow forgets the index or a board goes back to linking a bare screen? |
 | CORE-55 | **A one home the siblings cannot dereference is not a one home** | The daily access probe found seven storevisit visit-lifecycle writes that took no `authorization` parameter at all, so they could not ask who was calling — while the sibling router in the same module asks on all nine of its writes. And the control built to catch exactly this, one day earlier, swept only its OWN directory. Who owns the sweep now, why is a module's gate vocabulary a required argument, what is deliberately left to the owner, and what fails the build when a route stops asking? |
 | CORE-57 | **A control each module must volunteer for does not measure the platform** | Three modules in three days were found with write routes that take no `authorization` parameter at all and so cannot ask who is calling — `storeops`, then `storevisit`, then `supply` — each one by the rotation happening to land on it, because the sweep built to catch the class was opt-in and only two modules of twenty-two had opted in. Who sweeps every module now with no list to maintain, how big is the debt really, why is it declared rather than gated in one change, and what stops a gate's own DOCSTRING satisfying the check? |
+| CORE-58 | **A guided workflow is its own tile, in the group its row declares** | *"make schduling and payroll workflos as a separate tiles under schdueling and payroll & hr respectively"*. The payroll-run flow was a card stacked inside the WORKFORCE hub's 'Schedule' tile, and Payroll & HR had no workflow tile at all — because "which group does a workflow belong to" was answered twice, by the row's position in NAV and by whichever hub page's literal listed it. Where is placement declared now, why is the report category deliberately left alone, and what fails the build when a fourth workflow is placed twice or not at all? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
 | CORE-32 | **A guard that reads source code must be told f-strings exist** | Found by running the suite on a newer interpreter than CI's: the guard that stops our own setup internals reaching a customer was RED on Python 3.13 and GREEN on 3.11. PEP 701 stopped making an f-string one string token, so it had stopped seeing f-strings — and the same file held a SECOND reader of the same fact that had been taught the new shape. What proves a capability that depends on the interpreter, when CI pins one? |
@@ -19140,6 +19141,9 @@ toolbox under different tiles to make it easy"*.
   groups: what the tenant configuration screens list.
 - **`NavItem.tile`** — the master tile an item sits on when nothing is saved. **`tile-hubs.subsFromItemTiles(items)`** turns it
   into sub-categories. Hub precedence: saved layout > tenant `/admin/menu` subs > `NavItem.tile` > auto-chunking.
+  The SAME field is the second door's fact: on a row that also declares `workflow` it names the tile that workflow IS, and
+  the two HAND-WOVEN hubs (`/storeops`, `/payroll`) read it through **`tile-hubs.workflowTileGroups(hubPath)`** — one home for
+  which group a guided workflow lives in (§CORE-58).
 
 ### 38.3 The tiles (built-in; the Designer can re-arrange)
 | Tile | Screens (each a copy — real home in brackets) |
@@ -27315,6 +27319,7 @@ status word rather than a blank that reads as nil.
 | STOREOPS-17 | storeops, core, notify |
 | CORE-56 | core |
 | CORE-57 | core, supply |
+| CORE-58 | core, storeops |
 <!-- SECTION-REGISTER:END -->
 
 ### CORE-01.6 Modules no section documents yet
@@ -55385,7 +55390,7 @@ test, and §G5 of the lock fails the build on a literal copy.
 |---|---|
 | `GET /storeops/employee-setup` | the BOARD: every person's status, where each picks up, `summary` (count per status + `stuck_at`), the six step declarations, every status word, `inactive_hidden`, `blockers`. ALL the standard filters (`stores` / `markets` / `reps`) plus `status`, and **active-only by default through `core/roster_visibility` with `include_inactive` as the one spelling** (§CORE-45) |
 | `GET /storeops/employee-setup/{employee_id}` | one person's rail: the six steps, what each is waiting on, and where to go and do it. An INACTIVE person is readable and says so — a 404 there would read as "this person does not exist" |
-| screen `/storeops/setup/employee-workflow` | "Employee Setup Workflow", a Workforce-hub tile (`tileOnly`, scopes `all`/`market` — the same audience as the form it leads into). Exports + the Send bar, the standard filter bar, the step list, the board, and one person's rail inline. It words **no status of its own**: `statuses` arrives with the response |
+| screen `/storeops/setup/employee-workflow` | "Employee Setup Workflow", a Workforce-hub tile OF ITS OWN since 2026-11-30 (§CORE-58 — it was a card inside the Employee Setup tile; `tileOnly`, scopes `all`/`market` — the same audience as the form it leads into). Exports + the Send bar, the standard filter bar, the step list, the board, and one person's rail inline. It words **no status of its own**: `statuses` arrives with the response |
 
 No migration, no table, no money. The flow reads `storeops.employees`, `storeops.app_users`,
 `storeops.roles`, `storeops.employee_onboarding(_profile)`, `storeops.onboarding_task` and
@@ -55480,7 +55485,7 @@ lamps, resume, progress — §CORE-51), `storeops/schedule_hours.shift_hours` / 
 |---|---|
 | what the five steps mean, and what each is waiting on | `backend/app/modules/storeops/schedule_week_flow.py` (pure) |
 | the board, and one store-week's rail | `backend/app/modules/storeops/schedule_week_api.py` — `GET /storeops/schedule-workflow`, `GET /storeops/schedule-workflow/{store_code}` |
-| the screen | `frontend/src/app/(platform)/storeops/schedule-workflow/page.tsx` (Workforce hub tile, scopes `all` + `market`) |
+| the screen | `frontend/src/app/(platform)/storeops/schedule-workflow/page.tsx` (its OWN tile on the Workforce hub since 2026-11-30, §CORE-58; scopes `all` + `market`) |
 
 **Tests.** `backend/tests/unit/test_schedule_week_flow.py` (52) and
 `backend/tests/integration/test_schedule_workflow_endpoint.py` (27, over two tenants with different
@@ -55563,7 +55568,7 @@ new was derived, and there is no migration.
 |---|---|
 | what the seven checks mean, and what each waits on | `backend/app/modules/storeops/payroll_run_flow.py` (pure) |
 | the board, and one store's rail | `backend/app/modules/storeops/payroll_run_api.py` — `GET /storeops/payroll-workflow`, `GET /storeops/payroll-workflow/{store_code}` |
-| the screen | `frontend/src/app/(platform)/storeops/payroll-workflow/page.tsx` (Workforce hub tile, scopes `all` + `market`) |
+| the screen | `frontend/src/app/(platform)/storeops/payroll-workflow/page.tsx` (its OWN tile on the **Payroll & HR** hub `/payroll`, and a Payroll & HR menu row, since 2026-11-30 — §CORE-58 moved both out of Workforce; scopes `all` + `market`, unchanged) |
 
 **Tests.** `backend/tests/unit/test_payroll_run_flow.py` (54) and
 `backend/tests/integration/test_payroll_workflow_endpoint.py` (30, over a weekly and a fortnightly
@@ -56473,3 +56478,98 @@ one surface over) § §CORE-42 (the daily probe whose rotation found it) § §CO
 question, still a gap here) § §CORE-33 (what a confined employee may reach, which refuses supply
 outright) § §CORE-53 (why a measurement must not refuse to measure) § §36 (the supply ordering
 module itself) § §CORE-01.5 (the section register).
+
+## §CORE-58. A GUIDED WORKFLOW IS ITS OWN TILE, IN THE GROUP ITS ROW DECLARES (owner 2026-11-30)
+
+**What was asked for**, verbatim: *"make schduling and payroll workflos as a separate tiles under
+schdueling and payroll & hr respectively"*.
+
+### §CORE-58.1 The instance
+
+The three guided workflows of §CORE-54 each have a board. Two of them — the scheduling flow
+(§STOREOPS-15) and the payroll-run flow (§STOREOPS-16) — were stacked as 🧭 CARDS INSIDE the
+Workforce hub's **'Schedule'** master tile, and all three menu rows sat in the **Workforce** NAV
+group. Payroll & HR, which has its own group and its own hub, carried no workflow row and no
+workflow tile at all. So the one guided flow somebody opens to RUN A PAY PERIOD — seven checks
+ending at the run gate — was two clicks deep inside a tile about building next week's shifts, in
+the wrong module's hub.
+
+### §CORE-58.2 The class, named before the fix
+
+The instance is "the payroll board is in the Schedule tile". The class is that **"which group does
+a workflow belong to" was answered TWICE** — once by the row's position in `rbac.NAV`, and once by
+whichever hand-woven hub page's `GROUPS` literal happened to list it — and the two could disagree
+with nothing failing, because both halves look right on their own. That is the duplicate defect the
+index rules already forbid, and this instance was the two answers disagreeing at once. A fourth
+workflow written by hand could land in one group's menu and the other group's hub, or in two hubs,
+or in none.
+
+### §CORE-58.3 The one home
+
+| fact | one home | who dereferences it |
+| --- | --- | --- |
+| what the workflows ARE (key, title, board, steps) | `backend/app/modules/core/workflow_index.WORKFLOWS` (§CORE-54), unchanged — it gains NO group field, because placement is a menu fact and a copy there would be the second answer again | the boards, the step bar, and this lock's expected set |
+| WHICH GROUP a workflow lives in, and the tile it IS | **the workflow's own NAV row** in `frontend/src/lib/rbac.ts` — it already carried the board, label, icon, module and scopes, and now carries `workflow` (the index key), `tile` (the master tile it IS, the field §38 already defined for this question) and `blurb` (the line that tile shows) | the sidebar (as before), and both hand-woven hubs through the reader below |
+| the tiles a hand-woven hub renders for them | `frontend/src/lib/tile-hubs.workflowTileGroups(hubPath)` — resolves the GROUP from the hub path (the group that carries that page as an item), then emits one tile per workflow row, each holding exactly ONE item so `HubTiles` renders a card that navigates directly | `(platform)/storeops/page.tsx`, `(platform)/payroll/page.tsx` — each spreads it at the head of its `GROUPS` literal and still passes the whole literal through `hub-gate.gateHubGroups` |
+| which `tile` a page sits on for a `/hub/…` designed dashboard | `tile-hubs.subsFromItemTiles` (§38), unchanged | the generic hub + the Dashboard Designer — **the same `tile` field, read by the other door**, which is why this is an extension rather than a sibling |
+
+Reading `TENANT_NAV` rather than bare `NAV` is deliberate (§38.6): a platform-only group is not a
+tenant's menu, and `harness_super_admin_toolbox` §E1 fails the build on a consumer that walks the
+unfiltered list. Every per-viewer gate stays in `hub-gate` where the caller applies it — this
+function decides placement, never permission.
+
+### §CORE-58.4 What moved, and what deliberately did not
+
+- The payroll-run **row** moved from the Workforce group to Payroll & HR; its `module: 'storeops'`
+  and `scopes: ['all', 'market']` are byte-identical, so **no role is re-seeded and no permission
+  surface changed**. `tileOnly` stays true on all three, and each now has a tile of its own, so
+  nothing is stranded (`harness_nav_reachability`, §CORE-06.5).
+- The employee-setup flow is **also** its own tile now, led off the same declaration. The rule is
+  "a guided workflow is its own tile", not "these two are" — one mechanism, no special case.
+- `REPORT_DIRECTORY` is **untouched**: all three boards stay in the `ops` report category. Which
+  report AREA a page is filed under is a different fact from which module group owns it (plenty of
+  pages differ), and moving it would change which report-area grant reveals the board — a
+  permission change nobody asked for.
+- No migration, no money path, no endpoint: `GET /api/v1/core/workflows` and the three board
+  endpoints are unchanged.
+
+### §CORE-58.5 Every tenant, by construction
+
+Nothing here is a house default standing in for a tenant's vocabulary (the 2026-10-30 directive).
+The tiles are each tenant's OWN gated surfaces: the rows pass through the same `hub-gate` stack the
+sidebar and the route guard apply, a tile left with no reachable page is dropped whole, and a
+tenant whose business type hides the group simply has no hub to render them on. A tenant's menu
+nickname renames the GROUP it displays; placement keys on the house group name, so renaming cannot
+move a workflow.
+
+### §CORE-58.6 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+| asked | found | what was done |
+|---|---|---|
+| "does anything already answer *which tile does this page sit on*?" | **Yes** — `NavItem.tile` + `tile-hubs.subsFromItemTiles` (§38), for groups with a `/hub/…` designed dashboard. | **EXTENDED, not duplicated.** The workflow rows declare their tile in that same field; the new reader is the second door onto one fact, and §D9 of the lock fails the build if the `/hub/…` door stops reading it. |
+| "does anything already know what the workflows are?" | **Yes** — `core/workflow_index` (§CORE-54). | Not copied: the lock derives its expected set from it, and §A8 fails the build if that index ever grows a group field of its own. |
+| "is there already a gate for what a hub may offer a viewer?" | **Yes** — `lib/hub-gate.useHubGate` (§CORE-06, `harness_hub_viewer_gate`). | Reused verbatim: the derived tiles go through `gateHubGroups` with the rest of the literal; the new function applies no predicate. |
+| "could the hub pages keep their own cards and just be checked?" | They could, and that is what they did. | Rejected: a hand-edited pair of lists verified by a lock is still two copies, and CLAUDE.md's 2026-09-20 directive names writing the registry without wiring the callers as "not a fix at all". |
+
+### §CORE-58.7 The lock, the proof, and the gates
+
+- `backend/harness_workflow_tiles.py` (**56 checks**, DB-free, stdlib only), CI job
+  `workflow-tile-placement-lock`. It fails the build when a workflow has no NAV row or two, when a
+  row's href is not the board the index declares, when a row loses `tile` / `blurb` / `tileOnly` /
+  its module+scopes, when a workflow sits in a group the lock's module-level declaration does not
+  name (asserted by **equality**, never a size bound — `harness_subject_set_lock` §B1), when either
+  hub page stops asking `workflowTileGroups`, types a board path or a workflow key itself, or stops
+  passing its literal through the viewer gate, when ANY other frontend surface types a board path,
+  and when the reader starts naming a group, a hub or a key of its own. §F patches the pre-fix
+  source back in: **armed, not assumed** — restoring the payroll row to Workforce and the hand-written
+  card to the Workforce hub turns §B1, §B2, §C2, §C3, §C7 and §C8 red by name.
+- `frontend/prove_workflow_tiles.mjs` (**22 checks**), CI job `workflow-tiles-proof` — the REAL
+  `rbac.ts` and `tile-hubs.ts` under Node 22 via `ts_import.mjs`: each hub renders exactly its own
+  group's workflows, every tile holds one item, the payroll board is absent from the Workforce hub,
+  an unknown hub renders nothing, and the two hubs partition the three workflows.
+
+**Cross-references:** §CORE-54 (the workflow index, the authority on what a workflow is) §
+§STOREOPS-14 / §STOREOPS-15 / §STOREOPS-16 (the three flows) § §38 / §38.6 (`NavItem.tile` and the
+platform-only gate this reader honours) § §CORE-06.5 (a `tileOnly` row is only skipped while its
+tile exists) § §CORE-56 (the tiled landing, one tile per module — the group tiles this sits inside)
+§ §CORE-01.5 (the section register).
