@@ -1735,6 +1735,9 @@ on:
       # — so a change to the very thing a lock guards would otherwise SKIP that lock.
       - "backend/harness_user_ui_pref.py"
       - "backend/harness_landing_tiles_lock.py"
+      - "backend/harness_role_home_lock.py"
+      - "backend/app/modules/core/role_home.py"
+      - "database/migrations/1140_role_home_retire_seed_defaults.sql"
       - "frontend/prove_landing_tiles.mjs"
       - "frontend/ts_import.mjs"
       - "database/migrations/1139_user_ui_pref.sql"
@@ -2113,6 +2116,9 @@ jobs:
       - name: Run the tiled-landing un-wiring lock (the route is named once; the sidebar ASKS sidebarRail rather than re-deriving the rail; the checkboxes and the tiles are ONE derivation; the client and server defaults are equal; the preference has one store and no per-device copy — index §CORE-56)
         working-directory: backend
         run: python3 harness_landing_tiles_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the role-landing un-wiring lock (the two runtimes name the SAME landing; no seed copies the default back into a data row; the me payload asks the one home; the client keeps no copy of the retired list — index §CORE-56.10)
+        working-directory: backend
+        run: python3 harness_role_home_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the Super Admin Toolbox lock (platform-only tiles are copies with a real home and a real route; one gate reads super_admin, never modules.admin; every NAV consumer asks platformOK or reads TENANT_NAV — index §38)
         working-directory: backend
         run: python3 harness_super_admin_toolbox.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
