@@ -211,6 +211,12 @@ jobs:
       - name: harness_feed_day_coverage
         working-directory: backend
         run: python harness_feed_day_coverage.py
+      # A P&L line whose feed has not reached the period's horizon must SAY so, and the feed event
+      # each gross-profit line rests on must stay declared and wired (index §ACCOUNT-07). Wired on
+      # the day the harness was written — a harness no workflow runs is a file, not a gate.
+      - name: harness_feed_period_coverage
+        working-directory: backend
+        run: python harness_feed_period_coverage.py
 
   portal-login-import-lock:
     # A credential may not travel through a file to reach the database (index §COMMCALC-83). The

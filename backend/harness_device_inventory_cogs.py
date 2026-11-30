@@ -111,11 +111,28 @@ class _Q:
     def select(self, *_a, **_k):
         return self
 
-    def order(self, *_a, **_k):
+    def order(self, *a, **k):
+        # Really ORDERS. §J asks the ledger for its newest `date_sold` with order+limit(1), and a
+        # no-op sort would have let the fixture's row order answer a question the database answers.
+        if a:
+            col = a[0]
+            rows = sorted((r for r in self._rows if r.get(col) is not None),
+                          key=lambda r: str(r.get(col)), reverse=bool(k.get("desc")))
+            return _Q(rows + [r for r in self._rows if r.get(col) is None], self._seen)
         return self
 
-    def limit(self, _n):
-        return self
+    def limit(self, n):
+        return _Q(self._rows[:n], self._seen)
+
+    def gte(self, col, val):
+        self._seen.add(col)
+        return _Q([r for r in self._rows
+                   if r.get(col) is not None and str(r.get(col)) >= str(val)], self._seen)
+
+    def lte(self, col, val):
+        self._seen.add(col)
+        return _Q([r for r in self._rows
+                   if r.get(col) is not None and str(r.get(col)) <= str(val)], self._seen)
 
     def eq(self, col, val):
         self._seen.add(col)
@@ -964,6 +981,122 @@ check("I17 no distributor, carrier or tenant name decides whether a row prices a
       not [w for w in BANNED
            if w in _fn_source(_DCG, "_ma_row_prices_a_device").lower()
            or w in _fn_source(_DCG, "ma_device_product_names").lower()])
+
+
+# ══ §J — AND THE COST THE LEDGER HAS NOT STAMPED YET SAYS SO (owner report 2026-11-30) ═══════════
+# THE SIBLING OF §A, FOUND ON THE SAME LINE. §A proved the basis: `device_cost` is recognised at the
+# distributor's `date_sold`. What §A could not say is what happens while the distributor has not
+# stamped it yet — and on 2026-11-30 that was the whole of a reported defect. The house P&L showed
+# November +$207,645.25 against October −$28,443.17 because `device_cost` carried 18 days of the
+# month (asset_ledger `date_sold` through 11-18, a clean cliff to zero for twelve days) while the
+# `vip_reimb` revenue it pays for carried 27 (the carrier statement, swept daily). 325 of the 340
+# ledger-known handsets the POS sold on 11-19…11-30 had no `date_sold` at all, against 0 of 554 for
+# the 11-01…11-18 cohort, so ≈$102k–113k of cost was out of the books with nothing saying so.
+#
+# The DEPTH rule and its own locks live in `harness_feed_period_coverage.py` (index §77). What is
+# proved HERE, where the basis lives, is the part that belongs to this mechanism: that the accrual
+# basis's own feed event is the one the depth is measured on, and that the recogniser and the
+# disclosure can never name different columns.
+section("J. A handset the distributor has not stamped sold yet is a SHORT feed, not a cheap month")
+
+from app.modules.commcalc import feed_day_coverage as _fdc                      # noqa: E402
+
+# The same four handsets, told as the live November was: the newest `date_sold` stops before the
+# month does. `acquired_date` stops earlier still — the distributor bills in weekly batches.
+_NOV_LEDGER = [{"org_id": ORG, "esn_imei": "99000000000011%d" % i, "store": STORE_A,
+                "category": "Sold and Reimbursed", "status": "Open", "owed_to_vip": 300.0,
+                "acquired_date": "2026-11-12", "date_sold": d, "selling_price": 330.0}
+               for i, d in enumerate(("2026-11-02", "2026-11-09", "2026-11-18"))]
+# and one unit the POS has sold but the distributor has not stamped — no `date_sold`, no COGS.
+_NOV_LEDGER.append({"org_id": ORG, "esn_imei": "990000000000199", "store": STORE_A,
+                    "category": "Sold and Reimbursed", "status": "Open", "owed_to_vip": 0.0,
+                    "acquired_date": "2026-11-12", "date_sold": None, "selling_price": 0.0})
+_NOV_COMP = [{"org_id": ORG, "begin_date": d, "payment_amount": 100.0}
+             for d in ("2026-11-01", "2026-11-18", "2026-11-27")]
+_nov_client = FakeClient({"commcalc.asset_ledger": _NOV_LEDGER,
+                          "commcalc.raw_comp_report": _NOV_COMP})
+
+_depths = coa.feed_line_depths(_nov_client, ORG, "2026-11", "asset_ledger", "carrier_paid")
+check("J1 the COGS line's depth is read on the ACCRUAL basis's own event column (date_sold)",
+      _depths["device_cost"]["through"] == "2026-11-18"
+      and _depths["device_cost"]["source"].endswith(".date_sold"),
+      str(_depths["device_cost"]))
+check("J2 the reimbursement line's depth is read on the carrier statement the org declared",
+      _depths["vip_reimb"]["through"] == "2026-11-27"
+      and _depths["vip_reimb"]["source"].endswith(".begin_date"),
+      str(_depths["vip_reimb"]))
+check("J3 the SAME ledger read for FEES uses acquired_date — one feed, two events, two depths",
+      _depths["vip_fees"]["through"] == "2026-11-12", str(_depths["vip_fees"]))
+
+_cov = _fdc.period_depth("2026-11", _depths, today=__import__("datetime").date(2026, 11, 30))
+check("J4 so the cost line is reported SHORT of the revenue line it pays for, by 9 days",
+      _cov["lines"]["device_cost"]["state"] == _fdc.DEPTH_SHORT
+      and _cov["lines"]["device_cost"]["days_short"] == 9, str(_cov["lines"]["device_cost"]))
+check("J5 and the revenue line, being the deepest feed, is not itself flagged",
+      _cov["lines"]["vip_reimb"]["state"] == _fdc.DEPTH_MEASURED)
+
+# UNDECLARED org: the POS books the cost at the sale, so cost and revenue ride ONE feed and the
+# asymmetry cannot arise. The depth must follow the DECLARATION, not the table.
+_pos_client = FakeClient({"commcalc.daily_sales_feed":
+                          [{"org_id": ORG, "trans_date": "2026-11-26"}],
+                          "commcalc.asset_ledger": _NOV_LEDGER})
+_pos_depths = coa.feed_line_depths(_pos_client, ORG, "2026-11", None, None)
+check("J6 an org that has NOT declared the accrual basis has its cost depth read off the POS feed",
+      _pos_depths["device_cost"]["through"] == "2026-11-26"
+      and _pos_depths["device_cost"]["source"].endswith(".trans_date"), str(_pos_depths["device_cost"]))
+check("J7 and its reimbursement line follows the distributor claim it books instead",
+      _pos_depths["vip_reimb"]["source"].endswith(".reimbursement_date"))
+
+# ORG SCOPING — §E's discipline applied to the new read.
+_other = FakeClient({"commcalc.asset_ledger":
+                     [dict(r, org_id=OTHER_ORG, date_sold="2026-11-29") for r in _NOV_LEDGER]})
+_leak = coa.feed_line_depths(_other, ORG, "2026-11", "asset_ledger", "carrier_paid")
+check("J8 another tenant's deeper ledger never answers this org's depth (org-scoped, fails closed)",
+      _leak["device_cost"]["through"] is None, str(_leak["device_cost"]))
+check("J9 and the read filters on org_id, proved by the recorded filter columns",
+      "org_id" in _other.filters)
+
+# A READ THAT COULD NOT HAPPEN IS NOT A MEASUREMENT (the §PAYABLES-02 / `can_date` distinction).
+class _BoomClient(FakeClient):
+    def table(self, name):
+        raise RuntimeError("feed unreadable")
+
+_boom = coa.feed_line_depths(_BoomClient({}), ORG, "2026-11", "asset_ledger", "carrier_paid")
+check("J10 an unreadable feed answers measured=False, so nothing is claimed about its line",
+      _boom["device_cost"]["measured"] is False and _boom["device_cost"]["through"] is None)
+_bcov = _fdc.period_depth("2026-11", _boom, today=__import__("datetime").date(2026, 11, 30))
+check("J11 and that line is never reported SHORT or COMPLETE on a read that did not happen",
+      _bcov["lines"]["device_cost"]["state"] == _fdc.DEPTH_UNREAD
+      and "device_cost" not in _bcov["short"])
+
+# THE TWO CANNOT NAME DIFFERENT COLUMNS. `device_cogs._vip_sold_cost` recognises the cost at
+# `date_sold`; the disclosure above measures the depth of `date_sold`. If a future change moves the
+# recogniser to another column, this goes red rather than disclosing the depth of a column nobody books.
+_DC_SRC = open(os.path.join(HERE, "app/modules/account/device_cogs.py")).read()
+check("J12 the recogniser books on `date_sold`, which is the column the disclosure measures",
+      "date_sold" in _fn_source(_DC_SRC, "_vip_sold_cost")
+      and coa.pl_line_feeds("asset_ledger", None)["device_cost"][0][1] == "date_sold")
+check("J13 and `vip_fees` books on acquired_date, which is the column declared for it",
+      coa.pl_line_feeds("asset_ledger", None)["vip_fees"][0][1] == "acquired_date"
+      and 'add("vip_fees"' in open(os.path.join(HERE, "app/modules/account/coa.py")).read())
+# RULE TWO on the new declaration. The CHART'S OWN LINE KEYS are stripped before the scan: a key
+# like the ePay service-charge line is the shared chart's word for an account, already in `PL_SPEC`
+# on every tenant's statement, and is not a branch on who the processor is. What must contain no
+# vendor word is the DECISION — which table, which column, and which declaration chooses them.
+_PLF = _fn_source(open(os.path.join(HERE, "app/modules/account/coa.py")).read(), "pl_line_feeds")
+_decision = _PLF
+for _k, *_rest in coa.PL_SPEC:
+    _decision = _decision.replace('"%s"' % _k, "LINE")
+check("J14 RULE TWO on the new declaration — no tenant or vendor name decides a feed",
+      not [w for w in BANNED if w in _decision.lower()],
+      str([w for w in BANNED if w in _decision.lower()]))
+check("J14b and the stripping is honest — the chart keys really were the only hits",
+      "epay_fee_income" in _PLF and "epay_fee_income" not in _decision)
+check("J15 and no dollar is read by the depth leg — it selects a DATE column and nothing else",
+      ".select(column)" in _fn_source(
+          open(os.path.join(HERE, "app/modules/account/coa.py")).read(), "feed_line_depths")
+      or "select(column)" in _fn_source(
+          open(os.path.join(HERE, "app/modules/account/coa.py")).read(), "feed_line_depths"))
 
 
 print("\n%s\n%d passed, %d failed" % ("=" * 78, P, F))
