@@ -23,15 +23,25 @@
 --
 -- THE RESTATEMENT THIS BASIS PRODUCES (measured live, read-only, declared device lines only)
 -- -----------------------------------------------------------------------------------------
---   month     units  priced  priced COGS   unpriced  estimated   NEW COGS     now (date_sold)   delta
---   2026-09   1,121   1,117    420,518.83         1     599.99    421,118.82      419,348.87   +1,769.95
---   2026-10   1,161   1,151    440,888.49        10   3,209.90    444,098.39      441,638.46   +2,459.93
---   2026-11     889     487    179,555.13       363 145,926.42    325,481.55      169,395.49 +156,086.06
+-- RE-MEASURED after the refund-sign fix (see "A refund is not a negative quantity", below). An
+-- EARLIER set of figures stood here and is superseded; it was measured while a refunded handset's
+-- cost could book twice. These are the figures the PR body carries, and the two must agree.
 --
--- Read the shape: for the two SETTLED months the restatement is immaterial (+$1,770 and +$2,460),
--- because once the distributor catches up the two bases agree. The whole effect is the OPEN month,
--- which is exactly the defect. Net income after the change: November +$51,559.19 and October
--- -$30,903.10 on the device line alone.
+--   month  units(net) priced  priced COGS   est.  est. COGS    NEW COGS   now (date_sold)     delta
+--   2026-09   1,112   1,109    416,878.91     0       0.00    416,878.91     419,348.87   -2,469.96
+--   2026-10   1,163   1,154    441,128.46     9   2,609.91    443,738.37     441,638.46   +2,099.91
+--   2026-11     895     489    180,355.11   361 146,176.39    326,531.50     169,395.49  +157,136.01
+--
+-- Read the shape: for the two SETTLED months the restatement is immaterial, and SEPTEMBER'S DEVICE
+-- COST FALLS ($2,469.96), so its net income IMPROVES — the two bases agree once the distributor has
+-- caught up, and the sign can land either way. The whole effect is the OPEN month, which is exactly
+-- the defect. Net income after the change, on the device line alone: November +$207,645.25 ->
+-- +$50,509.24, October -$28,443.17 -> -$30,543.08.
+--
+-- NOT THE WHOLE PICTURE, and nobody should read these as the months' real profit: §ACCOUNT-07.2's
+-- labour hole is still open on this org ($127,289.93 salaries + $16,446.01 rep commission =
+-- $143,735.94/month unbooked for October and November, a TENANT DATA GAP, not a code defect). With
+-- that stated, November reads about -$93,227 and October about -$174,279.
 --
 -- VALUES
 --   device_cost_basis           'pos'          sale-time point-of-sale cost (`ext - gp`).

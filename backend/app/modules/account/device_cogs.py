@@ -1024,9 +1024,14 @@ def pos_sale_note(meta):
 #: carry the column at all, and selecting a feed-absent column THROWS — which would have degraded
 #: this money path to the monthly archive alone, and the house org has no archive row for September,
 #: October or November 2026, so it would have recognised NOTHING. (2) Even where the column exists it
-#: cannot carry the sign: measured live (house org, Jul–Aug 2026) all 215 `trans_type = 'Return'`
-#: lines carry a POSITIVE quantity, so quantity-based netting would recognise a refunded handset's
-#: cost TWICE instead of netting it to zero.
+#: cannot carry the sign. RE-MEASURED 2026-11-30 (read-only, whole table, correcting an earlier note
+#: here that said Return lines carry a POSITIVE quantity — they do not, and the truth is worse):
+#: on the house org EVERY `raw_sales` row has `quantity` NULL — Sale 155,101, Return 562,
+#: Exchange 14, zero non-null values — so the column carries no sign whatsoever. Platform-wide the
+#: 7,931 rows that DO hold a negative quantity all have a NULL `trans_type`, i.e. a different
+#: population from the one a return is identified by. Either way quantity-based netting would
+#: recognise a refunded handset's cost TWICE instead of netting it to zero. Do not reach for a
+#: `coalesce` here: there is no value to coalesce.
 #:
 #: So the SIGN comes from the one home that already decides what a return is
 #: (`gp_report.countable_sale_skip_reason`), and the netting arithmetic stays

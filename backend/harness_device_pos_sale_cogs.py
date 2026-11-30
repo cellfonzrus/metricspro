@@ -222,10 +222,11 @@ SALES_ROWS = [
     ("990000000000007", DEPT, 1, "2026-11-27", "T7"),
     ("990000000000008", DEPT, 1, "2026-11-28", "T8"),
     # SOLD THEN REFUNDED inside the same period: nets to zero, so nothing went out of the door.
-    # NOTE THE LIVE SHAPE — the refund line carries a POSITIVE unit and is a refund only because
-    # `trans_type` says so (measured live, house org Jul–Aug 2026: all 215 `Return` lines carry a
-    # positive quantity). A netting that takes its sign from the quantity would recognise this
-    # handset's cost TWICE.
+    # The refund line carries a POSITIVE unit and is a refund only because `trans_type` says so.
+    # That positive is DELIBERATELY ADVERSARIAL, not a copy of the live shape: re-measured
+    # 2026-11-30, the house org's `raw_sales.quantity` is NULL on every row, so live it carries no
+    # sign at all. A positive is the strictly harder case — it is the one value that would make a
+    # quantity-based netting recognise this handset's cost TWICE, so the fixture keeps it.
     ("990000000000011", DEPT, 1, "2026-11-10", "T9"),
     ("990000000000011", DEPT, 1, "2026-11-11", "T10"),
     # A handset the POS rang out that the distributor's ledger does not know AT ALL — a trade-in, a
@@ -243,8 +244,9 @@ REFUND_TRANS_ID = "T10"
 def sale_rows(dept_of=None, org=ORG, with_quantity=False):
     """The period's POS lines in the LIVE feed's shape: NO `quantity` column (the feed has none) and
     a refund identified only by `trans_type`. `with_quantity=True` adds the monthly archive's
-    `quantity` column — POSITIVE on the refund line, as the live archive carries it — so §I can prove
-    the sign is not taken from it."""
+    `quantity` column with a POSITIVE value on the refund line — deliberately adversarial rather than
+    live-shaped (live, that column is NULL on every house-org row) — so §I can prove the sign is not
+    taken from it."""
     out = []
     for imei, dept, qty, day, tid in SALES_ROWS:
         d = dept if dept == "Ondigo" else (dept_of or dept)
