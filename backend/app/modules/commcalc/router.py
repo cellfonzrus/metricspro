@@ -53526,6 +53526,43 @@ def _weekly_review_stamp(rows, canon):
     return rows
 
 
+def _weekly_review_stamp_people(facts, org_id):
+    """Stamp every rep row with WHICH PERSON it names, in one identity space for the whole pack.
+
+    ★ A COUNT OF ROWS IS NOT A COUNT OF PEOPLE ★ (owner 2026-11-30: *"we dont have 84 reps , why it
+    shows 84 reps"*). The Daily Action Plan returns one row per rep PER STORE and the pay engine can
+    pay one rep at two stores, so the two items whose UNIT is people must count people. Measured on
+    the November pack for the house org: 84 rep rows, 40 people.
+
+    ONE HOME, DEREFERENCED: `core/person_identity.people` decides who is one person, over the
+    tenant's OWN declared alias map (`_rep_canon_map`, the same declarations every pay surface reads)
+    unioned with the order-free fold. Nothing about identity is spelled here, and the fold is handed
+    the answer rather than deciding it — the same shape as the store resolver above.
+
+    NEVER RAISES: an identity read that fails leaves the rows unstamped, and `row_person_key` then
+    counts each spelling separately — over-counting, which is the direction that shows a person
+    rather than hiding one.
+    """
+    rows = []
+    for key in ("commission", "rep_watch"):
+        rows.extend(_wrev.fact_rows(facts.get(key)) or [])
+    if not rows:
+        return facts
+    try:
+        from app.modules.core import person_identity as _pi_identity
+        try:
+            links = _rep_canon_map(sb(), org_id) or {}
+        except Exception as e:
+            print(f"WARN weekly-review alias map unreadable for {org_id}: {e}")
+            links = {}
+        groups = _pi_identity.people([_wrev.row_person_key(r) for r in rows], links=links)
+        for r in rows:
+            r[_wrev.PERSON_KEY_FIELD] = groups.get(_wrev.row_person_key(r), "")
+    except Exception as e:
+        print(f"WARN weekly-review identity pass failed for {org_id}: {e}")
+    return facts
+
+
 async def _weekly_review_facts(client, org_id, authorization, week, period, canon=None):
     """Read every item's facts ONCE for the whole tenant. Each read is independently guarded: an item
     whose source is down is handed in as `Unreadable` with the reason, and the other six still
@@ -53636,6 +53673,8 @@ async def _weekly_review_facts(client, org_id, authorization, week, period, cano
     if canon is not None:
         for _k in ("profit", "commission", "accessory", "rep_watch", "payroll"):
             _weekly_review_stamp(_wrev.fact_rows(facts.get(_k)), canon)
+    # …and ONE identity space for the two items counted in people.
+    _weekly_review_stamp_people(facts, org_id)
 
     try:
         from datetime import timedelta as _td, date as _dt
