@@ -53441,7 +53441,7 @@ def _weekly_review_caller(authorization, org_id):
 
 
 def _weekly_review_covered(authorization, org_id):
-    """(store codes, markets) this login is ASSIGNED to manage — both DEREFERENCED, never derived.
+    """(store codes, market labels) this login is ASSIGNED to manage — both DEREFERENCED, never derived.
 
     · the stores  ← `storeops.router._caller_org_unit_codes`, the org tree ALONE: the span RPC over
       explicit `storeops.org_managers` rows. NOT `employees.org_unit_id`, which says where a person
@@ -53480,9 +53480,9 @@ def _require_weekly_review(authorization, org_id, *, admin_only=False):
     ONE rule (the page mirrors it in `rbac.ts`); this function is the READ that gives it the two
     facts it cannot ask for itself, and then bounds the COVERED access by the assignment.
 
-    Returns `(caller, access, codes, markets)`. `codes`/`markets` are None at the administrator level,
-    meaning unbounded; at the covered access they are that person's assignment and never empty,
-    because an empty assignment is refused here rather than served as an empty review.
+    Returns `(caller, access, markets)`. `markets` is None at the administrator level, meaning every
+    declared market; at the covered level it is the market(s) that person is assigned to manage, and
+    never empty — an empty assignment is refused here rather than served as an empty review.
 
     `admin_only=True` is for the doors that are not the review itself — the config WRITE and the
     on-demand run that stores the tenant's snapshot. Reviewing your markets is not the same authority
@@ -53513,15 +53513,15 @@ def _require_weekly_review(authorization, org_id, *, admin_only=False):
                                  "the stored weekly pack. You can open and download the review for "
                                  "the markets you manage.")
     if access == _wrev.ACCESS_ALL:
-        return caller, access, None, None
-    codes, markets = _weekly_review_covered(authorization, org_id)
+        return caller, access, None
+    _codes, markets = _weekly_review_covered(authorization, org_id)
     if not markets:
         raise HTTPException(403, "You are not assigned to manage any market yet, so there is no "
                                  "review to show you — this report is never guessed from where "
                                  "somebody is placed. Ask an admin to assign you to your market(s) "
                                  "on /storeops/org (Managers), or to give your role the 'admin' "
                                  "module on /admin/roles.")
-    return caller, access, codes, markets
+    return caller, access, markets
 
 
 def _weekly_review_org_label(client, org_id):
@@ -53737,14 +53737,16 @@ def _weekly_review_growth_by_scope(scopes, store_week, prior_week):
 
 
 async def _weekly_review_pack(client, org_id, authorization, as_of, cfg, markets=None,
-                              only_codes=None, include_company=True):
+                              only_markets=None):
     """THE PACK: one review per declared market, one consolidated for the company, and a named scope
     for the stores no market claims.
 
-    `only_codes` (a set, or None for unbounded) is the caller's own assignment, applied BEFORE the
-    requested `markets` filter so a market filter can only ever narrow it further — never reach past
-    it. `include_company=False` withholds the consolidated pack, which spans markets a covered
-    caller does not manage. Both are decided by `_require_weekly_review`, never by the request."""
+    `only_markets` (a list of market labels, or None for unbounded) is the caller's own assignment,
+    applied BEFORE the requested `markets` filter so a filter can only ever narrow it further —
+    never reach past it. It is decided by `_require_weekly_review`, never by the request. The
+    CONSOLIDATED and unplaced scopes are the whole estate for every viewer the gate admits (owner
+    2026-11-30), so nothing here narrows a store set: what a covered viewer loses is somebody
+    else's MARKET pack, not the company's own week."""
     week = _wrev.week_window(as_of, cfg["week_ends_on"])
     period = _weekly_review_period(week["week_ending"])
     # THE ONE RESOLVER, built once: every fact row and every scope's store list pass through it, so
@@ -53779,20 +53781,16 @@ async def _weekly_review_pack(client, org_id, authorization, as_of, cfg, markets
                for key in ("profit", "commission", "accessory", "rep_watch", "payroll")
                for r in _wrev.fact_rows(facts.get(key))]
     codes = sorted({c for c in list(roster) + list(present) if c})
-    # THE CALLER'S OWN ASSIGNMENT, applied first. A market keeps only the stores they manage, and a
-    # market they manage none of is not theirs at all — so the requested filter below can narrow
-    # this, never widen it.
-    if only_codes is not None:
-        keep = {_ckey(c) for c in only_codes}
-        declared = {k: [c for c in v if c in keep] for k, v in declared.items()}
-        declared = {k: v for k, v in declared.items() if v}
-        codes = sorted({c for c in codes if c in keep})
+    # THE CALLER'S OWN ASSIGNMENT, applied first — a market they are not assigned to is not theirs,
+    # so the requested filter below can narrow this and never widen it.
+    if only_markets is not None:
+        _mine = {str(m).strip().lower() for m in only_markets}
+        declared = {k: v for k, v in declared.items() if str(k).strip().lower() in _mine}
     if markets:
         wanted = {str(m).strip().lower() for m in markets}
         declared = {k: v for k, v in declared.items() if str(k).strip().lower() in wanted}
         codes = sorted({c for v in declared.values() for c in v if c in set(codes)})
-    scope_list = _wrev.scopes(markets=declared, store_codes=codes,
-                              include_company=bool(include_company))
+    scope_list = _wrev.scopes(markets=declared, store_codes=codes)
     pack = _wrev.build(scope_list, facts=facts, week=week, as_of=str(as_of)[:10], period=period,
                        facts_by_scope=_weekly_review_growth_by_scope(scope_list, store_week,
                                                                      prior_week))
@@ -53830,10 +53828,11 @@ def _weekly_review_access_block(pack, access, covered):
         return pack
     pack["access"] = {"level": access,
                       "markets": list(covered or []),
-                      "consolidated": access == _wrev.ACCESS_ALL,
+                      "consolidated": True,
                       "may_generate": access == _wrev.ACCESS_ALL,
                       "note": ("" if access == _wrev.ACCESS_ALL else
-                               "You are reviewing the market(s) you are assigned to manage.")}
+                               "You are reviewing the company's week and the market(s) you are "
+                               "assigned to manage.")}
     return pack
 
 
@@ -53850,7 +53849,7 @@ async def get_weekly_review(as_of: str = "", markets: Optional[List[str]] = Quer
     Every item states whether it was measured and, when it was not, why — a review item that printed
     0 for a read that failed would send a district manager after a store that is fine."""
     require_org(org_id)
-    _caller, access, codes, covered = _require_weekly_review(authorization, org_id)
+    _caller, access, covered = _require_weekly_review(authorization, org_id)
     client = sb()
     cfg, _source = _weekly_review_config(client, org_id)
     from datetime import datetime as _dtm, timezone as _tzc
@@ -53861,8 +53860,7 @@ async def get_weekly_review(as_of: str = "", markets: Optional[List[str]] = Quer
         today = _dtm.now(_tzc.utc).date().isoformat()
     try:
         pack = await _weekly_review_pack(client, org_id, authorization, (as_of or today)[:10], cfg,
-                                         markets=markets, only_codes=codes,
-                                         include_company=(access == _wrev.ACCESS_ALL))
+                                         markets=markets, only_markets=covered)
     except _wrev.ConfigRefused as e:
         raise HTTPException(400, f"Weekly review config refused: {e}")
     return _weekly_review_access_block(pack, access, covered)
@@ -53943,7 +53941,7 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
     markets their screen does and no consolidated section at all.
     """
     require_org(org_id)
-    _caller, access, codes, covered = _require_weekly_review(authorization, org_id)
+    _caller, access, covered = _require_weekly_review(authorization, org_id)
     client = sb()
     cfg, _source = _weekly_review_config(client, org_id)
     from datetime import datetime as _dtm, timezone as _tzc
@@ -53954,8 +53952,7 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
         today = _dtm.now(_tzc.utc).date().isoformat()
     try:
         pack = await _weekly_review_pack(client, org_id, authorization, (as_of or today)[:10], cfg,
-                                         markets=markets, only_codes=codes,
-                                         include_company=(access == _wrev.ACCESS_ALL))
+                                         markets=markets, only_markets=covered)
     except _wrev.ConfigRefused as e:
         raise HTTPException(400, f"Weekly review config refused: {e}")
     from app.modules.commcalc import weekly_review_deck as _wrdeck
@@ -53986,8 +53983,8 @@ async def run_weekly_review_now(as_of: str = "", authorization: str = Header(def
     button), which is the same figures without writing somebody else's markets into the tenant's
     record of the week."""
     require_org(org_id)
-    caller, _access, _codes, _covered = _require_weekly_review(authorization, org_id,
-                                                               admin_only=True)
+    caller, _access, _covered = _require_weekly_review(authorization, org_id,
+                                                        admin_only=True)
     client = sb()
     cfg, _s = _weekly_review_config(client, org_id)
     from datetime import datetime as _dtm, timezone as _tzc

@@ -312,20 +312,17 @@ def test_the_scope_authority_is_a_required_argument():
         wr.review_access({"perms": {"scope": "region"}})
 
 
-def test_a_covered_caller_gets_no_consolidated_company_pack():
-    scoped = wr.scopes(markets={"NYC": ["B-1"], "PA": ["B-9"]}, store_codes=["B-1", "B-9"],
-                       include_company=False)
-    assert [s["kind"] for s in scoped] == ["market", "market"], \
-        "the consolidated pack carries markets this person does not manage"
-    assert [s["kind"] for s in wr.scopes(markets={"NYC": ["B-1"]}, store_codes=["B-1"])] \
-        == ["company", "market"], "an administrator still gets it"
-
-
-def test_a_covered_store_in_no_declared_market_is_still_not_dropped():
-    scoped = wr.scopes(markets={"NYC": ["B-1"]}, store_codes=["B-1", "B-7"],
-                       include_company=False)
-    assert [s["kind"] for s in scoped] == ["market", "unplaced"]
-    assert scoped[-1]["store_codes"] == ["B-7"] and scoped[-1]["note"]
+def test_a_covered_caller_is_served_their_markets_by_being_handed_only_those():
+    """Owner 2026-11-30 chose "markets + consolidated": the company's own week is the context their
+    markets are read in. So WHICH markets a pack holds is the caller's question, answered by handing
+    in only theirs — and the company and unplaced scopes are the whole estate for every viewer."""
+    scoped = wr.scopes(markets={"NYC": ["B-1"]}, store_codes=["B-1", "B-9", "B-7"])
+    assert [s["kind"] for s in scoped] == ["company", "market", "unplaced"]
+    assert scoped[0]["store_codes"] == ["B-1", "B-9", "B-7"], \
+        "the consolidated pack is the whole estate, never the assignment"
+    assert scoped[1]["store_codes"] == ["B-1"]
+    assert scoped[2]["store_codes"] == ["B-9", "B-7"] and scoped[2]["note"], \
+        "a store no declared market claims is still not dropped (rule 2)"
 
 
 _WEEK = {"date_from": "2026-11-09", "date_to": "2026-11-15", "week_ending": "2026-11-15",

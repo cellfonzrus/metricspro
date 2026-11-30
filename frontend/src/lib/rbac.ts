@@ -1767,8 +1767,9 @@ export function isSuperAdmin(perms: Permissions): boolean {
 // cellfonzrus". Both hold, because they answer different questions:
 //
 //   · an administrator (the `admin` module, which is what `isSuperAdmin` reads, or a platform
-//     super-admin) opens every scope — the consolidated company pack included;
-//   · a manager at market level or wider opens ONE pack per market they are ASSIGNED to manage, and
+//     super-admin) opens every market's pack, the config and the stored run;
+//   · a manager at market level or wider opens the consolidated company pack and ONE pack per
+//     market they are ASSIGNED to manage, and
 //     the server bounds that by explicit `storeops.org_managers` rows — so this function cannot be
 //     the whole answer and does not pretend to be: it decides what is OFFERED, and a manager with no
 //     assignment opens the page and is told, in words, which assignment is missing.
@@ -2197,7 +2198,7 @@ export function navBlockReason(perms: Permissions, item: NavItem): NavBlockReaso
   }
   if (REVIEW_GATED.has(item.href)) {
     return canOpenWeeklyReview(perms) ? null
-      : { gate: 'scope', detail: 'administrators, and managers at market level or wider (who see only the markets they are assigned to manage) — or tick this function to grant it anyway' }
+      : { gate: 'scope', detail: 'administrators, and managers at market level or wider (who see the company pack and only their own assigned markets) — or tick this function to grant it anyway' }
   }
   const ov = perms.pages?.[item.href]
   const scope = perms.scope || 'all'

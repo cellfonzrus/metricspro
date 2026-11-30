@@ -26,8 +26,8 @@ import {
 //
 // ACCESS, in two tiers, and the refusal is the SERVER'S (`weekly_review.review_access`; the mirror
 // that decides what is OFFERED is `canOpenWeeklyReview` in rbac.ts, through REVIEW_GATED). An
-// administrator opens every scope including the consolidated company pack; a manager at market level
-// or wider opens one pack per market they are ASSIGNED to manage — explicit `storeops.org_managers`
+// administrator opens every market's pack; a manager at market level or wider opens the consolidated
+// company pack and one pack per market they are ASSIGNED to manage — explicit `storeops.org_managers`
 // rows, never where somebody is placed (owner 2026-11-30: *"Weekly Performance Review needs access
 // by regional manager in cellfonzrus"*). The report's settings and the stored weekly pack stay
 // administrators-only. Hiding a tile is not access control — a typed URL lands on the 403 below, and
@@ -248,8 +248,8 @@ export default function WeeklyReviewPage() {
     <div style={{ padding: 20, maxWidth: 1180, margin: '0 auto' }}>
       <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>📋 Weekly Performance Review</h1>
       <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 6 }}>
-        The week that closed before the meeting — one review per market and, for an administrator,
-        one consolidated for the company.
+        The week that closed before the meeting — one consolidated review for the company and one
+        per market.
       </div>
       {pack?.access?.note && (
         <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 8 }}>

@@ -207,15 +207,22 @@ def test_A5_an_assigned_regional_manager_opens_the_markets_they_manage(wired, ap
     pack = _pack(api_client, wired, org, who=REGIONAL)
     assert [m["scope"]["label"] for m in pack["markets"]] == [_covered_market(org)]
     assert pack["access"]["level"] == "covered"
+    assert pack["access"]["markets"] == [_covered_market(org)]
     assert set(pack["markets"][0]["scope"]["store_codes"]) == set(_covered_codes(org))
 
 
 @pytest.mark.parametrize("org", TENANTS)
-def test_A6_a_regional_manager_gets_no_consolidated_company_pack(wired, api_client, org):
-    """The pack carries payroll, rep pay and store profit; the consolidated one spans markets this
-    person does not manage, so it is not theirs. An administrator still gets it."""
-    assert _pack(api_client, wired, org, who=REGIONAL)["company"] is None
-    assert _pack(api_client, wired, org, who=ADMIN)["company"]["scope"]["kind"] == "company"
+def test_A6_a_regional_manager_also_gets_the_consolidated_company_pack(wired, api_client, org):
+    """Owner 2026-11-30 chose "markets + consolidated": the company's own week is the context their
+    markets are read in. What they do NOT get is somebody else's market pack (A7), the config write
+    or the stored run (A9)."""
+    mine = _pack(api_client, wired, org, who=REGIONAL)
+    assert mine["company"]["scope"]["kind"] == "company"
+    admin = _pack(api_client, wired, org, who=ADMIN)
+    assert (sorted(mine["company"]["scope"]["store_codes"])
+            == sorted(admin["company"]["scope"]["store_codes"])), \
+        "the consolidated pack is the whole estate, the same one the administrator reads"
+    assert mine["access"]["consolidated"] is True
 
 
 @pytest.mark.parametrize("org", TENANTS)

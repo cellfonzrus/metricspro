@@ -272,15 +272,17 @@ check("e14. a manager with NO assignment is REFUSED IN WORDS — never handed an
       "not assigned to manage any market" in BLOCK)
 check("e15. the covered tier is bounded BEFORE the requested market filter, so a filter can only "
       "narrow the assignment and never reach past it",
-      BLOCK.index("if only_codes is not None:") < BLOCK.index("    if markets:\n        wanted"))
-check("e16. the consolidated company pack is withheld from the covered tier — it spans markets "
-      "that person does not manage",
-      "include_company=(access == _wrev.ACCESS_ALL)" in BLOCK
-      and [s_["kind"] for s_ in W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1"],
-                                         include_company=False)] == ["market"])
-check("e17. …and a store the manager covers that NO market claims is still not dropped (rule 2)",
-      [s_["kind"] for s_ in W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"],
-                                     include_company=False)] == ["market", "unplaced"])
+      BLOCK.index("if only_markets is not None:") < BLOCK.index("    if markets:\n        wanted"))
+check("e16. the bound is WHICH MARKET PACKS, never a narrowed store set: the consolidated pack is "
+      "the whole estate for every viewer the gate admits (owner 2026-11-30, "
+      "\"markets + consolidated\"), so `scopes` takes no switch for it",
+      "include_company" not in BLOCK + code_of(WR)
+      and [s_["kind"] for s_ in W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"])]
+      == ["company", "market", "unplaced"]
+      and W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"])[0]["store_codes"]
+      == ["A-1", "A-9"])
+check("e17. …and a store no declared market claims is still not dropped (rule 2)",
+      W.scopes(markets={"M": ["A-1"]}, store_codes=["A-1", "A-9"])[-1]["store_codes"] == ["A-9"])
 _admin_doors = [h for h in _handlers
                 if "def put_weekly_review_config" in h or "def run_weekly_review_now" in h]
 check("e18. the tenant's POLICY and its STORED pack stay administrator-only — reviewing your "
@@ -289,8 +291,8 @@ check("e18. the tenant's POLICY and its STORED pack stay administrator-only — 
       BLOCK.count("admin_only=True)") == 2 and len(_admin_doors) == 2
       and all("admin_only=True" in h for h in _admin_doors),
       [h.split("\n", 1)[0] for h in _admin_doors])
-check("e19. the viewer's tier is SERVED, so the page renders what the server decided rather than "
-      "deciding again",
+check("e19. the viewer's own access is SERVED, so the page renders what the server decided rather "
+      "than deciding again",
       "_weekly_review_access_block(pack, access, covered)" in BLOCK and '"level": access' in BLOCK)
 _due = [h for h in _handlers if h.split("\n", 1)[0].startswith('"/weekly-review/run-due"')]
 check("e8. the standing run carries the SWEEP gate — it reads every tenant under the root client, so "

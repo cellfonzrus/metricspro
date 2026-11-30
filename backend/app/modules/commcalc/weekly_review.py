@@ -161,7 +161,7 @@ def _code(v):
     return str(v or "").strip().upper()
 
 
-def scopes(*, markets, store_codes, include_company=True):
+def scopes(*, markets, store_codes):
     """The packs to produce for ONE tenant: the company, then each market it DECLARED, then the
     stores no market claims.
 
@@ -170,14 +170,14 @@ def scopes(*, markets, store_codes, include_company=True):
     REQUIRED argument with no default: a report that could answer without asking the org which
     markets exist would be answering with somebody else's words.
 
-    `include_company=False` drops the CONSOLIDATED pack and nothing else (owner 2026-11-30: a
-    regional manager reviews the markets they are assigned to manage). The unplaced scope stays
-    either way, because rule 2 of this module is that a store is never dropped: a manager who covers
-    a store no market claims must still see it somewhere, with the note that says why it is here.
+    WHICH MARKETS a pack holds is the CALLER's question, not this function's: a viewer who may see
+    only their own markets is served by handing in only those markets (owner 2026-11-30, the covered
+    tier — see `review_access`). The company and unplaced scopes are the whole estate either way,
+    because rule 2 of this module is that a store is never dropped.
     """
     present = [c for c in dict.fromkeys(_code(c) for c in (store_codes or [])) if c]
-    out = ([{"kind": "company", "key": "company", "label": "Company (consolidated)",
-             "store_codes": list(present), "note": ""}] if include_company else [])
+    out = [{"kind": "company", "key": "company", "label": "Company (consolidated)",
+            "store_codes": list(present), "note": ""}]
     claimed = set()
     for label in sorted((markets or {}).keys(), key=lambda s: str(s).lower()):
         codes = [c for c in dict.fromkeys(_code(c) for c in (markets[label] or [])) if c in present]
@@ -564,9 +564,11 @@ def build(scope_list, *, facts, week, as_of, facts_by_scope=None, period=""):
 #
 #   ACCESS_ALL      an administrator: every scope (the consolidated company pack, every market, the
 #                   stores no market claims), the config write and the standing-run control.
-#   ACCESS_COVERED  a manager at market level or wider: ONE pack per market they are ASSIGNED to
-#                   manage, and nothing else. No consolidated pack, no market they do not cover, no
-#                   config write, no on-demand run that writes the tenant's snapshot.
+#   ACCESS_COVERED  a manager at market level or wider: the consolidated company pack, plus ONE pack
+#                   per market they are ASSIGNED to manage — never a market pack for somebody else's
+#                   market. No config write and no on-demand run that writes the tenant's snapshot.
+#                   (Owner 2026-11-30 chose "markets + consolidated" over "their markets only": the
+#                   company's own week is the context their markets are read in.)
 #   ACCESS_NONE     everybody else, and anybody this platform could not resolve.
 #
 # THE TWO FACTS THIS CANNOT ASK FOR ITSELF are handed in, because this module is pure:
