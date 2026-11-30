@@ -24,7 +24,10 @@ NO TENANT, CARRIER, PORTAL OR STORE NAME APPEARS HERE (RULE TWO). The caller pas
 own org declared and the days it wants; a store this module was not given is never a cell, which is
 what makes one tenant's landed days unable to fill another's grid.
 """
+import logging
 from datetime import date, timedelta
+
+_log = logging.getLogger(__name__)
 
 #: The widest grid a screen is ever handed. A person reads a grid, and a year of columns is not a
 #: grid — the catch-up is worked in pages, so the range is clamped rather than refused.
@@ -338,3 +341,202 @@ def line_depth_note(line_key, row, horizon, basis):
             "will rise as the feed fills in. It is not a smaller month."
             % (src, row["through"], horizon, where, row["days_short"],
                "" if row["days_short"] == 1 else "s", line_key))
+
+# ── WHICH FEED, AND WHICH EVENT ON IT, DOES EACH GROSS-PROFIT LINE REST ON? (owner 2026-11-30) ───
+# ONE home for the fact the device-pair defect turned on (index §ACCOUNT-07; the measurement is in
+# `period_depth`'s own note above): a P&L line's amount is recognised on a particular
+# feed's particular DATE COLUMN, and when that column has not reached the period's horizon the
+# amount is incomplete. November 2026 priced the same handsets off two feeds nine days apart —
+# `vip_reimb` from the carrier statement (deep to 11-27) against `device_cost` from the distributor's
+# `date_sold` stamp (11-18) — and nothing on the statement said so.
+#
+# TABLE NAMES ARE DEREFERENCED, NEVER SPELLED. Every table below is a `data_lineage_registry`
+# constant, because "which relation is this feed" is already that registry's one fact and a literal
+# here would be the copy it exists to prevent (§19.18). What this map adds that the registry cannot
+# is the EVENT: `DATA_DATE_COLUMN_BY_TABLE` holds ONE column per table — the day a row is ABOUT —
+# and a single feed can be asked two different questions by two different lines. The distributor
+# ledger is exactly that case: `acquired_date` is when the unit was billed to us (what the registry
+# declares, and what `vip_fees` books on) while `date_sold` is when it became COGS, and on
+# 2026-11-30 those two columns stood 6 days apart. So the pair, not the table, is the fact.
+#
+# CONFIG, NEVER CODE. Two lines rest on a feed the ORG's own declaration chooses, so this is resolved
+# from the already-resolved bases rather than keyed to a tenant: `device_cost` follows
+# `account_config.device_cost_basis` (mig 1041, §42.7) and `vip_reimb` follows
+# `commission_org_config.pl_device_reimb_source` (mig 1062, §58.4). No carrier, tenant or account
+# name appears here, and an undeclared org resolves to the legacy POS/claim feeds it already books on.
+#
+# SCOPE, STATED SO IT IS NOT MISTAKEN FOR AN OMISSION: the GROSS-PROFIT block only — revenue and
+# COGS, where two feeds price one transaction. The lines below gross profit already have their own
+# coverage mechanisms and re-answering them here would be the sibling defect the index rules forbid:
+# labour is `labour_coverage` (three states, never a silent $0.00), the entered sheet is
+# `expenses_effective.carried_from`, and both already say when a month is speaking for another.
+#
+# OMISSION DOES NOT COMPILE. Every `auto`/`auto_opt` revenue or COGS line of `PL_SPEC` must appear in
+# `pl_line_feeds()` or in `PL_LINE_FEED_UNDATED` with its reason, and
+# `harness_feed_period_coverage.py` §B fails the build on a line that is in neither — so a NEW
+# gross-profit line cannot ship without someone saying what it is recognised on.
+#
+# WHY IT LIVES HERE AND NOT IN `coa.py`. `coa.py` is pinned AST-identical against `main` by the
+# money proof `harness_finance_sync_in_async.py` §5, and rightly: it is where every dollar is
+# booked. A DERIVATION placed there would have to widen that pin to go green, which is the one
+# thing the house forbids. The derivation is a feed-coverage question, so it belongs in the
+# coverage home, and `coa.build_inputs` holds only the DEREFERENCE — no new function at all.
+PL_LINE_FEED_UNDATED = {
+    # The MI/ATU residual report is ONE SNAPSHOT PER MONTH, replaced not appended — the registry
+    # declares no data-date column for it (`DATA_DATE_COLUMN_BY_TABLE[MI_RESIDUAL] is None`), so no
+    # row names a day and a depth inside the period is not a measurable thing.
+    "mi_income": "period-keyed residual snapshot (one per month, replaced whole) — no row names a day",
+    "atu_income": "period-keyed residual snapshot (one per month, replaced whole) — no row names a day",
+    # The weekly distributor lending batches carry the period an operator approved them under, not a
+    # day. (This line also LEAVES COGS entirely under the accrual basis — §42.7.)
+    "vip_device_pay": "period-keyed approved payment batches — no per-day column on the feed",
+    # The bill-pay pair nets to ZERO by construction (account/billpay_pl, proof harness_billpay_pl),
+    # so however deep its feed has landed it cannot move gross profit or net income by one cent.
+    # Excused because the question does not arise, not because the answer is unknown.
+    "billpay_collected": "pass-through pair that nets to zero by construction — depth cannot move GP",
+    "billpay_offset": "pass-through pair that nets to zero by construction — depth cannot move GP",
+}
+
+
+def pl_line_feeds(device_cost_basis=None, device_reimb_source=None, inherits=None):
+    """PURE: {line_key: ((table, date_column), ...)} — the day-dated feed events each gross-profit
+    line's amount is recognised on, for an org with these resolved bases.
+
+    A line may rest on more than one dated feed, in which case it is only as complete as its
+    SHALLOWEST source, and `feed_line_depths` takes the minimum. Table names dereference
+    `data_lineage_registry`; `None`/unknown bases resolve to the legacy feeds the org already books on.
+
+    `inherits` is {line: the line it was split out of} — a chart relationship, injected by the caller
+    that owns the chart, so a line split off another is recognised on the same feed without this
+    module knowing either line.
+    """
+    from app.modules.commcalc import data_lineage_registry as _dlr
+    pos = ((_dlr.LIVE_SALES_FEED, "trans_date"),)
+    comp = ((_dlr.COMP_REPORT, "begin_date"),)
+    ma_comm = ((_dlr.MA_COMMISSION, "tx_date"),)
+    ma_tx = ((_dlr.MA_DAILY_TX, "tx_date"),)
+    feeds = {
+        # ── POS-derived, from the sales UNION. The monthly archive (`MONTHLY_SALES`) is declared
+        # PERIOD-GRAIN by the registry itself (`PERIOD_GRAIN_REASONS`), so the live feed is what can
+        # carry a depth; a fully-promoted month has identical days on both sides anyway.
+        "accessory_rev": pos, "device_rev": pos, "service_income": pos, "epay_fee_income": pos,
+        "accessory_cost": pos,
+        "service_sales": pos, "shipping_sales": pos, "merchandise_sales": pos,
+        "commission_income": pos,
+        # ── the carrier's own compensation statement, on the window IT declares
+        "carrier_comm": comp,
+        # ── the master-agent money feeds
+        "ma_merchant_discount": ma_tx, "mdf_income": ma_tx,
+        "ma_device_margin": ma_comm, "fee_income": ma_comm, "financing_income": ma_comm,
+        "rebate_income": ma_comm, "device_rebate": ma_comm,
+        # ── the distributor ledger's FEE categories, booked in the month the fee was assessed
+        "vip_fees": ((_dlr.ASSET_LEDGER, "acquired_date"),),
+    }
+    # A line SPLIT OUT of another (the month-of-life twin of the commission line) is recognised on the
+    # SAME feed as the line it came from. WHICH line that is belongs to the module that owns the
+    # split, so the caller hands it down as `inherits` rather than this module importing an account
+    # module to ask: a chart relationship is the chart's fact, and injecting it keeps this module
+    # free of chart knowledge for the same reason `gross_profit_auto_lines` takes the spec.
+    for _twin, _src in (inherits or {}).items():
+        if _src in feeds and _twin not in feeds:
+            feeds[_twin] = feeds[_src]
+    # ── THE TWO CONFIG-RESOLVED LINES ───────────────────────────────────────────────────────────
+    # Device cost: the accrual basis recognises the distributor's charge at `date_sold` (§42.7); every
+    # other resolution books it off the POS at the sale.
+    feeds["device_cost"] = (((_dlr.ASSET_LEDGER, "date_sold"),)
+                            if str(device_cost_basis or "") == "asset_ledger" else pos)
+    # Device-financing reimbursement: `carrier_paid` books what the CARRIER paid, off the statement;
+    # `distributor_claim` (the house default) books the distributor's claim at its own receipt date.
+    feeds["vip_reimb"] = (comp if str(device_reimb_source or "") == "carrier_paid"
+                          else ((_dlr.ASSET_LEDGER, "reimbursement_date"),))
+    return feeds
+
+
+def gross_profit_auto_lines(spec):
+    """PURE: every `auto`/`auto_opt` revenue or COGS line key of the chart — the lines a feed depth is
+    owed for. Derived from the spec, never hand-listed, so a new line joins the set by existing.
+
+    `spec` is REQUIRED and injected (`coa.pl_spec_for(inputs)` / `coa.PL_SPEC`). The chart is the
+    ACCOUNT module's fact and no copy of it lives here — a default would make this module able to
+    answer a question it had not asked the chart, which is the §COMMCALC-49.10 defect exactly.
+    """
+    return tuple(key for key, _lbl, section, kind, _grain in (spec or ())
+                 if section in ("revenue", "cogs") and str(kind).startswith("auto"))
+
+
+def undeclared_feed_lines(spec, device_cost_basis=None, device_reimb_source=None, inherits=None):
+    """PURE: the gross-profit lines that declare NEITHER a dated feed NOR a reason they have none.
+    Empty is the only passing answer; `harness_feed_period_coverage.py` §B is the lock."""
+    feeds = pl_line_feeds(device_cost_basis, device_reimb_source, inherits)
+    return tuple(k for k in gross_profit_auto_lines(spec)
+                 if k not in feeds and k not in PL_LINE_FEED_UNDATED)
+
+
+def feed_line_depths(client, org_id, period, device_cost_basis=None, device_reimb_source=None,
+                     spec=None, inherits=None):
+    """I/O: {line_key: depth entry} for `feed_day_coverage.period_depth`, read ONE aggregate per
+    distinct (table, column) rather than one per line — the newest day each feed holds INSIDE the
+    period, org-scoped on every read.
+
+    A read that FAILS answers `measured: False` for the lines resting on it, which `period_depth`
+    renders as "nothing is claimed" and never as "complete" or "short". The month's own first and
+    last calendar day come from `feed_period.month_days`, so the filter does not depend on how a
+    feed happens to spell the period.
+    """
+    from app.modules.commcalc import feed_period as _fp
+    days = _fp.month_days(period)
+    feeds = pl_line_feeds(device_cost_basis, device_reimb_source, inherits)
+    undated = dict(PL_LINE_FEED_UNDATED)
+    if spec is not None:
+        # Only the lines THIS org's chart actually carries. The chart is injected, never assumed:
+        # a line another org declares is not a line this statement is owed a depth for.
+        own = set(gross_profit_auto_lines(spec))
+        feeds = {k: v for k, v in feeds.items() if k in own}
+        undated = {k: v for k, v in undated.items() if k in own}
+    out = {}
+    for key, reason in undated.items():
+        out[key] = {"declared": False, "measured": False, "through": None, "source": reason}
+    if not days:
+        for key, pairs in feeds.items():
+            out[key] = {"declared": True, "measured": False, "through": None,
+                        "source": ".".join(pairs[0]) if pairs else ""}
+        return out
+    start, end = days[0], days[-1]
+
+    cache = {}
+
+    def _newest(table, column):
+        """The newest `column` value in [start, end] for this org, or ('unread', None) on failure."""
+        if (table, column) in cache:
+            # cached per statement: several lines share one feed, so one aggregate serves them all
+            return cache[(table, column)]
+        try:
+            rows = (client.schema("commcalc").table(table).select(column)
+                    .eq("org_id", org_id).gte(column, start).lte(column, end)
+                    .order(column, desc=True).limit(1).execute().data) or []
+            val = _day(rows[0].get(column)) if rows else None
+            ans = (True, val)
+        except Exception as e:
+            _log.warning("feed_day_coverage: depth unreadable for %s.%s — nothing is claimed for "
+                         "its lines — %s: %s", table, column, type(e).__name__, e)
+            ans = (False, None)
+        cache[(table, column)] = ans
+        return ans
+
+    for key, pairs in feeds.items():
+        measured, through, sources = True, None, []
+        for table, column in pairs:
+            ok, val = _newest(table, column)
+            sources.append("%s.%s" % (table, column))
+            if not ok:
+                measured = False
+                continue
+            # A line is only as complete as its SHALLOWEST dated source.
+            if val is None:
+                through = None
+                break
+            through = val if through is None else min(through, val)
+        out[key] = {"declared": True, "measured": measured, "through": through,
+                    "source": " + ".join(sources)}
+    return out
+

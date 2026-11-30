@@ -1016,7 +1016,7 @@ _NOV_COMP = [{"org_id": ORG, "begin_date": d, "payment_amount": 100.0}
 _nov_client = FakeClient({"commcalc.asset_ledger": _NOV_LEDGER,
                           "commcalc.raw_comp_report": _NOV_COMP})
 
-_depths = coa.feed_line_depths(_nov_client, ORG, "2026-11", "asset_ledger", "carrier_paid")
+_depths = _fdc.feed_line_depths(_nov_client, ORG, "2026-11", "asset_ledger", "carrier_paid")
 check("J1 the COGS line's depth is read on the ACCRUAL basis's own event column (date_sold)",
       _depths["device_cost"]["through"] == "2026-11-18"
       and _depths["device_cost"]["source"].endswith(".date_sold"),
@@ -1040,7 +1040,7 @@ check("J5 and the revenue line, being the deepest feed, is not itself flagged",
 _pos_client = FakeClient({"commcalc.daily_sales_feed":
                           [{"org_id": ORG, "trans_date": "2026-11-26"}],
                           "commcalc.asset_ledger": _NOV_LEDGER})
-_pos_depths = coa.feed_line_depths(_pos_client, ORG, "2026-11", None, None)
+_pos_depths = _fdc.feed_line_depths(_pos_client, ORG, "2026-11", None, None)
 check("J6 an org that has NOT declared the accrual basis has its cost depth read off the POS feed",
       _pos_depths["device_cost"]["through"] == "2026-11-26"
       and _pos_depths["device_cost"]["source"].endswith(".trans_date"), str(_pos_depths["device_cost"]))
@@ -1050,7 +1050,7 @@ check("J7 and its reimbursement line follows the distributor claim it books inst
 # ORG SCOPING — §E's discipline applied to the new read.
 _other = FakeClient({"commcalc.asset_ledger":
                      [dict(r, org_id=OTHER_ORG, date_sold="2026-11-29") for r in _NOV_LEDGER]})
-_leak = coa.feed_line_depths(_other, ORG, "2026-11", "asset_ledger", "carrier_paid")
+_leak = _fdc.feed_line_depths(_other, ORG, "2026-11", "asset_ledger", "carrier_paid")
 check("J8 another tenant's deeper ledger never answers this org's depth (org-scoped, fails closed)",
       _leak["device_cost"]["through"] is None, str(_leak["device_cost"]))
 check("J9 and the read filters on org_id, proved by the recorded filter columns",
@@ -1061,7 +1061,7 @@ class _BoomClient(FakeClient):
     def table(self, name):
         raise RuntimeError("feed unreadable")
 
-_boom = coa.feed_line_depths(_BoomClient({}), ORG, "2026-11", "asset_ledger", "carrier_paid")
+_boom = _fdc.feed_line_depths(_BoomClient({}), ORG, "2026-11", "asset_ledger", "carrier_paid")
 check("J10 an unreadable feed answers measured=False, so nothing is claimed about its line",
       _boom["device_cost"]["measured"] is False and _boom["device_cost"]["through"] is None)
 _bcov = _fdc.period_depth("2026-11", _boom, today=__import__("datetime").date(2026, 11, 30))
@@ -1075,15 +1075,16 @@ check("J11 and that line is never reported SHORT or COMPLETE on a read that did 
 _DC_SRC = open(os.path.join(HERE, "app/modules/account/device_cogs.py")).read()
 check("J12 the recogniser books on `date_sold`, which is the column the disclosure measures",
       "date_sold" in _fn_source(_DC_SRC, "_vip_sold_cost")
-      and coa.pl_line_feeds("asset_ledger", None)["device_cost"][0][1] == "date_sold")
+      and _fdc.pl_line_feeds("asset_ledger", None)["device_cost"][0][1] == "date_sold")
 check("J13 and `vip_fees` books on acquired_date, which is the column declared for it",
-      coa.pl_line_feeds("asset_ledger", None)["vip_fees"][0][1] == "acquired_date"
+      _fdc.pl_line_feeds("asset_ledger", None)["vip_fees"][0][1] == "acquired_date"
       and 'add("vip_fees"' in open(os.path.join(HERE, "app/modules/account/coa.py")).read())
 # RULE TWO on the new declaration. The CHART'S OWN LINE KEYS are stripped before the scan: a key
 # like the ePay service-charge line is the shared chart's word for an account, already in `PL_SPEC`
 # on every tenant's statement, and is not a branch on who the processor is. What must contain no
 # vendor word is the DECISION — which table, which column, and which declaration chooses them.
-_PLF = _fn_source(open(os.path.join(HERE, "app/modules/account/coa.py")).read(), "pl_line_feeds")
+_PLF = _fn_source(open(os.path.join(HERE, "app/modules/commcalc/feed_day_coverage.py")).read(),
+                  "pl_line_feeds")
 _decision = _PLF
 for _k, *_rest in coa.PL_SPEC:
     _decision = _decision.replace('"%s"' % _k, "LINE")
@@ -1092,11 +1093,13 @@ check("J14 RULE TWO on the new declaration — no tenant or vendor name decides 
       str([w for w in BANNED if w in _decision.lower()]))
 check("J14b and the stripping is honest — the chart keys really were the only hits",
       "epay_fee_income" in _PLF and "epay_fee_income" not in _decision)
+_FLD = _fn_source(open(os.path.join(HERE, "app/modules/commcalc/feed_day_coverage.py")).read(),
+                  "feed_line_depths")
 check("J15 and no dollar is read by the depth leg — it selects a DATE column and nothing else",
-      ".select(column)" in _fn_source(
-          open(os.path.join(HERE, "app/modules/account/coa.py")).read(), "feed_line_depths")
-      or "select(column)" in _fn_source(
-          open(os.path.join(HERE, "app/modules/account/coa.py")).read(), "feed_line_depths"))
+      "select(column)" in _FLD and "owed_to_vip" not in _FLD)
+check("J16 the derivation does NOT live in coa.py, the module the money proof pins AST-identical",
+      not re.search(r"^def (feed_line_depths|pl_line_feeds)\b",
+                    open(os.path.join(HERE, "app/modules/account/coa.py")).read(), re.M))
 
 
 print("\n%s\n%d passed, %d failed" % ("=" * 78, P, F))

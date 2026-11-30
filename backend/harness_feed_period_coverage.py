@@ -167,6 +167,10 @@ ok(nov_closed["lines"]["vip_reimb"]["days_short"] == 3,
 
 # ── B. omission does not compile ────────────────────────────────────────────────────────────────
 section("B. every gross-profit line declares its feed, or declares that it has none")
+#: The chart's own SPLIT relationship, injected the way `coa.build_inputs` injects it: the trailing
+#: month-of-life twin is recognised on the feed of the line it was split out of. Spelled here so the
+#: coverage module can be proved complete without importing an account module to ask.
+_TWIN = {"carrier_comm_trailing": "carrier_comm"}
 #: THE DECLARED SUBJECT SET — human-written, asserted by EQUALITY, never bounded by size. A line
 #: that drops out of the chart (or joins it) must NAME ITSELF here rather than hide inside a count
 #: that still clears a lower bound (lock: `harness_subject_set_lock.py` §B1). Every one of these is
@@ -179,7 +183,7 @@ EXPECTED_GROSS_PROFIT_LINES = {
     "ma_merchant_discount", "mdf_income", "merchandise_sales", "mi_income", "rebate_income",
     "service_income", "service_sales", "shipping_sales", "vip_device_pay", "vip_fees", "vip_reimb",
 }
-_gp = coa.gross_profit_auto_lines()
+_gp = cov.gross_profit_auto_lines(coa.PL_SPEC)
 ok(set(_gp) == EXPECTED_GROSS_PROFIT_LINES,
    "the gross-profit auto lines are exactly the declared set (%d lines)" % len(EXPECTED_GROSS_PROFIT_LINES),
    "only in chart: %s | only declared: %s"
@@ -190,23 +194,25 @@ ok("device_cost" in _gp and "vip_reimb" in _gp, "including the two lines the def
 ok(all(str(k).startswith("_") is False for k in _gp), "and no side entry is mistaken for a line")
 for basis in ("asset_ledger", None):
     for src in ("carrier_paid", None):
-        missing = coa.undeclared_feed_lines(device_cost_basis=basis, device_reimb_source=src)
+        missing = cov.undeclared_feed_lines(coa.PL_SPEC, device_cost_basis=basis,
+                                            device_reimb_source=src, inherits=_TWIN)
         ok(missing == (),
            "no undeclared gross-profit line under basis=%r / reimb=%r" % (basis, src),
            "undeclared: %s" % (", ".join(missing) or "-"))
-_feeds = coa.pl_line_feeds("asset_ledger", "carrier_paid")
-ok(not (set(_feeds) & set(coa.PL_LINE_FEED_UNDATED)),
+_feeds = cov.pl_line_feeds("asset_ledger", "carrier_paid", _TWIN)
+ok(not (set(_feeds) & set(cov.PL_LINE_FEED_UNDATED)),
    "a line is dated or undated, never both — one answer per line")
-ok(all(str(r).strip() for r in coa.PL_LINE_FEED_UNDATED.values()),
+ok(all(str(r).strip() for r in cov.PL_LINE_FEED_UNDATED.values()),
    "every undated line carries a REASON in words, so an exemption is a decision and not a silence")
-ok(all(("period-keyed" in r or "nets to zero" in r) for r in coa.PL_LINE_FEED_UNDATED.values()),
+ok(all(("period-keyed" in r or "nets to zero" in r) for r in cov.PL_LINE_FEED_UNDATED.values()),
    "and each reason is one of the two that actually make a depth unmeasurable")
 
 
 # ── C. one home, dereferenced — no table name is spelled twice ──────────────────────────────────
 section("C. table names dereference the lineage registry")
 _coa_src = read(COA_REL)
-_decl = _coa_src[_coa_src.index("def pl_line_feeds("):_coa_src.index("def gross_profit_auto_lines(")]
+_home = read(HOME_REL)
+_decl = _home[_home.index("def pl_line_feeds("):_home.index("def gross_profit_auto_lines(")]
 _registry_tables = {v for v in vars(dlr).values() if isinstance(v, str)}
 _tables = {t for pairs in _feeds.values() for (t, _c) in pairs}
 ok(_tables <= _registry_tables,
@@ -224,13 +230,13 @@ ok(len({c for pairs in _feeds.values() for (_t, c) in pairs}) >= 4,
 _al = dlr.ASSET_LEDGER
 ok(dlr.DATA_DATE_COLUMN_BY_TABLE.get(_al) == "acquired_date",
    "the registry still declares the ledger's ARRIVAL column, untouched by this change")
-ok(coa.pl_line_feeds("asset_ledger", None)["device_cost"] == ((_al, "date_sold"),),
+ok(cov.pl_line_feeds("asset_ledger", None)["device_cost"] == ((_al, "date_sold"),),
    "while COGS is recognised on date_sold — two questions of one feed, which is why the pair is the fact")
-ok(coa.pl_line_feeds(None, None)["device_cost"] == ((dlr.LIVE_SALES_FEED, "trans_date"),),
+ok(cov.pl_line_feeds(None, None)["device_cost"] == ((dlr.LIVE_SALES_FEED, "trans_date"),),
    "an org that has NOT declared the accrual basis keeps the POS feed it already books on")
-ok(coa.pl_line_feeds(None, "carrier_paid")["vip_reimb"] == ((dlr.COMP_REPORT, "begin_date"),),
+ok(cov.pl_line_feeds(None, "carrier_paid")["vip_reimb"] == ((dlr.COMP_REPORT, "begin_date"),),
    "the reimbursement line follows the org's own device_reimb_source declaration (carrier side)")
-ok(coa.pl_line_feeds(None, None)["vip_reimb"] == ((_al, "reimbursement_date"),),
+ok(cov.pl_line_feeds(None, None)["vip_reimb"] == ((_al, "reimbursement_date"),),
    "and the house default books the distributor's claim at its own receipt date")
 ok(not re.search(r"(?i)\b(boost|luxelink|vzone|cellfonz|cellular\s*services)\b", _decl),
    "RULE TWO: no tenant or carrier name in the declaration")
@@ -238,9 +244,13 @@ ok(not re.search(r"(?i)\b(boost|luxelink|vzone|cellfonz|cellular\s*services)\b",
 
 # ── D. the caller inventory — the registry is WIRED, not merely written ─────────────────────────
 section("D. callers dereference it, and the build reddens if one stops")
-ok("feed_line_depths(" in _coa_src and "period_depth(" in _coa_src,
-   "coa.build_inputs reads the line depths and asks the pure rule for the verdict")
-ok("line_depth_note(" in _coa_src,
+ok("_fdc.feed_line_depths(" in _coa_src and "_fdc.period_depth(" in _coa_src,
+   "coa.build_inputs DEREFERENCES the one home for both the depth read and the verdict")
+ok(not re.search(r"^def (feed_line_depths|pl_line_feeds|gross_profit_auto_lines|undeclared_feed_lines)\b",
+                 _coa_src, re.M),
+   "and coa.py — pinned AST-identical by the money proof — gained NO function of its own",
+   "a derivation in the pinned money module would have to widen that pin to go green")
+ok("_fdc.line_depth_note(" in _coa_src,
    "and puts the sentence on the line through the one note helper, never a second wording")
 _inputs_body = _coa_src[_coa_src.index("def build_inputs(client, org_id, period):"):]
 ok("_feed_period_coverage" in _inputs_body,
@@ -254,12 +264,12 @@ ok(re.search(r'L\[_k\]\["note"\]\s*=\s*\(\(L\[_k\]\.get\("note"\)\s*or\s*""\)', 
 _eng = read(ENGINE_REL)
 ok('inputs.get("_feed_period_coverage")' in _eng and '"feed_coverage"' in _eng,
    "statement_engine.side_meta carries it into statement META for a reader that never drills in")
-_home = read(HOME_REL)
 ok("def period_depth(" in _home and "def line_depth_note(" in _home and "def coverage_depth_note(" in _home,
    "all three pure pieces live in the ONE coverage home")
 _others = [rel for rel, src in (("app/modules/account/statement_engine.py", _eng),
                                 ("app/modules/account/coa.py", _coa_src))
-           if re.search(r"def\s+(period_depth|line_depth_note|coverage_depth_note)\s*\(", src)]
+           if re.search(r"def\s+(period_depth|line_depth_note|coverage_depth_note|pl_line_feeds"
+                        r"|feed_line_depths|gross_profit_auto_lines|undeclared_feed_lines)\s*\(", src)]
 ok(_others == [], "and nowhere else defines a second copy of them", "second home in: %s" % _others)
 
 
@@ -334,12 +344,12 @@ section("H. controls")
 ok(cov.period_depth(NOV, {"q": {"declared": True, "measured": True, "through": "2026-11-27",
                                 "source": "t.c"}}, today=MID_NOV)["short"] == [],
    "the short-line check really distinguishes a complete feed from a short one")
-ok(coa.undeclared_feed_lines(spec=[("brand_new_line", "New", "cogs", "auto", "store")]) ==
+ok(cov.undeclared_feed_lines([("brand_new_line", "New", "cogs", "auto", "store")]) ==
    ("brand_new_line",),
    "the omission lock really catches an undeclared gross-profit line")
-ok(coa.undeclared_feed_lines(spec=[("brand_new_line", "New", "opex", "auto", "store")]) == (),
+ok(cov.undeclared_feed_lines([("brand_new_line", "New", "opex", "auto", "store")]) == (),
    "and really leaves the lines below gross profit to their own coverage mechanisms")
-ok(coa.gross_profit_auto_lines(spec=[("m", "M", "cogs", "manual", None)]) == (),
+ok(cov.gross_profit_auto_lines([("m", "M", "cogs", "manual", None)]) == (),
    "a manual line is never owed a feed depth")
 ok('"%s"' % dlr.ASSET_LEDGER in ('"%s"' % dlr.ASSET_LEDGER),
    "the literal-table scan really matches a quoted table name")
