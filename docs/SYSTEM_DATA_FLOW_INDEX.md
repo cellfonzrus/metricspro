@@ -31279,7 +31279,7 @@ the owner looks at grew the weakest answer in the codebase: none.
 
 `backend/app/modules/core/person_identity.py` is the one home. It is **pure at import time** (`re`
 only; the accent fold's import is deferred to call time), so every module above can read it and none
-can cycle on it. Five questions, named apart so they cannot be mistaken for one another:
+can cycle on it. Six questions, named apart so they cannot be mistaken for one another:
 
 | function | forgives | for |
 |---|---|---|
@@ -31288,6 +31288,7 @@ can cycle on it. Five questions, named apart so they cannot be mistaken for one 
 | `folded_token_key` | all of the above **and accents** | **the key new code should join on**, and the one the who-worked signal and the clock-feed matcher use (`Martínez, LESLIEE` == `LESLIEE Martinez`) |
 | `loosely_same_person` | a shared first token, a substring | a generous **screening** rule — proven non-transitive in the lock (`Amir Khan` ~ `Amir` ~ `Amir Hassan`), so never a grouping key |
 | `declared_identities` | nothing on its own — it reads **DECLARATIONS**, transitively | the only one that asks *has somebody SAID these are one person* rather than *do these strings look alike*. Union-find over the alias links, so a pair of rows naming each other is ONE person; it groups and never splits. The fold-as-authorization gate (§CORE-33.5b) |
+| `people` | a DECLARATION **or** an order-free spelling match — the two unioned | **HOW MANY PEOPLE a bag of spellings describes.** Added 2026-11-30 because a count of ROWS was printed as a headcount (§COMMCALC-76.11): it folds the spellings with `folded_token_key`, hands the resulting pairs to `declared_identities` as extra links, and so answers `{spelling → person id}`. A fold is a **count's** answer and never a **gate's** — the authorization question (§CORE-33.5b) keeps calling `declared_identities` alone |
 
 Plus the presentation fact collapsing two spellings immediately raises — *which one do we show?*
 `best_spelling` / `collapse`: the **roster's** spelling wins (what an administrator typed), else a
@@ -31312,13 +31313,13 @@ worked)`.
 
 ### CORE-08.4 PROOF
 
-- `backend/harness_person_identity.py` — **95 passed / 0 failed**. §A is byte-identity: replicas of
+- `backend/harness_person_identity.py` — **126 passed / 0 failed**. §A is byte-identity: replicas of
   all five moved rules as they stood on `main` are the oracle over a 47-name corpus of the live
   spellings, so the move is proven not to have changed any caller's answer. §A2 pins the two modules
   that each claimed the question. §B reproduces the owner's cell. §D the non-fuzzy guarantees. §E the
   non-transitivity that justifies the fourth function. §F the lock: nine dereferences each one line,
   no seventh copy of the comma reorder or the first-token fallback anywhere, the home's import-time
-  purity, and every screen rendering the guess apart. §G six controls.
+  purity, and every screen rendering the guess apart. §G six controls. **§I (13)** locks the counting question added 2026-11-30: the live November pairs fold to one person, two unlinked people stay two, a declaration cycle is still one person, a dropped middle initial is still NOT merged, it never raises, the id is reproducible (the group's alphabetically first spelling), it DEREFERENCES both the fold and the declared grouping rather than writing a second union-find, and the authorization question still refuses an order-free match.
 - `backend/harness_cash_pickup_who_worked.py` — **35 passed / 0 failed**, extended with §9, which
   drives the **real** classifier over the in-memory client on the owner's own fixture: one punch, one
   sale, two spellings, **one** entry, tagged `clocked+sold`, with both raw spellings kept for the
@@ -53005,6 +53006,38 @@ cards, real charts and banded tables. Two decks about the same week looked like 
   decisions without PowerPoint and without a database; `tests/unit/test_weekly_review_deck_design.py`
   (11) opens the written file and asserts the theme reached it — the slide numbering, the tone on the
   title, a chart where an item declares one, a table where it does not, and never both.
+
+### COMMCALC-76.11 A COUNT OF ROWS IS NOT A COUNT OF PEOPLE (owner 2026-11-30)
+
+Owner: *"we dont have 84 reps , why it shows 84 reps"*. He was right, and nothing was double-paid.
+
+**The instance.** `commcalc/router.get_action_plan` answers one row per rep **per store** — a rep who
+worked at seven stores is judged seven times, which is what the plan is for. `_rep_watch` printed
+`len(rows)` as `reps_ranked` and `len(behind)` as its figure; `_commission` printed `len(out)` as
+`reps`. On the Cellfonz November company pack those 84 rows named **40 people** (Syed Ahmed ×7, Harsh
+Chauhan ×5, Amir Khan ×5, Akber Awais ×5 …). Measured live after the fix: **40 ranked, 37 behind**
+(was 84 / 74), commission **40 people over 40 rows**, and every dollar still in the total — the
+figures the pack quotes did not move, only the headcounts did.
+
+**The class.** A row count printed where a reader expects a headcount. It is a class because the same
+pack asks it in two items, and because answering it needs the identity question §CORE-08 already owns
+— which spellings are one human. The fold is *not* re-spelled here: `core/person_identity.people` is
+the new sixth named question (§CORE-08.3), unioning a DECLARED alias link with an order-free spelling
+match, and the router stamps each row's person id with it before the fold ever sees the rows
+(`_weekly_review_stamp_people`, which degrades OPEN and never raises). **The fold stays pure**: the
+stamp is handed in, exactly as the market vocabulary and the scope authority are.
+
+**The sentences changed too**, because a reader counts what the words say: the plan "judges a rep at
+each store they worked" and the pay rows "hold N pay rows between them — a rep paid at more than one
+store carries a row per store".
+
+**Lock.** `harness_weekly_review.py` §M (12 checks) and `harness_person_identity.py` §I (13) fail the
+build if a figure goes back to counting rows, if the stamp stops being dereferenced, or if a second
+union-find appears. `tests/unit/test_weekly_review_rep_count.py` (9) is the regression.
+
+**Registers nothing new.** No table, no migration, no endpoint, no report — one FIELD meaning
+corrected on an answer the pack already gave. Duplicate check: the identity question had one home
+already and was EXTENDED, not siblinged.
 
 ### COMMCALC-76.7 WHAT THIS DOES NOT DO, said plainly
 
