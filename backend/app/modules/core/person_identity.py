@@ -243,3 +243,48 @@ def declared_identities(names, links=None) -> dict:
         find(a), find(c)
         union(a, c)
     return {n: find(n) for n in sorted(known)}
+
+
+def people(names, links=None) -> dict:
+    """{<name UPPER>: <person id>} — HOW MANY PEOPLE a bag of spellings describes, counting both a
+    DECLARED link and an order-free spelling match. PURE. The id is arbitrary; only equality means
+    anything.
+
+    The sixth named question, and the one a COUNT should ask. `declared_identities` above groups only
+    what a human has SAID is one person, which is the right guarantee for an authorization gate and
+    the wrong one for a count: the live November feed spells one rep both "Abdullah Mohammed" and
+    "MOHAMMED, ABDULLAH" with no alias row between them, and a count that believes them two tells a
+    district manager they have more staff than they employ.
+
+    So this unions TWO claims, and neither is re-spelled here:
+      · every declaration in `links` (`{alias_UPPER: canonical}`, the shape `_rep_canon_map`
+        returns), walked as a CHAIN by `declared_identities`;
+      · every pair of spellings that share `folded_token_key` — word order, punctuation, case and
+        accents forgiven, a dropped middle initial NOT.
+
+    ★ WHY THIS IS A COUNT'S ANSWER AND NEVER AN AUTHORIZATION'S ★ The fold discards word ORDER, so
+    "Mark Kellie" and "Kellie Mark" land on one person. For a count that merge costs at worst one
+    person in a total (and was measured at ZERO occurrences across all four tenants, 2026-11-27);
+    as an authorization equality it would hand one employee another's rows, which is why
+    `declared_identities` exists separately and why the gates keep calling IT.
+    """
+    seen, fold_rep = {}, {}
+    joined = dict(links or {})
+    for raw in (names or []):
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        up = s.upper()
+        if up in seen:
+            continue
+        seen[up] = True
+        key = folded_token_key(s)
+        if not key:
+            continue
+        first = fold_rep.get(key)
+        if first is None:
+            fold_rep[key] = up
+        elif first != up:
+            # A fold match is a link like any other, so ONE grouping mechanism answers both claims.
+            joined[up] = first
+    return declared_identities(list(seen), joined)

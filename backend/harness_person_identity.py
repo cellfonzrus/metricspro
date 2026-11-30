@@ -456,5 +456,50 @@ check("H14 CONTROL a cycle of THREE declarations is still one person",
       _n(["P Q", "Q, P", "PQ"], {"P Q": "Q, P", "Q, P": "PQ", "PQ": "P Q"}), 1)
 
 
+# ── §I  people — HOW MANY PEOPLE, counting a declaration AND an order-free spelling ──────────────
+# The SIXTH question (§CORE-08.5, owner report 2026-11-30: *"we dont have 84 reps , why it shows 84
+# reps"*). `declared_identities` groups only what a human SAID, which is the right guarantee for an
+# authorization gate and the wrong one for a COUNT: the live November feed spells one rep both
+# "Abdullah Mohammed" and "MOHAMMED, ABDULLAH" with no alias row between them.
+print("\n§I people — the counting question")
+PEOPLE = PI_MOD.people
+
+
+def _np(names, links=None):
+    return len(set(PEOPLE(names, links).values()))
+
+
+check("I1 one person spelled two ways, with NO declaration, is one person (live November feed)",
+      _np(["Abdullah Mohammed", "MOHAMMED, ABDULLAH"]), 1)
+check("I2 …and so are the other live pairs from that same pack",
+      (_np(["Akber Awais", "Awais, Akber"]), _np(["Melisha Chowdhury", "Chowdhury, Melisha"]),
+       _np(["Suanny Hidalgo", "Hidalgo, Suanny"])), (1, 1, 1))
+check("I3 two people nobody linked stay two, however their letters fall",
+      _np(["Amir Khan", "Ismail Khan"]), 2)
+check("I4 a DECLARATION still joins what no fold would — a nickname is not a spelling",
+      (_np(["Rana", "Rana Akhtar"]), _np(["Rana", "Rana Akhtar"], {"RANA": "Rana Akhtar"})), (2, 1))
+check("I5 a declaration CYCLE is still one person — the chain is walked, not one hop",
+      _np(*UDHAI), 1)
+check("I6 a dropped middle initial is NOT merged: that is a judgement a human makes",
+      _np(["Caba, David, A", "Caba, David"]), 2)
+check("I7 blanks are nobody, and the answer holds no blank key",
+      (_np(["", None, "   "]), _np(["", "Amir Khan"])), (0, 1))
+check("I8 it never raises on a malformed bag",
+      _np([1, None, {"a": 1}, "Amir Khan"]) >= 1)
+check("I9 every input spelling appears in the answer, UPPER, so a caller can look its row up",
+      sorted(PEOPLE(["Amir Khan", "khan, amir"])) == ["AMIR KHAN", "KHAN, AMIR"])
+check("I10 the id is reproducible — the group's alphabetically first spelling, not insertion order",
+      PEOPLE(["Zed One", "One, Zed"]) == PEOPLE(["One, Zed", "Zed One"]))
+check("I11 it DEREFERENCES the fold rather than re-spelling it (one home for the key)",
+      "folded_token_key(" in fn_src(HOME_SRC, "people")
+      and "isalnum" not in fn_src(HOME_SRC, "people"))
+check("I12 …and DEREFERENCES the declared grouping rather than writing a second union-find",
+      "declared_identities(" in fn_src(HOME_SRC, "people")
+      and "parent" not in fn_src(HOME_SRC, "people"))
+check("I13 the AUTHORIZATION question is untouched: declarations alone still refuse an order-free "
+      "match, because a fold is a count's answer and never a gate's",
+      _n(["Abdullah Mohammed", "MOHAMMED, ABDULLAH"]), 2)
+
+
 print("\n%d passed, %d failed" % (_pass, _fail))
 sys.exit(1 if _fail else 0)
