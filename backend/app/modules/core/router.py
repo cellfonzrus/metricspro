@@ -33,6 +33,7 @@ from app.modules.core import auth_security as _sec
 from app.modules.core.safe_href import is_safe_href
 from app.modules.core import setup_fix as _setup_fix
 from app.modules.core import workflow_index as _workflow_index
+from app.modules.core import role_home as _role_home   # THE answer to "where does this viewer land" (§CORE-56.10)
 from app.modules.core import auth_notify as _anotify
 # Canonical tenant-membership primitives — the ONE rule for "which tenant is this login acting as",
 # shared so every module (e.g. storeops._caller_identity) resolves it identically (no drift).
@@ -515,6 +516,12 @@ def _me_payload(client, uid, x_active_org="", x_2fa_token="", rows=None,
             perms = {**perms, "rep_surface": _rsv}
     except Exception:
         pass
+    # WHERE THIS VIEWER LANDS (owner 2026-11-30, index §CORE-56.10). THE one answer
+    # `core/role_home.landing` — a landing the SETUP wrote is a default, not a decision, and resolves
+    # to the tiled module page; one an admin really chose is served exactly as stored. Resolved HERE,
+    # where the viewer's own permissions are composed, so `lib/rbac.ts` holds no copy of the retired
+    # list and the roles row itself is untouched (the Roles screen still shows what is stored).
+    perms = _role_home.resolved_perms(perms)
     return {"provisioned": True, "user": u, "permissions": perms,
             "active": bool(u.get("is_active", True)), "tenant": tenant, "carriers": carriers,
             "password_policy": pw_policy, "twofa": twofa,
@@ -968,8 +975,12 @@ def _mods(**on):
 # tenant CREATION; it never rewrites an existing tenant's role rows, so the house/Boost org is untouched
 # (byte-identical). An existing tenant grants/revokes any module per role on /admin/roles.
 _BASE_ROLES = [
-    ("admin", "Admin", {"modules": _mods(commissions=True, targets=True, asset=True, vip=True, storeops=True, closing=True, notify=True, helpdesk=True, hr=True, ai_assistant=True, admin=True, franchise_ops=True, supply_ordering=True, royalty=True), "scope": "all", "home": "/commcalc"}),
-    ("market_manager", "Market Manager", {"modules": _mods(commissions=True, targets=True, asset=True, vip=True, storeops=True, closing=True, notify=True, helpdesk=True, hr=True, ai_assistant=True, franchise_ops=True, supply_ordering=True, royalty=True), "scope": "market", "home": "/commcalc/targets"}),
+    # NO "home" KEY, DELIBERATELY (owner 2026-11-30, §CORE-56.10): a seeded landing is a copy of the
+    # house default inside a data row, and a copy cannot be changed by changing the default — that is
+    # exactly why §CORE-56's new landing reached nobody. A role with no `home` reads
+    # `core/role_home.DEFAULT`. `/my` below is NOT a default but the rep landing (§CORE-33), so it stays.
+    ("admin", "Admin", {"modules": _mods(commissions=True, targets=True, asset=True, vip=True, storeops=True, closing=True, notify=True, helpdesk=True, hr=True, ai_assistant=True, admin=True, franchise_ops=True, supply_ordering=True, royalty=True), "scope": "all"}),
+    ("market_manager", "Market Manager", {"modules": _mods(commissions=True, targets=True, asset=True, vip=True, storeops=True, closing=True, notify=True, helpdesk=True, hr=True, ai_assistant=True, franchise_ops=True, supply_ordering=True, royalty=True), "scope": "market"}),
     ("store_manager", "Store Manager", {"modules": _mods(commissions=True, targets=True, asset=True, storeops=True, closing=True, helpdesk=True, ai_assistant=True, franchise_ops=True, supply_ordering=True), "scope": "store", "home": "/my"}),
     ("sales_rep", "Sales Rep", {"modules": _mods(targets=True, helpdesk=True), "scope": "self", "home": "/my"}),
 ]
@@ -2731,14 +2742,15 @@ def _level_role_perms(rank: int) -> dict:
     # _BASE_ROLES. FORWARD-ONLY (INSERT of a level-derived role); never rewrites an existing role row.
     if rank <= 1:    # Executive / Director — company-wide leadership: full reports + HR
         return {"modules": M(commissions=True, targets=True, asset=True, vip=True, storeops=True, closing=True, hr=True, notify=True),
-                "reports": R(True), "scope": "all", "home": "/commcalc"}
+                "reports": R(True), "scope": "all"}
     if rank <= 3:    # Regional / District manager — market scope: operational only, NO reports by default
         return {"modules": M(commissions=True, targets=True, asset=True, storeops=True, closing=True, notify=True),
-                "reports": R(False), "scope": "market", "home": "/commcalc/targets"}
+                "reports": R(False), "scope": "market"}
     if rank == 4:    # Store manager — store scope: NO reports by default
         return {"modules": M(commissions=True, targets=True, asset=True, storeops=True, closing=True),
-                "reports": R(False), "scope": "store", "home": "/commcalc/targets"}
-    return {"modules": M(targets=True), "reports": R(False), "scope": "self", "home": "/commcalc/targets/my"}  # rep
+                "reports": R(False), "scope": "store"}
+    # No "home": see _BASE_ROLES above — the landing is read from core/role_home, never copied here.
+    return {"modules": M(targets=True), "reports": R(False), "scope": "self"}  # rep
 
 
 def _ensure_roles_for_levels(client, org_id: str) -> None:

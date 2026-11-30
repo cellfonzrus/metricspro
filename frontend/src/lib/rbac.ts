@@ -2339,7 +2339,14 @@ export function homeFor(perms: Permissions): string {
   // viewer has, rather than one module's report. '/commcalc' was the old fallback, which landed every
   // role without a configured home inside the Commissions dashboard whether or not commissions were
   // their work (and bounced the ones whose report clearance did not reach it, into safeHomeFor's
-  // first-nav-item fallback). A role WITH a configured `home` is untouched.
+  // first-nav-item fallback).
+  //
+  // A role WITH a configured `home` is untouched — and `perms.home` ARRIVES ALREADY RESOLVED (owner
+  // 2026-11-30, §CORE-56.10). Changing this fallback alone reached nobody: every role row carried a
+  // landing the SETUP had written, and a stored value wins, so the tiled page the new checkboxes
+  // control was a page no login ever opened. The server now answers that question once, in
+  // `core/role_home.landing`, which is why this file holds NO list of retired seed values: a second
+  // copy of that policy is what the lock forbids.
   return perms.rep_surface?.landing || perms.home || MODULE_LANDING
 }
 
