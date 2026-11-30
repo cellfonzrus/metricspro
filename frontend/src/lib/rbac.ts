@@ -600,11 +600,10 @@ export const NAV: NavGroup[] = [
     { href: '/commcalc/spiff-impact', label: 'Spiff Impact', icon: '🎁', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     // WEEKLY PERFORMANCE REVIEW (owner ask 2026-11-16, index §COMMCALC-76) — the Monday review pack:
     // one review per market and one consolidated, with inventory aging per carrier among its items.
-    // `module: 'admin'` is the gate being MIRRORED, not invented here: the owner asked for "access
-    // only for the admins" and `weekly_review.review_allowed` refuses everyone else on the server,
-    // so this row decides only what is OFFERED. A market manager with company-wide reporting scope
-    // is deliberately not enough — the pack carries payroll, rep pay and store profitability side by
-    // side.
+    // The gate is MIRRORED, not invented here: this href is in REVIEW_GATED, so canSeeItem asks
+    // `canOpenWeeklyReview` — the one mirror of the server's `weekly_review.review_access` — rather
+    // than a module tick of its own. `module` is kept for ⌘K/report grouping only; it grants nothing
+    // on its own for this href (owner 2026-11-30: a regional manager reaches their own markets).
     { href: '/commcalc/weekly-review', label: 'Weekly Performance Review', icon: '📋', module: 'admin', tileOnly: true },
     // THIS MONTH'S FOCUS (owner ask 2026-10-09, index §63) — what the month is about, which pay type
     // is driving its spiffs, which stores have a target, the temporary spiffs on the table, and the
@@ -1780,13 +1779,38 @@ export function isSuperAdmin(perms: Permissions): boolean {
 }
 
 // MAY THIS VIEWER OPEN THE WEEKLY PERFORMANCE REVIEW? Frontend MIRROR of backend
-// `commcalc/weekly_review.review_allowed` — KEEP IN SYNC. Owner 2026-11-16: "allow access only for
-// the admins". The `admin` module (which is what `isSuperAdmin` reads here) or a platform
-// super-admin, and NOTHING else: a company-wide REPORTING scope is deliberately not enough, because
-// the pack carries payroll, rep pay and store profitability on one screen. The server refuses the
-// read, the config and the on-demand run the same way, so this only decides what is OFFERED.
+// `commcalc/weekly_review.review_access` — KEEP IN SYNC. Owner 2026-11-16: "allow access only for
+// the admins". Owner 2026-11-30: "Weekly Performance Review needs access by regional manager in
+// cellfonzrus". Both hold, because they answer different questions:
+//
+//   · an administrator (the `admin` module, which is what `isSuperAdmin` reads, or a platform
+//     super-admin) opens every market's pack, the config and the stored run;
+//   · a manager at market level or wider opens the consolidated company pack and ONE pack per
+//     market they are ASSIGNED to manage, and
+//     the server bounds that by explicit `storeops.org_managers` rows — so this function cannot be
+//     the whole answer and does not pretend to be: it decides what is OFFERED, and a manager with no
+//     assignment opens the page and is told, in words, which assignment is missing.
+//   · a per-role grant for this page decides either way, before the scope tier, as it does for every
+//     other function on /admin/roles — except for a super-admin, who is never locked out.
+//
+// THE ONE PLACE THIS MIRROR CANNOT FOLLOW THE SERVER, stated rather than glossed (security pass
+// 2026-11-30, F5): `isSuperAdmin` reads `perms.modules.admin`, which is a per-tenant grant. The
+// PLATFORM super-admin is a different fact — `user.super_admin`, read by `isPlatformAdmin` — and
+// `canSeeItem` is handed only `perms`, so this function cannot see it. The server answers the
+// platform flag FIRST precisely so no stored permission can lock the platform's administrator out;
+// here, a platform super-admin whose acting role lacks `modules.admin` and whose scope is narrower
+// than market loses the TILE. It is cosmetic and nothing more: the page does not gate on this
+// mirror — it renders the server's own `pack.access` — so the URL still opens. Widening it would
+// mean threading the user object through every `canSeeItem` caller, which is a bigger change than
+// a hidden tile is worth; the limit is tested, so it cannot be forgotten.
+//
+// The server refuses the read, the deck, the config and the on-demand run independently, and the
+// config WRITE and the on-demand run stay administrators-only.
 export function canOpenWeeklyReview(perms: Permissions): boolean {
-  return isSuperAdmin(perms)
+  if (isSuperAdmin(perms)) return true
+  const ov = perms?.pages?.['/commcalc/weekly-review']
+  if (typeof ov === 'boolean') return ov
+  return ['market', 'region', 'regional', 'all'].includes(perms?.scope || '')
 }
 
 // May this user EDIT the given settings AREA (core SETTING_AREAS key, e.g. 'menu_layout')?
@@ -2045,6 +2069,9 @@ export function verticalPathOK(path: string, v: VerticalInfo | null | undefined)
 // Pages restricted to management (company-wide leadership by default; DMs excluded), but still
 // grantable/revocable per role via a `pages` override — mirrors the backend _can_mgmt_review gate.
 const MGMT_ONLY = new Set<string>(['/closing/management'])
+// Pages gated by `canOpenWeeklyReview` rather than by a module tick — the mirror of
+// `commcalc/weekly_review.review_access`, which admits two tiers an operational module cannot express.
+export const REVIEW_GATED = new Set<string>(['/commcalc/weekly-review'])
 export function canManage(perms: Permissions, href: string): boolean {
   if (isSuperAdmin(perms)) return true
   const ov = perms.pages?.[href]
@@ -2152,6 +2179,9 @@ export function canSeeItem(perms: Permissions, item: NavItem): boolean {
   if (repConfined(perms)) return repPageAllowed(perms, item.href)
   if (isSuperAdmin(perms)) return true
   if (MGMT_ONLY.has(item.href)) return canManage(perms, item.href)
+  // A page whose server gate is NOT a module tick asks that gate's one mirror instead, the same way
+  // MGMT_ONLY does — otherwise the sidebar and the server disagree in one direction or the other.
+  if (REVIEW_GATED.has(item.href)) return canOpenWeeklyReview(perms)
   // Per-function override wins (either direction) — lets an admin grant/deny each function per role.
   // It is checked BEFORE the item's scope tier: the docs (and the Roles UI) have always promised
   // "these per-function settings override the module/report toggles", but the scope gate used to
@@ -2193,6 +2223,10 @@ export function navBlockReason(perms: Permissions, item: NavItem): NavBlockReaso
   if (MGMT_ONLY.has(item.href)) {
     return canManage(perms, item.href) ? null
       : { gate: 'scope', detail: 'management-only page (company-wide scope, or grant it per function)' }
+  }
+  if (REVIEW_GATED.has(item.href)) {
+    return canOpenWeeklyReview(perms) ? null
+      : { gate: 'scope', detail: 'administrators, and managers at market level or wider (who see the company pack and only their own assigned markets) — or tick this function to grant it anyway' }
   }
   const ov = perms.pages?.[item.href]
   const scope = perms.scope || 'all'

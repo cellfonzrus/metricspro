@@ -44,6 +44,26 @@ OWN_MARKETS = {
 ORPHAN = {HOUSE: "B-9999", ORG_B: "LUX-ORPHAN", ORG_C: "VZ-ORPHAN"}
 
 ADMIN, MANAGER, REP = "admin", "market_manager", "rep"
+#: A REGIONAL MANAGER (owner 2026-11-30: *"Weekly Performance Review needs access by regional
+#: manager in cellfonzrus"*): reporting scope at market level, no `admin` module, and an EXPLICIT
+#: org_managers assignment covering the FIRST of their tenant's markets — never the second.
+REGIONAL = "regional_manager"
+#: …and one with the same role and NO assignment, who must be told what is missing rather than
+#: handed an empty review.
+UNASSIGNED = "regional_manager_unassigned"
+
+
+def _covered_market(org):
+    return sorted(OWN_MARKETS[org])[0]
+
+
+def _uncovered_market(org):
+    rest = sorted(OWN_MARKETS[org])[1:]
+    return rest[0] if rest else None
+
+
+def _covered_codes(org):
+    return list(OWN_MARKETS[org][_covered_market(org)])
 
 
 def _roles():
@@ -57,6 +77,11 @@ def _roles():
             {"id": f"r{i}m", "org_id": org, "name": MANAGER,
              "permissions": {"scope": "all", "modules": ["commissions"]}},
             {"id": f"r{i}r", "org_id": org, "name": REP, "permissions": {"scope": "self"}},
+            # Market-level reporting scope, no admin module: the COVERED tier.
+            {"id": f"r{i}g", "org_id": org, "name": REGIONAL,
+             "permissions": {"scope": "region", "modules": ["commissions"]}},
+            {"id": f"r{i}u", "org_id": org, "name": UNASSIGNED,
+             "permissions": {"scope": "region", "modules": ["commissions"]}},
         ]
     return rows
 
@@ -64,7 +89,7 @@ def _roles():
 def _app_users():
     rows = []
     for i, org in enumerate(TENANTS):
-        for who in (ADMIN, MANAGER, REP):
+        for who in (ADMIN, MANAGER, REP, REGIONAL, UNASSIGNED):
             rows.append({"id": f"u{i}{who}", "org_id": org, "auth_id": f"{i}-{who}",
                          "employee_id": f"E{i}{who}", "role": who, "is_active": True,
                          "full_name": f"{who} of {org[-2:]}", "email": f"{i}{who}@example.com"})
@@ -102,6 +127,19 @@ def wired(monkeypatch, fake_supabase):
     fake_supabase.seed("storeops.app_users", _app_users())
     fake_supabase.seed("storeops.stores", _stores())
     fake_supabase.seed("storeops.tenants", [{"org_id": o} for o in TENANTS])
+    # THE ASSIGNMENT, through the org's own span RPC — the SAME function every other coverage
+    # question in this platform reads (`storeops.org_span_for_manager`, mig 050, index §13). Keyed on
+    # the employee AND the org, so a test can prove one tenant's assignment cannot answer another's.
+    _span = {(TENANTS.index(o), f"E{TENANTS.index(o)}{REGIONAL}"): _covered_codes(o)
+             for o in TENANTS}
+
+    def _org_span(params):
+        org = str((params or {}).get("p_org_id") or "")
+        eid = str((params or {}).get("p_employee_id") or "")
+        key = (TENANTS.index(org) if org in TENANTS else -1, eid)
+        return [{"store_code": c} for c in _span.get(key, [])]
+
+    fake_supabase.seed_rpc("org_span_for_manager", _org_span)
     fake_supabase.holder = holder
     return fake_supabase
 
@@ -133,10 +171,20 @@ def test_A1_an_administrator_may_open_the_review(wired, api_client, org):
 
 
 @pytest.mark.parametrize("org", TENANTS)
-@pytest.mark.parametrize("who", [MANAGER, REP])
-def test_A2_a_non_administrator_is_refused_even_with_company_wide_reporting_scope(
-        wired, api_client, org, who):
-    r = api_client.get(REVIEW, params={"org_id": org, "as_of": AS_OF}, headers=_as(wired, org, who))
+def test_A2a_a_company_wide_reporting_scope_is_still_not_the_administrator_tier(
+        wired, api_client, org):
+    """The 2026-11-16 ruling, intact: a company-wide REPORTING scope does not make somebody an
+    administrator of this pack. Since 2026-11-30 it may still open the markets that person is
+    assigned to manage — and this login is assigned to none, so it sees nothing and is told why."""
+    r = api_client.get(REVIEW, params={"org_id": org, "as_of": AS_OF},
+                       headers=_as(wired, org, MANAGER))
+    assert r.status_code == 403
+    assert "market" in r.json()["detail"].lower()
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_A2b_a_store_scoped_rep_is_refused_outright(wired, api_client, org):
+    r = api_client.get(REVIEW, params={"org_id": org, "as_of": AS_OF}, headers=_as(wired, org, REP))
     assert r.status_code == 403
     assert "administrator" in r.json()["detail"].lower()
 
@@ -151,6 +199,120 @@ def test_A4_the_config_and_the_on_demand_run_are_gated_the_same_way(wired, api_c
     call = api_client.post if path == RUN_NOW else api_client.get
     assert call(path, params={"org_id": HOUSE}, headers=_as(wired, HOUSE, REP)).status_code == 403
     assert call(path, params={"org_id": HOUSE}, headers=_as(wired, HOUSE, ADMIN)).status_code == 200
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_A5_an_assigned_regional_manager_opens_the_markets_they_manage(wired, api_client, org):
+    """Owner 2026-11-30. The tier is bounded by the assignment, not by the role's name."""
+    pack = _pack(api_client, wired, org, who=REGIONAL)
+    assert [m["scope"]["label"] for m in pack["markets"]] == [_covered_market(org)]
+    assert pack["access"]["level"] == "covered"
+    assert pack["access"]["markets"] == [_covered_market(org)]
+    assert set(pack["markets"][0]["scope"]["store_codes"]) == set(_covered_codes(org))
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_A6_a_regional_manager_also_gets_the_consolidated_company_pack(wired, api_client, org):
+    """Owner 2026-11-30 chose "markets + consolidated": the company's own week is the context their
+    markets are read in. What they do NOT get is somebody else's market pack (A7), the config write
+    or the stored run (A9)."""
+    mine = _pack(api_client, wired, org, who=REGIONAL)
+    assert mine["company"]["scope"]["kind"] == "company"
+    admin = _pack(api_client, wired, org, who=ADMIN)
+    assert (sorted(mine["company"]["scope"]["store_codes"])
+            == sorted(admin["company"]["scope"]["store_codes"])), \
+        "the consolidated pack is the whole estate, the same one the administrator reads"
+    assert mine["access"]["consolidated"] is True
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_A7_a_market_they_do_not_cover_is_not_on_their_pack_even_when_they_ask_for_it(
+        wired, api_client, org):
+    other = _uncovered_market(org)
+    if other is None:
+        pytest.skip("this tenant declared one market")
+    pack = _pack(api_client, wired, org, who=REGIONAL, markets=[other])
+    assert pack["markets"] == [], "asking for a market you do not manage returns none of it"
+    # NOT ONLY `markets`. The 2026-11-30 security pass found the leak hiding in the UNPLACED scope,
+    # which every earlier assertion here looked straight past: the loop below was empty, so it
+    # proved nothing. A bound that is only checked where the data is absent is not a bound.
+    other_codes = set(OWN_MARKETS[org][other])
+    for review in list(pack["markets"]) + [pack.get("unplaced")]:
+        if not review:
+            continue
+        assert not (other_codes & set(review["scope"]["store_codes"])), \
+            "a store of a market they may not see, outside the consolidated pack: %s" % review[
+                "scope"]["label"]
+        assert other not in str(review)
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_A7b_the_unplaced_pack_holds_only_stores_no_market_claims(wired, api_client, org):
+    """THE REGRESSION the security pass found. "Stores with no market" is a COMPLEMENT, and the
+    router used to subtract only the caller's OWN markets from the estate — so for a bounded caller
+    the pack relabelled every other market's stores, with their per-rep payouts and names, as
+    belonging to no market at all. It reached the JSON, the deck and the spreadsheet, and the whole
+    suite stayed green because nothing looked outside `pack["markets"]`."""
+    mine = _pack(api_client, wired, org, who=REGIONAL)
+    admin = _pack(api_client, wired, org, who=ADMIN)
+    mine_unplaced = (mine.get("unplaced") or {}).get("scope", {}).get("store_codes") or []
+    admin_unplaced = (admin.get("unplaced") or {}).get("scope", {}).get("store_codes") or []
+    assert sorted(mine_unplaced) == sorted(admin_unplaced), \
+        "the unplaced scope is a fact about the tenant's org tree, identical for both tiers"
+    claimed = {c for codes in OWN_MARKETS[org].values() for c in codes}
+    assert not (set(mine_unplaced) & claimed), \
+        "no store that a declared market claims may appear as unplaced"
+    # NON-VACUITY: there has to be something to leak. The uncovered market's stores must really be
+    # in this tenant's estate, or the assertion above would hold for an empty pack.
+    other = _uncovered_market(org)
+    if other is not None:
+        assert set(OWN_MARKETS[org][other]) & set(
+            admin["company"]["scope"]["store_codes"]), \
+            "fixture gives nothing for the bound to withhold"
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_A8_a_regional_manager_with_no_assignment_is_told_what_is_missing(wired, api_client, org):
+    r = api_client.get(REVIEW, params={"org_id": org, "as_of": AS_OF},
+                       headers=_as(wired, org, UNASSIGNED))
+    assert r.status_code == 403
+    detail = r.json()["detail"].lower()
+    assert "market" in detail and ("manage" in detail or "assign" in detail), detail
+    assert "0" not in detail, "an empty coverage is never reported as a measured nothing"
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_A9_the_config_write_and_the_on_demand_run_stay_administrator_only(wired, api_client, org):
+    assert api_client.put(CONFIG, params={"org_id": org}, json={"week_ends_on": 6},
+                          headers=_as(wired, org, REGIONAL)).status_code == 403
+    assert api_client.post(RUN_NOW, params={"org_id": org},
+                           headers=_as(wired, org, REGIONAL)).status_code == 403
+    assert api_client.get(CONFIG, params={"org_id": org},
+                          headers=_as(wired, org, REGIONAL)).status_code == 200, \
+        "they may still READ the resolved config — the page asks it for the week's closing day"
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_A10_one_tenants_assignment_never_answers_another_tenants_request(wired, api_client, org):
+    """The security pass the 2026-10-30 rule requires: a tenant-scoped read is where cross-tenant
+    leakage lives. A regional manager's login in one tenant must reach no scope in another."""
+    for other in [o for o in TENANTS if o != org]:
+        r = api_client.get(REVIEW, params={"org_id": other, "as_of": AS_OF},
+                           headers=_as(wired, org, REGIONAL))
+        assert r.status_code == 403, f"{org}'s regional manager reached {other}"
+        body = r.text
+        for market in OWN_MARKETS[other]:
+            assert market not in body
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_A11_the_deck_a_regional_manager_downloads_carries_only_their_markets(wired, api_client, org):
+    r = api_client.get(REVIEW + "/deck", params={"org_id": org, "as_of": AS_OF},
+                       headers=_as(wired, org, REGIONAL))
+    assert r.status_code == 200, r.text
+    other = _uncovered_market(org)
+    if other:
+        assert other.encode() not in r.content
 
 
 # ── §B the week ───────────────────────────────────────────────────────────────────────────────────
