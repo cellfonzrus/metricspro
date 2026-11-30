@@ -384,6 +384,47 @@ check("an unreadable estimate value under 'pos_sale' falls to the house default,
 check("the resolution carries the estimate basis as a FIELD, so no caller resolves it itself",
       r_pos_sale.get("estimate_basis") and r_stamp.get("estimate_basis") == dc.ESTIMATE_NONE,
       (r_pos_sale.get("estimate_basis"), r_stamp.get("estimate_basis")))
+# A PRE-1141 DATABASE has no `device_cost_estimate_basis` column at all, and PostgREST RAISES on a
+# select of a column that does not exist. The mig-954 pattern is one defensive read per column, so
+# that org must resolve byte-identically rather than 500 — proved against a client that throws.
+class _Pre1141Client:
+    """Serves `device_cost_basis` and RAISES on anything else, like a database that predates 1141."""
+
+    def __init__(self, basis):
+        self._basis, self._schema, self._col = basis, "commcalc", None
+
+    def schema(self, n):
+        self._schema = n
+        return self
+
+    def table(self, _n):
+        return self
+
+    def select(self, col, **_k):
+        self._col = col
+        if col == "device_cost_estimate_basis":
+            raise RuntimeError('column "device_cost_estimate_basis" does not exist')
+        return self
+
+    def eq(self, *_a, **_k):
+        return self
+
+    def limit(self, *_a, **_k):
+        return self
+
+    def execute(self):
+        return type("R", (), {"data": [{self._col: self._basis}] if self._col else []})()
+
+
+_pre = dc.load_basis(_Pre1141Client("pos_sale"), ORG, carrier_preset="")
+check("a PRE-1141 database (no estimate column, the select RAISES) still resolves, and falls to the "
+      "house default for the basis in force",
+      _pre["basis"] == "pos_sale" and _pre["estimate_basis"] == dc.ESTIMATE_MODEL_MEDIAN, _pre)
+_pre_legacy = dc.load_basis(_Pre1141Client(None), ORG, carrier_preset="")
+check("…and an UNDECLARED org on that same database is byte-identical to pre-1141 behaviour",
+      _pre_legacy["basis"] == dc.BASIS_UNDECLARED
+      and _pre_legacy["estimate_basis"] == dc.ESTIMATE_NONE, _pre_legacy)
+
 check("every basis resolution answers the same key set — a half-switched org cannot exist",
       set(r_pos_sale) == set(r_stamp) == set(r_pos) == set(r_undecl),
       sorted(set(r_pos_sale) ^ set(r_undecl)))

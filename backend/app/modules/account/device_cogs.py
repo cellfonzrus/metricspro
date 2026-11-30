@@ -1070,10 +1070,12 @@ def load_pos_sold_index(client, org_id, period, depts=None):
     ⚠ A REPORTED PLATFORM DEFECT THIS BRANCH CANNOT CURRENTLY BE REACHED THROUGH (2026-11-30).
     `device_vocabulary.declared_device_departments` promises in its own docstring that `()` is an
     honest answer and that it is "NOT backfilled with another tenant's vocabulary". It is, one layer
-    down: `commcalc.router._accessory_config` falls back to the code constant
-    `_BOX_DEPTS = {'Android - XP', 'IPHONE - XP', 'TABLET - XP'}` — the HOUSE org's own POS labels —
-    for every org that has declared no `accessory_config.box_departments`. So an undeclared tenant is
-    silently measured against another tenant's words, which is the exact class of
+    down: `commcalc.router._accessory_config` falls back to the code constant `_BOX_DEPTS`
+    (`commcalc/router.py`) — the house org's three XP department labels, spelled THERE and
+    deliberately not repeated here, because a vocabulary-copy lock reads this file as raw text and a
+    quoted example would read as a fourth copy of the declaration — for every org that has declared
+    no `accessory_config.box_departments`. So an undeclared tenant is silently measured against
+    another tenant's words, which is the exact class of
     §COMMCALC-49.10, and it reaches every caller of that function (`asset/purchase_orders`,
     `payables/router`, `commcalc/router`, and this one). It is REPORTED, not coded around: this
     branch is written to be correct the moment the fallback is removed, and
