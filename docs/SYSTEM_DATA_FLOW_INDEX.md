@@ -56730,6 +56730,13 @@ route's own signature, cannot be spelled wrong, and registers a new sweep the mo
 - `/api/v1/vendor-api` joins `_PUBLIC_PREFIXES` with both operations **method-scoped** in
   `_PUBLIC_METHODS` — the same shape as `/vision/edge` and `/core/fix-pipeline`. The HQ-only connector
   admin routes under `/pos/vendor-connectors` are a different prefix and keep full auth.
+- ★ **AND IN `_PUBLIC_SELF_IDENTIFYING`, which the first version of this fix forgot.** CI's
+  `test_public_path_reaches_its_handler` refused the declaration without it, correctly: declaring a
+  path public is only HALF of saying what "public" means for it. The other half is whether an
+  anonymous 401 is the handler ANSWERING (the vendor's token is the auth) or a lockout, and
+  `public_path_verifies_its_own_caller` is the one home for that. Two declarations, one fact, and the
+  integration test is what links them — the same completeness defect as the one being fixed, one
+  level on, caught by a gate rather than by a probe.
 - `core/router.prune_audit_logs` kept its OWN `hmac.compare_digest` against the PRIMARY secret, so a
   rotation through `NOTIFY_RUN_SECRET_NEXT` would have locked that one sweep out while the other 42
   kept working. Rewired to `core.run_secret.verify_notify_secret`.
@@ -56760,6 +56767,10 @@ public"), against the REAL 1,881-route table:
   instead of quietly widening the public surface.
 - **H3/H4/H5** the derivation carries METHODS, the three measured sweeps are registered, and it did not
   become "everything" (a route that does not ask is not in it).
+- Both positive controls are the **declared-set** form, not a lower bound: `CRON_ASKERS_DECLARED = 44`
+  and `VENDOR_API_SURFACE`. `harness_subject_set_lock` (§CORE-10) failed the first version for exactly
+  the `len(derived) >= N` shape it exists to ratchet out — a bare bound tolerates the scan's own axis
+  going blind and never names what left.
 - **H6** the vendor API is public for exactly the two `(path, method)` pairs its router declares, and a
   method neither declares is refused.
 - **D+** the derived set is STRICTLY MORE than the name-matched set — the defect was real.

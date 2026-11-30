@@ -54,6 +54,11 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# How many LITERAL routes in this app ask for the house run secret (§CORE-59). DECLARED, so the
+# derived set below is compared with a human-acknowledged number rather than a lower bound that a
+# blind scan would still satisfy (§CORE-10). Changing it is the point: a sweep added or removed, or
+# a handler that stops asking, must be acknowledged here.
+CRON_ASKERS_DECLARED = 44
 from app.core.path_redact import route_rows as _ROUTE_ROWS  # noqa: E402
 PASS = FAIL = 0
 
@@ -327,8 +332,12 @@ try:
                                       "/api/v1/storeops/payroll/approvals/run-weekly-notice")))
     check("H5 the derivation did NOT become 'everything' — a route that does not ask is not in it",
           "/api/v1/core/auth-config" not in _derived and len(_derived) < 120, len(_derived))
-    check("control: H actually measured something (routes that ask for the secret)",
-          len(_asks) >= 40, len(_asks))
+    # ★ THE STRONG FORM, not a lower bound (§CORE-10, harness_subject_set_lock). `_asks` is DERIVED
+    # from the code, so a bare `len(_asks) >= 40` tolerates the scan's own axis going blind and never
+    # names what left. Compared against a DECLARED count instead: a sweep that stops asking for the
+    # secret, or a new one that starts, fails HERE and has to be acknowledged by a human.
+    check("control: the derived asker set is EXACTLY the declared size (a shrink names itself)",
+          len(_asks) == CRON_ASKERS_DECLARED, (len(_asks), CRON_ASKERS_DECLARED))
     check("control: a route that does not ask for the secret is really not detected",
           not any(tm.declares_cron_secret(_ep) for _t, _ms, _ep in _ROUTE_ROWS(_real_app)
                   if _t == "/api/v1/core/auth-config"))

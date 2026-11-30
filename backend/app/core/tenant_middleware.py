@@ -884,6 +884,14 @@ _PUBLIC_SELF_IDENTIFYING = (
     # so a guessed agent_key learns nothing. org_id comes from the authenticated agent, never the
     # request. The whole /edge prefix — config, enroll, heartbeat, ingest, stream — is one door.
     "/api/v1/vision/edge",
+    # The POS special-order vendor-facing inbound API (§CORE-59). The vendor's own opaque bearer
+    # token IS the auth: `pos/vendor_api._connector_from_token` answers 401 to an absent, unknown,
+    # inactive or unverifiable token — identically, so a guessed token learns nothing — and resolves
+    # (org_id, vendor_key) from the matched CONNECTOR ROW, never from the request. So a 401 to an
+    # anonymous caller here is the handler ANSWERING, not a lockout. Declared 2026-11-30 because the
+    # integration test `test_public_path_reaches_its_handler` correctly refused the prefix without
+    # it: declaring a path public is only half of saying what "public" means for it.
+    "/api/v1/vendor-api",
 )
 
 

@@ -304,7 +304,12 @@ else:
         _undeclared = [(t, m) for t, m in _under if t not in _tm._PUBLIC_METHODS]
         ck("every route under the vendor-API prefix declares its OWN public methods "
            "(no method rides in on the prefix)", _undeclared == [])
-        ck("control: there really are routes under that prefix to check", len(_under) >= 2)
+        # The DECLARED set, both ways (§CORE-10): a bare `len(_under) >= 2` would still pass if the
+        # walk went blind and found a different pair, and would never name what left.
+        VENDOR_API_SURFACE = {("/api/v1/vendor-api/orders", "GET"),
+                              ("/api/v1/vendor-api/orders/{order_id}/status", "POST")}
+        ck("the routes under that prefix are EXACTLY the declared pair (an arrival or a departure "
+           "names itself)", set(_under) == VENDOR_API_SURFACE)
         ck("and a method NEITHER route declares is refused",
            _tm.public_surface_allows(VENDOR_API + "/orders", "DELETE") is False)
     except Exception as _vexc:                       # pragma: no cover
