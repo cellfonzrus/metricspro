@@ -56349,6 +56349,59 @@ switch names no colour of its own against) § §38 (the platform-only group gate
 honours) § §19.36 / §19.38 (why a failed save names no database error) § §CORE-01.5 (the section
 register).
 
+### §CORE-56.10 A LANDING THE SETUP WROTE IS NOT A DECISION (owner 2026-11-30)
+
+Owner, the day after §CORE-56 shipped: *"landing page should be app.metricspro,tech and it is not
+showing the tiles , i just unchesked a fe boxes but it does not show anything"*.
+
+**The tiles were never broken; nobody reached them.** §CORE-56 made the tiled page the house landing
+by changing the FALLBACK in `rbac.homeFor` — and the fallback is dead code in production. A role's
+landing is stored on its `storeops.roles.permissions` row, a stored value wins, and **34 of the 35
+role rows live on 2026-11-30 carried one, every single one written by the setup**:
+
+| stored landing | rows | who wrote it |
+| --- | --- | --- |
+| `/commcalc` | 16 | mig 015 admin seed, `_BASE_ROLES` admin, `_level_role_perms` rank ≤ 1 |
+| `/commcalc/targets` | 13 | mig 015 market/store seeds, `_BASE_ROLES` market, `_level_role_perms` rank ≤ 4 |
+| `/commcalc/targets/my` | 5 | mig 015 rep seed, `_level_role_perms` rep |
+| `/admin/support` | 1 | mig 715 — a DECISION |
+| `/hr/people` | 1 | a DECISION |
+
+So every login landed in one module's report as before, the sidebar's new show/hide switches saved
+correctly, and the page they control was one nobody ever opened.
+
+**THE CLASS: a default copied into data is no longer a default.** It cannot be changed by changing
+the default, and once it sits in a row it is indistinguishable from a decision. The only thing that
+tells them apart is knowing which values the setup itself ever wrote — so that set is DECLARED, with
+the writer of each one named beside it, and the seeds stop writing any.
+
+| fact | one home | who dereferences it |
+| --- | --- | --- |
+| the house landing | `backend/app/modules/core/role_home.DEFAULT` — equal to `rbac.MODULE_LANDING` by a check that fails the build, because a viewer sent where the client does not admit is an endless redirect (it presents as *"I can't log in"*, §CORE-05's `safeHomeFor` lesson) | the me payload; `rbac.homeFor`'s own last resort |
+| which stored landings are defaults, not decisions | `role_home.RETIRED_SEED_HOMES` (3 values, each naming its writer; `/my` is NOT among them — the rep landing is a decision, §CORE-33) | `role_home.landing()` only |
+| what THIS viewer lands on | `role_home.landing(stored)`, dereferenced ONCE where the viewer's permissions are composed (`core/router._me_payload` → `resolved_perms`) | the browser reads `permissions.home`; `lib/rbac.ts` holds no copy of the retired list |
+
+**The row is never rewritten by being read**, so the Roles screen still shows an admin what is
+actually stored and *"not set"* reads as not set.
+
+**`database/migrations/1140_role_home_retire_seed_defaults.sql` — NOT REQUIRED FOR THE FIX**, and
+surfaced for approval. `landing()` already answers correctly over an un-migrated row; the migration
+only deletes the dead `home` keys so this retirement list can shrink one day instead of growing. It
+creates no relation (nothing to grant), touches only `storeops.roles`, names the three values one by
+one, is guarded on the key still being present, and leaves every other landing — `/my`,
+`/admin/support`, `/hr/people`, anything an admin picks — exactly as it is.
+
+**Gate:** `backend/harness_role_home_lock.py` (34) — §A the two runtimes' default is the same page
+and every retired value names its writer, §B no seed and no other backend module copies the default
+or a retired value into a row, §C the me payload asks the one home and the write paths do not, §D the
+client carries no second copy of the list, §E the migration cleans data and nothing else, §F six
+planted controls. Tests: `tests/unit/test_role_home.py` (22),
+`tests/integration/test_role_home_landing.py` (5, the real app, both tenants).
+
+**Cross-references:** §CORE-56 (the landing itself) § §CORE-33 (the rep landing, which wins before
+this is asked) § §CORE-05 (`safeHomeFor`, the redirect loop a wrong landing causes) § §CORE-12
+(`self_lockout`, the other guard over role permission writes) § §CORE-01.5 (the section register).
+
 ## §CORE-57. A CONTROL EACH MODULE MUST VOLUNTEER FOR DOES NOT MEASURE THE PLATFORM (measured 2026-11-29)
 
 ### §CORE-57.1 What was measured, and what was not
