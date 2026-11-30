@@ -54,6 +54,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# How many LITERAL routes in this app ask for the house run secret (§CORE-59). DECLARED, so the
+# derived set below is compared with a human-acknowledged number rather than a lower bound that a
+# blind scan would still satisfy (§CORE-10). Changing it is the point: a sweep added or removed, or
+# a handler that stops asking, must be acknowledged here.
+CRON_ASKERS_DECLARED = 44
+from app.core.path_redact import route_rows as _ROUTE_ROWS  # noqa: E402
 PASS = FAIL = 0
 
 
@@ -158,8 +164,15 @@ try:
     from app.core import path_redact as pr
     templates = pr.route_templates(real_app)
     derived = tm.cron_paths_for_app(real_app)
-    literal = sorted({t for t in templates if "{" not in t
-                      and any(t.endswith(s) for s in SUFFIXES)})
+    # WHAT A CRON ENTRYPOINT IS, as of §CORE-59 (2026-11-30): a LITERAL route whose HANDLER asks for
+    # the house run secret. The suffix match stays in the expectation only as the fail-safe net it now
+    # is — four sweeps ask for the secret and are named otherwise, and before §CORE-59 all four were
+    # refused 401 by this middleware before their own check could run.
+    literal = sorted({t for t, _m, ep in _ROUTE_ROWS(real_app)
+                      if "{" not in t and (tm.declares_cron_secret(ep)
+                                           or any(t.endswith(s) for s in SUFFIXES))})
+    suffix_only = sorted({t for t in templates if "{" not in t
+                          and any(t.endswith(s) for s in SUFFIXES)})
     real_literal = len(literal)
 
     def allowlisted_for_another_reason_fwd(p):
@@ -171,6 +184,8 @@ try:
 
     check("the derived set IS exactly the literal cron routes the app declares",
           set(derived) == set(literal), (len(derived), real_literal))
+    check("D+ and that is STRICTLY MORE than the name-matched set (the §CORE-59 defect was real)",
+          set(suffix_only) < set(literal), (len(suffix_only), real_literal))
     # ── THE METHOD AXIS (access probe run 328, 2026-11-24, index §CORE-50) ────────────────────────
     # The check above pins WHICH PATHS. A sweep is a cron entrypoint for the METHOD it declares and
     # for no other: FastAPI routes a different method on the same path to whatever parameterised
@@ -260,6 +275,84 @@ check("control: §F actually found colliding routes to refuse (the defect was re
       pre_fix_collisions >= 100, pre_fix_collisions)
 check("control: fill() replaces only a TRAILING parameter",
       fill("/a/{x}/b") == "/a/{x}/b" and fill("/a/{x}") == "/a/run-due")
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# H. ★ THE NAME IS NOT THE FACT ★ (access probe run 335, 2026-11-30, index §CORE-59)
+#
+# §A..§G above stopped the allowlist being satisfied by a REQUEST PATH, and derived the sweep set
+# from the ROUTE TABLE instead. The derivation it put in place still asked a question about the
+# route's NAME: does the template end in "/run-due" or "/promote-due". A name is not the fact.
+#
+# This file's own header already records the class happening once: "/promote-due" is in the suffix
+# list because ONE secret-gated sweep predated the naming convention and "got the middleware's 401
+# on every tick — never reaching the handler's own verify_notify_secret". The repair was to add that
+# sweep's spelling to the list. That is the patchwork CLAUDE.md forbids, and on 2026-11-30 the
+# outside probe measured three more sweeps in exactly the same state:
+#
+#     POST /api/v1/closing/derive-due                                  401 (middleware)
+#     POST /api/v1/crm/run-reminders                                   401 (middleware)
+#     POST /api/v1/storeops/payroll/approvals/run-weekly-notice        401 (middleware)
+#     POST /api/v1/notify/run-due             (control)                403 (the HANDLER answered)
+#
+# THE FACT ALREADY HAS A HOME, and it is not the URL: a cron entrypoint is a route whose HANDLER
+# ASKS FOR THE HOUSE RUN SECRET. That is declared in the route's own signature, cannot be spelled
+# wrong, and registers a new sweep the moment it asks. `tenant_middleware.declares_cron_secret` is
+# the one home for it and `cron_paths_for_app` dereferences it.
+#
+# Both directions are locked: a route that asks for the secret must be reachable (NO LOCKOUT), and a
+# route that asks for it must actually VERIFY it through the one home (so secret ROTATION reaches
+# every sweep, not 42 of 43).
+print("H. the name is not the fact — a cron entrypoint is one whose handler asks for the secret")
+try:
+    from app.main import app as _real_app
+    _derived = tm.cron_paths_for_app(_real_app)
+    _asks, _verifies = [], []
+    for _t, _ms, _ep in _ROUTE_ROWS(_real_app):
+        if "{" in _t or not tm.declares_cron_secret(_ep):
+            continue
+        _asks.append((_t, frozenset(m for m in (_ms or ()) if m not in ("HEAD", "OPTIONS"))))
+        try:
+            import inspect as _i
+            if "verify_notify_secret" in _i.getsource(_ep):
+                _verifies.append(_t)
+        except Exception:
+            pass
+    _missing = sorted(t for t, _m in _asks if t not in _derived)
+    check("H1 every route that ASKS for the run secret is a derived cron entrypoint (no lockout)",
+          _missing == [], _missing[:6])
+    check("H2 every route that asks for it VERIFIES it through the one home (rotation reaches all)",
+          sorted(t for t, _m in _asks) == sorted(_verifies),
+          sorted(set(t for t, _m in _asks) - set(_verifies))[:6])
+    check("H3 the derived set carries the METHODS the asking route declares",
+          all(_derived.get(t) and _derived[t] >= m for t, m in _asks if m),
+          [t for t, m in _asks if m and not (_derived.get(t) and _derived[t] >= m)][:4])
+    check("H4 the three sweeps the probe measured are registered",
+          all(t in _derived for t in ("/api/v1/closing/derive-due", "/api/v1/crm/run-reminders",
+                                      "/api/v1/storeops/payroll/approvals/run-weekly-notice")))
+    check("H5 the derivation did NOT become 'everything' — a route that does not ask is not in it",
+          "/api/v1/core/auth-config" not in _derived and len(_derived) < 120, len(_derived))
+    # ★ THE STRONG FORM, not a lower bound (§CORE-10, harness_subject_set_lock). `_asks` is DERIVED
+    # from the code, so a bare `len(_asks) >= 40` tolerates the scan's own axis going blind and never
+    # names what left. Compared against a DECLARED count instead: a sweep that stops asking for the
+    # secret, or a new one that starts, fails HERE and has to be acknowledged by a human.
+    check("control: the derived asker set is EXACTLY the declared size (a shrink names itself)",
+          len(_asks) == CRON_ASKERS_DECLARED, (len(_asks), CRON_ASKERS_DECLARED))
+    check("control: a route that does not ask for the secret is really not detected",
+          not any(tm.declares_cron_secret(_ep) for _t, _ms, _ep in _ROUTE_ROWS(_real_app)
+                  if _t == "/api/v1/core/auth-config"))
+except Exception as _exc:                                    # pragma: no cover - a red is the point
+    check("H. the handler-derived cron declaration is reachable", False, repr(_exc)[:160])
+
+print("H6. the vendor-facing inbound API is declared, so its own token check can run")
+check("H6 /api/v1/vendor-api is declared public (the vendor carries no member JWT)",
+      tm.public_surface_allows("/api/v1/vendor-api/orders", "GET") is True)
+check("H6 and for the status post-back it serves",
+      tm.public_surface_allows("/api/v1/vendor-api/orders/{order_id}/status", "POST") is True)
+check("H6 and NOT for a method neither route declares (the declaration stays method-scoped)",
+      tm.public_surface_allows("/api/v1/vendor-api/orders", "DELETE") is False)
+check("H6 and the HQ-only connector admin routes are NOT swept in with it",
+      tm.public_surface_allows("/api/v1/pos/vendor-connectors", "POST") is False)
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

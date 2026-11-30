@@ -193,6 +193,26 @@ _PUBLIC_PREFIXES = (
                                            # pre-existing /api/v1/core/fix-requests endpoints (mig 716
                                            # support pipeline) do NOT match and keep full middleware
                                            # protection.
+    "/api/v1/vendor-api",                   # POS special-order VENDOR-FACING inbound API (mig 866):
+                                           # DUAL-AUTH in the same sense as /vision/edge below. A
+                                           # dropship vendor is NOT an org member and has NO login, so
+                                           # the member-JWT requirement fired before the handler could
+                                           # check the credential it DOES carry: its own opaque bearer
+                                           # token, SHA-256'd and matched against the one active
+                                           # `inbound_api` connector's `inbound_token_hash`. Measured
+                                           # on production 2026-11-30 (access probe run 335): every
+                                           # caller, token or not, got 401 "authentication required"
+                                           # and `_connector_from_token` never ran — the whole inbound
+                                           # integration was unreachable by the only audience it has.
+                                           # `pos/vendor_api._connector_from_token` fails CLOSED on an
+                                           # absent, unknown, inactive or unverifiable token, and it
+                                           # resolves (org_id, vendor_key) from the CONNECTOR ROW, never
+                                           # from the request — which is what makes allowlisting safe
+                                           # here, since it also skips the org_id rewrite. METHOD-SCOPED
+                                           # below to the two operations the router declares.
+                                           # Boundary-matched, so ONLY /api/v1/vendor-api[/…] is
+                                           # affected; the HQ-only connector ADMIN routes live under
+                                           # /api/v1/pos/vendor-connectors and keep full auth.
     "/api/v1/vision/edge",                  # Vision edge analyzer (mig 900): DUAL-AUTH, same shape as
                                            # /core/fix-pipeline above. The analyzer is a machine on a
                                            # store network with NO login, so the JWT requirement would
@@ -274,6 +294,64 @@ class _CronPaths(dict):
     __slots__ = ()
 
 
+# ── WHICH ROUTES ARE CRON ENTRYPOINTS — THE HANDLER'S OWN QUESTION (index §CORE-59) ─────────────
+# THE DEFECT THIS CLOSES (access probe run 335, 2026-11-30). The derivation below used to ask whether
+# the route's TEMPLATE ends in "/run-due" or "/promote-due". That is a question about the route's
+# NAME, and a name is not the fact. `_PROMOTE_DUE_SUFFIX` exists in this file precisely because ONE
+# secret-gated sweep was named otherwise and "got the middleware's 401 on every tick — never reaching
+# the handler's own verify_notify_secret"; the repair was to add that sweep's spelling. On 2026-11-30
+# the outside probe measured three more in exactly that state, each refused 401 by this middleware
+# while its correctly-named sibling answered 403 from the handler:
+#
+#     POST /api/v1/closing/derive-due                             "pg_cron entrypoint"
+#     POST /api/v1/crm/run-reminders                              "pg_cron via pg_net, every 15 min"
+#     POST /api/v1/storeops/payroll/approvals/run-weekly-notice   "pg_cron entrypoint"
+#
+# THE FACT, AND ITS ONE HOME. A cron entrypoint is a route whose HANDLER ASKS FOR THE HOUSE RUN
+# SECRET. It is declared in the route's own signature, it cannot be spelled wrong, and a sweep added
+# tomorrow registers itself the moment it asks. This is the SAME move §CORE-50 made when it stopped
+# reading the request path and started reading the route table — one step further in, to the thing
+# that actually declares the fact.
+#
+# STRICTLY NARROWER THAN THE SUFFIX TEST, never wider: the smuggling class §CORE-48/50 closed stays
+# closed twice over — a parameterised template is still excluded, AND `/commcalc/config/{period}` does
+# not ask for the secret, so no value typed into a URL can make it a sweep. The obligation that makes
+# this safe — a route that asks for the secret must VERIFY it through `core.run_secret` — is locked at
+# build time by `harness_public_allowlist_lock.py` §H, which fails the build on a route that asks and
+# does not verify.
+_CRON_SECRET_PARAM = "x_notify_secret"
+
+
+def declares_cron_secret(endpoint) -> bool:
+    """Does this route ASK for the house run secret? The ONE home for "is this a cron entrypoint".
+
+    Reads the endpoint's declared parameters — the header a JWT-less scheduler presents — by NAME and
+    by FastAPI `alias`, so `x_notify_secret` and `Header(alias="X-Notify-Secret")` are one answer.
+
+    AND THE OTHER SHAPE, or the class is not closed. A handler may take the whole `Request` and read
+    `request.headers.get("x-notify-secret")` instead of declaring a parameter — `recovery.run_due`
+    does, and a signature-only answer misses it, which is the same "one spelling of the fact" defect
+    one level down. So the handler's own source is asked for the header by name as well. The only way
+    that can be wrong is to include a route that MENTIONS the header without verifying it, and
+    `harness_public_allowlist_lock.py` §H2 FAILS THE BUILD on exactly that — a wrong answer here
+    breaks the build instead of quietly widening the public surface.
+
+    Never raises: it runs while the route table is being derived on the first request, and the result
+    is memoised with that derivation."""
+    try:
+        import inspect
+        for name, prm in inspect.signature(endpoint).parameters.items():
+            if str(name).lower().replace("-", "_") == _CRON_SECRET_PARAM:
+                return True
+            alias = getattr(prm.default, "alias", None)
+            if alias and str(alias).lower().replace("-", "_") == _CRON_SECRET_PARAM:
+                return True
+        src = inspect.getsource(endpoint)
+        return _CRON_SECRET_PARAM in str(src).lower().replace("-", "_")
+    except Exception:
+        return False
+
+
 def _cron_literal_only() -> bool:
     return os.environ.get("CRON_PATH_LITERAL_ONLY", "1").lower() not in ("0", "false", "no", "off")
 
@@ -290,12 +368,16 @@ def cron_paths_for_app(app):
         key = id(app)
         hit = _CRON_PATHS_MEMO if key == _CRON_PATHS_FOR_APP_ID else None
         if hit is None:
-            from app.core.path_redact import route_table
+            from app.core.path_redact import route_rows
             acc = {}
-            for t, methods in route_table(app):
+            for t, methods, endpoint in route_rows(app):
                 if not (isinstance(t, str) and "{" not in t):
                     continue
-                if not (t.endswith(_RUN_DUE_SUFFIX) or t.endswith(_PROMOTE_DUE_SUFFIX)):
+                # The HANDLER's own declaration, not the template's spelling (§CORE-59). The suffix
+                # test survives ONLY as a safety net for a route whose signature cannot be read at
+                # all — never as the primary fact, and never a lockout for the 43 that can.
+                if not (declares_cron_secret(endpoint)
+                        or t.endswith(_RUN_DUE_SUFFIX) or t.endswith(_PROMOTE_DUE_SUFFIX)):
                     continue
                 acc.setdefault(t, set()).update(m for m in (methods or ()) if m)
             hit = _CronPaths((t, frozenset(ms)) for t, ms in acc.items())
@@ -728,6 +810,10 @@ _PUBLIC_METHODS = {
     "/api/v1/remediation/whatsapp-webhook": ("GET", "POST"),
     # Resend only ever POSTs its delivery events; no other method on this path is public.
     "/api/v1/notify/email-webhook": ("POST",),
+    # The vendor pulls with GET and posts status back with POST, and the router declares nothing else.
+    # Scoped so a future sibling method on either path is not public by inheritance.
+    "/api/v1/vendor-api/orders": ("GET",),
+    "/api/v1/vendor-api/orders/{order_id}/status": ("POST",),
 }
 
 
@@ -798,6 +884,14 @@ _PUBLIC_SELF_IDENTIFYING = (
     # so a guessed agent_key learns nothing. org_id comes from the authenticated agent, never the
     # request. The whole /edge prefix — config, enroll, heartbeat, ingest, stream — is one door.
     "/api/v1/vision/edge",
+    # The POS special-order vendor-facing inbound API (§CORE-59). The vendor's own opaque bearer
+    # token IS the auth: `pos/vendor_api._connector_from_token` answers 401 to an absent, unknown,
+    # inactive or unverifiable token — identically, so a guessed token learns nothing — and resolves
+    # (org_id, vendor_key) from the matched CONNECTOR ROW, never from the request. So a 401 to an
+    # anonymous caller here is the handler ANSWERING, not a lockout. Declared 2026-11-30 because the
+    # integration test `test_public_path_reaches_its_handler` correctly refused the prefix without
+    # it: declaring a path public is only half of saying what "public" means for it.
+    "/api/v1/vendor-api",
 )
 
 

@@ -732,9 +732,10 @@ def prune_audit_logs(x_notify_secret: str = Header(default=""),
     never touched. Secret-guarded like /notify/run-due, with a CONSTANT-TIME compare; pg_cron may also
     call the SQL function directly (mig 857). Path ends in /run-due so the tenant middleware allowlists
     it for the JWT-less scheduler."""
-    import hmac
-    secret = settings.NOTIFY_RUN_SECRET or ""
-    if not secret or not hmac.compare_digest(x_notify_secret or "", secret):
+    # ONE HOME for the run secret (index §CORE-59): this handler kept its own constant-time compare
+    # against the PRIMARY secret only, so a rotation through NOTIFY_RUN_SECRET_NEXT would have locked
+    # this one sweep out while the other 42 kept working. `core.run_secret` is the house answer.
+    if not verify_notify_secret(x_notify_secret):
         raise HTTPException(403, "forbidden")
     args = {"p_access_retain_days": int(access_days) if access_days else 365,
             "p_failure_retain_days": int(failure_days) if failure_days else 180}
