@@ -277,6 +277,7 @@ the Runs on column is how you can tell.
 | `harness_feed_day_grain.py` | `carrier-vocab-guard.yml` | A feed window asks for the tenant's own day (one home, required at every caller) (`feed-window-tenant-day`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_feed_declared_metrics_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_feed_gap_days.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_feed_period_coverage.py` | `tests.yml` | An unreadable feed is not an empty one (lock) (`feed-day-coverage-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_feed_read_lock.py` | `org-scope-guard.yml` | A paged read is a read of the data (`feed-read-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_feed_watchdog.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_feed_window_tenant_day.py` | `carrier-vocab-guard.yml` | A feed window asks for the tenant's own day (one home, required at every caller) (`feed-window-tenant-day`) | `pull_request`, `push`, `workflow_dispatch` |

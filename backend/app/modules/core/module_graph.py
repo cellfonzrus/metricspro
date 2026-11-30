@@ -2371,6 +2371,13 @@ FACTS: dict[str, dict] = {
             # closed" and `month_days` for the calendar it is judged against; it owns neither.
             'app/modules/commcalc/pay_data_quality.py': ('_fp',),
             'app/modules/commcalc/router.py': ('_feed_period', 'sales_recon'),
+            # §ACCOUNT-07 — the feed-DEPTH rule asks `month_state` whether the period is still open
+            # and `month_days` for its calendar, because the HORIZON a line is judged against differs
+            # by exactly that: the last calendar day for a CLOSED month (the one authority that comes
+            # from no feed — September 2026 was quoted as final while $144,866.18 of its own COGS had
+            # not arrived), and the deepest feed that has landed for an OPEN one. Re-deriving either
+            # would have made a month in progress cry wolf every morning, so it owns neither.
+            'app/modules/commcalc/feed_day_coverage.py': ('_fp',),
             # §COMMCALC-72 — the month-end trend home reads `period_month_year` for either spelling,
             # `month_days` for the month's length and `month_state` for "is this month still in
             # progress". Its first draft re-derived all three, and `router._is_open_month`'s own copy
@@ -2761,6 +2768,13 @@ FACTS: dict[str, dict] = {
             # store-takeover evaluation needed the same answer to split a prospect's uploads by
             # store (2026-10-13). Declared once in the registry, dereferenced here.
             'app/modules/account/ma_store_pnl.py': ('_MA_DAILY_TX_TABLE', '_store_col'),
+            # §ACCOUNT-07 — the P&L's feed-DEPTH declaration names a (table, date column) PAIR per
+            # gross-profit line, because one feed is asked two different questions by two different
+            # lines (the distributor ledger's `acquired_date` for fees against `date_sold` for COGS,
+            # six days apart on 2026-11-30). The PAIR is this module's own fact; the TABLE half is
+            # the registry's and is dereferenced, never spelled — a literal here was the copy that
+            # let a November statement price 18 days of cost against 27 days of revenue.
+            'app/modules/commcalc/feed_day_coverage.py': ('_dlr',),
             # The portal pull asks the registry whether its TARGET TABLE stores a row's month
             # (§COMMCALC-04), instead of carrying its own `has_period` flag per report spec.
             'app/modules/commcalc/report_pull.py': ('_lin',),
@@ -3848,7 +3862,8 @@ FACTS: dict[str, dict] = {
         "index": ('CORE-52',),
         "locks": ('harness_route_table.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
-        "callers": {},
+        "callers": {
+        },
     },
 
     # ── §COMMCALC-13 (found 2026-10-15) — what a finished live login leaves on the row ───────────
