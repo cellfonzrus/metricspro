@@ -219,6 +219,50 @@ ok(sp.coverage(MIXED_SCHEMA, "core", [{"persona": sp.ANON, "verdict": sp.NOT_MEA
 ok([p["declared_method"] for p in oracles] == ["POST"],
    "negative control: a write whose read IS refused still gets the oracle")
 
+# ── ★ THE SAME TRAP, THE OTHER WAY ROUND (access probe run 336, 2026-12-01, index §CORE-60) ★ ─────
+# The 2026-11-12 fix above asked ONE direction of the oracle's validity: "is the READ not refused?".
+# It never asked whether the read and the write carry the SAME expectation, and the mirror shape
+# exists on 47 live paths: a method-scoped PUBLIC WRITE whose GET is deliberately NOT public.
+#   POST /api/v1/vision/google/events  -> declared PUBLIC (Pub/Sub pushes it)
+#   GET  /api/v1/vision/google/events  -> NOT public (_PUBLIC_METHODS scopes it, §CORE-50/§CORE-59)
+# The planner recorded `expect = expectation(ANON, POST, path)` = PUBLIC and then SENT a GET. The
+# correct 401 that method scoping exists to produce was graded against the POST's answer key and
+# reported `locked_out`, medium — on 12 of the 24 rotation modules. One question sent, another's
+# answer key. The oracle is valid only where the read and the write agree; where they do not, the
+# write is UNPROBED and says so.
+SCOPED = "/api/v1/vision/google/events"          # POST declared public, GET not — the real shape
+VISION_WRITE_ONLY = "/api/v1/vision/cameras"     # same module, gated POST: the oracle's valid subject
+SCOPED_SCHEMA = {"paths": {SCOPED: {"post": {}}, VISION_WRITE_ONLY: {"post": {}}}}
+# ★ ANTI-VACUITY ★ — asserted before the checks that rest on it, because the 2026-11-12 fixture had
+# no path of this shape at all, which is precisely why its own "and it must be refused" assertion
+# was true in the fixture and false for 47 production paths for a whole run.
+ok(sp.expectation(sp.ANON, "POST", SCOPED) == sp.EXPECT_PUBLIC
+   and sp.expectation(sp.ANON, "GET", SCOPED) == sp.EXPECT_REFUSE,
+   "the fixture really carries a method-scoped public write (a vacuous check is worse than none)")
+scoped_plan = sp.plan_for_module(SCOPED_SCHEMA, "vision", personas=(sp.ANON,), base_url=PROD)
+scoped_oracles = [p for p in scoped_plan if p["probe"] == sp.METHOD_PROBE]
+ok(all(p["path"] != SCOPED for p in scoped_oracles),
+   "the 405 oracle is NOT planned where the read and the write disagree (run 336 false positive)")
+scoped_unprobed = [p for p in scoped_plan if p["probe"] == sp.UNPROBED]
+ok([p["path"] for p in scoped_unprobed] == [SCOPED],
+   "… and that write is reported UNPROBED, not dropped and not guessed at")
+ok(scoped_unprobed[0]["why"] == sp.WHY_ORACLE_DISAGREES,
+   "… naming THIS cause, not the other one — a gap that misnames its cause sends the reader hunting")
+ok(sp.not_measured_why(scoped_unprobed[0]) == sp.WHY_ORACLE_DISAGREES,
+   "… and the report carries the row's own reason rather than the default")
+ok(sp.WHY_ORACLE_DISAGREES in sp.WHY_REASONS, "the new reason is in the ONE declared set of reasons")
+ok(sp.verdict(scoped_unprobed[0], None) == sp.NOT_MEASURED, "it is a gap, never a pass")
+ok([p["declared_method"] for p in scoped_oracles] == ["POST"]
+   and scoped_oracles[0]["path"] == VISION_WRITE_ONLY,
+   "negative control: the oracle is STILL armed where read and write agree")
+# ★ THE INVARIANT ITSELF, over every plan the planner can make ★ — the lock that cannot un-wire.
+# Stated as a property rather than a path list, so a path that acquires a scoped public method
+# tomorrow is covered with no edit here.
+for _mod, _schema in (("storeops", SCHEMA), ("core", MIXED_SCHEMA), ("vision", SCOPED_SCHEMA)):
+    _plan = sp.plan_for_module(_schema, _mod, personas=(sp.ANON,), base_url=PROD)
+    ok(all(p["expect"] == sp.EXPECT_REFUSE for p in _plan if p["probe"] == sp.METHOD_PROBE),
+       f"every oracle probe planned for {_mod} is graded against the answer key of what it SENDS")
+
 ok(sp.is_production("") is True, "an EMPTY base url is treated as production (fail closed)")
 ok(sp.is_production(None) is True, "so is None")
 ok(sp.is_production("https://api.metricspro.tech") is True, "the live host is production")
@@ -613,10 +657,10 @@ ok("could not" not in _run and "never asked" not in _run,
 ok(_PSRC.count("def not_measured_why(") == 1, "N11 ONE home for 'why was this not measured'")
 # The complete set is DECLARED HERE BY NAME rather than bounded by a count: a size floor would let a
 # fifth reason slip in unnamed, and `harness_subject_set_lock` fails the build for exactly that.
-_REASONS_DECLARED = (sp.WHY_UNPROBED_WRITE, sp.WHY_NO_FOREIGN_DECLARED,
+_REASONS_DECLARED = (sp.WHY_UNPROBED_WRITE, sp.WHY_ORACLE_DISAGREES, sp.WHY_NO_FOREIGN_DECLARED,
                      sp.WHY_NO_PEER_DECLARED, sp.WHY_OTHER_DOOR)
 ok(set(sp.WHY_REASONS) == set(_REASONS_DECLARED),
-   "N14 the reasons are EXACTLY the declared four — a fifth has to name itself here")
+   "N14 the reasons are EXACTLY the declared five — a sixth has to name itself here")
 ok(len(set(sp.WHY_REASONS)) == len(sp.WHY_REASONS) and all(sp.WHY_REASONS),
    "N14b no reason is empty and none is a duplicate of another")
 for _r in (sp.not_measured_why(_UNPROBED_ROW), sp.not_measured_why(_NO_MARKER_ROW, (), "[]")):
