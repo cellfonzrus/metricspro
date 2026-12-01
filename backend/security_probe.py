@@ -371,6 +371,37 @@ DIRECT_PROBE = "direct"   # the method the operation actually declares
 UNPROBED = "unprobed"     # planned, counted, NOT sent — a gap this run states out loud
 
 
+def why_oracle_invalid(persona, method, path, readable=()):
+    """WHY the 405 oracle cannot measure this write — "" when it can. PURE, and the ONE home for the
+    question, so the planner cannot keep a rule of its own.
+
+    THE ORACLE SENDS A READ AND JUDGES A WRITE, so it is valid only where the read's answer IS the
+    write's answer. Two ways that fails, and until 2026-12-01 only the first was asked:
+
+    1. The read is not itself expected to be refused (`GET /core/auth-config` is declared public
+       while the `PUT` on the same path flips the tenant's login enforcement). The 200 the read gets
+       says nothing about the write. Found 2026-11-12.
+
+    2. ★ THE MIRROR (access probe run 336, 2026-12-01, index §CORE-60) ★ The declared WRITE is
+       public and the read on that same path is deliberately NOT — a method-scoped public path.
+       `POST /api/v1/vision/google/events` is public because Pub/Sub pushes it; `GET` on it is
+       refused on purpose, which is the whole point of `_PUBLIC_METHODS` and of the derived cron
+       method scoping (§CORE-50, §CORE-59). The planner recorded the POST's expectation and then
+       sent a GET, so the correct 401 that method scoping exists to PRODUCE was graded against the
+       POST's answer key and reported `locked_out` — on 47 paths across 12 of the 24 rotation
+       modules. Nothing was leaked and nothing was locked out; the control was wrong, which is the
+       §CORE-42.8 lesson again: when a control reports a finding, suspect the control.
+
+    Neither case is dropped or guessed at. The write is reported UNPROBED with the reason, and only
+    a preview host can measure it."""
+    read_expect = expectation(ANON, "GET", path)
+    if path in (readable or ()) or read_expect != EXPECT_REFUSE:
+        return WHY_UNPROBED_WRITE
+    if expectation(persona, method, path) != read_expect:
+        return WHY_ORACLE_DISAGREES
+    return ""
+
+
 def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url=""):
     """Every probe this run will send, as data — so the plan can be inspected and proved before a
     single request leaves. A WRITE operation is never planned as a write against production: it is
@@ -397,11 +428,12 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url=""):
             if persona != ANON:
                 continue
             if prod:
-                if path in readable or expectation(ANON, "GET", path) != EXPECT_REFUSE:
+                why = why_oracle_invalid(persona, method, path, readable)
+                if why:
                     plan.append({"persona": persona, "method": method, "path": path,
                                  "probe": UNPROBED, "declared_method": method,
                                  "expect": EXPECT_UNPROBED,
-                                 "why": WHY_UNPROBED_WRITE})
+                                 "why": why})
                 else:
                     plan.append({"persona": persona, "method": "GET", "path": path,
                                  "probe": METHOD_PROBE, "declared_method": method,
@@ -507,13 +539,17 @@ WHY_NO_FOREIGN_DECLARED = ("this expectation is judged by whether another tenant
 WHY_NO_PEER_DECLARED = ("this expectation is judged by whether a COLLEAGUE's rows came back, and "
                         "no second employee in this tenant declares a person marker — so the "
                         "question was never asked (it is NOT a clean answer)")
+WHY_ORACLE_DISAGREES = ("the declared write on this path is PUBLIC while the read the 405 oracle "
+                        "would send is refused on purpose (a method-scoped public path), so the "
+                        "read's answer cannot judge the write; it needs a preview host")
 WHY_OTHER_DOOR = ("a different door stopped this probe before the gate under test, so nothing about "
                   "that gate was measured")
 
 
 # EVERY reason a gap can carry, in one tuple — so a reader (and a test) can ask the module what the
 # complete set is instead of keeping a list of its own that goes stale the day a fourth is added.
-WHY_REASONS = (WHY_UNPROBED_WRITE, WHY_NO_FOREIGN_DECLARED, WHY_NO_PEER_DECLARED, WHY_OTHER_DOOR)
+WHY_REASONS = (WHY_UNPROBED_WRITE, WHY_ORACLE_DISAGREES, WHY_NO_FOREIGN_DECLARED,
+               WHY_NO_PEER_DECLARED, WHY_OTHER_DOOR)
 
 
 def not_measured_why(probe, foreign_markers=(), body=""):
@@ -521,7 +557,9 @@ def not_measured_why(probe, foreign_markers=(), body=""):
     gap, so a caller cannot attach a reason to a measured answer."""
     expect = probe.get("expect")
     if probe.get("probe") == UNPROBED or expect == EXPECT_UNPROBED:
-        return WHY_UNPROBED_WRITE
+        # The ROW's own reason wins: two different facts make a write unmeasurable and a gap that
+        # misnames its cause sends the reader hunting the wrong thing (§CORE-42.9).
+        return probe.get("why") or WHY_UNPROBED_WRITE
     text = body if isinstance(body, str) else json.dumps(body, default=str)
     if blinded_verdict(text):
         return WHY_OTHER_DOOR

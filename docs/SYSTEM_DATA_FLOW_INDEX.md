@@ -250,6 +250,7 @@ Primary code homes:
 | CORE-57 | **A control each module must volunteer for does not measure the platform** | Three modules in three days were found with write routes that take no `authorization` parameter at all and so cannot ask who is calling — `storeops`, then `storevisit`, then `supply` — each one by the rotation happening to land on it, because the sweep built to catch the class was opt-in and only two modules of twenty-two had opted in. Who sweeps every module now with no list to maintain, how big is the debt really, why is it declared rather than gated in one change, and what stops a gate's own DOCSTRING satisfying the check? |
 | CORE-58 | **A guided workflow is its own tile, in the group its row declares** | *"make schduling and payroll workflos as a separate tiles under schdueling and payroll & hr respectively"*. The payroll-run flow was a card stacked inside the WORKFORCE hub's 'Schedule' tile, and Payroll & HR had no workflow tile at all — because "which group does a workflow belong to" was answered twice, by the row's position in NAV and by whichever hub page's literal listed it. Where is placement declared now, why is the report category deliberately left alone, and what fails the build when a fourth workflow is placed twice or not at all? |
 | CORE-59 | **A cron entrypoint is not a name, and a vendor is not a member** | The daily access probe reported module `vendor-api` CLEAN, and the blast-radius question then found FOUR surfaces refused before their own credential check could run: the vendor-facing inbound API, which no declaration named, and three secret-gated sweeps, because "is this the scheduler calling" was answered by whether the path ENDS IN `/run-due` — a question about the route's NAME, which this same file already recorded going wrong once and had patched by adding that one sweep's spelling. What declares a cron entrypoint now, why is the new answer strictly narrower than the old one, why could the probe itself not see any of it, and what fails the build when a sweep stops asking or a route joins the vendor prefix undeclared? |
+| CORE-60 | **The 405 oracle sends a read and judges a write, so it needs both to agree** | The daily access probe reported two `locked_out` findings on module `vision`, medium, and BOTH were false: the 401 they named is the answer method scoping exists to produce. The probe never writes to production, so it measures a write by sending an unauthenticated READ at a write-only path — one question sent, another's answer judged — and the planner checked only that the read was refused, never that the read and the write carry the SAME expectation. On a method-scoped public path (`POST /vision/google/events` is open to Google Pub/Sub, `GET` on it is not) it recorded the POST's expectation and sent a GET. How many paths and modules did that mis-grade, why did yesterday's fix open it, what single home now answers whether the oracle can measure a write at all, and why did the existing lock assert this very invariant and still pass? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
 | CORE-32 | **A guard that reads source code must be told f-strings exist** | Found by running the suite on a newer interpreter than CI's: the guard that stops our own setup internals reaching a customer was RED on Python 3.13 and GREEN on 3.11. PEP 701 stopped making an f-string one string token, so it had stopped seeing f-strings — and the same file held a SECOND reader of the same fact that had been taught the new shape. What proves a capability that depends on the interpreter, when CI pins one? |
@@ -27404,6 +27405,7 @@ status word rather than a blank that reads as nil.
 | CORE-57 | core, supply |
 | CORE-58 | core, storeops |
 | CORE-59 | core, pos, closing, crm, storeops |
+| CORE-60 | core, vision |
 | ACCOUNT-07 | account, commcalc |
 <!-- SECTION-REGISTER:END -->
 
@@ -51734,12 +51736,17 @@ reason is **derived from the rules that produce the gap**, never prose written a
 
 **ONE HOME:** `security_probe.not_measured_why(probe, foreign_markers, body)`. Pure, DB-free. It
 answers in one sentence and returns `""` for a judgeable row, so a caller cannot dress a measured
-answer as a gap. The three reasons a gap exists today, each dereferencing the rule that decides it:
+answer as a gap — and from §CORE-60 the ROW's own reason wins over the default, because two different
+facts can make one write unmeasurable. The five reasons a gap exists today, each dereferencing the
+rule that decides it (`WHY_REASONS` is the one declared set; `harness_security_probe.py` N14 fails the
+build if a sixth appears unnamed):
 
 | reason | the rule it asks | what the reader should do |
 | --- | --- | --- |
-| `WHY_UNPROBED_WRITE` | `probe == UNPROBED` (§CORE-42.2's 405 oracle) | the write needs a preview host; production cannot measure it |
+| `WHY_UNPROBED_WRITE` | `why_oracle_invalid` — the read is not itself refused (§CORE-42.2's 405 oracle) | the write needs a preview host; production cannot measure it |
+| `WHY_ORACLE_DISAGREES` | `why_oracle_invalid` — the write is declared PUBLIC and the read is scoped away (§CORE-60) | the write needs a preview host; the read's answer cannot judge it |
 | `WHY_NO_FOREIGN_DECLARED` | `judgeable_verdict` (§CORE-53, `MARKER_DEPENDENT`) | declare a second tenant's account — **this is not a clean answer** |
+| `WHY_NO_PEER_DECLARED` | `judgeable_verdict` with `question == Q_PEER` (§CORE-42.10) | declare `person_markers` on a second account in the same tenant — **not a clean answer** |
 | `WHY_OTHER_DOOR` | `blinded_verdict` (`BLINDED_MARKS`) | a different door stopped the probe; the gate under test was never reached |
 
 `run()` ASKS for the reason in both result-builder branches and invents none of its own.
@@ -56985,6 +56992,94 @@ So the cost is not an outage but a **90-day blind spot**: a quarter of this plat
 have been red the whole time, which is exactly the noise a real sweep failure would hide behind.
 
 ---
+
+## §CORE-60. THE 405 ORACLE SENDS A READ AND JUDGES A WRITE, SO IT NEEDS BOTH TO AGREE (probe run 336, 2026-12-01)
+
+Found by the daily adversarial access probe (§CORE-42) on module `vision`. The probe reported **two
+`locked_out` findings, medium** — and both were FALSE. Reproduced by hand, the 401 they named is the
+correct answer, produced on purpose by the method scoping of §CORE-50 and §CORE-59. The defect was in
+the CONTROL, which is §CORE-42.8's standing lesson in the opposite direction: *when a control reports
+a finding, suspect the control before believing the finding.*
+
+### §CORE-60.1 What the probe asked, and what it graded
+
+`security_probe.py` never sends a write to production. A write is measured with the **405 oracle**: an
+unauthenticated READ aimed at a write-only path, because the middleware runs before route matching, so
+a 401 proves the gate fired and a 405 proves it did not. The oracle therefore **sends one question and
+judges another**, and is valid only where the read's expected answer IS the write's.
+
+Two ways that fails. Until 2026-12-01 the planner asked only the first:
+
+1. **The read is not itself refused.** `GET /api/v1/core/auth-config` is declared public while the
+   `PUT` on the same path flips the tenant's login enforcement. The read's 200 says nothing about the
+   write. Found 2026-11-12; the write is reported `unprobed`.
+2. **★ THE MIRROR, this run ★ The declared WRITE is public and the read is refused on purpose** — a
+   method-scoped public path:
+
+   ```
+   POST /api/v1/vision/google/events   declared PUBLIC   (Google Cloud Pub/Sub pushes it)
+   GET  /api/v1/vision/google/events   refused 401       (_PUBLIC_METHODS scopes it to POST)
+   ```
+
+   The planner recorded `expect = expectation(ANON, POST, path)` = `public`, then SENT a `GET`. The
+   401 that method scoping exists to produce was graded against the POST's answer key, and
+   `verdict`'s `EXPECT_PUBLIC` branch — whose job since §CORE-48.4 is to catch a public surface that
+   refuses every caller — correctly concluded `LOCKED_OUT` from a premise that was wrong.
+
+### §CORE-60.2 The blast radius, measured
+
+Nothing was exposed and nothing was locked out. The cost was the report: **47 paths across 12 of the
+24 rotation modules**, every one of them a declared-public write whose read is scoped away —
+
+| module | paths | module | paths |
+|---|---|---|---|
+| `commcalc` | 17 | `core` | 4 |
+| `storeops` | 8 | `closing` | 6 |
+| `hr`, `notify`, `storevisit`, `vision` | 2 each | `account`, `crm`, `recovery`, `vendor-api` | 1 each |
+
+Those are every nightly sweep's entrypoint, the Pub/Sub camera webhook, the Resend delivery webhook
+and the vendor status callback. Worse than the noise: the real question — *can Google, the cron and the
+vendor still reach these?* — was neither asked nor COUNTED AS MISSING. A false finding is not a
+harmless cost; it is the thing that teaches the reader to skim.
+
+**Why it appeared on 2026-12-01 and not before.** §CORE-59 (PR #788, 2026-11-30) made the probe pass
+`cron_paths` to the one home, and that declaration carries METHODS. Before it, a sweep path read as
+public for every method, so the read and the write agreed and the write fell to `unprobed`. The fix for
+one half of the oracle's validity opened the other half.
+
+### §CORE-60.3 The one home, and the fix
+
+`security_probe.why_oracle_invalid(persona, method, path, readable)` — PURE, the ONE home for *"why
+can the oracle not measure this write"*, returning `""` when it can. Both causes live there, and the
+planner dereferences it rather than keeping a rule of its own. A write it refuses is reported
+`unprobed` / `not_measured` carrying its own reason, `WHY_ORACLE_DISAGREES`, the fifth member of
+`WHY_REASONS` (§CORE-42.9: a gap must name its cause, and the row's reason now wins over the default
+in `not_measured_why`).
+
+Measured live after the fix: 0 mis-graded probes across every module, 47 writes moved from a false
+`locked_out` to a stated gap, and **628 oracle probes still armed** — the fix did not quietly disarm
+write probing, which would have been the worse failure.
+
+### §CORE-60.4 Locked, where the old lock was vacuous
+
+`harness_security_probe.py` **already asserted this invariant and asserted it true**, because it plans
+against a hand-made 8-path fixture that contained no path of the offending shape. A lock that cannot
+see the shape it forbids is not a lock. So:
+
+- `harness_security_probe.py` §E gains the fixture (`POST /vision/google/events` + a gated sibling as
+  the negative control) **and an anti-vacuity assertion ahead of it** proving the fixture really
+  carries a method-scoped public write. 251 checks.
+- `backend/tests/integration/test_probe_oracle_grades_what_it_sends.py` asserts the invariant against
+  the app's **own** `openapi()`, every module, with a floor (≥15 modules, ≥200 oracle probes) and a
+  requirement that the offending shape be present in the sweep — so there is no fixture for it to be
+  vacuous in. Verified to FAIL on the pre-fix planner.
+
+### §CORE-60.5 What this run did NOT measure
+
+Unchanged and still open: `cross_tenant` is `skipped` (no admin login in a second tenant exists), and
+no `PROBE_ACCOUNTS` row declares `person_markers`, so the colleague question (§CORE-42.10) is a stated
+gap. Reported as gaps, never as a pass. The ~60 declared-public non-GET paths that refuse an anonymous
+caller correctly remain registered as their own work in §CORE-52.3; this section does not change them.
 
 ## §ACCOUNT-07. A LINE WHOSE FEED HAS NOT REACHED THE PERIOD IS NOT A SMALLER MONTH (owner report 2026-11-30)
 
