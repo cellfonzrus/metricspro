@@ -292,10 +292,44 @@ def test_a_request_with_no_address_asks_for_one_rather_than_minting_a_dead_link(
 
 
 # ── the public return link (the only anonymous surface) ─────────────────────────────────────────
-def _live_doc(org=HOUSE, token=TOKEN, expires="2026-12-01T00:00:00"):
+# ★ "LIVE" IS A FACT ABOUT THE CLOCK, NOT A DATE (fixed 2026-12-01) ★
+# This fixture meant "a token that is still usable" and SAID "2026-12-01T00:00:00". At midnight UTC
+# on 2026-12-01 that stopped being a future date, so three tests of the only ANONYMOUS surface in
+# the POS module began failing on a commit that had not changed — main's integration job was green
+# at 23:29 on 2026-11-30 and red on the same SHA the next morning. A calendar literal standing in
+# for "not yet expired" is a test that is scheduled to fail; the endpoint under test reads the real
+# clock (`w9.token_live(doc, now=...)`), so the fixture must too.
+# The UNIT tests are deliberately left alone: they inject a fixed `NOW`, which is what makes a date
+# literal correct THERE. The rule is about who owns the clock, not about literals.
+_DAY = dt.timedelta(days=1)
+
+
+def _iso(when):
+    return when.replace(microsecond=0).isoformat()
+
+
+def _live_doc(org=HOUSE, token=TOKEN, expires=None):
+    """A row whose return link is still usable. `expires` defaults to a day from NOW, derived, so
+    this fixture cannot expire by sitting still."""
     return {"id": "d-1", "org_id": org, "customer_id": WHOLESALE_ID, "kind": "w9",
             "status": "requested", "received_at": None, "expires_at": None,
-            "return_token": token, "token_expires_at": expires}
+            "return_token": token,
+            "token_expires_at": expires if expires is not None
+            else _iso(dt.datetime.now() + _DAY)}
+
+
+def test_the_live_fixture_is_actually_live_whenever_this_runs(api_client, wired):
+    """★ THE LOCK ★ Fails the build the day somebody writes a date back into `_live_doc`. The three
+    tests below all assert 200/400 and would merely go red together with no hint of the cause, which
+    is exactly what happened on 2026-12-01 — so the cause gets an assertion of its own."""
+    from app.modules.pos import wholesale_w9 as _w9
+
+    assert _w9.token_live(_live_doc(), now=dt.datetime.now()) is True, \
+        "_live_doc() is not live right now — its expiry is a literal again, not derived"
+    # And the armed control: the helper really can produce a dead row, so the check above is not
+    # true for every input it could be handed.
+    assert _w9.token_live(_live_doc(expires=_iso(dt.datetime.now() - _DAY)),
+                          now=dt.datetime.now()) is False
 
 
 def test_the_customer_sees_only_who_is_asking_and_what_to_do(api_client, wired):
@@ -313,7 +347,7 @@ def test_the_customer_sees_only_who_is_asking_and_what_to_do(api_client, wired):
 
 def test_a_dead_token_and_an_unknown_one_are_indistinguishable(api_client, wired):
     db, _calls = wired
-    db.seed("pos.customer_tax_doc", [_live_doc(expires="2026-01-01T00:00:00")])
+    db.seed("pos.customer_tax_doc", [_live_doc(expires=_iso(dt.datetime.now() - _DAY))])
     expired = api_client.get(f"/api/v1/pos/public/w9/{TOKEN}")
     unknown = api_client.get("/api/v1/pos/public/w9/not-a-token-at-all")
     assert expired.status_code == unknown.status_code == 404
