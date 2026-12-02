@@ -356,10 +356,20 @@ st8["daily_closing"] = [
     dc_row(id="g3", store_code="S2", close_date="2026-08-01", employee_name="Ann Rep",
            t_cash=200.0, store_cash=200.0),
 ]
-# Management counted S1's two envelopes at 480 + 300 = 780 against 800 declared -> $20 SHORT.
+# Management counted S1's two envelopes at 480 + 300 = 780 against the 500 + 300 each envelope was
+# EXPECTED to hold -> $20 SHORT.
+#
+# §75: the variance on this screen is the one `envelope_count` STORED when the count was taken, not a
+# fresh subtraction of the count from the whole declared drawer. That subtraction was the defect §75
+# replaced — once bill-pay cash is netted out, the bag does not hold the drawer, and it read 278 of
+# 470 counted store-days as short by exactly the rep's bill-pay cash. So a real row carries
+# `expected_amount` and `variance` beside the count, and these fixtures carry them too; G2b below
+# pins what happens when one does not.
 st8["envelope_count"] = [
-    {"org_id": HOUSE, "closing_row_id": "g1", "counted_amount": 480.0},
-    {"org_id": HOUSE, "closing_row_id": "g2", "counted_amount": 300.0},
+    {"org_id": HOUSE, "closing_row_id": "g1", "counted_amount": 480.0,
+     "expected_amount": 500.0, "variance": -20.0, "status": "short"},
+    {"org_id": HOUSE, "closing_row_id": "g2", "counted_amount": 300.0,
+     "expected_amount": 300.0, "variance": 0.0, "status": "match"},
 ]
 # The DM recorded taking 790 of S1's 800 at pickup.
 st8["cash_pickup"] = [
@@ -372,8 +382,21 @@ g = cr.cash_recon_management(date="2026-08-01", org_id=HOUSE)
 g_by = {r["store_code"]: r for r in g["rows"]}
 check("G1. management's own count is READ from envelope_count — no new entry point, no re-derivation",
       g_by["S1"]["mgmt_counted"] == 780.0, str(g_by["S1"]))
-check("G2. and its variance is against the declared cash: 780 counted vs 800 declared = $20 short",
-      g_by["S1"]["mgmt_variance"] == -20.0, str(g_by["S1"]["mgmt_variance"]))
+check("G2. and its variance is the score envelope_count STORED, summed over the day's envelopes "
+      "(-20 + 0 = $20 short) — never a fresh subtraction against the whole declared drawer (§75)",
+      g_by["S1"]["mgmt_variance"] == -20.0 and g_by["S1"]["mgmt_expected"] == 800.0,
+      str(g_by["S1"]["mgmt_variance"]))
+_g2b = (lambda _r: _r["rows"])(
+    (lambda: (st8["envelope_count"][0].update({"variance": None, "status": None}),
+              cr.cash_recon_management(date="2026-08-01", org_id=HOUSE))[-1])())
+check("G2b. a count nobody scored leaves the day's variance None, never a zero that reads as "
+      "'it tied out', and the day is reported as unscored instead",
+      {r["store_code"]: r for r in _g2b}["S1"]["mgmt_variance"] is None
+      and {r["store_code"]: r for r in _g2b}["S1"]["mgmt_counted"] == 780.0,
+      str({r["store_code"]: r for r in _g2b}["S1"]["mgmt_variance"]))
+st8["envelope_count"][0].update({"variance": -20.0, "status": "short"})
+g = cr.cash_recon_management(date="2026-08-01", org_id=HOUSE)
+g_by = {r["store_code"]: r for r in g["rows"]}
 check("G3. the DM's own count at pickup is read from actual_picked_amount, beside it",
       g_by["S1"]["cash_picked_actual"] == 790.0 and g_by["S1"]["cash_picked_variance"] == -10.0,
       str(g_by["S1"]))
@@ -391,9 +414,13 @@ check("G7. an OVER count lands in the over bucket, not netted against the shorts
       (lambda _r: _r["totals"]["mgmt_over_days"] == 1 and _r["totals"]["mgmt_short_days"] == 0)(
           (lambda: (st8["envelope_count"].clear(),
                     st8["envelope_count"].append({"org_id": HOUSE, "closing_row_id": "g1",
-                                                  "counted_amount": 560.0}),
+                                                  "counted_amount": 560.0,
+                                                  "expected_amount": 500.0, "variance": 60.0,
+                                                  "status": "over"}),
                     st8["envelope_count"].append({"org_id": HOUSE, "closing_row_id": "g2",
-                                                  "counted_amount": 300.0}),
+                                                  "counted_amount": 300.0,
+                                                  "expected_amount": 300.0, "variance": 0.0,
+                                                  "status": "match"}),
                     cr.cash_recon_management(date="2026-08-01", org_id=HOUSE))[-1])()))
 
 # RULE FIVE filters — they select WHOLE store-days.
