@@ -328,6 +328,33 @@ def select_tier(tiers, value, basis):
     return best, MEASURED
 
 
+def select_next_tier(tiers, value, basis):
+    """`(tier, reason_code)` — the LOWEST band STRICTLY ABOVE `value`, i.e. the one to aim at. PURE.
+
+    The sibling of `select_tier`, and it lives here for the same reason `select_tier` does: *which
+    band does this number land in* is one question with one answer, and a rep-facing "your next
+    target" panel that worked it out for itself would be a second comparison against the same column
+    — which is how a target comes to disagree with the band that actually pays (§COMMCALC-88).
+
+    `(None, …)` when the rep is unmeasured (nothing honest to aim at from an unknown figure) and when
+    they are already on the highest band (nothing left to reach), which are different facts the
+    caller distinguishes by the reason code.
+    """
+    rows = ratio_rows(tiers)
+    if not rows:
+        return None, NO_RATIO_TIERS
+    if not basis_is_measured(basis) or value is None:
+        return None, basis
+    best = None
+    for t in rows:
+        thr = _num_or_none(t.get("min_ratio"))
+        if thr is None or value >= thr:
+            continue
+        if best is None or thr < _num_or_none(best.get("min_ratio")):
+            best = t
+    return best, MEASURED
+
+
 def _ladder_for(tiers, metric_key, *, rule_id=None):
     """The ratio rows of ONE ladder: the plan-wide ladder (`rule_id` None) or one rule's own.
 
@@ -449,6 +476,64 @@ def scheduled_hours_by_key(shift_rows, *, canon):
         k = canon(nm)
         out[k] = out.get(k, 0.0) + h
     return out
+
+
+#: The month spellings a period string may use. `calculator.parse_period` understands the first and
+#: ANSWERS JANUARY for everything else, including the second — and the second is what the sales
+#: readers accept, so the two vocabularies disagreed. ONE home, so they cannot disagree again.
+_MONTHS = ("january", "february", "march", "april", "may", "june",
+           "july", "august", "september", "october", "november", "december")
+
+
+def month_window(period):
+    """`(start, end)` ISO dates bounding the month `period` names, or `(None, None)`. PURE.
+
+    ★ IT CORROBORATES, IT DOES NOT GUESS ★ — the §COMMCALC-87.10 posture, here because this is the
+    second place the same parser bit. `calculator.parse_period` reads "October 2026" correctly and
+    returns **JANUARY** for anything it does not recognise, with no signal that it failed. The sales
+    side of this very engine accepts `"2026-10"` (`router._sales_rows_union_txn`), so a caller using
+    that spelling got October's sales measured against JANUARY's schedule: measured 2026-12-02,
+    `hours_window` read `['2026-01-01', '2026-02-01']`, zero reps joined, and all 35 reps were
+    reported `not_measured_no_denominator` and silently paid a multiplier of 1.0. That is precisely
+    the silence §COMMCALC-87.4 exists to refuse, arriving through a date parser instead of a name
+    bridge.
+
+    So both spellings are read HERE, each confirmed against the string it came from, and anything
+    else returns `(None, None)` — which makes every rep unmeasured AND REPORTED, rather than
+    measured against the wrong month. A wrong window is worse than no window: no window says so.
+    """
+    import datetime as _dt
+    s = str(period or "").strip().lower()
+    if not s:
+        return None, None
+    y = m = None
+    # "2026-10" / "2026/10" / "2026-10-01" — ISO-ish, and unambiguous.
+    parts = s.replace("/", "-").split("-")
+    if len(parts) >= 2 and parts[0].isdigit() and len(parts[0]) == 4 and parts[1].isdigit():
+        y, m = int(parts[0]), int(parts[1])
+    else:
+        # "October 2026" — and the month NAME is corroborated against the string rather than taken
+        # from a `.get(..., 1)` default, which is the whole defect.
+        toks = s.replace(",", " ").split()
+        for i, tok in enumerate(toks):
+            for mi, name in enumerate(_MONTHS):
+                if tok == name or (len(tok) >= 3 and name.startswith(tok)):
+                    m = mi + 1
+                    for other in toks[i + 1:] + toks[:i]:
+                        if other.isdigit() and len(other) == 4:
+                            y = int(other)
+                            break
+                    break
+            if m is not None:
+                break
+    if y is None or m is None or not (1 <= m <= 12) or not (1900 <= y <= 2999):
+        return None, None
+    try:
+        start = _dt.date(y, m, 1)
+        end = _dt.date(y + (m == 12), 1 if m == 12 else m + 1, 1)
+    except ValueError:
+        return None, None
+    return start.isoformat(), end.isoformat()
 
 
 def load_scheduled_hours(client, org_id, *, start, end, canon):

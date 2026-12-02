@@ -282,3 +282,76 @@ class TestOneArithmetic:
         b = pp.multiplier_for(PLAN, list(reversed(MULT_LADDER)), q(25, hours=100),
                               metrics)["multiplier"]
         assert a == b == 1.15
+
+
+class TestMonthWindowCorroboratesRatherThanGuesses:
+    """§COMMCALC-87.15. `calculator.parse_period` reads "October 2026" and answers **January** for
+    everything else — including `"2026-10"`, which this engine's own sales reader accepts. So the
+    hours denominator was bounded to the wrong month with no signal, every rep read
+    `not_measured_no_denominator`, and every multiplier was a silent 1.0: the precise failure
+    §COMMCALC-87.4 exists to refuse, arriving through a date parser instead of a name bridge."""
+
+    @pytest.mark.parametrize("period", ["October 2026", "october 2026", "Oct 2026",
+                                        "2026-10", "2026/10", "2026-10-01", " 2026-10 "])
+    def test_every_accepted_spelling_of_october_bounds_october(self, period):
+        assert pp.month_window(period) == ("2026-10-01", "2026-11-01")
+
+    def test_december_rolls_the_year(self):
+        assert pp.month_window("December 2026") == ("2026-12-01", "2027-01-01")
+        assert pp.month_window("2026-12") == ("2026-12-01", "2027-01-01")
+
+    @pytest.mark.parametrize("period", ["nonsense", "", None, "October", "2026", "2026-13",
+                                        "Octobre", "13/2026", "zzz 2026"])
+    def test_anything_it_cannot_read_REFUSES_rather_than_answering_january(self, period):
+        assert pp.month_window(period) == (None, None), (
+            "a wrong window is worse than no window: no window says so")
+
+    def test_the_refusal_is_what_load_scheduled_hours_already_honours(self):
+        """`load_scheduled_hours` returns {} for an unbounded period, which makes every rep
+        unmeasured AND REPORTED — never measured against another month's schedule."""
+        assert pp.load_scheduled_hours(None, "org", start=None, end=None, canon=str) == {}
+
+    def test_it_never_silently_agrees_with_the_parser_it_replaced(self):
+        """The regression, stated as the comparison that failed: the old bound came from
+        `parse_period`, which maps "2026-10" to month 1."""
+        from app.modules.commcalc.calculator import parse_period
+        assert parse_period("2026-10")["month"] == 1, "the parser's behaviour, unchanged"
+        assert pp.month_window("2026-10")[0] == "2026-10-01", "and the one this engine now asks"
+
+
+class TestSelectNextTierIsTheSiblingOfSelectTier:
+    """§COMMCALC-88. "What do I have to reach" must be answered by the same module that answers
+    "what band am I in", or the target a rep is shown drifts from the band that pays them."""
+
+    LADDER = [{"min_ratio": 0.0, "multiplier": 0.75}, {"min_ratio": 20.0, "multiplier": 1.0},
+              {"min_ratio": 30.0, "multiplier": 1.15}]
+
+    def test_the_next_band_is_the_lowest_one_strictly_above(self):
+        t, why = pp.select_next_tier(self.LADDER, 21.0, pp.MEASURED)
+        assert t["min_ratio"] == 30.0 and why == pp.MEASURED
+
+    def test_a_value_exactly_on_a_threshold_aims_at_the_one_above_it(self):
+        t, _ = pp.select_next_tier(self.LADDER, 20.0, pp.MEASURED)
+        assert t["min_ratio"] == 30.0
+
+    def test_the_top_band_has_nothing_left_to_reach(self):
+        t, why = pp.select_next_tier(self.LADDER, 44.0, pp.MEASURED)
+        assert t is None and why == pp.MEASURED
+
+    def test_an_unmeasured_rep_is_given_no_target_and_the_reason_says_why(self):
+        t, why = pp.select_next_tier(self.LADDER, None, pp.NOT_MEASURED_NO_DENOMINATOR)
+        assert t is None and why == pp.NOT_MEASURED_NO_DENOMINATOR
+
+    def test_no_ladder_says_no_ladder(self):
+        assert pp.select_next_tier([], 5.0, pp.MEASURED) == (None, pp.NO_RATIO_TIERS)
+
+    def test_it_agrees_with_select_tier_on_every_band_boundary(self):
+        """The two selectors partition the ladder: whatever `select_tier` picks, `select_next_tier`
+        picks something strictly above it, for every value either side of every threshold."""
+        for v in (-1, 0, 0.01, 19.99, 20, 20.01, 29.99, 30, 30.01, 1000):
+            cur, _ = pp.select_tier(self.LADDER, v, pp.MEASURED)
+            nxt, _ = pp.select_next_tier(self.LADDER, v, pp.MEASURED)
+            if cur is not None and nxt is not None:
+                assert nxt["min_ratio"] > cur["min_ratio"], v
+            if nxt is not None:
+                assert nxt["min_ratio"] > v, v

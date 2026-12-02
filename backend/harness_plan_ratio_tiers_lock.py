@@ -248,9 +248,12 @@ for _dirpath, _dirnames, _files in os.walk(APP):
             continue
         if "min_ratio" in _c or "tier_pct" in _c:
             _READERS.append(_rel)
-# The save path WRITES these columns; nothing else may READ them to choose a band.
-_ALLOWED_READERS = {os.path.relpath(ROUTER, APP)}
-ok("e1 only the save path touches min_ratio / tier_pct outside the ratio home",
+# The save path WRITES these columns; the rep-facing target surface DISPLAYS them and translates a
+# threshold into whole boxes. Neither may CHOOSE a band — that is `plan_productivity`'s job and
+# e5/e6 below hold the surface to it. Nothing else may touch them at all.
+_TARGETS = os.path.join(APP, "modules/commcalc/plan_tier_targets.py")
+_ALLOWED_READERS = {os.path.relpath(ROUTER, APP), os.path.relpath(_TARGETS, APP)}
+ok("e1 only the save path and the target surface touch min_ratio / tier_pct outside the ratio home",
    set(_READERS) <= _ALLOWED_READERS, f"also touched by {sorted(set(_READERS) - _ALLOWED_READERS)}")
 _save = func_src(ROUTER, "save_commission_plan")
 ok("e2 …and it WRITES them rather than interpreting them",
@@ -259,6 +262,23 @@ ok("e3 the engine selects a band only through the home",
    "plan_productivity.multiplier_for(" in _eng and "plan_productivity.rule_pct_for(" in _eng)
 ok("e4 …and asks the home whether a plan is a ratio plan at all",
    "plan_productivity.active(" in _eng)
+# (e5/e6) THE TARGET SURFACE DISPLAYS A BAND; IT DOES NOT PICK ONE (§COMMCALC-88).
+# A rep-facing "your next target" panel that compared the threshold itself would be a SECOND answer
+# to "which band does this figure land in", and the target a rep is shown would drift from the band
+# that pays them — the §19.18 class, on the one screen built to be believed.
+_TGT = code_without_comments_or_docstrings(_TARGETS)
+ok("e5 the target surface chooses a band only through the ratio home",
+   "PP.select_tier(" in _TGT and "PP.select_next_tier(" in _TGT, "selector not dereferenced")
+_CMP = re.compile(r'(min_ratio["\']?\]?\s*(?:<=|>=|<|>)|(?:<=|>=|<|>)\s*[A-Za-z_.\[\]"\']*min_ratio)')
+ok("e6 …and compares no threshold of its own",
+   not _CMP.search(_TGT), f"threshold comparison in plan_tier_targets: {_CMP.findall(_TGT)[:3]}")
+# (e7) NO LADDER OF ITS OWN — the 2026-10-30 directive. A threshold literal in the surface is one
+# tenant's policy compiled into code, which is exactly what RULE TWO and §COMMCALC-49.10 forbid.
+_LUX_THRESHOLDS = ("15", "20", "25", "30", "60", "90", "0.75", "1.15", "0.08", "0.12", "0.16")
+_lit = [t for t in _LUX_THRESHOLDS
+        if re.search(r"(?<![\w.])" + re.escape(t) + r"(?![\w.])", _TGT)]
+ok("e7 the target surface writes NO threshold, rate or multiplier of its own",
+   not _lit, f"literals found: {_lit}")
 
 # (f) EVERY TIER COLUMN IS ROUND-TRIPPED BY THE SAVE PATH
 _TIER_COLS = (("mig 059", ("metric", "min_count", "multiplier", "sort")),

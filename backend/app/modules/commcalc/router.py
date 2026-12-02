@@ -50,6 +50,8 @@ from app.modules.pos import device_condition as _cond                 # 2026-10-
 from app.modules.commcalc import accessory_order_drilldown as _aopdd   # 2026-10-29 — that report's drill declaration (§CORE-17.3y; declaration only, pure)
 from app.modules.commcalc import demand_projection as _dp   # 2026-10-29 — THE device velocity/horizon projection + device-line test (§COMMCALC-49; pure)
 from app.modules.commcalc import device_vocabulary as _devvocab   # 2026-10-30 — THE one place to ask which departments an org calls a device (§COMMCALC-49)
+from app.modules.commcalc import plan_productivity as _plan_prod   # 2026-11-30 — THE ratio band, its basis and the hours join (§COMMCALC-87)
+from app.modules.commcalc import plan_tier_targets as _tier_targets   # 2026-12-02 — THE rep-facing tier target, derived from the plan's OWN tier rows (§COMMCALC-88)
 from app.modules.commcalc import plan_workflow as _planwf   # 2026-11-01 — THE "which plan am I on, and what can replace it" workflow (index §COMMCALC-54; pure)
 from app.modules.commcalc import spiff_impact as _spiffimp   # 2026-10-08 — ONE pay type against a store's commission revenue and profit (index §60)
 from app.modules.commcalc import tender_recon_drilldown as _tender_recon_drilldown   # 2026-10-24 — THE X-report-vs-closing tile drill (index §CORE-17.3a; declaration only, pure)
@@ -54282,3 +54284,177 @@ async def run_weekly_review_due(dry_run: bool = False, org_id_filter: str = "",
         except Exception as e:
             results.append({"org_id": oid, "error": str(e)[:200]})
     return {"ran": len(results), "dry_run": bool(dry_run), "results": results}
+
+
+# ── REP TIER TARGETS (§COMMCALC-88) — "what do I have to do to reach the next tier" ──────────────
+# Owner ask (Sanjot, 2026-12-02), verbatim: *"in teh system what the targets wil be based on tier
+# 1 2 and 3 to make it easy for the reps to understand."*
+#
+# THE DUPLICATE CHECK, STATED (CLAUDE.md build gate). Nothing here measures anything. The rep's own
+# boxes, accessory dollars and scheduled hours come from `commission_engine.preview`'s per-rep
+# `ratio_tiers` block — the SAME measurement the pay path bands on, dereferenced — and the bands come
+# from the plan's own `commission_tier` rows through `plan_productivity`, the same helper the pay path
+# reads them through. The only new arithmetic is the TRANSLATION of a band into whole boxes, and that
+# lives in `plan_tier_targets`, which is pure and holds no threshold of its own. A second derivation
+# of "how many boxes has this rep written" is exactly the drift these rules forbid, so there is not
+# one: if the pay engine's answer changes, this surface changes with it.
+def _tier_target_hour_rows(standings):
+    """The denominator rows for the "find your scheduled hours" table, DERIVED FROM THIS ORG.
+
+    Quantised to 20-hour steps across the range this tenant's own reps are actually scheduled, so a
+    tenant whose reps work 25-hour weeks is not shown another tenant's 80-to-180 (owner directive
+    2026-10-30 — a table of someone else's numbers is the same defect as a default vocabulary). No
+    measurable hours anywhere → NO table, and the surface says the hours are not there.
+    """
+    hrs = sorted({float(h) for h in ((s.get("quantities") or {}).get("scheduled_hours")
+                                     for s in (standings or ())) if h is not None and float(h) > 0})
+    if not hrs:
+        return []
+    lo, hi = hrs[0], hrs[-1]
+    step = 20.0
+    start = max(step, step * int(lo // step))
+    out, v = [], start
+    while v <= hi + step and len(out) < 12:
+        out.append(int(v))
+        v += step
+    return out
+
+
+@router.get("/rep-tier-targets/{period}")
+def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep: str = None):
+    """READ-ONLY: every rep's own tier standing and what the next tier costs them, in BOXES.
+
+    Writes nothing. Org-scoped at every read, including the plan, its tier rows, the org's ratio
+    metric vocabulary and the sales the measurement is taken from — `require_org` first, and the
+    `org_id` threaded into every call below, so one tenant's thresholds cannot be reached from
+    another tenant's request.
+
+    `plan_id` forces one plan (how a DRAFT plan is shown before it is switched on — and see
+    §COMMCALC-87.14 for why the ratio path had to stop asking whether that plan was active).
+    `rep` narrows to one person, which is the rep's own view; without it the response is the
+    manager's view of the whole roster.
+
+    A tenant whose plan carries NO ratio tiers gets `ladders: []` and
+    `plan_tier_targets.NO_LADDER_MESSAGE`, never a borrowed ladder. A rep whose hours could not be
+    measured gets their basis and reason, and NO fabricated box target.
+    """
+    require_org(org_id)
+    client = sb()
+    try:
+        kw = {"identity_map": _rep_canon_map(client, org_id),
+              "source_mode": _sales_source_mode(client, org_id)}
+        if plan_id:
+            kw["plan_id"] = plan_id
+        if rep:
+            kw["only_rep"] = rep
+        pr = commission_engine.preview(client, org_id, period, **kw)
+    except Exception as e:
+        raise HTTPException(500, f"rep tier targets failed: {type(e).__name__}: {e}")
+
+    plans, _ok = commission_engine._load_plans(client, org_id)
+    metrics, refused = _plan_prod.load_metrics(client, org_id)
+    by_plan = {str(p.get("id")): p for p in plans}
+
+    out_reps, ladders_by_plan, disagreements = [], {}, []
+    for r in (pr.get("by_rep") or []):
+        pid = str(r.get("plan_id") or "")
+        plan = by_plan.get(pid) or {}
+        tiers = plan.get("tiers") or []
+        if pid not in ladders_by_plan:
+            pw_metric = plan.get("tier_ratio_metric")
+            pw = _tier_targets.ladder(tiers, metric_key=pw_metric)
+            rule_ladders = []
+            for _rule in (plan.get("rules") or []):
+                _rid = str(_rule.get("id"))
+                _keys = {str(t.get("ratio_metric") or "").strip().lower()
+                         for t in _plan_prod.ratio_rows(tiers)
+                         if str(t.get("rule_id") or "") == _rid}
+                _keys.discard("")
+                _mk = next(iter(_keys)) if len(_keys) == 1 else None
+                _rows = _tier_targets.ladder(tiers, metric_key=_mk, rule_id=_rid) if _mk else []
+                if _rows:
+                    rule_ladders.append({"rule_id": _rid, "rule": _rule.get("label"),
+                                         "metric_key": _mk,
+                                         "metric": _tier_targets.ladder_metric(_rows, metrics),
+                                         "bands": _rows})
+            ladders_by_plan[pid] = {
+                "plan_id": pid, "plan_name": plan.get("name"),
+                "productivity": {"metric_key": pw_metric,
+                                 "metric": _tier_targets.ladder_metric(pw, metrics), "bands": pw},
+                "rule_ladders": rule_ladders,
+                "message": (None if pw or rule_ladders else _tier_targets.NO_LADDER_MESSAGE)}
+            for _d in _tier_targets.label_disagreements(tiers):
+                disagreements.append(dict(_d, plan_id=pid, plan_name=plan.get("name")))
+
+        lad = ladders_by_plan[pid]
+        rt = r.get("ratio_tiers") or {}
+        quantities = {"boxes": rt.get("boxes"), "accessory_dollars": rt.get("accessory_dollars"),
+                      "scheduled_hours": rt.get("scheduled_hours"),
+                      "hours_basis": rt.get("hours_basis"),
+                      # `box_classes` is the plan's own answer to "what counts as a box", carried so
+                      # a rep can see WHICH of their sales the target counts (§COMMCALC-87.11).
+                      "box_classes": rt.get("box_classes"),
+                      "boxes_declared": (pr.get("ratio_tiers") or {}).get(
+                          "box_vocabulary_basis") == _devvocab.DECLARED}
+        pw = lad["productivity"]
+        pw_m = _plan_prod.measure(metrics.get(pw["metric_key"]), quantities) \
+            if pw["bands"] else {"basis": _tier_targets.NO_LADDER, "value": None}
+        st = _tier_targets.standing(pw["bands"], pw_m)
+        _scale = ((pw.get("metric") or {}).get("scale"))
+        row = {
+            "rep": r.get("rep"), "store": r.get("store"), "market": r.get("market"),
+            "plan_id": pid, "plan_name": r.get("plan_name"),
+            "quantities": quantities, "standing": st,
+            # THE OWNER'S ACTUAL QUESTION, in the unit the rep controls.
+            "boxes_for_next_tier": _tier_targets.units_for_ratio(
+                (st.get("next") or {}).get("min_ratio"), quantities["scheduled_hours"],
+                scale=_scale) if st.get("next") and _scale else None,
+            "more_boxes_needed": _tier_targets.more_units_needed(
+                (st.get("next") or {}).get("min_ratio"), quantities["boxes"],
+                quantities["scheduled_hours"], scale=_scale) if st.get("next") and _scale else None,
+            "rule_standings": [],
+        }
+        for rl in lad["rule_ladders"]:
+            _rm = metrics.get(rl["metric_key"])
+            _mm = _plan_prod.measure(_rm, quantities)
+            _rst = _tier_targets.standing(rl["bands"], _mm)
+            _rsc = (rl.get("metric") or {}).get("scale")
+            _den = quantities.get((_rm or {}).get("denominator"))
+            row["rule_standings"].append({
+                "rule_id": rl["rule_id"], "rule": rl["rule"], "metric_key": rl["metric_key"],
+                "standing": _rst,
+                "target_for_next": _tier_targets.units_for_ratio(
+                    (_rst.get("next") or {}).get("min_ratio"), _den, scale=_rsc)
+                if _rst.get("next") and _rsc else None,
+                "more_needed": _tier_targets.more_units_needed(
+                    (_rst.get("next") or {}).get("min_ratio"),
+                    quantities.get((_rm or {}).get("numerator")), _den, scale=_rsc)
+                if _rst.get("next") and _rsc else None})
+        out_reps.append(row)
+
+    # THE MANAGER'S HALF (owner, 2026-12-02): 12 of 35 reps silently drawing x1.00 is a management
+    # problem before it is a pay problem, so the unmeasured are NAMED, not merely counted.
+    unmeasured = _tier_targets.unmeasured_roster(out_reps)
+    hour_rows = _tier_target_hour_rows(out_reps)
+    for lad in ladders_by_plan.values():
+        _sc = (lad["productivity"].get("metric") or {}).get("scale")
+        lad["targets_table"] = (_tier_targets.targets_table(
+            lad["productivity"]["bands"], hour_rows, scale=_sc) if _sc else [])
+        lad["targets_table_basis"] = (
+            "derived from this company's own scheduled hours" if hour_rows
+            else "no rep on this plan has measurable scheduled hours this period, so there is no "
+                 "hours table to show")
+    return {
+        "period": period, "org_id": org_id, "reps": out_reps,
+        "ladders": list(ladders_by_plan.values()),
+        "unmeasured": unmeasured,
+        # A label that lies about the number it sits on would show reps the wrong target, so it is
+        # REPORTED on the surface that would have shown it (§COMMCALC-88).
+        "label_disagreements": disagreements,
+        "refused_metrics": refused,
+        "box_vocabulary": (pr.get("box_vocabulary") or {}),
+        "hours_basis": ((pr.get("ratio_tiers") or {}).get("hours_basis")),
+        "hours_window": ((pr.get("ratio_tiers") or {}).get("hours_window")),
+        "ratio_gate": ((pr.get("ratio_tiers") or {}).get("gate")),
+        "reasons": dict(_plan_prod.REASONS),
+    }

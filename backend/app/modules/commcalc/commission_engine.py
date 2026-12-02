@@ -1598,10 +1598,44 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     # whether there IS one. An org that declared none identifies NOTHING — every line stamps 'no' and
     # the run reports `box_vocabulary_undeclared` — because handing it another tenant's POS labels is
     # exactly the defect that read 1,034 handsets as zero, and zero is a plausible-looking answer.
-    # Any ACTIVE plan carrying a ratio tier row (mig 1142). False for every tenant today, which keeps
-    # the whole ratio path — and the box stamp it needs — out of the run entirely.
-    _ratio_any = any(plan_productivity.active(p, p.get("tiers"))
-                     for p in plans if p.get("is_active", True))
+    # Any plan THIS RUN CAN PAY UNDER carrying a ratio tier row (mig 1142). False for every tenant
+    # today, which keeps the whole ratio path — and the box stamp it needs — out of the run entirely.
+    #
+    # ⚠ IT IS `_payable_plans`, NOT "the active plans", AND THE DIFFERENCE IS A WHOLE LADDER.
+    # `plan_id` FORCES one plan onto every rep (the "what would this plan pay" preview), and that is
+    # how a DRAFT plan is costed — which means the forced plan is deliberately `is_active = false`,
+    # because an unassigned inactive draft is the only safe way to hold one. Gating the ratio path on
+    # `is_active` therefore switched both of LuxeLink's ladders OFF in exactly the surface built to
+    # cost them: measured 2026-12-02, October read $11,623.88 with accessories flat at the rule's 8%
+    # floor and no productivity multiplier at all, against $12,606.12 with the ladders live — a
+    # $982.24 understatement that nothing in the output said was missing, because an absent
+    # `ratio_tiers` block is indistinguishable from a tenant that has no ladders. The gate's question
+    # is "can a ratio tier row be reached by this run", so it is asked of the plans this run can
+    # actually resolve to. (§COMMCALC-87.14)
+    _payable_plans = ([forced_plan] if forced_plan is not None
+                      else [p for p in plans if p.get("is_active", True)])
+    _ratio_any = any(plan_productivity.active(p, p.get("tiers")) for p in _payable_plans)
+    # ⚠ "THIS TENANT HAS NO LADDER" AND "THIS RUN DID NOT CONSULT ONE" ARE DIFFERENT FACTS, and an
+    # absent `ratio_tiers` block said both. That ambiguity is what made defect §COMMCALC-87.14
+    # invisible rather than merely wrong, so the run now STATES which. The key is emitted only when a
+    # ratio tier row exists SOMEWHERE in this org's plans, so for every tenant with none — which is
+    # every tenant but one — the result dict is still byte-identical to the pre-1142 engine.
+    _ratio_anywhere = [p for p in plans if plan_productivity.active(p, p.get("tiers"))]
+    _ratio_gate = None
+    if _ratio_anywhere:
+        _ratio_gate = {
+            "consulted": bool(_ratio_any),
+            "plans_with_ladders": [{"plan_id": p.get("id"), "plan_name": p.get("name"),
+                                    "is_active": bool(p.get("is_active", True))}
+                                   for p in _ratio_anywhere],
+            "payable_plan_ids": [str(p.get("id")) for p in _payable_plans if p],
+            "forced_plan_id": (str(forced_plan.get("id")) if forced_plan else None),
+            "reason": ("The performance bands on this run's plan were applied." if _ratio_any else
+                       "This company has commission plans carrying performance bands, but none of "
+                       "them is the plan this run paid under, so no band was applied and no figure "
+                       "here was re-rated. That is a statement about which plan ran, not about any "
+                       "rep's performance."),
+        }
     _uses_box_dept = any(
         (rule.get("match_field") or "").strip().lower() == plan_productivity.BOX_CLASS_FIELD
         for p in plans for rule in (p.get("rules") or [])) or any(
@@ -1667,17 +1701,17 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     _ratio_ctx = None
     if _ratio_any:
         _rm, _rm_refused = plan_productivity.load_metrics(client, org_id)
-        _hrs_by_rep, _hrs_start, _hrs_end = {}, None, None
-        try:
-            import datetime as _dt
-            from app.modules.commcalc.calculator import parse_period as _pp
-            _pv = _pp(period)
-            _hrs_start = _dt.date(_pv["year"], _pv["month"], 1).isoformat()
-            _hrs_end = (_dt.date(_pv["year"] + (_pv["month"] == 12),
-                                 1 if _pv["month"] == 12 else _pv["month"] + 1, 1)).isoformat()
-        except Exception as _pe:
-            print(f"WARN ratio tiers: period {period!r} could not be bounded ({_pe}); "
-                  f"scheduled hours unavailable, every rep will be reported not_measured")
+        _hrs_by_rep = {}
+        # THE MONTH THIS PERIOD NAMES, CORROBORATED, IN ONE PLACE — never `parse_period` directly.
+        # That parser answers JANUARY for any spelling it does not know, and `"2026-10"` is a
+        # spelling this engine's own sales reader accepts: measured 2026-12-02, October's sales were
+        # measured against January's schedule, no rep joined, and all 35 were paid a silent 1.0.
+        # `plan_productivity.month_window` refuses instead, which this block then REPORTS
+        # (§COMMCALC-87.15).
+        _hrs_start, _hrs_end = plan_productivity.month_window(period)
+        if not (_hrs_start and _hrs_end):
+            print(f"WARN ratio tiers: period {period!r} could not be bounded; scheduled hours "
+                  f"unavailable, every rep will be reported not_measured")
         if _hrs_start and _hrs_end:
             _hrs_by_rep = plan_productivity.load_scheduled_hours(
                 client, org_id, start=_hrs_start, end=_hrs_end,
@@ -1708,6 +1742,15 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
             _ratio_ctx["warnings"].append({
                 "code": "ratio_metric_malformed", "severity": "high",
                 "metric": _bad.get("metric_key"), "message": _bad.get("reason")})
+        if not (_hrs_start and _hrs_end):
+            # REPORTED, not merely printed: a period this run could not bound means every rep on an
+            # hours band is unmeasured, and the surface must be able to say WHY rather than showing
+            # 35 reps who all happen to have no schedule (§COMMCALC-87.15).
+            _ratio_ctx["warnings"].append({
+                "code": "period_not_bounded", "severity": "high", "period": period,
+                "message": (f"The pay period {period!r} could not be resolved to a month, so no "
+                            f"schedule could be read and no rep could be measured on an "
+                            f"hours-based band. Nobody's pay was scaled and nothing was estimated.")})
         if not _hrs_by_rep:
             _ratio_ctx["warnings"].append({
                 "code": "no_scheduled_hours", "severity": "high",
@@ -2774,8 +2817,16 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     # 1.0 for a rep with no schedule is exactly the failure this report exists to make visible. A
     # tenant with no ratio row produces no key and a result dict byte-identical to the pre-1142
     # engine. `reasons` ships the words so no surface composes its own explanation of a pay decision.
+    if _ratio_gate is not None and _ratio_ctx is None:
+        # The ladder exists and this run did not consult it. Said out loud, because the alternative
+        # is a reader concluding the tenant has no bands (§COMMCALC-87.14).
+        out["ratio_tiers"] = {"gate": _ratio_gate, "metrics": [], "applied": [],
+                              "reps_measured": 0, "reps_not_measured": 0, "by_basis": {},
+                              "reasons": dict(plan_productivity.REASONS),
+                              "basis": _ratio_gate["reason"]}
     if _ratio_ctx is not None:
         out["ratio_tiers"] = {
+            "gate": _ratio_gate,
             "metrics": sorted(_ratio_ctx["metrics"]),
             "refused_metrics": _ratio_ctx["refused_metrics"],
             "hours_basis": _ratio_ctx["hours_basis"],

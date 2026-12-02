@@ -1,0 +1,384 @@
+'use client'
+// MY TARGETS — what tier I am on, and how many more boxes reach the next one (index §COMMCALC-88).
+//
+// OWNER (Sanjot, 2026-12-02): *"in teh system what the targets wil be based on tier 1 2 and 3 to
+// make it easy for the reps to understand."*
+//
+// ★ NOT ONE THRESHOLD IS WRITTEN IN THIS FILE ★ Every band, rate, multiplier and box target comes
+// from `GET /commcalc/rep-tier-targets/{period}`, which derives them from the commission plan's OWN
+// `commission_tier` rows through the same module the PAY path reads them through. A "your target is
+// 20 boxes" panel with its own copy of 20 is a lie waiting for the next config edit, and this repo
+// has shipped that defect three times (index §19.18). So this page renders what it is given and
+// computes nothing — including the box asks, which the server already translated into whole boxes.
+//
+// A TENANT WHOSE PLAN HAS NO BANDS gets the server's own message, never a borrowed ladder (owner
+// directive 2026-10-30, §COMMCALC-49.10). A REP WHOSE HOURS COULD NOT BE MEASURED is told exactly
+// that, with no fabricated target — 12 of LuxeLink's 35 October reps join to no shift row, and a
+// made-up "you need 7 more boxes" against hours nobody recorded would be worse than silence.
+//
+// THE WORDING MIRRORS the two documents the reps are handed:
+// `LuxeLink_Rep_Targets_2026-12.pdf` and `LuxeLink_Employee_Commission_Structure_2026-12.pdf`.
+import { useEffect, useMemo, useState } from 'react'
+import { api } from '@/lib/client'
+import { useAuth } from '@/lib/auth-context'
+
+type Band = {
+  tier: number; kind: string; min_ratio: number | null
+  multiplier: number | null; tier_pct: number | null; label: string | null
+}
+type Standing = {
+  basis: string; value: number | null; tier: number | null
+  current: Band | null; next: Band | null; to_next_ratio: number | null; message: string
+}
+type RuleStanding = {
+  rule_id: string; rule: string | null; metric_key: string | null
+  standing: Standing; target_for_next: number | null; more_needed: number | null
+}
+type RepRow = {
+  rep: string; store: string | null; market: string | null
+  plan_id: string; plan_name: string | null
+  quantities: {
+    boxes: number | null; accessory_dollars: number | null
+    scheduled_hours: number | null; hours_basis: string | null; box_classes?: string[] | null
+  }
+  standing: Standing
+  boxes_for_next_tier: number | null
+  more_boxes_needed: number | null
+  rule_standings: RuleStanding[]
+}
+type Ladder = {
+  plan_id: string; plan_name: string | null
+  productivity: { metric_key: string | null; metric: { label?: string; scale?: number } | null; bands: Band[] }
+  rule_ladders: { rule_id: string; rule: string | null; metric_key: string | null; bands: Band[] }[]
+  message: string | null
+  targets_table: { denominator: number; bands: { tier: number; min_ratio: number | null; units: number | null }[] }[]
+  targets_table_basis: string
+}
+type Unmeasured = {
+  reps: { rep: string; store: string | null; basis: string; reason: string; boxes: number | null }[]
+  count: number; measured: number; total: number; message: string | null
+}
+type Body = {
+  period: string; reps: RepRow[]; ladders: Ladder[]; unmeasured: Unmeasured
+  label_disagreements: { label: string; min_ratio: number | null; reason: string; plan_name?: string }[]
+  hours_basis?: string | null
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December']
+
+function thisPeriod() {
+  const d = new Date()
+  return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+}
+
+const box: React.CSSProperties = {
+  border: '1px solid var(--border)', borderRadius: 14, background: 'var(--surface)',
+  padding: '16px 18px', marginBottom: 16,
+}
+const th: React.CSSProperties = {
+  textAlign: 'left', padding: '8px 10px', borderBottom: '1px solid var(--border)',
+  fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.4, opacity: 0.7,
+}
+const td: React.CSSProperties = { padding: '8px 10px', borderBottom: '1px solid var(--border)' }
+
+function money(v: number | null | undefined) {
+  return v === null || v === undefined ? '—'
+    : `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+}
+function ratio(v: number | null | undefined) {
+  return v === null || v === undefined ? '—' : Number(v).toFixed(1)
+}
+/** A band's own payout, in the column its KIND pays with — read, never guessed. */
+function pays(b: Band) {
+  if (b.kind === 'rule_scoped') {
+    return b.tier_pct === null ? '—' : `${(b.tier_pct * 100).toFixed(0)}%`
+  }
+  return b.multiplier === null ? '—' : `× ${b.multiplier.toFixed(2)}`
+}
+/** The band's range, from the thresholds the plan itself carries. */
+function range(bands: Band[], i: number, unit: (n: number) => string) {
+  const lo = bands[i]?.min_ratio
+  const hi = bands[i + 1]?.min_ratio
+  if (lo === null || lo === undefined) return '—'
+  if (hi === null || hi === undefined) return `${unit(lo)} and above`
+  if (i === 0) return `Under ${unit(hi)}`
+  return `${unit(lo)} to ${unit(hi)}`
+}
+
+export default function MyTargetsPage() {
+  const { user } = useAuth()
+  const [period, setPeriod] = useState(thisPeriod())
+  const [body, setBody] = useState<Body | null>(null)
+  const [err, setErr] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [showAll, setShowAll] = useState(false)
+
+  useEffect(() => {
+    setLoading(true); setErr('')
+    api(`/api/v1/commcalc/rep-tier-targets/${encodeURIComponent(period)}`)
+      .then((b: unknown) => setBody(b as Body))
+      .catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)))
+      .finally(() => setLoading(false))
+  }, [period])
+
+  // WHICH ROW IS MINE. The server answers for everyone this viewer may see; the match is on the
+  // name it returned, and when nothing matches the page says so rather than showing someone else's.
+  const mine = useMemo(() => {
+    const rows = body?.reps || []
+    const me = String(user?.name || '').trim().toUpperCase()
+    if (!me) return null
+    const norm = (s: string) => s.replace(/[^A-Z ]/gi, ' ').toUpperCase().split(/\s+/)
+      .filter(Boolean).sort().join(' ')
+    return rows.find(r => norm(String(r.rep || '')) === norm(me)) || null
+  }, [body, user])
+
+  const ladder = useMemo(() => {
+    if (!body?.ladders?.length) return null
+    return body.ladders.find(l => l.plan_id === mine?.plan_id) || body.ladders[0]
+  }, [body, mine])
+
+  const noBands = !!ladder && !ladder.productivity.bands.length && !ladder.rule_ladders.length
+
+  return (
+    <div style={{ maxWidth: 980, margin: '0 auto' }}>
+      <h1 style={{ margin: '0 0 4px', fontSize: 24 }}>My Monthly Targets</h1>
+      <p style={{ margin: '0 0 16px', opacity: 0.75 }}>
+        What tier 1, 2 and 3 mean in boxes — for {period}.
+      </p>
+
+      <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center', marginBottom: 16 }}>
+        <span style={{ fontSize: 13, opacity: 0.8 }}>Month</span>
+        <input value={period} onChange={e => setPeriod(e.target.value)}
+               style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border)' }} />
+      </label>
+
+      {loading && <div style={box}>Loading your figures…</div>}
+      {err && <div style={{ ...box, borderColor: 'var(--danger, #c33)' }}>Could not load your targets: {err}</div>}
+
+      {/* A LABEL THAT LIES ABOUT ITS OWN THRESHOLD is shown to the reader rather than rendered as a
+          target. Measured live 2026-12-02: the thresholds were raised to 20/30 and the labels still
+          read "under 15", so this panel is what stops a rep acting on the wrong number. */}
+      {!!body?.label_disagreements?.length && (
+        <div style={{ ...box, borderColor: '#c93' }}>
+          <strong>These band descriptions do not match the numbers they are paid on.</strong>
+          <p style={{ margin: '6px 0 0', fontSize: 13 }}>
+            Treat the numbers in the table below as correct and ask your manager to re-word the
+            descriptions. Your payout is not affected.
+          </p>
+          <ul style={{ margin: '8px 0 0', fontSize: 13 }}>
+            {body.label_disagreements.map((d, i) => (
+              <li key={i}>“{d.label}” sits on a threshold of {ratio(d.min_ratio)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {noBands && (
+        <div style={box}>
+          <strong>No tier targets are set on your commission plan.</strong>
+          <p style={{ margin: '6px 0 0', fontSize: 13 }}>{ladder?.message}</p>
+        </div>
+      )}
+
+      {/* ── WHERE I STAND ─────────────────────────────────────────────────────────────────── */}
+      {!!mine && !noBands && (
+        <div style={box}>
+          <h2 style={{ margin: '0 0 10px', fontSize: 18 }}>Where you stand</h2>
+          {mine.standing.basis === 'measured' ? (
+            <>
+              <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: 28, fontWeight: 600 }}>{ratio(mine.standing.value)}</div>
+                  <div style={{ fontSize: 12, opacity: 0.7 }}>boxes per 100 scheduled hours</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 28, fontWeight: 600 }}>Tier {mine.standing.tier}</div>
+                  <div style={{ fontSize: 12, opacity: 0.7 }}>
+                    you are paid {mine.standing.current ? pays(mine.standing.current) : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 28, fontWeight: 600 }}>{mine.quantities.boxes ?? '—'}</div>
+                  <div style={{ fontSize: 12, opacity: 0.7 }}>
+                    boxes on {ratio(mine.quantities.scheduled_hours)} scheduled hours
+                  </div>
+                </div>
+              </div>
+              {mine.standing.next ? (
+                <p style={{ margin: '14px 0 0', fontSize: 15 }}>
+                  <strong>{mine.more_boxes_needed} more {mine.more_boxes_needed === 1 ? 'box' : 'boxes'}</strong>
+                  {' '}reaches tier {mine.standing.next.tier} ({pays(mine.standing.next)}) — that is{' '}
+                  {mine.boxes_for_next_tier} boxes in total on your scheduled hours this month.
+                </p>
+              ) : (
+                <p style={{ margin: '14px 0 0', fontSize: 15 }}>
+                  You are on the top tier. Everything you earn this month goes up by{' '}
+                  {mine.standing.current ? pays(mine.standing.current) : '—'}.
+                </p>
+              )}
+            </>
+          ) : (
+            /* THE REFUSAL, SHOWN. Never a ratio of zero and never a fabricated box target. */
+            <>
+              <strong>Your figure for this month could not be measured.</strong>
+              <p style={{ margin: '6px 0 0', fontSize: 13 }}>{mine.standing.message}</p>
+              <p style={{ margin: '6px 0 0', fontSize: 13, opacity: 0.8 }}>
+                You have {mine.quantities.boxes ?? 0} boxes recorded. Your pay was not scaled up or
+                down. Ask your manager to check that your shifts are published under your name.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+
+      {!!body && !mine && !loading && !err && (
+        <div style={box}>
+          We could not match your sign-in to a selling name in this month’s figures, so your own
+          standing is not shown. The plan’s tiers are below.
+        </div>
+      )}
+
+      {/* ── THE THREE TIERS, FROM THE PLAN'S OWN ROWS ─────────────────────────────────────── */}
+      {!!ladder?.productivity.bands.length && (
+        <div style={box}>
+          <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>The tiers</h2>
+          <p style={{ margin: '0 0 10px', fontSize: 13, opacity: 0.8 }}>
+            Your tier is set by how many boxes you write for every 100 hours you are scheduled. It
+            multiplies everything you earned that month — devices, BYOD and accessories. Work more
+            boxes in the same hours and you move up a tier.
+          </p>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead><tr>
+              <th style={th}>Tier</th><th style={th}>Boxes per 100 scheduled hours</th>
+              <th style={th}>You are paid</th><th style={th}>As your plan describes it</th>
+            </tr></thead>
+            <tbody>
+              {ladder.productivity.bands.map((b, i) => (
+                <tr key={b.tier} style={mine?.standing.tier === b.tier
+                  ? { background: 'var(--surface-2, rgba(127,127,127,.12))' } : undefined}>
+                  <td style={td}><strong>Tier {b.tier}</strong></td>
+                  <td style={td}>{range(ladder.productivity.bands, i, n => String(n))}</td>
+                  <td style={td}>{pays(b)}</td>
+                  <td style={{ ...td, opacity: 0.75 }}>{b.label || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ── THE BOX TARGET AT EACH HOURS FIGURE ───────────────────────────────────────────── */}
+      {!!ladder?.targets_table?.length && (
+        <div style={box}>
+          <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Your target in boxes</h2>
+          <p style={{ margin: '0 0 10px', fontSize: 13, opacity: 0.8 }}>
+            Read across from the hours you are scheduled this month. These are the boxes you need to
+            reach each tier. ({ladder.targets_table_basis}.)
+          </p>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead><tr>
+              <th style={th}>Scheduled hours</th>
+              {ladder.targets_table[0].bands.map(c => (
+                <th key={c.tier} style={th}>Tier {c.tier} — reach {
+                  pays(ladder.productivity.bands.find(b => b.tier === c.tier) as Band)}</th>
+              ))}
+            </tr></thead>
+            <tbody>
+              {ladder.targets_table.map(r => (
+                <tr key={r.denominator}>
+                  <td style={td}>{r.denominator} hours</td>
+                  {r.bands.map(c => <td key={c.tier} style={td}>{c.units ?? '—'} boxes</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ── THE ACCESSORY LADDER, IN DOLLARS PER BOX ──────────────────────────────────────── */}
+      {(ladder?.rule_ladders || []).map(rl => {
+        const my = mine?.rule_standings?.find(s => s.rule_id === rl.rule_id)
+        return (
+          <div style={box} key={rl.rule_id}>
+            <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Your accessory tier</h2>
+            <p style={{ margin: '0 0 10px', fontSize: 13, opacity: 0.8 }}>
+              Separately, the percentage you earn on accessories is set by your accessory dollars per
+              box — your own accessory sales divided by your own boxes. Sell more accessories on the
+              same boxes and the rate goes up.
+            </p>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+              <thead><tr>
+                <th style={th}>Accessory dollars per box</th><th style={th}>You earn</th>
+                <th style={th}>As your plan describes it</th>
+              </tr></thead>
+              <tbody>
+                {rl.bands.map((b, i) => (
+                  <tr key={b.tier} style={my?.standing.tier === b.tier
+                    ? { background: 'var(--surface-2, rgba(127,127,127,.12))' } : undefined}>
+                    <td style={td}>{range(rl.bands, i, n => money(n))}</td>
+                    <td style={td}>{pays(b)}</td>
+                    <td style={{ ...td, opacity: 0.75 }}>{b.label || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!!my && my.standing.basis === 'measured' && (
+              <p style={{ margin: '12px 0 0', fontSize: 15 }}>
+                You are at <strong>{money(my.standing.value)} a box</strong>
+                {my.standing.current ? ` — the ${pays(my.standing.current)} tier` : ''}.
+                {my.standing.next
+                  ? ` ${money(my.more_needed)} more of accessories this month reaches ${pays(my.standing.next)}`
+                    + ` (${money(my.target_for_next)} in total).`
+                  : ' That is the top accessory tier.'}
+              </p>
+            )}
+            {!!my && my.standing.basis !== 'measured' && (
+              <p style={{ margin: '12px 0 0', fontSize: 13 }}>{my.standing.message}</p>
+            )}
+          </div>
+        )
+      })}
+
+      {/* ── THE MANAGER'S HALF (owner, 2026-12-02) ────────────────────────────────────────────
+          12 of 35 reps silently drawing the middle multiplier is a management problem before it is a
+          pay problem, so the unmeasured are NAMED here and not merely counted. */}
+      {!!body?.unmeasured?.count && (
+        <div style={{ ...box, borderColor: '#c93' }}>
+          <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Reps whose hours could not be measured</h2>
+          <p style={{ margin: '0 0 10px', fontSize: 13 }}>{body.unmeasured.message}</p>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead><tr>
+              <th style={th}>Rep</th><th style={th}>Store</th><th style={th}>Boxes</th>
+              <th style={th}>Why</th>
+            </tr></thead>
+            <tbody>
+              {(showAll ? body.unmeasured.reps : body.unmeasured.reps.slice(0, 8)).map((r, i) => (
+                <tr key={i}>
+                  <td style={td}>{r.rep}</td>
+                  <td style={td}>{r.store || '—'}</td>
+                  <td style={td}>{r.boxes ?? '—'}</td>
+                  <td style={{ ...td, fontSize: 12, opacity: 0.8 }}>{r.reason}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {body.unmeasured.reps.length > 8 && (
+            <button onClick={() => setShowAll(v => !v)}
+                    style={{ marginTop: 10, padding: '6px 12px', borderRadius: 8,
+                             border: '1px solid var(--border)', background: 'transparent',
+                             color: 'inherit', cursor: 'pointer' }}>
+              {showAll ? 'Show fewer' : `Show all ${body.unmeasured.reps.length}`}
+            </button>
+          )}
+        </div>
+      )}
+
+      <p style={{ fontSize: 12, opacity: 0.65, marginTop: 20 }}>
+        Boxes, accessory dollars and scheduled hours all come from the sales feed and the published
+        schedule, measured the same way your payout is. Questions about your own payout go to your
+        district manager.
+      </p>
+    </div>
+  )
+}

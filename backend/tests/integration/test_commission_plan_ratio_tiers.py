@@ -168,6 +168,16 @@ def _seed(db, *, org=LUXE, box_depts=None, ratio=True, boxes=30, acc_price=0.0, 
     db.seed("commcalc.raw_sales", lines)
 
 
+def _mutate(db, key, fn):
+    """Read-modify-re-seed. `FakeSupabase.rows()` hands back a deepcopy, so a test that edits a
+    seeded row has to put it back — which is also how the real world works: a config edit is a
+    write, not a mutation of the reader's copy."""
+    rows = db.rows(key)
+    for r in rows:
+        fn(r)
+    db.seed(key, rows)
+
+
 def _rep_row(body, rep=REP):
     rows = [r for r in (body.get("by_rep") or [])
             if str(r.get("rep") or "").strip().upper() == rep.upper()]
@@ -606,3 +616,314 @@ class TestThePlanWindowSurvivesASave:
             "effective_from": "whenever"})
         assert r.status_code == 200, r.text
         assert (wired._store.get("commcalc.commission_plan") or [])[0]["effective_from"] is None
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# §COMMCALC-87.14 / .15 — THE TWO SILENCES FOUND WHILE RE-COSTING OCTOBER AT THE NEW THRESHOLDS
+# (2026-12-02). Both were found in the one surface built to cost a DRAFT plan before switching it on,
+# and both answered with a plausible-looking smaller number rather than an error.
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+DRAFT_PLAN_ID = "44444444-4444-4444-4444-444444444444"
+
+
+def _seed_draft(db, *, org=LUXE, boxes=30, acc_price=0.0, hours=100.0):
+    """The LuxeLink rollout shape EXACTLY: the plan is the one being costed, it is `is_active=false`
+    and it has NO assignments, because that is the only safe way to hold a plan nobody is on yet."""
+    _seed(db, org=org, boxes=boxes, acc_price=acc_price, hours=hours)
+
+    def _deactivate(row):
+        if row.get("id") == PLAN_ID:
+            row["is_active"] = False
+    _mutate(db, "commcalc.commission_plan", _deactivate)
+    db.seed("commcalc.commission_plan_assignment", [])
+
+
+class TestADraftPlansLaddersAreConsultedWhenItIsForced:
+    """THE REGRESSION. `preview(plan_id=...)` forces one plan onto every rep — which is how a draft
+    plan is costed — but the ratio gate asked whether any ACTIVE plan carried a ratio row. A draft
+    plan is deliberately inactive, so BOTH ladders were switched off in the one surface built to
+    decide whether to switch the plan on, and nothing said so. Measured on LuxeLink's live October
+    feed: $11,623.88 instead of $12,558.09, accessories flat at the 8% floor and no multiplier at
+    all — a $982 understatement that looked like an answer."""
+
+    def test_the_forced_draft_plans_multiplier_is_applied(self, wired, api_client):
+        _seed_draft(wired, boxes=30, hours=100.0)
+        body = api_client.get(PREVIEW, params={"period": PERIOD, "org_id": LUXE,
+                                              "plan_id": PLAN_ID}).json()
+        row = _rep_row(body)
+        # 30 boxes / 100 hours = 30.0 per 100 → the top band.
+        assert row["tier_multiplier"] == 1.15
+        assert row["total_payout"] == pytest.approx(276.00)
+        assert row["ratio_tiers"]["multiplier_basis"] == "measured"
+
+    def test_the_forced_draft_plans_accessory_ladder_is_applied(self, wired, api_client):
+        """$2,400 of accessories over 30 boxes is $80 a box → the 12% band, not the rule's 8%
+        floor. Before the fix this paid 8% and no reader could tell the ladder had been skipped."""
+        _seed_draft(wired, boxes=30, acc_price=2400.0, hours=100.0)
+        row = _rep_row(api_client.get(PREVIEW, params={"period": PERIOD, "org_id": LUXE,
+                                                      "plan_id": PLAN_ID}).json())
+        applied = [b for b in row["ratio_tiers"]["bands"] if b["applied"]]
+        assert applied and applied[0]["pct_after"] == pytest.approx(0.12)
+        assert applied[0]["pct_before"] == pytest.approx(0.08)
+
+    def test_an_inactive_plan_that_is_NOT_forced_still_pays_nothing(self, wired, api_client):
+        """The other half of the fix: `is_active = false` must still mean "this plan pays nothing".
+        Reachable-when-forced is not the same as active, and conflating them would switch a draft
+        plan on for everybody."""
+        _seed_draft(wired, boxes=30, hours=100.0)
+        body = api_client.get(PREVIEW, params={"period": PERIOD, "org_id": LUXE}).json()
+        assert not (body.get("by_rep") or []), body.get("by_rep")
+
+
+class TestTheRatioGateSaysWHICHPlanRan:
+    """"This tenant has no bands" and "this run did not consult the bands" were the same silence —
+    an absent `ratio_tiers` key. They are different facts a human acts on differently."""
+
+    def test_a_tenant_with_no_ladder_anywhere_still_emits_no_key(self, wired, api_client):
+        """Byte-identity for every tenant today is not weakened by the new gate."""
+        _seed(wired, ratio=False)
+        body = api_client.get(PREVIEW, params={"period": PERIOD, "org_id": LUXE}).json()
+        assert "ratio_tiers" not in body
+
+    def test_a_ladder_that_was_not_consulted_says_so_by_name(self, wired, api_client):
+        """The plan carrying the ladder is inactive and is NOT forced, so nothing is re-rated — and
+        the run states that, naming the plan, rather than looking like a tenant with no ladder."""
+        _seed_draft(wired, boxes=30, hours=100.0)
+        other = dict(_plan(LUXE, ratio=False), id="55555555-5555-5555-5555-555555555555",
+                     name="Legacy", is_active=True)
+        draft = dict(_plan(LUXE, ratio=True), is_active=False)
+        wired.seed("commcalc.commission_plan", [draft, other])
+        wired.seed("commcalc.commission_plan_assignment",
+                   [{"id": "a-2", "org_id": LUXE, "plan_id": other["id"], "scope": "default",
+                     "scope_value": None, "priority": 0}])
+        body = api_client.get(PREVIEW, params={"period": PERIOD, "org_id": LUXE}).json()
+        gate = (body.get("ratio_tiers") or {}).get("gate")
+        assert gate is not None and gate["consulted"] is False
+        assert [p["plan_name"] for p in gate["plans_with_ladders"]] == ["Performance"]
+        assert "none of them is the plan this run paid under" in gate["reason"]
+
+    def test_a_consulted_ladder_says_that_too(self, wired, api_client):
+        _seed_draft(wired, boxes=30, hours=100.0)
+        body = api_client.get(PREVIEW, params={"period": PERIOD, "org_id": LUXE,
+                                              "plan_id": PLAN_ID}).json()
+        gate = body["ratio_tiers"]["gate"]
+        assert gate["consulted"] is True
+        assert gate["forced_plan_id"] == PLAN_ID
+
+
+class TestThePeriodIsBoundedOrReported:
+    """THE SECOND SILENCE. The hours window was bounded by `calculator.parse_period`, which reads
+    "October 2026" and answers JANUARY for anything else — including `"2026-10"`, a spelling this
+    engine's own sales reader accepts. So October's sales were measured against January's schedule,
+    no rep joined, and every rep took an unmeasured x1.00 with nothing saying why."""
+
+    def test_the_iso_period_reads_the_same_month_as_the_long_one(self, wired, api_client):
+        _seed_draft(wired, boxes=30, hours=100.0)
+        long_body = api_client.get(PREVIEW, params={"period": "October 2026", "org_id": LUXE,
+                                                   "plan_id": PLAN_ID}).json()
+        iso_body = api_client.get(PREVIEW, params={"period": "2026-10", "org_id": LUXE,
+                                                  "plan_id": PLAN_ID}).json()
+        # Before the fix this read ["2026-01-01", "2026-02-01"] — October's sales against January's
+        # schedule — and every rep was reported unmeasured with a silent x1.00.
+        assert iso_body["ratio_tiers"]["hours_window"] == ["2026-10-01", "2026-11-01"]
+        assert (iso_body["ratio_tiers"]["hours_window"]
+                == long_body["ratio_tiers"]["hours_window"])
+        assert iso_body["ratio_tiers"]["reps_with_hours"] == 1
+        # (The payout half of this is proved against the LIVE feed in the re-cost recorded in
+        # §COMMCALC-87.15: both spellings give $12,558.09 for LuxeLink October. The in-memory
+        # double keys its sales read on the period STRING, so it cannot serve a second spelling.)
+
+    def test_an_unreadable_period_refuses_and_reports_instead_of_guessing_january(
+            self, wired, api_client):
+        _seed_draft(wired, boxes=30, hours=100.0)
+        body = api_client.get(PREVIEW, params={"period": "nonsense", "org_id": LUXE,
+                                              "plan_id": PLAN_ID}).json()
+        rt = body.get("ratio_tiers") or {}
+        assert rt.get("hours_window") == [None, None]
+        codes = {w.get("code") for w in (rt.get("warnings") or [])}
+        assert "period_not_bounded" in codes
+        # And nobody is scored: the refusal keeps the rep whole and names the reason.
+        if body.get("by_rep"):
+            assert _rep_row(body)["ratio_tiers"]["multiplier_basis"] \
+                == "not_measured_no_denominator"
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# §COMMCALC-88 — THE REP-FACING TIER TARGET
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+TARGETS = "/api/v1/commcalc/rep-tier-targets"
+
+
+def _targets(api_client, *, org=LUXE, period=PERIOD, plan_id=PLAN_ID, rep=None):
+    params = {"org_id": org}
+    if plan_id:
+        params["plan_id"] = plan_id
+    if rep:
+        params["rep"] = rep
+    r = api_client.get(f"{TARGETS}/{period}", params=params)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+class TestRepTierTargets:
+    """Sanjot, 2026-12-02: *"in teh system what the targets wil be based on tier 1 2 and 3 to make
+    it easy for the reps to understand."*"""
+
+    def test_the_ladder_is_the_plans_own_tier_rows(self, wired, api_client):
+        _seed_draft(wired, boxes=30, hours=100.0)
+        body = _targets(api_client)
+        bands = body["ladders"][0]["productivity"]["bands"]
+        assert [b["tier"] for b in bands] == [1, 2, 3]
+        assert [b["min_ratio"] for b in bands] == [0.0, 15.0, 25.0]
+        assert [b["multiplier"] for b in bands] == [0.75, 1.0, 1.15]
+
+    def test_moving_the_rows_moves_the_targets_with_no_code_change(self, wired, api_client):
+        """The claim that makes this one home rather than a second copy: raise the thresholds in the
+        rows, exactly as Sanjot did on 2026-12-02, and every target moves."""
+        _seed_draft(wired, boxes=30, hours=100.0)
+        def _raise_bar(row):
+            if row.get("rule_id") is None and row.get("min_ratio") in (15, 15.0):
+                row["min_ratio"] = 20
+            elif row.get("rule_id") is None and row.get("min_ratio") in (25, 25.0):
+                row["min_ratio"] = 30
+        _mutate(wired, "commcalc.commission_tier", _raise_bar)
+        body = _targets(api_client)
+        bands = body["ladders"][0]["productivity"]["bands"]
+        assert [b["min_ratio"] for b in bands] == [0.0, 20.0, 30.0]
+
+    def test_a_rep_is_told_how_many_more_boxes_reach_the_next_tier(self, wired, api_client):
+        """28 boxes on 160 scheduled hours is 17.5 per 100 → tier 2 at 15 is already met, so the
+        next band is 25, which needs ceil(25 x 160 / 100) = 40 boxes: twelve more."""
+        _seed_draft(wired, boxes=28, hours=160.0)
+        rep = _targets(api_client, rep=REP)["reps"][0]
+        assert rep["standing"]["tier"] == 2
+        assert rep["boxes_for_next_tier"] == 40
+        assert rep["more_boxes_needed"] == 12
+
+    def test_a_rep_on_the_top_tier_has_no_next_band(self, wired, api_client):
+        _seed_draft(wired, boxes=30, hours=100.0)
+        rep = _targets(api_client, rep=REP)["reps"][0]
+        assert rep["standing"]["tier"] == 3
+        assert rep["standing"]["next"] is None
+        assert rep["more_boxes_needed"] is None
+
+    def test_the_accessory_ladder_is_shown_in_dollars_per_box(self, wired, api_client):
+        """$2,400 over 30 boxes is $80 a box → the 12% band, and $90 a box reaches 16%, so the ask
+        is $2,700 — $300 more."""
+        _seed_draft(wired, boxes=30, acc_price=2400.0, hours=100.0)
+        rep = _targets(api_client, rep=REP)["reps"][0]
+        acc = [s for s in rep["rule_standings"] if s["metric_key"] == "accessory_dollars_per_box"]
+        assert acc, rep["rule_standings"]
+        assert acc[0]["standing"]["current"]["tier_pct"] == pytest.approx(0.12)
+        assert acc[0]["target_for_next"] == 2700
+        assert acc[0]["more_needed"] == 300
+
+    def test_a_rep_whose_hours_cannot_be_measured_is_told_so_and_given_no_fake_target(
+            self, wired, api_client):
+        """12 of LuxeLink's 35 October reps join to no shift row. A fabricated "you need 7 more
+        boxes" against hours nobody recorded would be worse than saying nothing."""
+        _seed_draft(wired, boxes=30, hours=0)
+        rep = _targets(api_client, rep=REP)["reps"][0]
+        assert rep["standing"]["basis"] == "not_measured_no_denominator"
+        assert rep["standing"]["tier"] is None
+        assert rep["boxes_for_next_tier"] is None
+        assert rep["more_boxes_needed"] is None
+        assert "data gap" in rep["standing"]["message"]
+
+    def test_the_unmeasured_are_named_for_their_manager(self, wired, api_client):
+        """Owner, 2026-12-02: 12 of 35 silently drawing x1.00 is a management problem before it is a
+        pay problem, so the roster NAMES them rather than counting them."""
+        _seed_draft(wired, boxes=30, hours=0)
+        body = _targets(api_client)
+        assert body["unmeasured"]["count"] == 1
+        assert body["unmeasured"]["reps"][0]["rep"].upper() == REP.upper()
+        assert body["unmeasured"]["reps"][0]["boxes"] == 30
+        assert "neither rewarded nor penalised" in body["unmeasured"]["message"]
+
+    def test_a_tenant_whose_plan_has_no_ratio_tiers_is_told_so_not_given_a_borrowed_ladder(
+            self, wired, api_client):
+        """The 2026-10-30 directive, in the place it would most plausibly be violated."""
+        _seed(wired, ratio=False, boxes=30, hours=100.0)
+        body = _targets(api_client, plan_id=None)
+        lad = body["ladders"][0]
+        assert lad["productivity"]["bands"] == []
+        assert lad["rule_ladders"] == []
+        assert "No performance bands are configured" in lad["message"]
+        rep = body["reps"][0]
+        assert rep["standing"]["basis"] == "no_ratio_tiers"
+        assert rep["more_boxes_needed"] is None
+        # And emphatically NOT LuxeLink's numbers.
+        assert "15" not in str(lad["productivity"]["bands"])
+
+    def test_one_tenants_thresholds_never_leak_into_anothers_read(self, wired, api_client):
+        """Both tenants seeded in the same database, each read in turn: each answers with its own
+        ladder, and the same rep figure lands in a different band for each."""
+        # BOTH tenants in ONE database. `_seed` replaces each table, so the first tenant's rows are
+        # captured and merged back — which is the only shape in which "neither leaks" can be tested
+        # at all: two tenants sharing one store is precisely the condition that produced the defect
+        # of §COMMCALC-49.10.
+        _KEYS = ("commcalc.accessory_config", "commcalc.commission_plan", "commcalc.commission_rule",
+                 "commcalc.commission_tier", "commcalc.commission_plan_assignment",
+                 "storeops.shifts", "commcalc.daily_sales_feed", "commcalc.raw_sales")
+        _seed_draft(wired, org=LUXE, boxes=30, hours=100.0)
+        _kept = {k: wired.rows(k) for k in _KEYS}
+        _seed(wired, org=HOUSE, boxes=30, hours=100.0)
+        for k in _KEYS:
+            wired.seed(k, _kept[k] + wired.rows(k))
+
+        def _house_ladder(row):
+            if row.get("org_id") == HOUSE and row.get("rule_id") is None:
+                row["min_ratio"] = {0: 0, 15: 5, 25: 40}.get(int(row["min_ratio"]),
+                                                             row["min_ratio"])
+        _mutate(wired, "commcalc.commission_tier", _house_ladder)
+        lux = _targets(api_client, org=LUXE)
+        house = _targets(api_client, org=HOUSE)
+        lux_thr = [b["min_ratio"] for b in lux["ladders"][0]["productivity"]["bands"]]
+        house_thr = [b["min_ratio"] for b in house["ladders"][0]["productivity"]["bands"]]
+        assert lux_thr == [0.0, 15.0, 25.0]
+        assert house_thr == [0.0, 5.0, 40.0]
+        assert not (set(lux_thr) & {5.0, 40.0})
+        assert not (set(house_thr) & {15.0, 25.0})
+        # No rep of one org appears in the other's response.
+        assert all(str(r["plan_id"]) == PLAN_ID for r in lux["reps"])
+        assert lux["org_id"] == LUXE and house["org_id"] == HOUSE
+
+    def test_a_band_label_that_lies_about_its_own_threshold_is_reported_not_rendered(
+            self, wired, api_client):
+        """Measured live 2026-12-02: the thresholds had been raised to 20/30 and the labels still
+        read "under 15" / "15 to 24.99" / "25 or more". This surface renders the owner's own label,
+        so it would have shown every rep a target five boxes below the one they are paid on."""
+        _seed_draft(wired, boxes=30, hours=100.0)
+        stale = {0: "Productivity x0.75 — under 15 boxes per 100 scheduled hours",
+                 15: "Productivity x1.00 — 15 to 24.99 boxes per 100 hours",
+                 25: "Productivity x1.15 — 25 or more boxes per 100 hours"}
+        def _go_stale(row):
+            if row.get("rule_id") is None:
+                row["label"] = stale[int(row["min_ratio"])]
+                if int(row["min_ratio"]) == 15:
+                    row["min_ratio"] = 20
+                elif int(row["min_ratio"]) == 25:
+                    row["min_ratio"] = 30
+        _mutate(wired, "commcalc.commission_tier", _go_stale)
+        body = _targets(api_client)
+        bad = body["label_disagreements"]
+        assert bad, body["label_disagreements"]
+        assert {d["min_ratio"] for d in bad} >= {20.0, 30.0}
+        assert all("payout itself is unaffected" in d["reason"] for d in bad)
+        # The label is REPORTED verbatim, never rewritten.
+        assert any("under 15" in d["label"] for d in bad)
+
+    def test_the_hours_table_is_derived_from_this_companys_own_scheduled_hours(
+            self, wired, api_client):
+        """A tenant whose reps work 25-hour weeks must not be shown another tenant's 80-to-180."""
+        _seed_draft(wired, boxes=30, hours=40.0)
+        lad = _targets(api_client)["ladders"][0]
+        rows = [r["denominator"] for r in lad["targets_table"]]
+        assert rows and max(rows) <= 60, rows
+        assert "own scheduled hours" in lad["targets_table_basis"]
+
+    def test_no_hours_anywhere_means_no_table_and_the_surface_says_so(self, wired, api_client):
+        _seed_draft(wired, boxes=30, hours=0)
+        lad = _targets(api_client)["ladders"][0]
+        assert lad["targets_table"] == []
+        assert "no rep on this plan has measurable scheduled hours" in lad["targets_table_basis"]
