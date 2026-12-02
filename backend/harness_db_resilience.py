@@ -1933,7 +1933,32 @@ _all_routes = _flatten_routes(real_app.routes)
 # tenants keeps a separate choice in each, that a caller smuggling `user_id`/`org_id` in the body AND
 # the query still writes only its own row, and that an `x-active-org` naming a tenant the login is
 # not in falls back to its own membership rather than writing there.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1883"))
+# 1883 -> 1884, 2026-12-02 (PR for §COMMCALC-88, the rep's tier target surface). RE-VERIFIED THE
+# HOUSE WAY BEFORE RE-PINNING: `git fetch origin main` first, then
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly ONE added route and
+# none removed:
+#   GET /commcalc/rep-tier-targets/{period}  — which tier THIS rep is on, and how many more boxes
+#                                              reach the next one, from the plan's own tier rows
+# Gate: `require_org` is the handler's FIRST statement, and the route is granted to a confined
+# employee on purpose (`rep_surface` SURFACES["targets"].api_read, GET only) — a page granted whose
+# API is refused is the §CORE-33.6 defect, and `harness_rep_surface_lock.py` §6d1 walks each granted
+# page's own API calls and fails the build if the pair comes apart. WHOSE FIGURES is not the
+# request's to choose: the handler dereferences `_caller_rep_identity` (§CORE-33.5) and, for a
+# self-scoped caller, selects under the ROSTER's own name for that login, so `?rep=<colleague>` is
+# answered with the caller's own row and the unmeasured roster names nobody but them. A self caller
+# we cannot place on the roster is told so and shown NOTHING, never everybody.
+# Money: NONE, and structurally so. The route is a GET, it writes nothing, and it recomputes nothing
+# — it dereferences `commission_engine.preview` (already read-only) and translates a band into whole
+# boxes in `plan_tier_targets`, which is pure and holds no threshold, rate or multiplier of its own.
+# No payout, accrual or ledger row is read or written.
+# Cross-tenant negatives: every read is org-scoped at the query — the plan, its tier rows, the org's
+# ratio-metric vocabulary and the sales the measurement is taken from. The tier thresholds are a
+# REQUIRED argument (`plan_tier_targets.ladder(tiers, *, metric_key)` — tiers positional, no default,
+# owner 2026-10-30), so a caller that has not asked the org cannot answer, and a tenant with no ratio
+# tiers gets a surface that SAYS so rather than a borrowed ladder. The integration tests prove two
+# tenants on the same request shape each get their own thresholds, in both seeding orders, with a
+# ratio that is one tenant's tier 1 and the other's tier 3 so a leak cannot read as a pass.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1884"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

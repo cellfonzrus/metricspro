@@ -54355,7 +54355,8 @@ def _tier_target_hour_rows(standings):
 
 
 @router.get("/rep-tier-targets/{period}")
-def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep: str = None):
+def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep: str = None,
+                     authorization: str = Header(default="")):
     """READ-ONLY: every rep's own tier standing and what the next tier costs them, in BOXES.
 
     Writes nothing. Org-scoped at every read, including the plan, its tier rows, the org's ratio
@@ -54365,8 +54366,15 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
 
     `plan_id` forces one plan (how a DRAFT plan is shown before it is switched on — and see
     §COMMCALC-87.14 for why the ratio path had to stop asking whether that plan was active).
-    `rep` narrows to one person, which is the rep's own view; without it the response is the
-    manager's view of the whole roster.
+
+    ★ WHOSE FIGURES — §CORE-33.5, and the `rep` argument is NEVER the selector ★
+    `rep` narrows to one person. For a SELF-scoped caller it is not consulted at all: the selector
+    is `_caller_rep_identity`'s own `own_roster_name` for that login, so a rep asking
+    `?rep=<colleague>` is answered with THEIR OWN row, and the unmeasured roster this response
+    carries names nobody but them. The identity read is the one home every other per-rep commcalc
+    read already dereferences — a second derivation of "who is this caller" is the drift these rules
+    forbid. A self caller we cannot place on the roster sees NOTHING and is told why, never
+    everybody (the `(True, None)` hole §CORE-33.5 closed).
 
     A tenant whose plan carries NO ratio tiers gets `ladders: []` and
     `plan_tier_targets.NO_LADDER_MESSAGE`, never a borrowed ladder. A rep whose hours could not be
@@ -54374,6 +54382,25 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
     """
     require_org(org_id)
     client = sb()
+    # WHO IS ASKING, decided before anything is read. `own_keys is None` means "not self-scoped", so
+    # a manager/admin keeps the roster view; a set — even an empty one — means a confined employee,
+    # and the empty one is a deny-all that must never fall through to everybody.
+    own_name, own_keys = _caller_rep_identity(authorization, org_id)
+    viewer = {"scope": ("self" if own_keys is not None else "span"),
+              "own_rep": (own_name or None), "setup_hint": None}
+    if own_keys is not None:
+        if not own_name:
+            viewer["setup_hint"] = (
+                "Your login is not linked to an employee on the roster yet, so we cannot tell which "
+                "sales are yours and there is no tier to show. Ask your manager to link your login "
+                "to your employee record.")
+            return {"period": period, "org_id": org_id, "reps": [], "ladders": [],
+                    "unmeasured": _tier_targets.unmeasured_roster([]),
+                    "label_disagreements": [], "refused_metrics": [], "box_vocabulary": {},
+                    "hours_basis": None, "hours_window": None, "ratio_gate": None,
+                    "viewer": viewer, "reasons": dict(_plan_prod.REASONS)}
+        # ★ THE SELECTOR IS THE ROSTER'S NAME, NOT THE REQUEST'S TEXT ★ (§CORE-33.5).
+        rep = own_name
     try:
         kw = {"identity_map": _rep_canon_map(client, org_id),
               "source_mode": _sales_source_mode(client, org_id)}
@@ -54490,5 +54517,9 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
         "hours_basis": ((pr.get("ratio_tiers") or {}).get("hours_basis")),
         "hours_window": ((pr.get("ratio_tiers") or {}).get("hours_window")),
         "ratio_gate": ((pr.get("ratio_tiers") or {}).get("gate")),
+        # WHICH ROW IS THE VIEWER'S, answered by the server. The page used to match the signed-in
+        # name against the rows it was handed, which is a second identity derivation in the browser
+        # — and a browser cannot be the authority on whose row it may read anyway.
+        "viewer": viewer,
         "reasons": dict(_plan_prod.REASONS),
     }

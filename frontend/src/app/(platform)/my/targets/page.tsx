@@ -20,7 +20,6 @@
 // `LuxeLink_Rep_Targets_2026-12.pdf` and `LuxeLink_Employee_Commission_Structure_2026-12.pdf`.
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
-import { useAuth } from '@/lib/auth-context'
 
 type Band = {
   tier: number; kind: string; min_ratio: number | null
@@ -62,6 +61,10 @@ type Body = {
   period: string; reps: RepRow[]; ladders: Ladder[]; unmeasured: Unmeasured
   label_disagreements: { label: string; min_ratio: number | null; reason: string; plan_name?: string }[]
   hours_basis?: string | null
+  // WHOSE FIGURES THESE ARE, decided by the handler (§CORE-33.5). `scope: 'self'` means a confined
+  // employee, whose rows are their own regardless of what the request asked for; `own_rep` is the
+  // roster's own spelling of them, which is how this page finds their row without guessing.
+  viewer?: { scope: 'self' | 'span'; own_rep: string | null; setup_hint: string | null }
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
@@ -107,31 +110,41 @@ function range(bands: Band[], i: number, unit: (n: number) => string) {
 }
 
 export default function MyTargetsPage() {
-  const { user } = useAuth()
   const [period, setPeriod] = useState(thisPeriod())
-  const [body, setBody] = useState<Body | null>(null)
-  const [err, setErr] = useState('')
-  const [loading, setLoading] = useState(true)
   const [showAll, setShowAll] = useState(false)
+  // ONE PIECE OF STATE, AND IT CARRIES THE PERIOD IT ANSWERS FOR. `loading` and `err` used to be
+  // their own state set SYNCHRONOUSLY at the top of the effect, which costs a second render pass on
+  // every period change (eslint `react-hooks/set-state-in-effect`) and, worse, let a slow answer for
+  // last month land after a fast one for this month and render under the wrong heading. Here the
+  // only `setState` is in the async callbacks, and what the page shows is DERIVED during render from
+  // whether the answer in hand is the answer to the question on screen.
+  const [res, setRes] = useState<{ period: string; body: Body | null; err: string } | null>(null)
 
   useEffect(() => {
-    setLoading(true); setErr('')
+    let live = true
     api(`/api/v1/commcalc/rep-tier-targets/${encodeURIComponent(period)}`)
-      .then((b: unknown) => setBody(b as Body))
-      .catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)))
-      .finally(() => setLoading(false))
+      .then((b: unknown) => { if (live) setRes({ period, body: b as Body, err: '' }) })
+      .catch((e: unknown) => {
+        if (live) setRes({ period, body: null, err: e instanceof Error ? e.message : String(e) })
+      })
+    return () => { live = false }
   }, [period])
 
-  // WHICH ROW IS MINE. The server answers for everyone this viewer may see; the match is on the
-  // name it returned, and when nothing matches the page says so rather than showing someone else's.
+  const fresh = res?.period === period ? res : null
+  const body = fresh?.body ?? null
+  const err = fresh?.err ?? ''
+  const loading = fresh === null
+
+  // WHICH ROW IS MINE — THE SERVER SAYS SO, this page does not work it out. It used to match the
+  // signed-in name against the rows it was handed, which is a second derivation of "who is this
+  // caller" in the one place that cannot be the authority on it (§CORE-33.5). The handler now pins a
+  // self-scoped caller to their OWN roster name and returns it as `viewer.own_rep`.
   const mine = useMemo(() => {
     const rows = body?.reps || []
-    const me = String(user?.name || '').trim().toUpperCase()
-    if (!me) return null
-    const norm = (s: string) => s.replace(/[^A-Z ]/gi, ' ').toUpperCase().split(/\s+/)
-      .filter(Boolean).sort().join(' ')
-    return rows.find(r => norm(String(r.rep || '')) === norm(me)) || null
-  }, [body, user])
+    const me = String(body?.viewer?.own_rep || '').trim()
+    if (!me) return rows.length === 1 ? rows[0] : null
+    return rows.find(r => String(r.rep || '').trim() === me) || null
+  }, [body])
 
   const ladder = useMemo(() => {
     if (!body?.ladders?.length) return null
@@ -154,13 +167,13 @@ export default function MyTargetsPage() {
       </label>
 
       {loading && <div style={box}>Loading your figures…</div>}
-      {err && <div style={{ ...box, borderColor: 'var(--danger, #c33)' }}>Could not load your targets: {err}</div>}
+      {err && <div style={{ ...box, borderColor: 'var(--red)' }}>Could not load your targets: {err}</div>}
 
       {/* A LABEL THAT LIES ABOUT ITS OWN THRESHOLD is shown to the reader rather than rendered as a
           target. Measured live 2026-12-02: the thresholds were raised to 20/30 and the labels still
           read "under 15", so this panel is what stops a rep acting on the wrong number. */}
       {!!body?.label_disagreements?.length && (
-        <div style={{ ...box, borderColor: '#c93' }}>
+        <div style={{ ...box, borderColor: 'var(--amber)' }}>
           <strong>These band descriptions do not match the numbers they are paid on.</strong>
           <p style={{ margin: '6px 0 0', fontSize: 13 }}>
             Treat the numbers in the table below as correct and ask your manager to re-word the
@@ -232,7 +245,12 @@ export default function MyTargetsPage() {
         </div>
       )}
 
-      {!!body && !mine && !loading && !err && (
+      {/* THE SERVER'S OWN WORDS when it could not place this login on the roster at all. It is a
+          different fact from "you have no sales this month", and it has a different fix, so the
+          handler says which and this page does not paraphrase it. */}
+      {!!body?.viewer?.setup_hint && <div style={box}>{body.viewer.setup_hint}</div>}
+
+      {!!body && !mine && !loading && !err && !body.viewer?.setup_hint && (
         <div style={box}>
           We could not match your sign-in to a selling name in this month’s figures, so your own
           standing is not shown. The plan’s tiers are below.
@@ -342,9 +360,12 @@ export default function MyTargetsPage() {
 
       {/* ── THE MANAGER'S HALF (owner, 2026-12-02) ────────────────────────────────────────────
           12 of 35 reps silently drawing the middle multiplier is a management problem before it is a
-          pay problem, so the unmeasured are NAMED here and not merely counted. */}
-      {!!body?.unmeasured?.count && (
-        <div style={{ ...box, borderColor: '#c93' }}>
+          pay problem, so the unmeasured are NAMED here and not merely counted.
+          A CONFINED EMPLOYEE NEVER SEES THIS LIST — the handler answers them with their own row
+          alone, and their own unmeasured state already has its own block above; a roster of
+          colleagues on a rep's page would be the leak §CORE-33.5 exists to refuse. */}
+      {body?.viewer?.scope !== 'self' && !!body?.unmeasured?.count && (
+        <div style={{ ...box, borderColor: 'var(--amber)' }}>
           <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Reps whose hours could not be measured</h2>
           <p style={{ margin: '0 0 10px', fontSize: 13 }}>{body.unmeasured.message}</p>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>

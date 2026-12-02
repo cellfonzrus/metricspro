@@ -535,3 +535,123 @@ def test_the_filter_options_do_not_enumerate_colleagues(api_client, twins):
     into `rep=`."""
     opts = _summary(api_client, "ana", ORG_A).json().get("filters", {}).get("reps") or []
     assert BARE_SURNAME not in opts and TWIN_A not in opts, f"colleagues enumerated: {opts}"
+
+
+# ── THE SAME QUESTION ON THE TIER-TARGET SURFACE (owner 2026-12-02, §COMMCALC-88) ────────────────
+# WHY THESE LIVE HERE RATHER THAN IN A FILE OF THEIR OWN. "Whose rows come out of this door" is ONE
+# question, and this file is its home: the fixture above already builds the two tenants, the two
+# colleagues at one store, the three roles and the accent/comma spellings that are where a self
+# filter either leaks or locks the rep out. A sibling file would be a second answer to the same
+# question, which is the duplicate defect the index rules forbid — so the new surface is tested
+# against the SAME shapes, and a divergence between the two surfaces shows up here as a failure.
+#
+# `commission_engine.preview` is stubbed because what it MEASURES is not under test (that is
+# `harness_rep_tier_targets.py`'s job, DB-free). What is under test is the handler's access
+# decision: WHICH `only_rep` it passes down, and whose rows it lets back out. The stub records the
+# kwargs it was called with, which is how the §CORE-33.5 rule — the selector is the ROSTER's name,
+# never the request's text — is asserted rather than assumed.
+# A self-scoped login that is linked to NO employee at all — the shape the `(True, None)` hole lived
+# on, and distinct from `repC`, who IS on the roster and merely has no store. This endpoint measures
+# by NAME, so a nameless login is the one that cannot be placed.
+UID["repD"] = "uid-rep-d"
+HDR["repD"] = f"Bearer {UID['repD']}"
+_BY_TOKEN[HDR["repD"]] = UID["repD"]
+
+
+def _tiers(api_client, who, org, **qs):
+    q = "".join(f"&{k}={v}" for k, v in qs.items())
+    return api_client.get(f"/api/v1/commcalc/rep-tier-targets/{PERIOD}?org_id={org}{q}",
+                          headers={"Authorization": HDR[who]})
+
+
+@pytest.fixture
+def tier_wired(monkeypatch, wired):
+    """`wired`, plus a preview stub that would happily hand back BOTH colleagues."""
+    from app.modules.commcalc import router as cr
+    calls = []
+
+    def _preview(client, org_id, period, **kw):
+        calls.append(dict(kw, org_id=org_id, period=period))
+        rows = [{"rep": ME, "store": "S1", "plan_id": "p1", "plan_name": "Plan",
+                 "ratio_tiers": {"boxes": 30, "scheduled_hours": 160.0, "hours_basis": "measured"}},
+                {"rep": OTHER, "store": "S1", "plan_id": "p1", "plan_name": "Plan",
+                 "ratio_tiers": {"boxes": 90, "scheduled_hours": 160.0, "hours_basis": "measured"}}]
+        only = kw.get("only_rep")
+        if only:
+            rows = [r for r in rows if str(r["rep"]).strip().upper() == str(only).strip().upper()]
+        return {"by_rep": rows, "ratio_tiers": {}, "box_vocabulary": {}}
+
+    monkeypatch.setattr(cr.commission_engine, "preview", _preview, raising=False)
+    monkeypatch.setattr(cr.commission_engine, "_load_plans",
+                        lambda client, org_id: ([], True), raising=False)
+    monkeypatch.setattr(cr._plan_prod, "load_metrics",
+                        lambda client, org_id: ({}, []), raising=False)
+    monkeypatch.setattr(cr, "_rep_canon_map", lambda client, org_id: {}, raising=False)
+    monkeypatch.setattr(cr, "_sales_source_mode", lambda client, org_id: "union", raising=False)
+    rows = list(wired.schema("storeops").table("app_users").select("*").execute().data or [])
+    rows.append({"id": "au-rep-d", "org_id": ORG_A, "auth_id": UID["repD"],
+                 "role": "sales_rep", "employee_id": None, "is_active": True})
+    wired.seed("storeops.app_users", rows)
+    return calls
+
+
+@pytest.mark.parametrize("who,org", [("repA", ORG_A), ("repB", ORG_B)])
+def test_a_confined_rep_gets_only_their_own_tier_row(api_client, tier_wired, who, org):
+    """THE ACCESS CLAIM, asserted rather than asserted-about. One row, and it is theirs."""
+    r = _tiers(api_client, who, org)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [x["rep"] for x in body["reps"]] == [ME], body["reps"]
+    assert body["viewer"]["scope"] == "self" and body["viewer"]["own_rep"] == ME, body["viewer"]
+
+
+@pytest.mark.parametrize("who,org", [("repA", ORG_A), ("repB", ORG_B)])
+def test_a_rep_naming_a_colleague_is_answered_with_their_own_row(api_client, tier_wired, who, org):
+    """§CORE-33.5: THE `rep` ARGUMENT IS NOT A SELECTOR. Asking for a colleague is not an error to
+    be 403'd here — it is simply not a question this endpoint takes from a confined caller, so the
+    answer is the caller's own row and the engine was never asked for anybody else's."""
+    r = _tiers(api_client, who, org, rep=OTHER.replace(" ", "%20"))
+    assert r.status_code == 200, r.text
+    assert [x["rep"] for x in r.json()["reps"]] == [ME], r.json()["reps"]
+    assert [c.get("only_rep") for c in tier_wired] == [ME], tier_wired
+
+
+@pytest.mark.parametrize("who,org", [("repA", ORG_A), ("repB", ORG_B)])
+def test_the_selector_is_the_roster_name_and_every_read_is_org_scoped(api_client, tier_wired,
+                                                                      who, org):
+    """The two claims a reviewer should not have to take on trust: the name the engine is asked for
+    is the ROSTER's spelling of this login, and the org it is asked for is the caller's own."""
+    assert _tiers(api_client, who, org).status_code == 200
+    assert len(tier_wired) == 1 and tier_wired[0]["only_rep"] == ME
+    assert tier_wired[0]["org_id"] == org
+
+
+def test_a_manager_still_sees_the_roster_and_the_unmeasured_by_name(api_client, tier_wired):
+    """★ NO LOCKOUT, THE MANAGER'S HALF ★ The narrowing must not reach the viewer whose job is the
+    store — 12 of 35 reps silently drawing the middle multiplier is a management problem."""
+    body = _tiers(api_client, "mgrA", ORG_A).json()
+    assert sorted(x["rep"] for x in body["reps"]) == sorted([ME, OTHER]), body["reps"]
+    assert body["viewer"]["scope"] == "span"
+    assert tier_wired[0].get("only_rep") is None, tier_wired
+
+
+def test_a_login_linked_to_no_employee_sees_nothing_and_is_told_why(api_client, tier_wired):
+    """The `(True, None)` hole, in its second place. A self caller we cannot NAME is shown NOTHING
+    — never everybody — and the response carries the fix in words rather than a blank page."""
+    body = _tiers(api_client, "repD", ORG_A).json()
+    assert body["reps"] == [], body["reps"]
+    assert body["viewer"]["scope"] == "self" and body["viewer"]["own_rep"] is None
+    assert "roster" in (body["viewer"]["setup_hint"] or "").lower(), body["viewer"]
+    assert tier_wired == [], "the engine must not be asked at all for a caller we cannot name"
+
+
+def test_a_rep_with_no_store_is_still_pinned_to_their_own_name(api_client, tier_wired):
+    """★ NO LOCKOUT ★ and the difference between the two refusals. `repC` is ON the roster with no
+    store anywhere. The TARGETS page needs a store and tells them so; THIS surface is measured by
+    name over scheduled hours, so a missing store is not its problem — they are pinned to their own
+    name like anybody else, and an empty answer means "no sales under your name this month", never
+    somebody else's row."""
+    body = _tiers(api_client, "repC", ORG_A).json()
+    assert body["viewer"] == {"scope": "self", "own_rep": "Unplaced Rep", "setup_hint": None}
+    assert [x["rep"] for x in body["reps"]] == [], body["reps"]
+    assert [c.get("only_rep") for c in tier_wired] == ["Unplaced Rep"], tier_wired

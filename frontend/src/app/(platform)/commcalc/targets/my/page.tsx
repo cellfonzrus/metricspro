@@ -307,7 +307,7 @@ export default function MyTargetsPage() {
               that state in October, nine of whom sold boxes. The server's own words are rendered;
               this page composes no explanation of its own. */}
           {detail.rep_share_basis && detail.rep_share == null ? (
-            <div style={{ border: '1px solid #c93', borderRadius: 12, padding: '12px 14px',
+            <div style={{ border: '1px solid var(--amber)', borderRadius: 12, padding: '12px 14px',
                           marginBottom: 14, fontSize: 13 }}>
               <strong>No target could be set for you this month.</strong>
               <div style={{ marginTop: 4 }}>{detail.rep_share_basis.reason}</div>
