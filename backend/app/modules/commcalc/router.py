@@ -51870,6 +51870,12 @@ async def upload_pos_report(file: UploadFile = File(...), source_id: str = Form(
                                           payload, filename=getattr(file, "filename", "") or "")
     out["source_id"] = source_id
     out["delivered_as"] = "upload"
+    # WHERE THE DATA WENT (owner 2026-12-02: *"a link where the data is uploaded should be given to the
+    # user after uploading"*). Derived from the ONE home every other upload surface already uses
+    # (landing_identity) over the table THIS ingest writes — read off the sweep module rather than
+    # spelled here, so a table rename cannot leave the link pointing at nothing. The screens come back
+    # as ScreenLink KEYS, exactly as `shows_in` does everywhere else; the href is the frontend's.
+    out["shows_in"] = _landing.shows_in_for_table(_pos_report_sweep.TABLE)
     return out
 
 

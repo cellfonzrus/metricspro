@@ -69,6 +69,20 @@ TABLE_MIGRATION = {"raw_sales_product": "1011_raw_sales_product.sql",
 # readers); a non-gating consumer is informational ("this upload will show in …"), never a refusal.
 # Screen keys are ScreenLink SCREENS keys (frontend), hrefs come from NAV — never spelled here.
 CONSUMERS = {
+    # THE BACK-OFFICE POS REPORT (mig 1078, §COMMCALC-07/77). Owner 2026-12-02, verbatim: *"i used the
+    # sales transaction , it is good and it mapped but to see the data uploade din case of ny logistics -
+    # the user shouldbe gusessing a link where the data is uploaded should be given to the user after
+    # uploading"*. It was missing from this map entirely, so the ONE mechanism that answers "where will
+    # this show up" answered "no report reads this upload yet" for the only sales route a non-wireless
+    # tenant has — and the hand-upload panel, which never asked, said only how many rows landed. Both
+    # readers below were verified in the source on 2026-12-02; neither is aspirational.
+    "portal_metric_day": [
+        {"screen": "daily_incentive_day", "label": "What a Day Pays", "needs": ["metric_key", "metric_basis", "business_date"], "gate": True,
+         "why": "a store-day's declared categories are read straight off these rows when the tenant's metric authority is the feed "
+                "(metric_authority.lines_from_feed) — a row whose basis the tenant has not declared is carried as excluded, not as pay"},
+        {"screen": "daily_targets", "label": "Daily Targets", "needs": ["metric_key", "units", "amount"], "gate": False,
+         "why": "the period goal's progress is measured over the same feed lines (GET /commcalc/period-goal)"},
+    ],
     "raw_sales": [
         {"screen": "exec_mtd", "label": "Executive MTD", "needs": ["department", "category", "product_desc"], "gate": True,
          "why": "the line metrics (bill payments, phones, protect, activation fee) match department / category / product name"},
@@ -416,17 +430,31 @@ def where_to_upload(row):
     return {"screen": "upload_files", "label": "Upload Files", "upload_types": []}
 
 
+def shows_in_for_table(table, pl_link=None):
+    """"What landed in THIS TABLE will show in: …" — the same shape `shows_in` returns, for a caller
+    that already knows the table and has no registry row to hand.
+
+    WHY IT EXISTS (owner 2026-12-02: *"a link where the data is uploaded should be given to the user
+    after uploading"*). `shows_in` answers for a REGISTRY ROW, so every ingest route that is not a
+    report-kind upload — the back-office POS report delivered by hand being the one the owner hit —
+    had no way to answer at all, and each would otherwise have grown its own `consumers_for_table`
+    call with its own wording for the empty case. ONE shape, ONE note vocabulary, and `shows_in`
+    itself now dereferences this rather than keeping a second copy of them."""
+    if not table:
+        return {"table": None, "consumers": [],
+                "note": "recorded as received — no table reads it yet (an owner decision names one)"}
+    cons = consumers_for_table(table, pl_link)
+    return {"table": table, "consumers": cons, "note": None if cons else "no report reads this upload yet"}
+
+
 def shows_in(row, table_map, route_tables=None, landing_tables=None, pl_link=None):
     """"This upload will show in: …" for one registry row — the table it lands in and that table's
     consumers (screen keys + labels + the fields each needs). Recorded-only kinds say so. `pl_link`
     (ledger_pnl.pl_link) names the P&L lines a commission statement will show on — the ledger's P&L
     consumer carries them (consumers_for_table)."""
-    t = landing_table_for(row, table_map, route_tables, landing_tables)
-    if not t:
-        return {"table": None, "consumers": [], "note": "recorded as received — no table reads it yet (an owner decision names one)"}
-    cons = consumers_for_table(t, pl_link)
-    return {"table": t, "consumers": cons,
-            "note": None if cons else "no report reads this upload yet"}
+    # The table is resolved here; the ANSWER and its note vocabulary live in one place (above), so a
+    # row-shaped caller and a table-shaped caller cannot come to word the same fact differently.
+    return shows_in_for_table(landing_table_for(row, table_map, route_tables, landing_tables), pl_link)
 
 
 def feeds_for_table(table, registry_rows, table_map, route_tables=None, landing_tables=None):
