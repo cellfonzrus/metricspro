@@ -80,64 +80,6 @@ def targets_for(processor):
         return ()
 
 
-#: connector slug → a callable giving {declared target → the TABLE those rows land in}. Same shape and
-#: same laziness as `_TARGETS`, and for the same reason: the table is read from the connector module
-#: that owns the landing, never spelled here.
-_TABLES = {}
-
-
-def _register_tables(slug, fn):
-    _TABLES[str(slug or "").strip().lower()] = fn
-    return fn
-
-
-def _tables_processor_backoffice():
-    from app.modules.commcalc import data_lineage_registry as _dl
-    # `processor_daily_tx` lands through `epay_ingest`, i.e. the processor transaction feed. Read from
-    # the lineage registry, which is the one home for "which table IS that feed".
-    return {"processor_daily_tx": _dl.EPAY_DAILY}
-
-
-def _tables_pos_report():
-    from app.modules.commcalc import pos_report_sweep as _prs
-    # This connector lands every declared report in ONE table and declares no per-report target, so
-    # the empty key is its answer for any target including none.
-    return {"": _prs.TABLE}
-
-
-def _tables_registry():
-    if not _TABLES:
-        from app.modules.commcalc import processor_backoffice_sweep as _pbs
-        from app.modules.commcalc import pos_report_sweep as _prs
-        _register_tables(_pbs.CONNECTOR, _tables_processor_backoffice)
-        _register_tables(_prs.CONNECTOR, _tables_pos_report)
-    return _TABLES
-
-
-def landing_table(processor, target=""):
-    """THE table a declared report's rows land in, or "" when this version cannot say.
-
-    Owner 2026-12-02: *"a link where the data is uploaded should be given to the user after
-    uploading"* — and, for a tile offered BEFORE the upload, the same question asked in advance. A
-    surface that wants to say where a report will show up needs the TABLE, because
-    `landing_identity.CONSUMERS` is keyed by it; asking each connector module directly would be the
-    second copy this module exists to prevent.
-
-    A connector that lands everything in one table answers under the empty key, so a report with no
-    declared target still resolves. Never raises: an unknown connector, an unimportable module or an
-    unknown target all answer "", which every reader already renders as "nothing reads this yet"
-    rather than as a guess."""
-    fn = _tables_registry().get(str(processor or "").strip().lower())
-    if fn is None:
-        return ""
-    try:
-        tables = fn() or {}
-    except Exception:
-        return ""
-    t = str(target or "").strip().lower()
-    return str(tables.get(t) or tables.get("") or "")
-
-
 def lands_anything(processor):
     """Whether this connector can land a report at all — what a screen asks before offering a field."""
     return bool(targets_for(processor))
