@@ -227,6 +227,8 @@ Primary code homes:
 | COMMCALC-85 | **A declaration nobody can apply twice is a defect generator** | The 29 per-store back-office logins of §COMMCALC-83 arrived sealed and unusable: a login cannot store a row until it DECLARES which report to pull and where that report's rows land, and the editor that writes a declaration had no field for the landing at all — so no declared report anywhere on the platform carried one, which is also why the Team Portal's fifteen reports have imported zero rows since 2026. Two halves of one class. The landing is now the CONNECTOR's own answer, read from the connector and offered per connector rather than typed, so a row cannot be given a landing its connector does not have; and one post applies a declaration to every login of a connector, because typing one identical thing 27 times is not a configuration step. Safe by default: a login that already declares reports is skipped unless overwrite, a dry run writes nothing, and a read that FAILED refuses rather than report success over logins it never touched. |
 | COMMCALC-86 | **A policy declared for a period is not a figure about that period** | Carrier App % was blank on every Cellfonz R Us rep for October and November 2026. Nothing failed to upload: the numerator `raw_dlar_rep.boost_ready_bounty` arrived every month (Sep 426 · Oct 452 · Nov 377). `payout_config` is keyed (org_id, period), the owner's 2026-09-27 ruling about the DENOMINATOR was stored on the September row, and the pay engine read the basis off the ONE row for the period it was calculating — so the ruling scored September (40 of 44 reps, up to 90.3%) and evaporated in October, whose row carried NULL, and in November, which has no row at all. Both fell back to `feed_prepaid`, whose denominator stopped arriving from the portal in July 2026, so the KPI read `no_data` and the owner read a blank column as nothing sold. Which declaration is IN FORCE for a period now has one home, `kpi_failing.basis_in_force` — the latest declaration AT OR BEFORE the period — so a declared policy stands until it is changed and no month before the declaration is re-scored. A blank column is not a declaration; an unrecognised value is reported rather than obeyed. |
 | COMMCALC-87 | **A tier threshold may be a ratio, and a ratio answers with its basis** | Sanjot's slide 12 asked for one LuxeLink plan paying $8.00 a device box, $4.00 a BYOD line, $0.00 an upgrade, accessories at 8%/12%/16% by the rep's OWN accessory dollars per box, and then a x0.75/x1.00/x1.15 productivity multiplier on boxes per 100 SCHEDULED hours. Two of the four parts were already config rows; the other two could not be written down at all, because `commission_tier` had only an integer unit COUNT and a financing-target ATTAINMENT PERCENT to threshold on and only a multiplier and a per-unit DOLLAR rate to pay with, and `commission_engine.py` read no hours at all. Migration `1142` adds the ratio threshold and the percentage payout to the tier table migration 273 already extended, with the metric vocabulary as per-org config rows; the engine gains a third synthetic match field, `box_class`, dereferencing each org's OWN declared departments as a REQUIRED argument. Every answer carries its BASIS: a rep whose hours cannot be measured is named and reported, never scored zero and never multiplied by a silent 1.0. Inert by construction - with no `min_ratio` row anywhere, which is every tenant today, the payout is byte-identical. It also closes a latent wipe: no writer had ever round-tripped migration 273's tier columns, so a financing rate tier would have been deleted by the next plan save. **Four owner rulings of 2026-11-30 folded in**: a router is a LINE not a box and no department or category can say so (149 of LuxeLink's routers sit in the same department AND category as 613 handsets, so `box_class` resolves through THE ONE DEVICE CLASSIFIER instead of a boolean); which plan governed a sale is a question about the SALE'S DATE, so `effective_from`/`effective_to` let the retiring plan keep servicing its accrued 3MR installments while new sales resolve to the new plan — deactivating it is what would have stopped them; BYOD as the owner defined it resolves 85 lines worth $340.00 of October and is REPORTED as near-zero rather than shipped as a rate that pays nobody; and the 50/0/50 installment option is specified but NOT built, because a percentage of EARNED commission needs the per-line rule payout factored out of the plan engine first and a second copy of rule arithmetic on a money path is the duplicate defect. |
+| COMMCALC-88 | **A rep's tier target is the plan's own tier row, or it is a second copy that will lie** | Sanjot, 2026-12-02: *"in teh system what the targets wil be based on tier 1 2 and 3 to make it easy for the reps to understand."* A rep cannot act on a multiplier they are told about after the month closes, so `commcalc/plan_tier_targets` answers three questions for one rep at any point in the month — what their own figure is, which band it puts them in, and HOW MANY MORE BOXES reach the next band — and the same three for the accessory ladder in dollars per box. **Not one threshold, rate, multiplier or band count is written in the module or the page**: every band is a `commission_tier` row the owner typed, read through `plan_productivity` (the same helper the PAY path reads them through) and BANDED by `plan_productivity.select_tier` / the new `select_next_tier`, so the target a rep is shown and the band that pays them cannot drift. A tenant whose plan carries no ratio tiers gets an EMPTY ladder and a message, never LuxeLink's 20/30 (the 2026-10-30 directive, §COMMCALC-49.10); a rep whose hours cannot be measured gets their basis and NO fabricated box target (12 of LuxeLink's 35 October reps); and the UNMEASURED are NAMED for their manager, because 12 of 35 silently drawing ×1.00 is a management problem before it is a pay problem. **A band LABEL that lies about its own threshold is reported, not rendered** — measured live 2026-12-02, LuxeLink's rows carried `min_ratio` 0/20/30 under labels reading "under 15" / "15 to 24.99" / "25 or more", so this surface would have shown every rep a target five boxes below the one they are paid on. Two silences in `preview` were found while re-costing October and fixed here: a forced DRAFT plan's ladders were not consulted at all (§COMMCALC-87.14) and the hours window was bounded by a parser that answers JANUARY for a spelling it does not know (§COMMCALC-87.15). |
+| COMMCALC-89 | **A TARGET IS PROPORTIONAL TO THE HOURS THE PERSON IS SCHEDULED — and the parts must FOOT** | ★ **A STATED PRODUCT USP.** Sanjot, 2026-12-02: *"we have to create the employe targets in teh system based on how many hours theya re schduled for a person with 30 hours cannot ahve the same target as the one with 100 hours, the system was orriginally built around it and that is the USp for this platform and we need ot keep it that way."* ★ He is right that it was built around it — §CORE-17.3's grain is *"a SCOPE-DAY's SCHEDULED HOURS … one calendar day of one store **or one rep**"* and the proration has been live since #10/#11. Measured on LuxeLink's own October data, store 957's two reps on 255.00 and 11.00 scheduled hours are targeted 95.86 and 4.14 activations and $7,669.17 and $330.83 of accessories against a 100 / $8,000 store goal, so a 30-hour rep has never had a 100-hour rep's target. **TWO defects in how the share was derived.** (1) It was taken on PROJECTED hours, and projections do not add up: `project_future_hours` was applied independently to the rep's calendar and the store's, and a store with a concrete shift nearly every day projects almost nothing while an individual rep gets every matching weekday filled in — so each numerator grew and the denominator did not. Measured live as at 15 October 2026, Σ(rep share) was **1.5756** at Diversey and 1.5510 at Grand: the reps of one store collectively targeted at **158% of their store's own goal**, invisible because nobody adds rep targets up and invisible at month end because a complete schedule sums to 1 either way. The share is now taken on CONCRETE hours and projection stays on the per-day spread, which is what it was built for — verified live at `share_total = 1.000000` for all 18 targeted stores at both mid-month and month end. (2) A share that could not be measured was a share of ZERO: 22 of 86 live rep-rows have no shift row and were handed a $0.00 target that reads as *"you have no goal"* rather than *"nobody published your hours"* — nine of them sold boxes. Now REPORTED by name with goals BLANKED, not zeroed. `commcalc/proportional_split` is the one home for the share, the refusal and the footing rule, and it draws its basis vocabulary from `plan_productivity` so the commission tier ladder (boxes per 100 SCHEDULED hours) and the target ladder express ONE principle rather than two. `accessory_order_plan`'s private `_largest_remainder` is moved there and dereferenced; `largest_remainder_cents` is its money sibling and fixes the independently rounded shares that left Narragansett's rep goals a cent short of $1,690.00. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Corrected 2026-11-17 (§COMMCALC-76.8):** profit now quotes the P&L's own `profit_by_store`, not the GP report (the two differed by $366k on one org in one month); aging quotes the whole shelf per carrier, not the owed>0 subset in which everything is already overdue; and a row the scope cannot match is kept on the consolidated pack and counted, never dropped — which is what had made October's commission read as nothing. Every item now carries the sentences that explain it, and the pack downloads as a deck (§COMMCALC-76.9) whose DESIGN has one home in `notify/render.build_pptx` — tone, stat cards, charts and banded tables, so every caller of the house file writer gets the same face (§COMMCALC-76.10). **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers — an administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) and no consolidated pack, and a manager with no assignment is refused in words rather than handed an empty review. |
 | PAYABLES-02 | **A payment date nobody declared is not a payment date** | "i need a report for the expected payments for teh next payout cycle by the day as acalender display for all tenants, also the foloowing report will be how much is owed, which we already ahave and the thent eh irs will be after offseting the payments what isteh cash flow" — and he is right that the owed half exists. The inbound half never did: *when does a carrier pay us* has never been a fact anywhere in this platform. The obvious build puts a day-of-month literal in the report, or infers a weekday from the last few statements, which is one tenant's commercial arrangement answering for all four. What may a calendar draw on a day nobody named, and which way must a cash position point when half of it was never measured? |
 | STOREOPS-01 | **A typed payroll figure saves on its own, and a save says what it will cost before it lands** | "i havd to enter hours for simarjyot 3 times to get the correct horus and still i cannot see the correnct hours" — and the board had no Save button at all: the only way to persist a figure was to approve in the same click, and every reload threw the typed boxes away, including the reload after a refusal. Three attempts, one change-log row. Which click is a measurement and which is a signature, and what may a screen show a reviewer that is not the number the server will pay? |
@@ -7365,6 +7367,9 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 ## 16. Cross-reference: by TABLE
 
 - `commcalc.plan_ratio_metric` (mig `1142`) — THE ratio metrics a commission plan may tier on: one row per (`org_id`, `metric_key`), declaring what a ratio IS (`numerator` / `denominator` / `scale`) and never what it pays. Per org with HOUSE-org defaults a tenant row overrides on the same key — the `report_pull_map` inheritance shape (mig `207`) — which is right here because a metric DEFINITION is a policy, not a tenant's own words. `numerator` and `denominator` may only name a quantity the engine can MEASURE, and that allowlist lives in exactly one place, `commcalc/plan_productivity.RATIO_NUMERATORS` / `RATIO_DENOMINATORS`; a row naming anything else is REFUSED by the normalizer and reported, never measured as zero. Two house rows are seeded (`boxes_per_100_hours`, `accessory_dollars_per_box`) and they pay nobody anything: a metric no `commission_tier` row refers to is never measured. Read in ONE place, `plan_productivity.load_metrics` → `normalise_metrics`. `service_role` grant in the same file (§COMMCALC-87), and its schema is registered in `core/relation_home.SCHEMA_OF` in the same change — §CORE-30's lock derives the list from the migrations, so a relation created without being named there is a reader with nowhere to look and fails the build (§COMMCALC-87).
+- `commcalc/plan_tier_targets.py` (2026-12-02, PURE, no migration) — THE rep-facing answer to *"what tier am I on and how many more boxes reach the next one"*, derived from the PLAN'S OWN `commission_tier` rows and holding **no threshold, rate, multiplier or band count of its own**. `ladder()` takes `tiers` positionally with no default, so a caller that has not been handed this plan's rows cannot produce a ladder; `standing()` chooses the band through `plan_productivity.select_tier` / `.select_next_tier` rather than comparing a threshold itself; `units_for_ratio` / `more_units_needed` translate a band into WHOLE boxes (ceiling, never rounding); `label_disagreements()` reports a band label that states no boundary of the band it sits on; `unmeasured_roster()` names, for a manager, the reps the ladder could not measure. Read in ONE place, `router.rep_tier_targets`. Lock: `harness_rep_tier_targets_lock.py` + checks e5–e7 of `harness_plan_ratio_tiers_lock.py` (§COMMCALC-88).
+- `commcalc/proportional_split.py` (2026-12-02, PURE, no migration) — THE one home for *"this person's share of their scope's goal"* and for *"do these parts add up"*. `share_of` / `shares_for_scope` answer with a BASIS drawn from `plan_productivity`'s own vocabulary (never a second set of words) and return `None` — never `0.0` — for a person the schedule holds no row for; `shares_for_scope` REPORTS `share_total` rather than assuming it is 1.0. `largest_remainder` is `accessory_order_plan._largest_remainder` MOVED here verbatim (that module now dereferences it) and `largest_remainder_cents` is its money sibling, so an apportioned goal foots to the cent. `apportion` foots to the MEASURED share of a goal and never absorbs an absent person's slice. Read by `router.get_target_calendar` and `accessory_order_plan`. Lock: `harness_employee_target_share.py` §L (§COMMCALC-89).
+- `commcalc/plan_productivity.month_window` (2026-12-02) — THE corroborated month a period string names, or `(None, None)`. It exists because `calculator.parse_period` answers **JANUARY** for any spelling it does not know, including `"2026-10"`, which the engine's own sales reader accepts — so October's sales were measured against January's schedule and all 35 reps took a silent ×1.00. Dereferenced by `commission_engine.preview`'s hours bound; a period it cannot read is REPORTED as `period_not_bounded`, because a wrong window is worse than no window (§COMMCALC-87.15).
 - `commcalc.commission_tier.min_ratio` / `ratio_metric` / `tier_pct` (mig `1142`, all NULLABLE, no default, no backfill) — a tier threshold that is a RATIO of two measured quantities instead of a unit count, the metric it is measured in, and the PERCENTAGE a rule-scoped tier substitutes for its rule's own rate. The percentage sibling of mig `273`'s `unit_rate`, for the %-of-basis payout kinds a per-unit dollar rate cannot express. **NULL `min_ratio` = this row keeps its `min_count` / `min_attainment_pct` threshold**, which is every row today, so the ladder is byte-identical. A rule-scoped row with a `min_ratio` and no `ratio_metric` is INCOMPLETE and is reported, never guessed. A `NOT VALID` CHECK refuses a negative ratio or percentage on every future write without scanning or locking the money table (§COMMCALC-87).
 - `commcalc.commission_plan.box_classes` (mig `1142`, NULLABLE TEXT, comma list) — WHICH of THE ONE DEVICE CLASSIFIER's categories this plan counts as a device box, for the PRODUCTIVITY RATIO. It exists because the RULES already say what each class is PAID (a `match_value`) and the ratio must count the same thing: without it a plan could pay a box rate on home internet while its own multiplier silently did not count those boxes. Blank inherits `device_vocabulary.DEFAULT_BOX_CLASSES` (`phone`, `tablet`) — the PERMITTED kind of house default, because these are the platform's own closed category keys and not one tenant's words (the DEPARTMENTS, which are a tenant's words, have no default at all). Read in ONE place, `device_vocabulary.box_classes_for_plan`; round-tripped by `router.save_commission_plan` (§COMMCALC-87.11).
 - `commcalc.commission_plan.effective_from` / `effective_to` (mig `1142`, DATE, both NULLABLE, inclusive) — THE SALE DATES this plan governs. NULL = no bound, which is every plan today, so nothing moves on apply. **Setting `effective_to` is how a plan stops taking new sales while its in-flight multi-month installments keep paying to term** — the parallel run the owner asked for on 2026-11-30. Deactivating the plan instead STOPS those installments, because `sale_installment_engine` re-resolves the plan for each historic sale through `_resolve_plan_for`, which skips an inactive plan; `is_active` is therefore deliberately NOT repurposed. Judged in ONE pure predicate `commission_engine.plan_governs_date`, against the SALE's own date (`commission_engine.sale_as_of`), never the pay period. A `NOT VALID` CHECK refuses `from > to` on future writes without scanning the table (§COMMCALC-87.10).
@@ -7675,6 +7680,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `POST /core/location-fixes/prune/run-due` | `core/router.py` → `core/geo_retention.sweep_all` | THE GPS retention sweep for every relation that stores where a person was. Clears COORDINATES, keeps the verdict and the distance. Run-secret guarded with a constant-time compare, platform-wide (a scheduler job honouring each tenant's own window, never a tenant request), keyset-paged and bounded, `dry_run` reports before anything is irreversible, and it degrades to `ok: false` naming the migration rather than 500ing the scheduler (§CORE-31) |
 | `GET /core/location-fixes/retention` | `core/router.py` → `core/geo_retention.retention_summary` | What this tenant holds, what is due, and what carries no commitment at all — the measurable replacement for the control box's `unmonitored` declaration. Super-admin; COUNTS ONLY, never a coordinate (§CORE-31) |
 | `GET /commcalc/commission-plans/preview` | `commcalc/router.preview_commission_plans` → `commcalc/commission_engine.preview` → `commcalc/plan_productivity` | WHAT A PLAN WOULD PAY, now including a band chosen by a RATIO. Gains `box_vocabulary` (which departments this org declared a device, with its basis) and `ratio_tiers` — the metrics read, the metrics REFUSED, the hours basis and window, and every rep who could not be measured, by name and reason. Org-scoped at every read including the declaration itself. Absent any `min_ratio` row the two keys are omitted and every figure is byte-identical (§COMMCALC-87) |
+| `GET /commcalc/rep-tier-targets/{period}` | `commcalc/router.rep_tier_targets` → `commcalc/commission_engine.preview` → `commcalc/plan_tier_targets` | WHAT TIER AM I ON, AND HOW MANY MORE BOXES REACH THE NEXT ONE — the rep-facing surface of the §COMMCALC-87 ladder, plus the accessory ladder in dollars per box, plus the MANAGER's roster of reps the ladder could not measure. **It measures nothing**: the rep's boxes, accessory dollars and scheduled hours are dereferenced from `preview`'s per-rep `ratio_tiers` block, and the bands are the plan's own `commission_tier` rows read through `plan_productivity`, so the target shown and the band that pays can never drift. `require_org` is its FIRST statement; every read carries `org_id`. A plan with no ratio tiers returns `ladders[].productivity.bands == []` and a message, never a borrowed ladder; a rep whose hours are unmeasurable gets their basis and NO box target; a band LABEL that contradicts its own threshold is REPORTED on `label_disagreements` rather than rendered as a target (§COMMCALC-88) |
 | `POST /commcalc/commission-plans` | `commcalc/router.save_commission_plan` | THE one writer of a plan and its rules and tiers, and it is DELETE-THEN-INSERT over an EXPLICIT column list — which is why a column it does not name is silently destroyed on the next save. It now round-trips mig `273`'s `rule_id` / `unit_rate` / `min_attainment_pct` / `label` (**never round-tripped by any writer before 2026-11-30**) and mig `1142`'s `min_ratio` / `ratio_metric` / `tier_pct` + `commission_plan.tier_ratio_metric`, each behind a column-presence probe so an un-migrated database behaves exactly as today. A blank stays NULL, not 0. Lock (f) of `harness_plan_ratio_tiers_lock.py` fails the build if a tier column exists in a migration and this path does not round-trip it (§COMMCALC-87.6) |
 | `GET /storeops/timeclock/attendance-exceptions` (the `geo` block + `off_site_clock_in` / `off_site_clock_out` rows) | `storeops/attendance_exceptions.compute_attendance_exceptions` pass 3 → `core/store_geofence.punch_off_site_flags` / `punch_geo_coverage` | an off-site punch reaching management, on the board they ALREADY review — not a second report nobody opens. One row per END of the punch. The row carries the DISTANCE and never the coordinates (§23.5). The `geo` block says how many stores are pinned and how many punches could be judged, so zero flags cannot be mistaken for a clean result (§STOREOPS-04) |
 | `GET /commcalc/sales-comparison` | `commcalc/sales_comparison.build` + `expenses_effective.effective_series` / `totals_by_store` | period-over-period change per item sold in **units AND dollars**, plus the month's **store expenses** per store on the same two windows — reported beside the sales and never inside them (§COMMCALC-18); the tile row is SENDABLE through `frontend/src/lib/tile-snapshot.tileSnapshotSheet` + the one sender `SendReportButton`, and a change between two copies of ONE carried expense sheet is withheld as `change_measured: false` by `sales_comparison.expense_change_measured` rather than printed as ± 0% (§COMMCALC-19); a CARRIED month inherits the rent and never the platform's own labour — salary and rep commission come from that month's own actuals through `commcalc/labour_actuals`, with `labour_measured` saying when a month's payroll could not be read (§COMMCALC-23). **DRILL-DOWN §CORE-17.3r:** every per-item and overall figure opens to the rows it was folded from, and THE TWO WINDOWS OPEN SEPARATELY naming their own provenance off each read's OWN meta, because a comparison window is a different period and the union may have answered out of different tables for it (§CORE-17.3n). THREE row lists, therefore three catalogues — the store-and-item rows, the per-store summary and the expense rows, because an expense is not an item sold. Every `Change` and `Change %` gets NO panel (subtracted at the TOTAL, §CORE-17.3k, and both sides drill) and neither do the expense line's unit columns, which the producer pins at 0 because an expense has no unit. Server-folded: the pickers are query parameters. Declaration `commcalc/sales_margin_drilldown.py` (`comparison_drilldowns`), proof `harness_batch18_drilldown.py` §D |
@@ -8072,6 +8078,10 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **When does the clocked-only basis START for this org?** | one config date, `payroll_hours_basis_config.clocked_basis_effective_from` (NULL = no floor) | `payroll_hours_basis.effective_from` / `day_is_before_floor` / `config_for_day` — THE one place the boundary is decided; every resolver routes through it and no date is spelled in code (§14y.1, mig `1076`) |
 | **The period's punches and corrections, for a pay path** | `storeops.timelog` + `storeops.manual_hours` over `[lo, hi)`, org-scoped | `storeops/payroll_evidence.read_pay_evidence` — the ONE read; `period_evidence` returns it WITH `coverage` + `interlock`, so no caller can get the evidence without the verdict on it (§14y.1) |
 | **Which commission BAND does this rep land in, when the band is a RATIO?** | the rep's own measured ratio (boxes per 100 scheduled hours; accessory dollars per box) against the `commission_tier` rows the owner typed — highest `min_ratio` at or below the measured value wins, exactly as `min_count` does | `commcalc/plan_productivity.measure` → `.select_tier` → `.multiplier_for` / `.rule_pct_for` — pure, so the band is provable with no database. Returns the band WITH its `basis`; the paying bases are an ALLOWLIST (`MEASURING_BASES`, the §66 posture). Below the lowest band is `below_lowest_tier`, which keeps the rule's own declared rate rather than paying zero. Lock: `harness_plan_ratio_tiers_lock.py` (§COMMCALC-87) |
+| **How many more boxes do I need to reach the next tier?** | the next band's own `min_ratio` from the plan's `commission_tier` rows, against THIS rep's own scheduled hours, in WHOLE boxes | `commcalc/plan_tier_targets.units_for_ratio` / `.more_units_needed` → `plan_productivity.select_next_tier` — pure, and it CEILS, because 31 of the 32 boxes a band needs does not pay. A rep whose hours could not be measured gets `None`, never a target computed off hours nobody recorded. Lock: `harness_rep_tier_targets_lock.py` (§COMMCALC-88) |
+| **Does this band's LABEL agree with the threshold it is paid on?** | the numbers in the owner's own label against that row's own `min_ratio` and the band above it | `commcalc/plan_tier_targets.label_disagreements` — a REPORT, never a rewrite, because a label is free text. Measured live 2026-12-02: LuxeLink's rows read 0/20/30 under labels saying 15/25, which would have shown every rep a target five boxes below the one they are paid on (§COMMCALC-88.6) |
+| **★ What is THIS PERSON's target, as against their store's? ★** | their scope's goal in proportion to **their own CONCRETE scheduled hours** — the platform's stated USP, and the same hours the commission ladder measures productivity on | `commcalc/proportional_split.share_of` → `.apportion`, read by `router.get_target_calendar`. CONCRETE hours, not projected: projecting the rep's calendar and the store's independently made Σ(rep share) **1.5756** at one live store, i.e. its reps collectively targeted at 158% of the store's own goal. The parts FOOT to the cent, and a person the schedule holds no row for is NAMED with no target rather than given one of zero. Lock: `harness_employee_target_share.py` §L (§COMMCALC-89) |
+| **Can this person's share of a goal be measured at all?** | whether the scope has scheduled hours (the denominator) and whether the schedule holds a row for this person (the numerator) | `proportional_split.share_of`'s `basis` — `measured`, `not_measured_no_denominator`, or `not_measured_no_person_hours`. **A person scheduled a real zero IS measured; a person the schedule forgot is not**, and the distinction is carried by `targets_engine.scope_hours_by_day` returning `{}` rather than `{day: 0.0}`. 22 of 86 live LuxeLink rep-rows are in the second state, nine of whom sold boxes (§COMMCALC-89.3) |
 | **Can this rep's productivity be measured at all?** | whether the org declared the metric, whether the metric's quantities are measurable, whether this org declared which departments are a box, and whether the rep has a denominator | `plan_productivity.measure`'s `basis` — `measured`, or one of four `not_measured_*` reasons. An unmeasured rep keeps a multiplier of 1.0 **and is reported by name** in the run's `reps_not_measured`: scoring them zero would cut the pay of whoever the schedule failed to record, and a silent 1.0 is indistinguishable from a 1.0 somebody earned. Same refusal `financing_tiers` makes for a store with no target (§COMMCALC-87.4) |
 | **Which plan governed THIS sale?** | the SALE'S OWN DATE against that plan's `effective_from` / `effective_to` window — inclusive at both ends, NULL meaning no bound | `commission_engine.plan_governs_date` + `commission_engine.sale_as_of` — one predicate and one date, dereferenced by BOTH the plan engine and the sale-triggered installment engine, because a cutover that worked in one and not the other is the same defect wearing a hat. `as_of=None` is byte-identical to the pre-1142 resolution, and an undated plan governs every date. A malformed date is NO bound, never an exclusion. A window that splits a period is REPORTED (`plan_window_splits_period`), never silently rounded. Lock: `harness_plan_ratio_tiers_lock.py` f7–f13 (§COMMCALC-87.10) |
 | **What KIND of box is this sale line?** | the org's declared box departments as a GATE, then THE ONE DEVICE CLASSIFIER's category for the line | `commcalc/device_vocabulary.box_class_of` → `installment_category.resolve_line_category` — a DEREFERENCE, never a sixth classifier, which is what lets a router and a handset filed under the SAME department AND the SAME category come out differently. `''` outside the declared departments; `unclassified` for a line in one that nothing names, which pays nothing and is reported. `department` / `category` are blanked first (`GATE_CONSUMED_FIELDS`) because the gate already consumed them and at line grain they let the container out-vote the product's own name — the shared priorities are untouched, so no multi-month money moves (§COMMCALC-87.11) |
@@ -27332,6 +27342,8 @@ status word rather than a blank that reads as nil.
 | COMMCALC-85 | commcalc |
 | COMMCALC-86 | commcalc |
 | COMMCALC-87 | commcalc |
+| COMMCALC-88 | commcalc |
+| COMMCALC-89 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -57686,6 +57698,79 @@ The honest next step is to factor the per-line rule payout out of `preview` into
 engines dereference, and that refactor is its own change with its own byte-identity proof — not a
 rider on this one.
 
+### §COMMCALC-87.14 A DRAFT PLAN COSTING ITSELF WITH ITS LADDERS SILENTLY OFF (found 2026-12-02)
+
+**How it was found.** Sanjot moved the productivity ladder from 15/25 to **20/30** on 2026-12-02 and
+asked for October to be re-costed at the new bar. Driving the REAL
+`commission_engine.preview(plan_id=<the draft plan>)` against the live feed returned **$11,623.88** —
+accessories flat at the rule's 8% floor and no productivity multiplier at all — against **$12,558.09**
+with both ladders live. A **$982.24 understatement, on the one screen used to decide whether to switch
+the plan on**, and nothing in the output said a ladder was missing.
+
+**THE CLASS, NAMED.** `_ratio_any` asked *"does any ACTIVE plan carry a ratio tier row"*. But `plan_id`
+FORCES one plan onto every rep — that is how a draft plan is costed — and a draft plan is deliberately
+`is_active = false` with no assignments, because an unassigned inactive draft is the only safe way to
+hold one (§COMMCALC-87.9). So the gate's question was asked of the wrong set: not *"can a ratio tier
+row be reached by this run"* but *"is one reachable by some other run"*.
+
+**THE FIX IS THE SET, IN ONE PLACE.** `_payable_plans` is the plans THIS run can pay under — the forced
+plan, or the active ones — and the gate is asked of it. `is_active` is **not** weakened: an inactive
+plan that is NOT forced still pays nothing, which `TestADraftPlansLaddersAreConsultedWhenItIsForced`
+asserts in the same class as the fix, because reachable-when-forced and active are different facts and
+conflating them would switch a draft plan on for everybody.
+
+**AND THE AMBIGUITY THAT MADE IT INVISIBLE IS CLOSED.** An absent `ratio_tiers` block said two things at
+once — *"this tenant has no bands"* and *"this run did not consult them"* — which is why a $982
+understatement looked like an answer. `out["ratio_tiers"]["gate"]` now states which, naming the plans
+that carry ladders and whether this run consulted them. It is emitted **only when a ratio tier row
+exists somewhere in the org's plans**, so for every tenant with none the result dict is still
+byte-identical to the pre-1142 engine.
+
+### §COMMCALC-87.15 THE HOURS WINDOW WAS BOUNDED BY A PARSER THAT ANSWERS JANUARY (found 2026-12-02)
+
+Found in the same re-cost. `hours_window` read `['2026-01-01', '2026-02-01']` for October.
+
+**THE CLASS.** `calculator.parse_period` reads `"October 2026"` and returns **month 1** for anything it
+does not recognise — including `"2026-10"`, which this engine's OWN sales reader accepts
+(`router._sales_rows_union_txn`). So the two halves of one run had different period vocabularies, the
+sales came from October and the schedule from January, **zero of 35 reps joined**, and every rep was
+reported `not_measured_no_denominator` and paid a silent multiplier of 1.0. That is exactly the silence
+§COMMCALC-87.4 exists to refuse, arriving through a date parser instead of a name bridge — and it is
+the same *"the parse is CORROBORATED against the string"* posture §COMMCALC-87.10 already adopted for
+plan effective dates, in a place that had not adopted it.
+
+**THE FIX.** `plan_productivity.month_window(period)` — ONE pure home, reading both spellings, each
+corroborated against the string it came from, and returning `(None, None)` for anything else. **A wrong
+window is worse than no window: no window says so**, and the run now emits a `period_not_bounded`
+warning rather than 35 reps who all happen to have no schedule. Verified live: `"2026-10"` and
+`"October 2026"` both give `['2026-10-01', '2026-11-01']` and the identical $12,558.09.
+
+### §COMMCALC-87.16 ★ OCTOBER RE-COSTED AT THE NEW 20/30 BAR (measured live 2026-12-02) ★
+
+| | 15 / 25 (as costed 2026-11-30) | **20 / 30 (as Sanjot set it)** |
+| --- | --- | --- |
+| pre-multiplier subtotal | $13,354.51 | $13,354.51 |
+| productivity multiplier | −$515.93 | **−$796.42** |
+| **total** | **$12,838.58** | **$12,558.09** |
+| ×0.75 — under the floor | 14 reps | **15 reps** |
+| ×1.00 | 6 reps | 6 reps |
+| ×1.15 | 3 reps | **2 reps** |
+| NOT MEASURED (keep ×1.00) | 12 reps | 12 reps |
+
+Against $12,304.95 actually paid, the new bar costs **+$253.14 (+2.1%)**. The 15/25 column reproduces
+the recorded $12,837.35 to $1.23 and its 14/6/3/12 bands exactly, which is what identifies the model as
+the same one.
+
+**THE NUMBER THAT MATTERS IS NOT THE TOTAL.** Only **two** reps move down a band — Kellie Mark
+(27.06 boxes/100h, ×1.15 → ×1.00, −$255.55) and Dixit Chauhan (17.39, ×1.00 → ×0.75, −$24.94) — and
+nobody moves up, because October's ratios are bimodal: 14 measured reps sit at or below 14.96/100h and
+the rest at 20.6–31.1, so the two bars cut the same population in almost the same place. What the
+re-cost actually says is that **15 of the 23 reps who can be measured (65%) are on ×0.75**, and that
+was already true at 15/25 (14 of 23). The punitive band is the shape of LuxeLink's October, not a
+consequence of the new thresholds. Meanwhile the **12 reps who cannot be measured keep ×1.00 for free,
+worth $2,684.58 of the month** — ten times the threshold move — so fixing the missing schedule joins is
+the decision in front of the owner, not the bar.
+
 ### §COMMCALC-87.9 WHAT IS NOT APPLIED
 
 The migration is **not applied**, no plan is activated and no commission row is written. The draft
@@ -57693,3 +57778,222 @@ plan SQL for Sanjot to review and paste himself lives outside the repo at
 `/mnt/project-files/luxelink-commission-2026-11/CREATE_luxelink_performance_plan.sql` with an UNDO
 file beside it; it creates the plan `is_active = false` and its `ON CONFLICT` clause deliberately
 EXCLUDES `is_active`, so a re-run can never switch a plan on.
+
+
+
+---
+
+## §COMMCALC-88. A REP'S TIER TARGET IS THE PLAN'S OWN TIER ROW, OR IT IS A SECOND COPY THAT WILL LIE (owner ask 2026-12-02)
+
+**Module:** commcalc. **What was asked for**, verbatim (Sanjot, 2026-12-02): *"in teh system what the
+targets wil be based on tier 1 2 and 3 to make it easy for the reps to understand."*
+
+A rep cannot act on a multiplier they are told about after the month closes. §COMMCALC-87 built the
+ladder and made it payable; this builds the surface that lets a rep see where they stand **before the
+month closes** — and the mirror of it their manager needs.
+
+### §COMMCALC-88.1 WHAT IT ANSWERS, AND IN WHICH UNIT
+
+Three questions for one rep, and the same three for the accessory ladder:
+
+| question | answered in | why that unit |
+| --- | --- | --- |
+| what is my figure | boxes per 100 scheduled hours | the metric's own `plan_ratio_metric` definition, scale included |
+| which tier is that | tier 1 / 2 / 3, numbered by THRESHOLD ORDER | so "tier 1 2 and 3" is DERIVED; a plan with four bands numbers them 1–4 with no code change |
+| **how many more boxes** | **whole boxes** | a rep does not control "boxes per 100 hours", they control BOXES. 160 scheduled hours at 20 per 100 is `ceil(20 × 160 ÷ 100)` = **32** boxes — and `ceil`, never `round`, because 31 does not reach the band and telling a rep 31 would be telling them a number that does not pay |
+
+The accessory ladder asks in DOLLARS on the same helper: $90 a box on 30 boxes is $2,700.
+
+### §COMMCALC-88.2 THE DUPLICATE CHECK — WHAT WAS REUSED RATHER THAN REBUILT (CLAUDE.md build gate)
+
+**Nothing is measured here.** The rep's boxes, accessory dollars and scheduled hours have one home
+each, in the pay path, and the endpoint DEREFERENCES `commission_engine.preview`'s per-rep
+`ratio_tiers` block for all three. The bands come from `plan_productivity.ratio_rows` /
+`_ladder_for`, and the band is CHOSEN by `plan_productivity.select_tier` plus the new
+`select_next_tier` — so "which band am I in" and "what is left to reach" are answered by the module
+that answers them for PAY. The only new arithmetic is the translation of a threshold into whole
+units, and it lives in exactly one place.
+
+### §COMMCALC-88.3 ★ NOT ONE THRESHOLD IS WRITTEN IN THE MODULE OR THE PAGE ★
+
+The claim that makes this one home rather than a second copy: **move the rows and every target moves,
+with no code change.** `TestRepTierTargets::test_moving_the_rows_moves_the_targets_with_no_code_change`
+raises the thresholds exactly as Sanjot did and asserts the ladder follows. Lock check e7 of
+`harness_plan_ratio_tiers_lock.py` fails the build if `15`, `20`, `25`, `30`, `60`, `90`, `0.75`,
+`1.15`, `0.08`, `0.12` or `0.16` appears as a literal in `plan_tier_targets`; e5/e6 fail it if the
+surface selects a band itself instead of asking the pay path's selector.
+
+### §COMMCALC-88.4 A TENANT WHOSE PLAN HAS NO RATIO TIERS GETS A SURFACE THAT SAYS SO
+
+The 2026-10-30 directive (§COMMCALC-49.10), in the place it would most plausibly be violated.
+`ladder()` takes `tiers` POSITIONALLY with **no default**, returns `[]` for a plan with no ratio row,
+and the surface renders `NO_LADDER_MESSAGE`. There is no default ladder in the module and there
+cannot be one: a ladder is a TENANT'S OWN POLICY, so the permitted-house-default carve-out that
+covers `device_vocabulary.DEFAULT_BOX_CLASSES` does not reach here. Cross-tenant tests assert two
+tenants' ladders read in both orders, each answering with its own thresholds, with the SAME rep
+figure landing in a different tier for each — the non-leak made observable rather than asserted.
+
+### §COMMCALC-88.5 A REP WHOSE HOURS CANNOT BE MEASURED SEES THAT PLAINLY
+
+12 of LuxeLink's 35 October reps join to no shift row. Their ratio is UNKNOWN, not zero, so
+`standing()` carries the `plan_productivity` basis through untouched and **both the ratio gap and the
+box ask are None** — never a fabricated *"you need 7 more boxes"* computed off hours nobody recorded.
+The first band is still named, because *"what would I have to reach"* is answerable when *"where am
+I"* is not.
+
+### §COMMCALC-88.6 ★ A BAND LABEL THAT LIES ABOUT ITS OWN THRESHOLD IS REPORTED, NOT RENDERED ★
+
+**Measured live 2026-12-02.** LuxeLink's three productivity rows carried `min_ratio` **0 / 20 / 30**
+under labels reading *"under 15"* / *"15 to 24.99"* / *"25 or more"* — the thresholds had been raised
+in place and the labels had not. This surface renders the owner's own label beside the owner's own
+number, so it would have shown **every rep a target five boxes below the one they are paid on**. A
+label is the only part of a band a human writes, which is exactly why it is the part that rots.
+
+`label_disagreements()` reads the numbers out of the label and compares them to the row they sit on.
+The test is deliberately exact: a band's LEGITIMATE BOUNDARY NUMBERS are its own `min_ratio`, the
+threshold of the band above it (how a floor band is naturally worded — *"under 20"*) and that
+threshold a hundredth below (*"20 to 29.99"*). A row is reported when its label mentions none of
+those **and** mentions at least one number that is not its own payout. Note what a looser test would
+have missed: comparing the label against *any* of the row's figures PASSES *"x1.00 — 15 to 24.99"* on
+a 20.00 row, because the multiplier matches. **The number that lies is the threshold, so the
+threshold is what is checked.** It is a REPORT, never a rewrite — the label is free text.
+
+### §COMMCALC-88.7 THE MANAGER'S HALF — THE UNMEASURED ARE NAMED
+
+Owner, 2026-12-02: the surface must make a rep's unmeasured state visible to their manager too.
+**12 of 35 silently drawing ×1.00 is a management problem before it is a pay problem**, and it is
+worth $2,684.58 of LuxeLink's October. `unmeasured_roster()` names them with their reason and their
+box count — an unmeasured rep WHO SOLD is the urgent one, because they are the one drawing an
+unearned multiplier — and reports the share at a glance. It re-shapes the pay run's own
+`reps_not_measured`; it is not a second measurement of it.
+
+### §COMMCALC-88.8 PROOF, AND THE LOCKS
+
+- `backend/harness_rep_tier_targets.py` — **133 checks, DB-free**: the ladder read off the rows, the
+  ceiling either side of every boundary, the unmeasured rep with no fabricated gap, the empty ladder,
+  cross-tenant non-leak in both orders, the stale-label regression, **the full tie-out of both
+  2026-12 PDFs** (every hours row of `LuxeLink_Rep_Targets_2026-12.pdf` and the worked example of
+  `LuxeLink_Employee_Commission_Structure_2026-12.pdf`), determinism, and §Z, an armed negative
+  control of six deliberately wrong expectations that must fail.
+- `backend/harness_rep_tier_targets_lock.py` — **36 checks**: the required ladder argument, the
+  surface measuring nothing, `require_org` as the endpoint's FIRST statement, one copy of the box-ask
+  arithmetic, module purity, and the label check being read by the surface that renders labels.
+- `backend/tests/integration/test_commission_plan_ratio_tiers.py` — 13 further tests through the REAL
+  app for this section, including both §COMMCALC-87.14/.15 regressions.
+
+### §COMMCALC-88.9 THE SURFACE
+
+`GET /commcalc/rep-tier-targets/{period}` → `/my/targets`. The page's wording mirrors the two
+documents the reps are handed, so the paper and the screen cannot disagree.
+
+**SEE ALSO:** §COMMCALC-87 (the ladder this shows) § §COMMCALC-89 (the same principle on the TARGET
+side) § §COMMCALC-49.10 (a tenant's vocabulary is a required argument) § §CORE-01.5 (the section
+register).
+
+---
+
+## §COMMCALC-89. ★ A TARGET IS PROPORTIONAL TO THE HOURS THE PERSON IS SCHEDULED ★ — AND THE PARTS MUST FOOT (owner 2026-12-02)
+
+**Module:** commcalc. **A STATED PRODUCT USP**, recorded here as a named principle at the owner's
+explicit request. Sanjot, 2026-12-02, verbatim: *"also we have to create the employe targets in teh
+system based on how many hours theya re schduled for a person with 30 hours cannot ahve the same
+target as the one with 100 hours, the system was orriginally built around it and that is the USp for
+this platform and we need ot keep it that way, check teh index and make it prominent"*.
+
+> ### THE PRINCIPLE, STATED ONCE
+> **A person's goal is their scope's goal in proportion to the hours they are scheduled.** A rep on
+> 30 hours and a rep on 100 hours in the same store do not share a target. Where the proportion
+> cannot be measured, the person is NAMED and given no target — never the whole scope's goal, and
+> never a goal of zero.
+
+### §COMMCALC-89.1 HE IS RIGHT THAT IT WAS BUILT AROUND IT — MEASURED, NOT ASSUMED
+
+§CORE-17.3 already states the grain as *"a SCOPE-DAY's SCHEDULED HOURS … one calendar day of one
+store **or one rep**"*, and §COMMCALC-02.4 that there is *"exactly one piece of arithmetic in the
+engine and it is monthly, spread over the scope's scheduled hours"*. The rep proration has been live
+since #10/#11. Measured on LuxeLink's own October data, store 957:
+
+| rep | scheduled hours | share | activations target | accessories target |
+| --- | --- | --- | --- | --- |
+| Kellie, Mark | 255.00 | 0.9586 | 95.86 | $7,669.17 |
+| Ariful Islam Khan | 11.00 | 0.0414 | 4.14 | $330.83 |
+| **store goal** | 266.00 | 1.0000 | **100** | **$8,000.00** |
+
+So the feared defect — two reps of one store sharing one number — **does not exist**, and no new
+derivation was needed. Two defects in HOW the share was derived did.
+
+### §COMMCALC-89.2 ★ DEFECT ONE: THE SHARE WAS TAKEN ON PROJECTED HOURS, AND PROJECTIONS DO NOT ADD UP ★
+
+`targets_engine.project_future_hours` fills a scope's not-yet-scheduled days from its own weekday
+pattern. That is **right for deciding WHICH DAYS a monthly goal lands on** and **wrong for deciding
+HOW MUCH of the goal is this rep's**, and it was being used for both. The two projections do not add
+up: a STORE has a concrete shift on nearly every day, so it projects almost nothing; an individual
+REP works some days, so the projector fills in every matching weekday to month end. Each rep's
+numerator grew while the store's denominator did not.
+
+**Measured live, LuxeLink, October 2026:**
+
+| store | Σ(rep share), concrete | Σ(rep share), projected, as at 15 Oct |
+| --- | --- | --- |
+| Diversey | 1.0000 | **1.5756** |
+| Grand | 1.0000 | **1.5510** |
+| 957 | 1.0000 | 1.0414 |
+
+**Mid-month the reps of one store were collectively targeted at 158% of their store's own goal** —
+$519.77 of accessory goal over at Diversey, +14.25 activations at Grand. It was invisible for two
+reasons: **nobody adds the rep targets up**, and a month whose schedule is COMPLETE sums to 1 either
+way, so it vanishes at month end and appears exactly when a rep looks at their target.
+
+**THE FIX.** The share is taken on CONCRETE hours, which sum to the store's concrete hours exactly in
+every store and at every date; projection stays on the per-day spread inside `compute_scope`.
+**Verified live: `share_total = 1.000000` for all 18 targeted stores, at both mid-month and month
+end, with every apportioned goal footing to $0.00 of difference.**
+
+### §COMMCALC-89.3 ★ DEFECT TWO: A SHARE THAT COULD NOT BE MEASURED WAS A SHARE OF ZERO ★
+
+The §COMMCALC-87.4 refusal, in the second place it bites. **22 of 86 live rep-rows** have no row in
+the schedule; `rep_share` resolved to `0.0` and the rep was handed a target of **$0.00**, which reads
+as *"you have no goal to hit"* rather than *"nobody recorded your hours"*. Nine of them sold boxes.
+
+A person scheduled a REAL zero is a different fact and keeps a share of 0.0 — the schedule recorded a
+day for them and it was empty. That distinction is carried by `scope_hours_by_day` returning `{}`
+rather than `{day: 0.0}`, which is now load-bearing and locked.
+
+### §COMMCALC-89.4 ONE HOME — AND ONE PRINCIPLE ACROSS BOTH LADDERS
+
+`commcalc/proportional_split` (PURE) holds three things and nothing else:
+
+- **`share_of` / `shares_for_scope`** — the proportion, and the refusal. Its basis vocabulary is
+  **drawn from `plan_productivity`, not restated**, because *"we could not measure this person"* is
+  ONE fact across the commission ladder and the target ladder, and two vocabularies for it would
+  eventually disagree about which reps are in it. `shares_for_scope` REPORTS `share_total` rather
+  than assuming it is 1.0 — the defect above made it 1.58 and nothing said so.
+- **`largest_remainder`** — the whole-unit footing rule, **MOVED here verbatim** from
+  `accessory_order_plan._largest_remainder`, which now dereferences it. No order quantity moves.
+- **`largest_remainder_cents`** — its money sibling, which fixes the independently rounded shares
+  that left Narragansett's rep goals **$1,689.99 against a $1,690.00** store goal.
+
+`apportion` divides a scope's goals so each goal's parts foot, with whole-unit goals asked in whole
+things (a rep is asked for 4 activations, not 4.14). **The parts foot to the MEASURED share of the
+goal, never absorbing an absent rep's slice**: handing it to the people who WERE measured would raise
+their targets because a third party's schedule was not published. The shortfall is reported, not
+absorbed.
+
+**THE TWO LADDERS NOW EXPRESS ONE PRINCIPLE.** The commission tier ladder of §COMMCALC-87 is
+hours-proportional by construction — boxes per 100 SCHEDULED hours — and the target ladder is
+hours-proportional by apportionment. Both answer with a basis, both draw that basis from the same
+home, and both refuse rather than fabricate when the hours are not there.
+
+### §COMMCALC-89.5 PROOF, AND THE LOCKS
+
+`backend/harness_employee_target_share.py` — **55 checks, DB-free**: the live over-sum shape
+reproduced from a fixture of the real schedule pattern (§A), the unmeasurable rep and the real zero
+told apart (§B), the parts footing for money and whole units including the Narragansett cent (§C),
+cross-tenant non-reachability (§D), §L the lock — **the footing rule has exactly ONE implementation**,
+the router asks the one home for the share, on CONCRETE hours, decides measured by the ALLOWLIST, and
+BLANKS rather than zeroes an unmeasured rep's goals — and §Z, six armed negative controls.
+
+**SEE ALSO:** §CORE-17.3 (the scope-day grain and the estimate rule) § §COMMCALC-02.4 (one monthly
+arithmetic, spread over scheduled hours) § §COMMCALC-87.4 (a figure nobody measured is not a figure
+of zero) § §COMMCALC-88 (the rep-facing surface of the same principle) § §CORE-01.5 (the section
+register).

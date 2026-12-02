@@ -1416,6 +1416,16 @@ on:
       # column, and the return-token home the ratchet counts copies against.
       - "backend/harness_plan_ratio_tiers.py"
       - "backend/harness_plan_ratio_tiers_lock.py"
+      # The rep-facing tier target (index COMMCALC-88) and the hours-proportional employee target
+      # (index COMMCALC-89) read the SAME tier rows and the SAME scheduled hours the pay path does,
+      # so a change to any of those homes must re-run their proofs too.
+      - "backend/harness_rep_tier_targets.py"
+      - "backend/harness_rep_tier_targets_lock.py"
+      - "backend/harness_employee_target_share.py"
+      - "backend/app/modules/commcalc/plan_tier_targets.py"
+      - "backend/app/modules/commcalc/proportional_split.py"
+      - "backend/app/modules/commcalc/targets_engine.py"
+      - "backend/app/modules/commcalc/accessory_order_plan.py"
       - "backend/app/modules/commcalc/plan_productivity.py"
       - "backend/app/modules/commcalc/device_vocabulary.py"
       - "backend/app/modules/commcalc/commission_engine.py"
@@ -2329,6 +2339,15 @@ jobs:
       - name: Run the ratio-tier lock (the department declaration stays a REQUIRED argument, no department or rate literal comes back, every mig-059/273/1142 tier column stays round-tripped through the one save path, the measuring bases stay an allowlist, the hours join stays on token_key, and the return-token copy count may only SHRINK - index COMMCALC-87)
         working-directory: backend
         run: python3 harness_plan_ratio_tiers_lock.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the rep tier-target proof (the ladder is the plan's OWN tier rows, the box ask CEILS, a tenant with no bands gets no borrowed ladder, a rep whose hours cannot be measured gets no fabricated target, and both 2026-12 rep PDFs tie out - index COMMCALC-88)
+        working-directory: backend
+        run: python3 harness_rep_tier_targets.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the rep tier-target lock (the ladder argument stays REQUIRED, the surface measures nothing and selects no band of its own, no threshold literal comes back, require_org stays the endpoint's first statement, and the label check stays wired to the surface that renders labels - index COMMCALC-88)
+        working-directory: backend
+        run: python3 harness_rep_tier_targets_lock.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the employee target share proof (a target is proportional to the hours the person is SCHEDULED, the share is taken on CONCRETE hours so the shares sum to exactly one, the parts foot to the cent, a person the schedule holds no row for is NAMED rather than given a goal of zero, and the footing rule has exactly ONE implementation - index COMMCALC-89)
+        working-directory: backend
+        run: python3 harness_employee_target_share.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the declared-metric catalog lock (ONE home for what a business declares daily; no second copy of the vocabulary, no caller reaching past it - index 72)
         working-directory: backend
         run: python3 harness_metric_catalog_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
