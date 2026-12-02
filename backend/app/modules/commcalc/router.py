@@ -44981,6 +44981,62 @@ def live_login_calibrate(sid: str, body: dict = Body(default={}), org_id: str = 
                                editing=body.get("reports") if isinstance(body, dict) else None)
 
 
+@router.get("/mapped-reports")
+def mapped_reports(org_id: str = ORG_ID):
+    """EVERY REPORT THIS COMPANY HAS MAPPED, ACROSS ALL ITS LOGINS — the Upload page's own door.
+
+    OWNER 2026-12-02, verbatim, about delivering a file from inside the portal-login editor: *"this is
+    not the right way to do it it is miximng two different sources"*. He is right. That editor exists to
+    configure a SCHEDULED LOGIN; a file somebody hands over is a different act, and burying its only
+    door inside a screen about pulling made the one route a non-wireless tenant has impossible to find
+    (and his login is switched off, so the screen reads as dead besides).
+
+    NOTHING IS RE-DERIVED HERE, and that is the point of this endpoint existing rather than a second
+    declaration:
+      · which reports a login declares, and how each is calibrated → `report_declaration.rows`, the
+        SAME one derivation `GET /data-sources/{sid}/reports` serves to the editor;
+      · where a report's rows land → `report_landing.landing_table`, the one home for that fact;
+      · where those rows then show up → `landing_identity.shows_in_for_table`, the one home every
+        upload surface already renders through `components/ShowsIn.tsx`.
+
+    MAPPED means `column_bindings` is set: the person has said which column is the amount, the
+    employee, the line and the date. A declared-but-unmapped report is returned too, with `mapped`
+    false and the declaration's own `problems` sentence, because a tile that silently omits a report
+    somebody declared is the same dead end from the other side — but it is not offered for upload.
+
+    Read-only, org-scoped, never 500s a page."""
+    require_org(org_id)
+    from app.modules.commcalc import report_declaration as rd
+    from app.modules.commcalc import report_landing as rl
+    try:
+        srcs = _ds_rows(sb().schema("commcalc").table("data_source")
+                        .select("id,label,processor,portal_reports,portal_calibration")
+                        .eq("org_id", org_id).limit(500))
+    except Exception as e:                                     # pragma: no cover - I/O guard
+        print(f"WARN mapped_reports data_source read failed: {e}")
+        srcs = []
+    out = []
+    for src in srcs:
+        proc = str(src.get("processor") or "")
+        for r in rd.rows(src) or []:
+            table = rl.landing_table(proc, r.get("target"))
+            out.append({
+                "source_id": src.get("id"), "source_label": src.get("label") or None,
+                "processor": proc,
+                "key": r.get("key"), "label": r.get("label") or r.get("key"),
+                # A report is uploadable when somebody has said how to READ its columns AND this
+                # version knows where its rows go. Both are stated, so a tile can explain itself.
+                "mapped": bool(r.get("column_bindings")),
+                "lands_in": table or None,
+                "problems": r.get("problems") or "",
+                "shows_in": _landing.shows_in_for_table(table or None),
+            })
+    out.sort(key=lambda x: (not x["mapped"], (x["source_label"] or ""), x["label"] or ""))
+    return {"reports": out, "mapped_count": sum(1 for r in out if r["mapped"]),
+            # The door every uploadable row posts to, named once here rather than typed on the page.
+            "upload_path": "/commcalc/pos-report/upload"}
+
+
 @router.get("/data-sources/{sid}/reports")
 def data_source_reports(sid: str, org_id: str = ORG_ID):
     """THIS login's declared reports, as the rows an operator edits (index §COMMCALC-48).
