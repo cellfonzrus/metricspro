@@ -251,6 +251,13 @@ ENVELOPE_UNDISPOSED_DEFAULT_DAYS = 2       # a DM took it; no record of where it
 ENVELOPE_LOOKBACK_DAYS = 60                # how far back to look at all — bounds the scan, always
 
 
+def _closing_columns():
+    """The declared input columns for the drawer — `envelope_report.CLOSING_SELECT`, the one list
+    (owner report 2026-12-02). Function-level import keeps this module's import list unchanged."""
+    from app.modules.closing import envelope_report as _er
+    return _er.CLOSING_SELECT
+
+
 def _envelope_alert_days(client, org_id):
     """(uncollected_days, undisposed_days). Per-org config > house default. 0 disables that half.
 
@@ -291,10 +298,12 @@ def _p_closing_envelope_outstanding(client, org_id, ctx):
     since = (now - timedelta(days=ENVELOPE_LOOKBACK_DAYS)).date().isoformat()
     try:
         rows = (client.schema("commcalc").table("daily_closing")
-                # The drawer's era rule lives in envelope_report; this hand-spelled list feeds it,
-                # so it carries both eras' columns (owner bug 2026-10-02).
-                .select("id,close_date,store_code,employee_name,"
-                        "t_cash,store_cash,epay_cash,epay_on_cash")
+                # The drawer's INPUT COLUMNS are a fact of `envelope_report`, not of this caller:
+                # `CLOSING_SELECT` is the one list, and reading it here instead of spelling a column
+                # set by hand is what makes the mig-111 `tenders` JSONB arrive with the row (owner
+                # report 2026-12-02 — a column not asked for reads as $0.00 and is indistinguishable
+                # from a register that took no cash).
+                .select(_closing_columns())
                 .eq("org_id", org_id).gte("close_date", since).limit(20000).execute().data) or []
     except Exception:
         return []
@@ -333,12 +342,19 @@ def _p_closing_envelope_outstanding(client, org_id, ctx):
         except Exception:
             return 0.0
 
+    # The org's DECLARED tender axis — the required argument for "how much cash is in this envelope"
+    # (§29.15, owner report 2026-12-02). Read ONCE here, not per row: an alert that measured only the
+    # built-in cash column would under-report a tenant's second declared register, and silently
+    # under-reporting outstanding cash is the failure this provider exists to prevent.
+    from app.modules.closing.router import _org_tender_axis as _axis_of
+    _axis = _axis_of(client, org_id)
+
     def _net(r):
         # THE DRAWER, from the one home (owner bug 2026-10-02): this alert used to spell the
         # pre-mig-103 sum itself, which agreed with a mig-103+ row's `t_cash` only because
         # `create_row` zeroes the legacy columns — an invariant nothing held it to.
         from app.modules.closing import envelope_report as _er
-        gross = _er.declared_total_cash(r)
+        gross = _er.declared_total_cash(r, _axis)
         return _env.net_row(gross, r.get("id"), exp_by_row, wd_by_row) if _env is not None else gross
 
     unc_cut = (now - timedelta(days=max(unc_days, 0))).date().isoformat()

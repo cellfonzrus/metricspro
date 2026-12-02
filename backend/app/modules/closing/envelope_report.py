@@ -102,6 +102,20 @@ CLOSING_COLUMNS = (
     "store_cash",        # the legacy pre-mig-103 drawer, BILL PAY EXCLUDED (not the net basis)
     "epay_cash",         # the legacy pre-mig-103 bill-pay cash, REAL and SEPARATE in that era
     "epay_on_cash",      # the mig-103+ bill-payment cash INSIDE t_cash — the basis split's input
+    # The OTHER SIX built-in tenders and the legacy card/other columns. Declared 2026-12-02 for the
+    # reason the rest of this tuple is declared: `standard_tender_amounts` reads them in both eras,
+    # so a caller selecting narrowly would read a card or an other leg as $0.00 and could not tell
+    # that from a day that took no card. (They were read from a `select("*")` caller before the
+    # per-tender breakdown became a fact of this module, which is why the lock only now sees them.)
+    "t_credit", "t_ext_cc", "t_gift", "t_store_acct", "t_zelle", "t_acima",
+    "store_cc",          # the legacy pre-mig-103 card column
+    "epay_cc",           # the legacy pre-mig-103 bill-pay-on-credit column, REAL in that era
+    "other_account",     # the legacy pre-mig-103 Zelle/other column
+    "tenders",           # mig-111 JSONB: every tender the TENANT declared beyond the built-in seven.
+                         # Added 2026-12-02 for exactly the reason this tuple exists: `declared_legs`
+                         # reads it, and a column not asked for is indistinguishable from "took no
+                         # cash on that register" — which is how NY LOGISTICS' second register came
+                         # to be off the drawer on the screens that select narrowly.
     "envelope_picture", "remarks",
 )
 # What every caller actually passes to `.select(...)`, so the query and this tuple cannot drift apart.
@@ -224,23 +238,77 @@ def is_modern_row(closing_row):
     return any(r.get(k) is not None for k in MODERN_COLUMNS)
 
 
-def declared_total_cash(closing_row):
-    """The row's WHOLE declared drawer, bill payments included, in either era (see above).
+def standard_cash_column(closing_row):
+    """The row's drawer as the BUILT-IN cash column holds it, in either era — the `cash` tender's own
+    amount and nothing else.
 
     mig-103+ -> `t_cash`, falling back to legacy `store_cash` (the day-1 rule, unchanged).
     pre-mig-103 -> `store_cash` + `epay_cash`, because in that era those are two separate amounts,
     not a figure and its subset.
 
-    BYTE-IDENTICAL to the previous rule for every mig-103+ row — the fallback is the same one, and
-    live 2026-10-02 no row has `t_cash` set together with `epay_cash` > 0. What changes is the
-    pre-mig-103 rows: they stop understating the drawer by their whole bill-pay leg (78 live rows,
-    one of them by $744.00).
+    This used to be the WHOLE of `declared_total_cash`, and that was the 2026-12-02 defect: the seven
+    built-in columns are the HOUSE axis, not the tenant's, so a tenant that declared a second cash
+    register (NY LOGISTICS' "Cash POS B") had that money in the row and off every total. The drawer is
+    now `declared_total_cash` below, which dereferences the tenant's own declaration; this function is
+    only the standard column's leg of it and is never the answer to "how much cash did this row take".
     """
     r = closing_row or {}
     v = _f(r.get("t_cash")) or _f(r.get("store_cash"))
     if is_modern_row(r):
         return v
     return round(v + _f(r.get("epay_cash")), 2)
+
+
+def standard_tender_amounts(closing_row):
+    """The era-robust amounts for the BUILT-IN SEVEN tenders, keyed by tender_key — the one home for
+    the two column eras (moved here from `closing.router._row_display_tenders`, which now reads it).
+
+    A mig-103+ row carries each tender in its own `t_*` column. A pre-mig-103 sheet_upload row has no
+    `t_*` at all and is re-derived from the legacy store/epay/other split — the EXACT fallback
+    `create_row` applies at write time, so this is a read-time re-derivation and never new math.
+    """
+    r = closing_row or {}
+    cash = standard_cash_column(r)
+    if is_modern_row(r):
+        return {"cash": cash, "credit": _f(r.get("t_credit")), "ext_cc": _f(r.get("t_ext_cc")),
+                "gift": _f(r.get("t_gift")), "store_acct": _f(r.get("t_store_acct")),
+                "zelle": _f(r.get("t_zelle")), "acima": _f(r.get("t_acima"))}
+    return {"cash": cash, "credit": round(_f(r.get("store_cc")) + _f(r.get("epay_cc")), 2),
+            "ext_cc": 0.0, "gift": 0.0, "store_acct": 0.0,
+            "zelle": _f(r.get("other_account")), "acima": 0.0}
+
+
+def declared_legs(closing_row, tender_axis):
+    """Every leg of what ONE row declared — cash / card / other, with the per-tender breakdown —
+    through `tender_config.declared_legs`, the one home for "which declared money is cash".
+
+    `tender_axis` is REQUIRED (`tender_config.declared_axis`): see that module's note. A caller
+    holding no axis cannot answer, rather than answering with the house vocabulary.
+    """
+    from . import tender_config          # function-level: keeps this module's import list empty
+    r = closing_row or {}
+    return tender_config.declared_legs(standard_tender_amounts(r),
+                                       r.get(tender_config.CUSTOM_TENDER_COLUMN), tender_axis)
+
+
+def declared_total_cash(closing_row, tender_axis):
+    """The row's WHOLE declared drawer, bill payments included, in either era — every tender the
+    TENANT declared as cash, not only the built-in cash column (owner report 2026-12-02).
+
+    `tender_axis` is REQUIRED. For a tenant that declared nothing, or whose declaration adds no
+    second cash tender, this is byte-identical to `standard_cash_column` — i.e. to what this function
+    answered before the axis existed. For NY LOGISTICS it stops understating the drawer by its whole
+    second register ($702.00 across 14 live rows on 2026-12-02).
+    """
+    return declared_legs(closing_row, tender_axis)["cash"]
+
+
+def declared_total_card(closing_row, tender_axis):
+    """The same question for the CARD leg — the tenant's declared credit tenders, all of them. The
+    card total was wrong for exactly the same reason and in the same rows ($3,055.28 of "Credit
+    POS B" across 14 live NY LOGISTICS rows), so it is fixed by the same dereference rather than
+    left as the sibling that proves the patchwork."""
+    return declared_legs(closing_row, tender_axis)["card"]
 
 
 def declared_billpay_cash(closing_row):
@@ -260,7 +328,7 @@ def declared_billpay_cash(closing_row):
     return _f(r.get("epay_cash"))
 
 
-def expected_cash(closing_row, basis=ENVELOPE_BASIS_DEFAULT):
+def expected_cash(closing_row, tender_axis, basis=ENVELOPE_BASIS_DEFAULT):
     """The cash this envelope SHOULD hold on `basis` — via deposit_recon.cash_for_basis, the one home.
 
     basis='total_cash' (the default) is BYTE-IDENTICAL to this function before the selector existed, so
@@ -268,11 +336,11 @@ def expected_cash(closing_row, basis=ENVELOPE_BASIS_DEFAULT):
     """
     from . import deposit_recon          # function-level: keeps this module's import list empty
     r = closing_row or {}
-    return deposit_recon.cash_for_basis(declared_total_cash(r), declared_billpay_cash(r),
+    return deposit_recon.cash_for_basis(declared_total_cash(r, tender_axis), declared_billpay_cash(r),
                                         normalize_envelope_basis(basis))
 
 
-def declared_components(closing_row):
+def declared_components(closing_row, tender_axis):
     """PURE: all three cash figures for ONE row, keyed by basis — {total_cash, store_cash,
     bill_payment_cash}.
 
@@ -282,7 +350,7 @@ def declared_components(closing_row):
     """
     from . import deposit_recon          # function-level: keeps this module's import list empty
     r = closing_row or {}
-    return deposit_recon.cash_components(declared_total_cash(r), declared_billpay_cash(r),
+    return deposit_recon.cash_components(declared_total_cash(r, tender_axis), declared_billpay_cash(r),
                                          bases=ENVELOPE_BASES)
 
 
@@ -321,7 +389,7 @@ def count_fields(expected, counted, tolerance=0.0):
 COUNT_BASIS_COLUMN = "basis"            # commcalc.envelope_count.basis (mig 1036)
 
 
-def count_row_fields(closing_row, counted, tolerance=0.0, basis=None):
+def count_row_fields(closing_row, counted, tender_axis, tolerance=0.0, basis=None):
     """PURE: everything a `commcalc.envelope_count` row records about the money — the expected
     snapshot, what was counted, the variance, the short/over verdict, AND which cash basis the
     count was scored on. The amounts come from `count_fields` (the shared truth table, unchanged);
@@ -329,7 +397,7 @@ def count_row_fields(closing_row, counted, tolerance=0.0, basis=None):
     degrades to the historical default rather than to a formula-less word.
 
     Returned as the insert body's own keys, so the caller spreads it and cannot drop the basis."""
-    expected = expected_cash(closing_row, basis)
+    expected = expected_cash(closing_row, tender_axis, basis)
     out = dict(count_fields(expected, counted, tolerance))
     out[COUNT_BASIS_COLUMN] = normalize_envelope_basis(basis)
     return out
@@ -385,7 +453,7 @@ def chargeback_parent_row(org_id, closing_row, employee_id, employee_name, amoun
     }
 
 
-def report_row(closing_row, count_row, chargeback, ver_row, market,
+def report_row(closing_row, count_row, chargeback, ver_row, market, tender_axis,
                basis=ENVELOPE_BASIS_DEFAULT):
     """PURE: one envelope-report line — the closing row's identity + declared money + envelope
     photo ref, the management count (when one exists), and the linked chargeback status.
@@ -400,7 +468,7 @@ def report_row(closing_row, count_row, chargeback, ver_row, market,
     cb = chargeback or {}
     v = ver_row or {}
     counted = c.get("counted_amount")
-    comp = declared_components(r)
+    comp = declared_components(r, tender_axis)
     out = {
         "closing_row_id": r.get("id"),
         "close_date": str(r.get("close_date") or "")[:10],

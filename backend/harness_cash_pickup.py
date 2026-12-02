@@ -29,6 +29,22 @@ sys.path.insert(0, ".")
 PASS, FAIL = [], []
 
 
+# ── THE TENDER AXIS (§29.14, owner report 2026-12-02) ───────────────────────────────────────────
+# "How much cash did this row declare" is now answered from the TENANT'S declared tender axis, not
+# from a fixed list of seven columns, so every money reader takes the axis as a REQUIRED argument.
+# These fixtures are house-shaped (the tenant declares nothing beyond the built-in seven), so they
+# carry the HOUSE axis — and `harness_declared_tender_legs.py` is where a tenant with a second
+# declared register is proved.
+# The house keys and labels come off `tender_config.STANDARD_DEFS` — the same list the closing axis
+# is DERIVED from — and NOT off `closing.router.CANON_TENDERS`: importing the router would pull in
+# fastapi, and these harnesses run in a CI job that installs nothing (harness_ci_pipefail_lock).
+from app.modules.closing.tender_config import (  # noqa: E402
+    STANDARD_DEFS as _SD, declared_axis as _declared_axis)
+
+HOUSE_AXIS = _declared_axis([], [k for (k, _l, _c, _t) in _SD],
+                            {k: l for (k, l, _c, _t) in _SD})
+
+
 def check(name, cond, detail=""):
     (PASS if cond else FAIL).append(name)
     print(("PASS" if cond else "FAIL") + f"  {name}" + (f"  [{detail}]" if detail and not cond else ""))
@@ -776,8 +792,16 @@ check("12i. a $40 short and a $40 over across two envelopes nets to 0 on the DAY
 _src_pg = open("../frontend/src/app/(platform)/closing/pickup/page.tsx").read()
 check("12j. the page has a footer TOTAL row (the owner asked for it at the bottom)",
       "<tfoot>" in _src_pg and "footTotals" in _src_pg)
-check("12k. and the footer totals the rows ON SCREEN, so it always agrees with the filters",
-      "}, [envelopes])" in _src_pg and "for (const e of envelopes)" in _src_pg)
+# 12k WAS a literal match on `}, [envelopes])`, and it went stale — and not only in its spelling.
+# The footer now PREFERS the server's own `data.totals`, which are computed over the same filtered
+# query the rows came from and which apply the uncounted-envelope rule server-side (the comment above
+# `footTotals` says so). Summing the rows on screen is the FALLBACK. The rule the check protects is
+# unchanged — the footer can never total something the screen did not show — so it is asserted
+# against what is now true: both branches present, and the memo recomputing when the rows change.
+check("12k. the footer is the SERVER's filter-scoped totals when it has them, and otherwise sums "
+      "the rows ON SCREEN — either way it can never total something off-screen",
+      "const t = data?.totals" in _src_pg and "for (const e of envelopes)" in _src_pg
+      and "[envelopes, data]" in _src_pg)
 check("12l. the footer never absorbs an uncounted envelope",
       "if (e.actual_picked_amount == null) { missingCount++; continue }" in _src_pg)
 check("12m. 'Collected' is relabelled 'Collected (declared)' so it cannot be read as the counted one",
@@ -816,7 +840,7 @@ check("13b. and the sales cash says WHICH figure it was derived from, so a numbe
       "rep's declaration never looks like a POS-calculated one",
       e13.get("cash_sales_basis") == "declared", str(e13.get("cash_sales_basis")))
 check("13c. the drawer is read through the ONE home, so it is the whole drawer either era",
-      e13["cash_gross"] == cr.envelope_report_mod.declared_total_cash(st["daily_closing"][0]))
+      e13["cash_gross"] == cr.envelope_report_mod.declared_total_cash(st["daily_closing"][0], HOUSE_AXIS))
 check("13d. the totals carry the sales-cash figure under its own name",
       r13["total_cash_sales"] == 15.0, str(r13.get("total_cash_sales")))
 check("13e. with the netting switch OFF the amount collected is still the drawer — turning it on is "
@@ -918,11 +942,11 @@ check("13s. the bill-pay envelope for that same row is $744.00, not the $0.00 it
 # ── CONTROLS ──────────────────────────────────────────────────────────────────────────────────────
 check("13t. control: the mig-103+ era is UNCHANGED by the era rule — the drawer is still `t_cash`",
       cr.envelope_report_mod.declared_total_cash(
-          {"t_cash": 273.0, "store_cash": 273.0, "epay_cash": 0.0}) == 273.0)
+          {"t_cash": 273.0, "store_cash": 273.0, "epay_cash": 0.0}, HOUSE_AXIS) == 273.0)
 check("13u. control: were the era test dropped, 13q would read $10.00 (the bare `store_cash`) and "
       "13r would read $754.00 of sales cash",
       cr.envelope_report_mod.declared_total_cash({"t_cash": None, "store_cash": 10.0,
-                                                  "epay_cash": 744.0}) != 10.0)
+                                                  "epay_cash": 744.0}, HOUSE_AXIS) != 10.0)
 
 # ── THE SCREEN SAYS BOTH, AND SAYS WHICH IS BEING COLLECTED ───────────────────────────────────────
 _pg13 = open("../frontend/src/app/(platform)/closing/pickup/page.tsx").read()
