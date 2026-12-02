@@ -99,6 +99,7 @@ DB-free under `env -i`.
 """
 from __future__ import annotations
 
+from app.modules.commcalc import proportional_split as _prop_split
 from app.modules.commcalc import accessory_order_catalog as _cat
 from app.modules.commcalc import demand_projection as _dp
 
@@ -282,21 +283,13 @@ def model_rows(units_by_model, *, months, lifecycle=None, horizon_months=DEFAULT
 
 
 # ── THE ORDER ────────────────────────────────────────────────────────────────────────────────────
-def _largest_remainder(total, shares):
-    """`total` whole units split by `shares` so the parts SUM TO `total`. PURE.
-
-    Proportional shares rounded independently miss by units. The floor of each exact share is taken
-    first and the residue handed to the largest fractional remainders, which is the same rule §61 uses
-    for the accessory target split."""
-    if not shares:
-        return []
-    exact = [total * s for s in shares]
-    base = [int(e) for e in exact]
-    residue = total - sum(base)
-    order = sorted(range(len(shares)), key=lambda i: (-(exact[i] - base[i]), -shares[i], i))
-    for i in range(residue):
-        base[order[i % len(order)]] += 1
-    return base
+#: WHOLE-UNIT FOOTING — DEREFERENCED, NOT COPIED (§COMMCALC-89). This rule used to live here as a
+#: private function. It now lives in `commcalc/proportional_split`, beside its MONEY sibling and
+#: beside the share arithmetic the employee targets need, because "do these parts add up" is one
+#: question with one answer and this module was the only place that had it. Behaviour is unchanged —
+#: the function was moved verbatim — so no order quantity moves. `harness_employee_target_share.py`
+#: §L fails the build if a second copy of the rule reappears anywhere.
+_largest_remainder = _prop_split.largest_remainder
 
 
 def accessory_rows(projected_devices, *, mix, plan):

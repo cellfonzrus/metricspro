@@ -51,6 +51,7 @@ from app.modules.commcalc import accessory_order_drilldown as _aopdd   # 2026-10
 from app.modules.commcalc import demand_projection as _dp   # 2026-10-29 — THE device velocity/horizon projection + device-line test (§COMMCALC-49; pure)
 from app.modules.commcalc import device_vocabulary as _devvocab   # 2026-10-30 — THE one place to ask which departments an org calls a device (§COMMCALC-49)
 from app.modules.commcalc import plan_productivity as _plan_prod   # 2026-11-30 — THE ratio band, its basis and the hours join (§COMMCALC-87)
+from app.modules.commcalc import proportional_split as _prop_split   # 2026-12-02 — THE hours-proportional share, its basis, and parts that foot (§COMMCALC-89)
 from app.modules.commcalc import plan_tier_targets as _tier_targets   # 2026-12-02 — THE rep-facing tier target, derived from the plan's OWN tier rows (§COMMCALC-88)
 from app.modules.commcalc import plan_workflow as _planwf   # 2026-11-01 — THE "which plan am I on, and what can replace it" workflow (index §COMMCALC-54; pure)
 from app.modules.commcalc import spiff_impact as _spiffimp   # 2026-10-08 — ONE pay type against a store's commission revenue and profit (index §60)
@@ -33955,24 +33956,57 @@ def get_target_calendar(
                                                          end - _timedelta(days=1), catalog))
     month_end = end - _timedelta(days=1)
 
-    # Employee target PRORATION (#10/#11): a rep's monthly target = the store monthly × the rep's
-    # share of the store's scheduled hours (projected to the full month), NOT the full store target.
-    # compute_scope then spreads it over the rep's days, so Σ(rep days) = store_monthly × rep_share.
+    # ★ A TARGET IS PROPORTIONAL TO THE HOURS THE PERSON IS SCHEDULED ★ (owner, 2026-12-02: *"a
+    # person with 30 hours cannot ahve the same target as the one with 100 hours … that is the USp
+    # for this platform"*). A rep's monthly target is the store monthly × the rep's share of the
+    # store's scheduled hours; `compute_scope` below then spreads THAT over the rep's own days, so
+    # Σ(rep days) = store_monthly × rep_share.
+    #
+    # ⚠ THE SHARE IS TAKEN ON **CONCRETE** HOURS, AND THAT IS A FIX, NOT A STYLE (§COMMCALC-89).
+    # It used to project both calendars with `project_future_hours` first. That projector fills a
+    # scope's not-yet-scheduled days from its own weekday pattern — right for deciding WHICH DAYS a
+    # goal lands on, wrong for deciding HOW MUCH of the goal is this rep's, because the two
+    # projections do not add up: a STORE has a concrete shift nearly every day and projects almost
+    # nothing, while an individual REP works some days and has every matching weekday filled in. So
+    # each rep's numerator grew and the store's denominator did not. Measured live on LuxeLink as at
+    # 15 October 2026, Σ(rep share) was **1.5756** at Diversey and 1.5510 at Grand — the reps of one
+    # store collectively targeted at 158% of their store's own goal, invisible because nobody adds
+    # the rep targets up. Concrete hours sum to the store's concrete hours EXACTLY, in every store
+    # and at every date, which is why the share is taken on them.
+    #
+    # ⚠ AND IT ANSWERS WITH A BASIS. A rep with no row on the schedule has an UNKNOWN share, not a
+    # share of zero, and apportioning by 0.0 handed them a target of $0 that reads as "you have no
+    # goal" rather than "nobody published your hours" — twelve of LuxeLink's 35 October reps, nine of
+    # whom sold boxes. The share arithmetic and the refusal both live in ONE home,
+    # `commcalc/proportional_split`, which the commission ladder's basis vocabulary is drawn from so
+    # the two surfaces express one principle rather than two.
     rep_share = 1.0
+    rep_share_basis = None
     if rep_arg:
-        store_hours = targets_engine.scope_hours_by_day(shifts, store_code, None)
-        store_eff = {**store_hours, **targets_engine.project_future_hours(store_hours, today, month_end)}
-        rep_eff = {**hours_by_day, **targets_engine.project_future_hours(hours_by_day, today, month_end)}
-        sh, rh = sum(store_eff.values()), sum(rep_eff.values())
-        rep_share = (rh / sh) if sh > 0 else 0.0
-        monthly = {c: round((v or 0) * rep_share, 2) for c, v in monthly.items()}
+        store_concrete = sum(targets_engine.scope_hours_by_day(shifts, store_code, None).values())
+        rep_concrete = (sum(hours_by_day.values()) if hours_by_day else None)
+        _sh = _prop_split.share_of(rep_concrete, store_concrete)
+        rep_share_basis = _sh
+        if _prop_split.basis_is_measured(_sh["basis"]):
+            rep_share = _sh["share"]
+            monthly = {c: round((v or 0) * rep_share, 2) for c, v in monthly.items()}
+        else:
+            # NOT MEASURED. The goals are blanked rather than zeroed, and the surface renders the
+            # reason: a target of $0.00 is a plausible-looking answer and that is how this hides.
+            rep_share = None
+            monthly = {c: None for c in monthly}
 
     result = targets_engine.compute_scope(monthly, hours_by_day, actuals_by_day, today,
                                           round_counts=True, month_end=month_end,
                                           catalog=catalog, period=period)
     result.update({
         'period': period, 'scope': scope, 'store_code': store_code,
-        'rep': rep_arg, 'monthly_targets': monthly, 'rep_share': round(rep_share, 4),
+        'rep': rep_arg, 'monthly_targets': monthly,
+        'rep_share': (round(rep_share, 4) if rep_share is not None else None),
+        # THE BASIS TRAVELS WITH THE NUMBER (§COMMCALC-89). None for a store scope, where there is
+        # no share to measure; for a rep scope it says `measured`, or WHY not, in the pay path's own
+        # words. A surface that reads `rep_share` without reading this can still only render None.
+        'rep_share_basis': rep_share_basis,
         'grains': list(targets_engine.GRAINS),
     })
     # THE PICKER (owner 2026-11-27: *"it should only shpow the name of the person whoc is logged in
