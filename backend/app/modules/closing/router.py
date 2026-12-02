@@ -456,27 +456,57 @@ _SUBMISSIONS_MAX_STATUS_DATES = 45   # bound _b2b_day replays on a very wide dat
 
 
 def _row_display_tenders(r: dict) -> dict:
-    """Best-effort per-tender breakdown for ONE submitted row. A row with any t_* column populated
-    (mig103+, both manual and sheet-sourced once the tenant is on the new form) reads those directly.
-    A pre-mig103 sheet_upload row (no t_* at all) falls back to the legacy store_cash/store_cc/
-    epay_cash/epay_cc/other_account split — the EXACT SAME fallback create_row already applies at
-    write time (see POST /row above) — so this is a pure read-time re-derivation, not new math."""
-    # The era test is `envelope_report.is_modern_row` — the ONE home for it (owner bug 2026-10-02);
-    # this tuple used to be spelled here and a narrower version of it in two other places.
-    has_t = envelope_report_mod.is_modern_row(r)
-    if has_t:
-        return {"cash": envelope_report_mod.declared_total_cash(r),
-                "credit": _f(r.get("t_credit")), "ext_cc": _f(r.get("t_ext_cc")),
-                "gift": _f(r.get("t_gift")), "store_acct": _f(r.get("t_store_acct")),
-                "zelle": _f(r.get("t_zelle")), "acima": _f(r.get("t_acima"))}
-    # The legacy drawer rule is NOT re-derived here: `envelope_report.declared_total_cash` is the one
-    # home for "how much cash did this row declare" in BOTH eras (owner bug 2026-10-02), and it gives
-    # exactly this sum for a pre-mig-103 row. The credit leg keeps its own sum — there is no basis math
-    # on credit and so no shared home to read.
-    return {"cash": envelope_report_mod.declared_total_cash(r),
-            "credit": round(_f(r.get("store_cc")) + _f(r.get("epay_cc")), 2),
-            "ext_cc": 0.0, "gift": 0.0, "store_acct": 0.0,
-            "zelle": _f(r.get("other_account")), "acima": 0.0}
+    """Best-effort per-tender breakdown for ONE submitted row, for the BUILT-IN SEVEN tenders only.
+
+    Both column eras are `envelope_report.standard_tender_amounts` — the one home this function's own
+    body used to be (moved there 2026-12-02 so the classification in `tender_config.declared_legs`
+    can read it without importing this router). A pre-mig103 sheet_upload row is re-derived from the
+    legacy store_cash/store_cc/epay_cash/epay_cc/other_account split, the EXACT fallback create_row
+    applies at write time, so this is a read-time re-derivation and never new math.
+
+    NOT the answer to "how much cash/card did this row declare": a tenant that declared a second cash
+    register carries it outside these seven columns. That answer is `_row_declared_legs` below."""
+    return envelope_report_mod.standard_tender_amounts(r)
+
+
+def _org_tender_axis(client, org_id) -> dict:
+    """The org's DECLARED tender axis — the required argument every money reader now carries, so that
+    "which of this row's money is cash" is answered from `commcalc.closing_tender_def.recon_class`
+    and never from a list of columns a caller chose itself (owner report 2026-12-02; §29.15).
+
+    One org-scoped read, cached per request by the callers that loop (org_ctx / the endpoint). A
+    tenant that declared nothing gets the house axis from `tender_config.declared_axis` — the same
+    fallback `tender_axis` has always applied — so its behaviour is byte-identical."""
+    from . import tender_config
+    try:
+        defs, _maps = tender_config.load_tender_config(client, org_id)
+    except Exception:
+        defs = []
+    return tender_config.declared_axis(defs, CANON_TENDERS, CANON_TENDER_LABEL)
+
+
+def _merge_leg_parts(leg_rows, leg):
+    """Fold the per-row register breakdowns of a store-day into one list, summed per tender key and
+    kept in the axis order each row already carried. `leg=None` folds the `unclassified` parts — the
+    money sitting on a key the org has NOT declared, which a surface must be able to SAY rather than
+    quietly add to a leg or drop (owner directive 2026-10-30)."""
+    agg, order = {}, []
+    for lg in (leg_rows or []):
+        parts = (lg.get("unclassified") or []) if leg is None else ((lg.get("parts") or {}).get(leg) or [])
+        for p in parts:
+            k = p.get("key")
+            if k not in agg:
+                agg[k] = {"key": k, "label": p.get("label") or k, "amount": 0.0}
+                order.append(k)
+            agg[k]["amount"] = round(agg[k]["amount"] + _f(p.get("amount")), 2)
+    return [agg[k] for k in order if agg[k]["amount"]]
+
+
+def _row_declared_legs(r: dict, tender_axis: dict) -> dict:
+    """What ONE row declared as cash / card / other, with the per-register breakdown — through
+    `envelope_report.declared_legs` → `tender_config.declared_legs`, the one home. `tender_axis` is
+    required; see `tender_config.declared_legs`."""
+    return envelope_report_mod.declared_legs(r, tender_axis)
 
 
 def _row_epay_display(r: dict) -> dict:
@@ -587,7 +617,10 @@ def closing_submissions(date_from: str = None, date_to: str = None,
         _tdefs, _tmaps = tender_config.load_tender_config(client, org_id)
         tlabels = {d.get("tender_key"): (d.get("label") or d.get("tender_key")) for d in _tdefs}
     except Exception:
-        tlabels = {}
+        _tdefs, tlabels = [], {}
+    # The DECLARED axis, once per request — what makes "which money is cash" the tenant's answer
+    # rather than this endpoint's own column list (owner report 2026-12-02, §29.15).
+    _axis = tender_config.declared_axis(_tdefs, CANON_TENDERS, CANON_TENDER_LABEL)
 
     can_review = _can_mgmt_review(_caller_perms(client, authorization))
 
@@ -610,8 +643,11 @@ def closing_submissions(date_from: str = None, date_to: str = None,
         d = r.get("close_date")
         mkt = market_by_code.get(code) or ""
         tenders = _row_display_tenders(r)
-        declared_cash = tenders["cash"]
-        declared_credit = round(tenders["credit"] + tenders["ext_cc"], 2)
+        # Declared cash / card are the TENANT'S legs, not these seven columns: a tenant with a second
+        # declared cash register had that money off the gate entirely before 2026-12-02 (§29.15).
+        _legs = _row_declared_legs(r, _axis)
+        declared_cash = _legs["cash"]
+        declared_credit = _legs["card"]
 
         gate_status, reasons, b2b_cash, b2b_card = "not_computed", [], None, None
         # retail-ops-25 (PACKAGE B, OWNER DIRECTIVE 2026-08-03 "one tile for cash short and one for
@@ -659,7 +695,16 @@ def closing_submissions(date_from: str = None, date_to: str = None,
             "t_cash": tenders["cash"], "t_credit": tenders["credit"], "t_ext_cc": tenders["ext_cc"],
             "t_gift": tenders["gift"], "t_store_acct": tenders["store_acct"], "t_zelle": tenders["zelle"],
             "t_acima": tenders["acima"], "custom_tenders": custom_tenders_display,
-            "total_collected": round(sum(tenders.values()), 2),
+            # The declared legs (§29.15) ride BESIDE the seven columns, with the per-register
+            # breakdown, so accounting and DM verification see POS A and POS B separately AND added
+            # up (owner 2026-12-02) — and so `total_collected` stops dropping every declared tender
+            # the tenant added beyond the built-in seven.
+            "declared_cash": _legs["cash"], "declared_card": _legs["card"],
+            "declared_cash_parts": _legs["parts"]["cash"], "declared_card_parts": _legs["parts"]["card"],
+            "declared_cash_label": tender_config.legs_label(_legs["parts"]["cash"]),
+            "declared_card_label": tender_config.legs_label(_legs["parts"]["card"]),
+            "undeclared_tenders": _legs["unclassified"],
+            "total_collected": round(_legs["cash"] + _legs["card"] + _legs["other"], 2),
             "acc_sale": _f(r.get("acc_sale")),
             "epay_on_cash": _f(r.get("epay_on_cash")), "epay_on_credit": _f(r.get("epay_on_credit")),
             "epay_on_acima": _f(r.get("epay_on_acima")),
@@ -1185,7 +1230,10 @@ def _closing_summary_org_ctx(client, org_id) -> dict:
         _tdefs, _tmaps = tender_config.load_tender_config(client, org_id)
         tlabels = {d.get("tender_key"): (d.get("label") or d.get("tender_key")) for d in _tdefs}
     except Exception:
-        tlabels = {}
+        _tdefs, tlabels = [], {}
+    # The DECLARED tender axis, hoisted here with every other date-independent org lookup: it is the
+    # required argument for "which of this row's money is cash" (owner report 2026-12-02, §29.15).
+    tender_axis_ctx = tender_config.declared_axis(_tdefs, CANON_TENDERS, CANON_TENDER_LABEL)
     # N3 (2026-07-30 nit sweep): guard this roster fetch — previously unguarded, so a transient
     # storeops.stores failure would 500 the WHOLE /closing/summary request. `roster_ok` lets the
     # caller (closing_summary) neutralize an active market filter rather than silently mis-bucket
@@ -1247,6 +1295,7 @@ def _closing_summary_org_ctx(client, org_id) -> dict:
     except Exception:
         _xre = False
     return {"ckeys": _ckeys, "clabels": _clabels, "crclass": _crclass, "tlabels": tlabels,
+            "tender_axis_declared": tender_axis_ctx,
             "store_meta": store_meta, "closing_mode": closing_mode, "closer_by_store": closer_by_store,
             "tender_basis": tender_basis_ctx,
             "closer_row_by_store": closer_row_by_store,
@@ -1293,8 +1342,10 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
     # before this key existed, or a failed label read, falls back to the direct call — byte-identical.
     _pos = org_ctx.get("pos_term") or _pos_term(client, org_id)
     from . import count_config   # still used directly below (row_value/STD_FIELD_KEYS), not just via org_ctx
+    from . import tender_config
     _ckeys, _clabels, _crclass = org_ctx["ckeys"], org_ctx["clabels"], org_ctx["crclass"]
     tlabels = org_ctx["tlabels"]
+    _axis = org_ctx["tender_axis_declared"]
     store_meta = org_ctx["store_meta"]
     closing_mode = org_ctx["closing_mode"]
     closer_by_store = org_ctx["closer_by_store"]
@@ -1409,7 +1460,11 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
 
     def _tender_and_gate(code, rp):
         dt = _row_display_tenders(rp)
-        d_cash, d_credit = dt["cash"], round(dt["credit"] + dt["ext_cc"], 2)
+        # The CLOSE GATE compares the tenant's declared legs, not the built-in seven columns: before
+        # 2026-12-02 a tenant with a second declared cash register was gated on one register's cash
+        # against the whole store's X-report, so every day it took money on POS B read as SHORT.
+        _lg = _row_declared_legs(rp, _axis)
+        d_cash, d_credit = _lg["cash"], _lg["card"]
         gate_status, gate_reasons, g_cash, g_card = "not_computed", [], None, None
         if day_data is not None:
             if not day_data.get("has_data"):
@@ -1426,7 +1481,7 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
                     gate_reasons = blocks + flags
                     g_cash, g_card = repb["cash"], repb["card"]
         return dt, {"status": gate_status, "reasons": (gate_reasons if can_review else []),
-                    "b2b_cash": (g_cash if can_review else None), "b2b_card": (g_card if can_review else None)}
+                    "b2b_cash": (g_cash if can_review else None), "b2b_card": (g_card if can_review else None)}, _lg
 
     def _rep_custom_displays(rp):
         ct = rp.get("tenders") if isinstance(rp.get("tenders"), dict) else {}
@@ -1498,7 +1553,8 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
         # store_cash/store_cc/other_account on write — see create_row — because it's financing, not
         # cash/card collected; it still needs to be VISIBLE to a DM verifying the night's totals).
         _rep_computed = [_tender_and_gate(code, rp) for rp in reps]
-        _tender_rows = [dt for dt, _g in _rep_computed]
+        _tender_rows = [dt for dt, _g, _l in _rep_computed]
+        _leg_rows = [lg for _dt, _g, lg in _rep_computed]
         totals["t_cash"] = round(sum(t["cash"] for t in _tender_rows), 2)
         totals["t_credit"] = round(sum(t["credit"] for t in _tender_rows), 2)
         totals["t_ext_cc"] = round(sum(t["ext_cc"] for t in _tender_rows), 2)
@@ -1506,7 +1562,25 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
         totals["t_store_acct"] = round(sum(t["store_acct"] for t in _tender_rows), 2)
         totals["t_zelle"] = round(sum(t["zelle"] for t in _tender_rows), 2)
         totals["t_acima"] = round(sum(t["acima"] for t in _tender_rows), 2)
-        totals["total_collected"] = round(sum(sum(t.values()) for t in _tender_rows), 2)
+        # The DECLARED legs for the store-day (§29.15): the tenant's cash and card tenders, all of
+        # them, with the per-register breakdown so POS A and POS B are both visible AND added up
+        # (owner 2026-12-02). The seven `t_*` keys above stay the literal columns, untouched.
+        totals["declared_cash"] = round(sum(l["cash"] for l in _leg_rows), 2)
+        totals["declared_card"] = round(sum(l["card"] for l in _leg_rows), 2)
+        totals["declared_other"] = round(sum(l["other"] for l in _leg_rows), 2)
+        # The part of each leg that is NOT in the built-in columns — kept as its own key because the
+        # DM's verified correction states the whole leg, so the overlay must be able to zero it (see
+        # `verified_overlay.apply_overlay`) rather than have it added on top a second time.
+        totals["t_cash_custom"] = round(totals["declared_cash"] - sum(t["cash"] for t in _tender_rows), 2)
+        totals["t_card_custom"] = round(totals["declared_card"]
+                                        - sum(t["credit"] + t["ext_cc"] for t in _tender_rows), 2)
+        totals["declared_cash_parts"] = _merge_leg_parts(_leg_rows, "cash")
+        totals["declared_card_parts"] = _merge_leg_parts(_leg_rows, "card")
+        totals["declared_cash_label"] = tender_config.legs_label(totals["declared_cash_parts"])
+        totals["declared_card_label"] = tender_config.legs_label(totals["declared_card_parts"])
+        totals["undeclared_tenders"] = _merge_leg_parts(_leg_rows, None)
+        totals["total_collected"] = round(totals["declared_cash"] + totals["declared_card"]
+                                          + totals["declared_other"], 2)
         _custom_sum = {}
         for r in reps:
             ct = r.get("tenders") if isinstance(r.get("tenders"), dict) else {}
@@ -1514,7 +1588,7 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
                 _custom_sum[k] = _custom_sum.get(k, 0.0) + _f(v)
         totals["custom_tenders"] = [{"key": k, "label": tlabels.get(k, k), "value": round(v, 2)}
                                     for k, v in _custom_sum.items() if v]
-        rep_gate_statuses = [g["status"] for _dt, g in _rep_computed]
+        rep_gate_statuses = [g["status"] for _dt, g, _l in _rep_computed]
         store_gate_status = max(rep_gate_statuses, key=lambda s: _GATE_RANK.get(s, 0)) if rep_gate_statuses else None
 
         submitted_names = {(r.get("employee_name") or "").strip().lower() for r in reps}
@@ -1621,8 +1695,12 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
         def _name_the_cash(tt):
             if not tt:
                 return
+            # The drawer is the tenant's WHOLE declared cash leg: the legacy columns PLUS every tender
+            # it declared as cash beyond the built-in seven (§29.15). `t_cash_custom` is zero for a
+            # tenant that declared no such tender, and `verified_overlay` zeroes it on a day the DM
+            # corrected — so a corrected day is the DM's figure, never the DM's figure plus POS B.
             split = deposit_recon.cash_components(
-                round(_f(tt.get("epay_cash")) + _f(tt.get("store_cash")), 2),
+                round(_f(tt.get("epay_cash")) + _f(tt.get("store_cash")) + _f(tt.get("t_cash_custom")), 2),
                 _f(tt.get("epay_on_cash")))
             tt["total_store_cash"] = split["total_cash"]      # the whole drawer, bill payments inside
             tt["store_cash_net"] = split["store_cash"]        # register cash, bill payments excluded
@@ -1638,7 +1716,10 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
         if bm is not None:
             closing_cash = totals["total_store_cash"]   # cash collected — the whole drawer (§47.9),
                                                          # which IS round(epay_cash + store_cash, 2)
-            closing_credit = round(totals["store_cc"] + totals["epay_cc"], 2)      # credit declared
+            # Credit declared — the tenant's whole card leg, same dereference and same reason as the
+            # cash one above (§29.15): "Credit POS B" was $3,055.28 of live money off this figure.
+            closing_credit = round(totals["store_cc"] + totals["epay_cc"]
+                                   + _f(totals.get("t_card_custom")), 2)
             # Declared ePay = the reps' ePay-on-cash + ePay-on-credit split (the DM overlay corrects these
             # when verified). The legacy epay_cash/epay_cc are hard-zeroed for modern rows, so the old
             # `epay_cash + epay_cc` reported $0 declared ePay for every mig103+ tenant — using epay_on_*
@@ -1700,15 +1781,20 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
             money_recon["any_flag"] = any(money_recon[k].get("flag") for k in ("accessory", "cash", "credit"))
 
         out_reps = []
-        for rp, (dt, g) in zip(reps, _rep_computed):
+        for rp, (dt, g, lg) in zip(reps, _rep_computed):
             ct_display, rc_display = _rep_custom_displays(rp)
-            # The same split, per rep row (owner 2026-10-02, §47.9) — `dt["cash"]` is that rep's whole
-            # drawer (store_cash + epay_cash, era-robust) and `_epay_display` is their era-aware
-            # bill-payment cash, so the rep table can name the drawer and show the net beside it.
+            # The same split, per rep row (owner 2026-10-02, §47.9) — `lg["cash"]` is that rep's whole
+            # drawer, EVERY tender the tenant declared as cash (§29.15, owner 2026-12-02 — it used to
+            # be `dt["cash"]`, the built-in column alone, so a second declared register was off the
+            # total) and `_epay_display` is their era-aware bill-payment cash, so the rep table can
+            # name the drawer and show the net beside it.
             _rp_epay = _row_epay_display(rp)
             out_reps.append({**rp, "envelope_url": _signed_envelope(rp.get("envelope_picture")),
                              "_tenders": dt, "_gate": g, "_epay_display": _rp_epay,
-                             "_cash_split": deposit_recon.cash_components(dt["cash"], _rp_epay["cash"]),
+                             "_declared_legs": lg,
+                             "_cash_label": tender_config.legs_label(lg["parts"]["cash"]),
+                             "_card_label": tender_config.legs_label(lg["parts"]["card"]),
+                             "_cash_split": deposit_recon.cash_components(lg["cash"], _rp_epay["cash"]),
                              "_custom_tenders_display": ct_display, "_custom_counts_display": rc_display,
                              "_expense_lines": exp_lines_by_row.get(rp.get("id"), [])})
 
@@ -2432,8 +2518,18 @@ async def create_row(payload: dict, org_id: str = ORG_ID, authorization: str = H
     #    the DIRECTION (never the amount) and may recount up to 3 times; the 3rd try is auto-accepted and
     #    flagged for management review. Every try is logged to closing_attempt. Cash-over / credit-under
     #    stay non-blocking flags. No B2B / rep-not-matched → recon-pending, never blocks. ──
-    declared_cash = tenders["cash"]
-    declared_credit = round(tenders["credit"] + tenders["ext_cc"], 2)
+    from . import tender_config
+    # THE CLOSE GATE COMPARES THE TENANT'S DECLARED LEGS (§29.15, owner report 2026-12-02). It used
+    # to compare the built-in `cash` / `credit` + `ext_cc` columns against the WHOLE store's
+    # X-report, so a tenant that declared a second register (NY LOGISTICS: "Cash POS B") was gated
+    # on one register's cash against both registers' takings — short by construction on every day
+    # POS B took money, and the rep was sent back to recount money that was never missing. The
+    # legs come from `tender_config.declared_legs`, the same home the DM Verify drawer reads, so the
+    # figure the rep is judged on and the figure the DM sees cannot disagree.
+    _submit_legs = tender_config.declared_legs(tenders, body.get("tenders"),
+                                               _org_tender_axis(client, org_id))
+    declared_cash = _submit_legs["cash"]
+    declared_credit = _submit_legs["card"]
     tol = float(payload.get("tolerance") or 1.0)
     gate = _gate_row(client, org_id, body.get("store_code"), d, body.get("employee_name") or "",
                      declared_cash, declared_credit, tol)
@@ -5247,6 +5343,9 @@ def closing_recon(period: str, market: str = None, tolerance: float = 1.0, autho
     _pos = _pos_term(client, org_id)   # the tenant's POS name in copy (report_labels.pos_term)
     closing = (client.schema("commcalc").table("daily_closing").select("*")
                .eq("org_id", org_id).eq("period", period).limit(50000).execute().data) or []
+    # The org's DECLARED tender axis, once per request — the required argument for "which of
+    # this row's money is cash" (§29.15, owner report 2026-12-02).
+    _recon_axis = _org_tender_axis(client, org_id)
     stores = _overlay_canonical_market(client, org_id,
              (client.schema("storeops").table("stores").select("store_code,address,market").eq("org_id", org_id).execute().data) or [])
     store_meta = {s.get("store_code"): s for s in stores if s.get("store_code")}
@@ -5300,8 +5399,9 @@ def closing_recon(period: str, market: str = None, tolerance: float = 1.0, autho
                 emp = (r.get("employee_name") or "").strip()
                 # ONE home for the declared drawer, both eras (owner bug 2026-10-02) — this site
                 # used to spell the pre-mig-103 sum itself and read a mig-103+ row's drawer as 0.
-                dcash = envelope_report_mod.declared_total_cash(r)
-                dcred = _f(r.get("store_cc")) + _f(r.get("epay_cc"))
+                _lg = _row_declared_legs(r, _recon_axis)
+                dcash = _lg["cash"]
+                dcred = _lg["card"]
                 repb = _rep_b2b(day, code, emp) if (code and day and day["has_data"]) else None
                 if repb is None:
                     pending += 1
@@ -5902,6 +6002,9 @@ def envelope_report(date_from: str = None, date_to: str = None,
     enforced at admission, same as /closing/submissions."""
     require_org(org_id)
     client = sb()
+    # The org's DECLARED tender axis, once per request — the required argument for "which of
+    # this row's money is cash" (§29.15, owner report 2026-12-02).
+    _env_axis = _org_tender_axis(client, org_id)
     today = _biz_today_iso()
     if not date_from and not date_to:
         date_from, date_to = today[:8] + "01", today
@@ -5992,7 +6095,7 @@ def envelope_report(date_from: str = None, date_to: str = None,
         cb = cb_by_id.get((c or {}).get("chargeback_id"))
         v = vers.get((r.get("store_code"), str(r.get("close_date") or "")[:10]))
         line = envelope_report_mod.report_row(r, c, cb, v, market_by_code.get(r.get("store_code")),
-                                             basis=_basis)
+                                             _env_axis, basis=_basis)
         line["envelope_view_url"] = (f"/api/v1/closing/envelope-view?row_id={r.get('id')}&org_id={org_id}"
                                      if r.get("envelope_picture") else None)
         out.append(line)
@@ -6315,8 +6418,9 @@ def save_envelope_count(payload: EnvelopeCountIn, org_id: str = ORG_ID,
     # two different cashes. The amounts and the basis come from ONE call — `count_row_fields` — so a
     # stored amount cannot be written without the question it answered. This handler no longer
     # composes `expected_cash` + `count_fields` itself; that pairing is the pure module's own.
-    cf = envelope_report_mod.count_row_fields(crow, payload.counted_amount, payload.tolerance,
-                                              payload.basis)
+    cf = envelope_report_mod.count_row_fields(crow, payload.counted_amount,
+                                              _org_tender_axis(client, org_id),
+                                              payload.tolerance, payload.basis)
 
     # existing count row (for re-counts + existing chargeback link)
     existing = []
@@ -7105,6 +7209,9 @@ def closing_pickups(date: str = "", start: str = "", end: str = "", market: str 
     if not (date or (start and end)):
         raise HTTPException(400, "date, or start+end, required (YYYY-MM-DD)")
     client = sb()
+    # The org's DECLARED tender axis, once per request — the required argument for "which of
+    # this row's money is cash" (§29.15, owner report 2026-12-02).
+    _pu_axis = _org_tender_axis(client, org_id)
     # retail-ops-26 (cross-endpoint audit, PACKAGE C, explicitly named in the owner's list): the cash
     # envelope pickup list had ZERO manager-span keyset enforcement -- gated below on the same per-row
     # loop that already filters market/store/employee/dm (the envelope list) AND on `not_closed` (the
@@ -7181,7 +7288,7 @@ def closing_pickups(date: str = "", start: str = "", end: str = "", market: str 
         # THE DRAWER, from the one home that knows both eras (owner bug 2026-10-02). This line used
         # to spell the pre-mig-103 sum, which happens to equal a mig-103+ row's `t_cash` only because
         # `create_row` zeroes the legacy columns — an invariant this screen was silently relying on.
-        cash = envelope_report_mod.declared_total_cash(r)
+        cash = envelope_report_mod.declared_total_cash(r, _pu_axis)
         cash = _envelope.net_row(cash, r.get("id"), _exp_by_row, _wd_by_row)
         # "Is there an envelope here to collect" is ONE rule, and it now lives in
         # `envelope.is_collectable` — dereferenced here and by the accountability chain's cash
@@ -8006,7 +8113,8 @@ def _cash_declared_for_envelope(client, org_id, cdate, store, emp):
     (the mig-034 snapshot definition), via `envelope_report.declared_total_cash` — the one home that
     knows both the mig-103+ and the pre-mig-103 spelling of that drawer."""
     row = _declared_closing_row(client, org_id, cdate, store, emp)
-    return envelope_report_mod.declared_total_cash(row) if row else None
+    return (envelope_report_mod.declared_total_cash(row, _org_tender_axis(client, org_id))
+            if row else None)
 
 
 def _billpay_declared_for_envelope(client, org_id, cdate, store, emp):
@@ -9626,6 +9734,9 @@ def accountability_chain(date: str = "", start: str = "", end: str = "", stores:
     from app.modules.storeops import router as _storeops_router
     require_org(org_id)
     client = sb()
+    # The org's DECLARED tender axis, once per request — the required argument for "which of
+    # this row's money is cash" (§29.15, owner report 2026-12-02).
+    _chain_axis = _org_tender_axis(client, org_id)
     if date:
         start = end = date
     if not (start and end):
@@ -9704,7 +9815,7 @@ def accountability_chain(date: str = "", start: str = "", end: str = "", stores:
     _wd_by_row, _ = _envelope.withdrawal_totals(client, org_id, date_from=start, date_to=end)
     declared_envelopes = {}
     for r in closings:
-        _cash = _envelope.net_row(envelope_report_mod.declared_total_cash(r), r.get("id"),
+        _cash = _envelope.net_row(envelope_report_mod.declared_total_cash(r, _chain_axis), r.get("id"),
                                   _exp_by_row, _wd_by_row)
         if not _envelope.is_collectable(r, _cash):
             continue

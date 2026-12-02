@@ -68,9 +68,19 @@ function GateBadge({ status, resolved }: { status?: string | null; resolved?: bo
 // The server's named cash figures (deposit_recon.cash_components — §47.9): the whole drawer, the net
 // register cash, and the per-basis split a rep row carries.
 type CashSplit = { total_cash?: number; store_cash?: number; bill_payment_cash?: number }
-type NamedCash = { total_store_cash?: number; store_cash_net?: number }
+// A tender part the tenant declared: its own label and the money on it (§29.15). The breakdown the
+// grid shows beside a leg total is the server's `legs_label`, never assembled here.
+type TenderPart = { key: string; label: string; amount: number }
+type NamedCash = { total_store_cash?: number; store_cash_net?: number
+                   // §29.15 (owner 2026-12-02): the tenant's whole declared CARD leg, and the
+                   // per-register wording of each leg, both resolved by the server.
+                   declared_card?: number; declared_cash_label?: string; declared_card_label?: string
+                   undeclared_tenders?: TenderPart[] }
 type StoreRow = { totals?: NamedCash; totals_original?: NamedCash }
-type RepRow = { _cash_split?: CashSplit }
+// What the tenant's own declaration classed as cash / card for one row (§29.15, owner 2026-12-02).
+type DeclaredLegs = { cash?: number; card?: number; other?: number }
+type RepRow = { _cash_split?: CashSplit; _declared_legs?: DeclaredLegs
+                _cash_label?: string; _card_label?: string }
 
 type Form = { dm_store_cash: string; dm_store_cc: string; dm_epay_cash: string; dm_epay_cc: string; dm_acc_sale: string; dm_other: string; dm_ext_cc: string; note: string }
 
@@ -777,9 +787,17 @@ export default function DailyClosingVerify() {
                   platform already defines store cash as the NET figure. Both now come from the server
                   under names that say which is which (`total_store_cash` / `store_cash_net`,
                   deposit_recon.cash_components — §47.9); this screen derives neither. */}
-              <Stat label="Total store cash" value={fmt(t.total_store_cash)} />
+              {/* OWNER 2026-12-02: "the total cash should be the total for pos a and pos b" …
+                  "it should still show the pos a and pos b separately for accounting and dm
+                  verification purposes". BOTH figures come from the server: the total is the
+                  tenant's whole declared CASH leg (every tender its own `closing_tender_def` rows
+                  class as cash — §29.15) and `declared_cash_label` is that leg's per-register
+                  breakdown, worded by the server from the tenant's OWN labels. This screen spells
+                  no register name and adds up nothing. Same for the card leg beside it, which was
+                  wrong in the same rows for the same reason. */}
+              <Stat label="Total store cash" value={fmt(t.total_store_cash)} sub={t.declared_cash_label || undefined} />
               <Stat label="Store cash" value={fmt(t.store_cash_net)} sub={`total less ${ep} cash`} />
-              <Stat label="Store CC" value={fmt(t.store_cc)} />
+              <Stat label="Store CC" value={fmt(t.declared_card)} sub={t.declared_card_label || undefined} />
               {/* OWNER BUG REPORT 2026-07-29 (509 Nostrand): these used to read t.epay_cash/epay_cc,
                   a legacy column create_row ALWAYS zeroes for a modern (t_*) submission — the rep's
                   real entered "ePay on Cash/Credit $" breakdown never showed here. epay_on_cash/
@@ -793,6 +811,13 @@ export default function DailyClosingVerify() {
               {!!t.t_acima && <Stat label={fin} value={fmt(t.t_acima)} />}
               {customTenderCols.map(c => <Stat key={c.key} label={c.label} value={fmt((t.custom_tenders || []).find((x: any) => x.key === c.key)?.value)} />)}
               {typeof t.total_collected === 'number' && <Stat label="Total collected" value={fmt(t.total_collected)} />}
+              {/* NOTHING DECLARED MEANS NOTHING IDENTIFIED (owner directive 2026-10-30): money on a
+                  tender key this org has not declared is NEVER folded into cash or card and never
+                  dropped — it is named here so somebody declares it. */}
+              {(t.undeclared_tenders || []).length > 0 && (
+                <Stat label="Not declared as cash or card"
+                      value={fmt((t.undeclared_tenders || []).reduce((a: number, p: TenderPart) => a + (Number(p.amount) || 0), 0))}
+                      sub={(t.undeclared_tenders || []).map((p: TenderPart) => p.key).join(', ')} />)}
               {expTotal > 0 && <Stat label="Rep expenses" value={fmt(expTotal)} />}
               {countCols.length > 0
                 ? countCols.map(c => <Stat key={c.key} label={c.label} value={String((t.counts || []).find((x: any) => x.field_key === c.key)?.value ?? 0)} />)
@@ -887,9 +912,11 @@ export default function DailyClosingVerify() {
                     {s.reps.map((r: any) => (
                       <tr key={r.id}>
                         <td style={cell}>{r.employee_name || '—'}</td>
-                        <td style={cell}>{fmt(r._cash_split?.total_cash)}</td>
+                        <td style={cell}>{fmt(r._cash_split?.total_cash)}{r._cash_label
+                          ? <div style={{ fontSize: 10, color: 'var(--text3)' }}>{r._cash_label}</div> : null}</td>
                         <td style={cell}>{fmt(r._cash_split?.store_cash)}</td>
-                        <td style={cell}>{fmt(r.store_cc)}</td>
+                        <td style={cell}>{fmt(r._declared_legs?.card)}{r._card_label
+                          ? <div style={{ fontSize: 10, color: 'var(--text3)' }}>{r._card_label}</div> : null}</td>
                         <td style={cell}>{fmt(r._epay_display?.cash)}</td>
                         <td style={cell}>{fmt(r._epay_display?.cc)}</td>
                         <td style={cell}>{r._tenders?.acima ? fmt(r._tenders.acima) : '—'}</td>

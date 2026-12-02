@@ -328,9 +328,23 @@ check("D1. ACIMA now visible in totals (previously entirely absent from this pag
 check("D2. individual tender buckets present", t["t_gift"] == 10.0 and t["t_store_acct"] == 5.0 and t["t_zelle"] == 7.0)
 check("D3. custom tender (Venmo) surfaced with its configured label",
       any(c["label"] == "Venmo" and c["value"] == 33.0 for c in t["custom_tenders"]), str(t["custom_tenders"]))
-check("D4. total_collected sums the 7 standard tender buckets (custom tenders reported separately, "
-      "matching /closing/submissions' identical convention — never double-counted into one figure)",
-      t["total_collected"] == round(100 + 50 + 10 + 5 + 7 + 200, 2), str(t["total_collected"]))
+# CONVENTION CHANGED 2026-12-02 (§29.15). `total_collected` used to sum the SEVEN BUILT-IN buckets
+# only, so every tender a tenant declared beyond them was dropped from the day's collected money —
+# the same defect as the drawer total, in the figure beside it. It is now the tenant's three declared
+# LEGS (cash + card + other), which counts each declared tender EXACTLY ONCE: the custom tenders are
+# still reported separately in `custom_tenders` (D3), and that list is a breakdown, not a second
+# total, so including Venmo here is not a double count. The no-double-count half of the old check is
+# kept and made explicit below.
+check("D4. total_collected is the tenant's DECLARED legs — the seven built-in buckets AND every "
+      "tender it declared beyond them, each counted exactly once (§29.15)",
+      t["total_collected"] == round(100 + 50 + 10 + 5 + 7 + 200 + 33, 2), str(t["total_collected"]))
+check("D4b. …and it IS the three legs, so no tender can be counted twice or left out",
+      t["total_collected"] == round(t["declared_cash"] + t["declared_card"] + t["declared_other"], 2),
+      str((t["total_collected"], t["declared_cash"], t["declared_card"], t["declared_other"])))
+check("D4c. a tenant that declares one custom tender keeps the HOUSE POLICY class on the built-in "
+      "seven — a populated t_cash is never 'undeclared' money (§29.15)",
+      (t["declared_cash"], t["declared_card"], t["undeclared_tenders"]) == (100.0, 50.0, []),
+      str((t["declared_cash"], t["declared_card"], t["undeclared_tenders"])))
 check("D5. legacy totals fields UNCHANGED (byte-identical to before this package)",
       t["store_cash"] == 100.0 and t["store_cc"] == 50.0 and t["acc_sale"] == 25.0)
 rep_out = resp["stores"][0]["reps"][0]

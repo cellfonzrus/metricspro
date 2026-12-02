@@ -7582,7 +7582,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.cash_pickup.amount_basis` (mig **`1039`**, WRITTEN NOT APPLIED; nullable, CHECK-tied to `billpay_netting.PICKUP_BASES`, never backfilled) | `POST /closing/pickup` via `pickup_amount_basis` — from the config in force, server-side, never from the client; the upsert retries WITHOUT it on a pre-1039 schema | `GET /closing/pickups` `amount_basis` (worded by `pickup_basis_label`, which reports `recorded: false` for a pre-`1039` row and `stale` when the basis in force differs — the stored amount and its variance are never re-scored) — §47.11 |
 | `commcalc.daily_closing_verification` | `POST /closing/verify` (upsert; `dm_*` = the DM's corrected store-day totals — `dm_ext_cc` since mig `961`: the EXTERNAL-CREDIT portion OF `dm_store_cc`, total-preserving) | `verified_overlay.build_overlay_map` (summary/tender/cash-position overlays), `closing_submissions` dm fields, ops_chargebacks missed_dm_verify detection; `dm_epay_cash` also replaces verified days in `_billpay_position_core` (mig `942`) |
 | `commcalc.daily_closing_verification_audit` (mig `935`, append-only; +`dm_ext_cc`/`prior_dm_ext_cc` mig `961`) | `POST /closing/verify` via `verification_audit.build_audit_row` (one revision per changed save; `edited_after_verify` flags a money change on an already-verified day) | audit/history readers only — no report sums these rows |
-| `commcalc.closing_tender_def` (mig `111` tenant tender registry; +`processor_key` mig `960`) | tender-setup editor (`/closing/tender-config`) | closing tender fields + `_closing_amt`; **card-settlement recon leg routing** (`external_credit_recon.tender_processor_map`/`role_columns` — NULL/no row ⇒ the house map, §12) |
+| `commcalc.closing_tender_def` (mig `111` tenant tender registry; +`processor_key` mig `960`) | tender-setup editor (`/closing/tender-config`) | closing tender fields + `_closing_amt`; **card-settlement recon leg routing** (`external_credit_recon.tender_processor_map`/`role_columns` — NULL/no row ⇒ the house map, §12); **`recon_class` + `include_in_total` are THE answer to "which declared money is cash / card"** — `tender_config.declared_axis` → `declared_legs`, dereferenced by the close gate, DM Verify, the envelope and the cash chain (§29.15) |
 | `commcalc.merchant_settlement_day` (mig `955`, portal-scrape side — org × source × merchant × business_date × card_brand) | the daily merchant-portal scrape | **CARD SETTLEMENT RECON read-only** — resolved by NAME through `report_pull_map` report_key `merchant_settlement` (never hardcoded), normalized by `external_credit_recon.normalize_settlement_rows`, store via `store_merchant_id` (mig 902); a NULL `store_code` is SURFACED as unmapped, never counted as $0 (§12). The sibling `merchant_settlement_batch` (FUNDING grain) is deliberately NOT read by this tally. **Also WRITTEN by the onboarding intake's merchant-settlement kind (§30.8): the same `store_settlement`, `source_id` = an upload id, `report_key='intake_upload'`, the role stated; overlap with a pulled day refused** |
 | `commcalc.raw_epay_daily_tx` (mig `903`, the processor transaction-detail feed) — via the onboarding intake | `epay_ingest.ingest` (the feed's own idempotent ingest) from the intake's `epay_daily_tx` LAYOUT (`column_mapping.TABLE_MAP`, §30.8) with `source_batch='onboarding-intake:<file>'` | the mig-939 bill-pay reader `_billpay_processor_by_store_day` (`epay_ingest.per_store_day`) — which the intake RE-READS through after landing |
 | `commcalc.raw_ma_daily_tx` — via the onboarding intake | `_ingest_mapped_df` from the intake's `ma_daily_tx` layout (slice replace on `account_id` × `tx_date`, `upload_trace.source='onboarding-intake'`, §30.8) | the mig-939 bill-pay reader (`_ma_billpay_pred` row filter, `_vidapay_account_resolver`) — re-read through after landing |
@@ -16471,6 +16471,94 @@ $447.29 POS cash at Utica on 2026-10-10): a re-file moves a store, never a figur
 "reconcile" the day it lands on.
 
 
+### 29.15 THE DRAWER WAS ONE REGISTER'S CASH, NOT THE TENANT'S DECLARED CASH (owner report 2026-12-02)
+
+Owner, pasting a row out of the daily-closing grid:
+
+| Employee | Total store cash | Store cash | Store CC | Custom tenders |
+|---|---|---|---|---|
+| Manan Ali | $53.00 | $53.00 | $543.23 | Cash POS B: $96.00, Credit POS B: $427.45 |
+
+*"the total cash should be the total for pos a and pos b"* … *"it should still show the pos a and pos b
+separately for accounting and dm verification peurposs"*.
+
+**THE CLASS, not the instance.** "POS B is missing from the total" is the instance. The general fact that was
+wrong: **"which of a row's declared amounts is cash" was answered from a FIXED list of seven columns instead of
+from the tender axis the tenant declared.** `commcalc.closing_tender_def.recon_class` has carried the answer
+since mig 111, and NY LOGISTICS' live rows already said `cash_pos_b → cash` and `credit_pos_b → card`. The
+declaration was right and complete; every caller kept its own copy of the question and none dereferenced it —
+the §19.18 class for the fourth time (a registry written and not wired).
+
+**THE SIBLINGS, all fixed in the same change.** The DM Verify drawer and its per-rep rows; **the CLOSE GATE AT
+SUBMIT** (`create_row`), which compared one register's cash against the whole store's X-report, so every day POS
+B took money read as SHORT and the rep was sent back to recount money that was never missing; the gate replayed
+on `/closing/submissions` and `/closing/recon`; the envelope's expected cash, the receipt report, the pickup
+list, the five-stage accountability chain and the outstanding-cash alert; and `total_collected`, which dropped
+every tender a tenant declared beyond the built-in seven.
+
+**ONE HOME, DEREFERENCED.** `closing/tender_config.declared_legs(standard, custom, axis)` — pure, beside the
+declaration — splits one row's money into **cash / card / other** by the tenant's own `recon_class`, with the
+per-register breakdown, the `include_in_total` switch honoured, and `unclassified` for money on a key the org
+has **not** declared. The axis is `tender_config.declared_axis` over `tender_axis` (the existing declared-or-
+house home, not a second copy), resolved once per request by `closing/router._org_tender_axis`. The era-aware
+amounts for the built-in seven moved **into** `envelope_report.standard_tender_amounts` (out of
+`router._row_display_tenders`, which now reads it), so the classification can reach them without importing the
+router. `envelope_report.declared_total_cash` / `declared_total_card` dereference `declared_legs`;
+`standard_cash_column` is the built-in column's own leg and is never the drawer.
+
+**THE AXIS IS A REQUIRED ARGUMENT** (owner directive 2026-10-30): `declared_total_cash`, `declared_total_card`,
+`declared_legs`, `declared_components`, `expected_cash`, `count_row_fields` and `report_row` all take it with no
+default, so a caller that has not asked the org cannot answer. Nothing declared means **nothing identified**: an
+undeclared amount is never folded into a leg and never dropped — it reaches the screen as "Not declared as cash
+or card", named.
+
+**BOTH REQUIREMENTS, not one instead of the other.** Total store cash is the whole declared cash leg; the
+per-register wording (`Cash POS A $53.00 · Cash POS B $96.00`, from `tender_config.legs_label` — the server's
+own, from the tenant's labels) sits under it on the store card and on every rep row, and the Custom tenders cell
+still carries each register. Store CC is now the whole declared card leg with the same breakdown beneath it.
+
+**A DM CORRECTION IS THE DM'S FIGURE.** `verified_overlay.apply_overlay` zeroes `t_cash_custom` with
+`dm_store_cash` and `t_card_custom` with `dm_store_cc`, the same folded-sibling rule `epay_cash` already had, so
+a corrected store-day can never read as the DM's total plus the second register.
+
+**MEASURED LIVE 2026-12-02** (read-only, Supabase REST): NY LOGISTICS, 14 rows with POS B cash totalling
+**$702.00** off every drawer, and 14 rows with POS B credit totalling **$3,055.28** off every card total, from
+2026-08-27 to 2026-12-01. Luxelink declares `external_payment` ($4,664.08) and `tw_financing_prepaid` ($599.99)
+as **other**, so its cash and card legs do not move — the same mechanism, each tenant's own answer. No live NY
+row carries money on a tender it declared out of its total, so honouring `include_in_total` moves nothing.
+
+**A PARTIAL DECLARATION IS NOT SILENCE ABOUT POLICY.** A tenant that declares one custom tender and says
+nothing about the built-in seven keeps the HOUSE recon class on those seven — `create_row` always writes them,
+so reading a populated `t_cash` as unclassified would hide real money from the cash gate. A recon class for
+`cash`/`credit`/`ext_cc` is a POLICY (which gate the money answers to), not a tenant's words, and the 2026-10-30
+directive bans a house default only where it stands in for a tenant's OWN vocabulary — which is what the custom
+tender KEYS are. The tenant's own row always wins where the declaration says anything. That policy map is now
+DERIVED from `tender_config.STANDARD_DEFS` (`STANDARD_RECON_CLASS`), closing the seam the index recorded as
+*"tender_axis hardcodes the recon class of the built-in seven"*.
+
+**`total_collected` CONVENTION CHANGED.** It summed the seven built-in buckets, so it dropped every tender a
+tenant declared beyond them — the same defect as the drawer, in the figure beside it. It is now the three
+declared legs (cash + card + other), which counts each declared tender exactly once; `custom_tenders` remains
+the separate breakdown, which is a list and not a second total.
+
+**ALSO FIXED, same class:** `envelope_report.CLOSING_COLUMNS` now declares the mig-111 `tenders` JSONB and the
+other six tender columns, because a column not asked for reads as $0.00 and is indistinguishable from a register
+that took no cash — which is how the second register came to be off the narrow-select screens; and
+`closing/attention_providers` reads `CLOSING_SELECT` instead of a hand-spelled column list.
+
+**TESTS + LOCK:** `backend/harness_declared_tender_legs.py` (50 checks: the reported row, the required axis, a partial
+declaration, both live declarations cross-tenant, both column eras, the DM correction, and the lock);
+`backend/tests/unit/test_total_cash_is_every_declared_register.py` (41 unit tests);
+`backend/tests/integration/test_closing_total_cash_endpoint.py` (17 tests through the real
+`/closing/summary` and `/closing/submissions`, all four production orgs, asserting that no tenant is ever told a
+register label it did not declare). The lock fails the build if the drawer stops dereferencing the one home, if
+the axis gains a default, if the gate goes back to the seven columns, if the overlay stops zeroing a custom
+sibling, or if any tenant's register name appears in code.
+
+**NO MIGRATION, NO DATA CHANGE.** The declaration already existed and is already correct; this change only makes
+the readers read it. Money figures move on the screens by the amounts measured above — nothing is written.
+
+
 ## 30. TENANT ONBOARDING — the COMMISSION-STATEMENT INTAKE, stage 3 of the new flow (owner 2026-09-20)
 
 Owner: *"I will not do anything manually — the system should ask me while onboarding under 3.4 what is
@@ -20640,7 +20728,8 @@ and none carries `epay_on_cash` at all.
 | fact | home | callers that now dereference it |
 |---|---|---|
 | is this a mig-103+ row? | `envelope_report.is_modern_row` (over `MODERN_COLUMNS`) | `_row_display_tenders`, `_row_epay_display`, `/closing/billpay-pickups`' credit leg |
-| the whole declared drawer, either era | `envelope_report.declared_total_cash` | `GET /closing/pickups`, `_cash_declared_for_envelope`, `/closing/cash-recon`'s declared figure, `_row_display_tenders`, `closing/attention_providers`' envelope-short alert |
+| the whole declared drawer, either era | `envelope_report.declared_total_cash(row, axis)` → `tender_config.declared_legs` (§29.15 — the tenant's whole declared CASH leg, not the built-in column alone; `standard_cash_column` is that column's own leg) | `GET /closing/pickups`, `_cash_declared_for_envelope`, `/closing/cash-recon`'s declared figure, `closing/attention_providers`' envelope-short alert, the accountability chain |
+| the era-robust amounts for the built-in seven tenders | `envelope_report.standard_tender_amounts` (moved here from `router._row_display_tenders`, which now reads it — §29.15) | `tender_config.declared_legs`, `_row_display_tenders` |
 | the bill-pay cash inside it, either era | `envelope_report.declared_billpay_cash` | `/closing/billpay-pickups`, `_billpay_declared_for_envelope`, `billpay_pickup.declared_billpay_by_store_day`, `_row_epay_display`, the netting input |
 | which figure the netting uses | `cash_pickup_config.pickup_billpay_net_source` → `closing/router.billpay_net_source` → `billpay_netting.NET_SOURCES` | `GET /closing/pickups` |
 | which cash a STORED pickup amount is | `commcalc.cash_pickup.amount_basis` (mig `1039`) ← `pickup_amount_basis`, read by `pickup_basis_label` | `GET /closing/pickups` |
@@ -21509,7 +21598,8 @@ now answer it, each dereferenced rather than copied:
 
 | fact | home | callers |
 |---|---|---|
-| how much cash does this closing row declare | `envelope_report.declared_total_cash` (either era) | the pickup screen, **the chain** |
+| how much cash does this closing row declare | `envelope_report.declared_total_cash(row, axis)` (either era, **every tender the TENANT declared as cash** — §29.15) | the pickup screen, **the chain** |
+| which of a row's declared money is CASH, which is CARD | **`closing/tender_config.declared_legs`** over `declared_axis` → `commcalc.closing_tender_def.recon_class` (the axis is a REQUIRED argument) | the close gate at submit, DM Verify, `/closing/submissions`, `/closing/recon`, the envelope, the pickup list, the chain, the outstanding-cash alert — §29.15 |
 | what is left in that envelope after approved expenses / withdrawals | `envelope.net_row` | the pickup screen, **the chain** |
 | **is there an envelope here to collect at all** | **`envelope.is_collectable`** (NEW — was inline on the pickup screen) | the pickup screen, **the chain** |
 | was this store-day's cash collected, and how much is still out | **`deposit_accountability.cash_pickup_state`** (NEW) | the chain's pickup cell + row |
