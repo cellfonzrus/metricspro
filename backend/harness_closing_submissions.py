@@ -242,10 +242,24 @@ check("C2. market resolved from storeops.stores", row["market"] == "Texas")
 
 # ═══════════════════════════════════ D. Legacy-fallback tender re-derivation ════════════════════════
 st = fresh_store(); wire(st)
+# A pre-mig-103 row carries NONE of the mig-103 columns — not the seven `t_*` AND not the three
+# `epay_on_*` bill-pay subsets. `base_row` defaults the latter to 0.0, and 0.0 is a value, so a
+# fixture that nulls only the `t_*` is still a MODERN row by `envelope_report.is_modern_row` and
+# the legacy branch below would never be exercised (the checks then measure the modern path and
+# read 0.0). Null the whole era, so D1-D5 test what they name.
 legacy = base_row(id="legacy", source="sheet_upload", t_cash=None, t_credit=None, t_ext_cc=None,
                   t_gift=None, t_store_acct=None, t_zelle=None, t_acima=None,
+                  epay_on_cash=None, epay_on_credit=None, epay_on_acima=None,
                   store_cash=80.0, store_cc=20.0, epay_cash=5.0, epay_cc=2.0, other_account=11.0)
 st["daily_closing"] = [legacy]
+# D0 is the guard on D1-D5 themselves: if a future default makes this fixture answer "modern", the
+# checks below stop exercising the branch they name and start measuring the modern path, where they
+# read 0.0 and look like a code regression. Fail HERE instead, where the cause is one line away.
+from app.modules.closing import envelope_report as _er_era  # noqa: E402
+check("D0. the legacy fixture really is a pre-mig-103 row, so D1-D5 exercise the fallback at all",
+      _er_era.is_modern_row(legacy) is False,
+      "fixture carries a mig-103 column: "
+      + str(sorted(k for k in _er_era.MODERN_COLUMNS if legacy.get(k) is not None)))
 resp = cr.closing_submissions(date_from="2026-07-01", date_to="2026-07-31", authorization=AUTH_NONE, org_id=HOUSE)
 row = resp["rows"][0]
 check("D1. legacy row: cash falls back to store_cash+epay_cash", row["t_cash"] == 85.0, str(row["t_cash"]))
