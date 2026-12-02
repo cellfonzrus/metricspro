@@ -373,12 +373,20 @@ jobs:
       - name: Run the tenant-gate lock (stdlib only, no deps)
         working-directory: backend
         run: python3 harness_feature_gate_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # Owner 2026-12-02 ("gate out the non-required uploads"): the gate is only as good as the
+      # callers that ASK it. An AST walk, so a new caller fails the build by existing.
+      - name: Every visibility caller dereferences the tenant's posture (stdlib only)
+        working-directory: backend
+        run: python3 harness_report_kind_posture_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install backend deps for the proof
         working-directory: backend
         run: pip install -r requirements.txt -r requirements-dev.txt
       - name: Run the tenant-gate proof (the truth table, the degrade direction, all three mechanisms)
         working-directory: backend
         run: python3 harness_feature_gate.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The gate reaches the UPLOAD and DOCUMENT surfaces, over two tenant shapes
+        working-directory: backend
+        run: python3 harness_upload_gate_reach.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the tenant-gate integration tests (the real app, two tenants, different carriers)
         working-directory: backend
         run: python3 -m pytest tests/integration/test_tenant_gates_endpoint.py -q | tee -a "$GITHUB_STEP_SUMMARY"

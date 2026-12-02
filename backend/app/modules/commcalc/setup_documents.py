@@ -402,7 +402,10 @@ def tenant_context(client, org_id):
         caps = _intake_caps(client, org_id) or {}
     except Exception:
         caps = {}
-    visible = RK.visible_kinds(rows, decl, caps, org_id=org_id)
+    # The gate's posture (mig 1119), passed not defaulted — a gated company's DOCUMENT checklist must
+    # agree with its upload page about what it is being asked for. Dropped here, Carrier Documents and
+    # the readiness board kept asking a gated company for every document on the platform.
+    visible = RK.visible_kinds(rows, decl, caps, org_id=org_id, posture=RK.load_posture(client, org_id))
     uses_carriers = True
     try:
         from app.modules.core import verticals as _vert

@@ -841,6 +841,32 @@ def load_registry(client, org_id):
         return house_mirror(), False
 
 
+def load_posture(client, org_id):
+    """This tenant's gating posture — READ from `core/feature_gate`, THE one home for that column
+    (mig 1119). This is an import guard around that read, not a second copy of the fact: the column
+    name, the vocabulary and the degrade value all live there, and `connector_registry.load_posture`
+    is the byte-equivalent guard on the other half of the same registry pair.
+
+    A trimmed deployment without `feature_gate` returns None, which `visible_kinds` resolves to
+    `inherit` — the answer this platform gave before the gate existed. The gate NEVER starts refusing
+    on its own (feature_gate's declared degrade direction)."""
+    try:
+        from app.modules.core import feature_gate as _fg
+        return _fg.load_posture(client, org_id)
+    except Exception:
+        return None
+
+
+def _posture_word(posture):
+    """The posture as the GATE names it — dereferenced, never spelled here, so one word cannot come
+    to mean one thing to a connector and another to a report kind."""
+    try:
+        from app.modules.core import feature_gate as _fg
+    except Exception:
+        return None
+    return _fg.posture(posture)
+
+
 def load_signatures(client, org_id):
     """This org's confirmed signatures + the house copies (other tenants' confirmations, header
     names only) — what detection consults. Org-scoped to {org, house}."""
@@ -860,10 +886,27 @@ def confirmations_by_kind(signature_rows, org_id):
     return out
 
 
-def payload(rows, ready, declaration, caps, signature_rows, org_id, profile_rules=None, standard=None):
-    """The GET /commcalc/report-kinds body — everything a surface needs, computed ONCE here."""
+def payload(rows, ready, declaration, caps, signature_rows, org_id, profile_rules=None, standard=None,
+            posture=None):
+    """The GET /commcalc/report-kinds body — everything a surface needs, computed ONCE here.
+
+    `posture` IS NOT OPTIONAL IN EFFECT (owner 2026-12-02: *"there are so many modules in
+    integrations and uploads which are not requried by every tenant, the superadmin dashboard should
+    have the abaility to gate out the non-required uploads"*). It is what the tenant's gate (mig
+    1119) says, and it is passed STRAIGHT THROUGH to `visible_kinds` AND `hidden_kinds` — never
+    re-derived and never dropped.
+
+    WHY THIS LINE EXISTS AT ALL, stated so nobody re-derives it: `visible_kinds` has honoured the
+    gate since the gate shipped, but this function — the ONE body every upload surface reads (the
+    Upload page's tiles, the wizard, Email / FTP imports, `upload_types`, `filename_rules`) — did not
+    ask for it, so it defaulted to `inherit`. Measured DB-free 2026-12-02 on the house mirror: a
+    tenant whose posture is `gated` was answered 27 of 31 kinds instead of 0. The CONNECTOR side of
+    the same registry pair HAD been plumbed (`connector_registry.payload(..., posture=…)`), so the
+    super-admin screen gated a company's integrations and left every one of its uploads on — the
+    sibling-not-fixed class CLAUDE.md names. `harness_report_kind_posture_lock.py` now fails the
+    build if any caller of either visibility function stops passing it."""
     conf = confirmations_by_kind(signature_rows, org_id)
-    vis = visible_kinds(rows, declaration, caps, org_id, conf)
+    vis = visible_kinds(rows, declaration, caps, org_id, conf, posture=posture)
     public = []
     for r in vis:
         public.append({k: r.get(k) for k in _COLS + ("applies_to_vertical", "provenance", "provenance_text", "confirmations", "defined_by_org")})
@@ -872,7 +915,10 @@ def payload(rows, ready, declaration, caps, signature_rows, org_id, profile_rule
         "registry_ready": ready, "migration": MIGRATION,
         "declaration": declaration,
         "kinds": public,
-        "hidden": hidden_kinds(rows, declaration, caps),
+        "hidden": hidden_kinds(rows, declaration, caps, posture=posture),
+        # The gate's own word for the surface, so an empty upload page can say "this company is gated"
+        # rather than reporting a declaration that was never the reason (feature_gate's rule).
+        "posture": _posture_word(posture),
         "surfaces": {s: [r["key"] for r in for_surface(vis, s)] for s in SURFACES},
         "upload_types": upload_types_of(vis),
         "filename_rules": filename_rules_for(profile_rules, vis),
