@@ -54416,8 +54416,27 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
     metrics, refused = _plan_prod.load_metrics(client, org_id)
     by_plan = {str(p.get("id")): p for p in plans}
 
+    # ── AND FOR EVERYBODY ELSE, THE STORES THEY MAY SEE ──────────────────────────────────────────
+    # A self caller is already pinned to their own NAME above. A manager is not, and `preview` reads
+    # the whole tenant — so without this a store manager opening this page saw every rep in the
+    # company. The span is not re-derived here: it dereferences `scope_keyset`, the one home for
+    # "whose stores reach this login", exactly as the targets calendar beside it does. `None` is its
+    # UNRESTRICTED sentinel (admin / enforcement off) and is the only shape that passes everything.
+    #
+    # WHY THIS ENDPOINT NEEDS IT AT ALL, stated so nobody removes it: `/my/targets` lives under the
+    # landing subtree, which `rbac.canAccessPath` admits for EVERY viewer with no gate, on the
+    # invariant that a page in there shows a person only their own things.
+    # `harness_my_schedule.py` §1h declares that set and caught this.
+    _by_rep = list(pr.get("by_rep") or [])
+    if own_keys is None:
+        from app.modules.storeops.router import scope_keyset, in_keyset
+        _ks = scope_keyset(authorization, org_id)
+        if _ks is not None:
+            _by_rep = [r for r in _by_rep if in_keyset(_ks, r.get("store"), r.get("store_address"))]
+        viewer["stores"] = (None if _ks is None else len(_ks))
+
     out_reps, ladders_by_plan, disagreements = [], {}, []
-    for r in (pr.get("by_rep") or []):
+    for r in _by_rep:
         pid = str(r.get("plan_id") or "")
         plan = by_plan.get(pid) or {}
         tiers = plan.get("tiers") or []

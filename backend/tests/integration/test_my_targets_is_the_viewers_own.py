@@ -553,6 +553,7 @@ def test_the_filter_options_do_not_enumerate_colleagues(api_client, twins):
 # A self-scoped login that is linked to NO employee at all — the shape the `(True, None)` hole lived
 # on, and distinct from `repC`, who IS on the roster and merely has no store. This endpoint measures
 # by NAME, so a nameless login is the one that cannot be placed.
+FAR = "Olu Adeyemi"               # a rep at a store outside every manager's span here
 UID["repD"] = "uid-rep-d"
 HDR["repD"] = f"Bearer {UID['repD']}"
 _BY_TOKEN[HDR["repD"]] = UID["repD"]
@@ -575,7 +576,11 @@ def tier_wired(monkeypatch, wired):
         rows = [{"rep": ME, "store": "S1", "plan_id": "p1", "plan_name": "Plan",
                  "ratio_tiers": {"boxes": 30, "scheduled_hours": 160.0, "hours_basis": "measured"}},
                 {"rep": OTHER, "store": "S1", "plan_id": "p1", "plan_name": "Plan",
-                 "ratio_tiers": {"boxes": 90, "scheduled_hours": 160.0, "hours_basis": "measured"}}]
+                 "ratio_tiers": {"boxes": 90, "scheduled_hours": 160.0, "hours_basis": "measured"}},
+                # A rep at a store NOBODY here manages. `preview` reads the whole tenant, so this
+                # row is what a missing span filter actually hands a store manager.
+                {"rep": FAR, "store": "S9", "plan_id": "p1", "plan_name": "Plan",
+                 "ratio_tiers": {"boxes": 55, "scheduled_hours": 160.0, "hours_basis": "measured"}}]
         only = kw.get("only_rep")
         if only:
             rows = [r for r in rows if str(r["rep"]).strip().upper() == str(only).strip().upper()]
@@ -628,11 +633,31 @@ def test_the_selector_is_the_roster_name_and_every_read_is_org_scoped(api_client
 
 def test_a_manager_still_sees_the_roster_and_the_unmeasured_by_name(api_client, tier_wired):
     """★ NO LOCKOUT, THE MANAGER'S HALF ★ The narrowing must not reach the viewer whose job is the
-    store — 12 of 35 reps silently drawing the middle multiplier is a management problem."""
+    store — 12 of 35 reps silently drawing the middle multiplier is a management problem.
+
+    AND IT STOPS AT THEIR OWN STORES. `/my/targets` lives under the landing subtree, which
+    `rbac.canAccessPath` admits for EVERY viewer with no gate, so a page in there must show a person
+    only what is theirs. `preview` reads the whole tenant; without the `scope_keyset` bound this
+    manager read `FAR`, a rep at a store they do not manage."""
     body = _tiers(api_client, "mgrA", ORG_A).json()
     assert sorted(x["rep"] for x in body["reps"]) == sorted([ME, OTHER]), body["reps"]
+    assert FAR not in [x["rep"] for x in body["reps"]], body["reps"]
     assert body["viewer"]["scope"] == "span"
     assert tier_wired[0].get("only_rep") is None, tier_wired
+
+
+def test_an_unrestricted_admin_still_sees_every_store(api_client, tier_wired):
+    """The bound is a SPAN, not a blanket: `scope_keyset` answers None for an unrestricted caller
+    and that is the only shape that passes everything through."""
+    reps = [x["rep"] for x in _tiers(api_client, "admA", ORG_A).json()["reps"]]
+    assert FAR in reps and len(reps) == 3, reps
+
+
+def test_a_rep_is_pinned_by_name_and_not_merely_by_store(api_client, tier_wired):
+    """The two bounds are different questions and the rep gets the stricter one: a colleague at the
+    SAME store is still not theirs to read."""
+    reps = [x["rep"] for x in _tiers(api_client, "repA", ORG_A).json()["reps"]]
+    assert reps == [ME], reps
 
 
 def test_a_login_linked_to_no_employee_sees_nothing_and_is_told_why(api_client, tier_wired):

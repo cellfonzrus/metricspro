@@ -361,9 +361,13 @@ export default function MyTargetsPage() {
       {/* ── THE MANAGER'S HALF (owner, 2026-12-02) ────────────────────────────────────────────
           12 of 35 reps silently drawing the middle multiplier is a management problem before it is a
           pay problem, so the unmeasured are NAMED here and not merely counted.
-          A CONFINED EMPLOYEE NEVER SEES THIS LIST — the handler answers them with their own row
-          alone, and their own unmeasured state already has its own block above; a roster of
-          colleagues on a rep's page would be the leak §CORE-33.5 exists to refuse. */}
+          A CONFINED EMPLOYEE NEVER SEES THIS LIST, and THIS GATE IS NOT WHAT STOPS THEM. The
+          handler narrows a self-scoped caller to their own roster name before the engine is asked,
+          so `unmeasured` is derived from a one-row set and cannot contain anybody else — the leak is
+          structurally impossible on the server. This condition is belt-and-braces: it keeps a rep
+          from reading a heading written for their manager. Do not move it believing the browser is
+          the control (§CORE-33.5; the server-side proof is
+          test_my_targets_is_the_viewers_own.py). */}
       {body?.viewer?.scope !== 'self' && !!body?.unmeasured?.count && (
         <div style={{ ...box, borderColor: 'var(--amber)' }}>
           <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Reps whose hours could not be measured</h2>

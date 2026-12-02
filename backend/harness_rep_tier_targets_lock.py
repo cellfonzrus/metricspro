@@ -115,11 +115,29 @@ ok("b1 the endpoint dereferences the pay engine for the rep's own figures",
    "commission_engine.preview(" in ENDPOINT, "preview not dereferenced")
 ok("b2 …and reads them out of the run's own ratio block",
    "r.get('ratio_tiers')" in ENDPOINT, "per-rep ratio block not read")
-_MEASURING = ("daily_sales_feed", "raw_sales", "storeops", "shifts", "scheduled_hours\")",
-              "box_class_of", "quantities_from_lines", "load_scheduled_hours")
+# The bare token "storeops" used to stand in for this list. It was a proxy, and on 2026-12-02 it
+# refused the RIGHT change: the endpoint must bound a non-self viewer to `storeops.scope_keyset`,
+# which is an ACCESS question and measures nothing. Naming the reads the rule actually meant makes
+# the check stricter rather than looser — `timelog` and a schema-scoped storeops TABLE read are now
+# refused by name — and b3b below pins that the only storeops names left are the two access ones.
+_MEASURING = ("daily_sales_feed", "raw_sales", "shifts", "timelog", "scheduled_hours\")",
+              'schema("storeops").table', "box_class_of", "quantities_from_lines",
+              "load_scheduled_hours")
 _leak = [t for t in _MEASURING if t in ENDPOINT]
 ok("b3 the endpoint counts no box, reads no shift and sums no hour of its own",
    not _leak, f"measuring call(s) in the endpoint: {_leak}")
+
+# WHAT THE ENDPOINT MAY TAKE FROM STOREOPS: the two ACCESS functions, and nothing else. `scope_keyset`
+# answers "whose stores reach this login" and `in_keyset` matches a row against that answer; neither
+# counts anything. A third name appearing here is a measurement sneaking in through the access import.
+_STOREOPS_OK = {"scope_keyset", "in_keyset"}
+_imp = re.findall(r"from app\.modules\.storeops\.router import ([^\n]+)", ENDPOINT)
+_storeops_names = {n.strip() for line in _imp for n in line.split(",") if n.strip()}
+ok("b3b the only storeops names the endpoint imports are the two ACCESS ones — a span is not a "
+   "measurement, and nothing else may ride in on that import",
+   _storeops_names <= _STOREOPS_OK, ", ".join(sorted(_storeops_names - _STOREOPS_OK)))
+ok("b3c …and the endpoint reaches storeops ONLY through that import, never a table of its own",
+   ENDPOINT.count("storeops") == len(_imp), f"{ENDPOINT.count('storeops')} mentions, {len(_imp)} import(s)")
 ok("b4 the target module itself touches no sales or schedule table",
    not any(t in TGT for t in ("daily_sales_feed", "raw_sales", "shifts", "accessory_config")))
 ok("b5 the hours table is derived from the reps the run measured, not from a literal list",
