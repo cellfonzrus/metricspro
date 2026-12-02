@@ -35,10 +35,14 @@ PASS, FAIL = [], []
 # These fixtures are house-shaped (the tenant declares nothing beyond the built-in seven), so they
 # carry the HOUSE axis — and `harness_declared_tender_legs.py` is where a tenant with a second
 # declared register is proved.
-from app.modules.closing.tender_config import declared_axis as _declared_axis  # noqa: E402
-from app.modules.closing.router import CANON_TENDERS as _CT, CANON_TENDER_LABEL as _CTL  # noqa: E402
+# The house keys and labels come off `tender_config.STANDARD_DEFS` — the same list the closing axis
+# is DERIVED from — and NOT off `closing.router.CANON_TENDERS`: importing the router would pull in
+# fastapi, and these harnesses run in a CI job that installs nothing (harness_ci_pipefail_lock).
+from app.modules.closing.tender_config import (  # noqa: E402
+    STANDARD_DEFS as _SD, declared_axis as _declared_axis)
 
-HOUSE_AXIS = _declared_axis([], _CT, _CTL)
+HOUSE_AXIS = _declared_axis([], [k for (k, _l, _c, _t) in _SD],
+                            {k: l for (k, l, _c, _t) in _SD})
 
 
 def check(name, cond, detail=""):
@@ -788,8 +792,16 @@ check("12i. a $40 short and a $40 over across two envelopes nets to 0 on the DAY
 _src_pg = open("../frontend/src/app/(platform)/closing/pickup/page.tsx").read()
 check("12j. the page has a footer TOTAL row (the owner asked for it at the bottom)",
       "<tfoot>" in _src_pg and "footTotals" in _src_pg)
-check("12k. and the footer totals the rows ON SCREEN, so it always agrees with the filters",
-      "}, [envelopes])" in _src_pg and "for (const e of envelopes)" in _src_pg)
+# 12k WAS a literal match on `}, [envelopes])`, and it went stale — and not only in its spelling.
+# The footer now PREFERS the server's own `data.totals`, which are computed over the same filtered
+# query the rows came from and which apply the uncounted-envelope rule server-side (the comment above
+# `footTotals` says so). Summing the rows on screen is the FALLBACK. The rule the check protects is
+# unchanged — the footer can never total something the screen did not show — so it is asserted
+# against what is now true: both branches present, and the memo recomputing when the rows change.
+check("12k. the footer is the SERVER's filter-scoped totals when it has them, and otherwise sums "
+      "the rows ON SCREEN — either way it can never total something off-screen",
+      "const t = data?.totals" in _src_pg and "for (const e of envelopes)" in _src_pg
+      and "[envelopes, data]" in _src_pg)
 check("12l. the footer never absorbs an uncounted envelope",
       "if (e.actual_picked_amount == null) { missingCount++; continue }" in _src_pg)
 check("12m. 'Collected' is relabelled 'Collected (declared)' so it cannot be read as the counted one",

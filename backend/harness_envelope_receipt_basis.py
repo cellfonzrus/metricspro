@@ -67,10 +67,14 @@ _p = _f = 0
 # These fixtures are house-shaped (the tenant declares nothing beyond the built-in seven), so they
 # carry the HOUSE axis — and `harness_declared_tender_legs.py` is where a tenant with a second
 # declared register is proved.
-from app.modules.closing.tender_config import declared_axis as _declared_axis  # noqa: E402
-from app.modules.closing.router import CANON_TENDERS as _CT, CANON_TENDER_LABEL as _CTL  # noqa: E402
+# The house keys and labels come off `tender_config.STANDARD_DEFS` — the same list the closing axis
+# is DERIVED from — and NOT off `closing.router.CANON_TENDERS`: importing the router would pull in
+# fastapi, and these harnesses run in a CI job that installs nothing (harness_ci_pipefail_lock).
+from app.modules.closing.tender_config import (  # noqa: E402
+    STANDARD_DEFS as _SD, declared_axis as _declared_axis)
 
-HOUSE_AXIS = _declared_axis([], _CT, _CTL)
+HOUSE_AXIS = _declared_axis([], [k for (k, _l, _c, _t) in _SD],
+                            {k: l for (k, l, _c, _t) in _SD})
 
 
 def check(name, got, want=None):
