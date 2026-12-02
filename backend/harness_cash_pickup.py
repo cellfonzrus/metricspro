@@ -29,6 +29,18 @@ sys.path.insert(0, ".")
 PASS, FAIL = [], []
 
 
+# ── THE TENDER AXIS (§29.14, owner report 2026-12-02) ───────────────────────────────────────────
+# "How much cash did this row declare" is now answered from the TENANT'S declared tender axis, not
+# from a fixed list of seven columns, so every money reader takes the axis as a REQUIRED argument.
+# These fixtures are house-shaped (the tenant declares nothing beyond the built-in seven), so they
+# carry the HOUSE axis — and `harness_declared_tender_legs.py` is where a tenant with a second
+# declared register is proved.
+from app.modules.closing.tender_config import declared_axis as _declared_axis  # noqa: E402
+from app.modules.closing.router import CANON_TENDERS as _CT, CANON_TENDER_LABEL as _CTL  # noqa: E402
+
+HOUSE_AXIS = _declared_axis([], _CT, _CTL)
+
+
 def check(name, cond, detail=""):
     (PASS if cond else FAIL).append(name)
     print(("PASS" if cond else "FAIL") + f"  {name}" + (f"  [{detail}]" if detail and not cond else ""))
@@ -816,7 +828,7 @@ check("13b. and the sales cash says WHICH figure it was derived from, so a numbe
       "rep's declaration never looks like a POS-calculated one",
       e13.get("cash_sales_basis") == "declared", str(e13.get("cash_sales_basis")))
 check("13c. the drawer is read through the ONE home, so it is the whole drawer either era",
-      e13["cash_gross"] == cr.envelope_report_mod.declared_total_cash(st["daily_closing"][0]))
+      e13["cash_gross"] == cr.envelope_report_mod.declared_total_cash(st["daily_closing"][0], HOUSE_AXIS))
 check("13d. the totals carry the sales-cash figure under its own name",
       r13["total_cash_sales"] == 15.0, str(r13.get("total_cash_sales")))
 check("13e. with the netting switch OFF the amount collected is still the drawer — turning it on is "
@@ -918,11 +930,11 @@ check("13s. the bill-pay envelope for that same row is $744.00, not the $0.00 it
 # ── CONTROLS ──────────────────────────────────────────────────────────────────────────────────────
 check("13t. control: the mig-103+ era is UNCHANGED by the era rule — the drawer is still `t_cash`",
       cr.envelope_report_mod.declared_total_cash(
-          {"t_cash": 273.0, "store_cash": 273.0, "epay_cash": 0.0}) == 273.0)
+          {"t_cash": 273.0, "store_cash": 273.0, "epay_cash": 0.0}, HOUSE_AXIS) == 273.0)
 check("13u. control: were the era test dropped, 13q would read $10.00 (the bare `store_cash`) and "
       "13r would read $754.00 of sales cash",
       cr.envelope_report_mod.declared_total_cash({"t_cash": None, "store_cash": 10.0,
-                                                  "epay_cash": 744.0}) != 10.0)
+                                                  "epay_cash": 744.0}, HOUSE_AXIS) != 10.0)
 
 # ── THE SCREEN SAYS BOTH, AND SAYS WHICH IS BEING COLLECTED ───────────────────────────────────────
 _pg13 = open("../frontend/src/app/(platform)/closing/pickup/page.tsx").read()

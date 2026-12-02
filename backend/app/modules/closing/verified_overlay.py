@@ -101,8 +101,9 @@ def apply_overlay(agg, dm_row):
     is unaffected by a credit correction) AND the DM set that `dm_*` field. Returns `agg`.
 
     Field mapping (dm_* = the DM's corrected TOTAL for that bucket):
-      dm_store_cash → store_cash, t_cash          ; zero epay_cash               (cash total)
-      dm_store_cc   → store_cc,   t_credit        ; zero epay_cc, t_ext_cc       (credit total)
+      dm_store_cash → store_cash, t_cash          ; zero epay_cash, t_cash_custom (cash total)
+      dm_store_cc   → store_cc,   t_credit        ; zero epay_cc, t_ext_cc,
+                                                        t_card_custom               (credit total)
                       …unless dm_ext_cc is also set (mig 961), in which case the SAME corrected
                       total is SPLIT: t_credit = dm_store_cc − dm_ext_cc, t_ext_cc = dm_ext_cc
                       (store_cc keeps the full corrected total; epay_cc still zeroed). The card
@@ -126,7 +127,11 @@ def apply_overlay(agg, dm_row):
                 agg[k] = 0.0
 
     if dm_row.get("dm_store_cash") is not None:
-        _set(("store_cash", "t_cash"), _f(dm_row["dm_store_cash"])); _zero(("epay_cash",))
+        # The DM states the CORRECTED CASH TOTAL for the store-day — the whole drawer, every register
+        # in it. So `t_cash_custom` (the declared cash the tenant carries outside the built-in column,
+        # §29.15) is a folded sibling here exactly like `epay_cash`: leaving it set would make a
+        # corrected day read as the DM's figure PLUS the second register (owner report 2026-12-02).
+        _set(("store_cash", "t_cash"), _f(dm_row["dm_store_cash"])); _zero(("epay_cash", "t_cash_custom"))
     if dm_row.get("dm_store_cc") is not None:
         # EXTERNAL-CREDIT SPLIT (mig 961). `dm_store_cc` is the DM's corrected COMBINED card total.
         # Historically the folded siblings were zeroed, which destroyed the external-credit-machine
@@ -136,13 +141,15 @@ def apply_overlay(agg, dm_row):
         # consumer of the card total moves. `dm_ext_cc` NULL ⇒ byte-identical to pre-961.
         _cc_total = _f(dm_row["dm_store_cc"])
         _ext = _f(dm_row["dm_ext_cc"]) if dm_row.get("dm_ext_cc") is not None else None
+        # `t_card_custom` is the card leg's folded sibling, for the same reason `t_cash_custom` is
+        # the cash leg's: `dm_store_cc` is the corrected COMBINED card total, all registers in it.
         if _ext is None:
-            _set(("store_cc", "t_credit"), _cc_total); _zero(("epay_cc", "t_ext_cc"))
+            _set(("store_cc", "t_credit"), _cc_total); _zero(("epay_cc", "t_ext_cc", "t_card_custom"))
         else:
             _set(("store_cc",), _cc_total)
             _set(("t_credit",), round(_cc_total - _ext, 2))
             _set(("t_ext_cc",), _ext)
-            _zero(("epay_cc",))
+            _zero(("epay_cc", "t_card_custom"))
     if dm_row.get("dm_other") is not None:
         _set(("other_account", "t_zelle"), _f(dm_row["dm_other"])); _zero(("t_store_acct", "t_gift"))
     if dm_row.get("dm_acc_sale") is not None:
