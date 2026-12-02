@@ -171,14 +171,20 @@ ok(sp.expectation(sp.ANON, "POST", "/api/v1/billing/public-pricing") == sp.EXPEC
 section("§E  ★ read-only against production, by construction ★")
 prod_plan = sp.plan_for_module(SCHEMA, "storeops", base_url=PROD)
 ok(prod_plan, "the plan is not empty")
-ok(all(p["method"] in sp.READ_METHODS for p in prod_plan),
-   "NO probe planned against production uses a write method, for ANY persona")
+# ★ WHAT WILL ACTUALLY GO OUT ★ An UNPROBED row carries the DECLARED write method and is never
+# sent — `run()` returns its gap before `send_guard` is reached — so the claim is about SENT rows.
+# Saying it of every row instead was not a stronger promise, it was a different one, and until
+# 2026-12-02 it is what made the rep's and the admin's write questions impossible to even record
+# (§CORE-61).
+_sent = [p for p in prod_plan if p["probe"] != sp.UNPROBED]
+ok(all(p["method"] in sp.READ_METHODS for p in _sent),
+   "NO probe SENT against production uses a write method, for ANY persona")
 oracle = [p for p in prod_plan if p["probe"] == sp.METHOD_PROBE]
 ok({p["declared_method"] for p in oracle} == {"POST", "DELETE"},
    "every write operation is still probed — as the 405 oracle")
 ok(all(p["path"] == WRITE_ONLY for p in oracle), "the oracle points at the write path")
-ok(all(p["persona"] == sp.ANON for p in oracle),
-   "only the stranger is pointed at a write route — never a real employee's or admin's token")
+ok(all(p["method"] == "GET" for p in oracle),
+   "★ the oracle is a READ — it acts with nobody's authority, whoever's token it carries")
 ok(all(p["expect"] == sp.EXPECT_REFUSE for p in oracle), "and it must be refused")
 
 # NEGATIVE CONTROL: the restriction belongs to the HOST, not to the planner. Against a preview the
@@ -186,7 +192,8 @@ ok(all(p["expect"] == sp.EXPECT_REFUSE for p in oracle), "and it must be refused
 prev_plan = sp.plan_for_module(SCHEMA, "storeops", base_url=PREVIEW)
 ok(any(p["method"] == "POST" for p in prev_plan),
    "negative control: against a preview host the write IS planned")
-ok(all(p["persona"] == sp.ANON for p in prev_plan if p["method"] not in sp.READ_METHODS),
+ok(all(p["persona"] == sp.ANON for p in prev_plan
+       if p["probe"] != sp.UNPROBED and p["method"] not in sp.READ_METHODS),
    "… and even there, only as the stranger")
 
 # THE REGRESSION. The first live run (2026-11-12) reported `GET /api/v1/core/auth-config → 200` as
@@ -657,10 +664,18 @@ ok("could not" not in _run and "never asked" not in _run,
 ok(_PSRC.count("def not_measured_why(") == 1, "N11 ONE home for 'why was this not measured'")
 # The complete set is DECLARED HERE BY NAME rather than bounded by a count: a size floor would let a
 # fifth reason slip in unnamed, and `harness_subject_set_lock` fails the build for exactly that.
-_REASONS_DECLARED = (sp.WHY_UNPROBED_WRITE, sp.WHY_ORACLE_DISAGREES, sp.WHY_NO_FOREIGN_DECLARED,
+_REASONS_DECLARED = (sp.WHY_UNPROBED_WRITE, sp.WHY_READ_IS_ITS_OWN_PROBE,
+                     sp.WHY_ORACLE_DISAGREES, sp.WHY_NO_FOREIGN_DECLARED,
                      sp.WHY_NO_PEER_DECLARED, sp.WHY_OTHER_DOOR)
 ok(set(sp.WHY_REASONS) == set(_REASONS_DECLARED),
-   "N14 the reasons are EXACTLY the declared five — a sixth has to name itself here")
+   "N14 the reasons are EXACTLY the declared six — a seventh has to name itself here")
+# The sixth, added 2026-12-02 (§CORE-61): `path in readable` and "the read is not refused" are two
+# different facts, and one sentence for both told the reader the opposite of the truth on a path
+# that simply has a read of its own.
+ok(sp.why_oracle_invalid(sp.ANON, "POST", WRITE_ONLY, (WRITE_ONLY,)) == sp.WHY_READ_IS_ITS_OWN_PROBE,
+   "N16 a path with a read of its own says THAT, not that its read is unrefused")
+ok(sp.why_oracle_invalid(sp.ANON, "PUT", "/api/v1/core/auth-config") == sp.WHY_UNPROBED_WRITE,
+   "N17 and a genuinely public read still says the read is not refused")
 ok(len(set(sp.WHY_REASONS)) == len(sp.WHY_REASONS) and all(sp.WHY_REASONS),
    "N14b no reason is empty and none is a duplicate of another")
 for _r in (sp.not_measured_why(_UNPROBED_ROW), sp.not_measured_why(_NO_MARKER_ROW, (), "[]")):
@@ -747,6 +762,67 @@ ok("peer_markers(" in _u and "_markers_for(" in _u,
 
 
 # ── §H  no second copy of any declaration ─────────────────────────────────────────────────────────
+# ── §P  EVERY WRITE IS A QUESTION ASKED OF EVERY PERSONA (§CORE-61) ──────────────────────────────
+section("§P  every write is asked of every persona, or stated as a gap (§CORE-61)")
+# WHY THIS IS A LOCK. Run 337 (2026-12-02) found the planner saying `if persona != ANON: continue`
+# on reaching a write. That did not leave the rep's and the admin's write questions unmeasured — it
+# DROPPED THE ROW, so `coverage` counted `unprobed: 0` and 983 write operations platform-wide read
+# as fully measured for the two personas the probe exists for. The oracle is a READ: it acts with
+# nobody's authority, so there was never a safety reason to skip it. What follows fails the build if
+# a write question can go missing again, and keeps the real safety rule stated separately.
+_PERSONAS3 = (sp.ANON, sp.REP, sp.CROSS)
+_p3 = sp.plan_for_module(SCHEMA, "storeops", personas=_PERSONAS3, base_url=PROD)
+_WRITE_OPS = [(m, pth) for pth, ms in SCHEMA["paths"].items() for m in
+              (k.upper() for k in ms) if m not in sp.READ_METHODS
+              and sp.module_of(pth) == "storeops"]
+# ANTI-VACUITY, as an EXACT set rather than a floor (`harness_subject_set_lock` B1 forbids a bare
+# lower bound on a set derived from the code, and rightly: a floor lets the fixture quietly lose the
+# shape the section rests on). These are the fixture's own two writes, named here so that removing
+# one fails the build instead of making §P pass on nothing.
+ok(set(_WRITE_OPS) == {("POST", WRITE_ONLY), ("DELETE", WRITE_ONLY)},
+   f"P0 ★ anti-vacuity: the fixture holds EXACTLY its two declared writes, got {sorted(_WRITE_OPS)}")
+
+
+def _asked(persona, method, path):
+    """Is this write question in the plan at all — measured or stated as a gap?"""
+    return [r for r in _p3 if r["persona"] == persona and r.get("declared_method") == method
+            and r["path"] == path and r["probe"] in (sp.METHOD_PROBE, sp.UNPROBED)]
+
+
+ok(all(_asked(ps, m, pth) for ps in _PERSONAS3 for m, pth in _WRITE_OPS),
+   "P1 ★ every persona × every write operation = one row, always")
+ok(all(len(_asked(ps, m, pth)) == 1 for ps in _PERSONAS3 for m, pth in _WRITE_OPS),
+   "P2 one row per question — a write is not asked twice of the same persona")
+ok(all(r["method"] == "GET" for r in _p3 if r["probe"] == sp.METHOD_PROBE),
+   "P3 ★ and the way it is asked is a READ, for every persona")
+ok(all(str(r.get("why") or "").strip() in sp.WHY_REASONS
+       for r in _p3 if r["probe"] == sp.UNPROBED),
+   "P4 a write the oracle cannot cover still names its cause (§CORE-42.9)")
+# THE SAFETY RULE, STATED ON ITS OWN so widening the QUESTION can never widen the ACTION.
+ok(all(r["persona"] == sp.ANON for r in _p3
+       if r["probe"] != sp.UNPROBED and r["method"] not in sp.READ_METHODS),
+   "P5 ★ a real write is still planned for the STRANGER alone")
+_prev3 = sp.plan_for_module(SCHEMA, "storeops", personas=_PERSONAS3, base_url=PREVIEW)
+ok(all(r["persona"] == sp.ANON for r in _prev3
+       if r["probe"] != sp.UNPROBED and r["method"] not in sp.READ_METHODS),
+   "P6 ★ … off production too, where real writes ARE planned")
+ok(any(r["method"] == "POST" for r in _prev3), "P7 negative control: the preview write is still planned")
+# ARMED CONTROL: P1 is worth nothing unless it fires. A planner that drops the non-stranger rows —
+# the exact shape of the defect — must trip it.
+_DISARMED = [r for r in _p3 if r["persona"] == sp.ANON or r["probe"] == sp.DIRECT_PROBE]
+ok(any(not [r for r in _DISARMED
+            if r["persona"] == ps and r.get("declared_method") == m and r["path"] == pth
+            and r["probe"] in (sp.METHOD_PROBE, sp.UNPROBED)]
+       for ps in _PERSONAS3 for m, pth in _WRITE_OPS),
+   "P8 ★ and P1 FIRES on a planner that drops the non-stranger's write rows (armed control)")
+# ANTI-UN-WIRING: the planner must not grow a persona rule of its own around the write branch.
+_plan_src = _PSRC.split("def plan_for_module(")[-1].split("\ndef ")[0]
+ok(_plan_src.count("why_oracle_invalid(") == 1,
+   "P9 ONE dereference of 'can the oracle measure this write'")
+ok("persona != ANON:\n                continue" not in _plan_src,
+   "P10 ★ no persona is skipped past the write branch without a row")
+
+
 section("§H  no second copy, no tenant literal (RULE TWO + the one-home rule)")
 SRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "security_probe.py")).read()
 body = SRC.split('"""', 2)[-1]  # the module docstring names the incident; the CODE must not

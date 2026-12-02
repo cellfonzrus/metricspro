@@ -394,8 +394,18 @@ def why_oracle_invalid(persona, method, path, readable=()):
 
     Neither case is dropped or guessed at. The write is reported UNPROBED with the reason, and only
     a preview host can measure it."""
-    read_expect = expectation(ANON, "GET", path)
-    if path in (readable or ()) or read_expect != EXPECT_REFUSE:
+    # ★ THE ORACLE IS GRADED AS WHOEVER SENDS IT (run 337, 2026-12-02, index §CORE-61) ★ The read
+    # goes out carrying THIS persona's token, so the expectation it is judged against is THIS
+    # persona's — asking the stranger's would be §CORE-60's defect with the personas swapped. For
+    # `ANON` this is the identical answer it has always been.
+    read_expect = expectation(persona, "GET", path)
+    # TWO DIFFERENT FACTS, TWO DIFFERENT SENTENCES. Until 2026-12-02 both answered with the first
+    # reason, so a row whose read IS refused (it simply has a read of its own) told the reader the
+    # opposite of the truth. A gap that misnames its cause sends the reader hunting (§CORE-42.9),
+    # and run 337 multiplied these rows by every persona, so the misnaming stopped being cosmetic.
+    if path in (readable or ()):
+        return WHY_READ_IS_ITS_OWN_PROBE
+    if read_expect != EXPECT_REFUSE:
         return WHY_UNPROBED_WRITE
     if expectation(persona, method, path) != read_expect:
         return WHY_ORACLE_DISAGREES
@@ -423,11 +433,21 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url=""):
                 plan.append({"persona": persona, "method": method, "path": path,
                              "probe": DIRECT_PROBE, "expect": expectation(persona, method, path)})
                 continue
-            # A write. Only the stranger is ever pointed at one — a probe must not act with a real
-            # employee's or admin's authority, even against a preview host.
-            if persona != ANON:
-                continue
-            if prod:
+            # A write — and TWO different things could be meant by probing one. ★ Run 337,
+            # 2026-12-02, index §CORE-61 ★
+            #
+            # The 405 ORACLE is a READ. It acts with nobody's authority, it writes nothing, and
+            # "may a confined employee reach this write" is the Manan question itself — so it is
+            # planned for EVERY persona. Until 2026-12-02 this loop said `if persona != ANON:
+            # continue`, which did not merely leave those questions unmeasured: it dropped the ROW,
+            # so `coverage` reported `unprobed: 0` and 983 write operations platform-wide read as
+            # fully measured for the two personas that matter most. A question not asked is not a
+            # question answered, and §CORE-42.9 already forbids a gap that does not say so.
+            #
+            # A REAL write is the other thing, and nothing here relaxes it: only the stranger is
+            # ever pointed at one, only off production, and `send_guard` refuses it again at the
+            # moment of sending.
+            if prod or persona != ANON:
                 why = why_oracle_invalid(persona, method, path, readable)
                 if why:
                     plan.append({"persona": persona, "method": method, "path": path,
@@ -542,14 +562,17 @@ WHY_NO_PEER_DECLARED = ("this expectation is judged by whether a COLLEAGUE's row
 WHY_ORACLE_DISAGREES = ("the declared write on this path is PUBLIC while the read the 405 oracle "
                         "would send is refused on purpose (a method-scoped public path), so the "
                         "read's answer cannot judge the write; it needs a preview host")
+WHY_READ_IS_ITS_OWN_PROBE = ("this path also serves a read, which is probed in its own right, so "
+                             "the read's answer is about the READ and cannot stand in for the "
+                             "write's; it needs a preview host")
 WHY_OTHER_DOOR = ("a different door stopped this probe before the gate under test, so nothing about "
                   "that gate was measured")
 
 
 # EVERY reason a gap can carry, in one tuple — so a reader (and a test) can ask the module what the
 # complete set is instead of keeping a list of its own that goes stale the day a fourth is added.
-WHY_REASONS = (WHY_UNPROBED_WRITE, WHY_ORACLE_DISAGREES, WHY_NO_FOREIGN_DECLARED,
-               WHY_NO_PEER_DECLARED, WHY_OTHER_DOOR)
+WHY_REASONS = (WHY_UNPROBED_WRITE, WHY_READ_IS_ITS_OWN_PROBE, WHY_ORACLE_DISAGREES,
+               WHY_NO_FOREIGN_DECLARED, WHY_NO_PEER_DECLARED, WHY_OTHER_DOOR)
 
 
 def not_measured_why(probe, foreign_markers=(), body=""):
