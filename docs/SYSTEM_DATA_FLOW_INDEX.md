@@ -57893,7 +57893,24 @@ not calling the review's gate and for not dereferencing the review's coverage re
 tier-target endpoint should ever do. A lock that mis-attributes is a lock people learn to ignore, so
 the router now carries an `# END WEEKLY PERFORMANCE REVIEW` sentinel, the harness bounds its block
 with it, and a MISSING sentinel is a new FAILURE (e1b) rather than a silent return to reading the
-whole file — strictly stronger, and proved by removing the sentinel and watching e1b go red.
+whole file. A bound placed too EARLY is the other failure mode and the dangerous one, because every
+check in that file reads the block and an empty one would pass them all for free — the shape that has
+shipped here before, when a comment strip swallowed 123 lines and bought a page of green — so e1c
+asserts the bounded block is still the review's whole code.
+
+ARMED BY HAND, because "it went green" and "it can still go red" are two claims:
+
+| planted | result |
+| --- | --- |
+| a `tier` reference INSIDE the bound | d2 RED |
+| a new ungated `@router.get` INSIDE the bound | e1 + e2 RED |
+| the SAME `tier` reference AFTER the bound | all green |
+| the sentinel removed | e1b RED, and the original mis-attribution returns |
+
+**AND THE GATE WAS NOT WIRED TO CLEAR e2.** `_require_weekly_review` is the manager-only review gate
+(`review_access` answers `ACCESS_NONE` for an unresolvable caller), so putting it on a rep-facing
+page would lock every confined employee out of their own targets — a real lockout shipped to clear a
+false red, and the exact reverse of what this surface is for.
 
 **ITS TABLES SORT THROUGH THE ONE SHARED MECHANISM** — `useTableSort` + `SortableTh`, four tables
 (the tier ladder, the accessory ladder, the hours×tier target table and the manager's unmeasured

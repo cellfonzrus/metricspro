@@ -242,6 +242,25 @@ check("e1b. the review's code is BOUNDED in the router, so this lock audits the 
       "whatever was appended after it — a missing sentinel fails here rather than silently "
       "widening every check below to the whole file",
       _BLOCK_BOUNDED, f"{_END!r} not found after {_START!r} in commcalc/router.py")
+# ARMED BY HAND BEFORE SHIPPING, because "it went green" and "it can still go red" are two claims:
+#   a `tier` reference placed INSIDE the bound  -> d2 RED      (121 passed, 1 failed)
+#   a new ungated @router.get INSIDE the bound  -> e1 + e2 RED (120 passed, 2 failed)
+#   the SAME `tier` reference AFTER the bound   -> all green    (122 passed, 0 failed)
+#   the sentinel removed altogether             -> e1b RED, plus the original mis-attribution back
+# So the three checks that were mis-firing still fire on the review's own code, and only stop firing
+# on code that is not the review's. That is the difference between fixing a lock and blinding one.
+#
+# ★ AND THE BOUND MUST NOT EMPTY THE BLOCK ★ A bound placed too early is the OTHER failure mode and
+# it is the dangerous one: every check above and below reads `BLOCK`, so an empty or truncated block
+# would make them all pass FOR FREE. That shape has shipped here before — a `//`-comment strip that
+# swallowed 123 lines and bought a page of green — so it is asserted rather than assumed. `e1`
+# already names the review's six routes and now reads the BOUNDED block, which is the same guard
+# from the other side.
+check("e1c. …and the bound did not EMPTY the block — a sentinel placed too early would make every "
+      "check in this file pass vacuously, which is worse than the open slice it replaced",
+      len(BLOCK) > 20000 and BLOCK.count("@router.") >= 6
+      and "_require_weekly_review" in BLOCK and "_caller_org_unit_codes" in BLOCK,
+      f"{len(BLOCK)} chars, {BLOCK.count('@router.')} route decorator(s)")
 _handlers = re.split(r"@router\.(?:get|post|put)\(", BLOCK)[1:]
 _ungated = [h.split("\n", 1)[0] for h in _handlers
             if "_require_weekly_review" not in h and "run-due" not in h.split("\n", 1)[0]]
