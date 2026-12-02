@@ -57886,6 +57886,16 @@ unearned multiplier — and reports the share at a glance. It re-shapes the pay 
 `GET /commcalc/rep-tier-targets/{period}` → `/my/targets`. The page's wording mirrors the two
 documents the reps are handed, so the paper and the screen cannot disagree.
 
+**ITS TABLES SORT THROUGH THE ONE SHARED MECHANISM** — `useTableSort` + `SortableTh`, four tables
+(the tier ladder, the accessory ladder, the hours×tier target table and the manager's unmeasured
+roster), each a component of its own because the accessory ladder renders inside a `.map` and a hook
+cannot be called there. Every one seeds `initial = null`, i.e. the order the page already produced,
+so the ladder still opens in TIER order and the hours table in HOURS order. `harness_table_sort_lock.py`
+is the SHRINK-ONLY ratchet behind the 2026-08-10 directive and it caught this page; the registry of
+unsorted tables was NOT grown to accommodate it, and its pin stands at 216. A band's RANGE is read off
+the DECLARED order, never off the sorted view, because "from this band's threshold to the next band's"
+is a fact about the ladder rather than about what the reader just clicked.
+
 **IT IS A GRANTED SURFACE, AND THE GRANT IS A PAIR.** `core/rep_surface.SURFACES["tier_target"]` —
 its own entry, its own tile ("My tier target"), `pages = ("/my/targets",)`,
 `api_read = ("/api/v1/commcalc/rep-tier-targets",)`. Two mechanical reasons it is NOT a second page

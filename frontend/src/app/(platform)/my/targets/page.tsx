@@ -18,8 +18,9 @@
 //
 // THE WORDING MIRRORS the two documents the reps are handed:
 // `LuxeLink_Rep_Targets_2026-12.pdf` and `LuxeLink_Employee_Commission_Structure_2026-12.pdf`.
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
+import { SortableTh, useTableSort } from '@/components/SortableTh'
 
 type Band = {
   tier: number; kind: string; min_ratio: number | null
@@ -107,6 +108,114 @@ function range(bands: Band[], i: number, unit: (n: number) => string) {
   if (hi === null || hi === undefined) return `${unit(lo)} and above`
   if (i === 0) return `Under ${unit(hi)}`
   return `${unit(lo)} to ${unit(hi)}`
+}
+
+// ── THE TABLES, SORTED THROUGH THE ONE SHARED MECHANISM ──────────────────────────────────────────
+// OWNER DIRECTIVE 2026-08-10: *"sort function by clicking on the header for all reports"*, re-reported
+// 2026-09-26 because the mechanism existed and 218 tables were never wired to it — §19.18, a registry
+// written and its callers left unwired. `harness_table_sort_lock.py` is the ratchet that stops a NEW
+// unsorted table shipping, and it caught this page. The backlog is SHRINK-ONLY, so the answer is to
+// use `useTableSort` + `SortableTh`, never to register this page as pending debt.
+//
+// EACH TABLE IS ITS OWN COMPONENT because the accessory ladder renders inside a `.map` over the
+// plan's rule ladders, and a hook cannot be called there. Every one seeds `initial = null`, which
+// `useTableSort` documents as "the order the report already produced" — so the tier ladder still
+// opens in TIER order and the hours table in HOURS order, and a sort is something the reader asks
+// for rather than something this page imposes.
+
+/** The tier ladder, and the accessory ladder, which are the same shape. */
+function BandsTable({ bands, firstHeader, unit, highlight }: {
+  bands: Band[]; firstHeader: string; unit: (n: number) => string; highlight?: number | null
+}) {
+  const get = useCallback((b: Band, f: string) => {
+    if (f === 'tier') return b.tier
+    if (f === 'from') return b.min_ratio
+    if (f === 'pays') return b.multiplier ?? b.tier_pct
+    return b.label || ''
+  }, [])
+  const { sorted, sort, toggle } = useTableSort(bands, get)
+  // THE RANGE IS READ OFF THE DECLARED ORDER, never off the sorted view: a band's range is "from its
+  // own threshold to the NEXT band's", which is a fact about the ladder and not about what the reader
+  // has just clicked. Sorting by pay and reading neighbours off that order would invent ranges.
+  return (
+    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+      <thead><tr>
+        <SortableTh field="tier" sort={sort} onSort={toggle} style={th}>Tier</SortableTh>
+        <SortableTh field="from" sort={sort} onSort={toggle} style={th}>{firstHeader}</SortableTh>
+        <SortableTh field="pays" sort={sort} onSort={toggle} style={th}>You are paid</SortableTh>
+        <SortableTh field="label" sort={sort} onSort={toggle} style={th}>
+          As your plan describes it</SortableTh>
+      </tr></thead>
+      <tbody>
+        {sorted.map(b => (
+          <tr key={b.tier} style={highlight === b.tier
+            ? { background: 'var(--surface2)' } : undefined}>
+            <td style={td}><strong>Tier {b.tier}</strong></td>
+            <td style={td}>{range(bands, bands.findIndex(x => x.tier === b.tier), unit)}</td>
+            <td style={td}>{pays(b)}</td>
+            <td style={{ ...td, opacity: 0.75 }}>{b.label || '—'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** "Read across from the hours you are scheduled" — one row per hours figure, one column per tier. */
+function TargetsTable({ rows, bands }: { rows: Ladder['targets_table']; bands: Band[] }) {
+  const get = useCallback((r: Ladder['targets_table'][number], f: string) => (
+    f === 'hours' ? r.denominator : (r.bands.find(c => String(c.tier) === f)?.units ?? null)
+  ), [])
+  const { sorted, sort, toggle } = useTableSort(rows, get)
+  return (
+    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+      <thead><tr>
+        <SortableTh field="hours" sort={sort} onSort={toggle} style={th}>
+          Scheduled hours</SortableTh>
+        {rows[0].bands.map(c => (
+          <SortableTh key={c.tier} field={String(c.tier)} sort={sort} onSort={toggle} style={th}>
+            Tier {c.tier} — reach {pays(bands.find(b => b.tier === c.tier) as Band)}</SortableTh>
+        ))}
+      </tr></thead>
+      <tbody>
+        {sorted.map(r => (
+          <tr key={r.denominator}>
+            <td style={td}>{r.denominator} hours</td>
+            {r.bands.map(c => <td key={c.tier} style={td}>{c.units ?? '—'} boxes</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** THE MANAGER'S ROSTER — the table a sort is actually for: twelve names, and the question is which
+ *  of them sold boxes while nobody recorded their hours. */
+function UnmeasuredTable({ reps }: { reps: Unmeasured['reps'] }) {
+  const get = useCallback((r: Unmeasured['reps'][number], f: string) => (
+    f === 'rep' ? r.rep : f === 'store' ? r.store : f === 'boxes' ? r.boxes : r.reason
+  ), [])
+  const { sorted, sort, toggle } = useTableSort(reps, get)
+  return (
+    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+      <thead><tr>
+        <SortableTh field="rep" sort={sort} onSort={toggle} style={th}>Rep</SortableTh>
+        <SortableTh field="store" sort={sort} onSort={toggle} style={th}>Store</SortableTh>
+        <SortableTh field="boxes" sort={sort} onSort={toggle} style={th}>Boxes</SortableTh>
+        <SortableTh field="reason" sort={sort} onSort={toggle} style={th}>Why</SortableTh>
+      </tr></thead>
+      <tbody>
+        {sorted.map((r, i) => (
+          <tr key={i}>
+            <td style={td}>{r.rep}</td>
+            <td style={td}>{r.store || '—'}</td>
+            <td style={td}>{r.boxes ?? '—'}</td>
+            <td style={{ ...td, fontSize: 12, opacity: 0.8 }}>{r.reason}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
 }
 
 export default function MyTargetsPage() {
@@ -266,23 +375,9 @@ export default function MyTargetsPage() {
             multiplies everything you earned that month — devices, BYOD and accessories. Work more
             boxes in the same hours and you move up a tier.
           </p>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-            <thead><tr>
-              <th style={th}>Tier</th><th style={th}>Boxes per 100 scheduled hours</th>
-              <th style={th}>You are paid</th><th style={th}>As your plan describes it</th>
-            </tr></thead>
-            <tbody>
-              {ladder.productivity.bands.map((b, i) => (
-                <tr key={b.tier} style={mine?.standing.tier === b.tier
-                  ? { background: 'var(--surface-2, rgba(127,127,127,.12))' } : undefined}>
-                  <td style={td}><strong>Tier {b.tier}</strong></td>
-                  <td style={td}>{range(ladder.productivity.bands, i, n => String(n))}</td>
-                  <td style={td}>{pays(b)}</td>
-                  <td style={{ ...td, opacity: 0.75 }}>{b.label || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <BandsTable bands={ladder.productivity.bands}
+                      firstHeader="Boxes per 100 scheduled hours"
+                      unit={n => String(n)} highlight={mine?.standing.tier ?? null} />
         </div>
       )}
 
@@ -294,23 +389,7 @@ export default function MyTargetsPage() {
             Read across from the hours you are scheduled this month. These are the boxes you need to
             reach each tier. ({ladder.targets_table_basis}.)
           </p>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-            <thead><tr>
-              <th style={th}>Scheduled hours</th>
-              {ladder.targets_table[0].bands.map(c => (
-                <th key={c.tier} style={th}>Tier {c.tier} — reach {
-                  pays(ladder.productivity.bands.find(b => b.tier === c.tier) as Band)}</th>
-              ))}
-            </tr></thead>
-            <tbody>
-              {ladder.targets_table.map(r => (
-                <tr key={r.denominator}>
-                  <td style={td}>{r.denominator} hours</td>
-                  {r.bands.map(c => <td key={c.tier} style={td}>{c.units ?? '—'} boxes</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TargetsTable rows={ladder.targets_table} bands={ladder.productivity.bands} />
         </div>
       )}
 
@@ -325,22 +404,8 @@ export default function MyTargetsPage() {
               box — your own accessory sales divided by your own boxes. Sell more accessories on the
               same boxes and the rate goes up.
             </p>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-              <thead><tr>
-                <th style={th}>Accessory dollars per box</th><th style={th}>You earn</th>
-                <th style={th}>As your plan describes it</th>
-              </tr></thead>
-              <tbody>
-                {rl.bands.map((b, i) => (
-                  <tr key={b.tier} style={my?.standing.tier === b.tier
-                    ? { background: 'var(--surface-2, rgba(127,127,127,.12))' } : undefined}>
-                    <td style={td}>{range(rl.bands, i, n => money(n))}</td>
-                    <td style={td}>{pays(b)}</td>
-                    <td style={{ ...td, opacity: 0.75 }}>{b.label || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <BandsTable bands={rl.bands} firstHeader="Accessory dollars per box"
+                        unit={n => money(n)} highlight={my?.standing.tier ?? null} />
             {!!my && my.standing.basis === 'measured' && (
               <p style={{ margin: '12px 0 0', fontSize: 15 }}>
                 You are at <strong>{money(my.standing.value)} a box</strong>
@@ -372,22 +437,8 @@ export default function MyTargetsPage() {
         <div style={{ ...box, borderColor: 'var(--amber)' }}>
           <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Reps whose hours could not be measured</h2>
           <p style={{ margin: '0 0 10px', fontSize: 13 }}>{body.unmeasured.message}</p>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-            <thead><tr>
-              <th style={th}>Rep</th><th style={th}>Store</th><th style={th}>Boxes</th>
-              <th style={th}>Why</th>
-            </tr></thead>
-            <tbody>
-              {(showAll ? body.unmeasured.reps : body.unmeasured.reps.slice(0, 8)).map((r, i) => (
-                <tr key={i}>
-                  <td style={td}>{r.rep}</td>
-                  <td style={td}>{r.store || '—'}</td>
-                  <td style={td}>{r.boxes ?? '—'}</td>
-                  <td style={{ ...td, fontSize: 12, opacity: 0.8 }}>{r.reason}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <UnmeasuredTable reps={showAll ? body.unmeasured.reps
+                                         : body.unmeasured.reps.slice(0, 8)} />
           {body.unmeasured.reps.length > 8 && (
             <button onClick={() => setShowAll(v => !v)}
                     style={{ marginTop: 10, padding: '6px 12px', borderRadius: 8,
