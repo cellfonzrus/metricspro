@@ -1,0 +1,25 @@
+# FEEDS A PERSON CAN LAND THAT CANNOT YET SAY WHERE THE DATA SHOWS UP
+#
+# Owner 2026-12-02, verbatim: *"i used the sales transaction , it is good and it mapped but to see the
+# data uploade din case of ny logistics - the user shouldbe gusessing a link where the data is
+# uploaded should be given to the user after uploading"*.
+#
+# The platform HAS one answer to "where will this show up": `landing_identity.CONSUMERS`, keyed by
+# landing table, rendered as ScreenLink links by `components/ShowsIn.tsx` on every upload surface.
+# `data_lineage_registry.FEED_LABEL_BY_TABLE` is the declared set of feeds a person can land. Measured
+# 2026-12-02: 7 of its 24 feeds had NO entry in that map, so each answered "no report reads this
+# upload yet" — including `portal_metric_day`, the only sales route a non-wireless tenant has, which
+# is the one the owner hit. That one is now answered.
+#
+# THIS REGISTER IS SHRINK-ONLY, like harness_unrun_pending.txt and frontend/setup_fix_pending.txt.
+# `harness_landed_data_link.py` fails the build when a line is ADDED, when a line names a feed that is
+# no longer declared, or when a feed listed here has since been answered and not removed. A new feed
+# therefore cannot arrive unanswered and unrecorded — which is how all seven got here.
+#
+# Each line: <landing table>  # <what it is>  —  <why it is not answered yet>
+asset_ledger  # Asset lending ledger (device cost) — read by the asset pages and Customer 360's device history; which of them is THE reader (and on which columns) needs the asset module's own pass, and naming a page that does not read it is the one thing this map may never do
+inventory_value  # Inventory aging snapshot — written by two sweeps and the account module, read by finance attention; same question, in the finance module
+ma_overview_upload  # Master-agent overview — read by commcalc/ma_overview; its screen and its gating columns are a commission-agent call
+merchant_settlement_batch  # Card settlement by batch — WRITTEN by the merchant portal sweep and, as measured, read by nothing: the honest answer today is that nothing reads it, which is a finding to report rather than a map entry to invent
+pos_builtin_daily_sales  # In-house register sales (daily) — declared in the lineage registry and, as measured, neither written nor read by any module here: it is a declared feed with no code behind it yet
+royalty_report  # Royalty statement (the HEADER row) — its LINE table `royalty_report_line` is answered; whether the header should answer separately or defer to its lines is a §37 royalty question

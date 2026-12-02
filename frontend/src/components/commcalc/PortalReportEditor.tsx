@@ -2,6 +2,8 @@
 import { Fragment, useEffect, useState } from 'react'
 import { api, apiUpload, ORG_ID } from '@/lib/client'
 import { useConnectors } from '@/lib/connectors'
+import ShowsIn from '@/components/ShowsIn'
+import type { ShowsIn as ShowsInPayload } from '@/lib/report-kinds'
 
 // WHICH REPORTS THIS LOGIN PULLS, AND HOW — edited here, stored as config (index §COMMCALC-48).
 //
@@ -65,6 +67,11 @@ type Landed = {
   report?: string; rows_parsed?: number; rows_ingested?: number; delivered?: boolean
   warnings?: string[]; unresolved?: { line?: string; store_label?: string; why?: string }[]
   unresolved_count?: number; error?: string
+  /** WHERE THE DATA WENT — the landing table and its readers as ScreenLink keys, derived server-side
+   *  by `landing_identity.shows_in_for_table` (owner 2026-12-02: *"a link where the data is uploaded
+   *  should be given to the user after uploading"*). The same payload and the same component every
+   *  other upload surface uses; no href and no consumers list is spelled on this page. */
+  shows_in?: ShowsInPayload | null
 }
 /** What the §COMMCALC-39 capture answers with.
  *
@@ -489,6 +496,15 @@ export default function PortalReportEditor(
                                       {[u.line, u.store_label, u.why].filter(Boolean).join(' · ')}
                                     </div>
                                   ))}
+                                  {/* WHERE TO GO AND LOOK AT IT. Shown only when rows actually LANDED:
+                                      a link offered after an empty parse points at a page that will
+                                      show nothing, which is the silent zero this platform keeps
+                                      catching. The payload is the backend's; the link is ScreenLink's,
+                                      self-gated by RBAC. */}
+                                  {landed[r.key].delivered && !!landed[r.key].rows_ingested && (
+                                    <ShowsIn info={landed[r.key].shows_in} lead="See it in"
+                                             style={{ margin: '6px 0 0', color: 'inherit' }} />
+                                  )}
                                 </div>
                               )}
                             </div>
