@@ -1104,6 +1104,8 @@ on:
       - "backend/harness_dm_verify_range_cost.py"
       - "backend/harness_screen_link_guard.py"
       - "backend/harness_envelope_receipt_basis.py"
+      - "backend/harness_declared_tender_legs.py"
+      - "backend/app/modules/closing/tender_config.py"
       - "backend/harness_billpay_fee_basis.py"
       - "backend/harness_billpay_declaration_alerts.py"
       - "backend/app/modules/closing/billpay_declaration_alerts.py"
@@ -2170,6 +2172,9 @@ jobs:
       - name: Run the envelope-receipt basis + counted-by lock (one basis vocabulary dereferenced from deposit_recon; the columns a pure reader dereferences are declared beside it and every caller selects that declaration; a count is scored on the basis the counter saw; the counter is the real actor shown as a person — index §47 / §47.8)
         working-directory: backend
         run: python3 harness_envelope_receipt_basis.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the declared-tender-legs lock (which of a row's declared money is CASH and which is CARD is the TENANT'S declaration, dereferenced by the close gate, DM Verify, the envelope and the cash chain; the axis is a required argument and no tenant's register name is spelled in code — index §29.15)
+        working-directory: backend
+        run: python3 harness_declared_tender_legs.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the bill-pay FEE basis lock (the POS bill-payment figure includes the customer service fee, added in ONE home and dereferenced; no caller re-adds the legs — index §47.12)
         working-directory: backend
         run: python3 harness_billpay_fee_basis.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"

@@ -25,6 +25,22 @@ from app.modules.closing.envelope_report import (  # noqa: E402
     report_row, status_filter, totals, by_employee, ENVELOPE_SHORT_REASON,
     declared_components, CLOSING_COLUMNS)
 
+# ── THE TENDER AXIS (§29.14, owner report 2026-12-02) ───────────────────────────────────────────
+# "How much cash did this row declare" is now answered from the TENANT'S declared tender axis, not
+# from a fixed list of seven columns, so every money reader takes the axis as a REQUIRED argument.
+# These fixtures are house-shaped (the tenant declares nothing beyond the built-in seven), so they
+# carry the HOUSE axis — and `harness_declared_tender_legs.py` is where a tenant with a second
+# declared register is proved.
+# The house keys and labels come off `tender_config.STANDARD_DEFS` — the same list the closing axis
+# is DERIVED from — and NOT off `closing.router.CANON_TENDERS`: importing the router would pull in
+# fastapi, and these harnesses run in a CI job that installs nothing (harness_ci_pipefail_lock).
+from app.modules.closing.tender_config import (  # noqa: E402
+    STANDARD_DEFS as _SD, declared_axis as _declared_axis)
+
+HOUSE_AXIS = _declared_axis([], [k for (k, _l, _c, _t) in _SD],
+                            {k: l for (k, l, _c, _t) in _SD})
+
+
 FAILS = []
 
 
@@ -41,22 +57,22 @@ print("A0. REGRESSION — the basis split is zero without its column (owner bug 
 _no_col = {"t_cash": 100.0}                            # what the old select list actually returned
 _with_col = {"t_cash": 100.0, "epay_on_cash": 70.0}    # what CLOSING_COLUMNS returns
 check("the defect reproduces: with the column absent, bill-pay reads 0",
-      expected_cash(_no_col, "bill_payment_cash") == 0.0)
+      expected_cash(_no_col, HOUSE_AXIS, "bill_payment_cash") == 0.0)
 check("the defect reproduces: with the column absent, store cash = the whole drawer",
-      expected_cash(_no_col, "store_cash") == expected_cash(_no_col, "total_cash") == 100.0)
+      expected_cash(_no_col, HOUSE_AXIS, "store_cash") == expected_cash(_no_col, HOUSE_AXIS, "total_cash") == 100.0)
 check("fixed: the column is DECLARED, so the three bases differ",
-      (expected_cash(_with_col, "total_cash"), expected_cash(_with_col, "store_cash"),
-       expected_cash(_with_col, "bill_payment_cash")) == (100.0, 30.0, 70.0),
-      str(declared_components(_with_col)))
+      (expected_cash(_with_col, HOUSE_AXIS, "total_cash"), expected_cash(_with_col, HOUSE_AXIS, "store_cash"),
+       expected_cash(_with_col, HOUSE_AXIS, "bill_payment_cash")) == (100.0, 30.0, 70.0),
+      str(declared_components(_with_col, HOUSE_AXIS)))
 check("`epay_on_cash` is in the column contract every caller selects",
       "epay_on_cash" in CLOSING_COLUMNS, str(CLOSING_COLUMNS))
 # A line whose whole drawer is bill-pay cash: store cash is 0 and that 0 is REAL, not a missing column.
 check("an all-bill-pay drawer reads store cash 0 / bill-pay 100 (the B-559 case)",
-      declared_components({"t_cash": 100.0, "epay_on_cash": 100.0})
+      declared_components({"t_cash": 100.0, "epay_on_cash": 100.0}, HOUSE_AXIS)
       == {"total_cash": 100.0, "store_cash": 0.0, "bill_payment_cash": 100.0})
 check("bill-pay cash over the drawer never makes store cash negative",
-      declared_components({"t_cash": 50.0, "epay_on_cash": 80.0})["store_cash"] == 0.0)
-_rr = report_row(_with_col, None, None, None, None, basis="bill_payment_cash")
+      declared_components({"t_cash": 50.0, "epay_on_cash": 80.0}, HOUSE_AXIS)["store_cash"] == 0.0)
+_rr = report_row(_with_col, None, None, None, None, HOUSE_AXIS, basis="bill_payment_cash")
 check("report_row carries a figure for EVERY basis, keyed by basis, whatever the pick",
       _rr["declared"] == {"total_cash": 100.0, "store_cash": 30.0, "bill_payment_cash": 70.0},
       str(_rr.get("declared")))
@@ -65,14 +81,14 @@ check("...and declared_cash is the picked one",
 check("...and the flat keys the payload carried since 2026-10-01 still answer",
       (_rr["declared_total_cash"], _rr["declared_billpay_cash"]) == (100.0, 70.0))
 check("the legacy store_cash fallback feeds the split too (a day-1 row)",
-      declared_components({"store_cash": 200.0, "epay_on_cash": 50.0})
+      declared_components({"store_cash": 200.0, "epay_on_cash": 50.0}, HOUSE_AXIS)
       == {"total_cash": 200.0, "store_cash": 150.0, "bill_payment_cash": 50.0})
 print()
 
 print("A. expected_cash")
-check("t_cash wins", expected_cash({"t_cash": 786.0, "store_cash": 700.0}) == 786.0)
-check("legacy store_cash fallback", expected_cash({"t_cash": 0, "store_cash": 450.0}) == 450.0)
-check("garbage → 0", expected_cash({"t_cash": "abc"}) == 0.0)
+check("t_cash wins", expected_cash({"t_cash": 786.0, "store_cash": 700.0}, HOUSE_AXIS) == 786.0)
+check("legacy store_cash fallback", expected_cash({"t_cash": 0, "store_cash": 450.0}, HOUSE_AXIS) == 450.0)
+check("garbage → 0", expected_cash({"t_cash": "abc"}, HOUSE_AXIS) == 0.0)
 
 print("B. count_fields")
 cf = count_fields(500.0, 460.0)
@@ -111,17 +127,17 @@ count = {"counted_amount": 460.0, "expected_amount": 500.0, "variance": -40.0, "
          "comment": "recount at pickup", "counted_by": "mgr", "chargeback_id": "cb1"}
 cb = {"id": "cb1", "status": "pending", "amount": 40.0}
 r1 = report_row({**crow, "t_cash": 500.0, "envelope_picture": "p.jpg"}, count, cb,
-                {"verified": True}, "Chicago")
+                {"verified": True}, "Chicago", HOUSE_AXIS)
 check("row carries declared + counted + variance + comment + chargeback",
       r1["declared_cash"] == 500.0 and r1["counted_amount"] == 460.0 and r1["variance"] == -40.0
       and r1["status"] == "short" and r1["comment"] == "recount at pickup"
       and r1["chargeback_status"] == "pending" and r1["chargeback_amount"] == 40.0)
-r2 = report_row({**crow, "id": "row2", "t_cash": 300.0}, None, None, None, None)
+r2 = report_row({**crow, "id": "row2", "t_cash": 300.0}, None, None, None, None, HOUSE_AXIS)
 check("uncounted row honest", r2["status"] == "uncounted" and r2["counted"] is False
       and r2["market"] == "(no market)" and r2["dm_verified"] is False)
 r3 = report_row({**crow, "id": "row3", "t_cash": 200.0},
                 {"counted_amount": 210.0, "expected_amount": 200.0, "variance": 10.0,
-                 "status": "over"}, None, None, "Chicago")
+                 "status": "over"}, None, None, "Chicago", HOUSE_AXIS)
 rows = [r1, r2, r3]
 check("status filter: short", [r["closing_row_id"] for r in status_filter(rows, "short")] == ["row1"])
 check("status filter: discrepancy = short|over",

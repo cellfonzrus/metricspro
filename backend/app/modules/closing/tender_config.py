@@ -37,10 +37,11 @@ def tender_axis(defs, canon_tenders, canon_labels):
         return keys, labels, rclass, intotal
     keys = list(canon_tenders)
     labels = dict(canon_labels)
-    # hardcoded recon classes for the built-in 7 (cash gate = cash; card gate = credit + ext_cc)
-    rclass = {"cash": "cash", "credit": "card", "ext_cc": "card", "gift": "other",
-              "store_acct": "other", "zelle": "other", "acima": "other"}
-    return keys, labels, rclass, {k: True for k in keys}
+    # The recon classes of the built-in 7 (cash gate = cash; card gate = credit + ext_cc) are
+    # DERIVED from STANDARD_DEFS below, not spelled a second time here — the seam the index named
+    # under §29.15's predecessor ("tender_axis hardcodes the recon class of the built-in seven, a
+    # copy of …") is closed by reading the one list this module already keeps.
+    return keys, labels, dict(STANDARD_RECON_CLASS), {k: True for k in keys}
 
 
 def make_resolver(map_rows, report, hardcoded, axis_keys):
@@ -112,6 +113,14 @@ STANDARD_DEFS = [
     ("store_acct", "Store Account", "other", True), ("zelle", "Zelle / CashApp", "other", True),
     ("acima", "ACIMA (lease)", "other", True),
 ]
+
+
+# THE HOUSE POLICY for the built-in seven, derived from the list above rather than written twice.
+# A recon class for `cash` / `credit` / `ext_cc` is a POLICY (which gate the money answers to), not a
+# tenant's vocabulary, so a house default is right here — the 2026-10-30 directive bans a house
+# default only where it stands in for a tenant's OWN words, which is what the custom tender keys are.
+STANDARD_RECON_CLASS = {k: c for (k, _l, c, _t) in STANDARD_DEFS}
+STANDARD_TENDER_KEYS = tuple(k for (k, _l, _c, _t) in STANDARD_DEFS)
 
 
 # ── Step-2 sample-file leg detection (2026-07-15 fix) ───────────────────────────────────────────
@@ -222,3 +231,127 @@ def db_sales_tender_labels(client, org_id):
         except Exception:
             pass
     return labels
+
+
+# ── WHICH DECLARED MONEY IS CASH, AND WHICH IS CARD (owner report 2026-12-02) ────────────────────
+#
+# Owner, verbatim: *"the total cash should be the total for pos a and pos b"* … *"it should still
+# show the pos a and pos b separately for accounting and dm verification purposes"*.
+#
+# THE CLASS, named rather than the instance. The instance was NY LOGISTICS: a store-day showed
+# "Total store cash $53.00" while the Custom tenders cell beside it read "Cash POS B: $96.00" —
+# $149.00 in the drawer, $53.00 on the total. The GENERAL fact that was wrong is not "POS B is
+# missing": it is that **"which of a row's declared amounts is cash" was answered from a FIXED list
+# of seven columns, not from the tender axis the tenant declared.** `closing_tender_def` has carried
+# `recon_class` since mig 111 and NY LOGISTICS' rows already said `cash_pos_b -> cash` and
+# `credit_pos_b -> card` — the declaration was right; every caller had its own copy of the question
+# and none of them dereferenced it (the §19.18 class, for the fourth time).
+#
+# So the money legs of ONE submitted row are answered HERE, beside the declaration, and the callers
+# (the close gate at submit, the DM Verify drawer, the envelope's expected cash, the per-store
+# totals) READ this instead of adding up columns they chose themselves.
+#
+# `axis` is a REQUIRED argument (owner directive 2026-10-30): a caller that has not asked the org
+# which tenders it declared must not be able to answer this question, and a declared amount on a key
+# the org has NOT declared is reported as `unclassified` — never silently added to a leg and never
+# silently dropped.
+RECON_CLASSES = ("cash", "card", "other")
+
+# The built-in seven live in their own physical columns; everything a tenant declares beyond them
+# lives in the `commcalc.daily_closing.tenders` JSONB (mig 111 — see `create_row`).
+CUSTOM_TENDER_COLUMN = "tenders"
+
+
+def declared_axis(defs, canon_tenders, canon_labels):
+    """The tenant's tender axis as ONE value a money reader can carry: keys, labels, recon_class,
+    include_in_total — and whether any of it was DECLARED at all.
+
+    Built by `tender_axis` above (the one home for the declared-or-house axis), never a second copy
+    of the fallback rule, so an un-opted-in tenant keeps behaving byte-for-byte as it does today."""
+    keys, labels, rclass, intotal = tender_axis(defs, canon_tenders, canon_labels)
+    # A PARTIAL declaration (a tenant that declared one custom tender and said nothing about the
+    # built-in seven) must not turn the house POLICY columns into unclassified money: `create_row`
+    # always writes those seven, so reading a populated `t_cash` as "not declared as cash" would
+    # hide real money from the cash gate — a worse defect than the one §29.15 fixes. The tenant's own
+    # row always wins; this only fills a key the declaration is SILENT about.
+    _rclass = dict(STANDARD_RECON_CLASS)
+    _rclass.update({k: v for k, v in rclass.items() if v})
+    _intotal = {k: True for k in STANDARD_TENDER_KEYS}
+    _intotal.update(intotal)
+    _labels = {k: l for (k, l, _c, _t) in STANDARD_DEFS}
+    _labels.update(dict(canon_labels or {}))
+    _labels.update({k: v for k, v in labels.items() if v})
+    return {"keys": list(keys) + [k for k in STANDARD_TENDER_KEYS if k not in keys],
+            "labels": _labels, "recon_class": _rclass,
+            "include_in_total": _intotal, "declared": bool(defs)}
+
+
+def declared_legs(standard_amounts, custom_amounts, axis):
+    """PURE. THE one answer to "which of this row's declared money is cash, which is card".
+
+    `standard_amounts` — the era-robust amounts for the built-in seven
+      (`envelope_report.standard_tender_amounts`, the one home for the two column eras).
+    `custom_amounts`   — the row's `tenders` JSONB (anything the tenant declared beyond the seven).
+    `axis`             — REQUIRED, from `declared_axis`. No default: see the note above.
+
+    Returns, every figure rounded to the cent:
+      {"cash": t, "card": t, "other": t,
+       "parts": {"cash": [{"key","label","amount"}, …], "card": […], "other": […]},
+       "excluded":     [parts the tenant declared with include_in_total = false and a non-zero amount],
+       "unclassified": [parts carrying money on a key the org has NOT declared]}
+
+    A part is listed in `parts` only when its amount is non-zero, so the breakdown a surface shows is
+    the registers that actually took money that day. The leg TOTALS are the sum of those parts.
+    """
+    if axis is None:
+        raise TypeError("declared_legs needs the org's tender axis (tender_config.declared_axis); "
+                        "a caller that has not asked the org cannot answer which tenders are cash")
+    rclass = axis.get("recon_class") or {}
+    labels = axis.get("labels") or {}
+    intotal = axis.get("include_in_total") or {}
+    legs = {c: 0.0 for c in RECON_CLASSES}
+    parts = {c: [] for c in RECON_CLASSES}
+    excluded, unclassified = [], []
+    amounts = dict(standard_amounts or {})
+    for k, v in (custom_amounts or {}).items():
+        if k in amounts:          # a JSONB key shadowing a physical column would double-count
+            continue
+        amounts[k] = v
+    for key, raw in amounts.items():
+        amt = round(_amt(raw), 2)
+        part = {"key": key, "label": labels.get(key) or key, "amount": amt}
+        cls = rclass.get(key)
+        if cls not in RECON_CLASSES:
+            if amt:
+                unclassified.append(part)
+            continue
+        if not intotal.get(key, True):
+            if amt:
+                excluded.append(part)
+            continue
+        legs[cls] = round(legs[cls] + amt, 2)
+        if amt:
+            parts[cls].append(part)
+    for c in RECON_CLASSES:
+        parts[c].sort(key=lambda p: (axis.get("keys").index(p["key"])
+                                     if p["key"] in (axis.get("keys") or []) else 99, p["key"]))
+    out = {c: legs[c] for c in RECON_CLASSES}
+    out.update({"parts": parts, "excluded": excluded, "unclassified": unclassified})
+    return out
+
+
+def legs_label(parts):
+    """"A $53.00 · B $96.00" — the per-register sub-line beside a leg total, for accounting and DM
+    verification (owner 2026-12-02). Empty string when the leg has no non-zero part, and never shown
+    for a single part (the total already IS that figure)."""
+    ps = [p for p in (parts or []) if p.get("amount")]
+    if len(ps) < 2:
+        return ""
+    return " · ".join(f"{p['label']} ${p['amount']:,.2f}" for p in ps)
+
+
+def _amt(v):
+    try:
+        return float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0

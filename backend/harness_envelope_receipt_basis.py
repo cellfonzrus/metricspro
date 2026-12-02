@@ -61,6 +61,22 @@ PAGE = os.path.join(os.path.dirname(HERE), "frontend", "src", "app", "(platform)
 _p = _f = 0
 
 
+# ── THE TENDER AXIS (§29.15, owner report 2026-12-02) ───────────────────────────────────────────
+# "How much cash did this row declare" is now answered from the TENANT'S declared tender axis, not
+# from a fixed list of seven columns, so every money reader takes the axis as a REQUIRED argument.
+# These fixtures are house-shaped (the tenant declares nothing beyond the built-in seven), so they
+# carry the HOUSE axis — and `harness_declared_tender_legs.py` is where a tenant with a second
+# declared register is proved.
+# The house keys and labels come off `tender_config.STANDARD_DEFS` — the same list the closing axis
+# is DERIVED from — and NOT off `closing.router.CANON_TENDERS`: importing the router would pull in
+# fastapi, and these harnesses run in a CI job that installs nothing (harness_ci_pipefail_lock).
+from app.modules.closing.tender_config import (  # noqa: E402
+    STANDARD_DEFS as _SD, declared_axis as _declared_axis)
+
+HOUSE_AXIS = _declared_axis([], [k for (k, _l, _c, _t) in _SD],
+                            {k: l for (k, l, _c, _t) in _SD})
+
+
 def check(name, got, want=None):
     global _p, _f
     ok = bool(got) if want is None else (got == want)
@@ -153,49 +169,49 @@ def main():
     print("\nB. the owner's live rows")
     row0906 = {"t_cash": 100.0, "store_cash": 100.0, "epay_on_cash": 100.0}
     check("B-559 09/06 total_cash  = 100 (the whole drawer)",
-          ER.expected_cash(row0906, "total_cash"), 100.0)
+          ER.expected_cash(row0906, HOUSE_AXIS, "total_cash"), 100.0)
     check("B-559 09/06 store_cash  = 0   (all of it was bill-pay cash)",
-          ER.expected_cash(row0906, "store_cash"), 0.0)
+          ER.expected_cash(row0906, HOUSE_AXIS, "store_cash"), 0.0)
     check("B-559 09/06 bill_payment_cash = 100",
-          ER.expected_cash(row0906, "bill_payment_cash"), 100.0)
+          ER.expected_cash(row0906, HOUSE_AXIS, "bill_payment_cash"), 100.0)
     row0907 = {"t_cash": 1002.0, "store_cash": 1002.0, "epay_on_cash": 230.0}
     check("B-559 09/07 store_cash = 772 — the equip/acc figure the DM actually collected",
-          ER.expected_cash(row0907, "store_cash"), 772.0)
+          ER.expected_cash(row0907, HOUSE_AXIS, "store_cash"), 772.0)
     check("...and the three bases reconcile: store + billpay == total",
-          round(ER.expected_cash(row0907, "store_cash")
-                + ER.expected_cash(row0907, "bill_payment_cash"), 2),
-          ER.expected_cash(row0907, "total_cash"))
+          round(ER.expected_cash(row0907, HOUSE_AXIS, "store_cash")
+                + ER.expected_cash(row0907, HOUSE_AXIS, "bill_payment_cash"), 2),
+          ER.expected_cash(row0907, HOUSE_AXIS, "total_cash"))
 
     # ── C/D/E. the default, the degrade, the legacy fallback ─────────────────────────────────────
     print("\nC. the default is the historical figure, and a bad basis degrades to it")
     check("no basis == total_cash == the pre-selector behaviour",
-          ER.expected_cash(row0907), ER.expected_cash(row0907, "total_cash"))
+          ER.expected_cash(row0907, HOUSE_AXIS), ER.expected_cash(row0907, HOUSE_AXIS, "total_cash"))
     check("the module's declared default is total_cash", ER.ENVELOPE_BASIS_DEFAULT, "total_cash")
     for bad in ("", None, "manual", "nonsense", "STORE CASH"):
         check("an unrecognised basis %r degrades to the DEFAULT, not to 0" % (bad,),
-              ER.expected_cash(row0907, bad), 1002.0)
+              ER.expected_cash(row0907, HOUSE_AXIS, bad), 1002.0)
     check("CONTRAST: deposit_recon's own normalizer would have folded it to 'manual'",
           DR._normalize_basis("nonsense"), "manual")
     check("...which would have rendered the receipt as zeros",
           DR.cash_for_basis(1002.0, 230.0, "nonsense"), 0.0)
     legacy = {"store_cash": 250.0, "epay_on_cash": 40.0}
     check("a legacy row with no t_cash keeps the store_cash fallback (total)",
-          ER.expected_cash(legacy, "total_cash"), 250.0)
+          ER.expected_cash(legacy, HOUSE_AXIS, "total_cash"), 250.0)
     check("...and the fallback feeds the other bases too (store)",
-          ER.expected_cash(legacy, "store_cash"), 210.0)
+          ER.expected_cash(legacy, HOUSE_AXIS, "store_cash"), 210.0)
 
     # ── F. the short/over math stays in ONE place ────────────────────────────────────────────────
     print("\nD. the short/over math follows the basis from one place")
     rr = ER.report_row({"id": "r", "close_date": "2026-09-07", "store_code": "B-559",
-                        **row0907}, None, None, None, "NJ", basis="store_cash")
+                        **row0907}, None, None, None, "NJ", HOUSE_AXIS, basis="store_cash")
     check("report_row reports the basis it used", rr["basis"], "store_cash")
     check("declared_cash follows the basis", rr["declared_cash"], 772.0)
     check("both components are reported beside it (so 'why 0?' is answerable)",
           (rr["declared_total_cash"], rr["declared_billpay_cash"]), (1002.0, 230.0))
-    cf = ER.count_fields(ER.expected_cash(row0907, "store_cash"), 772.0)
+    cf = ER.count_fields(ER.expected_cash(row0907, HOUSE_AXIS, "store_cash"), 772.0)
     check("counting 772 on the store_cash basis is a MATCH, not a $230 shortage",
           (cf["variance"], cf["status"]), (0.0, "match"))
-    cf2 = ER.count_fields(ER.expected_cash(row0907, "total_cash"), 772.0)
+    cf2 = ER.count_fields(ER.expected_cash(row0907, HOUSE_AXIS, "total_cash"), 772.0)
     check("...while on the whole drawer it reads short by exactly the bill-pay cash",
           (cf2["variance"], cf2["status"]), (-230.0, "short"))
 
@@ -268,16 +284,16 @@ def main():
     fetched = {k: full.get(k) for k in ER.CLOSING_COLUMNS}
     check("a row FETCHED THROUGH CLOSING_COLUMNS still carries the bill-pay figure",
           fetched.get("epay_on_cash"), 230.0)
-    check("...total basis = the whole drawer", ER.expected_cash(fetched, "total_cash"), 1002.0)
+    check("...total basis = the whole drawer", ER.expected_cash(fetched, HOUSE_AXIS, "total_cash"), 1002.0)
     check("...store basis EXCLUDES bill pay (the reported defect: it read 1002)",
-          ER.expected_cash(fetched, "store_cash"), 772.0)
+          ER.expected_cash(fetched, HOUSE_AXIS, "store_cash"), 772.0)
     check("...bill-pay basis is the bill-pay cash (the reported defect: it read 0)",
-          ER.expected_cash(fetched, "bill_payment_cash"), 230.0)
+          ER.expected_cash(fetched, HOUSE_AXIS, "bill_payment_cash"), 230.0)
     check("...and the three reconcile: store + billpay == total",
-          round(ER.expected_cash(fetched, "store_cash") + ER.expected_cash(fetched, "bill_payment_cash"), 2),
-          ER.expected_cash(fetched, "total_cash"))
+          round(ER.expected_cash(fetched, HOUSE_AXIS, "store_cash") + ER.expected_cash(fetched, HOUSE_AXIS, "bill_payment_cash"), 2),
+          ER.expected_cash(fetched, HOUSE_AXIS, "total_cash"))
     check("the three bases are genuinely DIFFERENT on this row (not silently collapsed)",
-          len({ER.expected_cash(fetched, b) for b in ER.ENVELOPE_BASES}), 3)
+          len({ER.expected_cash(fetched, HOUSE_AXIS, b) for b in ER.ENVELOPE_BASES}), 3)
     check("every column in CLOSING_COLUMNS is actually read by the module (no dead fetch)",
           [c for c in ER.CLOSING_COLUMNS if ('r.get("%s")' % c) not in esrc and ('"%s"' % c) not in esrc], [])
 
@@ -407,17 +423,19 @@ def main():
     check("EnvelopeCountIn accepts a basis",
           re.search(r"class EnvelopeCountIn\(LaxModel\):(.|\n)*?\n\n", rsrc).group(0).count("basis") >= 1, True)
     check("the save handler hands the basis to the pure module, never scoring it itself",
-          "count_row_fields(crow, payload.counted_amount, payload.tolerance,\n" in hbody
+          "count_row_fields(crow, payload.counted_amount,\n" in hbody
+          and "_org_tender_axis(client, org_id),\n" in hbody
+          and "payload.tolerance, payload.basis)" in hbody
           and "payload.basis)" in hbody, True)
     check("...and no longer composes expected_cash + count_fields on its own (one call, mig 1036)",
           [x for x in ("expected_cash(", "count_fields(") if x in hbody], [])
     check("an absent basis still means the historical default (every stored count keeps its meaning)",
-          ER.expected_cash(row0907, None), ER.expected_cash(row0907, "total_cash"))
+          ER.expected_cash(row0907, HOUSE_AXIS, None), ER.expected_cash(row0907, HOUSE_AXIS, "total_cash"))
     check("the screen sends the basis it is showing",
           "basis," in page.split("api('/api/v1/closing/envelope-count'")[1][:900], True)
 
     print("\nH3. every basis stands beside the chosen one, on screen and in the export")
-    rr3 = ER.report_row({"id": "r", **row0907}, None, None, None, "NJ", basis="bill_payment_cash")
+    rr3 = ER.report_row({"id": "r", **row0907}, None, None, None, "NJ", HOUSE_AXIS, basis="bill_payment_cash")
     check("report_row carries a figure per basis, keyed by basis",
           rr3["declared"], {"total_cash": 1002.0, "store_cash": 772.0, "bill_payment_cash": 230.0})
     check("the flat keys the payload has carried since 2026-10-01 still answer",
@@ -552,7 +570,7 @@ def main():
     # its own: take the column contract, build a row from NOTHING ELSE, and the bases must differ.
     _fetched_row = {c: {"t_cash": 1002.0, "epay_on_cash": 230.0}.get(c, None) for c in ER.CLOSING_COLUMNS}
     check("a row carrying only CLOSING_COLUMNS yields three DIFFERENT, reconciling bases",
-          ER.declared_components(_fetched_row),
+          ER.declared_components(_fetched_row, HOUSE_AXIS),
           {"total_cash": 1002.0, "store_cash": 772.0, "bill_payment_cash": 230.0})
     check("...and nothing the contract fetches is unread by the module",
           [c for c in ER.CLOSING_COLUMNS
@@ -571,24 +589,24 @@ def main():
     # claim nobody made.
     print("\nK1. the amounts and the basis are written by ONE call")
     k_row = {"t_cash": 1002.0, "epay_on_cash": 230.0}
-    kf = ER.count_row_fields(k_row, 772.0, 0.0, "store_cash")
+    kf = ER.count_row_fields(k_row, 772.0, HOUSE_AXIS, 0.0, "store_cash")
     check("count_row_fields scores on the basis given",
           (kf["expected_amount"], kf["variance"], kf["status"]), (772.0, 0.0, "match"))
     check("...and records WHICH basis, under the column's own name",
           kf[ER.COUNT_BASIS_COLUMN], "store_cash")
     check("the amounts are still count_fields' own verdict, not a second truth table",
           {k: v for k, v in kf.items() if k != ER.COUNT_BASIS_COLUMN},
-          ER.count_fields(ER.expected_cash(k_row, "store_cash"), 772.0))
+          ER.count_fields(ER.expected_cash(k_row, HOUSE_AXIS, "store_cash"), 772.0))
     check("the SAME count on the whole drawer is a $230 shortage — the two questions differ",
-          ER.count_row_fields(k_row, 772.0, 0.0, "total_cash")["variance"], -230.0)
+          ER.count_row_fields(k_row, 772.0, HOUSE_AXIS, 0.0, "total_cash")["variance"], -230.0)
     check("...and each row now says which of them it was",
-          (ER.count_row_fields(k_row, 772.0, 0.0, "total_cash")[ER.COUNT_BASIS_COLUMN],
-           ER.count_row_fields(k_row, 772.0, 0.0, "store_cash")[ER.COUNT_BASIS_COLUMN]),
+          (ER.count_row_fields(k_row, 772.0, HOUSE_AXIS, 0.0, "total_cash")[ER.COUNT_BASIS_COLUMN],
+           ER.count_row_fields(k_row, 772.0, HOUSE_AXIS, 0.0, "store_cash")[ER.COUNT_BASIS_COLUMN]),
           ("total_cash", "store_cash"))
     check("an absent basis still means the historical default — stored meanings are unchanged",
-          ER.count_row_fields(k_row, 772.0)[ER.COUNT_BASIS_COLUMN], ER.ENVELOPE_BASIS_DEFAULT)
+          ER.count_row_fields(k_row, 772.0, HOUSE_AXIS)[ER.COUNT_BASIS_COLUMN], ER.ENVELOPE_BASIS_DEFAULT)
     check("an unrecognised basis degrades to the default, never to a formula-less word",
-          ER.count_row_fields(k_row, 772.0, 0.0, "manual")[ER.COUNT_BASIS_COLUMN],
+          ER.count_row_fields(k_row, 772.0, HOUSE_AXIS, 0.0, "manual")[ER.COUNT_BASIS_COLUMN],
           ER.ENVELOPE_BASIS_DEFAULT)
     check("count_fields itself is UNCHANGED — the shared truth table carries no basis key",
           "basis" in ER.count_fields(100.0, 100.0), False)
@@ -633,18 +651,18 @@ def main():
     rrk = ER.report_row({"id": "r", **k_row},
                         {"counted_amount": 772.0, "expected_amount": 772.0, "variance": 0.0,
                          "status": "match", "basis": "store_cash"},
-                        None, None, "NJ", basis="total_cash")
+                        None, None, "NJ", HOUSE_AXIS, basis="total_cash")
     check("a counted row carries the STORED count's basis",
           rrk.get("counted_basis"), {"basis": "store_cash", "recorded": True, "label": "store_cash"})
     check("...distinct from the basis the LINE is being viewed on (they differ here)",
           (rrk["basis"], (rrk.get("counted_basis") or {}).get("basis")), ("total_cash", "store_cash"))
     check("an UNCOUNTED row carries no basis at all — never a default pretending to be one",
-          ER.report_row({"id": "r", **k_row}, None, None, None, "NJ").get("counted_basis") is None
+          ER.report_row({"id": "r", **k_row}, None, None, None, "NJ", HOUSE_AXIS).get("counted_basis") is None
           # ...and the key EXISTS, so a reader cannot mistake "uncounted" for "this build
           # stopped carrying the basis" — the two are different facts.
-          and "counted_basis" in ER.report_row({"id": "r", **k_row}, None, None, None, "NJ"))
+          and "counted_basis" in ER.report_row({"id": "r", **k_row}, None, None, None, "NJ", HOUSE_AXIS))
     check("a counted row with no stored basis says so on the row",
-          (ER.report_row({"id": "r", **k_row}, {"counted_amount": 1.0}, None, None, "NJ")
+          (ER.report_row({"id": "r", **k_row}, {"counted_amount": 1.0}, None, None, "NJ", HOUSE_AXIS)
            .get("counted_basis") or {}).get("recorded"), False)
     check("the screen reads the stored basis off the row, not out of its own head",
           "r.counted_basis" in pcode)
@@ -693,8 +711,8 @@ def main():
           and [c for c in ("t_cash", "epay_on_cash", "store_cash")
                if '"%s,' % c in shipped_select or ',%s,' % c in shipped_select] != [])
     check("CONTROL: and it is exactly what the owner saw — bill-pay 0, store cash = the whole drawer",
-          (ER.expected_cash({"t_cash": 1002.0}, "bill_payment_cash"),
-           ER.expected_cash({"t_cash": 1002.0}, "store_cash")), (0.0, 1002.0))
+          (ER.expected_cash({"t_cash": 1002.0}, HOUSE_AXIS, "bill_payment_cash"),
+           ER.expected_cash({"t_cash": 1002.0}, HOUSE_AXIS, "store_cash")), (0.0, 1002.0))
     check("CONTROL: a reader that starts reading an undeclared column → RED",
           "dm_epay_cash" not in ER.CLOSING_COLUMNS)
     # The naming rules, armed with the label and the derivation exactly as they stood on 2026-10-01.
@@ -717,7 +735,7 @@ def main():
                                  "{fmt(enteredCash - (parseFloat(f.epay_on_cash) || 0))}"),)
            if x] != [])
     check("CONTROL: a row built WITHOUT the contract collapses the bases (the shipped defect)",
-          ER.declared_components({"t_cash": 1002.0}),
+          ER.declared_components({"t_cash": 1002.0}, HOUSE_AXIS),
           {"total_cash": 1002.0, "store_cash": 1002.0, "bill_payment_cash": 0.0})
     check("CONTROL: the legacy column read as a total is WRONG for a legacy row, and the split says so",
           DR.cash_components(round(80.0 + 30.0, 2), 30.0),
@@ -726,11 +744,11 @@ def main():
     # bases collapse onto the whole drawer and zero, which is exactly what was on screen.
     _broken = {k: full.get(k) for k in ER.CLOSING_COLUMNS if k != "epay_on_cash"}
     check("CONTROL: epay_on_cash missing from the fetch → store basis reads the WHOLE DRAWER",
-          ER.expected_cash(_broken, "store_cash"), 1002.0)
+          ER.expected_cash(_broken, HOUSE_AXIS, "store_cash"), 1002.0)
     check("CONTROL: ...and the ePay basis reads ZERO on every envelope",
-          ER.expected_cash(_broken, "bill_payment_cash"), 0.0)
+          ER.expected_cash(_broken, HOUSE_AXIS, "bill_payment_cash"), 0.0)
     check("CONTROL: ...while the DEFAULT basis stays right, which is why it shipped unnoticed",
-          ER.expected_cash(_broken, "total_cash"), 1002.0)
+          ER.expected_cash(_broken, HOUSE_AXIS, "total_cash"), 1002.0)
 
     # K's controls — the shipped-silent row, and each way the fix could un-wire.
     check("CONTROL: the handler composing the pair itself again → RED",
@@ -779,13 +797,13 @@ def main():
           and ER.is_modern_row({"store_cash": 99.0, "epay_cash": 1.0}) is False)
     check("the drawer is the whole drawer in BOTH eras — the 2026-10-02 regression",
           (ER.declared_total_cash({"t_cash": 273.0, "store_cash": 273.0, "epay_cash": 0.0,
-                                   "epay_on_cash": 258.0}),
-           ER.declared_total_cash({"store_cash": 10.0, "epay_cash": 744.0})), (273.0, 754.0))
+                                   "epay_on_cash": 258.0}, HOUSE_AXIS),
+           ER.declared_total_cash({"store_cash": 10.0, "epay_cash": 744.0}, HOUSE_AXIS)), (273.0, 754.0))
     check("and so is the bill-pay subset of it — where every raw `epay_on_cash` read $0.00",
           (ER.declared_billpay_cash({"t_cash": 273.0, "epay_on_cash": 258.0}),
            ER.declared_billpay_cash({"store_cash": 10.0, "epay_cash": 744.0})), (258.0, 744.0))
     check("the mig-103+ era is untouched: the day-1 `store_cash` fallback still applies",
-          ER.declared_total_cash({"t_cash": 0, "store_cash": 450.0, "epay_on_cash": 1.0}), 450.0)
+          ER.declared_total_cash({"t_cash": 0, "store_cash": 450.0, "epay_on_cash": 1.0}, HOUSE_AXIS), 450.0)
     # NO CALLER RE-DERIVES THE SUM. `store_cash + epay_cash` is the pre-mig-103 drawer; the only
     # place that arithmetic may appear is inside `declared_total_cash` itself.
     # ADDING the two legacy cash columns is the signature of a hand-rolled era rule. A line that
@@ -807,8 +825,11 @@ def main():
         # the row-level home does not apply. Σ(store_cash) + Σ(epay_cash) IS Σ(declared_total_cash)
         # in both eras — the legacy columns are zeroed per row by create_row for a mig-103+ row and
         # hold the real split for a pre-mig-103 one — so this agrees with the home by construction.
-        'round(_f(tt.get("epay_cash")) + _f(tt.get("store_cash")), 2)':
+        'round(_f(tt.get("epay_cash")) + _f(tt.get("store_cash")) + _f(tt.get("t_cash_custom")), 2)':
             "/closing/summary: the same sum over a totals dict, which the home cannot take",
+        # …and since 2026-12-02 that sum carries the THIRD term the tenant's declaration adds:
+        # Σ(t_cash_custom) is the declared cash leg outside the built-in column, so the aggregate is
+        # Σ(declared_total_cash) in both eras AND for a tenant with a second register (§29.15).
     }
     for _label, _src in (("closing/router", _r_code), ("closing/attention_providers", _ap_src),
                          ("closing/billpay_pickup", _bp_src)):
@@ -827,13 +848,20 @@ def main():
     # NO CALLER READS THE SUBSET COLUMN RAW for a declared-bill-pay figure. The two sites that may
     # name it are the pure home and the router's per-tender display helper, which reads it through
     # the home and keeps `has_t` only for the other six tenders.
+    # The floor is THREE drawer reads in the router since 2026-12-02, not four: the fourth was the
+    # per-tender display helper, whose era body MOVED INTO the home as `standard_tender_amounts`
+    # (§29.15) — the count fell because a caller stopped having its own copy, which is this lock's
+    # own purpose. The helper's dereference is asserted below so the move cannot become a rewrite.
     check("the pickup envelope, the bill-pay envelope, the recon declared figure, the alert and the "
           "store-day position ALL dereference the home",
-          (_r_code.count("envelope_report_mod.declared_total_cash(") >= 4,
+          (_r_code.count("envelope_report_mod.declared_total_cash(") >= 3,
            _r_code.count("envelope_report_mod.declared_billpay_cash(") >= 3,
-           "declared_total_cash(r)" in _ap_src,
+           "declared_total_cash(r, _axis)" in _ap_src,
            "envelope_report.declared_billpay_cash(r)" in _bp_src),
           (True, True, True, True))
+    check("…and the per-tender display helper reads the home's era rule rather than repeating it",
+          ("return envelope_report_mod.standard_tender_amounts(r)" in _r_code,
+           "def standard_tender_amounts(closing_row)" in _er_code), (True, True))
     # The era TEST has one home too. A caller may still NAME a tender column (the per-tender display
     # helper returns all seven), but no caller may ask "is this row modern?" with a tuple of its own.
     # Scoped to a test over a daily_closing ROW. `create_row` asks the same shape of question of the
