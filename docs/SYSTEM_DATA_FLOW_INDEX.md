@@ -57886,6 +57886,15 @@ unearned multiplier — and reports the share at a glance. It re-shapes the pay 
 `GET /commcalc/rep-tier-targets/{period}` → `/my/targets`. The page's wording mirrors the two
 documents the reps are handed, so the paper and the screen cannot disagree.
 
+**AND IT BOUNDED A LOCK THAT HAD NO END.** `harness_weekly_review.py` sliced `commcalc/router.py`
+from the review's own banner TO THE END OF THE FILE, so the first endpoint appended after the review
+was audited as review code: d2, e2 and e13 went red on this one for containing the word "tier", for
+not calling the review's gate and for not dereferencing the review's coverage read — none of which a
+tier-target endpoint should ever do. A lock that mis-attributes is a lock people learn to ignore, so
+the router now carries an `# END WEEKLY PERFORMANCE REVIEW` sentinel, the harness bounds its block
+with it, and a MISSING sentinel is a new FAILURE (e1b) rather than a silent return to reading the
+whole file — strictly stronger, and proved by removing the sentinel and watching e1b go red.
+
 **ITS TABLES SORT THROUGH THE ONE SHARED MECHANISM** — `useTableSort` + `SortableTh`, four tables
 (the tier ladder, the accessory ladder, the hours×tier target table and the manager's unmeasured
 roster), each a component of its own because the accessory ladder renders inside a `.map` and a hook

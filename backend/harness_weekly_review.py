@@ -110,8 +110,22 @@ RENDER = src("app/modules/notify/render.py")
 
 #: The router's own block, bounded at both ends, so a feature appended to router.py later is never
 #: mistaken for this one (the zero-sales lock's BLOCK-with-an-END rule).
-_BLOCK = ROUTER.split("# WEEKLY PERFORMANCE REVIEW — the Monday review pack", 1)
+# WHERE THE REVIEW'S CODE STARTS AND WHERE IT ENDS. This used to slice from the banner TO THE END OF
+# THE FILE, which made every later addition to `commcalc/router.py` into review code as far as this
+# lock was concerned: the first endpoint appended after the review (the §COMMCALC-88 rep tier target,
+# 2026-12-02) tripped d2, e2 and e13 for containing the word "tier", for not calling the review's own
+# gate, and for not dereferencing the review's coverage read — none of which it should ever do.
+#
+# A LOCK THAT MIS-ATTRIBUTES IS A LOCK PEOPLE LEARN TO IGNORE, so the block is bounded by a sentinel
+# the router carries, and a MISSING sentinel is a FAILURE rather than a silent return to reading the
+# whole file. That keeps this strictly stronger: the review's own code is still audited in full, and
+# the end of it can no longer drift.
+_START = "# WEEKLY PERFORMANCE REVIEW — the Monday review pack"
+_END = "# END WEEKLY PERFORMANCE REVIEW"
+_BLOCK = ROUTER.split(_START, 1)
 BLOCK = _BLOCK[1] if len(_BLOCK) > 1 else ""
+_BLOCK_BOUNDED = _END in BLOCK
+BLOCK = BLOCK.split(_END, 1)[0] if _BLOCK_BOUNDED else BLOCK
 
 WEEK = {"date_from": "2026-11-09", "date_to": "2026-11-15", "week_ending": "2026-11-15",
         "label": "9–15 November 2026"}
@@ -224,6 +238,10 @@ check("e1. all six weekly-review routes exist — the read, the config read and 
                                              "/weekly-review/deck", "/weekly-review/run-now",
                                              "/weekly-review/run-due"},
       _routes)
+check("e1b. the review's code is BOUNDED in the router, so this lock audits the review and not "
+      "whatever was appended after it — a missing sentinel fails here rather than silently "
+      "widening every check below to the whole file",
+      _BLOCK_BOUNDED, f"{_END!r} not found after {_START!r} in commcalc/router.py")
 _handlers = re.split(r"@router\.(?:get|post|put)\(", BLOCK)[1:]
 _ungated = [h.split("\n", 1)[0] for h in _handlers
             if "_require_weekly_review" not in h and "run-due" not in h.split("\n", 1)[0]]

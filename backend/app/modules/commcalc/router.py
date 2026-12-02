@@ -54320,6 +54320,14 @@ async def run_weekly_review_due(dry_run: bool = False, org_id_filter: str = "",
     return {"ran": len(results), "dry_run": bool(dry_run), "results": results}
 
 
+# END WEEKLY PERFORMANCE REVIEW — nothing below this line is part of the Monday review pack.
+# `harness_weekly_review.py` slices this file from the review's own banner and used to read to EOF,
+# so the FIRST thing appended after it was audited as review code: three of that lock's checks went
+# red on the §COMMCALC-88 endpoint below, which reads no payroll and is not a review route at all. A
+# lock that mis-attributes is a lock people learn to ignore, so the block is BOUNDED here and the
+# harness fails the build if this sentinel goes missing rather than silently reading to the end again.
+
+
 # ── REP TIER TARGETS (§COMMCALC-88) — "what do I have to do to reach the next tier" ──────────────
 # Owner ask (Sanjot, 2026-12-02), verbatim: *"in teh system what the targets wil be based on tier
 # 1 2 and 3 to make it easy for the reps to understand."*
