@@ -252,6 +252,8 @@ Primary code homes:
 | CORE-59 | **A cron entrypoint is not a name, and a vendor is not a member** | The daily access probe reported module `vendor-api` CLEAN, and the blast-radius question then found FOUR surfaces refused before their own credential check could run: the vendor-facing inbound API, which no declaration named, and three secret-gated sweeps, because "is this the scheduler calling" was answered by whether the path ENDS IN `/run-due` — a question about the route's NAME, which this same file already recorded going wrong once and had patched by adding that one sweep's spelling. What declares a cron entrypoint now, why is the new answer strictly narrower than the old one, why could the probe itself not see any of it, and what fails the build when a sweep stops asking or a route joins the vendor prefix undeclared? |
 | CORE-60 | **The 405 oracle sends a read and judges a write, so it needs both to agree** | The daily access probe reported two `locked_out` findings on module `vision`, medium, and BOTH were false: the 401 they named is the answer method scoping exists to produce. The probe never writes to production, so it measures a write by sending an unauthenticated READ at a write-only path — one question sent, another's answer judged — and the planner checked only that the read was refused, never that the read and the write carry the SAME expectation. On a method-scoped public path (`POST /vision/google/events` is open to Google Pub/Sub, `GET` on it is not) it recorded the POST's expectation and sent a GET. How many paths and modules did that mis-grade, why did yesterday's fix open it, what single home now answers whether the oracle can measure a write at all, and why did the existing lock assert this very invariant and still pass? |
 | CORE-61 | **A write question not asked is not a write question answered** | A CLEAN run of module `account` was the moment the control gave itself away: the probe's planner reached a WRITE operation and said `if persona != ANON: continue`, so "may a confined employee POST this?" and "may another tenant's admin PUT this?" were never asked — of any write, in any module — and because the ROW was dropped rather than recorded, `coverage` reported `unprobed: 0` and the run read as fully measured. How many write questions went missing, why was the skip never needed in the first place (the 405 oracle is a READ), what proves an employee's token meets the gate before route matching, which §CORE-42.9 reason had been telling the reader the opposite of the truth, and what now fails the build if a persona is skipped past the write branch again? |
+| CORE-62 | **A gate nobody asks is not a gate** | *"there are so many modules in integrations and uploads which are not requried by every tenant, the superadmin dashboard should have the abaility to gate out the non-required uploads"*. The screen he describes already existed and already stored his decision — and a company set to `gated` was still offered 27 of 31 report kinds and 17 upload routes, because the one body every upload surface reads never asked the tenant for its posture. The visibility function had taken that argument since the gate shipped, with a safe default so the gate could ship without touching a caller, and four callers then answered the question without asking it — including the CONNECTOR endpoint next door, found by this change's own lock on the day the other half was fixed. Which surfaces were ungated, why does a shared fact with a safe default un-wire itself, why is `inherit` asserted byte-identical before anything else, and why is the lock an AST walk rather than a source-text search? |
+| CORE-63 | **After an upload, say where the data went** | *"i used the sales transaction , it is good and it mapped but to see the data uploade din case of ny logistics - the user shouldbe gusessing a link where the data is uploaded should be given to the user after uploading"*. The platform has had one answer to "where will this show up" since 2026-09-20, rendered as a link on every upload surface — and the table the owner actually landed in was not in the map, so the only sales route a tenant with no declared POS has answered "no report reads this upload yet" about rows the daily incentive reads to decide pay. The hand-upload door never asked the question at all, because the one answer took a registry row and that route is not a report-kind upload. Which readers were missing, what single shape now answers for a table as well as for a row, why is the link withheld after an empty parse, and how many of the 24 declared feeds still cannot answer at all? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
 | CORE-32 | **A guard that reads source code must be told f-strings exist** | Found by running the suite on a newer interpreter than CI's: the guard that stops our own setup internals reaching a customer was RED on Python 3.13 and GREEN on 3.11. PEP 701 stopped making an f-string one string token, so it had stopped seeing f-strings — and the same file held a SECOND reader of the same fact that had been taught the new shape. What proves a capability that depends on the interpreter, when CI pins one? |
@@ -27498,6 +27500,8 @@ status word rather than a blank that reads as nil.
 | CORE-59 | core, pos, closing, crm, storeops |
 | CORE-60 | core, vision |
 | CORE-61 | core, account |
+| CORE-62 | core, commcalc |
+| CORE-63 | core, commcalc |
 | ACCOUNT-07 | account, commcalc |
 <!-- SECTION-REGISTER:END -->
 
@@ -57783,3 +57787,185 @@ plan SQL for Sanjot to review and paste himself lives outside the repo at
 `/mnt/project-files/luxelink-commission-2026-11/CREATE_luxelink_performance_plan.sql` with an UNDO
 file beside it; it creates the plan `is_active = false` and its `ON CONFLICT` clause deliberately
 EXCLUDES `is_active`, so a re-run can never switch a plan on.
+
+## §CORE-62 A GATE NOBODY ASKS IS NOT A GATE — the super-admin gate reaches the upload surfaces
+
+Owner 2026-12-02, verbatim: *"there are so many modules in integrations and uploads which are not
+requried by every tenant, the superadmin dashboard should have the abaility to gate out the
+non-required uploads to reduce clutter for the tenants, the option should be there to pick the company
+and a checkbox against each option available so that if teh tenat is not a wireless store it only sees
+relevant uplad links"*.
+
+### §CORE-62.1 THE DUPLICATE CHECK — nothing new was built (CLAUDE.md build gate)
+
+The screen he describes already exists and is the one this change fixes rather than replaces:
+
+| asked for | already exists | where |
+|---|---|---|
+| pick the company | the board of every tenant | `/admin/tenant-gates` (§CORE-41, PR #673) |
+| a checkbox against each option | one row per module / connector / **report kind**, three states (granted / gated off / no decision) | `core/tenant_gates_api.py` → `core/feature_gate.decide` |
+| only relevant upload links | the decision is stored in `commcalc.ui_label_override` scope `cap`, key `kind:<key>` / `connector:<key>` — the rows **every registry already reads** | `report_kinds.cap_override` |
+
+So **no new table, no new screen, no migration and no second derivation.** `core/feature_gate` stays
+THE truth table; `report_kinds.visible_kinds` / `hidden_kinds` stay THE visibility functions.
+
+### §CORE-62.2 WHAT WAS ACTUALLY BROKEN — the default that let a caller answer without asking
+
+`visible_kinds(rows, declaration, caps, org_id, confirmations, cap_prefix, posture=None)` has honoured
+the gate since the gate shipped. `posture=None` resolves to `inherit` **so that the gate could ship
+without touching a single caller** — and that default then let callers answer the question *without
+ever asking the tenant*. Four of them did:
+
+| caller | what it feeds | asked the gate? |
+|---|---|---|
+| `report_kinds.payload` | **the** `GET /commcalc/report-kinds` body: the Upload page's tiles, the Upload wizard, Email imports, FTP imports, `upload_types`, `filename_rules`, every `surfaces` list | ✗ |
+| `setup_documents.tenant_context` | the Carrier Documents checklist and `/admin/tenant-readiness` (§39.4) | ✗ |
+| `router._looks_like_sentence` / `POST /report-kinds/detect` | what a wrong file is told it looks like | ✗ |
+| `GET /commcalc/connectors` → `connector_registry.payload` | the Connectors page, the Upload page's auto-import tiles, the email-imports processor pickers | ✗ |
+
+**Measured DB-free on 2026-12-02** over the house mirror, a tenant on posture `gated`: **27 of 31
+report kinds were still offered, and 17 upload routes with them** — the correct answer is 0. The last
+row in that table is the sibling: `connector_registry.payload` has TAKEN a `posture` all along and the
+endpoint never passed it, so a company's integrations were ungated too. It was found by this change's
+own lock, on the day the other half was fixed.
+
+**The class, so nobody re-derives it: a shared fact with a safe default is un-wired by default.** The
+registry was written and the callers were not wired to it — the §19.18 failure for the fourth time.
+A default that means "do not gate" is indistinguishable from "nobody asked", which is why this hid for
+three weeks while the dashboard reported the decision as stored (it was).
+
+### §CORE-62.3 THE FIX, and the degrade direction
+
+- `report_kinds.payload(..., posture=…)` passes it to **both** `visible_kinds` and `hidden_kinds`, and
+  returns `posture` on the body so a surface can say *"this company is gated"* rather than *"you
+  declared nothing"* — the latter sends somebody to fix a declaration that was never the reason.
+- `report_kinds.load_posture(client, org_id)` is an import guard around `core.feature_gate.load_posture`
+  (THE one home for the column), byte-equivalent to `connector_registry.load_posture` on the other half
+  of the registry pair. The column name, the vocabulary and the degrade value live in `feature_gate`
+  alone.
+- All five call sites now read it and pass it.
+- **`inherit` is byte-identical to the answer before the gate existed**, asserted first in the proof:
+  a fix that changes what a running company is offered is not a fix, it is an outage. All four live
+  tenants read `inherit` (mig 1119's backfill), so **this change moves nothing for anybody today** —
+  it makes the dashboard's `gated` posture mean what it says.
+
+### §CORE-62.4 LOCKED — a new caller fails the build by existing
+
+`backend/harness_report_kind_posture_lock.py` (stdlib only) walks the **AST** of every file under
+`backend/app` and fails on any call to `visible_kinds`, `hidden_kinds` or either registry's `payload`
+that carries no `posture=` keyword. An AST and not a source-text search deliberately: a text lock on
+this repo has been fooled by comment-strip order (`comment-strip-order-trap`) and by anchoring on a
+name that matches a declaration while nothing is wired. It also refuses to pass vacuously — zero call
+sites found is a RED.
+
+### §CORE-62.5 THE CROSS-TENANT PROOF (2026-10-30 directive)
+
+`backend/harness_upload_gate_reach.py`, DB-free, every assertion made over **two** tenant shapes (a
+wireless store and a non-wireless one, neither of them the house org):
+
+- §A `inherit` == the pre-gate answer, for both shapes.
+- §B the regression: a `gated` company is offered 0 kinds, 0 upload routes, 0 filename rules, nothing
+  on any surface — **and `hidden` states the GATE as the reason**.
+- §C the checkbox: gating one row off withholds exactly that row.
+- §D the scalable form: posture `gated` + grant the few — the company is offered exactly those.
+- §E neither shape is offered the other's set, and a super-admin `show` widens past the declaration and
+  says so (`provenance = widened by super-admin`).
+- §F the lock itself passes, and said PASS.
+
+Both run in CI job **"What each tenant is offered"** (`.github/workflows/org-scope-guard.yml`), the
+lock before the dependency install because it needs none.
+
+### §CORE-62.6 NOT MONEY-TOUCHING, NO MIGRATION
+
+No rate, plan, payout or calculation input is read or written. No schema change: the decision already
+has a home (`ui_label_override` scope `cap`) and the posture column is mig 1119, applied 2026-11-12.
+
+### §CORE-62.7 Cross-references
+
+- §CORE-41 — the gate, its truth table, the dashboard, mig 1119.
+- §37 / §30.8 — `commcalc.report_kind` (mig 1010) and the visibility functions.
+- §39.4 — `/admin/tenant-readiness`, the document checklist that was also asking a gated company for
+  every document on the platform.
+- §CORE-52 — `route_table`, the earlier instance of "ten private copies, and the one that was wrong was
+  the security control".
+
+## §CORE-63 AFTER AN UPLOAD, SAY WHERE THE DATA WENT — with a link
+
+Owner 2026-12-02, verbatim: *"i used the sales transaction , it is good and it mapped but to see the
+data uploade din case of ny logistics - the user shouldbe gusessing a link where the data is uploaded
+should be given to the user after uploading"*.
+
+### §CORE-63.1 THE DUPLICATE CHECK — the answer already had one home
+
+`landing_identity.CONSUMERS` (landing table → the screens that read it, as **ScreenLink keys**, so the
+href is the sidebar's own and self-gated by RBAC) rendered by `components/ShowsIn.tsx` on every upload
+surface since 2026-09-20 (§30.14's precedent, owner ask *"need to know where the data is uploaded …
+with a link"*). **Nothing is duplicated here.** Two holes in that one mechanism are closed, and the
+six remaining are recorded rather than invented.
+
+### §CORE-63.2 HOLE 1 — the table he landed in was not in the map
+
+`commcalc.portal_metric_day` (mig 1078, §COMMCALC-07/77) is where the back-office POS report lands:
+**the only sales route a tenant with no declared POS has** — NY Logistics has no `pos_profile` row,
+so `report_kinds.declaration_from` returns `pos: []` and the four B2B Soft POS kinds are withheld
+(see §COMMCALC-07). It had **no entry** in `CONSUMERS`, so the one mechanism that answers *"where will
+this show up"* answered *"no report reads this upload yet"* — about rows the daily incentive reads to
+decide **pay**. Both readers are now declared, each verified in the source on 2026-12-02:
+
+| reader | screen key | gating? | why |
+|---|---|---|---|
+| What a Day Pays | `daily_incentive_day` | **yes** | `metric_authority.lines_from_feed` reads a store-day's declared categories straight off these rows when the tenant's metric authority is the feed |
+| Daily Targets | `daily_targets` | no | `GET /commcalc/period-goal` measures the period goal's progress over the same feed lines |
+
+### §CORE-63.3 HOLE 2 — the hand-upload panel never asked
+
+`POST /commcalc/pos-report/upload` (§COMMCALC-77, the deliver-the-file-yourself door) answered how
+many rows landed and **nothing about where they went**, because `shows_in` answers for a REGISTRY ROW
+and this route is not a report-kind upload. Rather than let the route grow its own
+`consumers_for_table` call with its own wording for the empty case — the second copy these rules
+forbid — **`shows_in_for_table(table)` is now THE shape, and `shows_in` dereferences it**: the table is
+resolved in one place and the answer and its note vocabulary live in another, so a row-shaped caller
+and a table-shaped caller cannot come to word the same fact differently. `harness_landed_data_link.py`
+§B asserts that on the **AST** of `shows_in`, so a re-inlined copy is a red.
+
+The handler reads the table off `pos_report_sweep.TABLE` rather than spelling it, so a rename cannot
+leave the link pointing at nothing (§C asserts the literal is absent). `PortalReportEditor.tsx` renders
+the shared `<ShowsIn lead="See it in">` **only when rows actually landed** — a link offered after an
+empty parse points at a page that will show nothing, which is the silent zero this platform keeps
+catching.
+
+### §CORE-63.4 THE SIBLINGS, measured — 7 of 24 declared feeds could not answer
+
+`data_lineage_registry.FEED_LABEL_BY_TABLE` is the declared set of feeds a person can land. Measured
+2026-12-02: **7 of its 24 had no `CONSUMERS` entry.** One is fixed; the other six are recorded in
+`backend/landing_consumers_pending.txt`, **shrink-only**, each with what it is and why it is not
+answered — so a new feed cannot arrive unanswered *and* unrecorded, which is how all seven got there.
+`PINNED_MAX = 6` may only ever go down, and a feed listed there that has since been answered is a RED
+in the stale direction too.
+
+**Two of the six are findings REPORTED, not papered over** (CLAUDE.md: a defect found in live data is
+reported, never hidden by code):
+
+- `merchant_settlement_batch` — **written** by the merchant portal sweep and, as measured, **read by
+  nothing**. The honest answer today is that nothing reads it.
+- `pos_builtin_daily_sales` — declared in the lineage registry and, as measured, **neither written nor
+  read by any module here**: a declared feed with no code behind it yet.
+
+The other four (`asset_ledger`, `inventory_value`, `ma_overview_upload`, `royalty_report`'s header row)
+have real readers, and naming the wrong one is the single thing this map may never do — *"this upload
+will show in" must never name a page that does not read it* (§30.13's standing rule). Each is left to
+the module that owns it, recorded with the question to answer.
+
+### §CORE-63.5 NOT MONEY-TOUCHING, NO MIGRATION
+
+No rate, plan, payout or calculation input is read or written; the daily incentive's arithmetic is
+untouched. No schema change. The `portal_metric_day` entry is a DECLARATION of readers that already
+read it.
+
+### §CORE-63.6 Cross-references
+
+- §30.14 / §30.13 — the consumers map, `ShowsIn`, and the rule that it may not name a page that does
+  not read the table.
+- §COMMCALC-77 — the deliver-the-file-yourself door this fix gives an answer to.
+- §COMMCALC-07 — `portal_metric_day` and the metric authority that reads it.
+- §CORE-62 — the same day's other half: the gate reaching the upload surfaces.

@@ -12541,8 +12541,14 @@ def connector_registry_endpoint(org_id: str = ORG_ID):
     # the POS word for copy = report_labels.pos_term (the one home, #262); "declared" = the declaration's
     # own pos_source says the term resolved (the same fact usePosTerm().posDeclared carries)
     declared = str((ctx.get("declaration") or {}).get("pos_source") or "").startswith("report_term")
+    # The tenant's gating posture, dereferenced from the context that already carries it. Found by
+    # `harness_report_kind_posture_lock.py` on the day the upload half was fixed: `payload` has taken a
+    # `posture` since the gate shipped and THIS endpoint never passed it, so the Connectors page, the
+    # Upload page's auto-import tiles and the email-imports processor pickers all answered `inherit`.
+    # The sibling of the very defect that lock was written for, in the file next door.
     return _connector_registry.payload(ctx["rows"], ctx["ready"], ctx["declaration"], ctx["caps"], org_id,
-                                       pos=_report_labels.pos_term(client, org_id), pos_declared=declared)
+                                       pos=_report_labels.pos_term(client, org_id), pos_declared=declared,
+                                       posture=ctx.get("posture"))
 
 
 @router.get("/report-kinds")
@@ -12583,7 +12589,11 @@ def report_kinds_endpoint(org_id: str = ORG_ID):
                         "source": "your row" if prof.get("org_id") == org_id and not prof.get("inherited_from") else "house default"}
         else:
             standard = {"pos_key": pk, "label": pk, "source": "none", "note": "no filename standard is defined for this POS yet"}
-    out = _report_kinds.payload(rows, ready, decl, caps, sigs, org_id, profile_rules=profile_rules, standard=standard)
+    # The tenant's gating posture (mig 1119) is READ and PASSED, never defaulted: a company a super
+    # admin put on `gated` must be offered only what was granted, on its uploads exactly as on its
+    # integrations. Dropped here, this body answered `inherit` for everybody (see payload's note).
+    out = _report_kinds.payload(rows, ready, decl, caps, sigs, org_id, profile_rules=profile_rules, standard=standard,
+                                posture=_report_kinds.load_posture(client, org_id))
     # WHERE EACH UPLOAD SHOWS UP (owner 2026-09-20) — derived per visible row from ONE home:
     # landing_identity.shows_in (registry row → landing table → CONSUMERS). Every surface renders
     # THIS; no page keeps a list of consumers (harness_landing_identity_lock.py).
@@ -12609,7 +12619,8 @@ def _looks_like_sentence(client, org_id, headers):
     try:
         rows, ready = _report_kinds.load_registry(client, org_id)
         decl = _report_kinds.tenant_declaration(client, org_id)
-        vis = _report_kinds.visible_kinds(rows, decl, _intake_caps(client, org_id), org_id)
+        vis = _report_kinds.visible_kinds(rows, decl, _intake_caps(client, org_id), org_id,
+                                          posture=_report_kinds.load_posture(client, org_id))
         sigs = _report_kinds.load_signatures(client, org_id) if ready else []
         return _landing.looks_like_sentence(_landing.looks_like(headers, vis, sigs))
     except Exception:
@@ -12636,7 +12647,8 @@ async def report_kinds_detect(file: UploadFile = File(...), org_id: str = ORG_ID
     headers = [h for h in (shape.get("headers") or []) if str(h or "").strip()]
     rows, ready = _report_kinds.load_registry(client, org_id)
     decl = _report_kinds.tenant_declaration(client, org_id)
-    vis = _report_kinds.visible_kinds(rows, decl, _intake_caps(client, org_id), org_id)
+    vis = _report_kinds.visible_kinds(rows, decl, _intake_caps(client, org_id), org_id,
+                                      posture=_report_kinds.load_posture(client, org_id))
     sigs = _report_kinds.load_signatures(client, org_id) if ready else []
     ranked = _report_kinds.detect_report_kind(headers, vis, sigs)
     dec = _report_kinds.decide(ranked)
@@ -51858,6 +51870,12 @@ async def upload_pos_report(file: UploadFile = File(...), source_id: str = Form(
                                           payload, filename=getattr(file, "filename", "") or "")
     out["source_id"] = source_id
     out["delivered_as"] = "upload"
+    # WHERE THE DATA WENT (owner 2026-12-02: *"a link where the data is uploaded should be given to the
+    # user after uploading"*). Derived from the ONE home every other upload surface already uses
+    # (landing_identity) over the table THIS ingest writes — read off the sweep module rather than
+    # spelled here, so a table rename cannot leave the link pointing at nothing. The screens come back
+    # as ScreenLink KEYS, exactly as `shows_in` does everywhere else; the href is the frontend's.
+    out["shows_in"] = _landing.shows_in_for_table(_pos_report_sweep.TABLE)
     return out
 
 
