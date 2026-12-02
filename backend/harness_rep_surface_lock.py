@@ -323,6 +323,11 @@ DECLARED_PAGES = {
     # declared on its OWN surface anyway because a tile's link is its surface's FIRST page — the
     # tile labelled "My schedule" used to open `/storeops/timeoff`, the time-off request form.
     "/my/schedule",
+    # The rep's tier target (owner 2026-12-02, §COMMCALC-88) — "which tier am I on, and how many
+    # more boxes reach the next one". Inside `/my/**` like the schedule, and declared on the TARGETS
+    # surface anyway, beside the other half of the same question. Its API
+    # (`/api/v1/commcalc/rep-tier-targets`) is granted in the same breath, which §6d1 enforces.
+    "/my/targets",
     "/portal/**",
     "/storeops/dropoff-barcode",
     "/storeops/swaps",

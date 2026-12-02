@@ -311,6 +311,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/marketing/settings' },
   { path: '/my' },
   { path: '/my/schedule' },
+  { path: '/my/targets', label: 'My Tier Target', aliases: ['my tier', 'what tier am i on', 'tier 1 2 3', 'my tier target', 'boxes per 100 hours', 'how many more boxes', 'next tier', 'tier target', 'accessory ladder'], menuless: 'the rep-facing tier surface (§COMMCALC-88) — a confined employee has no sidebar at all, so it is reached from the landing TILE its own rep_surface entry declares ("My tier target"), and a manager reaches it by name from either search box; it is not a module page and belongs in no module group' },
   { path: '/notify' },
   { path: '/notify/notifications' },
   { path: '/notify/report-recipients' },

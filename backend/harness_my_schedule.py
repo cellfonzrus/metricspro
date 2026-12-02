@@ -125,7 +125,11 @@ check("1f the read it needs is granted, and GET-only",
 # pages shows a person only their own things. That is an invariant, not a fact about today's files:
 # a page dropped into `app/(platform)/my/` would become reachable to everyone with no gate at all.
 # Declared, not counted — a page arriving in or leaving this subtree names itself here.
-MY_SUBTREE_PAGES = {"/my", "/my/schedule"}
+# `/my/targets` (owner 2026-12-02, §COMMCALC-88) is SHOWN to be self-only rather than assumed:
+# its handler pins a self-scoped caller to their own roster name (§CORE-33.5) and bounds every
+# other viewer to `scope_keyset`'s stores, which is the second half this lock asked for — before
+# it, a store manager opening the page read every rep in the tenant.
+MY_SUBTREE_PAGES = {"/my", "/my/schedule", "/my/targets"}
 _my_dir = os.path.join(ROOT, "frontend", "src", "app", "(platform)", "my")
 _on_disk = {("/my" + root[len(_my_dir):]).replace(os.sep, "/")
             for root, _d, files in os.walk(_my_dir) if "page.tsx" in files}

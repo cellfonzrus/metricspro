@@ -186,6 +186,35 @@ SURFACES = (
         "what": "their own target against what they have achieved this month, for their own store",
     },
     {
+        # OWNER 2026-12-02: *"in teh system what the targets wil be based on tier 1 2 and 3 to make
+        # it easy for the reps to understand"* — which tier this rep is on, measured in BOXES PER 100
+        # SCHEDULED HOURS, and how many more boxes reach the next one. Index §COMMCALC-88.
+        #
+        # ITS OWN SURFACE, not a second page on "My targets", and the reason is mechanical rather
+        # than tidy: AN API GRANT BELONGS TO A SURFACE, so a page folded into another surface keeps
+        # that surface's grants alive after the page that actually needs them is switched off. Added
+        # here to `targets`, it left `GET /commcalc/my-shelf` granted when an admin closed the one
+        # page carrying the shelf card, because `surface_switched_off` requires EVERY page of a
+        # surface to be off. That is the §CORE-33.7 lesson in the other direction, and §6e3 caught it.
+        #
+        # THE API IS GRANTED IN THE SAME BREATH AS THE PAGE. §CORE-33.6 is the class: a page granted
+        # whose API is refused is a rep opening their targets and reading "This is not part of your
+        # access" where their numbers should be. GET only.
+        #
+        # AND THE READ IS THEIRS BY CONSTRUCTION. The handler dereferences `_caller_rep_identity`
+        # (§CORE-33.5) and, for a self-scoped caller, selects under the ROSTER's own name for that
+        # login — never under the `rep` the request supplied — so `?rep=<colleague>` is answered with
+        # the caller's own row, and the unmeasured roster the response carries names nobody but them.
+        # A self caller we cannot place on the roster is told so and shown NOTHING, never everybody.
+        "key": "tier_target", "tile": True, "label": "My tier target", "icon": "🪜",
+        "tile_page": "/my/targets",
+        "pages": ("/my/targets",),
+        "api": (),
+        "api_read": ("/api/v1/commcalc/rep-tier-targets",),
+        "what": "which tier their boxes-per-100-scheduled-hours puts them on, and how many more "
+                "boxes reach the next one — from their plan's own tier rows",
+    },
+    {
         # OWNER 2026-11-27: *"every sales rep should be show which phones ar sititng in thier store
         # inventory hwere they are currenly clocked in so they an address those on a top priortiy."*
         #

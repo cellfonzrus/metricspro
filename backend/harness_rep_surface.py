@@ -83,7 +83,13 @@ check("A12 a trailing slash never changes the answer",
 check("A13 every one of the owner's five has a tile, in his order — and nothing else has one "
       "without saying so here",
       [t["key"] for t in RS.tiles()] == ["clock", "commissions", "schedule", "action_plan",
-                                         "targets", "shelf", "device_history", "helpdesk",
+                                         # "tier_target" is the ninth, added 2026-12-02 on the
+                                         # owner's *"in teh system what the targets wil be based on
+                                         # tier 1 2 and 3"* (§COMMCALC-88). Declared here by NAME,
+                                         # beside "targets", because a tile is how a confined
+                                         # employee finds a surface at all.
+                                         "targets", "tier_target", "shelf", "device_history",
+                                         "helpdesk",
                                          "dropoff", "closing", "chat", "training", "password"],
       [t["key"] for t in RS.tiles()])
 check("A14 every tile's page is a page the gate admits",
@@ -108,6 +114,7 @@ check("A16 the pattern → address conversion has ONE home that every tile deref
 check("A17 …and the addresses it publishes are the real ones",
       [t["page"] for t in RS.tiles()] == ["/portal", "/employee", "/my/schedule",
                                           "/commcalc/targets/action-plan", "/commcalc/targets/my",
+                                          "/my/targets",
                                           "/commcalc/asset/my-shelf", "/commcalc/device-history",
                                           "/helpdesk", "/storeops/dropoff-barcode",
                                           "/closing/submit", "/chat", "/training",

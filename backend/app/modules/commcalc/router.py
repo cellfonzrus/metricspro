@@ -50,6 +50,9 @@ from app.modules.pos import device_condition as _cond                 # 2026-10-
 from app.modules.commcalc import accessory_order_drilldown as _aopdd   # 2026-10-29 — that report's drill declaration (§CORE-17.3y; declaration only, pure)
 from app.modules.commcalc import demand_projection as _dp   # 2026-10-29 — THE device velocity/horizon projection + device-line test (§COMMCALC-49; pure)
 from app.modules.commcalc import device_vocabulary as _devvocab   # 2026-10-30 — THE one place to ask which departments an org calls a device (§COMMCALC-49)
+from app.modules.commcalc import plan_productivity as _plan_prod   # 2026-11-30 — THE ratio band, its basis and the hours join (§COMMCALC-87)
+from app.modules.commcalc import proportional_split as _prop_split   # 2026-12-02 — THE hours-proportional share, its basis, and parts that foot (§COMMCALC-89)
+from app.modules.commcalc import plan_tier_targets as _tier_targets   # 2026-12-02 — THE rep-facing tier target, derived from the plan's OWN tier rows (§COMMCALC-88)
 from app.modules.commcalc import plan_workflow as _planwf   # 2026-11-01 — THE "which plan am I on, and what can replace it" workflow (index §COMMCALC-54; pure)
 from app.modules.commcalc import spiff_impact as _spiffimp   # 2026-10-08 — ONE pay type against a store's commission revenue and profit (index §60)
 from app.modules.commcalc import tender_recon_drilldown as _tender_recon_drilldown   # 2026-10-24 — THE X-report-vs-closing tile drill (index §CORE-17.3a; declaration only, pure)
@@ -33965,24 +33968,57 @@ def get_target_calendar(
                                                          end - _timedelta(days=1), catalog))
     month_end = end - _timedelta(days=1)
 
-    # Employee target PRORATION (#10/#11): a rep's monthly target = the store monthly × the rep's
-    # share of the store's scheduled hours (projected to the full month), NOT the full store target.
-    # compute_scope then spreads it over the rep's days, so Σ(rep days) = store_monthly × rep_share.
+    # ★ A TARGET IS PROPORTIONAL TO THE HOURS THE PERSON IS SCHEDULED ★ (owner, 2026-12-02: *"a
+    # person with 30 hours cannot ahve the same target as the one with 100 hours … that is the USp
+    # for this platform"*). A rep's monthly target is the store monthly × the rep's share of the
+    # store's scheduled hours; `compute_scope` below then spreads THAT over the rep's own days, so
+    # Σ(rep days) = store_monthly × rep_share.
+    #
+    # ⚠ THE SHARE IS TAKEN ON **CONCRETE** HOURS, AND THAT IS A FIX, NOT A STYLE (§COMMCALC-89).
+    # It used to project both calendars with `project_future_hours` first. That projector fills a
+    # scope's not-yet-scheduled days from its own weekday pattern — right for deciding WHICH DAYS a
+    # goal lands on, wrong for deciding HOW MUCH of the goal is this rep's, because the two
+    # projections do not add up: a STORE has a concrete shift nearly every day and projects almost
+    # nothing, while an individual REP works some days and has every matching weekday filled in. So
+    # each rep's numerator grew and the store's denominator did not. Measured live on LuxeLink as at
+    # 15 October 2026, Σ(rep share) was **1.5756** at Diversey and 1.5510 at Grand — the reps of one
+    # store collectively targeted at 158% of their store's own goal, invisible because nobody adds
+    # the rep targets up. Concrete hours sum to the store's concrete hours EXACTLY, in every store
+    # and at every date, which is why the share is taken on them.
+    #
+    # ⚠ AND IT ANSWERS WITH A BASIS. A rep with no row on the schedule has an UNKNOWN share, not a
+    # share of zero, and apportioning by 0.0 handed them a target of $0 that reads as "you have no
+    # goal" rather than "nobody published your hours" — twelve of LuxeLink's 35 October reps, nine of
+    # whom sold boxes. The share arithmetic and the refusal both live in ONE home,
+    # `commcalc/proportional_split`, which the commission ladder's basis vocabulary is drawn from so
+    # the two surfaces express one principle rather than two.
     rep_share = 1.0
+    rep_share_basis = None
     if rep_arg:
-        store_hours = targets_engine.scope_hours_by_day(shifts, store_code, None)
-        store_eff = {**store_hours, **targets_engine.project_future_hours(store_hours, today, month_end)}
-        rep_eff = {**hours_by_day, **targets_engine.project_future_hours(hours_by_day, today, month_end)}
-        sh, rh = sum(store_eff.values()), sum(rep_eff.values())
-        rep_share = (rh / sh) if sh > 0 else 0.0
-        monthly = {c: round((v or 0) * rep_share, 2) for c, v in monthly.items()}
+        store_concrete = sum(targets_engine.scope_hours_by_day(shifts, store_code, None).values())
+        rep_concrete = (sum(hours_by_day.values()) if hours_by_day else None)
+        _sh = _prop_split.share_of(rep_concrete, store_concrete)
+        rep_share_basis = _sh
+        if _prop_split.basis_is_measured(_sh["basis"]):
+            rep_share = _sh["share"]
+            monthly = {c: round((v or 0) * rep_share, 2) for c, v in monthly.items()}
+        else:
+            # NOT MEASURED. The goals are blanked rather than zeroed, and the surface renders the
+            # reason: a target of $0.00 is a plausible-looking answer and that is how this hides.
+            rep_share = None
+            monthly = {c: None for c in monthly}
 
     result = targets_engine.compute_scope(monthly, hours_by_day, actuals_by_day, today,
                                           round_counts=True, month_end=month_end,
                                           catalog=catalog, period=period)
     result.update({
         'period': period, 'scope': scope, 'store_code': store_code,
-        'rep': rep_arg, 'monthly_targets': monthly, 'rep_share': round(rep_share, 4),
+        'rep': rep_arg, 'monthly_targets': monthly,
+        'rep_share': (round(rep_share, 4) if rep_share is not None else None),
+        # THE BASIS TRAVELS WITH THE NUMBER (§COMMCALC-89). None for a store scope, where there is
+        # no share to measure; for a rep scope it says `measured`, or WHY not, in the pay path's own
+        # words. A surface that reads `rep_share` without reading this can still only render None.
+        'rep_share_basis': rep_share_basis,
         'grains': list(targets_engine.GRAINS),
     })
     # THE PICKER (owner 2026-11-27: *"it should only shpow the name of the person whoc is logged in
@@ -54300,3 +54336,235 @@ async def run_weekly_review_due(dry_run: bool = False, org_id_filter: str = "",
         except Exception as e:
             results.append({"org_id": oid, "error": str(e)[:200]})
     return {"ran": len(results), "dry_run": bool(dry_run), "results": results}
+
+
+# END WEEKLY PERFORMANCE REVIEW — nothing below this line is part of the Monday review pack.
+# `harness_weekly_review.py` slices this file from the review's own banner and used to read to EOF,
+# so the FIRST thing appended after it was audited as review code: three of that lock's checks went
+# red on the §COMMCALC-88 endpoint below, which reads no payroll and is not a review route at all. A
+# lock that mis-attributes is a lock people learn to ignore, so the block is BOUNDED here and the
+# harness fails the build if this sentinel goes missing rather than silently reading to the end again.
+
+
+# ── REP TIER TARGETS (§COMMCALC-88) — "what do I have to do to reach the next tier" ──────────────
+# Owner ask (Sanjot, 2026-12-02), verbatim: *"in teh system what the targets wil be based on tier
+# 1 2 and 3 to make it easy for the reps to understand."*
+#
+# THE DUPLICATE CHECK, STATED (CLAUDE.md build gate). Nothing here measures anything. The rep's own
+# boxes, accessory dollars and scheduled hours come from `commission_engine.preview`'s per-rep
+# `ratio_tiers` block — the SAME measurement the pay path bands on, dereferenced — and the bands come
+# from the plan's own `commission_tier` rows through `plan_productivity`, the same helper the pay path
+# reads them through. The only new arithmetic is the TRANSLATION of a band into whole boxes, and that
+# lives in `plan_tier_targets`, which is pure and holds no threshold of its own. A second derivation
+# of "how many boxes has this rep written" is exactly the drift these rules forbid, so there is not
+# one: if the pay engine's answer changes, this surface changes with it.
+def _tier_target_hour_rows(standings):
+    """The denominator rows for the "find your scheduled hours" table, DERIVED FROM THIS ORG.
+
+    Quantised to 20-hour steps across the range this tenant's own reps are actually scheduled, so a
+    tenant whose reps work 25-hour weeks is not shown another tenant's 80-to-180 (owner directive
+    2026-10-30 — a table of someone else's numbers is the same defect as a default vocabulary). No
+    measurable hours anywhere → NO table, and the surface says the hours are not there.
+    """
+    hrs = sorted({float(h) for h in ((s.get("quantities") or {}).get("scheduled_hours")
+                                     for s in (standings or ())) if h is not None and float(h) > 0})
+    if not hrs:
+        return []
+    lo, hi = hrs[0], hrs[-1]
+    step = 20.0
+    start = max(step, step * int(lo // step))
+    out, v = [], start
+    while v <= hi + step and len(out) < 12:
+        out.append(int(v))
+        v += step
+    return out
+
+
+@router.get("/rep-tier-targets/{period}")
+def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep: str = None,
+                     authorization: str = Header(default="")):
+    """READ-ONLY: every rep's own tier standing and what the next tier costs them, in BOXES.
+
+    Writes nothing. Org-scoped at every read, including the plan, its tier rows, the org's ratio
+    metric vocabulary and the sales the measurement is taken from — `require_org` first, and the
+    `org_id` threaded into every call below, so one tenant's thresholds cannot be reached from
+    another tenant's request.
+
+    `plan_id` forces one plan (how a DRAFT plan is shown before it is switched on — and see
+    §COMMCALC-87.14 for why the ratio path had to stop asking whether that plan was active).
+
+    ★ WHOSE FIGURES — §CORE-33.5, and the `rep` argument is NEVER the selector ★
+    `rep` narrows to one person. For a SELF-scoped caller it is not consulted at all: the selector
+    is `_caller_rep_identity`'s own `own_roster_name` for that login, so a rep asking
+    `?rep=<colleague>` is answered with THEIR OWN row, and the unmeasured roster this response
+    carries names nobody but them. The identity read is the one home every other per-rep commcalc
+    read already dereferences — a second derivation of "who is this caller" is the drift these rules
+    forbid. A self caller we cannot place on the roster sees NOTHING and is told why, never
+    everybody (the `(True, None)` hole §CORE-33.5 closed).
+
+    A tenant whose plan carries NO ratio tiers gets `ladders: []` and
+    `plan_tier_targets.NO_LADDER_MESSAGE`, never a borrowed ladder. A rep whose hours could not be
+    measured gets their basis and reason, and NO fabricated box target.
+    """
+    require_org(org_id)
+    client = sb()
+    # WHO IS ASKING, decided before anything is read. `own_keys is None` means "not self-scoped", so
+    # a manager/admin keeps the roster view; a set — even an empty one — means a confined employee,
+    # and the empty one is a deny-all that must never fall through to everybody.
+    own_name, own_keys = _caller_rep_identity(authorization, org_id)
+    viewer = {"scope": ("self" if own_keys is not None else "span"),
+              "own_rep": (own_name or None), "setup_hint": None}
+    if own_keys is not None:
+        if not own_name:
+            viewer["setup_hint"] = (
+                "Your login is not linked to an employee on the roster yet, so we cannot tell which "
+                "sales are yours and there is no tier to show. Ask your manager to link your login "
+                "to your employee record.")
+            return {"period": period, "org_id": org_id, "reps": [], "ladders": [],
+                    "unmeasured": _tier_targets.unmeasured_roster([]),
+                    "label_disagreements": [], "refused_metrics": [], "box_vocabulary": {},
+                    "hours_basis": None, "hours_window": None, "ratio_gate": None,
+                    "viewer": viewer, "reasons": dict(_plan_prod.REASONS)}
+        # ★ THE SELECTOR IS THE ROSTER'S NAME, NOT THE REQUEST'S TEXT ★ (§CORE-33.5).
+        rep = own_name
+    try:
+        kw = {"identity_map": _rep_canon_map(client, org_id),
+              "source_mode": _sales_source_mode(client, org_id)}
+        if plan_id:
+            kw["plan_id"] = plan_id
+        if rep:
+            kw["only_rep"] = rep
+        pr = commission_engine.preview(client, org_id, period, **kw)
+    except Exception as e:
+        raise HTTPException(500, f"rep tier targets failed: {type(e).__name__}: {e}")
+
+    plans, _ok = commission_engine._load_plans(client, org_id)
+    metrics, refused = _plan_prod.load_metrics(client, org_id)
+    by_plan = {str(p.get("id")): p for p in plans}
+
+    # ── AND FOR EVERYBODY ELSE, THE STORES THEY MAY SEE ──────────────────────────────────────────
+    # A self caller is already pinned to their own NAME above. A manager is not, and `preview` reads
+    # the whole tenant — so without this a store manager opening this page saw every rep in the
+    # company. The span is not re-derived here: it dereferences `scope_keyset`, the one home for
+    # "whose stores reach this login", exactly as the targets calendar beside it does. `None` is its
+    # UNRESTRICTED sentinel (admin / enforcement off) and is the only shape that passes everything.
+    #
+    # WHY THIS ENDPOINT NEEDS IT AT ALL, stated so nobody removes it: `/my/targets` lives under the
+    # landing subtree, which `rbac.canAccessPath` admits for EVERY viewer with no gate, on the
+    # invariant that a page in there shows a person only their own things.
+    # `harness_my_schedule.py` §1h declares that set and caught this.
+    _by_rep = list(pr.get("by_rep") or [])
+    if own_keys is None:
+        from app.modules.storeops.router import scope_keyset, in_keyset
+        _ks = scope_keyset(authorization, org_id)
+        if _ks is not None:
+            _by_rep = [r for r in _by_rep if in_keyset(_ks, r.get("store"), r.get("store_address"))]
+        viewer["stores"] = (None if _ks is None else len(_ks))
+
+    out_reps, ladders_by_plan, disagreements = [], {}, []
+    for r in _by_rep:
+        pid = str(r.get("plan_id") or "")
+        plan = by_plan.get(pid) or {}
+        tiers = plan.get("tiers") or []
+        if pid not in ladders_by_plan:
+            pw_metric = plan.get("tier_ratio_metric")
+            pw = _tier_targets.ladder(tiers, metric_key=pw_metric)
+            rule_ladders = []
+            for _rule in (plan.get("rules") or []):
+                _rid = str(_rule.get("id"))
+                _keys = {str(t.get("ratio_metric") or "").strip().lower()
+                         for t in _plan_prod.ratio_rows(tiers)
+                         if str(t.get("rule_id") or "") == _rid}
+                _keys.discard("")
+                _mk = next(iter(_keys)) if len(_keys) == 1 else None
+                _rows = _tier_targets.ladder(tiers, metric_key=_mk, rule_id=_rid) if _mk else []
+                if _rows:
+                    rule_ladders.append({"rule_id": _rid, "rule": _rule.get("label"),
+                                         "metric_key": _mk,
+                                         "metric": _tier_targets.ladder_metric(_rows, metrics),
+                                         "bands": _rows})
+            ladders_by_plan[pid] = {
+                "plan_id": pid, "plan_name": plan.get("name"),
+                "productivity": {"metric_key": pw_metric,
+                                 "metric": _tier_targets.ladder_metric(pw, metrics), "bands": pw},
+                "rule_ladders": rule_ladders,
+                "message": (None if pw or rule_ladders else _tier_targets.NO_LADDER_MESSAGE)}
+            for _d in _tier_targets.label_disagreements(tiers):
+                disagreements.append(dict(_d, plan_id=pid, plan_name=plan.get("name")))
+
+        lad = ladders_by_plan[pid]
+        rt = r.get("ratio_tiers") or {}
+        quantities = {"boxes": rt.get("boxes"), "accessory_dollars": rt.get("accessory_dollars"),
+                      "scheduled_hours": rt.get("scheduled_hours"),
+                      "hours_basis": rt.get("hours_basis"),
+                      # `box_classes` is the plan's own answer to "what counts as a box", carried so
+                      # a rep can see WHICH of their sales the target counts (§COMMCALC-87.11).
+                      "box_classes": rt.get("box_classes"),
+                      "boxes_declared": (pr.get("ratio_tiers") or {}).get(
+                          "box_vocabulary_basis") == _devvocab.DECLARED}
+        pw = lad["productivity"]
+        pw_m = _plan_prod.measure(metrics.get(pw["metric_key"]), quantities) \
+            if pw["bands"] else {"basis": _tier_targets.NO_LADDER, "value": None}
+        st = _tier_targets.standing(pw["bands"], pw_m)
+        _scale = ((pw.get("metric") or {}).get("scale"))
+        row = {
+            "rep": r.get("rep"), "store": r.get("store"), "market": r.get("market"),
+            "plan_id": pid, "plan_name": r.get("plan_name"),
+            "quantities": quantities, "standing": st,
+            # THE OWNER'S ACTUAL QUESTION, in the unit the rep controls.
+            "boxes_for_next_tier": _tier_targets.units_for_ratio(
+                (st.get("next") or {}).get("min_ratio"), quantities["scheduled_hours"],
+                scale=_scale) if st.get("next") and _scale else None,
+            "more_boxes_needed": _tier_targets.more_units_needed(
+                (st.get("next") or {}).get("min_ratio"), quantities["boxes"],
+                quantities["scheduled_hours"], scale=_scale) if st.get("next") and _scale else None,
+            "rule_standings": [],
+        }
+        for rl in lad["rule_ladders"]:
+            _rm = metrics.get(rl["metric_key"])
+            _mm = _plan_prod.measure(_rm, quantities)
+            _rst = _tier_targets.standing(rl["bands"], _mm)
+            _rsc = (rl.get("metric") or {}).get("scale")
+            _den = quantities.get((_rm or {}).get("denominator"))
+            row["rule_standings"].append({
+                "rule_id": rl["rule_id"], "rule": rl["rule"], "metric_key": rl["metric_key"],
+                "standing": _rst,
+                "target_for_next": _tier_targets.units_for_ratio(
+                    (_rst.get("next") or {}).get("min_ratio"), _den, scale=_rsc)
+                if _rst.get("next") and _rsc else None,
+                "more_needed": _tier_targets.more_units_needed(
+                    (_rst.get("next") or {}).get("min_ratio"),
+                    quantities.get((_rm or {}).get("numerator")), _den, scale=_rsc)
+                if _rst.get("next") and _rsc else None})
+        out_reps.append(row)
+
+    # THE MANAGER'S HALF (owner, 2026-12-02): 12 of 35 reps silently drawing x1.00 is a management
+    # problem before it is a pay problem, so the unmeasured are NAMED, not merely counted.
+    unmeasured = _tier_targets.unmeasured_roster(out_reps)
+    hour_rows = _tier_target_hour_rows(out_reps)
+    for lad in ladders_by_plan.values():
+        _sc = (lad["productivity"].get("metric") or {}).get("scale")
+        lad["targets_table"] = (_tier_targets.targets_table(
+            lad["productivity"]["bands"], hour_rows, scale=_sc) if _sc else [])
+        lad["targets_table_basis"] = (
+            "derived from this company's own scheduled hours" if hour_rows
+            else "no rep on this plan has measurable scheduled hours this period, so there is no "
+                 "hours table to show")
+    return {
+        "period": period, "org_id": org_id, "reps": out_reps,
+        "ladders": list(ladders_by_plan.values()),
+        "unmeasured": unmeasured,
+        # A label that lies about the number it sits on would show reps the wrong target, so it is
+        # REPORTED on the surface that would have shown it (§COMMCALC-88).
+        "label_disagreements": disagreements,
+        "refused_metrics": refused,
+        "box_vocabulary": (pr.get("box_vocabulary") or {}),
+        "hours_basis": ((pr.get("ratio_tiers") or {}).get("hours_basis")),
+        "hours_window": ((pr.get("ratio_tiers") or {}).get("hours_window")),
+        "ratio_gate": ((pr.get("ratio_tiers") or {}).get("gate")),
+        # WHICH ROW IS THE VIEWER'S, answered by the server. The page used to match the signed-in
+        # name against the rows it was handed, which is a second identity derivation in the browser
+        # — and a browser cannot be the authority on whose row it may read anyway.
+        "viewer": viewer,
+        "reasons": dict(_plan_prod.REASONS),
+    }
