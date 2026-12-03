@@ -222,6 +222,7 @@ Primary code homes:
 | COMMCALC-92 | **Every rep working a scope, beside the scope's OWN baseline — and the column ADDS UP** | Sanjot, 2026-12-03: *"under daily targets, when the targets are exported for the store level there should be an option to export the target for all reps working in the market or company or the store to dsiaplay with the store or the company targets whichever is the baseline, make this as apriorotytuy"*. The Daily Targets export offered the store summary and one selected rep; there was nowhere to ask *"what is every person in this market being asked for, under the market's own goal"*. The moment rep goals are printed BESIDE the baseline they divide, *do these parts foot* stops being cosmetic and becomes the first thing the reader checks — which is why this ships as a one-home rather than a column. `commcalc/rep_target_breakdown` computes **neither the share nor the footing**: both are dereferenced from §COMMCALC-89's `proportional_split` (the share on CONCRETE hours, with a BASIS; `largest_remainder` / `largest_remainder_cents` for parts that foot), so the figure in the export and the figure on the drill-down cannot drift. What it adds is the two facts those functions do not answer — **which people** a goal is divided between (a rep the schedule forgot is NAMED with a NULL goal, never a goal of $0, §COMMCALC-89.3), and **the scope roll-up**, where a market's or the company's baseline is the SUM OF ITS STORES' OWN baselines and the rep rows under it are those same rows re-grouped, never re-derived. A scope whose parts do not foot says so on its own row and in the sheet's subtitle rather than looking complete. **The unit vocabulary is a REQUIRED argument** (2026-10-30): a caller that has not asked the org what it counts cannot produce a breakdown, an undeclared category is REFUSED by name, and the module names no category of its own. Derived AFTER the audience gate, so a rep reads their own goal and a colleague's is ABSENT from the payload rather than hidden on the page. Proof + lock `harness_rep_target_breakdown.py`, endpoint tests `tests/integration/test_rep_target_scopes_export.py`, layout tests `frontend/src/lib/__tests__/rep-target-export.test.ts`. |
 | COMMCALC-93 | **A goal type names what measures it, or it is a goal somebody has to type in** | *"im not able to add a target for tablets as a goal in vzone , im sure that is not avaivle in other tenansta also , need to let the user decide what goals are tehre rather than have them hard coded"* (owner 2026-12-03) — and he was right, and it was wider than it read. `target_axis([])` is Vzone's axis, because Vzone holds ZERO `closing_count_field_def` rows, and it returned exactly four categories: activations, upgrades, byod, accessories — physical columns on `commcalc.targets` since mig `006`, spelling ONE tenant's wireless vocabulary. Across all four tenants **fifteen** categories are declared (house 4, Luxelink 4, NY Logistics 7, Vzone 0) and **not one is a tablet**, so Tablets was unreachable everywhere. The machinery to declare a goal type had existed since mig `1072` and been targetable since mig `1074`; what was missing is that **"what answers this goal's ACHIEVED figure" had exactly TWO answers, both written in code** — `source_of` read `SOURCE_SALES_FEED if cat in BUILTIN_UNITS else SOURCE_DECLARED`, so a tenant could add a goal type but only one a rep hand-types at closing every day, while the platform's ONE device classifier has named a tablet sale since 2026-09-28. Mig `1144` lets a goal type POINT at it: `goal_measure` = `device_class:<class>`, dereferencing `installment_category.CATEGORY_KEYS` so no product or carrier word is created, and counting SALES not lines (a tablet activation carries a tablet line, a "Min $50 tablet plan" line and a SIM line — three rows of one sale, which is what `resolve_chain_category`'s priority ladder exists for). **ONE AUTHORITY PER GOAL TYPE, NEVER A SUM**: where a measure is named the feed answers and the typed figure is DROPPED — §ACCOUNT-03 at the goal grain, where measured labour added ON TOP of approved salary counted $86,369.22 of LuxeLink October twice. The second half of the report was DISCOVERABILITY: the editor sits on the Closing screen and the search index called it *"Cash Count Setup"*, which is what denomination counting is called, so an owner looking for where to add a goal could not find it and concluded the list was hard-coded. It was not; the door was unmarked. NULL stays the rep's declaration, so every one of the fifteen live categories and all four built-ins are byte-for-byte unmoved. |
 | COMMCALC-94 | **A store summary reports a goal the TENANT picked, and the rep row carries that goal too** | *"i addded the tablets to teh target but it does not appear int eh store target and neifther it gives the emplloye target"* (owner 2026-12-03, within the hour of §COMMCALC-93 going live). MEASURED FIRST AND THE SERVER WAS ALREADY COMPLETE: Vzone's `target_axis` carries `tablets`, `/targets/{period}/summary` returns its monthly **70** / today **8.2** / need **70** for store Ave U, `/calendar` carries it per day, and §COMMCALC-92's `rep_targets` already splits it by scheduled hours — Mailk **31** (214 hrs), Shweta **21** (144), Shakhnozakhon **18** (128), footing to 70 exactly. Not one figure was missing or wrong. **TWO TABLES could not print any of it.** "Store Summary — Activations & Trending", the main table on Daily Targets, read `s.categories?.activations` and `s.categories?.accessories` BY NAME behind a FIXED list of column headers, so **no declared goal has ever been able to appear on it in any tenant** — not a tablet, not NY Logistics' drop-offs or printing, not one of the fifteen; and its own title said "Activations", which is how it survived §CORE-44's sweep of nine hard-coded category lists, because it does not LOOK like one. "Reps at this store" filtered the axis to `source === 'sales_feed'` and then to keys present on the per-rep MTD payload, which answers only the four built-ins — so a declared goal had no per-rep column even once a measure was named, and the target the server had computed for each person went nowhere: that is the whole of *"neither it gives the employee target"*. The **EXPORT** read activations by name too, so a reader who switched the table exported a sheet answering a different question under identical headers. ONE home, `lib/store-summary.ts`, answers both tables and the sheet: the goal is **picked** from the tenant's own axis (pick-don't-type, and the opening goal is the axis's first entry rather than a word in this file), a cell asks the PAYLOAD what it carries, and a figure the payload lacks is a dash and a blank export cell — **never 0**, because a plausible-looking zero reads as "the store sold none". A rep cell prints that person's own goal even where no per-rep achieved figure exists, which is the honest statement of what the platform knows today. Locked by `harness_store_summary_goal.py` (46 checks, armed: reintroducing either literal reddens it). |
+| COMMCALC-95 | **A landing reports on the READ as well as the write** | *"i uploaded already earlier today"* — and he had. 847 invoices into `commcalc.raw_sales_invoice` and 1,790 into `raw_sales_invoice_tender`, covering the exact months whose P&L was wrong, `status: ok`, and a trace note that reads like reassurance (*"replaced ONLY this file's slice … derived each row's period from its own date"*). **No report reads either table** (§30.13), so the P&L stayed wrong, nothing told him, and the file he actually needed — `sales-by-product-report.xlsx`, which lands in `raw_sales` — went unuploaded for two more months. Why is "did the rows arrive" a different question from "will anything ever read them", why was the answer already declared in the registry and dereferenced by nobody for the fourth time, and why does an UNDECLARED table stay silent rather than warn? |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -7459,6 +7460,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.calc_status.auto_calc_requested_at` / `.auto_calc_landings` / `.auto_calc_last` (mig `1030`, NOT applied) — **a pending auto-calculation and the last one's outcome** for one (org, month) | `auto_calc.landed` (queue), `auto_calc._claim` (the poller's conditional UPDATE), `auto_calc.run_one` → `_record_last` (outcome); pre-1030 the outcome goes to `calc_notices` (type `auto_calc`) | `auto_calc.run_due` (the poller), `auto_calc.view` ← `GET /commcalc/calc-status/{period}` → `_lib/AutoCalcNotice.tsx` on the Rep Incentive page (§6l) |
 | `commcalc.commission_org_config.auto_calc_on_landing` / `.auto_calc_debounce_minutes` (mig `1030`) — house row → tenant row override | migration 1030 (house row TRUE where NULL); SQL / a future settings writer | ONE reader `auto_calc.load_config` → `resolve_config` (lock: `harness_auto_calc_lock.py` E) (§6l) |
 | `data_lineage_registry.COMMISSION_CALC_FEEDS` / `SALES_SIBLING_TABLES` (code registry) — **which tables the Run Calculation reads** | code | `auto_calc.is_calc_feed` (the hook), `harness_auto_calc_lock.py` A/F (§6l) |
+| `data_lineage_registry.reader_reach` / `READER_REACH` (code registry) — **WILL ANY REPORT READ WHAT JUST LANDED?** The second question a landing owes the person, beside "did the rows arrive". Three named states; a table is listed only where its readers were MEASURED, and an UNDECLARED table stays silent because a false alarm on an upload path is worse than silence. Built FROM `SALES_SIBLING_TABLES` + `SALES_DISPLAY_SOURCES` + `COMMISSION_CALC_FEEDS`, never a second list. Takes no org and reads no database, so the answer cannot differ by tenant | code | `router._write_upload_trace` (the one chokepoint all 18+ ingest paths record through), `router._intake_commit_stage2` (the answer the browser gets), `onboarding/intake/stage2.tsx`; locks `harness_upload_reach.py` (38) + `harness_upload_reach_integration.py` (19) — §COMMCALC-95 |
 | `data_lineage_registry.DATA_DATE_COLUMN_BY_TABLE` / `FEED_CADENCE_BY_TABLE` / `FEED_LABEL_BY_TABLE` / `NOT_WATCHED_REASONS` (code registry) — **which feeds are watched, how often each is due, which column names the day its DATA is about (distinct from the ARRIVAL column in `FRESHNESS_COLUMN_BY_TABLE`), and the human name each is reported under.** `watched_feeds()` is DERIVED from `INGEST_TABLES_BY_MODULE` minus the declared exclusions, so a registered feed is watched the same day — 22 watched, 24 excused with a reason, 0 unaccounted | code | `router._data_freshness_report` (the set, each cadence, each label), `router._duty_last_loaded` (`data_date_column()` → `freshness_column()` fallback; `_DUTY_DATE_COL` deleted); lock `harness_feed_watchdog.py` (50) — §19.43 |
 | `data_lineage_registry.PERIOD_GRAIN_REASONS` + `day_keyed_date_columns()` / `is_day_keyed()` (code registry) — **which feeds are replaced by DAY and carry their own month, and which are replaced per PERIOD with a stated reason.** DERIVED from `DATA_DATE_COLUMN_BY_TABLE`, so a feed that declares a data-date column is day-keyed the same day; a declared table that is neither fails the build | code | `router._upload_file_impl` (`DATE_KEYED` is the derivation, no literal map), `epay_sweep._pull_and_store` / `_store_day_grain` / `_store_rows_by_day`; one parser `commcalc/feed_period.py`; lock `harness_feed_day_grain.py` (85) — §19.46 |
 | `job-run.isRunning` / `settleStatus` / `nextPollDelay` / `buttonState` (code) — **is this background job running, and may its control be pressed.** The ONE vocabulary of server words that mean "in flight", the ONE rule that a status read older than the press cannot downgrade it, the ONE bounded poll schedule, and the ONE derivation of a control's label/disabled/badge | code | `commcalc/page.tsx` (⚡ Run Calculation), `closing/imports/page.tsx` + `commcalc/connectors/page.tsx` (Run now), `commcalc/_lib/AutoCalcNotice.tsx`; backend companion `commcalc.router._calc_status_pick` + `CALC_RUNNING_STATES` (the one cross-language copy, pinned by G12); lock `frontend/prove_job_run.mjs` (87) — §6q |
@@ -27462,6 +27464,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-92 | commcalc |
 | COMMCALC-93 | commcalc |
 | COMMCALC-94 | commcalc |
+| COMMCALC-95 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -59978,3 +59981,120 @@ read the server's own folds and name no category.
 §CORE-44 (the nine hard-coded category lists, and the address defect that hid them) §
 §COMMCALC-49.10 (a tenant's vocabulary as a required argument) § §COMMCALC-02 (the one monthly
 arithmetic).
+
+
+## §COMMCALC-95. A LANDING REPORTS ON THE READ AS WELL AS THE WRITE (owner report 2026-12-03)
+
+Owner, after a morning spent on a P&L that read $294,771.63 of gross profit against $72,497.61 of
+revenue: *"i uploaded already earlier today"*.
+
+### §COMMCALC-95.1 The instance, measured live
+
+He had. `commcalc.upload_trace`, 2026-12-03 18:38 UTC, org Vzone:
+
+| what landed | rows | status | note |
+|---|---|---|---|
+| `sales-by-invoice-report.xlsx` → `raw_sales_invoice` | 847 | **ok** | *"replaced ONLY this file's slice — 1 store value(s) between 2026-09-01 and 2026-11-30; … derived each row's period from its own date"* |
+| the same file → `raw_sales_invoice_tender` | 1,790 | **ok** | the same |
+
+The import was flawless and covered **exactly** the three months in question. **No money, P&L, GP,
+payout, tax or closing path reads either table** — §30.13 has said so since 2026-09-21. The file the
+P&L needs is a DIFFERENT report of the same business, `sales-by-product-report.xlsx` → `raw_sales`,
+last uploaded 2026-09-21, which is precisely why `raw_sales` stopped at 2026-08-31 and the P&L had a
+rebate with no cost beneath it (§ACCOUNT-08).
+
+Worse: the ignored file **carries the missing cost**. `raw_sales_invoice` holds `net_sales`, `sales`,
+`total_cost`, `gp` and `tax` per invoice per store per date. September 2026, from his own upload: 260
+invoices, net sales **$317,427.18**, cost **$247,240.38**, gross profit **$70,186.80** — an ordinary
+month, sitting in the database, read by nothing.
+
+### §COMMCALC-95.2 The class, not the instance
+
+**A landing reported on the WRITE and never on the READ.** "Did the rows arrive" and "will anything
+ever look at them" are two different questions, and the platform only ever answered the first — for
+every feed, every tenant and every upload path, not for this file. The write note made it worse than
+silence: a sentence about slices and derived periods reads as *this worked*, so nobody looks further.
+
+And the answer was already DECLARED. `data_lineage_registry.SALES_SIBLING_TABLES` has carried the
+words *"the calculation does not read one of them"* since 2026-09-21, and
+`INGEST_TABLES_BY_MODULE` spells out *"no money path reads either yet"*. **No caller dereferenced
+it** — §19.18's failure for the fourth time: a fact given a home and then not wired to the people who
+need it.
+
+### §COMMCALC-95.3 One home, and why it is deliberately NARROW
+
+`data_lineage_registry.reader_reach(table)` → `(verdict, sentence)`, with three named states:
+`REACH_READ`, `REACH_NO_READER`, `REACH_UNDECLARED`. A table is listed in `READER_REACH` only where
+its readers were **measured**: the three sales siblings (dereferenced from `SALES_SIBLING_TABLES`,
+never retyped) as unread, and `SALES_DISPLAY_SOURCES` + `COMMISSION_CALC_FEEDS` as read.
+
+**Everything else answers UNDECLARED and the surface stays silent**, which is most ingest tables.
+That is not laziness, it is the point: warning on a table that is in fact read teaches the owner to
+ignore the warning, and a false alarm on an upload path is more expensive than the silence it
+replaces. Growing the map is a measurement, never a guess, and the proof's §B fails the build if it
+is ever padded to cover every ingest table.
+
+It takes no org and reads no database — which readers a TABLE has is a fact about the code, so it
+cannot differ between tenants and a landing in one tenant can never be told something the same
+landing in another is not (the 2026-10-30 every-tenant rule, satisfied by construction rather than by
+a per-tenant pass).
+
+### §COMMCALC-95.4 Both surfaces dereference it, and the column trap
+
+* **`router._write_upload_trace`** — the ONE chokepoint all 18+ ingest paths already record through,
+  so no path needed touching. The verdict rides the EXISTING `note` and `guard` columns, and goes
+  **first** in the note, ahead of the write sentence that reads like reassurance.
+* **`router._intake_commit_stage2`** — the answer the browser gets, because the trace is a debug
+  surface nobody opens after a green upload. It is `reach` + `reach_note`, not a `problem` and not a
+  block: the rows really did land.
+* **`onboarding/intake/stage2.tsx`** — an amber panel inside the green card, *"These rows reach no
+  report yet."*, first thing after the headline.
+
+**WHY NOT A NEW COLUMN.** `ingest_record.write_trace` swallows a failed insert by design, so a row
+naming a column `upload_trace` does not have is not a row with a missing field — it is **no row at
+all, silently**. That is this defect's own shape, and it has already bitten here once (an assertion
+iterated an empty list and passed, because the insert had failed on an undeclared column). The
+integration proof declares the live table's 17 columns and fails the build if the writer invents one.
+
+### §COMMCALC-95.5 What is locked
+
+* `backend/harness_upload_reach.py` — **38 checks**, DB-free, stdlib only, written FIRST and verified
+  RED. §A the three states and the reported instance; §B that an undeclared table says nothing and
+  that the map was not padded; §C that a table cannot be declared both read and unread, and that the
+  sales siblings are dereferenced rather than listed twice; §D that the trace writer dereferences the
+  home and names no table of its own; §E the intake answer; §F that a read landing gains no words;
+  §G cross-tenant (no org argument, no database, RULE TWO); §H negative controls.
+* `backend/harness_upload_reach_integration.py` — **19 checks**, driving the REAL writer against an
+  in-memory client: the sentence arrives, the import stays a success, the write note survives, the
+  sibling table says it too, a read table is byte-identical, a failed upload still reports its own
+  error, every column named is real, and `sb` cannot reach production.
+* Both wired into `carrier-vocab-guard.yml` in the same PR — the stdlib half in the dependency-free
+  guard job, the integration half in the job that installs the backend's dependencies (§19.25).
+
+### §COMMCALC-95.6 What was REPORTED, not coded around
+
+* The by-product file for Sept/Oct/Nov is still not uploaded. That is data, reported to the owner
+  with the exact file name and the screen to use; no code pretends the months are complete.
+* **`raw_sales_invoice` carries revenue and cost the P&L never reads.** Whether the P&L should take
+  an invoice-grain cost basis is an owner decision (§30.13 has it as PROPOSED), not a thing to wire in
+  under a warning's cover. Recorded here so the next reader finds the question rather than re-deriving
+  the measurement.
+* Stored P&L snapshots go stale: `commcalc.account_statements` still read October/November 2026 =
+  $0.00 after the §CORE-66 relabel landed, because snapshots are only rewritten on a compute run.
+  The page recomputes live, so page and saved copy disagree until the next run.
+
+### §COMMCALC-95.7 Siblings and the duplicate check
+
+* **`SALES_SIBLING_TABLES` / `COMMISSION_CALC_FEEDS` / `SALES_DISPLAY_SOURCES`** — the existing
+  declarations, DEREFERENCED, not siblinged. The reach map is built from them, so a table joining
+  either set is answered correctly here with no second edit.
+* **`auto_calc.landed`'s `not_a_calc_input`** — the nearest existing mechanism, and a different
+  question: it decides whether a landing re-runs the commission calculation, and says nothing to the
+  person who uploaded. Checked and extended-by-reuse rather than duplicated.
+* **`setup-notice-hides-db-errors` / `upload-never-reached-api`** — the two earlier upload-silence
+  classes, both about a FAILED upload reporting nothing. This one is a SUCCEEDED upload reporting
+  nothing about the read. Same family, different half.
+
+**See also:** §ACCOUNT-08 (the contra credit with no cost — the other half of the same report) §
+§CORE-66 (the month with no year, the first half) § §30.13 (what reads the invoice tables) § §19.18
+(a fact given a home and not wired to its callers) § §19.25 (a harness in the wrong CI job).
