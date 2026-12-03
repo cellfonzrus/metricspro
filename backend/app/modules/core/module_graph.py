@@ -782,6 +782,10 @@ FACTS: dict[str, dict] = {
         # restating either, so there is no second rule for "which report is this".
         "callers": {
             'app/modules/commcalc/router.py': ('rd',),
+            # §COMMCALC-07.8 — the emailed-report setup board asks THIS home which reports a source
+            # declares, rather than reading `portal_reports` itself. It is a READER only: the board
+            # writes nothing, so there is still exactly one writer of a report declaration.
+            'app/modules/commcalc/email_feed_api.py': ('_rd',),
         },
     },
     # ── §COMMCALC-59 — what a page is telling us instead of showing a form ──────────────────────
@@ -1021,6 +1025,11 @@ FACTS: dict[str, dict] = {
             # rules endpoint and its save guard are served from that one answer, so what the picker
             # offers is what the guard accepts.
             'app/modules/commcalc/router.py': ('_prf',),
+            # §COMMCALC-07.8 — the emailed-report setup board hands the READER'S OWN
+            # `resolve_metric_columns` / `_measure_for` / `match_metric` to the flow that judges a
+            # mapping, as REQUIRED arguments. A board that re-derived "is this mapping usable" would
+            # eventually show a green tick over a feed that lands nothing.
+            'app/modules/commcalc/email_feed_api.py': ('_feed',),
         },
     },
     # ── §4a.4 (owner decision 2026-10-19) — which POS departments are DEVICE departments ────────
@@ -1890,6 +1899,12 @@ FACTS: dict[str, dict] = {
             # the category's and not the feed's: folding a per-rep capture against a store
             # declaration accused a store of not declaring a sale it had declared.
             'app/modules/closing/declared_feed_recon.py': ('_metrics',),
+            # §COMMCALC-07.8 — the emailed-report setup board builds THIS org's catalogue from its
+            # own `closing_count_field_def` rows and hands it to the flow as a required argument. It
+            # declares no category and holds no house list: a board that could answer without
+            # asking the organisation would judge one tenant's report by another's words, which is
+            # the 2026-10-30 class exactly.
+            'app/modules/commcalc/email_feed_api.py': ('_mc',),
         },
     },
     'daily_incentive_shapes': {
