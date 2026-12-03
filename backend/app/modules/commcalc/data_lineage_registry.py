@@ -410,6 +410,75 @@ COMMISSION_CALC_FEEDS = (
 # reading one of them, moving it into COMMISSION_CALC_FEEDS is the whole change; no lander is touched.
 SALES_SIBLING_TABLES = ("raw_sales_invoice", "raw_sales_invoice_tender", "raw_sales_product")
 
+# ── A FILE WHOSE ROWS CANNOT BE DATED IS REFUSED, NOT INSERTED (owner report 2026-12-03, §COMMCALC-96)
+# The owner uploaded 8,279 rows on a screen that promises *"each row is booked to the month of its own
+# date"* and got *"Something went wrong saving or loading this."* The real error, from `upload_trace`:
+# `null value in column "period" of relation "raw_sales_product" violates not-null constraint`, 0 rows
+# saved. **Not one row of 8,279 could be dated** — that org's mapping points the date field at a
+# header called "Created On" and the file's date column is "Sold On" — and the import inserted anyway,
+# letting Postgres refuse it and a generic handler turn a precise, fixable cause into a shrug.
+#
+# THE CLASS: **a landing promised something, could not do it, and wrote anyway.** `derive_row_periods`
+# already returns how many rows it stamped, and the caller already computes `undated_rows`. The number
+# was in hand; nothing acted on it. **And the database is not a validator**: a constraint is the right
+# last line of defence and the wrong first one — it arrives with no column name in it, after the file
+# has been read and the work done.
+#
+# Measured from the live schema 2026-12-03: these landing tables declare `period NOT NULL`, so a row
+# the derivation could not date CANNOT land in them at all. `raw_sales` is among them, which is why
+# this is not one mis-mapped org: it bites the door that actually feeds the reports.
+PERIOD_REQUIRED_TABLES = frozenset({
+    "raw_sales", "raw_sales_product", "raw_sales_invoice", "raw_sales_invoice_tender",
+    "daily_sales_feed", "pos_builtin_daily_sales", "pos_builtin_sales",
+    "raw_payment_detail", "raw_mi", "raw_comp_report", "raw_dlar_rep", "raw_dlar_store",
+    "ma_overview_upload", "royalty_report", "store_expenses",
+    "account_statements", "activation_rebate_ledger", "agency_invoice", "calc_status",
+    "chargeback_items", "discrepancy_results", "financing_target", "flags", "gp_snapshot",
+    "journal_entries", "kpi_actual", "management_incentive_payout", "month_focus",
+    "mtd_commission_payout", "payout_config", "rep_commissions", "store_kpis",
+    "target_line", "targets",
+})
+
+
+def period_required(table):
+    """Does `table` declare `period NOT NULL`? → bool. An unknown or blank table answers False: it
+    must never CLAIM a requirement it has not measured, because a false refusal blocks a good file.
+    Takes no org and reads no database — a column's nullability is a fact about the schema, so it
+    cannot differ between tenants."""
+    return str(table or "").strip() in PERIOD_REQUIRED_TABLES
+
+
+def undated_refusal(*, table, date_column, rows, dated):
+    """The sentence a landing refuses with when it could not date the rows it was asked to date, or
+    `""` when there is nothing to refuse. Two shapes, because the causes differ:
+
+    * **NOTHING dated** — the date column named in the mapping is almost certainly not in this file
+      (the reported instance: the mapping said "Created On", the file said "Sold On"). The fix is one
+      mapping row, so the sentence names the column it looked for.
+    * **SOME dated**, into a table that requires a period — those rows cannot land, and inserting
+      only the dated ones would silently drop real sales from every month's figures.
+
+    It never contains the database's own words: `null value in column "period" … violates not-null
+    constraint` is exactly what the person could already not act on."""
+    n = int(rows or 0)
+    d = int(dated or 0)
+    if n <= 0 or d >= n:
+        return ""
+    col = str(date_column or "").strip()
+    named = f" The mapping for this report points its date at a column called {col!r}" if col else ""
+    if d == 0:
+        return (f"Not one of this file's {n:,} rows carried a date this report could read, so no row "
+                f"could be booked to a month and nothing was imported."
+                + named + (", and that column is not in this file — check the date column in the "
+                           "report's column mapping, or upload the export that has it."
+                           if col else
+                           " — this report has no date column mapped, so set one in its column "
+                           "mapping, or name a period on the upload instead."))
+    return (f"{n - d:,} of this file's {n:,} rows carried no date this report could read, so they "
+            f"could not be booked to a month. Nothing was imported: landing only the "
+            f"{d:,} dated rows would drop the rest out of every month's figures without saying so."
+            + named + (". Check that column in the file for blank or unreadable dates." if col else "."))
+
 # ── EXTERNAL-FEED INGEST TABLES, BY OWNING MODULE ─────────────────────────────────────────────────
 # Every table here must have an `ingest` edge in 925_data_lineage_seed.sql (the guard enforces it), so a
 # new feed cannot land undocumented. Extended one module at a time (owner 2026-08-30).

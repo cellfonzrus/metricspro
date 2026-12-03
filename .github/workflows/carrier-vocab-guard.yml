@@ -1624,6 +1624,8 @@ on:
       - "backend/harness_feed_day_grain.py"
       - "backend/harness_sales_recon_basis.py"
       - "backend/harness_period_one_spelling.py"
+      - "backend/harness_undated_rows_refused.py"
+      - "backend/harness_undated_rows_integration.py"
       - "backend/harness_period_gate_integration.py"
       - "backend/harness_pay_feed_balance.py"
       - "backend/app/modules/core/feed_read.py"
@@ -2524,6 +2526,9 @@ jobs:
       - name: Run the one-spelling lock (one month, ONE stored spelling — every period-keyed writer stores the canonical form and every reader covers both and takes the newest; one home for a month's journal entries; a replace-per-period purge covers every spelling — owner 2026-10-06, index §19.47)
         working-directory: backend
         run: python3 harness_period_one_spelling.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the undated-rows lock (a file whose rows cannot be DATED is refused with the reason and writes nothing — ONE home declares which landing tables require a period and builds the sentence, the mapped ingest dereferences it, and the refusal names the mapped date column instead of repeating the database's constraint — owner report 2026-12-03, index §COMMCALC-96)
+        working-directory: backend
+        run: python3 harness_undated_rows_refused.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the pay-feed balance lock (every dollar the carrier paid is PLACED in a pay bucket or REPORTED unplaced with a reason; a feed read carries NO literal row ceiling and raises rather than returning a short list; two feeds for the same money must cover the same days — owner 2026-10-06, index §19.48)
         working-directory: backend
         run: python3 harness_pay_feed_balance.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2964,6 +2969,12 @@ jobs:
       - name: Run the period-gate integration proof (a month with no year is refused by the real landing, and not one row is written or emptied — index §CORE-65)
         working-directory: backend
         run: python3 harness_period_gate_integration.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      # HERE too: it drives the REAL `_ingest_mapped_df`, which imports the router, FastAPI and
+      # pandas. Its stdlib-only companion owns the rule; this half owns the proof that the owner's
+      # own file shape is refused and NOT ONE ROW is written (§COMMCALC-96).
+      - name: Run the undated-rows integration proof (the real mapped ingest refuses a file whose mapped date column is not in it, writes nothing, and leaves a datable file byte-for-byte as before — index §COMMCALC-96)
+        working-directory: backend
+        run: python3 harness_undated_rows_integration.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       # These two import the app (FastAPI) — they run here, where the backend's dependencies are installed. In the
       # dependency-free guard job they crashed on every run, and the missing pipefail hid it (index §19.25).
       # MOVED here 2026-10-04 from the dependency-free guard job, where §E crashed on `import fastapi`

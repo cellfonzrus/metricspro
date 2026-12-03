@@ -4750,6 +4750,27 @@ def _ingest_mapped_df(org_id, report_key, table, rules, df, *, period="", carrie
     if not period:
         mapped, dated_n = column_mapping.derive_row_periods(mapped, report_key, sb(), org_id)
         undated_rows = len(mapped) - dated_n
+        # …AND IF IT COULD NOT KEEP THAT PROMISE, REFUSE HERE (§COMMCALC-96). The count was already
+        # in hand and nothing acted on it: the import inserted undated rows and let Postgres refuse
+        # the batch with `null value in column "period" … violates not-null constraint`, which a
+        # generic handler showed the owner as "Something went wrong saving or loading this."
+        # The database is the right LAST line of defence and the wrong first one — it names no
+        # column, and it fires after the whole file has been read. Refused before the insert, so
+        # nothing half-lands, and only where the rows genuinely cannot land: the one home decides
+        # which tables require a period, and this file names no table of its own.
+        if undated_rows and (dated_n == 0 or _lineage.period_required(table)):
+            _why = _lineage.undated_refusal(
+                table=table,
+                # the header the TENANT's own mapping named, read from the `rules` already in
+                # scope — no second query, and no guess at what the column might be called
+                date_column=next(
+                    (str(r.get("source_header") or "") for r in (rules or [])
+                     if str(r.get("target_field") or "")
+                     == (column_mapping.period_source_field(report_key, sb(), org_id) or "")),
+                    ""),
+                rows=len(mapped), dated=dated_n)
+            if _why:
+                raise HTTPException(400, _why)
     # (c) A BLANK IDENTIFIER IS NULL, NOT '' (owner bug report 2026-09-16). apply_transform yields the
     #     EMPTY STRING for a blank text cell, and Postgres treats '' as a real value — so on a feed
     #     where the key column is legitimately blank for some rows, the SECOND such row violates that
