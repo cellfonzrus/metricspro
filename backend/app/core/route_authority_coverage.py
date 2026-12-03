@@ -14,9 +14,14 @@ about takes a screen away from the people whose job it is.
 
 So the debt is DECLARED instead of discovered: every routed module is either swept by its own
 `route_authority.py` (gate vocabulary + named excuses, read by its own lock) or pinned here with a
-reason and a number. The number is a RATCHET — the lock fails if a module's count RISES, so a new
-blind write cannot be added quietly, and fails if a count sits well under its pin, so a debt paid
+reason and a number. The numbers are a RATCHET — the lock fails if a module's count RISES, so a new
+blind route cannot be added quietly, and fails if a count sits well under its pin, so a debt paid
 down must be re-pinned rather than left as slack.
+
+BOTH DIRECTIONS ARE COUNTED, from 2026-12-03 (§COMMCALC-94). The ledger pinned writes only until a
+surface turned up that had gated every SAVE and left every GET beside it open — 222 of commcalc's
+blind routes were reads, and none of them moved a number this file watched. `reads_cannot_ask` is
+pinned per module beside `writes_cannot_ask`, with `PLATFORM_READ_CEILING` as the platform's own.
 
 WHAT A PIN IS NOT. It is not a judgement that the routes are safe. Authentication still applies
 (the tenant middleware refuses a stranger before route matching), `rep_surface` still confines an
@@ -36,9 +41,27 @@ from __future__ import annotations
 PIN_SLACK = 2
 
 # The whole platform's ceiling, so that splitting a module cannot launder its debt into two rows
-# that each look modest. Measured 2026-11-29: 386; the vendor-portal write this change gates takes the count to 385
-# and storeops' 8 + storevisit's 2 are pinned by their own locks.
-PLATFORM_CEILING = 385
+# that each look modest. Measured 2026-11-29: 386; the vendor-portal write of §CORE-57.1 took it to
+# 385, and the 47 commcalc import routes gated on 2026-12-03 (§COMMCALC-94) take it to 358.
+# storeops' 8 + storevisit's 2 are pinned by their own locks.
+PLATFORM_CEILING = 358
+
+# ── and the same ratchet for READS, added 2026-12-03 ──────────────────────────────────────────────
+# ★ WHY A READ LEDGER AT ALL, and it is the §COMMCALC-94 lesson, not a tidy-up. ★ This file pinned
+# `writes_cannot_ask` and nothing else, on the reading that a blind WRITE is the dangerous one. Then
+# the owner's "Fix it" of 2026-12-03 landed on exactly the opposite shape: commcalc's six sweep
+# config screens GATED EVERY SAVE and left every GET beside it open, so any signed-in member of the
+# tenant could read back the mailbox address, the IMAP and FTP hosts, the portal URL, the filename
+# routing rules — and a screenshot of a browser already signed in at the carrier. Not one of those
+# reads moved a number this ledger watched. A ratchet that counts only writes cannot see a surface
+# whose writes were the half somebody remembered.
+#
+# 470 blind reads were measured platform-wide on 2026-12-03 (222 of them in commcalc). They are
+# pinned, not fixed, for the reason the write pins were: a read gate guessed for an audience nobody
+# has ruled on takes a screen away from the people whose job it is, and ★ NO LOCKOUT ★ is of equal
+# weight. What the pin buys is that a NEW blind read cannot be added quietly, and that paying one
+# down must be re-pinned rather than left as slack.
+PLATFORM_READ_CEILING = 470
 
 # ── the modules swept by their OWN declaration ────────────────────────────────────────────────────
 # Declared here rather than counted from the files, so that the lock can compare the modules it FOUND
@@ -53,35 +76,42 @@ SWEPT_BY_OWN_DECLARATION: tuple[str, ...] = ("storeops", "storevisit", "supply")
 BOOTSTRAP: dict[str, dict] = {
     "account": {
         "writes_cannot_ask": 23,
+        "reads_cannot_ask": 28,
         "why": "statement/close writes; their audience is the finance owner's call (finance-agent "
                "owns this module per the 2026-09-02 directive), so the gate is not mine to guess",
     },
     "approvals": {
         "writes_cannot_ask": 0,
+        "reads_cannot_ask": 0,
         "why": "already clean — pinned at zero so a new blind write here fails the build",
     },
     "asset": {
         "writes_cannot_ask": 18,
+        "reads_cannot_ask": 28,
         "why": "purchase-order and inventory writes; _require_po_admin already exists and is the "
                "likely gate for most, but it degrades open on an unresolved caller and that choice "
                "is the owner's to confirm before it is spread",
     },
     "billing": {
         "writes_cannot_ask": 0,
+        "reads_cannot_ask": 1,
         "why": "already clean — pinned at zero",
     },
     "chat": {
         "writes_cannot_ask": 0,
+        "reads_cannot_ask": 0,
         "why": "already clean — pinned at zero",
     },
     "closing": {
         "writes_cannot_ask": 27,
+        "reads_cannot_ask": 25,
         "why": "daily-closing writes are made BY the rep on the shop floor, so the audience is wide "
                "by design and narrowing it wrongly is a lockout; needs the closing surface's own "
                "declaration of who submits versus who corrects",
     },
     "commcalc": {
-        "writes_cannot_ask": 180,
+        "writes_cannot_ask": 153,
+        "reads_cannot_ask": 222,
         "why": "the largest module and the one holding the vendor/carrier portal logins; the single "
                "biggest piece of this debt and the next one to pay down, module by surface — "
                "POST /data-sources/{sid}/live-login/start is the sibling of the supply route this "
@@ -89,32 +119,36 @@ BOOTSTRAP: dict[str, dict] = {
     },
     "core": {
         "writes_cannot_ask": 8,
+        "reads_cannot_ask": 18,
         "why": "the RBAC writes themselves were gated on 2026-08-05 (harness_privesc_rbac_gates); "
                "what remains is setup/utility, to be swept with core's own vocabulary",
     },
-    "crm": {"writes_cannot_ask": 3, "why": "lead writes; audience not yet declared"},
+    "crm": {"writes_cannot_ask": 3, "reads_cannot_ask": 1, "why": "lead writes; audience not yet declared"},
     "helpdesk": {
         "writes_cannot_ask": 25,
+        "reads_cannot_ask": 13,
         "why": "ticket writes are deliberately rep-reachable (a rep raises a ticket); which of them "
                "are the agent's and which the requester's needs the module's own declaration",
     },
     "hr": {
         "writes_cannot_ask": 34,
+        "reads_cannot_ask": 17,
         "why": "person-keyed writes — the §STOREOPS-07.65 shape, and the highest-severity row here "
                "after commcalc; routes to the payroll-workforce-agent (2026-09-01 directive), so it "
                "is reported rather than guessed at by this pass",
     },
-    "marketing": {"writes_cannot_ask": 0, "why": "already clean — pinned at zero"},
+    "marketing": {"writes_cannot_ask": 0, "reads_cannot_ask": 10, "why": "already clean — pinned at zero"},
     "notify": {
         "writes_cannot_ask": 11,
+        "reads_cannot_ask": 8,
         "why": "several are scheduler entrypoints carrying a shared secret rather than a user token "
                "(gated, of a different principal); telling those apart needs notify's own "
                "SECRET_GATES vocabulary",
     },
-    "payables": {"writes_cannot_ask": 7, "why": "payment writes; finance-owned, same reason as account"},
-    "pos": {"writes_cannot_ask": 19, "why": "till and transaction writes made by the rep on the floor"},
-    "recovery": {"writes_cannot_ask": 6, "why": "recovery-case writes; audience not yet declared"},
-    "referral": {"writes_cannot_ask": 1, "why": "one write; swept with referral's own vocabulary"},
-    "remediation": {"writes_cannot_ask": 3, "why": "remediation writes; audience not yet declared"},
-    "vision": {"writes_cannot_ask": 7, "why": "image-intake writes; audience not yet declared"},
+    "payables": {"writes_cannot_ask": 7, "reads_cannot_ask": 14, "why": "payment writes; finance-owned, same reason as account"},
+    "pos": {"writes_cannot_ask": 19, "reads_cannot_ask": 39, "why": "till and transaction writes made by the rep on the floor"},
+    "recovery": {"writes_cannot_ask": 6, "reads_cannot_ask": 5, "why": "recovery-case writes; audience not yet declared"},
+    "referral": {"writes_cannot_ask": 1, "reads_cannot_ask": 1, "why": "one write; swept with referral's own vocabulary"},
+    "remediation": {"writes_cannot_ask": 3, "reads_cannot_ask": 4, "why": "remediation writes; audience not yet declared"},
+    "vision": {"writes_cannot_ask": 7, "reads_cannot_ask": 1, "why": "image-intake writes; audience not yet declared"},
 }

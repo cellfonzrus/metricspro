@@ -273,8 +273,12 @@ def _read_catalog_via_portal(client, org_id: str, v: dict, confirm: bool) -> dic
         raise HTTPException(400, "Save this vendor's portal login first (Supply → Vendors → Login).")
     if not L.vendor_scrape_config(v).get("start_urls"):
         raise HTTPException(400, "Add the vendor's catalog links first.")
-    from app.modules.commcalc.router import live_login_start
-    res = live_login_start(v["data_source_id"], org_id=org_id, confirm=confirm)
+    # The ACT, not the route: `live_login_start` is a FastAPI handler, so calling it from Python
+    # binds its `authorization` Header default to a sentinel that reads as "no token" and 401s this
+    # already-gated caller (§COMMCALC-94). `read_vendor_catalog` asked `_require_vendor_admin`
+    # above — the gate §CORE-57.1 ruled on for signing in at a vendor — so the gate has been asked.
+    from app.modules.commcalc.router import _live_login_start_body
+    res = _live_login_start_body(v["data_source_id"], org_id, confirm)
     return {"route": "portal", "sid": v["data_source_id"], **(res or {})}
 
 
