@@ -132,6 +132,10 @@ EXCUSED = {
     "harness_pos_onboarding.py": "reads path_regex off leaves of a mini-app it assembles itself",
     "harness_fix_pipeline.py": "asserts the 7 fix-pipeline routes resolve on a locally built app",
     "harness_route_table.py": "this lock's own negative control, §B3",
+    # Added 2026-12-03 (§CORE-52 ratchet, §D below). This one counts route OBJECTS on purpose: its
+    # claim is that a router-wide DEPENDENCY is inherited by the approvals leaves, which is a fact
+    # about the object graph and not about which paths are served. It is excused from §D, not from §C.
+    "harness_approvals_gate.py": "counts route OBJECTS to prove a router-wide dependency is inherited",
 }
 PATTERN = re.compile(r"original_router|\.openapi\(\)\s*\[|openapi\(\)\[")
 offenders = []
@@ -156,7 +160,8 @@ ok("C1 no file outside the two homes carries a private route-table walk",
    not offenders, "; ".join(offenders[:6]))
 ok("C2 the ratchet is non-vacuous (the excuse list names files that really exist)",
    all(os.path.exists(os.path.join(ROOT, f)) for f in EXCUSED), sorted(EXCUSED))
-ok("C3 the excuse list has not grown past the 6 recorded on 2026-11-26", len(EXCUSED) <= 6, len(EXCUSED))
+ok("C3 the excuse list has not grown past the 7 recorded on 2026-12-03 (6 on 2026-11-26 + "
+   "harness_approvals_gate, whose subject IS the object graph — see §D)", len(EXCUSED) <= 7, len(EXCUSED))
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════
 print("\n§D  the security control dereferences the home and keeps its floor")
@@ -183,6 +188,58 @@ for p in ("/api/v1/remediation/whatsapp-webhook", "/api/v1/vision/edge/config"):
 ok("D8 a capability-token public path is NOT excused (a 401 there is still a lockout)",
    not tm.public_path_verifies_its_own_caller("/api/v1/pos/public/w9/abc")
    and not tm.public_path_verifies_its_own_caller("/api/v1/referral/redeem/abc"))
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════
+print("\n§D  no private walk of the NAIVE shape either — the half §C could not see")
+# ══════════════════════════════════════════════════════════════════════════════════════════════
+# WHY THIS SECTION EXISTS (2026-12-03). §C's pattern looks for `original_router` and for reading the
+# OpenAPI dict — the shapes a SOPHISTICATED copy has. It never saw the naive shape, a comprehension
+# straight over `<router>.routes` reading `.path`, and on 2026-12-03 ELEVEN files carried one:
+#
+#   * five raised `AttributeError: '_IncludedRouter' object has no attribute 'path'` the moment a
+#     sub-router was included into the commcalc router (it was, by `email_feed_api`). A build
+#     breaking is the GOOD case — it shows.
+#   * six used `getattr(r, "path", "")`, which does not raise and instead silently stops seeing
+#     every route of an included sub-router. That is the §CORE-52 failure mode exactly: a control
+#     that cannot fail.
+#
+# So the ratchet has to cover the shape, not one spelling of it. Both forms are caught below, and
+# §D3/§D4 prove so against the literal lines those eleven files carried.
+_LOOP = re.compile(r"for\s+\w+\s+in\s+[\w.()\[\]]*\.routes\b")
+_READ = re.compile(r"""\.(path|methods|path_regex)\b|getattr\(\s*\w+\s*,\s*["'](?:path|methods|path_regex)["']""")
+_naive = []
+for dirpath, dirnames, filenames in os.walk(ROOT):
+    dirnames[:] = [d for d in dirnames
+                   if d not in ("scratchpad", ".git", "__pycache__", "node_modules", ".pytest_cache")]
+    for fn in filenames:
+        if not fn.endswith(".py"):
+            continue
+        rel = os.path.relpath(os.path.join(dirpath, fn), ROOT)
+        if rel in _HOMES or rel in EXCUSED:
+            continue
+        try:
+            body = read(rel)
+        except Exception:
+            continue
+        for ln in body.splitlines():
+            if ln.lstrip().startswith("#"):
+                continue
+            if _LOOP.search(ln) and _READ.search(ln):
+                _naive.append(f"{rel}: {ln.strip()[:70]}")
+ok("D1 no file outside the two homes walks `<router>.routes` for `.path` / `.methods`",
+   not _naive, "; ".join(_naive[:6]))
+ok("D2 the two patterns are not the same question (§C's would not have caught the naive shape)",
+   not PATTERN.search('paths = [rt.path for rt in R.router.routes]'))
+ok("D3 NEGATIVE CONTROL: the raising shape the five carried is caught",
+   bool(_LOOP.search('paths = [rt.path for rt in R.router.routes]')
+        and _READ.search('paths = [rt.path for rt in R.router.routes]')))
+_silent = '_routes = [r for r in R.router.routes if getattr(r, "path", "").endswith("/x")]'
+ok("D4 NEGATIVE CONTROL: the SILENT getattr shape the six carried is caught too",
+   bool(_LOOP.search(_silent) and _READ.search(_silent)))
+_ctl = 'for r in rows: print(r.path)'
+ok("D5b CONTROL: an ordinary `.path` read off a non-routes loop is left alone",
+   not (_LOOP.search(_ctl) and _READ.search(_ctl)))
 
 print(f"\n{'='*78}\n  route table one home: {PASS} passed, {FAIL} failed\n{'='*78}")
 sys.exit(1 if FAIL else 0)

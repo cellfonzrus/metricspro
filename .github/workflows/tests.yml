@@ -383,6 +383,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_device_forecast_store_filter.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_email_feed_flow
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_email_feed_flow.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_email_sweep_dispatch
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

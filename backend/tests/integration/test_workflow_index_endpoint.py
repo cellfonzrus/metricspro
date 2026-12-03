@@ -35,7 +35,9 @@ def _get(api_client, **params):
 def test_the_index_is_reachable_and_names_every_workflow(api_client):
     d = _get(api_client)
     keys = {w["key"] for w in d["workflows"]}
-    assert keys == {"employee_setup", "schedule_week", "payroll_run"}
+    # NAMED, not counted. `email_feed_setup` joined on 2026-12-03 (§COMMCALC-07.8); a flow that
+    # disappears from the index is still a failure here, which a `len()` would not catch.
+    assert keys == {"employee_setup", "schedule_week", "payroll_run", "email_feed_setup"}
     for w in d["workflows"]:
         assert w["title"] and w["subject"] and w["board"].startswith("/")
         assert w["steps"], w["key"]
@@ -58,7 +60,8 @@ def test_the_map_needs_no_database_and_no_tenant_declarations(api_client, monkey
 
     monkeypatch.setattr("app.modules.core.router.get_supabase", lambda: Exploding())
     d = _get(api_client)
-    assert len(d["workflows"]) == 3
+    assert {w["key"] for w in d["workflows"]} == {
+        "employee_setup", "schedule_week", "payroll_run", "email_feed_setup"}
 
 
 # ── the same map for every tenant, in both directions ────────────────────────────────────────────

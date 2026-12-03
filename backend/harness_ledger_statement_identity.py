@@ -58,6 +58,9 @@ from app.modules.commcalc import column_mapping as CM
 from app.modules.commcalc import onboarding_intake as OI
 from app.modules.commcalc import ledger_ma_sync as LMS
 from app.modules.commcalc import router as R
+# ONE HOME (§CORE-52) for "which paths does this app serve" — see the mount check below.
+from app.main import app as _APP
+from app.core.route_table import served_paths as _served_paths
 from app.modules.account import _period as PD
 from app.modules.account import ledger_pnl as LP
 from app.modules.account import coa as COA
@@ -555,7 +558,16 @@ check("the router's identity / landing functions name no carrier (RULE TWO)", no
 check("every summing reader is wired to the guard and every reader to the one query (the lock's own checks, run here)",
       LOCK.main.__code__ is not None and "_ledger_guarded_summary(" in inspect.getsource(R.commission_ledger_summary)
       and "landing_conflicts(" in inspect.getsource(R.commission_ledger_by_rep) and "_cl.landing_conflicts(" in inspect.getsource(LP.ledger_bookings))
-check("the endpoints are mounted", all(p in [rt.path for rt in R.router.routes] for p in ("/commcalc/commission-ledger/landings", "/commcalc/commission-ledger/landings/retire")))
+# ONE HOME (§CORE-52): "which paths does this app serve" is read from `app/core/route_table.py`,
+# never walked here. This line used to read `rt.path` off `R.router.routes` — and since fastapi
+# 0.141 `include_router()` leaves a lazy `_IncludedRouter` wrapper with no `.path`, so the walk
+# raised `AttributeError` the moment a sub-router was included into the commcalc router (it was,
+# 2026-12-03, by `email_feed_api`). The served path is the one a caller can address, prefix and
+# all — asking about the relative form is the §CORE-52 trap that answers a confident, wrong False.
+_SERVED = set(_served_paths(_APP))
+check("the endpoints are mounted", all(p in _SERVED for p in (
+    "/api/v1/commcalc/commission-ledger/landings",
+    "/api/v1/commcalc/commission-ledger/landings/retire")))
 idx = io.open(os.path.join(ROOT, "docs", "SYSTEM_DATA_FLOW_INDEX.md"), encoding="utf-8").read()
 check("registered in the index: §30.15, the endpoints in §17, the function in §16, the guard in §18",
       "### 30.15" in idx and "/commission-ledger/landings/retire" in idx and "ledger_source_report" in idx and "landing_conflicts" in idx)

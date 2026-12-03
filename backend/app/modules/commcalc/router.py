@@ -13369,7 +13369,7 @@ _INTEGRATIONS_CATALOG = [
          "purpose": "Pull report attachments straight from an email inbox on a schedule — no uploading.",
          "carrier_specific": False, "deep_link": "/commcalc/email-imports",
          "probe": {"table": "email_sweep_config", "enabled_col": "enabled"},
-         "steps": [{"title": "Connect the inbox", "body": "Add the mailbox (host, address, app password) and a rule for which attachments to grab. A one-click standard is offered for common POS exports."}, _STEP_VERIFY]},
+         "steps": [{"title": "Connect the inbox", "body": "Add the mailbox (host, address and the password its provider wants for mail apps) and a rule for which attachments to grab. A one-click standard is offered for common POS exports. No mailbox sign-in to hand over? Upload the file instead \u2014 it lands through the same import."}, _STEP_VERIFY]},
         {"key": "portal_login", "title": "Portal Auto-Login", "icon": "🔐",
          "purpose": "Sign in to a vendor or carrier portal (including 2-factor) and pull reports automatically.",
          "carrier_specific": False, "deep_link": "/commcalc/email-imports",
@@ -54979,3 +54979,14 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
         "viewer": viewer,
         "reasons": dict(_plan_prod.REASONS),
     }
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# THE "GETTING A REPORT EMAILED IN" WORKFLOW SURFACE (no migration, index §COMMCALC-07.8)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# Mounted here, at the very bottom, for two reasons: main.py is shared and no agent edits it
+# (AGENT_CONTRACT §1) — the same reason the three storeops boards are mounted on their own router —
+# and because that module asks THIS one for the Integrations hub's own mailbox probe, so the import
+# must happen after this file is defined.
+from app.modules.commcalc.email_feed_api import router as _email_feed_router  # noqa: E402
+router.include_router(_email_feed_router)

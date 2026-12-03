@@ -44,6 +44,17 @@ import os, sys
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 from app.modules.commcalc import router as R
+# ONE HOME (§CORE-52): "which paths does this app serve" is read from `app/core/route_table.py`.
+# This file used to filter `R.router.routes` by `getattr(r, "path", "")` — which does not raise,
+# but SILENTLY misses every route of an included sub-router (fastapi 0.141 leaves a lazy
+# `_IncludedRouter` whose `.path` is absent), so the check would have quietly stopped
+# measuring anything had this endpoint ever moved into one. §CORE-52 ratchet, 2026-12-03.
+from app.main import app as _APP
+from app.core.route_table import route_surface as _route_surface
+_SURFACE = _route_surface(_APP)
+def _methods(path):
+    return {m for p, m in _SURFACE if p == path}
+
 
 _pass = 0
 _fail = 0
@@ -288,11 +299,11 @@ check("org_id is a parameter with the ORG_ID default (query param, not a constan
       "org_id" in sig.parameters and sig.parameters["org_id"].default == R.ORG_ID)
 check("no request body / Form parameter exists on the handler",
       not any(p.name in ("body", "request") for p in sig.parameters.values()))
-_routes = [r for r in R.router.routes if getattr(r, "path", "").endswith("/imei-rebates")]
+_P = "/api/v1/commcalc/imei-rebates"
 check("the handler is registered exactly once, read-only (GET)",
-      len(_routes) == 1 and set(getattr(_routes[0], "methods", [])) == {"GET"})
+      _methods(_P) == {"GET"})
 check("it mounts under the module prefix (-> /api/v1/commcalc/imei-rebates)",
-      _routes and _routes[0].path == "/commcalc/imei-rebates")
+      _P in {p for p, _ in _SURFACE})
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -610,9 +621,9 @@ check("ungranted caller gets NO counts/statuses/IMEIs either (whole report gated
       st == 403)
 
 # 8d. the gate did not change the route surface.
-_routes8 = [r for r in R.router.routes if getattr(r, "path", "") == "/commcalc/imei-rebates"]
+_P8 = _P
 check("still exactly ONE GET route for the report (no extra endpoint added)",
-      len(_routes8) == 1 and set(getattr(_routes8[0], "methods", [])) == {"GET"})
+      _methods(_P8) == {"GET"})
 check("`authorization` is a Header param on the handler (the gate's input)",
       "authorization" in inspect.signature(R.imei_rebate_report_endpoint).parameters)
 

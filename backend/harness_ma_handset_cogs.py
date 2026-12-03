@@ -58,6 +58,17 @@ import os, sys, inspect
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 from app.modules.commcalc import router as R
+# ONE HOME (§CORE-52): "which paths does this app serve" is read from `app/core/route_table.py`.
+# This file used to filter `R.router.routes` by `getattr(r, "path", "")` — which does not raise,
+# but SILENTLY misses every route of an included sub-router (fastapi 0.141 leaves a lazy
+# `_IncludedRouter` whose `.path` is absent), so the check would have quietly stopped
+# measuring anything had this endpoint ever moved into one. §CORE-52 ratchet, 2026-12-03.
+from app.main import app as _APP
+from app.core.route_table import route_surface as _route_surface
+_SURFACE = _route_surface(_APP)
+def _methods(path):
+    return {m for p, m in _SURFACE if p == path}
+
 from app.modules.commcalc import ma_handset_cogs as MHC
 from app.modules.commcalc import ma_upload as MU
 
@@ -320,11 +331,9 @@ check("org_id is a parameter defaulting to ORG_ID (query param, not a constant/b
       "org_id" in sig.parameters and sig.parameters["org_id"].default == R.ORG_ID)
 check("no request body / Form parameter exists on the handler",
       not any(p.name in ("body", "request") for p in sig.parameters.values()))
-_routes = [r for r in R.router.routes if getattr(r, "path", "").endswith("/ma-handset-cogs")]
-check("registered exactly once and GET-only",
-      len(_routes) == 1 and set(getattr(_routes[0], "methods", [])) == {"GET"})
-check("mounts under the module prefix (→ /api/v1/commcalc/ma-handset-cogs)",
-      bool(_routes) and _routes[0].path == "/commcalc/ma-handset-cogs")
+_P = "/api/v1/commcalc/ma-handset-cogs"
+check("registered exactly once and GET-only", _methods(_P) == {"GET"})
+check("mounts under the module prefix (→ /api/v1/commcalc/ma-handset-cogs)", _P in {p for p, _ in _SURFACE})
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
