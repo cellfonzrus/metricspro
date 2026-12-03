@@ -18,7 +18,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 |---|---|---|
 | `access-probe-rotation.yml` | 1 | `schedule`, `workflow_dispatch` |
 | `branch-base-guard.yml` | 1 | `pull_request_target`, `workflow_dispatch` |
-| `carrier-vocab-guard.yml` | 61 | `pull_request`, `push`, `workflow_dispatch` |
+| `carrier-vocab-guard.yml` | 62 | `pull_request`, `push`, `workflow_dispatch` |
 | `data-qa-guard.yml` | 4 | `pull_request`, `push`, `workflow_dispatch` |
 | `deploy-reachability.yml` | 1 | `deployment_status`, `workflow_dispatch` |
 | `deploy-website.yml` | 1 | `push`, `workflow_dispatch` |
@@ -33,7 +33,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 683 gates
+## Gated — 684 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -633,6 +633,7 @@ the Runs on column is how you can tell.
 | `harness_store_mapping_upsert.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_store_market_resolution.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_store_option_fold.py` | `carrier-vocab-guard.yml` | Store options — each physical store offered once (DB-free, the real composer) (`store-option-fold`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_store_summary_goal.py` | `carrier-vocab-guard.yml` | A store summary reports a goal the tenant picked (and the rep row carries it) (`store-summary-reports-a-picked-goal`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_store_timezone.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_storeops_market_dropdown.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_storeops_route_authority.py` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |

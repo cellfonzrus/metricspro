@@ -221,6 +221,7 @@ Primary code homes:
 | COMMCALC-91 | **A percentage of EARNED commission is a SPLIT of pay, not pay on top of it** | Sanjot's 50/50 — *"a 2-installment option — 50% in month 1, 50% in month 3"* (2026-11-30), on the EARNED COMMISSION, switchable, default OFF — needed the one thing `plan_installment_line` could not say: a percentage of what the sale ITSELF earned. It could say flat dollars and % of the monthly plan charge, and `_line_amount` read **anything that was not `pct_mrc` as flat**, so an unrecognised `pct_earned` month would have paid `flat_amount` — $0.00 — in silence on a money path. Mig `1143` adds `earned_pct`, and an unknown kind now REFUSES by name. The harder half is that a percentage of earned commission is **money the plan's own rules already pay at activation**: 50% + 50% on top of a full activation payment is 200%, so a `pct_earned` schedule DEFERS the activation pay of the very lines it will pay for, through the pay gate's existing suppression machinery. Both sides share ONE predicate, so Σ(earned basis) == Σ(activation pay suppressed) **by construction** — the identity the proof harness asserts. The earned figure is never recomputed: §COMMCALC-87 named *"a second copy of rule arithmetic on a money path"* as the defect to avoid, so `plan_line_earned.earned_index` READS `commission_engine.preview(detail=True)`'s own per-line `would_have_paid` and per-rep `tier_multiplier`, exactly as `payout_accrual` reads them for the daily accrual. Three rules are REFUSED and named rather than mis-split (a flat once-per-rep bonus has no line to belong to; a rule priced by its own ratio band would move the basis that prices it; a non-qualifying rule has nothing to split), and a chain the plan engine deferred nothing for is `earned_unresolved` and pays NOTHING — a percentage of an unknown number is unknown, not zero. **The month-3 gate is not new**: the owner chose `gate_mode='paid_residual'` with the consequence in front of him, and that has been the schedule default since mig `201`. Inert by construction — no row anywhere carries `pct_earned`, so every payout figure is byte-identical. |
 | COMMCALC-92 | **Every rep working a scope, beside the scope's OWN baseline — and the column ADDS UP** | Sanjot, 2026-12-03: *"under daily targets, when the targets are exported for the store level there should be an option to export the target for all reps working in the market or company or the store to dsiaplay with the store or the company targets whichever is the baseline, make this as apriorotytuy"*. The Daily Targets export offered the store summary and one selected rep; there was nowhere to ask *"what is every person in this market being asked for, under the market's own goal"*. The moment rep goals are printed BESIDE the baseline they divide, *do these parts foot* stops being cosmetic and becomes the first thing the reader checks — which is why this ships as a one-home rather than a column. `commcalc/rep_target_breakdown` computes **neither the share nor the footing**: both are dereferenced from §COMMCALC-89's `proportional_split` (the share on CONCRETE hours, with a BASIS; `largest_remainder` / `largest_remainder_cents` for parts that foot), so the figure in the export and the figure on the drill-down cannot drift. What it adds is the two facts those functions do not answer — **which people** a goal is divided between (a rep the schedule forgot is NAMED with a NULL goal, never a goal of $0, §COMMCALC-89.3), and **the scope roll-up**, where a market's or the company's baseline is the SUM OF ITS STORES' OWN baselines and the rep rows under it are those same rows re-grouped, never re-derived. A scope whose parts do not foot says so on its own row and in the sheet's subtitle rather than looking complete. **The unit vocabulary is a REQUIRED argument** (2026-10-30): a caller that has not asked the org what it counts cannot produce a breakdown, an undeclared category is REFUSED by name, and the module names no category of its own. Derived AFTER the audience gate, so a rep reads their own goal and a colleague's is ABSENT from the payload rather than hidden on the page. Proof + lock `harness_rep_target_breakdown.py`, endpoint tests `tests/integration/test_rep_target_scopes_export.py`, layout tests `frontend/src/lib/__tests__/rep-target-export.test.ts`. |
 | COMMCALC-93 | **A goal type names what measures it, or it is a goal somebody has to type in** | *"im not able to add a target for tablets as a goal in vzone , im sure that is not avaivle in other tenansta also , need to let the user decide what goals are tehre rather than have them hard coded"* (owner 2026-12-03) — and he was right, and it was wider than it read. `target_axis([])` is Vzone's axis, because Vzone holds ZERO `closing_count_field_def` rows, and it returned exactly four categories: activations, upgrades, byod, accessories — physical columns on `commcalc.targets` since mig `006`, spelling ONE tenant's wireless vocabulary. Across all four tenants **fifteen** categories are declared (house 4, Luxelink 4, NY Logistics 7, Vzone 0) and **not one is a tablet**, so Tablets was unreachable everywhere. The machinery to declare a goal type had existed since mig `1072` and been targetable since mig `1074`; what was missing is that **"what answers this goal's ACHIEVED figure" had exactly TWO answers, both written in code** — `source_of` read `SOURCE_SALES_FEED if cat in BUILTIN_UNITS else SOURCE_DECLARED`, so a tenant could add a goal type but only one a rep hand-types at closing every day, while the platform's ONE device classifier has named a tablet sale since 2026-09-28. Mig `1144` lets a goal type POINT at it: `goal_measure` = `device_class:<class>`, dereferencing `installment_category.CATEGORY_KEYS` so no product or carrier word is created, and counting SALES not lines (a tablet activation carries a tablet line, a "Min $50 tablet plan" line and a SIM line — three rows of one sale, which is what `resolve_chain_category`'s priority ladder exists for). **ONE AUTHORITY PER GOAL TYPE, NEVER A SUM**: where a measure is named the feed answers and the typed figure is DROPPED — §ACCOUNT-03 at the goal grain, where measured labour added ON TOP of approved salary counted $86,369.22 of LuxeLink October twice. The second half of the report was DISCOVERABILITY: the editor sits on the Closing screen and the search index called it *"Cash Count Setup"*, which is what denomination counting is called, so an owner looking for where to add a goal could not find it and concluded the list was hard-coded. It was not; the door was unmarked. NULL stays the rep's declaration, so every one of the fifteen live categories and all four built-ins are byte-for-byte unmoved. |
+| COMMCALC-94 | **A store summary reports a goal the TENANT picked, and the rep row carries that goal too** | *"i addded the tablets to teh target but it does not appear int eh store target and neifther it gives the emplloye target"* (owner 2026-12-03, within the hour of §COMMCALC-93 going live). MEASURED FIRST AND THE SERVER WAS ALREADY COMPLETE: Vzone's `target_axis` carries `tablets`, `/targets/{period}/summary` returns its monthly **70** / today **8.2** / need **70** for store Ave U, `/calendar` carries it per day, and §COMMCALC-92's `rep_targets` already splits it by scheduled hours — Mailk **31** (214 hrs), Shweta **21** (144), Shakhnozakhon **18** (128), footing to 70 exactly. Not one figure was missing or wrong. **TWO TABLES could not print any of it.** "Store Summary — Activations & Trending", the main table on Daily Targets, read `s.categories?.activations` and `s.categories?.accessories` BY NAME behind a FIXED list of column headers, so **no declared goal has ever been able to appear on it in any tenant** — not a tablet, not NY Logistics' drop-offs or printing, not one of the fifteen; and its own title said "Activations", which is how it survived §CORE-44's sweep of nine hard-coded category lists, because it does not LOOK like one. "Reps at this store" filtered the axis to `source === 'sales_feed'` and then to keys present on the per-rep MTD payload, which answers only the four built-ins — so a declared goal had no per-rep column even once a measure was named, and the target the server had computed for each person went nowhere: that is the whole of *"neither it gives the employee target"*. The **EXPORT** read activations by name too, so a reader who switched the table exported a sheet answering a different question under identical headers. ONE home, `lib/store-summary.ts`, answers both tables and the sheet: the goal is **picked** from the tenant's own axis (pick-don't-type, and the opening goal is the axis's first entry rather than a word in this file), a cell asks the PAYLOAD what it carries, and a figure the payload lacks is a dash and a blank export cell — **never 0**, because a plausible-looking zero reads as "the store sold none". A rep cell prints that person's own goal even where no per-rep achieved figure exists, which is the honest statement of what the platform knows today. Locked by `harness_store_summary_goal.py` (46 checks, armed: reintroducing either literal reddens it). |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -27453,6 +27454,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-91 | commcalc |
 | COMMCALC-92 | commcalc |
 | COMMCALC-93 | commcalc |
+| COMMCALC-94 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -59137,3 +59139,144 @@ asserting vacuously, and why it is written down here.
 - §CORE-44 — the last time every declared category was invisible on every target screen.
 - §COMMCALC-49.10 — a tenant's vocabulary as a REQUIRED argument, never a default with house words
   behind it.
+
+---
+
+## §COMMCALC-94. A STORE SUMMARY REPORTS A GOAL THE TENANT PICKED, AND THE REP ROW CARRIES THAT GOAL TOO (owner 2026-12-03)
+
+Owner, verbatim, within the hour of §COMMCALC-93 going live: *"i addded the tablets to teh target but
+it does not appear int eh store target and neifther it gives the emplloye target"*.
+
+### §COMMCALC-94.1 MEASURED FIRST, LIVE — AND THE SERVER WAS ALREADY COMPLETE
+
+Before a line changed, the real handlers were run in-process against production for Vzone
+(`f4f1c16e…`), December 2026:
+
+| Asked | Answer |
+| --- | --- |
+| `targets_engine.target_axis(catalog)` | 8 entries — the four built-ins, then `upgrade_count`, `new_line_count`, `postpaid_count`, **`tablets`** |
+| `GET /targets/{period}/summary` → store `Ave U` | `categories.tablets` = monthly **70**, achieved **0**, need **70**, today **8.2**, pace **2.4** |
+| `GET /targets/{period}/calendar` → `Ave U` | `tablets` in `categories` AND in every day's `cats` |
+| `rep_targets.reps[].targets.tablets` | Mailk **31** (214 hrs, 44.0%), Shweta **21** (144 hrs, 29.6%), Shakhnozakhon **18** (128 hrs, 26.3%) — footing to 70 |
+
+So the declaration, the stored target (`commcalc.target_line`: `Ave U` / December 2026 / `tablets` /
+month / **70**), the per-day arithmetic and the per-person split were all present and correct. **No
+backend change was needed and none was made.** This matters because the instinct on "it does not
+appear" is to go looking for a missing computation.
+
+### §COMMCALC-94.2 WHAT WAS ACTUALLY WRONG — TWO TABLES AND A SHEET
+
+**The Store Summary.** The main table on Daily Targets — the one a reader lands on — read
+`s.categories?.activations` for its Monthly / Achieved / Need / Today / Pace cells and
+`s.categories?.accessories` for the accessory block, with its column headers a FIXED list. A
+declared goal therefore had nowhere to appear on it, in any tenant: not a tablet, not NY Logistics'
+Drop Off or Printing, not any of the fifteen declared categories. Its own panel title read *"Store
+Summary — Activations & Trending"*, which is **how it survived §CORE-44's sweep** of nine hard-coded
+category lists: a title and two property reads do not look like a list of categories.
+
+**The rep rows.** "Reps at this store" built its columns as
+`CATS.filter(c => c.source === 'sales_feed' && storeReps.some(r => r[c.key] !== undefined))`. Both
+halves excluded the new goal. The `source` half was *true doctrine until mig 1144* — its comment
+read "declarations are a store fact — nobody types a drop-off per rep" — and mig 1144 is exactly the
+change that made a declared goal feed-measurable. The second half asks the per-rep MTD payload,
+which carries `activations`, `upgrades`, `byod`, `accessories`, `accessory_setup_fee` and
+`conversion` and nothing else. So the per-person **target** the server had already computed — 31 for
+Mailk — had no cell anywhere on the platform. That is the whole of *"neither it gives the employee
+target"*.
+
+**The export.** `buildSummaryPayload` read `categories?.activations` for the same five figures. Once
+the on-screen table could report another goal, a reader who switched it and pressed Export would
+have received a sheet answering a **different question under identical headers** — a drift defect
+shipped in the same breath as the fix, which is why the export is part of this section and not a
+follow-up.
+
+### §COMMCALC-94.3 THE CLASS, NOT THE INSTANCE
+
+A surface that asks *"what is targetable"* DEREFERENCES the axis. A surface that prints a figure asks
+the **payload** whether it has one. Neither may hold a category name. That is §CORE-44's rule — the
+one that removed nine copies of the category list — applied to the two places where the copy was not
+a list but a property read and a `source` filter.
+
+`frontend/src/lib/store-summary.ts` is the one home, pure and DB-free:
+
+- `summaryGoalOptions(cats)` — the goals a row may be reported against: **the axis, whole**, in its
+  own order. Deliberately the identity of the axis and not a filter, because a goal a rep types in
+  is still a goal whose target and pace this table can report.
+- `defaultSummaryGoal(cats)` — which goal opens: the axis's **first entry**. The engine puts the
+  built-ins first, so every existing tenant opens on exactly the column it opened on before, and a
+  tenant whose axis is its own declarations opens on one of those rather than on a word this file
+  does not contain.
+- `storeGoalCells(row, key)` — the five figures, read off the row the server sent.
+- `repGoalCell(key, mtdRow, goalRow)` — `{achieved, goal, achievedKnown}`.
+- `repGoalsByName(block)` — the store's rep-goal rows keyed by name, so a table lines a person up
+  with their own goal without a search per cell.
+
+### §COMMCALC-94.4 A FIGURE THE PAYLOAD DOES NOT CARRY IS `null`, NEVER `0`
+
+`known: false` is how `storeGoalCells` says it has nothing; the screen prints an em dash and the
+export sends a **blank cell**. A zero would read as *"the store sold none of these"* — a
+plausible-looking answer, which is the failure mode the 2026-10-30 directive exists for and the
+reason it hides. `achievedKnown` separates the two facts that look identical in a cell: **a rep who
+sold none** (achieved 0, a real answer) and **a goal nobody measures per rep yet** (no achieved
+figure at all).
+
+### §COMMCALC-94.5 WHY A PICKER AND NOT A COLUMN PER GOAL
+
+The Store Summary is one row per store and already eleven columns wide. A column per declared goal
+is thirty for NY Logistics and unreadable, and the accessory and trending columns are separate
+measures rather than this goal, so they keep their own labels. The goal is therefore **chosen** —
+pick-don't-type, from the tenant's own axis, with the panel title naming it — and the per-store tiles
+below already show every goal at once, so nothing is lost. A selection the axis no longer carries
+(the goal type was deleted, or the period's declarations differ) is **dropped back to the default**
+rather than held, because holding it would report against nothing.
+
+### §COMMCALC-94.6 WHAT A REP CELL SHOWS NOW, AND WHAT IS HONESTLY STILL MISSING
+
+A rep cell prints the achieved figure where the payload answers that goal, and that person's own
+goal underneath. For a goal with no per-rep achieved figure it prints the **goal alone** — the
+honest statement of what the platform knows today.
+
+**Stated plainly as a gap, not hidden:** there is no per-rep ACHIEVED figure for a feed-measured
+declared goal. `goal_measure.feed_measured_by_store_day` folds by store and day; the union rows
+carry the salesperson, so a by-rep fold is reachable without a second feed read — but it is not
+built, and inventing one here would have been a second derivation of a figure on a surface that
+reports targets. Recorded so the next change extends that one fold rather than growing a sibling.
+
+### §COMMCALC-94.7 EVERY TENANT, AND THE SECURITY PASS
+
+The home takes the axis as a **required argument** and holds no fallback list (`BANNED` in §B of the
+harness checks fourteen category words are absent from it), so a caller that has not asked the org
+cannot answer — the 2026-10-30 directive at the cell grain. Tests assert a tenant whose axis is a
+single declared `drop_off` and a tenant with both a measured and a typed goal, so neither shape
+borrows the other's words.
+
+Nothing here reads, widens or crosses a tenant boundary: it is pure layout over a payload the server
+already gated and already scoped. The audience gate on `rep_targets` is §COMMCALC-92's and unchanged
+— a rep still reads only their own goal, and a colleague's is ABSENT from the payload rather than
+hidden on the page, so there is nothing new for a browser to reach.
+
+### §COMMCALC-94.8 WHAT IS LOCKED
+
+`backend/harness_store_summary_goal.py` — 46 checks, its own CI job, and **armed**: reintroducing
+`categories?.activations` reddens D1, and restoring the `source === 'sales_feed'` filter reddens
+C/D4/G4 together. §A the one home exists and is pure · §B it names no category (fourteen words) ·
+§C both tables AND the export dereference it, the export through the same `storeGoalCells` five
+times so screen and sheet cannot diverge · §D the retired literals cannot come back, in either
+spelling, nor as a literal `useState` default · §E unknown is null and never zero · §F the axis
+decides which goal opens · §G a goal with no achieved figure still prints · §H every tenant.
+
+Layout tests: `frontend/src/lib/__tests__/store-summary-goal.test.ts` (11 tests, written failing
+first — the red was the missing module).
+
+### §COMMCALC-94.9 SIBLINGS CHECKED
+
+Every other surface that asks the axis was checked in this PR and needed no change: `targets/my`
+(`page.tsx` and `_components/AreaTargets.tsx`) and `targets/settings` all map over the WHOLE axis
+already. A repo-wide search for `categories?.activations` / `categories['activations']` and for a
+`source === 'sales_feed'` axis filter finds no other caller. The report cards and the coaching page
+read the server's own folds and name no category.
+
+**See also:** §COMMCALC-93 (what measures a goal type) § §COMMCALC-92 (the rep split this prints) §
+§CORE-44 (the nine hard-coded category lists, and the address defect that hid them) §
+§COMMCALC-49.10 (a tenant's vocabulary as a required argument) § §COMMCALC-02 (the one monthly
+arithmetic).

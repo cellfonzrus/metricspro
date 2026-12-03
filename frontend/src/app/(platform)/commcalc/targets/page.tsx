@@ -9,6 +9,15 @@ import { SendReportButton } from '@/lib/send-report'
 import { MultiSelect } from '@/lib/multiselect'
 import { LinkedText } from '@/components/ScreenLink'
 import { useTargetAxis } from '@/lib/target-axis'
+// ── WHICH GOAL THIS TABLE IS REPORTED AGAINST (§COMMCALC-94) ─────────────────────────────────────
+// Owner, 2026-12-03: *"i addded the tablets to teh target but it does not appear int eh store target
+// and neifther it gives the emplloye target"*. The server had every figure; the Store Summary read
+// `categories.activations` / `categories.accessories` BY NAME and the rep row carried only the four
+// built-ins, so no declared goal could appear on either. Neither table names a category now: the
+// goal is picked from the axis and a cell asks the payload what it answers. See the module header.
+import {
+  summaryGoalOptions, defaultSummaryGoal, storeGoalCells, repGoalCell, repGoalsByName,
+} from '@/lib/store-summary'
 // ── EVERY REP WORKING A SCOPE, BESIDE THE SCOPE'S OWN BASELINE (§COMMCALC-92) ────────────────────
 // Owner, 2026-12-03: *"when the targets are exported for the store level there should be an option
 // to export the target for all reps working in the market or company or the store to dsiaplay with
@@ -98,7 +107,10 @@ export default function DailyTargetsPage() {
   const [rep, setRep] = useState('')
   const [detail, setDetail] = useState<CalResp | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
-  const [calCat, setCalCat] = useState<CatKey>('activations')
+  // The goal the Store Summary and the Target Calendar are reported against. EMPTY until the
+  // axis has loaded, then the axis's own first entry — never a category spelled here.
+  const [sumGoal, setSumGoal] = useState<string>('')
+  const [calCat, setCalCat] = useState<CatKey>('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [freshness, setFreshness] = useState<{ daily?: any; dlar?: any } | null>(null)
   // RULE FIVE standardized filters — store(s) / market(s) / rep(s), applied SERVER-SIDE to the summary.
@@ -118,8 +130,26 @@ export default function DailyTargetsPage() {
   const targetFix = useFixGuide('store_targets', 'Targets')
   // §CORE-17.3m — the server's own panels for the scope on screen; one open at a time.
   const drill = useDrillTile(detail?.drilldown || {})
+  // The picked goal's own label and unit, read from the axis — so a dollars goal cannot print as a
+  // count and the header cannot name a goal the tenant does not have.
+  const goalCat = CATS.find(c => c.key === sumGoal)
+  const goalLabel = goalCat?.label || 'Goal'
+  const goalIsMoney = goalCat?.unit === 'dollars'
+  /** One of the picked goal's figures, printed in the goal's OWN unit. A figure the payload does
+   *  not carry is a dash: a zero would read as "the store sold none". */
+  const goalVal = (v: number | null, dp = 0) => (v === null ? '—' : goalIsMoney ? fmt(v) : fmtN(v, dp))
 
   useEffect(() => { loadSummary() }, [period, selStores, selMarkets, selReps])
+  // THE AXIS DECIDES WHICH GOAL OPENS, NOT THIS FILE. Both selections follow the axis the moment
+  // it arrives, and a selection the viewer has already made is never overwritten — except when the
+  // axis no longer carries it (the goal type was deleted, or the period changed to one that has a
+  // different set of declarations), in which case holding it would report against nothing.
+  useEffect(() => {
+    const fallback = defaultSummaryGoal(CATS)
+    const has = (k: string) => CATS.some(c => c.key === k)
+    setSumGoal(g => (g && has(g) ? g : fallback))
+    setCalCat(g => (g && has(g) ? g : fallback) as CatKey)
+  }, [CATS])
   useEffect(() => { if (storeCode) loadDetail() }, [storeCode, scope, rep, period])
   useEffect(() => { loadFreshness() }, [period])
 
@@ -211,11 +241,20 @@ export default function DailyTargetsPage() {
     const cols = [
       { header: 'Store', get: (s: any) => s.address || s.store_code },
       { header: 'Market', get: (s: any) => s.market || '' },
-      { header: 'Monthly', get: (s: any) => s.categories?.activations?.monthly ?? 0 },
-      { header: 'Achieved', get: (s: any) => s.categories?.activations?.achieved_mtd ?? 0 },
-      { header: 'Need', get: (s: any) => s.categories?.activations?.need ?? 0 },
-      { header: "Today's Target", get: (s: any) => s.categories?.activations?.today_target ?? 0 },
-      { header: 'Pace/day', get: (s: any) => s.categories?.activations?.pace ?? 0 },
+      // THE EXPORT FOLLOWS THE PICKED GOAL (§COMMCALC-94). These five read `categories.activations`
+      // by name, so a reader who switched the table to Tablets exported activations and had no way
+      // to tell: the screen and the sheet answered different questions under identical headers.
+      // A figure the payload does not carry exports BLANK, never 0 — a zero in a sheet is a claim.
+      { header: `${goalLabel} monthly`, money: goalIsMoney,
+        get: (s: any) => storeGoalCells(s, sumGoal).monthly ?? '' },
+      { header: 'Achieved', money: goalIsMoney,
+        get: (s: any) => storeGoalCells(s, sumGoal).achieved ?? '' },
+      { header: 'Need', money: goalIsMoney,
+        get: (s: any) => storeGoalCells(s, sumGoal).need ?? '' },
+      { header: "Today's Target", money: goalIsMoney,
+        get: (s: any) => storeGoalCells(s, sumGoal).today ?? '' },
+      { header: 'Pace/day', money: goalIsMoney,
+        get: (s: any) => storeGoalCells(s, sumGoal).pace ?? '' },
       { header: 'Trending Box', get: (s: any) => s.trending_box ?? 0 },
       // Same basis as 'Acc. Achieved (MTD)' below (accessory $ + device set-up fee) — projecting the
       // pure-accessory basis next to a set-up-fee-inclusive achieved was the 2026-07-30 mismatch.
@@ -228,7 +267,7 @@ export default function DailyTargetsPage() {
     ]
     return {
       title: 'Daily Targets — Store Summary',
-      subtitle: `${period} · Activations & Trending`,
+      subtitle: `${period} · ${goalLabel} & Trending`,
       filename: `Daily-Targets-Summary-${period.replace(/\s+/g, '-')}`,
       sheets: [{ name: 'Store Summary', columns: cols, rows: summary }],
     }
@@ -300,7 +339,17 @@ export default function DailyTargetsPage() {
       {/* ── All-stores summary ── */}
       <div className="card" style={{ padding: 0, marginBottom: 24, overflowX: 'auto' }}>
         <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', fontWeight: 600, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span>Store Summary — Activations &amp; Trending</span>
+          {/* THE PANEL NAMES THE GOAL IT IS REPORTING, AND THE GOAL IS PICKED (§COMMCALC-94).
+              It used to read "Activations" because that is what the row read, by name. */}
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span>Store Summary —</span>
+            <select className="input" style={{ fontSize: 13, padding: '4px 8px', width: 170, fontWeight: 600 }}
+              value={sumGoal} onChange={e => setSumGoal(e.target.value)}
+              title="Which goal these columns report. Every goal your business has declared is here.">
+              {summaryGoalOptions(CATS).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
+            </select>
+            <span>&amp; Trending</span>
+          </span>
           {summary.length > 0 && <span style={{ display: 'flex', gap: 8 }}><ExportButtons payload={buildSummaryPayload} compact /><SendReportButton exportPayload={buildSummaryPayload} compact /></span>}
         </div>
         {/* ── REP TARGETS, AT THE SCOPE THE READER CHOOSES (§COMMCALC-92) ───────────────────────
@@ -365,12 +414,18 @@ export default function DailyTargetsPage() {
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface2)' }}>
-                {['Store', 'Monthly', 'Achieved', 'Need', "Today's Target", 'Pace/day', 'Trending Box', 'Trending Acc.', 'Acc. Ach.', 'Acc. Today', 'Acc. $/day', 'Conversion', ''].map(h => <th key={h} style={th}>{h}</th>)}
+                {/* The first five figures belong to the PICKED goal, so the header names it rather
+                    than leaving the reader to assume activations. The accessory and trending
+                    columns keep their own labels: they are separate measures, not this goal. */}
+                {['Store', `${goalLabel} monthly`, 'Achieved', 'Need', "Today's Target", 'Pace/day', 'Trending Box', 'Trending Acc.', 'Acc. Ach.', 'Acc. Today', 'Acc. $/day', 'Conversion', ''].map(h => <th key={h} style={th}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
               {summary.flatMap((s, i) => {
-                const a: CatMetrics = s.categories?.activations
+                // THE PICKED GOAL'S FIGURES, ASKED (§COMMCALC-94). This used to be
+                // `s.categories?.activations` — one tenant's word, in code, on the table that is
+                // the whole point of the page.
+                const g = storeGoalCells(s, sumGoal)
                 const ac: CatMetrics = s.categories?.accessories
                 const setupMtd = Number((ac as any)?.setup_fee_mtd || 0)
                 const storeRow = (
@@ -400,12 +455,12 @@ export default function DailyTargetsPage() {
                         </div>
                       </div>
                     </td>
-                    <td style={td}>{fmtN(a?.monthly, 0)}</td>
-                    <td style={td}>{fmtN(a?.achieved_mtd, 0)}</td>
+                    <td style={td}>{goalVal(g.monthly)}</td>
+                    <td style={td}>{goalVal(g.achieved)}</td>
                     {/* Green on a 0 'need' said "met" even where no target exists — shared verdict. */}
-                    <td style={{ ...td, color: targetState(a?.monthly, a?.need).color }}>{fmtN(a?.need, 0)}</td>
-                    <td style={{ ...td, fontWeight: 700, color: 'var(--accent)' }}>{fmtN(a?.today_target, 1)}</td>
-                    <td style={td}>{fmtN(a?.pace, 1)}</td>
+                    <td style={{ ...td, color: targetState(g.monthly ?? undefined, g.need ?? undefined).color }}>{goalVal(g.need)}</td>
+                    <td style={{ ...td, fontWeight: 700, color: 'var(--accent)' }}>{goalVal(g.today, 1)}</td>
+                    <td style={td}>{goalVal(g.pace, 1)}</td>
                     <td style={{ ...td, color: 'var(--accent)', fontWeight: 600 }} title="Projected month-end activations (same source as Executive MTD)">{fmtN(s.trending_box, 0)}</td>
                     <td style={{ ...td, color: 'var(--accent)', fontWeight: 600 }} title={`Projected month-end on the SAME basis as Acc. Ach. — accessory $ + device set-up fee (same computation as Executive MTD). Executive MTD's accessory-only projection for this store is ${fmt(s.trending_acc_sales)}.`}>{fmt(s.trending_acc_target ?? s.trending_acc_sales)}</td>
                     <td style={td} title="Accessory $ achieved MTD (incl. device set-up fee) — the actual accessory sales flowing from the feed">{fmt(ac?.achieved_mtd)}</td>
@@ -429,14 +484,35 @@ export default function DailyTargetsPage() {
                 )
                 // Reps who worked/sold at this store, just below its row — their MTD
                 // performance + conversion, so the store breaks down by person.
+                // Each person's own goal for the picked category, from the server's §COMMCALC-93
+                // split (their share of THIS store's baseline, on their own scheduled hours). Keyed
+                // once per store rather than searched per cell.
+                const repGoals = repGoalsByName(s.rep_targets)
                 const repRows = (expanded[s.store_code] ? (s.reps || []) : []).map((rp: any) => (
                   <tr key={s.store_code + ':' + rp.rep} style={{ borderBottom: '1px solid var(--border)', background: rowStripe(i) }}>
                     <td style={{ ...td, paddingLeft: 28 }}>
                       <div style={{ fontSize: 12, color: 'var(--text2)' }}>↳ {rp.rep}{rp.below_store && rp.conversion?.billpays > 0 ? ' ⚠️ below store' : ''}</div>
                       <div style={{ fontSize: 10, color: 'var(--text3)' }}>{fmtN(rp.upgrades, 0)} upg · {fmt(rp.accessories)} acc{rp.accessory_setup_fee ? ` (incl ${fmt(rp.accessory_setup_fee)} set-up fee)` : ''}</div>
                     </td>
-                    <td style={td}></td>
-                    <td style={{ ...td, fontSize: 12 }}>{fmtN(rp.activations, 0)}</td>
+                    {/* THE PERSON'S OWN GOAL, AND THEIR ACHIEVED FIGURE WHERE ONE EXISTS
+                        (§COMMCALC-94). The achieved column used to print `rp.activations` by name,
+                        so switching the goal above changed the store row and left the rep rows
+                        reporting activations. A goal the per-rep payload cannot answer yet still
+                        shows the TARGET — which is the half of the report that read as "it does
+                        not give the employee target". */}
+                    {(() => {
+                      const rc = repGoalCell(sumGoal, rp, repGoals[String(rp.rep || '')])
+                      return (
+                        <>
+                          <td style={{ ...td, fontSize: 12 }}>{rc.goal === null ? '' : goalVal(rc.goal)}</td>
+                          <td style={{ ...td, fontSize: 12 }}>
+                            {rc.achievedKnown ? goalVal(rc.achieved) : (
+                              <span style={{ color: 'var(--text3)' }} title="This goal has no per-person achieved figure yet — only the target is split per rep.">—</span>
+                            )}
+                          </td>
+                        </>
+                      )
+                    })()}
                     <td style={td}></td>
                     <td style={td}></td>
                     <td style={td}></td>
@@ -567,11 +643,15 @@ export default function DailyTargetsPage() {
           {scope === 'store' && (() => {
             const storeReps = (summary.find(s => s.store_code === storeCode)?.reps || []) as any[]
             if (!storeReps.length) return null
-            // BYOD is folded into activations on a per-rep row and carries no flat field of its
-            // own, so a column for it would always read zero. The filter is on what the payload
-            // actually answers, not on a list of category names.
-            const repCats = CATS.filter(c => c.source === 'sales_feed'
-              && storeReps.some(r => r[c.key] !== undefined))
+            // EVERY GOAL ON THE AXIS GETS A COLUMN (§COMMCALC-94). This used to keep only
+            // `source === 'sales_feed'` categories, on the reasoning that "declarations are a store
+            // fact — nobody types a drop-off per rep". That was true until mig 1144, and it was
+            // never the whole question: the server splits EVERY goal's target per person by their
+            // scheduled hours, so a column has something to print whether or not a per-rep achieved
+            // figure exists. A goal that has neither prints blank, which is the honest cell.
+            const repGoals = repGoalsByName(summary.find(s => s.store_code === storeCode)?.rep_targets)
+            const repCats = CATS.filter(c => storeReps.some(r => r[c.key] !== undefined)
+              || storeReps.some(r => repGoalCell(c.key, r, repGoals[String(r.rep || '')]).goal !== null))
             return (
               <div className="card" style={{ padding: 0, marginBottom: 24, overflowX: 'auto' }}>
                 <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', fontWeight: 600 }}>
@@ -580,9 +660,9 @@ export default function DailyTargetsPage() {
                 <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 620 }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface2)' }}>
-                      {/* The per-rep columns are the axis's FEED-sourced categories, asked rather
-                          than listed. Declarations are a store fact — nobody types a drop-off per
-                          rep — so a declared category correctly has no column here. */}
+                      {/* The per-rep columns are the TENANT'S OWN axis, asked rather than listed:
+                          a column appears when the payload answers that goal for somebody, or when
+                          the server computed somebody's target for it. */}
                       {['Rep', ...repCats.map(c => c.label), 'Conversion', ''].map(h => <th key={h} style={th}>{h}</th>)}
                     </tr>
                   </thead>
@@ -593,11 +673,25 @@ export default function DailyTargetsPage() {
                           <span style={{ fontWeight: 600 }}>{rp.rep}</span>
                           {rp.below_store && rp.conversion?.billpays > 0 && <span style={{ color: 'var(--c-fg-dc2626)', fontSize: 11 }}> · ⚠️ below store</span>}
                         </td>
-                        {repCats.map(c => (
-                          <td key={c.key} style={td}>
-                            {c.unit === 'dollars' ? fmt(rp[c.key] || 0) : fmtN(rp[c.key] || 0, 0)}
-                          </td>
-                        ))}
+                        {repCats.map(c => {
+                          const rc = repGoalCell(c.key, rp, repGoals[String(rp.rep || '')])
+                          const money = c.unit === 'dollars'
+                          const show = (v: number | null) => (v === null ? '—' : money ? fmt(v) : fmtN(v, 0))
+                          return (
+                            <td key={c.key} style={td}>
+                              {/* Achieved on top where the feed answers this goal for a person;
+                                  their own target underneath, so the cell says what they are being
+                                  asked for and not only what they have done. */}
+                              {rc.achievedKnown ? show(rc.achieved) : <span style={{ color: 'var(--text3)' }}>—</span>}
+                              {rc.goal !== null && (
+                                <span style={{ display: 'block', fontSize: 10, fontWeight: 400, color: 'var(--text3)' }}
+                                  title="This person's own share of the store's goal, split by their scheduled hours.">
+                                  goal {show(rc.goal)}
+                                </span>
+                              )}
+                            </td>
+                          )
+                        })}
                         <td style={{ ...td, fontWeight: 600, color: convColor(rp.conversion) }}>
                           {rp.conversion?.billpays > 0 ? `${rp.conversion.rate}%` : '—'}
                         </td>
