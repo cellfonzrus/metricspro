@@ -3833,7 +3833,24 @@ def put_count_config(payload: PutCountConfigIn, org_id: str = ORG_ID, authorizat
                      "goal_measure": _goal_measure.measure_key(
                          _goal_measure.parse_measure(dd.get("goal_measure"))) or None})
     if rows:
-        client.schema("commcalc").table("closing_count_field_def").insert(rows).execute()
+        tbl = client.schema("commcalc").table("closing_count_field_def")
+        try:
+            tbl.insert(rows).execute()
+        except Exception:
+            # mig 1144 NOT APPLIED → the `goal_measure` column is absent, and PostgREST REFUSES an
+            # insert naming a column the table does not have (PGRST204). Without this retry, merging
+            # the code before the migration lands would break the Count Fields save for EVERY tenant
+            # — the rows are already deleted by this point, so it would also lose their config.
+            #
+            # The house pattern, not a new one: `commcalc/router._write_installment_schedule` retries
+            # without `m1_gate` / `updated_by` / `qualifying_categories` for exactly this reason, and
+            # every reader here already degrades the same way (`load_count_config` returns [] when the
+            # table is unmigrated). A measure simply cannot be SET until the column exists, which is
+            # the honest behaviour — and once it does, nothing retries.
+            retried = [{k: v for k, v in r.items() if k != "goal_measure"} for r in rows]
+            if retried == rows:
+                raise
+            tbl.insert(retried).execute()
     return {"ok": True, "defs": len(rows)}
 
 

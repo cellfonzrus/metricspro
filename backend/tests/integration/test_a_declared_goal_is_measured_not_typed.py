@@ -318,3 +318,79 @@ def test_an_unserved_measure_is_refused_at_save_not_stored(api_client, wired):
     against the one parser the save routes through."""
     assert GM.parse_measure("device_class:iphone") is None
     assert GM.measure_key(GM.parse_measure("device_class:iphone")) == ""
+
+
+# ── §8  THE SAVE STILL WORKS BEFORE THE MIGRATION LANDS ─────────────────────────────────────────
+
+def test_saving_a_goal_type_works_on_a_database_where_mig_1144_is_not_applied(monkeypatch,
+                                                                              fake_supabase):
+    """MERGING THE CODE MUST NOT BREAK THE EDITOR WHILE THE MIGRATION WAITS.
+
+    `PUT /closing/count-config` is a DELETE-THEN-INSERT full replace, and the insert names
+    `goal_measure`. PostgREST REFUSES an insert naming a column the table does not have — so on a
+    database where mig 1144 has not been applied (which is production as at 2026-12-03: checked, the
+    column does not exist) the save would fail AFTER the delete, losing the tenant's whole count
+    config. This is the house pattern `commcalc/router._write_installment_schedule` already uses for
+    mig 210/245, asserted here rather than assumed.
+
+    A measure cannot be SET until the column exists, which is the honest behaviour; everything else
+    about the save is unaffected.
+    """
+    from app.modules.closing import router as clr
+
+    seen = {"n": 0, "keys": None}
+    real_table = fake_supabase.schema("commcalc").table
+
+    class _Refusing:
+        """The unmigrated table: it refuses any insert naming `goal_measure`, as PostgREST does."""
+        def __init__(self, inner):
+            self._inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def insert(self, rows):
+            seen["n"] += 1
+            seen["keys"] = set((rows or [{}])[0].keys())
+            if any("goal_measure" in (r or {}) for r in (rows or [])):
+                raise RuntimeError(
+                    "PGRST204: Could not find the 'goal_measure' column of "
+                    "'closing_count_field_def' in the schema cache")
+            return self._inner.insert(rows)
+
+    class _Schema:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def table(self, name):
+            t = self._inner.table(name)
+            return _Refusing(t) if name == "closing_count_field_def" else t
+
+    class _Client:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def schema(self, name):
+            sc = self._inner.schema(name)
+            return _Schema(sc) if name == "commcalc" else sc
+
+    monkeypatch.setattr(clr, "sb", lambda: _Client(fake_supabase), raising=False)
+    monkeypatch.setattr(clr, "_can_edit_closing_setting", lambda perms: True, raising=False)
+    monkeypatch.setattr(clr, "_caller_perms", lambda client, auth: {}, raising=False)
+    monkeypatch.setattr(clr, "require_org", lambda org_id: None, raising=False)
+
+    body = clr.PutCountConfigIn(defs=[{"field_key": "tablets", "label": "Tablets",
+                                       "value_kind": "count",
+                                       "goal_measure": "device_class:tablet"}])
+    out = clr.put_count_config(body, org_id=ORG_A, authorization="Bearer x")
+
+    assert out["ok"] is True and out["defs"] == 1, out
+    assert seen["n"] == 2, f"the refused insert was not retried: {seen}"
+    assert "goal_measure" not in (seen["keys"] or set()), \
+        f"the retry still named the missing column: {seen['keys']}"

@@ -324,6 +324,16 @@ def section_i():
        "an unparseable value must be refused at save, not read as 'not measured'")
     ok("I9 the editor OFFERS the measures rather than letting one be typed (RULE THREE)",
        "goal_measure_options" in CL_SRC and "_goal_measure.measure_options()" in CL_SRC)
+    # ⚠ THE FUNCTION BODY IS TAKEN FROM `harnesslib.function_sources`, NOT BY SPLITTING ON "def ".
+    # A naive `.split("def ")` ends this body after TEN lines, because put_count_config's own comment
+    # reads "for any def whose payload omits them all" — so the check passed over a slice that did
+    # not contain the code it was asserting about. Same class as the comment-strip-order trap.
+    _pcc = _hl.function_sources(CL_SRC).get("put_count_config", "")
+    ok("I11 the save DEGRADES on a database where mig 1144 is not applied",
+       bool(_pcc) and 'k != "goal_measure"' in _pcc,
+       "PostgREST refuses an insert naming an absent column, and the save has already DELETED the "
+       "rows by then — without the retry, merging before the migration lands loses every tenant's "
+       "count config")
     ok("I10 a client that does not know about the measure cannot un-wire it",
        re.search(r'"goal_measure",?\s*\)', CL_SRC) is not None
        or '"goal_measure")' in CL_SRC,
