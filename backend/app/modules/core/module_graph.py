@@ -2856,6 +2856,31 @@ FACTS: dict[str, dict] = {
             'app/modules/pos/inventory_integrity_router.py': ('_dlr',),
         },
     },
+    # ── §ACCOUNT-08 (owner report 2026-12-03) — a credit in a cost section needs a cost ─────────
+    'contra_cost_basis': {
+        "question": ('Is this statement\'s GROSS PROFIT a margin at all — is every CREDIT in a cost '
+                     'section backed by a cost it can offset? A contra line means nothing except as '
+                     'a reduction of a cost, and both assemblers published the difference as margin '
+                     'without ever asking: revenue 72,497.61 against COGS -222,274.02 read as gross '
+                     'profit 294,771.63, four times all revenue, silently. Judged on the ASSEMBLED '
+                     'statement — the org\'s own chart, no feed read, no tenant vocabulary — so it '
+                     'is right for every tenant; DISPLAY ONLY, no amount moves.'),
+        "homes": ('app/modules/account/contra_integrity.py',),
+        "index": ('ACCOUNT-08',),
+        "locks": ('harness_contra_needs_a_cost_lock.py',),
+        # SNAPSHOT — written BY HAND (§50: `--bless` silently deleted 11 of 12 facts on 2026-10-04,
+        # and on 2026-12-03 it stripped 1,416 lines of hand-written caller reasons from this file).
+        "callers": {
+            # The two paths that publish a gross profit. Neither keeps a copy of the test: each
+            # calls `annotate` on the payload it has just computed, so a filtered statement can
+            # never read healthier than the consolidated one it is a slice of.
+            'app/modules/account/engine.py': ('contra_integrity',),
+            'app/modules/account/statement_filter.py': ('contra_integrity',),
+            # The persisting path, which MERGES the sentences into the `notes` it stores rather than
+            # overwriting them — that overwrite is how the note would have been thrown away.
+            'app/modules/account/statement_engine.py': ('contra_integrity',),
+        },
+    },
     'ma_reported_income': {
         # NOTE: no migration number in this string — it is a backend string, and the §19.36
         # setup-internals lock (rightly) refuses one in a shape the customer boundary cannot
@@ -2873,6 +2898,10 @@ FACTS: dict[str, dict] = {
             # `carrier_comm_source_line()` — which line it divides from THIS home, rather than
             # typing a second line beside the first.
             'app/modules/account/coa.py': ('_MA_COMPONENTS', '_msp', '_msp_spec', '_rs', '_rs_mi', '_rs_mi_idx'),
+            # §ACCOUNT-08 (2026-12-03): the contra-integrity home reads WHICH P&L line is the
+            # contra one, and with which sign, from `REBATE_ROUTES` instead of spelling it —
+            # one fact, one home, dereferenced.
+            'app/modules/account/contra_integrity.py': ('REBATE_ROUTES',),
             # `_NO_RULE_REASON` added 2026-10-19 (§COMMCALC-20): the fulfillment-side coverage
             # read-out reports an unruled order-type family with the SAME honest-absence literal the
             # daily-tx coverage uses, and reads the org's stated reasons through THIS home's

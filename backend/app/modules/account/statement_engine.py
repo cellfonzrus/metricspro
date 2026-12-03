@@ -43,6 +43,9 @@ from datetime import datetime, timezone
 from app.modules.commcalc.calculator import safe_float
 from app.modules.account import coa, balance_sheet, _period
 from app.modules.account import device_cogs
+# The contra-integrity verdict `engine._assemble` attaches (index §ACCOUNT-08) — read here to
+# merge its sentences into the notes the persisted statement carries, never re-derived.
+from app.modules.account import contra_integrity
 from app.modules.account import analysis as _analysis   # 2026-10-06 — THE earned crosscheck verdict (index §19.49)
 # NOTE: `engine` (the assembler/narrator/persistor this module reuses) is imported LAZILY inside
 # the functions that need it — engine.py pulls app.core.config at import time, and keeping it off
@@ -713,7 +716,10 @@ def compute_and_store(client, org_id, period):
     for scope_key, scope_label, stores_in_scope, include_cw in scopes:
         pl, bs, cf = _assemble_scope(client, org_id, period, inputs, journal, matcher,
                                      scope_key, scope_label, stores_in_scope, include_cw, company_of)
-        pl["notes"] = engine._notes(scope_key, include_cw)
+        # …plus whatever the contra-integrity test has to say about THIS scope's gross profit
+        # (§ACCOUNT-08). `_assemble` has already judged the payload; this merges its sentences into
+        # the notes list the P&L renders, instead of overwriting them.
+        pl["notes"] = engine._notes(scope_key, include_cw) + contra_integrity.statement_notes(pl)
         bs["notes"] = engine._notes(scope_key, include_cw) + (
             [] if bs["balanced"] else ["Balance sheet is not yet balanced — enter cash / opening "
                                        "balances via the Journal so Assets = Liabilities + Equity."])

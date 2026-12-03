@@ -442,7 +442,30 @@ MONEY_MODULE_DELTA = {
                                # harness_overhead_level_lines.py §6(f).
                                "stores_in_inputs"}),
     f"{MOD}/account/autocompute.py": (set(), set()),
-    f"{MOD}/account/statement_filter.py": (set(), {"unbound_spellings"}),
+#   statement_filter.py {aggregate} (2026-12-03, index §ACCOUNT-08, owner report "teh p&l is
+#   showing sept as 295000 gross profit which is wrong") — THE FILTERED STATEMENT SAYS WHETHER ITS
+#   GROSS PROFIT IS A MARGIN. One line added at the END of the `statement_type == "pl"` branch,
+#   after every figure is already computed: `contra_integrity.annotate(out)`. It attaches the
+#   verdict (`integrity`) and a `note` to a credit line that offsets no cost, and it is pinned
+#   UNABLE to write money — `harness_contra_needs_a_cost_lock.py` §f fails the build if that module
+#   ever assigns an `amount`, a `subtotal` or a `gross_profit`, and `harness_contra_needs_a_cost.py`
+#   §H pins every amount, subtotal, gross profit and net income byte-identical before and after
+#   annotation on three month shapes. It is `aggregate` rather than its caller because this IS the
+#   function that publishes the filtered gross profit, and the house rule the owner set on
+#   2026-09-20 is that both paths answering one question dereference ONE home: `engine._assemble`
+#   does the same, in the same place, so a filtered statement can never read healthier than the
+#   consolidated one it is a slice of. Measured live on all four tenants x Sep/Oct/Nov 2026: not one
+#   amount moved; the one statement that changed at all is the reported September, which gained two
+#   sentences and no dollars.
+#   statement_filter.py {filtered_statement} (same change) — ONE line: its `notes` list is now
+#   `notes + contra_integrity.statement_notes(agg)` instead of `notes`, because an assignment that
+#   does not merge the sentences THROWS THEM AWAY (which is precisely how the persisting path in
+#   statement_engine.py would have dropped it). The sentences are empty for a healthy statement, so
+#   every other month's notes list is byte-identical, and `harness_contra_needs_a_cost_lock.py` §c
+#   fails the build if any P&L `notes` assignment in this module, engine.py or statement_engine.py
+#   stops merging them. No figure is read or written by the change.
+    f"{MOD}/account/statement_filter.py": ({"aggregate", "filtered_statement"},
+                                           {"unbound_spellings"}),
 }
 for rel, (allowed, allowed_new) in MONEY_MODULE_DELTA.items():
     base_f, now_f = funcs(read_base(rel)), funcs(read_now(rel))
