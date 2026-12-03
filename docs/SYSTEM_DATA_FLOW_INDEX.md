@@ -59978,3 +59978,148 @@ read the server's own folds and name no category.
 §CORE-44 (the nine hard-coded category lists, and the address defect that hid them) §
 §COMMCALC-49.10 (a tenant's vocabulary as a required argument) § §COMMCALC-02 (the one monthly
 arithmetic).
+
+## §COMMCALC-96. AN UPLOAD INDEX, NOT A TILE TABLE — WHAT THIS TENANT UPLOADS HAS ONE ANSWER (owner 2026-12-03)
+
+Owner, verbatim: *"So create separate links for both and mention clearly what reports need to be
+uploaded so the user know what they have to do, so far we have 3 reports being uploaded sales by
+invoice, sales by product and vendor invoices, all these should be in the upload file menu also, the
+onboarding link is a great tool to upload but onboarding means first time and the user will forget
+what to do the next time, so it has to be built as Intuitive so the user knows what files to be
+uploaded for which carrier, once the carrier is selected at the begins of setting the tent the other
+uploads should be hidden automatically with an option to inside as we made in super admin - I really
+to declutter the uploads onboarding and implementation wizard"*
+
+### §COMMCALC-96.1 THE CLASS, NAMED BEFORE FIXING
+
+"Which reports must this tenant upload" had **three private answers that disagreed**:
+
+1. `setup_documents.required_documents` → the setup wizard. The REQUIRED subset, and only at setup.
+2. `setup_documents.applicable_documents` → the super-admin readiness board (§39.4), nowhere else.
+3. the recurring Uploads page's own route tables — `_lib/uploadRoutes.ts` `PERIOD_ROUTES` ∪
+   `MODULE_ROUTES` ∪ `LINK_ROUTES`, plus the custom-sheet rows of `for_surface(vis,'upload')`.
+
+(3) is the surface a tenant returns to every month and it was the **narrowest of the three**: a
+report kind that lands through a declaration flow rather than a one-click file capture appears in
+none of its tables, so the page rendered nothing for it. Because (1) lists only the REQUIRED
+documents, an OPTIONAL document of that shape was reachable from **no surface at all** — only by
+typing the onboarding intake URL. That is the owner's *"onboarding means first time and the user will
+forget"* defect, exactly, and the kind he names (`sales_by_invoice`) is one of them.
+
+**MEASURED LIVE, 2026-12-03**, production registry (31 house rows, no tenant overrides), all four
+tenants — documents the tenant is asked for that the Uploads page could not reach:
+
+| tenant shape | applicable | unreachable from Uploads |
+|---|---|---|
+| POS + carrier A | 27 | 8 |
+| POS + carrier B | 21 | 8 |
+| other POS + carrier C | 15 | 6 |
+| business type with no carrier | 1 | 1 (all of them) |
+
+The unreachable set on three tenants: `sales_cost_price`, `sales_by_invoice`, `commission_statement`,
+`residual_statement`, `inventory_on_hand`, `bill_payments_carrier`, `merchant_settlement`,
+`something_else`. Each has a real upload page (`setup_documents.upload_link`, which is never null);
+the recurring surface simply never asked for it.
+
+### §COMMCALC-96.2 THE SIBLING, FOUND BY THE LOCK ITSELF
+
+The subset lock written for this change (§96.5 §E6) went red the other way round, which is the same
+defect mirrored. **`setup_documents.is_generic`** — a kind scoped to no carrier and no business type
+is a general wireless POS report, and a company that runs no carrier never needs one — **was
+dereferenced by the document checklist and by nothing else.** The upload surfaces never applied it,
+so a franchise tenant was offered **4 upload tiles the platform never asks it for** while its ONE
+real document (`royalty_report` → `/accounts/royalty`) had no tile at all. Its Uploads page was wrong
+in both directions. That is the owner's declutter complaint, measured.
+
+### §COMMCALC-96.3 THE FIX, AS A DESIGN
+
+**One fact, one home, dereferenced:**
+
+- **`setup_documents.applicable_documents` is THE INDEX** of what a tenant uploads, and
+  `setup_documents.catalog(docs, hidden)` is its projection — `{documents, withheld}` built from the
+  ONE row builder `_build_docs`, so a catalogued document and a wizard document cannot describe the
+  same report differently. Nothing is re-ordered: the registry's own `sort_order` is the order a
+  person is asked in.
+- **`report_kinds.for_surface` keeps its own, NARROWER question** — which kinds a surface ships an
+  upload CONTROL for. The two are not collapsed, because they are different questions; §E6 instead
+  fails the build if a control set ever grows **wider** than the index.
+- **A fourth visibility axis.** `is_generic` moved to `report_kinds.generic_wireless` (the one test,
+  which `is_generic` now dereferences) and `uses_carriers` rides the **declaration**
+  (`declaration_from` / `tenant_declaration` → `core/verticals.tenant_vertical`), so `applies` reads
+  it and **every** surface inherits the subtraction instead of one module knowing the rule. Absent
+  reads as `True` — the wider answer, and what every hand-built declaration answered before — so no
+  existing caller is newly narrowed. `frontend/src/lib/carrier-scope.ts` carries the twin clause
+  (`genericWireless` / `bizOk`) so the two halves cannot drift.
+- **What is withheld says WHY, per row.** `setup_documents.withheld_documents` passes
+  `report_kinds.hidden_kinds`' rows through — deliberately a pass-through, since a second vocabulary
+  for the gate's reasons is the divergence CLAUDE.md forbids. `hidden_kinds` gained the business-type
+  reason, because a company told *"you declared no carrier"* goes and fixes a declaration that was
+  never the reason (the posture class of §CORE-34, one axis over).
+- **Listing is not scheduling.** `ensure_feeds` is still given the REQUIRED documents alone, and the
+  gate is still computed from that subset: the optional rows are judged against `feed_candidate`'s
+  probes without registering a feed, exactly as the super-admin board does. Showing a document must
+  not start reminding anybody about it.
+
+### §COMMCALC-96.4 WHAT A PERSON SEES
+
+`GET /commcalc/setup-documents` (unchanged endpoint, unchanged gate) now carries `catalog` and
+`withheld` beside `documents`. Three surfaces read it:
+
+- **/commcalc/upload** — a new **"What to upload for your setup"** card above the tiles: every report
+  this company is asked for, with what is in it, how often it is due, when it last arrived, where to
+  download it, and either *"Upload below ↓"* or a link to the page that takes it. Which of the two
+  is the frontend's own question, answered by `_lib/uploadCatalog.ts::catalogGroups` over the route
+  tables — a row with no control here becomes a **LINK, never a dropped row**.
+- **Not for your setup (N)** — the withheld rows, collapsed, each with its reason. The page used to
+  print only a COUNT, which tells a person something is missing and not what, so the carrier filter
+  read as a bug. It is a **DISCLOSURE, never a switch**: a tenant cannot turn another carrier's feed
+  on for itself, and the `kind:` cap override that can stays with the super admin.
+- **/commcalc/upload/wizard** — an *"Also available for your setup"* group listing the OPTIONAL
+  applicable documents with their links, so the first-time wizard and the page a person comes back to
+  show the same list.
+
+### §COMMCALC-96.5 WHAT IS LOCKED
+
+`backend/harness_upload_catalog.py` (DB-free, five declaration shapes): §A the catalog is exactly the
+applicable documents — never the required subset, and the no-route kind is in it · §B every row has a
+route or a link, and every link is a path inside the app · §C cross-tenant, each shape measured
+against its own declaration, no carrier's document in another's catalog · §D what is withheld says
+why, withheld and offered never overlap, and a tenant that declared nothing is TOLD so · §E the
+wiring: the payload carries it, feeds stay on the required subset, **the control set never exceeds
+the index** (the check that found §96.2), the surfaces dereference it, and no new file names a
+carrier, POS or distributor (RULE TWO) · §F registered here.
+
+`frontend/prove_upload_catalog.mjs` (26 checks, against the REAL transpiled TS): the route keys come
+from the real route tables and not a list; a row with no control is a link; a route key this page does
+not ship still renders; order is the backend's; honest on an empty payload.
+
+Tests, written failing first: `backend/tests/unit/test_upload_catalog.py` (20) and
+`backend/tests/integration/test_upload_catalog_endpoint.py` (18 — four tenant shapes through the real
+app, including that listing an optional document registers no reminder feed).
+
+### §COMMCALC-96.6 EVERY TENANT, AND THE SECURITY PASS
+
+Every assertion above runs over four declaration shapes plus a tenant that declared nothing, in both
+the harness and the integration test, and both directions of the 2026-10-30 rule are asserted: each
+tenant's own shape produces its own answer, and one tenant's documents never appear in another's.
+The read is `IH._gate`-scoped as it already was — this change adds no endpoint and widens no
+audience. The withheld group is a disclosure of the tenant's OWN hidden rows with the registry's
+reason; it carries no other tenant's data and no override.
+
+### §COMMCALC-96.7 WHERE IT ALL LIVES
+
+| fact | home |
+|---|---|
+| which documents this tenant uploads | `setup_documents.applicable_documents` |
+| its projection for a listing surface | `setup_documents.catalog` |
+| what was withheld, and why | `report_kinds.hidden_kinds` → `setup_documents.withheld_documents` |
+| where a document is uploaded | `setup_documents.upload_link` (never null) |
+| a general wireless report | `report_kinds.generic_wireless` (+ `carrier-scope.ts::genericWireless`) |
+| does this business run carriers | the declaration's `uses_carriers` |
+| which kinds a surface ships a control for | `report_kinds.for_surface` |
+| tile-or-link, for the Uploads page | `_lib/uploadCatalog.ts::catalogGroups` |
+| the hook every listing page reads | `frontend/src/lib/upload-catalog.ts::useUploadCatalog` |
+
+**See also:** §39 (setup documents, the wizard and the reminders) § §39.4 (the super-admin readiness
+board) § §CORE-63 (after an upload, say where the data went) § §CORE-52 (what paths this app serves,
+and the ten private copies) § §COMMCALC-49.10 (a tenant's vocabulary as a required argument).

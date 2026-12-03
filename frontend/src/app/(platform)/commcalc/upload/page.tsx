@@ -6,6 +6,8 @@ import { readUploadOutcome, UploadGuardBanner, type UploadOutcome } from '../_li
 import { WhereAreMyRowsButton } from '../_lib/UploadTracePanel'
 import { LastUploadLine, useLastUploads } from '../_lib/lastUpload'
 import { MODE_UI, modeVerb, uploadModeFor, PERIOD_ROUTES, PERIODLESS, MODULE_ROUTES, LINK_ROUTES, ALL_TRACE_KEYS, type ModuleRoute } from '../_lib/uploadRoutes'
+import { catalogGroups, cadenceLine } from '../_lib/uploadCatalog'
+import { useUploadCatalog } from '@/lib/upload-catalog'
 import { useActiveCarrier } from '@/lib/auth-context'
 import { carrierCode } from '@/lib/rbac'
 import { useReportLabels } from '@/lib/report-labels'
@@ -261,6 +263,24 @@ export default function UploadPage() {
   const linkTiles = kinds.loaded && !kinds.error ? Object.values(LINK_ROUTES).filter(l => kinds.allows(l.id) && tileVisible(l.id)) : []
   const customTiles = kinds.loaded && !kinds.error ? kinds.forSurface('upload').filter(k => !!k.custom_sheet_label) : []
 
+  // ── THE INDEX: WHAT THIS COMPANY UPLOADS, AND WHERE (owner 2026-12-03, index §COMMCALC-96) ──────
+  // Owner: *"the onboarding link is a great tool to upload but onboarding means first time and the
+  // user will forget what to do the next time, so it has to be built as Intuitive so the user knows
+  // what files to be uploaded for which carrier"*.
+  //
+  // The tiles above are this page's CONTROLS; they were also, until now, its only list — so a report
+  // that is not posted as a single file (the by-invoice sales export declares its tender columns at
+  // the guided intake) appeared in none of the route tables and this page did not mention it at all.
+  // The setup wizard lists only the REQUIRED documents, so an optional one like that was reachable
+  // from no recurring surface: measured live 2026-12-03, 8 / 8 / 6 / 1 such documents per tenant.
+  // The list is now the ONE answer the wizard and the super-admin board already read
+  // (GET /commcalc/setup-documents → setup_documents.catalog); this page only decides which of its
+  // rows it ships a control for, which is `catalogGroups` over the route tables.
+  const cat = useUploadCatalog()
+  const groups = catalogGroups(cat.documents, cat.withheld, undefined,
+    customTiles.map(k => k.custom_sheet_label || k.label))
+  const [showWithheld, setShowWithheld] = useState(false)
+
   return (
     <div>
       <div style={{ marginBottom: 20 }}>
@@ -276,6 +296,95 @@ export default function UploadPage() {
         <label style={{ fontWeight: 600, fontSize: 14 }}>Period:</label>
         <input className="input" style={{ width: 200 }} value={period} onChange={e => setPeriod(e.target.value)} placeholder="April 2026" />
         <span style={{ color: 'var(--text3)', fontSize: 13 }}>Which period this data is for. What an upload does differs per report — each tile says so (day-grain feeds add days; period reports replace the selected period).</span>
+      </div>
+
+      {/* ── WHAT TO UPLOAD FOR YOUR SETUP — the index (index §COMMCALC-96) ─────────────────────────
+          Every report this company is asked for, in the registry's own order, each saying what is in
+          it, how often it is due, when it last arrived and where it is uploaded. A row this page
+          controls points at its own tile; a row taken elsewhere carries the link that takes it. */}
+      <div className="card" style={{ marginBottom: 20, padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', fontWeight: 700, fontSize: 14 }}>
+          📋 What to upload for your setup
+          <span style={{ fontWeight: 400, color: 'var(--text3)', fontSize: 12 }}>
+            {' '}— the reports this company is asked for{cat.company ? ` (${cat.company})` : ''}. Nothing else needs uploading.
+          </span>
+        </div>
+        {!cat.loaded ? (
+          <div style={{ padding: '12px 16px', fontSize: 12, color: 'var(--text3)' }}>Reading which reports this company uploads…</div>
+        ) : cat.error ? (
+          <div style={{ padding: '12px 16px', fontSize: 12, color: 'var(--c-fg-991b1b)', background: 'var(--c-bg-fef2f2)' }}>
+            ⚠️ The list of reports this company uploads could not be read ({cat.error}) — the tiles below still work. Reload, or ask the platform team.
+          </div>
+        ) : groups.rows.length === 0 ? (
+          <div style={{ padding: '12px 16px', fontSize: 12, color: 'var(--text3)' }}>
+            No reports are asked for yet — that means no carrier, POS or kind of business is declared. Declare them in the <a href={cat.wizardPath}>Implementation wizard</a> and this list fills in.
+          </div>
+        ) : (<>
+          {groups.outstanding.length > 0 && (
+            <div style={{ padding: '8px 16px', fontSize: 12, background: 'var(--c-bg-fffbeb)', color: 'var(--c-fg-92400e)', borderBottom: '1px solid var(--border)' }}>
+              ⚠️ {groups.outstanding.length} required report{groups.outstanding.length === 1 ? ' has' : 's have'} never arrived: {groups.outstanding.map(r => r.label).join(', ')}
+            </div>
+          )}
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><tbody>
+            {groups.rows.map(row => (
+              <tr key={row.key} style={{ borderTop: '1px solid var(--border)' }}>
+                <td style={{ padding: '10px 16px', verticalAlign: 'top' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 600 }}>{row.label}</span>
+                    {row.required
+                      ? <span style={{ fontSize: 10, background: 'var(--c-bg-fee2e2)', color: 'var(--c-fg-dc2626)', padding: '1px 6px', borderRadius: 999, fontWeight: 600 }}>Required</span>
+                      : <span style={{ fontSize: 10, color: 'var(--text3)' }}>optional</span>}
+                    {row.uploaded && <span style={{ fontSize: 10, background: 'var(--c-bg-dcfce7)', color: 'var(--c-fg-15803d)', padding: '1px 7px', borderRadius: 999, fontWeight: 600 }}>✓ arrived</span>}
+                  </div>
+                  {row.what_in_it && <div style={{ color: 'var(--text3)', fontSize: 12, marginTop: 2 }}>{row.what_in_it}</div>}
+                  <div style={{ color: 'var(--text3)', fontSize: 11, marginTop: 2 }}>
+                    {cadenceLine(row)}
+                    {row.download_steps ? <> · where to get it: {row.download_steps}</> : row.source_hint ? <> · {row.source_hint}</> : null}
+                  </div>
+                </td>
+                <td style={{ padding: '10px 16px', verticalAlign: 'top', textAlign: 'right', whiteSpace: 'nowrap', width: 190 }}>
+                  {row.how === 'page'
+                    ? <a className="btn btn-secondary" style={{ fontSize: 12 }} href={row.href || cat.wizardPath}>Upload it here ↗</a>
+                    : <span style={{ fontSize: 12, color: 'var(--text3)' }}>Upload below ↓</span>}
+                  {row.download_url && (
+                    <div style={{ marginTop: 6 }}>
+                      <a style={{ fontSize: 11 }} href={row.download_url} target="_blank" rel="noreferrer">Download from the portal ↗</a>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody></table>
+        </>)}
+        {/* HIDDEN BY YOUR OWN DECLARATION, with the option to see what and why (owner 2026-12-03:
+            *"the other uploads should be hidden automatically with an option to inside as we made in
+            super admin"*). This page used to print only a COUNT of what was withheld, which tells a
+            person something is missing and not what — so the carrier filter read as a bug. Showing
+            the rows is a DISCLOSURE, never a switch: a tenant cannot turn another carrier's feed on
+            for itself, and the override that could stays with the super admin. */}
+        {cat.loaded && !cat.error && groups.withheld.length > 0 && (
+          <div style={{ borderTop: '1px solid var(--border)' }}>
+            <button onClick={() => setShowWithheld(v => !v)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--text2)', textAlign: 'left' }}>
+              <span style={{ transform: showWithheld ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}>▸</span>
+              Not for your setup ({groups.withheld.length}) <span style={{ color: 'var(--text3)' }}>— hidden automatically by what this company declared</span>
+            </button>
+            {showWithheld && (
+              <div style={{ borderTop: '1px solid var(--border)', maxHeight: 300, overflowY: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}><tbody>
+                  {groups.withheld.map(w => (
+                    <tr key={w.key} style={{ borderTop: '1px solid var(--border)' }}>
+                      <td style={{ padding: '7px 16px', color: 'var(--text2)', width: 280 }}>{w.label}</td>
+                      <td style={{ padding: '7px 16px', color: 'var(--text3)' }}>{w.why}</td>
+                    </tr>
+                  ))}
+                </tbody></table>
+                <div style={{ padding: '8px 16px', fontSize: 11, color: 'var(--text3)' }}>
+                  These are hidden because of what this company declared — its carrier, its POS and its kind of business. Change the declaration in the <a href={cat.wizardPath}>Implementation wizard</a>; to switch one of these on without changing the declaration, ask the platform team.
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ── Unified Auto-Imports panel ─────────────────────────────────── */}

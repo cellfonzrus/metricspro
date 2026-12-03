@@ -198,6 +198,11 @@ export type ReportDeclaration = {
   // the tenant's resolved vertical key (backend report_kinds.tenant_declaration → core/verticals.tenant_vertical);
   // null/absent = not known, and an unknown vertical hides every vertical-scoped row (show less, never more)
   vertical?: string | null; vertical_source?: string
+  // THE FOURTH AXIS (owner 2026-12-03, index §COMMCALC-96) — the business type's own `uses_carriers`
+  // DATA, which subtracts the GENERAL wireless POS reports (the rows scoped to no carrier and no
+  // business type) for a company that runs no carrier at all. Absent reads as true: the wider answer,
+  // and what every caller answered before the axis existed.
+  uses_carriers?: boolean
 }
 
 /**
@@ -217,6 +222,12 @@ export const KIND_PROVENANCE = {
   tenant: 'defined by a tenant on this carrier',
 } as const
 
+/** THE ONE TEST for "a general wireless POS report": a row scoped to no carrier and no business type.
+ *  The twin of backend report_kinds.generic_wireless (which setup_documents.is_generic dereferences). */
+export function genericWireless(row: Pick<ScopedRow, 'applies_to_carrier' | 'applies_to_vertical'>): boolean {
+  return (row.applies_to_carrier || []).length === 0 && (row.applies_to_vertical || []).length === 0
+}
+
 /** The rows a kind's applies-to and a declaration intersect on (empty applies-to = any). Same squash as posSquash. */
 export function kindApplies(row: Pick<ScopedRow, 'applies_to_pos' | 'applies_to_carrier' | 'applies_to_vertical'>, decl: ReportDeclaration | null | undefined): boolean {
   const pos = new Set((decl?.pos || []).map(posSquash))
@@ -230,7 +241,12 @@ export function kindApplies(row: Pick<ScopedRow, 'applies_to_pos' | 'applies_to_
   const av = (row.applies_to_vertical || []).map(v => String(v || '').trim().toLowerCase()).filter(Boolean)
   const dv = String(decl?.vertical || '').trim().toLowerCase()
   const verOk = av.length === 0 || (!!dv && av.includes(dv))
-  return posOk && carOk && verOk
+  // THE BUSINESS-TYPE AXIS (§COMMCALC-96), the twin of backend report_kinds.applies' `biz_ok`: a
+  // general wireless report — scoped to no carrier and no business type — is not offered to a company
+  // whose business type runs no carrier. `genericWireless` is the one test, so this clause and the
+  // backend's cannot drift.
+  const bizOk = decl?.uses_carriers !== false || !genericWireless(row)
+  return posOk && carOk && verOk && bizOk
 }
 
 /** The `<prefix><key>` cap override: true = show, false = hide, null = auto (follow the declaration).

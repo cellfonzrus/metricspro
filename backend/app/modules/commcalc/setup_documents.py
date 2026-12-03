@@ -70,8 +70,14 @@ def setup_fields(kind):
 
 
 def is_generic(kind):
-    """A kind scoped to no carrier and no business type — a wireless-POS report every carrier tenant has."""
-    return not kind.get("applies_to_carrier") and not kind.get("applies_to_vertical")
+    """A kind scoped to no carrier and no business type — a wireless-POS report every carrier tenant has.
+
+    DEREFERENCED, never a copy (owner 2026-12-03, index §COMMCALC-96): the test now lives on the ONE
+    visibility function (`report_kinds.generic_wireless`), which is what let `visible_kinds` start
+    honouring the same subtraction. While only this module knew the rule, the upload surfaces did not
+    apply it and a franchise tenant was offered 4 wireless upload tiles the platform never asks it
+    for. `harness_upload_catalog.py` §E6 fails the build if the two drift apart again."""
+    return RK.generic_wireless(kind)
 
 
 def applicable_documents(visible, uses_carriers=True):
@@ -89,6 +95,45 @@ def required_documents(visible, uses_carriers=True):
     """The documents THIS tenant MUST upload — `applicable_documents` filtered to the ones the platform marks
     required. The gate and the reminders read this; the super-admin board reads the whole list."""
     return [k for k in applicable_documents(visible, uses_carriers) if setup_fields(k)["required"]]
+
+
+def withheld_documents(hidden):
+    """THE ONE NORMALISER for what the registry withheld — `report_kinds.hidden_kinds`' rows, passed
+    through. It exists so a surface can render the reasons rather than a COUNT of them (owner
+    2026-12-03: *"the other uploads should be hidden automatically with an option to inside as we
+    made in super admin"*): the Uploads page printed only "N report kinds not offered", which tells a
+    person something is missing and not what, so the carrier filter looked like a bug.
+
+    Deliberately a pass-through and not a second derivation: the gate's own words for WHY a row is
+    withheld are `hidden_kinds`', and a second vocabulary for them is the divergence CLAUDE.md
+    forbids. None / [] is the honest empty answer, never an invented row."""
+    return [{"key": r.get("key"), "label": r.get("label") or r.get("key"), "why": r.get("why") or ""}
+            for r in (hidden or [])]
+
+
+def catalog(docs, hidden=None):
+    """THE INDEX OF WHAT THIS TENANT UPLOADS, for every surface that LISTS uploads — the recurring
+    Uploads page, the setup wizard and the super-admin readiness board (owner 2026-12-03, index
+    §COMMCALC-96).
+
+    Owner, verbatim: *"the onboarding link is a great tool to upload but onboarding means first time
+    and the user will forget what to do the next time, so it has to be built as Intuitive so the user
+    knows what files to be uploaded for which carrier"*.
+
+    WHY IT EXISTS, stated so nobody re-derives it. "Which reports must this tenant upload" had three
+    answers: `required_documents` (the wizard, required-only, first-time), `applicable_documents`
+    (the super-admin board, nowhere else) and the Uploads page's own route tables. The recurring
+    surface held the NARROWEST of the three, so a kind that lands through a declaration flow instead
+    of a one-click file control was reachable from no recurring surface at all — measured live on
+    2026-12-03, 8 / 8 / 6 / 1 such documents across the four tenants. `applicable_documents` is now
+    THE index and this is its projection; `report_kinds.for_surface` keeps its own, narrower question
+    (which kinds a surface ships a CONTROL for) and `harness_upload_catalog.py` §E6 fails the build
+    if a control set ever grows wider than the index.
+
+    `docs` are already rows from the ONE builder (`_build_docs`), so a catalogued document and a
+    wizard document cannot describe the same report differently. Nothing is re-ordered here: the
+    registry's own `sort_order` is the order a person is asked in."""
+    return {"documents": list(docs or []), "withheld": withheld_documents(hidden)}
 
 
 def sweep_upload_types():
@@ -310,14 +355,19 @@ def checklist(client, org_id, evidence=None, runs=None, now=None):
     writes nothing, so looking at a company on the board can never change that company's state. The arrival verdict
     is import_health's own (`feed_status` over the kind's probes), the same one the wizard and the reminder read.
     """
-    visible, uses_carriers, done_at, name = tenant_context(client, org_id)
+    visible, uses_carriers, done_at, name, hidden = tenant_context(client, org_id, with_hidden=True)
     kinds = applicable_documents(visible, uses_carriers)
     feeds = document_feeds(client, org_id)
     ev = evidence if evidence is not None else IH.read_evidence(client, org_id)
     docs = _build_docs(kinds, lambda k: feeds.get(feed_key(k["key"])),
                        ev, runs if runs is not None else load_automation_runs(client), now)
-    return {"company": name, "documents": docs, "uses_carriers": uses_carriers,
-            "gate": gate(docs, done_at), "setup_done_at": done_at}
+    # THE SAME projection the tenant's own surfaces read (`catalog`), so the board and the Uploads
+    # page cannot describe one company's uploads differently — and the board gains the withheld
+    # reasons it was already showing a count of.
+    cat = catalog(docs, hidden)
+    return {"company": name, "documents": cat["documents"], "withheld": cat["withheld"],
+            "uses_carriers": uses_carriers,
+            "gate": gate([d for d in docs if d.get("required")], done_at), "setup_done_at": done_at}
 
 
 def gate(docs, done_at):
@@ -392,8 +442,20 @@ def load_automation_runs(client, days=365, force=False):
     return runs
 
 
-def tenant_context(client, org_id):
-    """(visible kinds, uses_carriers, done_at, company name) — through the registry's own loaders."""
+def tenant_hidden(client, org_id, rows=None, decl=None, caps=None, posture=None):
+    """The registry rows this tenant is NOT offered, and why — `report_kinds.hidden_kinds` over the
+    SAME rows, declaration, caps and posture `tenant_context` gave the visible set. Separate from
+    `tenant_context` only so its 4-tuple keeps its shape for the three callers that do not need it;
+    it is passed the loaders' output rather than re-reading, so visible and hidden can never be
+    computed from two different reads of the registry."""
+    return RK.hidden_kinds(rows or [], decl or {}, caps or {}, posture=posture)
+
+
+def tenant_context(client, org_id, with_hidden=False):
+    """(visible kinds, uses_carriers, done_at, company name) — through the registry's own loaders.
+
+    `with_hidden=True` appends the withheld rows as a FIFTH element (see `tenant_hidden`), for the
+    surfaces that must say what was withheld and why instead of only how many."""
     rows, _ready = RK.load_registry(client, org_id)
     decl = RK.tenant_declaration(client, org_id)
     caps = {}
@@ -405,7 +467,8 @@ def tenant_context(client, org_id):
     # The gate's posture (mig 1119), passed not defaulted — a gated company's DOCUMENT checklist must
     # agree with its upload page about what it is being asked for. Dropped here, Carrier Documents and
     # the readiness board kept asking a gated company for every document on the platform.
-    visible = RK.visible_kinds(rows, decl, caps, org_id=org_id, posture=RK.load_posture(client, org_id))
+    posture = RK.load_posture(client, org_id)
+    visible = RK.visible_kinds(rows, decl, caps, org_id=org_id, posture=posture)
     uses_carriers = True
     try:
         from app.modules.core import verticals as _vert
@@ -413,6 +476,9 @@ def tenant_context(client, org_id):
     except Exception:
         pass
     done_at, name = tenant_setup_state(client, org_id)
+    if with_hidden:
+        return visible, uses_carriers, done_at, name, tenant_hidden(
+            client, org_id, rows=rows, decl=decl, caps=caps, posture=posture)
     return visible, uses_carriers, done_at, name
 
 
@@ -460,18 +526,27 @@ def payload(client, org_id, persist=True):
 
 def _evaluate(client, org_id, persist=True):
     """(payload, {feed_key: feed-with-status}) — the reminder runner needs the feed rows the payload was built from."""
-    visible, uses_carriers, done_at, name = tenant_context(client, org_id)
-    docs_kinds = required_documents(visible, uses_carriers)
+    visible, uses_carriers, done_at, name, hidden = tenant_context(client, org_id, with_hidden=True)
+    # THE INDEX is every APPLICABLE document (`catalog`, index §COMMCALC-96); the GATE and the
+    # REMINDERS stay the required subset. Listing a document must not start reminding anybody about
+    # it, so `ensure_feeds` is still given `req_kinds` alone — the optional rows are judged against
+    # `feed_candidate`'s probes without registering a feed, exactly as the super-admin board does.
+    applicable = applicable_documents(visible, uses_carriers)
+    req_kinds = required_documents(visible, uses_carriers)
     if persist:
-        ensure_feeds(client, org_id, docs_kinds)
+        ensure_feeds(client, org_id, req_kinds)
     health = IH.feed_health(client, org_id, persist=persist)
     by_key = {f.get("feed_key"): f for f in health.get("feeds") or []}
     runs = load_automation_runs(client)
     now = _now()
     # THE ONE BUILDER (see _build_docs): the feeds import_health returned already carry its verdict, so the
     # wizard's rows and the super-admin board's rows are assembled by the same code from the same facts.
-    docs = _build_docs(docs_kinds, lambda k: by_key.get(feed_key(k["key"])), None, runs, now)
-    g = gate(docs, done_at)
+    all_docs = _build_docs(applicable, lambda k: by_key.get(feed_key(k["key"])), None, runs, now)
+    req_keys = {k["key"] for k in req_kinds}
+    req_docs = [d for d in all_docs if d["key"] in req_keys]
+    docs = req_docs
+    cat = catalog(all_docs, hidden)
+    g = gate(req_docs, done_at)
     if persist and done_at is None and g["complete"]:
         try:
             client.schema("storeops").table("tenants").update(
@@ -480,6 +555,11 @@ def _evaluate(client, org_id, persist=True):
         except Exception as e:                                          # pragma: no cover - I/O guard
             print(f"WARN setup_documents could not stamp setup done: {e}")
     return ({"company": name, "documents": docs, "gate": g, "wizard_path": WIZARD_PATH,
+             # THE INDEX, and what the declaration withheld with its reasons — read by the recurring
+             # Uploads page and by the wizard's optional group. `documents` keeps its narrower
+             # meaning (the required set the gate is computed from) so no existing caller changes.
+             "catalog": cat["documents"], "withheld": cat["withheld"],
+             "intake_path": INTAKE_PATH,
              "uses_carriers": uses_carriers, "ready": bool(health.get("ready", True))}, by_key)
 
 
