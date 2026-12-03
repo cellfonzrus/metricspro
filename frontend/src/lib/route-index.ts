@@ -109,7 +109,7 @@ export const ROUTES: RouteEntry[] = [
   // NOT "Cash Count Setup" — that is what denomination counting is called, and this page is where a
   // tenant DEFINES ITS GOAL TYPES and closing categories (mig 1072 / 1144). Labelled as cash
   // counting, an owner looking for "where do I add a tablets goal" could never find it, which is
-  // exactly what happened on 2026-12-03 (§COMMCALC-92).
+  // exactly what happened on 2026-12-03 (§COMMCALC-93).
   { path: '/closing/count-config', label: 'Goal & Count-Field Types', aliases: ['goal types', 'define goals', 'add a goal', 'new goal type', 'goal setup', 'count config', 'count fields', 'declared categories', 'tablets goal'] },
   { path: '/closing/declared-vs-captured' },
   { path: '/closing/deposit-categories' },

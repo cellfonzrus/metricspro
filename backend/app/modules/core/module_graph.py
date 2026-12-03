@@ -3143,7 +3143,7 @@ FACTS: dict[str, dict] = {
             # from THIS home's own CATEGORY_KEYS rather than a list typed in the picker — so a key
             # this classifier gains is offerable the day it exists.
             'app/modules/commcalc/plan_options.py': ('_icat',),
-            # A GOAL TYPE'S MEASURE (mig 1144, §COMMCALC-92, 2026-12-03). A tenant's declared goal
+            # A GOAL TYPE'S MEASURE (mig 1144, §COMMCALC-93, 2026-12-03). A tenant's declared goal
             # type may name what COUNTS it, and "which sales are tablets" is answered by THIS
             # classifier rather than by a sixth one: `goal_measure` groups a period's feed rows by
             # transaction and asks `resolve_chain_category` once per sale, and its whole class
@@ -3164,7 +3164,7 @@ FACTS: dict[str, dict] = {
         "question": 'WHICH FACT answers this goal type\'s achieved figure -- our own sales feed, or '
                     'a rep typing it on the closing sheet?',
         "homes": ('app/modules/commcalc/goal_measure.py',),
-        "index": ('COMMCALC-92',),
+        "index": ('COMMCALC-93',),
         "locks": ('harness_goal_measure.py',),
         # SNAPSHOT — hand-written, not `--bless`-generated, because --bless rewrites a callers block
         # to BARE lines and strips the per-caller comments (the caveat recorded in §COMMCALC-01). The

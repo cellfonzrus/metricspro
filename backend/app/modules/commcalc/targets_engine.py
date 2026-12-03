@@ -189,7 +189,7 @@ def _axis_of_rows(rows: list[dict]) -> tuple[list[str], dict]:
 def source_of(cat: str, catalog: list[dict] | None = None) -> str:
     """WHICH FACT ANSWERS THIS CATEGORY'S ACHIEVED FIGURE — dereferenced, no longer decided here.
 
-    THE DEFECT THIS LINE WAS (owner 2026-12-03, §COMMCALC-92). It used to read, in full:
+    THE DEFECT THIS LINE WAS (owner 2026-12-03, §COMMCALC-93). It used to read, in full:
 
         return SOURCE_SALES_FEED if cat in BUILTIN_UNITS else SOURCE_DECLARED
 

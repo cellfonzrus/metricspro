@@ -1189,7 +1189,7 @@ on:
       - "backend/harness_goal_rollforward.py"
       - "backend/app/modules/commcalc/goal_rollforward.py"
       - "backend/harness_target_declared_axis.py"
-      # index §COMMCALC-92 (mig 1144) — WHAT MEASURES A GOAL TYPE. The proof names ITSELF and its one
+      # index §COMMCALC-93 (mig 1144) — WHAT MEASURES A GOAL TYPE. The proof names ITSELF and its one
       # home for the same §13e reason as the lines above, plus the ONE device classifier it
       # dereferences: a change that stops it dereferencing, or that relists the class vocabulary,
       # is exactly what §F/§G exist to catch, so a change to either must not be able to skip the job.
@@ -1438,6 +1438,9 @@ on:
       - "backend/harness_rep_tier_targets.py"
       - "backend/harness_rep_tier_targets_lock.py"
       - "backend/harness_employee_target_share.py"
+      # The rep-level target EXPORT (index COMMCALC-92) divides the same baselines between the same
+      # people through the same share and footing homes, so a change to either must re-run its proof.
+      - "backend/harness_rep_target_breakdown.py"
       - "backend/app/modules/commcalc/plan_tier_targets.py"
       - "backend/app/modules/commcalc/proportional_split.py"
       - "backend/app/modules/commcalc/targets_engine.py"
@@ -2370,6 +2373,9 @@ jobs:
       - name: Run the employee target share proof (a target is proportional to the hours the person is SCHEDULED, the share is taken on CONCRETE hours so the shares sum to exactly one, the parts foot to the cent, a person the schedule holds no row for is NAMED rather than given a goal of zero, and the footing rule has exactly ONE implementation - index COMMCALC-89)
         working-directory: backend
         run: python3 harness_employee_target_share.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the rep target breakdown proof (every rep working a scope is shown beside the scope's OWN baseline, the rep column ADDS UP to it at store, market and company, a person the schedule forgot is NAMED rather than given a goal of zero, the declared unit vocabulary stays a REQUIRED argument, and neither the share nor the footing rule is recomputed - index COMMCALC-92)
+        working-directory: backend
+        run: python3 harness_rep_target_breakdown.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the declared-metric catalog lock (ONE home for what a business declares daily; no second copy of the vocabulary, no caller reaching past it - index 72)
         working-directory: backend
         run: python3 harness_metric_catalog_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -4065,7 +4071,7 @@ jobs:
         shell: bash
         run: python3 harness_goal_rollforward.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # ── A GOAL TYPE NAMES WHAT MEASURES IT (index §COMMCALC-92, mig 1144) ───────────────────────────
+  # ── A GOAL TYPE NAMES WHAT MEASURES IT (index §COMMCALC-93, mig 1144) ───────────────────────────
   # `target_axis([])` — Vzone's axis, because Vzone declares nothing — returned four hard-coded
   # wireless words, so "a target for tablets" was unreachable in EVERY tenant. The cause was that
   # "what answers this goal's achieved figure" had exactly two answers written in code: the sales
@@ -4084,7 +4090,7 @@ jobs:
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
-      - name: Run the goal-measure proof (the class vocabulary is READ from the one device classifier and never relisted, an unserved measure is refused rather than measured against nothing, a named measure DROPS the rep's typed figure instead of adding to it, the measure counts SALES not lines, every tenant answers from its own declarations with no house list behind them, the migration CHECK cannot drift from the code, the router has ONE achievement site and reads the feed once, and the four built-in categories are byte-for-byte unmoved - index COMMCALC-92)
+      - name: Run the goal-measure proof (the class vocabulary is READ from the one device classifier and never relisted, an unserved measure is refused rather than measured against nothing, a named measure DROPS the rep's typed figure instead of adding to it, the measure counts SALES not lines, every tenant answers from its own declarations with no house list behind them, the migration CHECK cannot drift from the code, the router has ONE achievement site and reads the feed once, and the four built-in categories are byte-for-byte unmoved - index COMMCALC-93)
         working-directory: backend
         shell: bash
         run: python3 harness_goal_measure.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"

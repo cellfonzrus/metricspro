@@ -1,4 +1,4 @@
-"""PROOF + LOCK for §COMMCALC-92 — a goal type names what measures it, and it DEREFERENCES.
+"""PROOF + LOCK for §COMMCALC-93 — a goal type names what measures it, and it DEREFERENCES.
 
 Owner ask 2026-12-03 (Sanjot, verbatim): *"im not able to add a target for tablets as a goal in
 vzone , im sure that is not avaivle in other tenansta also , need to let the user decide what goals
