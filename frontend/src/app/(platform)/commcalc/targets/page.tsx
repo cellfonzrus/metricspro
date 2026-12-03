@@ -16,7 +16,7 @@ import { useTargetAxis } from '@/lib/target-axis'
 // payload); this page lays them out and adds up nothing — see the module header.
 import {
   repTargetRows, repTargetColumns, repTargetSubtitle, REP_EXPORT_SCOPES, SCOPE_LABEL,
-  type RepExportScope, type RepTargetScopes,
+  type RepExportScope, type RepTargetScopes, type RepTargetBlock,
 } from '@/lib/rep-target-export'
 // WHERE MUST THE YEAR LAND (§COMMCALC-79). On THIS screen because the owner asked for the goal
 // "where the targets have to be declared"; it computes nothing and serves its own read.
@@ -241,7 +241,7 @@ export default function DailyTargetsPage() {
   function buildRepTargetPayload(): ExportPayload {
     const label = SCOPE_LABEL[repScope]
     if (!repScopes) return { title: 'Rep Targets', filename: 'rep-targets', sheets: [] }
-    const blocks = summary.map((s: any) => s.rep_targets).filter(Boolean)
+    const blocks: RepTargetBlock[] = summary.map(s => s.rep_targets).filter(Boolean)
     return {
       title: `Daily Targets — rep targets by ${label.toLowerCase()}`,
       subtitle: repTargetSubtitle(repScopes, repScope, period),
@@ -320,7 +320,7 @@ export default function DailyTargetsPage() {
               {' \u00b7 '}
               {(repScope === 'company' ? [repScopes.company]
                 : repScope === 'market' ? repScopes.markets : repScopes.stores)
-                .reduce((n: number, r: any) => n + (r.rep_count || 0), 0)} people
+                .reduce((n, r) => n + (r.rep_count || 0), 0)} people
             </span>
             <span style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
               <ExportButtons payload={buildRepTargetPayload} compact />

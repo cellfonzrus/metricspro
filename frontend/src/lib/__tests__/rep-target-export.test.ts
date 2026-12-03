@@ -9,8 +9,10 @@
 import { describe, it, expect } from 'vitest'
 import {
   repTargetRows, repTargetColumns, repTargetSubtitle, REP_EXPORT_SCOPES,
-  type RepTargetBlock, type RepTargetScopes, type AxisCat,
+  type RepTargetBlock, type RepTargetScopes, type ScopeRollup, type AxisCat,
+  type RepSheetRow,
 } from '@/lib/rep-target-export'
+import type { ExportColumn } from '@/lib/export'
 
 const CATS: AxisCat[] = [
   { key: 'activations', label: 'Activations', unit: 'count' },
@@ -48,7 +50,8 @@ const B2: RepTargetBlock = {
   foots: false,
 }
 
-const ROLL = (scope: any, group: string, blocks: RepTargetBlock[], extra: any = {}) => ({
+const ROLL = (scope: ScopeRollup['scope'], group: string, blocks: RepTargetBlock[],
+              extra: Partial<ScopeRollup> = {}): ScopeRollup => ({
   scope, group,
   stores: blocks.map(b => b.label),
   store_count: blocks.length,
@@ -74,7 +77,7 @@ const SCOPES: RepTargetScopes = {
   notice: [],
 }
 
-const cell = (cols: any[], header: string, row: any) =>
+const cell = (cols: ExportColumn[], header: string, row: RepSheetRow) =>
   cols.find(c => c.header === header)!.get(row)
 
 describe('the three scopes', () => {
