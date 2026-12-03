@@ -46,7 +46,7 @@ from app.modules.commcalc import report_columns as _rc
 # flag beside that could disagree with it), and `problems` is advice, never stored.
 ROW_FIELDS = ("key", "label", "nav", "export", "params", "line_map",
               "report_url", "run_selector", "export_selector",
-              "column_bindings", "unit_basis", "amount_sign", "pull")
+              "column_bindings", "unit_basis", "amount_sign", "metric_columns", "pull")
 # THE CONTROLS THE PULL PRESSES, and the address it may go to instead of clicking menu words
 # (owner, 2026-11-04: "How to get the filters right"). `portal_report_pull` reads FOUR facts per
 # report off `portal_calibration` — `params`, `run_selector`, `export_selector` and one of
@@ -84,13 +84,20 @@ PULL_FIELD = _prp.PULL_FIELD
 # DEREFERENCED from the home that owns it — this editor adds no vocabulary of its own, and the
 # defaults are what every existing tenant already reads by, so a report nobody has declared these on
 # is parsed byte-identically to before.
-READING_FIELDS = ("column_bindings", "unit_basis", "amount_sign")
+READING_FIELDS = ("column_bindings", "unit_basis", "amount_sign", "metric_columns")
 UNIT_BASES = _feed.UNIT_BASES
 UNIT_BASIS_LABELS = dict(_feed.UNIT_BASIS_LABELS)
 AMOUNT_SIGNS = _feed.AMOUNT_SIGNS
 AMOUNT_SIGN_LABELS = dict(_feed.AMOUNT_SIGN_LABELS)
 #: The fields a binding may name — the AXES `pos_report_feed` reads, never a category.
 BINDABLE_FIELDS = tuple(_feed.COLUMN_SYNONYMS)
+# A FOURTH READING FACT (§COMMCALC-07.7, owner 2026-12-03): on a WIDE export each measure sits in its
+# own COLUMN, so which columns those are — and whether each holds money or a count — is a declaration
+# about this tenant's own file. Dereferenced from the reader, like the three above; a column list
+# typed here with house words behind it would be the 2026-10-30 class in its worst place.
+MEASURES = _feed.MEASURES
+MEASURE_LABELS = dict(_feed.MEASURE_LABELS)
+MAX_METRIC_COLUMNS = 80       # a report declaring more measures than this is a mistake, not a tenant
 
 
 def _clean_bindings(value):
@@ -102,6 +109,38 @@ def _clean_bindings(value):
         f, h = str(field or "").strip(), str(header or "").strip()
         if f in BINDABLE_FIELDS and h:
             out[f] = h[:120]
+    return out
+
+
+def _clean_metric_columns(value):
+    """`[{column, measure, label}]` for a WIDE export's declared measures. PURE.
+
+    A MEASURELESS COLUMN IS KEPT, deliberately. The reader reports it and reads nothing from it
+    (§COMMCALC-07.7), which is a half-declared state worth keeping on the screen — dropping it here
+    would silently delete what somebody typed and leave them with no record of the column they were
+    part-way through declaring. A measure that is not one of the reader's own two is dropped, because
+    it could never be honoured; a column with no NAME is not a declaration at all.
+    """
+    out, seen = [], set()
+    for item in (value if isinstance(value, (list, tuple)) else []):
+        if isinstance(item, str):
+            item = {"column": item}
+        if not isinstance(item, dict):
+            continue
+        col = str(item.get("column") or item.get("header") or "").strip()[:120]
+        if not col or col.casefold() in seen:
+            continue
+        seen.add(col.casefold())
+        row = {"column": col, "measure": _clean_choice(item.get("measure"), MEASURES)}
+        label = str(item.get("label") or "").strip()[:120]
+        if label and label.casefold() != col.casefold():
+            # The category this column is MAPPED AS, when the file's own header is not the words the
+            # tenant declared its category under. Omitted when it adds nothing, so the stored
+            # declaration says only what was actually decided.
+            row["label"] = label
+        out.append(row)
+        if len(out) >= MAX_METRIC_COLUMNS:
+            break
     return out
 
 
@@ -194,6 +233,28 @@ def row_problems(row):
     if not row.get("export_selector"):
         out.append("no export control is declared, so the pull has to guess which button downloads "
                    "the file")
+    return out + _measure_problems(row)
+
+
+def _measure_problems(row):
+    """What a human must fix about a WIDE export's declared measures, in their words.
+
+    Said here, beside the rest of the advice, because this is the one declaration whose omission
+    reads as a working report: a column with no measure is simply not read, and the only other place
+    that says so is a warning on the import itself, after the fact. Advice and not a refusal — a
+    half-declared report is still worth keeping (see `row_problems`).
+    """
+    cols = row.get("metric_columns") or []
+    if not cols:
+        return []
+    out = []
+    blank = [c.get("column") for c in cols if not c.get("measure")]
+    if blank:
+        out.append("these columns do not say whether they hold money or a count, so nothing is read "
+                   "from them: " + ", ".join(blank))
+    if not (row.get("column_bindings") or {}).get("business_date"):
+        out.append("measures are declared as columns, but nothing says which column is the day — "
+                   "without it a figure cannot reach a day")
     return out
 
 
@@ -241,7 +302,8 @@ def row(item, calibration=None, processor=""):
            "line_map": dict(line_map),
            "column_bindings": _clean_bindings(cal.get("column_bindings")),
            "unit_basis": _clean_choice(cal.get("unit_basis"), UNIT_BASES),
-           "amount_sign": _clean_choice(cal.get("amount_sign"), AMOUNT_SIGNS)}
+           "amount_sign": _clean_choice(cal.get("amount_sign"), AMOUNT_SIGNS),
+           "metric_columns": _clean_metric_columns(cal.get("metric_columns"))}
     # DEREFERENCED from the one declaration of which controls the pull presses, so a field added
     # there reaches the editor without a second list here.
     for field in CONTROL_FIELDS:
@@ -331,7 +393,8 @@ def columns(editor_rows, existing_calibration=None, *, processor):
         # could write it, and the house default applies instead of an empty string.
         for field, cleaner in (("column_bindings", _clean_bindings),
                                ("unit_basis", lambda v: _clean_choice(v, UNIT_BASES)),
-                               ("amount_sign", lambda v: _clean_choice(v, AMOUNT_SIGNS))):
+                               ("amount_sign", lambda v: _clean_choice(v, AMOUNT_SIGNS)),
+                               ("metric_columns", _clean_metric_columns)):
             val = cleaner(item.get(field))
             if val:
                 entry[field] = val

@@ -357,6 +357,11 @@ def _units(v):
 MEASURE_AMOUNT = "amount"
 MEASURE_UNITS = "units"
 MEASURES = (MEASURE_AMOUNT, MEASURE_UNITS)
+#: What an operator reads for each. Beside the vocabulary, like `UNIT_BASIS_LABELS` above, so the
+#: editor serves the words from here rather than typing its own list — a screen offering a value the
+#: parser refuses is the second-list defect.
+MEASURE_LABELS = {MEASURE_AMOUNT: "Money — the column holds an amount",
+                  MEASURE_UNITS: "A count — the column holds how many"}
 
 #: What a declared category's `value_kind` implies about a column that feeds it. 'both' implies
 #: nothing — which is why `measure` is the declaration and this is only the cross-check.

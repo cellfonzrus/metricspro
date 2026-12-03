@@ -45181,6 +45181,10 @@ def data_source_reports(sid: str, org_id: str = ORG_ID):
                            for v in rd.UNIT_BASES],
             "amount_signs": [{"value": v, "label": rd.AMOUNT_SIGN_LABELS.get(v, v)}
                              for v in rd.AMOUNT_SIGNS],
+            # THE FOURTH READING VOCABULARY (§COMMCALC-07.7): whether a declared measure COLUMN holds
+            # money or a count. Served from the reader's own words for the same reason as the three
+            # above — a screen that typed its own list would offer a value the parser refuses.
+            "measures": [{"value": v, "label": rd.MEASURE_LABELS.get(v, v)} for v in rd.MEASURES],
             # WHERE A REPORT'S ROWS MAY LAND (§COMMCALC-85), served from the connector's OWN
             # `TARGETS` rather than listed on the screen. Empty means this connector lands nothing
             # yet, and the editor then says so instead of offering a choice that cannot be saved.
