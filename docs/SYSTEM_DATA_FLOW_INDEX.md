@@ -57590,8 +57590,9 @@ November 2026, read against production:
 | Cellfonz R Us | Sep / Oct / Nov | `ok` on all | untouched — gross profit 421,229.58 / 293,942.15 / 501,462.46 unchanged |
 | Luxelink Wireless | Sep / Oct / Nov | `ok` on all | untouched |
 | NY LOGISTICS | Sep / Oct / Nov | `ok` on all | all-zero statements are judged, and judged fine |
-| the reporting org | **September** | **`contra_without_cost`** | rebate 229,055.80 against basis 0.00; both notes raised |
-| the reporting org | Oct / Nov | `ok` | those months carry no rebate dollars under either spelling today |
+| the reporting org | **September** | **`contra_without_cost`** | rebate 229,055.80 against basis 0.00; both notes raised, gross profit still 294,771.63 |
+| the reporting org | **October** | **`contra_without_cost`** | measured again at 20:0x once the month's mislabelled period was repaired upstream: rebate 196,152.81 against basis 0.00, COGS −190,329.62, gross profit 264,468.42 against revenue 74,138.80 — the same shape, caught the same way, with no rule added for it |
+| the reporting org | November | `ok` | that month carries no rebate dollars under either spelling today |
 
 Not one amount, subtotal, gross profit or net income moved on any tenant or any month — pinned by the
 proof (§H) and by the lock, which fails the build if the module ever assigns an amount.
