@@ -13,6 +13,10 @@ from datetime import datetime, timezone
 from app.core.config import settings
 from app.modules.commcalc.calculator import safe_float
 from app.modules.account import coa, _period
+# A CREDIT IN A COST SECTION MUST HAVE A COST TO OFFSET (owner report 2026-12-03, index
+# §ACCOUNT-08). The ONE home for that test; this assembler and `statement_filter.aggregate` are
+# the two paths that publish a gross profit and both dereference it rather than carrying a copy.
+from app.modules.account import contra_integrity
 from app.modules.account import analysis as _analysis   # 2026-10-06 — THE earned crosscheck verdict (index §19.49)
 from app.modules.account.ai_limits import ACCOUNT_AI_TIMEOUT_S, ACCOUNT_AI_MAX_RETRIES
 
@@ -136,6 +140,14 @@ def _assemble(inputs, journal_rows, spec, label_map, sections_def, scope, stores
         out["gross_profit"] = _round(rev - cogs)
         out["net_operating_income"] = _round(out["gross_profit"] - opex)
         out["net_income"] = _round(out["net_operating_income"] - other)
+        # …AND THE STATEMENT SAYS WHETHER THAT GROSS PROFIT MEANS ANYTHING (§ACCOUNT-08). A contra
+        # line is a credit with meaning only against a cost; this published the difference as
+        # margin without ever asking whether the cost was there, so a month whose cost side never
+        # landed read like a profitable one. DISPLAY ONLY: `annotate` attaches `integrity` and the
+        # `note` the offending line already renders, and touches no amount — the figures above are
+        # byte-identical, flagged or not. The statement-level sentences reach `notes` through
+        # `contra_integrity.statement_notes`, which every caller that sets `pl["notes"]` includes.
+        contra_integrity.annotate(out)
     else:
         # retained earnings (computed) = accumulated prior net income + this period's net income
         retained = _round(prior_accum_ni + (current_ni or 0))
@@ -286,7 +298,7 @@ def compute_and_store(client, org_id, period):
                        prior_accum_ni=prior, current_ni=pl["net_income"])
         for stmt in (pl, bs):
             stmt["period"], stmt["scope_key"], stmt["scope_label"] = period, scope_key, scope_label
-        pl["notes"] = _notes(scope_key, include_cw)
+        pl["notes"] = _notes(scope_key, include_cw) + contra_integrity.statement_notes(pl)
         bs["notes"] = _notes(scope_key, include_cw) + (
             [] if bs["balanced"] else ["Balance sheet is not yet balanced — enter cash / opening "
                                        "balances via the Journal so Assets = Liabilities + Equity."])

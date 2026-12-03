@@ -31,6 +31,9 @@ get_bs). This is a read-only, deterministic, org-scoped display aggregation.
 """
 from app.modules.commcalc.calculator import safe_float
 from app.modules.account import _period as _per
+# The SAME contra-integrity test the statement assembler applies (index §ACCOUNT-08) — a filtered
+# statement publishes a gross profit of its own, so it must be able to say the same thing about it.
+from app.modules.account import contra_integrity
 from app.modules.account import analysis as _analysis   # 2026-10-06 — THE "freshest wins" dedupe (§19.50)
 
 
@@ -430,6 +433,10 @@ def aggregate(payloads, statement_type, structure=None):
         out["gross_profit"] = _r(rev - cogs)
         out["net_operating_income"] = _r(out["gross_profit"] - opex)
         out["net_income"] = _r(out["net_operating_income"] - other)
+        # …and whether that gross profit is a margin at all (§ACCOUNT-08). Dereferenced, not copied:
+        # one home for the test, so a filtered statement can never read healthier than the
+        # consolidated one it is a slice of. DISPLAY ONLY — no amount above is touched.
+        contra_integrity.annotate(out)
     else:
         a, l, e = sec_total.get("asset", 0), sec_total.get("liability", 0), sec_total.get("equity", 0)
         out["assets_total"], out["liabilities_total"], out["equity_total"] = a, l, e
@@ -562,7 +569,9 @@ def filtered_statement(client, org_id, period, st_type, scope, stores_csv, marke
     if st_type == "balance_sheet" and not agg.get("balanced"):
         notes.append("Balance sheet is not balanced for this store subset (opening balances / cash "
                      "are typically entered company-wide, not per store).")
-    agg["notes"] = notes
+    # The integrity sentences ride the SAME notes list the filter note uses (§ACCOUNT-08) — empty
+    # for a healthy statement, so an untouched month's notes are byte-identical to before.
+    agg["notes"] = notes + contra_integrity.statement_notes(agg)
     return {"statement": agg, "filtered": True, "scope": "filtered",
             "filtered_stores": sorted(matched_addrs), "filtered_markets": markets,
             "matched_stores": n}

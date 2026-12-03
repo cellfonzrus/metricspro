@@ -288,6 +288,7 @@ Primary code homes:
 | CORE-30 | **A relation's schema is one fact with one home** | "i upldated the commission for luxelink in ny plan but it did not get auto updated" — and the answer was that NOTHING had recalculated for anyone since early September: the Run Calculation asked the `commcalc` schema for `employees` and `stores`, which are `storeops` relations. Where does "which schema holds this relation" live, what checks it against the migrations, and what else was reading the wrong copy — including the rep self-scope, which returned *unrestricted* every time it failed? |
 | CORE-22 | **A page load never queries once per item** | "How do we avoid these extra round-trip calls? Which loop shapes really cost one trip per row and which only look like it, what is the count today, and what fails the build the day a new one ships?" |
 | COMMCALC-35 | **A device's arrival on the shelf has ONE date** | "Inventory aging in Luxelink should say sell within 10 days of receiving the phones in stock." It reads as a number change. `received_date` is NULL on all 10,525 rows house-wide — the POS export carries the unit's AGE, not a date — so three callers each derived the receipt date, and one of them read the age off the file instead, reporting 9 days in October for a unit last seen in July. Which date does "received in stock" mean here, who owns it, and what is a snapshot's age the answer to? |
+| ACCOUNT-08 | **A contra credit needs a cost, or the statement says so** | *"teh p&l is showing sept as 295000 gross profit which is wrong"* (owner 2026-12-03). The figures were exactly what the bookings said: revenue 72,497.61, device cost 0.00, device purchase rebates (contra-COGS) −229,055.80 ⇒ COGS −222,274.02 ⇒ gross profit 294,771.63, four times all revenue, with nothing on screen to tell that month from a profitable one. A contra line is a credit whose only meaning is as a reduction of a cost, and both assemblers published the difference as margin without ever asking whether the cost was there. One home (`account/contra_integrity`) now judges every credit in every cost section of every tenant's own chart, on the statement and on the market/store-filtered statement; the figure is unchanged and the statement says in plain words that it is not a margin. |
 | COMMCALC-36 | **A deadline belongs on the screen the person lands on** | "...and it should be on every sales rep's dashboard when they log in." The payable ledger and the POS snapshot both claim to know which phones are unsold, and for Luxelink they agree on twelve of 3,095. Which of the two is a rep's shelf, and what does a card say about the units whose deadline it cannot establish? |
 
 ---
@@ -8340,6 +8341,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **P&L for a range of months** (a column per month + Total, the page's lines, drill rows and filters) | the STORED `commcalc.account_statements` P&L snapshots (or their store / market filtered sum), one per month — exactly what `/accounts/pl` shows for that month | **ONE read** `account/router.pl_single_month` looped by `get_pl_range` over `_period.month_range`; layout + Total (Σ month cells, exact cents; blank months excluded, never $0.00) `account/pl_range.assemble` / `export_sheet`. Proof `harness_pl_range.py`, lock `harness_pl_range_lock.py` (§4c, 2026-09-26) |
 | **P&L for each store, one per printed page** (the page's lines, any company scope / store / market pick) | the STORED per-store `commcalc.account_statements` P&L snapshots, read through the store-filtered view — exactly what `/accounts/pl` shows with that store alone selected | `GET /account/pl/{period}` (`pl_single_month`) once per store from `PLPerStorePrint.tsx` via `plStatement.plQuery`; store list = that read's `filtered_stores`; layout `plStatement.plStatementRows` / `perStorePayload`; one page per store via `lib/export` `pageBreakBefore`. Lock `harness_pl_range_lock.py` L7c (§4d, 2026-10-01) |
 | **Has this P&L line's feed reached the end of the period, or is the figure only part of it?** Five states, not two: `measured` / `short` / `not_landed` / `unread` (the read FAILED — nothing is claimed) / `undated` (no day-dated feed). The HORIZON is the CALENDAR for a closed month and the DEEPEST feed behind the statement for an open one, both dereferenced from `feed_period` | the newest day each line's own declared feed EVENT holds inside the period — `feed_day_coverage.pl_line_feeds` names the (table, date column) pair per line, resolved from the org's own `device_cost_basis` (mig 1041) and `pl_device_reimb_source` (mig 1062); table names dereference `data_lineage_registry` | **ONE home** `commcalc/feed_day_coverage` — `period_depth` / `line_depth_note` / `coverage_depth_note` (PURE, no dollar) AND the declaration + `feed_line_depths` (the I/O leg) — dereferenced by the one pass in `coa.build_inputs`, which adds no function to a module the money proof pins AST-identical (the note passthrough, beside `honest_zero`) and carried in statement META by `statement_engine.side_meta` as `feed_coverage`. DISPLAY ONLY — not one number moves. Holes INSIDE a landed window stay `pay_data_quality.statement_month_coverage`'s question and are not re-answered. Omission does not compile: every auto revenue/COGS line declares a feed or a reason. Proofs `harness_feed_period_coverage.py` (84) + `harness_device_inventory_cogs.py` §J — §ACCOUNT-07, the +$207,645.25 November the owner reported |
+| **Does this statement's GROSS PROFIT mean anything — is every credit in a cost section backed by a cost?** Two signals: a CONTRA LINE weighed against the cost it offsets (`no_cost` / `exceeds_cost`), and a cost SECTION that nets to a credit (which is exactly the condition that makes gross profit exceed revenue) | the ASSEMBLED statement itself — the org's own `coa.pl_spec_for` sections, no feed read and no tenant vocabulary; the declared basis per contra line is `contra_integrity.CONTRA_BASIS` (spec line keys, dereferenced from `ma_store_pnl.REBATE_ROUTES`), and an UNDECLARED credit is judged against the positive cost in its own section | **ONE home** `account/contra_integrity` — `findings` / `line_note` / `statement_note` / `integrity` / `annotate` / `statement_notes` (PURE) — dereferenced by BOTH paths that publish a gross profit: `engine._assemble` (statement + persisted snapshots) and `statement_filter.aggregate` (market/store-filtered). DISPLAY ONLY — not one dollar moves; the verdict rides `pl['integrity']`, the line `note` and the statement `notes` the P&L page already renders. Proof `harness_contra_needs_a_cost.py` (47) + lock `harness_contra_needs_a_cost_lock.py` (32) — §ACCOUNT-08, the 294,771.63 September the owner reported |
 | **Expenses for a scope and period** (the Account hub column, the P&L's own expense total) | the STORED `commcalc.account_statements` P&L payload — Σ subtotals of the sections below gross profit (`analysis.EXPENSE_SECTIONS` = `('opex','other')` ≡ `statement_engine.PL_SECTIONS` minus revenue/COGS). NEVER re-summed from `commcalc.store_expenses` or any other source feed, and never netted as GP − NI | **ONE home** `account/analysis.pl_totals(payload)['expenses']` → `GET /account/overview/{period}` (the hub column + export), `router._consolidated_pl` (narrative), and the per-scope drill-down via `GET /account/pl/{period}?scope=` (the same read `/accounts/pl` does). Identity `gross_profit − expenses == net_income`. Absent P&L ⇒ NO key ⇒ 'not reported', never $0.00. Proofs `harness_account_expenses_one_home.py` (CI lock) + `prove_accounts_expenses_column.mjs` (§4, 2026-09-21) |
 | Store salary expense for a MONTH (the `payroll_gross` P&L/GP line) | `get_payroll_by_store` — ACTUAL hours where MEASURED (a closed `storeops.timelog` punch or a manual `shifts.actual_hours>0` correction), SCHEDULED hours only where NOT measured; salaried via `payroll_salary.py`, never hours×`pay_rate`. A MEASURED ZERO pays zero and never falls back. No measurement AND no schedule ⇒ WITHHELD, never $0.00 | `storeops/salary_expense.py` via `router._salary_expense_gather` → `POST /storeops/payroll-expenses/run/{period}` → `commcalc.store_expenses` `source_key='payroll_gross'` → `account/coa.py` `wages`. Proof `harness_salary_expense.py` (§14s) |
 | Withholding estimate (gross/FICA/federal/state/net) | `storeops.timelog`+`manual_hours` hours × `employees.pay_rate` × `payroll_settings` W-4 | browser: `frontend/src/lib/payroll-tax.ts computePay`; server twin: `storeops/payroll_tax_estimate.compute_pay` (§14 W3 — keep in lockstep) |
@@ -27533,6 +27535,7 @@ status word rather than a blank that reads as nil.
 | CORE-64 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
+| ACCOUNT-08 | account |
 <!-- SECTION-REGISTER:END -->
 
 ### CORE-01.6 Modules no section documents yet
@@ -57451,7 +57454,202 @@ no new feed, no new endpoint.
 
 Related: §42 / §42.7 (the device-cost basis this measures the depth of) · §COMMCALC-82 (the three-state
 discipline) · §COMMCALC-76.8 (the review quotes the P&L and was faithful) · §ACCOUNT-03 (the labour
-authority §ACCOUNT-07.2's hole sits in) · §ACCOUNT-08 (the BASIS fix the owner approved on 2026-11-30).
+authority §ACCOUNT-07.2's hole sits in) · the device-cost BASIS fix the owner approved on 2026-11-30, which has no section of its own yet (the §ACCOUNT-08 id was allocated on 2026-12-03 to the contra-credit disclosure, this section's sibling) · §ACCOUNT-08 (a contra credit needs a cost).
+
+## §ACCOUNT-08. A CONTRA CREDIT NEEDS A COST, OR THE STATEMENT SAYS SO (owner report 2026-12-03)
+
+Sanjot, verbatim: *"teh p&l is showing sept as 295000 gross profit which is wrong"*.
+
+### §ACCOUNT-08.1 What was on screen, measured live before a line was changed
+
+`account/statement_engine.statement(client, org, 'September 2026', scope='consolidated')` against
+production, read-only, 2026-12-03 (the reporting org):
+
+| line | Sept 2026 |
+|---|---|
+| Carrier commissions & incentives | 72,497.61 |
+| every other revenue line | 0.00 |
+| **Revenue** | **72,497.61** |
+| Device cost | **0.00** |
+| Device purchase rebates (contra-COGS) | **−229,055.80** |
+| Distributor fees paid | 6,781.78 |
+| **COGS** | **−222,274.02** |
+| **GROSS PROFIT** | **294,771.63** |
+
+Gross profit came out **four times total revenue**, which no month can be, and the report said
+nothing at all. Every figure is arithmetically correct — the identities
+`gross_profit == revenue − cogs` and `net_income == gross_profit − expenses` both HOLD, which is why
+`analysis.statement_crosscheck` passed the statement. A reader could not tell this month from a
+genuinely profitable one.
+
+**THE DATA REASON IS A TENANT FEED GAP, AND IT IS REPORTED, NOT CODED AROUND.** The line-level sales
+feed `commcalc.raw_sales` (what `coa._sales_union_rows` reads) holds no row for that org after
+2026-08-31, so device revenue AND device cost are both zero while the rebate, which books off a
+different feed, books in full. Nothing here fabricates a cost, hides the gap, or changes a booked
+amount. The gap was reported to the owner separately.
+
+### §ACCOUNT-08.2 THE CLASS — a derived total published without its meaning being tested
+
+A CONTRA line is a credit whose only meaning is as a reduction of a cost. The platform booked it,
+subtotalled it into the cost section, and published the difference as gross profit **without ever
+asking whether the cost it offsets was there**. The general fact that was wrong is not "this org's
+device rebate is too big in September"; it is *"a derived total was published without its own meaning
+being tested"* — and that is true of every contra line, every cost section and every tenant.
+
+**It had already surfaced twice in its INSTANCE form, and both repairs were instance repairs.**
+`device_cogs.unpriced_handsets_note` exists (2026-10-19) because an order-type allowlist dropped 77
+handsets' COST while their REBATE booked anyway — "the contra-COGS overtook the COGS it was meant to
+net against", in that module's own header, measured at −180,191.91 of rebate against 164,730.35 of
+cost. That note can only speak when a handset was priced-and-dropped. Here NOTHING activated, so
+nothing was dropped, and nothing spoke. The pricing evidence fix was right and stays; what was
+missing was the test one level up, where the total is published.
+
+### §ACCOUNT-08.3 The mechanism — one home, both assemblers, two signals
+
+**ONE HOME** `backend/app/modules/account/contra_integrity.py` (pure; no client, no feed read):
+
+| function | what it answers |
+|---|---|
+| `findings(sections, gross_profit, revenue)` | every credit in a cost section, weighed against the cost it offsets |
+| `line_note(f)` / `statement_note(f)` | the sentence a reader sees, on the line and on the statement |
+| `integrity(sections, …)` | the verdict: `ok` / `contra_without_cost` / `cost_section_is_a_credit` / `not_measured` |
+| `annotate(payload)` | attaches the verdict to an assembled P&L and the note to the offending line |
+| `statement_notes(payload)` | the sentences a caller building `pl['notes']` must merge |
+
+**TWO SIGNALS, deliberately different in cost and in precision.**
+
+1. **LINE.** A credit in a cost section is weighed against its basis: the DECLARED cost lines when the
+   line is declared (`CONTRA_BASIS` — spec line keys only, and the contra line key itself is
+   dereferenced from `ma_store_pnl.REBATE_ROUTES`, which already declares each presentation's line
+   and sign), otherwise the positive cost in its OWN section. `no_cost` when that basis is
+   immaterial, `exceeds_cost` when the credit is larger than it, with the shortfall named. So
+   coverage never depends on anybody maintaining a list: the declaration only makes the diagnosis
+   more precise ("Device cost is $0.00" rather than "this section holds little cost"), and a contra
+   line nobody has declared yet — including a journal-appended one — is still caught.
+2. **TOTAL.** A cost SECTION that nets to a credit. Cheap, declaration-free, and it is exactly the
+   condition that makes gross profit exceed revenue, so it catches a shape no single line explains.
+
+**BOTH PATHS THAT PUBLISH A GROSS PROFIT DEREFERENCE IT**, because one fixed and the other not is
+the same defect wearing a hat: `engine._assemble` (the statement, every scope, and the persisted
+snapshots) and `statement_filter.aggregate` (the market/store-filtered statement). Neither carries a
+copy of the test, and neither re-derives gross profit for it — the verdict REPORTS the payload's own
+figure.
+
+**IT IS JUDGED ON THE ASSEMBLED STATEMENT, WHICH IS WHY IT IS RIGHT FOR EVERY TENANT.** Whatever an
+org's own chart declares (`coa.pl_spec_for`), a credit sitting in one of ITS cost sections is weighed
+against the cost in THAT statement. There is no tenant vocabulary to default to another tenant's
+words (owner directive 2026-10-30), because the test is structural: a tenant with no device feed, one
+presenting rebates as income (`pl_rebate_presentation='income'` — a positive revenue line, never a
+contra), one on the device-margin block, and one nobody has configured are all judged by their own
+sections.
+
+### §ACCOUNT-08.4 WHY A NOTE, AND NOT A REFUSAL TO COMPUTE GROSS PROFIT
+
+Both were on the table; the choice is deliberate and is recorded here so it is not re-litigated.
+
+- Gross profit is dereferenced by the stored snapshots, retained earnings, the trend and projection
+  engines, royalty, valuation and the finance hub. A `None` there turns ONE wrong-looking number into
+  a dozen missing ones, and any caller that coerces it to `0.00` would hide the defect HARDER than
+  the note does.
+- The figure is not arithmetically wrong. It is correctly computed from bookings whose cost half has
+  not arrived — which is precisely what the reader must be told, and is not something a blank can
+  say.
+- The house already has this shape for a measurement that cannot be trusted:
+  `labour_coverage.coverage_note` (*"Salary for September 2026 is NOT measured: this month has no
+  expense rows of its own…"*) and `device_cogs.unpriced_handsets_note`. This is their sibling, one
+  level up.
+
+So the amount stays, exactly as booked, and the statement says in plain words that it is not a
+margin. What a reader now sees for that September, generated:
+
+> *Cost of Goods Sold for this period totals a CREDIT of $222,274.02: $229,055.80 of credits are
+> booked against $6,781.78 of cost. Gross profit ($294,771.63) is therefore NOT a margin — it is
+> larger than all revenue ($72,497.61), which no month can be. Nothing has been changed: the figures
+> are as booked, and it is the cost side of this period that is missing. Do not read this period's
+> gross profit, or anything built on it, until that cost has landed.*
+
+and, on the rebate line itself:
+
+> *This line is a CREDIT of $229,055.80 against a cost of $0.00: the cost it nets against (Device
+> cost, Distributor device payments (PayGo, paid)) is $0.00 on this statement, so it is NOT margin —
+> it is a cost that has not landed. …*
+
+**NO SCREEN CHANGED.** Both sentences ride the two passthroughs the P&L page already renders —
+`st.notes` and the per-line `l.note` (`frontend/src/app/(platform)/accounts/pl/page.tsx`) — so this
+is a backend change with no layout to eyeball.
+
+### §ACCOUNT-08.5 Measured on all four tenants, live, after the change
+
+`statement(..., scope='consolidated')` for every tenant × September / October (both month spellings) /
+November 2026, read against production:
+
+| tenant | periods | verdict | notes |
+|---|---|---|---|
+| Cellfonz R Us | Sep / Oct / Nov | `ok` on all | untouched — gross profit 421,229.58 / 293,942.15 / 501,462.46 unchanged |
+| Luxelink Wireless | Sep / Oct / Nov | `ok` on all | untouched |
+| NY LOGISTICS | Sep / Oct / Nov | `ok` on all | all-zero statements are judged, and judged fine |
+| the reporting org | **September** | **`contra_without_cost`** | rebate 229,055.80 against basis 0.00; both notes raised |
+| the reporting org | Oct / Nov | `ok` | those months carry no rebate dollars under either spelling today |
+
+Not one amount, subtotal, gross profit or net income moved on any tenant or any month — pinned by the
+proof (§H) and by the lock, which fails the build if the module ever assigns an amount.
+
+### §ACCOUNT-08.6 Duplicate check (build gate) — what was checked, what was reused
+
+- **`analysis.pl_totals` / `analysis.statement_crosscheck`** — the existing "do this payload's
+  identities hold" home. Checked first: its two identities HELD on the defective month, because they
+  are arithmetic ones that hold by construction. **Not extended and not duplicated**: a plausibility
+  verdict is a different question, and adding it there would have flipped the stored `ok` flag of
+  every past snapshot. Stated here so the next reader does not add a second plausibility check.
+- **`device_cogs.unpriced_handsets_note`** — the instance-level note for dropped handset prices.
+  **Reused as the precedent and left in place**; it answers "which handsets lost their price", not
+  "is this credit backed by a cost".
+- **`feed_day_coverage` / §ACCOUNT-07** — "has this line's feed reached the period". A sibling
+  disclosure, deliberately NOT the same question: it reports feed DEPTH per line, and would say
+  nothing about a feed that landed in full with a credit nobody can net. Left untouched.
+- **`ma_store_pnl.REBATE_ROUTES`** — already the one home for which P&L line a rebate books to and
+  with which sign. **Dereferenced**, so this module spells no rebate line key of its own.
+- **`labour_coverage.coverage_note`** — reused as the tone and placement precedent for a note on an
+  untrustworthy figure.
+- **`engine._assemble` / `statement_filter.aggregate`** — the two existing assemblers. **Extended**
+  (one call each) rather than wrapped in a new reporting path.
+- No new table, no migration, no new feed, no new endpoint, no new screen.
+
+### §ACCOUNT-08.7 What the lock holds
+
+`backend/harness_contra_needs_a_cost_lock.py` (**32 checks**, stdlib, no I/O beyond this repo's own
+source) fails the build when:
+
+- a second contra-basis map or a second copy of the verdict strings appears anywhere in the backend;
+- **either assembler stops dereferencing** `contra_integrity.annotate` in the function that publishes
+  its `gross_profit`, or starts carrying its own copy of the test;
+- a P&L `notes` assignment stops merging `contra_integrity.statement_notes` — that overwrite is
+  exactly how the persisting path would have thrown the sentence away;
+- the module spells a rebate line key instead of dereferencing `REBATE_ROUTES`;
+- a tenant, carrier, vendor or product name enters the module's code (RULE TWO);
+- **the diagnosis writes money** — it may only ever assign `integrity`, `note` and `notes`;
+- the proof or the lock is not run by a workflow.
+
+Both are run by `.github/workflows/tests.yml` (job *"A contra credit needs a cost, or the statement
+says so"*), wired the day they were written.
+
+### §ACCOUNT-08.8 Files
+
+`backend/app/modules/account/contra_integrity.py` (NEW — the one home) ·
+`backend/app/modules/account/engine.py` (`_assemble` calls `annotate`; the persisted `pl['notes']`
+merge) · `backend/app/modules/account/statement_filter.py` (`aggregate` calls `annotate`; the
+filtered `notes` merge) · `backend/app/modules/account/statement_engine.py` (the persisting path's
+`notes` merge) · **proof** `backend/harness_contra_needs_a_cost.py` (**47 checks**: the reported
+month as the regression, the silent genuine month, the exceeds-cost shape, the income route, an
+undeclared credit, four tenants, both assemblers, and the byte-identical-dollars pin) · **lock**
+`backend/harness_contra_needs_a_cost_lock.py` (**32 checks**) ·
+`.github/workflows/tests.yml` · `backend/app/modules/core/module_graph.py`
+(fact `contra_cost_basis`).
+
+Related: §ACCOUNT-07 (the feed-depth sibling of this disclosure) · §4 / §4a (the P&L and its lines) ·
+§42 / §42.7 (the device-cost basis whose absence this month exposed) · §19.49
+(`statement_crosscheck` — the arithmetic identities that HELD) · §19.18 (one fact, one home,
+dereferenced).
 
 ## §COMMCALC-87. A TIER THRESHOLD MAY BE A RATIO, AND A RATIO ANSWERS WITH ITS BASIS (owner ask 2026-11-17, mig `1142`)
 

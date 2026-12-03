@@ -239,7 +239,7 @@ check("the oracle is a real statement (revenue booked from the fixture's device 
 
 
 def without_store_detail(pay):
-    """THE ONE INTENDED DIFFERENCE, set aside — and nothing else (index §4e).
+    """THE INTENDED DIFFERENCES, set aside — and nothing else (index §4e, §ACCOUNT-08).
 
     A STORE scope's per-line drill `detail` is dropped from both sides of the identity, because the
     pre-change `engine._scoped` stored `{}` there for every scope but consolidated and the fix is
@@ -248,6 +248,14 @@ def without_store_detail(pay):
     regression in the drill-down a reader actually had still fails here."""
     out = json.loads(json.dumps(pay, sort_keys=True))
     for scope, st in out.items():
+        # THE SECOND SET-ASIDE, equally narrow (index §ACCOUNT-08, 2026-12-03). Every P&L payload now
+        # carries `integrity` — the verdict on whether a credit in a cost section has a cost to
+        # offset — and the oracle below predates it. It is a DIAGNOSIS, not a figure: the module that
+        # writes it is pinned unable to assign an amount (harness_contra_needs_a_cost_lock.py §f) and
+        # every dollar is pinned byte-identical across annotation (harness_contra_needs_a_cost.py §H).
+        # Only this one key is dropped: the per-line `note` and the statement `notes` are still
+        # compared verbatim on both sides, so a spurious SENTENCE on this fixture still fails here.
+        st.pop("integrity", None)
         if not str(scope).startswith("store:"):
             continue
         for sec in st.get("sections") or []:
@@ -280,8 +288,13 @@ check("…and it TIES to the line it sits under",
       round(sum(_opex_line["detail"].values()), 2) == round(_opex_line["amount"], 2) == 1000.0)
 check("…where the pre-change oracle had an EMPTY drill-down (the defect the oracle pinned)",
       ORACLE["store:" + A]["sections"][2]["lines"][3]["detail"] == {})
+# `without_store_detail` is applied to BOTH sides here for the one reason given in its docstring —
+# the §ACCOUNT-08 diagnosis key, which the oracle predates — and it changes nothing about a
+# consolidated scope (asserted above), so this check still compares the whole consolidated payload,
+# drill-down included.
 check("the CONSOLIDATED drill-down is unchanged by all of this",
-      payload(L_empty, coa.PL_SPEC, [A, B])["consolidated"] == ORACLE["consolidated"])
+      without_store_detail(payload(L_empty, coa.PL_SPEC, [A, B]))["consolidated"]
+      == without_store_detail(ORACLE)["consolidated"])
 _mut = base_tables(HOUSE)
 _mut["raw_sales"][1]["ext_price"] = 40.01
 check("NEGATIVE CONTROL: one cent moved in the fixture breaks the comparison (the pin is not vacuous)",
