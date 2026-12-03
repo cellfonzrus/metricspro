@@ -102,3 +102,42 @@ def read_excel(contents: bytes, **read_excel_kw):
         if action == "unchanged":
             raise                              # the member IS there — a different problem; be honest
         return pd.read_excel(io.BytesIO(fixed), **read_excel_kw), action
+
+
+def looks_like_workbook(contents: bytes) -> bool:
+    """True when these bytes ARE a workbook, by SIGNATURE — never by filename.
+
+    THE ONE HOME of that question (§COMMCALC-07.7). A filename is a label an exporter chose and an
+    email client may have rewritten; the first four bytes are what the reader will actually meet. The
+    sibling defect this replaces is `core/upload_format` (§CORE-20.10), where a media type guessed
+    from the filename made every provider read 400.
+    """
+    return describe(contents) in ("xlsx", "xls")
+
+
+def read_rows(contents: bytes, *, sheet=0) -> list:
+    """Workbook bytes → list-of-lists, header row FIRST, every cell a trimmed string.
+
+    THE ONE HOME of "a workbook's bytes become a table", dereferenced by
+    `portal_report_pull.read_table` so that every portal adapter can read an attachment that arrived
+    as a workbook rather than as CSV. It reads through THIS module's own tolerant `read_excel`, so the
+    two archive shapes that make openpyxl refuse a real export are repaired here too and are not a
+    second problem for each caller to discover.
+
+    `dtype=str` and `header=None`: this function's job is to hand back exactly what the sheet says,
+    with no header inference and no type coercion — a feed's own `header_score` decides which row is
+    the header (a portal prints a banner above it) and a feed's own parsers decide what a cell means.
+    A blank cell reads as `""`, never as the string "nan", which is what pandas would otherwise hand
+    on and what a money parser would then read as a value.
+    """
+    df, _action = read_excel(contents, header=None, dtype=str, sheet_name=sheet)
+    out = []
+    for rec in df.itertuples(index=False, name=None):
+        row = []
+        for cell in rec:
+            if cell is None or cell != cell:          # None or NaN
+                row.append("")
+            else:
+                row.append(str(cell).strip())
+        out.append(row)
+    return out

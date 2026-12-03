@@ -50,6 +50,7 @@ from app.modules.commcalc.merchant_portals import iso_date, money
 # The column-vocabulary MECHANISM lives in ONE home (§COMMCALC-36) and the VOCABULARY lives here.
 # `norm`, `map_headers` and `header_score` below are DEREFERENCES of it, kept at their old spellings
 # and signatures so every existing caller reads the same code it always did.
+from app.modules.commcalc import feed_shape as _fs
 from app.modules.commcalc import report_columns as rc
 
 # ── the columns a POS report line can carry ──────────────────────────────────────────────────────
@@ -333,6 +334,251 @@ def _units(v):
         return 0
 
 
+# ── A METRIC THAT SITS IN A COLUMN, NOT IN A ROW (§COMMCALC-07.7) ────────────────────────────────
+# TWO SHAPES OF ONE REPORT, and only one of them could be read. The shape this module was written for
+# is LONG: one row per (day, store, worker, category), the category NAMED in a cell. The shape a
+# back-office KPI export actually has is WIDE: one row per (day, store, worker) and every measure in
+# its OWN COLUMN — thirty-eight of them on the export that exposed this. Read as long, a wide export
+# produces nothing at all and says "no column names the report line", which is true and useless.
+#
+# WHICH COLUMNS HOLD MEASURES IS DECLARED, AND THE DECLARATION IS REQUIRED. `metric_columns` on the
+# source's (or the report's) `portal_calibration` names the export's OWN headers. There is no default
+# and there can never be one: a default list of column names would be one tenant's vocabulary wearing
+# a house default's clothes, which is exactly what the 2026-10-30 directive bans — the device-line
+# report that told a tenant it had sold nothing did it by defaulting to the other tenant's POS labels.
+# Nothing declared ⇒ nothing is read as a metric and the reader says so.
+#
+# WHETHER A COLUMN HOLDS MONEY OR A COUNT IS ALSO DECLARED, per column (`measure`). It is a fact about
+# the FILE — the same kind of fact as `column_bindings` and `unit_basis` beside it — and not the same
+# fact as the declared category's `value_kind`, which is a fact about the CATEGORY. They will usually
+# agree; where they disagree the reader WARNS and reads the file's declaration, because the file is
+# what it is reading. A column declared without a measure is REPORTED and not read: money landing in
+# a units column is a silent misstatement, and a guess between the two is a coin toss on money.
+MEASURE_AMOUNT = "amount"
+MEASURE_UNITS = "units"
+MEASURES = (MEASURE_AMOUNT, MEASURE_UNITS)
+
+#: What a declared category's `value_kind` implies about a column that feeds it. 'both' implies
+#: nothing — which is why `measure` is the declaration and this is only the cross-check.
+_VALUE_KIND_MEASURE = {"amount": MEASURE_AMOUNT, "count": MEASURE_UNITS}
+
+
+def _declared_metric_columns(calibration):
+    """The raw declaration, in either accepted shape, or []. PURE."""
+    declared = (calibration or {}).get("metric_columns") or []
+    if isinstance(declared, dict):
+        # {"GP": "amount", ...} — the shape an editor saving a form would naturally produce.
+        return [{"column": k, "measure": v} for k, v in declared.items()]
+    if isinstance(declared, (list, tuple)):
+        return [({"column": d} if isinstance(d, str) else dict(d))
+                for d in declared if isinstance(d, (str, dict))]
+    return []
+
+
+def resolve_metric_columns(header_row, declared):
+    """(resolved, problems) for a WIDE export's declared metric columns. PURE.
+
+    `resolved` is `[{column, index, measure, label}]` in declared order — `column` as the tenant
+    spelled it, `index` where it really is on this file, `label` what the match ladder is asked about
+    (the declared label when given, else the file's own header, because the header IS what a person
+    reading the export would call it). `problems` names every declared column this file cannot honour
+    and why, so an export whose headers moved reads as a configuration problem and not as a quiet
+    zero.
+
+    A column is found by its exact header first and by the normalized spelling second — the same
+    `norm` the rest of this module matches with, so case, spacing and punctuation do not matter and
+    there is no second normalizer."""
+    header = [str(c or "") for c in (header_row or [])]
+    exact = {}
+    loose = {}
+    for i, c in enumerate(header):
+        exact.setdefault(c.strip(), i)
+        n = norm(c)
+        if n:
+            loose.setdefault(n, i)
+    resolved, problems, claimed = [], [], set()
+    for d in (declared or []):
+        name = str(d.get("column") or d.get("header") or "").strip()
+        if not name:
+            problems.append({"column": "", "why": "a declared metric column has no column name"})
+            continue
+        measure = str(d.get("measure") or "").strip().lower()
+        if measure and measure not in MEASURES:
+            problems.append({"column": name,
+                             "why": "measure must be %s" % " or ".join(MEASURES)})
+            continue
+        idx = exact.get(name)
+        if idx is None:
+            idx = loose.get(norm(name))
+        if idx is None:
+            problems.append({"column": name, "why": "this export has no such column"})
+            continue
+        if idx in claimed:
+            problems.append({"column": name, "why": "two declarations name the same column"})
+            continue
+        claimed.add(idx)
+        resolved.append({"column": name, "index": idx, "measure": measure or "",
+                         "label": str(d.get("label") or "").strip() or header[idx].strip()})
+    return resolved, problems
+
+
+def _measure_for(spec, metric_key, catalog):
+    """(measure, note) — the file's own declaration, cross-checked against the declared category.
+
+    The declaration wins; a disagreement is REPORTED. With no declaration the category's `value_kind`
+    cannot stand in for one (see the note above), so the answer is ("", why) and the column is not
+    read."""
+    declared = spec.get("measure") or ""
+    entry = next((m for m in (catalog or []) if str(m.get("key") or "").strip() == (metric_key or "")),
+                 None)
+    implied = _VALUE_KIND_MEASURE.get(str((entry or {}).get("value_kind") or "").strip().lower(), "")
+    if declared:
+        if implied and implied != declared:
+            return declared, ("column %r is declared as %s and the category it feeds is declared %s "
+                              "— the file's own declaration is used"
+                              % (spec.get("column"), declared, implied))
+        return declared, ""
+    return "", ("column %r does not say whether it holds money or a count, so nothing is read from "
+                "it. Declare measure: amount or measure: units on it."
+                % (spec.get("column"),))
+
+
+def _where_and_who(raw, idx, resolve_store, store_code_default):
+    """(store_code, store_raw, employee) for one data row. ONE home, because BOTH shapes of this
+    report need it and "which cell says where, and what if it is unmapped" must not have two answers.
+
+    An unresolvable store keeps the report's own spelling in `store_raw` and resolves to None, which
+    is what marks the row unplaced — the figure is still evidence, so it is still stored, and it is
+    excluded from store totals rather than attributed to nobody."""
+    store_raw = (str(_cell(raw, idx.get("store_code")) or "").strip()
+                 or str(_cell(raw, idx.get("store_label")) or "").strip()
+                 or str(store_code_default or "").strip())
+    store_code = None
+    if store_raw:
+        store_code = store_raw
+        if resolve_store is not None:
+            try:
+                store_code = resolve_store(store_raw) or None
+            except Exception:
+                store_code = None
+    employee = str(_cell(raw, idx.get("employee")) or "").strip() or None
+    return store_code, store_raw, employee
+
+
+def _is_rollup_row(raw, idx):
+    """True when this row is the export's own TOTAL line rather than a record.
+
+    The word rule is `feed_shape`'s (§COMMCALC-07.7) — whole cell, so a worker or a store whose NAME
+    contains the word is not deleted. Asked of the identity cells and of the first cell, which is
+    where every export prints it. The long path has never needed this: a totals line there carries no
+    date and no category and is already refused. A WIDE export's totals line carries the same date as
+    the records above it and every measure filled in, so landing it would DOUBLE the store's day.
+    """
+    cells = [_cell(raw, idx.get("employee")), _cell(raw, idx.get("store_code")),
+             _cell(raw, idx.get("store_label"))]
+    if raw:
+        cells.append(raw[0])
+    return any(_fs.is_total_label(c) for c in cells)
+
+
+def _normalize_wide(table, *, idx, declared_cols, catalog, lm, stale, sign_name, warnings, org_id,
+                    source_id, connector, report_key, resolve_store, store_code_default):
+    """A WIDE export → the SAME rows the long path produces. PURE.
+
+    One row per (day, store, worker, DECLARED COLUMN), so everything downstream — the dedupe, the
+    natural key, `metric_authority.lines_from_feed`, the catalog's fold — is unchanged and cannot
+    tell the two shapes apart. That is the whole point: this is a second READER, never a second
+    landing, a second grain or a second answer to what a store-day did.
+    """
+    rows_out, skipped, unmapped = [], [], {}
+    resolved, problems = resolve_metric_columns(table[0], declared_cols)
+    for pr in problems:
+        warnings.append("Declared metric column %r is not read: %s." % (pr["column"], pr["why"]))
+    if "business_date" not in idx:
+        warnings.append("No column on this export names the day. Map the export's own date header on "
+                        "this source's column bindings — without it a figure cannot reach a day.")
+        return {"rows": [], "skipped": [], "unmapped": [], "stale_map": stale[:50],
+                "warnings": warnings}
+    if not resolved:
+        warnings.append("This source declares its metrics as COLUMNS and none of them is on this "
+                        "export, so nothing was read. The export's own columns are: %s."
+                        % (", ".join(str(c) for c in table[0] if str(c or "").strip())[:300]))
+        return {"rows": [], "skipped": [], "unmapped": [], "stale_map": stale[:50],
+                "warnings": warnings}
+    # Resolved ONCE per column, not once per row: which category a column feeds and whether it holds
+    # money is a fact about the FILE, so asking it 3,000 times would be the same answer 3,000 times —
+    # and, worse, 3,000 copies of the same warning.
+    plan, notes = [], []
+    for spec in resolved:
+        key, basis = match_metric(spec["label"], catalog=catalog, line_map=lm)
+        measure, note = _measure_for(spec, key, catalog)
+        if note:
+            notes.append(note)
+        if not measure:
+            continue
+        plan.append({**spec, "metric_key": key, "basis": basis, "measure": measure})
+        if not key:
+            # REPORTED FROM THE DECLARATION, not from the data. A column nothing declares is an
+            # admin's mapping worklist item whether or not today's file happens to carry a figure in
+            # it — in the long shape an unmapped LINE only exists when it appears, but an unmapped
+            # COLUMN exists the moment it is declared, and a worklist that empties itself on a quiet
+            # day is how a column stays unmapped for a month.
+            unmapped.setdefault(norm(spec["label"]), {"line": spec["label"], "basis": basis,
+                                                      "units": 0, "amount": 0.0, "rows": 0})
+    for note in notes:
+        if note not in warnings:
+            warnings.append(note[0].upper() + note[1:])
+    if not plan:
+        return {"rows": [], "skipped": [], "unmapped": [], "stale_map": stale[:50],
+                "warnings": warnings}
+    for lineno, raw in enumerate(table[1:], start=2):
+        if not any(str(c or "").strip() for c in raw):
+            continue                                        # a blank separator row
+        if _is_rollup_row(raw, idx):
+            skipped.append({"line": lineno, "why": "the export's own total row, not a record"})
+            continue
+        day = iso_date(_cell(raw, idx.get("business_date")))
+        if not day:
+            skipped.append({"line": lineno, "why": "no date on the row"})
+            continue
+        store_code, store_raw, employee = _where_and_who(raw, idx, resolve_store, store_code_default)
+        for spec in plan:
+            cell = _cell(raw, spec["index"])
+            if str(cell or "").strip() == "":
+                continue                                    # the export leaves a measure blank
+            units = _units(cell) if spec["measure"] == MEASURE_UNITS else 0
+            amount = earned_amount(cell, sign_name) if spec["measure"] == MEASURE_AMOUNT else 0.0
+            if not units and not amount:
+                continue                                    # a declared zero is not a figure
+            row_out = {
+                "org_id": org_id, "source_id": source_id, "portal_key": connector,
+                "report_key": report_key, "business_date": day,
+                "store_code": store_code, "store_label": store_raw or None,
+                "employee_name": employee,
+                "metric_key": spec["metric_key"] or UNCLASSIFIED_KEY, "metric_basis": spec["basis"],
+                "line_label": spec["label"], "units": units, "amount": amount,
+                "source_line": lineno,
+            }
+            if not spec["metric_key"]:
+                u = unmapped.setdefault(norm(spec["label"]),
+                                        {"line": spec["label"], "basis": spec["basis"], "units": 0,
+                                         "amount": 0.0, "rows": 0})
+                u["units"] += units
+                u["amount"] = round(u["amount"] + amount, 2)
+                u["rows"] += 1
+            rows_out.append(row_out)
+    if stale:
+        warnings.append("%d mapped report line(s) point at a category this tenant no longer declares."
+                        % len(stale))
+    if unmapped:
+        warnings.append("%d declared metric column(s) are not mapped to a declared category — map "
+                        "them on this source, or add the category. Their figures are reported, not "
+                        "counted." % len(unmapped))
+    return {"rows": dedupe(rows_out), "skipped": skipped[:50], "warnings": warnings,
+            "unmapped": sorted(unmapped.values(), key=lambda x: -x["amount"])[:50],
+            "stale_map": stale[:50]}
+
+
 def normalize(table, *, catalog=None, line_map=None, calibration=None, org_id=None, source_id=None,
               connector=None, report_key=None, resolve_store=None, store_code_default=None):
     """One exported POS report → `{rows, skipped, warnings, unmapped, stale_map}`. PURE.
@@ -373,6 +619,17 @@ def normalize(table, *, catalog=None, line_map=None, calibration=None, org_id=No
             "binding to fall back to the usual headers. The export's own columns are: %s."
             % (", ".join(repr(str(bindings.get(f))) for f in missed), ", ".join(missed),
                ", ".join(str(c) for c in table[0] if str(c or "").strip())[:300]))
+    # WIDE OR LONG — decided by the DECLARATION, never by sniffing the file (the header of this
+    # module's §COMMCALC-07.7 block says why there is no default). Nothing declared ⇒ the long path
+    # below, byte-for-byte what every existing tenant already gets.
+    declared_cols = _declared_metric_columns(cal)
+    keys = {str(m.get("key") or "").strip() for m in (catalog or []) if m.get("key")}
+    lm, stale = _norm_line_map(dict(line_map or {}) or (cal.get("line_map") or {}), keys)
+    if declared_cols:
+        return _normalize_wide(table, idx=idx, declared_cols=declared_cols, catalog=catalog, lm=lm,
+                               stale=stale, sign_name=sign_name, warnings=warnings, org_id=org_id,
+                               source_id=source_id, connector=connector, report_key=report_key,
+                               resolve_store=resolve_store, store_code_default=store_code_default)
     if "line_label" not in idx:
         if missed:
             return {"rows": [], "skipped": [], "unmapped": [], "stale_map": [],
@@ -380,8 +637,6 @@ def normalize(table, *, catalog=None, line_map=None, calibration=None, org_id=No
         return {"rows": [], "skipped": [], "unmapped": [], "stale_map": [],
                 "warnings": ["No column on this export names the report line (the category). Map the "
                              "export's own header on this source's column synonyms."]}
-    keys = {str(m.get("key") or "").strip() for m in (catalog or []) if m.get("key")}
-    lm, stale = _norm_line_map(dict(line_map or {}) or (cal.get("line_map") or {}), keys)
     for lineno, raw in enumerate(table[1:], start=2):
         label = str(_cell(raw, idx.get("line_label")) or "").strip()
         day = iso_date(_cell(raw, idx.get("business_date")))
@@ -405,18 +660,8 @@ def normalize(table, *, catalog=None, line_map=None, calibration=None, org_id=No
         # revenue needs all three. Resolving only the classified lines is precisely what left a live
         # tenant's unclassified money with no date and no operator on it, and so unable to reach the
         # day it belonged to.
-        store_raw = (str(_cell(raw, idx.get("store_code")) or "").strip()
-                     or str(_cell(raw, idx.get("store_label")) or "").strip()
-                     or str(store_code_default or "").strip())
-        store_code = None
-        if store_raw:
-            store_code = store_raw
-            if resolve_store is not None:
-                try:
-                    store_code = resolve_store(store_raw) or None
-                except Exception:
-                    store_code = None
-        employee = str(_cell(raw, idx.get("employee")) or "").strip() or None
+        store_code, store_raw, employee = _where_and_who(raw, idx, resolve_store,
+                                                         store_code_default)
         row_out = {
             "org_id": org_id, "source_id": source_id, "portal_key": connector,
             "report_key": report_key, "business_date": day,

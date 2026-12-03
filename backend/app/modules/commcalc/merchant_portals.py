@@ -34,6 +34,10 @@ by path). The runtime that drives a browser with these descriptors is merchant_p
 import re
 from datetime import date, datetime
 
+# The platform's one home for the feed-SHAPE rules a portal export needs (stdlib-only, so this module
+# stays import-clean): "does this cell say total" is answered there, not here.
+from app.modules.commcalc import feed_shape as _fs
+
 # ── settlement roles ─────────────────────────────────────────────────────────────────────────────
 # Which SIDE of the daily tally a portal's money belongs to. The closing module's recon reads this to
 # decide whether a row answers the "external credit card / white machine" field or the POS card tender.
@@ -382,16 +386,18 @@ def _cell(row, idx):
     return row[idx]
 
 
-_TOTALS_WORDS = ("total", "totals", "grand total", "subtotal", "sub total", "summary", "report total")
-
-
 def _is_totals_row(row):
     """A portal export's trailing TOTALS row must never become a settlement day (it would double the
-    day). Detected by a totals word in any of the first three cells with no parseable date anywhere."""
-    head = " ".join(str(c or "").strip().lower() for c in list(row)[:3])
-    if not head:
-        return False
-    return any(w in head for w in _TOTALS_WORDS)
+    day). Detected by a totals word standing alone in any of the first three cells.
+
+    DEREFERENCED since §COMMCALC-07.7: the word rule is `feed_shape.is_rollup_label`, the platform's
+    one home for "does this cell say total". This function used to carry its own copy and tested it as
+    a SUBSTRING of the three cells joined — so an export whose first cells name something that merely
+    CONTAINS the word ("Total Wireless") lost that row to a totals line that was never there. The
+    vocabulary is unchanged (total / totals / grand total / subtotal / sub total / summary / report
+    total); what changed is that the cell must BE the word, which is the rule the sibling copy in
+    `onboarding_intake` already had and had already written the reason for."""
+    return any(_fs.is_rollup_label(c) for c in list(row)[:3])
 
 
 # ── the normalizer — the fixture-proven core ─────────────────────────────────────────────────────

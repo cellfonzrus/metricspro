@@ -227,10 +227,17 @@ def date_range(src_row, processor, today=None):
 def read_table(payload, filename="", header_score=None):
     """Report payload → list-of-lists (header row first). PURE.
 
-    Accepts CSV/TSV text or bytes (what every portal here exports) and an already-parsed list of
-    lists. XLSX is delegated to the platform's existing workbook reader at the call site — this
-    function's job is to never let an encoding or delimiter quirk become a parsing bug that reaches
-    money.
+    Accepts CSV/TSV text or bytes (what every portal here exports), an already-parsed list of lists,
+    AND a WORKBOOK — .xlsx/.xls bytes are handed to the platform's one tolerant workbook reader
+    (`xlsx_tolerant.read_rows`). This function's job is to never let an encoding, a delimiter quirk
+    or a container format become a parsing bug that reaches money.
+
+    THE WORKBOOK BRANCH IS HERE AND NOT AT EACH CALL SITE (§COMMCALC-07.7). This docstring used to
+    say XLSX was "delegated to the call site" — and NO call site did it, so an .xlsx report (what a
+    back-office portal emails) decoded as latin-1 and raised `_csv.Error` out of the csv reader: an
+    uncaught 500 on the upload door and a swallowed failure in the sweep. "Which container is this
+    payload in" is one question with one answer for every adapter, so it is answered once, here,
+    where every adapter already asks for its table.
 
     `header_score(row) -> int` is how a FEED says which row is the real header: portals commonly
     print a title/date banner above it, and "how many cells look like my columns" is the only
@@ -241,6 +248,12 @@ def read_table(payload, filename="", header_score=None):
         return []
     if isinstance(payload, (list, tuple)):
         return [list(r) for r in payload]
+    if isinstance(payload, (bytes, bytearray)):
+        # BY SIGNATURE, never by filename — see `xlsx_tolerant.looks_like_workbook`. A workbook's
+        # bytes decode "successfully" as latin-1, so the text path below cannot be trusted to notice.
+        from app.modules.commcalc import xlsx_tolerant as _xl
+        if _xl.looks_like_workbook(bytes(payload)):
+            return _header_first(_xl.read_rows(bytes(payload)), header_score)
     if isinstance(payload, bytes):
         for enc in ("utf-8-sig", "utf-8", "latin-1"):
             try:
@@ -260,14 +273,22 @@ def read_table(payload, filename="", header_score=None):
     except csv.Error:
         delim = "\t" if (filename or "").lower().endswith((".tsv", ".txt")) and "\t" in sample else ","
     rows = [r for r in csv.reader(io.StringIO(text), delimiter=delim)]
-    if header_score is not None:
-        for i, r in enumerate(rows[:12]):
-            try:
-                if int(header_score(r) or 0) >= 2:
-                    return [list(x) for x in rows[i:]]
-            except Exception:
-                continue
-    return [list(x) for x in rows]
+    return _header_first(rows, header_score)
+
+
+def _header_first(rows, header_score=None) -> list:
+    """Drop whatever a portal printed ABOVE the real header row. ONE copy of that rule, because both
+    containers need it and a workbook carries the same banner the CSV export does."""
+    rows = [list(r) for r in (rows or [])]
+    if header_score is None:
+        return rows
+    for i, r in enumerate(rows[:12]):
+        try:
+            if int(header_score(r) or 0) >= 2:
+                return rows[i:]
+        except Exception:
+            continue
+    return rows
 
 
 # ── browser navigation (calibration-first, hints-second, honest failure third) ───────────────────

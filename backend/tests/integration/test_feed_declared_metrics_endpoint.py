@@ -269,3 +269,142 @@ def test_a_source_that_is_not_a_pos_report_login_is_refused_with_the_reason(wire
     r = api_client.post(UPLOAD, data={"source_id": "src-other", "org_id": HOUSE},
                         files={"file": ("x.csv", _csv([["Category"], ["a"]]), "text/csv")})
     assert r.status_code == 400 and "POS report" in r.text
+
+
+# ═════ A MEASURE IN A COLUMN, AND A WORKBOOK ON THE WIRE (§COMMCALC-07.7) ════════════════════════
+# The export a back-office portal emails is WIDE (one row per worker, each measure in its own column)
+# and arrives as .xlsx. Before this, the first shape produced no rows at all and the second raised
+# `_csv.Error` out of the csv reader — an uncaught 500 on this very door. Both are proved here
+# THROUGH THE APP, for three tenants, because the pure tests cannot see either: one is the container
+# the client puts on the wire, and the other is a declaration the ROUTER has to pass down.
+#
+# EACH TENANT DECLARES ITS OWN COLUMN NAMES, which is what makes the leak test armed. A default list
+# of column names would be one tenant's vocabulary behind a house default — the 2026-10-30 class —
+# so the test asserts that a tenant's file is unreadable under another tenant's declaration.
+KPI_REPORT = "worker_kpi"
+#: Per tenant: (money column, count column). Deliberately different words in each, and ORG_C's are
+#: the house org's words with different capitalisation — so normalisation is proved not to be leakage.
+KPI_COLS = {HOUSE: ("Margin", "Parcels"), ORG_B: ("Gross Profit", "Boxes"), ORG_C: ("margin", "parcels")}
+KPI_MONEY = {HOUSE: 321.45, ORG_B: 654.32, ORG_C: 987.65}
+
+
+def _kpi_calibration(org):
+    money_col, count_col = KPI_COLS[org]
+    return {KPI_REPORT: {
+        "column_bindings": {"employee": "Worker", "business_date": "Day", "store_code": "Shop"},
+        "metric_columns": [{"column": money_col, "measure": "amount", "label": CATS[org][0][1]},
+                           {"column": count_col, "measure": "units", "label": CATS[org][0][1]}]}}
+
+
+def _kpi_rows(org, *, day=DAY):
+    money_col, count_col = KPI_COLS[org]
+    return [["Worker", "Shop", "Day", money_col, count_col],
+            [WHO[org], STORE[org], day, KPI_MONEY[org], 4],
+            ["Total", "", day, KPI_MONEY[org], 4]]
+
+
+def _workbook(rows):
+    """A REAL .xlsx on the wire — the container the mail sweep and the browser actually deliver."""
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Worker Scorecard"])          # the banner every back-office export prints
+    for r in rows:
+        ws.append(list(r))
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+@pytest.fixture
+def wired_kpi(wired):
+    wired.seed("commcalc.data_source", [
+        {"org_id": org, "id": "src-" + org[-2:], "processor": "pos_report", "label": "Portal",
+         "portal_reports": [{"key": "item_sales", "label": "Item Sales"},
+                            {"key": KPI_REPORT, "label": "Worker KPI"}],
+         "portal_calibration": _kpi_calibration(org)}
+        for org in ORGS])
+    return wired
+
+
+def _post_kpi(api_client, org, payload, *, source_org=None, name="Employee KPI.xlsx"):
+    src = "src-" + (source_org or org)[-2:]
+    return api_client.post(UPLOAD + "?org_id=" + org,
+                           data={"source_id": src, "report_key": KPI_REPORT},
+                           files={"file": (name, payload,
+                                           "application/vnd.openxmlformats-officedocument."
+                                           "spreadsheetml.sheet")})
+
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_a_workbook_whose_measures_are_columns_lands_for_every_tenant(wired_kpi, api_client, org):
+    r = _post_kpi(api_client, org, _workbook(_kpi_rows(org)))
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["delivered"] is True, out
+    key = CATS[org][0][0]
+    mine = [row for row in wired_kpi.rows("commcalc.portal_metric_day")
+            if row.get("org_id") == org and row.get("report_key") == KPI_REPORT]
+    assert {row["metric_key"] for row in mine} == {key}, mine
+    assert sum(row["amount"] or 0 for row in mine) == KPI_MONEY[org], "the money column is money"
+    assert sum(row["units"] or 0 for row in mine) == 4, "the count column is a count"
+    assert {row["business_date"] for row in mine} == {DAY}
+    assert {row["store_code"] for row in mine} == {STORE[org]}
+
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_the_exports_own_total_row_is_never_landed_as_a_worker(wired_kpi, api_client, org):
+    """A WIDE total row carries the same date and every measure filled in, so landing it doubles the
+    store's day. The long shape never had to refuse one: there, a total row has no date."""
+    r = _post_kpi(api_client, org, _workbook(_kpi_rows(org)))
+    assert r.status_code == 200, r.text
+    mine = [row for row in wired_kpi.rows("commcalc.portal_metric_day")
+            if row.get("org_id") == org and row.get("report_key") == KPI_REPORT]
+    assert not any((row.get("employee_name") or "").strip().lower() == "total" for row in mine)
+    assert sum(row["amount"] or 0 for row in mine) != KPI_MONEY[org] * 2, "the day was doubled"
+
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_one_tenants_column_vocabulary_cannot_read_anothers_file(wired_kpi, api_client, org):
+    """ARMED against the 2026-10-30 class. Each tenant's columns are its own words; a file written in
+    a DIFFERENT tenant's words must read as nothing identified and SAY so — never fall back to
+    another tenant's declaration, and never land a figure under this tenant."""
+    stranger = next(o for o in ORGS if KPI_COLS[o][0] != KPI_COLS[org][0]
+                    and KPI_COLS[o][0].lower() != KPI_COLS[org][0].lower())
+    r = _post_kpi(api_client, org, _workbook(_kpi_rows(stranger)))
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["delivered"] is False, "a file in another tenant's words must land nothing"
+    assert out["warnings"], "and it must say so, rather than report a quiet zero"
+    assert any(KPI_COLS[org][0] in w for w in out["warnings"]), \
+        "the warning names the column THIS tenant declared and this file does not carry"
+    landed = [row for row in wired_kpi.rows("commcalc.portal_metric_day")
+              if row.get("org_id") == org and row.get("report_key") == KPI_REPORT]
+    assert not landed
+
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_declaring_no_columns_leaves_the_long_shape_exactly_as_it_was(wired_kpi, api_client, org):
+    """The declaration decides the shape, so a tenant that has declared none keeps today's reader."""
+    wired_kpi.seed("commcalc.data_source", [
+        {"org_id": o, "id": "src-" + o[-2:], "processor": "pos_report", "label": "Portal",
+         "portal_reports": [{"key": "item_sales", "label": "Item Sales"}],
+         "portal_calibration": {}} for o in ORGS])
+    body = _csv([["Date", "Employee", "Category", "Quantity", "Net Sales"],
+                 [DAY, WHO[org], CATS[org][0][1], 3, 150.0]])
+    r = api_client.post(UPLOAD + "?org_id=" + org,
+                        data={"source_id": "src-" + org[-2:], "report_key": "item_sales"},
+                        files={"file": ("export.csv", body, "text/csv")})
+    assert r.status_code == 200, r.text
+    assert r.json()["rows_ingested"] == 1
+
+
+def test_a_workbook_is_read_by_its_bytes_and_not_by_the_name_the_mail_client_gave_it(
+        wired_kpi, api_client):
+    """The attachment's filename is a label an exporter chose and a mail client may have rewritten;
+    the first four bytes are what the reader will meet. `core/upload_format` (§CORE-20.10) is the
+    same defect on the vision path — guessed from the name, 400 every time."""
+    r = _post_kpi(api_client, HOUSE, _workbook(_kpi_rows(HOUSE)), name="attachment.dat")
+    assert r.status_code == 200, r.text
+    assert r.json()["delivered"] is True
