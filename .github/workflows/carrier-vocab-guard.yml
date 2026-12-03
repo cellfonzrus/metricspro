@@ -4088,14 +4088,13 @@ jobs:
         working-directory: backend
         shell: bash
         run: python3 harness_goal_measure.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the goal-type unit + integration suites (three tenant shapes end to end through the real axis and drill-down handlers)
-        working-directory: backend
-        shell: bash
-        run: |
-          python3 -m pytest -q \
-            tests/unit/test_a_goal_type_names_what_measures_it.py \
-            tests/integration/test_a_declared_goal_is_measured_not_typed.py \
-            | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      # The pytest suites are DELIBERATELY NOT re-run here. `tests/conftest.pytest_collection_modifyitems`
+      # marks by DIRECTORY, so `tests/unit/test_a_goal_type_names_what_measures_it.py` (24) and
+      # `tests/integration/test_a_declared_goal_is_measured_not_typed.py` (14) are already run by
+      # tests.yml's `backend-unit` (`pytest tests -m unit`) and `backend-integration`
+      # (`pytest tests -m integration`) — which are also the only jobs that install
+      # requirements-dev.txt, the file pytest is in. A second step here would run the same tests a
+      # second time in a job that has no pytest, which is how this job first went red.
 
   # ── ONE HOME FOR "HOW MANY WILL SELL NEXT" (index §COMMCALC-49) ─────────────────────────────────
   # The velocity/horizon projection and the "is this sale line a device" test were each written TWICE
