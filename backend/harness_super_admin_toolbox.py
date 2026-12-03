@@ -241,10 +241,18 @@ for rel in HUB_CONSUMERS:
     check("E4 %-44s dereferences the hub viewer gate" % rel,
           "useHubGate(" in code_only(read(os.path.join(FE, rel))),
           "a tiled hub that does not ask lib/hub-gate.ts offers pages its viewer cannot open (§CORE-06)")
+# A screen may also read the tenant page list through a ONE HOME that itself reads TENANT_NAV — the
+# §CORE-65 shape, where `lib/tenant-type-surface.ts` owns the catalog so two super-admin screens cannot
+# derive it differently. The home is named here, and `harness_tenant_type_surface.py` §A3 is what keeps
+# IT honest (it fails the build if that module stops reading TENANT_NAV). What must never happen is a
+# screen reaching for bare `NAV`, and that is still refused below.
+TENANT_NAV_HOMES = {"@/lib/tenant-type-surface"}
 for rel in MUST_TENANT_NAV:
     src = code_only(read(os.path.join(FE, rel)))
     names = [n.strip() for m3 in imp_re.finditer(src) for n in m3.group(1).split(",")]
-    check("E3 %-44s reads TENANT_NAV" % rel, "TENANT_NAV" in names and "NAV" not in names,
+    via_home = any(h in src for h in TENANT_NAV_HOMES)
+    check("E3 %-44s reads TENANT_NAV" % rel,
+          ("TENANT_NAV" in names or via_home) and "NAV" not in names,
           "a tenant configuration screen would list the platform copies")
 lay = dict(consumers).get(os.path.join("app", "(platform)", "layout.tsx"), "")
 check("E4 the sidebar filters groups with platformOK(g, user) before any rendering",

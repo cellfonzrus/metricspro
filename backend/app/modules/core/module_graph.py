@@ -3143,6 +3143,54 @@ FACTS: dict[str, dict] = {
             # from THIS home's own CATEGORY_KEYS rather than a list typed in the picker — so a key
             # this classifier gains is offerable the day it exists.
             'app/modules/commcalc/plan_options.py': ('_icat',),
+            # A GOAL TYPE'S MEASURE (mig 1144, §COMMCALC-93, 2026-12-03). A tenant's declared goal
+            # type may name what COUNTS it, and "which sales are tablets" is answered by THIS
+            # classifier rather than by a sixth one: `goal_measure` groups a period's feed rows by
+            # transaction and asks `resolve_chain_category` once per sale, and its whole class
+            # vocabulary is this home's own CATEGORY_KEYS / CATEGORY_LABELS, so a class this
+            # classifier gains is a goal measure the day it exists.
+            # ⚠ IT GATES DIFFERENTLY FROM THE TWO PAY CALLERS ABOVE, and that is the point: both
+            # `device_vocabulary.box_class_of` (declared box departments) and `line_class.device_of`
+            # (`activation_details_rules.devices.enabled`) gate on something that exists so turning a
+            # dimension on cannot MOVE WHAT ANYONE IS PAID. A goal pays nobody and books nothing, so
+            # gating a MEASURE on a money switch would only mean an admin declares a Tablets goal,
+            # sees zero and is told nothing. No priority and no rule here is touched, so no
+            # multi-month or box money moves; `harness_goal_measure.py` §G pins that both gates still
+            # dereference this home and that the measure does not read the pay switch.
+            'app/modules/commcalc/goal_measure.py': ('_icat',),
+        },
+    },
+    'goal_measure_authority': {
+        "question": 'WHICH FACT answers this goal type\'s achieved figure -- our own sales feed, or '
+                    'a rep typing it on the closing sheet?',
+        "homes": ('app/modules/commcalc/goal_measure.py',),
+        "index": ('COMMCALC-93',),
+        "locks": ('harness_goal_measure.py',),
+        # SNAPSHOT — hand-written, not `--bless`-generated, because --bless rewrites a callers block
+        # to BARE lines and strips the per-caller comments (the caveat recorded in §COMMCALC-01). The
+        # derived edges were verified by RUNNING the guard afterwards.
+        #
+        # THE DEFECT THIS HOME REPLACED was one line with two answers written into it:
+        # `targets_engine.source_of` returned the sales feed for a built-in wireless word and a rep's
+        # DECLARATION for everything else, so a tenant could add a goal type but only one somebody
+        # hand-types every day — and "a target for tablets" was unreachable in all four tenants.
+        "callers": {
+            # WHAT IS TARGETABLE, AND WHAT ANSWERS IT. `source_of` no longer decides; it asks
+            # `authority_of`, which is also what the editor and the achievement merge ask, so a goal
+            # cannot be measured on one screen and typed on another. The four built-ins are answered
+            # BEFORE this call and are byte-for-byte unmoved.
+            'app/modules/commcalc/targets_engine.py': ('_gm',),
+            # THE ONE ACHIEVEMENT ASSEMBLY. `_goal_achievement_by_store_day` serves all four target
+            # surfaces (the drill-down, the summary, the action plan and the report cards), and
+            # `merge_authorities_by_store` is what makes a named measure WIN rather than being added
+            # to a rep's typed figure — §ACCOUNT-03 at the goal grain. The single-store reader
+            # `_declared_by_day_for_targets` was DELETED in the same change rather than left beside
+            # it, because only one of two readers would have learned about a measured goal.
+            'app/modules/commcalc/router.py': ('_goal_measure',),
+            # THE EDITOR. `GET /closing/metric-catalog` OFFERS the measures (RULE THREE) and
+            # `PUT /closing/count-config` validates a picked one through the ONE parser, so a value
+            # the platform cannot read can never be stored as a goal measured by nothing.
+            'app/modules/closing/router.py': ('_goal_measure',),
         },
     },
     'payout_slice_evidence': {
@@ -3448,7 +3496,7 @@ FACTS: dict[str, dict] = {
     'period_stored_spelling': {
         "question": 'Which spelling is this month STORED under, and which spellings must a filter match?',
         "homes": ('app/modules/account/_period.py',),
-        "index": ('19.47', 'CORE-65'),
+        "index": ('19.47', 'CORE-66'),
         "locks": ('harness_period_one_spelling.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
@@ -3460,7 +3508,7 @@ FACTS: dict[str, dict] = {
             'app/modules/account/projection_engine.py': ('_period',),
             'app/modules/account/recon.py': ('_period',),
             'app/modules/account/residual_subs.py': ('parse_period', 'recent_period_keys'),
-            # §CORE-65 — `_canonical_period`: this file carried its OWN month-name table
+            # §CORE-66 — `_canonical_period`: this file carried its OWN month-name table
             # (`_ACC_MONTHS`) to spell the prior month's label. Deleted; the label now comes from
             # this home. Added BY HAND, not blessed (§50).
             'app/modules/account/router.py': ('_canonical_period', '_pd', '_period', 'parse_period',
@@ -3486,7 +3534,7 @@ FACTS: dict[str, dict] = {
             # `rep_commissions` for ONE month and must match both of its stored spellings, so the
             # month is expanded by THIS home. Added BY HAND, not blessed (§50).
             'app/modules/commcalc/labour_actuals.py': ('_pk',),
-            # §CORE-65 (owner report 2026-12-03) — the REFUSAL at a writer. A month name with no
+            # §CORE-66 (owner report 2026-12-03) — the REFUSAL at a writer. A month name with no
             # year ('october') is not a spelling any reader finds and there is no spelling of it
             # that would be, so a landing must decline it rather than store it; this module turns
             # `period_shape` / `incomplete_period_reason` into that 400, for every module's

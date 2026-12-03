@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { api, fmt } from '@/lib/client'
 import { usePeriod } from '@/lib/period-context'
+import GoalTypesLink from '@/components/commcalc/GoalTypesLink'
 import { useAuth } from '@/lib/auth-context'
 import ReportExportBar, { type ExportColumn } from '@/components/ReportExportBar'
 import DrillDownPanel, {
@@ -147,6 +148,7 @@ export default function RepCoachingPage() {
         <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 14, margin: '4px 0 0' }}>
           Which KPIs each rep met vs missed, and the money they&apos;re leaving on the table (incentive below tier + chargebacks). Sorted by biggest opportunity.
         </p>
+        <GoalTypesLink note="The KPIs coached here are the goal types this business declares." />
       </div>
 
       {/* PAY THEY HAD ALREADY EARNED — above the tier table on purpose. A gate missed by one or two

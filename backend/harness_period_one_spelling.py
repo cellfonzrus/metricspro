@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ONE MONTH, ONE STORED SPELLING — proof + un-wiring lock (owner report 2026-10-06, index §19.47;
-§I–§L are §CORE-65, owner report 2026-12-03 — a month name with NO YEAR, the hole this lock's own
+§I–§L are §CORE-66, owner report 2026-12-03 — a month name with NO YEAR, the hole this lock's own
 orphan test could not see).
 
 Owner, comparing two surfaces: *"first check the gross profit report vs the account dashboard the
@@ -417,7 +417,7 @@ for rel in (ENGINE, STMT, ACC_RT, RECON, AUTO, ATT, COA):
 
 
 # ═══ I. A MONTH NAME WITH NO YEAR — the same class, the hole the orphan test could not see ════
-# §CORE-65. Owner report 2026-12-03: a tenant's October commission statement was committed with
+# §CORE-66. Owner report 2026-12-03: a tenant's October commission statement was committed with
 # box reading `october`. 1,320 rows, $255,756.67 of payout, landed under the literal 'october' and
 # are found by NO reader — October's P&L reads $0 revenue, $0 COGS.
 #
@@ -526,7 +526,7 @@ check("J8 the ledger door refuses BEFORE the family-scoped wipe, so nothing half
 check("J8b the ledger door is the ONE that respells the period, because it already did",
       "_landing_period(" in LAND
       and sum(1 for d_ in DOORS if "_landing_period(" in (func_src(CC_RT, d_) or "")) == 1,
-      "every other door refuses only — respelling is a second change (§CORE-65.6)")
+      "every other door refuses only — respelling is a second change (§CORE-66.6)")
 MAPPED = func_src(CC_RT, "_ingest_mapped_df") or ""
 check("J9 the mapped door refuses BEFORE it stamps the period on a row",
       MAPPED.index("_gate_period(") < MAPPED.index('"period": period'))
@@ -660,7 +660,7 @@ check("J18 the shape is named by the home, never spelled out by a caller",
       all(lit not in code_only_full(CC_RT) for lit in ('"month_no_year"', "'month_no_year'")),
       "a caller comparing the literal stops dereferencing the constant")
 
-# §L — the INTEGRATION half of §CORE-65 (the real `_ledger_land_rows` driven against the in-memory
+# §L — the INTEGRATION half of §CORE-66 (the real `_ledger_land_rows` driven against the in-memory
 # client, proving a refusal writes nothing and empties nothing) lives in
 # `harness_period_gate_integration.py`. It is split by DEPENDENCY, not by subject: it imports the
 # real router and therefore FastAPI, and this file is stdlib-only and runs in the dependency-free

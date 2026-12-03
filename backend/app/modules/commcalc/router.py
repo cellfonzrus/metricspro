@@ -118,6 +118,7 @@ from app.modules.commcalc import plan_impact
 from app.modules.commcalc import b2b_sweep
 from app.modules.commcalc import sales_analyzer
 from app.modules.commcalc import sales_comparison as _salescmp
+from app.modules.commcalc import goal_measure as _goal_measure
 from app.modules.commcalc import sales_recon
 from app.modules.commcalc import sales_derive
 from app.modules.commcalc import ingest_store_guard as _isg
@@ -346,7 +347,7 @@ def _canon_period(period):
 
 def _gate_period(period):
     """REFUSE a month with no year, and hand the period back untouched — `core.period_gate
-    .refuse_incomplete_period`, dereferenced (index §CORE-65). Every door in this file goes through
+    .refuse_incomplete_period`, dereferenced (index §CORE-66). Every door in this file goes through
     this or `_landing_period` below, so none of them can disagree about which spellings are
     storable, and the rule itself lives in ONE place shared with the other modules' writers rather
     than in a copy per router. Refuse-only is the default because respelling the period is a second
@@ -358,7 +359,7 @@ def _gate_period(period):
 def _landing_period(period):
     """The refusal above, THEN the canonical spelling — `core.period_gate.landing_period`,
     dereferenced. For the commission ledger alone, which already stored the canonical spelling
-    before the gate existed (index §CORE-65)."""
+    before the gate existed (index §CORE-66)."""
     from app.modules.core.period_gate import landing_period as _lp
     return _lp(period)
 
@@ -1181,7 +1182,7 @@ async def _ingest_custom_report(report_key, file, period, org_id, rdef=None):
     # Honor the report's period_mode: 'none' → capture periodless (ignore any month the sweep supplied).
     if (rdef or {}).get("period_mode") == "none":
         period = ""
-    period = _gate_period(period)        # §CORE-65 — a month with no year is refused, not dated
+    period = _gate_period(period)        # §CORE-66 — a month with no year is refused, not dated
     pm = parse_period(period) if period else {"month": 0, "year": 0}
     records = df.to_dict("records")
     rows = []
@@ -1355,7 +1356,7 @@ async def _upload_file_impl(
     belong to (their Begin Date); a mismatch is rejected (pass force=true to override) so a file
     can't be mislabeled into the wrong month — the bug that wiped a month's residual trend."""
     require_org(org_id)
-    # the month this file is filed under, through the door-side one home (§CORE-65): a month with no
+    # the month this file is filed under, through the door-side one home (§CORE-66): a month with no
     # year is refused here, before the file is read, and the stored spelling is the canonical one
     period = _gate_period(period)
 
@@ -4712,7 +4713,7 @@ def _ingest_mapped_df(org_id, report_key, table, rules, df, *, period="", carrie
         raise HTTPException(400, "A commission statement lands through the Commission Ledger page "
                                  "(Import file, or Upload several months) or the onboarding intake — the one "
                                  "path that classifies it, keys it and replaces a month cleanly. Nothing was written.")
-    # THE PERIOD, through the door-side one home — BEFORE a single row carries it (index §CORE-65).
+    # THE PERIOD, through the door-side one home — BEFORE a single row carries it (index §CORE-66).
     # This door used to stamp the caller's literal and a ZERO year, so a period box reading 'october'
     # landed rows that no reader of October 2026 could ever match.
     period = _gate_period(period)
@@ -5613,7 +5614,7 @@ def _ledger_land_rows(client, org_id, rows, source_report, period, filename=None
     except ValueError:
         raise HTTPException(400, "source_report (a carrier code or template key) is required")
     # A month with NO year is matched by no reader, and there is no spelling of it that would be —
-    # refused here, before the wipe, so nothing half-lands (index §CORE-65). The door-side one home
+    # refused here, before the wipe, so nothing half-lands (index §CORE-66). The door-side one home
     # decides; this landing does not re-derive the test and never invents the year.
     stored_period = _landing_period(period) if period else period
     for r in rows:                                       # ONE identity, ONE spelling, on every row
@@ -11433,7 +11434,7 @@ async def commission_import_commit(
         df = _read_upload_df(contents, getattr(file, "filename", ""))
     except Exception as e:
         raise HTTPException(400, f"Could not read file: {e}")
-    period = _gate_period(period)        # same refusal as /upload-mapped (§CORE-65)
+    period = _gate_period(period)        # same refusal as /upload-mapped (§CORE-66)
     pm = parse_period(period) if period else {"month": 0, "year": 0}
     base = {"org_id": org_id}
     if period:
@@ -24235,7 +24236,7 @@ def save_commission_mtd(period: str, plan_id: str = "", org_id: str = ORG_ID, to
     else changes and a recalculation never disturbs this record. Recomputes from the SAME helper the
     preview uses, then delete-then-inserts this (org, period, plan)'s rows so a re-save is idempotent."""
     require_org(org_id)
-    period = _gate_period(period)   # §CORE-65 — a month with no year is refused, not dated
+    period = _gate_period(period)   # §CORE-66 — a month with no year is refused, not dated
     if not period:
         raise HTTPException(400, "period required")
     if not plan_id:
@@ -33248,24 +33249,73 @@ def _lines_for(by_store: dict, code: str) -> list:
     return (by_store or {}).get(c) or (by_store or {}).get(c.upper()) or []
 
 
+def _goal_feed_measured_by_store_day(client, org_id, catalog, sale_rows):
+    """WHAT THIS TENANT'S FEED SAYS each store achieved, per day, for every goal type that NAMES a
+    measure (mig 1144). {} when the tenant declares no measured goal — which is every tenant on the
+    day this ships, so nobody's figure moves.
+
+    THE CLASSIFIER IS DEREFERENCED, NOT REBUILT. `installment_category` has been the ONE device
+    classifier since 2026-09-28 (index §6n); `load_category_rules` puts this org's own
+    `installment_category_rule` rows ahead of the built-in tail, and `_is_accessory` is the SAME
+    accessory verdict every other sales read here uses, so a case sold with a tablet can never
+    out-vote the tablet. A second rule list for "is this a tablet" is the duplicate defect.
+
+    THE STORE SPELLING IS RESOLVED BY `_store_code_resolver` — the same mapping the actuals and the
+    trending already use, so a goal keyed on B-3PL meets sales the feed spells "3 Palisade Ave
+    Yonkers". Folding it a second time inside the measure is how a store silently reads zero.
+
+    NO SECOND READ OF THE FEED: `sale_rows` are the union rows `_fetch_actuals` already paid for and
+    hands back through its `rows_out` out-parameter. [] on any failure, so a goal degrades to a
+    measured absence rather than 500-ing a target screen."""
+    if not _goal_measure.feed_keys(catalog or []):
+        return {}
+    try:
+        from app.modules.commcalc import installment_category as icat
+        rules = icat.load_category_rules(client, org_id)
+        acfg = _accessory_config(client, org_id)
+        is_acc = lambda r: _is_accessory(r.get("department"), r.get("category"),      # noqa: E731
+                                        r.get("product_desc"), acfg)
+        return _goal_measure.feed_measured_by_store_day(
+            sale_rows or [], catalog, rules=rules,
+            catalog_cat_of=icat.build_catalog_category_lookup(client, org_id),
+            is_accessory=is_acc, resolve_store=_store_code_resolver(client, org_id))
+    except Exception:
+        return {}
+
+
+def _goal_achievement_by_store_day(client, org_id, catalog, date_from, date_to, sale_rows=None):
+    """WHAT EACH STORE ACHIEVED for every declared goal type, per day — from whichever authority the
+    goal type itself names. THE ONE construction site, so the four target surfaces (the drill-down,
+    the summary, the action plan and the report cards) cannot disagree about a goal's achievement.
+
+    ONE AUTHORITY PER GOAL TYPE, NEVER A SUM (§ACCOUNT-03 at the goal grain): where a goal names a
+    measure the feed answers and a rep's typed figure is DROPPED; where it names none the rep answers
+    exactly as before mig 1144. `goal_measure.merge_authorities_by_store` is the one place that
+    decides, asked here rather than in four loops."""
+    # ONE SPELLING OF A STORE CODE BEFORE THE MERGE. The two authorities arrive keyed by different
+    # routes — the closing reader by the code a declaration was filed under, the feed measure by what
+    # `_store_code_resolver` returns — and 'b-1115' beside 'B-1115' would merge as two stores, which
+    # is how $289 of July shifts became a phantom store once already. Upper-cased because that is the
+    # fold `_declared_for` already applies when it looks a store up.
+    def _upper_keyed(m):
+        return {str(k or '').strip().upper(): v for k, v in (m or {}).items()}
+    declared = _upper_keyed(_declared_by_store_day_for_targets(client, org_id, date_from,
+                                                               date_to, catalog))
+    feed = _upper_keyed(_goal_feed_measured_by_store_day(client, org_id, catalog, sale_rows))
+    return _goal_measure.merge_authorities_by_store(declared, feed, catalog or [])
+
+
 def _declared_for(by_store: dict, code: str) -> dict:
     """This store's declarations out of the period-wide map, matched as _lines_for matches."""
     c = str(code or "").strip()
     return (by_store or {}).get(c) or (by_store or {}).get(c.upper()) or {}
 
 
-def _declared_by_day_for_targets(client, org_id, store_code, date_from, date_to, catalog=None):
-    """What one store declared per day over a range — DEREFERENCED from the closing module.
-
-    closing/router._declared_by_day is the one reader of a declaration across both physical stores
-    (daily_closing.counts and closing_metric_line, mig 1072). This wrapper exists only to keep the
-    import lazy, exactly as _target_catalog does, and to degrade to {} so a target screen still
-    renders if the closing module or the new tables are unavailable."""
-    try:
-        from app.modules.closing.router import _declared_by_day as _dbd
-        return _dbd(client, org_id, store_code, date_from, date_to, catalog=catalog) or {}
-    except Exception:
-        return {}
+# `_declared_by_day_for_targets` (one store at a time) was DELETED by mig 1144's change. It answered
+# the same question as `_declared_by_store_day_for_targets` at a narrower grain, and the drill-down
+# that used it now narrows the period-wide map with `_declared_for` exactly as the other three target
+# surfaces do. Two readers of one question is the duplicate the index rules forbid, and only one of
+# them would have learned about a measured goal.
 
 
 def _target_lines(client, org_id, period, store_code: str = "", grain: str = "month"):
@@ -34003,7 +34053,10 @@ def get_target_calendar(
                                                    target_lines=tlines, catalog=catalog)
 
     shifts = _fetch_shifts(client, start, end, org_id)
-    actuals = _fetch_actuals(client, org_id, cperiod)
+    # `rows_out`: the same union rows answer "which goal types does this tenant MEASURE from its
+    # feed" (mig 1144) without a second read. An out-parameter; `actuals` is unchanged.
+    _sale_rows: list = []
+    actuals = _fetch_actuals(client, org_id, cperiod, rows_out=_sale_rows)
     rep_arg = rep if scope == 'rep' and rep else None
 
     hours_by_day = targets_engine.scope_hours_by_day(shifts, store_code, rep_arg)
@@ -34014,9 +34067,14 @@ def get_target_calendar(
     # STORE fact — nobody types them per rep — so a rep scope reads the store's figures unprorated;
     # the rep-share proration below then applies to the target, not to what was declared.
     if catalog:
+        # WHICHEVER AUTHORITY EACH GOAL TYPE NAMES (mig 1144), through the one helper every other
+        # target surface uses — so this drill-down and the summary cannot disagree about a goal.
+        # Keyed per store, then narrowed to the one this scope is on.
         actuals_by_day = targets_engine.merge_declared_actuals(
-            actuals_by_day, _declared_by_day_for_targets(client, org_id, store_code, start,
-                                                         end - _timedelta(days=1), catalog))
+            actuals_by_day, _declared_for(
+                _goal_achievement_by_store_day(client, org_id, catalog, start,
+                                               end - _timedelta(days=1), sale_rows=_sale_rows),
+                store_code))
     month_end = end - _timedelta(days=1)
 
     # ★ A TARGET IS PROPORTIONAL TO THE HOURS THE PERSON IS SCHEDULED ★ (owner, 2026-12-02: *"a
@@ -34314,8 +34372,12 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
         shifts = _fetch_shifts(client, start, end, org_id)
     except Exception as e:
         print(f"WARN targets summary shifts failed: {e}"); shifts = []
+    # `rows_out` so the SAME union rows already paid for answer a second question — which goal types
+    # this tenant MEASURES from its feed (mig 1144) — rather than reading the feed twice. An
+    # out-parameter, exactly as the Daily Action Plan's peer gap uses it; it never changes the return.
+    _sale_rows: list = []
     try:
-        actuals = _fetch_actuals(client, org_id, cperiod)
+        actuals = _fetch_actuals(client, org_id, cperiod, rows_out=_sale_rows)
     except Exception as e:
         print(f"WARN targets summary actuals failed: {e}"); actuals = []
     # Whole-store projected-month-end trending, straight from Executive MTD (one source, moves together),
@@ -34424,8 +34486,11 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
     _tunits = targets_engine.target_units(catalog)
     setup_hint_rep_targets: list = []
     tlines_by_store = _target_lines_by_store(_target_lines(client, org_id, cperiod))
-    declared_by_store = (_declared_by_store_day_for_targets(
-        client, org_id, start, end - _timedelta(days=1), catalog) if catalog else {})
+    # WHICHEVER AUTHORITY EACH GOAL TYPE NAMES (mig 1144) — one helper, so a goal measured from the
+    # feed and a goal a rep types read the same way on every target surface.
+    declared_by_store = (_goal_achievement_by_store_day(
+        client, org_id, catalog, start, end - _timedelta(days=1),
+        sale_rows=_sale_rows) if catalog else {})
 
     out = []
     for s in roster:
@@ -39403,8 +39468,11 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
     # the loop computes exactly the four built-ins, as it did before.
     catalog = _target_catalog(client, org_id)
     tlines_by_store = _target_lines_by_store(_target_lines(client, org_id, period))
-    declared_by_store = (_declared_by_store_day_for_targets(
-        client, org_id, start, end - _timedelta(days=1), catalog) if catalog else {})
+    # WHICHEVER AUTHORITY EACH GOAL TYPE NAMES (mig 1144) — one helper, so a goal measured from the
+    # feed and a goal a rep types read the same way on every target surface.
+    declared_by_store = (_goal_achievement_by_store_day(
+        client, org_id, catalog, start, end - _timedelta(days=1),
+        sale_rows=_sale_rows) if catalog else {})
     # THE GATED-PAYOUT NEAR MISS (§COMMCALC-81), dereferenced from the one assembly the coaching card
     # reads — so the plan and the card cannot coach different days or quote different money, which is
     # the same rule the peer gap above already follows (§59.7).
@@ -39787,7 +39855,7 @@ async def put_expenses(period: str, body: PutExpensesIn, org_id: str = ORG_ID):
     AUTO 'system' lines (source_key not null — e.g. the payroll-computed Paid Leave Accumulated) are
     NEVER deleted or shadowed here: the delete is manual-only, and an incoming row that collides with a
     system (store, expense) is dropped (the system line owns that cell), so GP never double-counts."""
-    period = _gate_period(period)   # §CORE-65 — a month with no year is refused, not dated
+    period = _gate_period(period)   # §CORE-66 — a month with no year is refused, not dated
     rows = body.rows or []
     client = sb()
     pv = _pvariants(period)
@@ -39854,7 +39922,7 @@ def bulk_apply_expenses(period: str, body: BulkApplyExpensesIn, org_id: str = OR
     amount 0 CLEARS the cell. Delete-then-insert-nonzero per (expense_name × affected stores) → no
     unique index required and safe to re-run. org-scoped on every read AND write."""
     require_org(org_id)
-    period = _gate_period(period)   # §CORE-65 — a month with no year is refused, not dated
+    period = _gate_period(period)   # §CORE-66 — a month with no year is refused, not dated
     by_expense, ins_bare, cleared = _bulk_apply_expand(body.cells or [])
     client = sb()
     pv = _pvariants(period)
@@ -39898,7 +39966,7 @@ def upsert_expense_system_line(period: str, body: UpsertExpenseSystemLineIn, org
     rate, tier, or plan changes, and it does NOT recompute anything. Returns {ok, period, source_key, label,
     stores_written, total}."""
     require_org(org_id)
-    period = _gate_period(period)   # §CORE-65 — a month with no year is refused, not dated
+    period = _gate_period(period)   # §CORE-66 — a month with no year is refused, not dated
     source_key = str(body.source_key or '').strip()
     label = str(body.label or '').strip()
     if not source_key:
@@ -49499,7 +49567,7 @@ async def save_financing_target(period: str, body: SaveFinancingTargetIn, author
     owner has configured attainment tiers — which tier a store reaches. It is deliberately a separate
     table from commcalc.targets so this cannot break the existing target save."""
     require_org(org_id)
-    period = _gate_period(period)   # §CORE-65 — a month with no year is refused, not dated
+    period = _gate_period(period)   # §CORE-66 — a month with no year is refused, not dated
     client = sb()
     code = str(body.store_code or '').strip()
     if not code:
@@ -52505,7 +52573,7 @@ async def _upload_prospect_feed_impl(prospect_id, feed_key, period, carrier_id,
         raise HTTPException(400, f"Could not read file: {e}")
 
     base = {}
-    period = _gate_period(period)        # §CORE-65 — a month with no year is refused, not dated
+    period = _gate_period(period)        # §CORE-66 — a month with no year is refused, not dated
     if period:
         pm = parse_period(period)
         base = {"period": period, "period_month": pm["month"], "period_year": pm["year"]}

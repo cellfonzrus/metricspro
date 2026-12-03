@@ -1098,6 +1098,9 @@ on:
       - "backend/harness_vendor_price_compare.py"
       - "backend/harness_tenant_vertical.py"
       - "backend/harness_nav_reachability.py"
+      - "backend/harness_tenant_type_surface.py"
+      - "frontend/src/lib/tenant-type-surface.ts"
+      - "frontend/src/components/TenantTypeModuleGrid.tsx"
       - "frontend/src/lib/tile-hubs.ts"
       - "database/migrations/1134_ups_store_nav_hidden_exact.sql"
       - "backend/harness_super_admin_toolbox.py"
@@ -1189,6 +1192,14 @@ on:
       - "backend/harness_goal_rollforward.py"
       - "backend/app/modules/commcalc/goal_rollforward.py"
       - "backend/harness_target_declared_axis.py"
+      # index §COMMCALC-93 (mig 1144) — WHAT MEASURES A GOAL TYPE. The proof names ITSELF and its one
+      # home for the same §13e reason as the lines above, plus the ONE device classifier it
+      # dereferences: a change that stops it dereferencing, or that relists the class vocabulary,
+      # is exactly what §F/§G exist to catch, so a change to either must not be able to skip the job.
+      - "backend/harness_goal_measure.py"
+      - "backend/app/modules/commcalc/goal_measure.py"
+      - "backend/app/modules/commcalc/installment_category.py"
+      - "database/migrations/1144_goal_measure.sql"
       # index §CORE-03 — WHICH STORED COLUMNS HOLD A CREDENTIAL. The lock names ITSELF and its home
       # for the same §13e reason as the lines above, plus every module wired to the registry: a
       # caller that stops dereferencing it is exactly what this job exists to catch, so a change to
@@ -2158,6 +2169,9 @@ jobs:
       - name: Run the nav reachability lock (every page a business type leaves visible has a door; a tileOnly row is skipped only while its hub dashboard is there; a bare hide-list entry's swept children are pinned — index §CORE-06.5)
         working-directory: backend
         run: python3 harness_nav_reachability.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the tenant-type surface lock (ONE answer to which modules and submodules a kind of tenant gets — the fold of the module grain and the page grain has one home, both super-admin surfaces and the tenant's setup step dereference it, a page tick writes an EXACT entry — index §CORE-65)
+        working-directory: backend
+        run: python3 harness_tenant_type_surface.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the per-user UI preference proof (an undeclared key is refused not stored; a shape error degrades to today's behaviour; a read is scoped to the caller's own org, user and key; a write that did not happen raises — index §CORE-56)
         working-directory: backend
         run: python3 harness_user_ui_pref.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -4070,6 +4084,37 @@ jobs:
         working-directory: backend
         shell: bash
         run: python3 harness_goal_rollforward.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ── A GOAL TYPE NAMES WHAT MEASURES IT (index §COMMCALC-93, mig 1144) ───────────────────────────
+  # `target_axis([])` — Vzone's axis, because Vzone declares nothing — returned four hard-coded
+  # wireless words, so "a target for tablets" was unreachable in EVERY tenant. The cause was that
+  # "what answers this goal's achieved figure" had exactly two answers written in code: the sales
+  # feed for a built-in, a rep's hand declaration for everything else. A goal type now NAMES its
+  # measure and that measure DEREFERENCES the one device classifier. This job fails the build when a
+  # product/department/carrier literal appears in the measure, when the class vocabulary is relisted
+  # instead of read from the classifier, when either gate stops dereferencing it, when the
+  # migration's CHECK and the code's class list drift, when a second construction site for a goal's
+  # achievement appears, or when the four built-ins move. Stdlib + the pure modules, DB-free.
+  goal-measure-names-the-fact:
+    name: A goal type names what measures it (and dereferences the one device classifier)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Install the backend's dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run the goal-measure proof (the class vocabulary is READ from the one device classifier and never relisted, an unserved measure is refused rather than measured against nothing, a named measure DROPS the rep's typed figure instead of adding to it, the measure counts SALES not lines, every tenant answers from its own declarations with no house list behind them, the migration CHECK cannot drift from the code, the router has ONE achievement site and reads the feed once, and the four built-in categories are byte-for-byte unmoved - index COMMCALC-93)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_goal_measure.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      # The pytest suites are DELIBERATELY NOT re-run here. `tests/conftest.pytest_collection_modifyitems`
+      # marks by DIRECTORY, so `tests/unit/test_a_goal_type_names_what_measures_it.py` (24) and
+      # `tests/integration/test_a_declared_goal_is_measured_not_typed.py` (14) are already run by
+      # tests.yml's `backend-unit` (`pytest tests -m unit`) and `backend-integration`
+      # (`pytest tests -m integration`) — which are also the only jobs that install
+      # requirements-dev.txt, the file pytest is in. A second step here would run the same tests a
+      # second time in a job that has no pytest, which is how this job first went red.
 
   # ── ONE HOME FOR "HOW MANY WILL SELL NEXT" (index §COMMCALC-49) ─────────────────────────────────
   # The velocity/horizon projection and the "is this sale line a device" test were each written TWICE

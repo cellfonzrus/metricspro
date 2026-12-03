@@ -236,7 +236,7 @@ EXPECTED_DELTA = {
     # touches no other key of the upserted row, and a tenant that never sends the field is
     # byte-identical to before. Which figure the column then selects is proven by
     # backend/harness_labour_coverage.py §L/§M and tests/unit/test_payroll_authority.py.
-    # +`put_journal` and `_account_narrative` 2026-12-03 (§CORE-65), neither computational:
+    # +`put_journal` and `_account_narrative` 2026-12-03 (§CORE-66), neither computational:
     #   `put_journal` gains a REFUSAL only — `core.period_gate.refuse_incomplete_period`, called
     #   after `require_org`, which raises 400 for a period naming a month with no year ('october')
     #   and returns every other period BYTE FOR BYTE, so no accepted request books anything

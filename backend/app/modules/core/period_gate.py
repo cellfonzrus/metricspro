@@ -1,4 +1,4 @@
-"""THE LANDING GATE for a month period — one home, every module (index §CORE-65).
+"""THE LANDING GATE for a month period — one home, every module (index §CORE-66).
 
 Owner report 2026-12-03: a tenant's commission statement was committed with the period box reading
 `october`. 1,320 rows and $255,756.67 of payout landed under the literal 'october' and were found

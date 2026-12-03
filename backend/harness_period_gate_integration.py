@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""INTEGRATION — the REAL landing path refuses a month with no year, and WRITES NOTHING (§CORE-65).
+"""INTEGRATION — the REAL landing path refuses a month with no year, and WRITES NOTHING (§CORE-66).
 
 The companion to `harness_period_one_spelling.py`, split from it by DEPENDENCY, not by subject.
 That file is **stdlib only** and runs in the dependency-free guard job; these checks drive the real
