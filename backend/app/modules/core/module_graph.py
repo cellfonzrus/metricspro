@@ -2155,6 +2155,29 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/sale_installment_engine.py': ('_im',),
         },
     },
+    'installment_earned_basis': {
+        "question": 'What did this sold line EARN under its plan, who says so, and is that figure '
+                    'being SPLIT across the months rather than paid twice?',
+        "homes": ('app/modules/commcalc/plan_line_earned.py',),
+        "index": ('COMMCALC-90',),
+        "locks": ('harness_pct_earned_installments.py',),
+        # SNAPSHOT — written BY HAND, multi-line, not blessed (same reason as the sibling entry
+        # above: `--bless` has silently deleted facts before).
+        "callers": {
+            # The plan engine DEFERS the lines a pct_earned schedule will pay for, so 50% now plus
+            # 50% in month 3 is a split of this sale's pay and not 200% of it, and it publishes the
+            # dollars it held back — which is the earned figure, computed once, in the one place a
+            # sale line becomes dollars.
+            'app/modules/commcalc/commission_engine.py': ('_ple',),
+            # The installment engine READS that figure; it never recomputes it.
+            'app/modules/commcalc/sale_installment_engine.py': ('_ple',),
+            # The employee-facing payout document describes the month from the field the engine
+            # prices it from, and spells no payout kind of its own.
+            'app/modules/commcalc/payout_structure.py': ('_ple',),
+            # The pay gate owns what the suppression MEANS to a reader, never the code itself.
+            'app/modules/commcalc/plan_pay_gate.py': ('_PLE_DEFERRED',),
+        },
+    },
     'finding_kind_and_severity': {
         "question": 'What kind of finding is this, how bad is it, and who reviews it?',
         "homes": ('app/modules/commcalc/flag_registry.py',),

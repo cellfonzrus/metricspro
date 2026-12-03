@@ -50,6 +50,9 @@ import re
 
 from app.modules.commcalc import installment_category as _icat
 from app.modules.commcalc import pay_data_quality as _pdq
+# §COMMCALC-90 — the suppression CODE for "paid through a multi-month schedule" has one home, in the
+# module that owns the earned-commission basis; this file owns only what that code MEANS to a reader.
+from app.modules.commcalc.plan_line_earned import SUPPRESS_CODE as _PLE_DEFERRED
 
 # ── tables (mig 261) ──────────────────────────────────────────────────────────────────────────────
 EXCLUSION_TABLE = "payout_exclusion_map"
@@ -447,6 +450,13 @@ SUPPRESS_LABELS = {
     "unit_no_device_id_skipped": "No line of this transaction carries a device serial, and this "
                                  "tenant's setting is to pay nothing in that case.",
     "excluded": "Excluded from payout by the tenant's payout-exclusion mapping.",
+    # §COMMCALC-90. The suppression is NOT one of this module's four tunable concerns — it is applied
+    # by the plan engine when a multi-month schedule pays a percentage of the EARNED commission, so
+    # that 50% in month 1 plus 50% in month 3 is a SPLIT of this line's pay rather than 200% of it.
+    # The label lives here because this is the one home for what a suppression code MEANS to a
+    # person reading their own drill-down.
+    _PLE_DEFERRED: "Paid across a multi-month schedule instead of at activation — see the month-by-month "
+                   "installments for this sale.",
 }
 
 

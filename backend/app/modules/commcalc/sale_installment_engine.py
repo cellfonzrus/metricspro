@@ -51,6 +51,10 @@ from app.modules.commcalc.commission_engine import (
 )
 from app.modules.commcalc import installment_month as _im
 from app.modules.commcalc import installment_category as icat
+# §COMMCALC-90 — THE earned-commission basis of an installment month (and the one place the
+# installment payout vocabulary is written down). PURE; it reads no database and no pay figure of
+# its own, it only composes the ones the plan engine published.
+from app.modules.commcalc import plan_line_earned as _ple
 from app.modules.commcalc import installment_category_payout as icpay
 from app.modules.commcalc import expected_commission as xcomm
 # THE "MONTH n" parser (mig 308 / MA TX): the ONE regex that reads 'TBV MONTH 5 New Activation SPF'
@@ -1235,16 +1239,34 @@ def _in_effective_window(sale_line, sale_period, sched):
 
 
 # ── amount for one installment line (PURE given the catalog) ───────────────────────────────────────
-def _line_amount(sale_line, iline, catalog, carrier_id, mrc_override=None):
+def _line_amount(sale_line, iline, catalog, carrier_id, mrc_override=None, earned=None):
     """(amount, mrc, mrc_source) for one installment line on one sold line.
-    flat → flat_amount. pct_mrc → mrc_pct × MRC.
+    flat → flat_amount. pct_mrc → mrc_pct × MRC. pct_earned → earned_pct × the EARNED commission.
 
     `mrc_override` = an (mrc, source) pair already resolved for the whole ACTIVATION (the rate-plan line
     of this trans/MDN — see _mrc_candidate). When it is None the legacy per-line resolution is used:
     product_mrc catalog keyed on the line's customer_plan/product_desc, falling back to a description-
-    extracted prefill, then 0. PURE."""
-    kind = (iline.get("payout_kind") or "flat").strip().lower()
-    if kind != "pct_mrc":
+    extracted prefill, then 0. PURE.
+
+    `earned` = the (amount, basis) pair the plan engine reported for this activation chain
+    (§COMMCALC-90), required when and only when the month's kind is `pct_earned`.
+
+    ★ AN UNKNOWN KIND IS REFUSED, NOT PAID. Until migration 1143 this function read *anything that is
+    not pct_mrc* as flat, so a month configured with a kind this engine does not price would have
+    silently paid `flat_amount` — $0.00 — with no row and no warning saying so. `normalize_kind`
+    raises `UnknownInstallmentPayoutKind` instead and the caller reports the refusal. A silent
+    fallback on a money path is the defect class this repo cares most about; §C of
+    `harness_pct_earned_installments.py` fails the build if it comes back."""
+    kind = _ple.normalize_kind(iline.get("payout_kind"))
+    if kind == _ple.KIND_PCT_EARNED:
+        # A percentage of an UNKNOWN number is unknown, not zero — the caller has already refused the
+        # month when the basis did not resolve, so reaching here without one is a programming error
+        # and says so rather than paying.
+        if earned is None:
+            raise _ple.UnknownInstallmentPayoutKind(
+                "pct_earned installment reached _line_amount with no earned basis resolved")
+        return _ple.month_amount(iline, earned[0]), 0.0, earned[1]
+    if kind != _ple.KIND_PCT_MRC:
         return round(safe_float(iline.get("flat_amount")), 2), 0.0, "flat"
     if sale_line.get(SIM_MRC_KEY) is not None:
         mrc, src = safe_float(sale_line.get(SIM_MRC_KEY)), "simulated"
@@ -1465,6 +1487,36 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
                                      "tx": build_ma_tx_index(tx_rows, gate_cfg)}
         return _ma_tx_idx_cache[key]
 
+    # ── THE EARNED-COMMISSION BASIS (§COMMCALC-90) ────────────────────────────────────────────────
+    # A month whose `payout_kind` is `pct_earned` pays a percentage of what the sale EARNED under the
+    # rep's plan. That number is NOT recomputed here. `commission_engine.preview()` is the one place
+    # a sale line becomes dollars — the same matcher, the same `_line_payout`, the same pay gate, the
+    # same tier basis and multiplier — and it already publishes, per line it DEFERRED into this
+    # schedule, the dollars its suppression threw away, plus each rep's own multiplier. This reads
+    # those figures, exactly as `payout_accrual` reads them for the daily accrual rather than keeping
+    # a second copy of the pay math (index §COMMCALC-87 named that second copy as the defect to
+    # avoid). ONE preview per sale period, built ONLY when a `pct_earned` month is actually reached,
+    # so every tenant that has configured none performs ZERO extra reads.
+    _earned_idx_cache = {}
+
+    def _earned_index_for(sale_period):
+        if sale_period not in _earned_idx_cache:
+            idx = {}
+            try:
+                from app.modules.commcalc.commission_engine import preview as _plan_preview
+                # A PROJECTION STAYS A PROJECTION. When the caller supplied the period's lines (the
+                # employee pay simulator), the earned basis is priced from THOSE lines and a period
+                # the caller did not supply reads as EMPTY — never falling back to raw_sales, which
+                # would mix invented activations with real ones inside one earned figure.
+                _so = (list((_sales_override or {}).get(sale_period) or [])
+                       if _sales_override is not None else None)
+                _pv = _plan_preview(client, org_id, sale_period, detail=True, sales_override=_so)
+                idx = _ple.earned_index(_pv)
+            except Exception:
+                idx = {}
+            _earned_idx_cache[sale_period] = idx
+        return _earned_idx_cache[sale_period]
+
     pay_idx = _period_index(pay_period)
     if pay_idx is None:
         return {"pay_period": pay_period, "by_rep": {}, "ledger": [], "flags": [], "schedules": len(scheds),
@@ -1505,6 +1557,10 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
     by_rep, ledger, flags, warnings = {}, [], [], []
     n_paid = n_withheld = 0
     n_dedup = n_mrc_unresolved = n_mrc_ambiguous = 0
+    # §COMMCALC-90 accounting. All zero unless a tenant configured a `pct_earned` month, so the
+    # `earned_guard` block below is absent from the result for every tenant today.
+    n_kind_refused = n_earned_unresolved = n_earned_resolved = 0
+    earned_resolved_amt = 0.0
     total_amt = 0.0
     cat_counts, cat_excluded, cat_sources = {}, {}, set()
     # `unknown` exclusions are kept apart from the device-category ones (§COMMCALC-21) so an
@@ -1744,6 +1800,84 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
             # MRC BASIS (mig 233): a %-of-MRC installment is paid on the ACTIVATION'S RATE-PLAN line —
             # never on a device/hardware line's price. 'trigger_line' = the pre-fix per-line resolution.
             _chain_lines = _mrc_pool(_ck)
+            # ── WHAT THIS MONTH PAYS A PERCENTAGE **OF** (§COMMCALC-90) ───────────────────────
+            # Two refusals, both LOUD, because the alternative in both cases is $0.00 paid in
+            # silence on a money path:
+            #   ① a payout_kind this engine cannot price. Before mig 1143 `_line_amount` read
+            #      anything that was not `pct_mrc` as flat, so such a month paid `flat_amount`.
+            #   ② a `pct_earned` month whose earned basis the plan engine did not state. A
+            #      percentage of an unknown number is unknown, not zero — so no installment row is
+            #      emitted at all (no pay, no ledger row, no withheld flag) and the chain is named.
+            _earned = None
+            try:
+                _ikind = _ple.normalize_kind(iline.get("payout_kind"))
+            except _ple.UnknownInstallmentPayoutKind as _ke:
+                n_kind_refused += 1
+                if len(warnings) < 200:
+                    warnings.append({
+                        "type": "installment_payout_kind_unknown", "sale_period": sale_period,
+                        "month_index": month_index, "rep": rep, "store": store,
+                        "schedule_id": sched.get("id"), "plan": plan.get("name"),
+                        "payout_kind": str(iline.get("payout_kind") or ""),
+                        "trans_id": str(line.get("trans_id") or "").strip(),
+                        "detail": (f"Month {month_index} of this schedule is configured to pay "
+                                   f"'{iline.get('payout_kind')}', which this engine cannot price "
+                                   f"({_ke}). NOTHING was paid and no installment row was written "
+                                   f"for it. Set the month to a flat amount, a percentage of the "
+                                   f"monthly plan charge, or a percentage of the earned commission "
+                                   f"under Plan Installments."),
+                        "fix_routes": ["plan_installments"]})
+                continue
+            if _ikind == _ple.KIND_PCT_EARNED and not _ple.rate_is_stated(iline):
+                # The month says "pay a percentage of earned" and carries NO percentage — which is
+                # what a database without migration 1143 looks like, because the column the rate
+                # lives in does not exist there yet. Reading that absence as 0% would pay $0.00 in
+                # silence, so it is refused and named instead.
+                n_kind_refused += 1
+                if len(warnings) < 200:
+                    warnings.append({
+                        "type": "installment_earned_rate_unstated", "sale_period": sale_period,
+                        "month_index": month_index, "rep": rep, "store": store,
+                        "schedule_id": sched.get("id"), "plan": plan.get("name"),
+                        "trans_id": str(line.get("trans_id") or "").strip(),
+                        "detail": ("Month {} pays a percentage of the EARNED commission and no "
+                                   "percentage is stored for it, so NOTHING was paid and no "
+                                   "installment row was written. The percentage cannot be saved "
+                                   "until this platform's pending commission-plan update has been "
+                                   "applied; until then set the month to a flat amount or a "
+                                   "percentage of the monthly plan charge."
+                                   ).format(month_index),
+                        "fix_routes": ["plan_installments"]})
+                continue
+            if _ikind == _ple.KIND_PCT_EARNED:
+                _eamt, _ebasis, _elines = _ple.earned_for_chain(
+                    _chain_lines, _earned_index_for(sale_period),
+                    trans_id_of=lambda r: r.get("trans_id"),
+                    mdn_of=lambda r: r.get("mdn"),
+                    serial_of=lambda r: r.get("serial_1"))
+                if _ebasis == _ple.BASIS_UNRESOLVED:
+                    n_earned_unresolved += 1
+                    if len(warnings) < 200:
+                        warnings.append({
+                            "type": "earned_basis_unresolved", "sale_period": sale_period,
+                            "month_index": month_index, "rep": rep, "store": store,
+                            "schedule_id": sched.get("id"), "plan": plan.get("name"),
+                            "trans_id": str(line.get("trans_id") or "").strip(),
+                            "mdn": mdn, "imei": serial,
+                            "detail": ("This month pays a percentage of the EARNED commission, and "
+                                       "the plan engine deferred nothing for this sale — so what it "
+                                       "earned is not a number anybody has stated. Nothing was paid "
+                                       "and no installment row was written, rather than paying a "
+                                       "percentage of an unknown figure. Usual causes: the plan's "
+                                       "rules pay this line through a rule the schedule cannot split "
+                                       "(a flat once-per-rep bonus, or one priced by its own ratio "
+                                       "band — Run Calculation reports those by name), or the sale's "
+                                       "lines do not match the schedule's own trigger."),
+                            "fix_routes": ["plan_installments", "commission_plans"]})
+                    continue
+                _earned = (_eamt, _ebasis)
+                earned_resolved_amt += _eamt
+                n_earned_resolved += 1
             _mrc_override, _mrc_line, _ma_tx_prov = None, None, None
             # MA TX MRC (mig 308): basis 'ma_tx_activation' resolves the MRC from the linked MA Daily
             # Tx ACTIVATION row's retail_cost (two-hop join via the chain's coalesced serial). When no
@@ -1804,12 +1938,14 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
                                 "detail": ("Two lines of this activation look equally like the rate plan but "
                                            "imply different MRCs — the highest-confidence one was used. "
                                            "Confirm the correct plan under Plan Installments → MRC mapping.")})
-                amount, mrc, mrc_src = _line_amount(line, iline, catalog, carrier_id, _mrc_override)
+                amount, mrc, mrc_src = _line_amount(line, iline, catalog, carrier_id, _mrc_override,
+                                                    earned=_earned)
             elif _mrc_override is not None:
                 # MA TX-resolved MRC (mig 308): mrc_source stamps 'ma_tx_activation' on the row.
-                amount, mrc, mrc_src = _line_amount(line, iline, catalog, carrier_id, _mrc_override)
+                amount, mrc, mrc_src = _line_amount(line, iline, catalog, carrier_id, _mrc_override,
+                                                    earned=_earned)
             else:
-                amount, mrc, mrc_src = _line_amount(line, iline, catalog, carrier_id)
+                amount, mrc, mrc_src = _line_amount(line, iline, catalog, carrier_id, earned=_earned)
 
             # ── DEVICE-CATEGORY QUALIFICATION (mig 245; owner 2026-07-27) ──────────────────────
             # "the tablet dont qualify for the monthly payout." Resolved on the WHOLE activation (a
@@ -2173,6 +2309,13 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
                 "paid_gate_met": gate_met, "gate_mode": gate_mode, "status": status,
                 "matched_mi_period": pay_period if mi_row is not None else None,
             }
+            # §COMMCALC-90: a `pct_earned` row says WHAT it took a percentage of and WHOSE figure
+            # that was. Written adaptively by `_persist` (like mig 258's expected_amount), and
+            # added as KEYS only for a pct_earned month — so every flat / pct_mrc row keeps a
+            # byte-identical shape.
+            if _earned is not None:
+                ledger_row["earned_at_pay"] = _earned[0]
+                ledger_row["earned_basis"] = _earned[1]
             # OPT-IN ONLY: the month-1 activation-payment rows carry the extra provenance fields so the
             # preview can show WHY month 1 qualified. Rows on schedules that don't opt in stay byte-
             # identical to pre-mig-210 (no new keys → no persistence/shape drift).
@@ -2434,6 +2577,21 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
                                        if r.get("expected_in_window") and not r.get("paid_gate_met")), 2),
                                "persist_columns": (_persisted or {}).get("columns") if _persisted else None},
             "warnings": warnings,
+            # §COMMCALC-90 — WHAT THE EARNED SPLIT DID, and what it refused. Added as a key ONLY
+            # when a `pct_earned` month was actually reached or a kind was refused, so every tenant
+            # that has configured none receives a result dict byte-identical to pre-mig-1143.
+            **({"earned_guard": {
+                "months_paid_on_earned": n_earned_resolved,
+                "earned_basis_total": round(earned_resolved_amt, 2),
+                "refused_unresolved_basis": n_earned_unresolved,
+                "refused_unknown_payout_kind": n_kind_refused,
+                "basis": ("A month paying a percentage of EARNED commission takes it from the figure "
+                          "the PLAN engine itself deferred for that sale — the same matcher, the same "
+                          "per-line pricing and the same tier multiplier that pay the rest of the "
+                          "plan — never from a second calculation. A sale the plan engine deferred "
+                          "nothing for pays NOTHING and is named in `warnings`: a percentage of an "
+                          "unknown number is unknown, not zero.")}}
+               if (n_earned_resolved or n_earned_unresolved or n_kind_refused) else {}),
             "note": None}
 
 
@@ -2462,6 +2620,9 @@ def _persist(client, org_id, pay_period, ledger):
     # separate so each narrower set can always be fallen back to.
     extra = ("expected_amount", "promote_id", "promoted_by", "promoted_at")
     extra308 = ("order_number", "account_id")
+    # mig 1143 (§COMMCALC-90): what a pct_earned month took its percentage OF, and whose figure that
+    # was. Its own tier, so a DB without mig 1143 still lands every earlier column set.
+    extra1143 = ("earned_at_pay", "earned_basis")
     rows, seen, dropped = [], set(), 0
     for d in ledger:
         if not (d.get("trans_id") or d.get("mdn")):
@@ -2472,7 +2633,7 @@ def _persist(client, org_id, pay_period, ledger):
             dropped += 1
             continue
         seen.add(key)
-        rows.append({k: d.get(k) for k in (cols + extra + extra308)})
+        rows.append({k: d.get(k) for k in (cols + extra + extra308 + extra1143)})
     deleted = False
     if rows:
         try:
@@ -2489,7 +2650,8 @@ def _persist(client, org_id, pay_period, ledger):
     #   'extended'    — base + mig-258 columns (DB without mig 308; expected_amount still lands —
     #                   the 308 columns must never cost a tenant its mig-258 audit trail)
     #   'base'        — the mig-201 column set (DB without mig 258)
-    tiers = (("extended308", cols + extra + extra308), ("extended", cols + extra), ("base", cols))
+    tiers = (("extended1143", cols + extra + extra308 + extra1143),
+             ("extended308", cols + extra + extra308), ("extended", cols + extra), ("base", cols))
     ti, wrote, failed = 0, 0, 0
     for i in range(0, len(rows), 500):
         batch = rows[i:i + 500]
