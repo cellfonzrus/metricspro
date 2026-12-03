@@ -39,6 +39,147 @@ ROWS = ia.classify_routes()
 BY_KEY = {r["key"]: r for r in ROWS}
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
+# ── THE SURFACE, DECLARED — not a size, a SET (§CORE-10, the subject-set rule) ─────────────────────
+# A lock asserting `len(ROWS) >= 50` would stay green while a route LEFT the surface: the §CORE-53
+# shape, a question answered about a shrinking set of subjects. Compared BOTH WAYS below, so a route
+# that JOINS the surface must be declared by a person (and is then swept by §D like the rest), and a
+# route that LEAVES names itself instead of quietly reducing what this lock measures.
+SURFACE_KEYS = {
+    "DELETE /custom-import-types/{report_key}",
+    "DELETE /data-sources/{sid}",
+    "DELETE /email-sweep/account/{account}",
+    "GET /b2b/sweep/config",
+    "GET /custom-import-types",
+    "GET /custom-import-types/{report_key}/binding",
+    "GET /custom-import-types/{report_key}/columns",
+    "GET /custom-import/{report_key}",
+    "GET /data-sources",
+    "GET /data-sources/{sid}/live-login/frame",
+    "GET /data-sources/{sid}/live-login/state",
+    "GET /data-sources/{sid}/login/screenshot",
+    "GET /data-sources/{sid}/pull-diagnostic",
+    "GET /data-sources/{sid}/reports",
+    "GET /dlar/sweep/config",
+    "GET /email-sweep/accounts",
+    "GET /email-sweep/config",
+    "GET /email-sweep/ingest-health",
+    "GET /email-sweep/processed",
+    "GET /epay/sweep/config",
+    "GET /ftp-sweep/config",
+    "GET /ftp-sweep/processed",
+    "GET /vip/sweep/config",
+    "POST /b2b/sweep/run-due",
+    "POST /b2b/sweep/run-now",
+    "POST /custom-import-types",
+    "POST /custom-import-types/{report_key}/sample",
+    "POST /data-source/test-proxy",
+    "POST /data-sources/declare-reports",
+    "POST /data-sources/import",
+    "POST /data-sources/sweep/run-due",
+    "POST /data-sources/{sid}/clear-block",
+    "POST /data-sources/{sid}/live-login/calibrate",
+    "POST /data-sources/{sid}/live-login/cancel",
+    "POST /data-sources/{sid}/live-login/click",
+    "POST /data-sources/{sid}/live-login/input",
+    "POST /data-sources/{sid}/live-login/resend",
+    "POST /data-sources/{sid}/live-login/start",
+    "POST /data-sources/{sid}/live-login/submit",
+    "POST /data-sources/{sid}/live-login/submit-totp",
+    "POST /data-sources/{sid}/login/start",
+    "POST /data-sources/{sid}/login/verify",
+    "POST /data-sources/{sid}/reveal-password",
+    "POST /data-sources/{sid}/run",
+    "POST /dlar/sweep/run-due",
+    "POST /dlar/sweep/run-now",
+    "POST /email-sweep/run-due",
+    "POST /email-sweep/run-now",
+    "POST /email-sweep/test",
+    "POST /epay/sweep/discover-reports",
+    "POST /epay/sweep/run-due",
+    "POST /epay/sweep/run-now",
+    "POST /ftp-sweep/run-due",
+    "POST /ftp-sweep/run-now",
+    "POST /ftp-sweep/test",
+    "POST /vip/sweep/run-due",
+    "POST /vip/sweep/run-now",
+    "PUT /b2b/sweep/config",
+    "PUT /custom-import-types/{report_key}/binding",
+    "PUT /data-sources",
+    "PUT /data-sources/{sid}/reports",
+    "PUT /dlar/sweep/config",
+    "PUT /email-sweep/config",
+    "PUT /epay/sweep/config",
+    "PUT /ftp-sweep/config",
+    "PUT /vip/sweep/config",
+}
+
+# ── and every handler that asks the import-admin right, likewise declared ─────────────────────────
+# `len(...) >= 50` here would have been satisfied by the 13 that already asked plus any 37 others. The
+# SET is what matters: a handler that stops asking disappears from the derivation and is reported BY
+# NAME, which is the only form of this check that catches an un-wiring.
+GATED_BY_IMPORT_ADMIN = {
+    "b2b_sweep_get_config",
+    "b2b_sweep_put_config",
+    "b2b_sweep_run_now",
+    "clear_source_block",
+    "create_custom_import_type",
+    "custom_import_columns",
+    "custom_import_sample",
+    "data_source_login_screenshot",
+    "data_source_login_start",
+    "data_source_login_verify",
+    "data_source_pull_diagnostic",
+    "data_source_reports",
+    "declare_reports_across_logins",
+    "delete_custom_import_type",
+    "delete_data_source",
+    "delete_email_account",
+    "dlar_sweep_get_config",
+    "dlar_sweep_put_config",
+    "dlar_sweep_run_now",
+    "email_ingest_health",
+    "email_processed",
+    "email_run_now",
+    "epay_discover_reports",
+    "epay_sweep_get_config",
+    "epay_sweep_put_config",
+    "epay_sweep_run_now",
+    "ftp_processed",
+    "ftp_run_now",
+    "get_custom_import_binding",
+    "get_email_config",
+    "get_ftp_config",
+    "import_data_sources",
+    "list_custom_import_types",
+    "list_data_sources",
+    "list_email_accounts",
+    "live_login_calibrate",
+    "live_login_cancel",
+    "live_login_click",
+    "live_login_frame",
+    "live_login_input",
+    "live_login_resend",
+    "live_login_start",
+    "live_login_state",
+    "live_login_submit",
+    "live_login_submit_totp",
+    "put_custom_import_binding",
+    "put_email_config",
+    "put_ftp_config",
+    "put_sales_derive_config",
+    "reveal_source_password",
+    "run_data_source",
+    "save_data_source",
+    "save_data_source_reports",
+    "test_email",
+    "test_ftp",
+    "test_proxy",
+    "view_custom_import",
+    "vip_sweep_get_config",
+    "vip_sweep_put_config",
+    "vip_sweep_run_now",
+}
+
 print("\n§A  the declaration exists, dereferences the one home, and really sweeps something")
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 ok("A1 the surface declaration ships and names its own gate vocabulary",
@@ -48,7 +189,11 @@ ok("A2 the QUESTION is not re-implemented here — it is read from app/core/rout
                              encoding="utf-8").read())
 # NON-VACUITY FLOOR. A marker list that stopped matching would make every check below pass on an
 # empty set — the §CORE-53 defect (a verdict on a question nobody asked). The floor is a real count.
-ok("A3 the sweep is NON-VACUOUS: the surface has at least 50 routes", len(ROWS) >= 50, len(ROWS))
+_found_keys = {r["key"] for r in ROWS}
+ok("A3 the swept surface is EXACTLY the declared set — nothing joined it undeclared",
+   not (_found_keys - SURFACE_KEYS), sorted(_found_keys - SURFACE_KEYS))
+ok("A3b and nothing LEFT it silently (a shrinking subject set is the §CORE-53 defect)",
+   not (SURFACE_KEYS - _found_keys), sorted(SURFACE_KEYS - _found_keys))
 ok("A4 the six sweep-config SAVES are on the surface (the half that always asked)",
    all(f"PUT {p}" in BY_KEY for p in ("/email-sweep/config", "/ftp-sweep/config", "/dlar/sweep/config",
                                       "/b2b/sweep/config", "/epay/sweep/config", "/vip/sweep/config")),
@@ -191,8 +336,10 @@ ok("F1 every in-process call into a gated handler threads the caller's token", n
 ok("F2 the walk is NON-VACUOUS: it really finds supply's call into save_data_source",
    any(c["name"] == "save_data_source" and c["file"].endswith("supply/router.py") for c in CALLS),
    [f"{c['file']}:{c['line']} {c['name']}" for c in CALLS])
-ok("F3 the gated set is non-vacuous and includes a route this change gated",
-   "vip_sweep_get_config" in GATED_HANDLERS and len(GATED_HANDLERS) >= 50, len(GATED_HANDLERS))
+ok("F3 the handlers asking the import-admin right are EXACTLY the declared set",
+   not (GATED_HANDLERS - GATED_BY_IMPORT_ADMIN), sorted(GATED_HANDLERS - GATED_BY_IMPORT_ADMIN))
+ok("F3b and not one of them has STOPPED asking (this is the un-wiring check)",
+   not (GATED_BY_IMPORT_ADMIN - GATED_HANDLERS), sorted(GATED_BY_IMPORT_ADMIN - GATED_HANDLERS))
 ok("F4 supply reaches the live-login ACT, not the ROUTE (the route would 401 its vendor admin)",
    "_live_login_start_body" in open("app/modules/supply/router.py", encoding="utf-8").read()
    and "import live_login_start" not in open("app/modules/supply/router.py", encoding="utf-8").read())
@@ -207,6 +354,74 @@ ok("F5 the ACT exists as a plain function, so the route is not what supply impor
 ok("F5b the ACT CALLS no user gate, so neither module's gate is doubled on the other's caller",
    _ACT and not [c for c in _ast.walk(_ACT[0]) if isinstance(c, _ast.Call)
                  and getattr(c.func, "id", getattr(c.func, "attr", None)) == "_require_import_admin"])
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\n§G  the PROOF layer reaches these handlers in-process too, and must say so")
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# MEASURED, NOT FORESEEN. §F swept `app/` and found two callers. The first CI run after this change
+# then reddened THREE unrelated jobs, because proof harnesses and tests call these handlers directly
+# as well — `data_source_pull_diagnostic`, five sweep config reads — and each got the gate's 401,
+# which says nothing about what those harnesses measure. That is the same truthy-`Header` trap one
+# layer out, and a 401 deep inside an unrelated job is the worst place to learn it.
+#
+# A file in this set must therefore SAY what it is doing: thread a token, or neutralise
+# `_require_import_admin` by name with the reason. The set itself is DECLARED (the §CORE-10
+# subject-set rule), so a new in-process caller is a line a person writes here, not a surprise in
+# another job's log.
+PROOF_CALLERS: set[str] = {
+    "harness_any_columns.py",
+    "harness_connector_registry.py",
+    "harness_ssrf_import_gate.py",
+    "tests/unit/test_data_source_save_shape.py",
+}
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _proof_callers():
+    """Every harness or test that CALLS a gated handler without threading a token."""
+    files = [f for f in sorted(os.listdir(_HERE))
+             if f.startswith("harness_") and f.endswith(".py")]
+    for base, dirs, fs in os.walk(os.path.join(_HERE, "tests")):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        files += [os.path.relpath(os.path.join(base, f), _HERE)
+                  for f in sorted(fs) if f.endswith(".py")]
+    out = {}
+    for rel in files:
+        if rel == os.path.basename(__file__):
+            continue
+        try:
+            text = open(os.path.join(_HERE, rel), encoding="utf-8").read()
+            tree = _ast.parse(text)
+        except (SyntaxError, OSError, UnicodeDecodeError):
+            continue
+        for n in _ast.walk(tree):
+            if not isinstance(n, _ast.Call):
+                continue
+            fn = n.func
+            nm = fn.id if isinstance(fn, _ast.Name) else (
+                fn.attr if isinstance(fn, _ast.Attribute) else None)
+            if nm in GATED_HANDLERS and not any(k.arg == "authorization" for k in (n.keywords or [])):
+                out.setdefault(rel, set()).add(nm)
+    return out
+
+
+PROOFS = _proof_callers()
+ok("G1 the files reaching a gated handler in-process are EXACTLY the declared set",
+   not (set(PROOFS) - PROOF_CALLERS), sorted(set(PROOFS) - PROOF_CALLERS))
+ok("G2 and a declared one has not quietly stopped calling (then its line is stale)",
+   not (PROOF_CALLERS - set(PROOFS)), sorted(PROOF_CALLERS - set(PROOFS)))
+ok("G3 every one of them NAMES the gate — it neutralises it on purpose, with the reason",
+   all("_require_import_admin" in open(os.path.join(_HERE, f), encoding="utf-8").read()
+       for f in sorted(PROOFS)),
+   [f for f in sorted(PROOFS)
+    if "_require_import_admin" not in open(os.path.join(_HERE, f), encoding="utf-8").read()])
+# NON-VACUITY is carried by G1/G2 — an equality against a declared set cannot go vacuous, because an
+# empty derivation fails G2 by name. What is left to say is that each declared file really yielded
+# the handler names it was declared for, so a file matched for some other reason cannot stand in.
+ok("G4 every declared caller yielded at least one named handler (no empty match)",
+   all(PROOFS.get(f) for f in PROOF_CALLERS),
+   {f: sorted(PROOFS.get(f) or ()) for f in sorted(PROOF_CALLERS)})
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n§Z  negative controls — each goes RED when the thing it claims is removed")
