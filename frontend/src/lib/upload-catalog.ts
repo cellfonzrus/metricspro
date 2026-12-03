@@ -1,4 +1,4 @@
-// THE ONE WAY A PAGE LEARNS WHAT THIS TENANT UPLOADS (owner 2026-12-03, index §COMMCALC-96).
+// THE ONE WAY A PAGE LEARNS WHAT THIS TENANT UPLOADS (owner 2026-12-03, index §COMMCALC-95).
 //
 // `GET /commcalc/setup-documents` (backend setup_documents.payload) carries, for the signed-in
 // tenant and org-scoped by the api client:

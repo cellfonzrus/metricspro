@@ -263,7 +263,7 @@ export default function UploadPage() {
   const linkTiles = kinds.loaded && !kinds.error ? Object.values(LINK_ROUTES).filter(l => kinds.allows(l.id) && tileVisible(l.id)) : []
   const customTiles = kinds.loaded && !kinds.error ? kinds.forSurface('upload').filter(k => !!k.custom_sheet_label) : []
 
-  // ── THE INDEX: WHAT THIS COMPANY UPLOADS, AND WHERE (owner 2026-12-03, index §COMMCALC-96) ──────
+  // ── THE INDEX: WHAT THIS COMPANY UPLOADS, AND WHERE (owner 2026-12-03, index §COMMCALC-95) ──────
   // Owner: *"the onboarding link is a great tool to upload but onboarding means first time and the
   // user will forget what to do the next time, so it has to be built as Intuitive so the user knows
   // what files to be uploaded for which carrier"*.
@@ -298,7 +298,7 @@ export default function UploadPage() {
         <span style={{ color: 'var(--text3)', fontSize: 13 }}>Which period this data is for. What an upload does differs per report — each tile says so (day-grain feeds add days; period reports replace the selected period).</span>
       </div>
 
-      {/* ── WHAT TO UPLOAD FOR YOUR SETUP — the index (index §COMMCALC-96) ─────────────────────────
+      {/* ── WHAT TO UPLOAD FOR YOUR SETUP — the index (index §COMMCALC-95) ─────────────────────────
           Every report this company is asked for, in the registry's own order, each saying what is in
           it, how often it is due, when it last arrived and where it is uploaded. A row this page
           controls points at its own tile; a row taken elsewhere carries the link that takes it. */}
