@@ -27533,6 +27533,7 @@ status word rather than a blank that reads as nil.
 | CORE-63 | core, commcalc |
 | CORE-64 | core, commcalc |
 | CORE-65 | core |
+| CORE-66 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 <!-- SECTION-REGISTER:END -->
