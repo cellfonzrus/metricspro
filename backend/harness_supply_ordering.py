@@ -540,7 +540,15 @@ check("L5 a supply login's live session pulls the CATALOG, before the VidaPay fa
 check("L6 the order reuses the mig-301 home: next_po_number + the lifecycle rule",
       "_next_po_number" in ssrc and "_validate_status_transition" in ssrc and "purchase_order" in ssrc)
 check("L7 the login reuses commcalc's own writer + the live-login path (no second credential store / login engine)",
-      "save_data_source(" in rsrc and "live_login_start(" in rsrc and "live_login.start_session(" in rsrc
+      # `_live_login_start_body(` is commcalc's live-login ACT. supply reaches the act rather than the
+      # ROUTE from 2026-12-03 (§COMMCALC-95): the route grew an authorization gate, and calling a
+      # FastAPI handler from Python binds its `Header` default to a truthy sentinel the gate reads as
+      # "no token". Either spelling satisfies this claim, which is about REUSE, not about which of
+      # the two names is called — writing only the route's name made this lock red on a change that
+      # strengthened exactly the reuse it checks.
+      "save_data_source(" in rsrc
+      and ("_live_login_start_body(" in rsrc or "live_login_start(" in rsrc)
+      and "live_login.start_session(" in rsrc
       and "password" not in re.sub(r"#.*", "", src(REPO, "database", "migrations", "1021_supply_ordering.sql").lower()).split("revert")[0]
       .replace("credential", ""))
 mig = src(REPO, "database", "migrations", "1021_supply_ordering.sql")
