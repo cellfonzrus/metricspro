@@ -137,7 +137,8 @@ ok("a0b the fact is registered in module_graph, with this lock and its index sec
 # ── (a) ONE HOME, no second copy ──────────────────────────────────────────────────────────────────
 ok("a1 the declaration, the states and the policy live in the one home",
    all(tok in home for tok in ("CONTRA_BASIS", "COST_SECTIONS", "MATERIAL",
-                               "VERDICT_CONTRA_WITHOUT_COST", "STATE_NO_COST", "def annotate(")))
+                               "VERDICT_CONTRA_WITHOUT_COST", "STATE_NO_COST", "def annotate(",
+                               "def statement_verdict(")))
 copies = []
 for base, _dirs, files in os.walk(APP):
     for f in files:
@@ -191,6 +192,10 @@ ok("d2 the module spells no rebate line key of its own",
 # ── (e) RULE TWO ─────────────────────────────────────────────────────────────────────────────────
 hit = [w for w in VENDOR_WORDS if w in hc.lower()]
 ok("e1 no tenant / carrier / vendor / product name in the module's code", not hit, ", ".join(hit))
+# A NAME THE PLATFORM HOLDS TO EXACTLY ONE DEFINITION IS NOT AVAILABLE (harness_inventory_integrity_lock
+# §e pins `def integrity` to the inventory-sold reconciliation, and CI caught this one on 2026-12-03).
+ok("e2 the verdict function does not re-use a name another home is pinned to",
+   "def integrity(" not in hc)
 
 # ── (f) NOT A BOOKING ────────────────────────────────────────────────────────────────────────────
 writes = re.findall(r'\[\s*["\'](amount|subtotal|gross_profit|net_income|'

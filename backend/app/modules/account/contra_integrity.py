@@ -208,8 +208,11 @@ def statement_note(f):
             "anything built on it, until that cost has landed.")
 
 
-def integrity(sections, gross_profit=None, revenue=None):
-    """PURE: the verdict for one assembled P&L.
+def statement_verdict(sections, gross_profit=None, revenue=None):
+    """PURE: the verdict for one assembled P&L. (Named `statement_verdict`, not `integrity`: the
+    platform already has exactly one `def integrity`, the inventory-sold reconciliation's, and
+    `harness_inventory_integrity_lock.py` holds it to exactly one — a second function of that name
+    anywhere in the backend fails the build, which is the uniqueness rule working as intended.)
 
     `ok` is None — never True — for a payload with no sections, the same distinction
     `analysis.statement_crosscheck` draws: "never judged" must not read as "judged and fine"."""
@@ -245,8 +248,8 @@ def annotate(payload):
     if not isinstance(payload, dict) or (payload.get("statement_type") or "pl") != "pl":
         return payload
     sections = payload.get("sections") or []
-    integ = integrity(sections, gross_profit=payload.get("gross_profit"),
-                      revenue=section_subtotal(payload, "revenue"))
+    integ = statement_verdict(sections, gross_profit=payload.get("gross_profit"),
+                              revenue=section_subtotal(payload, "revenue"))
     payload["integrity"] = integ
     by_key = _lines_by_key(sections)
     for f in integ["findings"]:
