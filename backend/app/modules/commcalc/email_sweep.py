@@ -20,8 +20,11 @@ from email.header import decode_header
 from app.modules.commcalc.ftp_sweep import match_upload_type  # shared glob → upload_type logic
 from app.modules.commcalc import data_lineage_registry as _lineage  # replaces_whole_period (pure data)
 
-# Extensions the downstream /upload pipeline can actually read.
-_DATA_EXTS = (".xlsx", ".xlsm", ".xlsb", ".xls", ".csv", ".txt", ".tsv")
+# Extensions a downstream reader can actually read. `.pdf` joined them 2026-12-03 (§COMMCALC-07.7,
+# owner: *"the email will come as a pdf"*): a back-office report emailed as a PDF is an ordinary feed,
+# and until the platform had one home for a PDF's ruled table there was nothing to hand it to — so an
+# emailed PDF was not even EXTRACTED here, which is why it never reached a parser to be refused by.
+_DATA_EXTS = (".xlsx", ".xlsm", ".xlsb", ".xls", ".csv", ".txt", ".tsv", ".pdf")
 # Content-Types that mean "this part is a spreadsheet/CSV" even when it has no filename.
 _DATA_MIMES = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -30,6 +33,7 @@ _DATA_MIMES = {
     "application/vnd.ms-excel.sheet.binary.macroenabled.12",
     "text/csv", "application/csv", "application/x-csv",
     "text/comma-separated-values", "text/tab-separated-values",
+    "application/pdf",
 }
 
 
@@ -194,6 +198,8 @@ def _looks_like_data(fname, ctype, payload):
     if (ctype or "").lower() in _DATA_MIMES:
         return True
     if payload and payload[:4] in (b"PK\x03\x04", b"\xD0\xCF\x11\xE0"):
+        return True
+    if payload and payload[:5] == b"%PDF-":
         return True
     return False
 

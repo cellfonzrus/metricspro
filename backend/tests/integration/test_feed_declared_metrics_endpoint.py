@@ -408,3 +408,172 @@ def test_a_workbook_is_read_by_its_bytes_and_not_by_the_name_the_mail_client_gav
     r = _post_kpi(api_client, HOUSE, _workbook(_kpi_rows(HOUSE)), name="attachment.dat")
     assert r.status_code == 200, r.text
     assert r.json()["delivered"] is True
+
+
+# ═════ THE SAME REPORT, DELIVERED AS A PDF (owner 2026-12-03: "the email will come as a pdf") ═════
+# A back-office report emailed as a PDF is an ordinary feed. Before §COMMCALC-07.7 the platform could
+# read a PDF table in exactly ONE place — inline in the carrier-statement preview, keyed on the
+# FILENAME — so no feed could read one. Proved here through the app, for every tenant, because what
+# the client puts on the wire is precisely what a pure test cannot see.
+
+
+def _pdf(rows):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import landscape, letter
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
+    t = Table([list(r) for r in rows])
+    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.black)]))
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=landscape(letter)).build([t])
+    buf.seek(0)
+    return buf
+
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_the_same_report_lands_when_it_arrives_as_a_pdf(wired_kpi, api_client, org):
+    r = api_client.post(UPLOAD + "?org_id=" + org,
+                        data={"source_id": "src-" + org[-2:], "report_key": KPI_REPORT},
+                        files={"file": ("Employee KPI.pdf", _pdf(_kpi_rows(org)),
+                                        "application/pdf")})
+    assert r.status_code == 200, r.text
+    assert r.json()["delivered"] is True, r.json()
+    mine = [row for row in wired_kpi.rows("commcalc.portal_metric_day")
+            if row.get("org_id") == org and row.get("report_key") == KPI_REPORT]
+    assert {row["metric_key"] for row in mine} == {CATS[org][0][0]}, mine
+    assert sum(row["amount"] or 0 for row in mine) == KPI_MONEY[org]
+    assert sum(row["units"] or 0 for row in mine) == 4
+    assert not any((row.get("employee_name") or "").strip().lower() == "total" for row in mine), \
+        "the PDF's own total row would double the day"
+
+
+def test_a_pdf_with_no_readable_table_lands_nothing_and_says_what_to_do_instead(
+        wired_kpi, api_client):
+    """A scan, or a table with no ruling lines, must read as NO TABLE — in words. An empty parse
+    that looked like a quiet day is the one outcome a feed must never produce."""
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    c.drawString(72, 720, "An image of a report, with no table a reader can see.")
+    c.save()
+    buf.seek(0)
+    r = api_client.post(UPLOAD + "?org_id=" + HOUSE,
+                        data={"source_id": "src-01", "report_key": KPI_REPORT},
+                        files={"file": ("scan.pdf", buf, "application/pdf")})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["delivered"] is False and out.get("rows_ingested", 0) == 0
+    assert out["warnings"], "an empty parse is never a green tick"
+
+
+# ═════ THE PLATFORM FETCHES IT FROM THE EMAIL (owner 2026-12-03) ═════════════════════════════════
+# *"the platform will fecth from the email"*. The sweeps could deliver a fetched file only to a
+# BUILT-IN upload type or a registered custom sheet; a report declared on a POS-report login is
+# neither, so an emailed back-office report either matched no rule and sat in the inbox or was
+# captured as rows nothing measures. The transport was the only thing missing — the §COMMCALC-77
+# finding in the other direction — so these tests drive `_run_email_sweep` itself with a fake
+# mailbox and assert the figures land through the SAME ingest the pull and the upload door use.
+SWEEP_DAY = "2026-10-22"
+
+
+@pytest.fixture
+def mailbox(monkeypatch, wired_kpi):
+    """A mailbox that hands the sweep one attachment per tenant. The IMAP layer is replaced — not
+    the routing, the dedup, the journal or the ingest, which is what is under test."""
+    from app.modules.commcalc import router as commcalc_router
+    wired_kpi.seed("commcalc.email_sweep_config", [
+        {"org_id": org, "account": "default", "imap_host": "imap.example.test",
+         "username": "feeds@example.test", "password": "x", "mailbox": "INBOX",
+         "enabled": True, "since_days": 7, "patterns": []}
+        for org in ORGS])
+    wired_kpi.seed("commcalc.email_processed", [])
+    delivered = {}
+
+    def _fetch(cfg, already, unrouted=None, superseded=None):
+        from app.modules.commcalc.ftp_sweep import match_upload_type
+        payload, org = delivered["bytes"], delivered["org"]
+        name = delivered["name"]
+        ut = match_upload_type(name, cfg.get("patterns") or [])
+        if not ut:
+            if unrouted is not None:
+                unrouted.append({"name": name})
+            return []
+        return [{"name": name, "size": len(payload), "bytes": payload, "upload_type": ut,
+                 "message_id": "<msg-%s>" % org}]
+
+    monkeypatch.setattr("app.modules.commcalc.email_sweep.fetch_new_attachments", _fetch)
+    monkeypatch.setattr(commcalc_router, "sb", lambda: wired_kpi, raising=False)
+    return wired_kpi, delivered, commcalc_router
+
+
+def _kpi_pdf_rows(org):
+    money_col, count_col = KPI_COLS[org]
+    return [["Worker", "Shop", "Day", money_col, count_col],
+            [WHO[org], STORE[org], SWEEP_DAY, KPI_MONEY[org], 4],
+            ["Total", "", SWEEP_DAY, KPI_MONEY[org], 4]]
+
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_an_emailed_report_lands_measured_without_anybody_uploading_it(mailbox, org):
+    """THE OWNER'S ACTUAL ASK, end to end: the sweep fetches it, the filename is matched by a glob
+    DERIVED from the declared report (no hand-written rule), and the figures land in the measured
+    table — not in the generic capture table."""
+    import asyncio
+
+    db, delivered, rtr = mailbox
+    delivered.update({"bytes": _pdf(_kpi_pdf_rows(org)).getvalue(), "org": org,
+                      "name": "Worker KPI 2026-10-22.pdf"})
+    out = asyncio.get_event_loop().run_until_complete(rtr._run_email_sweep(org))
+    assert out.get("ok") is not False, out
+    files = out.get("files") or []
+    assert files, out
+    assert files[0]["status"] == "ok", files
+    assert files[0]["rows_saved"] > 0, files
+    mine = [row for row in db.rows("commcalc.portal_metric_day")
+            if row.get("org_id") == org and row.get("report_key") == KPI_REPORT]
+    assert {row["metric_key"] for row in mine} == {CATS[org][0][0]}, mine
+    assert sum(row["amount"] or 0 for row in mine) == KPI_MONEY[org]
+    assert not any((row.get("employee_name") or "").strip().lower() == "total" for row in mine)
+    assert not [r for r in db.rows("commcalc.raw_custom_import") or []
+                if r.get("org_id") == org], "it must be MEASURED, not merely captured"
+
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_a_swept_file_whose_columns_do_not_match_is_journalled_as_empty_and_retried(mailbox, org):
+    """An empty parse is never a green tick AND never terminal: a mapping corrected tomorrow must
+    ingest on the next sweep rather than be skipped forever as already seen."""
+    import asyncio
+
+    db, delivered, rtr = mailbox
+    stranger = next(o for o in ORGS if KPI_COLS[o][0].lower() != KPI_COLS[org][0].lower())
+    delivered.update({"bytes": _pdf(_kpi_pdf_rows(stranger)).getvalue(), "org": org,
+                      "name": "Worker KPI 2026-10-22.pdf"})
+    out = asyncio.get_event_loop().run_until_complete(rtr._run_email_sweep(org))
+    files = out.get("files") or []
+    assert files and files[0]["status"] == "empty", out
+    assert files[0]["terminal"] is False, "it must be retried once the mapping is fixed"
+    assert files[0]["detail"], "and it must say what was wrong"
+    assert not [row for row in db.rows("commcalc.portal_metric_day")
+                if row.get("org_id") == org and row.get("report_key") == KPI_REPORT]
+
+
+def test_two_sources_declaring_one_report_name_are_refused_rather_than_guessed(mailbox):
+    """"Which source does this attachment belong to" has no answer then, and landing it under
+    whichever row came back first would attribute one store's figures to another."""
+    import asyncio
+
+    db, delivered, rtr = mailbox
+    db.seed("commcalc.data_source", [
+        {"org_id": HOUSE, "id": "src-01", "processor": "pos_report", "label": "Portal A",
+         "portal_reports": [{"key": KPI_REPORT, "label": "Worker KPI"}],
+         "portal_calibration": _kpi_calibration(HOUSE)},
+        {"org_id": HOUSE, "id": "src-01b", "processor": "pos_report", "label": "Portal B",
+         "portal_reports": [{"key": KPI_REPORT, "label": "Worker KPI"}],
+         "portal_calibration": _kpi_calibration(HOUSE)}])
+    delivered.update({"bytes": _pdf(_kpi_pdf_rows(HOUSE)).getvalue(), "org": HOUSE,
+                      "name": "Worker KPI 2026-10-22.pdf"})
+    out = asyncio.get_event_loop().run_until_complete(rtr._run_email_sweep(HOUSE))
+    files = out.get("files") or []
+    assert files and files[0]["status"] == "error", out
+    assert "Two sources declare" in (files[0]["detail"] or ""), files
+    assert not [row for row in db.rows("commcalc.portal_metric_day")
+                if row.get("report_key") == KPI_REPORT]
