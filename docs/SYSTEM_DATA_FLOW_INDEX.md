@@ -59028,6 +59028,17 @@ tier ladder, the same principle in boxes) § §COMMCALC-02 (the target axis and 
 arithmetic) § §CORE-17.3m (a row with no provenance states no number) § §CORE-33.5 (whose rows come
 out of a door).
 
+### §COMMCALC-07.8a The board's one org filter (security pass 2026-12-03)
+
+`email_feed_api` had one org-scoped read written inline rather than through `_rows`: the
+`commcalc.commission_org_config.declared_metric_authority` lookup. The security pass measured that
+deleting `.eq("org_id", …)` from `_rows` failed 10 tests while deleting it from that line left every
+test passing — so it was the one filter a refactor would quietly remove, and what it reads is a
+DECLARATION, the thing the 2026-10-30 rule is about. It now goes through `_rows` like every other
+read, `metric_authority_unavailable` still tells a missing column apart from a tenant that declared
+nothing, and two tests arm it: each tenant must read its own authority and no other's, and the
+module may hold **exactly one** `.eq("org_id", …)` in its source. See §CORE-66.
+
 ## §CORE-66 A CEILING ON AN HTTP BODY IS NOT A CEILING ON A PAYLOAD, AND A DECLARED NAME IS NOT A FILENAME RULE (security pass 2026-12-03)
 
 Found by the security pass the 2026-10-30 multi-tenant rule requires, on the branch that made an

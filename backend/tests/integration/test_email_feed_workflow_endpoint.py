@@ -38,6 +38,8 @@ LABEL = {HOUSE: "House KPI", ORG_B: "Bee KPI", ORG_C: "Cee KPI"}
 SOURCE = {HOUSE: "src-house", ORG_B: "src-bee", ORG_C: "src-cee"}
 MAILBOX = {HOUSE: "house@example.test", ORG_B: "bee@example.test", ORG_C: "cee@example.test"}
 DAY = "2026-12-02"
+#: A DISTINCT declared pay-figure authority per tenant — see the seed comment in `wired`.
+AUTHORITY = {HOUSE: "closing_count", ORG_B: "portal_metric_day", ORG_C: "daily_sales_feed"}
 
 
 def _calibration(org):
@@ -66,6 +68,14 @@ def wired(monkeypatch, fake_supabase):
          "portal_reports": [{"key": REPORT[org], "label": LABEL[org], "target": "portal_metric_day"}],
          "portal_calibration": _calibration(org)}
         for org in ORGS])
+    # EACH TENANT DECLARES A DIFFERENT PAY-FIGURE AUTHORITY. This read was the one org-scoped read
+    # in the board written inline rather than through `_rows`, and the security pass proved it was
+    # the one whose scoping nothing asserted — deleting its org filter left every test passing. It
+    # is a DECLARATION, which is exactly what the 2026-10-30 rule says must not be reachable across
+    # tenants, so each tenant's value is distinct here and `test_each_tenant_reads_its_own_metric
+    # _authority` below arms the filter.
+    fake_supabase.seed("commcalc.commission_org_config", [
+        {"org_id": org, "declared_metric_authority": AUTHORITY[org]} for org in ORGS])
     fake_supabase.seed("commcalc.portal_metric_day", [
         {"org_id": org, "source_id": SOURCE[org], "portal_key": "pos_report",
          "report_key": REPORT[org], "business_date": DAY, "store_code": "1",
@@ -203,3 +213,37 @@ def test_one_tenant_cannot_read_anothers_report_rail(wired, api_client):
 def test_an_unknown_report_is_a_404_not_an_invented_rail(wired, api_client):
     got = api_client.get(f"{BOARD}/{SOURCE[HOUSE]}/nope", params={"org_id": HOUSE})
     assert got.status_code == 404
+
+
+# ═════ the one org filter the security pass found unasserted (§CORE-66) ══════════════════════════
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_each_tenant_reads_its_own_metric_authority(wired, api_client, org):
+    """The declared pay-figure authority is a DECLARATION, and the board publishes it. Its read was
+    the only org-scoped read in the file written inline, and the security pass measured that
+    deleting that filter broke nothing — so it was the filter a refactor removes. These assertions
+    are what arm it: each tenant must see its own value and no other tenant's."""
+    body = api_client.get(BOARD, params={"org_id": org}).json()
+    assert body["declared"]["metric_authority"] == AUTHORITY[org], body.get("declared")
+    for other in ORGS:
+        if other != org:
+            assert AUTHORITY[other] != AUTHORITY[org], "the fixture must give distinct values"
+            assert AUTHORITY[other] not in str(body), (
+                "another tenant's declared authority is reachable: %r" % AUTHORITY[other])
+
+
+def test_the_board_has_exactly_one_org_filter_so_none_can_be_forgotten(wired):
+    """The lock, not just the measurement. Every org-scoped read goes through `_rows`, which applies
+    the filter once; a second inline `.eq("org_id", …)` anywhere in this file is a second place to
+    forget it, and the one that existed is the one nothing asserted."""
+    import inspect
+
+    from app.modules.commcalc import email_feed_api as efa
+
+    src = inspect.getsource(efa)
+    code = "\n".join(line for line in src.splitlines()
+                      if not line.lstrip().startswith("#"))
+    assert code.count('.eq("org_id"') == 1, (
+        "exactly one place may apply the org filter (`_rows`); found %d"
+        % code.count('.eq("org_id"'))
+    assert code.count(".eq('org_id'") == 0

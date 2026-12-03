@@ -106,17 +106,25 @@ def _declarations(org_id, blockers) -> dict:
     except Exception as e:
         blockers.append(gw.read_failed("closing_count_field_def", e))
         catalog = []
-    authority, missing = "", False
-    try:
-        rows = (sb().schema("commcalc").table("commission_org_config")
-                .select("declared_metric_authority").eq("org_id", org_id).limit(1)
-                .execute().data) or []
-        authority = _s((rows[0] if rows else {}).get("declared_metric_authority"))
-    except Exception:
-        # The column may not exist yet on a database the owner has not migrated. "Nothing declared"
-        # is today's behaviour for every tenant, so that is the honest answer — and the pair says the
-        # question could not be asked, so a surface can tell it from a tenant that chose.
-        missing = True
+    # THROUGH `_rows`, LIKE EVERY OTHER READ IN THIS FILE (security pass 2026-12-03, §CORE-66).
+    # This was the one org-scoped read written inline, and the pass proved it was the one whose
+    # scoping nothing asserted: deleting `.eq("org_id", …)` from `_rows` failed 10 tests, while
+    # deleting it from THIS line left every test passing. A filter no test holds in place is a
+    # filter a refactor removes — and what it reads is a declaration, which is exactly the kind of
+    # thing the 2026-10-30 rule says must not be reachable across tenants. One door, one filter.
+    #
+    # The failure is still told apart from the absence: `_rows` reports a failed read as a blocker,
+    # and this function separately records `metric_authority_unavailable` when the column does not
+    # exist on a database the owner has not migrated, because "nothing declared" is today's honest
+    # answer for every tenant and a surface must be able to tell it from a tenant that chose.
+    _before = len(blockers)
+    rows = _rows("commission_org_config", "declared_metric_authority", org_id, blockers, limit=1)
+    missing = len(blockers) > _before
+    if missing:
+        # The read did not happen, so it is not an answer. Drop the generic blocker and let the
+        # named pair below carry it: `_describe_one` turns that into words a person can act on.
+        del blockers[_before:]
+    authority = _s((rows[0] if rows else {}).get("declared_metric_authority"))
     return {"categories": list(catalog),
             "metric_authority": authority or _ma.SOURCE_DEFAULT,
             "metric_authority_declared": bool(authority),
