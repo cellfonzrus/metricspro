@@ -128,8 +128,35 @@ for rel, label in SITES:
 
 # The colour-only sites: green on a 0 `need` said "met" just as loudly as the words did.
 tg = src("app/(platform)/commcalc/targets/page.tsx")
+# C3 ASSERTS THE RULE, NOT A VARIABLE NAME. This used to pin the literal
+# `color: targetState(a?.monthly, a?.need).color`, where `a` was the row's hard-coded
+# `categories?.activations`. §COMMCALC-94 removed that read — the Store Summary now reports a goal
+# the tenant PICKED, so the row's figures arrive as `storeGoalCells(s, sumGoal)` — and the lock went
+# red on a change that obeyed it. A lock anchored on the name of a local is a lock that reddens on a
+# rename and gets relaxed; this asks the thing that matters instead, and is STRICTER for it: the
+# colour must come from the shared verdict given THAT GOAL'S OWN monthly and need, in whatever the
+# row calls them, and no colour on the page may be decided from `need` alone (the ban below).
+NEED_COLOUR = re.compile(r"color:\s*targetState\(\s*[A-Za-z_$][\w?.$]*\.monthly[^,]*,"
+                         r"\s*[A-Za-z_$][\w?.$]*\.need[^)]*\)\.color")
+# THE SET IS DECLARED, NOT COUNTED. A first pass asserted `len(...) >= 2`, and
+# harness_subject_set_lock refused it by name: a bare lower bound on a set derived from the code
+# cannot tell you that the RIGHT two cells are there, and a cell that leaves is invisible as long as
+# another arrives. So the two verdict-coloured cells are spelled out — the Store Summary's row and
+# the detail card's tile — and a cell that stops asking the shared verdict now NAMES ITSELF in the
+# diff of the two sets.
+NEED_COLOUR_SITES = {
+    "color: targetState(g.monthly ?? undefined, g.need ?? undefined).color",  # the Store Summary row
+    "color: targetState(m.monthly, m.need).color",                            # the detail card's tile
+}
+_need_colours = set(NEED_COLOUR.findall(tg))
 check("C3 the Targets table colours `need` from the verdict, not from `need > 0`",
-      "color: targetState(a?.monthly, a?.need).color" in tg)
+      _need_colours == NEED_COLOUR_SITES,
+      f"missing {sorted(NEED_COLOUR_SITES - _need_colours)} / unexpected "
+      f"{sorted(_need_colours - NEED_COLOUR_SITES)}")
+# And the negative: a colour chosen from the figure itself must not exist anywhere on that page.
+check("C3b ...and no colour on that page is decided from `need` alone",
+      re.search(r"color:[^\n]{0,80}need\s*[><]", tg) is None,
+      "a green on a zero `need` said \"target met\" as loudly as the words did")
 check("C4 ... and so does its detail card",
       "color: targetState(m.monthly, m.need).color" in tg)
 my = src("app/(platform)/commcalc/targets/my/page.tsx")

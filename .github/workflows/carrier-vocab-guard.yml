@@ -1200,6 +1200,14 @@ on:
       - "backend/app/modules/commcalc/goal_measure.py"
       - "backend/app/modules/commcalc/installment_category.py"
       - "database/migrations/1144_goal_measure.sql"
+      # index §COMMCALC-94 — WHICH GOAL A STORE SUMMARY REPORTS. The lock names ITSELF and its one
+      # home for the same §13e reason as the lines above, plus the page whose two tables and export
+      # dereference it: §C/§D are un-wire locks reading that page's own source, so a change to
+      # either must not be able to skip the job.
+      - "backend/harness_store_summary_goal.py"
+      - "frontend/src/lib/store-summary.ts"
+      - "frontend/src/app/(platform)/commcalc/targets/page.tsx"
+      - "frontend/src/lib/__tests__/store-summary-goal.test.ts"
       # index §CORE-03 — WHICH STORED COLUMNS HOLD A CREDENTIAL. The lock names ITSELF and its home
       # for the same §13e reason as the lines above, plus every module wired to the registry: a
       # caller that stops dereferencing it is exactly what this job exists to catch, so a change to
@@ -4115,6 +4123,32 @@ jobs:
       # (`pytest tests -m integration`) — which are also the only jobs that install
       # requirements-dev.txt, the file pytest is in. A second step here would run the same tests a
       # second time in a job that has no pytest, which is how this job first went red.
+
+  # ── WHICH GOAL A STORE SUMMARY REPORTS (index §COMMCALC-94) ────────────────────────────────────
+  # The owner declared a tablets goal, set its target, and neither the store table nor the rep rows
+  # showed it — while the server already carried every figure, including each person's own share of
+  # it. Two tables read `categories.activations` / `categories.accessories` BY NAME and filtered the
+  # axis by `source`, so NO declared goal could appear on either, in ANY tenant; the export read the
+  # same literal, so a reader who switched the table would have exported a different question under
+  # identical headers. This job fails the build when either literal returns, when the axis is
+  # filtered by source to decide which goals get a column, when the one home grows a category word,
+  # when the export stops reading the same cells as the screen, or when an unknown figure becomes a
+  # zero. Stdlib only, DB-free: source-text locks over the page and arithmetic-free layout facts.
+  store-summary-reports-a-picked-goal:
+    name: A store summary reports a goal the tenant picked (and the rep row carries it)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Run the store-summary goal proof (neither table nor the export names a category, the goal is PICKED from the tenant's own axis, the opening goal is the axis's first entry rather than a literal, a figure the payload does not carry is a dash and a BLANK export cell never a zero, a rep cell prints that person's own goal even where no per-rep achieved figure exists, and the one home holds no category word at all - index COMMCALC-94)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_store_summary_goal.py | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
+      # The 11 layout tests are DELIBERATELY NOT re-run here: `frontend/src/lib/__tests__` is already
+      # run by the frontend vitest job, which is the only one that installs node_modules. A second
+      # step here would run them in a job that has no npm — exactly how §COMMCALC-93's job first
+      # went red.
 
   # ── ONE HOME FOR "HOW MANY WILL SELL NEXT" (index §COMMCALC-49) ─────────────────────────────────
   # The velocity/horizon projection and the "is this sale line a device" test were each written TWICE
