@@ -47,6 +47,7 @@ from datetime import datetime
 from app.modules.commcalc import commission_ledger as CL
 from app.modules.commcalc import column_mapping as CM      # the layout → table registry (dereferenced, never copied)
 from app.modules.commcalc import multisheet
+from app.modules.commcalc import feed_shape as _fs
 from app.modules.commcalc.feed_shape import is_footer_row, period_fields
 from app.modules.commcalc import invoice_tenders as _invoice_tenders     # 2026-09-21 — the invoice tender split (pure)
 
@@ -266,8 +267,12 @@ KEYWORD_HINTS = [(w, b["key"]) for b in CL.builtin_buckets() for w in b["hint_wo
 # not a substring test: a carrier or product whose NAME contains the word must never be dropped as a
 # footer (RULE TWO: no vocabulary of theirs is assumed here). A section SUBTOTAL is a footer too but
 # never the file's total.
-TOTAL_WORDS_RE = re.compile(r"^\s*(grand\s+)?(sub[- ]?)?totals?\s*[:.]?\s*$", re.I)
-SUBTOTAL_RE = re.compile(r"^\s*sub[- ]?totals?\s*[:.]?\s*$", re.I)
+# DEREFERENCED since §COMMCALC-07.7. The rule, and the reason above for why it is whole-cell and not
+# a substring, are the platform's one home for it (`feed_shape`); these names stay so every caller
+# here is unmoved, and the expression they bind to is no longer a second copy that can drift from the
+# sibling reader's. `feed_shape` is stdlib-only, so this module stays import-clean.
+TOTAL_WORDS_RE = _fs.TOTAL_LABEL_RE
+SUBTOTAL_RE = _fs.SUBTOTAL_LABEL_RE
 
 
 def bucket_keys(buckets=None):
@@ -1331,11 +1336,14 @@ def xreport_verify(rows, class_of, sheet_totals=None):
 
 def merchant_totals_row(table, fields):
     """The export's own TOTALS row (the normalizer skips it — correctly — so read it here for the
-    tie-out): {gross, net, fees, count} or None. `fields` is the normalizer's header map."""
-    words = ("total", "totals", "grand total", "subtotal", "sub total", "summary", "report total")
+    tie-out): {gross, net, fees, count} or None. `fields` is the normalizer's header map.
+
+    DEREFERENCED since §COMMCALC-07.7, and this one HAD to be: it must identify the very row
+    `merchant_portals._is_totals_row` skipped, or the tie-out compares the file's own total against a
+    sum that includes a different row. Both carried their own copy of the same substring test, so
+    they agreed only by luck; both ask `feed_shape.is_rollup_label` now, so they cannot disagree."""
     for raw in list(table or [])[1:]:
-        head = " ".join(str(c or "").strip().lower() for c in list(raw)[:3])
-        if not head or not any(w in head for w in words):
+        if not any(_fs.is_rollup_label(c) for c in list(raw)[:3]):
             continue
 
         def cell(f):

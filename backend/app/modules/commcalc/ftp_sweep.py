@@ -6,6 +6,8 @@ import fnmatch
 import ftplib
 import io
 
+from app.core import body_limit as _bounds
+
 
 def _connect(cfg):
     host = (cfg.get("host") or "").strip()
@@ -89,6 +91,16 @@ def fetch_new_files(cfg, already):
             if not ut:
                 continue
             if (name, size) in already:
+                continue
+            # REFUSED BEFORE THE DOWNLOAD (security pass 2026-12-03, §CORE-67). The listing already
+            # states the size, so an oversized drop costs one line instead of a RETR into memory and
+            # a reader's worth of work. The ceiling and the sentence come from `app/core/body_limit`;
+            # it is recorded as an `error` so the sweep journals the reason rather than retrying it
+            # every run forever.
+            _cap = _bounds.max_payload_bytes()
+            if _cap and int(size or 0) > _cap:
+                out.append({"name": name, "size": size, "upload_type": ut, "bytes": None,
+                            "error": _bounds.too_large_note("file", int(size or 0), _cap)})
                 continue
             buf = io.BytesIO()
             try:

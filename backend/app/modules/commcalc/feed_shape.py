@@ -22,6 +22,7 @@ PURE / STDLIB-ONLY on purpose: these rules decide which rows are dropped and whi
 booked to, i.e. they are money-misstating if wrong, so they are proven DB-free by
 backend/harness_rq_ingest.py. Keep this module import-clean (no pandas / fastapi / supabase).
 """
+import re
 from datetime import datetime
 
 # The canonical month label every period-scoped read matches ('June 2025'). Identical formula to
@@ -64,6 +65,46 @@ def is_footer_row(mapped_row, required_fields, base_keys=()):
         if v not in (None, "") and str(v).strip() != "":
             return False
     return True
+
+
+# ── "DOES THIS CELL SAY TOTAL" — ONE HOME (§COMMCALC-07.7) ───────────────────────────────────────
+# WHOLE CELL, case-insensitive, never a substring. A substring test drops a real record whose own
+# NAME contains the word, and this platform has carriers and products that do: "Total Wireless" in
+# the first cell of a settlement export read as the file's totals row and the day's money vanished.
+# RULE TWO is the same point from the other side — no tenant's vocabulary may be assumed here, so the
+# test may only recognise the WORD, standing alone, that every exporter prints on a totals line.
+#
+# THE CLASS THIS FIXES. "Is this row a totals row" had three answers: `is_footer_row` above (shape —
+# a record carries its identity fields, a totals line does not), `merchant_portals._is_totals_row`
+# (a SUBSTRING of the first three cells) and `onboarding_intake.TOTAL_WORDS_RE` (whole cell, with the
+# reason written out). Two of them tested the same thing by different rules, which is the duplicate
+# the index rules forbid, and the laxer one was wrong. The word rule lives HERE, beside the shape
+# rule, and both of those callers dereference it.
+TOTAL_LABEL_RE = re.compile(r"^\s*(grand\s+)?(sub[-\s]?)?totals?\s*[:.]?\s*$", re.I)
+SUBTOTAL_LABEL_RE = re.compile(r"^\s*sub[-\s]?totals?\s*[:.]?\s*$", re.I)
+# The wider vocabulary a PORTAL prints on its trailing roll-up line, over and above the plain word.
+# Separate from `TOTAL_LABEL_RE` deliberately: the commission-statement intake reads a document whose
+# "Summary" line is a section HEADING, not a total, so it must keep asking the narrower question.
+SUMMARY_LABEL_RE = re.compile(r"^\s*(report\s+total|summary|totals?\s+row)\s*[:.]?\s*$", re.I)
+
+
+def is_total_label(value) -> bool:
+    """True when this cell IS the word a totals line is labelled with ("Total", "Totals:",
+    "Grand Total", "Sub-total"). Whole cell only — see the note above."""
+    return bool(TOTAL_LABEL_RE.match(str(value or "")))
+
+
+def is_subtotal_label(value) -> bool:
+    """True for a SECTION subtotal specifically. A subtotal is a total, so this is a narrowing of
+    `is_total_label`, not an alternative to it."""
+    return bool(SUBTOTAL_LABEL_RE.match(str(value or "")))
+
+
+def is_rollup_label(value) -> bool:
+    """`is_total_label`, widened by the words a portal export prints on its roll-up line. What a
+    portal-export reader asks; what a document reader must not."""
+    v = str(value or "")
+    return is_total_label(v) or bool(SUMMARY_LABEL_RE.match(v))
 
 
 def category_path(value, sep=">>"):

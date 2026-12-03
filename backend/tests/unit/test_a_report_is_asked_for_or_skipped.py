@@ -190,10 +190,36 @@ def test_switching_a_report_off_keeps_everything_mapped_about_it():
 
 def test_a_report_that_is_not_pulled_is_not_nagged_about_filters():
     """Every one of those problems is about reaching and running a page. A report mapped so that a
-    hand-uploaded file can be read needs no address, no filters and no export button."""
+    hand-uploaded file can be read needs no address, no filters and no export button.
+
+    THE NAME ADVICE IS NOT ONE OF THEM, and survives `pull=False` on purpose (§CORE-67.2). It is
+    about which FILE will be matched to this report, not about reaching a page — and a report nobody
+    pulls is precisely the one whose file arrives by email or on an FTP drop, so the advice matters
+    more there, not less. `B`'s name is "Bravo": one short word, from which no filename rule can be
+    derived."""
     row = rd.rows(_src(dict(B, pull=False)))[0]
     assert row["problems"] == [
+        "this name is too short to become a filename rule, so an emailed file will not be matched "
+        "to it automatically — add a filename rule under Email imports, or give the report a longer "
+        "name",
         "not pulled — only files you upload by hand are read through this report"]
+
+
+def test_a_distinctively_named_report_that_is_not_pulled_has_nothing_else_said_about_it():
+    """The other half of the one above: the pull problems really are the only ones left, so the
+    name advice is advice about the NAME and not a second nag about the page."""
+    row = rd.rows(_src(dict(B, key="bravo_margins", label="Bravo Margins", pull=False)))[0]
+    assert row["problems"] == [
+        "not pulled — only files you upload by hand are read through this report"]
+
+
+def test_a_report_keyed_like_a_platform_feed_is_told_so_whether_it_is_pulled_or_not():
+    """A key that shadows a built-in upload type would take an emailed file away from that feed
+    (§CORE-67.2). Nothing about that depends on whether this report is pulled."""
+    for pull in (True, False):
+        row = rd.rows(_src({"key": "daily_sales", "label": "Daily Sales", "nav": ["X"],
+                            "pull": pull}))[0]
+        assert any("name of one of the platform's own feeds" in p for p in row["problems"]), pull
 
 
 def test_a_report_that_is_pulled_is_still_nagged():

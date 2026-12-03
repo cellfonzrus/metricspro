@@ -1,0 +1,31 @@
+# PERIOD-GATE PENDING — SHRINK ONLY (index §CORE-66, owner report 2026-12-03)
+#
+# Every function below stamps the caller's `period` on a row it INSERTS without going through
+# `core.period_gate.landing_period`, measured by AST across app/** by
+# harness_period_one_spelling.py §J. They are recorded, not excused: the harness FAILS the build
+# when a new one appears, and fails it again when one listed here becomes gated and is not removed.
+#
+# Each is here because its period is DERIVED, not typed by a person — from another period already
+# canonical, from a row's own date, or from a sweep's own clock — so a year-less month cannot reach
+# it today. That is a measurement, not an assumption, and it is the reason to gate them anyway as
+# each is next touched. The writers a person's period CAN reach are gated and listed in §J.
+#
+app/modules/account/recon.py::sync_flags
+app/modules/account/statement_engine.py::cash_flow
+app/modules/asset/router.py::_sync_appeal_flags
+app/modules/asset/router.py::_sync_hotsheet_flags
+app/modules/asset/router.py::_sync_rma_flags
+app/modules/asset/router.py::_sync_undercharge_flags
+app/modules/asset/router.py::sync_inventory_flags
+app/modules/closing/ops_chargebacks.py::_write_missed_closing_flag
+app/modules/commcalc/agency.py::generate_invoice
+app/modules/commcalc/discrepancy_engine.py::run_discrepancy
+app/modules/commcalc/gp_report.py::calc_gp_report
+app/modules/commcalc/router.py::_run_calculation
+app/modules/commcalc/router.py::chargeback_review_assign
+app/modules/commcalc/router.py::recompute_rep
+app/modules/commcalc/router.py::upload_vip_invoices
+app/modules/commcalc/vip_sweep.py::run_invoice_sweep
+app/modules/commcalc/vip_sweep.py::run_paygo_sweep
+app/modules/hr/letters.py::_create_and_dispatch_letter
+app/modules/storeops/router.py::record_salary_advance

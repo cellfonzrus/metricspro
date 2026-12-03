@@ -283,6 +283,157 @@ ok(feed.match_metric("Printing Services", catalog=_armed)[0] is None,
    "control: remove the category and its containment match goes away — §B is reading the catalog, "
    "not a list in this file")
 
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# THE WIDE SHAPE (§COMMCALC-07.7) — a measure that sits in a COLUMN, not in a row
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# The fixture is a representative WIDE export: a banner above the header, a date and a store column,
+# two workers, a measure per column, a blank separator row, the export's own TOTAL row, and a
+# trailing prose footer (the "applied filters" line every back-office export prints). Its column
+# names are the fixture's own invention and must stay that way — this proves a MECHANISM, and a
+# tenant's real column names living in a harness is the hard-coding RULE TWO forbids.
+WIDE_EXPORT = """Worker Scorecard
+Generated 12/02/2026
+
+Worker,Center Number,Day,Margin,Packages,Boxes Rented,Rating
+Asha,0001,12/01/2026,542.49,3,1,4.5
+Bea,0001,12/01/2026,795.67,2,,4.9
+Cyd,0002,12/01/2026,475.20,1,2,
+,,,,,,
+Total,,12/01/2026,1813.36,6,3,4.7
+"Applied filters: Center Open is Y",,,,,,
+"""
+
+WIDE_CAT = [
+    {"key": "margin", "label": "Margin", "value_kind": "amount", "declared_by": "employee"},
+    {"key": "pkg_count", "label": "Packages", "value_kind": "count", "declared_by": "employee"},
+    {"key": "mailbox_annual", "label": "Mailbox Annual", "value_kind": "both", "declared_by": "store"},
+]
+WIDE_CAL = {
+    "column_bindings": {"employee": "Worker", "business_date": "Day", "store_code": "Center Number"},
+    "metric_columns": [
+        {"column": "Margin", "measure": "amount"},
+        {"column": "Packages", "measure": "units"},
+        {"column": "Boxes Rented", "measure": "units", "label": "Mailbox Annual"},
+        {"column": "Rating"},                              # declared with NO measure
+        {"column": "Referrals", "measure": "units"},       # declared and NOT on this export
+    ],
+}
+
+
+def wide_table(export=None):
+    return adapter.read_table(export or WIDE_EXPORT, "worker_scorecard.csv")
+
+
+def wide(cal=None, catalog=None, **kw):
+    kw.setdefault("org_id", "ORG")
+    kw.setdefault("source_id", "SRC")
+    kw.setdefault("connector", adapter.CONNECTOR)
+    kw.setdefault("report_key", "worker_scorecard")
+    return feed.normalize(wide_table(), catalog=(WIDE_CAT if catalog is None else catalog),
+                          calibration=(WIDE_CAL if cal is None else cal), **kw)
+
+
+print("\nL. the declaration decides the shape — and there is no default")
+plain = feed.normalize(wide_table(), catalog=WIDE_CAT,
+                       calibration={k: v for k, v in WIDE_CAL.items() if k != "metric_columns"})
+eq(plain["rows"], [], "with NOTHING declared a wide export reads as today: no rows…")
+ok(any("names the report line" in w for w in plain["warnings"]),
+   "…and it SAYS the long shape found no category column, rather than reporting a quiet zero")
+ok(feed._declared_metric_columns({}) == [], "no declaration reads as no declaration, never a house list")
+eq(feed._declared_metric_columns({"metric_columns": ["A", {"column": "B", "measure": "units"}]}),
+   [{"column": "A"}, {"column": "B", "measure": "units"}],
+   "a bare column name and a full object are both accepted declarations")
+eq(feed._declared_metric_columns({"metric_columns": {"A": "amount"}}),
+   [{"column": "A", "measure": "amount"}], "the map shape an editor's form would save is accepted too")
+
+print("\nM. a declared column is found on the file, or the reader says which one is missing")
+res, probs = feed.resolve_metric_columns(wide_table()[0], WIDE_CAL["metric_columns"])
+eq([r["column"] for r in res], ["Margin", "Packages", "Boxes Rented", "Rating"],
+   "every declared column that IS on the export resolves, in declared order")
+eq([p["column"] for p in probs], ["Referrals"], "the one that is not is named, not skipped silently")
+res2, _ = feed.resolve_metric_columns(["  margin  ", "Day"], [{"column": "MARGIN"}])
+eq([r["index"] for r in res2], [0], "a column matches on the normalized spelling: case and spacing do not matter")
+_, dup = feed.resolve_metric_columns(["Margin"], [{"column": "Margin"}, {"column": "margin"}])
+eq([p["why"] for p in dup], ["two declarations name the same column"],
+   "two declarations on one column is a configuration error, not a doubled figure")
+_, bad = feed.resolve_metric_columns(["Margin"], [{"column": "Margin", "measure": "dollars"}])
+ok(bad and "measure must be" in bad[0]["why"], "a measure that is not amount or units is refused")
+eq(feed.resolve_metric_columns(["Margin"], [{"column": "Margin"}])[0][0]["label"], "Margin",
+   "the label the match ladder is asked about defaults to the file's OWN header")
+eq(feed.resolve_metric_columns(["Boxes Rented"], [{"column": "Boxes Rented", "label": "Mailbox Annual"}])[0][0]["label"],
+   "Mailbox Annual", "…and a declared label overrides it, which is how a column is mapped by name")
+
+print("\nN. the rows a wide export produces are the rows the long path produces")
+out = wide()
+got = sorted((r["employee_name"], r["metric_key"], r["units"], r["amount"]) for r in out["rows"])
+eq(got, sorted([("Asha", "margin", 0, 542.49), ("Asha", "mailbox_annual", 1, 0.0),
+                ("Asha", "pkg_count", 3, 0.0),
+                ("Bea", "margin", 0, 795.67), ("Bea", "pkg_count", 2, 0.0),
+                ("Cyd", "margin", 0, 475.2), ("Cyd", "mailbox_annual", 2, 0.0),
+                ("Cyd", "pkg_count", 1, 0.0)]),
+   "one row per (worker × declared column), money in `amount` and a count in `units`")
+eq(sorted({r["business_date"] for r in out["rows"]}), ["2026-12-01"],
+   "the day comes from the export's own date column, through the declared binding")
+eq(sorted({r["store_code"] for r in out["rows"]}), ["0001", "0002"],
+   "the store comes from the export's own column, same as the long path")
+eq({r["line_label"] for r in out["rows"] if r["metric_key"] == "mailbox_annual"}, {"Mailbox Annual"},
+   "the landed line_label is what the column was mapped AS, so an admin reads back their own mapping")
+ok(all(r["portal_key"] == adapter.CONNECTOR and r["report_key"] == "worker_scorecard"
+       for r in out["rows"]), "every row is stamped with the connector and the report it came from")
+eq(feed.KEY_FIELDS, ("business_date", "store_code", "employee_name", "metric_key"),
+   "the grain is untouched: a wide export lands at the SAME key, so nothing downstream can tell")
+
+print("\nO. what a wide export must NOT land")
+eq([s["why"] for s in out["skipped"]],
+   ["the export's own total row, not a record", "no date on the row"],
+   "the export's own TOTAL row is refused (it carries the same date and would double the day), and "
+   "the prose footer below it is refused for having no date at all")
+ok(not any(r["employee_name"] == "Total" for r in out["rows"]), "…so no worker called Total appears")
+ok(sum(r["amount"] for r in out["rows"]) == round(542.49 + 795.67 + 475.20, 2),
+   "the money sums to the three workers, not to 2x the day")
+ok(not any(feed.norm(r["line_label"]) == feed.norm("Rating") for r in out["rows"]),
+   "a column that does not say whether it holds money or a count is NOT read")
+ok(any("holds money or a count" in w for w in out["warnings"]),
+   "…and the reader says exactly that, naming the column, so the gap is fixable")
+ok(any("Referrals" in w for w in out["warnings"]),
+   "a declared column this export does not carry is named in a warning")
+ok(not any(r["employee_name"] is None and r["amount"] == 0 and r["units"] == 0 for r in out["rows"]),
+   "a blank cell is not a figure: no row is landed for one")
+blankrow = [r for r in out["rows"] if r["employee_name"] == "Bea" and r["metric_key"] == "mailbox_annual"]
+eq(blankrow, [], "Bea's blank 'Boxes Rented' lands nothing rather than a zero that reads as measured")
+
+print("\nP. a figure is never attached to a category by guesswork, in either shape")
+unmapped_cal = {**WIDE_CAL, "metric_columns": [{"column": "Margin", "measure": "amount"},
+                                               {"column": "Rating", "measure": "units"}]}
+u = wide(cal=unmapped_cal)
+eq([x["line"] for x in u["unmapped"]], ["Rating"],
+   "a declared column nothing declares a category for is on the mapping worklist…")
+ok(any(r["metric_key"] == feed.UNCLASSIFIED_KEY for r in u["rows"]),
+   "…its figures are LANDED as unclassified (a figure the portal published is still evidence)…")
+ok(any("not mapped to a declared category" in w for w in u["warnings"]),
+   "…and the reader says how many columns need mapping")
+blank_rating = wide(cal={**WIDE_CAL, "metric_columns": [{"column": "Rating", "measure": "units"}]})
+eq([x["line"] for x in blank_rating["unmapped"]], ["Rating"],
+   "an unmapped column is reported from the DECLARATION, so a quiet day does not empty the worklist")
+mapped = wide(cal={**WIDE_CAL, "metric_columns": [{"column": "Boxes Rented", "measure": "units"}]},
+              catalog=WIDE_CAT)
+eq({r["metric_key"] for r in mapped["rows"]}, {feed.UNCLASSIFIED_KEY},
+   "without the declared label the fixture's own column name matches nothing — no resemblance match")
+dis = wide(cal={**WIDE_CAL, "metric_columns": [{"column": "Margin", "measure": "units"}]})
+ok(any("declared as units" in w and "declared amount" in w for w in dis["warnings"]),
+   "a column declared a count while its category is declared money is REPORTED, not silently reread")
+eq([(r["units"], r["amount"]) for r in dis["rows"] if r["employee_name"] == "Asha"], [(542, 0.0)],
+   "…and the FILE's declaration is what is used, because the file is what is being read")
+
+print("\nQ. the day is not optional, and a wide export with no date column says so")
+nodate = feed.normalize(wide_table(), catalog=WIDE_CAT,
+                        calibration={**WIDE_CAL, "column_bindings": {"employee": "Worker"},
+                                     "column_synonyms": {"business_date": ["__nothing__"]}})
+ok(nodate["rows"] == [] or all(r["business_date"] for r in nodate["rows"]),
+   "no row is ever landed without a day")
+
+
 src = open(os.path.join(_HERE, "app/modules/commcalc/pos_report_feed.py")).read()
 code = re.sub(r'"""[\s\S]*?"""', "", src)
 print("\nK. RULE TWO — no tenant, vendor or category is spelled in the code")

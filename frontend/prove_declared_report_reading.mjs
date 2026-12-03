@@ -8,8 +8,8 @@
 // and a tenant's own column words typed into this file would be the per-tenant code RULE TWO bans.
 //
 // So this harness reads the REAL component source and the REAL endpoint source and proves:
-//   §A  the three vocabularies are READ from the backend's reply, never written here
-//   §B  the endpoint actually SERVES all three, from report_declaration's own homes
+//   §A  the declared vocabularies are READ from the backend's reply, never written here
+//   §B  the endpoint actually SERVES every one of them, from report_declaration's own homes
 //   §C  the file goes to the one upload door, org-scoped, and an empty parse is not a green tick
 //   §D  RULE TWO: no tenant's words are in the screen
 // Negative controls prove each scan would see the defect it is there to stop.
@@ -39,14 +39,19 @@ const CODE = EDITOR
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/^[ \t]*\/\/.*$/gm, '')
 
-console.log('\n§A — the three vocabularies are READ, not written here')
-for (const key of ['bindable_fields', 'unit_bases', 'amount_signs']) {
+console.log('\n§A — the declared vocabularies are READ, not written here')
+// `measures` joined the list on 2026-12-03 (§COMMCALC-07.7): a WIDE export states its figures in
+// its HEADINGS, so the screen must let a tenant say which headings are measures and whether each
+// holds money or a count. It is the same rule as the other three and so it is the same loop — a
+// vocabulary with its own private check is how one of them comes to be forgotten.
+for (const key of ['bindable_fields', 'unit_bases', 'amount_signs', 'measures']) {
   ck(`the screen dereferences meta?.${key}`,
      new RegExp(`meta\\?\\.${key}`).test(CODE))
 }
 // The parser's own words for a basis or a sign must never be typed here: offering one is how a
 // screen comes to show a choice the parser refuses.
-for (const word of ['payout_negative', 'payout_positive', 'payout_negative_netted']) {
+for (const word of ['payout_negative', 'payout_positive', 'payout_negative_netted',
+                    "'amount'", "'units'"]) {
   ck(`the screen does not spell the sign convention '${word}'`, !CODE.includes(word))
 }
 ck("the screen does not spell a unit basis value of its own",
@@ -65,7 +70,7 @@ ck('every <option> is either a blank placeholder or valued from the reply, never
    TYPED_OPTIONS.length === 0, TYPED_OPTIONS.join(' | '))
 ck('CONTROL: the component really does render options from the reply',
    /unit_bases \|\| \[\]\)\.map/.test(CODE) && /amount_signs \|\| \[\]\)\.map/.test(CODE)
-   && /landing_targets \|\| \[\]\)\.map/.test(CODE))
+   && /landing_targets \|\| \[\]\)\.map/.test(CODE) && /measures \|\| \[\]\)\.map/.test(CODE))
 ck('NEGATIVE CONTROL: a typed option value would be caught by that scan',
    (('<option value="payout_negative">Negative</option>').match(/<option[^>]*\svalue="[^"]+"/g) || [])
      .length === 1)
@@ -78,12 +83,16 @@ const block = ROUTER.slice(ROUTER.indexOf('"control_fields": list(rd.CONTROL_FIE
 ck('bindable_fields is served from rd.BINDABLE_FIELDS', /"bindable_fields": list\(rd\.BINDABLE_FIELDS\)/.test(block))
 ck('unit_bases is served from rd.UNIT_BASES', /"unit_bases":[\s\S]{0,200}rd\.UNIT_BASES/.test(block))
 ck('amount_signs is served from rd.AMOUNT_SIGNS', /"amount_signs":[\s\S]{0,200}rd\.AMOUNT_SIGNS/.test(block))
+ck('measures is served from rd.MEASURES', /"measures":[\s\S]{0,200}rd\.MEASURES/.test(block))
 // and those homes are themselves dereferenced from the parser, never restated
 ck('the declaration dereferences the parser rather than restating its vocabulary',
    /UNIT_BASES = _feed\.UNIT_BASES/.test(DECL) && /AMOUNT_SIGNS = _feed\.AMOUNT_SIGNS/.test(DECL)
-   && /BINDABLE_FIELDS = tuple\(_feed\.COLUMN_SYNONYMS\)/.test(DECL))
-ck('the three reading fields round-trip through the declaration row',
-   /READING_FIELDS = \("column_bindings", "unit_basis", "amount_sign"\)/.test(DECL))
+   && /BINDABLE_FIELDS = tuple\(_feed\.COLUMN_SYNONYMS\)/.test(DECL)
+   && /MEASURES = _feed\.MEASURES/.test(DECL))
+ck('every reading field round-trips through the declaration row',
+   /READING_FIELDS = \("column_bindings", "unit_basis", "amount_sign", "metric_columns"\)/.test(DECL))
+ck('a wide export\'s measure columns are editable on the screen, not only in the database',
+   /metric_columns/.test(CODE))
 
 console.log('\n§C — one door, org-scoped, and an empty parse is not a green tick')
 ck('the file is sent to the one upload door', /commcalc\/pos-report\/upload/.test(CODE))
@@ -97,6 +106,10 @@ ck('what matched no declared category is SHOWN, never dropped',
    /unresolved_count/.test(CODE) && /\.unresolved \|\| \[\]/.test(CODE))
 ck('a binding that names no column is reported by the backend, so the screen shows its warnings',
    /\.warnings \|\| \[\]/.test(CODE))
+// The reader takes the container by SIGNATURE (§COMMCALC-07.7), so a file picker that refuses a
+// PDF hides a container the platform can read — and the operator's only other door is email.
+ck('the file picker offers every container the reader can take',
+   /accept="[^"]*\.xlsx[^"]*"/.test(CODE) && /accept="[^"]*\.pdf[^"]*"/.test(CODE))
 ck('NEGATIVE CONTROL: a tick computed on this screen would be caught',
    /rows_ingested[^\n]*> 0 \?/.test('x = landed.rows_ingested > 0 ? "ok" : "no"'))
 

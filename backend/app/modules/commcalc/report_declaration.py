@@ -35,6 +35,8 @@ in their database, and this module could not tell you one of them.
 
 Proof: `backend/harness_report_declaration.py` — DB-free and browser-free.
 """
+import re as _re
+
 from app.modules.commcalc import report_landing as _landing
 from app.modules.commcalc import pos_report_sweep as _sweep
 from app.modules.commcalc import portal_report_pull as _prp
@@ -46,7 +48,7 @@ from app.modules.commcalc import report_columns as _rc
 # flag beside that could disagree with it), and `problems` is advice, never stored.
 ROW_FIELDS = ("key", "label", "nav", "export", "params", "line_map",
               "report_url", "run_selector", "export_selector",
-              "column_bindings", "unit_basis", "amount_sign", "pull")
+              "column_bindings", "unit_basis", "amount_sign", "metric_columns", "pull")
 # THE CONTROLS THE PULL PRESSES, and the address it may go to instead of clicking menu words
 # (owner, 2026-11-04: "How to get the filters right"). `portal_report_pull` reads FOUR facts per
 # report off `portal_calibration` — `params`, `run_selector`, `export_selector` and one of
@@ -84,13 +86,20 @@ PULL_FIELD = _prp.PULL_FIELD
 # DEREFERENCED from the home that owns it — this editor adds no vocabulary of its own, and the
 # defaults are what every existing tenant already reads by, so a report nobody has declared these on
 # is parsed byte-identically to before.
-READING_FIELDS = ("column_bindings", "unit_basis", "amount_sign")
+READING_FIELDS = ("column_bindings", "unit_basis", "amount_sign", "metric_columns")
 UNIT_BASES = _feed.UNIT_BASES
 UNIT_BASIS_LABELS = dict(_feed.UNIT_BASIS_LABELS)
 AMOUNT_SIGNS = _feed.AMOUNT_SIGNS
 AMOUNT_SIGN_LABELS = dict(_feed.AMOUNT_SIGN_LABELS)
 #: The fields a binding may name — the AXES `pos_report_feed` reads, never a category.
 BINDABLE_FIELDS = tuple(_feed.COLUMN_SYNONYMS)
+# A FOURTH READING FACT (§COMMCALC-07.7, owner 2026-12-03): on a WIDE export each measure sits in its
+# own COLUMN, so which columns those are — and whether each holds money or a count — is a declaration
+# about this tenant's own file. Dereferenced from the reader, like the three above; a column list
+# typed here with house words behind it would be the 2026-10-30 class in its worst place.
+MEASURES = _feed.MEASURES
+MEASURE_LABELS = dict(_feed.MEASURE_LABELS)
+MAX_METRIC_COLUMNS = 80       # a report declaring more measures than this is a mistake, not a tenant
 
 
 def _clean_bindings(value):
@@ -102,6 +111,38 @@ def _clean_bindings(value):
         f, h = str(field or "").strip(), str(header or "").strip()
         if f in BINDABLE_FIELDS and h:
             out[f] = h[:120]
+    return out
+
+
+def _clean_metric_columns(value):
+    """`[{column, measure, label}]` for a WIDE export's declared measures. PURE.
+
+    A MEASURELESS COLUMN IS KEPT, deliberately. The reader reports it and reads nothing from it
+    (§COMMCALC-07.7), which is a half-declared state worth keeping on the screen — dropping it here
+    would silently delete what somebody typed and leave them with no record of the column they were
+    part-way through declaring. A measure that is not one of the reader's own two is dropped, because
+    it could never be honoured; a column with no NAME is not a declaration at all.
+    """
+    out, seen = [], set()
+    for item in (value if isinstance(value, (list, tuple)) else []):
+        if isinstance(item, str):
+            item = {"column": item}
+        if not isinstance(item, dict):
+            continue
+        col = str(item.get("column") or item.get("header") or "").strip()[:120]
+        if not col or col.casefold() in seen:
+            continue
+        seen.add(col.casefold())
+        row = {"column": col, "measure": _clean_choice(item.get("measure"), MEASURES)}
+        label = str(item.get("label") or "").strip()[:120]
+        if label and label.casefold() != col.casefold():
+            # The category this column is MAPPED AS, when the file's own header is not the words the
+            # tenant declared its category under. Omitted when it adds nothing, so the stored
+            # declaration says only what was actually decided.
+            row["label"] = label
+        out.append(row)
+        if len(out) >= MAX_METRIC_COLUMNS:
+            break
     return out
 
 
@@ -160,6 +201,29 @@ def _clean_control(v):
     return str(v).strip()[:300]
 
 
+#: The platform's OWN upload-type vocabulary, which a declared report's key may not shadow. Read
+#: from `BUILTIN_UPLOAD_TYPES`'s home rather than restated: a second list would drift the moment a
+#: feed is added, and this module cannot import the router (cycle), so the names are declared in the
+#: router and this tuple is asserted equal to them by `harness_report_declaration.py`.
+RESERVED_KEYS = ("sales", "daily_sales", "payment_detail", "mi_report", "dlar_rep", "dlar_store",
+                 "catalog", "master_cats", "comp_report", "inventory_aging", "x_report",
+                 "ma_commission", "ma_daily_tx", "ma_fulfillment", "ma_overview")
+
+#: The floor a single-word name must clear before a filename rule can be derived from it. The rule
+#: itself lives in the router (`_report_name_glob`, the one home); this is the same number so the
+#: editor's advice and the router's behaviour cannot disagree, and the harness asserts they match.
+MIN_SINGLE_WORD_NAME = 10
+
+
+def _name_is_distinctive(name) -> bool:
+    """Whether a filename rule can be derived from this name — the editor's side of
+    `router._report_name_glob`'s rule, asserted identical to it by the harness."""
+    words = [w for w in _re.split(r"[^a-z0-9]+", str(name or "").lower()) if w]
+    if not words:
+        return False
+    return len(words) > 1 or len(words[0]) >= MIN_SINGLE_WORD_NAME
+
+
 def row_problems(row):
     """What a human must fix about one row, in their words. Advice — never stored, never a refusal.
 
@@ -169,6 +233,18 @@ def row_problems(row):
     out = []
     if not row.get("key"):
         out.append("give this report a name")
+    else:
+        # THE TWO THINGS A REPORT'S NAME CAN COLLIDE WITH, said where a person can still change it
+        # (security pass 2026-12-03, §CORE-67). Both are advice, like everything else here — the row
+        # is still saved — but the sweep's own refusals are silent to the person who DECLARED the
+        # report, and this is the screen they are looking at when the name is still a choice.
+        if row["key"] in RESERVED_KEYS:
+            out.append("rename this report — %r is the name of one of the platform's own feeds, so "
+                       "an emailed file matching it would be taken away from that feed" % row["key"])
+        elif not _name_is_distinctive(row.get("label") or row["key"]):
+            out.append("this name is too short to become a filename rule, so an emailed file will "
+                       "not be matched to it automatically — add a filename rule under Email "
+                       "imports, or give the report a longer name")
     if not row.get("pull", True):
         # EVERY problem below is about reaching and running the page. None of them is a problem for a
         # report nobody pulls — and one such report is not a mistake: a tenant may map a report
@@ -194,6 +270,28 @@ def row_problems(row):
     if not row.get("export_selector"):
         out.append("no export control is declared, so the pull has to guess which button downloads "
                    "the file")
+    return out + _measure_problems(row)
+
+
+def _measure_problems(row):
+    """What a human must fix about a WIDE export's declared measures, in their words.
+
+    Said here, beside the rest of the advice, because this is the one declaration whose omission
+    reads as a working report: a column with no measure is simply not read, and the only other place
+    that says so is a warning on the import itself, after the fact. Advice and not a refusal — a
+    half-declared report is still worth keeping (see `row_problems`).
+    """
+    cols = row.get("metric_columns") or []
+    if not cols:
+        return []
+    out = []
+    blank = [c.get("column") for c in cols if not c.get("measure")]
+    if blank:
+        out.append("these columns do not say whether they hold money or a count, so nothing is read "
+                   "from them: " + ", ".join(blank))
+    if not (row.get("column_bindings") or {}).get("business_date"):
+        out.append("measures are declared as columns, but nothing says which column is the day — "
+                   "without it a figure cannot reach a day")
     return out
 
 
@@ -241,7 +339,8 @@ def row(item, calibration=None, processor=""):
            "line_map": dict(line_map),
            "column_bindings": _clean_bindings(cal.get("column_bindings")),
            "unit_basis": _clean_choice(cal.get("unit_basis"), UNIT_BASES),
-           "amount_sign": _clean_choice(cal.get("amount_sign"), AMOUNT_SIGNS)}
+           "amount_sign": _clean_choice(cal.get("amount_sign"), AMOUNT_SIGNS),
+           "metric_columns": _clean_metric_columns(cal.get("metric_columns"))}
     # DEREFERENCED from the one declaration of which controls the pull presses, so a field added
     # there reaches the editor without a second list here.
     for field in CONTROL_FIELDS:
@@ -331,7 +430,8 @@ def columns(editor_rows, existing_calibration=None, *, processor):
         # could write it, and the house default applies instead of an empty string.
         for field, cleaner in (("column_bindings", _clean_bindings),
                                ("unit_basis", lambda v: _clean_choice(v, UNIT_BASES)),
-                               ("amount_sign", lambda v: _clean_choice(v, AMOUNT_SIGNS))):
+                               ("amount_sign", lambda v: _clean_choice(v, AMOUNT_SIGNS)),
+                               ("metric_columns", _clean_metric_columns)):
             val = cleaner(item.get(field))
             if val:
                 entry[field] = val

@@ -260,7 +260,9 @@ Primary code homes:
 | CORE-62 | **A gate nobody asks is not a gate** | *"there are so many modules in integrations and uploads which are not requried by every tenant, the superadmin dashboard should have the abaility to gate out the non-required uploads"*. The screen he describes already existed and already stored his decision — and a company set to `gated` was still offered 27 of 31 report kinds and 17 upload routes, because the one body every upload surface reads never asked the tenant for its posture. The visibility function had taken that argument since the gate shipped, with a safe default so the gate could ship without touching a caller, and four callers then answered the question without asking it — including the CONNECTOR endpoint next door, found by this change's own lock on the day the other half was fixed. Which surfaces were ungated, why does a shared fact with a safe default un-wire itself, why is `inherit` asserted byte-identical before anything else, and why is the lock an AST walk rather than a source-text search? |
 | CORE-63 | **After an upload, say where the data went** | *"i used the sales transaction , it is good and it mapped but to see the data uploade din case of ny logistics - the user shouldbe gusessing a link where the data is uploaded should be given to the user after uploading"*. The platform has had one answer to "where will this show up" since 2026-09-20, rendered as a link on every upload surface — and the table the owner actually landed in was not in the map, so the only sales route a tenant with no declared POS has answered "no report reads this upload yet" about rows the daily incentive reads to decide pay. The hand-upload door never asked the question at all, because the one answer took a registry row and that route is not a report-kind upload. Which readers were missing, what single shape now answers for a table as well as for a row, why is the link withheld after an empty parse, and how many of the 24 declared feeds still cannot answer at all? |
 | CORE-64 | **A parameter the platform supplies must be declared where the platform can reach it** | *"That data source was not found for this company."* — the owner, trying to hand-deliver his own company's mapped sales report. One endpoint of 600 took its tenant as a `Form` field, which FastAPI fills from the multipart body alone, while the middleware that scopes a request rewrites the query string; the browser was already sending the right value and it could not arrive. The parameter fell back to its default, the house-org literal, so the door worked for exactly one tenant and failed identically for every other. Why did nothing look wrong, what in the same file already said so in a comment, what does the empty state of three tables prove about where the request died, and why is the lock an AST walk whose own fix would fool a text search? |
+
 | CORE-65 | **A kind of tenant is a subject you can decide about, and the screen must fold both grains** | *"add all modules and sthier submodules in tenant gates for super admin to choose which ones to allow which tenant by the type of tenant not by the name of the tenant ... it will be very simliar to our roles module but for the tenants type rather than the emplioyees"*. The platform had stored the answer in two places since §35 — which MODULES a business type owns (`module_catalog.applies_to_vertical`) and which PAGES it does not see (`tenant_vertical.nav_hidden`) — and every GATE folded both while the super admin's own editor folded neither, showing them as two unrelated lists. Which 15 live pages read as shown while the sidebar hid them, why does un-ticking a page on that screen hand a franchise store 7 pages the hide-list was written to keep from it, which module gating 18 pages cannot be scoped to a business type at all and why is that REPORTED rather than fixed, and what fails the build when a second surface derives its own copy? |
+| CORE-66 | **A month name with no year is an INCOMPLETE period, refused at every landing** | *"teh p&l is showing sept as 295000 gross profit which is wrong"* — a statement committed with the period box reading `october`. 1,320 rows and $255,756.67 landed under that literal, matched by NO reader, so the month's P&L read $0 revenue and $0 COGS while the data sat in the table — and `is_canonical_period`, whose documented job is to call an unfindable spelling an orphan, declared it CORRECT. Why does `parse_period` answering `(10, 0)` make a month indistinguishable from `'Q3'`, why is refusing the only honest answer rather than dating it, how did an AST sweep find 32 period-stamping landings when the report named one, and why are 19 of them pinned rather than excused? |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -7469,7 +7471,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc/expenses_effective.effective_series` (code) — **what a store spent in a month, for a whole AXIS of months at once, including a month it never saved.** Dereferences `pick_carry_period` + `manual_rows`, the same two pure facts the single-period reader uses, so a series and a single month cannot drift; proved equivalent by the lock, not asserted | code | `commcalc.router.expenses_trend` (`GET /commcalc/expenses-trend`, which read the raw table and so had no October while the P&L booked $379,108.81 carried); `effective_expense_rows` for the P&L and GP report; lock `harness_expense_one_path.py` §B/§C/§E (129) — §19.50 |
 | `commcalc/labour_coverage.VERDICT_MEASURED` / `VERDICT_NOT_CONFIGURED` (code) — **did this check actually RUN, or is its clean result just an empty config?** `total_double_booked` is None when nothing was measured, so an absence cannot be summed or charted | code | `labour_coverage.commission_collisions` → the GP payload's `labour_double_booked`; the sibling `suppression_plan` already said so via `active`; lock `harness_expense_one_path.py` §A/§E (129) — §19.50. Live 2026-10-06: the house org reported $0.00 double-booked against a real $19,860.23 overlap (Jul–Sep) because its name list is empty |
 | `account/analysis.dedupe_latest` (code) — **one month stored under two spellings is ONE row, freshest wins.** Public because every reader that WIDENS its period filter needs it: widening without deduping turns one month into two and SUMS them | code | `analysis.assemble` and `account/statement_filter.filtered_statement` (which matched one spelling and returned an EMPTY filtered statement at `net_income 0.00` for a month stored under the other); lock `harness_expense_one_path.py` §D (129) — §19.50 |
-| `account/_period.canonical_period` / `period_keys` / `is_canonical_period` (code) — **the ONE spelling a month-period is STORED under, and every spelling a filter must match.** A second private copy, or a period-keyed write that passes the caller's raw string, fails the build | code | `commcalc.router._canon_period` (dereferences, no longer re-derives), `_write_gp_snapshot` / `_gp_snapshot_period` / `_tperiods` / `gp_trend` / `save_config`, `account/engine._persist` + its purge, `statement_engine` purge, the journal writer, `account/router.overview` + `_consolidated_pl`; `coa.journal_rows` is the one home for a month's manual journal entries; lock `harness_period_one_spelling.py` (60) — §19.47 |
+| `account/_period.canonical_period` / `period_keys` / `is_canonical_period` / **`period_shape`** / **`incomplete_period_reason`** (code) — **the ONE spelling a month-period is STORED under, every spelling a filter must match, and whether the string is a period a landing MAY store at all.** A second private copy, a period-keyed write that passes the caller's raw string, or a landing that stamps a month with no year, fails the build | code | `commcalc.router._canon_period` (dereferences, no longer re-derives), `_write_gp_snapshot` / `_gp_snapshot_period` / `_tperiods` / `gp_trend` / `save_config`, `account/engine._persist` + its purge, `statement_engine` purge, the journal writer, `account/router.overview` + `_consolidated_pl`; `coa.journal_rows` is the one home for a month's manual journal entries; the refusal at a writer is **`core/period_gate.refuse_incomplete_period`** (and `landing_period`, which adds the canonical spelling, for the commission ledger), dereferenced by all six ingest doors and the five routed writers, the rest pinned shrink-only in `backend/period_gate_pending.txt`; lock `harness_period_one_spelling.py` (146) — §19.47, §CORE-66 |
 | `commcalc.asset_ledger` / `pos_tender_summary` / `inventory_value` — their **arrival** column, newly declared: these three have NO `created_at`, so the default left `last_ingest_at` None and the §19.18 arrival-vs-content diagnosis was dead on them | migrations (unchanged); `FRESHNESS_COLUMN_BY_TABLE` declares `uploaded_at` / `updated_at` / `updated_at` | `_table_feed_freshness` via `data_lineage_registry.freshness_column` — §19.43 |
 | `commcalc.installment_category_rule` (mig 245) — now also **the device an Exec-MTD activation event activated** (`tablet` / new `watch`) · `accessory_config.activation_details_rules.devices` (`{enabled, applies_to}`, no migration) | `POST/DELETE /plan-installments/category-rules` (drop the config memo) · `PUT /accessory-config` | `router._line_rules_resolve` → `line_class.resolve_devices` → `_device_of_lines` (= `installment_category.resolve_chain_category`) → `unit_devices` → `_sales_cell_agg` `_dev_tablet`/`_dev_watch` → `_apply_activation_basis` `act_tablet`/`act_watch` → Exec MTD → `_commission_from_mtd_rows` (§6n) |
 | *(none — §40 One domain creates no table and touches no database; its facts are deploy config, see §18)* | — | — |
@@ -7517,7 +7519,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.raw_sales_product` (mig `1011`, **NOT applied**) — the POS BY-PRODUCT aggregate's OWN table (layout `pos_product_sales`; owner decision 2026-09-20, §32): raw_sales's columns + `source` (the kind stamp, default `pos_product_sales`) + `import_batch_id` | `_ingest_mapped_df` via `/upload-mapped` (`report_key=pos_product_sales`) and the intake's `pos` kind (`_intake_land` → `SOURCE_KIND_TARGET['pos']` = `TABLE_MAP['pos_product_sales']`); slice-replaced per store × `trans_date` × kind (`ingest_slice.INGEST_PARTITION`) | `_intake_reread_sales(table='raw_sales_product')` → the Stage-4 verify + report links (`_intake_link_source`). **Summed by NO money report** (it double-counts against line-level rows) — `landing_identity.CONSUMERS['raw_sales_product']` says so; before the migration a landing to it is REFUSED naming the file |
 | `commcalc.daily_sales_feed` | B2B/email sweeps, upload | `_compute_feed_actuals_py` (primary source), sales report, fallback in calc |
 | `commcalc.merchant_settlement_day` | `merchant_portal_sweep.store_settlement` (daily portal scrape) | `closing/external_credit_recon` (declared-vs-settled card tally, §12a), resolved via `report_pull_map.merchant_settlement` |
-| `commcalc.portal_metric_day` | `pos_report_sweep.ingest_report` (daily portal pull, through the shared loop `portal_report_pull.pull_reports_on_page`) | nothing yet — the comparison against what the reps declared is its own change (§COMMCALC-07.6). Resolved by NAME through `report_pull_map.portal_declared_metric`, never hardcoded |
+| `commcalc.portal_metric_day` | `pos_report_sweep.ingest_report` (daily portal pull, through the shared loop `portal_report_pull.pull_reports_on_page`; `POST /commcalc/pos-report/upload` is the same ingest for a DELIVERED file, §COMMCALC-77). **TWO READERS, ONE GRAIN since §COMMCALC-07.7**: `pos_report_feed.normalize` reads the LONG shape (a category named in a cell) and `_normalize_wide` the WIDE one (a measure per COLUMN, declared in `portal_calibration.metric_columns`) — the shape is chosen by the DECLARATION, never sniffed, and both produce the same rows at the same key | `metric_authority.lines_from_feed` → `closing/metric_catalog` → the daily incentive, when the org declares the feed its authority (§COMMCALC-07.6 for what is still not built). Resolved by NAME through `report_pull_map.portal_declared_metric`, never hardcoded |
 | `commcalc.merchant_settlement_batch` | `merchant_portal_sweep.store_batches` | cash/deposit recon (§12); NEVER summed into the closing card tally (different grain) |
 | `commcalc.raw_payment_detail` | epay sweep, upload | `calc_gp_report` (its carrier bucketing is §58's one home, dereferenced — §58.7), reimbursement categorization, **Processor Daily Debits & Credits** (`processor_ledger.assemble` — `amount` sign = credit/debit to the dealer, §15) |
 | `commcalc.raw_mi` | upload / MI sweep | carrier residual gate `installment_engine.compute_installments`, sale-installment gate, MI/ATU; **the P&L's MI/ATU residual, PER STORE since mig `1033` (§7b)** — `coa.build_inputs` reads `residual_subs.MI_PNL_COLUMNS` (`salesforce_id` + the two payout columns) and books through `residual_subs.mi_pnl_bookings`, the door resolved by `residual_subs.canonical_salesforce_store_index`; nothing else turns these two columns into a P&L line; **the PORT-OUT side of the daily fraud report** (`subscriber_status` `'PORTED-OUT'`, dated from `mi_deactivation_date` → `residual_transfer_out_date` → the monthly snapshot transition — §19.32), read through the retention report's own bounded loader `marketing.router._es_mi_snapshots`, never a second read path; the `subscribers` entry of the plan-source registry `core/plan_sources.HOUSE_SOURCES` (`customer_plan` + `base_mrc`, newest period, ON by default) → `onboarding._observed_plans(…, src)` (§23n.1); `raw_sales` (`sales_lines`) and `commission_ledger` (`statement_lines`) are the registry's two line-level entries, OFF until the org confirms its words |
@@ -9320,6 +9322,9 @@ October's P&L showing **−$273,625.14** is also not this defect — it is a ful
 expenses ($408,698.02) against five days of revenue, and whether a part-month should carry
 whole-month expenses is a presentation decision for the owner.
 
+
+§19.47b — superseded by **§CORE-66** (the prefixed scheme CORE-01 mandates for a new
+section); the narrative lives there. Kept as a pointer so a reference to 19.47b resolves.
 
 §19.46 **A FEED ROW'S MONTH IS ITS OWN DAY'S MONTH, NEVER THE PERIOD SOMEONE PICKED — the commission
 that was counted twice (owner 2026-10-05: *"check the commission reports for boost as it seems very
@@ -27535,6 +27540,8 @@ status word rather than a blank that reads as nil.
 | CORE-63 | core, commcalc |
 | CORE-64 | core, commcalc |
 | CORE-65 | core |
+| CORE-66 | core, account, commcalc, storeops |
+| CORE-67 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -30511,6 +30518,123 @@ already normalized.
 - Same class: §19.18 (a mechanism written and its callers left unwired), §66 (a value read without
   its basis), §76 (the declared-category registry this feed points at), §36 (the connector KIND
   precedent), mig 1011 (two report kinds, one table).
+
+### §COMMCALC-07.7 A MEASURE CAN SIT IN A COLUMN, AND A CONTAINER IS READ BY ITS BYTES (2026-12-03)
+
+Sanjot, 2026-12-03, of a back-office **Employee KPI** export that a tenant will have emailed daily:
+*"daily sales and kpi will be measured … the platform will fecth from the email"*. The file could not
+be read at all, for three independent reasons, and each is a MECHANISM defect that every caller of
+that mechanism shared — not a defect of this file, this report or this tenant.
+
+**1. A WORKBOOK WAS NEVER READ.** `portal_report_pull.read_table` is the one home for "a report
+payload becomes a table", and its own docstring said XLSX was *"delegated to the platform's existing
+workbook reader at the call site"*. **No call site did it.** Workbook bytes decode "successfully" as
+latin-1, so the text path could not notice: the csv reader then raised `_csv.Error` — an **uncaught
+500** on `POST /commcalc/pos-report/upload`, and a swallowed failure inside the mail sweep. Fixed in
+that one home, by SIGNATURE and never by filename (`xlsx_tolerant.looks_like_workbook`), reading
+through the platform's existing tolerant workbook reader via the new `xlsx_tolerant.read_rows`.
+Every portal adapter — this feed, the merchant feeds, any added next month — can read an emailed
+workbook the day it ships. Same class as §CORE-20.10, where a media type guessed from the FILENAME
+made the provider 400 every drop-off photo.
+
+**2. A MEASURE THAT SITS IN A COLUMN.** `pos_report_feed.normalize` assumed the **long** shape: one
+row per (day, store, worker, category), the category NAMED in a cell. A back-office KPI export is
+**wide**: one row per (day, store, worker) with every measure in its own column — thirty-eight of
+them on the export that exposed this. Read as long it produced nothing and reported *"no column
+names the report line"*, which is true and useless.
+`portal_calibration.metric_columns` now declares which of the export's **own** headers hold measures,
+and `measure` declares, per column, whether it holds **money** or a **count**.
+
+- **The declaration is required and there is no default.** A default list of column names would be
+  one tenant's vocabulary wearing a house default's clothes — exactly the 2026-10-30 class, where a
+  device-line report defaulted to the first tenant's POS labels and told the other it had sold
+  nothing (§COMMCALC-49.10). Nothing declared ⇒ the long reader, byte-for-byte what every existing
+  tenant already gets.
+- **Money-or-count is a fact about the FILE**, the same kind of fact as `column_bindings` and
+  `unit_basis` beside it — and NOT the same fact as the declared category's `value_kind`, which is a
+  fact about the CATEGORY. A column declared without a measure is REPORTED and not read: a guess
+  between the two is a coin toss on money. Where the two declarations disagree the reader WARNS and
+  uses the file's, because the file is what it is reading.
+- **One reader, never a second landing.** A wide export produces the SAME rows at the SAME grain, so
+  `feed.dedupe`, the mig-1078 natural key, `metric_authority.lines_from_feed` and the catalog's fold
+  are all untouched and cannot tell the two shapes apart.
+- A declared column this export does not carry, one declared twice, and one mapped to no declared
+  category are each NAMED — the mapping worklist is built from the DECLARATION, so a quiet day does
+  not empty it.
+
+**3. A WIDE EXPORT'S TOTAL ROW WOULD DOUBLE THE DAY.** The long path never needed to refuse one: a
+totals line there carries no date and no category and is already refused. A wide totals line carries
+the same date as the records above it and every measure filled in.
+
+**AND THE CLASS BEHIND THAT LAST ONE.** *"Does this cell say total"* had **four** answers:
+`feed_shape.is_footer_row` (SHAPE — a record carries its identity fields, a totals line does not),
+and three copies of a WORD test, two of which were the same substring scan written twice. A substring
+scan deletes any row whose own first cells merely CONTAIN the word, and this platform has carriers
+whose names do. One home now — `feed_shape.is_total_label` (whole cell) and `is_rollup_label` (the
+wider vocabulary a portal prints on its roll-up line) — dereferenced by
+`merchant_portals._is_totals_row`, by `onboarding_intake`'s `TOTAL_WORDS_RE`/`SUBTOTAL_RE` pair and
+by its `merchant_totals_row`. **That last pair had to be fixed together**: one SKIPS the export's
+totals row and the other READS it for the tie-out, so a disagreement ties the file's own total out
+against a sum taken over a different row. They agreed only by luck.
+
+| Code | What it answers |
+|---|---|
+| `commcalc/xlsx_tolerant.looks_like_workbook` / `read_rows` | "are these bytes a workbook, and what is its table" — by signature, one home |
+| `commcalc/portal_report_pull.read_table` / `_header_first` | "this payload becomes a table" for every portal adapter, in either container, with the banner above the header dropped once |
+| `commcalc/pos_report_feed.resolve_metric_columns` | "which of this export's own columns did the tenant declare as measures, and which declaration cannot be honoured" |
+| `commcalc/pos_report_feed._measure_for` | "does this column hold money or a count" — the file's declaration, cross-checked against the category's `value_kind` |
+| `commcalc/pos_report_feed._normalize_wide` | a wide export → the rows the long path produces |
+| `commcalc/pos_report_feed._where_and_who` | "which cell says where and who" — one answer, both shapes |
+| `commcalc/feed_shape.is_total_label` / `is_rollup_label` | "does this cell say total" — whole cell, one home, four former copies |
+
+**Locks.** `harness_pos_report_feed.py` §L–Q (the shape, with the no-default and no-guess controls),
+`harness_xlsx_tolerant.py` §I–J (the container, and that `read_table` dereferences it rather than
+sniffing a filename), `harness_rq_ingest.py` §7 (the one-home lock: each caller dereferences, no
+caller carries its own word tuple or regex, the pair that must agree asks the same function, plus a
+control proving the checks read real text). Tests: `tests/unit/test_pos_report_wide_shape.py` and
+`tests/integration/test_feed_declared_metrics_endpoint.py`, extended with a real `.xlsx` on the wire
+for THREE tenants — each reading only its own declared column vocabulary, armed so that a file in
+another tenant's words lands nothing and says so.
+
+**4. A PDF WAS NOT A CONTAINER THE PLATFORM COULD READ** (added the same day: *"the email will come
+as a pdf"*). A PDF table could be read in exactly ONE place — inline inside
+`router.carrier_comm_file_extract`, **keyed on the filename** — so no feed, sweep or adapter could
+read one, and the single reader that could trusted a label a mail client may have rewritten.
+`commcalc/pdf_table` is the one home now, by signature, dereferenced by `read_table` (every adapter
+gets it) and by that preview endpoint, which keeps its per-table sheets through `pages()`. The
+page-break header echo is `multisheet.is_header_echo`, dereferenced, so a PDF and a workbook cannot
+disagree about what a repeated header is. **No OCR and no column-position guessing**: a boundary
+inferred from whitespace on a wide report misstates money, so an unreadable PDF reads as NO TABLE in
+one sentence (`NO_TABLE_NOTE`) that says to ask for Excel or CSV instead. The mail sweep could not
+even EXTRACT a `.pdf` attachment — it was absent from `email_sweep._DATA_EXTS` / `_DATA_MIMES` and
+from the magic-byte test — so it never reached a parser to be refused by.
+
+**5. A SWEEP COULD NOT DELIVER TO THE FEED THAT MEASURES.** Both sweeps routed a fetched file only to
+a BUILT-IN upload type or a registered custom sheet. A report declared on a POS-report login is
+neither, so an emailed back-office report either matched no rule and sat in the inbox or was captured
+into `raw_custom_import` as rows nothing measures. **Only the transport was missing** — §COMMCALC-77's
+finding in the other direction — so the file gets a ROUTE to the ingest the pull and the upload door
+already use. `_portal_report_routes` + `_deliver_to_portal_report` is ONE home called by BOTH sweeps,
+because "where does this fetched file go" is one question and a copy in each is how one sweep gains a
+route and the other does not. The glob is DERIVED from the declared report through `_report_name_glob`
+(now the one home of that rule; `_auto_custom_report_patterns` carried it inline and asks the same
+question), so a tenant that has declared the report needs no hand-written rule. An empty parse is
+`empty` and NOT terminal — the reader's own warnings are the detail and the next sweep retries once
+the mapping is fixed. Two sources declaring one report name are REFUSED by name and the refusal is
+journalled against the file; withholding the glob instead would have left it merely "unrouted",
+lumped in with every unrecognised attachment.
+
+| Code | What it answers |
+|---|---|
+| `commcalc/pdf_table.looks_like_pdf` / `pages` / `read_rows` | "are these bytes a PDF, and what is its ruled table" — by signature, one home |
+| `commcalc/router._report_name_glob` | "what filename glob is derived from a report's own name" — one home, two callers |
+| `commcalc/router._portal_report_routes` | "which declared POS-report report does this upload type name" (a name declared twice ⇒ refused) |
+| `commcalc/router._deliver_to_portal_report` | "where does a fetched file go" — the mail AND FTP sweeps' one answer |
+
+**No migration, no money moved, no new table.** The landing is `portal_metric_day` (mig 1078)
+unchanged. Same class: §COMMCALC-49.10 (a tenant's vocabulary as a default), §CORE-20.10 (a format
+guessed from a name), §COMMCALC-77 (a transport missing from a working parser), §19.18 (a mechanism
+written and its callers left unwired).
 
 ---
 
@@ -59053,6 +59177,133 @@ deliberately not extended here).
 
 ---
 
+## §CORE-66 A MONTH NAME WITH NO YEAR IS AN INCOMPLETE PERIOD, REFUSED AT EVERY LANDING
+
+> **Number race, stated so nobody re-derives it.** `main` held CORE up to 64 when this was
+> written and `harness_index_section_register.py` §G requires the ids to be GAPLESS per
+> module, so 65 is the only id this branch can carry. Open PR #803 also titles itself
+> §CORE-65 and was a red draft at the time. PR #803 merged FIRST and kept §CORE-65, so this
+> section is §CORE-66 — the race resolved exactly as the rule says it should. Whichever of two
+> colliding sections merges SECOND renumbers —
+> that is the standing cost of the scheme, not a mistake by either branch.
+
+The hole §19.47's own orphan test could not see (owner 2026-12-03: *"i just up;aded the vendor histpory report and the sales by invoice in vzone from
+sept-nov but no data is upladaing in sales reports, teh p&l is showing sept as 295000 gross profit
+which is wrong"*).
+
+### §CORE-66.1 The instance, measured live
+
+ A tenant's October commission statement was committed through the
+onboarding intake with the free-text period box reading `october`. **1,320 rows and $255,756.67 of
+payout total** landed under the literal `'october'`, matched by NO reader — every report looks a
+month up as `'October 2026'` / `'2026-10'` — so that month's P&L read **$0 revenue, $0 COGS** while
+the data sat in the table. The upload reported success; the landings report called the spelling
+canonical.
+
+### §CORE-66.2 The class
+
+ `_period.parse_period('october')` answers `(10, 0)`: month known, year **ZERO**.
+Every `1 <= pm <= 12 and py` test in the home therefore read a string that unmistakably names a
+month as *"not a month period at all"* — the branch whose whole purpose is to leave `'Q3'` and `''`
+alone. So `canonical_period` stored it verbatim **and `is_canonical_period` declared it correct**,
+by the very function whose documented job (§19.47 above) is to call an unfindable spelling an
+orphan. *"Does this string name a month?"* and *"is this a period a landing may store?"* were one
+answer, and §19.47's lock asked only the first.
+
+### §CORE-66.3 One home, three answers, dereferenced
+
+ `_period.period_shape(raw)` →
+`SHAPE_MONTH` | `SHAPE_MONTH_NO_YEAR` | `SHAPE_NOT_A_PERIOD`. `canonical_period`,
+`is_canonical_period` (now **False** for a year-less month — it IS an orphan, and the loudest kind:
+no spelling of it would be found) and the new `incomplete_period_reason` all dereference it.
+`app/modules/core/period_gate.py` is the ONE place that turns that answer into a
+refusal at a writer, shared by every module, through **two entry points for one rule**:
+`refuse_incomplete_period` raises the 400 and hands the period back BYTE FOR BYTE, and
+`landing_period` does that then returns the canonical spelling. Every door calls the first; the
+commission ledger calls the second, because it already stored the canonical spelling before the gate
+existed. **Refusing and respelling are separate changes, deliberately** — `'2026-10'` is the form
+several landings hand on to their own helpers (`storeops/pto_accrual.month_bounds` splits it on `-`,
+and raised `ValueError` the one build where the gate respelled at the door), so a gate that respells
+breaks callers the refusal was never about. Keeping the refusal additive is what makes it safe to put
+on fourteen writers at once. `landing_period` reuses `refuse_incomplete_period` rather than
+repeating the test, and §J2b fails the build on a second copy. **The year is never invented** — a statement silently
+dated to the current year would be booked to a month its own file never named, the same defect
+wearing a hat; the person is asked for the year in a sentence naming the spelling to type. Nothing
+changes for a complete period, a blank period, or a string that is not a month period.
+
+### §CORE-66.4 Every sibling, found by AST across `app/**`, not by reading the one report
+
+ A landing is any
+function that stamps the caller's `period` on a row it INSERTS. The sweep found **32 in 12 files** —
+the reported door was one of them, and three of the ingest doors never canonicalised **at all**
+(they stored the literal with a ZERO `period_year`).
+
+| writer | before | now |
+|---|---|---|
+| `_ledger_land_rows` (`/commission-ledger/import`, `/import-batch`, `/onboarding/intake/commit`, MA sync) | canonicalised; a year-less month passed through | refuses, **before the family-scoped wipe** — never half-lands |
+| `_ingest_mapped_df` (`/upload-mapped`) | stamped the literal + `period_year=0` | refuses a year-less month; a complete period is stored exactly as typed, as before |
+| `_ingest_custom_report` | same | same |
+| `commission_import_commit` | same | same |
+| `_upload_file_impl` (`/upload/{file_type}`) | stamped the literal | gate, after `require_org`, before the file is read |
+| `_upload_prospect_feed_impl` | same | same |
+| `put_journal`, `save_commission_mtd`, `save_financing_target`, `put_expenses`, `bulk_apply_expenses`, `upsert_expense_system_line`, `run_pto_accrual`, `run_payroll_expenses` | the caller's literal | gate — **after** the authorization call, so an unauthenticated caller is told nothing |
+| `account/router._ACC_MONTHS` | a second month-name table | deleted; `prior_label` dereferences `canonical_period` |
+
+**The remaining 19 are PINNED, not excused:** `backend/period_gate_pending.txt`, shrink-only in both
+directions. Each is there because its period is DERIVED — from another period already canonical,
+from a row's own date, or from a sweep's own clock — so a year-less month cannot reach it today.
+That is a measurement; the harness FAILS the build when a new ungated writer appears **and** when
+one listed there becomes gated and is not removed.
+
+### §CORE-66.5 One home, lock, and what was reported rather than coded around
+
+**ONE HOME:** `app/modules/account/_period.py` (`period_shape` / `incomplete_period_reason`) for the
+rule; `app/modules/core/period_gate.py` for the refusal at a writer
+(`refuse_incomplete_period`, and `landing_period` where the canonical spelling is also wanted).
+
+**WHAT WAS NOT DONE, SO NOBODY RE-DERIVES IT:** the five ingest doors below still STORE a
+non-canonical spelling when one is typed completely — `'2026-10'` stays `'2026-10'`, which every
+reader matches via `period_keys`, so nothing is lost today. Respelling them is a separate, measured
+change against the 19 pinned writers, a §19.47 sibling for a follow-up PR; it is recorded here rather
+than smuggled into the refusal.
+
+**LOCK:** `backend/harness_period_one_spelling.py` grows §I–§K — **146 checks total, DB-free**.
+§I the shape and the live instance, with every complete period and every non-period proved
+unchanged; §J the gate's two entry points, all six ingest doors and the five routed writers by name, the two ORDERS
+that matter (authorize before refusing, refuse before writing), the app-wide AST sweep and the
+shrink-only pin, and that no second month-name table exists; §K negative controls, including that
+the orphan report now flags the live instance; Verified RED on the pre-change tree.
+
+**THE INTEGRATION HALF is `backend/harness_period_gate_integration.py` — 26 checks**, split from
+that file by DEPENDENCY and not by subject: it drives the REAL `_ledger_land_rows` and so imports
+the router and FastAPI, which cannot be done in the dependency-free guard job (§19.25), so it runs
+in the job that installs the backend's dependencies and `harness_ci_pipefail_lock.py` enforces that
+placement. §A the shared gate; §B the real landing — the refusal **and that not one row was written
+and no month was emptied**, then `'october 2026'` landing once under `'October 2026'` with the trace
+reporting the canonical month, and a blank period still landing periodless; §C that the stdlib
+companion still owns the rule and still imports no framework, so the two cannot drift; §D that the
+landing cannot reach a real database.
+
+**Two traps this split exposed, recorded because both make a test pass while proving nothing.**
+(1) `_ledger_land_rows` takes its client as an argument, but `_write_upload_trace` takes NONE and
+calls `sb()` itself — so passing the fake was not enough and the first draft reached the LIVE
+database, leaving six rows in `commcalc.upload_trace`. `sb` is now captured for the whole run and
+§D fails the build if that stops being needed. (2) The fake's `upload_trace` column list was a
+short guess, the insert failed on an undeclared column, and the lander SWALLOWS that failure by
+design — so the assertion about the trace tested nothing and passed. The declaration is now the
+live schema's, and the check asserts a trace was written at all before asserting what it says.
+
+**REPORTED, never coded around.** The 1,320 rows already stored are real money and a relabel is a
+data repair, surfaced for the owner with its undo — not rewritten by this change. The same tenant's
+`$294,771.63` September gross profit is a SEPARATE finding and not this defect: September revenue is
+$72,497.61 and device cost is **$0.00**, so the statement's $229,055.80 equipment rebate
+(contra-COGS) credits a cost that is not there and gross profit comes out larger than all revenue.
+The cost side is missing because that tenant's line-level sales feed (`raw_sales`) has no row after
+2026-08-31 — the sales-by-invoice upload lands in `raw_sales_invoice`, which **no money path reads**
+(§30.13). A contra-COGS with no cost behind it should be surfaced rather than folded silently into
+gross profit; that is the finance module's and is not in this change.
+
+
 ## §COMMCALC-92. EVERY REP WORKING A SCOPE, BESIDE THE SCOPE'S OWN BASELINE — AND THE COLUMN ADDS UP (owner 2026-12-03)
 
 ### §COMMCALC-92.1 The ask
@@ -59147,6 +59398,127 @@ tier ladder, the same principle in boxes) § §COMMCALC-02 (the target axis and 
 arithmetic) § §CORE-17.3m (a row with no provenance states no number) § §CORE-33.5 (whose rows come
 out of a door).
 
+## §CORE-67 A CEILING ON AN HTTP BODY IS NOT A CEILING ON A PAYLOAD, AND A DECLARED NAME IS NOT A FILENAME RULE (security pass 2026-12-03)
+
+Found by the security pass the 2026-10-30 multi-tenant rule requires, on the branch that made an
+emailed PDF a feed (§COMMCALC-07.7). The multi-tenant question came back clean and armed — no
+tenant's mailbox, report names, categories or figures are reachable from another tenant's request,
+measured by deleting each `.eq("org_id", …)` in turn and watching the tests go red. Three other
+classes were not clean, and each is fixed here for every caller.
+
+### §CORE-67.1 The first class — a reader hardened against malformed input is not hardened against hostile input
+
+`app/core/body_limit` has capped request bodies since 2026-08-05 and its own docstring already said
+it was *"not a zip-bomb defence on its own"*. The question nobody had asked is that its cap is a
+fact about an **HTTP request**, and the email and FTP sweeps hand a reader bytes that passed no
+middleware at all. Anyone who knows a tenant's sweep mailbox address needs no account.
+
+Measured in this container, with files built by `harness_payload_bounds.py`:
+
+| payload | before | after |
+|---|---|---|
+| 555 KB PDF, 150 pages x ~600 ruling lines | **10.3 s, 384 MB RSS**, zero tables returned | refused in 3.8 s at 42 MB |
+| 412 KB workbook, string table declared+absent, one 400 MB member | **881 MB RSS**, and it returned rows SUCCESSFULLY | refused in 0.2 s |
+
+Neither is malformed. The cost lever for a PDF is **ruling objects**, not bytes or pages — the
+hostile file was comfortably inside both of those — and counting a page's rulings is ~3% of
+extracting its tables, so the ceiling is enforced in the reader's own single pass. `page.flush_cache()`
+is called per page as well: without it a long document's memory grew whether or not it was hostile.
+
+**One home.** `app/core/body_limit` now owns the whole question. `max_payload_bytes()` is the same
+number as `max_upload_bytes()` (how large a plausible business file is does not depend on which pipe
+it came down), and `max_expanded_bytes()`, `max_archive_members()`, `max_pdf_pages()` and
+`max_pdf_rulings()` are DERIVED from it, so `MAX_UPLOAD_MB` remains one knob and `MAX_UPLOAD_MB=0`
+one break-glass. `too_large_note()` is the one refusal sentence, which the sweep journals.
+
+**Dereferenced by:** `commcalc/pdf_table.pages` (bytes, pages, rulings), `commcalc/xlsx_tolerant`
+(`_refuse_if_oversized`, read from `ZipInfo.file_size` BEFORE any `zin.read`),
+`commcalc/portal_report_pull.read_table` (the one door every adapter asks, so a 200 MB CSV costs the
+same refusal as a 200 MB workbook), `commcalc/email_sweep.fetch_new_attachments` and
+`commcalc/ftp_sweep.fetch_new_files` (refused at fetch; FTP before the RETR, from the listing's own
+size).
+
+### §CORE-67.2 The second class — two namespaces met in one field, and the new entries won
+
+A declared report's name became a filename glob (`_report_name_glob`), and its key became an
+`upload_type`. Both collided with the platform's own vocabulary, measured with the real
+`ftp_sweep.match_upload_type`:
+
+| attachment | before | now |
+|---|---|---|
+| `My Sales Transaction Details.xlsx`, with a report labelled `Sales` declared | the POS-report ingest — **the `daily_sales` money feed goes dark**, answering `empty`/non-terminal and re-attempted every sweep forever | `daily_sales` |
+| `Payroll Sales Tax.pdf`, same declaration | the POS-report ingest (it had been surfaced as *unrouted*) | unrouted, as before |
+| anything the tenant's own rule sends to `daily_sales`, with a report labelled `Daily Sales` declared | diverted away from the sales ingest, because its key IS a built-in upload type | the sales ingest |
+
+Three fixes, each in the one home:
+
+1. `_report_name_glob` requires a **distinctive** name — two words, or one word of at least
+   `_MIN_SINGLE_WORD_GLOB` (10) characters. The old rule was "has a word in it", which `*sales*`
+   satisfies; the docstring had already named the harm and then permitted it. Chosen from live data:
+   the only single-word report label on any tenant is `Chargebacks` (11), and the words that caused
+   this are `Sales` (5) and `KPI` (3). A report too weakly named gets **no** derived rule and is told
+   so on the editor — nothing declared means nothing matched, said out loud.
+2. The mail sweep assembles `explicit rules + _BUILTIN_FEED_FALLBACK_PATTERNS + derived`. The
+   built-ins used to come last; a derived convenience must never be able to take a core money feed
+   dark. An explicit tenant rule still wins over everything. (The FTP sweep never appended the
+   built-ins, so the defect cannot arise there; adding them would change what gets imported and is
+   deliberately not done in this PR — the specificity rule is what protects that path.)
+3. `_deliver_to_portal_report` refuses any `upload_type` in `BUILTIN_UPLOAD_TYPES`, for every
+   built-in and not just the one reported. `report_declaration.row_problems` says both things on the
+   editor, where the name is still a choice; its `RESERVED_KEYS` and `MIN_SINGLE_WORD_NAME` are
+   asserted equal to the router's by the harness, which is the dereference (the module cannot import
+   the router without a cycle).
+
+### §CORE-67.3 The third class — one fact with two homes that disagreed
+
+`report_declaration.rows` deduped a repeated report key first-wins; `pos_report_sweep.report_specs`
+deduped only ACROSS sources, so two declarations of one key on ONE source both survived and
+`_portal_report_routes` ingested under the **last**. Measured: two reports keyed `worker_kpi`, one
+mapping GP to `margin` and one to `takings` — the editor and the new workflow board said `margin`
+and the sweep booked `takings`. One category's money read as another's, with nothing to see.
+`PUT /commcalc/data-sources` takes `portal_reports` raw from the body, so the editor is not the only
+writer and cannot be the only dedupe. `report_specs` now applies the same first-wins rule, so the
+screens and the sweep have one answer.
+
+### §CORE-67.4 Smaller findings, fixed
+
+`/commcalc/carrier-comm-file-extract` echoed a whole exception, which can now be pdfminer's or
+zipfile's words (and, in the dependency-guard branch, a filesystem path): the reader's own sentence
+is used where there is one, and any other is capped at 200 characters. The same line's
+`or name.endswith(".pdf")` restored the filename trust the module is written against and is gone —
+signature only. `defusedxml` (openpyxl's opt-in XXE protection) was installed only incidentally and
+is now declared in `backend/requirements.txt`.
+
+### §CORE-67.5 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+Searched for an existing home for "how large may a payload be" before writing one:
+`app/core/body_limit.max_upload_bytes` (found — EXTENDED, not duplicated), `supply/router.MAX_UPLOAD_BYTES`
+(a module's own 20 MB literal, left alone as out of scope and noted here), and the per-endpoint
+"too large" sentences in `closing/router`, `storeops/dropoff_label` and `commcalc/agency` (photo
+reads, a different question). For the name/key rules, `_report_name_glob` was already the one home
+and was sharpened rather than wrapped. No new table, no new endpoint and **no migration**.
+
+### §CORE-67.6 The locks
+
+`backend/harness_payload_bounds.py` (NEW, wired into `tests.yml`, 48 checks): §A one home and every
+derivation, §B one break-glass, §C every reader dereferences it and declares no size ceiling of its
+own, §D the refusal is a sentence, §E the two measured hostile files are **built for real** and
+refused, §F an honest file of each kind still reads, §Z controls — each ceiling removed in turn and
+the check that is meant to catch it does. It lives in its own harness because
+`harness_export_xss_upload.py`, which holds the middleware's checks, is on `harness_unrun_pending.txt`
+and does not gate the build.
+
+`backend/harness_report_declaration.py` (111 checks) gained the §CORE-67.2/.3 section: the glob rule
+against the live labels, the assembled order asserted in source so the old order cannot come back,
+the built-in collision for EVERY built-in type, and the two homes' agreement.
+`backend/tests/integration/test_feed_declared_metrics_endpoint.py` (62 tests) drives all three
+through the real `_run_email_sweep`, the duplicate-key one per tenant against each tenant's own
+categories.
+
+**See also:** §COMMCALC-07.7 (the PDF and measure-column work this reviews) § §COMMCALC-07.8 (the
+seven-step board that reports this state in words) § §CORE-20.10 (a media type guessed from a
+filename — the same class) § §COMMCALC-39 (one key, one declared report) § §CORE-52 (one route
+table) § §19.19 (a check that passed on a question nobody asked).
 ---
 
 ## §COMMCALC-93. A GOAL TYPE NAMES WHAT MEASURES IT, OR IT IS A GOAL SOMEBODY HAS TO TYPE IN (owner 2026-12-03)
