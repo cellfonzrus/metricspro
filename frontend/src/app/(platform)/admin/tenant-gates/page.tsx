@@ -18,6 +18,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/client'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
+// BY KIND OF TENANT (owner 2026-12-03, §CORE-65). The grid is a component so that this page and
+// /admin/business-types render ONE answer; it decides nothing here either — see its header.
+import TenantTypeModuleGrid from '@/components/TenantTypeModuleGrid'
 
 type Row = {
   kind: string; key: string; label: string
@@ -63,6 +66,8 @@ export default function TenantGatesPage() {
   const [detail, setDetail] = useState<Board | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  // Which subject the super admin is deciding about: a KIND of tenant, or one company.
+  const [view, setView] = useState<'type' | 'company'>('type')
 
   // Not `async`: a load that CAN setState synchronously is a cascading render, and the lint gate
   // refuses it. The same .then/.catch shape lib/report-kinds.ts already uses for its fetch-once hook.
@@ -113,6 +118,19 @@ export default function TenantGatesPage() {
     <div style={{ maxWidth: 1180 }}>
       <div style={{ marginBottom: 14 }}>
         <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>🚪 Tenant Gates</h1>
+        {/* TWO SUBJECTS, one screen (owner 2026-12-03). "By kind of tenant" decides what every
+            company OF A TYPE gets — the Roles screen's shape, with the tenant's type as the subject
+            instead of an employee's role. "By company" stays the per-company decision this page has
+            always held. Neither view re-derives the other: both read their own one home. */}
+        <div style={{ display: 'flex', gap: 6, margin: '10px 0 0' }}>
+          {([['type', 'By kind of tenant'], ['company', 'By company']] as const).map(([k, label]) => (
+            <button key={k} onClick={() => setView(k)}
+              style={{ padding: '5px 12px', fontSize: 13, borderRadius: 7, cursor: 'pointer',
+                       border: '1px solid var(--border)',
+                       background: view === k ? 'var(--accent-soft, var(--surface2))' : 'var(--surface)',
+                       fontWeight: view === k ? 700 : 400 }}>{label}</button>
+          ))}
+        </div>
         <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 14, margin: '4px 0 0' }}>
           What each company is OFFERED — modules, connectors and report kinds. A company on{' '}
           <b>inherit</b> gets the platform defaults and its own declaration, exactly as before this page
@@ -132,7 +150,11 @@ export default function TenantGatesPage() {
 
       {msg && <div style={{ fontSize: 13, marginBottom: 10 }}>{msg}</div>}
 
+      {/* ── BY KIND OF TENANT: what every company of a type gets (§CORE-65) ─────────────────── */}
+      {view === 'type' && <TenantTypeModuleGrid />}
+
       {/* ── the board: every company, its posture and how much is on ────────────────────────── */}
+      {view === 'company' && <>
       <div className="card" style={{ padding: 0, overflowX: 'auto', marginBottom: 18 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead><tr style={{ textAlign: 'left', color: 'var(--text3)' }}>
@@ -229,6 +251,7 @@ export default function TenantGatesPage() {
           })}
         </div>
       )}
+      </>}
     </div>
   )
 }

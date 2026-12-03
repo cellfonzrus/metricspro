@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { api, getActiveOrg } from '@/lib/client'
 import { WorkflowNext } from '@/components/WorkflowNext'
 import { useCanOpen } from '@/components/ScreenLink'
+// What the kind of business a tenant picks ASSIGNS — the ONE fold (§CORE-65), never re-derived here.
+import { assignedFromMe } from '@/lib/tenant-type-surface'
 
 // Setup Wizard — an ADAPTIVE onboarding questionnaire. It starts by asking who you are (company, carrier,
 // POS, payment processor); those answers TAILOR which later steps + menus appear. Then stores/team,
@@ -56,7 +58,11 @@ interface Implementation {
   spine?: SpineStep[]; blocks?: ImplBlock[]
   progress?: { feeds_mapped?: number; feeds?: number; feeds_automated?: number }
 }
-interface WizVertical { key?: string; label?: string; source?: string; registry_ready?: boolean; choices: { key: string; label: string }[] }
+// `hidden_modules` + `nav_hidden` are the two grains core/verticals.me_payload already hands every
+// tenant; the step's "what this type assigns" line folds them (§CORE-65) and never re-derives them.
+interface WizVertical { key?: string; label?: string; source?: string; registry_ready?: boolean
+                        hidden_modules?: string[]; nav_hidden?: string[]
+                        choices: { key: string; label: string }[] }
 interface Wizard { steps?: WizStep[]; ready?: number; total?: number; implementation?: Implementation; vertical?: WizVertical }
 interface DataReadiness {
   ingested_count?: number; reports_powered?: number; reports_total?: number
@@ -494,7 +500,9 @@ function CarrierFlow({ impl, onChanged, setErr }:
 // "What kind of business is this?" — the tenant vertical. Saving re-syncs the tenant's modules server-side;
 // the page reloads the wizard and the whole app picks the new menus up on the next /core/me.
 function BusinessTypeCard({ vertical, onSaved, onError }: {
-  vertical: { key?: string; label?: string; source?: string; registry_ready?: boolean; choices: { key: string; label: string }[] }
+  vertical: { key?: string; label?: string; source?: string; registry_ready?: boolean
+             hidden_modules?: string[]; nav_hidden?: string[]
+             choices: { key: string; label: string }[] }
   onSaved: () => void
   onError: (m: string) => void
 }) {
@@ -510,6 +518,11 @@ function BusinessTypeCard({ vertical, onSaved, onError }: {
     } catch (e: unknown) { onError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
   const declared = vertical.source === 'tenant'
+  // ONE HOME: the same fold the platform's own grid uses, asked of the payload a TENANT has.
+  // An ABSENT grain is not an empty one: a payload that did not carry `hidden_modules` must not be
+  // read as "this type withholds nothing", which would read as every module assigned. No answer then.
+  const assigned = vertical.hidden_modules === undefined
+    ? null : assignedFromMe(vertical.hidden_modules, vertical.nav_hidden)
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '12px 14px', marginBottom: 16, background: 'var(--surface)' }}>
       <div style={{ fontWeight: 700, fontSize: 14 }}>1. What kind of business is this?</div>
@@ -529,6 +542,23 @@ function BusinessTypeCard({ vertical, onSaved, onError }: {
           {busy ? 'Saving…' : 'Save'}
         </button>
       </div>
+
+      {/* WHAT THE CHOICE ASSIGNS (owner 2026-12-03, §CORE-65): *"picking a tenant's type assigns that
+          type's modules automatically"*. It always did — every gate reads the type — but this step
+          never SAID so, so the assignment was invisible at the one moment somebody is deciding it.
+          The counts are folded by lib/tenant-type-surface from the payload this page already holds;
+          this card derives nothing and names no module. Editing the assignment is the platform's
+          call, not a tenant's, so there is a link rather than a tick here. */}
+      {declared && assigned && (
+        <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)', fontSize: 12.5 }}>
+          <b>{assigned.modules_on} of {assigned.modules_total} modules</b> and{' '}
+          <b>{assigned.submodules_on} of {assigned.submodules_total} submodules</b> come with{' '}
+          {vertical.label}. {assigned.modules_total > assigned.modules_on && <>Kept from this kind of
+          business: {assigned.modules.filter(m => !m.on).map(m => m.label).join(', ')}. </>}
+          Which modules a kind of business gets is set by the platform on{' '}
+          <a href="/admin/tenant-gates" style={{ textDecoration: 'underline' }}>Tenant Gates &rarr; By kind of tenant</a>.
+        </div>
+      )}
     </div>
   )
 }

@@ -150,6 +150,11 @@ def build(count_defs, *, tender_defs=None, item_defs=None):
             # mig 1102 — what in the sales feed should agree with this category. Carried, never
             # interpreted here: `declared_feed_recon` is the one parser.
             "feed_counterpart": _key(d.get("feed_counterpart")) or None,
+            # mig 1144 — WHAT MEASURES THIS GOAL, when the answer is not a rep typing it in. Carried
+            # UNPARSED for the same reason the counterpart is: `commcalc/goal_measure.parse_measure`
+            # is the one parser, so a surface cannot invent a second reading of the same string.
+            # None is the ordinary case and means the rep declares it, exactly as before mig 1144.
+            "goal_measure": _key(d.get("goal_measure")) or None,
             "feed_units_tolerance": (None if d.get("feed_units_tolerance") in (None, "")
                                      else _int(d.get("feed_units_tolerance"))),
             "feed_amount_tolerance": (None if d.get("feed_amount_tolerance") in (None, "")
@@ -178,6 +183,8 @@ def build(count_defs, *, tender_defs=None, item_defs=None):
             # A tender is HOW money arrived; the feed's own tender split is the same figure, so
             # reconciling it here would duplicate `/closing/tender-recon`.
             "feed_counterpart": None,
+            # A tender is not a goal type: it is a payment method, and it is not editable here.
+            "goal_measure": None,
             "feed_units_tolerance": None,
             "feed_amount_tolerance": None,
         })
@@ -233,6 +240,9 @@ def build(count_defs, *, tender_defs=None, item_defs=None):
             "sort_order": 2000 + _int((it or {}).get("sort_order"), n),
             "parent_key": parent["key"],
             "parent_label": parent["label"],
+            # An ITEM is not separately measured: it is a finer view of a figure its category already
+            # answers, so it inherits NO measure and a goal on it is typed, never counted twice.
+            "goal_measure": None,
             "feed_counterpart": None,
             "feed_units_tolerance": None,
             "feed_amount_tolerance": None,

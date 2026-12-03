@@ -28,12 +28,19 @@ type Def = {
   // mig 1102 — what in the sales feed should agree with this category, so what the rep declares can
   // be checked against what the system captured (/closing/declared-vs-captured, index §CLOSING-02).
   feed_counterpart: string
+  // mig 1144 — WHAT MEASURES THIS GOAL when the answer is not a rep typing it in. Blank is the
+  // ordinary case and means the rep declares it, exactly as before. The choices come from the
+  // server (`commcalc/goal_measure.measure_options`), never a list kept here.
+  goal_measure: string
 }
 type RawDef = Partial<Def> & { field_key: string }
 type ConfigResp = { defs?: RawDef[]; all_defs?: RawDef[]; standard?: RawDef[] }
 // The vocabularies come from the server (closing/metric_catalog.py), never a copy kept here.
 type Counterpart = { value: string; label: string }
-type CatalogResp = { value_kinds?: string[]; declared_by?: string[]; counterpart_options?: Counterpart[] }
+type CatalogResp = {
+  value_kinds?: string[]; declared_by?: string[]; counterpart_options?: Counterpart[]
+  goal_measure_options?: Counterpart[]
+}
 const KIND_LABEL: Record<string, string> = {
   count: 'Count — a tally (drop-offs)',
   amount: 'Amount — a dollar figure (printing sales)',
@@ -54,6 +61,7 @@ export default function CountConfigPage() {
   const [valueKinds, setValueKinds] = useState<string[]>([])
   const [declaredBy, setDeclaredBy] = useState<string[]>([])
   const [counterparts, setCounterparts] = useState<Counterpart[]>([])
+  const [measures, setMeasures] = useState<Counterpart[]>([])
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -69,6 +77,7 @@ export default function CountConfigPage() {
           ? '' : String((x as { unit_price?: number }).unit_price),
         in_revenue: (x as { in_revenue?: boolean | null }).in_revenue ?? null,
         feed_counterpart: (x as { feed_counterpart?: string | null }).feed_counterpart || '',
+        goal_measure: (x as { goal_measure?: string | null }).goal_measure || '',
       }))
       setDefs(dfs)
     }).catch((e: unknown) => setMsg('❌ ' + errText(e)))
@@ -77,6 +86,7 @@ export default function CountConfigPage() {
       setDeclaredBy(d?.declared_by || [])
       // Offered by the server from the tenant's own registries — never a list kept here.
       setCounterparts(d?.counterpart_options || [])
+      setMeasures(d?.goal_measure_options || [])
     }).catch(() => { /* pre-migration: the selects fall back to what is already on the row */ })
   }, [])
   useEffect(() => { load() }, [load])
@@ -85,7 +95,7 @@ export default function CountConfigPage() {
   const addDef = () => setDefs(ds => [...ds, {
     field_key: '', label: '', recon_class: 'other', is_active: true,
     value_kind: 'count', declared_by: 'store', unit_price: '', in_revenue: null,
-    feed_counterpart: '',
+    feed_counterpart: '', goal_measure: '',
   }])
   const delDef = (i: number) => setDefs(ds => ds.filter((_, j) => j !== i))
   const move = (i: number, dir: -1 | 1) => setDefs(ds => {
@@ -105,6 +115,7 @@ export default function CountConfigPage() {
       ...d, field_key: d.field_key || slug(d.label), sort_order: i,
       unit_price: d.unit_price === '' ? null : Number(d.unit_price),
       feed_counterpart: d.feed_counterpart || null,
+      goal_measure: d.goal_measure || null,
     })).filter(d => d.field_key)
     setBusy(true)
     try {
@@ -118,17 +129,28 @@ export default function CountConfigPage() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>🔢 Closing Count-Field Configuration</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>🎯 Goal &amp; Count-Field Types</h1>
           <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 14, margin: '4px 0 0' }}>
             Define the activation-count fields on your daily closing sheet — the built-in 3 (Upgrades / New Lines / Postpaid), or your own.
             Recon class drives which {pos} count (activations vs upgrades) a field is compared against; it&apos;s a flag only, never part of the cash/credit close gate.
             Leave it unconfigured to use the built-in 3.
           </p>
           <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 13, margin: '6px 0 0' }}>
-            Whatever you add here becomes available to pay on. Say how it is measured, who declares it
-            and what a unit is worth, and it shows up on the closing sheet and in the{' '}
-            <Link href="/commcalc/incentive-rules" style={{ textDecoration: 'underline' }}>incentive rules</Link>{' '}
+            Whatever you add here becomes available to pay on AND to set a goal for. Say how it is
+            measured, who declares it and what a unit is worth, and it shows up on the closing sheet,
+            in the{' '}
+            <Link href="/commcalc/incentive-rules" style={{ textDecoration: 'underline' }}>incentive rules</Link>,
+            on{' '}
+            <Link href="/commcalc/targets/settings" style={{ textDecoration: 'underline' }}>Target Settings</Link>{' '}
+            and on{' '}
+            <Link href="/commcalc/targets" style={{ textDecoration: 'underline' }}>Targets &amp; Coaching</Link>{' '}
             with no further setup.
+          </p>
+          <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 13, margin: '6px 0 0' }}>
+            <strong>A goal nobody has to type in.</strong> Set <em>Measured by</em> and we count it
+            from your own sales feed — pick <em>Tablets</em> and every tablet sale is counted against
+            the goal, with nothing for a rep to enter at closing. Leave it blank and the figure is
+            whatever the rep declares, exactly as before.
           </p>
         </div>
         <Link href="/closing" className="btn btn-secondary" style={{ fontSize: 13 }}>← Dashboard</Link>
@@ -143,7 +165,7 @@ export default function CountConfigPage() {
       <div className="card table-wrapper" style={{ marginTop: 16, padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
-            {['', 'Active', 'Label (on the sheet)', 'Key', 'Measured in', 'Declared by', '$ per unit', 'Counts as revenue', 'Check against', 'Recon class', ''].map(h =>
+            {['', 'Active', 'Label (on the sheet)', 'Key', 'Measured in', 'Measured by', 'Declared by', '$ per unit', 'Counts as revenue', 'Check against', 'Recon class', ''].map(h =>
               <th key={h} style={{ textAlign: 'left', padding: '8px', fontSize: 11, fontWeight: 600, color: 'var(--text2)' }}>{h}</th>)}
           </tr></thead>
           <tbody>
@@ -166,11 +188,30 @@ export default function CountConfigPage() {
                   </select>
                 </td>
                 <td style={cell}>
-                  <select style={sel} value={d.declared_by} onChange={e => setDef(i, { declared_by: e.target.value })}>
+                  {/* mig 1144. Blank is the ordinary case: the rep declares it, exactly as before.
+                      A named measure means the SALES FEED answers and nothing is typed — the two are
+                      never added together, because one figure must have one authority. The choices
+                      are the platform's own device classes, offered by the server. */}
+                  <select style={sel} value={d.goal_measure}
+                    title="What counts this goal. Blank = a rep types it at closing. Pick a device class and we count the sales from your own feed instead."
+                    onChange={e => setDef(i, { goal_measure: e.target.value })}>
+                    <option value="">A rep declares it at closing</option>
+                    {measures.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                    {!!d.goal_measure && !measures.some(m => m.value === d.goal_measure) &&
+                      <option value={d.goal_measure}>{d.goal_measure} (no longer offered)</option>}
+                  </select>
+                  {!!d.goal_measure &&
+                    <div style={{ fontSize: 10, color: 'var(--text3)' }}>
+                      counted from the sales feed — a typed figure is ignored
+                    </div>}
+                </td>
+                <td style={cell}>
+                  <select style={sel} value={d.declared_by} disabled={!!d.goal_measure}
+                    onChange={e => setDef(i, { declared_by: e.target.value })}>
                     {(declaredBy.length ? declaredBy : [d.declared_by]).map(v =>
                       <option key={v} value={v}>{WHO_LABEL[v] || v}</option>)}
                   </select>
-                  {d.declared_by === 'employee' &&
+                  {d.declared_by === 'employee' && !d.goal_measure &&
                     <div style={{ fontSize: 10, color: 'var(--text3)' }}>each person enters their own</div>}
                 </td>
                 <td style={cell}>
