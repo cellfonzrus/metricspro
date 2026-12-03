@@ -30575,9 +30575,45 @@ control proving the checks read real text). Tests: `tests/unit/test_pos_report_w
 for THREE tenants — each reading only its own declared column vocabulary, armed so that a file in
 another tenant's words lands nothing and says so.
 
+**4. A PDF WAS NOT A CONTAINER THE PLATFORM COULD READ** (added the same day: *"the email will come
+as a pdf"*). A PDF table could be read in exactly ONE place — inline inside
+`router.carrier_comm_file_extract`, **keyed on the filename** — so no feed, sweep or adapter could
+read one, and the single reader that could trusted a label a mail client may have rewritten.
+`commcalc/pdf_table` is the one home now, by signature, dereferenced by `read_table` (every adapter
+gets it) and by that preview endpoint, which keeps its per-table sheets through `pages()`. The
+page-break header echo is `multisheet.is_header_echo`, dereferenced, so a PDF and a workbook cannot
+disagree about what a repeated header is. **No OCR and no column-position guessing**: a boundary
+inferred from whitespace on a wide report misstates money, so an unreadable PDF reads as NO TABLE in
+one sentence (`NO_TABLE_NOTE`) that says to ask for Excel or CSV instead. The mail sweep could not
+even EXTRACT a `.pdf` attachment — it was absent from `email_sweep._DATA_EXTS` / `_DATA_MIMES` and
+from the magic-byte test — so it never reached a parser to be refused by.
+
+**5. A SWEEP COULD NOT DELIVER TO THE FEED THAT MEASURES.** Both sweeps routed a fetched file only to
+a BUILT-IN upload type or a registered custom sheet. A report declared on a POS-report login is
+neither, so an emailed back-office report either matched no rule and sat in the inbox or was captured
+into `raw_custom_import` as rows nothing measures. **Only the transport was missing** — §COMMCALC-77's
+finding in the other direction — so the file gets a ROUTE to the ingest the pull and the upload door
+already use. `_portal_report_routes` + `_deliver_to_portal_report` is ONE home called by BOTH sweeps,
+because "where does this fetched file go" is one question and a copy in each is how one sweep gains a
+route and the other does not. The glob is DERIVED from the declared report through `_report_name_glob`
+(now the one home of that rule; `_auto_custom_report_patterns` carried it inline and asks the same
+question), so a tenant that has declared the report needs no hand-written rule. An empty parse is
+`empty` and NOT terminal — the reader's own warnings are the detail and the next sweep retries once
+the mapping is fixed. Two sources declaring one report name are REFUSED by name and the refusal is
+journalled against the file; withholding the glob instead would have left it merely "unrouted",
+lumped in with every unrecognised attachment.
+
+| Code | What it answers |
+|---|---|
+| `commcalc/pdf_table.looks_like_pdf` / `pages` / `read_rows` | "are these bytes a PDF, and what is its ruled table" — by signature, one home |
+| `commcalc/router._report_name_glob` | "what filename glob is derived from a report's own name" — one home, two callers |
+| `commcalc/router._portal_report_routes` | "which declared POS-report report does this upload type name" (a name declared twice ⇒ refused) |
+| `commcalc/router._deliver_to_portal_report` | "where does a fetched file go" — the mail AND FTP sweeps' one answer |
+
 **No migration, no money moved, no new table.** The landing is `portal_metric_day` (mig 1078)
 unchanged. Same class: §COMMCALC-49.10 (a tenant's vocabulary as a default), §CORE-20.10 (a format
-guessed from a name), §19.18 (a mechanism written and its callers left unwired).
+guessed from a name), §COMMCALC-77 (a transport missing from a working parser), §19.18 (a mechanism
+written and its callers left unwired).
 
 ---
 
