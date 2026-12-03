@@ -428,12 +428,17 @@ SALES_SIBLING_TABLES = ("raw_sales_invoice", "raw_sales_invoice_tender", "raw_sa
 # the derivation could not date CANNOT land in them at all. `raw_sales` is among them, which is why
 # this is not one mis-mapped org: it bites the door that actually feeds the reports.
 PERIOD_REQUIRED_TABLES = frozenset({
-    "raw_sales", "raw_sales_product", "raw_sales_invoice", "raw_sales_invoice_tender",
-    "daily_sales_feed", "pos_builtin_daily_sales", "pos_builtin_sales",
-    "raw_payment_detail", "raw_mi", "raw_comp_report", "raw_dlar_rep", "raw_dlar_store",
-    "ma_overview_upload", "royalty_report", "store_expenses",
-    "account_statements", "activation_rebate_ledger", "agency_invoice", "calc_status",
-    "chargeback_items", "discrepancy_results", "financing_target", "flags", "gp_snapshot",
+    # Every table above that already has a constant here is DEREFERENCED, never re-spelled: a second
+    # literal copy of a table name in this file is the divergence the house rules forbid, and
+    # harness_batch19_drilldown.py §A3 fails the build when one appears.
+    MONTHLY_SALES, LIVE_SALES_FEED, PAYMENT_DETAIL, MI_RESIDUAL, COMP_REPORT,
+    DLAR_REP, DLAR_STORE, STORE_EXPENSES, FINANCIAL_STATEMENTS, DISCREPANCY_SNAPSHOT,
+    # …and the rest, which have no constant in this file to read.
+    "raw_sales_product", "raw_sales_invoice", "raw_sales_invoice_tender",
+    "pos_builtin_daily_sales", "pos_builtin_sales",
+    "ma_overview_upload", "royalty_report",
+    "activation_rebate_ledger", "agency_invoice", "calc_status",
+    "chargeback_items", "financing_target", "flags", "gp_snapshot",
     "journal_entries", "kpi_actual", "management_incentive_payout", "month_focus",
     "mtd_commission_payout", "payout_config", "rep_commissions", "store_kpis",
     "target_line", "targets",
