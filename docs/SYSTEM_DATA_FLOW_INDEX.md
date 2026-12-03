@@ -260,6 +260,7 @@ Primary code homes:
 | CORE-62 | **A gate nobody asks is not a gate** | *"there are so many modules in integrations and uploads which are not requried by every tenant, the superadmin dashboard should have the abaility to gate out the non-required uploads"*. The screen he describes already existed and already stored his decision — and a company set to `gated` was still offered 27 of 31 report kinds and 17 upload routes, because the one body every upload surface reads never asked the tenant for its posture. The visibility function had taken that argument since the gate shipped, with a safe default so the gate could ship without touching a caller, and four callers then answered the question without asking it — including the CONNECTOR endpoint next door, found by this change's own lock on the day the other half was fixed. Which surfaces were ungated, why does a shared fact with a safe default un-wire itself, why is `inherit` asserted byte-identical before anything else, and why is the lock an AST walk rather than a source-text search? |
 | CORE-63 | **After an upload, say where the data went** | *"i used the sales transaction , it is good and it mapped but to see the data uploade din case of ny logistics - the user shouldbe gusessing a link where the data is uploaded should be given to the user after uploading"*. The platform has had one answer to "where will this show up" since 2026-09-20, rendered as a link on every upload surface — and the table the owner actually landed in was not in the map, so the only sales route a tenant with no declared POS has answered "no report reads this upload yet" about rows the daily incentive reads to decide pay. The hand-upload door never asked the question at all, because the one answer took a registry row and that route is not a report-kind upload. Which readers were missing, what single shape now answers for a table as well as for a row, why is the link withheld after an empty parse, and how many of the 24 declared feeds still cannot answer at all? |
 | CORE-64 | **A parameter the platform supplies must be declared where the platform can reach it** | *"That data source was not found for this company."* — the owner, trying to hand-deliver his own company's mapped sales report. One endpoint of 600 took its tenant as a `Form` field, which FastAPI fills from the multipart body alone, while the middleware that scopes a request rewrites the query string; the browser was already sending the right value and it could not arrive. The parameter fell back to its default, the house-org literal, so the door worked for exactly one tenant and failed identically for every other. Why did nothing look wrong, what in the same file already said so in a comment, what does the empty state of three tables prove about where the request died, and why is the lock an AST walk whose own fix would fool a text search? |
+| CORE-65 | **A kind of tenant is a subject you can decide about, and the screen must fold both grains** | *"add all modules and sthier submodules in tenant gates for super admin to choose which ones to allow which tenant by the type of tenant not by the name of the tenant ... it will be very simliar to our roles module but for the tenants type rather than the emplioyees"*. The platform had stored the answer in two places since §35 — which MODULES a business type owns (`module_catalog.applies_to_vertical`) and which PAGES it does not see (`tenant_vertical.nav_hidden`) — and every GATE folded both while the super admin's own editor folded neither, showing them as two unrelated lists. Which 15 live pages read as shown while the sidebar hid them, why does un-ticking a page on that screen hand a franchise store 7 pages the hide-list was written to keep from it, which module gating 18 pages cannot be scoped to a business type at all and why is that REPORTED rather than fixed, and what fails the build when a second surface derives its own copy? |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -27533,6 +27534,7 @@ status word rather than a blank that reads as nil.
 | CORE-62 | core, commcalc |
 | CORE-63 | core, commcalc |
 | CORE-64 | core, commcalc |
+| CORE-65 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -58939,6 +58941,114 @@ One parameter declaration, one new DB-free lock. No schema change, no rate, plan
 - §COMMCALC-07 — `portal_metric_day` and the metric authority that reads it.
 - §CORE-63 — the same day's "where did my upload land" fix, on this same route.
 - §CORE-41 — the house-org trap: the house default and a real tenant's row are the same row.
+
+## §CORE-65 A KIND OF TENANT IS A SUBJECT YOU CAN DECIDE ABOUT, AND THE SCREEN MUST FOLD BOTH GRAINS (owner directive 2026-12-03)
+
+Owner, verbatim: *"add all modules and sthier submodules in tenant gates for super admin to choose which
+ones to allow which tenant by the type of tenant not by the name of the tenant, for example we have boost /
+total / verizon and ups , in superadmin it should be a part of teh tenant setup work flow which will check
+off which modules are assosictaed with what kind of tenant, if the tenant is ups then the designated ups
+module will be assigned , it will be very simliar to our roles module but for the tenants type rather than
+the emplioyees"*.
+
+**NOT A NEW MECHANISM — the duplicate check, stated (CLAUDE.md build gate).** What was searched in this
+index and what was REUSED rather than rebuilt:
+
+| searched | what it answers | why it is not a new thing here |
+|---|---|---|
+| `core.module_catalog.applies_to_vertical` (mig 1020, §35) | which MODULES a business type owns | **REUSED** as the module grain; `PUT /core/module-verticals/{key}` is still the only writer |
+| `core.tenant_vertical.nav_hidden` (migs 1020/1024, §35) | which PAGES a business type does not see | **REUSED** as the submodule grain; `PUT /core/verticals/{key}` is still the only writer |
+| `core/feature_gate.py` (§CORE-41) | what ONE COMPANY is offered | a different subject (a named tenant, not a kind of tenant); untouched, and still the other half of `/admin/tenant-gates` |
+| `rbac.grantableModules` / `MODULE_LABELS` (§44) | the module checkboxes on the Roles screen | **REUSED** — this is the same derivation with the tenant's type as the subject instead of an employee's role |
+| `core/rep_surface.py` (§CORE-33) | what a confined EMPLOYEE may reach | a different subject again (a person) |
+| `core/workflow_index` (§CORE-54) | every guided flow and its steps | the tenant Setup Wizard is not in it; this adds a line to the wizard's existing step 1, not a fourth workflow |
+
+**No new table, no new endpoint, no migration.** The two writers and the one super-admin reader
+(`GET /core/verticals/admin`) already existed.
+
+### THE CLASS — two grains, one question, and the deciding screen folded neither
+
+Every GATE folds both grains: `entitlements.module_enabled` refuses a module the type excludes, and
+`rbac.verticalOK` / `verticals.href_hidden` hides a page the type names. The super admin's editor
+(`/admin/business-types`) rendered them as **two unrelated lists** — module ticks from one, page ticks from
+the other — so a page whose module the type does not own read as **shown** while the sidebar hid it.
+
+**Measured against the live rows, 2026-12-03:** 10 pages on `ups_store` (the 5 `vip` + 5 `marketing` pages)
+and 5 on `wireless_retail` (1 `franchise_ops` + 4 `royalty`) — **15 ticks that told the super admin the
+opposite of what the tenant sees.**
+
+### A SECOND, WORSE DEFECT IN THE SAME FUNCTION — un-ticking a page swept a subtree open
+
+`togglePage` (private to that page, the only copy) stripped the bare entry naming the page **before**
+looking for covering entries, so the one covering entry most likely to exist — the bare entry for the page
+itself — was never expanded and its whole subtree was un-hidden silently. Live `ups_store` holds **5 such
+bare entries sweeping 7 child pages**: `/commcalc/exec` → `/mtd`, `/commcalc/vip` → `/paygo` + `/sweep`,
+`/commcalc/epay` → `/sweep`, `/commcalc/dlar` → `/sweep`, `/commcalc/asset/charges` → `/rma`. Un-ticking
+Executive Summary on that screen handed a franchise store the pages the hide-list exists to keep from it.
+This is §CORE-06.5's over-reach seen from the other side, in the writer rather than the reader.
+
+### THE DESIGN FIX — one fold, one home, dereferenced by every surface
+
+| thing | where |
+|---|---|
+| **THE fold** | `frontend/src/lib/tenant-type-surface.ts` — `moduleTree(registryKeys)` (every module NAV gates on, each with its own pages), `moduleOn`, `submoduleState` (the fold: the module decides first, then the page's own entry), `togglePage` (always an EXACT `href$` entry), `strandedBy`, `typeSummary`, `assignedFromMe`. PURE, no React, provable in Node |
+| **What it dereferences, never restates** | `rbac.grantableModules` (the module list) · `rbac.TENANT_NAV` (the pages) · `rbac.MODULE_ALIASES` (nav key ↔ registry key) · `rbac.hrefHiddenByVertical` (the matching rule, mirror of `verticals.href_hidden`) · `tile-hubs.tileOnlySkipped` + `groupHubItem` (the no-door rule, §CORE-06.5) |
+| **The surface the owner asked for** | `/admin/tenant-gates` → **By kind of tenant** (the default view; **By company** is the §CORE-41 grid, unchanged). Component `frontend/src/components/TenantTypeModuleGrid.tsx`, which decides nothing |
+| **The sibling surface, now agreeing** | `/admin/business-types` — its private `PAGES` and `togglePage` are **deleted**; its page ticks and its "every type" hint now come from the one home, so the 15 wrong ticks are right there too |
+| **The tenant's setup step** | `commcalc/onboarding` step 1 ("What kind of business is this?") now says what the choice assigns — *N of M modules, N of M submodules*, which modules are kept from this kind of business, and a link to the platform's editor. Folded by `assignedFromMe` from the `hidden_modules` + `nav_hidden` that `verticals.me_payload` already hands every tenant, so the tenant's step needs no super-admin endpoint (which would refuse it) |
+
+**The registry is a REQUIRED argument** (CLAUDE.md 2026-10-30). `moduleTree` takes the module keys the
+platform's registry actually holds; a caller that has not read it gets a tree in which **nothing** is
+assignable, with the reason said out loud. `verticals.admin_payload` therefore reports
+**`module_registry_ready`**, taken BEFORE the house `MODULE_CATALOG` fallback is substituted — without it
+the fallback and the real registry are indistinguishable, and a screen would mark a module assignable on a
+database that holds no registry at all.
+
+**The nav spelling of a module now reaches its row.** `PUT /core/module-verticals/{key}` canonicalises
+through the ONE alias home (`entitlements.canonical_module_key`, mirror of `core.module_alias`, mig 700).
+Before this, the key the nav and the Roles screen gate on (`accounts`, 15 pages) 404'd here as "unknown
+module", so that module could not be scoped to a business type at all.
+
+### REPORTED, NOT FIXED — `pos` cannot be scoped to a business type
+
+NAV gates 20 modules; `core.module_catalog` holds 19 rows and **`pos` (18 pages) is not one of them** —
+it is in neither the table nor `entitlements.MODULE_CATALOG`. The grid shows it with **"not assignable by
+type"** and its reason rather than hiding it. Adding a catalog row would put POS into the entitlement **and
+billing** gate (`MODULE_CATALOG`'s own comment: a module without a catalogue entry bills nothing, forever,
+silently), which could switch POS off for any tenant whose `tenant_modules` lack it — a live-impact change
+and the owner's call, not this change's. `ups_store` has compensated for its absence at the page grain
+(2 `nav_hidden` entries naming POS pages), which is the evidence the module grain was missing.
+Two further divergences recorded for the same reason: the live table holds `referral` and `vision`, which
+`MODULE_CATALOG` does not, and `MODULE_CATALOG` holds `training`, which the table does not — so an
+unreachable table answers differently from a reachable one for three modules.
+
+### PROOFS + THE LOCK
+
+- `frontend/src/lib/__tests__/tenant-type-surface.test.ts` — **20 vitest checks** over the REAL module:
+  the registry as a required argument (and that nothing is assignable without it), the tree against
+  `grantableModules` and every NAV href, the fold in both directions, **cross-tenant isolation both ways**,
+  the exact-entry write, the subtree-expansion regression above, the no-door report, and the wizard fold.
+- `backend/tests/integration/test_tenant_type_modules.py` — **13 checks** through the real app, two
+  business types: authority (a non-super-admin cannot read or write), `module_registry_ready` true and
+  false, each type's `nav_hidden` on the payload, the aliased module key reaching its row, an unknown
+  module still 404ing, a write for one type leaving the other untouched, a scope covering every type
+  collapsing back to "every type", and a malformed page entry refused rather than dropped.
+- `backend/harness_tenant_type_surface.py` — **43 static checks**: the one home is pure and dereferences
+  each of the five facts; **no surface derives its own page catalog, its own toggle or its own "empty scope
+  means any" rule**; exactly one file defines the fold; all three surfaces go through it; the backend
+  reports what it read and asks the one alias home; the covering set is taken before anything is stripped;
+  and §F plants each defect to prove every lock reds. Comments are stripped **line-first** (the
+  comment-strip-order trap).
+
+CI: the lock runs in `carrier-vocab-guard.yml` beside the §CORE-06.5 and §35 locks; the vitest file runs in
+`tests.yml`. NOT money-touching. No migration.
+
+Cross-references: §35 (the business type and its two grains) · §CORE-41 (the per-COMPANY half of the same
+screen) · §CORE-06.5 (the no-door rule and the same over-reach in the reader) · §44 (the Roles screen this
+is modelled on) · §CORE-33.7 (the same type subtraction on a rep's tiles) · §CORE-54 (the workflow index,
+deliberately not extended here).
+
+---
 
 ---
 

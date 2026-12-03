@@ -309,6 +309,11 @@ def admin_payload(client):
     except Exception:
         mods = []
     scopes = load_module_scopes(client)
+    # WHETHER THE REGISTRY WAS READ is a fact the surface needs, not an implementation detail.
+    # `MODULE_CATALOG` below is a HOUSE list, and a screen that cannot tell it from the real registry
+    # would mark a module "assignable to a business type" on a database that holds no registry at all
+    # — CLAUDE.md 2026-10-30: nothing declared means nothing identified, and the surface says so.
+    module_registry_ready = bool(mods)
     if not mods:
         from app.modules.core.entitlements import MODULE_CATALOG
         mods = [{"key": k, "label": v} for k, v in MODULE_CATALOG.items()]
@@ -322,7 +327,8 @@ def admin_payload(client):
     default = default_vertical(rows)
     for r in rows:
         r["tenants"] = usage.get(r["key"], 0) + (usage.get("", 0) if default and r["key"] == default["key"] else 0)
-    return {"registry_ready": ready, "verticals": rows, "closing_sections": closing_sections(),
+    return {"registry_ready": ready, "module_registry_ready": module_registry_ready,
+            "verticals": rows, "closing_sections": closing_sections(),
             "modules": [{"key": m["key"], "label": m.get("label") or m["key"],
                          "applies_to_vertical": list(scopes.get(m["key"], m.get("applies_to_vertical") or []))}
                         for m in mods]}
