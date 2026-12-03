@@ -17,24 +17,43 @@ Why a refusal and not a repair: the year is never invented. A statement silently
 year would be booked to a month its own file never named — the same defect wearing a hat. The
 person is asked for the year, in a sentence that names the spelling to type.
 
-Every writer that stamps a caller-supplied `period` onto the rows it inserts calls `landing_period`
-BEFORE it writes anything (so a refusal can never half-land a month), and stores what it returns —
-the canonical spelling. A writer that stamps its own literal instead is the defect returning, and
-`harness_period_one_spelling.py` §J fails the build on one.
+Every writer that stamps a caller-supplied `period` onto the rows it inserts calls one of the two
+functions below BEFORE it writes anything, so a refusal can never half-land a month. A writer that
+answers the question with its own copy instead of dereferencing this module is the defect returning,
+and `harness_period_one_spelling.py` §J fails the build on one.
 """
 from fastapi import HTTPException
 
 from app.modules.account import _period as _pd
 
 
-def landing_period(period):
-    """The period a LANDING may stamp on the rows it inserts: the CANONICAL spelling ('October
-    2026'), or a 400 naming the missing year. A blank period, and a string that is not a month
-    period at all ('Q3'), pass through exactly as before — this changes nothing for them.
+def refuse_incomplete_period(period):
+    """THE REFUSAL, and nothing else: a 400 naming the missing year when `period` names a month
+    without one, otherwise the value handed in, BYTE FOR BYTE.
 
-    The question itself is not answered here: `_period.incomplete_period_reason` and
-    `_period.canonical_period` are dereferenced, never re-derived. One fact, one home."""
+    This is the entry point every writer uses, because a gate that also RESPELLS the period is a
+    second change riding along: the numeric form `'2026-10'` is what several landings hand on to
+    their own helpers (`storeops/pto_accrual.month_bounds` splits on `-`), so canonicalising at the
+    door would crash a caller the refusal was never about. Refusing is additive — it closes the hole
+    and changes nothing else. A writer that wants the canonical spelling asks for it by calling
+    `landing_period` below, which is the one door where that was already happening.
+
+    The question itself is not answered here: `_period.incomplete_period_reason` is dereferenced,
+    never re-derived. One fact, one home."""
     reason = _pd.incomplete_period_reason(period)
     if reason:
         raise HTTPException(400, reason)
+    return period
+
+
+def landing_period(period):
+    """The refusal above, THEN the canonical spelling ('October 2026'). For the landing that
+    already stored the canonical spelling before this gate existed — the commission ledger — so its
+    behaviour is unchanged apart from the refusal. A blank period, and a string that is not a month
+    period at all ('Q3'), pass through exactly as before.
+
+    Every other door calls `refuse_incomplete_period`. The five ingest doors that store a
+    non-canonical spelling are a measured §19.47 sibling, reported in the index, not quietly
+    respelled here."""
+    period = refuse_incomplete_period(period)
     return _pd.canonical_period(period) if period else period

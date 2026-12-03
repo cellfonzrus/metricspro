@@ -150,8 +150,10 @@ if LAND is not None:
     check("B7 and a reader of October 2026 matches it",
           meta.get("period") in _PD.period_keys("October 2026"))
     traces = db2.tables.get("upload_trace") or []
-    check("B8 a trace WAS written (this assertion was vacuous until sb() was captured)",
-          len(traces) >= 1, f"{len(traces)}")
+    # §CORE-10 — the EXACT count, not a lower bound: one landing writes one trace, and a second
+    # one appearing would mean the landing had started double-reporting the same upload.
+    check("B8 the landing wrote EXACTLY one trace (this was vacuous until sb() was captured)",
+          len(traces) == 1, f"{len(traces)}")
     check("B9 and it reports the canonical month, not the typed one",
           all(str((r.get("periods") or {})) in ("{'October 2026': 2}", "{\"October 2026\": 2}")
               or "October 2026" in str(r.get("periods"))

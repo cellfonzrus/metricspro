@@ -236,7 +236,19 @@ EXPECTED_DELTA = {
     # touches no other key of the upserted row, and a tenant that never sends the field is
     # byte-identical to before. Which figure the column then selects is proven by
     # backend/harness_labour_coverage.py §L/§M and tests/unit/test_payroll_authority.py.
-    AROUTER: {"compute", "run_due", "get_recon", "get_pl", "put_config"},
+    # +`put_journal` and `_account_narrative` 2026-12-03 (§CORE-65), neither computational:
+    #   `put_journal` gains a REFUSAL only — `core.period_gate.refuse_incomplete_period`, called
+    #   after `require_org`, which raises 400 for a period naming a month with no year ('october')
+    #   and returns every other period BYTE FOR BYTE, so no accepted request books anything
+    #   differently. The year-less spelling was previously stored and matched by no reader.
+    #   `_account_narrative` deletes this file's private month-name table `_ACC_MONTHS` (a second
+    #   copy of the one home's) and reads the prior month's label from
+    #   `_period.canonical_period` instead. Proved equal for every month of 2024-2027 —
+    #   `canonical_period(f"{y}-{m:02d}") == f"{_ACC_MONTHS[m]} {y}"` with no exception — so the
+    #   label is identical and no figure is touched. Proven by
+    #   backend/harness_period_one_spelling.py §I/§J and harness_period_gate_integration.py.
+    AROUTER: {"compute", "run_due", "get_recon", "get_pl", "put_config",
+              "put_journal", "_account_narrative"},
     PCOSTS: {"_anthropic_cost", "fetch_cost"},
     BROUTER: {"refresh_platform_costs"},
 }

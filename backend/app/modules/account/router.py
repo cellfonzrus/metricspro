@@ -181,8 +181,8 @@ def put_journal(period: str, body: PutJournalIn, org_id: str = ORG_ID):
     """Replace all journal entries for the period. Body: {rows:[{statement, account_type,
     account_line, amount, company_id?, store_address?, entry_date?, memo?}]}."""
     require_org(org_id)
-    from app.modules.core.period_gate import landing_period as _landing_period
-    period = _landing_period(period)   # §CORE-65 — a month with no year is refused, not dated
+    from app.modules.core.period_gate import refuse_incomplete_period as _refuse_period
+    period = _refuse_period(period)   # §CORE-65 — a month with no year is refused, not dated
     pm, py = coa.parse_period(period)
     rows = body.rows or []
     client = sb()

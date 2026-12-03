@@ -483,19 +483,31 @@ GATE_HOME = "app/modules/core/period_gate.py"
 CC_RT = "app/modules/commcalc/router.py"
 AC_RT = "app/modules/account/router.py"
 SO_RT = "app/modules/storeops/router.py"
+# TWO entry points, one rule: `refuse_incomplete_period` is the refusal alone (what every door
+# wants), `landing_period` is the refusal THEN the canonical spelling (what the ledger already did).
+REFUSE = func_src(GATE_HOME, "refuse_incomplete_period") or ""
 GATE = func_src(GATE_HOME, "landing_period") or ""
 
-check("J0 the gate exists in ONE place, shared by every module", bool(GATE))
+check("J0 the gate exists in ONE place, shared by every module", bool(REFUSE) and bool(GATE))
 check("J1 it dereferences the one home's refusal, and does not re-derive it",
-      "incomplete_period_reason" in GATE and "parse_period" not in GATE)
+      "incomplete_period_reason" in REFUSE and "parse_period" not in REFUSE)
 check("J2 it dereferences the one home's spelling too", "canonical_period" in GATE)
+check("J2b the respelling entry point reuses the refusal rather than repeating it",
+      "refuse_incomplete_period(" in GATE and "incomplete_period_reason" not in GATE,
+      "two copies of the test is the defect this whole section is about")
 check("J3 it REFUSES rather than dating the rows — no year is ever invented",
-      "HTTPException(400, reason)" in GATE
-      and "datetime" not in GATE and "today" not in GATE)
+      "HTTPException(400, reason)" in REFUSE
+      and "datetime" not in REFUSE + GATE and "today" not in REFUSE + GATE)
 check("J4 it carries no month-name table of its own",
-      "january" not in GATE.lower())
-check("J5 the commcalc door-side helper dereferences the shared gate rather than copying it",
-      "period_gate import landing_period" in (func_src(CC_RT, "_landing_period") or ""))
+      "january" not in (REFUSE + GATE).lower())
+check("J5 the commcalc door-side helpers dereference the shared gate rather than copying it",
+      "period_gate import refuse_incomplete_period" in (func_src(CC_RT, "_gate_period") or "")
+      and "period_gate import landing_period" in (func_src(CC_RT, "_landing_period") or ""))
+
+# EVERY local alias of the one home's two entry points. The sweep below recognises a landing as
+# gated only through these, so a module that invents a third name reads as ungated and fails J13.
+GATE_NAMES = ("refuse_incomplete_period", "landing_period",   # the home's own two
+              "_refuse_period", "_gate_period", "_landing_period")   # the routers' aliases
 
 # the INGEST doors — a file landed under a typed month. The reported instance is the first of these.
 DOORS = ("_ledger_land_rows", "_ingest_mapped_df", "_ingest_custom_report",
@@ -503,25 +515,31 @@ DOORS = ("_ledger_land_rows", "_ingest_mapped_df", "_ingest_custom_report",
 for d in DOORS:
     body = func_src(CC_RT, d) or ""
     check(f"J6 {d} still exists", bool(body))
-    check(f"J7 {d} stamps its period through the gate", "_landing_period(" in body,
+    check(f"J7 {d} stamps its period through the gate",
+          "_gate_period(" in body or "_landing_period(" in body,
           "a door that stamps its own literal re-opens the hole")
 
 # the ORDER matters twice: authorize before refusing, and refuse before writing.
 LAND = func_src(CC_RT, "_ledger_land_rows") or ""
 check("J8 the ledger door refuses BEFORE the family-scoped wipe, so nothing half-lands",
       LAND.index("_landing_period(") < LAND.index("_ledger_delete_scoped"))
+check("J8b the ledger door is the ONE that respells the period, because it already did",
+      "_landing_period(" in LAND
+      and sum(1 for d_ in DOORS if "_landing_period(" in (func_src(CC_RT, d_) or "")) == 1,
+      "every other door refuses only — respelling is a second change (§CORE-65.6)")
 MAPPED = func_src(CC_RT, "_ingest_mapped_df") or ""
 check("J9 the mapped door refuses BEFORE it stamps the period on a row",
-      MAPPED.index("_landing_period(") < MAPPED.index('"period": period'))
+      MAPPED.index("_gate_period(") < MAPPED.index('"period": period'))
 for rel, fn, auth in ((AC_RT, "put_journal", "require_org("),
                       (SO_RT, "run_pto_accrual", "_require_manager("),
                       (SO_RT, "run_payroll_expenses", "_require_manager("),
                       (CC_RT, "save_commission_mtd", "require_org("),
                       (CC_RT, "save_financing_target", "require_org(")):
     body = func_src(rel, fn) or ""
+    gate_at = min([body.index(c) for c in ("_refuse_period(", "_gate_period(", "_landing_period(")
+                   if c in body] or [-1])
     check(f"J10 {fn} authorizes BEFORE it answers about the period",
-          bool(body) and auth in body
-          and body.index(auth) < body.index("_landing_period("),
+          bool(body) and auth in body and gate_at > 0 and body.index(auth) < gate_at,
           "an unauthenticated caller must not be told anything, not even a 400")
 
 
@@ -553,8 +571,7 @@ def period_stamping_landings():
                         fn = n.func
                         if isinstance(fn, ast.Attribute) and fn.attr == "insert":
                             inserts = True
-                        if isinstance(fn, ast.Name) and fn.id in ("_landing_period",
-                                                                  "landing_period"):
+                        if isinstance(fn, ast.Name) and fn.id in GATE_NAMES:
                             gated = True
                 if stamps and inserts:
                     out.append((f"{rel}::{node.name}", gated))
@@ -563,8 +580,47 @@ def period_stamping_landings():
 
 SWEPT = period_stamping_landings()
 ungated = sorted(k for k, g in SWEPT if not g)
-check("J11 the sweep still finds the landings (it has not silently stopped looking)",
-      len(SWEPT) >= 25, f"{len(SWEPT)}")
+# §CORE-10 — a derived subject set is compared with a DECLARED one, BOTH WAYS, so a landing that
+# leaves the sweep NAMES ITSELF instead of the check quietly ceasing to exist. Measured 2026-12-03.
+PERIOD_STAMPING_LANDINGS = {
+    "app/modules/account/recon.py::sync_flags",
+    "app/modules/account/router.py::put_journal",
+    "app/modules/account/statement_engine.py::cash_flow",
+    "app/modules/asset/router.py::_sync_appeal_flags",
+    "app/modules/asset/router.py::_sync_hotsheet_flags",
+    "app/modules/asset/router.py::_sync_rma_flags",
+    "app/modules/asset/router.py::_sync_undercharge_flags",
+    "app/modules/asset/router.py::sync_inventory_flags",
+    "app/modules/closing/ops_chargebacks.py::_write_missed_closing_flag",
+    "app/modules/commcalc/agency.py::generate_invoice",
+    "app/modules/commcalc/discrepancy_engine.py::run_discrepancy",
+    "app/modules/commcalc/gp_report.py::calc_gp_report",
+    "app/modules/commcalc/router.py::_ingest_custom_report",
+    "app/modules/commcalc/router.py::_ingest_mapped_df",
+    "app/modules/commcalc/router.py::_run_calculation",
+    "app/modules/commcalc/router.py::_upload_file_impl",
+    "app/modules/commcalc/router.py::_upload_prospect_feed_impl",
+    "app/modules/commcalc/router.py::bulk_apply_expenses",
+    "app/modules/commcalc/router.py::chargeback_review_assign",
+    "app/modules/commcalc/router.py::commission_import_commit",
+    "app/modules/commcalc/router.py::put_expenses",
+    "app/modules/commcalc/router.py::recompute_rep",
+    "app/modules/commcalc/router.py::save_commission_mtd",
+    "app/modules/commcalc/router.py::save_financing_target",
+    "app/modules/commcalc/router.py::upload_vip_invoices",
+    "app/modules/commcalc/router.py::upsert_expense_system_line",
+    "app/modules/commcalc/vip_sweep.py::run_invoice_sweep",
+    "app/modules/commcalc/vip_sweep.py::run_paygo_sweep",
+    "app/modules/hr/letters.py::_create_and_dispatch_letter",
+    "app/modules/storeops/router.py::record_salary_advance",
+    "app/modules/storeops/router.py::run_payroll_expenses",
+    "app/modules/storeops/router.py::run_pto_accrual",
+}
+_derived = {k for k, _g in SWEPT}
+check("J11 the swept landings are EXACTLY the declared set (none left the sweep unnoticed)",
+      _derived == PERIOD_STAMPING_LANDINGS,
+      "gone: " + ", ".join(sorted(PERIOD_STAMPING_LANDINGS - _derived)[:4])
+      + " | new: " + ", ".join(sorted(_derived - PERIOD_STAMPING_LANDINGS)[:4]))
 PIN = os.path.join(ROOT, "period_gate_pending.txt")
 pinned = [l.strip() for l in open(PIN).read().splitlines()
           if l.strip() and not l.startswith("#")] if os.path.exists(PIN) else None
