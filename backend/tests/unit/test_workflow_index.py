@@ -157,3 +157,37 @@ def test_step_href_keeps_a_screens_own_query_string():
 def test_step_href_refuses_an_unknown_step():
     with pytest.raises(ValueError):
         wi.step_href(SCH, "not_a_step")
+
+
+# ── a step never names ONE transport as the requirement (§COMMCALC-07.8b, owner 2026-12-03) ───────
+#: THE DEFECT, verbatim: *"i dont have the app password how else can we get this pdf from the email
+#: imported in the app"*. The first step's own words said the setup needed "its app password", so a
+#: tenant whose mailbox cannot mint one read the flow as closed. It never was: the platform has
+#: THREE doors a report's file can come through (the mail sweep, the FTP sweep, and the file door
+#: `/commcalc/pos-report/upload`, which lands through the SAME ingest), and only the first needs a
+#: credential at all. A step that names one transport as THE requirement is the class — the copy
+#: must say what the step ACHIEVES and leave the door open.
+_CREDENTIAL_WORDS = ("app password", "app-password")
+
+
+def test_no_step_in_any_workflow_names_a_credential_as_the_requirement():
+    """Not the feed flow alone: any step whose words demand one credential closes the same door."""
+    offenders = []
+    for w in wi.catalog():
+        for s in (w.get("steps") or []):
+            said = ((s.get("title") or "") + " " + (s.get("why") or "")).casefold()
+            for bad in _CREDENTIAL_WORDS:
+                if bad in said:
+                    offenders.append("%s/%s" % (w.get("key"), s.get("key")))
+    assert offenders == [], (
+        "these steps name a credential as the requirement, which reads as 'no password, no feed': %s"
+        % ", ".join(offenders))
+
+
+def test_the_feed_flows_first_step_offers_a_door_that_needs_no_credential():
+    steps = (wi.workflow(FEED) or {}).get("steps") or []
+    assert steps, "the feed flow is not indexed"
+    said = ((steps[0].get("title") or "") + " " + (steps[0].get("why") or "")).casefold()
+    assert "upload" in said, (
+        "the first step must name the file door, so a tenant that cannot sign a mailbox in still has "
+        "a way to land the report: %r" % said)

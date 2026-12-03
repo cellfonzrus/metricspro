@@ -59278,6 +59278,44 @@ filename — the same class) § §COMMCALC-39 (one key, one declared report) § 
 table) § §19.19 (a check that passed on a question nobody asked).
 ---
 
+### §COMMCALC-07.8b A STEP NAMES WHAT IT ACHIEVES, NEVER WHICH CREDENTIAL IT DEMANDS (2026-12-03)
+
+Owner, verbatim: *"i dont have the app password how else can we get this pdf from the email imported
+in the app"*.
+
+**The instance.** The feed flow's first step was titled "Connect the inbox", and its `why` read *"The
+mailbox the report is emailed to, and its app password."* An app password is not a MetricsPro
+requirement at all — it is what a mailbox provider demands of IMAP once 2-step verification is on,
+and `email_sweep` can only sign in with IMAP and a password (there is no OAuth path). So a tenant
+whose mailbox cannot mint one read the whole flow as closed.
+
+**It never was closed.** A report's file has THREE doors into the same landing:
+
+| door | needs a credential? | lands through |
+| --- | --- | --- |
+| the mail sweep (`email_sweep`) | yes — the mailbox's own | `_deliver_to_portal_report` |
+| the FTP sweep (`ftp_sweep`) | yes — the site's own | `_deliver_to_portal_report` |
+| the file door `POST /commcalc/pos-report/upload` | **no** | `pos_report_sweep.ingest_report` |
+
+The file door was built under the §COMMCALC-75 precedent and is already a visible control on
+`/commcalc/email-imports` — the very screen step 1 sends the user to (`PortalReportEditor`). A
+delivered file and a swept one are indistinguishable downstream: same reader (`portal_report_pull.
+read_table`, which sniffs PDF bytes), same keys, so re-landing a day restates it rather than
+duplicating it. **Nothing was missing but the words.**
+
+**The class, and it is not this flow's alone.** A step whose copy names one transport's credential as
+THE requirement tells the reader that without that credential there is no feed. Fixed in the copy's
+one home (`email_feed_flow.steps`) and in its sibling, the setup-notice step body in `router.py`.
+
+**The lock.** `tests/unit/test_workflow_index.py` scans the title and `why` of EVERY step of EVERY
+indexed workflow for credential words and fails the build on any of them — so the next flow cannot
+reintroduce the class — plus one test asserting the feed flow's first step still names the
+credential-free door.
+
+**See also:** §COMMCALC-07.8 (the flow itself) § §COMMCALC-75 (a file gets a door rather than the
+parser getting a sibling) § §CORE-54 (one workflow index) § §CORE-66.1 (what those doors now refuse).
+---
+
 ## §COMMCALC-93. A GOAL TYPE NAMES WHAT MEASURES IT, OR IT IS A GOAL SOMEBODY HAS TO TYPE IN (owner 2026-12-03)
 
 Owner, verbatim: *"im not able to add a target for tablets as a goal in vzone , im sure that is not

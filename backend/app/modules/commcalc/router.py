@@ -13337,7 +13337,7 @@ _INTEGRATIONS_CATALOG = [
          "purpose": "Pull report attachments straight from an email inbox on a schedule — no uploading.",
          "carrier_specific": False, "deep_link": "/commcalc/email-imports",
          "probe": {"table": "email_sweep_config", "enabled_col": "enabled"},
-         "steps": [{"title": "Connect the inbox", "body": "Add the mailbox (host, address, app password) and a rule for which attachments to grab. A one-click standard is offered for common POS exports."}, _STEP_VERIFY]},
+         "steps": [{"title": "Connect the inbox", "body": "Add the mailbox (host, address and the password its provider wants for mail apps) and a rule for which attachments to grab. A one-click standard is offered for common POS exports. No mailbox sign-in to hand over? Upload the file instead \u2014 it lands through the same import."}, _STEP_VERIFY]},
         {"key": "portal_login", "title": "Portal Auto-Login", "icon": "🔐",
          "purpose": "Sign in to a vendor or carrier portal (including 2-factor) and pull reports automatically.",
          "carrier_specific": False, "deep_link": "/commcalc/email-imports",

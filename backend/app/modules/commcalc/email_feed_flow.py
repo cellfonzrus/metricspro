@@ -125,8 +125,17 @@ def shape() -> tuple:
     given Back and Next (§CORE-54).
     """
     return gw.declare([
-        gw.step(STEP_MAILBOX, "Connect the inbox",
-                why="The mailbox the report is emailed to, and its app password.",
+        # A STEP SAYS WHAT IT ACHIEVES, NEVER WHICH CREDENTIAL IT DEMANDS (owner 2026-12-03,
+        # §COMMCALC-07.8b), verbatim: *"i dont have the app password how else can we get this pdf
+        # from the email imported in the app"*. These words used to read "and its app password", so
+        # a tenant whose mailbox cannot mint one read the whole flow as closed. It never was: a
+        # report's file has THREE doors here — the mail sweep, the FTP sweep, and the file door
+        # `/commcalc/pos-report/upload`, which lands through the SAME `ingest_report` under the same
+        # keys — and only the first needs a credential. Pinned by
+        # `tests/unit/test_workflow_index.py` for EVERY step of EVERY workflow, not this one alone.
+        gw.step(STEP_MAILBOX, "Say how the report gets here",
+                why="The mailbox the report is emailed to — or upload the file yourself, which "
+                    "lands it the same way and needs no mailbox sign-in.",
                 screen=SCREENS[STEP_MAILBOX]),
         gw.step(STEP_SOURCE, "Say where the report comes from",
                 why="Declare the report on a source, so its figures have somewhere to land.",
