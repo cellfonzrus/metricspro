@@ -257,6 +257,7 @@ Primary code homes:
 | CORE-61 | **A write question not asked is not a write question answered** | A CLEAN run of module `account` was the moment the control gave itself away: the probe's planner reached a WRITE operation and said `if persona != ANON: continue`, so "may a confined employee POST this?" and "may another tenant's admin PUT this?" were never asked — of any write, in any module — and because the ROW was dropped rather than recorded, `coverage` reported `unprobed: 0` and the run read as fully measured. How many write questions went missing, why was the skip never needed in the first place (the 405 oracle is a READ), what proves an employee's token meets the gate before route matching, which §CORE-42.9 reason had been telling the reader the opposite of the truth, and what now fails the build if a persona is skipped past the write branch again? |
 | CORE-62 | **A gate nobody asks is not a gate** | *"there are so many modules in integrations and uploads which are not requried by every tenant, the superadmin dashboard should have the abaility to gate out the non-required uploads"*. The screen he describes already existed and already stored his decision — and a company set to `gated` was still offered 27 of 31 report kinds and 17 upload routes, because the one body every upload surface reads never asked the tenant for its posture. The visibility function had taken that argument since the gate shipped, with a safe default so the gate could ship without touching a caller, and four callers then answered the question without asking it — including the CONNECTOR endpoint next door, found by this change's own lock on the day the other half was fixed. Which surfaces were ungated, why does a shared fact with a safe default un-wire itself, why is `inherit` asserted byte-identical before anything else, and why is the lock an AST walk rather than a source-text search? |
 | CORE-63 | **After an upload, say where the data went** | *"i used the sales transaction , it is good and it mapped but to see the data uploade din case of ny logistics - the user shouldbe gusessing a link where the data is uploaded should be given to the user after uploading"*. The platform has had one answer to "where will this show up" since 2026-09-20, rendered as a link on every upload surface — and the table the owner actually landed in was not in the map, so the only sales route a tenant with no declared POS has answered "no report reads this upload yet" about rows the daily incentive reads to decide pay. The hand-upload door never asked the question at all, because the one answer took a registry row and that route is not a report-kind upload. Which readers were missing, what single shape now answers for a table as well as for a row, why is the link withheld after an empty parse, and how many of the 24 declared feeds still cannot answer at all? |
+| CORE-64 | **A parameter the platform supplies must be declared where the platform can reach it** | *"That data source was not found for this company."* — the owner, trying to hand-deliver his own company's mapped sales report. One endpoint of 600 took its tenant as a `Form` field, which FastAPI fills from the multipart body alone, while the middleware that scopes a request rewrites the query string; the browser was already sending the right value and it could not arrive. The parameter fell back to its default, the house-org literal, so the door worked for exactly one tenant and failed identically for every other. Why did nothing look wrong, what in the same file already said so in a comment, what does the empty state of three tables prove about where the request died, and why is the lock an AST walk whose own fix would fool a text search? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
 | CORE-32 | **A guard that reads source code must be told f-strings exist** | Found by running the suite on a newer interpreter than CI's: the guard that stops our own setup internals reaching a customer was RED on Python 3.13 and GREEN on 3.11. PEP 701 stopped making an f-string one string token, so it had stopped seeing f-strings — and the same file held a SECOND reader of the same fact that had been taught the new shape. What proves a capability that depends on the interpreter, when CI pins one? |
@@ -27519,6 +27520,7 @@ status word rather than a blank that reads as nil.
 | CORE-61 | core, account |
 | CORE-62 | core, commcalc |
 | CORE-63 | core, commcalc |
+| CORE-64 | core, commcalc |
 | ACCOUNT-07 | account, commcalc |
 <!-- SECTION-REGISTER:END -->
 
@@ -58544,3 +58546,73 @@ activation. The $0.00 upgrade rule splits to $0.00 twice, which is a true statem
 **SEE ALSO:** §8 (the engine, its gate and its ledger) § §COMMCALC-87 (the ladder whose multiplier is
 carried through, and which named this precondition) § §19.18 (the delete-then-insert wipe) § §19.51
 (the shared month arithmetic) § §COMMCALC-21 (a chain excluded is counted and priced, never absorbed).
+---
+
+## §CORE-64 A PARAMETER THE PLATFORM SUPPLIES MUST BE DECLARED WHERE THE PLATFORM CAN REACH IT
+
+Owner 2026-12-02, verbatim, trying to deliver NY LOGISTICS' mapped sales report by hand:
+*"That data source was not found for this company."*
+
+### §CORE-64.1 The defect, in one parameter
+
+`POST /commcalc/pos-report/upload` declared
+
+```python
+org_id: str = Form(ORG_ID)        # ORG_ID == "00000000-0000-0000-0000-000000000001"
+```
+
+FastAPI populates a `Form(...)` parameter from the **multipart body only** — a query string or header
+of the same name does not reach it. The platform's tenant middleware scopes a request by rewriting
+the **query string**, and the browser client was already sending the right value
+(`lib/client.substituteHouseOrg` swaps the house literal in the query for the active tenant). None of
+that could reach a form field, so the parameter fell back to its default — **the house-org literal** —
+for every caller. The handler then looked up the tenant's own `commcalc.data_source` row under the
+house org and answered *"That data source was not found for this company."*
+
+**So the hand-upload door only ever worked for the one tenant whose org id IS the house default.**
+
+### §CORE-64.2 Measured, and consistent
+
+`commcalc.portal_metric_day` is empty for **every** org, and NY LOGISTICS has **zero**
+`commcalc.upload_trace` and `core.import_batches` rows (measured 2026-12-02). That is what a request
+refused *before* ingest looks like — not a failed ingest, which would leave a trace. The owner's
+calibration was there and correct all along: `sales_transactions` bound to
+`amount / employee / line_label / business_date` with a 30-entry `line_map`.
+
+### §CORE-64.3 The class
+
+**A default that is a real, valid-looking value cannot fail loudly.** `Form(ORG_ID)` never errored; it
+answered confidently with an org that is itself a live tenant (`storeops.tenants` → "Cellfonz R Us"),
+so no log, no trace and no screen looked wrong. Same family as §CORE-56 (*"a default copied into data
+is no longer a default"*) and §CORE-53 (*"an empty marker set reads as clean"*).
+
+**And it was already known and written down.** `POST /commcalc/hotsheet/upload`, in the same file,
+carries the comment *"query param (NOT Form) so tenant middleware can rewrite it; Form fields are
+unreachable to it"*. 600 endpoints in that file declare `org_id: str = ORG_ID`; exactly one did not,
+and that one was the only multipart door a non-house tenant needed. **A comment is not a lock.**
+
+### §CORE-64.4 Locked
+
+`backend/harness_org_is_never_a_form_field.py` (stdlib only) walks the **AST** of every file under
+`backend/app`, finds every route handler's tenant-shaped parameter (`org_id`, `org`, `tenant_id`,
+`active_org`) and fails on any whose default is a body marker (`Form` / `Body` / `File`). Measured:
+**1,639 tenant parameters** across the app, all now query parameters.
+
+An AST and not a text search, deliberately: `Form(ORG_ID)` appears in the explanatory comments the fix
+itself adds, so a text lock would pass or fail for the wrong reason — the comment-handling trap this
+repo has already been bitten by. Four negative controls: the shipped defect reds, the correct shape
+does **not** red (a lock that blocked every upload endpoint would be worse than the bug), a
+keyword-only tenant reds, and a plain non-route function with the same signature does not.
+
+Zero call sites found is also a RED, so it cannot pass vacuously.
+
+### §CORE-64.5 Not money-touching, no migration
+
+One parameter declaration, one new DB-free lock. No schema change, no rate, plan or payout read.
+
+### §CORE-64.6 Cross-references
+
+- §COMMCALC-77 — the deliver-the-file-yourself door this unblocks.
+- §COMMCALC-07 — `portal_metric_day` and the metric authority that reads it.
+- §CORE-63 — the same day's "where did my upload land" fix, on this same route.
+- §CORE-41 — the house-org trap: the house default and a real tenant's row are the same row.

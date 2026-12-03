@@ -51879,9 +51879,24 @@ def _portal_metric_rows(client, org_id, store_code, close_date, date_to=None):
 
 @router.post("/pos-report/upload")
 async def upload_pos_report(file: UploadFile = File(...), source_id: str = Form(...),
-                            report_key: str = Form(""), org_id: str = Form(ORG_ID),
+                            report_key: str = Form(""),
+                            # QUERY PARAM, NOT `Form` — the tenant middleware rewrites the query string and
+                            # cannot reach a form field (the warning `POST /hotsheet/upload` already carries).
+                            # As `Form(ORG_ID)` this read the HOUSE ORG for every caller, so the only company
+                            # it ever worked for was the one whose id IS the house default: every other
+                            # tenant's own source came back "That data source was not found for this company."
+                            # Owner hit it on NY LOGISTICS 2026-12-02. See the docstring.
+                            org_id: str = ORG_ID,
                             authorization: str = Header(default="")):
     """Land a back-office POS report that arrived as a FILE, through the SAME ingest the pull uses.
+
+    ⚠ THE ORG ARRIVES AS A QUERY PARAM AND MUST NEVER BE A `Form` FIELD (fixed 2026-12-02, §CORE-64).
+    FastAPI populates a `Form(...)` default from the MULTIPART BODY only — a query string or a header of
+    the same name does not reach it — and the platform's tenant middleware rewrites the QUERY STRING.
+    So `org_id: str = Form(ORG_ID)` silently resolved to the house-org literal for every caller, and
+    this door only ever worked for the one tenant whose org id IS that literal. 600 endpoints in this
+    file take `org_id: str = ORG_ID`; this was the only one that did not, and
+    `harness_org_is_never_a_form_field.py` now fails the build if another appears.
 
     THE §COMMCALC-75 PRECEDENT, applied (owner 2026-11-17: *"make a way to upload this report"*).
     Everything downstream of the download was already built and was never at fault: the header
