@@ -139,3 +139,46 @@ def test_the_adapters_table_reader_takes_a_workbook_as_well_as_csv():
     wb = _workbook([["Worker", "Day"], ["Asha", "12/01/2026"]])
     assert prp.read_table(wb, "export.xlsx")[0] == ["Worker", "Day"]
     assert prp.read_table(b"a,b\n1,2\n") == [["a", "b"], ["1", "2"]]
+
+
+# ── the third container: a PDF (owner 2026-12-03) ────────────────────────────────────────────────
+
+def _ruled_pdf(rows):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import landscape, letter
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
+    t = Table([list(r) for r in rows])
+    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.black)]))
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=landscape(letter)).build([t])
+    return buf.getvalue()
+
+
+def test_a_pdf_is_recognised_by_its_bytes_not_its_name():
+    from app.modules.commcalc import pdf_table as pdf
+    assert pdf.looks_like_pdf(_ruled_pdf([["Worker"], ["Asha"]]))
+    assert not pdf.looks_like_pdf(b"Worker,Day\nAsha,12/01/2026\n")
+    assert not pdf.looks_like_pdf(b"")
+
+
+def test_a_pdfs_ruled_table_reads_back_cell_for_cell():
+    from app.modules.commcalc import pdf_table as pdf
+    rows = pdf.read_rows(_ruled_pdf([["Worker", "Day"], ["Asha", "12/01/2026"]]))
+    assert rows == [["Worker", "Day"], ["Asha", "12/01/2026"]]
+
+
+def test_a_pdf_with_no_readable_table_reads_as_no_table_in_words():
+    from reportlab.pdfgen import canvas
+
+    from app.modules.commcalc import pdf_table as pdf
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    c.drawString(72, 720, "No table here.")
+    c.save()
+    assert pdf.read_rows(buf.getvalue()) == [], "never an invented header"
+    assert "Excel or CSV" in pdf.NO_TABLE_NOTE
+
+
+def test_the_adapters_table_reader_takes_a_pdf_too():
+    rows = prp.read_table(_ruled_pdf([["Worker", "Day"], ["Asha", "12/01/2026"]]), "report.pdf")
+    assert rows[0] == ["Worker", "Day"]

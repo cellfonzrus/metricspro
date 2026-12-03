@@ -228,9 +228,10 @@ def read_table(payload, filename="", header_score=None):
     """Report payload → list-of-lists (header row first). PURE.
 
     Accepts CSV/TSV text or bytes (what every portal here exports), an already-parsed list of lists,
-    AND a WORKBOOK — .xlsx/.xls bytes are handed to the platform's one tolerant workbook reader
-    (`xlsx_tolerant.read_rows`). This function's job is to never let an encoding, a delimiter quirk
-    or a container format become a parsing bug that reaches money.
+    a WORKBOOK (.xlsx/.xls bytes → the platform's one tolerant workbook reader,
+    `xlsx_tolerant.read_rows`) AND a PDF (→ `pdf_table.read_rows`, the one home for a PDF's ruled
+    table). This function's job is to never let an encoding, a delimiter quirk or a container format
+    become a parsing bug that reaches money.
 
     THE WORKBOOK BRANCH IS HERE AND NOT AT EACH CALL SITE (§COMMCALC-07.7). This docstring used to
     say XLSX was "delegated to the call site" — and NO call site did it, so an .xlsx report (what a
@@ -251,9 +252,12 @@ def read_table(payload, filename="", header_score=None):
     if isinstance(payload, (bytes, bytearray)):
         # BY SIGNATURE, never by filename — see `xlsx_tolerant.looks_like_workbook`. A workbook's
         # bytes decode "successfully" as latin-1, so the text path below cannot be trusted to notice.
+        from app.modules.commcalc import pdf_table as _pdf
         from app.modules.commcalc import xlsx_tolerant as _xl
         if _xl.looks_like_workbook(bytes(payload)):
             return _header_first(_xl.read_rows(bytes(payload)), header_score)
+        if _pdf.looks_like_pdf(bytes(payload)):
+            return _header_first(_pdf.read_rows(bytes(payload)), header_score)
     if isinstance(payload, bytes):
         for enc in ("utf-8-sig", "utf-8", "latin-1"):
             try:

@@ -96,6 +96,7 @@ from app.modules.commcalc import flag_persist          # mig 287 — ADDITIVE fl
 from app.modules.commcalc.hotsheet_parser import parse_hotsheet
 from app.modules.commcalc import multisheet          # 2026-09-01 — continuation-worksheet stitching
 from app.modules.commcalc import xlsx_tolerant as _xlsx  # 2026-09-20 — an .xlsx whose string table is mis-cased / missing reads
+from app.modules.commcalc import pdf_table as _pdf_table  # 2026-12-03 — the ONE home for a PDF's ruled table (§COMMCALC-07.7)
 from app.modules.commcalc import activation_bucketing as _act_bucketing  # mig 313 — config-driven AD buckets
 from app.modules.commcalc.discrepancy_engine import run_discrepancy
 from app.modules.commcalc import targets_engine
@@ -11478,26 +11479,29 @@ async def commission_import_commit(
 
 @router.post("/carrier-comm-file/extract")
 async def carrier_comm_file_extract(file: UploadFile = File(...), org_id: str = ORG_ID):
-    """Extract a carrier commission/comp file into tabular rows for preview. PDF → pdfplumber table
-    extraction (per page); Excel/CSV → pandas. Returns {sheets:[{name, rows:[[...]]}], note?}."""
+    """Extract a carrier commission/comp file into tabular rows for preview. Returns
+    {sheets:[{name, rows:[[...]]}], note?}.
+
+    THE CONTAINER IS DECIDED BY SIGNATURE AND READ THROUGH ONE HOME (§COMMCALC-07.7): a PDF through
+    `pdf_table.pages`, a workbook through `xlsx_tolerant`, CSV here. This endpoint used to carry the
+    platform's ONLY PDF table extraction, inline and keyed on the filename, so no feed or sweep
+    could read a PDF at all and this one reader trusted a label a mail client may have rewritten."""
     contents = await file.read()
     name = (getattr(file, "filename", "") or "").lower()
     try:
-        if name.endswith(".pdf"):
-            import pdfplumber
-            sheets = []
-            with pdfplumber.open(io.BytesIO(contents)) as pdf:
-                for pi, page in enumerate(pdf.pages):
-                    tables = page.extract_tables() or []
-                    for ti, tbl in enumerate(tables):
-                        rows = [[("" if c is None else str(c).strip()) for c in r]
-                                for r in tbl if any(c not in (None, "") for c in r)]
-                        if rows:
-                            sheets.append({"name": f"Page {pi + 1}" + (f" · table {ti + 1}" if len(tables) > 1 else ""),
-                                           "rows": rows})
+        # BY SIGNATURE AND THROUGH THE ONE HOME (§COMMCALC-07.7). This block used to decide
+        # "is it a PDF" from the FILENAME and extract the tables inline — so the only PDF reader in
+        # the platform was keyed on a label an exporter chose, and no feed or sweep could reach it.
+        # `pdf_table` is that reader now; this endpoint keeps its per-table sheets by asking for
+        # `pages()`, and the "no ruled table" sentence is the one home's so every surface says it
+        # in the same words.
+        if _pdf_table.looks_like_pdf(contents) or name.endswith(".pdf"):
+            blocks = _pdf_table.pages(contents)
+            multi = len({(b["page"], b["table"]) for b in blocks}) > len({b["page"] for b in blocks})
+            sheets = [{"name": f"Page {b['page']}" + (f" · table {b['table']}" if multi else ""),
+                       "rows": b["rows"]} for b in blocks]
             if not sheets:
-                return {"sheets": [], "note": "No ruled tables detected — the PDF may be image-based or unruled. "
-                                               "Export the statement to Excel/CSV and upload that instead."}
+                return {"sheets": [], "note": _pdf_table.NO_TABLE_NOTE}
             return {"sheets": sheets}
         if name.endswith(".csv"):
             df = pd.read_csv(io.BytesIO(contents), header=None, dtype=str).fillna("")
@@ -40143,6 +40147,15 @@ async def _run_ftp_sweep(org_id):
     cfg = _ftp_cfg(client, org_id)
     if not cfg or not (cfg.get('host') or '').strip():
         return {"ok": False, "error": "FTP not configured"}
+    # THE REPORTS DECLARED ON A POS-REPORT LOGIN get a route here too (§COMMCALC-07.7). A file
+    # dropped on an FTP server and a file emailed are the same question — "where does this fetched
+    # file go" — so the answer is the same one home, and the glob is derived from the declaration so
+    # no hand-written rule is needed. The tenant's EXPLICIT rules still come first (first match
+    # wins), so nothing that already matched changes.
+    _portal_routes = _portal_report_routes(client, org_id)
+    _portal_pats = _auto_portal_report_patterns(_portal_routes)
+    if _portal_pats:
+        cfg = {**cfg, 'patterns': (cfg.get('patterns') or []) + _portal_pats}
     seen = (client.schema('commcalc').table('ftp_processed')
             .select('filename,file_size,rows_saved,status').eq('org_id', org_id)
             .limit(100000).execute().data) or []
@@ -40178,12 +40191,19 @@ async def _run_ftp_sweep(org_id):
         if (name, size) in _prior_nonterminal:
             retried += 1
         try:
+            # A REPORT DECLARED ON A POS-REPORT LOGIN goes to the ingest the PULL uses, through the
+            # SAME one home the mail sweep calls (`_deliver_to_portal_report`) — a copy in each sweep
+            # is how one of them gains a route and the other does not. None = not one of those, and
+            # the /upload pipeline below is reached unchanged.
+            _pr = _deliver_to_portal_report(client, org_id, ut, f['bytes'], _portal_routes,
+                                            filename=name)
             uf = _UF(io.BytesIO(f['bytes']), filename=name)
             # org_id passed as a KEYWORD (was the 5th positional, which landed in `close_date` while org_id
             # silently defaulted to the house org — a latent multi-tenant misroute, inert today because
             # sweeps run as the house org; see PARKED note). trace_source tags the mig-202 upload_trace.
-            res = await upload_file(ut, uf, period, force=False, org_id=org_id, trace_source='ftp_sweep')
-            _o = _sweep_ingest_outcome(res, upload_type=ut)
+            res = None if _pr is not None else await upload_file(
+                ut, uf, period, force=False, org_id=org_id, trace_source='ftp_sweep')
+            _o = _pr if _pr is not None else _sweep_ingest_outcome(res, upload_type=ut)
             status, detail = _o['status'], _o['detail']
             rows_saved, shrink, skipped_flag, terminal = (_o['rows_saved'], _o['shrink'],
                                                           _o['skipped'], _o['terminal'])
@@ -40501,6 +40521,124 @@ def _sweep_run_stamp(success: bool):
             _datetime.now(_timezone.utc).isoformat()}
 
 
+def _report_name_glob(name):
+    """A filename glob derived from a report's OWN name: `'Employee KPI'` → `'*employee*kpi*'`.
+
+    ONE HOME of that rule (§COMMCALC-07.7). `_auto_custom_report_patterns` carried it inline and the
+    portal-report router below needs exactly the same rule — two spellings of "which attachment is
+    this report" is how one of them comes to match and the other not. Returns "" for a name with no
+    word in it, which is a name no glob can be derived from, never `'**'` (a glob that matches every
+    attachment in the inbox and would route somebody's payroll file into a KPI report)."""
+    import re as _re_g
+    words = [w for w in _re_g.split(r"[^a-z0-9]+", str(name or "").lower()) if w]
+    return ("*" + "*".join(words) + "*") if words else ""
+
+
+def _portal_report_routes(client, org_id):
+    """`{report_key: {"src": <data_source row>, "spec": <declared report>}}` for every report
+    DECLARED on a back-office POS-report login of this org. Never raises.
+
+    WHY THIS EXISTS (owner 2026-12-03, *"the platform will fecth from the email"*). The mail and FTP
+    sweeps could deliver a fetched file only to a BUILT-IN upload type or a registered custom sheet.
+    A report declared on a POS-report source is neither, so an emailed back-office report either
+    matched no rule and sat in the inbox, or was captured into the generic JSONB table as rows
+    nothing measures. The transport was the only thing missing — which is the §COMMCALC-77 finding
+    in the other direction, where a DELIVERED file needed a door to the ingest the PULL already used.
+    So the file gets a route to that same ingest; the parser gets no sibling, the landing gets no
+    second table, and a swept file, a pulled file and a hand-uploaded file stay indistinguishable
+    downstream.
+
+    A key DECLARED TWICE across two sources is refused rather than guessed (`None` for that key, and
+    the sweep reports it): "which source does this attachment belong to" has no answer then, and
+    landing it under whichever row came back first would attribute one store's figures to another."""
+    out, clashes = {}, set()
+    try:
+        rows = _ds_rows(client.schema("commcalc").table("data_source").select("*")
+                        .eq("org_id", org_id).eq("processor", _pos_report_sweep.CONNECTOR))
+    except Exception:
+        return {}
+    for src in rows or []:
+        try:
+            specs = _pos_report_sweep.report_specs(src.get("processor"), src_row=src) or []
+        except Exception:
+            continue
+        for spec in specs:
+            key = _pos_report_sweep.spec_key(spec)
+            if not key:
+                continue
+            if key in out and (out[key] or {}).get("src", {}).get("id") != src.get("id"):
+                clashes.add(key)
+                out[key] = None
+                continue
+            if key not in clashes:
+                out[key] = {"src": src, "spec": spec}
+    return out
+
+
+def _auto_portal_report_patterns(routes):
+    """Filename patterns derived from each declared POS-report report, so a tenant that has declared
+    the report needs NO hand-written glob — the same posture (and now the same glob rule) as
+    `_auto_custom_report_patterns`.
+
+    A KEY DECLARED TWICE STILL GETS ITS PATTERN, deliberately. The delivery refuses it by name
+    (`_deliver_to_portal_report`), and that refusal is journalled against the file on the import
+    history — which is what a person can act on. Withholding the pattern instead would leave the
+    attachment merely "unrouted", lumped in with every unrecognised file in the inbox, and the real
+    reason (two sources claim this report) would never be said out loud."""
+    out, seen = [], set()
+    for key, route in (routes or {}).items():
+        label = ((route or {}).get("spec") or {}).get("label") or key
+        for raw in ((label if route else key), key):
+            pat = _report_name_glob(raw)
+            if pat and pat not in seen:
+                seen.add(pat)
+                out.append({"pattern": pat, "upload_type": key, "auto": True})
+    return out
+
+
+def _deliver_to_portal_report(client, org_id, upload_type, payload, routes, *, filename=""):
+    """Deliver ONE fetched file to a declared POS-report report, through the SAME `ingest_report` the
+    portal pull and the upload door use. `None` when this upload type is not one — the caller then
+    takes the ordinary `/upload` pipeline, unchanged.
+
+    ONE HOME, called by BOTH sweeps. The mail sweep and the FTP sweep ask the identical question
+    ("where does this fetched file go"), and a copy in each is the sibling derivation the index rules
+    forbid — one of them would gain the route and the other would not.
+
+    The outcome is shaped exactly like `_sweep_ingest_outcome`'s, so the journal, the dedup contract
+    and the history screen are untouched. An empty parse is NEVER terminal-ok: `delivered` is false,
+    the status is `empty`, and the reader's own warnings are the detail — so a feed whose columns have
+    moved reads as a configuration problem on the history, not as a green tick over nothing."""
+    if upload_type not in (routes or {}):
+        return None
+    route = (routes or {}).get(upload_type)
+    if route is None:
+        return {"status": "error", "rows_saved": 0, "shrink": [], "skipped": None,
+                "terminal": False,
+                "detail": (f"Two sources declare a report called {upload_type!r}, so there is no "
+                           "answer to which one this attachment belongs to. Rename one of them.")}
+    try:
+        out = _pos_report_sweep.ingest_report(client, org_id, route["src"],
+                                             (route["src"] or {}).get("processor"), route["spec"],
+                                             payload, filename=filename or "")
+    except Exception as e:
+        return {"status": "error", "rows_saved": 0, "shrink": [], "skipped": None,
+                "terminal": False, "detail": str(e)[:300]}
+    rows = int(out.get("rows_ingested") or 0)
+    notes = [str(w) for w in (out.get("warnings") or []) if str(w).strip()]
+    if out.get("error"):
+        notes.insert(0, str(out["error"]))
+    if out.get("delivered") and rows > 0:
+        return {"status": "ok", "rows_saved": rows, "shrink": [], "skipped": None,
+                "terminal": True, "detail": ("; ".join(notes)[:300] or None)}
+    return {"status": "empty", "rows_saved": 0, "shrink": [], "skipped": None,
+            # NOT terminal: a report whose mapping is fixed tomorrow must ingest on the next sweep
+            # rather than be skipped forever as "already seen".
+            "terminal": False,
+            "detail": ("; ".join(notes)[:300]
+                       or "This file produced no figure for this report.")}
+
+
 def _auto_custom_report_patterns(client, org_id):
     """Auto-derived filename patterns for every registered CUSTOM report (report_definitions), so a report
     added for email ingestion is matched WITHOUT the tenant hand-crafting a glob (owner 2026-08-26: adding a
@@ -40509,7 +40647,6 @@ def _auto_custom_report_patterns(client, org_id):
     (e.g. 'Activation Details' → '*activation*details*'); the report_key slug is also accepted. Used as a
     FALLBACK appended AFTER the explicit patterns (first-match wins in match_upload_type), so nothing that
     already matched changes. Never raises."""
-    import re as _re_ap
     out, seen = [], set()
     try:
         defs = (client.schema("commcalc").table("report_definitions")
@@ -40523,11 +40660,10 @@ def _auto_custom_report_patterns(client, org_id):
         if not rk:
             continue
         for raw in ((d.get("label") or rk), rk):
-            words = [w for w in _re_ap.split(r"[^a-z0-9]+", str(raw).lower()) if w]
-            if not words:
-                continue
-            pat = "*" + "*".join(words) + "*"
-            if pat not in seen:
+            # THE GLOB RULE IS `_report_name_glob`'s (§COMMCALC-07.7), dereferenced — the portal-report
+            # router asks the same question and two spellings of it is how one matches and one does not.
+            pat = _report_name_glob(raw)
+            if pat and pat not in seen:
                 seen.add(pat)
                 out.append({"pattern": pat, "upload_type": rk, "auto": True})
     return out
@@ -40569,6 +40705,12 @@ async def _run_email_sweep(org_id, account='default', since_days_override=None):
     # explicit rules (explicit wins first), so a report the tenant just added ingests without a hand-written
     # glob. This closes the "attachment is in the inbox but never imports because no rule matched it" gap.
     _auto_pats = _auto_custom_report_patterns(client, org_id)
+    # AND the reports declared on a back-office POS-report login (§COMMCALC-07.7, owner 2026-12-03:
+    # *"the platform will fecth from the email"*). Derived from the declaration, so a tenant that has
+    # declared the report needs no hand-written glob — the same posture as the custom-sheet patterns
+    # above, through the same glob rule.
+    _portal_routes = _portal_report_routes(client, org_id)
+    _auto_pats = (_auto_pats or []) + _auto_portal_report_patterns(_portal_routes)
     # Explicit tenant rules first, then per-custom-report auto patterns, then the built-in core-feed
     # fallbacks (sales / activation / bill). First match wins, so nothing that already matched changes;
     # the fallbacks only rescue a renamed/unruled report that would otherwise be dropped.
@@ -40649,12 +40791,18 @@ async def _run_email_sweep(org_id, account='default', since_days_override=None):
         if (mid, name) in _prior_nonterminal:
             retried += 1
         try:
+            # A REPORT DECLARED ON A POS-REPORT LOGIN goes to the ingest the PULL uses, not to the
+            # /upload pipeline — one home, shared with the FTP sweep (`_deliver_to_portal_report`).
+            # None = not one of those, and the pipeline below is reached unchanged.
+            _pr = _deliver_to_portal_report(client, org_id, ut, f['bytes'], _portal_routes,
+                                            filename=name)
             uf = _UF(io.BytesIO(f['bytes']), filename=name)
             # org_id passed as a KEYWORD (was the 5th positional, which landed in `close_date` while org_id
             # silently defaulted to the house org — a latent multi-tenant misroute that would send a tenant
             # mailbox's swept sales into Boost the moment that mailbox is filed under its own org; inert
             # today because sweeps run as the house org). trace_source tags the mig-202 upload_trace.
-            res = await upload_file(ut, uf, period, force=False, org_id=org_id, trace_source='email_sweep')
+            res = None if _pr is not None else await upload_file(
+                ut, uf, period, force=False, org_id=org_id, trace_source='email_sweep')
             # ONE honest reading of the result (_sweep_ingest_outcome), shared with the FTP sweep. It
             # replaces the per-marker if/elif ladder that used to live here: every branch that ladder
             # handled keeps its EXACT status + detail wording (price-guard full/partial refusal,
@@ -40662,7 +40810,7 @@ async def _run_email_sweep(org_id, account='default', since_days_override=None):
             # the X-Report zero reasons and its two partial-save caveats), and the outcomes the ladder
             # had no branch for — a file that read fine but mapped 0 rows, a custom sheet with no data
             # rows, a KNOWN_IGNORED_TYPES attachment — stop being recorded as a green 'ok · 0 rows'.
-            _o = _sweep_ingest_outcome(res, upload_type=ut)
+            _o = _pr if _pr is not None else _sweep_ingest_outcome(res, upload_type=ut)
             status, detail = _o['status'], _o['detail']
             rows_saved, shrink, skipped_flag, terminal = (_o['rows_saved'], _o['shrink'],
                                                           _o['skipped'], _o['terminal'])
