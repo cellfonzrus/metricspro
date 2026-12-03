@@ -24,6 +24,9 @@ sys.path.insert(0, HERE)
 import pandas as pd
 from openpyxl import Workbook
 
+from app.modules.commcalc import xlsx_tolerant as xt          # noqa: E402
+from app.modules.commcalc import portal_report_pull as _prp  # noqa: E402
+
 from app.modules.commcalc import xlsx_tolerant as XT
 
 PASS, FAIL = [], []
@@ -271,6 +274,53 @@ def _body(name):
     return m.group(0) if m else ""
 for fn in ("_read_upload_df", "_read_upload_grids", "_read_excel_all_sheets", "_parse_xreport_detail", "detect_column_mapping"):
     check(f"H3 router.{fn} dereferences _xlsx_read (the shared fact), not a copy", "_xlsx_read(" in _body(fn), fn)
+# ── I. WORKBOOK BYTES → A TABLE (§COMMCALC-07.7) ─────────────────────────────────────────────────
+# The one home for "these bytes are a workbook, and here is its table". Added because the portal
+# adapters' table reader said XLSX was "delegated to the call site" and no call site did it: an
+# emailed .xlsx report decoded as latin-1 and raised _csv.Error out of the csv reader.
+_WB = with_shared_strings(build_workbook())
+check("I1 a workbook is recognised by its signature", xt.looks_like_workbook(_WB))
+check("I2 …and CSV text is not", not xt.looks_like_workbook(b"Invoice #,Product Name\nINV-1,Case\n"))
+check("I3 …nor is an HTML table saved with an .xlsx name",
+      not xt.looks_like_workbook(b"<html><table><tr><td>1</td></tr></table></html>"))
+check("I4 …nor are empty bytes", not xt.looks_like_workbook(b""))
+_rows = xt.read_rows(_WB)
+check("I5 read_rows returns the sheet as it stands, banner row first",
+      _rows[0][0] == "Sales by Product — August 2026", repr(_rows[0][:1]))
+check("I6 the real header row is present, unparsed",
+      _rows[2][:5] == ["Invoice #", "Product Name", "Category", "Quantity", "Total Price"],
+      repr(_rows[2][:5]))
+check("I7 a cell keeps the sheet's own text, with no type coercion",
+      _rows[3][0] == "INV-1001" and _rows[3][4] in ("39.98",), repr(_rows[3]))
+check("I8 a blank cell reads as an empty string, never the text 'nan'",
+      all(c == "" for c in _rows[1]) and not any("nan" in c.lower() for r in _rows for c in r),
+      repr(_rows[1]))
+check("I9 only the FIRST sheet is read — a second sheet is a different question",
+      not any("second sheet" in c for r in _rows for c in r))
+check("I10 a broken-case archive reads through read_rows too (the repair is this module's)",
+      xt.read_rows(break_case(_WB))[2][:2] == ["Invoice #", "Product Name"])
+check("I11 an inline-strings archive reads through read_rows too",
+      xt.read_rows(break_inline(_WB))[2][:2] == ["Invoice #", "Product Name"])
+
+# ── J. EVERY PORTAL ADAPTER'S TABLE READER RIDES IT ──────────────────────────────────────────────
+_prp_src = open(os.path.join(APP, "commcalc/portal_report_pull.py"), encoding="utf-8").read()
+check("J1 portal_report_pull.read_table dereferences this module rather than its own sniffing",
+      "looks_like_workbook" in _prp_src and "read_rows" in _prp_src)
+check("J2 …and it does NOT decide the container from the filename",
+      not _re.search(r"filename[^\n]*\.xlsx", _prp_src))
+_tbl = _prp.read_table(_WB, "sales.xlsx")
+check("J3 read_table hands back the workbook's table", _tbl[2][0] == "Invoice #", repr(_tbl[0][:1]))
+_scored = _prp.read_table(_WB, "sales.xlsx",
+                          header_score=lambda r: sum(1 for c in r if str(c or "").strip() in
+                                                     ("Invoice #", "Product Name", "Category")))
+check("J4 …with the banner above the header dropped by the feed's own header_score, exactly as for CSV",
+      _scored[0][0] == "Invoice #", repr(_scored[0][:2]))
+check("J5 CSV is untouched by the workbook branch",
+      _prp.read_table(b"a,b\n1,2\n") == [["a", "b"], ["1", "2"]])
+check("J6 a list of lists is still passed through",
+      _prp.read_table([["a"], ["b"]]) == [["a"], ["b"]])
+
+
 for rel, fn_name in (("closing/router.py", "upload_closing"), ("closing/tender_config.py", None), ("asset/asset_parser.py", "_read_asset_df"),
                      ("commcalc/hotsheet_parser.py", None), ("commcalc/agency.py", "parse_csv_bytes"), ("commcalc/report_pull.py", None),
                      ("commcalc/vip_sweep.py", None), ("commcalc/epay_sweep.py", "_read_report_records")):

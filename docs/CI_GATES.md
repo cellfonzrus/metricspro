@@ -33,7 +33,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 685 gates
+## Gated — 688 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -213,6 +213,7 @@ the Runs on column is how you can tell.
 | `harness_db_singleton.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_declared_category_honourable.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_declared_feed_recon.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_declared_report_capture.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_declared_sign_every_landing.py` | `carrier-vocab-guard.yml` | Store-takeover evaluation proof (DB-free, the real booking homes) (`store-takeover-eval-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_declared_tender_legs.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_demand_projection.py` | `carrier-vocab-guard.yml` | Demand-projection one-home lock (one answer to "how many will sell next") (`demand-projection-one-home`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -454,6 +455,7 @@ the Runs on column is how you can tell.
 | `harness_payables_filter_scope.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payables_market_filter.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payables_recovered_amount.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_payload_bounds.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payment_category.py` | `org-scope-guard.yml` | One clawback test, one appeal state machine (`commission-withholding-locks`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payment_category_home_lock.py` | `org-scope-guard.yml` | One clawback test, one appeal state machine (`commission-withholding-locks`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payout_audience.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -475,6 +477,7 @@ the Runs on column is how you can tell.
 | `harness_payroll_salary.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payroll_salary_router_integration.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pct_earned_installments.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_pdf_table.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_peer_comparison.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pending_clockin.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_people_async_await_drop.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |

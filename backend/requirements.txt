@@ -18,6 +18,12 @@ supabase==2.34.0
 python-multipart>=0.0.12
 pandas>=2.2.0
 openpyxl>=3.1.2
+# openpyxl's XXE protection is OPT-IN on the presence of defusedxml: without it, lxml/ElementTree
+# parse a workbook's XML with external entities enabled. It was already installed here, but only
+# incidentally (pulled in by another package), so an unrelated dependency change could have removed
+# it silently. Declared 2026-12-03 by the security pass on §CORE-66, now that a workbook can arrive
+# from an email attachment rather than only from an authenticated upload.
+defusedxml>=0.7.1
 xlrd>=2.0.1
 pydantic-settings>=2.6.0
 httpx==0.28.1          # pinned with supabase — see the note above

@@ -17,11 +17,15 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from email.header import decode_header
 
+from app.core import body_limit as _bounds        # the one home for "how large may a payload be"
 from app.modules.commcalc.ftp_sweep import match_upload_type  # shared glob → upload_type logic
 from app.modules.commcalc import data_lineage_registry as _lineage  # replaces_whole_period (pure data)
 
-# Extensions the downstream /upload pipeline can actually read.
-_DATA_EXTS = (".xlsx", ".xlsm", ".xlsb", ".xls", ".csv", ".txt", ".tsv")
+# Extensions a downstream reader can actually read. `.pdf` joined them 2026-12-03 (§COMMCALC-07.7,
+# owner: *"the email will come as a pdf"*): a back-office report emailed as a PDF is an ordinary feed,
+# and until the platform had one home for a PDF's ruled table there was nothing to hand it to — so an
+# emailed PDF was not even EXTRACTED here, which is why it never reached a parser to be refused by.
+_DATA_EXTS = (".xlsx", ".xlsm", ".xlsb", ".xls", ".csv", ".txt", ".tsv", ".pdf")
 # Content-Types that mean "this part is a spreadsheet/CSV" even when it has no filename.
 _DATA_MIMES = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -30,6 +34,7 @@ _DATA_MIMES = {
     "application/vnd.ms-excel.sheet.binary.macroenabled.12",
     "text/csv", "application/csv", "application/x-csv",
     "text/comma-separated-values", "text/tab-separated-values",
+    "application/pdf",
 }
 
 
@@ -194,6 +199,8 @@ def _looks_like_data(fname, ctype, payload):
     if (ctype or "").lower() in _DATA_MIMES:
         return True
     if payload and payload[:4] in (b"PK\x03\x04", b"\xD0\xCF\x11\xE0"):
+        return True
+    if payload and payload[:5] == b"%PDF-":
         return True
     return False
 
@@ -473,7 +480,20 @@ def fetch_new_attachments(cfg, already, unrouted=None, superseded=None):
                 if (mid, fname) in already or (mid, fname) in batch_seen:
                     continue
                 batch_seen.add((mid, fname))
-                out.append({"message_id": mid, "name": fname, "size": len(payload or b""),
+                _size = len(payload or b"")
+                # REFUSED BEFORE A READER IS HANDED THE BYTES (security pass 2026-12-03, §CORE-67).
+                # Nobody needs an account to post an attachment here — only the mailbox address — and
+                # the cost of a hostile PDF or archive lands in the API worker process, which serves
+                # every tenant. The payload is DROPPED (`bytes: None`) and an `error` sentence from
+                # `app/core/body_limit` is carried so the router journals a terminal reason instead
+                # of re-attempting the same file on every sweep.
+                _cap = _bounds.max_payload_bytes()
+                if _cap and _size > _cap:
+                    out.append({"message_id": mid, "name": fname, "size": _size,
+                                "upload_type": ut, "bytes": None, "sent_at": _sent,
+                                "error": _bounds.too_large_note("attachment", _size, _cap)})
+                    continue
+                out.append({"message_id": mid, "name": fname, "size": _size,
                             "upload_type": ut, "bytes": payload, "sent_at": _sent})
     finally:
         try:

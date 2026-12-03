@@ -42,6 +42,12 @@ type Row = {
   // SIGN is a sale. Every one is blank by default and blank means "nothing declared" — the parser
   // then reads exactly as it did before any of this existed.
   column_bindings?: Record<string, string>; unit_basis?: string; amount_sign?: string
+  // WHICH OF THE EXPORT'S OWN COLUMNS HOLD MEASURES (§COMMCALC-07.7). A WIDE report — one row per
+  // person with a column per figure — states no category per line, so the four bindings above can
+  // never read it: there is no "what was sold" column to bind. These rows declare, per column of
+  // YOUR export, that the column IS a measure and whether it holds money or a count. Empty means
+  // nothing declared, and the file is then read the long way, exactly as before.
+  metric_columns?: { column: string; measure?: string; label?: string }[]
   // IS THIS REPORT PULLED AT ALL (owner ask 2026-11-20: "pull the required reports"). Declared, not
   // derived — a tenant may keep fifteen reports mapped and want two of them fetched, and a report
   // mapped only so a hand-uploaded file can be read needs no address, no filters and no export
@@ -58,6 +64,7 @@ type Loaded = {
   bindable_fields?: string[]
   unit_bases?: { value: string; label: string }[]
   amount_signs?: { value: string; label: string }[]
+  measures?: { value: string; label: string }[]
   landing_targets?: string[]
 }
 type Saved = { reports: Row[]; count: number }
@@ -450,6 +457,69 @@ export default function PortalReportEditor(
                                   </select>
                                 </label>
                               </div>
+
+                              {/* A WIDE EXPORT'S MEASURE COLUMNS (§COMMCALC-07.7). The bindings above
+                                  answer "which column is which fact" for a LONG file — one row per
+                                  thing sold. A KPI-shaped export is wide: one row per person, and a
+                                  column per figure, so there is no category column to bind and the
+                                  figures are in the HEADINGS. Declaring a column here says the
+                                  column is a measure; `measure` says whether it holds money or a
+                                  count, which nothing can infer — a heading reading "GP" is money
+                                  and "Boxes" is a count, and guessing either misstates money. The
+                                  choices come from the backend (`measures`), never a list typed
+                                  here. No rows means nothing declared and the long reading stands. */}
+                              <div style={{ borderTop: '1px dashed var(--border)', marginTop: 10, paddingTop: 8 }}>
+                                <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 6 }}>
+                                  If this export is <strong>wide</strong> — one row per person with a
+                                  column per figure — name those columns here instead. Each one needs
+                                  to say whether it holds money or a count. Leave this empty for an
+                                  ordinary export with one row per sale.
+                                </div>
+                                {(r.metric_columns || []).map((mc, j) => (
+                                  <div key={j} style={{ display: 'flex', gap: 6, marginBottom: 4, alignItems: 'center' }}>
+                                    <input style={{ ...BOX, flex: 2 }}
+                                           value={mc.column || ''}
+                                           placeholder="column heading in your export"
+                                           title="Type the heading exactly as your export spells it. A heading that names no column of the file is reported rather than guessed at."
+                                           onChange={e => {
+                                             const next = (r.metric_columns || []).map(x => ({ ...x }))
+                                             next[j].column = e.target.value
+                                             patch(i, { metric_columns: next })
+                                           }} />
+                                    <select style={{ ...BOX, flex: 2 }} value={mc.measure || ''}
+                                            title="What the numbers in this column ARE. Nothing declared means the category's own kind decides, and a category that holds both is refused rather than guessed."
+                                            onChange={e => {
+                                              const next = (r.metric_columns || []).map(x => ({ ...x }))
+                                              next[j].measure = e.target.value
+                                              patch(i, { metric_columns: next })
+                                            }}>
+                                      <option value="">Nothing declared — the category decides</option>
+                                      {(meta?.measures || []).map(m => (
+                                        <option key={m.value} value={m.value}>{m.label}</option>
+                                      ))}
+                                    </select>
+                                    <input style={{ ...BOX, flex: 2 }}
+                                           value={mc.label || ''}
+                                           placeholder="counts as (optional)"
+                                           title="The declared category this column counts as, when your export's heading is not what the category is called. Blank means the heading itself."
+                                           onChange={e => {
+                                             const next = (r.metric_columns || []).map(x => ({ ...x }))
+                                             if (e.target.value) next[j].label = e.target.value
+                                             else delete next[j].label
+                                             patch(i, { metric_columns: next })
+                                           }} />
+                                    <button type="button" style={{ fontSize: 11, padding: '2px 6px' }}
+                                            title="Stop reading this column as a measure"
+                                            onClick={() => patch(i, {
+                                              metric_columns: (r.metric_columns || []).filter((_, k) => k !== j),
+                                            })}>Remove</button>
+                                  </div>
+                                ))}
+                                <button type="button" style={{ fontSize: 11, padding: '2px 6px' }}
+                                        onClick={() => patch(i, {
+                                          metric_columns: [...(r.metric_columns || []), { column: '', measure: '' }],
+                                        })}>Add a measure column</button>
+                              </div>
                             </div>
 
                             {/* DELIVER THE FILE INSTEAD OF PULLING IT (§COMMCALC-77, precedent
@@ -466,7 +536,7 @@ export default function PortalReportEditor(
                                 days; it does not add them twice.
                               </div>
                               <input type="file" disabled={!!busy} style={{ fontSize: 12 }}
-                                     accept=".csv,.tsv,.txt,.xlsx,.xls"
+                                     accept=".csv,.tsv,.txt,.xlsx,.xls,.pdf"
                                      onChange={e => {
                                        const f = e.target.files?.[0]
                                        e.target.value = ''
