@@ -45,7 +45,7 @@ def parse_period(period: str):
     return mo, yr
 
 
-# THREE ANSWERS, NOT TWO (owner report 2026-12-03, index §19.47b). `parse_period` answers
+# THREE ANSWERS, NOT TWO (owner report 2026-12-03, index §CORE-65). `parse_period` answers
 # (month, year), and a month with NO year comes back as (10, 0) — indistinguishable, to every
 # `1 <= pm <= 12 and py` test in this file, from 'Q3' or ''. So the period box reading `october`
 # was stored verbatim AND reported canonical by the very function whose job is to call that an
@@ -93,7 +93,7 @@ def is_canonical_period(period):
     reader finds — the class of the 'aug 2026' copies (index §30.15).
 
     A month with NO year is an orphan too, and the loudest kind: it is matched by no reader AND
-    there is no spelling of it that would be (index §19.47b). It used to pass this test through the
+    there is no spelling of it that would be (index §CORE-65). It used to pass this test through the
     "not a month period at all" branch; it no longer does."""
     raw = str(period or "").strip()
     if period_shape(raw) == SHAPE_MONTH_NO_YEAR:
@@ -104,7 +104,7 @@ def is_canonical_period(period):
 def incomplete_period_reason(period):
     """The sentence a LANDING door refuses with when the period names a month but no year, else ''.
     The year is asked for, never guessed — see `period_shape`. Every writer that stamps a `period`
-    onto the rows it inserts dereferences this before it writes anything (index §19.47b)."""
+    onto the rows it inserts dereferences this before it writes anything (index §CORE-65)."""
     raw = str(period or "").strip()
     if period_shape(raw) != SHAPE_MONTH_NO_YEAR:
         return ""

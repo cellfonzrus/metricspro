@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""ONE MONTH, ONE STORED SPELLING — proof + un-wiring lock (owner report 2026-10-06, index §19.47).
+"""ONE MONTH, ONE STORED SPELLING — proof + un-wiring lock (owner report 2026-10-06, index §19.47;
+§I–§L are §CORE-65, owner report 2026-12-03 — a month name with NO YEAR, the hole this lock's own
+orphan test could not see).
 
 Owner, comparing two surfaces: *"first check the gross profit report vs the account dashboard the
 data on those dont match so clearly there are differnt sources of data and likely they are bing
@@ -415,7 +417,7 @@ for rel in (ENGINE, STMT, ACC_RT, RECON, AUTO, ATT, COA):
 
 
 # ═══ I. A MONTH NAME WITH NO YEAR — the same class, the hole the orphan test could not see ════
-# Owner report 2026-12-03: a tenant's October commission statement was committed with the period
+# §CORE-65. Owner report 2026-12-03: a tenant's October commission statement was committed with
 # box reading `october`. 1,320 rows, $255,756.67 of payout, landed under the literal 'october' and
 # are found by NO reader — October's P&L reads $0 revenue, $0 COGS.
 #

@@ -3448,7 +3448,7 @@ FACTS: dict[str, dict] = {
     'period_stored_spelling': {
         "question": 'Which spelling is this month STORED under, and which spellings must a filter match?',
         "homes": ('app/modules/account/_period.py',),
-        "index": ('19.47', '19.47b'),
+        "index": ('19.47', 'CORE-65'),
         "locks": ('harness_period_one_spelling.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
@@ -3460,7 +3460,7 @@ FACTS: dict[str, dict] = {
             'app/modules/account/projection_engine.py': ('_period',),
             'app/modules/account/recon.py': ('_period',),
             'app/modules/account/residual_subs.py': ('parse_period', 'recent_period_keys'),
-            # §19.47b — `_canonical_period`: this file carried its OWN month-name table
+            # §CORE-65 — `_canonical_period`: this file carried its OWN month-name table
             # (`_ACC_MONTHS`) to spell the prior month's label. Deleted; the label now comes from
             # this home. Added BY HAND, not blessed (§50).
             'app/modules/account/router.py': ('_canonical_period', '_pd', '_period', 'parse_period',
@@ -3486,7 +3486,7 @@ FACTS: dict[str, dict] = {
             # `rep_commissions` for ONE month and must match both of its stored spellings, so the
             # month is expanded by THIS home. Added BY HAND, not blessed (§50).
             'app/modules/commcalc/labour_actuals.py': ('_pk',),
-            # §19.47b (owner report 2026-12-03) — the REFUSAL at a writer. A month name with no
+            # §CORE-65 (owner report 2026-12-03) — the REFUSAL at a writer. A month name with no
             # year ('october') is not a spelling any reader finds and there is no spelling of it
             # that would be, so a landing must decline it rather than store it; this module turns
             # `period_shape` / `incomplete_period_reason` into that 400, for every module's

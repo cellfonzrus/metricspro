@@ -1,4 +1,4 @@
-# PERIOD-GATE PENDING — SHRINK ONLY (index §19.47b, owner report 2026-12-03)
+# PERIOD-GATE PENDING — SHRINK ONLY (index §CORE-65, owner report 2026-12-03)
 #
 # Every function below stamps the caller's `period` on a row it INSERTS without going through
 # `core.period_gate.landing_period`, measured by AST across app/** by

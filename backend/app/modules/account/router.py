@@ -182,7 +182,7 @@ def put_journal(period: str, body: PutJournalIn, org_id: str = ORG_ID):
     account_line, amount, company_id?, store_address?, entry_date?, memo?}]}."""
     require_org(org_id)
     from app.modules.core.period_gate import landing_period as _landing_period
-    period = _landing_period(period)   # §19.47b — a month with no year is refused, not dated
+    period = _landing_period(period)   # §CORE-65 — a month with no year is refused, not dated
     pm, py = coa.parse_period(period)
     rows = body.rows or []
     client = sb()
@@ -1331,7 +1331,7 @@ def _account_narrative(client, org_id, period):
             return {"period": period, "available": False}
         pm, py = (12, y - 1) if m == 1 else (m - 1, y)
         # the prior month's label through the ONE home — this file carried its own month-name
-        # table (`_ACC_MONTHS`), a second copy of the home's and the next place to diverge (§19.47b)
+        # table (`_ACC_MONTHS`), a second copy of the home's and the next place to diverge (§CORE-65)
         prior_label = _canonical_period(f"{py}-{pm:02d}")
 
         cur = _consolidated_pl(client, org_id, period)
