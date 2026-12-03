@@ -50,7 +50,7 @@ MULTI-TENANT: the caller passes org-scoped rows; `build_doc` holds no org consta
 from datetime import datetime, timezone
 
 from app.modules.commcalc import plan_pay_gate as _gate
-# §COMMCALC-90 — the installment payout vocabulary has one home; this document never spells a kind.
+# §COMMCALC-91 — the installment payout vocabulary has one home; this document never spells a kind.
 from app.modules.commcalc import plan_line_earned as _ple
 
 # ── vocabulary ────────────────────────────────────────────────────────────────────────────────────
@@ -328,7 +328,7 @@ def describe_installment_month(line):
     if kind == "pct_mrc":
         p = _f(line.get("mrc_pct"))
         return f"{pct(p)} of the monthly plan charge", p == 0
-    # §COMMCALC-90 — a month may pay a share of the commission the SALE ITSELF earned (the 50/50
+    # §COMMCALC-91 — a month may pay a share of the commission the SALE ITSELF earned (the 50/50
     # split). Reads `earned_pct`, the field the engine prices it from (trap ①), and an unstated rate
     # reads as paying nothing — which it does, because the engine refuses the month outright.
     if kind == _ple.KIND_PCT_EARNED:

@@ -1,5 +1,5 @@
 """WHAT DID THIS SOLD LINE **EARN**, AND WHO SAYS SO — one home for the earned-commission basis of a
-multi-month installment (`payout_kind='pct_earned'`, migration 1143, index §COMMCALC-90).
+multi-month installment (`payout_kind='pct_earned'`, migration 1143, index §COMMCALC-91).
 
 ════════════════════════════════════════════════════════════════════════════════════════════════════
 THE RULING THIS SERVES

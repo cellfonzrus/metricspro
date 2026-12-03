@@ -19721,7 +19721,7 @@ def _installment_lines(body, sid, org_id):
 
     This writer is DELETE-THEN-INSERT: whatever it does not list is GONE the next time anybody
     presses Save in the plan-installments editor. That has erased money policy three times in this
-    repo (§19.18), so `earned_pct` (mig 1143, §COMMCALC-90) is round-tripped below and
+    repo (§19.18), so `earned_pct` (mig 1143, §COMMCALC-91) is round-tripped below and
     `harness_pct_earned_installments.py` §D fails the build if it stops being.
     """
     return [{

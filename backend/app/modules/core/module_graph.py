@@ -2159,7 +2159,7 @@ FACTS: dict[str, dict] = {
         "question": 'What did this sold line EARN under its plan, who says so, and is that figure '
                     'being SPLIT across the months rather than paid twice?',
         "homes": ('app/modules/commcalc/plan_line_earned.py',),
-        "index": ('COMMCALC-90',),
+        "index": ('COMMCALC-91',),
         "locks": ('harness_pct_earned_installments.py',),
         # SNAPSHOT — written BY HAND, multi-line, not blessed (same reason as the sibling entry
         # above: `--bless` has silently deleted facts before).

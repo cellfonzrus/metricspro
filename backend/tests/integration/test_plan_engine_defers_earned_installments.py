@@ -1,6 +1,6 @@
 """Integration: the plan engine must HOLD BACK the lines an earned-split schedule will pay for.
 
-Index §COMMCALC-90. This is the money half of the 50/50, and the one a unit test cannot reach: it
+Index §COMMCALC-91. This is the money half of the 50/50, and the one a unit test cannot reach: it
 needs the real `commission_engine.preview()` reading real `commission_plan` / `commission_rule` /
 `plan_installment_schedule` / `plan_installment_line` rows out of the database double
 (docs/TESTING.md — there is no staging Supabase).

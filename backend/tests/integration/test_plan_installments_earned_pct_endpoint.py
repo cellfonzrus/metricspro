@@ -1,4 +1,4 @@
-"""Integration: the real `/plan-installments` writer must ROUND-TRIP `earned_pct` (§COMMCALC-90).
+"""Integration: the real `/plan-installments` writer must ROUND-TRIP `earned_pct` (§COMMCALC-91).
 
 Real routing, the real endpoint body, over the in-memory database double (docs/TESTING.md — there is
 no staging Supabase).

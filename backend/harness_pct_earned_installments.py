@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """PROOF + LOCK — a multi-month installment may pay a percentage of the EARNED commission, and the
-50/50 split pays a sale ONCE (index §COMMCALC-90, migration 1143).
+50/50 split pays a sale ONCE (index §COMMCALC-91, migration 1143).
 
 DB-free, network-free, stdlib only. Run: `python3 backend/harness_pct_earned_installments.py`
 

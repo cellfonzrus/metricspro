@@ -32,7 +32,7 @@ from app.modules.commcalc import device_vocabulary as _device_vocab
 # THE ONE DEVICE CLASSIFIER (index §6n) — dereferenced for the `box_class` synthetic so that
 # "what did this line sell" has exactly one answer on the pay path and the multi-month path alike.
 from app.modules.commcalc import installment_category as _inst_category
-# THE earned-commission basis of a multi-month installment (§COMMCALC-90). PURE, no I/O, and it
+# THE earned-commission basis of a multi-month installment (§COMMCALC-91). PURE, no I/O, and it
 # imports nothing from this module — the engine's own `_rule_matches` is passed INTO its predicate,
 # so there is one trigger matcher and no import cycle.
 from app.modules.commcalc import plan_line_earned as _ple
@@ -1530,7 +1530,7 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
              if not _is_voided(r.get("voided"))
              and str(r.get("trans_type", "") or "").strip() != "Return"]
 
-    # ── WHICH PLANS SPLIT EARNED COMMISSION INTO INSTALLMENTS (§COMMCALC-90) ─────────────────────
+    # ── WHICH PLANS SPLIT EARNED COMMISSION INTO INSTALLMENTS (§COMMCALC-91) ─────────────────────
     # {plan_id -> (trigger, ...)} for the plans whose ACTIVE schedules carry a `pct_earned` month —
     # and `_defer_refused`, the ones that carry one but CANNOT be split, which are reported rather
     # than half-applied. EMPTY for every tenant until one is configured, and empty whenever the
@@ -1867,7 +1867,7 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
         (rule.get("match_field") or "").strip().lower() == "activation_bucket"
         for p in plans for rule in (p.get("rules") or [])) or any(
         (p.get("tier_match_field") or "").strip().lower() == "activation_bucket" for p in plans) or (
-        # §COMMCALC-90: an earned-split schedule TRIGGERING on the activation bucket needs the same
+        # §COMMCALC-91: an earned-split schedule TRIGGERING on the activation bucket needs the same
         # stamp a rule would. Without this the deferral would match nothing while the multi-month
         # engine — which stamps the bucket for its own trigger — paid the split anyway: the sale
         # paid at activation AND split across the months, i.e. twice.
@@ -2082,7 +2082,7 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
         "scope": {"lines": 0, "amount_suppressed": 0.0, "by_rule": {}, "by_rep": {}},
         "accessory_basis": {"lines": 0, "amount_before": 0.0, "amount_after": 0.0,
                             "by_rep": {}, "by_flag": {}, "samples": []},
-        # ⑦ PAID THROUGH A MULTI-MONTH SCHEDULE INSTEAD OF AT ACTIVATION (§COMMCALC-90).
+        # ⑦ PAID THROUGH A MULTI-MONTH SCHEDULE INSTEAD OF AT ACTIVATION (§COMMCALC-91).
         # A schedule month paying a percentage of the EARNED commission is SPLITTING money these
         # rules already pay at activation — 50% now and 50% in month 3 on top of a full activation
         # payment is 200%. The lines it will pay for are suppressed here, with their dollars
@@ -2379,7 +2379,7 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
                                 _guard["unit"]["transactions"] += 1
                             if len(_guard["unit"]["notes"]) < _GUARD_CAP:
                                 _guard["unit"]["notes"].append(dict(_n, rep=e["name"]))
-            # ⑦ PAID THROUGH A MULTI-MONTH SCHEDULE, NOT AT ACTIVATION (§COMMCALC-90).
+            # ⑦ PAID THROUGH A MULTI-MONTH SCHEDULE, NOT AT ACTIVATION (§COMMCALC-91).
             # OUTSIDE the `_gate is not None` block on purpose: the pay gate's four concerns are
             # tunings a tenant may switch off, and `gate_override='off'` reproduces the engine
             # without them — but a schedule that pays 50% of the EARNED commission in month 1 and
@@ -2956,7 +2956,7 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
         _sf_guard["config_source"] = "tenant" if (_sf_cfg or {}).get("_stored") else "code_default"
         _sf_guard["keywords"] = _sf_kws
         out["setup_fee"] = _sf_guard
-    # §COMMCALC-90: the DEFERRED section is emitted whether or not the pay gate loaded, because
+    # §COMMCALC-91: the DEFERRED section is emitted whether or not the pay gate loaded, because
     # splitting earned commission across months is not one of the gate's switchable tunings — it is
     # the thing that stops the same dollars being paid twice. Everything else is unchanged.
     if (_guard["deferred"]["lines"] or _guard["deferred"]["refused"]) or (

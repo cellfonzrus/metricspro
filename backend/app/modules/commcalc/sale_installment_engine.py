@@ -51,7 +51,7 @@ from app.modules.commcalc.commission_engine import (
 )
 from app.modules.commcalc import installment_month as _im
 from app.modules.commcalc import installment_category as icat
-# §COMMCALC-90 — THE earned-commission basis of an installment month (and the one place the
+# §COMMCALC-91 — THE earned-commission basis of an installment month (and the one place the
 # installment payout vocabulary is written down). PURE; it reads no database and no pay figure of
 # its own, it only composes the ones the plan engine published.
 from app.modules.commcalc import plan_line_earned as _ple
@@ -1249,7 +1249,7 @@ def _line_amount(sale_line, iline, catalog, carrier_id, mrc_override=None, earne
     extracted prefill, then 0. PURE.
 
     `earned` = the (amount, basis) pair the plan engine reported for this activation chain
-    (§COMMCALC-90), required when and only when the month's kind is `pct_earned`.
+    (§COMMCALC-91), required when and only when the month's kind is `pct_earned`.
 
     ★ AN UNKNOWN KIND IS REFUSED, NOT PAID. Until migration 1143 this function read *anything that is
     not pct_mrc* as flat, so a month configured with a kind this engine does not price would have
@@ -1487,7 +1487,7 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
                                      "tx": build_ma_tx_index(tx_rows, gate_cfg)}
         return _ma_tx_idx_cache[key]
 
-    # ── THE EARNED-COMMISSION BASIS (§COMMCALC-90) ────────────────────────────────────────────────
+    # ── THE EARNED-COMMISSION BASIS (§COMMCALC-91) ────────────────────────────────────────────────
     # A month whose `payout_kind` is `pct_earned` pays a percentage of what the sale EARNED under the
     # rep's plan. That number is NOT recomputed here. `commission_engine.preview()` is the one place
     # a sale line becomes dollars — the same matcher, the same `_line_payout`, the same pay gate, the
@@ -1557,7 +1557,7 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
     by_rep, ledger, flags, warnings = {}, [], [], []
     n_paid = n_withheld = 0
     n_dedup = n_mrc_unresolved = n_mrc_ambiguous = 0
-    # §COMMCALC-90 accounting. All zero unless a tenant configured a `pct_earned` month, so the
+    # §COMMCALC-91 accounting. All zero unless a tenant configured a `pct_earned` month, so the
     # `earned_guard` block below is absent from the result for every tenant today.
     n_kind_refused = n_earned_unresolved = n_earned_resolved = 0
     earned_resolved_amt = 0.0
@@ -1800,7 +1800,7 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
             # MRC BASIS (mig 233): a %-of-MRC installment is paid on the ACTIVATION'S RATE-PLAN line —
             # never on a device/hardware line's price. 'trigger_line' = the pre-fix per-line resolution.
             _chain_lines = _mrc_pool(_ck)
-            # ── WHAT THIS MONTH PAYS A PERCENTAGE **OF** (§COMMCALC-90) ───────────────────────
+            # ── WHAT THIS MONTH PAYS A PERCENTAGE **OF** (§COMMCALC-91) ───────────────────────
             # Two refusals, both LOUD, because the alternative in both cases is $0.00 paid in
             # silence on a money path:
             #   ① a payout_kind this engine cannot price. Before mig 1143 `_line_amount` read
@@ -2331,7 +2331,7 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
                 "paid_gate_met": gate_met, "gate_mode": gate_mode, "status": status,
                 "matched_mi_period": pay_period if mi_row is not None else None,
             }
-            # §COMMCALC-90: a `pct_earned` row says WHAT it took a percentage of and WHOSE figure
+            # §COMMCALC-91: a `pct_earned` row says WHAT it took a percentage of and WHOSE figure
             # that was. Written adaptively by `_persist` (like mig 258's expected_amount), and
             # added as KEYS only for a pct_earned month — so every flat / pct_mrc row keeps a
             # byte-identical shape.
@@ -2619,7 +2619,7 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
                                        if r.get("expected_in_window") and not r.get("paid_gate_met")), 2),
                                "persist_columns": (_persisted or {}).get("columns") if _persisted else None},
             "warnings": warnings,
-            # §COMMCALC-90 — WHAT THE EARNED SPLIT DID, and what it refused. Added as a key ONLY
+            # §COMMCALC-91 — WHAT THE EARNED SPLIT DID, and what it refused. Added as a key ONLY
             # when a `pct_earned` month was actually reached or a kind was refused, so every tenant
             # that has configured none receives a result dict byte-identical to pre-mig-1143.
             **({"earned_guard": {
@@ -2662,7 +2662,7 @@ def _persist(client, org_id, pay_period, ledger):
     # separate so each narrower set can always be fallen back to.
     extra = ("expected_amount", "promote_id", "promoted_by", "promoted_at")
     extra308 = ("order_number", "account_id")
-    # mig 1143 (§COMMCALC-90): what a pct_earned month took its percentage OF, and whose figure that
+    # mig 1143 (§COMMCALC-91): what a pct_earned month took its percentage OF, and whose figure that
     # was. Its own tier, so a DB without mig 1143 still lands every earlier column set.
     extra1143 = ("earned_at_pay", "earned_basis")
     rows, seen, dropped = [], set(), 0

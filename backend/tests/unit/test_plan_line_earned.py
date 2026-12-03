@@ -1,4 +1,4 @@
-"""Unit: the EARNED-commission basis of a multi-month installment (index §COMMCALC-90).
+"""Unit: the EARNED-commission basis of a multi-month installment (index §COMMCALC-91).
 
 The 50/50 the owner ordered on 2026-11-30 — *"50% in month 1, 50% in month 3"* on the EARNED
 commission — turns on three facts, and each one is a defect if it goes the other way:

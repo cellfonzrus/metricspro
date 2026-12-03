@@ -1,7 +1,7 @@
 -- 1143_installment_pct_earned.sql
 -- ════════════════════════════════════════════════════════════════════════════════════════════════
 -- A MULTI-MONTH INSTALLMENT MAY PAY A PERCENTAGE OF THE **EARNED COMMISSION**
--- Index §COMMCALC-90. Owner ruling 2026-11-30 / clarified 2026-12-02.
+-- Index §COMMCALC-91. Owner ruling 2026-11-30 / clarified 2026-12-02.
 -- ════════════════════════════════════════════════════════════════════════════════════════════════
 -- Owner 2026-11-30: *"a 2-installment option — 50% in month 1, 50% in month 3"*, on the EARNED
 -- COMMISSION, switchable, default OFF. Owner 2026-12-02 on the gate for the second half: *"the split
@@ -40,7 +40,7 @@ ALTER TABLE commcalc.plan_installment_line
 COMMENT ON COLUMN commcalc.plan_installment_line.earned_pct IS
   'Used when payout_kind=''pct_earned'': the share of the sale''s EARNED plan commission this '
   'installment month pays (0.50 = 50%). The month-1 + month-3 rows of a 50/50 split carry 0.50 '
-  'each. Zero (the default) for every flat / pct_mrc month. §COMMCALC-90.';
+  'each. Zero (the default) for every flat / pct_mrc month. §COMMCALC-91.';
 
 -- ── 2. the provenance: every installment row says what its earned figure was, and whose ──────────
 ALTER TABLE commcalc.sale_installment_ledger
@@ -51,11 +51,11 @@ ALTER TABLE commcalc.sale_installment_ledger
 COMMENT ON COLUMN commcalc.sale_installment_ledger.earned_at_pay IS
   'The EARNED plan commission this chain''s percentage was taken of, as the plan engine reported it '
   '(its own deferred per-line figures, scaled by the rep''s own tier multiplier). NULL for every '
-  'flat / pct_mrc row. §COMMCALC-90.';
+  'flat / pct_mrc row. §COMMCALC-91.';
 COMMENT ON COLUMN commcalc.sale_installment_ledger.earned_basis IS
   'WHERE earned_at_pay came from: ''plan_engine_deferred'' = read from the plan engine''s deferred '
   'lines; ''earned_unresolved'' = the plan engine deferred nothing for this chain, so the month was '
-  'REFUSED and paid nothing rather than paying a percentage of an unknown number. §COMMCALC-90.';
+  'REFUSED and paid nothing rather than paying a percentage of an unknown number. §COMMCALC-91.';
 
 -- ── 3. grants — service_role only, the backend reaches both through PostgREST ─────────────────────
 GRANT SELECT, INSERT, UPDATE, DELETE ON commcalc.plan_installment_line  TO service_role;
