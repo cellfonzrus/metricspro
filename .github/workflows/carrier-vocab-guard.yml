@@ -1343,6 +1343,12 @@ on:
       # the mapper's header key or to any landing path re-runs the proof that the cause is still named.
       - "backend/harness_mapping_diagnosis.py"
       - "backend/app/modules/commcalc/column_mapping.py"
+      # A DECLARED SIGN CONVENTION IS HONOURED ON EVERY LANDING (§COMMCALC-90). The lock names itself,
+      # the mapper it wires and `commission_ledger`, the one home of the vocabulary and of the flip —
+      # so a change to any of the three re-runs the proof that an undeclared column still reads
+      # exactly as written and that the mapper has not grown its own copy of the arithmetic.
+      - "backend/harness_declared_sign_every_landing.py"
+      - "backend/app/modules/commcalc/commission_ledger.py"
       # The two frontend proofs that now run in the same job name THEMSELVES and the shared files
       # they lock, so a change to the filter bar, the filter lib, the ExportColumn shape, the totals
       # aggregator or the screen re-runs the proofs that none of them has un-wired.
@@ -3652,6 +3658,13 @@ jobs:
       - name: Run the mapping-diagnosis lock (a file that produced no rows is told WHY, from one home, and every map_records landing path dereferences it)
         working-directory: backend
         run: python3 harness_mapping_diagnosis.py | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
+      # §COMMCALC-90 — the same mapper, the other half of the same question. A tenant declares what
+      # their file's sign MEANS on their own mapping row, and until 2026-12-03 exactly one reader
+      # dereferenced it (the commission ledger's import), so every generic landing mapped the money
+      # column raw and the answer meant nothing. Stdlib only — no backend dependency.
+      - name: Run the declared-sign lock (a declared sign convention reaches every landing; an undeclared column is untouched)
+        working-directory: backend
+        run: python3 harness_declared_sign_every_landing.py | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
       # AND the two FRONTEND proofs this screen's filter bar now rests on. They are in the same job
       # because they lock the same screen, and in CI at all because a wiring check that nothing runs
       # is not a gate: "lock it so it cannot un-wire" (CLAUDE.md) only holds if the build fails.
