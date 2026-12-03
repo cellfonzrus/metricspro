@@ -193,7 +193,11 @@ ok(any("same page" in p for p in dated["problems"]),
 # declaration reads complete — the one omission that looks like it is working.
 full = {"params": [{"selector": "#a", "kind": "fill", "value": "{date}"}],
         "export_selector": "#btnCsv"}
-ok(rd.row({"key": "y", "nav": ["Y"]}, full)["problems"] == [],
+# The KEY is now a realistic two-word one rather than the placeholder "y" (§CORE-66): a one-letter
+# name is not a report a filename rule can be derived from, and the editor now says so. The
+# assertion is unchanged — a properly declared report still has nothing to say about it — only the
+# fixture stopped being a name no tenant would type.
+ok(rd.row({"key": "operator_totals", "nav": ["Y"]}, full)["problems"] == [],
    "a report declared properly has nothing to say about it")
 ok(any("no export control" in p for p in
        rd.row({"key": "y", "nav": ["Y"]}, {"params": full["params"]})["problems"]),
@@ -287,6 +291,116 @@ armed("saving no rows clears the reports but keeps the other calibration entries
           "item_sales": SRC["portal_calibration"]["item_sales"],
           "login": SRC["portal_calibration"]["login"]}))
 
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════
+# A DECLARED REPORT'S NAME AND KEY MEET THE PLATFORM'S OWN VOCABULARY (security pass 2026-12-03,
+# §CORE-66). Everything above is about what a declaration MEANS. These checks are about what it is
+# allowed to CAPTURE, which is the question the day a declaration started deriving filename rules:
+#
+#   · a report labelled 'Sales' derived the glob '*sales*', and because the derived rules were tried
+#     BEFORE the built-in core-feed fallbacks, `My Sales Transaction Details.xlsx` stopped reaching
+#     `daily_sales`. The money feed goes dark answering 'empty'/non-terminal, re-attempted every
+#     sweep forever, and nothing reads as a failure — the §19.19 shape.
+#   · the same glob captured `Payroll Sales Tax.pdf`, which had previously been surfaced as
+#     UNROUTED. The one-home docstring warned of exactly that ("would route somebody's payroll file
+#     into a KPI report") and then permitted it, because '*sales*' has a word in it.
+#   · a report key is a free-form slug, so a report labelled 'Daily Sales' has key `daily_sales` —
+#     which IS a built-in upload type. `_deliver_to_portal_report` is asked BEFORE `upload_file`, so
+#     it would divert every attachment the tenant's OWN explicit rule sends to the sales feed.
+#
+# All three measured with the REAL matcher and the REAL router functions, not a restatement of them.
+print("\n── the name and key a declaration may claim (§CORE-66) " + "─" * 40)
+
+from app.modules.commcalc import router as _R                                      # noqa: E402
+from app.modules.commcalc.ftp_sweep import match_upload_type as _match             # noqa: E402
+
+for _weak in ("Sales", "KPI", "Report", "Data", "x"):
+    ok(_R._report_name_glob(_weak) == "",
+       "a name too weak to be a filename rule derives NO glob: %r" % _weak)
+ok(_R._report_name_glob("Chargebacks") == "*chargebacks*",
+   "a single word long enough to BE a name still derives one (the live 'Chargebacks' label)")
+ok(_R._report_name_glob("Employee KPI") == "*employee*kpi*",
+   "two words derive the glob they always did")
+ok(_R._report_name_glob("Worker Sales By Product/Category")
+   == "*worker*sales*by*product*category*",
+   "...and a long live label is unchanged")
+ok(_R._report_name_glob("") == "" and _R._report_name_glob(None) == "",
+   "a name with no word in it still derives nothing, and never '**'")
+ok(_R._MIN_SINGLE_WORD_GLOB >= len("sales") + 1,
+   "the single-word floor is above 'sales', which is the word that caused this")
+
+# THE EDITOR SAYS IT WHERE A PERSON CAN STILL CHANGE THE NAME — and its two numbers are the
+# ROUTER's, asserted equal rather than hoped to be. `report_declaration` cannot import the router
+# (cycle), so this equality IS the dereference: if either side moves, the build fails here.
+ok(tuple(_R.BUILTIN_UPLOAD_TYPES) == rd.RESERVED_KEYS,
+   "the editor's reserved-key list is the router's built-in upload types, exactly")
+ok(rd.MIN_SINGLE_WORD_NAME == _R._MIN_SINGLE_WORD_GLOB,
+   "the editor's single-word floor is the router's, exactly")
+for _lbl, _key, _want in (("Daily Sales", "daily_sales", "rename this report"),
+                          ("Sales", "sales_x", "too short to become a filename rule"),
+                          ("Employee KPI", "employee_kpi", None)):
+    _probs = rd.row({"key": _key, "label": _lbl}, None, "pos_report")["problems"]
+    _hit = [x for x in _probs if _want and _want in x]
+    ok(bool(_hit) if _want else not [x for x in _probs
+                                     if "rename this report" in x or "too short" in x],
+       "the editor %s about %r" % ("warns" if _want else "says nothing", _lbl))
+for _n in ("Sales", "KPI", "Report", "Chargebacks", "Employee KPI", "", "x", "Worker Sales"):
+    ok(bool(_R._report_name_glob(_n)) == rd._name_is_distinctive(_n),
+       "editor and router agree about %r — one rule, two surfaces" % _n)
+
+# THE ORDER. The built-in core-feed fallbacks must be tried BEFORE the derived rules.
+_derived = _R._auto_portal_report_patterns(
+    {"worker_kpi": {"src": {"id": "s1"}, "spec": {"key": "worker_kpi", "label": "Employee KPI"}}})
+_assembled = [] + _R._BUILTIN_FEED_FALLBACK_PATTERNS + _derived
+ok(_match("My Sales Transaction Details.xlsx", _assembled) == "daily_sales",
+   "the core sales feed keeps its own file when a report is declared beside it")
+ok(_match("Employee KPI Nov 2026.pdf", _assembled) == "worker_kpi",
+   "...and the declared report still gets its own, so the order costs nothing")
+_sales_named = [{"pattern": _R._report_name_glob("Sales") or "*__none__*",
+                 "upload_type": "sales_kpi", "auto": True}]
+ok(_match("My Sales Transaction Details.xlsx",
+          _R._BUILTIN_FEED_FALLBACK_PATTERNS + _sales_named) == "daily_sales",
+   "a report LABELLED 'Sales' cannot take the sales feed's file")
+ok(_match("Payroll Sales Tax.pdf", _R._BUILTIN_FEED_FALLBACK_PATTERNS + _sales_named) is None,
+   "...nor capture a payroll file, which goes back to being surfaced as unrouted")
+_src_text = open(os.path.join(_HERE, "app/modules/commcalc/router.py"), encoding="utf-8").read()
+ok("_BUILTIN_FEED_FALLBACK_PATTERNS + (_auto_pats or [])" in _src_text,
+   "the mail sweep assembles built-ins BEFORE derived rules (the order, locked in source)")
+ok("(_auto_pats or []) + _BUILTIN_FEED_FALLBACK_PATTERNS" not in _src_text,
+   "...and the old order cannot come back")
+
+# THE NAMESPACE. A declared key may not shadow a platform upload type.
+_routes = {"daily_sales": {"src": {"id": "s1", "processor": "pos_report"},
+                           "spec": {"key": "daily_sales", "label": "Daily Sales"}}}
+ok(_R._deliver_to_portal_report(None, "org", "daily_sales", b"x", _routes) is None,
+   "a declared report keyed like a BUILT-IN upload type never intercepts it")
+for _bt in _R.BUILTIN_UPLOAD_TYPES:
+    if _R._deliver_to_portal_report(None, "org", _bt, b"x",
+                                    {_bt: {"src": {"id": "s"}, "spec": {"key": _bt}}}) is not None:
+        ok(False, "built-in upload type %r can still be shadowed" % _bt)
+        break
+else:
+    ok(True, "...for EVERY built-in upload type, not just the one that was reported")
+ok(_R._deliver_to_portal_report(None, "org", "worker_kpi", b"x", {}) is None,
+   "an upload type that is not a declared report is still left to the ordinary pipeline")
+ok((_R._deliver_to_portal_report(None, "org", "worker_kpi", b"x", {"worker_kpi": None}) or {})
+   .get("status") == "error",
+   "...and a key two SOURCES declare is still refused by name, as before")
+
+# ONE ANSWER TO "THE DECLARED REPORTS OF THIS SOURCE". `report_specs` deduped by key only ACROSS
+# sources, so two rows with one key on ONE source fell through and the LAST won — while the editor
+# and the board showed the FIRST. Measured: GP mapped to 'margin' on screen and booked as 'takings'.
+_dup = {"processor": "pos_report", "portal_reports": [
+    {"key": "worker_kpi", "label": "KPI A", "line_map": {"GP": "margin"}},
+    {"key": "worker_kpi", "label": "KPI B", "line_map": {"GP": "takings"}}]}
+_specs = sweep.report_specs("pos_report", src_row=_dup)
+_decl = rd.rows(_dup)
+ok(len(_specs) == 1 and len(_decl) == 1,
+   "a key declared twice on ONE source is one report, not two")
+ok(_specs[0]["label"] == _decl[0]["label"] == "KPI A",
+   "...and the sweep's answer is the SAME declaration the editor and the board show (first wins)")
+ok(_specs[0].get("line_map") == {"GP": "margin"},
+   "...so the mapping that books the money is the one a person was shown")
 
 print("\n%d passed, %d failed" % (PASS, FAIL))
 sys.exit(1 if FAIL else 0)

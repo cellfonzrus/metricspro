@@ -577,3 +577,100 @@ def test_two_sources_declaring_one_report_name_are_refused_rather_than_guessed(m
     assert "Two sources declare" in (files[0]["detail"] or ""), files
     assert not [row for row in db.rows("commcalc.portal_metric_day")
                 if row.get("report_key") == KPI_REPORT]
+
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════
+# WHAT A DECLARED REPORT MAY CAPTURE (security pass 2026-12-03, §CORE-66)
+#
+# The three tests above are about a declaration being MEASURED. These are about it not quietly
+# taking somebody else's file, which became possible the moment a declaration started deriving
+# filename rules. Each one is driven through the REAL `_run_email_sweep` with the real matcher, so
+# it measures routing rather than restating it.
+
+
+def test_a_report_named_like_a_core_feed_cannot_take_that_feeds_file(mailbox):
+    """A report LABELLED 'Sales' derived the glob '*sales*', and derived rules used to be tried
+    before the built-in core-feed fallbacks — so `My Sales Transaction Details.xlsx` stopped
+    reaching `daily_sales`. The feed answers 'empty'/non-terminal, is re-attempted every sweep
+    forever, and nothing reads as a failure: a money feed dark behind a configuration niggle."""
+    import asyncio
+
+    db, delivered, rtr = mailbox
+    db.seed("commcalc.data_source", [
+        {"org_id": HOUSE, "id": "src-sales", "processor": "pos_report", "label": "Portal A",
+         "portal_reports": [{"key": "sales_kpi", "label": "Sales"}],
+         "portal_calibration": _kpi_calibration(HOUSE)}])
+    delivered.update({"bytes": b"Date,Rep\n2026-10-22,A\n", "org": HOUSE,
+                      "name": "My Sales Transaction Details.xlsx"})
+    out = asyncio.get_event_loop().run_until_complete(rtr._run_email_sweep(HOUSE))
+    routed = [(f.get("name"), f.get("upload_type")) for f in (out.get("files") or [])]
+    assert not [u for _n, u in routed if u == "sales_kpi"], (
+        "the declared report must not have captured the sales feed's file: %r" % (routed,))
+    assert rtr._report_name_glob("Sales") == "", (
+        "and the cause is fixed at the one home: a name this weak derives no rule at all")
+
+
+def test_a_report_key_that_shadows_a_platform_feed_never_intercepts_it(mailbox):
+    """A report key is a free-form slug, so a report labelled 'Daily Sales' has key `daily_sales` —
+    which IS a built-in upload type. `_deliver_to_portal_report` is asked BEFORE `upload_file`, so
+    without the guard every attachment the tenant's OWN explicit rule sends to the sales feed would
+    be diverted away from the sales ingest."""
+    routes = {"daily_sales": {"src": {"id": "s1", "processor": "pos_report"},
+                              "spec": {"key": "daily_sales", "label": "Daily Sales"}}}
+    _db, _delivered, rtr = mailbox
+    assert rtr._deliver_to_portal_report(None, HOUSE, "daily_sales", b"x", routes) is None
+    for builtin in rtr.BUILTIN_UPLOAD_TYPES:
+        one = {builtin: {"src": {"id": "s1"}, "spec": {"key": builtin}}}
+        assert rtr._deliver_to_portal_report(None, HOUSE, builtin, b"x", one) is None, builtin
+    # ...and a key that is NOT the platform's still routes exactly as before.
+    kpi = {KPI_REPORT: {"src": {"id": "s1", "processor": "pos_report"},
+                        "spec": {"key": KPI_REPORT, "label": "Worker KPI"}}}
+    assert rtr._deliver_to_portal_report(None, HOUSE, KPI_REPORT, b"", kpi) is not None
+
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_one_report_key_declared_twice_on_one_source_books_under_what_the_screen_shows(mailbox, org):
+    """The clash test above refuses a key declared across TWO sources. Within ONE source the
+    duplicate fell through: the editor and the workflow board showed the FIRST declaration while
+    `report_specs` returned both, so the sweep ingested under the LAST. One category's money read as
+    another's, on every tenant, with nothing to see.
+
+    Measured per tenant, against each tenant's OWN categories, because the whole point is that the
+    first declaration wins whatever the tenant's vocabulary happens to be."""
+    import asyncio
+
+    from app.modules.commcalc import pos_report_sweep as sweep
+    from app.modules.commcalc import report_declaration as rd
+
+    db, delivered, rtr = mailbox
+    mine = CATS[org][0][0]
+    # The SECOND declaration maps to a category this tenant has NOT declared. Every tenant here
+    # declares at least one category and some declare only one, so a second DECLARED category is not
+    # available on all three — and an undeclared one is the sharper fixture anyway: if the last
+    # declaration won, the money would be booked under a word the tenant never chose.
+    other = mine + "_not_declared"
+    first = {"key": KPI_REPORT, "label": "KPI A", "line_map": {"GP": mine}}
+    second = {"key": KPI_REPORT, "label": "KPI B", "line_map": {"GP": other}}
+    db.seed("commcalc.data_source", [
+        {"org_id": org, "id": "src-dup", "processor": "pos_report", "label": "Portal A",
+         "portal_reports": [first, second],
+         "portal_calibration": _kpi_calibration(org)}])
+    src = next(r for r in db.rows("commcalc.data_source") if r.get("id") == "src-dup")
+    shown = rd.rows(src)
+    specs = sweep.report_specs("pos_report", src_row=src)
+    assert len(shown) == 1 and len(specs) == 1, (shown, specs)
+    assert specs[0]["label"] == shown[0]["label"] == "KPI A", (
+        "the sweep must read the declaration a person was actually shown")
+    assert specs[0].get("line_map") == {"GP": mine}, (
+        "...so the mapping that books the money is the first one, not the last: %r"
+        % (specs[0].get("line_map"),))
+    # And the whole sweep still runs and measures, rather than refusing: one source declaring a key
+    # twice is an editing slip, not the unanswerable "which source does this belong to".
+    delivered.update({"bytes": _pdf(_kpi_pdf_rows(org)).getvalue(), "org": org,
+                      "name": "Worker KPI 2026-10-22.pdf"})
+    out = asyncio.get_event_loop().run_until_complete(rtr._run_email_sweep(org))
+    files = out.get("files") or []
+    assert files and files[0]["status"] == "ok", out
+    landed = {row["metric_key"] for row in db.rows("commcalc.portal_metric_day")
+              if row.get("org_id") == org and row.get("report_key") == KPI_REPORT}
+    assert landed == {CATS[org][0][0]}, landed

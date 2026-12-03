@@ -20,12 +20,29 @@ repair runs only after the reader has refused, and only for the member it named.
 ZIP at all (an HTML or XML table saved with an .xlsx name) is NOT repaired: `describe()` says what it is
 so the person is told the truth instead of a stack trace.
 
+A REPAIR IS A REWRITE, AND A REWRITE IS WORK A STRANGER CAN ASK FOR (security pass 2026-12-03,
+§CORE-66). Everything above is about an archive this module cannot UNDERSTAND; it said nothing about
+one built to make the rewrite expensive. `repair` copied every member with `zin.read(n)`, which
+reads it WHOLE into memory, and it only runs once the stock reader has already refused — a shape an
+attacker controls exactly. Measured: a 412 KB file whose string table is declared but absent (the
+very shape this module exists to fix) carrying one 400 MB member reached **879 MB RSS**, about
+2100:1, and then read SUCCESSFULLY, so nothing read as an error. Since `.pdf`/`.xlsx` attachments
+arrive through the email and FTP sweeps, no request-body middleware is in the path.
+
+The ceilings are NOT declared here. `app/core/body_limit` owns "how large may a payload be" and
+derives the archive expansion and member count off that one number, so there is one place to raise
+and one break-glass. They are asked from `ZipInfo.file_size` — what the archive CLAIMS — before any
+member is read, because a ceiling checked after the read is not a ceiling.
+
 Proof: backend/harness_xlsx_tolerant.py — builds a real workbook, breaks it BOTH ways, shows the
-stock reader refuse each, and shows this read return the identical frame.
+stock reader refuse each, shows this read return the identical frame, and builds the measured bomb
+above and asserts a REFUSAL.
 """
 import io
 import re
 import zipfile
+
+from app.core import body_limit as _bounds
 
 SHARED_STRINGS = "xl/sharedStrings.xml"
 _EMPTY_SST = (b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -58,6 +75,34 @@ def describe(contents: bytes) -> str:
     return "text"
 
 
+class UnreadableWorkbook(ValueError):
+    """Raised with a sentence a person can act on, never a zip stack trace."""
+
+
+def _refuse_if_oversized(zin: "zipfile.ZipFile") -> None:
+    """Refuse an archive whose own directory claims more work than the ceiling allows.
+
+    Three independent ceilings, all dereferenced from `app/core/body_limit`, because three different
+    shapes cost: one enormous member, a total expansion no honest workbook reaches, and a flood of
+    tiny parts. Each refusal carries the one-home sentence so the sweep journals a reason.
+    """
+    infos = zin.infolist()
+    member_cap = _bounds.max_archive_members()
+    if member_cap and len(infos) > member_cap:
+        raise UnreadableWorkbook(
+            _bounds.too_large_note("workbook", len(infos), member_cap, unit="parts"))
+    size_cap = _bounds.max_payload_bytes()
+    total_cap = _bounds.max_expanded_bytes()
+    total = 0
+    for info in infos:
+        claimed = int(getattr(info, "file_size", 0) or 0)
+        if size_cap and claimed > size_cap:
+            raise UnreadableWorkbook(_bounds.too_large_note("workbook part", claimed, size_cap))
+        total += claimed
+        if total_cap and total > total_cap:
+            raise UnreadableWorkbook(_bounds.too_large_note("workbook", total, total_cap))
+
+
 def repair(contents: bytes, part: str = SHARED_STRINGS):
     """(bytes, action). action ∈ 'unchanged' (part already present — nothing to do), 'not_zip',
     'renamed:<old member>' (a case-variant existed), 'added_empty' (no variant — an empty string table
@@ -69,6 +114,9 @@ def repair(contents: bytes, part: str = SHARED_STRINGS):
     names = zin.namelist()
     if part in names:
         return contents, "unchanged"
+    # BOUNDED BEFORE THE FIRST `zin.read` — see the header. `file_size` is the archive's OWN claim,
+    # so this costs nothing and is the only point at which the cost can still be refused.
+    _refuse_if_oversized(zin)
     variant = next((n for n in names if n.lower() == part.lower()), None)
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
@@ -77,10 +125,6 @@ def repair(contents: bytes, part: str = SHARED_STRINGS):
         if variant is None:
             zout.writestr(part, _EMPTY_SST)
     return out.getvalue(), (f"renamed:{variant}" if variant else "added_empty")
-
-
-class UnreadableWorkbook(ValueError):
-    """Raised with a sentence a person can act on, never a zip stack trace."""
 
 
 def read_excel(contents: bytes, **read_excel_kw):
