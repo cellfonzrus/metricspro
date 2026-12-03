@@ -11496,7 +11496,12 @@ async def carrier_comm_file_extract(file: UploadFile = File(...), org_id: str = 
         # `pdf_table` is that reader now; this endpoint keeps its per-table sheets by asking for
         # `pages()`, and the "no ruled table" sentence is the one home's so every surface says it
         # in the same words.
-        if _pdf_table.looks_like_pdf(contents) or name.endswith(".pdf"):
+        # BY SIGNATURE ALONE. The `or name.endswith(".pdf")` that used to stand here restored the
+        # filename trust this whole block was written against (security pass 2026-12-03): a workbook
+        # misnamed `.pdf` was sent to the PDF reader and the workbook reader never ran. It only
+        # changed which error a person got, which is why it reads as a contradiction rather than a
+        # defect — but a rule with an exception is not the rule.
+        if _pdf_table.looks_like_pdf(contents):
             blocks = _pdf_table.pages(contents)
             multi = len({(b["page"], b["table"]) for b in blocks}) > len({b["page"] for b in blocks})
             sheets = [{"name": f"Page {b['page']}" + (f" · table {b['table']}" if multi else ""),
@@ -11511,8 +11516,17 @@ async def carrier_comm_file_extract(file: UploadFile = File(...), org_id: str = 
         _note_xlsx_repair(name, _act)
         sheets = [{"name": str(n), "rows": d.fillna("").astype(str).values.tolist()} for n, d in xls.items() if len(d)]
         return {"sheets": sheets}
+    except (_pdf_table.UnreadablePdf, _xlsx.UnreadableWorkbook) as e:
+        # THE READER'S OWN SENTENCE, which is written for a person and already names what to do.
+        raise HTTPException(400, str(e)[:300])
     except Exception as e:
-        raise HTTPException(400, f"Could not read the file: {e}")
+        # A LIBRARY'S WORDS, CAPPED. Unbounded reflection of an exception now means pdfminer's or
+        # zipfile's internals — which can quote bytes from the caller's own file, and in the
+        # dependency-guard branch an import error carrying a filesystem path (security pass
+        # 2026-12-03). It reaches only the authenticated caller who supplied the file and React
+        # renders it as text, so this is neither a leak across users nor XSS; it is still a library
+        # internal in a user-facing message, and 200 characters is enough to diagnose with.
+        raise HTTPException(400, "Could not read the file: %s" % str(e)[:200])
 
 
 @router.get("/x-tender-recon")
@@ -40210,6 +40224,14 @@ async def _run_ftp_sweep(org_id):
     _portal_routes = _portal_report_routes(client, org_id)
     _portal_pats = _auto_portal_report_patterns(_portal_routes)
     if _portal_pats:
+        # NOTE ON THE ASYMMETRY WITH THE MAIL SWEEP, stated rather than left to be found. The mail
+        # sweep appends `_BUILTIN_FEED_FALLBACK_PATTERNS` and this one never has, so the precedence
+        # defect the security pass measured (a derived glob outranking the three core money feeds)
+        # cannot arise here — there is nothing for a derived rule to outrank. Adding the built-in
+        # fallbacks here would START routing FTP files that sit unrouted today, which is a change to
+        # what gets imported and not a security fix, so it is deliberately NOT made in this PR.
+        # What protects this path is the same `_report_name_glob` specificity rule: a report named
+        # too weakly derives no glob at all, so it cannot capture a neighbouring file.
         cfg = {**cfg, 'patterns': (cfg.get('patterns') or []) + _portal_pats}
     seen = (client.schema('commcalc').table('ftp_processed')
             .select('filename,file_size,rows_saved,status').eq('org_id', org_id)
@@ -40576,6 +40598,14 @@ def _sweep_run_stamp(success: bool):
             _datetime.now(_timezone.utc).isoformat()}
 
 
+#: A single-word report name must be at least this long before a glob is derived from it. Chosen
+#: from measured live data (2026-12-03): the only single-word report label on any tenant is
+#: "Chargebacks" (11), while the names that made the security pass's capture possible are "Sales"
+#: (5) and "KPI" (3). A short single word is not a distinctive filename, and a derived rule that is
+#: not distinctive is a rule that captures somebody else's file.
+_MIN_SINGLE_WORD_GLOB = 10
+
+
 def _report_name_glob(name):
     """A filename glob derived from a report's OWN name: `'Employee KPI'` → `'*employee*kpi*'`.
 
@@ -40583,10 +40613,27 @@ def _report_name_glob(name):
     portal-report router below needs exactly the same rule — two spellings of "which attachment is
     this report" is how one of them comes to match and the other not. Returns "" for a name with no
     word in it, which is a name no glob can be derived from, never `'**'` (a glob that matches every
-    attachment in the inbox and would route somebody's payroll file into a KPI report)."""
+    attachment in the inbox and would route somebody's payroll file into a KPI report).
+
+    IT ALSO RETURNS "" FOR A NAME TOO WEAK TO BE A FILENAME RULE (security pass 2026-12-03,
+    §CORE-66). The docstring above already named the harm and then permitted it: a report labelled
+    `'Sales'` derived `'*sales*'`, and `'*sales*'` has a word in it, so it passed. Measured with the
+    real `ftp_sweep.match_upload_type`, that one glob took `My Sales Transaction Details.xlsx` away
+    from the `daily_sales` money feed and captured `Payroll Sales Tax.pdf`, which had previously
+    been surfaced as unrouted. So "has a word" is replaced by "is distinctive": two words, or one
+    word long enough to be a name rather than a category.
+
+    A report whose name is too weak gets NO derived rule and is NOT silently unroutable: the
+    declaration editor says so, and the tenant writes an explicit rule — which is the same posture
+    as a report nobody has declared at all. Nothing declared means nothing matched, said out loud.
+    """
     import re as _re_g
     words = [w for w in _re_g.split(r"[^a-z0-9]+", str(name or "").lower()) if w]
-    return ("*" + "*".join(words) + "*") if words else ""
+    if not words:
+        return ""
+    if len(words) == 1 and len(words[0]) < _MIN_SINGLE_WORD_GLOB:
+        return ""
+    return "*" + "*".join(words) + "*"
 
 
 def _portal_report_routes(client, org_id):
@@ -40664,6 +40711,17 @@ def _deliver_to_portal_report(client, org_id, upload_type, payload, routes, *, f
     and the history screen are untouched. An empty parse is NEVER terminal-ok: `delivered` is false,
     the status is `empty`, and the reader's own warnings are the detail — so a feed whose columns have
     moved reads as a configuration problem on the history, not as a green tick over nothing."""
+    # A REPORT KEY MAY NOT SHADOW A PLATFORM UPLOAD TYPE (security pass 2026-12-03, §CORE-66).
+    # A declared report's key is a free-form slug (`portal_report_pull.report_key`: lowercased,
+    # spaces to underscores), so a report labelled "Daily Sales" has key `daily_sales` — which IS a
+    # built-in upload type. This function is asked BEFORE `upload_file`, so without this line every
+    # attachment the tenant's own explicit rule sends to `daily_sales` would be diverted away from
+    # the sales ingest and answered `empty`/non-terminal: the money feed dark, re-attempted every
+    # sweep forever, and nothing that reads like a failure. Two namespaces met in one `upload_type`
+    # field; the platform's own vocabulary wins, and the declaration editor refuses the collision at
+    # the point a person can still act on it (`_measure_problems` / the reports save cleaner).
+    if upload_type in BUILTIN_UPLOAD_TYPES:
+        return None
     if upload_type not in (routes or {}):
         return None
     route = (routes or {}).get(upload_type)
@@ -40769,7 +40827,15 @@ async def _run_email_sweep(org_id, account='default', since_days_override=None):
     # Explicit tenant rules first, then per-custom-report auto patterns, then the built-in core-feed
     # fallbacks (sales / activation / bill). First match wins, so nothing that already matched changes;
     # the fallbacks only rescue a renamed/unruled report that would otherwise be dropped.
-    cfg = {**cfg, 'patterns': (cfg.get('patterns') or []) + (_auto_pats or []) + _BUILTIN_FEED_FALLBACK_PATTERNS}
+    # ORDER, AND WHY IT CHANGED (security pass 2026-12-03, §CORE-66). Explicit tenant rules first —
+    # a rule a person wrote is always the answer. Then the BUILT-IN core-feed fallbacks, then the
+    # derived ones. The built-ins used to come last, which let a glob derived from a report's NAME
+    # outrank the three money feeds the freshness banner tracks: measured, a report labelled "Sales"
+    # took `My Sales Transaction Details.xlsx` off `daily_sales`. A derived rule is a convenience
+    # and must never be able to take a core feed dark; the three built-in patterns are specific
+    # enough that a report deliberately named after one of them is better served by an explicit
+    # rule, which still wins.
+    cfg = {**cfg, 'patterns': (cfg.get('patterns') or []) + _BUILTIN_FEED_FALLBACK_PATTERNS + (_auto_pats or [])}
     # An empty rules list matches NOTHING — fail loudly instead of a silent "0/0 ingested" while
     # reports sit in the inbox (bit the Total/luxelink mailbox setup 2026-07-02).
     if not any((p.get('pattern') or '').strip() for p in (cfg.get('patterns') or []) if isinstance(p, dict)):

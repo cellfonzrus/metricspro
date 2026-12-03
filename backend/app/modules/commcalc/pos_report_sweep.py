@@ -104,7 +104,15 @@ def report_specs(connector=None, enabled_keys=None, src_row=None):
         # and an empty `want` filtered every declared report out. A source that declared fourteen
         # reports resolved to none and read as "No reports are enabled for this portal source".
         want = {k for k in (spec_key(item) for item in enabled_keys) if k}
-    out = []
+    # DEDUPED BY KEY, FIRST ONE WINS — the SAME rule `report_declaration.rows` already applies
+    # (security pass 2026-12-03, §CORE-66). It did not, and the two homes therefore disagreed: the
+    # editor and the new workflow board showed the FIRST declaration of a repeated key while this
+    # function returned both, so `_portal_report_routes` (which reads here) ingested the attachment
+    # under the LAST one. Measured: two reports keyed `worker_kpi`, one mapping GP to `margin` and
+    # one to `takings` — the screens said `margin` and the sweep booked `takings`. One category's
+    # money read as another's, with nothing to see. `PUT /commcalc/data-sources` accepts
+    # `portal_reports` raw, so the editor is not the only writer and cannot be the only dedupe.
+    out, _seen = [], set()
     for item in declared:
         if isinstance(item, str):
             key = spec_key(item)
@@ -127,6 +135,9 @@ def report_specs(connector=None, enabled_keys=None, src_row=None):
             continue
         if want is not None and spec["key"] not in want:
             continue
+        if spec["key"] in _seen:
+            continue
+        _seen.add(spec["key"])
         out.append(spec)
     return tuple(out)
 

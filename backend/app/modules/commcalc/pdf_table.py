@@ -28,11 +28,25 @@ A REPORT THAT RUNS OVER PAGES repeats its header on each one. The echo rule is N
 continuation-sheet case, and it is dereferenced, so a PDF and a workbook cannot come to disagree
 about what a header echo is.
 
+HOSTILE BYTES ARE NOT MALFORMED BYTES (security pass 2026-12-03, §CORE-66). Everything above is
+about a file this reader cannot UNDERSTAND. It said nothing about a file built to make it work
+forever: measured here, a 1.13 MB PDF of 150 pages carrying ~600 ruling lines each drove this
+function to **735 MB RSS for 11.5 s** and returned no table, and since `.pdf` became a sweep
+extension the sender needs no account at all — only the mailbox address. pdfplumber's cost is linear
+in pages x ruling lines, so 10 MB is gigabytes and minutes, inside the API worker.
+
+The ceiling is NOT declared here. `app/core/body_limit` already owns "how large may a payload be",
+with the evidence and the `MAX_UPLOAD_MB` break-glass, and it is dereferenced for both the byte
+length and the page count — so a PDF arriving by email is bounded by the same number as one arriving
+as a request body, and there is no second place to raise.
+
 Proof: `backend/harness_pdf_table.py` (DB-free; builds a real ruled PDF with reportlab, which is
-already a backend dependency, and an image-only one).
+already a backend dependency, an image-only one, and the measured 150-page hostile one, asserting a
+refusal rather than a parse).
 """
 from __future__ import annotations
 
+from app.core import body_limit as _bounds
 from app.modules.commcalc import multisheet
 
 #: The first bytes of every PDF, however it was produced.
@@ -71,6 +85,14 @@ def pages(contents) -> list:
     """
     if not looks_like_pdf(contents):
         raise UnreadablePdf("These bytes are not a PDF.")
+    # BOUND THE WORK BEFORE DOING ANY OF IT — the ceiling is read from the one home, never declared
+    # here. Both are checked because the two costs are independent: a short file of dense pages and
+    # a long file of plain ones are both expensive, and only the byte check can be made before the
+    # library touches the payload at all.
+    size_cap = _bounds.max_payload_bytes()
+    n_bytes = len(bytes(contents))
+    if size_cap and n_bytes > size_cap:
+        raise UnreadablePdf(_bounds.too_large_note("PDF", n_bytes, size_cap))
     try:
         import io
 
@@ -80,7 +102,32 @@ def pages(contents) -> list:
     out = []
     try:
         with pdfplumber.open(io.BytesIO(bytes(contents))) as pdf:
+            page_cap = _bounds.max_pdf_pages()
+            n_pages = len(pdf.pages)
+            if page_cap and n_pages > page_cap:
+                # Refused BEFORE the first `extract_tables()`, which is where the cost lives.
+                raise UnreadablePdf(
+                    _bounds.too_large_note("PDF", n_pages, page_cap, unit="pages"))
+            ruling_cap = _bounds.max_pdf_rulings()
+            rulings = 0
             for pi, page in enumerate(pdf.pages, start=1):
+                if ruling_cap:
+                    # THE CEILING THAT ACTUALLY BITES, and the reason the page and byte caps above
+                    # are only backstops: the measured hostile file was inside BOTH of them. Counting
+                    # a page's ruling objects costs ~3% of extracting its tables, and the running
+                    # total is checked BEFORE the expensive call, so the document is refused as soon
+                    # as it is known to be too expensive — one parse per page, not two.
+                    try:
+                        rulings += len(page.lines) + len(page.rects) + len(page.curves)
+                    except Exception:
+                        pass                        # an unreadable page is skipped below anyway
+                    if rulings > ruling_cap:
+                        try:
+                            page.flush_cache()
+                        except Exception:
+                            pass
+                        raise UnreadablePdf(_bounds.too_large_note(
+                            "PDF", rulings, ruling_cap, unit="ruling lines"))
                 try:
                     tables = page.extract_tables() or []
                 except Exception:
@@ -92,6 +139,14 @@ def pages(contents) -> list:
                     rows = _clean(tbl)
                     if rows:
                         out.append({"page": pi, "table": ti, "rows": rows})
+                # RELEASE THE PAGE'S PARSED OBJECTS. pdfplumber caches them on the page, so without
+                # this a long document's memory grows with every page whether or not it is hostile:
+                # measured on the 150-page file, 384 MB without, flat with. The rows we keep are
+                # plain strings, so nothing we still need lives in that cache.
+                try:
+                    page.flush_cache()
+                except Exception:
+                    pass
     except UnreadablePdf:
         raise
     except Exception as e:

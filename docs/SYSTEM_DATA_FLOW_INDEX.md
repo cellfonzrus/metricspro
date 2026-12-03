@@ -58949,3 +58949,125 @@ apportioning inline. Endpoint tests: `backend/tests/integration/test_rep_target_
 tier ladder, the same principle in boxes) § §COMMCALC-02 (the target axis and the one monthly
 arithmetic) § §CORE-17.3m (a row with no provenance states no number) § §CORE-33.5 (whose rows come
 out of a door).
+
+## §CORE-66 A CEILING ON AN HTTP BODY IS NOT A CEILING ON A PAYLOAD, AND A DECLARED NAME IS NOT A FILENAME RULE (security pass 2026-12-03)
+
+Found by the security pass the 2026-10-30 multi-tenant rule requires, on the branch that made an
+emailed PDF a feed (§COMMCALC-07.7). The multi-tenant question came back clean and armed — no
+tenant's mailbox, report names, categories or figures are reachable from another tenant's request,
+measured by deleting each `.eq("org_id", …)` in turn and watching the tests go red. Three other
+classes were not clean, and each is fixed here for every caller.
+
+### §CORE-66.1 The first class — a reader hardened against malformed input is not hardened against hostile input
+
+`app/core/body_limit` has capped request bodies since 2026-08-05 and its own docstring already said
+it was *"not a zip-bomb defence on its own"*. The question nobody had asked is that its cap is a
+fact about an **HTTP request**, and the email and FTP sweeps hand a reader bytes that passed no
+middleware at all. Anyone who knows a tenant's sweep mailbox address needs no account.
+
+Measured in this container, with files built by `harness_payload_bounds.py`:
+
+| payload | before | after |
+|---|---|---|
+| 555 KB PDF, 150 pages x ~600 ruling lines | **10.3 s, 384 MB RSS**, zero tables returned | refused in 3.8 s at 42 MB |
+| 412 KB workbook, string table declared+absent, one 400 MB member | **881 MB RSS**, and it returned rows SUCCESSFULLY | refused in 0.2 s |
+
+Neither is malformed. The cost lever for a PDF is **ruling objects**, not bytes or pages — the
+hostile file was comfortably inside both of those — and counting a page's rulings is ~3% of
+extracting its tables, so the ceiling is enforced in the reader's own single pass. `page.flush_cache()`
+is called per page as well: without it a long document's memory grew whether or not it was hostile.
+
+**One home.** `app/core/body_limit` now owns the whole question. `max_payload_bytes()` is the same
+number as `max_upload_bytes()` (how large a plausible business file is does not depend on which pipe
+it came down), and `max_expanded_bytes()`, `max_archive_members()`, `max_pdf_pages()` and
+`max_pdf_rulings()` are DERIVED from it, so `MAX_UPLOAD_MB` remains one knob and `MAX_UPLOAD_MB=0`
+one break-glass. `too_large_note()` is the one refusal sentence, which the sweep journals.
+
+**Dereferenced by:** `commcalc/pdf_table.pages` (bytes, pages, rulings), `commcalc/xlsx_tolerant`
+(`_refuse_if_oversized`, read from `ZipInfo.file_size` BEFORE any `zin.read`),
+`commcalc/portal_report_pull.read_table` (the one door every adapter asks, so a 200 MB CSV costs the
+same refusal as a 200 MB workbook), `commcalc/email_sweep.fetch_new_attachments` and
+`commcalc/ftp_sweep.fetch_new_files` (refused at fetch; FTP before the RETR, from the listing's own
+size).
+
+### §CORE-66.2 The second class — two namespaces met in one field, and the new entries won
+
+A declared report's name became a filename glob (`_report_name_glob`), and its key became an
+`upload_type`. Both collided with the platform's own vocabulary, measured with the real
+`ftp_sweep.match_upload_type`:
+
+| attachment | before | now |
+|---|---|---|
+| `My Sales Transaction Details.xlsx`, with a report labelled `Sales` declared | the POS-report ingest — **the `daily_sales` money feed goes dark**, answering `empty`/non-terminal and re-attempted every sweep forever | `daily_sales` |
+| `Payroll Sales Tax.pdf`, same declaration | the POS-report ingest (it had been surfaced as *unrouted*) | unrouted, as before |
+| anything the tenant's own rule sends to `daily_sales`, with a report labelled `Daily Sales` declared | diverted away from the sales ingest, because its key IS a built-in upload type | the sales ingest |
+
+Three fixes, each in the one home:
+
+1. `_report_name_glob` requires a **distinctive** name — two words, or one word of at least
+   `_MIN_SINGLE_WORD_GLOB` (10) characters. The old rule was "has a word in it", which `*sales*`
+   satisfies; the docstring had already named the harm and then permitted it. Chosen from live data:
+   the only single-word report label on any tenant is `Chargebacks` (11), and the words that caused
+   this are `Sales` (5) and `KPI` (3). A report too weakly named gets **no** derived rule and is told
+   so on the editor — nothing declared means nothing matched, said out loud.
+2. The mail sweep assembles `explicit rules + _BUILTIN_FEED_FALLBACK_PATTERNS + derived`. The
+   built-ins used to come last; a derived convenience must never be able to take a core money feed
+   dark. An explicit tenant rule still wins over everything. (The FTP sweep never appended the
+   built-ins, so the defect cannot arise there; adding them would change what gets imported and is
+   deliberately not done in this PR — the specificity rule is what protects that path.)
+3. `_deliver_to_portal_report` refuses any `upload_type` in `BUILTIN_UPLOAD_TYPES`, for every
+   built-in and not just the one reported. `report_declaration.row_problems` says both things on the
+   editor, where the name is still a choice; its `RESERVED_KEYS` and `MIN_SINGLE_WORD_NAME` are
+   asserted equal to the router's by the harness, which is the dereference (the module cannot import
+   the router without a cycle).
+
+### §CORE-66.3 The third class — one fact with two homes that disagreed
+
+`report_declaration.rows` deduped a repeated report key first-wins; `pos_report_sweep.report_specs`
+deduped only ACROSS sources, so two declarations of one key on ONE source both survived and
+`_portal_report_routes` ingested under the **last**. Measured: two reports keyed `worker_kpi`, one
+mapping GP to `margin` and one to `takings` — the editor and the new workflow board said `margin`
+and the sweep booked `takings`. One category's money read as another's, with nothing to see.
+`PUT /commcalc/data-sources` takes `portal_reports` raw from the body, so the editor is not the only
+writer and cannot be the only dedupe. `report_specs` now applies the same first-wins rule, so the
+screens and the sweep have one answer.
+
+### §CORE-66.4 Smaller findings, fixed
+
+`/commcalc/carrier-comm-file-extract` echoed a whole exception, which can now be pdfminer's or
+zipfile's words (and, in the dependency-guard branch, a filesystem path): the reader's own sentence
+is used where there is one, and any other is capped at 200 characters. The same line's
+`or name.endswith(".pdf")` restored the filename trust the module is written against and is gone —
+signature only. `defusedxml` (openpyxl's opt-in XXE protection) was installed only incidentally and
+is now declared in `backend/requirements.txt`.
+
+### §CORE-66.5 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+Searched for an existing home for "how large may a payload be" before writing one:
+`app/core/body_limit.max_upload_bytes` (found — EXTENDED, not duplicated), `supply/router.MAX_UPLOAD_BYTES`
+(a module's own 20 MB literal, left alone as out of scope and noted here), and the per-endpoint
+"too large" sentences in `closing/router`, `storeops/dropoff_label` and `commcalc/agency` (photo
+reads, a different question). For the name/key rules, `_report_name_glob` was already the one home
+and was sharpened rather than wrapped. No new table, no new endpoint and **no migration**.
+
+### §CORE-66.6 The locks
+
+`backend/harness_payload_bounds.py` (NEW, wired into `tests.yml`, 48 checks): §A one home and every
+derivation, §B one break-glass, §C every reader dereferences it and declares no size ceiling of its
+own, §D the refusal is a sentence, §E the two measured hostile files are **built for real** and
+refused, §F an honest file of each kind still reads, §Z controls — each ceiling removed in turn and
+the check that is meant to catch it does. It lives in its own harness because
+`harness_export_xss_upload.py`, which holds the middleware's checks, is on `harness_unrun_pending.txt`
+and does not gate the build.
+
+`backend/harness_report_declaration.py` (111 checks) gained the §CORE-66.2/.3 section: the glob rule
+against the live labels, the assembled order asserted in source so the old order cannot come back,
+the built-in collision for EVERY built-in type, and the two homes' agreement.
+`backend/tests/integration/test_feed_declared_metrics_endpoint.py` (62 tests) drives all three
+through the real `_run_email_sweep`, the duplicate-key one per tenant against each tenant's own
+categories.
+
+**See also:** §COMMCALC-07.7 (the PDF and measure-column work this reviews) § §COMMCALC-07.8 (the
+seven-step board that reports this state in words) § §CORE-20.10 (a media type guessed from a
+filename — the same class) § §COMMCALC-39 (one key, one declared report) § §CORE-52 (one route
+table) § §19.19 (a check that passed on a question nobody asked).

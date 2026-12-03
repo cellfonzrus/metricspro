@@ -35,6 +35,8 @@ in their database, and this module could not tell you one of them.
 
 Proof: `backend/harness_report_declaration.py` — DB-free and browser-free.
 """
+import re as _re
+
 from app.modules.commcalc import report_landing as _landing
 from app.modules.commcalc import pos_report_sweep as _sweep
 from app.modules.commcalc import portal_report_pull as _prp
@@ -199,6 +201,29 @@ def _clean_control(v):
     return str(v).strip()[:300]
 
 
+#: The platform's OWN upload-type vocabulary, which a declared report's key may not shadow. Read
+#: from `BUILTIN_UPLOAD_TYPES`'s home rather than restated: a second list would drift the moment a
+#: feed is added, and this module cannot import the router (cycle), so the names are declared in the
+#: router and this tuple is asserted equal to them by `harness_report_declaration.py`.
+RESERVED_KEYS = ("sales", "daily_sales", "payment_detail", "mi_report", "dlar_rep", "dlar_store",
+                 "catalog", "master_cats", "comp_report", "inventory_aging", "x_report",
+                 "ma_commission", "ma_daily_tx", "ma_fulfillment", "ma_overview")
+
+#: The floor a single-word name must clear before a filename rule can be derived from it. The rule
+#: itself lives in the router (`_report_name_glob`, the one home); this is the same number so the
+#: editor's advice and the router's behaviour cannot disagree, and the harness asserts they match.
+MIN_SINGLE_WORD_NAME = 10
+
+
+def _name_is_distinctive(name) -> bool:
+    """Whether a filename rule can be derived from this name — the editor's side of
+    `router._report_name_glob`'s rule, asserted identical to it by the harness."""
+    words = [w for w in _re.split(r"[^a-z0-9]+", str(name or "").lower()) if w]
+    if not words:
+        return False
+    return len(words) > 1 or len(words[0]) >= MIN_SINGLE_WORD_NAME
+
+
 def row_problems(row):
     """What a human must fix about one row, in their words. Advice — never stored, never a refusal.
 
@@ -208,6 +233,18 @@ def row_problems(row):
     out = []
     if not row.get("key"):
         out.append("give this report a name")
+    else:
+        # THE TWO THINGS A REPORT'S NAME CAN COLLIDE WITH, said where a person can still change it
+        # (security pass 2026-12-03, §CORE-66). Both are advice, like everything else here — the row
+        # is still saved — but the sweep's own refusals are silent to the person who DECLARED the
+        # report, and this is the screen they are looking at when the name is still a choice.
+        if row["key"] in RESERVED_KEYS:
+            out.append("rename this report — %r is the name of one of the platform's own feeds, so "
+                       "an emailed file matching it would be taken away from that feed" % row["key"])
+        elif not _name_is_distinctive(row.get("label") or row["key"]):
+            out.append("this name is too short to become a filename rule, so an emailed file will "
+                       "not be matched to it automatically — add a filename rule under Email "
+                       "imports, or give the report a longer name")
     if not row.get("pull", True):
         # EVERY problem below is about reaching and running the page. None of them is a problem for a
         # report nobody pulls — and one such report is not a mistake: a tenant may map a report
