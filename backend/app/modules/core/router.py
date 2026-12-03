@@ -26,6 +26,7 @@ from app.core.run_secret import verify_notify_secret
 from app.modules.core.entitlements import (
     MODULE_CATALOG, ROLE_GATE_KEYS, load_module_catalog,
     sync_tenant, sync_all_tenants, needs_sync, SEED_VERSION,
+    canonical_module_key,   # THE one alias home ('accounts' -> 'account'); §CORE-65 dereferences it
 )
 # Auth-hardening (2026-07-17): PURE password-policy / OTP / 2FA-marker helpers (unit-proven) + the
 # delivery bridge that reuses notify's Resend/WhatsApp creds logic (no duplication).
@@ -2608,9 +2609,16 @@ def update_vertical(key: str, body: VerticalIn, authorization: str = Header(defa
 def set_module_vertical(module_key: str, body: ModuleVerticalIn, authorization: str = Header(default=""),
                         x_active_org: str = Header(default="")):
     """Include / exclude one module for one business type (core.module_catalog.applies_to_vertical). Re-syncs
-    every tenant of that business type so the module switches on/off for them on their next load."""
+    every tenant of that business type so the module switches on/off for them on their next load.
+
+    THE KEY IS CANONICALISED through the ONE alias home (`entitlements.canonical_module_key`, which mirrors
+    core.module_alias, mig 700). The frontend nav and the Roles screen gate on `accounts` while the registry
+    row is `account`, so before this the nav spelling of a 15-page module 404'd here as "unknown module" and
+    that module could not be scoped to a business type at all. A second alias map is not written: this asks
+    the one that already exists (§CORE-65)."""
     _require_super_admin(authorization, x_active_org)
     from app.modules.core import verticals as _vert
+    module_key = canonical_module_key(module_key)
     client = sb()
     vocab, ready = _vert.load_vocab(client)
     keys = [r["key"] for r in vocab]

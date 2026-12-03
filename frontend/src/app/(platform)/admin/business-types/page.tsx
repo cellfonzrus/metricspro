@@ -9,7 +9,13 @@
 // backend payload and the NAV registry.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
-import { TENANT_NAV, hrefHiddenByVertical } from '@/lib/rbac'
+// ONE HOME for "which modules and submodules does a tenant of this type get" (§CORE-65, owner
+// 2026-12-03). This page's own `PAGES` + `togglePage` lived here until then and were the only copy —
+// the moment Tenant Gates grew the same grid they would have been two answers to one question. The
+// page list, the exact-entry toggle and the FOLD of the two grains (a page whose module the type does
+// not have is off whatever nav_hidden says) all come from there now. `harness_tenant_type_surface.py`
+// fails the build if either copy comes back.
+import { pageCatalog, togglePage, submoduleState, moduleOn, givenToEveryType } from '@/lib/tenant-type-surface'
 
 type Vertical = {
   key: string; label: string; is_default: boolean; uses_carriers: boolean
@@ -24,32 +30,7 @@ const inp: React.CSSProperties = { padding: '6px 9px', fontSize: 13, border: '1p
 const btn: React.CSSProperties = { padding: '6px 14px', fontSize: 13, borderRadius: 7, border: '1px solid var(--border)', cursor: 'pointer', background: 'var(--surface)' }
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-// Every page in the menu, once (a page listed under two groups is shown under its first).
-const PAGES: { group: string; href: string; label: string }[] = (() => {
-  const seen = new Set<string>()
-  const out: { group: string; href: string; label: string }[] = []
-  for (const g of TENANT_NAV) for (const it of g.items) {
-    if (seen.has(it.href)) continue
-    seen.add(it.href)
-    out.push({ group: g.group, href: it.href, label: it.label })
-  }
-  return out
-})()
-
-// Toggle one page in a hidden list. Pages the editor adds are EXACT entries ('href$'); un-hiding a page that is
-// hidden by a subtree entry removes that entry and re-adds exact entries for its other pages, so no other page
-// changes state as a side effect.
-function togglePage(hidden: string[], href: string, hide: boolean): string[] {
-  const exact = href + '$'
-  let next = hidden.filter(h => h !== exact && h !== href)
-  if (hide) return hrefHiddenByVertical(href, next) ? next : [...next, exact]
-  const covering = next.filter(h => !h.endsWith('$') && hrefHiddenByVertical(href, [h]))
-  for (const c of covering) {
-    next = next.filter(h => h !== c)
-    for (const p of PAGES) if (p.href !== href && hrefHiddenByVertical(p.href, [c])) next.push(p.href + '$')
-  }
-  return Array.from(new Set(next)).sort()
-}
+const PAGES = pageCatalog()
 
 export default function BusinessTypesPage() {
   const [data, setData] = useState<Payload | null>(null)
@@ -124,7 +105,16 @@ export default function BusinessTypesPage() {
     } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
 
-  const modIncluded = (m: Module) => !m.applies_to_vertical.length || (!!draft && m.applies_to_vertical.includes(draft.key))
+  // {registry module key: the types it belongs to} — what both grains are answered from.
+  const scopes = useMemo(() => {
+    const out: Record<string, string[]> = {}
+    for (const m of data?.modules || []) out[m.key] = m.applies_to_vertical || []
+    return out
+  }, [data])
+  // DEREFERENCED, not restated: "an empty scope is every type" is the module_applies rule and it has
+  // one home. This page carried its own copy of it, beside a page list that did not ask it at all.
+  const modIncluded = (m: Module) => !!draft && moduleOn(m.key, draft.key, scopes)
+  const moduleOnForDraft = (navModuleKey: string) => !!draft && moduleOn(navModuleKey, draft.key, scopes)
 
   return (
     <div style={{ padding: '18px 22px', maxWidth: 1100 }}>
@@ -186,21 +176,29 @@ export default function BusinessTypesPage() {
                 <label key={m.key} style={{ fontSize: 13 }}>
                   <input type="checkbox" checked={modIncluded(m)} disabled={!data.registry_ready}
                     onChange={e => void toggleModule(m, e.target.checked)} /> {m.label}
-                  {!m.applies_to_vertical.length && <span style={{ color: 'var(--text3)', fontSize: 11 }}> · every type</span>}
+                  {givenToEveryType(m.applies_to_vertical) && <span style={{ color: 'var(--text3)', fontSize: 11 }}> · every type</span>}
                 </label>
               ))}
             </div>
           </div>
 
           <div style={card}>
-            <div style={{ fontWeight: 700, marginBottom: 6 }}>Menu pages this type does not see <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--text3)' }}>({PAGES.filter(p => hrefHiddenByVertical(p.href, draft.nav_hidden)).length} hidden)</span></div>
+            <div style={{ fontWeight: 700, marginBottom: 6 }}>Menu pages this type does not see <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--text3)' }}>({PAGES.filter(p => !submoduleState(p.href, p.module, draft.key, scopes, draft.nav_hidden).on).length} hidden)</span></div>
+            <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 6 }}>
+              A page whose module this type does not have is hidden whatever this list says, and reads
+              as hidden here — the two were shown as separate lists until §CORE-65 and disagreed on 15
+              pages across the live types.
+            </div>
             {groups.map(g => (
               <div key={g} style={{ marginBottom: 8 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text2)', margin: '6px 0 2px' }}>{g}</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 2 }}>
                   {PAGES.filter(p => p.group === g).map(p => (
                     <label key={p.href} style={{ fontSize: 12.5 }} title={p.href}>
-                      <input type="checkbox" checked={hrefHiddenByVertical(p.href, draft.nav_hidden)}
+                      <input type="checkbox"
+                        checked={!submoduleState(p.href, p.module, draft.key, scopes, draft.nav_hidden).on}
+                        disabled={!moduleOnForDraft(p.module)}
+                        title={moduleOnForDraft(p.module) ? p.href : `${p.href} — its module is not given to this type`}
                         onChange={e => setDraft({ ...draft, nav_hidden: togglePage(draft.nav_hidden, p.href, e.target.checked) })} /> Hide: {p.label}
                     </label>
                   ))}

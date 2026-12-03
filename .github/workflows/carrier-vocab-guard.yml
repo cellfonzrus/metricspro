@@ -1098,6 +1098,9 @@ on:
       - "backend/harness_vendor_price_compare.py"
       - "backend/harness_tenant_vertical.py"
       - "backend/harness_nav_reachability.py"
+      - "backend/harness_tenant_type_surface.py"
+      - "frontend/src/lib/tenant-type-surface.ts"
+      - "frontend/src/components/TenantTypeModuleGrid.tsx"
       - "frontend/src/lib/tile-hubs.ts"
       - "database/migrations/1134_ups_store_nav_hidden_exact.sql"
       - "backend/harness_super_admin_toolbox.py"
@@ -2154,6 +2157,9 @@ jobs:
       - name: Run the nav reachability lock (every page a business type leaves visible has a door; a tileOnly row is skipped only while its hub dashboard is there; a bare hide-list entry's swept children are pinned — index §CORE-06.5)
         working-directory: backend
         run: python3 harness_nav_reachability.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the tenant-type surface lock (ONE answer to which modules and submodules a kind of tenant gets — the fold of the module grain and the page grain has one home, both super-admin surfaces and the tenant's setup step dereference it, a page tick writes an EXACT entry — index §CORE-65)
+        working-directory: backend
+        run: python3 harness_tenant_type_surface.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the per-user UI preference proof (an undeclared key is refused not stored; a shape error degrades to today's behaviour; a read is scoped to the caller's own org, user and key; a write that did not happen raises — index §CORE-56)
         working-directory: backend
         run: python3 harness_user_ui_pref.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
