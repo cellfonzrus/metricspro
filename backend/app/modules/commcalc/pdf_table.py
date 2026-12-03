@@ -28,7 +28,7 @@ A REPORT THAT RUNS OVER PAGES repeats its header on each one. The echo rule is N
 continuation-sheet case, and it is dereferenced, so a PDF and a workbook cannot come to disagree
 about what a header echo is.
 
-HOSTILE BYTES ARE NOT MALFORMED BYTES (security pass 2026-12-03, §CORE-66). Everything above is
+HOSTILE BYTES ARE NOT MALFORMED BYTES (security pass 2026-12-03, §CORE-67). Everything above is
 about a file this reader cannot UNDERSTAND. It said nothing about a file built to make it work
 forever: measured here, a 1.13 MB PDF of 150 pages carrying ~600 ruling lines each drove this
 function to **735 MB RSS for 11.5 s** and returned no table, and since `.pdf` became a sweep

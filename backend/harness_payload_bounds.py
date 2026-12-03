@@ -1,4 +1,4 @@
-"""LOCK — a payload's ceiling has ONE home, and every reader dereferences it (§CORE-66).
+"""LOCK — a payload's ceiling has ONE home, and every reader dereferences it (§CORE-67).
 
 WHAT WENT WRONG (security pass 2026-12-03, on the branch that made an emailed PDF a feed).
 `app/core/body_limit` has capped request bodies since 2026-08-05, and its own docstring already said

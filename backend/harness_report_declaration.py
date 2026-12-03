@@ -193,7 +193,7 @@ ok(any("same page" in p for p in dated["problems"]),
 # declaration reads complete — the one omission that looks like it is working.
 full = {"params": [{"selector": "#a", "kind": "fill", "value": "{date}"}],
         "export_selector": "#btnCsv"}
-# The KEY is now a realistic two-word one rather than the placeholder "y" (§CORE-66): a one-letter
+# The KEY is now a realistic two-word one rather than the placeholder "y" (§CORE-67): a one-letter
 # name is not a report a filename rule can be derived from, and the editor now says so. The
 # assertion is unchanged — a properly declared report still has nothing to say about it — only the
 # fixture stopped being a name no tenant would type.

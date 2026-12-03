@@ -481,7 +481,7 @@ def fetch_new_attachments(cfg, already, unrouted=None, superseded=None):
                     continue
                 batch_seen.add((mid, fname))
                 _size = len(payload or b"")
-                # REFUSED BEFORE A READER IS HANDED THE BYTES (security pass 2026-12-03, §CORE-66).
+                # REFUSED BEFORE A READER IS HANDED THE BYTES (security pass 2026-12-03, §CORE-67).
                 # Nobody needs an account to post an attachment here — only the mailbox address — and
                 # the cost of a hostile PDF or archive lands in the API worker process, which serves
                 # every tenant. The payload is DROPPED (`bytes: None`) and an `error` sentence from

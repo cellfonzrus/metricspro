@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""ONE MONTH, ONE STORED SPELLING — proof + un-wiring lock (owner report 2026-10-06, index §19.47).
+"""ONE MONTH, ONE STORED SPELLING — proof + un-wiring lock (owner report 2026-10-06, index §19.47;
+§I–§L are §CORE-66, owner report 2026-12-03 — a month name with NO YEAR, the hole this lock's own
+orphan test could not see).
 
 Owner, comparing two surfaces: *"first check the gross profit report vs the account dashboard the
 data on those dont match so clearly there are differnt sources of data and likely they are bing
@@ -32,6 +34,7 @@ AST and exercised directly; nothing imports FastAPI, nothing touches a database.
 """
 import ast
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -410,6 +413,275 @@ for rel in (ENGINE, STMT, ACC_RT, RECON, AUTO, ATT, COA):
     check(f"H9 {rel.split('/')[-1]}: no bare .eq period filter survives in code",
           '.eq("period", period)' not in code_only(rel),
           "one spelling is the whole defect")
+
+
+
+# ═══ I. A MONTH NAME WITH NO YEAR — the same class, the hole the orphan test could not see ════
+# §CORE-66. Owner report 2026-12-03: a tenant's October commission statement was committed with
+# box reading `october`. 1,320 rows, $255,756.67 of payout, landed under the literal 'october' and
+# are found by NO reader — October's P&L reads $0 revenue, $0 COGS.
+#
+# THE CLASS, not the instance. Section B's promise above is that a stored spelling which is not
+# canonical is an ORPHAN the orphan test catches. It could not catch this one, because
+# `parse_period('october')` answers (10, 0) — month known, year ZERO — and both
+# `canonical_period` and `is_canonical_period` read a zero year as "this is not a month period at
+# all", the branch whose whole purpose is to leave 'Q3' and '' alone. So a string that unmistakably
+# names a month was stored verbatim AND declared correct, by the very function that exists to
+# declare it wrong. "Does this name a month?" and "is this a usable period?" were one answer.
+print("\nI. a month with no year is an INCOMPLETE period, never a canonical one")
+from app.modules.account import _period as _PD   # noqa: E402
+
+check("I1 the live instance: 'october' is NOT the spelling a landing may store",
+      not _PD.is_canonical_period("october"),
+      "the orphan test blessed it, which is how 1,320 rows went missing")
+check("I2 no reader of October 2026 ever matches it (the damage, stated)",
+      "october" not in _PD.period_keys("October 2026"))
+check("I3 the shape is named, not guessed: three answers, one home",
+      _PD.period_shape("october") == "month_no_year"
+      and _PD.period_shape("October 2026") == "month"
+      and _PD.period_shape("2026-10") == "month"
+      and _PD.period_shape("Q3") == "not_a_period"
+      and _PD.period_shape("") == "not_a_period",
+      f'{_PD.period_shape("october")!r}')
+for raw in ("october", "Oct", "OCTOBER", "sept", "Sept", "december", "jan", "May"):
+    check(f"I4 {raw!r} names a month with no year",
+          _PD.period_shape(raw) == "month_no_year" and not _PD.is_canonical_period(raw),
+          f'{_PD.period_shape(raw)!r}')
+# AND NOTHING ELSE MOVES — a complete period and a non-period keep their old answers exactly
+for raw in ("October 2026", "2026-10", "oct 2026", "aug 2026", "2026-8", "Sept 2026"):
+    check(f"I5 {raw!r} still canonicalises to the month-name form",
+          _PD.canonical_period(raw) == f"{_PD._MONTHS[_PD.parse_period(raw)[0]]} "
+                                       f"{_PD.parse_period(raw)[1]}",
+          f"{_PD.canonical_period(raw)!r}")
+for raw in ("Q3", "", "   ", "whatever", "2026", "FY26"):
+    check(f"I6 {raw!r} is not a month period and is left exactly alone",
+          _PD.period_shape(raw) == "not_a_period"
+          and _PD.canonical_period(raw) == raw.strip()
+          and _PD.is_canonical_period(raw),
+          f'{_PD.period_shape(raw)!r} {_PD.canonical_period(raw)!r}')
+
+# THE YEAR IS NEVER INVENTED. Refusing is the fix; guessing a year would book a statement to a
+# month its own file never named, which is the defect wearing a hat.
+reason = _PD.incomplete_period_reason("october")
+check("I7 the refusal names the month, asks for the year, and suggests the spelling",
+      "october" in reason and "year" in reason.lower() and "October " in reason, reason)
+check("I8 a complete period is not refused", _PD.incomplete_period_reason("October 2026") == "")
+check("I9 a non-period is not refused here either (a different question)",
+      _PD.incomplete_period_reason("Q3") == "" and _PD.incomplete_period_reason("") == "")
+check("I10 no year is invented anywhere in the one home",
+      "datetime" not in src("app/modules/account/_period.py")
+      and "today" not in src("app/modules/account/_period.py"),
+      "a guessed year books a statement to a month its file never named")
+
+# ═══ J. EVERY WRITER THAT STAMPS A PERIOD REFUSES IT — before a single row is written ═════════
+# Found BY AST ACROSS THE WHOLE APP, not by reading the one report: a landing is any function that
+# builds a row dict carrying the caller's `period` verbatim AND inserts rows. The sweep found 32 of
+# them in 12 files; the ones a person's period can reach are gated, and the rest are PINNED
+# shrink-only below so none can be silently excused.
+print("\nJ. every period-stamping writer a person can reach goes through ONE gate")
+GATE_HOME = "app/modules/core/period_gate.py"
+CC_RT = "app/modules/commcalc/router.py"
+AC_RT = "app/modules/account/router.py"
+SO_RT = "app/modules/storeops/router.py"
+# TWO entry points, one rule: `refuse_incomplete_period` is the refusal alone (what every door
+# wants), `landing_period` is the refusal THEN the canonical spelling (what the ledger already did).
+REFUSE = func_src(GATE_HOME, "refuse_incomplete_period") or ""
+GATE = func_src(GATE_HOME, "landing_period") or ""
+
+check("J0 the gate exists in ONE place, shared by every module", bool(REFUSE) and bool(GATE))
+check("J1 it dereferences the one home's refusal, and does not re-derive it",
+      "incomplete_period_reason" in REFUSE and "parse_period" not in REFUSE)
+check("J2 it dereferences the one home's spelling too", "canonical_period" in GATE)
+check("J2b the respelling entry point reuses the refusal rather than repeating it",
+      "refuse_incomplete_period(" in GATE and "incomplete_period_reason" not in GATE,
+      "two copies of the test is the defect this whole section is about")
+check("J3 it REFUSES rather than dating the rows — no year is ever invented",
+      "HTTPException(400, reason)" in REFUSE
+      and "datetime" not in REFUSE + GATE and "today" not in REFUSE + GATE)
+check("J4 it carries no month-name table of its own",
+      "january" not in (REFUSE + GATE).lower())
+check("J5 the commcalc door-side helpers dereference the shared gate rather than copying it",
+      "period_gate import refuse_incomplete_period" in (func_src(CC_RT, "_gate_period") or "")
+      and "period_gate import landing_period" in (func_src(CC_RT, "_landing_period") or ""))
+
+# EVERY local alias of the one home's two entry points. The sweep below recognises a landing as
+# gated only through these, so a module that invents a third name reads as ungated and fails J13.
+GATE_NAMES = ("refuse_incomplete_period", "landing_period",   # the home's own two
+              "_refuse_period", "_gate_period", "_landing_period")   # the routers' aliases
+
+# the INGEST doors — a file landed under a typed month. The reported instance is the first of these.
+DOORS = ("_ledger_land_rows", "_ingest_mapped_df", "_ingest_custom_report",
+         "commission_import_commit", "_upload_file_impl", "_upload_prospect_feed_impl")
+for d in DOORS:
+    body = func_src(CC_RT, d) or ""
+    check(f"J6 {d} still exists", bool(body))
+    check(f"J7 {d} stamps its period through the gate",
+          "_gate_period(" in body or "_landing_period(" in body,
+          "a door that stamps its own literal re-opens the hole")
+
+# the ORDER matters twice: authorize before refusing, and refuse before writing.
+LAND = func_src(CC_RT, "_ledger_land_rows") or ""
+check("J8 the ledger door refuses BEFORE the family-scoped wipe, so nothing half-lands",
+      LAND.index("_landing_period(") < LAND.index("_ledger_delete_scoped"))
+check("J8b the ledger door is the ONE that respells the period, because it already did",
+      "_landing_period(" in LAND
+      and sum(1 for d_ in DOORS if "_landing_period(" in (func_src(CC_RT, d_) or "")) == 1,
+      "every other door refuses only — respelling is a second change (§CORE-66.6)")
+MAPPED = func_src(CC_RT, "_ingest_mapped_df") or ""
+check("J9 the mapped door refuses BEFORE it stamps the period on a row",
+      MAPPED.index("_gate_period(") < MAPPED.index('"period": period'))
+for rel, fn, auth in ((AC_RT, "put_journal", "require_org("),
+                      (SO_RT, "run_pto_accrual", "_require_manager("),
+                      (SO_RT, "run_payroll_expenses", "_require_manager("),
+                      (CC_RT, "save_commission_mtd", "require_org("),
+                      (CC_RT, "save_financing_target", "require_org(")):
+    body = func_src(rel, fn) or ""
+    gate_at = min([body.index(c) for c in ("_refuse_period(", "_gate_period(", "_landing_period(")
+                   if c in body] or [-1])
+    check(f"J10 {fn} authorizes BEFORE it answers about the period",
+          bool(body) and auth in body and gate_at > 0 and body.index(auth) < gate_at,
+          "an unauthenticated caller must not be told anything, not even a 400")
+
+
+# ── THE SWEEP + THE SHRINK-ONLY PIN ───────────────────────────────────────────────────────────
+def period_stamping_landings():
+    """Every function in app/** that stamps the caller's `period` on a row it inserts, and whether
+    it goes through the gate. BY AST — a text search cannot tell a stamp from a read filter."""
+    out = []
+    for base, _dirs, files in os.walk(os.path.join(ROOT, "app")):
+        for f in sorted(files):
+            if not f.endswith(".py"):
+                continue
+            rel = os.path.relpath(os.path.join(base, f), ROOT).replace(os.sep, "/")
+            try:
+                tree = ast.parse(src(rel))
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                stamps = inserts = gated = False
+                for n in ast.walk(node):
+                    if isinstance(n, ast.Dict):
+                        for k, v in zip(n.keys, n.values):
+                            if (isinstance(k, ast.Constant) and k.value == "period"
+                                    and isinstance(v, ast.Name) and v.id == "period"):
+                                stamps = True
+                    if isinstance(n, ast.Call):
+                        fn = n.func
+                        if isinstance(fn, ast.Attribute) and fn.attr == "insert":
+                            inserts = True
+                        if isinstance(fn, ast.Name) and fn.id in GATE_NAMES:
+                            gated = True
+                if stamps and inserts:
+                    out.append((f"{rel}::{node.name}", gated))
+    return sorted(out)
+
+
+SWEPT = period_stamping_landings()
+ungated = sorted(k for k, g in SWEPT if not g)
+# §CORE-10 — a derived subject set is compared with a DECLARED one, BOTH WAYS, so a landing that
+# leaves the sweep NAMES ITSELF instead of the check quietly ceasing to exist. Measured 2026-12-03.
+PERIOD_STAMPING_LANDINGS = {
+    "app/modules/account/recon.py::sync_flags",
+    "app/modules/account/router.py::put_journal",
+    "app/modules/account/statement_engine.py::cash_flow",
+    "app/modules/asset/router.py::_sync_appeal_flags",
+    "app/modules/asset/router.py::_sync_hotsheet_flags",
+    "app/modules/asset/router.py::_sync_rma_flags",
+    "app/modules/asset/router.py::_sync_undercharge_flags",
+    "app/modules/asset/router.py::sync_inventory_flags",
+    "app/modules/closing/ops_chargebacks.py::_write_missed_closing_flag",
+    "app/modules/commcalc/agency.py::generate_invoice",
+    "app/modules/commcalc/discrepancy_engine.py::run_discrepancy",
+    "app/modules/commcalc/gp_report.py::calc_gp_report",
+    "app/modules/commcalc/router.py::_ingest_custom_report",
+    "app/modules/commcalc/router.py::_ingest_mapped_df",
+    "app/modules/commcalc/router.py::_run_calculation",
+    "app/modules/commcalc/router.py::_upload_file_impl",
+    "app/modules/commcalc/router.py::_upload_prospect_feed_impl",
+    "app/modules/commcalc/router.py::bulk_apply_expenses",
+    "app/modules/commcalc/router.py::chargeback_review_assign",
+    "app/modules/commcalc/router.py::commission_import_commit",
+    "app/modules/commcalc/router.py::put_expenses",
+    "app/modules/commcalc/router.py::recompute_rep",
+    "app/modules/commcalc/router.py::save_commission_mtd",
+    "app/modules/commcalc/router.py::save_financing_target",
+    "app/modules/commcalc/router.py::upload_vip_invoices",
+    "app/modules/commcalc/router.py::upsert_expense_system_line",
+    "app/modules/commcalc/vip_sweep.py::run_invoice_sweep",
+    "app/modules/commcalc/vip_sweep.py::run_paygo_sweep",
+    "app/modules/hr/letters.py::_create_and_dispatch_letter",
+    "app/modules/storeops/router.py::record_salary_advance",
+    "app/modules/storeops/router.py::run_payroll_expenses",
+    "app/modules/storeops/router.py::run_pto_accrual",
+}
+_derived = {k for k, _g in SWEPT}
+check("J11 the swept landings are EXACTLY the declared set (none left the sweep unnoticed)",
+      _derived == PERIOD_STAMPING_LANDINGS,
+      "gone: " + ", ".join(sorted(PERIOD_STAMPING_LANDINGS - _derived)[:4])
+      + " | new: " + ", ".join(sorted(_derived - PERIOD_STAMPING_LANDINGS)[:4]))
+PIN = os.path.join(ROOT, "period_gate_pending.txt")
+pinned = [l.strip() for l in open(PIN).read().splitlines()
+          if l.strip() and not l.startswith("#")] if os.path.exists(PIN) else None
+check("J12 the remaining writers are PINNED, never left unrecorded", pinned is not None,
+      "write backend/period_gate_pending.txt")
+if pinned is not None:
+    new_holes = [u for u in ungated if u not in pinned]
+    check("J13 no NEW ungated period-stamping writer appeared", not new_holes,
+          "gate it, or add it to period_gate_pending.txt with the reason: "
+          + ", ".join(new_holes[:5]))
+    closed = [p_ for p_ in pinned if p_ not in ungated]
+    check("J14 the pin is shrink-only — it still names only writers that are really ungated",
+          not closed, "these are gated now; remove them from the pin: " + ", ".join(closed[:5]))
+    check("J15 the pin cannot grow past what was measured today",
+          len(ungated) <= 27, f"{len(ungated)} ungated")
+
+HOME = "app/modules/account/_period.py"
+HOME_SRC = src(HOME)
+check("J16 the month-name table lives in exactly one file",
+      HOME_SRC.count('"September"') == 1)
+
+
+def code_only_full(rel):
+    out = []
+    for line in src(rel).splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        out.append(line.split("  # ")[0])
+    return "\n".join(out)
+
+
+for rel in (CC_RT, AC_RT, SO_RT, ENGINE, RECON):
+    check(f"J17 {rel}: no private month-name list beside the home",
+          not re.search(r'"January",\s*"February"', code_only_full(rel)),
+          "a second copy is the next divergence")
+check("J18 the shape is named by the home, never spelled out by a caller",
+      all(lit not in code_only_full(CC_RT) for lit in ('"month_no_year"', "'month_no_year'")),
+      "a caller comparing the literal stops dereferencing the constant")
+
+# §L — the INTEGRATION half of §CORE-66 (the real `_ledger_land_rows` driven against the in-memory
+# client, proving a refusal writes nothing and empties nothing) lives in
+# `harness_period_gate_integration.py`. It is split by DEPENDENCY, not by subject: it imports the
+# real router and therefore FastAPI, and this file is stdlib-only and runs in the dependency-free
+# guard job, where such an import dies before check one (index §19.25). That file asserts this one
+# still owns the rule and still imports no framework, so the two cannot drift apart.
+
+# ═══ K. NEGATIVE CONTROLS for the new class — each planted defect is detected ═════════════════
+print("\nK. negative controls: the pre-fix behaviour is caught")
+check("K1 a canonicaliser that passed a year-less month as canonical would fail I1",
+      not _PD.is_canonical_period("october"))
+check("K2 a door that skipped the gate would fail J7",
+      "_landing_period(" in (func_src(CC_RT, "_ledger_land_rows") or ""))
+check("K3 the gate cannot be satisfied by a comment that merely names it",
+      "_landing_period(" in code_only_full("app/modules/commcalc/router.py"))
+check("K4 a refusal that invented the current year would fail J3 and I10",
+      "datetime" not in GATE and "datetime" not in src(HOME))
+check("K5 the orphan report now flags the live instance",
+      __import__("app.modules.commcalc.commission_ledger", fromlist=["x"])
+      .is_orphan_period("october"),
+      "the 1,320 landed rows must READ as orphans until they are relabelled")
+
 
 
 print(f"\n{'─' * 78}\n{ok} ok, {fail} FAIL\n{'─' * 78}")

@@ -250,7 +250,7 @@ def read_table(payload, filename="", header_score=None):
     if isinstance(payload, (list, tuple)):
         return [list(r) for r in payload]
     if isinstance(payload, (bytes, bytearray)):
-        # BOUNDED HERE TOO, not only in each container's reader (security pass 2026-12-03, §CORE-66).
+        # BOUNDED HERE TOO, not only in each container's reader (security pass 2026-12-03, §CORE-67).
         # This is the one place every adapter asks for its table, so it is the one place that can
         # refuse a payload whose CONTAINER is irrelevant — a 200 MB CSV costs the same as a 200 MB
         # workbook. The ceiling is dereferenced from `app/core/body_limit`, never declared here, and

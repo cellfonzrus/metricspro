@@ -92,7 +92,7 @@ def fetch_new_files(cfg, already):
                 continue
             if (name, size) in already:
                 continue
-            # REFUSED BEFORE THE DOWNLOAD (security pass 2026-12-03, §CORE-66). The listing already
+            # REFUSED BEFORE THE DOWNLOAD (security pass 2026-12-03, §CORE-67). The listing already
             # states the size, so an oversized drop costs one line instead of a RETR into memory and
             # a reader's worth of work. The ceiling and the sentence come from `app/core/body_limit`;
             # it is recorded as an `error` so the sweep journals the reason rather than retrying it

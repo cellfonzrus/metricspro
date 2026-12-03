@@ -21,7 +21,7 @@ ZIP at all (an HTML or XML table saved with an .xlsx name) is NOT repaired: `des
 so the person is told the truth instead of a stack trace.
 
 A REPAIR IS A REWRITE, AND A REWRITE IS WORK A STRANGER CAN ASK FOR (security pass 2026-12-03,
-§CORE-66). Everything above is about an archive this module cannot UNDERSTAND; it said nothing about
+§CORE-67). Everything above is about an archive this module cannot UNDERSTAND; it said nothing about
 one built to make the rewrite expensive. `repair` copied every member with `zin.read(n)`, which
 reads it WHOLE into memory, and it only runs once the stock reader has already refused — a shape an
 attacker controls exactly. Measured: a 412 KB file whose string table is declared but absent (the

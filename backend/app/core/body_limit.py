@@ -36,7 +36,7 @@ bounded separately by pandas, whose openpyxl reader already loads every workbook
 `read_only=True, data_only=True, keep_links=False` (pandas 2.2.3, `io/excel/_openpyxl.py`) — see the
 harness, which asserts that rather than trusting it.
 
-THE CLASS THIS FILE NOW OWNS (security pass 2026-12-03, §CORE-66). The middleware above answers
+THE CLASS THIS FILE NOW OWNS (security pass 2026-12-03, §CORE-67). The middleware above answers
 "how big may an HTTP REQUEST BODY be". That is a fact about a REQUEST, and two things it does not
 cover were measured as reachable by a stranger the day an emailed PDF became a feed
 (§COMMCALC-07.7):
