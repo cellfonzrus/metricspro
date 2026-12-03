@@ -1433,6 +1433,9 @@ on:
       - "backend/harness_rep_tier_targets.py"
       - "backend/harness_rep_tier_targets_lock.py"
       - "backend/harness_employee_target_share.py"
+      # The rep-level target EXPORT (index COMMCALC-92) divides the same baselines between the same
+      # people through the same share and footing homes, so a change to either must re-run its proof.
+      - "backend/harness_rep_target_breakdown.py"
       - "backend/app/modules/commcalc/plan_tier_targets.py"
       - "backend/app/modules/commcalc/proportional_split.py"
       - "backend/app/modules/commcalc/targets_engine.py"
@@ -2368,6 +2371,9 @@ jobs:
       - name: Run the employee target share proof (a target is proportional to the hours the person is SCHEDULED, the share is taken on CONCRETE hours so the shares sum to exactly one, the parts foot to the cent, a person the schedule holds no row for is NAMED rather than given a goal of zero, and the footing rule has exactly ONE implementation - index COMMCALC-89)
         working-directory: backend
         run: python3 harness_employee_target_share.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the rep target breakdown proof (every rep working a scope is shown beside the scope's OWN baseline, the rep column ADDS UP to it at store, market and company, a person the schedule forgot is NAMED rather than given a goal of zero, the declared unit vocabulary stays a REQUIRED argument, and neither the share nor the footing rule is recomputed - index COMMCALC-92)
+        working-directory: backend
+        run: python3 harness_rep_target_breakdown.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the declared-metric catalog lock (ONE home for what a business declares daily; no second copy of the vocabulary, no caller reaching past it - index 72)
         working-directory: backend
         run: python3 harness_metric_catalog_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
