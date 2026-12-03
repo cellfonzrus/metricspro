@@ -192,7 +192,7 @@ def test_a_report_that_is_not_pulled_is_not_nagged_about_filters():
     """Every one of those problems is about reaching and running a page. A report mapped so that a
     hand-uploaded file can be read needs no address, no filters and no export button.
 
-    THE NAME ADVICE IS NOT ONE OF THEM, and survives `pull=False` on purpose (§CORE-66.2). It is
+    THE NAME ADVICE IS NOT ONE OF THEM, and survives `pull=False` on purpose (§CORE-67.2). It is
     about which FILE will be matched to this report, not about reaching a page — and a report nobody
     pulls is precisely the one whose file arrives by email or on an FTP drop, so the advice matters
     more there, not less. `B`'s name is "Bravo": one short word, from which no filename rule can be
@@ -215,7 +215,7 @@ def test_a_distinctively_named_report_that_is_not_pulled_has_nothing_else_said_a
 
 def test_a_report_keyed_like_a_platform_feed_is_told_so_whether_it_is_pulled_or_not():
     """A key that shadows a built-in upload type would take an emailed file away from that feed
-    (§CORE-66.2). Nothing about that depends on whether this report is pulled."""
+    (§CORE-67.2). Nothing about that depends on whether this report is pulled."""
     for pull in (True, False):
         row = rd.rows(_src({"key": "daily_sales", "label": "Daily Sales", "nav": ["X"],
                             "pull": pull}))[0]

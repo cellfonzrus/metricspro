@@ -235,7 +235,7 @@ def row_problems(row):
         out.append("give this report a name")
     else:
         # THE TWO THINGS A REPORT'S NAME CAN COLLIDE WITH, said where a person can still change it
-        # (security pass 2026-12-03, §CORE-66). Both are advice, like everything else here — the row
+        # (security pass 2026-12-03, §CORE-67). Both are advice, like everything else here — the row
         # is still saved — but the sweep's own refusals are silent to the person who DECLARED the
         # report, and this is the screen they are looking at when the name is still a choice.
         if row["key"] in RESERVED_KEYS:

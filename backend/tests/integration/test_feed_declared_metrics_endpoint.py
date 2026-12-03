@@ -580,7 +580,7 @@ def test_two_sources_declaring_one_report_name_are_refused_rather_than_guessed(m
 
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════
-# WHAT A DECLARED REPORT MAY CAPTURE (security pass 2026-12-03, §CORE-66)
+# WHAT A DECLARED REPORT MAY CAPTURE (security pass 2026-12-03, §CORE-67)
 #
 # The three tests above are about a declaration being MEASURED. These are about it not quietly
 # taking somebody else's file, which became possible the moment a declaration started deriving

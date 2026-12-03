@@ -1,4 +1,4 @@
-"""LOCK — what a DECLARED report's name and key are allowed to CAPTURE (§CORE-66.2 / .3).
+"""LOCK — what a DECLARED report's name and key are allowed to CAPTURE (§CORE-67.2 / .3).
 
 WHY THIS IS NOT IN `harness_report_declaration.py`, where it was first written. That harness is
 DB-free AND DEPENDENCY-free, and it runs in `carrier-vocab-guard`, a CI job that installs nothing.
@@ -59,7 +59,7 @@ def ok(cond, msg):
 
 print(__doc__.strip().splitlines()[0])
 print("=" * 96)
-print("\n── the name and key a declaration may claim (§CORE-66) " + "─" * 40)
+print("\n── the name and key a declaration may claim (§CORE-67) " + "─" * 40)
 
 
 

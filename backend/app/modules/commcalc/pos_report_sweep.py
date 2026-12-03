@@ -105,7 +105,7 @@ def report_specs(connector=None, enabled_keys=None, src_row=None):
         # reports resolved to none and read as "No reports are enabled for this portal source".
         want = {k for k in (spec_key(item) for item in enabled_keys) if k}
     # DEDUPED BY KEY, FIRST ONE WINS — the SAME rule `report_declaration.rows` already applies
-    # (security pass 2026-12-03, §CORE-66). It did not, and the two homes therefore disagreed: the
+    # (security pass 2026-12-03, §CORE-67). It did not, and the two homes therefore disagreed: the
     # editor and the new workflow board showed the FIRST declaration of a repeated key while this
     # function returned both, so `_portal_report_routes` (which reads here) ingested the attachment
     # under the LAST one. Measured: two reports keyed `worker_kpi`, one mapping GP to `margin` and
