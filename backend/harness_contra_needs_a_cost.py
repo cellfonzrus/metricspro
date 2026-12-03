@@ -212,6 +212,16 @@ eq("E3 the basis is the cost actually in that section", uf[0]["basis"], 500.00)
 ok("E4 the note says which cost it was weighed against",
    "500.00" in (uf[0] and und["sections"][1]["lines"][1]["note"]))
 
+# A declared basis this org's chart does not carry falls back to the section, not to "no cost".
+no_spec = pl(revenue=[("carrier_comm", "Carrier commissions & incentives", 10000.00)],
+             cogs=[("accessory_cost", "Accessory cost", 90000.00),
+                   ("device_rebate", "Device purchase rebates (contra-COGS)", -1000.00)],
+             opex=[("wages", "Wages / hourly payroll", 1000.00)])
+_ns = ci.annotate(copy.deepcopy(no_spec))["integrity"]
+eq("E5 a declared basis absent from THIS org's chart falls back to the section, and a credit well "
+   "inside that section's cost is not a finding", (_ns["verdict"], _ns["findings"]),
+   (ci.VERDICT_OK, []))
+
 print("── F. CROSS-TENANT: each tenant judged against its OWN statement ───────────────────────")
 # Four tenants, four shapes. Only the one whose cost side is missing may speak.
 TENANTS = {

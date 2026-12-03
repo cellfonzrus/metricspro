@@ -137,8 +137,12 @@ def findings(sections, gross_profit=None, revenue=None):
                 continue                      # not a credit
             credit = _money(-amt)
             keys = CONTRA_BASIS.get(ln.get("key"))
-            if keys:
-                basis_keys = tuple(k for k in keys if k in by_key)
+            # A DECLARED BASIS THAT THIS ORG'S CHART DOES NOT CARRY IS NOT AN ANSWER. If none of the
+            # declared cost lines is on THIS statement, the declaration can say nothing about it, so
+            # the section rule decides — never "no cost" on the strength of lines the org never had.
+            present = tuple(k for k in (keys or ()) if k in by_key)
+            if present:
+                basis_keys = present
                 basis = _money(sum(max(_money(by_key[k].get("amount")), 0.0) for k in basis_keys))
                 source = BASIS_DECLARED
             else:
