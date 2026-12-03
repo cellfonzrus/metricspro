@@ -188,8 +188,14 @@ def test_a_file_lands_through_the_same_ingest_the_pull_uses(wired, api_client, o
     label = CATS[org][0][1]
     body = _csv([["Date", "Employee", "Category", "Quantity", "Net Sales"],
                  [DAY, WHO[org], label, 3, 150.0]])
-    r = api_client.post(UPLOAD, data={"source_id": "src-" + org[-2:], "report_key": "item_sales",
-                                      "org_id": org},
+    # THE COMPANY RIDES THE QUERY STRING, exactly as the browser sends it (§CORE-64). It used to be
+    # sent here as a FORM FIELD, which is what the handler took — and a form field is the one place
+    # the tenant middleware cannot reach, so the only tenant the real door ever worked for was the
+    # one whose org id IS the house default. These tests passed throughout, because they asked the
+    # handler the way the handler wanted rather than the way the client asks. Owner hit it on
+    # 2026-12-02: "That data source was not found for this company."
+    r = api_client.post(UPLOAD + "?org_id=" + org,
+                        data={"source_id": "src-" + org[-2:], "report_key": "item_sales"},
                         files={"file": ("export.csv", body, "text/csv")})
     assert r.status_code == 200, r.text
     out = r.json()
@@ -205,13 +211,41 @@ def test_a_file_lands_through_the_same_ingest_the_pull_uses(wired, api_client, o
 def test_a_file_that_is_not_this_report_lands_nothing_and_names_what_it_looked_for(
         wired, api_client, org):
     body = _csv([["Widget", "Sprocket"], ["a", "b"]])
-    r = api_client.post(UPLOAD, data={"source_id": "src-" + org[-2:], "report_key": "item_sales",
-                                      "org_id": org},
+    r = api_client.post(UPLOAD + "?org_id=" + org,
+                        data={"source_id": "src-" + org[-2:], "report_key": "item_sales"},
                         files={"file": ("wrong.csv", body, "text/csv")})
     assert r.status_code == 200, r.text
     out = r.json()
     assert out["delivered"] is False and out.get("rows_ingested", 0) == 0
     assert out["warnings"], "an empty parse is never a green tick"
+
+
+@pytest.mark.parametrize("org", [o for o in ORGS if o != HOUSE], ids=["b2", "b3"])
+def test_the_company_is_taken_from_the_query_and_a_form_field_cannot_set_it(wired, api_client, org):
+    """THE REGRESSION (§CORE-64). Two halves, and the second is the one that matters.
+
+    A tenant's own source must be reachable when the company rides the QUERY STRING — the shape the
+    browser sends and the shape the tenant middleware rewrites. And a company named in the FORM BODY
+    must NOT be honoured: were it ever read again, this door would once more serve whatever org a
+    multipart body claimed, which is both the bug the owner hit and a cross-tenant write vector."""
+    body = _csv([["Date", "Employee", "Category", "Quantity", "Net Sales"],
+                 [DAY, WHO[org], CATS[org][0][1], 1, 10.0]])
+    ok = api_client.post(UPLOAD + "?org_id=" + org,
+                         data={"source_id": "src-" + org[-2:], "report_key": "item_sales"},
+                         files={"file": ("export.csv", body, "text/csv")})
+    assert ok.status_code == 200, ("a tenant cannot reach its OWN mapped report through the query "
+                                   "string: " + ok.text)
+
+    # The form field alone names this tenant's source and this tenant's org. The org must be ignored,
+    # so the lookup happens under the HOUSE default and the tenant's source is not found there.
+    body2 = _csv([["Date", "Employee", "Category", "Quantity", "Net Sales"],
+                  [DAY, WHO[org], CATS[org][0][1], 1, 10.0]])
+    sneaky = api_client.post(UPLOAD, data={"source_id": "src-" + org[-2:],
+                                           "report_key": "item_sales", "org_id": org},
+                             files={"file": ("export.csv", body2, "text/csv")})
+    assert sneaky.status_code == 404, ("a company named in the multipart BODY was honoured — the "
+                                       "§CORE-64 shape is back, and with it a cross-tenant write "
+                                       "vector: " + sneaky.text)
 
 
 def test_an_empty_file_is_refused_in_words(wired, api_client):
