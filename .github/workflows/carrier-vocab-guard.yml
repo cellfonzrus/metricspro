@@ -1624,6 +1624,7 @@ on:
       - "backend/harness_feed_day_grain.py"
       - "backend/harness_sales_recon_basis.py"
       - "backend/harness_period_one_spelling.py"
+      - "backend/harness_period_gate_integration.py"
       - "backend/harness_pay_feed_balance.py"
       - "backend/app/modules/core/feed_read.py"
       - "backend/app/modules/commcalc/pay_data_quality.py"
@@ -2956,6 +2957,13 @@ jobs:
       - name: Run the customer-master proof (one matcher; a line per phone number with its device and plan; what the customer paid; reversible merges; safe before mig 1017)
         working-directory: backend
         run: python3 harness_customer_master.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      # HERE, not in the dependency-free guard job, for the reason the comment below already gives:
+      # it drives the REAL `_ledger_land_rows`, which imports the router and so FastAPI. Its
+      # stdlib-only companion `harness_period_one_spelling.py` stays in that job and owns the rule;
+      # this half owns the proof that a refused landing WRITES NOTHING (index §CORE-65).
+      - name: Run the period-gate integration proof (a month with no year is refused by the real landing, and not one row is written or emptied — index §CORE-65)
+        working-directory: backend
+        run: python3 harness_period_gate_integration.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       # These two import the app (FastAPI) — they run here, where the backend's dependencies are installed. In the
       # dependency-free guard job they crashed on every run, and the missing pipefail hid it (index §19.25).
       # MOVED here 2026-10-04 from the dependency-free guard job, where §E crashed on `import fastapi`

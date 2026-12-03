@@ -181,6 +181,8 @@ def put_journal(period: str, body: PutJournalIn, org_id: str = ORG_ID):
     """Replace all journal entries for the period. Body: {rows:[{statement, account_type,
     account_line, amount, company_id?, store_address?, entry_date?, memo?}]}."""
     require_org(org_id)
+    from app.modules.core.period_gate import refuse_incomplete_period as _refuse_period
+    period = _refuse_period(period)   # §CORE-66 — a month with no year is refused, not dated
     pm, py = coa.parse_period(period)
     rows = body.rows or []
     client = sb()
@@ -1288,10 +1290,6 @@ def overview(period: str, org_id: str = ORG_ID):
 # `account_statements` the dashboard reads (no LLM, no API key — this is separate from the optional Claude
 # statement-narrative engine and always works). Reuses the shared <NarrativeBanner> component on the
 # frontend. Never raises → {available: false} hides the banner.
-_ACC_MONTHS = ["", "January", "February", "March", "April", "May", "June", "July",
-               "August", "September", "October", "November", "December"]
-
-
 def _acc_pct_change(cur, prior):
     try:
         c, p = float(cur or 0), float(prior or 0)
@@ -1327,12 +1325,14 @@ def _consolidated_pl(client, org_id, period):
 
 def _account_narrative(client, org_id, period):
     try:
-        from app.modules.account._period import parse_period
+        from app.modules.account._period import canonical_period as _canonical_period, parse_period
         m, y = parse_period(period)
         if not (1 <= m <= 12 and y):
             return {"period": period, "available": False}
         pm, py = (12, y - 1) if m == 1 else (m - 1, y)
-        prior_label = f"{_ACC_MONTHS[pm]} {py}"
+        # the prior month's label through the ONE home — this file carried its own month-name
+        # table (`_ACC_MONTHS`), a second copy of the home's and the next place to diverge (§CORE-66)
+        prior_label = _canonical_period(f"{py}-{pm:02d}")
 
         cur = _consolidated_pl(client, org_id, period)
         if not cur:

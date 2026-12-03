@@ -483,6 +483,7 @@ the Runs on column is how you can tell.
 | `harness_people_google_reviews.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_people_visibility.py` | `org-scope-guard.yml` | People visibility (`people-visibility`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_people_visibility_lock.py` | `org-scope-guard.yml` | People visibility (`people-visibility`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_period_gate_integration.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_period_one_spelling.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_person_identity.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pickup_entered_work.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |

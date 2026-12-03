@@ -261,7 +261,9 @@ Primary code homes:
 | CORE-62 | **A gate nobody asks is not a gate** | *"there are so many modules in integrations and uploads which are not requried by every tenant, the superadmin dashboard should have the abaility to gate out the non-required uploads"*. The screen he describes already existed and already stored his decision — and a company set to `gated` was still offered 27 of 31 report kinds and 17 upload routes, because the one body every upload surface reads never asked the tenant for its posture. The visibility function had taken that argument since the gate shipped, with a safe default so the gate could ship without touching a caller, and four callers then answered the question without asking it — including the CONNECTOR endpoint next door, found by this change's own lock on the day the other half was fixed. Which surfaces were ungated, why does a shared fact with a safe default un-wire itself, why is `inherit` asserted byte-identical before anything else, and why is the lock an AST walk rather than a source-text search? |
 | CORE-63 | **After an upload, say where the data went** | *"i used the sales transaction , it is good and it mapped but to see the data uploade din case of ny logistics - the user shouldbe gusessing a link where the data is uploaded should be given to the user after uploading"*. The platform has had one answer to "where will this show up" since 2026-09-20, rendered as a link on every upload surface — and the table the owner actually landed in was not in the map, so the only sales route a tenant with no declared POS has answered "no report reads this upload yet" about rows the daily incentive reads to decide pay. The hand-upload door never asked the question at all, because the one answer took a registry row and that route is not a report-kind upload. Which readers were missing, what single shape now answers for a table as well as for a row, why is the link withheld after an empty parse, and how many of the 24 declared feeds still cannot answer at all? |
 | CORE-64 | **A parameter the platform supplies must be declared where the platform can reach it** | *"That data source was not found for this company."* — the owner, trying to hand-deliver his own company's mapped sales report. One endpoint of 600 took its tenant as a `Form` field, which FastAPI fills from the multipart body alone, while the middleware that scopes a request rewrites the query string; the browser was already sending the right value and it could not arrive. The parameter fell back to its default, the house-org literal, so the door worked for exactly one tenant and failed identically for every other. Why did nothing look wrong, what in the same file already said so in a comment, what does the empty state of three tables prove about where the request died, and why is the lock an AST walk whose own fix would fool a text search? |
+
 | CORE-65 | **A kind of tenant is a subject you can decide about, and the screen must fold both grains** | *"add all modules and sthier submodules in tenant gates for super admin to choose which ones to allow which tenant by the type of tenant not by the name of the tenant ... it will be very simliar to our roles module but for the tenants type rather than the emplioyees"*. The platform had stored the answer in two places since §35 — which MODULES a business type owns (`module_catalog.applies_to_vertical`) and which PAGES it does not see (`tenant_vertical.nav_hidden`) — and every GATE folded both while the super admin's own editor folded neither, showing them as two unrelated lists. Which 15 live pages read as shown while the sidebar hid them, why does un-ticking a page on that screen hand a franchise store 7 pages the hide-list was written to keep from it, which module gating 18 pages cannot be scoped to a business type at all and why is that REPORTED rather than fixed, and what fails the build when a second surface derives its own copy? |
+| CORE-66 | **A month name with no year is an INCOMPLETE period, refused at every landing** | *"teh p&l is showing sept as 295000 gross profit which is wrong"* — a statement committed with the period box reading `october`. 1,320 rows and $255,756.67 landed under that literal, matched by NO reader, so the month's P&L read $0 revenue and $0 COGS while the data sat in the table — and `is_canonical_period`, whose documented job is to call an unfindable spelling an orphan, declared it CORRECT. Why does `parse_period` answering `(10, 0)` make a month indistinguishable from `'Q3'`, why is refusing the only honest answer rather than dating it, how did an AST sweep find 32 period-stamping landings when the report named one, and why are 19 of them pinned rather than excused? |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -7469,7 +7471,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc/expenses_effective.effective_series` (code) — **what a store spent in a month, for a whole AXIS of months at once, including a month it never saved.** Dereferences `pick_carry_period` + `manual_rows`, the same two pure facts the single-period reader uses, so a series and a single month cannot drift; proved equivalent by the lock, not asserted | code | `commcalc.router.expenses_trend` (`GET /commcalc/expenses-trend`, which read the raw table and so had no October while the P&L booked $379,108.81 carried); `effective_expense_rows` for the P&L and GP report; lock `harness_expense_one_path.py` §B/§C/§E (129) — §19.50 |
 | `commcalc/labour_coverage.VERDICT_MEASURED` / `VERDICT_NOT_CONFIGURED` (code) — **did this check actually RUN, or is its clean result just an empty config?** `total_double_booked` is None when nothing was measured, so an absence cannot be summed or charted | code | `labour_coverage.commission_collisions` → the GP payload's `labour_double_booked`; the sibling `suppression_plan` already said so via `active`; lock `harness_expense_one_path.py` §A/§E (129) — §19.50. Live 2026-10-06: the house org reported $0.00 double-booked against a real $19,860.23 overlap (Jul–Sep) because its name list is empty |
 | `account/analysis.dedupe_latest` (code) — **one month stored under two spellings is ONE row, freshest wins.** Public because every reader that WIDENS its period filter needs it: widening without deduping turns one month into two and SUMS them | code | `analysis.assemble` and `account/statement_filter.filtered_statement` (which matched one spelling and returned an EMPTY filtered statement at `net_income 0.00` for a month stored under the other); lock `harness_expense_one_path.py` §D (129) — §19.50 |
-| `account/_period.canonical_period` / `period_keys` / `is_canonical_period` (code) — **the ONE spelling a month-period is STORED under, and every spelling a filter must match.** A second private copy, or a period-keyed write that passes the caller's raw string, fails the build | code | `commcalc.router._canon_period` (dereferences, no longer re-derives), `_write_gp_snapshot` / `_gp_snapshot_period` / `_tperiods` / `gp_trend` / `save_config`, `account/engine._persist` + its purge, `statement_engine` purge, the journal writer, `account/router.overview` + `_consolidated_pl`; `coa.journal_rows` is the one home for a month's manual journal entries; lock `harness_period_one_spelling.py` (60) — §19.47 |
+| `account/_period.canonical_period` / `period_keys` / `is_canonical_period` / **`period_shape`** / **`incomplete_period_reason`** (code) — **the ONE spelling a month-period is STORED under, every spelling a filter must match, and whether the string is a period a landing MAY store at all.** A second private copy, a period-keyed write that passes the caller's raw string, or a landing that stamps a month with no year, fails the build | code | `commcalc.router._canon_period` (dereferences, no longer re-derives), `_write_gp_snapshot` / `_gp_snapshot_period` / `_tperiods` / `gp_trend` / `save_config`, `account/engine._persist` + its purge, `statement_engine` purge, the journal writer, `account/router.overview` + `_consolidated_pl`; `coa.journal_rows` is the one home for a month's manual journal entries; the refusal at a writer is **`core/period_gate.refuse_incomplete_period`** (and `landing_period`, which adds the canonical spelling, for the commission ledger), dereferenced by all six ingest doors and the five routed writers, the rest pinned shrink-only in `backend/period_gate_pending.txt`; lock `harness_period_one_spelling.py` (146) — §19.47, §CORE-66 |
 | `commcalc.asset_ledger` / `pos_tender_summary` / `inventory_value` — their **arrival** column, newly declared: these three have NO `created_at`, so the default left `last_ingest_at` None and the §19.18 arrival-vs-content diagnosis was dead on them | migrations (unchanged); `FRESHNESS_COLUMN_BY_TABLE` declares `uploaded_at` / `updated_at` / `updated_at` | `_table_feed_freshness` via `data_lineage_registry.freshness_column` — §19.43 |
 | `commcalc.installment_category_rule` (mig 245) — now also **the device an Exec-MTD activation event activated** (`tablet` / new `watch`) · `accessory_config.activation_details_rules.devices` (`{enabled, applies_to}`, no migration) | `POST/DELETE /plan-installments/category-rules` (drop the config memo) · `PUT /accessory-config` | `router._line_rules_resolve` → `line_class.resolve_devices` → `_device_of_lines` (= `installment_category.resolve_chain_category`) → `unit_devices` → `_sales_cell_agg` `_dev_tablet`/`_dev_watch` → `_apply_activation_basis` `act_tablet`/`act_watch` → Exec MTD → `_commission_from_mtd_rows` (§6n) |
 | *(none — §40 One domain creates no table and touches no database; its facts are deploy config, see §18)* | — | — |
@@ -9319,6 +9321,9 @@ October's P&L showing **−$273,625.14** is also not this defect — it is a ful
 expenses ($408,698.02) against five days of revenue, and whether a part-month should carry
 whole-month expenses is a presentation decision for the owner.
 
+
+§19.47b — superseded by **§CORE-66** (the prefixed scheme CORE-01 mandates for a new
+section); the narrative lives there. Kept as a pointer so a reference to 19.47b resolves.
 
 §19.46 **A FEED ROW'S MONTH IS ITS OWN DAY'S MONTH, NEVER THE PERIOD SOMEONE PICKED — the commission
 that was counted twice (owner 2026-10-05: *"check the commission reports for boost as it seems very
@@ -27535,6 +27540,7 @@ status word rather than a blank that reads as nil.
 | CORE-63 | core, commcalc |
 | CORE-64 | core, commcalc |
 | CORE-65 | core |
+| CORE-66 | core, account, commcalc, storeops |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 <!-- SECTION-REGISTER:END -->
@@ -58855,6 +58861,133 @@ deliberately not extended here).
 ---
 
 ---
+
+## §CORE-66 A MONTH NAME WITH NO YEAR IS AN INCOMPLETE PERIOD, REFUSED AT EVERY LANDING
+
+> **Number race, stated so nobody re-derives it.** `main` held CORE up to 64 when this was
+> written and `harness_index_section_register.py` §G requires the ids to be GAPLESS per
+> module, so 65 is the only id this branch can carry. Open PR #803 also titles itself
+> §CORE-65 and was a red draft at the time. PR #803 merged FIRST and kept §CORE-65, so this
+> section is §CORE-66 — the race resolved exactly as the rule says it should. Whichever of two
+> colliding sections merges SECOND renumbers —
+> that is the standing cost of the scheme, not a mistake by either branch.
+
+The hole §19.47's own orphan test could not see (owner 2026-12-03: *"i just up;aded the vendor histpory report and the sales by invoice in vzone from
+sept-nov but no data is upladaing in sales reports, teh p&l is showing sept as 295000 gross profit
+which is wrong"*).
+
+### §CORE-66.1 The instance, measured live
+
+ A tenant's October commission statement was committed through the
+onboarding intake with the free-text period box reading `october`. **1,320 rows and $255,756.67 of
+payout total** landed under the literal `'october'`, matched by NO reader — every report looks a
+month up as `'October 2026'` / `'2026-10'` — so that month's P&L read **$0 revenue, $0 COGS** while
+the data sat in the table. The upload reported success; the landings report called the spelling
+canonical.
+
+### §CORE-66.2 The class
+
+ `_period.parse_period('october')` answers `(10, 0)`: month known, year **ZERO**.
+Every `1 <= pm <= 12 and py` test in the home therefore read a string that unmistakably names a
+month as *"not a month period at all"* — the branch whose whole purpose is to leave `'Q3'` and `''`
+alone. So `canonical_period` stored it verbatim **and `is_canonical_period` declared it correct**,
+by the very function whose documented job (§19.47 above) is to call an unfindable spelling an
+orphan. *"Does this string name a month?"* and *"is this a period a landing may store?"* were one
+answer, and §19.47's lock asked only the first.
+
+### §CORE-66.3 One home, three answers, dereferenced
+
+ `_period.period_shape(raw)` →
+`SHAPE_MONTH` | `SHAPE_MONTH_NO_YEAR` | `SHAPE_NOT_A_PERIOD`. `canonical_period`,
+`is_canonical_period` (now **False** for a year-less month — it IS an orphan, and the loudest kind:
+no spelling of it would be found) and the new `incomplete_period_reason` all dereference it.
+`app/modules/core/period_gate.py` is the ONE place that turns that answer into a
+refusal at a writer, shared by every module, through **two entry points for one rule**:
+`refuse_incomplete_period` raises the 400 and hands the period back BYTE FOR BYTE, and
+`landing_period` does that then returns the canonical spelling. Every door calls the first; the
+commission ledger calls the second, because it already stored the canonical spelling before the gate
+existed. **Refusing and respelling are separate changes, deliberately** — `'2026-10'` is the form
+several landings hand on to their own helpers (`storeops/pto_accrual.month_bounds` splits it on `-`,
+and raised `ValueError` the one build where the gate respelled at the door), so a gate that respells
+breaks callers the refusal was never about. Keeping the refusal additive is what makes it safe to put
+on fourteen writers at once. `landing_period` reuses `refuse_incomplete_period` rather than
+repeating the test, and §J2b fails the build on a second copy. **The year is never invented** — a statement silently
+dated to the current year would be booked to a month its own file never named, the same defect
+wearing a hat; the person is asked for the year in a sentence naming the spelling to type. Nothing
+changes for a complete period, a blank period, or a string that is not a month period.
+
+### §CORE-66.4 Every sibling, found by AST across `app/**`, not by reading the one report
+
+ A landing is any
+function that stamps the caller's `period` on a row it INSERTS. The sweep found **32 in 12 files** —
+the reported door was one of them, and three of the ingest doors never canonicalised **at all**
+(they stored the literal with a ZERO `period_year`).
+
+| writer | before | now |
+|---|---|---|
+| `_ledger_land_rows` (`/commission-ledger/import`, `/import-batch`, `/onboarding/intake/commit`, MA sync) | canonicalised; a year-less month passed through | refuses, **before the family-scoped wipe** — never half-lands |
+| `_ingest_mapped_df` (`/upload-mapped`) | stamped the literal + `period_year=0` | refuses a year-less month; a complete period is stored exactly as typed, as before |
+| `_ingest_custom_report` | same | same |
+| `commission_import_commit` | same | same |
+| `_upload_file_impl` (`/upload/{file_type}`) | stamped the literal | gate, after `require_org`, before the file is read |
+| `_upload_prospect_feed_impl` | same | same |
+| `put_journal`, `save_commission_mtd`, `save_financing_target`, `put_expenses`, `bulk_apply_expenses`, `upsert_expense_system_line`, `run_pto_accrual`, `run_payroll_expenses` | the caller's literal | gate — **after** the authorization call, so an unauthenticated caller is told nothing |
+| `account/router._ACC_MONTHS` | a second month-name table | deleted; `prior_label` dereferences `canonical_period` |
+
+**The remaining 19 are PINNED, not excused:** `backend/period_gate_pending.txt`, shrink-only in both
+directions. Each is there because its period is DERIVED — from another period already canonical,
+from a row's own date, or from a sweep's own clock — so a year-less month cannot reach it today.
+That is a measurement; the harness FAILS the build when a new ungated writer appears **and** when
+one listed there becomes gated and is not removed.
+
+### §CORE-66.5 One home, lock, and what was reported rather than coded around
+
+**ONE HOME:** `app/modules/account/_period.py` (`period_shape` / `incomplete_period_reason`) for the
+rule; `app/modules/core/period_gate.py` for the refusal at a writer
+(`refuse_incomplete_period`, and `landing_period` where the canonical spelling is also wanted).
+
+**WHAT WAS NOT DONE, SO NOBODY RE-DERIVES IT:** the five ingest doors below still STORE a
+non-canonical spelling when one is typed completely — `'2026-10'` stays `'2026-10'`, which every
+reader matches via `period_keys`, so nothing is lost today. Respelling them is a separate, measured
+change against the 19 pinned writers, a §19.47 sibling for a follow-up PR; it is recorded here rather
+than smuggled into the refusal.
+
+**LOCK:** `backend/harness_period_one_spelling.py` grows §I–§K — **146 checks total, DB-free**.
+§I the shape and the live instance, with every complete period and every non-period proved
+unchanged; §J the gate's two entry points, all six ingest doors and the five routed writers by name, the two ORDERS
+that matter (authorize before refusing, refuse before writing), the app-wide AST sweep and the
+shrink-only pin, and that no second month-name table exists; §K negative controls, including that
+the orphan report now flags the live instance; Verified RED on the pre-change tree.
+
+**THE INTEGRATION HALF is `backend/harness_period_gate_integration.py` — 26 checks**, split from
+that file by DEPENDENCY and not by subject: it drives the REAL `_ledger_land_rows` and so imports
+the router and FastAPI, which cannot be done in the dependency-free guard job (§19.25), so it runs
+in the job that installs the backend's dependencies and `harness_ci_pipefail_lock.py` enforces that
+placement. §A the shared gate; §B the real landing — the refusal **and that not one row was written
+and no month was emptied**, then `'october 2026'` landing once under `'October 2026'` with the trace
+reporting the canonical month, and a blank period still landing periodless; §C that the stdlib
+companion still owns the rule and still imports no framework, so the two cannot drift; §D that the
+landing cannot reach a real database.
+
+**Two traps this split exposed, recorded because both make a test pass while proving nothing.**
+(1) `_ledger_land_rows` takes its client as an argument, but `_write_upload_trace` takes NONE and
+calls `sb()` itself — so passing the fake was not enough and the first draft reached the LIVE
+database, leaving six rows in `commcalc.upload_trace`. `sb` is now captured for the whole run and
+§D fails the build if that stops being needed. (2) The fake's `upload_trace` column list was a
+short guess, the insert failed on an undeclared column, and the lander SWALLOWS that failure by
+design — so the assertion about the trace tested nothing and passed. The declaration is now the
+live schema's, and the check asserts a trace was written at all before asserting what it says.
+
+**REPORTED, never coded around.** The 1,320 rows already stored are real money and a relabel is a
+data repair, surfaced for the owner with its undo — not rewritten by this change. The same tenant's
+`$294,771.63` September gross profit is a SEPARATE finding and not this defect: September revenue is
+$72,497.61 and device cost is **$0.00**, so the statement's $229,055.80 equipment rebate
+(contra-COGS) credits a cost that is not there and gross profit comes out larger than all revenue.
+The cost side is missing because that tenant's line-level sales feed (`raw_sales`) has no row after
+2026-08-31 — the sales-by-invoice upload lands in `raw_sales_invoice`, which **no money path reads**
+(§30.13). A contra-COGS with no cost behind it should be surfaced rather than folded silently into
+gross profit; that is the finance module's and is not in this change.
+
 
 ## §COMMCALC-92. EVERY REP WORKING A SCOPE, BESIDE THE SCOPE'S OWN BASELINE — AND THE COLUMN ADDS UP (owner 2026-12-03)
 
