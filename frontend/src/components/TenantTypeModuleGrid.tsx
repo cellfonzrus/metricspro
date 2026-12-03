@@ -141,8 +141,10 @@ export default function TenantTypeModuleGrid({ typeKey, onPickType, compact }: {
     // platform fact and reaches the platform super admin through SetupNotice's detail, nowhere else.
     return (
       <div style={card}>
-        <SetupNotice lead="Kinds of tenant are not set up on this server yet, so nothing can be assigned by kind of tenant."
-                     detail="core.tenant_vertical" />
+        {/* The house sentence alone, with no lead of our own: SETUP_NOTICE already says what the
+            reader can DO about it, and a lead that restated the gap would be display copy naming an
+            open setup gap with no way to act on it (harness_setup_fix §I). */}
+        <SetupNotice detail="core.tenant_vertical" />
       </div>
     )
   }
@@ -176,7 +178,7 @@ export default function TenantTypeModuleGrid({ typeKey, onPickType, compact }: {
 
       {data.module_registry_ready === false && (
         <div style={{ ...card, borderColor: 'var(--amber)' }}>
-          The module registry could not be read on this database, so <b>nothing is assignable by kind
+          The module registry could not be read on this server, so <b>nothing is assignable by kind
           of tenant</b> and every module below says so. Nothing has fallen back to a built-in list.
         </div>
       )}
