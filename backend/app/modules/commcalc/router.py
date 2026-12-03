@@ -3530,7 +3530,7 @@ def _import_admin_strict():
 def _require_import_admin(authorization, org_id):
     """REACHING an IMPORT CHANNEL (portal credentials, mailbox rules, schedules) is a settings action.
 
-    READS TOO, from 2026-12-03 (index §COMMCALC-94). This gate was written for the EDIT and put on
+    READS TOO, from 2026-12-03 (index §COMMCALC-95). This gate was written for the EDIT and put on
     the edit alone, and "the surface is gated" was then read off the Save button. It was not: each
     of the six sweep config screens had a gated PUT and an OPEN GET beside it, so any signed-in
     member of the tenant could read back the mailbox address, the IMAP/FTP host, the portal URL and
@@ -3561,7 +3561,7 @@ def _require_import_admin(authorization, org_id):
     token" and 401s a caller that may already be gated. Two exist across the tree: `supply` passes
     the operator's token through to `save_data_source`, and `supply`'s catalog read reaches the
     live-login WORK through `_live_login_start_body` (the act, not the route) behind its own
-    `_require_vendor_admin` — §COMMCALC-94 states why. `harness_commcalc_import_authority.py` §F
+    `_require_vendor_admin` — §COMMCALC-95 states why. `harness_commcalc_import_authority.py` §F
     fails the build if a third one appears. Break-glass anyway: IMPORT_ADMIN_STRICT=0."""
     try:
         from app.modules.core.router import _uid_from_token, _resolve_caller, _can_edit_setting
@@ -3575,7 +3575,12 @@ def _require_import_admin(authorization, org_id):
             return
         raise HTTPException(401, "Sign in to see or change import connections.")
     try:
-        caller = _resolve_caller(sb(), uid)
+        # RESOLVED AS THE TENANT BEING ASKED ABOUT, not as whichever membership happens to be the
+        # login's default (§COMMCALC-95, 2026-12-03). `active_org` is honoured only when it names one
+        # of this login's own memberships, so passing the request's org here cannot invent access —
+        # it makes a MULTI-TENANT operator's role in THIS tenant the role that answers, which is the
+        # only reading of "may you see this connection" that is true for every tenant.
+        caller = _resolve_caller(sb(), uid, active_org=org_id)
     except Exception:
         if not _import_admin_strict():
             return
@@ -3585,7 +3590,21 @@ def _require_import_admin(authorization, org_id):
             return
         raise HTTPException(403, "This login isn't attached to a tenant, so it can't see import "
                                  "connections. Ask an administrator to add you.")
-    if caller.get("super_admin") or _can_edit_setting(caller, "import_health"):
+    # A PLATFORM SUPER-ADMIN crosses tenants deliberately (the no-rewrite bypass in
+    # tenant_middleware exists for exactly that), so the tenant test below is not applied to them.
+    if caller.get("super_admin"):
+        return caller
+    # ★ THE TENANT TEST, added 2026-12-03 (§COMMCALC-95). ★ `MULTI_TENANT_ENFORCE` is OFF by
+    # default (app/main.py), so the middleware's org_id rewrite cannot be relied on to have already
+    # pinned the tenant: without this, a member of ANOTHER tenant holding `import_health` in their
+    # own org could read this org's mailbox, IMAP/FTP host and portal rules by passing `?org_id=`.
+    # The grant is per tenant, so the answer must be too (owner directive 2026-10-30). No lockout:
+    # `active_org` above already resolved a multi-tenant login to its row IN THIS tenant, so a
+    # member asking about a tenant they belong to matches by construction.
+    if (caller.get("org_id") or "") != (org_id or ""):
+        raise HTTPException(403, "This login isn't a member of that company, so it can't see its "
+                                 "import connections.")
+    if _can_edit_setting(caller, "import_health"):
         return caller
     raise HTTPException(403, "You don't have permission to see or change import connections. Ask "
                              "an administrator to grant your role the 'Import Health' setting.")
@@ -44997,7 +45016,7 @@ def data_source_pull_diagnostic(sid: str, org_id: str = ORG_ID, authorization: s
 def _live_login_start_body(sid: str, org_id: str, confirm: bool = False) -> dict:
     """Start (or replace) the live-login session for this source — THE ACT, with no gate of its own.
 
-    ★ WHY THE ACT IS NOT THE ROUTE (index §COMMCALC-94, 2026-12-03). ★ `supply` reaches this work
+    ★ WHY THE ACT IS NOT THE ROUTE (index §COMMCALC-95, 2026-12-03). ★ `supply` reaches this work
     IN-PROCESS — `supply/router._read_catalog_via_portal` calls it behind its OWN gate
     `_require_vendor_admin`, the gate §CORE-57.1 ruled on for "sign in at a vendor with the tenant's
     stored password". Calling the ROUTED function from Python binds FastAPI's `Header` default to a
