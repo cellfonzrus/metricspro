@@ -36,33 +36,48 @@ const T = await importSrc('@/lib/tile-hubs')
 
 // THE EXPECTED SETS, DECLARED AT MODULE LEVEL AND ASSERTED BY EQUALITY (harness_subject_set_lock §B1:
 // a lock that bounds a size instead of naming its members is a lock that passes over a missing member).
-const WORKFLOW_GROUP = {
-  employee_setup: 'Workforce',
-  schedule_week: 'Workforce',
-  payroll_run: 'Payroll & HR',
+// ONE DECLARATION PER WORKFLOW, carrying every fact this file asserts about it, so a fourth flow
+// cannot be half declared — which is how a lock comes to check three of a row's five facts.
+//
+// `hub` is the HAND-WOVEN hub page that renders the workflow's tile, or null when its group's tiles
+// come from the generic `/hub/<slug>` door instead (`subsFromItemTiles`, which reads the same `tile`
+// field). "this group has no hub" and "this group's hub is the generic one" are different facts and
+// only the first is a defect, so the difference is declared rather than left implicit.
+//
+// `module` and `scopes` are the row's EXISTING permission surface, asserted by equality so a tile
+// placement cannot re-seed a role. They differ per group on purpose: a workflow row inherits the
+// module and scope tier of the group it sits in, and one literal across all of them would force a
+// flow to claim a module it has nothing to do with.
+const WORKFLOW = {
+  employee_setup: { group: 'Workforce', hub: '/storeops',
+                    board: '/storeops/setup/employee-workflow', tile: 'Employee Setup Workflow',
+                    module: 'storeops', scopes: ['all', 'market'] },
+  schedule_week: { group: 'Workforce', hub: '/storeops',
+                   board: '/storeops/schedule-workflow', tile: 'Scheduling Workflow',
+                   module: 'storeops', scopes: ['all', 'market'] },
+  payroll_run: { group: 'Payroll & HR', hub: '/payroll',
+                 board: '/storeops/payroll-workflow', tile: 'Payroll Run Workflow',
+                 module: 'storeops', scopes: ['all', 'market'] },
+  // §COMMCALC-07.8, 2026-12-03 — getting a report emailed in and measured. Integrations & Imports
+  // has no hand-woven hub page; its tiles come from the generic door.
+  email_feed_setup: { group: 'Integrations & Imports', hub: null,
+                      board: '/commcalc/email-feed-workflow', tile: 'Emailed Report Workflow',
+                      module: 'commissions', scopes: ['all'] },
 }
-const WORKFLOW_HUB = {
-  employee_setup: '/storeops',
-  schedule_week: '/storeops',
-  payroll_run: '/payroll',
-}
-const WORKFLOW_BOARD = {
-  employee_setup: '/storeops/setup/employee-workflow',
-  schedule_week: '/storeops/schedule-workflow',
-  payroll_run: '/storeops/payroll-workflow',
-}
-const WORKFLOW_TILE = {
-  employee_setup: 'Employee Setup Workflow',
-  schedule_week: 'Scheduling Workflow',
-  payroll_run: 'Payroll Run Workflow',
-}
+const KEYS = Object.keys(WORKFLOW)
+const HAND = KEYS.filter(k => WORKFLOW[k].hub)              // rendered by a hand-woven hub page
+const GENERIC = KEYS.filter(k => !WORKFLOW[k].hub)          // rendered by the generic /hub/ door
+const WORKFLOW_GROUP = Object.fromEntries(KEYS.map(k => [k, WORKFLOW[k].group]))
+const WORKFLOW_HUB = Object.fromEntries(HAND.map(k => [k, WORKFLOW[k].hub]))
+const WORKFLOW_BOARD = Object.fromEntries(KEYS.map(k => [k, WORKFLOW[k].board]))
+const WORKFLOW_TILE = Object.fromEntries(KEYS.map(k => [k, WORKFLOW[k].tile]))
 
 // Every NAV row that declares itself a guided workflow, with the group it sits in.
 const rows = []
 for (const g of R.NAV) for (const it of g.items) if ((it.workflow || '').trim()) rows.push({ group: g.group, ...it })
 
 section('A. the declaration — one row per workflow, carrying the whole fact')
-ck('A1  the workflow keys NAV declares are exactly the three indexed flows',
+ck('A1  the workflow keys NAV declares are exactly the indexed flows',
    eq([...new Set(rows.map(r => r.workflow))].sort(), Object.keys(WORKFLOW_GROUP).sort()),
    rows.map(r => r.workflow))
 ck('A2  no workflow is declared twice (a second row is the copy this file exists to stop)',
@@ -77,7 +92,8 @@ ck('A5  every row carries the line its tile shows (a tile with no words is a dea
 ck('A6  every row is tileOnly — the sidebar is cleaned up only BECAUSE the hub tile covers it',
    rows.every(r => r.tileOnly === true))
 ck('A7  every row keeps its module and scopes, so no permission surface moved with the tile',
-   rows.every(r => r.module === 'storeops' && eq(r.scopes, ['all', 'market'])),
+   rows.every(r => r.module === WORKFLOW[r.workflow].module
+                && eq(r.scopes, WORKFLOW[r.workflow].scopes)),
    rows.map(r => [r.workflow, r.module, r.scopes]))
 
 section('B. the placement — the owner\'s ask, asserted by equality')
@@ -92,7 +108,7 @@ ck('B3  every declared group is a real NAV group', [...new Set(Object.values(WOR
 section('C. the tiles a hub renders are DERIVED from those rows')
 const byHub = Object.fromEntries([...new Set(Object.values(WORKFLOW_HUB))]
   .map(h => [h, T.workflowTileGroups(h)]))
-ck('C1  each hub renders exactly the workflows its own group declares',
+ck('C1  each hand-woven hub renders exactly the workflows its own group declares',
    Object.entries(byHub).every(([hub, tiles]) => eq(tiles.map(t => t.title).sort(),
      Object.keys(WORKFLOW_HUB).filter(k => WORKFLOW_HUB[k] === hub).map(k => WORKFLOW_TILE[k]).sort())),
    Object.fromEntries(Object.entries(byHub).map(([h, t]) => [h, t.map(x => x.title)])))
@@ -126,10 +142,27 @@ ck('E1  an ordinary row that declares a `tile` is NOT turned into a workflow til
    nonWorkflow.length > 0 && !Object.values(byHub).flat()
      .some(t => nonWorkflow.some(it => it.href === t.items[0].href)), nonWorkflow.length)
 ck('E2  every emitted tile is traceable to a row that declares a workflow',
-   Object.values(byHub).flat().length === rows.length)
-ck('E3  the two hubs partition the workflows — none is in both, none in neither',
+   Object.values(byHub).flat().length === HAND.length,
+   [Object.values(byHub).flat().length, HAND.length])
+ck('E3  the hand-woven hubs partition THEIR workflows — none in both, none in neither',
    eq(Object.values(byHub).flat().map(t => t.items[0].href).sort(),
-      Object.values(WORKFLOW_BOARD).sort()))
+      HAND.map(k => WORKFLOW_BOARD[k]).sort()))
+// A GENERIC-HUB WORKFLOW MUST NOT BE ADOPTED BY A HAND-WOVEN HUB, and must still reach a tile.
+// Without the second half, declaring `hub: null` would be a way to excuse a workflow from having a
+// tile at all — which is the dead card this whole file exists to stop.
+ck('E4  a workflow whose group has no hand-woven hub is not rendered by one either',
+   !Object.values(byHub).flat().some(t => GENERIC.some(k => t.items[0].href === WORKFLOW_BOARD[k])),
+   Object.values(byHub).flat().map(t => t.items[0].href))
+for (const k of GENERIC) {
+  const group = R.NAV.find(g => g.group === WORKFLOW[k].group)
+  const subs = group ? T.subsFromItemTiles(group.items) : []
+  const mine = subs.find(sub => sub.name === WORKFLOW[k].tile)
+  ck(`E5.${k}  the generic hub door still gives it a tile of its own, holding only its board`,
+     !!mine && mine.items.length === 1 && mine.items[0].href === WORKFLOW_BOARD[k],
+     mine ? mine.items.map(i => i.href) : subs.map(x => x.name))
+  ck(`E6.${k}  ...and its group really carries a /hub/ entry for that door to render on`,
+     !!group && group.items.some(it => String(it.href || '').startsWith('/hub/')))
+}
 
 console.log(`\n${pass} passed / ${fail} failed`)
 process.exit(fail ? 1 : 0)

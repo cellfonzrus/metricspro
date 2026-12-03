@@ -70,20 +70,38 @@ HUB_PAGES = {
 # `len(derived) >= 3` passes over a missing member, which is the defect harness_subject_set_lock §B1
 # was written to end. A fourth workflow turns §A1/§B1 red until it is named here WITH its group.
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-#: workflow key → the house NAV group its row must sit in. The owner's ask, in one place.
-EXPECTED_GROUP = {
-    "employee_setup": "Workforce",
-    "schedule_week": "Workforce",
-    "payroll_run": "Payroll & HR",
+#: workflow key → everything this lock declares about WHERE its row lives and what must not have
+#: moved with it. One dict rather than four parallel ones, so a fourth workflow cannot be half
+#: declared — which is how a lock comes to assert three of a row's four facts.
+#:
+#: `module` and `scopes` are the row's EXISTING permission surface, asserted by equality so the tile
+#: placement cannot re-seed a role (§E). They differ per group on purpose: a workflow row inherits
+#: the module and the scope tier of the group it sits in, and asserting one literal across all of
+#: them would force the fourth flow to claim a module it has nothing to do with.
+EXPECTED_ROW = {
+    "employee_setup": {"group": "Workforce", "tile": "Employee Setup Workflow",
+                       "module": "storeops", "scopes": ["all", "market"]},
+    "schedule_week": {"group": "Workforce", "tile": "Scheduling Workflow",
+                      "module": "storeops", "scopes": ["all", "market"]},
+    "payroll_run": {"group": "Payroll & HR", "tile": "Payroll Run Workflow",
+                    "module": "storeops", "scopes": ["all", "market"]},
+    # §COMMCALC-07.8, 2026-12-03 — getting a report emailed in and measured. It sits in Integrations
+    # & Imports, whose tiles are served by the GENERIC `/hub/…` door rather than a hand-woven hub
+    # page: that door reads the same `tile` field (§D9), so the row is the one home either way and
+    # no second hub page had to be written for it.
+    "email_feed_setup": {"group": "Integrations & Imports", "tile": "Emailed Report Workflow",
+                         "module": "commissions", "scopes": ["all"]},
 }
-#: NAV group → the hand-woven hub page that renders its workflow tiles.
-GROUP_HUB = {"Workforce": "/storeops", "Payroll & HR": "/payroll"}
+EXPECTED_GROUP = {k: v["group"] for k, v in EXPECTED_ROW.items()}
 #: workflow key → the master tile it IS (never one it sits inside).
-EXPECTED_TILE = {
-    "employee_setup": "Employee Setup Workflow",
-    "schedule_week": "Scheduling Workflow",
-    "payroll_run": "Payroll Run Workflow",
-}
+EXPECTED_TILE = {k: v["tile"] for k, v in EXPECTED_ROW.items()}
+#: NAV group → the HAND-WOVEN hub page that renders its workflow tiles. A group absent from here is
+#: served by the generic `/hub/<slug>` door, which is declared below — stated rather than left
+#: implicit, because "this group has no hub" and "this group's hub is the generic one" are different
+#: facts and only one of them is a defect.
+GROUP_HUB = {"Workforce": "/storeops", "Payroll & HR": "/payroll"}
+#: NAV groups whose workflow tiles come from the generic hub door (`subsFromItemTiles`).
+GENERIC_HUB_GROUPS = {"Integrations & Imports"}
 
 PASS = 0
 FAIL = 0
@@ -185,8 +203,18 @@ ok(_placed.get("payroll_run") == "Payroll & HR",
    "§B2 THE REPORTED DEFECT: the payroll run is out of the Workforce group")
 ok(all(g in dict(NAV) for g in EXPECTED_GROUP.values()),
    "§B3 every declared group is a real NAV group")
-ok(set(GROUP_HUB) == set(EXPECTED_GROUP.values()),
-   "§B4 every group that holds a workflow has a hub page declared for it", sorted(GROUP_HUB))
+ok(set(GROUP_HUB) | GENERIC_HUB_GROUPS == set(EXPECTED_GROUP.values()),
+   "§B4 every group that holds a workflow has a hub declared for it — a hand-woven page or the "
+   "generic door, and never neither", sorted(set(GROUP_HUB) | GENERIC_HUB_GROUPS))
+ok(not (set(GROUP_HUB) & GENERIC_HUB_GROUPS),
+   "§B4b no group is served by BOTH doors — two hubs rendering one group's tiles is the duplicate "
+   "this file exists to stop")
+for _grp in sorted(GENERIC_HUB_GROUPS):
+    # The generic door groups a group's items by their own `tile`, so a workflow row there becomes
+    # its own master tile with no hub page typing anything. What must hold is that the group really
+    # has a `/hub/…` entry: without one the tile is reachable from the menu and nowhere else.
+    ok(any(str(r["href"]).startswith("/hub/") for r in dict(NAV)[_grp]),
+       "§B4c %s carries a /hub/ entry, so its workflow tile has a hub to appear on" % _grp)
 for _hub, _path in sorted(HUB_PAGES.items()):
     _grp = [g for g, h in GROUP_HUB.items() if h == _hub][0]
     ok([r["href"] for r in dict(NAV)[_grp] if r["href"] == _hub] == [_hub],
@@ -251,9 +279,10 @@ ok("subsFromItemTiles" in hubs,
 # ── §E nothing moved but the placement ───────────────────────────────────────────────────────────
 print("\n§E  no permission surface moved with the tile")
 for r in sorted(WF_ROWS, key=lambda x: x["workflow"]):
-    ok(r["module"] == "storeops" and r["scopes"] == ["all", "market"],
-       "§E1 %s keeps module 'storeops' + scopes ['all','market'] — byte-identical, nothing re-seeded"
-       % r["workflow"], (r["module"], r["scopes"]))
+    _want = EXPECTED_ROW[r["workflow"]]
+    ok(r["module"] == _want["module"] and r["scopes"] == _want["scopes"],
+       "§E1 %s keeps module %r + scopes %r — byte-identical, nothing re-seeded"
+       % (r["workflow"], _want["module"], _want["scopes"]), (r["module"], r["scopes"]))
     ok(r["tileOnly"] is True,
        "§E2 %s stays tileOnly — and now has a tile of its own, so nothing is stranded" % r["workflow"])
 
@@ -277,9 +306,12 @@ ok(sorted(r["workflow"] for r in _two) != sorted(EXPECTED_GROUP),
    "§F6 a second row for one workflow is caught")
 _fourth = dict(EXPECTED_GROUP, late_flow="Workforce")
 ok(set(INDEXED) != set(_fourth), "§F7 a workflow nobody placed (or placed twice) is caught")
+_moved = [dict(r, module="storeops") for r in WF_ROWS]
+ok(any(x["module"] != EXPECTED_ROW[x["workflow"]]["module"] for x in _moved),
+   "§F8a re-seeding a row's module to another group's is caught")
 _nofield = [dict(r, tile="") for r in WF_ROWS]
 ok({r["workflow"]: r["tile"] for r in _nofield} != EXPECTED_TILE,
-   "§F8 a row that stops naming its tile is caught")
+   "§F9 a row that stops naming its tile is caught")
 
 print("\n%d passed, %d failed" % (PASS, FAIL))
 sys.exit(1 if FAIL else 0)

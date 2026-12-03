@@ -1958,7 +1958,29 @@ _all_routes = _flatten_routes(real_app.routes)
 # tiers gets a surface that SAYS so rather than a borrowed ladder. The integration tests prove two
 # tenants on the same request shape each get their own thresholds, in both seeding orders, with a
 # ratio that is one tenant's tier 1 and the other's tier 3 so a leak cannot read as a pass.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1884"))
+# 1884 -> 1886, 2026-12-03 (PR for §COMMCALC-07.8, the Emailed Report Workflow board). RE-VERIFIED
+# THE HOUSE WAY BEFORE RE-PINNING: `git fetch origin main` first, then
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly TWO added routes and
+# none removed:
+#   GET /commcalc/email-feed-workflow                            — the seven-step board
+#   GET /commcalc/email-feed-workflow/{source_id}/{report_key}   — one declared report's own rail
+# Independently cross-checked by comparing `path_redact.route_templates(app.main.app)` on this tree
+# against a clean `origin/main` worktree: 1566 -> 1568 distinct templates, and `diff` names exactly
+# those two paths — nothing else added and nothing removed.
+# Gate: `require_org` is the first statement of both handlers, and neither path is declared in
+# `core/rep_surface`, so `api_allowed`'s default-deny refuses a confined employee at the middleware
+# before the handler runs (verified in the security pass, §CORE-66.5/F5).
+# Money: NONE, and structurally so. Both routes are GETs that write nothing and recompute nothing;
+# the board reads declarations and the landed-row counts that already exist, and no ledger, rate,
+# amount, period or commission figure is read or written.
+# Cross-tenant negatives: every read goes through this module's single `_rows` helper, which applies
+# `.eq("org_id", org_id)` once — `test_the_board_has_exactly_one_org_filter_so_none_can_be_forgotten`
+# fails the build if a second inline org filter appears, and the integration tests give two tenants
+# the SAME report key and the SAME category key so that only the org scope separates them. ARMED:
+# removing that filter fails 13 of those tests. No secret can reach either response — the mailbox
+# select names its columns and carries no password, and `portal_secret` seals the credential fields
+# the source select never asks for.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1886"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

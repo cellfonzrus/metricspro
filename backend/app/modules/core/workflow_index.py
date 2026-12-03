@@ -57,6 +57,7 @@ PURE: no I/O, no database client, no framework import. Proof: `backend/harness_w
 """
 from __future__ import annotations
 
+from app.modules.commcalc import email_feed_flow as _feed
 from app.modules.storeops import employee_setup_flow as _emp
 from app.modules.storeops import payroll_run_flow as _pay
 from app.modules.storeops import schedule_week_flow as _sch
@@ -94,6 +95,17 @@ WORKFLOWS = (
         "board": "/storeops/payroll-workflow",
         "index": "STOREOPS-16",
         "shape": _pay.shape,
+    },
+    # THE FOURTH, and the one that shows the index did its job: it is a commcalc flow, its steps
+    # cross three modules (imports, closing's categories, the daily figures), and it needed one row
+    # here plus one NAV row to get Back, Next and a tile of its own. Nothing else had to change.
+    {
+        "key": "email_feed_setup",
+        "title": "Getting a report emailed in",
+        "subject": "this report",
+        "board": "/commcalc/email-feed-workflow",
+        "index": "COMMCALC-07.8",
+        "shape": _feed.shape,
     },
 )
 

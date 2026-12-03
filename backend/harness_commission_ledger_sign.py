@@ -284,6 +284,18 @@ for mod in (CL, CM, FS):
 # back off the live module with inspect — not a line range that would drift.
 import inspect
 from app.modules.commcalc import router as R
+# ONE HOME (§CORE-52): "which paths does this app serve" is read from `app/core/route_table.py`.
+# This file used to walk `R.router.routes` for `.path` — since fastapi 0.141 `include_router()`
+# leaves a lazy `_IncludedRouter` with no `.path`, so that walk breaks (or, with a `getattr`
+# default, silently misses every route of an included sub-router) the moment one is included
+# into the commcalc router. It was, 2026-12-03, by `email_feed_api`. The served path is the
+# one a caller can address, prefix and all — the relative form is the §CORE-52 trap.
+from app.main import app as _APP
+from app.core.route_table import route_surface as _route_surface, served_paths as _served_paths
+_SERVED, _SURFACE = set(_served_paths(_APP)), _route_surface(_APP)
+def _methods(path):
+    return {m for p, m in _SURFACE if p == path}
+
 LEDGER_FUNCS = ["_ledger_convention", "_ledger_convention_for", "_ledger_footer_drop",
                 "_ledger_source_rules", "commission_ledger_import", "commission_ledger_analyze",
                 "commission_ledger_summary", "commission_ledger_observed_types",
@@ -1008,7 +1020,7 @@ check("the guard is WIRED into both landing paths (file import + MA refresh), BE
       and sync_src.index("_ledger_bucket_guard(") < sync_src.index("_ledger_land_rows(")
       and ".insert(rows[i:i + 500])" not in sync_src)
 check("the registry endpoints are mounted and the Category Map / templates / summary / by-rep payloads carry the registry",
-      all(p in [rt.path for rt in R.router.routes] for p in ("/commcalc/commission-buckets", "/commcalc/commission-buckets/{key}"))
+      all(p in _SERVED for p in ("/api/v1/commcalc/commission-buckets", "/api/v1/commcalc/commission-buckets/{key}"))
       and all('"buckets"' in inspect.getsource(getattr(R, f)) for f in ("get_commission_category_map", "commission_ledger_templates", "commission_ledger_by_rep"))
       and "buckets=_buckets" in inspect.getsource(R.commission_ledger_summary))
 check("the bucket writer validates the P&L link against the chart and is admin-gated; a column-backed key cannot be deleted",
