@@ -107,10 +107,12 @@ export default function DailyTargetsPage() {
   const [rep, setRep] = useState('')
   const [detail, setDetail] = useState<CalResp | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
-  // The goal the Store Summary and the Target Calendar are reported against. EMPTY until the
-  // axis has loaded, then the axis's own first entry — never a category spelled here.
-  const [sumGoal, setSumGoal] = useState<string>('')
-  const [calCat, setCalCat] = useState<CatKey>('')
+  // WHAT THE VIEWER PICKED, not what is reported. '' means "nothing picked yet", and the goal
+  // actually reported is DERIVED below. Storing the resolved goal instead would need an effect to
+  // keep it in step with the axis, and a state that mirrors a prop is a state that can disagree
+  // with it — `react-hooks/set-state-in-effect` names exactly that, and it is right.
+  const [pickedGoal, setPickedGoal] = useState<string>('')
+  const [pickedCalCat, setPickedCalCat] = useState<string>('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [freshness, setFreshness] = useState<{ daily?: any; dlar?: any } | null>(null)
   // RULE FIVE standardized filters — store(s) / market(s) / rep(s), applied SERVER-SIDE to the summary.
@@ -132,6 +134,14 @@ export default function DailyTargetsPage() {
   const drill = useDrillTile(detail?.drilldown || {})
   // The picked goal's own label and unit, read from the axis — so a dollars goal cannot print as a
   // count and the header cannot name a goal the tenant does not have.
+  // THE AXIS DECIDES WHICH GOAL IS REPORTED, NOT THIS FILE — derived, never stored. A pick the
+  // viewer made stands; a pick the axis no longer carries (the goal type was deleted, or the period
+  // has a different set of declarations) falls back rather than reporting against nothing; and
+  // before the axis has loaded the fall back IS the axis's first entry, so nothing renders empty.
+  const goalOf = (picked: string) =>
+    (picked && CATS.some(c => c.key === picked)) ? picked : defaultSummaryGoal(CATS)
+  const sumGoal = goalOf(pickedGoal)
+  const calCat = goalOf(pickedCalCat) as CatKey
   const goalCat = CATS.find(c => c.key === sumGoal)
   const goalLabel = goalCat?.label || 'Goal'
   const goalIsMoney = goalCat?.unit === 'dollars'
@@ -140,16 +150,6 @@ export default function DailyTargetsPage() {
   const goalVal = (v: number | null, dp = 0) => (v === null ? '—' : goalIsMoney ? fmt(v) : fmtN(v, dp))
 
   useEffect(() => { loadSummary() }, [period, selStores, selMarkets, selReps])
-  // THE AXIS DECIDES WHICH GOAL OPENS, NOT THIS FILE. Both selections follow the axis the moment
-  // it arrives, and a selection the viewer has already made is never overwritten — except when the
-  // axis no longer carries it (the goal type was deleted, or the period changed to one that has a
-  // different set of declarations), in which case holding it would report against nothing.
-  useEffect(() => {
-    const fallback = defaultSummaryGoal(CATS)
-    const has = (k: string) => CATS.some(c => c.key === k)
-    setSumGoal(g => (g && has(g) ? g : fallback))
-    setCalCat(g => (g && has(g) ? g : fallback) as CatKey)
-  }, [CATS])
   useEffect(() => { if (storeCode) loadDetail() }, [storeCode, scope, rep, period])
   useEffect(() => { loadFreshness() }, [period])
 
@@ -344,7 +344,7 @@ export default function DailyTargetsPage() {
           <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span>Store Summary —</span>
             <select className="input" style={{ fontSize: 13, padding: '4px 8px', width: 170, fontWeight: 600 }}
-              value={sumGoal} onChange={e => setSumGoal(e.target.value)}
+              value={sumGoal} onChange={e => setPickedGoal(e.target.value)}
               title="Which goal these columns report. Every goal your business has declared is here.">
               {summaryGoalOptions(CATS).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
             </select>
@@ -713,7 +713,7 @@ export default function DailyTargetsPage() {
               <div style={{ fontWeight: 600 }}>Target Calendar</div>
               <div style={{ display: 'flex', gap: 4 }}>
                 {CATS.map(c => (
-                  <button key={c.key} className="btn" onClick={() => setCalCat(c.key)} style={{
+                  <button key={c.key} className="btn" onClick={() => setPickedCalCat(c.key)} style={{
                     background: calCat === c.key ? 'var(--accent)' : 'transparent',
                     color: calCat === c.key ? 'var(--c-fg-ffffff)' : 'var(--text2)', fontSize: 12, padding: '4px 10px',
                   }}>{c.label}</button>

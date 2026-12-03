@@ -144,9 +144,20 @@ print()
 print("§F — THE AXIS DECIDES WHICH GOAL OPENS")
 check('F1 the opening goal comes from `defaultSummaryGoal(CATS)`',
       'defaultSummaryGoal(CATS)' in PAGE_CODE)
-check('F2 a selection the axis no longer carries is dropped rather than held',
-      'has(g) ? g : fallback' in PAGE_CODE,
+# F2 ASSERTS THE RULE AND THE SHAPE, not one spelling of it. The first version of this pinned
+# `has(g) ? g : fallback`, which was an EFFECT syncing the resolved goal into state — and
+# `react-hooks/set-state-in-effect` was right to refuse it: a state mirroring a prop is a state that
+# can disagree with it. The goal is DERIVED now, so what the lock must hold is (a) a pick the axis no
+# longer carries falls back rather than reporting against nothing, and (b) it is derived rather than
+# stored, because storing it is how the drift comes back.
+check('F2 a pick the axis no longer carries falls back rather than being held',
+      re.search(r"CATS\.some\(c => c\.key === picked\)\s*\)\s*\?\s*picked\s*:\s*defaultSummaryGoal",
+                PAGE_CODE) is not None,
       'holding a deleted goal type would report against nothing')
+check('F2b ...and the reported goal is DERIVED, never synced into state by an effect',
+      'const sumGoal = goalOf(' in PAGE_CODE
+      and not re.search(r"setSumGoal|setCalCat\(", PAGE_CODE),
+      'a state mirroring the axis is a state that can disagree with it')
 check('F3 the default is the axis\'s FIRST entry and not a name',
       "(cats || [])[0]?.key" in HOME_CODE)
 
