@@ -257,6 +257,7 @@ Primary code homes:
 | CORE-62 | **A gate nobody asks is not a gate** | *"there are so many modules in integrations and uploads which are not requried by every tenant, the superadmin dashboard should have the abaility to gate out the non-required uploads"*. The screen he describes already existed and already stored his decision — and a company set to `gated` was still offered 27 of 31 report kinds and 17 upload routes, because the one body every upload surface reads never asked the tenant for its posture. The visibility function had taken that argument since the gate shipped, with a safe default so the gate could ship without touching a caller, and four callers then answered the question without asking it — including the CONNECTOR endpoint next door, found by this change's own lock on the day the other half was fixed. Which surfaces were ungated, why does a shared fact with a safe default un-wire itself, why is `inherit` asserted byte-identical before anything else, and why is the lock an AST walk rather than a source-text search? |
 | CORE-63 | **After an upload, say where the data went** | *"i used the sales transaction , it is good and it mapped but to see the data uploade din case of ny logistics - the user shouldbe gusessing a link where the data is uploaded should be given to the user after uploading"*. The platform has had one answer to "where will this show up" since 2026-09-20, rendered as a link on every upload surface — and the table the owner actually landed in was not in the map, so the only sales route a tenant with no declared POS has answered "no report reads this upload yet" about rows the daily incentive reads to decide pay. The hand-upload door never asked the question at all, because the one answer took a registry row and that route is not a report-kind upload. Which readers were missing, what single shape now answers for a table as well as for a row, why is the link withheld after an empty parse, and how many of the 24 declared feeds still cannot answer at all? |
 | CORE-64 | **A parameter the platform supplies must be declared where the platform can reach it** | *"That data source was not found for this company."* — the owner, trying to hand-deliver his own company's mapped sales report. One endpoint of 600 took its tenant as a `Form` field, which FastAPI fills from the multipart body alone, while the middleware that scopes a request rewrites the query string; the browser was already sending the right value and it could not arrive. The parameter fell back to its default, the house-org literal, so the door worked for exactly one tenant and failed identically for every other. Why did nothing look wrong, what in the same file already said so in a comment, what does the empty state of three tables prove about where the request died, and why is the lock an AST walk whose own fix would fool a text search? |
+| COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
 | CORE-32 | **A guard that reads source code must be told f-strings exist** | Found by running the suite on a newer interpreter than CI's: the guard that stops our own setup internals reaching a customer was RED on Python 3.13 and GREEN on 3.11. PEP 701 stopped making an f-string one string token, so it had stopped seeing f-strings — and the same file held a SECOND reader of the same fact that had been taught the new shape. What proves a capability that depends on the interpreter, when CI pins one? |
@@ -27516,6 +27517,7 @@ status word rather than a blank that reads as nil.
 | CORE-62 | core, commcalc |
 | CORE-63 | core, commcalc |
 | CORE-64 | core, commcalc |
+| COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 <!-- SECTION-REGISTER:END -->
 
@@ -58180,6 +58182,120 @@ of zero) § §COMMCALC-88 (the rep-facing surface of the same principle) § §CO
 register).
 
 ---
+
+## §COMMCALC-90. A DECLARED SIGN CONVENTION IS HONOURED ON EVERY LANDING, OR IT IS A QUESTION ASKED AND THROWN AWAY (owner 2026-12-03)
+
+### §COMMCALC-90.1 Where it was found
+
+NY LOGISTICS' own UPS Store sales export, hand-delivered: 98 lines for 29 November 2026, 67 receipts,
+one operator — and **every amount negative**, `Quantity` −1 on every line, totalling −$757.47. Loaded
+exactly as written (the platform does not guess a tenant's sign), and the question put to the owner:
+does his export write sales negative, or are these 98 lines really returns?
+
+Asking it exposed that the platform could not act on either answer.
+
+### §COMMCALC-90.2 The defect, stated as a class
+
+The fact "what does this file's sign mean" has **one home and one declaration**:
+`commcalc.column_mapping.sign_convention` (mig `1006`, extended by `1008`), whose whole vocabulary is
+`commission_ledger.SIGN_CONVENTIONS` and whose resolver is `commission_ledger.convention_named` /
+`signed_amount` — *"THE ONE PLACE A FEED'S OWN SIGN IS TURNED INTO THE PLATFORM'S"*, in that module's
+own words.
+
+**Exactly one caller dereferenced it.** `commission_ledger.convention_from_mapping` reads it on the
+ledger import. Every other landing goes through `column_mapping.map_records`, which mapped the money
+column **raw**:
+
+| caller | what it lands | honoured the declaration |
+| --- | --- | --- |
+| `commission_ledger` import (`router._ledger_map_records`, `ledger_ma_sync`) | `commission_statement_line` | **yes** |
+| `router.upload_mapped` → `_ingest_mapped_df` | every `column_mapping.TABLE_MAP` table (`raw_sales`, …) | no |
+| the custom-report → dataset binding | the report's own `target_table` | no |
+| `prospect_eval` | the prospect tables | no |
+
+So a tenant could answer the question on the Column Mapping screen, see it saved, and have it mean
+nothing — **a fact with one home and only one of its callers wired to it**, which is the defect class
+the house rules name outright (*"writing the registry without wiring the callers to it is not a fix at
+all — it has happened three times here"*). This is the fourth.
+
+### §COMMCALC-90.3 Why the flip is in `map_records` and not in `apply_mapping`
+
+`apply_mapping` is the per-row primitive. The **ledger** path calls it directly, row by row, and
+applies `signed_amount` itself downstream. Putting the flip in the shared primitive would turn the
+ledger's money **twice**. `map_records` is the mapper every *generic* landing uses and the ledger uses
+not at all, so the flip lives there: one flip per row, resolved once per call.
+
+`harness_declared_sign_every_landing.py` §G asserts the primitive stays sign-free, so the split cannot
+quietly close.
+
+### §COMMCALC-90.4 Nothing declared changes nothing — deliberately NOT the ledger's default
+
+Every mapping row on the platform today declares nothing. An undeclared column is left **exactly as
+written**, byte-identical to the behaviour before this existed (§A, including a direct comparison
+against `apply_mapping`'s own output).
+
+That is *not* the ledger's default, and the difference is the point. On a commission statement
+"negative is earned" is the right house default because that is what those feeds do; a **sales** feed
+writes what it writes. Defaulting a tenant's own file shape to one party's convention is precisely the
+pattern the 2026-10-30 rule bans — *"a default that is really one tenant's vocabulary is the per-tenant
+code RULE TWO forbids"*. Absent a declaration the platform does not claim to know.
+
+For the same reason an **unknown** convention name (stale config, a typo, a name retired later) reads
+as *no declaration*, never as the default: falling back there would invert a tenant's money on the
+strength of a misspelling.
+
+**This is not a new judgement.** `payables/expected_receipts.amount_convention` — which reads the
+*other* sign declaration, the one on an inbound money source — already resolves an undeclared or
+unrecognised value to *"the column at face value — rather than as the ledger's own statement-shaped
+default"*. Two readers of the same vocabulary, now agreeing on what silence means.
+
+### §COMMCALC-90.4b Duplicate check — THREE declaration sites, ONE vocabulary, and that is correct
+
+The index already documents two other places a tenant declares a sign, and both were checked before
+this was written:
+
+| where the tenant declares it | about what | read by | its default |
+| --- | --- | --- | --- |
+| `column_mapping.sign_convention` (mig `1006`/`1008`) | one **column of a mapped file** | the ledger import — and now every `map_records` landing | as written |
+| `portal_calibration.amount_sign` (§COMMCALC-77) | one **declared portal report** | `pos_report_feed.earned_amount` | `SIGN_PAYOUT_POSITIVE` — as written |
+| `amount_sign_convention` on an inbound money source (§PAYABLES-02) | one **money source** | `payables/expected_receipts.amount_convention` | as written |
+
+These are **not** three copies of one fact: each is a declaration about a different object, and all
+three dereference `commission_ledger` for the vocabulary *and* the arithmetic rather than spelling
+either. That is the shape the house rules ask for. What was wrong was never a second copy — it was
+the opposite defect wearing the same hat: one of the three declarations had callers that did not read
+it. Nothing was added to the vocabulary and nothing was added to the arithmetic.
+
+### §COMMCALC-90.5 Locked
+
+`backend/harness_declared_sign_every_landing.py` — DB-free, 39 checks, wired into CI:
+
+- **§A** undeclared → byte-identical, compared against the primitive's own output;
+- **§B** declared → turned, magnitude intact (never `abs()`, which would inflate a reversal);
+- **§C** `payout_positive` is a real answer that changes nothing, not a missing one;
+- **§D** five unknown spellings each leave the amounts alone;
+- **§E** AST: the flip **calls** `commission_ledger.signed_amount`, the vocabulary is resolved by
+  `convention_named`, `map_records` dereferences both, and there is **no hand-rolled sign arithmetic**
+  (`x * -1`) anywhere in it;
+- **§F** a declaration parked on a text column never rewrites the words to `0.0` — `signed_amount`
+  coerces through `_sf`, so an unguarded flip would turn a question about a sign into data loss;
+- **§G** `apply_mapping` applies no sign, so the ledger is not double-flipped;
+- **§H** the three convention names are not spelled as literals in `column_mapping` at all;
+- **§Z** five negative controls, each showing the guard it pairs with reds on its own defect.
+
+### §COMMCALC-90.6 Not money-moving by itself
+
+No number on the platform changes: nothing declares a convention. The mechanism can change a number
+only once a tenant declares one, and that declaration is a config row surfaced to its owner.
+No migration — `sign_convention` has existed since mig `1006`.
+
+### §COMMCALC-90.7 Cross-references
+
+- the vocabulary and the resolver: `commission_ledger.SIGN_CONVENTIONS`, `convention_named`,
+  `signed_amount`, `convention_from_mapping` (§30.15, §30.17a)
+- the generic ingest this reaches: `router.upload_mapped` → `_ingest_mapped_df`
+- the landing that found it: §CORE-63 (where an upload's rows show up), §CORE-64 (why the upload
+  failed at all)
 
 ## §CORE-62 A GATE NOBODY ASKS IS NOT A GATE — the super-admin gate reaches the upload surfaces
 

@@ -797,13 +797,82 @@ def apply_mapping(row, rules, base):
     return out
 
 
+# ── A DECLARED SIGN CONVENTION IS HONOURED ON EVERY LANDING, NOT JUST THE LEDGER'S ────────────
+# Owner 2026-12-03, on a UPS Store sales export whose every line reads negative: the tenant can
+# DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention` (mig 1006), the
+# intake's 3.4 question — and that declaration was read in exactly ONE place: the commission
+# ledger's own import, through `commission_ledger.convention_from_mapping`. Every other landing
+# that goes through this engine (the generic `/upload-mapped` ingest, the custom-report dataset
+# binding, the prospect evaluation) mapped the amount column RAW and ignored the declaration
+# completely. So a tenant could answer the question on the screen, see it saved, and have it mean
+# nothing — a fact with one home and only one of its callers dereferencing it, which is the exact
+# defect class the house rules name (one fact, one home, DEREFERENCED, never copied and never
+# half-wired).
+#
+# WHAT IS AND IS NOT CHANGED. The flip happens here, in `map_records`, and NOT in `apply_mapping`:
+# the ledger path (`router._ledger_map_records`, `ledger_ma_sync`) calls `apply_mapping` row by row
+# and applies `commission_ledger.signed_amount` itself downstream, so putting it in the shared
+# primitive would turn its money twice. One flip per row, in the mapper each generic landing uses.
+#
+# NOTHING DECLARED CHANGES NOTHING. A rule with no `sign_convention` — which is every row on the
+# platform until somebody answers the question — leaves the value byte-identical to today. This is
+# deliberately NOT the ledger's default: on a commission statement "negative is earned" is the
+# house default because that is what those feeds do, but a SALES feed writes what it writes, and
+# defaulting a tenant's own file shape to one party's convention is the banned pattern. Absent a
+# declaration the platform does not claim to know, so it leaves the number alone.
+def declared_conventions(rules):
+    """target_field → the sign convention ITS OWN MAPPING ROW DECLARES, for the fields that declare
+    one at all. `{}` when nothing is declared, which is the no-op case.
+
+    DEREFERENCES `commission_ledger`'s named vocabulary rather than listing the names here: the
+    conventions a tenant may declare are that module's answer and a second list would drift. A name
+    the vocabulary does not know (stale config, a typo, a convention retired later) is treated as
+    NOT DECLARED and the column is left alone — never passed through on the grounds that it looks
+    plausible, and never silently mapped onto the ledger's default, which would flip a tenant's
+    numbers on the strength of a misspelling."""
+    from app.modules.commcalc import commission_ledger
+    out = {}
+    for r in rules or []:
+        name = str((r or {}).get("sign_convention") or "").strip().lower()
+        field = str((r or {}).get("target_field") or "").strip()
+        if field and name in commission_ledger.SIGN_CONVENTIONS:
+            out[field] = commission_ledger.convention_named(name)
+    return out
+
+
+def apply_declared_signs(row, conventions):
+    """One mapped row with every DECLARED money column turned the platform's way up. PURE.
+
+    Applies `commission_ledger.signed_amount`, the one home of "a feed's own sign becomes the
+    platform's", rather than multiplying by -1 here — a second copy of that multiplication is how
+    the two paths would come to disagree.
+
+    Only a value that is ALREADY A NUMBER is touched. `signed_amount` coerces through `_sf`, so a
+    text column carrying a declaration (nothing offers that today, but a stale row could) would be
+    rewritten to 0.0 — turning a declaration about a sign into data loss. A sign is a fact about a
+    number; where there is no number there is nothing to turn."""
+    if not conventions:
+        return row
+    from app.modules.commcalc import commission_ledger
+    for field, conv in conventions.items():
+        val = row.get(field)
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            continue
+        row[field] = commission_ledger.signed_amount(val, conv)
+    return row
+
+
 def map_records(records, rules, base):
-    """Map a list of source rows; drop rows that produced nothing but the base (org_id/period)."""
+    """Map a list of source rows; drop rows that produced nothing but the base (org_id/period).
+
+    A money column whose mapping row DECLARES a sign convention is turned the platform's way up on
+    the way through (see the block above). Resolved ONCE per call, not per row."""
     org_id = base.get("org_id")
     keys = set(base.keys())
+    convs = declared_conventions(rules)
     out = []
     for r in records:
-        mapped = apply_mapping(r, rules, base)
+        mapped = apply_declared_signs(apply_mapping(r, rules, base), convs)
         if any(v for k, v in mapped.items() if k not in keys and v not in (None, "", 0, 0.0)):
             out.append(mapped)
     return out
