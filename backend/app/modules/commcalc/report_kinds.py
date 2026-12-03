@@ -427,7 +427,7 @@ def declaration_from(term_label, term_source, pos_profile_rows, carrier_rows, ca
         reasons.append("this kind of business runs no carrier — the general wireless POS reports are not offered")
     return {"pos": pos, "pos_source": pos_source, "carriers": carriers, "carrier_source": "carrier_rows",
             "vertical": vkey, "vertical_source": "tenant_vertical" if vkey else "unknown",
-            # THE FOURTH AXIS (owner 2026-12-03, index §COMMCALC-95). The business type's own
+            # THE FOURTH AXIS (owner 2026-12-03, index §COMMCALC-97). The business type's own
             # `uses_carriers` DATA (core/verticals): a company that runs no carrier never needs the
             # general wireless-POS reports — the ones scoped to no carrier and no business type.
             # This rule EXISTED, in setup_documents.is_generic, and only the document checklist
@@ -466,7 +466,7 @@ def tenant_declaration(client, org_id):
         v = _vert.tenant_vertical(client, org_id)
         vkey = v.get("key")
         # The business type's own DATA, read here so the declaration carries it — never re-derived by
-        # a surface (index §COMMCALC-95). A failure leaves the wider answer, as above.
+        # a surface (index §COMMCALC-97). A failure leaves the wider answer, as above.
         uses_carriers = v.get("uses_carriers") is not False
     except Exception:
         vkey, uses_carriers = None, True
@@ -480,14 +480,14 @@ def generic_wireless(row):
     type. Every carrier tenant has these; a business that runs NO carrier never needs one.
 
     This test used to live in `setup_documents.is_generic`, which still dereferences it — one fact,
-    one home (owner 2026-12-03, index §COMMCALC-95)."""
+    one home (owner 2026-12-03, index §COMMCALC-97)."""
     return not (row.get("applies_to_carrier") or row.get("applies_to_vertical"))
 
 
 def applies(row, declaration):
     """Does a row's applies-to intersect the declaration? Empty applies-to = any. FOUR axes: POS, carrier, (mig
     1022) the tenant VERTICAL — a row without `applies_to_vertical` (every connector row, every kind seeded before
-    1022) applies to any vertical, so this is byte-identical for all of them — and (§COMMCALC-95) whether the
+    1022) applies to any vertical, so this is byte-identical for all of them — and (§COMMCALC-97) whether the
     tenant's business type runs carriers at all, which subtracts the general wireless reports.
 
     The fourth axis is absent from a declaration a caller built by hand, and reads as True there: the wider

@@ -91,7 +91,7 @@ type SetupDoc = {
 }
 type SetupGate = { active: boolean; pending: string[]; done: boolean; complete: boolean; allow_paths?: string[] }
 // `catalog` is EVERY document this company uploads, required or not (backend setup_documents.catalog,
-// index §COMMCALC-95) — the SAME list the recurring Uploads page renders, so the first-time wizard and
+// index §COMMCALC-97) — the SAME list the recurring Uploads page renders, so the first-time wizard and
 // the page a person comes back to cannot show different lists. `documents` stays the required subset
 // the gate is computed from, so the welcome flow above is unchanged.
 type SetupPayload = { company: string; documents: SetupDoc[]; catalog?: SetupDoc[]
@@ -190,7 +190,7 @@ export default function UploadWizardPage() {
   }
 
   const setupDocs = setup?.documents || []
-  // THE OPTIONAL DOCUMENTS THIS COMPANY CAN ALSO UPLOAD (index §COMMCALC-95). They were listed
+  // THE OPTIONAL DOCUMENTS THIS COMPANY CAN ALSO UPLOAD (index §COMMCALC-97). They were listed
   // nowhere: the wizard shows the REQUIRED set, and the Uploads page could only show what it ships a
   // file control for — so an optional report taken by the guided intake (the by-invoice sales export,
   // whose tender columns have to be declared) was reachable from no surface at all.
@@ -304,7 +304,7 @@ export default function UploadWizardPage() {
               )
             })}
           </div>
-          {/* THE OPTIONAL DOCUMENTS, LISTED (index §COMMCALC-95). Not a required step and not gated —
+          {/* THE OPTIONAL DOCUMENTS, LISTED (index §COMMCALC-97). Not a required step and not gated —
               just said out loud, each with the page that takes it, so a person can find it again
               after onboarding instead of having to remember it. */}
           {setupOptional.length > 0 && (

@@ -72,7 +72,7 @@ def setup_fields(kind):
 def is_generic(kind):
     """A kind scoped to no carrier and no business type — a wireless-POS report every carrier tenant has.
 
-    DEREFERENCED, never a copy (owner 2026-12-03, index §COMMCALC-95): the test now lives on the ONE
+    DEREFERENCED, never a copy (owner 2026-12-03, index §COMMCALC-97): the test now lives on the ONE
     visibility function (`report_kinds.generic_wireless`), which is what let `visible_kinds` start
     honouring the same subtraction. While only this module knew the rule, the upload surfaces did not
     apply it and a franchise tenant was offered 4 wireless upload tiles the platform never asks it
@@ -114,7 +114,7 @@ def withheld_documents(hidden):
 def catalog(docs, hidden=None):
     """THE INDEX OF WHAT THIS TENANT UPLOADS, for every surface that LISTS uploads — the recurring
     Uploads page, the setup wizard and the super-admin readiness board (owner 2026-12-03, index
-    §COMMCALC-95).
+    §COMMCALC-97).
 
     Owner, verbatim: *"the onboarding link is a great tool to upload but onboarding means first time
     and the user will forget what to do the next time, so it has to be built as Intuitive so the user
@@ -527,7 +527,7 @@ def payload(client, org_id, persist=True):
 def _evaluate(client, org_id, persist=True):
     """(payload, {feed_key: feed-with-status}) — the reminder runner needs the feed rows the payload was built from."""
     visible, uses_carriers, done_at, name, hidden = tenant_context(client, org_id, with_hidden=True)
-    # THE INDEX is every APPLICABLE document (`catalog`, index §COMMCALC-95); the GATE and the
+    # THE INDEX is every APPLICABLE document (`catalog`, index §COMMCALC-97); the GATE and the
     # REMINDERS stay the required subset. Listing a document must not start reminding anybody about
     # it, so `ensure_feeds` is still given `req_kinds` alone — the optional rows are judged against
     # `feed_candidate`'s probes without registering a feed, exactly as the super-admin board does.
