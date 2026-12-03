@@ -16,7 +16,7 @@ import { SetupNotice } from '@/lib/setupNotice'
 // product_mrc catalog, auto-prefilled from the description and USER-CONFIRMED. Schedules are EDITABLE:
 // an edit takes effect from the NEXT Run Calculation onward; already-paid ledger months are not retroffed.
 
-type Line = { month_index: number; payout_kind: string; flat_amount: any; mrc_pct: any; mrc_source: string }
+type Line = { month_index: number; payout_kind: string; flat_amount: any; mrc_pct: any; mrc_source: string; earned_pct: string | number }
 type Sched = {
   id?: string; plan_id: string; name?: string; num_months: number
   trigger_match_field: string; trigger_match_op: string; trigger_match_value?: string
@@ -61,7 +61,7 @@ const M1_GATES = [
 // notably not 'activation_bucket', which is the one a blank-Contract-Type tenant needs.
 // The line classifications the MRC mapping assigns (shared mig-210 sales vocabulary; product_mrc.classification).
 const CLASSIFICATIONS = ['accessory', 'activation', 'upgrade', 'swap', 'bill_payment', 'rebate', 'misc_other']
-const blankLine = (i: number): Line => ({ month_index: i, payout_kind: 'flat', flat_amount: '', mrc_pct: '', mrc_source: 'product_catalog' })
+const blankLine = (i: number): Line => ({ month_index: i, payout_kind: 'flat', flat_amount: '', mrc_pct: '', mrc_source: 'product_catalog', earned_pct: '' })
 const blankSched = (): Sched => ({
   plan_id: '', name: '', num_months: 3, trigger_match_field: 'any', trigger_match_op: 'equals',
   trigger_match_value: '', gate_mode: 'paid_residual', gate_from_month: 1, m1_gate: 'inherit', clawback_enabled: false,
@@ -1092,22 +1092,41 @@ export default function PlanInstallmentsPage() {
         </label>
         <div style={{ fontWeight: 600, fontSize: 13, margin: '8px 0' }}>Per-month payout</div>
         <table style={{ marginBottom: 12 }}>
-          <thead><tr><th>Month</th><th>Kind</th><th>Flat $</th><th>% of MRC (0.05 = 5%)</th></tr></thead>
+          <thead><tr><th>Month</th><th>Kind</th><th>Flat $</th><th>% of MRC (0.05 = 5%)</th><th>% of earned commission (0.50 = 50%)</th></tr></thead>
           <tbody>
             {(draft.lines || []).map((l, i) => (
               <tr key={i}>
                 <td>M{l.month_index}</td>
                 <td>
                   <select style={sel} value={l.payout_kind} onChange={e => setLine(i, { payout_kind: e.target.value })}>
-                    <option value="flat">Flat $</option><option value="pct_mrc">% of MRC</option>
+                    <option value="flat">Flat $</option><option value="pct_mrc">% of MRC</option><option value="pct_earned">% of earned commission</option>
                   </select>
                 </td>
                 <td><input style={{ ...sel, width: 90 }} value={l.flat_amount} disabled={l.payout_kind !== 'flat'} onChange={e => setLine(i, { flat_amount: e.target.value })} /></td>
                 <td><input style={{ ...sel, width: 110 }} value={l.mrc_pct} disabled={l.payout_kind !== 'pct_mrc'} onChange={e => setLine(i, { mrc_pct: e.target.value })} /></td>
+                <td><input style={{ ...sel, width: 110 }} value={l.earned_pct} disabled={l.payout_kind !== 'pct_earned'} onChange={e => setLine(i, { earned_pct: e.target.value })} /></td>
               </tr>
             ))}
           </tbody>
         </table>
+        {(draft.lines || []).some(l => l.payout_kind === 'pct_earned') && (
+          <div style={{ fontSize: 12, color: 'var(--text2)', background: 'var(--surface2)', padding: '8px 10px', borderRadius: 7, marginBottom: 12 }}>
+            <b>% of earned commission SPLITS this sale&apos;s pay — it does not add to it.</b> A month paying a
+            share of what the sale earned is paid out of the commission the plan&apos;s own rules would otherwise
+            pay at activation, so those lines are held back from the activation payment and show there as
+            &ldquo;paid across a multi-month schedule&rdquo;. Two months at 50% pay the sale once, half now and
+            half later. The later month still answers to the <b>paid gate</b> above: if we are not being paid on
+            the line when that month falls due, the employee&apos;s half is withheld and flagged.
+            <br />
+            A rule that pays a flat bonus once per employee, or one priced by its own banded percentage, cannot
+            be split by line — those keep paying in full at activation and Run Calculation names them.
+            <br />
+            <b>Trigger this schedule on the activation type, or on a point-of-sale column</b> (department,
+            category, product, SKU). A trigger on the accessory classification or the box class cannot be
+            held back correctly, so the split is refused outright and named rather than paying the sale twice.
+            The rules this plan pays by are not restricted — only this trigger.
+          </div>
+        )}
         <button className="btn btn-primary" onClick={saveSched}>{draft.id ? 'Update schedule' : 'Save schedule'}</button>
       </div>
 
@@ -1247,7 +1266,8 @@ export default function PlanInstallmentsPage() {
                     <td>{l.sale_period}</td><td>M{l.month_index}</td>
                     <td>{l.payout_kind}</td>
                     <td style={{ fontSize: 11 }} title={l.mrc_from_product || ''}>
-                      {l.payout_kind === 'pct_mrc' ? `${fmt(l.mrc_at_pay || 0)} · ${l.mrc_source}` : '—'}
+                      {l.payout_kind === 'pct_mrc' ? `${fmt(l.mrc_at_pay || 0)} · ${l.mrc_source}`
+                        : l.earned_basis ? `${fmt(l.earned_at_pay || 0)} earned · ${l.earned_basis}` : '—'}
                       {l.chain_lines_merged ? <span style={{ color: 'var(--text3)' }}> ({l.chain_lines_merged} lines)</span> : null}
                     </td>
                     <td style={{ textAlign: 'right' }}>{fmt(l.amount || 0)}</td>

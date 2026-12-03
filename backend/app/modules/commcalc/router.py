@@ -19716,6 +19716,14 @@ def _qualifying_categories(v):
 
 
 def _installment_lines(body, sid, org_id):
+    """The month rows for one schedule, as an EXPLICIT column list — which is why every new
+    installment column has to be added HERE as well as to the migration.
+
+    This writer is DELETE-THEN-INSERT: whatever it does not list is GONE the next time anybody
+    presses Save in the plan-installments editor. That has erased money policy three times in this
+    repo (§19.18), so `earned_pct` (mig 1143, §COMMCALC-91) is round-tripped below and
+    `harness_pct_earned_installments.py` §D fails the build if it stops being.
+    """
     return [{
         "org_id": org_id, "schedule_id": sid,
         "month_index": max(1, int(ln.get("month_index") or 1)),
@@ -19723,6 +19731,8 @@ def _installment_lines(body, sid, org_id):
         "flat_amount": safe_float(ln.get("flat_amount")),
         "mrc_pct": safe_float(ln.get("mrc_pct")),
         "mrc_source": (ln.get("mrc_source") or "product_catalog").strip() or "product_catalog",
+        # mig 1143 — the share of the sale's EARNED plan commission this month pays (0.50 = 50%).
+        "earned_pct": safe_float(ln.get("earned_pct")),
     } for ln in (body.get("lines") or [])]
 
 
@@ -19763,7 +19773,14 @@ def _write_installment_schedule(client, org_id, body, sid, changed_by):
     client.schema('commcalc').table('plan_installment_line').delete().eq('org_id', org_id).eq('schedule_id', new_sid).execute()
     lines = _installment_lines(body, new_sid, org_id)
     if lines:
-        client.schema('commcalc').table('plan_installment_line').insert(lines).execute()
+        try:
+            client.schema('commcalc').table('plan_installment_line').insert(lines).execute()
+        except Exception:
+            # mig 1143 not applied → the `earned_pct` column is absent. Retry without it so a save
+            # on an older database still works; the rate simply cannot be stored until the migration
+            # runs, which is also why the engine REFUSES a pct_earned month rather than paying $0.
+            client.schema('commcalc').table('plan_installment_line').insert(
+                [{k: v for k, v in ln.items() if k != 'earned_pct'} for ln in lines]).execute()
 
     after = _installment_snapshot(client, org_id, new_sid)
     _installment_audit(client, org_id, new_sid, action, before, after, changed_by)

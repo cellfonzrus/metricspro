@@ -32,6 +32,10 @@ from app.modules.commcalc import device_vocabulary as _device_vocab
 # THE ONE DEVICE CLASSIFIER (index §6n) — dereferenced for the `box_class` synthetic so that
 # "what did this line sell" has exactly one answer on the pay path and the multi-month path alike.
 from app.modules.commcalc import installment_category as _inst_category
+# THE earned-commission basis of a multi-month installment (§COMMCALC-91). PURE, no I/O, and it
+# imports nothing from this module — the engine's own `_rule_matches` is passed INTO its predicate,
+# so there is one trigger matcher and no import cycle.
+from app.modules.commcalc import plan_line_earned as _ple
 
 ORG_ID = "00000000-0000-0000-0000-000000000001"
 
@@ -1526,6 +1530,46 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
              if not _is_voided(r.get("voided"))
              and str(r.get("trans_type", "") or "").strip() != "Return"]
 
+    # ── WHICH PLANS SPLIT EARNED COMMISSION INTO INSTALLMENTS (§COMMCALC-91) ─────────────────────
+    # {plan_id -> (trigger, ...)} for the plans whose ACTIVE schedules carry a `pct_earned` month —
+    # and `_defer_refused`, the ones that carry one but CANNOT be split, which are reported rather
+    # than half-applied. EMPTY for every tenant until one is configured, and empty whenever the
+    # schedule tables are absent, which is what makes this whole feature inert and the result
+    # byte-identical by construction (harness_pct_earned_installments.py §A).
+    #
+    # Resolved HERE, before the synthetic stamps below, because a schedule's TRIGGER field decides
+    # which lines are held back and therefore has to be stamped like a rule's — `_uses_bucket` below
+    # ORs in `_defer_trigger_fields` for exactly that reason. A trigger on a field the multi-month
+    # engine does not resolve is REFUSED by `plan_line_earned.schedule_can_defer`, which both sides
+    # consult, so the two can never disagree about which schedules are splittable.
+    #
+    # `_load_schedules` is dereferenced, never re-expressed: the same loader the installment engine,
+    # the pay simulator, the plan-impact preview and the employee payout document already read
+    # schedules through. Function-local because that module imports THIS one (no cycle at import
+    # time); the statement is resolved statically in CI by tests/unit/test_internal_imports_resolve.py.
+    _defer_by_plan, _defer_refused, _defer_trigger_fields = {}, [], set()
+    try:
+        from app.modules.commcalc.sale_installment_engine import _load_schedules as _ld_scheds
+        _d_scheds, _d_lines_by = _ld_scheds(client, org_id)
+        for _p in plans:
+            for _sc in _ple.splitting_schedules(_d_scheds, _d_lines_by, _p.get("id")):
+                _sok, _swhy = _ple.schedule_can_defer(_sc)
+                if not _sok:
+                    _defer_refused.append({
+                        "schedule_id": _sc.get("id"), "schedule": _sc.get("name"),
+                        "plan_id": _p.get("id"), "plan_name": _p.get("name"), "code": _swhy,
+                        "trigger_match_field": _sc.get("trigger_match_field"),
+                        "detail": (f"Schedule '{_sc.get('name') or _sc.get('id')}' "
+                                   f"{_ple.REFUSE_DETAIL.get(_swhy, _swhy)}. Nothing is held back for "
+                                   f"it and it pays no earned split; the plan pays in full at "
+                                   f"activation.")})
+                    continue
+                _defer_by_plan.setdefault(str(_p.get("id")), []).append(_ple.trigger_of(_sc))
+                _defer_trigger_fields.add(
+                    str(_sc.get("trigger_match_field") or "any").strip().lower())
+    except Exception:
+        _defer_by_plan, _defer_refused, _defer_trigger_fields = {}, [], set()
+
     # SYNTHETIC 'accessory' match_field (migs 230/231): stamp each line 'yes'/'no' via the shared
     # AccessoryClassifier so a rule with match_field='accessory' pays on the accessory classification
     # (dept/category/keyword OR the catalog category). Built + stamped ONLY when at least one rule across
@@ -1822,7 +1866,12 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     _uses_bucket = any(
         (rule.get("match_field") or "").strip().lower() == "activation_bucket"
         for p in plans for rule in (p.get("rules") or [])) or any(
-        (p.get("tier_match_field") or "").strip().lower() == "activation_bucket" for p in plans)
+        (p.get("tier_match_field") or "").strip().lower() == "activation_bucket" for p in plans) or (
+        # §COMMCALC-91: an earned-split schedule TRIGGERING on the activation bucket needs the same
+        # stamp a rule would. Without this the deferral would match nothing while the multi-month
+        # engine — which stamps the bucket for its own trigger — paid the split anyway: the sale
+        # paid at activation AND split across the months, i.e. twice.
+        "activation_bucket" in _defer_trigger_fields)
     _bucket_lines = 0
     if _uses_bucket or _ct_mapped or _ad_any:
         _buckets = _activation_buckets(client, org_id, valid)
@@ -2033,6 +2082,17 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
         "scope": {"lines": 0, "amount_suppressed": 0.0, "by_rule": {}, "by_rep": {}},
         "accessory_basis": {"lines": 0, "amount_before": 0.0, "amount_after": 0.0,
                             "by_rep": {}, "by_flag": {}, "samples": []},
+        # ⑦ PAID THROUGH A MULTI-MONTH SCHEDULE INSTEAD OF AT ACTIVATION (§COMMCALC-91).
+        # A schedule month paying a percentage of the EARNED commission is SPLITTING money these
+        # rules already pay at activation — 50% now and 50% in month 3 on top of a full activation
+        # payment is 200%. The lines it will pay for are suppressed here, with their dollars
+        # reported, and `sale_installment_engine` reads those same dollars as the earned basis.
+        # `refused` names every rule whose dollars could NOT be deferred (a ratio-banded rule is
+        # priced from the rep's own paid set, so deferring it would move its own basis).
+        "deferred": {"lines": 0, "amount_suppressed": 0.0, "by_rule": {}, "by_rep": {},
+                     # seeded with the SCHEDULES that carry an earned split but cannot be split at
+                     # all; the per-RULE refusals are appended as the payout loop meets them.
+                     "refused": list(_defer_refused)},
     }
     _GUARD_CAP = 200
 
@@ -2319,6 +2379,37 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
                                 _guard["unit"]["transactions"] += 1
                             if len(_guard["unit"]["notes"]) < _GUARD_CAP:
                                 _guard["unit"]["notes"].append(dict(_n, rep=e["name"]))
+            # ⑦ PAID THROUGH A MULTI-MONTH SCHEDULE, NOT AT ACTIVATION (§COMMCALC-91).
+            # OUTSIDE the `_gate is not None` block on purpose: the pay gate's four concerns are
+            # tunings a tenant may switch off, and `gate_override='off'` reproduces the engine
+            # without them — but a schedule that pays 50% of the EARNED commission in month 1 and
+            # 50% in month 3 is SPLITTING these dollars, and still paying them in full at
+            # activation would pay 200%. That is not a tuning, so it cannot be switched off.
+            # `_defer_by_plan` is empty for every tenant that has configured no such schedule, so
+            # this branch does not execute at all and `_blocked` is untouched.
+            _dtrig = _defer_by_plan.get(str(plan.get("id"))) if _defer_by_plan else None
+            if _dtrig and _matched:
+                _dok, _dwhy = _ple.rule_is_deferrable(
+                    rule, plan_productivity.pct_banded_rule_ids(plan.get("tiers") or []))
+                if _dok:
+                    for _row in _matched:
+                        if id(_row) in _blocked:
+                            continue
+                        if _ple.line_is_deferred(_row, _dtrig, matches=_rule_matches):
+                            _blocked[id(_row)] = (_ple.SUPPRESS_CODE, None)
+                elif (not any(r.get("rule_id") == rid for r in _guard["deferred"]["refused"])
+                      and any(_ple.line_is_deferred(_row, _dtrig, matches=_rule_matches)
+                              for _row in _matched)):
+                    # REPORTED BY NAME, never silent — and only for a rule the schedule's trigger
+                    # ACTUALLY covers, so a rule that was never going to be split is not reported as
+                    # though something had been withheld from it. The rule keeps paying at
+                    # activation exactly as it does today.
+                    _guard["deferred"]["refused"].append({
+                        "rule_id": rid, "label": rb.get("label"), "plan_id": plan.get("id"),
+                        "plan_name": plan.get("name"), "code": _dwhy,
+                        "detail": (f"Rule '{rb.get('label')}' {_ple.REFUSE_DETAIL.get(_dwhy, _dwhy)}. "
+                                   f"It keeps paying in full at activation and is NOT split across "
+                                   f"the multi-month schedule.")})
             for row in _matched:
                 rb["matched_lines"] += 1
                 if matched_ids is not None:
@@ -2350,7 +2441,8 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
                     if qualifies and kind != "flat":
                         _would = _line_payout(row, rule, mrc_by_mdn, mrc_by_sub, cost_by_pid)
                     _sec = ("excluded" if _code == "excluded"
-                            else ("scope" if _code == "scope" else "unit"))
+                            else ("scope" if _code == "scope"
+                                  else ("deferred" if _code == _ple.SUPPRESS_CODE else "unit")))
                     if _sec == "unit":
                         _guard["unit"]["lines_suppressed"] += 1
                         _guard["unit"]["amount_suppressed"] = round(
@@ -2864,8 +2956,12 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
         _sf_guard["config_source"] = "tenant" if (_sf_cfg or {}).get("_stored") else "code_default"
         _sf_guard["keywords"] = _sf_kws
         out["setup_fee"] = _sf_guard
-    if _gate is not None and (_guard["unit"]["lines_suppressed"] or _guard["excluded"]["lines"]
-                              or _guard["scope"]["lines"] or _guard["accessory_basis"]["lines"]):
+    # §COMMCALC-91: the DEFERRED section is emitted whether or not the pay gate loaded, because
+    # splitting earned commission across months is not one of the gate's switchable tunings — it is
+    # the thing that stops the same dollars being paid twice. Everything else is unchanged.
+    if (_guard["deferred"]["lines"] or _guard["deferred"]["refused"]) or (
+            _gate is not None and (_guard["unit"]["lines_suppressed"] or _guard["excluded"]["lines"]
+                                   or _guard["scope"]["lines"] or _guard["accessory_basis"]["lines"])):
         _guard["config_source"] = "tenant" if (_gate_cfg or {}).get("_stored") else "code_default"
         _guard["exclusion_map_ready"] = bool(_excl_ready)
         _guard["exclusions_active"] = [

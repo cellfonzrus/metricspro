@@ -1691,6 +1691,9 @@ on:
       - "backend/app/modules/commcalc/payment_category.py"
       - "database/migrations/1064_carrier_gp_columns.sql"
       - "backend/harness_installment_month_anchor.py"
+      - "backend/harness_pct_earned_installments.py"
+      - "backend/app/modules/commcalc/plan_line_earned.py"
+      - "database/migrations/1143_installment_pct_earned.sql"
       - "backend/app/modules/commcalc/installment_month.py"
       - "backend/app/modules/commcalc/installment_engine.py"
       - "backend/app/modules/commcalc/sale_installment_engine.py"
@@ -2540,6 +2543,14 @@ jobs:
       - name: Run the entitlement-month lock (an entitlement is a COUNT OF MONTHS per store, so a store-month inside a store's own window that never arrived is NAMED, store and month; a month in which no payment of this kind reached us for any store is OUR ingest and is counted apart, never netted into the carrier's gaps; a month that has not finished is not owed; and a store whose FIRST entitled month is not declared is reported NOT MEASURED with that reason rather than accused of its whole term, because nothing in any feed says when an entitlement began — owner 2026-10-10, index §68)
         working-directory: backend
         run: python3 harness_mdf_entitlement_coverage.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      # index §COMMCALC-90 — the 50/50 split on EARNED commission. Proves the split pays a sale ONCE
+      # (Sigma earned basis == Sigma activation pay the deferral suppressed), that an unknown payout kind
+      # REFUSES instead of silently paying flat_amount, that the earned figure is READ from the plan
+      # engine rather than recomputed, and that every installment column stays round-tripped through
+      # the delete-then-insert writer. Stdlib only, DB-free.
+      - name: Run the earned-split installment proof (a percentage of EARNED commission SPLITS the sale's pay rather than adding to it, so the two halves pay it once; an unknown payout kind refuses by name instead of paying $0.00 in silence; the earned figure is the plan engine's own deferred dollars, never a second calculation; and `earned_pct` stays round-tripped through the delete-then-insert schedule writer — owner 2026-11-30/2026-12-02, index §COMMCALC-90)
+        working-directory: backend
+        run: python3 harness_pct_earned_installments.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the instalment-month anchor lock (which month of a multi-month curve a row is in comes from the ROW'S OWN activation date, never the lookback window's edge; both multi-month engines share one home for the arithmetic; an unanchored month, an unresolved schedule, a raised engine and an incomplete ledger write are all REPORTED rather than read as $0.00 — index §19.51)
         working-directory: backend
         run: python3 harness_installment_month_anchor.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
