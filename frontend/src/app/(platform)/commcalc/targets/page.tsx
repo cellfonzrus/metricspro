@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { api, ORG_ID, fmt, fmtN, localToday } from '@/lib/client'
 import { FixItNotice, useFixGuide } from '@/lib/fix-it'
 import { usePeriod } from '@/lib/period-context'
+import GoalTypesLink from '@/components/commcalc/GoalTypesLink'
 import { ExportButtons, ExportPayload } from '@/lib/export'
 import { SendReportButton } from '@/lib/send-report'
 import { MultiSelect } from '@/lib/multiselect'
@@ -230,6 +231,7 @@ export default function DailyTargetsPage() {
           {period} · Schedule-weighted daily targets with daily catch-up. Today&apos;s target rolls in any shortfall;
           pace spreads the remaining balance over the open days left.
         </p>
+        <GoalTypesLink note="The categories below are the ones this business declares." />
       </div>
 
       {/* A FAILED READ IS NOT AN ANSWER (§CORE-44): the columns below are the four built-ins, not

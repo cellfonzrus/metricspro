@@ -187,8 +187,29 @@ def _axis_of_rows(rows: list[dict]) -> tuple[list[str], dict]:
 
 
 def source_of(cat: str, catalog: list[dict] | None = None) -> str:
-    """Which fact answers this category's achieved figure."""
-    return SOURCE_SALES_FEED if cat in BUILTIN_UNITS else SOURCE_DECLARED
+    """WHICH FACT ANSWERS THIS CATEGORY'S ACHIEVED FIGURE — dereferenced, no longer decided here.
+
+    THE DEFECT THIS LINE WAS (owner 2026-12-03, §COMMCALC-92). It used to read, in full:
+
+        return SOURCE_SALES_FEED if cat in BUILTIN_UNITS else SOURCE_DECLARED
+
+    — two answers, both written in code: a built-in wireless word comes from the sales feed and
+    EVERYTHING ELSE comes from a rep typing it at closing. So a tenant could declare a goal type but
+    only one somebody hand-enters daily, and "a target for tablets" was therefore unreachable in
+    every tenant even though the platform's one device classifier already names a tablet sale.
+
+    A declared category now says what measures it (`closing_count_field_def.goal_measure`, mig 1144)
+    and `goal_measure.authority_of` is the ONE place that reads it — asked here, by the achievement
+    merge and by the editor, so a goal cannot be measured on one screen and typed on another.
+
+    The four built-ins are untouched and answered first, byte-for-byte: their figures come from the
+    feed as they always have, and no tenant's number moves."""
+    if cat in BUILTIN_UNITS:
+        return SOURCE_SALES_FEED
+    from app.modules.commcalc import goal_measure as _gm   # pure; lazy keeps this module light
+    entry = next((m for m in (catalog or []) if m.get('key') == cat), None)
+    return (SOURCE_SALES_FEED if _gm.authority_of(entry) == _gm.AUTHORITY_SALES_FEED
+            else SOURCE_DECLARED)
 
 # Conversion = boxes sold ÷ bill-payments (walk-ins), as a %. A ratio measured against a
 # fixed threshold (not a catch-up category), computed separately per store and per rep.

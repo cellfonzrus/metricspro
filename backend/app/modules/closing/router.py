@@ -44,6 +44,7 @@ from . import external_credit_drilldown as _external_credit_drilldown
 from . import chain_drilldown as _chain_drilldown
 from . import attempts_drilldown as _attempts_drilldown
 from app.modules.commcalc import data_lineage_registry as _lineage
+from app.modules.commcalc import goal_measure as _goal_measure
 from . import closer_resolution
 from . import billpay_netting
 from . import submit_refusal as _refusal
@@ -3786,7 +3787,10 @@ def put_count_config(payload: PutCountConfigIn, org_id: str = ORG_ID, authorizat
         _CARRY = ("value_kind", "declared_by", "unit_price", "in_revenue",
                   # mig 1102: an older client that does not know about the feed counterpart must not
                   # silently un-wire a check an owner believes is running.
-                  "feed_counterpart", "feed_units_tolerance", "feed_amount_tolerance")
+                  "feed_counterpart", "feed_units_tolerance", "feed_amount_tolerance",
+                  # mig 1144: nor may it un-wire a goal's MEASURE, which would silently hand the
+                  # figure back to a rep's typed box and make a tracked target stop being tracked.
+                  "goal_measure")
         if all(_dd.get(_f) is None for _f in _CARRY):
             for _f in _CARRY:
                 _dd[_f] = _was.get(_f)
@@ -3822,7 +3826,12 @@ def put_count_config(payload: PutCountConfigIn, org_id: str = ORG_ID, authorizat
                      "feed_units_tolerance": (None if str(dd.get("feed_units_tolerance") or "").strip() == ""
                                               else _int(dd.get("feed_units_tolerance"))),
                      "feed_amount_tolerance": (None if str(dd.get("feed_amount_tolerance") or "").strip() == ""
-                                               else _money(dd.get("feed_amount_tolerance")))})
+                                               else _money(dd.get("feed_amount_tolerance"))),
+                     # mig 1144 — WHAT MEASURES THIS GOAL, validated through the ONE parser so an
+                     # unparseable or unserved value is refused at save and can never be stored as a
+                     # goal measured by nothing. None is the ordinary case: a rep declares it.
+                     "goal_measure": _goal_measure.measure_key(
+                         _goal_measure.parse_measure(dd.get("goal_measure"))) or None})
     if rows:
         client.schema("commcalc").table("closing_count_field_def").insert(rows).execute()
     return {"ok": True, "defs": len(rows)}
@@ -4036,6 +4045,12 @@ def get_metric_catalog(include_inactive: bool = False, org_id: str = ORG_ID):
         "value_kinds": list(_metrics.VALUE_KINDS),
         "declared_by": list(_metrics.DECLARED_BY),
         "counterpart_options": _declared_feed_recon.counterpart_options(financing_vendors=_vendors),
+        # mig 1144 — WHAT MAY MEASURE A GOAL, offered rather than typed (RULE THREE). The list is the
+        # ONE device classifier's own categories with its own labels, so the editor and the targets
+        # engine cannot name one class two ways. Not per-tenant: these are the PLATFORM's closed
+        # category words, which is the permitted kind of house default — each tenant's own
+        # `installment_category_rule` rows decide which of ITS sales land in each one.
+        "goal_measure_options": _goal_measure.measure_options(),
         "configured": bool([m for m in cat if m.get("source") == "count_field"]),
     }
 

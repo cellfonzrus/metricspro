@@ -5,6 +5,7 @@ import { usePeriod } from '@/lib/period-context'
 import { SETUP_NOTICE } from '@/lib/setupNotice'
 import { useTargetAxis, declaredCats } from '@/lib/target-axis'
 import { rowStripe } from '@/lib/surface'
+import GoalTypesLink from '@/components/commcalc/GoalTypesLink'
 
 interface TargetRow {
   store_code: string
@@ -234,6 +235,7 @@ export default function TargetSettingsPage() {
           {period} · Monthly targets per store. Set at the start of the month — the engine reverse-calculates
           per-day and per-rep targets from the StoreOps schedule.
         </p>
+        <GoalTypesLink note="Missing a category you sell? The columns here are what this business declares." />
       </div>
 
       {/* A FAILED READ IS NOT AN ANSWER (§CORE-44). Without this line the page silently offers the

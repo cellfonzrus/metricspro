@@ -219,6 +219,7 @@ Primary code homes:
 | COMMCALC-78 | **What a day pays, and why every rule paid what it paid** | The engine has answered "what does this store-day owe each person" since mig 1072, and for five weeks NOTHING in the browser called it: a tenant could declare its rules, upload its day, and still have no way to SEE a payout. And the one rule it did run paid $0.00 forever, because the rules editor promises in words that a pool with no categories ticked is "a percentage of the whole day's gross revenue" and then stored a basis that sums the categories it was given — none. Who shows the answer, and who decides what a payout measures? |
 | COMMCALC-79 | **Where must the year land, and is it going to** | Every target figure here was a MONTH or a window over one, so a store could carry twelve monthly targets that each looked reasonable and summed to well under the year it was aiming at, with nothing saying so. And "a million in annual sale **including the commission earned**" means at least two different things for a shipping store. Who decides what counts toward a goal, and who may answer "what do I still need" — once? |
 | COMMCALC-91 | **A percentage of EARNED commission is a SPLIT of pay, not pay on top of it** | Sanjot's 50/50 — *"a 2-installment option — 50% in month 1, 50% in month 3"* (2026-11-30), on the EARNED COMMISSION, switchable, default OFF — needed the one thing `plan_installment_line` could not say: a percentage of what the sale ITSELF earned. It could say flat dollars and % of the monthly plan charge, and `_line_amount` read **anything that was not `pct_mrc` as flat**, so an unrecognised `pct_earned` month would have paid `flat_amount` — $0.00 — in silence on a money path. Mig `1143` adds `earned_pct`, and an unknown kind now REFUSES by name. The harder half is that a percentage of earned commission is **money the plan's own rules already pay at activation**: 50% + 50% on top of a full activation payment is 200%, so a `pct_earned` schedule DEFERS the activation pay of the very lines it will pay for, through the pay gate's existing suppression machinery. Both sides share ONE predicate, so Σ(earned basis) == Σ(activation pay suppressed) **by construction** — the identity the proof harness asserts. The earned figure is never recomputed: §COMMCALC-87 named *"a second copy of rule arithmetic on a money path"* as the defect to avoid, so `plan_line_earned.earned_index` READS `commission_engine.preview(detail=True)`'s own per-line `would_have_paid` and per-rep `tier_multiplier`, exactly as `payout_accrual` reads them for the daily accrual. Three rules are REFUSED and named rather than mis-split (a flat once-per-rep bonus has no line to belong to; a rule priced by its own ratio band would move the basis that prices it; a non-qualifying rule has nothing to split), and a chain the plan engine deferred nothing for is `earned_unresolved` and pays NOTHING — a percentage of an unknown number is unknown, not zero. **The month-3 gate is not new**: the owner chose `gate_mode='paid_residual'` with the consequence in front of him, and that has been the schedule default since mig `201`. Inert by construction — no row anywhere carries `pct_earned`, so every payout figure is byte-identical. |
+| COMMCALC-92 | **A goal type names what measures it, or it is a goal somebody has to type in** | *"im not able to add a target for tablets as a goal in vzone , im sure that is not avaivle in other tenansta also , need to let the user decide what goals are tehre rather than have them hard coded"* (owner 2026-12-03) — and he was right, and it was wider than it read. `target_axis([])` is Vzone's axis, because Vzone holds ZERO `closing_count_field_def` rows, and it returned exactly four categories: activations, upgrades, byod, accessories — physical columns on `commcalc.targets` since mig `006`, spelling ONE tenant's wireless vocabulary. Across all four tenants **fifteen** categories are declared (house 4, Luxelink 4, NY Logistics 7, Vzone 0) and **not one is a tablet**, so Tablets was unreachable everywhere. The machinery to declare a goal type had existed since mig `1072` and been targetable since mig `1074`; what was missing is that **"what answers this goal's ACHIEVED figure" had exactly TWO answers, both written in code** — `source_of` read `SOURCE_SALES_FEED if cat in BUILTIN_UNITS else SOURCE_DECLARED`, so a tenant could add a goal type but only one a rep hand-types at closing every day, while the platform's ONE device classifier has named a tablet sale since 2026-09-28. Mig `1144` lets a goal type POINT at it: `goal_measure` = `device_class:<class>`, dereferencing `installment_category.CATEGORY_KEYS` so no product or carrier word is created, and counting SALES not lines (a tablet activation carries a tablet line, a "Min $50 tablet plan" line and a SIM line — three rows of one sale, which is what `resolve_chain_category`'s priority ladder exists for). **ONE AUTHORITY PER GOAL TYPE, NEVER A SUM**: where a measure is named the feed answers and the typed figure is DROPPED — §ACCOUNT-03 at the goal grain, where measured labour added ON TOP of approved salary counted $86,369.22 of LuxeLink October twice. The second half of the report was DISCOVERABILITY: the editor sits on the Closing screen and the search index called it *"Cash Count Setup"*, which is what denomination counting is called, so an owner looking for where to add a goal could not find it and concluded the list was hard-coded. It was not; the door was unmarked. NULL stays the rep's declaration, so every one of the fifteen live categories and all four built-ins are byte-for-byte unmoved. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -7441,6 +7442,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.incentive_rule` + `incentive_rule_assignment` (mig `1072`) — the daily-incentive rules. `rule_kind` is one of three SHAPES; every rule, category, rate, threshold and split is a ROW (RULE TWO). A `metric_keys` entry may name a category or an uploaded ITEM (§76.4a). Assignments reuse the employee-plan scope vocabulary | `PUT /commcalc/incentive-rules` (refuses a rule naming an undeclared category); `DELETE` switches OFF, never destroys | `commcalc/daily_incentive.compute_day` via `GET /commcalc/daily-incentive/{date}`; scope by `management_incentive.resolve_plan` — §76.4 |
 | `commcalc.incentive_clock_floor` (mig `1135`) — **THE DAY A STORE STARTED CLOCKING IN**, per store, `effective_from` INCLUSIVE, accepted by a human. DERIVED from the tenant's own punch history (`incentive_clock_floor.derive` = first CLOSED punch per store) but READ AS STORED and never recomputed, so a punch backfilled into an earlier day cannot walk the boundary backwards and restate a period already paid. **NO ROW = today's schedule-weighted split, so an EMPTY TABLE CHANGES NOTHING** — the opposite sense from `payroll_hours_basis_config.clocked_basis_effective_from`. No house-default row is seeded for any org: this is a per-tenant FACT, never a policy (§COMMCALC-49.10) | accepted per store by a human (owner ruling 2026-11-27); `derive` only ever PROPOSES | `commcalc/incentive_clock_floor.status` → `commcalc/router._incentive_hours_for_day`; **incentive weighting only — it is NOT a pay control** (that is `storeops.payroll_hours_basis_config`, §14y) — §76.4b |
 | `commcalc.target_line` (mig `1074`) — a DECLARED category's target for a store-period at one grain. The four BUILT-IN categories keep their columns on `commcalc.targets` (mig `006`) and are read byte-for-byte as before; this is the other physical store and **no caller reads either directly** | `PUT /commcalc/targets/{period}/lines` (same `_require_target_edit` gate as the built-in save; refuses a built-in key, an undeclared key and a negative) | `commcalc/targets_engine.derive_monthly_by_cat` (THE fold) → `GET /commcalc/targets/{period}` / `/axis` / `/calendar` / `/backward` / `/summary` / `/action-plan` / `/report-cards`; lock `harness_target_axis_lock.py` — §COMMCALC-02 |
+| `commcalc.closing_count_field_def` — gains **`goal_measure`** (mig `1144`): WHAT MEASURES this goal type, as `device_class:<class>`, dereferencing the ONE device classifier (`commcalc/installment_category`, mig `245`) and counting SALES — one per transaction chain, never per line. NULL = a rep declares it, which is every existing row in every tenant, so nothing moves on apply. A value the platform cannot parse is refused by the column's own CHECK **and** by the one parser at save | `PUT /closing/count-config` (the *Measured by* picker, offered from the platform's own class vocabulary — RULE THREE) | ONE home `commcalc/goal_measure.py` (`parse_measure` / `authority_of` / `feed_measured_by_store_day` / `merge_authorities`) → `targets_engine.source_of`, `router._goal_achievement_by_store_day` → every target surface; lock `harness_goal_measure.py` (88) — §COMMCALC-92 |
 | *(no table added, and no migration)* — **ten tables ALREADY hold a credential**: `commcalc.vip_sweep_config` / `dlar_sweep_config` / `epay_sweep_config` / `b2b_sweep_config`.`portal_pass`, `ftp_sweep_config` / `email_sweep_config`.`password`, `data_source`.`password` + `totp_secret` + `session_state` + `pending_state` (the last two JSONB), `storeops.google_review_config.api_key`, `storeops.platform_billing_connector.credential`. Every one of them was PLAINTEXT. The columns do not change shape: `crypto`'s stored form is `enc:v1:<token>` and `decrypt` returns an unprefixed value unchanged, so legacy plaintext and new ciphertext coexist in one column indefinitely and **no migration and no backfill window exist** | the registry `core/portal_secret.seal_row` on every write — `commcalc/router._status_update` (THE status/session chokepoint), each sweep-config upsert, `save_data_source`, the google-reviews config PUT, the billing-connector insert/update, `supply/api_credential` | read back through `portal_secret.open_row` — the six `_*_cfg` readers, `_ds_rows` (THE `data_source` read), `storeops/google_reviews.get_config`, `account/router.sweep_credit_memos`, `billing/router._pc_rows`; `core/encryption_backfill.backfill_portal_secrets` seals what was already stored; lock `harness_portal_secret_lock.py` — §CORE-03 |
 | *(no table added, and no migration)* — §CORE-04, the other half: a column encrypted on WRITE still holds whatever was stored before. Measured 2026-10-12 — 84 of 88 sensitive intake values in `storeops.employee_onboarding_profile.intake_data` were sealed and **4 were plain text** (two employees' `dd_routing` / `dd_bank_name`), because sealing them existed only as a manual button and not in `run_all()`. `pos.receipt_imports`.`imei` / `notes` / `parsed` / `raw_ocr` had no sweep at all | `core/encryption_backfill.SWEEPS` — the one home for which encrypted family HAS a sweep; four families, `run_all()` derived from it, each sweep reading its writer's own column declaration AND applying its writer's own `sealer` (§CORE-04.7, 2026-10-13 — reading WHICH columns while inlining HOW to seal them skipped the registry's JSONB half on every boot and left three live portal sessions readable) | sealed by `backfill_intake_sensitive` (per-tenant, reading HR's `_public_intake_fields`) and `backfill_receipt_imports` (applying `receipt_import.seal_stored_row`); `core.vision_*` columns were BORN encrypted and claim `BORN_SEALED`, proved by AST, not trusted; lock `harness_encryption_backfill_coverage.py` (175) — §CORE-04 |
 | `commcalc.daily_closing` (mig `029`) — `dedup_key` now comes from ONE home, `closing/dedup_key.for_row`, whose `SQL_EXPR` is the same formula in SQL; the partial unique index no longer stops protecting a RELEASED row (mig `1037`) | `closing/router.create_row` (dereferencing `dedup_key.for_row`); mig `1037` recompute (ambiguous groups left alone) | index `daily_closing_one_active_per_rep_day`; `GET /closing/duplicates` — §29.11 |
@@ -7721,6 +7723,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 - `GET /closing/declared-vs-captured?date_from=&date_to=&store_code=&rep=` — **did our system capture the sales the rep declared?** Per day × store × rep × category, for every declared category that NAMES a feed counterpart; the ones that do not are returned in `not_reconciled` BY NAME, so a missing category is explained rather than silently absent. Read-only, and the worst severity is `flagged` — nothing here blocks a close or changes what anyone is paid. The declared side is `closing/metric_catalog.declared` / `by_employee`; the captured side is `financing_report.vendor_units` (the derivation the Financing report and the payout share) and `_b2b_day`'s counts; the comparison is `closing/declared_feed_recon.reconcile`. A day the feed was never read for, and a counterpart whose detection is not configured, are `pending` with variance **None** and their own reason — never a $0.00 that would read as "we checked and it agreed" — `closing/declared_feed_recon.py`, mig `1102` (§CLOSING-02).
 - `GET /commcalc/incentive-rules` — the tenant's daily-incentive rules **with the catalog they may point at** — the categories AND the ITEMS the tenant uploaded with their sales report (`source: feed_item`, keyed `item:<label>`, read org-scoped via `_declared_item_defs` -> `pos_report_feed.declared_items`; owner 2026-11-27, §76.4a) — the three rule shapes, the split bases, the qualifier scopes and the comparisons. `PUT /commcalc/incentive-rules` upserts one (money-posture gated by `_require_commission_admin`; **refuses** a rule whose qualifier or payout names an undeclared category — or an undeclared ITEM, named back by its own spelling and pointed at the report mapping rather than at Count Fields; the guard reads the SAME catalog the picker was served, so what is offered is accepted); `DELETE /commcalc/incentive-rules/{id}` switches it OFF rather than destroying its audit trail. `GET /commcalc/daily-incentive/{date}?store_code=` COMPUTES one store-day — per-employee lines, `by_employee` totals, `top_earner`, `unallocated`, and a `rules[]` why-trail carrying each qualifier verdict. **Computes only; nothing is persisted and nobody is paid by calling it** — `commcalc/daily_incentive.py`, mig `1072` (§76.4).
 - `GET /commcalc/targets/{period}/axis` — **what is targetable for this tenant**: the four built-in sales categories, then every category the admin declared on Count Fields (§76), each with the label they typed, its unit, where its target physically lives (`column` / `derived` / `line`) and whether its achievement comes from the sales feed or from a declaration. THE one list; nine screens and modules used to keep their own. `PUT /commcalc/targets/{period}/lines` saves the declared half into `commcalc.target_line` — gated on the SAME permission and store span as `PUT /targets/{period}`, and it REFUSES a built-in category key because two homes for one number is the divergence the design removes — `commcalc/targets_engine.py`, mig `1074` (§COMMCALC-02).
+- `GET /closing/metric-catalog` also answers **`goal_measure_options`** (mig `1144`) — what may MEASURE a goal, offered rather than typed (RULE THREE). The list is the one device classifier's own categories with its own labels, minus `unknown` (a goal measured by *could not classify* could never be hit on purpose). These are the PLATFORM's closed class words, which is the permitted kind of house default — each tenant's own `installment_category_rule` rows decide which of ITS sales land in each one, so RULE TWO holds. `PUT /closing/count-config` validates a picked measure through the ONE parser (`commcalc/goal_measure.parse_measure`) and carries a stored one forward, so a client that does not know about the column cannot silently un-wire a tracked goal — `commcalc/goal_measure.py`, mig `1144` (§COMMCALC-92).
 - `GET /commcalc/targets/{period}/calendar?grain=week&week_starts=0` — the existing schedule-weighted calendar, plus a `windows` block giving the owner's per-day / per-week / per-month target. A window is a SUM OVER THE CALENDAR already in the response (`targets_engine.grain_windows`), at full precision, never a second calculation — so the weeks always add up to the month. Additive: omitting `grain` returns exactly what it always did (§COMMCALC-02.4).
 - `GET /commcalc/targets/{period}/backward?goal=&metric_key=&scope=&rep=` — **"what do I need to reach X?"**: `need`, `per_day`, `per_week`, per category or for one. The GOAL is a parameter, not the stored target, so an arbitrary level can be asked. Computed from the same `compute_scope` the calendar uses, so the two cannot disagree; with no open days left `per_day` is `null` rather than the need restated as a daily figure (§COMMCALC-02.5).
 - *(no endpoint added)* — §CORE-03 changes nothing a caller can see: the credential columns were ALREADY stripped from every API read (`router._SOURCE_SECRETS`, each `_*_public_cfg`, `google_reviews.public_config`, `billing._pc_out`) and that stays the first line of defence. What changed is what a DATABASE dump holds. `portal_secret.protection_state()` is the one thing a screen may newly ask: `'protected'` once a key is configured, `'unprotected'` without one — so a page taking a portal password can SAY which, rather than let an operator assume (§CORE-03.5).
@@ -8121,6 +8124,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **Did our system capture the sales the rep DECLARED?** — per day × store × rep × category, for every declared category that names a feed counterpart. The grain belongs to the CATEGORY, not to the feed, so a store-declared figure is never compared per rep (which accused a store of not declaring a sale it had declared); one human is one row through §CORE-08; and four distinct absences carry four distinct reasons rather than one $0.00 variance | `commcalc.closing_count_field_def.feed_counterpart` (mig `1102`) × the declared store-day (§76) × `commcalc.financing_vendor` + its detection rules (mig `272`) × the sales pair (`daily_sales_feed` / `raw_sales`) | ONE home `closing/declared_feed_recon.py` (`parse_counterpart` / `reconcile` / `counterpart_options` — pure, DB-free) over ONE derivation `commcalc/financing_report.vendor_units` (which `build` now FOLDS) → `GET /closing/declared-vs-captured`, screen `/closing/declared-vs-captured`; proof `harness_declared_feed_recon.py` (68) + lock `harness_metric_catalog_lock.py` §G — §CLOSING-02. **Measures only — it never pays and it never blocks a close** |
 | **What does a day's declared categories PAY each employee?** — three shapes only (`per_unit`, `percent_of_amount`, `threshold_pool`), each payable on a declared CATEGORY **or on an ITEM the tenant uploaded** (`item:<label>`, never revenue, measurable only under feed authority — §76.4a); every rule, category, rate, threshold and split is a CONFIG ROW, so no tenant vocabulary reaches the code (asserted over the stripped executable text). A gate that cannot be VERIFIED fails CLOSED, an unresolved input is zero production, and **a pool whose split cannot be measured is returned `unallocated` with a reason rather than split evenly** | `commcalc.incentive_rule` + `incentive_rule_assignment` (mig `1072`) × the declared store-day above × the HOURS WEIGHT: from the day each store started clocking in (`commcalc.incentive_clock_floor`, mig `1135`) a person-day weighs its CLOSED PUNCHES and nothing else — a day with no closed punch, or any `storeops.manual_hours` correction, weighs ZERO (owner 2026-11-27, §76.4b); before that stored date, and for any store with NO accepted date, `storeops.shifts` (actual hours where recorded, else scheduled) exactly as today | ONE home `commcalc/daily_incentive.py` (`compute_day` / `measure` / `split_pool` — pure) → `GET /commcalc/daily-incentive/{date}`; scope precedence REUSES `management_incentive.resolve_plan`, never a second ladder; screen `/commcalc/incentive-rules`; proofs `harness_daily_incentive.py` (83, the owner's six live rules replayed as config) + `harness_incentive_clock_weight.py` (52) — §76.4, §76.4b. **Computes only — persisting and paying is not this endpoint's** |
 | **What is this store supposed to do — per day, per week, per month — and what do I still need to reach it?** — the axis is ASKED of the tenant (the four built-in sales categories plus every category declared on Count Fields), so a target exists for the thing the business actually sells. A week or day figure is a WINDOW over the one monthly spread, summed at full precision, never a second calculation — so the weeks always add up to the month | `commcalc.targets` (mig `006`, the built-ins' own columns, read byte-for-byte as before) × `commcalc.target_line` (mig `1074`, the declared half) × `storeops.shifts` (the scheduled hours the month is spread over) × the declared store-day above (the ACHIEVED figure for a declared category) | ONE home `commcalc/targets_engine.py` (`target_axis` / `derive_monthly_by_cat` — THE fold over both physical stores — `compute_scope`, `grain_windows`, `merge_declared_actuals`) → `GET /commcalc/targets/{period}` / `/axis` / `/calendar` / `/summary` / `/action-plan` / `/report-cards`; locks `harness_target_axis_lock.py` (80) + proof `harness_target_declared_axis.py` (42) — §COMMCALC-02 |
+| **What MEASURES this goal — a rep typing it in, or our own sales feed?** — asked once, so a goal cannot be measured on one screen and typed on another. A named measure means the FEED answers and a typed figure is DROPPED, never added: one figure, one authority. A measured goal with no sale that day is a measured ZERO, which is why `{}` from the feed means *no sale* and never *no opinion* | `commcalc.closing_count_field_def.goal_measure` (mig `1144`) × the ONE device classifier's own `commcalc.installment_category_rule` rows + built-in tail (mig `245`) × the sales union `_fetch_actuals` already paid for (its `rows_out` out-parameter, so the feed is read once) | ONE home `commcalc/goal_measure.py` (pure, DB-free) over ONE classifier `installment_category.resolve_chain_category` → `router._goal_achievement_by_store_day` → `GET /commcalc/targets/{period}` / `/axis` / `/calendar` / `/summary` / `/action-plan` / `/report-cards`; lock `harness_goal_measure.py` (88) + `tests/unit/test_a_goal_type_names_what_measures_it.py` (24) + `tests/integration/test_a_declared_goal_is_measured_not_typed.py` (14) — §COMMCALC-92. **Measures only — a goal pays nobody and books nothing** |
 | **Is this stored credential readable by anyone who gets the database?** — not a KPI but the same shape of question, and it had ten different answers. ONE: `core/portal_secret.TABLES` names every column that holds a credential, which primitive opens it (text, or the JSONB `{"enc": …}` envelope), which schema the table is in and which columns address one of its rows. A credential-LOOKING column that is deliberately not encrypted carries its reason in `NOT_A_SECRET` — because an excuse nobody wrote down cannot be told apart from an oversight | the ten tables in §16 above × `app/core/crypto.py` (Fernet, `enc:v1:`) × `database/migrations/**` (what §D of the lock scans) | ONE home `core/portal_secret.py` (`seal_row` / `open_row` / `open_rows` / `secret_columns` / `json_columns` / `table_schema` / `table_key` / `protection_state` / `describe`) → every reader and writer in §16; `core/encryption_backfill.backfill_portal_secrets` (iterating the registry, owning no table list of its own); lock `harness_portal_secret_lock.py` (158) — §CORE-03 |
 | **And what about the rows written BEFORE that column was encrypted?** — a different question from the one above, and it had four separate answers, two of them "nothing". ONE: `core/encryption_backfill.SWEEPS` names every encrypted-at-rest family and the sweep that seals its old rows; `run_all()` is DERIVED from it, so a sweep cannot be forgotten by not being called. A column that was born encrypted owes no sweep and says so in `BORN_SEALED`, with the claim proved by refusing any write to it that skips `encrypt()` | `app/core/crypto.py` × each writer's own column declaration (`portal_secret.SECRET_COLUMNS`, `receipt_import.ENCRYPTED_IMPORT_COLUMNS`, HR's `_public_intake_fields`) × each family's own `sealer` — `portal_secret.seal_row`, `pos.router.seal_customer_pin`, `hr.router.seal_intake_value`, `receipt_import.seal_stored_row` (§CORE-04.7) | ONE home `core/encryption_backfill.py` (`SWEEPS` / `BORN_SEALED` / `NO_STORED_WRITE` / `run_all`) → the boot flag and the HR button; lock `harness_encryption_backfill_coverage.py` (175) — §CORE-04 |
 | **What would it take to reach a number I just named?** — `need`, `per_day`, `per_week` against an ARBITRARY goal, not only the stored target. With no open days left `per_day` is `null`: there is no such rate, and showing the need as a daily figure would state something false. Over-achievement needs zero, never a negative | the `compute_scope` result above (`monthly`, `achieved_mtd`) × the scope's remaining open days | `targets_engine.backward_from_goal` → `GET /commcalc/targets/{period}/backward`. Computed from the SAME scope the calendar renders, so the two cannot disagree — §COMMCALC-02.5 |
@@ -27443,6 +27447,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-88 | commcalc |
 | COMMCALC-89 | commcalc |
 | COMMCALC-91 | commcalc |
+| COMMCALC-92 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -58732,3 +58737,193 @@ One parameter declaration, one new DB-free lock. No schema change, no rate, plan
 - §COMMCALC-07 — `portal_metric_day` and the metric authority that reads it.
 - §CORE-63 — the same day's "where did my upload land" fix, on this same route.
 - §CORE-41 — the house-org trap: the house default and a real tenant's row are the same row.
+
+---
+
+## §COMMCALC-92. A GOAL TYPE NAMES WHAT MEASURES IT, OR IT IS A GOAL SOMEBODY HAS TO TYPE IN (owner 2026-12-03)
+
+Owner, verbatim: *"im not able to add a target for tablets as a goal in vzone , im sure that is not
+avaivle in other tenansta also , need to let the user decide what goals are tehre rather than have
+them hard coded, add a page to define goals also unless it is already there m, then make it visible
+in taregts and coaching page"*.
+
+He was right on both counts, and the first one was wider than it read.
+
+### §COMMCALC-92.1 MEASURED FIRST, LIVE, BEFORE ANY CODE CHANGED
+
+`targets_engine.target_axis([])` is Vzone's axis, because Vzone holds **zero**
+`commcalc.closing_count_field_def` rows. It returned exactly four categories:
+
+| key | label | unit | store | source |
+| --- | --- | --- | --- | --- |
+| `activations` | Activations | count | column | sales_feed |
+| `upgrades` | Upgrades | count | column | sales_feed |
+| `byod` | BYOD | count | derived | sales_feed |
+| `accessories` | Accessories | dollars | column | sales_feed |
+
+Those four are physical columns on `commcalc.targets` (mig `006`) spelling ONE tenant's wireless
+vocabulary. Read across all four tenants the same day, **fifteen** categories are declared and not
+one of them is a tablet:
+
+| tenant | declared categories |
+| --- | --- |
+| Cellfonz R Us | 4 — Upgrades, New Lines, Postpaid, ACIMA lease-to-own |
+| Luxelink Wireless LLC | 4 — Postpaid, Upgrades, New Lines, Edge financing |
+| NY LOGISTICS | 7 — Drop Off, Next Day Shipping, 2nd/3rd Day, Printing, Mailbox 1 Year / 6 Months / 3 Months |
+| Vzone | **0** |
+
+So "I can't add a tablets target in Vzone" was really **Tablets is unreachable in every tenant**.
+
+### §COMMCALC-92.2 THE HALF THAT ALREADY EXISTED, AND IS THEREFORE NOT BUILT AGAIN
+
+The duplicate check, stated. A tenant has declared its own categories since mig `1072`; those
+categories have been TARGETABLE since mig `1074` (`commcalc.target_line`); `target_axis` has been the
+ONE answer to "what is targetable" since then; `closing/metric_catalog` has been the ONE home for the
+vocabulary; and `commcalc/goal_rollforward` (§COMMCALC-84) already carries next month's goal forward.
+**No goal table, no second axis and no second editor is created here.** One fact is added to the
+registry that already exists, and the existing editor is extended.
+
+### §COMMCALC-92.3 THE CLASS — TWO ANSWERS, BOTH WRITTEN IN CODE
+
+`targets_engine.source_of` read, in full:
+
+```python
+return SOURCE_SALES_FEED if cat in BUILTIN_UNITS else SOURCE_DECLARED
+```
+
+A built-in wireless word comes from the sales feed; **everything else comes from a rep typing it at
+closing**. So a tenant could add a goal type, but only one somebody hand-enters every day — while the
+platform has known since 2026-09-28 which sales are tablets. `commcalc/installment_category` (mig
+`245`) is the ONE device classifier and resolves a sale to `phone` / `tablet` / `watch` /
+`home_internet` / `sim` / `accessory` from each org's own `installment_category_rule` rows ahead of a
+built-in tail. A goal type had no way to point at it.
+
+`commcalc.closing_count_field_def.goal_measure` (mig `1144`) is that pointer, and
+`commcalc/goal_measure.py` is its one home.
+
+### §COMMCALC-92.4 IT DEREFERENCES, IT DOES NOT RESTATE
+
+No product name, department or carrier word is created in `goal_measure.py` or in mig `1144`: the
+class vocabulary **is** `installment_category.CATEGORY_KEYS`, the picker's labels are
+`CATEGORY_LABELS`, and the classification is `resolve_chain_category`. RULE TWO holds — a tenant that
+wants tablets recognised differently adds an `installment_category_rule` row, which already works for
+every tenant. `harness_goal_measure.py` §F fails the build on a product, department or carrier
+literal in the module, and §A3 on a relisted vocabulary.
+
+`unknown` is **not** offerable. It means the classifier could not name the sale — a mapping a human
+fixes. A goal measured by it would count every unclassifiable sale and could never be hit on purpose,
+so the migration's CHECK refuses it rather than leaving a screen to remember.
+
+### §COMMCALC-92.5 A CHAIN, NOT A LINE
+
+One tablet activation carries a tablet device line, a `Min $50 tablet plan` line and a SIM line —
+three rows of one sale. Counting lines would report three tablets. `resolve_chain_category`'s priority
+ladder (home internet 10s < tablet 20s < phone 30s < sim 40s) exists for precisely this, so the
+measure groups by `trans_id` and asks once per sale. A row with no transaction id is its own chain:
+folding every id-less row into one bucket would resolve a whole day as a single activation. A voided
+line is not a sale, and a chain is dropped only when every line of it is voided — a void on the SIM
+line of a real tablet sale must not unsell the tablet.
+
+### §COMMCALC-92.6 ONE AUTHORITY PER GOAL TYPE, NEVER A SUM
+
+This is **§ACCOUNT-03 at the goal grain**: the GP report added MEASURED payroll on top of the sheet's
+APPROVED salary rows and counted $86,369.22 of LuxeLink October twice. Where a goal type names a
+measure, the feed IS the figure and the rep's typed number is **dropped**, not added
+(`goal_measure.merge_authorities`). A measured goal with no sale on a day becomes an explicit `0.0`,
+which is the whole point: `{}` from the feed means *no sale*, never *no opinion*.
+
+`authority_of` is the ONE place that decides, asked by `source_of`, by the achievement merge and by
+the editor — so a goal cannot be measured on one screen and typed on another.
+
+### §COMMCALC-92.7 WHY THE PAY SWITCH DOES NOT GATE A MEASURE
+
+`line_class.device_of` asks the same classifier but returns `None` unless the org switched on
+`activation_details_rules.devices.enabled`. That switch exists so turning the device dimension on
+cannot silently MOVE WHAT ANYONE IS PAID — a money posture, and it stays. A goal is display-only: it
+pays nobody and books nothing. Gating a goal on a pay switch would mean an admin declares a Tablets
+goal, sees zero and is told nothing. **Two gates over one classifier for two different questions**;
+`harness_goal_measure.py` §G pins that both still dereference it, and that the measure does not read
+the pay switch.
+
+### §COMMCALC-92.8 ONE CONSTRUCTION SITE, AND THE FEED IS READ ONCE
+
+`router._goal_achievement_by_store_day` is the only place a goal's achievement is assembled, and the
+four target surfaces — the drill-down, the summary, the action plan and the report cards — all route
+through it. Two things were removed to get there:
+
+* `_declared_by_day_for_targets` (one store at a time) was **deleted**. It answered the same question
+  at a narrower grain, and only one of the two readers would have learned about a measured goal. The
+  drill-down now narrows the period-wide map with `_declared_for`, exactly as the other three do.
+* the feed is **not read a second time**. `_fetch_actuals`' existing `rows_out` out-parameter hands
+  back the union rows already paid for — the same mechanism the Daily Action Plan's peer gap uses.
+
+The store code is folded to ONE spelling before the merge (`_upper_keyed`), because the two
+authorities arrive keyed by different routes and `b-1115` beside `B-1115` merged as two stores once
+already.
+
+### §COMMCALC-92.9 THE SECOND HALF OF THE REPORT WAS DISCOVERABILITY
+
+*"add a page to define goals also unless it is already there"* — it was already there, and that is the
+defect. The editor is `/closing/count-config`, it sits on the Closing screen, and `lib/route-index.ts`
+labelled it **"Cash Count Setup"** with aliases `count config` / `denomination count`. That is what
+denomination counting is called. An owner looking for "where do I add a tablets goal" could not find
+it, and concluded the list was hard-coded. It was not; the door was unmarked.
+
+* the page is now **Goal & Count-Field Types**, and says in its own copy that what you add here gets a
+  goal as well as a payout rule
+* the route index is relabelled with the aliases an owner would actually type (`define goals`,
+  `add a goal`, `goal types`, `tablets goal`)
+* `components/commcalc/GoalTypesLink.tsx` is ONE component — not a link hand-written three times —
+  mounted on **Daily Targets**, **Rep Coaching** and **Target Settings**. `GOAL_TYPES_HREF` is the
+  single spelling of the address.
+
+### §COMMCALC-92.10 WHAT MOVES, AND WHAT CANNOT
+
+Nothing moves. `goal_measure` is nullable with no default; NULL is the rep's declaration, which is
+every one of the fifteen live categories. The four built-ins are answered from the feed first and
+asserted byte-for-byte (`harness_goal_measure.py` §J5, and the unit and integration suites each
+assert the same four-row axis). The migration is one nullable config column with a CHECK: it computes
+nothing, pays nothing and blocks no close.
+
+### §COMMCALC-92.11 EVERY TENANT, AND THE SECURITY PASS
+
+`feed_measured_by_store_day` takes `catalog` and `rules` as **required** arguments with no house list
+behind either — the 2026-10-30 directive's one banned default. A caller that has not asked the org
+cannot answer: nothing declared means nothing identified, never a silent fall back to another
+tenant's words. Three tenant shapes are asserted end to end (a measured goal, a rep-typed goal, and
+Vzone's nothing-declared), and that neither one's vocabulary appears in the other's axis.
+
+**Reported, pre-existing, not widened here.** `GET /targets/{period}/axis` takes `org_id` as a plain
+query parameter and its `require_org` only checks that the value is non-empty — as every commcalc
+route's does. Cross-tenant scoping on it is the TENANT MIDDLEWARE's, and only with
+`MULTI_TENANT_ENFORCE=1`: with the flag unset, an admin of one tenant passing another's `org_id`
+reads that tenant's declared categories. A declared category has been returned by this route since
+mig `1074`, so this is not new — but a goal vocabulary is one more thing the parameter reaches, which
+is why `test_an_admin_asking_for_another_tenants_axis_gets_their_own` turns the flag ON rather than
+asserting vacuously, and why it is written down here.
+
+### §COMMCALC-92.12 WHERE IT ALL LIVES
+
+| what | where |
+| --- | --- |
+| the measure vocabulary and the fold | `backend/app/modules/commcalc/goal_measure.py` (pure, DB-free) |
+| the one classifier it dereferences | `backend/app/modules/commcalc/installment_category.py` (mig `245`) |
+| which fact answers a category | `targets_engine.source_of` → `goal_measure.authority_of` |
+| the one achievement assembly | `router._goal_achievement_by_store_day` + `_goal_feed_measured_by_store_day` |
+| the registry column | `commcalc.closing_count_field_def.goal_measure`, mig `1144` |
+| the editor | `frontend/src/app/(platform)/closing/count-config/page.tsx` (*Measured by*) |
+| the way in | `frontend/src/components/commcalc/GoalTypesLink.tsx`, `lib/route-index.ts` |
+| the lock | `backend/harness_goal_measure.py` — 88 checks, §A–§J |
+| the tests | `tests/unit/test_a_goal_type_names_what_measures_it.py` (24) · `tests/integration/test_a_declared_goal_is_measured_not_typed.py` (14) |
+
+**See also**
+- §COMMCALC-02 — the declared target axis this extends (`target_line`, mig `1074`).
+- §76 — the declared-metric catalog this adds one column to (mig `1072`).
+- §COMMCALC-84 — the goal roll-forward policy, which now carries a measured goal forward too.
+- §CLOSING-02 — `feed_counterpart`, the *other* link to the feed: it COMPARES a declaration against
+  what we captured. Deliberately a different column answering a different question, which is why
+  `financing:` and `recon_class:` are refused as goal measures.
+- §ACCOUNT-03 — the two-authorities-summed defect this one is the goal-grain version of.
+- §CORE-44 — the last time every declared category was invisible on every target screen.
+- §COMMCALC-49.10 — a tenant's vocabulary as a REQUIRED argument, never a default with house words
+  behind it.
