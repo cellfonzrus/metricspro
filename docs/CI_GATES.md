@@ -29,11 +29,11 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `module-graph-guard.yml` | 2 | `pull_request`, `push`, `workflow_dispatch` |
 | `org-scope-guard.yml` | 19 | `pull_request`, `push`, `workflow_dispatch` |
 | `security.yml` | 17 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
-| `tests.yml` | 19 | `pull_request`, `push`, `workflow_dispatch` |
+| `tests.yml` | 20 | `pull_request`, `push`, `workflow_dispatch` |
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 683 gates
+## Gated — 685 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -189,6 +189,8 @@ the Runs on column is how you can tell.
 | `harness_connector_registry.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_connector_route_policy.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_connector_scope_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_contra_needs_a_cost.py` | `tests.yml` | A contra credit needs a cost, or the statement says so (proof + lock) (`contra-needs-a-cost-lock`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_contra_needs_a_cost_lock.py` | `tests.yml` | A contra credit needs a cost, or the statement says so (proof + lock) (`contra-needs-a-cost-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_control_box.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_core_grant_universe.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_core_scope.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
