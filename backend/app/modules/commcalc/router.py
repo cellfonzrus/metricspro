@@ -52,6 +52,7 @@ from app.modules.commcalc import demand_projection as _dp   # 2026-10-29 — THE
 from app.modules.commcalc import device_vocabulary as _devvocab   # 2026-10-30 — THE one place to ask which departments an org calls a device (§COMMCALC-49)
 from app.modules.commcalc import plan_productivity as _plan_prod   # 2026-11-30 — THE ratio band, its basis and the hours join (§COMMCALC-87)
 from app.modules.commcalc import proportional_split as _prop_split   # 2026-12-02 — THE hours-proportional share, its basis, and parts that foot (§COMMCALC-89)
+from app.modules.commcalc import rep_target_breakdown as _rep_breakdown   # 2026-12-03 — EVERY rep working a scope, beside the scope's own baseline (§COMMCALC-92)
 from app.modules.commcalc import plan_tier_targets as _tier_targets   # 2026-12-02 — THE rep-facing tier target, derived from the plan's OWN tier rows (§COMMCALC-88)
 from app.modules.commcalc import plan_workflow as _planwf   # 2026-11-01 — THE "which plan am I on, and what can replace it" workflow (index §COMMCALC-54; pure)
 from app.modules.commcalc import spiff_impact as _spiffimp   # 2026-10-08 — ONE pay type against a store's commission revenue and profit (index §60)
@@ -34385,6 +34386,10 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
     # closing/router._declared_by_store_day). A tenant with no declared categories gets [] / {} and
     # the loop computes exactly the four built-ins, as it did before.
     catalog = _target_catalog(client, org_id)
+    # THE TENANT'S OWN UNITS, resolved once. Handed to `rep_target_breakdown` as a REQUIRED
+    # argument so a rep goal can never be apportioned in another tenant's vocabulary (2026-10-30).
+    _tunits = targets_engine.target_units(catalog)
+    setup_hint_rep_targets: list = []
     tlines_by_store = _target_lines_by_store(_target_lines(client, org_id, cperiod))
     declared_by_store = (_declared_by_store_day_for_targets(
         client, org_id, start, end - _timedelta(days=1), catalog) if catalog else {})
@@ -34450,6 +34455,31 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
         # response shifts by a byte.
         reps_out = _pa.mine_only(reps_out, _sum_rep_keys, canon=_sum_canon_fn, fields=('rep',))
         reps_out.sort(key=lambda r: -r['activations'])
+        # ★ WHAT IS EACH OF THOSE PEOPLE'S OWN GOAL ★ (owner 2026-12-03, §COMMCALC-92): the store's
+        # baseline divided by the share of its scheduled hours each of them holds, so the export can
+        # print the rep rows BESIDE the baseline they add up to. Derived from the rows that SURVIVED
+        # the audience gate above, never from the full roster — a rep who may see only their own
+        # achieved row may see only their own goal, and the goal is derived after the narrowing for
+        # exactly that reason. Neither the share nor the footing is computed here: both are
+        # dereferenced through the one home (§COMMCALC-89) by `rep_target_breakdown`.
+        _hours_by_rep = {}
+        for _r in reps_out:
+            _rh = targets_engine.scope_hours_by_day(shifts, code, _r['rep'])
+            # `{}` means the schedule holds NO row for this person — unknown, NOT zero. The
+            # distinction decides whether they are given a goal or NAMED (§COMMCALC-89.3).
+            _hours_by_rep[_r['rep']] = (sum(_rh.values()) if _rh else None)
+        try:
+            _rep_block = _rep_breakdown.store_block(
+                store_code=code, label=(addr or code), market=mkt, monthly=monthly,
+                hours_by_rep=_hours_by_rep, units=_tunits,
+                store_hours=res['scheduled_hours_total'], has_target_row=_has_target_row)
+        except ValueError as e:
+            # An UNDECLARED category cannot be apportioned (the 2026-10-30 directive: nothing
+            # declared means nothing identified, and the surface says so). A report must never 500,
+            # so the store renders with no rep goals and the reason reaches the page.
+            _rep_block = None
+            if str(e) not in setup_hint_rep_targets:
+                setup_hint_rep_targets.append(str(e))
         trend = trend_by_code.get(code.upper(), {})
         out.append({
             'store_code': code, 'address': s.get('address'), 'market': s.get('market'),
@@ -34471,6 +34501,10 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
             'trending_box': int(trend.get('trending_box') or 0),
             'has_target_row': _has_target_row,
             'reps': reps_out,
+            # §COMMCALC-92 — the same people as `reps` above, each with the share of the store's
+            # scheduled hours they hold and their own goal per declared category. ADDITIVE: no
+            # existing field moves, and `reps` is byte-identical to what it was.
+            'rep_targets': _rep_block,
         })
     out.sort(key=lambda r: str(r.get('address') or r.get('store_code') or ''))
     # ── EXEC-MTD RECONCILIATION (2026-07-30 owner bug, suspect (e)) ──────────────────────────────
@@ -34570,6 +34604,26 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
     # consumes whatever `scope_keyset` resolves to, so that change composes automatically with no edit
     # here.
     collective = targets_engine.aggregate_stores(out)
+    # ── REP GOALS AT EVERY SCOPE (owner 2026-12-03, §COMMCALC-92) ─────────────────────────────────
+    # *"export the target for all reps working in the market or company or the store to dsiaplay
+    # with the store or the company targets whichever is the baseline"*.
+    #
+    # Folded HERE, on the server, over exactly the store blocks that survived the RULE FIVE filters
+    # and the RBAC keyset — the same rows the page renders. A market's or the company's baseline is
+    # the SUM of its stores' own baselines and the rep goals under it are those same rep rows
+    # re-grouped, so the column always adds up to the figure at the bottom of it. The page does no
+    # arithmetic of its own (this screen narrows nothing client-side, see its own header comment),
+    # which is why there is no second answer to "do these foot".
+    _tblocks = [s['rep_targets'] for s in out if s.get('rep_targets')]
+    rep_target_scopes = {
+        'company': _rep_breakdown.rollup(_tblocks, scope='company', units=_tunits, group='Company'),
+        'markets': _rep_breakdown.rollup_by_market(_tblocks, units=_tunits),
+        'stores': [_rep_breakdown.rollup([b], scope='store', units=_tunits,
+                                         group=(b.get('label') or b.get('store_code') or ''))
+                   for b in _tblocks],
+        'units': _tunits,
+        'notice': setup_hint_rep_targets,
+    }
     can_edit_targets, _caller = _can_edit_targets(authorization, org_id)
     scope_block = {
         'restricted': ks is not None,          # False = unrestricted admin / RBAC off
@@ -34590,6 +34644,7 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
     return {'period': period, 'today': today.isoformat(), 'stores': out,
             'filters': filters, 'applied': applied, 'trending': trend_meta,
             'setup_hint': setup_hint, 'collective': collective, 'scope': scope_block,
+            'rep_target_scopes': rep_target_scopes,
             'drilldown': _targets_dd.area_drilldowns(out, collective, catalog)}
 
 

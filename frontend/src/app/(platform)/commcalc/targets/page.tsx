@@ -8,6 +8,16 @@ import { SendReportButton } from '@/lib/send-report'
 import { MultiSelect } from '@/lib/multiselect'
 import { LinkedText } from '@/components/ScreenLink'
 import { useTargetAxis } from '@/lib/target-axis'
+// ── EVERY REP WORKING A SCOPE, BESIDE THE SCOPE'S OWN BASELINE (§COMMCALC-92) ────────────────────
+// Owner, 2026-12-03: *"when the targets are exported for the store level there should be an option
+// to export the target for all reps working in the market or company or the store to dsiaplay with
+// the store or the company targets whichever is the baseline"*. The baselines, the per-rep goals
+// and every "do these foot" verdict are the SERVER's own fold (`rep_target_scopes` on the summary
+// payload); this page lays them out and adds up nothing — see the module header.
+import {
+  repTargetRows, repTargetColumns, repTargetSubtitle, REP_EXPORT_SCOPES, SCOPE_LABEL,
+  type RepExportScope, type RepTargetScopes,
+} from '@/lib/rep-target-export'
 // WHERE MUST THE YEAR LAND (§COMMCALC-79). On THIS screen because the owner asked for the goal
 // "where the targets have to be declared"; it computes nothing and serves its own read.
 import PeriodGoalCard from '@/components/commcalc/PeriodGoalCard'
@@ -95,6 +105,10 @@ export default function DailyTargetsPage() {
   const [selMarkets, setSelMarkets] = useState<string[]>([])
   const [selReps, setSelReps] = useState<string[]>([])
   const [filterOpts, setFilterOpts] = useState<{ stores: any[]; markets: string[]; reps: string[] }>({ stores: [], markets: [], reps: [] })
+  // §COMMCALC-92 — the server's rep-goal roll-ups at store / market / company, and which of the
+  // three the export is for. Nothing here is derived: see `lib/rep-target-export`.
+  const [repScopes, setRepScopes] = useState<RepTargetScopes | null>(null)
+  const [repScope, setRepScope] = useState<RepExportScope>('store')
   // Explicit "configure X" hints from the server (e.g. no roster/targets, or sales not matched to a target
   // store) so the page never shows a silent blank when a setup step is missing.
   const [setupHint, setSetupHint] = useState<string[]>([])
@@ -132,6 +146,7 @@ export default function DailyTargetsPage() {
       setSummary(d.stores || [])
       setSetupHint(Array.isArray(d.setup_hint) ? d.setup_hint : [])
       setFilterOpts(d.filters || { stores: [], markets: [], reps: [] })
+      setRepScopes(d.rep_target_scopes || null)
       // keep the detail panel in sync with the filter — if the selected store is filtered out, jump to the first shown.
       if (d.stores?.length && !d.stores.some((s: any) => s.store_code === storeCode)) setStoreCode(d.stores[0].store_code)
     } catch (e) { console.error(e) }
@@ -218,6 +233,27 @@ export default function DailyTargetsPage() {
     }
   }
 
+  // ── THE REP BREAKDOWN EXPORT (§COMMCALC-92) ───────────────────────────────────────────────────
+  // One baseline row per scope group (the store, the market, or the whole company), then every
+  // person working it with the share of its scheduled hours they hold and their own goal — and,
+  // when the server says the parts do not foot, the remainder named rather than left to be
+  // discovered. The category columns are the TENANT'S own axis, handed in as a required argument.
+  function buildRepTargetPayload(): ExportPayload {
+    const label = SCOPE_LABEL[repScope]
+    if (!repScopes) return { title: 'Rep Targets', filename: 'rep-targets', sheets: [] }
+    const blocks = summary.map((s: any) => s.rep_targets).filter(Boolean)
+    return {
+      title: `Daily Targets — rep targets by ${label.toLowerCase()}`,
+      subtitle: repTargetSubtitle(repScopes, repScope, period),
+      filename: `Rep-Targets-${label}-${period.replace(/\s+/g, '-')}`,
+      sheets: [{
+        name: `Rep targets (${label})`,
+        columns: repTargetColumns(CATS, repScope),
+        rows: repTargetRows(blocks, repScopes, repScope, CATS),
+      }],
+    }
+  }
+
   return (
     <div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
@@ -265,6 +301,40 @@ export default function DailyTargetsPage() {
           <span>Store Summary — Activations &amp; Trending</span>
           {summary.length > 0 && <span style={{ display: 'flex', gap: 8 }}><ExportButtons payload={buildSummaryPayload} compact /><SendReportButton exportPayload={buildSummaryPayload} compact /></span>}
         </div>
+        {/* ── REP TARGETS, AT THE SCOPE THE READER CHOOSES (§COMMCALC-92) ───────────────────────
+            The option the owner asked for: the same export, with every rep working the STORE, the
+            MARKET or the COMPANY shown under whichever of those baselines was picked. Exported and
+            sendable through the standard bar, like every other report on this platform. */}
+        {summary.length > 0 && repScopes && (
+          <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--border)', display: 'flex',
+            gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }}>
+            <span style={{ color: 'var(--text2)' }}>Rep targets — baseline:</span>
+            <select className="input" style={{ fontSize: 13, padding: '5px 8px', width: 130 }}
+              value={repScope} onChange={e => setRepScope(e.target.value as RepExportScope)}>
+              {REP_EXPORT_SCOPES.map(sc => <option key={sc} value={sc}>{SCOPE_LABEL[sc]}</option>)}
+            </select>
+            <span style={{ color: 'var(--text3)', fontSize: 12 }}>
+              {repScope === 'store' ? 'each store\u2019s own goal, split between the people working it'
+                : repScope === 'market' ? 'each market\u2019s goal, with every rep working that market'
+                : 'the company goal, with every rep working it'}
+              {' \u00b7 '}
+              {(repScope === 'company' ? [repScopes.company]
+                : repScope === 'market' ? repScopes.markets : repScopes.stores)
+                .reduce((n: number, r: any) => n + (r.rep_count || 0), 0)} people
+            </span>
+            <span style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+              <ExportButtons payload={buildRepTargetPayload} compact />
+              <SendReportButton exportPayload={buildRepTargetPayload} compact />
+            </span>
+          </div>
+        )}
+        {/* NOTHING DECLARED MEANS NOTHING IDENTIFIED, AND THE SURFACE SAYS SO (2026-10-30). */}
+        {(repScopes?.notice?.length || 0) > 0 && (
+          <div style={{ margin: '10px 16px 0', padding: '9px 12px', borderRadius: 6, fontSize: 12.5,
+            background: 'var(--warning-bg, var(--c-bg-fff7ed))', border: '1px solid var(--warning, var(--c-bg-f59e0b))', color: 'var(--text2)' }}>
+            {repScopes!.notice.join(' ')}
+          </div>
+        )}
         {setupHint.length > 0 && summary.length > 0 && (
           <div style={{ margin: '10px 16px 0', padding: '9px 12px', borderRadius: 6, fontSize: 12.5,
             background: 'var(--warning-bg, var(--c-bg-fff7ed))', border: '1px solid var(--warning, var(--c-bg-f59e0b))', color: 'var(--text2)' }}>
