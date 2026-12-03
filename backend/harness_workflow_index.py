@@ -46,6 +46,7 @@ APP = os.path.join(HERE, "app")
 sys.path.insert(0, HERE)
 
 from app.modules.core import workflow_index as wi            # noqa: E402
+from app.modules.commcalc import email_feed_flow as _feed     # noqa: E402
 from app.modules.storeops import employee_setup_flow as _emp  # noqa: E402
 from app.modules.storeops import payroll_run_flow as _pay     # noqa: E402
 from app.modules.storeops import schedule_week_flow as _sch   # noqa: E402
@@ -86,7 +87,8 @@ def code(src: str) -> str:
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n§A THE INDEX READS EACH FLOW'S OWN DECLARATION — it is not a second copy of the steps")
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-FLOW_MODULES = {"employee_setup": _emp, "schedule_week": _sch, "payroll_run": _pay}
+FLOW_MODULES = {"employee_setup": _emp, "schedule_week": _sch, "payroll_run": _pay,
+                "email_feed_setup": _feed}
 
 for key, mod in FLOW_MODULES.items():
     ok(callable(getattr(mod, "shape", None)),
@@ -223,14 +225,23 @@ ok('@router.get("/workflows")' in read(ROUTER),
 print("\n§D NO FLOW EXISTS THAT THE INDEX DOES NOT NAME — derived from the modules on disk")
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 on_disk = set()
-storeops = os.path.join(APP, "modules", "storeops")
-for f in sorted(os.listdir(storeops)):
-    if not f.endswith("_flow.py"):
+# EVERY MODULE, not one folder (widened 2026-12-03, §COMMCALC-07.8). The fourth guided flow is a
+# commcalc one — its steps cross imports, closing's categories and the daily figures — and a scan
+# that only looked in `storeops` would have reported the set as clean while that flow stranded
+# people. A guard that derives its own subjects must derive them from everywhere they can live.
+MODULES_DIR = os.path.join(APP, "modules")
+for mod_name in sorted(os.listdir(MODULES_DIR)):
+    mod_dir = os.path.join(MODULES_DIR, mod_name)
+    if not os.path.isdir(mod_dir):
         continue
-    src = read(os.path.join(storeops, f))
-    # A GUIDED flow is one that declares steps through the shared home. Shape, not a hand-kept list.
-    if "guided_workflow" in src and "gw.declare(" in src:
-        on_disk.add(f[:-3])
+    for f in sorted(os.listdir(mod_dir)):
+        if not f.endswith("_flow.py"):
+            continue
+        src = read(os.path.join(mod_dir, f))
+        # A GUIDED flow is one that declares steps through the shared home. Shape, not a list kept
+        # by hand.
+        if "guided_workflow" in src and "gw.declare(" in src:
+            on_disk.add(f[:-3])
 named = {w["shape"].__module__.rsplit(".", 1)[-1] for w in wi.WORKFLOWS}
 missing = sorted(on_disk - named)
 stale = sorted(named - on_disk)
