@@ -28,8 +28,13 @@ RULE_B = {"id": "b-acc", "match_field": "department", "match_op": "equals", "mat
           "qualifies": True, "payout_kind": "pct_price", "amount": 0.0, "pct": 0.10,
           "tiered": False}
 
+#: The trigger is the ACTIVATION TYPE, not `box_class`: `box_class` is a synthetic the plan engine
+#: stamps and the multi-month engine does not, so a schedule triggered on it cannot be split on both
+#: sides and `schedule_can_defer` refuses it (asserted below). The plan's RULES may still be
+#: box_class-based — only the TRIGGER is constrained.
 SCHED_A = {"id": "s-a", "plan_id": "p-a", "is_active": True, "num_months": 3,
-           "trigger_match_field": "box_class", "trigger_match_op": "in", "trigger_match_value": "phone",
+           "trigger_match_field": "activation_bucket", "trigger_match_op": "in",
+           "trigger_match_value": "premium,byod",
            "gate_mode": "paid_residual", "gate_from_month": 2}
 LINES_A = {"s-a": [{"month_index": 1, "payout_kind": "pct_earned", "earned_pct": 0.5},
                    {"month_index": 3, "payout_kind": "pct_earned", "earned_pct": 0.5}]}
@@ -41,9 +46,9 @@ LINES_B = {"s-b": [{"month_index": 1, "payout_kind": "pct_earned", "earned_pct":
                    {"month_index": 4, "payout_kind": "pct_earned", "earned_pct": 0.75}]}
 
 ROW_A = {"trans_id": "TA", "mdn": "5550001", "serial_1": "900001", "box_class": "phone",
-         "department": "handsets", "ext_price": 575.0}
+         "activation_bucket": "premium", "department": "handsets", "ext_price": 575.0}
 ROW_B = {"trans_id": "TB", "mdn": "5550002", "serial_1": "900002", "box_class": "",
-         "department": "widgets", "ext_price": 120.0}
+         "activation_bucket": "", "department": "widgets", "ext_price": 120.0}
 
 
 def _preview(rows_rules_mult):
@@ -178,3 +183,33 @@ def test_a_preview_without_per_line_detail_yields_no_earned_figure_rather_than_z
     assert PLE.earned_index({"by_rep": [{"tier_multiplier": 1.0, "rules": [{"tiered": True}]}]}) == {}
     assert PLE.earned_index({}) == {}
     assert PLE.earned_index(None) == {}
+
+
+# ── 4. the two sides must select the SAME lines, or neither does ──────────────────────────────────
+@pytest.mark.parametrize("field", PLE.TRIGGER_FIELDS_NOT_SHARED)
+def test_a_schedule_triggered_on_a_field_only_the_plan_engine_resolves_is_refused(field):
+    """`accessory` and `box_class` are stamped by the plan engine and NOT by the multi-month engine,
+    so a split triggered on one would hold the activation pay back and never pay it out."""
+    sched = {**SCHED_A, "trigger_match_field": field}
+    assert PLE.schedule_can_defer(sched) == (False, PLE.REFUSE_TRIGGER_FIELD)
+    assert PLE.deferring_triggers([sched], LINES_A, "p-a") == ()
+    # still LISTED, so the engines can report it rather than silently ignoring it
+    assert len(PLE.splitting_schedules([sched], LINES_A, "p-a")) == 1
+
+
+@pytest.mark.parametrize("field", ["any", "activation_bucket", "contract_type", "department",
+                                   "category", "product_desc", "sku", "trans_type"])
+def test_a_schedule_triggered_on_a_shared_field_can_be_split(field):
+    assert PLE.schedule_can_defer({**SCHED_A, "trigger_match_field": field}) == (True, None)
+
+
+def test_a_contract_type_trigger_is_matched_on_the_row_the_installment_engine_would_see():
+    """The plan engine stamps `_ct_resolved` for a tenant whose contract types are 'mapped'; the
+    multi-month engine does not. Matching WITH the stamp would hold back lines the schedule never
+    pays for, which costs the employee money in silence."""
+    trig = ({"match_field": "contract_type", "match_op": "equals", "match_value": "premium"},)
+    mapped_only = {"trans_id": "T5", "mdn": "", "serial_1": "1", "contract_type": "",
+                   "_ct_resolved": "premium"}
+    assert not PLE.line_is_deferred(mapped_only, trig, matches=CE._rule_matches)
+    raw = {**mapped_only, "contract_type": "premium"}
+    assert PLE.line_is_deferred(raw, trig, matches=CE._rule_matches)

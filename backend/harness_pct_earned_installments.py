@@ -153,7 +153,8 @@ eq(PLE.deferring_triggers([dict(SCHED_5050, is_active=False)], LINES_5050, "p1")
 ok("A5 a plan that defers nothing is selected by a plan-engine branch that cannot run",
    "_dtrig = _defer_by_plan.get(" in CE_CODE and "if _dtrig and _matched:" in CE_CODE)
 ok("A6 the deferral map starts EMPTY and only a pct_earned schedule fills it",
-   "_defer_by_plan = {}" in CE_CODE and "_ple.deferring_triggers(" in CE_CODE)
+   "_defer_by_plan, _defer_refused, _defer_trigger_fields = {}, [], set()" in CE_CODE
+   and "_ple.splitting_schedules(" in CE_CODE and "_ple.schedule_can_defer(" in CE_CODE)
 eq(SIE._line_amount(DEVICE_LINE, {"payout_kind": "flat", "flat_amount": 12.5}, {}, None),
    (12.5, 0.0, "flat"), "A7 a flat month is priced exactly as before")
 eq(SIE._line_amount(DEVICE_LINE, {"payout_kind": "pct_mrc", "mrc_pct": 0.13}, {}, None,
@@ -421,6 +422,46 @@ ok("I5 the earned basis is resolved BEFORE the gate, so a withheld month still r
    SIE_CODE.index("_ple.earned_for_chain(") < SIE_CODE.index("gate_met, mi_row = _gate_met("))
 ok("I6 the migration states that it adds no gate",
    "already exists" in MIG.lower() and "paid_residual" in MIG)
+
+print("\n§K THE TWO SIDES SELECT THE SAME LINES, OR NEITHER DOES")
+eq(PLE.TRIGGER_FIELDS_NOT_SHARED, ("accessory", "box_class"),
+   "K1 exactly the two synthetic match fields the multi-month engine does not stamp")
+for f in PLE.TRIGGER_FIELDS_NOT_SHARED:
+    eq(PLE.schedule_can_defer({**SCHED_5050, "trigger_match_field": f}),
+       (False, PLE.REFUSE_TRIGGER_FIELD),
+       f"K2 a schedule triggered on {f!r} cannot be split, on EITHER side")
+for f in ("any", "activation_bucket", "contract_type", "department", "category", "product_desc",
+          "sku", "trans_type", "tender_type"):
+    ok(f"K3 a schedule triggered on {f!r} CAN be split",
+       PLE.schedule_can_defer({**SCHED_5050, "trigger_match_field": f}) == (True, None))
+ok("K4 a refused schedule contributes no trigger, so the plan engine holds nothing back",
+   PLE.deferring_triggers([{**SCHED_5050, "trigger_match_field": "accessory"}], LINES_5050, "p1") == ())
+ok("K5 ...and it is still LISTED as splitting, so the engine can report it",
+   len(PLE.splitting_schedules([{**SCHED_5050, "trigger_match_field": "accessory"}],
+                               LINES_5050, "p1")) == 1)
+ok("K6 BOTH sides consult the ONE predicate",
+   CE_CODE.count("_ple.schedule_can_defer(") >= 1 and SIE_CODE.count("_ple.schedule_can_defer(") >= 1)
+ok("K7 the multi-month engine REFUSES such a month by name rather than paying the sale twice",
+   '"type": "installment_earned_split_not_splittable"' in SIE_CODE)
+ok("K8 the plan engine REPORTS the refused schedule rather than half-applying it",
+   '"refused": list(_defer_refused)' in CE_CODE)
+# the activation-bucket stamp: a trigger on it must be stamped like a rule on it, or the deferral
+# matches nothing while the split pays anyway — the sale paid at activation AND across the months.
+ok("K9 an earned-split trigger on the activation bucket forces the plan engine's bucket stamp",
+   '"activation_bucket" in _defer_trigger_fields' in CE_CODE
+   and CE_CODE.index("_defer_trigger_fields = {}, [], set()")
+   < CE_CODE.index('"activation_bucket" in _defer_trigger_fields'))
+# the mapped-contract-type stamp: the plan engine resolves it, the multi-month engine does not.
+_ct_row = {"trans_id": "T5", "mdn": "", "serial_1": "1", "contract_type": "",
+           "_ct_resolved": "premium"}
+_ct_trig = ({"match_field": "contract_type", "match_op": "equals", "match_value": "premium"},)
+ok("K10 a `contract_type` trigger is matched on the row the multi-month engine would see",
+   not PLE.line_is_deferred(_ct_row, _ct_trig, matches=CE._rule_matches))
+ok("K11 ...and the raw value still matches, so nothing legitimate is lost",
+   PLE.line_is_deferred({**_ct_row, "contract_type": "premium"}, _ct_trig, matches=CE._rule_matches))
+ok("K12 the stripped stamp is named in ONE place",
+   PLE.CT_RESOLVED_STAMP == "_ct_resolved" and "_ct_resolved" not in PLE_CODE.replace(
+       'CT_RESOLVED_STAMP = "_ct_resolved"', ""))
 
 print("\n§J THE MIGRATION — additive, inert, granted, revertible")
 ok("J1 it only ADDs columns, never drops or rewrites one",

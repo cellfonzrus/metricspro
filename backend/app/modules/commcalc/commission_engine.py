@@ -1530,6 +1530,46 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
              if not _is_voided(r.get("voided"))
              and str(r.get("trans_type", "") or "").strip() != "Return"]
 
+    # ── WHICH PLANS SPLIT EARNED COMMISSION INTO INSTALLMENTS (§COMMCALC-90) ─────────────────────
+    # {plan_id -> (trigger, ...)} for the plans whose ACTIVE schedules carry a `pct_earned` month —
+    # and `_defer_refused`, the ones that carry one but CANNOT be split, which are reported rather
+    # than half-applied. EMPTY for every tenant until one is configured, and empty whenever the
+    # schedule tables are absent, which is what makes this whole feature inert and the result
+    # byte-identical by construction (harness_pct_earned_installments.py §A).
+    #
+    # Resolved HERE, before the synthetic stamps below, because a schedule's TRIGGER field decides
+    # which lines are held back and therefore has to be stamped like a rule's — `_uses_bucket` below
+    # ORs in `_defer_trigger_fields` for exactly that reason. A trigger on a field the multi-month
+    # engine does not resolve is REFUSED by `plan_line_earned.schedule_can_defer`, which both sides
+    # consult, so the two can never disagree about which schedules are splittable.
+    #
+    # `_load_schedules` is dereferenced, never re-expressed: the same loader the installment engine,
+    # the pay simulator, the plan-impact preview and the employee payout document already read
+    # schedules through. Function-local because that module imports THIS one (no cycle at import
+    # time); the statement is resolved statically in CI by tests/unit/test_internal_imports_resolve.py.
+    _defer_by_plan, _defer_refused, _defer_trigger_fields = {}, [], set()
+    try:
+        from app.modules.commcalc.sale_installment_engine import _load_schedules as _ld_scheds
+        _d_scheds, _d_lines_by = _ld_scheds(client, org_id)
+        for _p in plans:
+            for _sc in _ple.splitting_schedules(_d_scheds, _d_lines_by, _p.get("id")):
+                _sok, _swhy = _ple.schedule_can_defer(_sc)
+                if not _sok:
+                    _defer_refused.append({
+                        "schedule_id": _sc.get("id"), "schedule": _sc.get("name"),
+                        "plan_id": _p.get("id"), "plan_name": _p.get("name"), "code": _swhy,
+                        "trigger_match_field": _sc.get("trigger_match_field"),
+                        "detail": (f"Schedule '{_sc.get('name') or _sc.get('id')}' "
+                                   f"{_ple.REFUSE_DETAIL.get(_swhy, _swhy)}. Nothing is held back for "
+                                   f"it and it pays no earned split; the plan pays in full at "
+                                   f"activation.")})
+                    continue
+                _defer_by_plan.setdefault(str(_p.get("id")), []).append(_ple.trigger_of(_sc))
+                _defer_trigger_fields.add(
+                    str(_sc.get("trigger_match_field") or "any").strip().lower())
+    except Exception:
+        _defer_by_plan, _defer_refused, _defer_trigger_fields = {}, [], set()
+
     # SYNTHETIC 'accessory' match_field (migs 230/231): stamp each line 'yes'/'no' via the shared
     # AccessoryClassifier so a rule with match_field='accessory' pays on the accessory classification
     # (dept/category/keyword OR the catalog category). Built + stamped ONLY when at least one rule across
@@ -1826,7 +1866,12 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     _uses_bucket = any(
         (rule.get("match_field") or "").strip().lower() == "activation_bucket"
         for p in plans for rule in (p.get("rules") or [])) or any(
-        (p.get("tier_match_field") or "").strip().lower() == "activation_bucket" for p in plans)
+        (p.get("tier_match_field") or "").strip().lower() == "activation_bucket" for p in plans) or (
+        # §COMMCALC-90: an earned-split schedule TRIGGERING on the activation bucket needs the same
+        # stamp a rule would. Without this the deferral would match nothing while the multi-month
+        # engine — which stamps the bucket for its own trigger — paid the split anyway: the sale
+        # paid at activation AND split across the months, i.e. twice.
+        "activation_bucket" in _defer_trigger_fields)
     _bucket_lines = 0
     if _uses_bucket or _ct_mapped or _ad_any:
         _buckets = _activation_buckets(client, org_id, valid)
@@ -2045,32 +2090,14 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
         # `refused` names every rule whose dollars could NOT be deferred (a ratio-banded rule is
         # priced from the rep's own paid set, so deferring it would move its own basis).
         "deferred": {"lines": 0, "amount_suppressed": 0.0, "by_rule": {}, "by_rep": {},
-                     "refused": []},
+                     # seeded with the SCHEDULES that carry an earned split but cannot be split at
+                     # all; the per-RULE refusals are appended as the payout loop meets them.
+                     "refused": list(_defer_refused)},
     }
     _GUARD_CAP = 200
 
     def _guard_add(sec, rep, amt):
         _guard[sec]["by_rep"][rep] = round(_guard[sec]["by_rep"].get(rep, 0.0) + safe_float(amt), 2)
-
-    # ── WHICH PLANS SPLIT EARNED COMMISSION INTO INSTALLMENTS (§COMMCALC-90) ─────────────────────
-    # {plan_id -> (trigger, ...)} for the plans whose ACTIVE schedules carry a `pct_earned` month.
-    # EMPTY for every tenant until one is configured, and empty whenever the schedule tables are
-    # absent — which is what makes this whole feature inert and the result byte-identical by
-    # construction (proved by harness_pct_earned_installments.py §A). `_load_schedules` is
-    # dereferenced, never re-expressed: it is the same loader the installment engine, the pay
-    # simulator, the plan-impact preview and the employee payout document already read schedules
-    # through. Function-local because that module imports THIS one (no cycle at import time); the
-    # statement is resolved statically in CI by tests/unit/test_internal_imports_resolve.py.
-    _defer_by_plan = {}
-    try:
-        from app.modules.commcalc.sale_installment_engine import _load_schedules as _ld_scheds
-        _d_scheds, _d_lines_by = _ld_scheds(client, org_id)
-        for _p in plans:
-            _trigs = _ple.deferring_triggers(_d_scheds, _d_lines_by, _p.get("id"))
-            if _trigs:
-                _defer_by_plan[str(_p.get("id"))] = _trigs
-    except Exception:
-        _defer_by_plan = {}
 
     # group lines per rep
     reps = {}  # key (upper rep name) -> {name, store, lines:[...]}

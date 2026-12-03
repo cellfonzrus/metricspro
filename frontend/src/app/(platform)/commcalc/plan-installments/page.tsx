@@ -16,7 +16,7 @@ import { SetupNotice } from '@/lib/setupNotice'
 // product_mrc catalog, auto-prefilled from the description and USER-CONFIRMED. Schedules are EDITABLE:
 // an edit takes effect from the NEXT Run Calculation onward; already-paid ledger months are not retroffed.
 
-type Line = { month_index: number; payout_kind: string; flat_amount: any; mrc_pct: any; mrc_source: string; earned_pct: any }
+type Line = { month_index: number; payout_kind: string; flat_amount: any; mrc_pct: any; mrc_source: string; earned_pct: string | number }
 type Sched = {
   id?: string; plan_id: string; name?: string; num_months: number
   trigger_match_field: string; trigger_match_op: string; trigger_match_value?: string
@@ -1120,6 +1120,11 @@ export default function PlanInstallmentsPage() {
             <br />
             A rule that pays a flat bonus once per employee, or one priced by its own banded percentage, cannot
             be split by line — those keep paying in full at activation and Run Calculation names them.
+            <br />
+            <b>Trigger this schedule on the activation type, or on a point-of-sale column</b> (department,
+            category, product, SKU). A trigger on the accessory classification or the box class cannot be
+            held back correctly, so the split is refused outright and named rather than paying the sale twice.
+            The rules this plan pays by are not restricted — only this trigger.
           </div>
         )}
         <button className="btn btn-primary" onClick={saveSched}>{draft.id ? 'Update schedule' : 'Save schedule'}</button>

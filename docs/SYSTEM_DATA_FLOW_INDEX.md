@@ -58447,6 +58447,37 @@ The suppression sits **outside** the `if _gate is not None` block on purpose: th
 concerns are tunings a tenant may switch off and `gate_override='off'` reproduces the engine without
 them, but not paying the same dollars twice is not a tuning.
 
+### §COMMCALC-90.35 THE TWO SIDES MUST SELECT THE SAME LINES, OR NEITHER DOES
+
+A split only balances if the lines held back at activation are EXACTLY the lines the schedule will
+pay for, so the trigger has to mean the same thing to both engines. **It does not for two fields.**
+`accessory` and `box_class` are SYNTHETIC: the plan engine stamps them on each row (from the tenant's
+accessory classifier and its declared box departments) and `sale_installment_engine` stamps
+**neither** — it stamps only `activation_bucket`, and only when a schedule uses it. A schedule
+triggered on one of those two would therefore match in the plan engine and match NOTHING in the
+multi-month engine: **the activation pay held back and no installment ever paying it.** The mirror
+image exists too — the plan engine stamps `_ct_resolved` for a tenant whose contract types are
+`'mapped'` and the multi-month engine does not, so a `contract_type` trigger matched WITH that stamp
+would hold back lines the schedule never pays for.
+
+Both are closed by ONE predicate each side consults:
+
+- `plan_line_earned.schedule_can_defer` — a trigger in `TRIGGER_FIELDS_NOT_SHARED` is REFUSED, by the
+  plan engine (which holds nothing back and reports the schedule in `pay_gate.deferred.refused` with
+  code `trigger_field_not_shared`) **and** by the multi-month engine (which pays no `pct_earned`
+  month for it and warns `installment_earned_split_not_splittable`). A refusal costs nobody a cent:
+  the activation keeps paying in full. **Only the TRIGGER is constrained — the plan's RULES may be
+  `box_class`-based as LuxeLink's are; the schedule triggers on the activation type, Chicago's shape.**
+- `plan_line_earned.line_is_deferred` strips `CT_RESOLVED_STAMP` before matching, so a
+  `contract_type` trigger is evaluated on the row the multi-month engine would see.
+- And `_uses_bucket` in the plan engine now ORs in `_defer_trigger_fields`, because an earned-split
+  schedule triggering on the activation bucket needs the same stamp a RULE on it would get. Without
+  that the deferral matched nothing while the multi-month engine — which stamps the bucket for its
+  own trigger — paid the split anyway: **the sale paid at activation AND across the months.**
+
+`harness_pct_earned_installments.py` §K and `test_plan_engine_defers_earned_installments.py`'s last
+case fail the build if any of the three un-wires.
+
 ### §COMMCALC-90.4 WHERE THE EARNED NUMBER COMES FROM — READ, NEVER RECOMPUTED
 
 §COMMCALC-87 named the precondition: *"a percentage of EARNED commission needs the per-line rule

@@ -65,6 +65,9 @@ MULTI-TENANT: nothing here reads a database, names a carrier, a tenant, a produc
 Every input is a row the caller already read org-scoped. PURE — no I/O anywhere in this file.
 """
 from app.modules.commcalc.calculator import safe_float
+# Only for the NAME of the box-class match field — the one home for that word. `plan_productivity`
+# is pure and imports nothing from the engine, so this adds no cycle.
+from app.modules.commcalc import plan_productivity as _pp
 
 # ── the installment payout vocabulary, in ONE place ──────────────────────────────────────────────
 # `sale_installment_engine._line_amount`, `payout_structure.describe_installment_month`, the plan
@@ -91,6 +94,21 @@ BASIS_UNRESOLVED = "earned_unresolved"          # the plan engine deferred nothi
 REFUSE_RATIO_BAND = "rule_priced_by_ratio_band"
 REFUSE_FLAT_ONCE = "rule_pays_once_per_rep"
 REFUSE_NOT_QUALIFYING = "rule_does_not_qualify"
+REFUSE_TRIGGER_FIELD = "trigger_field_not_shared"
+
+# ★ THE TWO MATCH FIELDS THE TWO ENGINES DO NOT EVALUATE THE SAME WAY, AND WHY THAT IS FATAL HERE.
+# A split only balances if the lines held back at activation are EXACTLY the lines the schedule will
+# pay for. `accessory` and `box_class` are SYNTHETIC: the plan engine stamps them on each row (from
+# the tenant's accessory classifier and its declared box departments), and `sale_installment_engine`
+# stamps NEITHER — it stamps only `activation_bucket`, and only when a schedule uses it. So a
+# schedule triggering on one of these two would match in the plan engine and match NOTHING in the
+# installment engine: the activation pay would be held back and no installment would ever pay it.
+# Both sides therefore REFUSE such a schedule outright and name it. `contract_type` is handled a
+# different way — see `line_is_deferred`.
+TRIGGER_FIELDS_NOT_SHARED = ("accessory", _pp.BOX_CLASS_FIELD)
+
+# The row stamp a `contract_type` trigger must NOT see — see `line_is_deferred`.
+CT_RESOLVED_STAMP = "_ct_resolved"
 
 # The reason text each refusal is reported with. ONE home, so the engine's drill-down, the proof
 # harness and the index all read the same sentence.
@@ -102,6 +120,9 @@ REFUSE_DETAIL = {
                        "any one sold line and none of it can be split by line"),
     REFUSE_NOT_QUALIFYING: ("does not qualify for commission, so it pays nothing at activation and "
                             "has nothing to split"),
+    REFUSE_TRIGGER_FIELD: ("is triggered on a match field the multi-month engine does not resolve, so "
+                           "the lines held back at activation would never be the lines the schedule "
+                           "pays for — trigger it on the activation type or a POS column instead"),
 }
 
 
@@ -160,14 +181,35 @@ def trigger_of(sched):
             "match_value": (sched or {}).get("trigger_match_value")}
 
 
+def schedule_can_defer(sched):
+    """(ok, reason) — can this schedule's trigger select the SAME lines on both sides? PURE.
+
+    Consulted by BOTH sides, which is the whole point: the plan engine will not hold a line back
+    unless this says yes, and the installment engine will not pay a `pct_earned` month unless this
+    says yes. One predicate, so the two can never disagree about which schedules are splittable —
+    and a refusal costs nobody a cent, because it leaves the activation paying in full.
+    """
+    f = str((sched or {}).get("trigger_match_field") or "any").strip().lower()
+    if f in TRIGGER_FIELDS_NOT_SHARED:
+        return False, REFUSE_TRIGGER_FIELD
+    return True, None
+
+
 def deferring_triggers(scheds, lines_by, plan_id):
-    """The triggers of THIS plan's active schedules that split earned commission. PURE.
+    """The triggers of THIS plan's active, SPLITTABLE schedules that pay a percentage of earned. PURE.
 
     () for every plan that has none — which is every plan of every tenant until somebody configures
     `pct_earned`. That empty tuple is what makes the whole feature inert by construction.
     """
+    return tuple(trigger_of(s) for s in splitting_schedules(scheds, lines_by, plan_id)
+                 if schedule_can_defer(s)[0])
+
+
+def splitting_schedules(scheds, lines_by, plan_id):
+    """THIS plan's active schedules that pay a percentage of earned commission, splittable or not.
+    PURE — the caller reports the ones `schedule_can_defer` refuses."""
     pid = str(plan_id)
-    return tuple(trigger_of(s) for s in (scheds or [])
+    return tuple(s for s in (scheds or [])
                  if str(s.get("plan_id")) == pid and s.get("is_active", True)
                  and schedule_splits_earned(s.get("id"), lines_by or {}))
 
@@ -179,7 +221,16 @@ def line_is_deferred(row, triggers, *, matches):
     predicate, never a second implementation of it. (It is an argument rather than an import so this
     module stays importable by the engine without a cycle, and so the harness can prove the predicate
     it is given is the engine's.)
+
+    ★ THE `_ct_resolved` STAMP IS REMOVED BEFORE MATCHING. `_rule_matches` lets a
+    `match_field='contract_type'` rule match the RESOLVED activation bucket as well as the raw value,
+    for a tenant whose `plan_ct_resolution` is 'mapped' — and the plan engine stamps that, while
+    `sale_installment_engine` does not. Matching WITH the stamp would hold back lines the schedule
+    will never pay for, which costs the employee real money in silence. So the trigger is evaluated
+    on the row the installment engine would see.
     """
+    if CT_RESOLVED_STAMP in (row or {}):
+        row = {k: v for k, v in row.items() if k != CT_RESOLVED_STAMP}
     return any(matches(row, t) for t in (triggers or ()))
 
 

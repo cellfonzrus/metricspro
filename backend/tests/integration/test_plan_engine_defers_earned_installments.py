@@ -181,3 +181,23 @@ def test_the_rep_total_differs_by_exactly_the_split_amount(earned):
     assert round(without - with_split, 2) == 8.0
     assert without == 58.0          # $8.00 device line + the $50.00 once-per-rep bonus
     assert with_split == 50.0       # the bonus alone; the $8.00 is waiting in the schedule
+
+
+def test_a_schedule_triggered_on_a_field_only_this_engine_resolves_holds_nothing_back(fake_supabase):
+    """THE DOUBLE-PAY HOLE, CLOSED. `box_class` is stamped by the plan engine and NOT by the
+    multi-month engine, so a split triggered on it would hold the activation pay back here and never
+    pay it out there. Both sides consult ONE predicate and refuse it — nothing is held back, the
+    plan pays in full, and the schedule is REPORTED by name."""
+    fake = _seed(fake_supabase, LINES_EARNED)
+    fake.seed("commcalc.plan_installment_schedule",
+              [{**SCHED_EARNED, "trigger_match_field": "box_class",
+                "trigger_match_op": "in", "trigger_match_value": "phone,tablet"}])
+    out = CE.preview(fake, ORG, PERIOD, detail=True)
+    rep = _rep(out)
+    box = next(r for r in rep["rules"] if r["rule_id"] == "r-box")
+    assert box["payout"] == 8.0                     # paid in full at activation
+    assert not box["lines"][0].get("suppressed")
+    gate = out.get("pay_gate") or {}
+    assert (gate.get("deferred") or {}).get("lines", 0) == 0
+    refused = (gate.get("deferred") or {}).get("refused") or []
+    assert any(r.get("code") == "trigger_field_not_shared" for r in refused), refused

@@ -1828,6 +1828,28 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
                                    f"under Plan Installments."),
                         "fix_routes": ["plan_installments"]})
                 continue
+            if _ikind == _ple.KIND_PCT_EARNED and not _ple.schedule_can_defer(sched)[0]:
+                # ★ THE SAME PREDICATE THE PLAN ENGINE CONSULTS. If the plan engine cannot hold this
+                # schedule's lines back at activation — because its trigger is on a match field only
+                # the plan engine resolves — then paying the split here would pay the sale TWICE.
+                # Refused on both sides from one answer, so the two can never disagree.
+                n_kind_refused += 1
+                if len(warnings) < 200:
+                    _why = _ple.schedule_can_defer(sched)[1]
+                    warnings.append({
+                        "type": "installment_earned_split_not_splittable",
+                        "sale_period": sale_period, "month_index": month_index, "rep": rep,
+                        "store": store, "schedule_id": sched.get("id"), "plan": plan.get("name"),
+                        "trigger_match_field": sched.get("trigger_match_field"),
+                        "code": _why,
+                        "detail": (f"This schedule pays a percentage of the EARNED commission but "
+                                   f"{_ple.REFUSE_DETAIL.get(_why, _why)}. NOTHING was paid and no "
+                                   f"installment row was written — paying it would have paid the "
+                                   f"sale twice, once at activation and again across the months. "
+                                   f"Trigger the schedule on the activation type or a point-of-sale "
+                                   f"column instead."),
+                        "fix_routes": ["plan_installments"]})
+                continue
             if _ikind == _ple.KIND_PCT_EARNED and not _ple.rate_is_stated(iline):
                 # The month says "pay a percentage of earned" and carries NO percentage — which is
                 # what a database without migration 1143 looks like, because the column the rate
