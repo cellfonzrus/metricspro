@@ -389,7 +389,10 @@ ok("G13 the ledger write carries the earned provenance adaptively, in its own ti
    'extra1143 = ("earned_at_pay", "earned_basis")' in SIE_CODE
    and '("extended1143", cols + extra + extra308 + extra1143)' in SIE_CODE)
 ok("G14 the earned columns are added to a ledger row ONLY for a pct_earned month",
-   'ledger_row["earned_basis"] = _earned[1]' in SIE_CODE and "if _earned is not None:" in SIE_CODE)
+   'ledger_row["earned_basis"] = _earned[1]' in SIE_CODE
+   and 'if _earned is not None and not _flat["active"]:' in SIE_CODE)
+ok("G15 a row the CATEGORY FLAT payout took over carries NO earned basis, and says so",
+   '"type": "installment_earned_split_overridden_by_flat_category"' in SIE_CODE)
 
 print("\n§H PURITY and RULE TWO")
 ok("H1 the earned home reads no database", not re.search(r"\.schema\(|\.table\(|client", PLE_CODE))

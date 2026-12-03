@@ -2335,9 +2335,29 @@ def compute_sale_installments(client, org_id, pay_period, persist=False, _gate_s
             # that was. Written adaptively by `_persist` (like mig 258's expected_amount), and
             # added as KEYS only for a pct_earned month — so every flat / pct_mrc row keeps a
             # byte-identical shape.
-            if _earned is not None:
+            #
+            # NOT when the mig-256 CATEGORY FLAT payout took over. That feature deliberately
+            # replaces the month's amount with a one-time flat rate for a category the tenant said
+            # should not be paid monthly at all, so this row's dollars did NOT come from the earned
+            # figure — stamping it would make the audit trail claim a basis the amount does not
+            # rest on. The combination is REPORTED instead of being silently resolved either way.
+            if _earned is not None and not _flat["active"]:
                 ledger_row["earned_at_pay"] = _earned[0]
                 ledger_row["earned_basis"] = _earned[1]
+            elif _earned is not None and len(warnings) < 200:
+                warnings.append({
+                    "type": "installment_earned_split_overridden_by_flat_category",
+                    "sale_period": sale_period, "month_index": month_index, "rep": rep,
+                    "store": store, "schedule_id": sched.get("id"), "plan": plan.get("name"),
+                    "device_category": _cat,
+                    "trans_id": str(line.get("trans_id") or "").strip(),
+                    "earned": _earned[0], "paid": round(safe_float(amount), 2),
+                    "detail": ("This month pays a percentage of the EARNED commission, but this "
+                               "device category is set to a ONE-TIME flat payout, which replaces "
+                               "the monthly amount. The flat rate was paid and the earned split did "
+                               "NOT apply, so this row carries no earned figure. Decide which of "
+                               "the two you want for this category under Plan Installments."),
+                    "fix_routes": ["plan_installments", "category_flat_payout"]})
             # OPT-IN ONLY: the month-1 activation-payment rows carry the extra provenance fields so the
             # preview can show WHY month 1 qualified. Rows on schedules that don't opt in stay byte-
             # identical to pre-mig-210 (no new keys → no persistence/shape drift).
