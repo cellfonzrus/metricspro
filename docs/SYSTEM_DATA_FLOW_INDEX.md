@@ -58821,10 +58821,26 @@ rule; `app/modules/core/period_gate.py::landing_period` for the refusal at a wri
 unchanged; §J the gate, all six ingest doors and the five routed writers by name, the two ORDERS
 that matter (authorize before refusing, refuse before writing), the app-wide AST sweep and the
 shrink-only pin, and that no second month-name table exists; §K negative controls, including that
-the orphan report now flags the live instance; §L **integration** — the REAL `_ledger_land_rows`
-driven against the in-memory client, asserting the refusal **and that not one row was written and
-no month was emptied**, then that `'october 2026'` lands once under `'October 2026'` and a reader
-of October matches it. Verified RED on the pre-change tree.
+the orphan report now flags the live instance; Verified RED on the pre-change tree.
+
+**THE INTEGRATION HALF is `backend/harness_period_gate_integration.py` — 26 checks**, split from
+that file by DEPENDENCY and not by subject: it drives the REAL `_ledger_land_rows` and so imports
+the router and FastAPI, which cannot be done in the dependency-free guard job (§19.25), so it runs
+in the job that installs the backend's dependencies and `harness_ci_pipefail_lock.py` enforces that
+placement. §A the shared gate; §B the real landing — the refusal **and that not one row was written
+and no month was emptied**, then `'october 2026'` landing once under `'October 2026'` with the trace
+reporting the canonical month, and a blank period still landing periodless; §C that the stdlib
+companion still owns the rule and still imports no framework, so the two cannot drift; §D that the
+landing cannot reach a real database.
+
+**Two traps this split exposed, recorded because both make a test pass while proving nothing.**
+(1) `_ledger_land_rows` takes its client as an argument, but `_write_upload_trace` takes NONE and
+calls `sb()` itself — so passing the fake was not enough and the first draft reached the LIVE
+database, leaving six rows in `commcalc.upload_trace`. `sb` is now captured for the whole run and
+§D fails the build if that stops being needed. (2) The fake's `upload_trace` column list was a
+short guess, the insert failed on an undeclared column, and the lander SWALLOWS that failure by
+design — so the assertion about the trace tested nothing and passed. The declaration is now the
+live schema's, and the check asserts a trace was written at all before asserting what it says.
 
 **REPORTED, never coded around.** The 1,320 rows already stored are real money and a relabel is a
 data repair, surfaced for the owner with its undo — not rewritten by this change. The same tenant's
