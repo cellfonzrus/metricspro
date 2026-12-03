@@ -45,6 +45,18 @@ from app.modules.commcalc import onboarding_intake as OI
 from app.modules.commcalc import commission_ledger as CL
 from app.modules.commcalc import column_mapping as CM
 from app.modules.commcalc import router as R
+# ONE HOME (§CORE-52): "which paths does this app serve" is read from `app/core/route_table.py`.
+# This file used to walk `R.router.routes` for `.path` — since fastapi 0.141 `include_router()`
+# leaves a lazy `_IncludedRouter` with no `.path`, so that walk breaks (or, with a `getattr`
+# default, silently misses every route of an included sub-router) the moment one is included
+# into the commcalc router. It was, 2026-12-03, by `email_feed_api`. The served path is the
+# one a caller can address, prefix and all — the relative form is the §CORE-52 trap.
+from app.main import app as _APP
+from app.core.route_table import route_surface as _route_surface, served_paths as _served_paths
+_SERVED, _SURFACE = set(_served_paths(_APP)), _route_surface(_APP)
+def _methods(path):
+    return {m for p, m in _SURFACE if p == path}
+
 
 MIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "database", "migrations")
 FE_PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "src", "app",
@@ -1157,10 +1169,10 @@ check("POST /commission-buckets pre-1009 → 400 naming the migration, nothing w
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 section("I. WIRED, REGISTERED, AND NO CARRIER NAMED")
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-paths = [rt.path for rt in R.router.routes]
+paths = _SERVED
 check("the four endpoints are mounted",
-      all(p in paths for p in ("/commcalc/onboarding/intake/state", "/commcalc/onboarding/intake/analyze", "/commcalc/onboarding/intake/commit"))
-      and sum(1 for p in paths if p == "/commcalc/onboarding/intake/state") == 2)
+      all(p in paths for p in ("/api/v1/commcalc/onboarding/intake/state", "/api/v1/commcalc/onboarding/intake/analyze", "/api/v1/commcalc/onboarding/intake/commit"))
+      and _methods("/api/v1/commcalc/onboarding/intake/state") == {"GET", "PUT"})
 commit_src = inspect.getsource(R.onboarding_intake_commit) + inspect.getsource(R._intake_commit_commission)
 # PIN CHANGED 2026-09-24 (index §30.17): the import's body is factored into _ledger_prepare_file +
 # _ledger_import_prepared (the batch import's per-file path); read together with the endpoint

@@ -49,6 +49,18 @@ from app.modules.commcalc import onboarding_intake as OI
 from app.modules.commcalc import column_mapping as CM
 from app.modules.commcalc import ingest_slice as IS
 from app.modules.commcalc import router as R
+# ONE HOME (§CORE-52): "which paths does this app serve" is read from `app/core/route_table.py`.
+# This file used to walk `R.router.routes` for `.path` — since fastapi 0.141 `include_router()`
+# leaves a lazy `_IncludedRouter` with no `.path`, so that walk breaks (or, with a `getattr`
+# default, silently misses every route of an included sub-router) the moment one is included
+# into the commcalc router. It was, 2026-12-03, by `email_feed_api`. The served path is the
+# one a caller can address, prefix and all — the relative form is the §CORE-52 trap.
+from app.main import app as _APP
+from app.core.route_table import route_surface as _route_surface, served_paths as _served_paths
+_SERVED, _SURFACE = set(_served_paths(_APP)), _route_surface(_APP)
+def _methods(path):
+    return {m for p, m in _SURFACE if p == path}
+
 from app.modules.storeops import router as SO
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -848,10 +860,11 @@ check("a landing that drops HALF the rows: the re-read count disagrees AND the r
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 section("I. WIRED, REGISTERED, AND NO CARRIER / POS NAMED")
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-paths = [rt.path for rt in R.router.routes]
+paths = _SERVED
 check("the endpoints are mounted (state ×2, analyze, commit, sign-off)",
-      all(p in paths for p in ("/commcalc/onboarding/intake/state", "/commcalc/onboarding/intake/analyze",
-                               "/commcalc/onboarding/intake/commit", "/commcalc/onboarding/intake/sign-off")))
+      all(p in paths for p in ("/api/v1/commcalc/onboarding/intake/state", "/api/v1/commcalc/onboarding/intake/analyze",
+                               "/api/v1/commcalc/onboarding/intake/commit",
+                               "/api/v1/commcalc/onboarding/intake/sign-off")))
 land_src = inspect.getsource(R._intake_land)
 check("the landing is the EXISTING paths — _ingest_mapped_df for raw_sales, b2b_sweep.write_inventory_devices for inventory — and no .insert into raw_sales / inventory of its own",
       "_ingest_mapped_df(" in land_src and "write_inventory_devices(" in land_src

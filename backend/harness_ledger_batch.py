@@ -43,6 +43,18 @@ from app.modules.commcalc import column_mapping as CM
 from app.modules.commcalc import ledger_batch as LB
 from app.modules.commcalc import ledger_ma_sync as LMS
 from app.modules.commcalc import router as R
+# ONE HOME (§CORE-52): "which paths does this app serve" is read from `app/core/route_table.py`.
+# This file used to walk `R.router.routes` for `.path` — since fastapi 0.141 `include_router()`
+# leaves a lazy `_IncludedRouter` with no `.path`, so that walk breaks (or, with a `getattr`
+# default, silently misses every route of an included sub-router) the moment one is included
+# into the commcalc router. It was, 2026-12-03, by `email_feed_api`. The served path is the
+# one a caller can address, prefix and all — the relative form is the §CORE-52 trap.
+from app.main import app as _APP
+from app.core.route_table import route_surface as _route_surface, served_paths as _served_paths
+_SERVED, _SURFACE = set(_served_paths(_APP)), _route_surface(_APP)
+def _methods(path):
+    return {m for p, m in _SURFACE if p == path}
+
 from harness_intake_fakes import FakeDB, FakeUpload
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -713,9 +725,12 @@ check("the plan reads each file through _ledger_prepare_file and measures 'alrea
       "_ledger_prepare_file(" in src_plan_r and "_ledger_family_rows(" in src_plan_r and "_read_upload_df(" not in src_plan_r)
 check("_ledger_landings_present (the lander's measure) reads through the same _ledger_family_rows",
       "_ledger_family_rows(" in inspect.getsource(R._ledger_landings_present))
-paths = [getattr(r, "path", "") for r in R.router.routes]
-check("both endpoints are registered once each", paths.count("/commcalc/commission-ledger/import-batch") == 1
-      and paths.count("/commcalc/commission-ledger/import-batch/preview") == 1, [p for p in paths if "import-batch" in p])
+_IB = "/api/v1/commcalc/commission-ledger/import-batch"
+# A served path appears ONCE by construction, so "registered once each" is now the stronger claim
+# the original was reaching for: each path serves exactly the one method it is meant to, and no other.
+check("both endpoints are served, each by exactly POST and nothing else",
+      _methods(_IB) == {"POST"} and _methods(_IB + "/preview") == {"POST"},
+      sorted((p, m) for p, m in _SURFACE if "import-batch" in p))
 carrier_words = re.compile(r"\b(boost|verizon|cricket|metro|vidapay|total\s+wireless|luxelink|novawave|t-mobile|at&t)\b", re.I)
 lb_src = open(os.path.join(HERE, "app/modules/commcalc/ledger_batch.py"), encoding="utf-8").read()
 new_router = "\n".join(inspect.getsource(f) for f in (R._ledger_prepare_file, R._ledger_build_rows, R._ledger_import_prepared,

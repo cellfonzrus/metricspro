@@ -60,6 +60,18 @@ from app.modules.commcalc import exec_metric_defs as EMD
 from app.modules.commcalc import epay_ingest as EPI
 from app.modules.commcalc.device_cost_recon import device_key as DKEY
 from app.modules.commcalc import router as R
+# ONE HOME (§CORE-52): "which paths does this app serve" is read from `app/core/route_table.py`.
+# This file used to walk `R.router.routes` for `.path` — since fastapi 0.141 `include_router()`
+# leaves a lazy `_IncludedRouter` with no `.path`, so that walk breaks (or, with a `getattr`
+# default, silently misses every route of an included sub-router) the moment one is included
+# into the commcalc router. It was, 2026-12-03, by `email_feed_api`. The served path is the
+# one a caller can address, prefix and all — the relative form is the §CORE-52 trap.
+from app.main import app as _APP
+from app.core.route_table import route_surface as _route_surface, served_paths as _served_paths
+_SERVED, _SURFACE = set(_served_paths(_APP)), _route_surface(_APP)
+def _methods(path):
+    return {m for p, m in _SURFACE if p == path}
+
 from app.modules.storeops import router as SO
 from app.modules.storeops import merchant_ids as MIDS
 from app.modules.closing import router as CR
@@ -1045,9 +1057,9 @@ check("free-text 'other' is UNCHANGED: recorded + red, nothing written into any 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 section("I. WIRED, REGISTERED, RULE TWO, THE PAGES")
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-paths = [rt.path for rt in R.router.routes]
+paths = _SERVED
 check("the endpoints are mounted: the Bill Payments report, the inventory recon (unchanged path), the intake",
-      "/commcalc/billpay-extract/{period}" in paths and "/commcalc/inventory-sold-recon" in paths and "/commcalc/onboarding/intake/commit" in paths)
+      "/api/v1/commcalc/billpay-extract/{period}" in paths and "/api/v1/commcalc/inventory-sold-recon" in paths and "/api/v1/commcalc/onboarding/intake/commit" in paths)
 land_src = inspect.getsource(R._intake_land)
 check("the landings are the EXISTING writers — _xreport_land_rows, merchant_portal_sweep.store_settlement, _ingest_mapped_df, epay_ingest.ingest, write_inventory_devices — and no .insert/.upsert into a destination of its own",
       all(t in land_src for t in ("_xreport_land_rows(", "store_settlement(", "_ingest_mapped_df(", "_epi.ingest(", "write_inventory_devices("))
