@@ -7465,7 +7465,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc/expenses_effective.effective_series` (code) — **what a store spent in a month, for a whole AXIS of months at once, including a month it never saved.** Dereferences `pick_carry_period` + `manual_rows`, the same two pure facts the single-period reader uses, so a series and a single month cannot drift; proved equivalent by the lock, not asserted | code | `commcalc.router.expenses_trend` (`GET /commcalc/expenses-trend`, which read the raw table and so had no October while the P&L booked $379,108.81 carried); `effective_expense_rows` for the P&L and GP report; lock `harness_expense_one_path.py` §B/§C/§E (129) — §19.50 |
 | `commcalc/labour_coverage.VERDICT_MEASURED` / `VERDICT_NOT_CONFIGURED` (code) — **did this check actually RUN, or is its clean result just an empty config?** `total_double_booked` is None when nothing was measured, so an absence cannot be summed or charted | code | `labour_coverage.commission_collisions` → the GP payload's `labour_double_booked`; the sibling `suppression_plan` already said so via `active`; lock `harness_expense_one_path.py` §A/§E (129) — §19.50. Live 2026-10-06: the house org reported $0.00 double-booked against a real $19,860.23 overlap (Jul–Sep) because its name list is empty |
 | `account/analysis.dedupe_latest` (code) — **one month stored under two spellings is ONE row, freshest wins.** Public because every reader that WIDENS its period filter needs it: widening without deduping turns one month into two and SUMS them | code | `analysis.assemble` and `account/statement_filter.filtered_statement` (which matched one spelling and returned an EMPTY filtered statement at `net_income 0.00` for a month stored under the other); lock `harness_expense_one_path.py` §D (129) — §19.50 |
-| `account/_period.canonical_period` / `period_keys` / `is_canonical_period` (code) — **the ONE spelling a month-period is STORED under, and every spelling a filter must match.** A second private copy, or a period-keyed write that passes the caller's raw string, fails the build | code | `commcalc.router._canon_period` (dereferences, no longer re-derives), `_write_gp_snapshot` / `_gp_snapshot_period` / `_tperiods` / `gp_trend` / `save_config`, `account/engine._persist` + its purge, `statement_engine` purge, the journal writer, `account/router.overview` + `_consolidated_pl`; `coa.journal_rows` is the one home for a month's manual journal entries; lock `harness_period_one_spelling.py` (60) — §19.47 |
+| `account/_period.canonical_period` / `period_keys` / `is_canonical_period` / **`period_shape`** / **`incomplete_period_reason`** (code) — **the ONE spelling a month-period is STORED under, every spelling a filter must match, and whether the string is a period a landing MAY store at all.** A second private copy, a period-keyed write that passes the caller's raw string, or a landing that stamps a month with no year, fails the build | code | `commcalc.router._canon_period` (dereferences, no longer re-derives), `_write_gp_snapshot` / `_gp_snapshot_period` / `_tperiods` / `gp_trend` / `save_config`, `account/engine._persist` + its purge, `statement_engine` purge, the journal writer, `account/router.overview` + `_consolidated_pl`; `coa.journal_rows` is the one home for a month's manual journal entries; the refusal at a writer is **`core/period_gate.landing_period`**, dereferenced by all six ingest doors and the five routed writers, the rest pinned shrink-only in `backend/period_gate_pending.txt`; lock `harness_period_one_spelling.py` (159) — §19.47, §19.47b |
 | `commcalc.asset_ledger` / `pos_tender_summary` / `inventory_value` — their **arrival** column, newly declared: these three have NO `created_at`, so the default left `last_ingest_at` None and the §19.18 arrival-vs-content diagnosis was dead on them | migrations (unchanged); `FRESHNESS_COLUMN_BY_TABLE` declares `uploaded_at` / `updated_at` / `updated_at` | `_table_feed_freshness` via `data_lineage_registry.freshness_column` — §19.43 |
 | `commcalc.installment_category_rule` (mig 245) — now also **the device an Exec-MTD activation event activated** (`tablet` / new `watch`) · `accessory_config.activation_details_rules.devices` (`{enabled, applies_to}`, no migration) | `POST/DELETE /plan-installments/category-rules` (drop the config memo) · `PUT /accessory-config` | `router._line_rules_resolve` → `line_class.resolve_devices` → `_device_of_lines` (= `installment_category.resolve_chain_category`) → `unit_devices` → `_sales_cell_agg` `_dev_tablet`/`_dev_watch` → `_apply_activation_basis` `act_tablet`/`act_watch` → Exec MTD → `_commission_from_mtd_rows` (§6n) |
 | *(none — §40 One domain creates no table and touches no database; its facts are deploy config, see §18)* | — | — |
@@ -9312,6 +9312,82 @@ them harmless and the next compute replaces them; nothing in this change rewrite
 October's P&L showing **−$273,625.14** is also not this defect — it is a full month of carried
 expenses ($408,698.02) against five days of revenue, and whether a part-month should carry
 whole-month expenses is a presentation decision for the owner.
+
+
+§19.47b **A MONTH NAME WITH NO YEAR — the hole §19.47's own orphan test could not see** (owner
+2026-12-03: *"i just up;aded the vendor histpory report and the sales by invoice in vzone from
+sept-nov but no data is upladaing in sales reports, teh p&l is showing sept as 295000 gross profit
+which is wrong"*).
+
+**THE INSTANCE, measured live.** A tenant's October commission statement was committed through the
+onboarding intake with the free-text period box reading `october`. **1,320 rows and $255,756.67 of
+payout total** landed under the literal `'october'`, matched by NO reader — every report looks a
+month up as `'October 2026'` / `'2026-10'` — so that month's P&L read **$0 revenue, $0 COGS** while
+the data sat in the table. The upload reported success; the landings report called the spelling
+canonical.
+
+**THE CLASS.** `_period.parse_period('october')` answers `(10, 0)`: month known, year **ZERO**.
+Every `1 <= pm <= 12 and py` test in the home therefore read a string that unmistakably names a
+month as *"not a month period at all"* — the branch whose whole purpose is to leave `'Q3'` and `''`
+alone. So `canonical_period` stored it verbatim **and `is_canonical_period` declared it correct**,
+by the very function whose documented job (§19.47 above) is to call an unfindable spelling an
+orphan. *"Does this string name a month?"* and *"is this a period a landing may store?"* were one
+answer, and §19.47's lock asked only the first.
+
+**ONE HOME, three answers, dereferenced.** `_period.period_shape(raw)` →
+`SHAPE_MONTH` | `SHAPE_MONTH_NO_YEAR` | `SHAPE_NOT_A_PERIOD`. `canonical_period`,
+`is_canonical_period` (now **False** for a year-less month — it IS an orphan, and the loudest kind:
+no spelling of it would be found) and the new `incomplete_period_reason` all dereference it.
+`app/modules/core/period_gate.py::landing_period` is the ONE place that turns that answer into a
+refusal at a writer, shared by every module. **The year is never invented** — a statement silently
+dated to the current year would be booked to a month its own file never named, the same defect
+wearing a hat; the person is asked for the year in a sentence naming the spelling to type. Nothing
+changes for a complete period, a blank period, or a string that is not a month period.
+
+**EVERY SIBLING, found by AST across `app/**`, not by reading the one report.** A landing is any
+function that stamps the caller's `period` on a row it INSERTS. The sweep found **32 in 12 files** —
+the reported door was one of them, and three of the ingest doors never canonicalised **at all**
+(they stored the literal with a ZERO `period_year`).
+
+| writer | before | now |
+|---|---|---|
+| `_ledger_land_rows` (`/commission-ledger/import`, `/import-batch`, `/onboarding/intake/commit`, MA sync) | canonicalised; a year-less month passed through | refuses, **before the family-scoped wipe** — never half-lands |
+| `_ingest_mapped_df` (`/upload-mapped`) | stamped the literal + `period_year=0` | gate, then the canonical spelling |
+| `_ingest_custom_report` | same | same |
+| `commission_import_commit` | same | same |
+| `_upload_file_impl` (`/upload/{file_type}`) | stamped the literal | gate, after `require_org`, before the file is read |
+| `_upload_prospect_feed_impl` | same | same |
+| `put_journal`, `save_commission_mtd`, `save_financing_target`, `put_expenses`, `bulk_apply_expenses`, `upsert_expense_system_line`, `run_pto_accrual`, `run_payroll_expenses` | the caller's literal | gate — **after** the authorization call, so an unauthenticated caller is told nothing |
+| `account/router._ACC_MONTHS` | a second month-name table | deleted; `prior_label` dereferences `canonical_period` |
+
+**The remaining 19 are PINNED, not excused:** `backend/period_gate_pending.txt`, shrink-only in both
+directions. Each is there because its period is DERIVED — from another period already canonical,
+from a row's own date, or from a sweep's own clock — so a year-less month cannot reach it today.
+That is a measurement; the harness FAILS the build when a new ungated writer appears **and** when
+one listed there becomes gated and is not removed.
+
+**ONE HOME:** `app/modules/account/_period.py` (`period_shape` / `incomplete_period_reason`) for the
+rule; `app/modules/core/period_gate.py::landing_period` for the refusal at a writer.
+
+**LOCK:** `backend/harness_period_one_spelling.py` grows §I–§L — **159 checks total, DB-free**.
+§I the shape and the live instance, with every complete period and every non-period proved
+unchanged; §J the gate, all six ingest doors and the five routed writers by name, the two ORDERS
+that matter (authorize before refusing, refuse before writing), the app-wide AST sweep and the
+shrink-only pin, and that no second month-name table exists; §K negative controls, including that
+the orphan report now flags the live instance; §L **integration** — the REAL `_ledger_land_rows`
+driven against the in-memory client, asserting the refusal **and that not one row was written and
+no month was emptied**, then that `'october 2026'` lands once under `'October 2026'` and a reader
+of October matches it. Verified RED on the pre-change tree.
+
+**REPORTED, never coded around.** The 1,320 rows already stored are real money and a relabel is a
+data repair, surfaced for the owner with its undo — not rewritten by this change. The same tenant's
+`$294,771.63` September gross profit is a SEPARATE finding and not this defect: September revenue is
+$72,497.61 and device cost is **$0.00**, so the statement's $229,055.80 equipment rebate
+(contra-COGS) credits a cost that is not there and gross profit comes out larger than all revenue.
+The cost side is missing because that tenant's line-level sales feed (`raw_sales`) has no row after
+2026-08-31 — the sales-by-invoice upload lands in `raw_sales_invoice`, which **no money path reads**
+(§30.13). A contra-COGS with no cost behind it should be surfaced rather than folded silently into
+gross profit; that is the finance module's and is not in this change.
 
 
 §19.46 **A FEED ROW'S MONTH IS ITS OWN DAY'S MONTH, NEVER THE PERIOD SOMEONE PICKED — the commission

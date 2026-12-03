@@ -9889,6 +9889,8 @@ def run_pto_accrual(period: str, authorization: str = Header(default=""), org_id
     a cost the business books). NEVER writes to shifts/timelog/employees — read-only against payroll
     inputs, so it cannot change what anyone is paid."""
     u = _require_manager(authorization, org_id)
+    from app.modules.core.period_gate import landing_period as _landing_period
+    period = _landing_period(period)   # §19.47b — a month with no year is refused, not dated
     result, meta = _pto_gather(org_id, period)
     run_by = u.get("email") or u.get("employee_id") or "manager"
 
@@ -10646,6 +10648,8 @@ def run_payroll_expenses(period: str, authorization: str = Header(default=""), o
     anyone is paid. Degrades gracefully (push still attempted, run still succeeds) if migration
     405/435 hasn't run yet."""
     u = _require_manager(authorization, org_id)
+    from app.modules.core.period_gate import landing_period as _landing_period
+    period = _landing_period(period)   # §19.47b — a month with no year is refused, not dated
     run_by = u.get("email") or u.get("employee_id") or "manager"
     g = _payex_gather(org_id, period)
 

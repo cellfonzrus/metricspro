@@ -343,6 +343,16 @@ def _canon_period(period):
     from app.modules.account import _period as _pd
     return _pd.canonical_period(period)
 
+
+def _landing_period(period):
+    """The period a LANDING in this file stamps on the rows it inserts — `core.period_gate
+    .landing_period`, dereferenced (index §19.47b). Every door here goes through it, so none of
+    them can disagree about which spellings are storable, and the rule itself lives in ONE place
+    shared with the other modules' writers rather than in a copy per router."""
+    from app.modules.core.period_gate import landing_period as _lp
+    return _lp(period)
+
+
 def _flatten_grouped_sales(df):
     """Flatten a B2B Soft GROUPED 'Sales Transaction Details (Legacy)' export. In the grouped layout
     Store and Trans ID are GROUP-HEADER rows — the first column reads 'Store: <addr>' / 'Trans ID:
@@ -1161,6 +1171,7 @@ async def _ingest_custom_report(report_key, file, period, org_id, rdef=None):
     # Honor the report's period_mode: 'none' → capture periodless (ignore any month the sweep supplied).
     if (rdef or {}).get("period_mode") == "none":
         period = ""
+    period = _landing_period(period)        # §19.47b — refuse a month with no year, store canonical
     pm = parse_period(period) if period else {"month": 0, "year": 0}
     records = df.to_dict("records")
     rows = []
@@ -1334,6 +1345,9 @@ async def _upload_file_impl(
     belong to (their Begin Date); a mismatch is rejected (pass force=true to override) so a file
     can't be mislabeled into the wrong month — the bug that wiped a month's residual trend."""
     require_org(org_id)
+    # the month this file is filed under, through the door-side one home (§19.47b): a month with no
+    # year is refused here, before the file is read, and the stored spelling is the canonical one
+    period = _landing_period(period)
 
     # MA "Overview of Accounts" (mig 268) — the master-agent portal's stated tiles. Its own
     # parse + idempotent replace-by-(org,period,account); it shares nothing with the raw_ma_*
@@ -4688,6 +4702,10 @@ def _ingest_mapped_df(org_id, report_key, table, rules, df, *, period="", carrie
         raise HTTPException(400, "A commission statement lands through the Commission Ledger page "
                                  "(Import file, or Upload several months) or the onboarding intake — the one "
                                  "path that classifies it, keys it and replaces a month cleanly. Nothing was written.")
+    # THE PERIOD, through the door-side one home — BEFORE a single row carries it (index §19.47b).
+    # This door used to stamp the caller's literal and a ZERO year, so a period box reading 'october'
+    # landed rows that no reader of October 2026 could ever match.
+    period = _landing_period(period)
     pm = parse_period(period) if period else {"month": 0, "year": 0}
     base = {"org_id": org_id}
     if period:
@@ -5584,7 +5602,10 @@ def _ledger_land_rows(client, org_id, rows, source_report, period, filename=None
         stored_key = commission_ledger.ledger_source_report(source_report, statement_type)
     except ValueError:
         raise HTTPException(400, "source_report (a carrier code or template key) is required")
-    stored_period = commission_ledger.canonical_period(period) if period else period
+    # A month with NO year is matched by no reader, and there is no spelling of it that would be —
+    # refused here, before the wipe, so nothing half-lands (index §19.47b). The door-side one home
+    # decides; this landing does not re-derive the test and never invents the year.
+    stored_period = _landing_period(period) if period else period
     for r in rows:                                       # ONE identity, ONE spelling, on every row
         r["source_report"] = stored_key
         if period:
@@ -11402,6 +11423,7 @@ async def commission_import_commit(
         df = _read_upload_df(contents, getattr(file, "filename", ""))
     except Exception as e:
         raise HTTPException(400, f"Could not read file: {e}")
+    period = _landing_period(period)        # same refusal + spelling as /upload-mapped (§19.47b)
     pm = parse_period(period) if period else {"month": 0, "year": 0}
     base = {"org_id": org_id}
     if period:
@@ -24203,6 +24225,7 @@ def save_commission_mtd(period: str, plan_id: str = "", org_id: str = ORG_ID, to
     else changes and a recalculation never disturbs this record. Recomputes from the SAME helper the
     preview uses, then delete-then-inserts this (org, period, plan)'s rows so a re-save is idempotent."""
     require_org(org_id)
+    period = _landing_period(period)   # §19.47b — a month with no year is refused, not dated
     if not period:
         raise HTTPException(400, "period required")
     if not plan_id:
@@ -39754,6 +39777,7 @@ async def put_expenses(period: str, body: PutExpensesIn, org_id: str = ORG_ID):
     AUTO 'system' lines (source_key not null — e.g. the payroll-computed Paid Leave Accumulated) are
     NEVER deleted or shadowed here: the delete is manual-only, and an incoming row that collides with a
     system (store, expense) is dropped (the system line owns that cell), so GP never double-counts."""
+    period = _landing_period(period)   # §19.47b — a month with no year is refused, not dated
     rows = body.rows or []
     client = sb()
     pv = _pvariants(period)
@@ -39820,6 +39844,7 @@ def bulk_apply_expenses(period: str, body: BulkApplyExpensesIn, org_id: str = OR
     amount 0 CLEARS the cell. Delete-then-insert-nonzero per (expense_name × affected stores) → no
     unique index required and safe to re-run. org-scoped on every read AND write."""
     require_org(org_id)
+    period = _landing_period(period)   # §19.47b — a month with no year is refused, not dated
     by_expense, ins_bare, cleared = _bulk_apply_expand(body.cells or [])
     client = sb()
     pv = _pvariants(period)
@@ -39863,6 +39888,7 @@ def upsert_expense_system_line(period: str, body: UpsertExpenseSystemLineIn, org
     rate, tier, or plan changes, and it does NOT recompute anything. Returns {ok, period, source_key, label,
     stores_written, total}."""
     require_org(org_id)
+    period = _landing_period(period)   # §19.47b — a month with no year is refused, not dated
     source_key = str(body.source_key or '').strip()
     label = str(body.label or '').strip()
     if not source_key:
@@ -49463,6 +49489,7 @@ async def save_financing_target(period: str, body: SaveFinancingTargetIn, author
     owner has configured attainment tiers — which tier a store reaches. It is deliberately a separate
     table from commcalc.targets so this cannot break the existing target save."""
     require_org(org_id)
+    period = _landing_period(period)   # §19.47b — a month with no year is refused, not dated
     client = sb()
     code = str(body.store_code or '').strip()
     if not code:
@@ -52468,6 +52495,7 @@ async def _upload_prospect_feed_impl(prospect_id, feed_key, period, carrier_id,
         raise HTTPException(400, f"Could not read file: {e}")
 
     base = {}
+    period = _landing_period(period)        # §19.47b — refuse a month with no year, store canonical
     if period:
         pm = parse_period(period)
         base = {"period": period, "period_month": pm["month"], "period_year": pm["year"]}

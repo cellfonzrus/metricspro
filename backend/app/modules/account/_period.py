@@ -45,15 +45,44 @@ def parse_period(period: str):
     return mo, yr
 
 
+# THREE ANSWERS, NOT TWO (owner report 2026-12-03, index §19.47b). `parse_period` answers
+# (month, year), and a month with NO year comes back as (10, 0) — indistinguishable, to every
+# `1 <= pm <= 12 and py` test in this file, from 'Q3' or ''. So the period box reading `october`
+# was stored verbatim AND reported canonical by the very function whose job is to call that an
+# orphan: 1,320 commission rows of one tenant, $255,756.67, matched by no reader, so that month's
+# P&L read zero revenue and zero cost while the data sat in the table.
+# "Does this string name a month?" and "is this a period a landing may store?" are two
+# questions and this is the one home that tells them apart. Nothing here invents a year: a
+# statement booked to a month its own file never named is the same defect wearing a hat.
+SHAPE_MONTH = "month"                  # complete — canonical_period gives the stored spelling
+SHAPE_MONTH_NO_YEAR = "month_no_year"  # names a month, no year — INCOMPLETE, never storable
+SHAPE_NOT_A_PERIOD = "not_a_period"    # 'Q3', '', 'FY26' — not a month period; left alone
+
+
+def period_shape(period):
+    """THE ONE answer to "what kind of period string is this": `SHAPE_MONTH`,
+    `SHAPE_MONTH_NO_YEAR` or `SHAPE_NOT_A_PERIOD`. `canonical_period`, `is_canonical_period` and
+    `incomplete_period_reason` all dereference it, and so must every landing door — a caller that
+    re-derives the test from `parse_period` re-opens the hole above. PURE."""
+    pm, py = parse_period(str(period or "").strip())
+    if not 1 <= pm <= 12:
+        return SHAPE_NOT_A_PERIOD
+    return SHAPE_MONTH if py else SHAPE_MONTH_NO_YEAR
+
+
 def canonical_period(period):
     """THE ONE spelling of a month-period the platform STORES: the month-NAME form ('August 2026' —
     the first entry `period_keys` lists). A string that is not a month-period (or is blank) comes
     back stripped, unchanged: this never invents a period. Every ledger landing canonicalises through
     this (commission_ledger.canonical_period dereferences it), so 'Aug 2026' / 'aug 2026' / '2026-08'
-    typed at an upload all land as 'August 2026' and every reader finds them (index §30.15)."""
+    typed at an upload all land as 'August 2026' and every reader finds them (index §30.15).
+
+    An INCOMPLETE month ('october') also comes back unchanged — there is no year to spell it with
+    and one is never guessed. It is `is_canonical_period` that must not bless it, and the landing
+    doors that must refuse it (`incomplete_period_reason`)."""
     raw = str(period or "").strip()
-    pm, py = parse_period(raw)
-    if 1 <= pm <= 12 and py:
+    if period_shape(raw) == SHAPE_MONTH:
+        pm, py = parse_period(raw)
         return f"{_MONTHS[pm]} {py}"
     return raw
 
@@ -61,9 +90,28 @@ def canonical_period(period):
 def is_canonical_period(period):
     """True when `period` is spelled exactly the way canonical_period would store it (or is not a
     month-period at all). A stored spelling that is NOT canonical is an ORPHAN no period_keys()
-    reader finds — the class of the 'aug 2026' copies (index §30.15)."""
+    reader finds — the class of the 'aug 2026' copies (index §30.15).
+
+    A month with NO year is an orphan too, and the loudest kind: it is matched by no reader AND
+    there is no spelling of it that would be (index §19.47b). It used to pass this test through the
+    "not a month period at all" branch; it no longer does."""
     raw = str(period or "").strip()
+    if period_shape(raw) == SHAPE_MONTH_NO_YEAR:
+        return False
     return canonical_period(raw) == raw
+
+
+def incomplete_period_reason(period):
+    """The sentence a LANDING door refuses with when the period names a month but no year, else ''.
+    The year is asked for, never guessed — see `period_shape`. Every writer that stamps a `period`
+    onto the rows it inserts dereferences this before it writes anything (index §19.47b)."""
+    raw = str(period or "").strip()
+    if period_shape(raw) != SHAPE_MONTH_NO_YEAR:
+        return ""
+    pm, _ = parse_period(raw)
+    return (f"The period {raw!r} names a month but no year, so nothing would ever find these rows "
+            f"again — every report looks the month up by year. Add the year "
+            f"(e.g. '{_MONTHS[pm]} 2026'). Nothing was imported.")
 
 
 def period_keys(period):
