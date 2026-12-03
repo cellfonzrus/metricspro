@@ -1243,6 +1243,13 @@ export const NAV: NavGroup[] = [
     // Front door: ONE page listing every connection/import surface with a carrier-neutral purpose, a live
     // status probe, and a 2-step wizard (owner 2026-08-27). The individual pages below stay reachable — this
     // hub deep-links to each — but this is where setup should start.
+    // GETTING ONE REPORT EMAILED IN AND MEASURED, as a flow (§COMMCALC-07.8). Sanjot, 2026-12-03:
+    // *"make these steps as a work flow … in the integrations and uploads … since there are a lot
+    // of confusion in that module"*. The confusion is structural — this group is organised by
+    // MECHANISM, so the six facts one report needs live on six screens and nothing says how far a
+    // report got. `workflow` makes it a tile in THIS group (§CORE-58) and gives every step screen
+    // Back and Next through the one workflow index (§CORE-54).
+    { href: '/commcalc/email-feed-workflow', label: 'Emailed Report Workflow', icon: '🧭', module: 'commissions', scopes: ['all'], tileOnly: true, workflow: 'email_feed_setup', tile: 'Emailed Report Workflow', blurb: 'Seven steps to a report that arrives by email being measured every day \u2014 leave it half-done and pick up where you left off.' },
     { href: '/commcalc/integrations', label: 'Integrations', icon: '🧩', module: 'commissions', scopes: ['all'], tileOnly: true },
     { href: '/commcalc/connectors', label: 'Connectors', icon: '🔌', module: 'commissions', scopes: ['all'], tileOnly: true },
     { href: '/commcalc/onboarding', label: 'Onboarding Wizard', icon: '🚀', module: 'commissions', scopes: ['all'], tileOnly: true },

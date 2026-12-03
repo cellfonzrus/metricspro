@@ -54752,3 +54752,14 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
         "viewer": viewer,
         "reasons": dict(_plan_prod.REASONS),
     }
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# THE "GETTING A REPORT EMAILED IN" WORKFLOW SURFACE (no migration, index §COMMCALC-07.8)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# Mounted here, at the very bottom, for two reasons: main.py is shared and no agent edits it
+# (AGENT_CONTRACT §1) — the same reason the three storeops boards are mounted on their own router —
+# and because that module asks THIS one for the Integrations hub's own mailbox probe, so the import
+# must happen after this file is defined.
+from app.modules.commcalc.email_feed_api import router as _email_feed_router  # noqa: E402
+router.include_router(_email_feed_router)

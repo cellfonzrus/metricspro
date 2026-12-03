@@ -30617,6 +30617,84 @@ written and its callers left unwired).
 
 ---
 
+### §COMMCALC-07.8 GETTING A REPORT EMAILED IN IS A FLOW, NOT SIX SCREENS (2026-12-03)
+
+Sanjot, same message, verbatim: *"give me the steps how i can do this myself in metrics pro rather
+than youy setting it for me , - then make these steps as a work flow in metrics pro in the
+integrations and uploads unless it is already there since there are a lot of confusion in that
+module"*.
+
+**THE CONFUSION IS STRUCTURAL, AND NAMING IT IS THE FIX.** Integrations & Uploads is laid out by
+MECHANISM: the mailbox on one screen, the filename rules on the same screen but a different panel,
+the source and its reports on a third, the column map inside a modal on that one, the measured
+categories in a **different module** (`/closing/count-config`), and the metric authority on the
+daily-incentive screen. Six facts, five places, one goal — and **nothing anywhere knows how far a
+given report got**, because no surface's subject was the report. So the honest answer to "give me
+the steps" is not a document: it is a board whose subject is ONE REPORT, which is what the person
+is actually trying to achieve.
+
+**THE CLASS, NOT THE INSTANCE.** The instance is "setting up the emailed KPI report is confusing".
+The class is **"a multi-step setup in this module has no subject and no progress"** — and the proof
+that it is a class is that §CORE-51 already answered exactly this question for three workforce flows
+and nothing in Integrations & Uploads reached it. So no fourth rail was written: this is one more
+flow module plus one more row in the one workflow index.
+
+**SEVEN STEPS, in the order the work can be done in** (`commcalc/email_feed_flow.shape()`):
+
+| # | Step | Screen | What it reads |
+|---|---|---|---|
+| 1 | Connect the inbox | `/commcalc/email-imports` | `email_sweep_config` + the Integrations hub's OWN probe |
+| 2 | Say where the report comes from | `/commcalc/email-imports` | `data_source.portal_reports`, through `report_declaration.rows` |
+| 3 | Say which attachment it is | `/commcalc/email-imports` | the mailbox's filename rules, matched by the SWEEPS' own matcher |
+| 4 | Say what you want measured | `/closing/count-config` | **this org's** `closing_count_field_def` → `metric_catalog` |
+| 5 | Map the report's columns | `/commcalc/email-imports` | `portal_calibration`, judged by `pos_report_feed`'s OWN rules |
+| 6 | Check it arrived | `/commcalc/email-imports` | `portal_metric_day` — the FIGURES, not a sweep's status |
+| 7 | Let the daily numbers use it | `/commcalc/daily-incentive` | `commission_org_config.declared_metric_authority` (optional) |
+
+**NOTHING IN THIS FLOW WRITES.** Every step is a READ of state the platform already holds plus the
+address of the screen that already does that work. Each of those facts has exactly one writer today;
+a wizard that typed them again would be a second writer for every one of them. And "resume where
+you left off" needs no saved draft when the state IS the data.
+
+**THE READER'S OWN RULES ARE REQUIRED ARGUMENTS, not defaults.** `verdicts()` refuses without
+`pos_report_feed.resolve_metric_columns`, `_measure_for` and `match_metric` — because a wizard that
+re-derived "is this mapping usable" would eventually show a green tick over a feed that lands
+nothing, which is worse than no board at all. Same posture for the tenant's vocabulary:
+`declared['categories']` has NO house list behind it (owner 2026-10-30), so a caller that has not
+asked the organisation cannot reach a verdict, and a tenant that declared none is **told so**.
+
+**THE TWO STATES A GREEN TICK MUST NEVER HIDE**, both pinned: no figure has landed, and figures that
+STOPPED landing (`FRESH_DAYS = 3`, reported in the payload rather than hidden in a comparison). That
+is §19.19's lesson — a sweep's status is not a reliable record of what it did — applied to the one
+surface whose whole job is to say "this is working".
+
+**STEP 7 IS SKIPPED, NEVER NAGGED.** A tenant may deliberately keep the reps' declarations as what
+pays and use the feed only to check them: that is what the §COMMCALC-07 pair exists for. A flow that
+called that an unfinished step would be pressing somebody to move money.
+
+| Code | What it answers |
+|---|---|
+| `commcalc/email_feed_flow.shape` / `steps` / `verdicts` / `describe` / `summarize` | "what are the seven steps, and where is this report" — PURE, no I/O |
+| `commcalc/email_feed_api.email_feed_workflow_board` | `GET /commcalc/email-feed-workflow` — every declared report, with where each picks up |
+| `commcalc/email_feed_api.email_feed_workflow_one` | `GET /commcalc/email-feed-workflow/{source_id}/{report_key}` — one report's rail |
+| `core/workflow_index.WORKFLOWS` | the 4th row: board `/commcalc/email-feed-workflow`, so every step screen gets Back and Next (§CORE-54) |
+| `rbac.NAV` 'Integrations & Imports' | the row carrying `workflow`/`tile`/`blurb` — its own tile in that group (§CORE-58) |
+
+**LOCKED SO IT CANNOT UN-WIRE.** `harness_email_feed_flow.py` (58 checks, DB-free) proves the shape,
+the required vocabulary, the required reader callables, every verdict, both stale states, the skip,
+and that the module imports NOTHING but the shared flow home. `harness_workflow_index.py` proves the
+index serves exactly the steps the flow declares, and its §A4 scan now reads each flow module's OWN
+file rather than one hand-built folder path — a scan that assumed `storeops` would have crashed on
+this flow instead of checking it. `harness_workflow_tiles.py` now declares placement **per row**
+(group, tile, module, scopes together), so a fourth workflow cannot be half-placed, and distinguishes
+a hand-woven hub page from the generic `/hub/…` door instead of calling the latter "no hub".
+
+**No migration, no money moved, no new table, no new writer.** Neighbours: §CORE-51 (the one rail),
+§CORE-54 (the one workflow index), §CORE-58 (a workflow is its own tile), §COMMCALC-07.7 (the reader
+whose rules this flow asks), §COMMCALC-48 (the report declaration it reads).
+
+---
+
 ## §COMMCALC-08. A FILE THAT PRODUCED NO ROWS IS TOLD WHY — the pairing, not the spreadsheet (owner report 2026-10-13)
 
 Two uploads were refused with *"That file produced no rows once its header and any total row were

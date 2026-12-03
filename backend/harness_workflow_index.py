@@ -115,7 +115,11 @@ ok(all(re.search(r'"shape":\s*_\w+\.shape', src_index) for _ in (0,))
 
 # `steps(declared)` must still validate the tenant's vocabulary — the split must not have dropped it.
 for key, mod in FLOW_MODULES.items():
-    src = read(os.path.join(APP, "modules", "storeops", f"{mod.__name__.rsplit('.', 1)[-1]}.py"))
+    # THE MODULE'S OWN FILE, not a hand-built path under one package. A flow does not have to live
+    # in `storeops` — the fourth one is a commcalc feed — and a scan that assumed one folder would
+    # have crashed on it rather than checking it, which is a gate that stops gating on the first
+    # flow it was not written for.
+    src = read(mod.__file__)
     body = src[src.index("def steps(declared)"):]
     body = body[:body.index("\n\n\n")] if "\n\n\n" in body else body
     ok("_declared(declared)" in body and "return shape()" in body,
