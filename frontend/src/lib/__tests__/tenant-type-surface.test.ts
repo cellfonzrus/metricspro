@@ -21,7 +21,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   moduleTree, moduleOn, submoduleState, togglePage, strandedBy, typeSummary,
-  REASON_MODULE_OFF, REASON_PAGE_HIDDEN, REASON_ON, REASON_NO_REGISTRY, assignedFromMe,
+  REASON_MODULE_OFF, REASON_PAGE_HIDDEN, REASON_ON, REASON_NO_REGISTRY, REASON_NOT_IN_REGISTRY, assignedFromMe,
 } from '@/lib/tenant-type-surface'
 import { grantableModules, TENANT_NAV, hrefHiddenByVertical } from '@/lib/rbac'
 
@@ -74,7 +74,11 @@ describe('§TREE — every module NAV gates on, with its own pages and nothing r
   it('marks a module with no registry row unassignable, naming it', () => {
     const pos = tree.find(m => m.key === 'pos')!
     expect(pos.assignable).toBe(false)
-    expect(pos.why).toContain('module_catalog')
+    // The reason is BUSINESS words, never a table name — §19.38's infra-names lock scans rendered
+    // copy, and this string is rendered. It must still SAY which fact is missing.
+    expect(pos.why).toBe(REASON_NOT_IN_REGISTRY)
+    expect(pos.why).toMatch(/module registry/)
+    expect(pos.why).not.toMatch(/[a-z]+\.[a-z_]+/)
     expect(pos.submodules.length).toBeGreaterThan(0)   // its pages are still SHOWN, not dropped
   })
 

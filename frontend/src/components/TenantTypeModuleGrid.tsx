@@ -22,6 +22,7 @@
 // arrives from NAV and from the backend payload.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
+import { SetupNotice } from '@/lib/setupNotice'
 import {
   moduleTree, moduleOn, submoduleState, togglePage, strandedBy, typeSummary,
   REASON_MODULE_OFF, REASON_PAGE_HIDDEN, REASON_NO_REGISTRY,
@@ -136,10 +137,12 @@ export default function TenantTypeModuleGrid({ typeKey, onPickType, compact }: {
   if (err && !data) return <div style={{ ...card, color: 'var(--red)' }}>Could not load: {err}</div>
   if (!data) return <div style={card}>Loading…</div>
   if (!data.registry_ready) {
+    // No setup internals in rendered copy (the §19 setup-internals lock): the migration's name is a
+    // platform fact and reaches the platform super admin through SetupNotice's detail, nowhere else.
     return (
       <div style={card}>
-        Business types are not set up on this database yet, so nothing can be assigned by kind of
-        tenant. Apply migration 1020 and this grid fills in.
+        <SetupNotice lead="Kinds of tenant are not set up on this server yet, so nothing can be assigned by kind of tenant."
+                     detail="core.tenant_vertical" />
       </div>
     )
   }

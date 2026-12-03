@@ -49,8 +49,10 @@ export const REASONS = [REASON_ON, REASON_MODULE_OFF, REASON_PAGE_HIDDEN] as con
 /** Why a module cannot be scoped to a business type at all. The two are different facts and a surface
  *  must be able to tell them apart: nothing declared, versus declared and this module absent. */
 export const REASON_NO_REGISTRY = 'the module registry could not be read — nothing can be assigned'
+// Business words, not infrastructure: a rendered reason may not name a schema, table or host
+// (§19.38 infra-names lock). Which table holds the registry is in index §CORE-65, where it belongs.
 export const REASON_NOT_IN_REGISTRY =
-  'no core.module_catalog row, so this module cannot be scoped to a business type'
+  'the platform\u2019s module registry does not hold this module, so it cannot be given to a kind of business'
 export const REASON_ASSIGNABLE = ''
 
 export type Submodule = { href: string; label: string; group: string; tileOnly: boolean }
