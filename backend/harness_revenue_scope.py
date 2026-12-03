@@ -22,6 +22,7 @@ money. §D and §E are that negative half, and they are the half that matters.
   §F  ONE home — the arithmetic and the policy are each dereferenced, not copied
   §G  negative controls + RULE TWO
 """
+import re
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 
@@ -262,8 +263,43 @@ ok("scope_classified_only" not in _en and "scope_whole_day" not in _en,
    "F4: ...and neither spells a scope, so the switch cannot be re-decided next to the money")
 ok("unclassified_key" in _fd or "is_unclassified" in _fd,
    "F5: the feed names the absence of a category ONCE")
-ok(_fd.count('"metric_key": key') + _fd.count("'metric_key': key") <= 1,
-   "F6: one place builds a row's metric key")
+# F6 WAS A TEXT COUNT AND SO MEASURED THE WRONG THING (2026-12-03). It counted occurrences of the
+# literal `"metric_key": key` and allowed at most one, which read as "one place builds a row's
+# metric key". §COMMCALC-07.7 added the WIDE shape — a measure per COLUMN — whose key is resolved
+# once per column into a plan and then stamped on every row from that plan, so the literal appears
+# twice while there is still exactly ONE rule. A count of a spelling cannot tell a second home from
+# a second shape, and relaxing the bound would have given up the check entirely.
+#
+# So assert the RULE: a metric key is only ever DERIVED by `match_metric` — the one ladder — and
+# every place that writes one either carries that answer through or falls back to the declared
+# unclassified key. A key spelled anywhere else is what this ever meant to forbid.
+_derivations = _fd.count("match_metric(") - _fd.count("def match_metric(")
+ok(_derivations == 2,
+   "F6: a row's metric key is derived in exactly TWO places — the long shape (a category named in a "
+   "cell) and the wide shape (a measure per column) — and both ask the ONE ladder, `match_metric`. "
+   "A third derivation is a second home and is red here", _derivations)
+ok("def match_metric" in _fd and _fd.count("def match_metric") == 1,
+   "F6a: ...and that ladder is declared once in the feed, so there is no second copy of it")
+# AND NO `"metric_key":` IS EVER A LITERAL. Every write carries a value resolved at run time — the
+# ladder's answer, a key the tenant already declared, or the declared unclassified key. A quoted
+# key here would be one tenant's category name in code, which RULE TWO bans and which is how a
+# feed comes to count another tenant's vocabulary.
+_writes = [w.strip() for w in re.findall(r'"metric_key":\s*([^,\n}]+)', _fd)]
+_literals = [w for w in _writes if w[:1] in ("'", '"')]
+ok(_writes and not _literals,
+   "F6b: ...and no metric key is ever spelled as a literal — every write carries a resolved value",
+   _literals)
+ok("unclassified_key" in _fd,
+   "F6c: ...and an unmatched line falls back to the DECLARED unclassified key, never to a guess")
+# ARMED, because a text rule that cannot fail is not a rule. Both defects F6/F6b exist to stop are
+# planted here and must be caught by the same expressions used above.
+_planted_third = _fd + "\n    k2, b2 = match_metric(spec)\n"
+ok((_planted_third.count("match_metric(") - _planted_third.count("def match_metric(")) != 2,
+   "F6d NEGATIVE CONTROL: a THIRD place deriving a metric key is caught")
+_planted_lit = _fd + '\n    row = {"metric_key": "printing"}\n'
+ok(any(w.strip()[:1] in ("'", '"')
+       for w in re.findall(r'"metric_key":\s*([^,\n}]+)', _planted_lit)),
+   "F6e NEGATIVE CONTROL: a metric key spelled as a literal is caught")
 for _n in ("scopes", "scope_default", "resolve", "counts_unclassified", "unclassified_addend"):
     ok(_n in _sc, f"F7.{_n}: the scope home carries `{_n}`")
 ok("unclassified_addend" in _sc, "F8: the ADDEND is the scope home's arithmetic, so no caller branches")

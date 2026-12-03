@@ -7518,7 +7518,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.raw_sales_product` (mig `1011`, **NOT applied**) — the POS BY-PRODUCT aggregate's OWN table (layout `pos_product_sales`; owner decision 2026-09-20, §32): raw_sales's columns + `source` (the kind stamp, default `pos_product_sales`) + `import_batch_id` | `_ingest_mapped_df` via `/upload-mapped` (`report_key=pos_product_sales`) and the intake's `pos` kind (`_intake_land` → `SOURCE_KIND_TARGET['pos']` = `TABLE_MAP['pos_product_sales']`); slice-replaced per store × `trans_date` × kind (`ingest_slice.INGEST_PARTITION`) | `_intake_reread_sales(table='raw_sales_product')` → the Stage-4 verify + report links (`_intake_link_source`). **Summed by NO money report** (it double-counts against line-level rows) — `landing_identity.CONSUMERS['raw_sales_product']` says so; before the migration a landing to it is REFUSED naming the file |
 | `commcalc.daily_sales_feed` | B2B/email sweeps, upload | `_compute_feed_actuals_py` (primary source), sales report, fallback in calc |
 | `commcalc.merchant_settlement_day` | `merchant_portal_sweep.store_settlement` (daily portal scrape) | `closing/external_credit_recon` (declared-vs-settled card tally, §12a), resolved via `report_pull_map.merchant_settlement` |
-| `commcalc.portal_metric_day` | `pos_report_sweep.ingest_report` (daily portal pull, through the shared loop `portal_report_pull.pull_reports_on_page`) | nothing yet — the comparison against what the reps declared is its own change (§COMMCALC-07.6). Resolved by NAME through `report_pull_map.portal_declared_metric`, never hardcoded |
+| `commcalc.portal_metric_day` | `pos_report_sweep.ingest_report` (daily portal pull, through the shared loop `portal_report_pull.pull_reports_on_page`; `POST /commcalc/pos-report/upload` is the same ingest for a DELIVERED file, §COMMCALC-77). **TWO READERS, ONE GRAIN since §COMMCALC-07.7**: `pos_report_feed.normalize` reads the LONG shape (a category named in a cell) and `_normalize_wide` the WIDE one (a measure per COLUMN, declared in `portal_calibration.metric_columns`) — the shape is chosen by the DECLARATION, never sniffed, and both produce the same rows at the same key | `metric_authority.lines_from_feed` → `closing/metric_catalog` → the daily incentive, when the org declares the feed its authority (§COMMCALC-07.6 for what is still not built). Resolved by NAME through `report_pull_map.portal_declared_metric`, never hardcoded |
 | `commcalc.merchant_settlement_batch` | `merchant_portal_sweep.store_batches` | cash/deposit recon (§12); NEVER summed into the closing card tally (different grain) |
 | `commcalc.raw_payment_detail` | epay sweep, upload | `calc_gp_report` (its carrier bucketing is §58's one home, dereferenced — §58.7), reimbursement categorization, **Processor Daily Debits & Credits** (`processor_ledger.assemble` — `amount` sign = credit/debit to the dealer, §15) |
 | `commcalc.raw_mi` | upload / MI sweep | carrier residual gate `installment_engine.compute_installments`, sale-installment gate, MI/ATU; **the P&L's MI/ATU residual, PER STORE since mig `1033` (§7b)** — `coa.build_inputs` reads `residual_subs.MI_PNL_COLUMNS` (`salesforce_id` + the two payout columns) and books through `residual_subs.mi_pnl_bookings`, the door resolved by `residual_subs.canonical_salesforce_store_index`; nothing else turns these two columns into a P&L line; **the PORT-OUT side of the daily fraud report** (`subscriber_status` `'PORTED-OUT'`, dated from `mi_deactivation_date` → `residual_transfer_out_date` → the monthly snapshot transition — §19.32), read through the retention report's own bounded loader `marketing.router._es_mi_snapshots`, never a second read path; the `subscribers` entry of the plan-source registry `core/plan_sources.HOUSE_SOURCES` (`customer_plan` + `base_mrc`, newest period, ON by default) → `onboarding._observed_plans(…, src)` (§23n.1); `raw_sales` (`sales_lines`) and `commission_ledger` (`statement_lines`) are the registry's two line-level entries, OFF until the org confirms its words |
@@ -27539,6 +27539,7 @@ status word rather than a blank that reads as nil.
 | CORE-64 | core, commcalc |
 | CORE-65 | core |
 | CORE-66 | core, account, commcalc, storeops |
+| CORE-67 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 <!-- SECTION-REGISTER:END -->
@@ -30514,6 +30515,123 @@ already normalized.
 - Same class: §19.18 (a mechanism written and its callers left unwired), §66 (a value read without
   its basis), §76 (the declared-category registry this feed points at), §36 (the connector KIND
   precedent), mig 1011 (two report kinds, one table).
+
+### §COMMCALC-07.7 A MEASURE CAN SIT IN A COLUMN, AND A CONTAINER IS READ BY ITS BYTES (2026-12-03)
+
+Sanjot, 2026-12-03, of a back-office **Employee KPI** export that a tenant will have emailed daily:
+*"daily sales and kpi will be measured … the platform will fecth from the email"*. The file could not
+be read at all, for three independent reasons, and each is a MECHANISM defect that every caller of
+that mechanism shared — not a defect of this file, this report or this tenant.
+
+**1. A WORKBOOK WAS NEVER READ.** `portal_report_pull.read_table` is the one home for "a report
+payload becomes a table", and its own docstring said XLSX was *"delegated to the platform's existing
+workbook reader at the call site"*. **No call site did it.** Workbook bytes decode "successfully" as
+latin-1, so the text path could not notice: the csv reader then raised `_csv.Error` — an **uncaught
+500** on `POST /commcalc/pos-report/upload`, and a swallowed failure inside the mail sweep. Fixed in
+that one home, by SIGNATURE and never by filename (`xlsx_tolerant.looks_like_workbook`), reading
+through the platform's existing tolerant workbook reader via the new `xlsx_tolerant.read_rows`.
+Every portal adapter — this feed, the merchant feeds, any added next month — can read an emailed
+workbook the day it ships. Same class as §CORE-20.10, where a media type guessed from the FILENAME
+made the provider 400 every drop-off photo.
+
+**2. A MEASURE THAT SITS IN A COLUMN.** `pos_report_feed.normalize` assumed the **long** shape: one
+row per (day, store, worker, category), the category NAMED in a cell. A back-office KPI export is
+**wide**: one row per (day, store, worker) with every measure in its own column — thirty-eight of
+them on the export that exposed this. Read as long it produced nothing and reported *"no column
+names the report line"*, which is true and useless.
+`portal_calibration.metric_columns` now declares which of the export's **own** headers hold measures,
+and `measure` declares, per column, whether it holds **money** or a **count**.
+
+- **The declaration is required and there is no default.** A default list of column names would be
+  one tenant's vocabulary wearing a house default's clothes — exactly the 2026-10-30 class, where a
+  device-line report defaulted to the first tenant's POS labels and told the other it had sold
+  nothing (§COMMCALC-49.10). Nothing declared ⇒ the long reader, byte-for-byte what every existing
+  tenant already gets.
+- **Money-or-count is a fact about the FILE**, the same kind of fact as `column_bindings` and
+  `unit_basis` beside it — and NOT the same fact as the declared category's `value_kind`, which is a
+  fact about the CATEGORY. A column declared without a measure is REPORTED and not read: a guess
+  between the two is a coin toss on money. Where the two declarations disagree the reader WARNS and
+  uses the file's, because the file is what it is reading.
+- **One reader, never a second landing.** A wide export produces the SAME rows at the SAME grain, so
+  `feed.dedupe`, the mig-1078 natural key, `metric_authority.lines_from_feed` and the catalog's fold
+  are all untouched and cannot tell the two shapes apart.
+- A declared column this export does not carry, one declared twice, and one mapped to no declared
+  category are each NAMED — the mapping worklist is built from the DECLARATION, so a quiet day does
+  not empty it.
+
+**3. A WIDE EXPORT'S TOTAL ROW WOULD DOUBLE THE DAY.** The long path never needed to refuse one: a
+totals line there carries no date and no category and is already refused. A wide totals line carries
+the same date as the records above it and every measure filled in.
+
+**AND THE CLASS BEHIND THAT LAST ONE.** *"Does this cell say total"* had **four** answers:
+`feed_shape.is_footer_row` (SHAPE — a record carries its identity fields, a totals line does not),
+and three copies of a WORD test, two of which were the same substring scan written twice. A substring
+scan deletes any row whose own first cells merely CONTAIN the word, and this platform has carriers
+whose names do. One home now — `feed_shape.is_total_label` (whole cell) and `is_rollup_label` (the
+wider vocabulary a portal prints on its roll-up line) — dereferenced by
+`merchant_portals._is_totals_row`, by `onboarding_intake`'s `TOTAL_WORDS_RE`/`SUBTOTAL_RE` pair and
+by its `merchant_totals_row`. **That last pair had to be fixed together**: one SKIPS the export's
+totals row and the other READS it for the tie-out, so a disagreement ties the file's own total out
+against a sum taken over a different row. They agreed only by luck.
+
+| Code | What it answers |
+|---|---|
+| `commcalc/xlsx_tolerant.looks_like_workbook` / `read_rows` | "are these bytes a workbook, and what is its table" — by signature, one home |
+| `commcalc/portal_report_pull.read_table` / `_header_first` | "this payload becomes a table" for every portal adapter, in either container, with the banner above the header dropped once |
+| `commcalc/pos_report_feed.resolve_metric_columns` | "which of this export's own columns did the tenant declare as measures, and which declaration cannot be honoured" |
+| `commcalc/pos_report_feed._measure_for` | "does this column hold money or a count" — the file's declaration, cross-checked against the category's `value_kind` |
+| `commcalc/pos_report_feed._normalize_wide` | a wide export → the rows the long path produces |
+| `commcalc/pos_report_feed._where_and_who` | "which cell says where and who" — one answer, both shapes |
+| `commcalc/feed_shape.is_total_label` / `is_rollup_label` | "does this cell say total" — whole cell, one home, four former copies |
+
+**Locks.** `harness_pos_report_feed.py` §L–Q (the shape, with the no-default and no-guess controls),
+`harness_xlsx_tolerant.py` §I–J (the container, and that `read_table` dereferences it rather than
+sniffing a filename), `harness_rq_ingest.py` §7 (the one-home lock: each caller dereferences, no
+caller carries its own word tuple or regex, the pair that must agree asks the same function, plus a
+control proving the checks read real text). Tests: `tests/unit/test_pos_report_wide_shape.py` and
+`tests/integration/test_feed_declared_metrics_endpoint.py`, extended with a real `.xlsx` on the wire
+for THREE tenants — each reading only its own declared column vocabulary, armed so that a file in
+another tenant's words lands nothing and says so.
+
+**4. A PDF WAS NOT A CONTAINER THE PLATFORM COULD READ** (added the same day: *"the email will come
+as a pdf"*). A PDF table could be read in exactly ONE place — inline inside
+`router.carrier_comm_file_extract`, **keyed on the filename** — so no feed, sweep or adapter could
+read one, and the single reader that could trusted a label a mail client may have rewritten.
+`commcalc/pdf_table` is the one home now, by signature, dereferenced by `read_table` (every adapter
+gets it) and by that preview endpoint, which keeps its per-table sheets through `pages()`. The
+page-break header echo is `multisheet.is_header_echo`, dereferenced, so a PDF and a workbook cannot
+disagree about what a repeated header is. **No OCR and no column-position guessing**: a boundary
+inferred from whitespace on a wide report misstates money, so an unreadable PDF reads as NO TABLE in
+one sentence (`NO_TABLE_NOTE`) that says to ask for Excel or CSV instead. The mail sweep could not
+even EXTRACT a `.pdf` attachment — it was absent from `email_sweep._DATA_EXTS` / `_DATA_MIMES` and
+from the magic-byte test — so it never reached a parser to be refused by.
+
+**5. A SWEEP COULD NOT DELIVER TO THE FEED THAT MEASURES.** Both sweeps routed a fetched file only to
+a BUILT-IN upload type or a registered custom sheet. A report declared on a POS-report login is
+neither, so an emailed back-office report either matched no rule and sat in the inbox or was captured
+into `raw_custom_import` as rows nothing measures. **Only the transport was missing** — §COMMCALC-77's
+finding in the other direction — so the file gets a ROUTE to the ingest the pull and the upload door
+already use. `_portal_report_routes` + `_deliver_to_portal_report` is ONE home called by BOTH sweeps,
+because "where does this fetched file go" is one question and a copy in each is how one sweep gains a
+route and the other does not. The glob is DERIVED from the declared report through `_report_name_glob`
+(now the one home of that rule; `_auto_custom_report_patterns` carried it inline and asks the same
+question), so a tenant that has declared the report needs no hand-written rule. An empty parse is
+`empty` and NOT terminal — the reader's own warnings are the detail and the next sweep retries once
+the mapping is fixed. Two sources declaring one report name are REFUSED by name and the refusal is
+journalled against the file; withholding the glob instead would have left it merely "unrouted",
+lumped in with every unrecognised attachment.
+
+| Code | What it answers |
+|---|---|
+| `commcalc/pdf_table.looks_like_pdf` / `pages` / `read_rows` | "are these bytes a PDF, and what is its ruled table" — by signature, one home |
+| `commcalc/router._report_name_glob` | "what filename glob is derived from a report's own name" — one home, two callers |
+| `commcalc/router._portal_report_routes` | "which declared POS-report report does this upload type name" (a name declared twice ⇒ refused) |
+| `commcalc/router._deliver_to_portal_report` | "where does a fetched file go" — the mail AND FTP sweeps' one answer |
+
+**No migration, no money moved, no new table.** The landing is `portal_metric_day` (mig 1078)
+unchanged. Same class: §COMMCALC-49.10 (a tenant's vocabulary as a default), §CORE-20.10 (a format
+guessed from a name), §COMMCALC-77 (a transport missing from a working parser), §19.18 (a mechanism
+written and its callers left unwired).
 
 ---
 
@@ -59081,6 +59199,127 @@ tier ladder, the same principle in boxes) § §COMMCALC-02 (the target axis and 
 arithmetic) § §CORE-17.3m (a row with no provenance states no number) § §CORE-33.5 (whose rows come
 out of a door).
 
+## §CORE-67 A CEILING ON AN HTTP BODY IS NOT A CEILING ON A PAYLOAD, AND A DECLARED NAME IS NOT A FILENAME RULE (security pass 2026-12-03)
+
+Found by the security pass the 2026-10-30 multi-tenant rule requires, on the branch that made an
+emailed PDF a feed (§COMMCALC-07.7). The multi-tenant question came back clean and armed — no
+tenant's mailbox, report names, categories or figures are reachable from another tenant's request,
+measured by deleting each `.eq("org_id", …)` in turn and watching the tests go red. Three other
+classes were not clean, and each is fixed here for every caller.
+
+### §CORE-67.1 The first class — a reader hardened against malformed input is not hardened against hostile input
+
+`app/core/body_limit` has capped request bodies since 2026-08-05 and its own docstring already said
+it was *"not a zip-bomb defence on its own"*. The question nobody had asked is that its cap is a
+fact about an **HTTP request**, and the email and FTP sweeps hand a reader bytes that passed no
+middleware at all. Anyone who knows a tenant's sweep mailbox address needs no account.
+
+Measured in this container, with files built by `harness_payload_bounds.py`:
+
+| payload | before | after |
+|---|---|---|
+| 555 KB PDF, 150 pages x ~600 ruling lines | **10.3 s, 384 MB RSS**, zero tables returned | refused in 3.8 s at 42 MB |
+| 412 KB workbook, string table declared+absent, one 400 MB member | **881 MB RSS**, and it returned rows SUCCESSFULLY | refused in 0.2 s |
+
+Neither is malformed. The cost lever for a PDF is **ruling objects**, not bytes or pages — the
+hostile file was comfortably inside both of those — and counting a page's rulings is ~3% of
+extracting its tables, so the ceiling is enforced in the reader's own single pass. `page.flush_cache()`
+is called per page as well: without it a long document's memory grew whether or not it was hostile.
+
+**One home.** `app/core/body_limit` now owns the whole question. `max_payload_bytes()` is the same
+number as `max_upload_bytes()` (how large a plausible business file is does not depend on which pipe
+it came down), and `max_expanded_bytes()`, `max_archive_members()`, `max_pdf_pages()` and
+`max_pdf_rulings()` are DERIVED from it, so `MAX_UPLOAD_MB` remains one knob and `MAX_UPLOAD_MB=0`
+one break-glass. `too_large_note()` is the one refusal sentence, which the sweep journals.
+
+**Dereferenced by:** `commcalc/pdf_table.pages` (bytes, pages, rulings), `commcalc/xlsx_tolerant`
+(`_refuse_if_oversized`, read from `ZipInfo.file_size` BEFORE any `zin.read`),
+`commcalc/portal_report_pull.read_table` (the one door every adapter asks, so a 200 MB CSV costs the
+same refusal as a 200 MB workbook), `commcalc/email_sweep.fetch_new_attachments` and
+`commcalc/ftp_sweep.fetch_new_files` (refused at fetch; FTP before the RETR, from the listing's own
+size).
+
+### §CORE-67.2 The second class — two namespaces met in one field, and the new entries won
+
+A declared report's name became a filename glob (`_report_name_glob`), and its key became an
+`upload_type`. Both collided with the platform's own vocabulary, measured with the real
+`ftp_sweep.match_upload_type`:
+
+| attachment | before | now |
+|---|---|---|
+| `My Sales Transaction Details.xlsx`, with a report labelled `Sales` declared | the POS-report ingest — **the `daily_sales` money feed goes dark**, answering `empty`/non-terminal and re-attempted every sweep forever | `daily_sales` |
+| `Payroll Sales Tax.pdf`, same declaration | the POS-report ingest (it had been surfaced as *unrouted*) | unrouted, as before |
+| anything the tenant's own rule sends to `daily_sales`, with a report labelled `Daily Sales` declared | diverted away from the sales ingest, because its key IS a built-in upload type | the sales ingest |
+
+Three fixes, each in the one home:
+
+1. `_report_name_glob` requires a **distinctive** name — two words, or one word of at least
+   `_MIN_SINGLE_WORD_GLOB` (10) characters. The old rule was "has a word in it", which `*sales*`
+   satisfies; the docstring had already named the harm and then permitted it. Chosen from live data:
+   the only single-word report label on any tenant is `Chargebacks` (11), and the words that caused
+   this are `Sales` (5) and `KPI` (3). A report too weakly named gets **no** derived rule and is told
+   so on the editor — nothing declared means nothing matched, said out loud.
+2. The mail sweep assembles `explicit rules + _BUILTIN_FEED_FALLBACK_PATTERNS + derived`. The
+   built-ins used to come last; a derived convenience must never be able to take a core money feed
+   dark. An explicit tenant rule still wins over everything. (The FTP sweep never appended the
+   built-ins, so the defect cannot arise there; adding them would change what gets imported and is
+   deliberately not done in this PR — the specificity rule is what protects that path.)
+3. `_deliver_to_portal_report` refuses any `upload_type` in `BUILTIN_UPLOAD_TYPES`, for every
+   built-in and not just the one reported. `report_declaration.row_problems` says both things on the
+   editor, where the name is still a choice; its `RESERVED_KEYS` and `MIN_SINGLE_WORD_NAME` are
+   asserted equal to the router's by the harness, which is the dereference (the module cannot import
+   the router without a cycle).
+
+### §CORE-67.3 The third class — one fact with two homes that disagreed
+
+`report_declaration.rows` deduped a repeated report key first-wins; `pos_report_sweep.report_specs`
+deduped only ACROSS sources, so two declarations of one key on ONE source both survived and
+`_portal_report_routes` ingested under the **last**. Measured: two reports keyed `worker_kpi`, one
+mapping GP to `margin` and one to `takings` — the editor and the new workflow board said `margin`
+and the sweep booked `takings`. One category's money read as another's, with nothing to see.
+`PUT /commcalc/data-sources` takes `portal_reports` raw from the body, so the editor is not the only
+writer and cannot be the only dedupe. `report_specs` now applies the same first-wins rule, so the
+screens and the sweep have one answer.
+
+### §CORE-67.4 Smaller findings, fixed
+
+`/commcalc/carrier-comm-file-extract` echoed a whole exception, which can now be pdfminer's or
+zipfile's words (and, in the dependency-guard branch, a filesystem path): the reader's own sentence
+is used where there is one, and any other is capped at 200 characters. The same line's
+`or name.endswith(".pdf")` restored the filename trust the module is written against and is gone —
+signature only. `defusedxml` (openpyxl's opt-in XXE protection) was installed only incidentally and
+is now declared in `backend/requirements.txt`.
+
+### §CORE-67.5 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+Searched for an existing home for "how large may a payload be" before writing one:
+`app/core/body_limit.max_upload_bytes` (found — EXTENDED, not duplicated), `supply/router.MAX_UPLOAD_BYTES`
+(a module's own 20 MB literal, left alone as out of scope and noted here), and the per-endpoint
+"too large" sentences in `closing/router`, `storeops/dropoff_label` and `commcalc/agency` (photo
+reads, a different question). For the name/key rules, `_report_name_glob` was already the one home
+and was sharpened rather than wrapped. No new table, no new endpoint and **no migration**.
+
+### §CORE-67.6 The locks
+
+`backend/harness_payload_bounds.py` (NEW, wired into `tests.yml`, 48 checks): §A one home and every
+derivation, §B one break-glass, §C every reader dereferences it and declares no size ceiling of its
+own, §D the refusal is a sentence, §E the two measured hostile files are **built for real** and
+refused, §F an honest file of each kind still reads, §Z controls — each ceiling removed in turn and
+the check that is meant to catch it does. It lives in its own harness because
+`harness_export_xss_upload.py`, which holds the middleware's checks, is on `harness_unrun_pending.txt`
+and does not gate the build.
+
+`backend/harness_report_declaration.py` (111 checks) gained the §CORE-67.2/.3 section: the glob rule
+against the live labels, the assembled order asserted in source so the old order cannot come back,
+the built-in collision for EVERY built-in type, and the two homes' agreement.
+`backend/tests/integration/test_feed_declared_metrics_endpoint.py` (62 tests) drives all three
+through the real `_run_email_sweep`, the duplicate-key one per tenant against each tenant's own
+categories.
+
+**See also:** §COMMCALC-07.7 (the PDF and measure-column work this reviews) § §COMMCALC-07.8 (the
+seven-step board that reports this state in words) § §CORE-20.10 (a media type guessed from a
+filename — the same class) § §COMMCALC-39 (one key, one declared report) § §CORE-52 (one route
+table) § §19.19 (a check that passed on a question nobody asked).
 ---
 
 ## §COMMCALC-93. A GOAL TYPE NAMES WHAT MEASURES IT, OR IT IS A GOAL SOMEBODY HAS TO TYPE IN (owner 2026-12-03)

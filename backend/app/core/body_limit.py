@@ -35,6 +35,41 @@ NOT A ZIP-BOMB DEFENCE ON ITS OWN. It bounds the INPUT; the 10-100x inflation of
 bounded separately by pandas, whose openpyxl reader already loads every workbook with
 `read_only=True, data_only=True, keep_links=False` (pandas 2.2.3, `io/excel/_openpyxl.py`) — see the
 harness, which asserts that rather than trusting it.
+
+THE CLASS THIS FILE NOW OWNS (security pass 2026-12-03, §CORE-67). The middleware above answers
+"how big may an HTTP REQUEST BODY be". That is a fact about a REQUEST, and two things it does not
+cover were measured as reachable by a stranger the day an emailed PDF became a feed
+(§COMMCALC-07.7):
+
+  · **A payload that never was a request body.** The email and FTP sweeps fetch bytes from IMAP and
+    FTP, so no middleware ever sees them. Anyone who can send mail to a tenant's sweep mailbox hands
+    bytes straight to a reader. Measured: a 1.13 MB PDF of 150 ruled pages drove `pdf_table.pages`
+    to **735 MB RSS for 11.5 s**, in the API worker process, returning no table at all.
+  · **The EXPANSION of an archive, before pandas sees it.** `xlsx_tolerant.repair` exists to rewrite
+    a workbook whose string table is missing, and it read every member whole to do it. Measured: a
+    412 KB file carrying one 400 MB member reached **879 MB RSS** — about 2100:1 — and then read
+    SUCCESSFULLY, so nothing even looked like an error.
+
+So the ceiling is declared here ONCE, for every reader, and the three questions below are answered
+off the one number rather than each reader inventing its own:
+
+  · `max_upload_bytes()`   — the request-body cap (the middleware's own).
+  · `max_payload_bytes()`  — the same ceiling for bytes that arrived by any other route. One number,
+    because "how much is a plausible business file" does not depend on which pipe it came down.
+  · `max_expanded_bytes()` — the total UNCOMPRESSED size an archive may claim, derived as
+    `MAX_UPLOAD_EXPANSION` (default 20) x the payload cap. A real .xlsx of business text compresses
+    about 4-8x; 20x leaves honest files alone and refuses the bomb.
+  · `max_archive_members()` / `max_pdf_pages()` — the two COUNTS that make work linear in something
+    other than bytes, which is how a small file costs minutes.
+
+Each refusal uses `too_large_note(...)`, so what a person reads names the thing, its measured size
+and the ceiling, and the sweep journals that sentence instead of a stack trace. Break-glass is the
+SAME knob as the middleware: `MAX_UPLOAD_MB=0` turns every ceiling here off too, so an operator has
+one switch, not five.
+
+Locked by `harness_body_limit.py` (the one home and the derivations), `harness_pdf_table.py` and
+`harness_xlsx_tolerant.py` (each builds the measured hostile file above and asserts a REFUSAL, not
+a parse).
 """
 import asyncio
 import os
@@ -54,6 +89,103 @@ def max_upload_bytes() -> int:
     if mb <= 0:
         return 0
     return int(mb * 1024 * 1024)
+
+
+#: Default multiple of the payload cap an archive's uncompressed contents may reach. A real
+#: workbook of business text compresses 4-8x (measured on the asset-ledger reload, 43,849 rows);
+#: 20x is generous to an honest file and refuses the 2100:1 bomb the security pass built.
+_DEFAULT_EXPANSION = 20
+#: Members a data archive may hold. An .xlsx of 60 sheets carries well under 200 parts.
+_DEFAULT_MEMBERS = 4096
+#: Pages a PDF report may hold. The longest real emailed report seen here is a 3-page KPI export;
+#: this is a backstop, not the real lever.
+_DEFAULT_PDF_PAGES = 400
+#: THE REAL LEVER for a PDF, measured 2026-12-03: pdfplumber's table finder costs on the number of
+#: RULING OBJECTS, not on pages or bytes. The hostile file was 555 KB and 150 pages — inside both of
+#: those ceilings — and carried 600 rulings a page: 10.3 s and 384 MB for zero tables. An honest
+#: ruled table of 40 columns x 50 rows is about 90 rulings a page, so a 200-page statement reaches
+#: ~18,000; 40,000 leaves that alone and refuses the hostile file two thirds of the way in, having
+#: spent about 1.7 s at flat memory. Counting a page's rulings is ~3% of the cost of extracting its
+#: tables, which is why the ceiling can be enforced page by page in the reader's own single pass.
+_DEFAULT_PDF_RULINGS = 40000
+
+
+def max_payload_bytes() -> int:
+    """The same ceiling as `max_upload_bytes`, for bytes that did NOT arrive as a request body.
+
+    An email attachment and an FTP drop reach a reader without passing the middleware, so they need
+    the number, not the middleware. It is deliberately the SAME number and the SAME break-glass:
+    "how large is a plausible business file" is not a fact about which pipe it came down.
+    """
+    return max_upload_bytes()
+
+
+def max_expanded_bytes() -> int:
+    """Total UNCOMPRESSED bytes an archive may claim before it is refused. 0 when break-glass is on."""
+    base = max_payload_bytes()
+    if base <= 0:
+        return 0
+    try:
+        mult = float(os.environ.get("MAX_UPLOAD_EXPANSION", _DEFAULT_EXPANSION))
+    except (TypeError, ValueError):
+        mult = _DEFAULT_EXPANSION
+    if mult <= 0:
+        mult = _DEFAULT_EXPANSION
+    return int(base * mult)
+
+
+def max_archive_members() -> int:
+    """How many members an archive may hold. 0 when break-glass is on."""
+    if max_payload_bytes() <= 0:
+        return 0
+    try:
+        n = int(float(os.environ.get("MAX_ARCHIVE_MEMBERS", _DEFAULT_MEMBERS)))
+    except (TypeError, ValueError):
+        n = _DEFAULT_MEMBERS
+    return n if n > 0 else _DEFAULT_MEMBERS
+
+
+def max_pdf_pages() -> int:
+    """How many pages a PDF may hold before a reader refuses it. 0 when break-glass is on."""
+    if max_payload_bytes() <= 0:
+        return 0
+    try:
+        n = int(float(os.environ.get("MAX_PDF_PAGES", _DEFAULT_PDF_PAGES)))
+    except (TypeError, ValueError):
+        n = _DEFAULT_PDF_PAGES
+    return n if n > 0 else _DEFAULT_PDF_PAGES
+
+
+def max_pdf_rulings() -> int:
+    """Total ruling objects a PDF may carry across all pages. 0 when break-glass is on.
+
+    This is the ceiling that actually bounds a PDF's cost — see `_DEFAULT_PDF_RULINGS`. It is a
+    RUNNING total, checked by the reader as it goes, so a document is refused as soon as it is known
+    to be too expensive rather than after the expense has been paid.
+    """
+    if max_payload_bytes() <= 0:
+        return 0
+    try:
+        n = int(float(os.environ.get("MAX_PDF_RULINGS", _DEFAULT_PDF_RULINGS)))
+    except (TypeError, ValueError):
+        n = _DEFAULT_PDF_RULINGS
+    return n if n > 0 else _DEFAULT_PDF_RULINGS
+
+
+def too_large_note(what: str, measured, limit, unit: str = "MB") -> str:
+    """ONE sentence for every ceiling here: names the thing, what it measured, and the ceiling.
+
+    A reader that refuses a payload must say something a person can act on — the sweep journals this
+    string, and the §19.19 lesson is that a refusal nobody can read becomes a feed that is quietly
+    stale. `unit` is "MB" (values given in bytes are shown in MB) or anything countable ("pages",
+    "parts"), in which case the numbers are printed as they are.
+    """
+    if unit == "MB":
+        shown, cap = "%.1f MB" % (measured / (1024 * 1024)), "%d MB" % (limit // (1024 * 1024))
+    else:
+        shown, cap = "%s %s" % (measured, unit), "%s %s" % (limit, unit)
+    return ("This %s is larger than this server will read (%s, limit %s). Ask for a smaller export, "
+            "or ask an administrator to raise MAX_UPLOAD_MB." % (what, shown, cap))
 
 
 def _too_large_body(limit: int) -> bytes:

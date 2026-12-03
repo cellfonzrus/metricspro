@@ -16,6 +16,7 @@ MEASURED GROUND TRUTH (the location summary, which the line file must reproduce 
      ambiguous with DD/MM on the 18,927 rows (39%) whose day is <= 12.
   3. MULTI-MONTH FILE. One caller-supplied period would book all 20 months to a single label.
 """
+import re as _re
 import sys, os
 from decimal import Decimal
 
@@ -225,6 +226,62 @@ _fn = _RTR[_RTR.index("def _ingest_mapped_df("):]
 _fn = _fn[:_fn.index("def ", 100)]
 ok("column_mapping.blank_keys_to_null(mapped, table)" in _fn,
    "_ingest_mapped_df APPLIES the rule — so a real upload of this file now succeeds")
+
+# ── (7) "DOES THIS CELL SAY TOTAL" — ONE HOME, AND IT CANNOT UN-WIRE (§COMMCALC-07.7) ────────────
+# THE CLASS: the question had three answers. `is_footer_row` above tests SHAPE (a record carries its
+# identity fields). The WORD test had two copies — `merchant_portals._is_totals_row`, which matched a
+# SUBSTRING of the first three cells, and `onboarding_intake.TOTAL_WORDS_RE`, which matched the whole
+# cell and wrote down why. The laxer one deleted any row whose own first cells merely CONTAINED the
+# word. One home now; this section fails the build if a second copy returns or a caller stops asking.
+print("\n(7) THE TOTALS WORD — one home, locked")
+for word, want in (("Total", True), ("Totals", True), ("totals:", True), ("Grand Total", True),
+                   ("Sub-total", True), ("sub total", True), (" TOTAL ", True),
+                   ("Total Wireless", False), ("Grand Totaliser", False), ("Subtotals of x", False),
+                   ("", False), (None, False), ("Summary", False), ("Report Total", False)):
+    ok(fs.is_total_label(word) is want,
+       "is_total_label(%r) is %s — the WHOLE cell, never a substring" % (word, want))
+ok(fs.is_subtotal_label("Sub-total") and not fs.is_subtotal_label("Grand Total"),
+   "a SECTION subtotal is identified separately, because the intake tells the two apart")
+ok(fs.is_rollup_label("Summary") and fs.is_rollup_label("Report Total") and fs.is_rollup_label("Total"),
+   "a PORTAL export's roll-up vocabulary is the wider question, and includes the plain word")
+ok(not fs.is_rollup_label("Summary of charges") and not fs.is_rollup_label("Total Wireless"),
+   "…and it is whole-cell too: a document's 'Summary of charges' heading is not a roll-up")
+
+_AP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app/modules/commcalc")
+
+
+def _executable(rel):
+    """A module's source with COMMENTS AND DOCSTRINGS REMOVED — `//`-style line comments do not occur
+    in Python, so `#` lines go first and then triple-quoted blocks. Order matters: a docstring that
+    quotes a `#` line, or a comment that quotes a quote, makes a source-text lock pass VACUOUSLY."""
+    src = open(os.path.join(_AP, rel), encoding="utf-8").read()
+    src = "\n".join(_l for _l in src.split("\n") if not _l.lstrip().startswith("#"))
+    return _re.sub(r'("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\')', "", src)
+
+
+_CALLERS = ("merchant_portals.py", "onboarding_intake.py", "pos_report_feed.py")
+for rel in _CALLERS:
+    body = _executable(rel)
+    ok("feed_shape" in body or "_fs." in body,
+       "%s dereferences feed_shape for the totals word rather than keeping a copy" % rel)
+    ok(not _re.search(r'\(\s*"total"\s*,\s*"totals"', body),
+       "%s does not carry its own totals-word tuple" % rel)
+    ok(not _re.search(r're\.compile\([^)]*totals\?', body),
+       "%s does not compile its own totals regex" % rel)
+ok(_re.search(r're\.compile\([^)]*totals\?', _executable("feed_shape.py")) is not None,
+   "control: the one home DOES compile it — so the three checks above are reading real text")
+# The pair that MUST agree: one SKIPS the export's totals row, the other READS it for the tie-out.
+# Two copies of the test agreed only by luck; a disagreement would tie the file's own total out
+# against a sum that includes a different row.
+for rel, fn in (("merchant_portals.py", "_is_totals_row"), ("onboarding_intake.py", "merchant_totals_row")):
+    body = _executable(rel)
+    i = body.index("def %s(" % fn)
+    j = body.find("\ndef ", i + 1)
+    ok("is_rollup_label" in body[i:(j if j > 0 else len(body))],
+       "%s.%s asks the one home, so the skipped row and the tied-out row are the same row"
+       % (rel[:-3], fn))
+ok('"total"' not in _executable("merchant_portals.py"),
+   "the substring test that lost a row whose name contains the word is gone, not commented out")
 
 print(f"\nharness_rq_ingest: {len(PASS)} passed, {len(FAIL)} failed")
 sys.exit(1 if FAIL else 0)
