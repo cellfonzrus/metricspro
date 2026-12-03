@@ -17,12 +17,16 @@ from app.modules.core import workflow_index as wi
 EMP = "employee_setup"
 SCH = "schedule_week"
 PAY = "payroll_run"
+#: §COMMCALC-07.8 (2026-12-03) — the fourth flow, and the first one outside `storeops`. It is named
+#: here rather than derived from the index, so a flow that stops being indexed is a failure instead
+#: of a silently shorter set.
+FEED = "email_feed_setup"
 
 
 # ── the index names every workflow, once ─────────────────────────────────────────────────────────
-def test_the_catalog_holds_the_three_workflows_and_each_has_a_board_and_steps():
+def test_the_catalog_holds_every_workflow_and_each_has_a_board_and_steps():
     cat = wi.catalog()
-    assert {w["key"] for w in cat} == {EMP, SCH, PAY}
+    assert {w["key"] for w in cat} == {EMP, SCH, PAY, FEED}
     for w in cat:
         assert w["title"] and w["board"].startswith("/"), w["key"]
         assert w["steps"], w["key"]
@@ -39,9 +43,10 @@ def test_the_catalog_needs_no_tenant_declarations():
 def test_every_workflow_reads_its_own_flows_declared_steps_not_a_copy():
     """The order here is the flow module's own `shape()`. Asserted by identity of the KEYS, so a
     step renamed or reordered in the flow and not here is a failure, not a silent disagreement."""
+    from app.modules.commcalc import email_feed_flow as feed
     from app.modules.storeops import (employee_setup_flow as emp, payroll_run_flow as pay,
                                       schedule_week_flow as sch)
-    want = {EMP: emp, SCH: sch, PAY: pay}
+    want = {EMP: emp, SCH: sch, PAY: pay, FEED: feed}
     for w in wi.catalog():
         declared = tuple(s["key"] for s in want[w["key"]].shape())
         assert tuple(s["key"] for s in w["steps"]) == declared, w["key"]

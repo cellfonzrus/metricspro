@@ -192,6 +192,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/commcalc/distributors' },
   { path: '/commcalc/dlar-vs-platform' },
   { path: '/commcalc/dlar/sweep' },
+  { path: '/commcalc/email-feed-workflow' },
   { path: '/commcalc/email-imports' },
   { path: '/commcalc/epay-fee-recon' },
   { path: '/commcalc/epay/sweep' },
