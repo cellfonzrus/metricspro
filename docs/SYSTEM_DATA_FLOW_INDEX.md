@@ -225,6 +225,7 @@ Primary code homes:
 | COMMCALC-95 | **A landing reports on the READ as well as the write** | *"i uploaded already earlier today"* — and he had. 847 invoices into `commcalc.raw_sales_invoice` and 1,790 into `raw_sales_invoice_tender`, covering the exact months whose P&L was wrong, `status: ok`, and a trace note that reads like reassurance (*"replaced ONLY this file's slice … derived each row's period from its own date"*). **No report reads either table** (§30.13), so the P&L stayed wrong, nothing told him, and the file he actually needed — `sales-by-product-report.xlsx`, which lands in `raw_sales` — went unuploaded for two more months. Why is "did the rows arrive" a different question from "will anything ever read them", why was the answer already declared in the registry and dereferenced by nobody for the fourth time, and why does an UNDECLARED table stay silent rather than warn? |
 | COMMCALC-96 | **A config surface gated its SAVE, and the Save gate was mistaken for the surface's gate** | Owner, 2026-12-03, in reply to being told that this module's RBAC was enforced in the browser only: *"Fix it"*. Six portal/mailbox sweeps ship a config screen each; every **SAVE** asked `_require_import_admin` and **not one of the GETs beside them asked anything**, so any signed-in member of the tenant — whatever the sidebar showed them — could `curl` back the mailbox address, the IMAP and FTP hosts, the portal URL and the filename routing rules, and `GET /data-sources/{sid}/login/screenshot` returned a rendered image of a browser **already signed in at the carrier**. The `live-login/*` acts, which spend the tenant's stored portal password, asked nobody either. THE CLASS: a config surface is ONE audience, not two — the right that answers *may you change this connection* is the right that answers *may you see it*. **Why no build caught it:** §CORE-57 ratchets "cannot ask" per module and these routes COULD ask (real HTTP, an `org_id` parameter) and simply decided nothing; judging whether a route that can ask asks the RIGHT thing lives in a module's own declaration, and commcalc had none. The coverage ledger's ratchet, meanwhile, counted **writes alone**, and 222 of commcalc's blind routes are reads. 47 routes now ask the same right their own Save has asked since 2026-08-06 (★ NO LOCKOUT ★); the 7 pg_cron entrypoints are EXCUSED BY NAME with a reason, measured as carrying the house run secret rather than a person's token (§CORE-59). **A SECOND HOLE the cross-tenant tests found:** the gate resolved the login's DEFAULT membership and never compared it to the org being asked about, and `MULTI_TENANT_ENFORCE` is OFF by default, so a member of ANOTHER tenant holding `import_health` in their own org could read this org's connection by passing `?org_id=`. The gate now resolves `active_org=org_id` — which is also what keeps a two-company operator from being locked out of the company they actually run — and requires membership there, platform super-admins excepted. ONE home `commcalc/import_authority.py` (gate vocabulary + markers + named excuses, dereferencing `app/core/route_authority.py`); locks `harness_commcalc_import_authority.py` (44, §F forbids a third in-process caller) and the platform ledger now ratchets blind **reads** as well as writes; behaviour `tests/integration/test_import_surface_asks_who.py` (74, three tenants). |
 | COMMCALC-97 | **A file whose rows cannot be DATED is refused with the reason, not by the database** | *"❌ Import failed: Something went wrong saving or loading this."* — 8,279 rows, on a screen whose own instructions promise *"each row is booked to the month of its own date"*. The real error, from `upload_trace`: `null value in column "period" of relation "raw_sales_product" violates not-null constraint`, **0 rows saved**. Not one row of 8,279 could be dated, because that org's mapping points its date field at a header called `Created On` and the file's date column is `Sold On`. Why did a landing that already KNEW the count (`undated_rows` was computed and ignored) insert anyway, why is a NOT NULL constraint the right last line of defence and the wrong first one, and why does `raw_sales` — the table that actually feeds the reports — have the same constraint? |
+| COMMCALC-98 | **An upload index, not a tile table — what this tenant uploads has one answer** | *"mention clearly what reports need to be uploaded so the user know what they have to do … the onboarding link is a great tool to upload but onboarding means first time and the user will forget what to do the next time … once the carrier is selected … the other uploads should be hidden automatically with an option to inside"* (owner 2026-12-03). "Which reports must this tenant upload" had THREE private answers that disagreed: `required_documents` (the setup wizard, required-only, first-time), `applicable_documents` (the super-admin readiness board, nowhere else) and the recurring Uploads page's own route tables. The recurring surface held the NARROWEST of the three, so a kind that lands through a declaration flow rather than a one-click file capture appeared in none of its tables and the page rendered nothing for it — and because the wizard lists only the REQUIRED documents, an OPTIONAL one of that shape was reachable from no surface at all, only by typing the intake URL. MEASURED LIVE 2026-12-03 against the production registry, per tenant: **8 / 8 / 6 / 1** documents the tenant is asked for that the Uploads page could not reach, `sales_by_invoice` among them on three of the four. THE SIBLING, found by this change's own subset lock: `setup_documents.is_generic` — a general wireless POS report is not for a business that runs no carrier — was dereferenced by the document checklist and by nothing else, so a franchise tenant was offered **4 upload tiles the platform never asks it for** while its one real document had none; its Uploads page was wrong in both directions. `applicable_documents` is now THE index and `setup_documents.catalog` its projection, read by the wizard, the Uploads page and the board; `for_surface` keeps its narrower question (which kinds a surface ships a CONTROL for) and §E6 of the lock fails the build if a control set grows WIDER than the index. `is_generic` moved to `report_kinds.generic_wireless` and `uses_carriers` rides the DECLARATION, so `applies` reads it and every surface inherits the subtraction — absent reads as the wider answer, so no existing caller is newly narrowed, and `carrier-scope.ts` carries the twin clause. What is withheld now says WHY per row in a collapsed "Not for your setup" group — a DISCLOSURE, never a switch, so a tenant cannot turn another carrier's feed on for itself. Listing is not scheduling: `ensure_feeds` and the gate still see the required subset alone. Locked by `harness_upload_catalog.py` (five declaration shapes) and `frontend/prove_upload_catalog.mjs` (26 checks against the real transpiled TS). |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -27470,6 +27471,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-95 | commcalc |
 | COMMCALC-96 | commcalc |
 | COMMCALC-97 | commcalc |
+| COMMCALC-98 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -60500,3 +60502,158 @@ reports and does not decide.
 
 **See also:** §CORE-66 (a month with no year) § §COMMCALC-95 (a landing that reaches no report) §
 §ACCOUNT-08 (the contra credit with no cost) § §19.18 (a fact given a home and not wired to callers).
+## §COMMCALC-98. AN UPLOAD INDEX, NOT A TILE TABLE — WHAT THIS TENANT UPLOADS HAS ONE ANSWER (owner 2026-12-03)
+
+Owner, verbatim: *"So create separate links for both and mention clearly what reports need to be
+uploaded so the user know what they have to do, so far we have 3 reports being uploaded sales by
+invoice, sales by product and vendor invoices, all these should be in the upload file menu also, the
+onboarding link is a great tool to upload but onboarding means first time and the user will forget
+what to do the next time, so it has to be built as Intuitive so the user knows what files to be
+uploaded for which carrier, once the carrier is selected at the begins of setting the tent the other
+uploads should be hidden automatically with an option to inside as we made in super admin - I really
+to declutter the uploads onboarding and implementation wizard"*
+
+### §COMMCALC-98.1 THE CLASS, NAMED BEFORE FIXING
+
+"Which reports must this tenant upload" had **three private answers that disagreed**:
+
+1. `setup_documents.required_documents` → the setup wizard. The REQUIRED subset, and only at setup.
+2. `setup_documents.applicable_documents` → the super-admin readiness board (§39.4), nowhere else.
+3. the recurring Uploads page's own route tables — `_lib/uploadRoutes.ts` `PERIOD_ROUTES` ∪
+   `MODULE_ROUTES` ∪ `LINK_ROUTES`, plus the custom-sheet rows of `for_surface(vis,'upload')`.
+
+(3) is the surface a tenant returns to every month and it was the **narrowest of the three**: a
+report kind that lands through a declaration flow rather than a one-click file capture appears in
+none of its tables, so the page rendered nothing for it. Because (1) lists only the REQUIRED
+documents, an OPTIONAL document of that shape was reachable from **no surface at all** — only by
+typing the onboarding intake URL. That is the owner's *"onboarding means first time and the user will
+forget"* defect, exactly, and the kind he names (`sales_by_invoice`) is one of them.
+
+**MEASURED LIVE, 2026-12-03**, production registry (31 house rows, no tenant overrides), all four
+tenants — documents the tenant is asked for that the Uploads page could not reach:
+
+| tenant shape | applicable | unreachable from Uploads |
+|---|---|---|
+| POS + carrier A | 27 | 8 |
+| POS + carrier B | 21 | 8 |
+| other POS + carrier C | 15 | 6 |
+| business type with no carrier | 1 | 1 (all of them) |
+
+The unreachable set on three tenants: `sales_cost_price`, `sales_by_invoice`, `commission_statement`,
+`residual_statement`, `inventory_on_hand`, `bill_payments_carrier`, `merchant_settlement`,
+`something_else`. Each has a real upload page (`setup_documents.upload_link`, which is never null);
+the recurring surface simply never asked for it.
+
+### §COMMCALC-98.2 THE SIBLING, FOUND BY THE LOCK ITSELF
+
+The subset lock written for this change (§96.5 §E6) went red the other way round, which is the same
+defect mirrored. **`setup_documents.is_generic`** — a kind scoped to no carrier and no business type
+is a general wireless POS report, and a company that runs no carrier never needs one — **was
+dereferenced by the document checklist and by nothing else.** The upload surfaces never applied it,
+so a franchise tenant was offered **4 upload tiles the platform never asks it for** while its ONE
+real document (`royalty_report` → `/accounts/royalty`) had no tile at all. Its Uploads page was wrong
+in both directions. That is the owner's declutter complaint, measured.
+
+### §COMMCALC-98.3 THE FIX, AS A DESIGN
+
+**One fact, one home, dereferenced:**
+
+- **`setup_documents.applicable_documents` is THE INDEX** of what a tenant uploads, and
+  `setup_documents.catalog(docs, hidden)` is its projection — `{documents, withheld}` built from the
+  ONE row builder `_build_docs`, so a catalogued document and a wizard document cannot describe the
+  same report differently. Nothing is re-ordered: the registry's own `sort_order` is the order a
+  person is asked in.
+- **`report_kinds.for_surface` keeps its own, NARROWER question** — which kinds a surface ships an
+  upload CONTROL for. The two are not collapsed, because they are different questions; §E6 instead
+  fails the build if a control set ever grows **wider** than the index.
+- **A fourth visibility axis.** `is_generic` moved to `report_kinds.generic_wireless` (the one test,
+  which `is_generic` now dereferences) and `uses_carriers` rides the **declaration**
+  (`declaration_from` / `tenant_declaration` → `core/verticals.tenant_vertical`), so `applies` reads
+  it and **every** surface inherits the subtraction instead of one module knowing the rule. Absent
+  reads as `True` — the wider answer, and what every hand-built declaration answered before — so no
+  existing caller is newly narrowed. `frontend/src/lib/carrier-scope.ts` carries the twin clause
+  (`genericWireless` / `bizOk`) so the two halves cannot drift.
+- **What is withheld says WHY, per row.** `setup_documents.withheld_documents` passes
+  `report_kinds.hidden_kinds`' rows through — deliberately a pass-through, since a second vocabulary
+  for the gate's reasons is the divergence CLAUDE.md forbids. `hidden_kinds` gained the business-type
+  reason, because a company told *"you declared no carrier"* goes and fixes a declaration that was
+  never the reason (the posture class of §CORE-34, one axis over).
+- **Listing is not scheduling.** `ensure_feeds` is still given the REQUIRED documents alone, and the
+  gate is still computed from that subset: the optional rows are judged against `feed_candidate`'s
+  probes without registering a feed, exactly as the super-admin board does. Showing a document must
+  not start reminding anybody about it.
+
+### §COMMCALC-98.4 WHAT A PERSON SEES
+
+`GET /commcalc/setup-documents` (unchanged endpoint, unchanged gate) now carries `catalog` and
+`withheld` beside `documents`. Three surfaces read it:
+
+- **/commcalc/upload** — a new **"What to upload for your setup"** card above the tiles: every report
+  this company is asked for, with what is in it, how often it is due, when it last arrived, where to
+  download it, and either *"Upload below ↓"* or a link to the page that takes it. Which of the two
+  is the frontend's own question, answered by `_lib/uploadCatalog.ts::catalogGroups` over the route
+  tables — a row with no control here becomes a **LINK, never a dropped row**.
+- **Not for your setup (N)** — the withheld rows, collapsed, each with its reason. The page used to
+  print only a COUNT, which tells a person something is missing and not what, so the carrier filter
+  read as a bug. It is a **DISCLOSURE, never a switch**: a tenant cannot turn another carrier's feed
+  on for itself, and the `kind:` cap override that can stays with the super admin.
+- **/commcalc/upload/wizard** — an *"Also available for your setup"* group listing the OPTIONAL
+  applicable documents with their links, so the first-time wizard and the page a person comes back to
+  show the same list.
+
+### §COMMCALC-98.5 WHAT IS LOCKED
+
+`backend/harness_upload_catalog.py` (DB-free, five declaration shapes): §A the catalog is exactly the
+applicable documents — never the required subset, and the no-route kind is in it · §B every row has a
+route or a link, and every link is a path inside the app · §C cross-tenant, each shape measured
+against its own declaration, no carrier's document in another's catalog · §D what is withheld says
+why, withheld and offered never overlap, and a tenant that declared nothing is TOLD so · §E the
+wiring: the payload carries it, feeds stay on the required subset, **the control set never exceeds
+the index** (the check that found §96.2), the surfaces dereference it, and no new file names a
+carrier, POS or distributor (RULE TWO) · §F registered here.
+
+`frontend/prove_upload_catalog.mjs` (26 checks, against the REAL transpiled TS): the route keys come
+from the real route tables and not a list; a row with no control is a link; a route key this page does
+not ship still renders; order is the backend's; honest on an empty payload.
+
+Tests, written failing first: `backend/tests/unit/test_upload_catalog.py` (20) and
+`backend/tests/integration/test_upload_catalog_endpoint.py` (18 — four tenant shapes through the real
+app, including that listing an optional document registers no reminder feed).
+
+### §COMMCALC-98.6 EVERY TENANT, AND THE SECURITY PASS
+
+Every assertion above runs over four declaration shapes plus a tenant that declared nothing, in both
+the harness and the integration test, and both directions of the 2026-10-30 rule are asserted: each
+tenant's own shape produces its own answer, and one tenant's documents never appear in another's.
+The read is `IH._gate`-scoped as it already was — this change adds no endpoint and widens no
+audience. The withheld group is a disclosure of the tenant's OWN hidden rows with the registry's
+reason; it carries no other tenant's data and no override.
+
+### §COMMCALC-98.7 WHERE IT ALL LIVES
+
+| fact | home |
+|---|---|
+| which documents this tenant uploads | `setup_documents.applicable_documents` |
+| its projection for a listing surface | `setup_documents.catalog` |
+| what was withheld, and why | `report_kinds.hidden_kinds` → `setup_documents.withheld_documents` |
+| where a document is uploaded | `setup_documents.upload_link` (never null) |
+| a general wireless report | `report_kinds.generic_wireless` (+ `carrier-scope.ts::genericWireless`) |
+| does this business run carriers | the declaration's `uses_carriers` |
+| which kinds a surface ships a control for | `report_kinds.for_surface` |
+| tile-or-link, for the Uploads page | `_lib/uploadCatalog.ts::catalogGroups` |
+| the hook every listing page reads | `frontend/src/lib/upload-catalog.ts::useUploadCatalog` |
+
+### §COMMCALC-98.8 WHAT THIS IS **NOT**, AGAINST §CORE-65'S DECISION
+
+`pos` **stays unscoped by business type** — owner, 2026-12-03, *"You can leave POs out"* (§CORE-65,
+REPORTED, DECIDED). This change does **not** reopen that: it adds no `core.module_catalog` row, takes
+no entitlement or billing gate, and hides no POS page. The fourth axis subtracts **report kinds**, by
+the rule §39 already used to decide what a tenant is asked for (`is_generic`) — so the INDEX of
+documents is unchanged in content and only the CONTROL set narrowed to match it. The subtraction is
+disclosed per row in "Not for your setup" with its reason, and a super admin can widen any single
+kind with the existing `kind:<key>` cap. Nothing here is silent and nothing here bills.
+
+**See also:** §39 (setup documents, the wizard and the reminders) § §39.4 (the super-admin readiness
+board) § §CORE-65 (the owner's decision that POS stays unscoped by business type) § §CORE-63 (after
+an upload, say where the data went) § §CORE-52 (what paths this app serves, and the ten private
+copies) § §COMMCALC-49.10 (a tenant's vocabulary as a required argument).

@@ -84,12 +84,19 @@ type Proof = { proven: boolean; runs: number; needed: number; window_days: numbe
 type SetupDoc = {
   key: string; label: string; what_in_it: string | null; required: boolean; carriers: string[]
   download_steps: string | null; download_url: string | null; source_hint: string | null
-  upload_types: string[]; upload_path: string | null; cadence: string; default_cadence: string
+  upload_types: string[]; upload_path: string | null; upload_link?: string | null
+  cadence: string; default_cadence: string
   scheduled: boolean; uploaded: boolean; last_uploaded_at: string | null; state: string; due_at: string | null
   skipped: boolean; skipped_until: string | null; automation: Proof
 }
 type SetupGate = { active: boolean; pending: string[]; done: boolean; complete: boolean; allow_paths?: string[] }
-type SetupPayload = { company: string; documents: SetupDoc[]; gate: SetupGate; wizard_path: string }
+// `catalog` is EVERY document this company uploads, required or not (backend setup_documents.catalog,
+// index §COMMCALC-98) — the SAME list the recurring Uploads page renders, so the first-time wizard and
+// the page a person comes back to cannot show different lists. `documents` stays the required subset
+// the gate is computed from, so the welcome flow above is unchanged.
+type SetupPayload = { company: string; documents: SetupDoc[]; catalog?: SetupDoc[]
+                      withheld?: { key: string; label: string; why: string }[]
+                      gate: SetupGate; wizard_path: string; intake_path?: string }
 const CADENCES = ['daily', 'weekly', 'monthly'] as const
 
 // The upload step for a setup document: its first upload route this page knows (same routes as stepsFromKinds).
@@ -183,6 +190,12 @@ export default function UploadWizardPage() {
   }
 
   const setupDocs = setup?.documents || []
+  // THE OPTIONAL DOCUMENTS THIS COMPANY CAN ALSO UPLOAD (index §COMMCALC-98). They were listed
+  // nowhere: the wizard shows the REQUIRED set, and the Uploads page could only show what it ships a
+  // file control for — so an optional report taken by the guided intake (the by-invoice sales export,
+  // whose tender columns have to be declared) was reachable from no surface at all.
+  const setupOptional = (setup?.catalog || []).filter(d => !d.required
+    && !setupDocs.some(r => r.key === d.key))
   const setupRouteIds = new Set(setupDocs.flatMap(d => d.upload_types))
   const otherSteps = setupDocs.length ? STEPS.filter(s => !setupRouteIds.has(s.id)) : STEPS
   const setupDone = setupDocs.filter(d => d.uploaded).length
@@ -291,6 +304,29 @@ export default function UploadWizardPage() {
               )
             })}
           </div>
+          {/* THE OPTIONAL DOCUMENTS, LISTED (index §COMMCALC-98). Not a required step and not gated —
+              just said out loud, each with the page that takes it, so a person can find it again
+              after onboarding instead of having to remember it. */}
+          {setupOptional.length > 0 && (
+            <div className="card" style={{ padding: 14, marginTop: 14 }}>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>Also available for your setup ({setupOptional.length})</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text2)', margin: '2px 0 8px' }}>
+                Not required, but your company can upload these too. They are listed on <Link href="/commcalc/upload">Data Imports</Link> as well, so you can find them again later.
+              </div>
+              <div style={{ display: 'grid', gap: 6 }}>
+                {setupOptional.map(d => (
+                  <div key={d.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start', borderTop: '1px solid var(--border)', paddingTop: 6 }}>
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>{d.label}</div>
+                      {d.what_in_it && <div style={{ fontSize: 12, color: 'var(--text3)' }}>{d.what_in_it}</div>}
+                    </div>
+                    <Link href={d.upload_link || setup?.wizard_path || '/commcalc/upload/wizard'}
+                          className="btn btn-secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>Upload it ↗</Link>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {otherSteps.length > 0 && <div style={{ fontSize: 15, fontWeight: 700, margin: '22px 0 0' }}>Other reports you can upload</div>}
         </section>
       )}

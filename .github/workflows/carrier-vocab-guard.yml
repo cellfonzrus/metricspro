@@ -1524,6 +1524,12 @@ on:
       - "backend/harness_closing_closer_pick.py"
       - "backend/harness_closing_config_active.py"
       - "backend/harness_setup_documents.py"
+      # §COMMCALC-98 — the upload catalog: the one index, the fourth visibility axis and both twins.
+      - "backend/harness_upload_catalog.py"
+      - "backend/app/modules/commcalc/setup_documents.py"
+      - "frontend/src/app/(platform)/commcalc/_lib/uploadCatalog.ts"
+      - "frontend/src/lib/upload-catalog.ts"
+      - "frontend/prove_upload_catalog.mjs"
       - "backend/app/modules/commcalc/setup_documents.py"
       - "backend/app/modules/commcalc/setup_router.py"
       - "backend/harness_tenant_readiness.py"
@@ -2876,6 +2882,12 @@ jobs:
       - name: "Confinement rule (index §14z, §22): one rule for the setup wizard AND the clock gate, and ★ NO LOCKOUT ★ holds in both — the sign-in is never refused, an unreadable gate traps nobody"
         working-directory: frontend
         run: node prove_confinement.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      # THE UPLOAD CATALOG, tile-or-link (index §COMMCALC-98). Runs HERE because it transpiles the
+      # real commcalc/_lib/uploadCatalog.ts and uploadRoutes.ts with the repo's own tsc, so it needs
+      # the frontend's dependencies — the same reason the four proofs above live in this job.
+      - name: "Prove a document with no upload control on this page becomes a LINK, never a dropped row (index §COMMCALC-98): the route keys come from the REAL route tables, the order is the backend's, and an empty payload is honest"
+        working-directory: frontend
+        run: node prove_upload_catalog.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   # THE FRONTEND TYPE CHECK (index §75, owner directive 2026-10-10: "fix the frontend type error").
   # Nothing in this repo ran `tsc` as a gate. A `SCREENS` key outside the closed `ScreenKey` union in
@@ -3599,6 +3611,9 @@ jobs:
         working-directory: backend
         shell: bash
         run: python3 harness_setup_documents.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the upload-catalog proof (one answer to what this tenant uploads; every row has a route or a link; cross-tenant; the control set never exceeds the index — index §COMMCALC-98)
+        working-directory: backend
+        run: python3 harness_upload_catalog.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the onboarding & integrations board lock (one answer to which documents apply; ONE doc-row builder; the board persists nothing; integrations come from the connector registry; no company's declaration reaches another's card — index §39.4)
         working-directory: backend
         shell: bash

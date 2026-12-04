@@ -1046,6 +1046,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_landed_data_link.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_upload_catalog
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_upload_catalog.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_ledger_statement_identity
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
