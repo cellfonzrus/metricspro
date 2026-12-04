@@ -44488,8 +44488,18 @@ async def data_sources_run_due(org_id: str = ORG_ID, x_notify_secret: str = Head
     is now the second kind."""
     cron = verify_notify_secret(x_notify_secret)
     if not cron:
-        require_org(org_id)
+        # AUTHENTICATE, THEN VALIDATE (2026-12-04, found by re-probing production after §CORE-68's
+        # first fix landed). These two lines were the other way round, and a credential-less caller
+        # who named NO org still got `400 org_id required` — the handler answering a question about
+        # the request's SHAPE before asking who was making it. The access was closed either way,
+        # since any real org id reached the gate, but a 400 tells a stranger their request was
+        # accepted into the body, and it left the finding unverifiable from outside without naming a
+        # real tenant — which would have spent that tenant's portal password to prove a negative.
+        # The cost of this order: an authenticated non-super-admin who passes a BLANK org_id now
+        # reads 403 (not a member of that company) rather than 400; a malformed request from someone
+        # who is already allowed here, and the clearer message for the stranger is worth it.
         _require_import_admin(authorization, org_id)
+        require_org(org_id)
     require_browser_service()   # SERVICE_ROLE=api → portal sweeps launch Chromium; repoint this cron to the sweeps worker
     client = sb()
     now = datetime.now(timezone.utc)

@@ -59719,6 +59719,18 @@ scheduler carrying the house run secret and no token still gets in, proved again
 `hmac.compare_digest` through the documented rotation secret rather than a stubbed verifier. Removing
 the gate reddens 11 of the 33.
 
+### §CORE-68.5b Authenticate, then validate — found by re-probing after the fix landed
+
+The first fix put `require_org(org_id)` BEFORE the gate, so the same credential-less probe that found
+the defect still answered `400 org_id required` once the fix was live. The access was closed either
+way — any real org id reaches the gate — but the order was wrong twice over: a 400 tells a stranger
+their request was accepted into the handler, and it left the finding **unverifiable from outside**
+without naming a real tenant, which would have spent that tenant's portal password to prove a
+negative. The two lines are now the other way round, and the integration file asserts it for the
+shapes a prober actually sends (a blank `org_id`, and none at all), with `!= 400` stated separately
+so the point cannot be satisfied by any refusal. The cost is named in the code: an authenticated
+non-super-admin who passes a BLANK org id reads 403 rather than 400.
+
 ### §CORE-68.6 Duplicate check (the CLAUDE.md build gate, applied and recorded)
 
 Searched the index for an existing mechanism answering "does this route ask who is calling" before
