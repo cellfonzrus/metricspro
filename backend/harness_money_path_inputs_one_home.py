@@ -1,4 +1,4 @@
-"""THE MONEY PATH'S PER-ORG INPUTS HAVE ONE HOME, AND THE ENGINE DEREFERENCES IT (index §COMMCALC-99).
+"""THE MONEY PATH'S PER-ORG INPUTS HAVE ONE HOME, AND THE ENGINE DEREFERENCES IT (index §COMMCALC-90.8).
 
 DB-free. No network. An in-memory fake Supabase client + the REAL `commission_engine.preview`,
 the REAL `_resolve_plan_for`, the REAL `money_path_inputs` loaders.
@@ -362,7 +362,7 @@ _HOME_REL = "app/modules/commcalc/money_path_inputs.py"
 # entry is a review decision, not a parking space.)
 _ALIAS_READ_EXEMPT = {
     # the broader entity index (entity_id-keyed; subsumes this bridge AND the employee-id collision
-    # guard). Its consolidation with this home is tracked separately — see index §COMMCALC-99.
+    # guard). Its consolidation with this home is tracked separately — see index §COMMCALC-90.8.
     "app/core/identity.py",
     # `router._intake_rep_resolver` (lowercase alias -> canonical, over the ROSTER, for upload intake
     # resolution) and the `/rep-aliases` CRUD endpoints that MAINTAIN the rows this home reads.

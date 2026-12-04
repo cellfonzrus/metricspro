@@ -895,7 +895,7 @@ on:
       - "frontend/src/app/(platform)/commcalc/commission-plans/page.tsx"
       - "frontend/src/app/(platform)/commcalc/commission-structure/page.tsx"
       - "backend/harness_recompute_rep_parity.py"
-      # §COMMCALC-99 — the money path's per-org inputs have ONE home, and the engine
+      # §COMMCALC-90.8 — the money path's per-org inputs have ONE home, and the engine
       # dereferences it. The lock's §F scan judges every module under backend/app (covered above).
       - "backend/harness_money_path_inputs_one_home.py"
       - "backend/app/modules/commcalc/money_path_inputs.py"
@@ -3078,7 +3078,7 @@ jobs:
       - name: Run the recompute-rep parity proof (one plan resolution, reached through the full path — index §6c / §6k)
         working-directory: backend
         run: python3 harness_recompute_rep_parity.py | tail -20 | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the money-path-inputs lock (who a POS name is and which sales universe counts have ONE home; the default cannot revert to "off"; the engine really dereferences it; four tenants, no leakage — index §COMMCALC-99)
+      - name: Run the money-path-inputs lock (who a POS name is and which sales universe counts have ONE home; the default cannot revert to "off"; the engine really dereferences it; four tenants, no leakage — index §COMMCALC-90.8)
         working-directory: backend
         run: python3 harness_money_path_inputs_one_home.py | grep -v -E '^(INFO|DEBUG|WARN) ' | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the auto-calc-on-landing proof (three real landers → ONE Run Calculation == the manual one; burst, late month, refusal recorded, config off, org-scoped, pre-1030 fallback — index §6l)

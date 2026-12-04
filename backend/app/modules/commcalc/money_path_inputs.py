@@ -1,4 +1,4 @@
-"""THE ONE HOME of the PER-ORG inputs the money path resolves (index §COMMCALC-99).
+"""THE ONE HOME of the PER-ORG inputs the money path resolves (index §COMMCALC-90.8).
 
 Two facts every surface that answers *"what does this rep earn"* needs, and neither of them is a
 property of the question being asked — both are properties of the TENANT:

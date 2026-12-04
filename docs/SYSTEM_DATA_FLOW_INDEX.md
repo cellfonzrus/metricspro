@@ -226,7 +226,6 @@ Primary code homes:
 | COMMCALC-96 | **A config surface gated its SAVE, and the Save gate was mistaken for the surface's gate** | Owner, 2026-12-03, in reply to being told that this module's RBAC was enforced in the browser only: *"Fix it"*. Six portal/mailbox sweeps ship a config screen each; every **SAVE** asked `_require_import_admin` and **not one of the GETs beside them asked anything**, so any signed-in member of the tenant — whatever the sidebar showed them — could `curl` back the mailbox address, the IMAP and FTP hosts, the portal URL and the filename routing rules, and `GET /data-sources/{sid}/login/screenshot` returned a rendered image of a browser **already signed in at the carrier**. The `live-login/*` acts, which spend the tenant's stored portal password, asked nobody either. THE CLASS: a config surface is ONE audience, not two — the right that answers *may you change this connection* is the right that answers *may you see it*. **Why no build caught it:** §CORE-57 ratchets "cannot ask" per module and these routes COULD ask (real HTTP, an `org_id` parameter) and simply decided nothing; judging whether a route that can ask asks the RIGHT thing lives in a module's own declaration, and commcalc had none. The coverage ledger's ratchet, meanwhile, counted **writes alone**, and 222 of commcalc's blind routes are reads. 47 routes now ask the same right their own Save has asked since 2026-08-06 (★ NO LOCKOUT ★); the 7 pg_cron entrypoints are EXCUSED BY NAME with a reason, measured as carrying the house run secret rather than a person's token (§CORE-59). **A SECOND HOLE the cross-tenant tests found:** the gate resolved the login's DEFAULT membership and never compared it to the org being asked about, and `MULTI_TENANT_ENFORCE` is OFF by default, so a member of ANOTHER tenant holding `import_health` in their own org could read this org's connection by passing `?org_id=`. The gate now resolves `active_org=org_id` — which is also what keeps a two-company operator from being locked out of the company they actually run — and requires membership there, platform super-admins excepted. ONE home `commcalc/import_authority.py` (gate vocabulary + markers + named excuses, dereferencing `app/core/route_authority.py`); locks `harness_commcalc_import_authority.py` (44, §F forbids a third in-process caller) and the platform ledger now ratchets blind **reads** as well as writes; behaviour `tests/integration/test_import_surface_asks_who.py` (74, three tenants). |
 | COMMCALC-97 | **A file whose rows cannot be DATED is refused with the reason, not by the database** | *"❌ Import failed: Something went wrong saving or loading this."* — 8,279 rows, on a screen whose own instructions promise *"each row is booked to the month of its own date"*. The real error, from `upload_trace`: `null value in column "period" of relation "raw_sales_product" violates not-null constraint`, **0 rows saved**. Not one row of 8,279 could be dated, because that org's mapping points its date field at a header called `Created On` and the file's date column is `Sold On`. Why did a landing that already KNEW the count (`undated_rows` was computed and ignored) insert anyway, why is a NOT NULL constraint the right last line of defence and the wrong first one, and why does `raw_sales` — the table that actually feeds the reports — have the same constraint? |
 | COMMCALC-98 | **An upload index, not a tile table — what this tenant uploads has one answer** | *"mention clearly what reports need to be uploaded so the user know what they have to do … the onboarding link is a great tool to upload but onboarding means first time and the user will forget what to do the next time … once the carrier is selected … the other uploads should be hidden automatically with an option to inside"* (owner 2026-12-03). "Which reports must this tenant upload" had THREE private answers that disagreed: `required_documents` (the setup wizard, required-only, first-time), `applicable_documents` (the super-admin readiness board, nowhere else) and the recurring Uploads page's own route tables. The recurring surface held the NARROWEST of the three, so a kind that lands through a declaration flow rather than a one-click file capture appeared in none of its tables and the page rendered nothing for it — and because the wizard lists only the REQUIRED documents, an OPTIONAL one of that shape was reachable from no surface at all, only by typing the intake URL. MEASURED LIVE 2026-12-03 against the production registry, per tenant: **8 / 8 / 6 / 1** documents the tenant is asked for that the Uploads page could not reach, `sales_by_invoice` among them on three of the four. THE SIBLING, found by this change's own subset lock: `setup_documents.is_generic` — a general wireless POS report is not for a business that runs no carrier — was dereferenced by the document checklist and by nothing else, so a franchise tenant was offered **4 upload tiles the platform never asks it for** while its one real document had none; its Uploads page was wrong in both directions. `applicable_documents` is now THE index and `setup_documents.catalog` its projection, read by the wizard, the Uploads page and the board; `for_surface` keeps its narrower question (which kinds a surface ships a CONTROL for) and §E6 of the lock fails the build if a control set grows WIDER than the index. `is_generic` moved to `report_kinds.generic_wireless` and `uses_carriers` rides the DECLARATION, so `applies` reads it and every surface inherits the subtraction — absent reads as the wider answer, so no existing caller is newly narrowed, and `carrier-scope.ts` carries the twin clause. What is withheld now says WHY per row in a collapsed "Not for your setup" group — a DISCLOSURE, never a switch, so a tenant cannot turn another carrier's feed on for itself. Listing is not scheduling: `ensure_feeds` and the gate still see the required subset alone. Locked by `harness_upload_catalog.py` (five declaration shapes) and `frontend/prove_upload_catalog.mjs` (26 checks against the real transpiled TS). |
-| COMMCALC-99 | **A per-org input the money path needs was an argument a caller could forget** | Measured in-process against production 2026-12-04. `commission_engine.preview()` — the function every "what does this rep earn" surface runs through — took the two PER-ORG facts the money path resolves as OPTIONAL arguments: `identity_map` (who a POS salesperson is: `commcalc.name_map` + `rep_aliases`) and `source_mode` (which sales universe counts: `commission_org_config.sales_source`, mig `306`). The live Calculate path passed both; of ~22 call sites about **5** threaded the identity map and **almost none** threaded the source mode. Every one that forgot silently UNDERSTATED pay, because a rep whose employee-scope assignment is pinned under their ROSTER name attaches to **no plan at all** and is SKIPPED — indistinguishable on screen from a rep who earned $0.00. MEASURED: `GET /commcalc/commission-plans/preview`, **Vzone** Sept 2025, plan "Flat Comission" — shipped **reps=2 $880.00** where the configured plan pays **reps=4 $1,855.00** (Shweta Singh and Sanjot Singh dropped; reproduced in Sept 2025, Sept 2026 and Oct 2026); same endpoint, **Luxelink** Aug 2026 — shipped **4,117 lines $2,248.69** against **11,047 lines $8,729.67**, understated by **$6,480.98** (July and Oct 2026 agree, which is why it hid). THE CLASS, not the instances: a fact every caller needs was a parameter instead of a dereference. `backend/app/modules/commcalc/money_path_inputs.py` is now its ONE home (client-only, no fastapi, so the DB-free harnesses import it); `router._rep_canon_map`, `router._sales_source_mode` and `router._commission_org_config` DELEGATE to it; `preview()` RESOLVES both when the caller does not override, so a caller cannot forget. `identity_map={}` / an explicit `source_mode` stay the escape hatch for a bridge-free or legacy control. Locked behaviourally by `backend/harness_money_path_inputs_one_home.py` (52 checks: the default cannot revert to "off", the loaders are substituted and the REAL engine recorded, no second copy of either, four tenants' shapes and no leakage) + `backend/tests/integration/test_preview_resolves_its_own_money_path_inputs.py`. Nothing is written and no stored pay moved. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -7615,8 +7614,8 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.envelope_count` (mig `936`, one row per envelope = daily_closing row; **`basis` mig `1036`** — which cash the count counted, nullable, CHECK-tied to `envelope_report.ENVELOPE_BASES`, never backfilled) | `POST /closing/envelope-count` (upsert on `org_id,closing_row_id`; links `chargeback_id`; amounts **and** basis from the one `envelope_report.count_row_fields` call) | `GET /closing/envelope-report` (a stored basis is resolved by `envelope_report.counted_basis`, which reports `recorded: false` for a pre-`1036` row rather than inventing one — §47.10), notify `closing_envelope_report` |
 | `commcalc.flags` — **APPEAL columns `appeal_status` / `appeal_note` / `appealed_by` / `appealed_at` (mig `1060`)**, byte-identical to mig 947's on `discrepancy_results` so ONE state machine patches both (§55.4) | detectors write the finding (`calc_flags`, `portout_flags`, `cash_watchdog`, `void_watchdog`, asset / account / payables / closing) through `flag_persist.sync` — never the appeal columns; the appeal is written ONLY by `PATCH /commcalc/commission-withholding/{flag_id}/appeal` (pure `discrepancy_appeals.apply_appeal`) | `GET /commcalc/flags`, `/compliance`, the Management Watchdog areas (§53), `GET /commcalc/commission-withholding` (§55) |
 | `commcalc.ops_chargeback` (mig `504`) | detection sweeps (`ops_chargebacks.py`: missed_closing/missed_dm_verify) **+ `POST /closing/envelope-count`** (reason `envelope_short`, parent rows only, amount = actual shortage) | policy editor (reasons-in-the-wild), decide endpoints, commission settlement `_settle_ops_chargebacks`/`_ops_chargeback_deductions` (`commcalc/router.py:11265-11550`) |
-| `commcalc.name_map` | name-map UI | **THE one reader for the money path is `commcalc/money_path_inputs.rep_canon_map`** (§COMMCALC-99 — `{alias(UPPER) -> canonical}`; `router._rep_canon_map` delegates to it and `commission_engine.preview` resolves its `identity_map` from it, so the Calculate path and every read-side pay surface cannot disagree about who a POS name is); also `calc_rep_commissions` (login→storeops name), rep-employee-map, and `core.identity._build_employee_index` for the broader entity index |
-| `commcalc.rep_aliases` | `/rep-aliases` CRUD (`GET`/`POST`/`DELETE`), the intake resolver's writes | **`commcalc/money_path_inputs.rep_canon_map`** — the user-made merges, which OVERRIDE `name_map` (§COMMCALC-99). Named, reasoned exceptions that read the table for something that is NOT this bridge: `core.identity` (entity index) and `router._intake_rep_resolver` (lowercase alias→canonical over the roster, for upload intake). A NEW reader fails `harness_money_path_inputs_one_home.py` §F |
+| `commcalc.name_map` | name-map UI | **THE one reader for the money path is `commcalc/money_path_inputs.rep_canon_map`** (§COMMCALC-90.8 — `{alias(UPPER) -> canonical}`; `router._rep_canon_map` delegates to it and `commission_engine.preview` resolves its `identity_map` from it, so the Calculate path and every read-side pay surface cannot disagree about who a POS name is); also `calc_rep_commissions` (login→storeops name), rep-employee-map, and `core.identity._build_employee_index` for the broader entity index |
+| `commcalc.rep_aliases` | `/rep-aliases` CRUD (`GET`/`POST`/`DELETE`), the intake resolver's writes | **`commcalc/money_path_inputs.rep_canon_map`** — the user-made merges, which OVERRIDE `name_map` (§COMMCALC-90.8). Named, reasoned exceptions that read the table for something that is NOT this bridge: `core.identity` (entity index) and `router._intake_rep_resolver` (lowercase alias→canonical over the roster, for upload intake). A NEW reader fails `harness_money_path_inputs_one_home.py` §F |
 | `commcalc.management_incentive_*` | `/management-incentive/plans` `28534`, `/compute` `28613` | MI engine, payouts, resolve |
 | `commcalc.discrepancy_results` | Boost engine `discrepancy_engine.run_discrepancy` (`source='boost'`/NULL) + MA recon `ma_recon.run_ma_discrepancy` (`source='ma'`, `comp_type='MA_ACTIVATION'`) — each delete-then-inserts ONLY its own `(org, period, source)` slice; canonical DDL + attribution columns (`rule_id/rule_key/rule_reason/evidence/source/order_number`) in mig `312` (table pre-dates migrations, console-created); APPEAL columns (`appeal_status/appeal_note/appealed_by/appealed_at`) mig `947` — written ONLY by `PATCH /discrepancy-appeals/{row_id}` (pure state machine `discrepancy_appeals.py`), never by the engines | `GET /discrepancy/{period}` `router.py:19099` (selects `*`, optional `source` filter), Pay Discrepancy page; `GET /discrepancy-appeals` (period-range + filters) → Commission Discrepancy hub page (§15) |
 | `commcalc.ma_payment_rule` | `/ma-payment-rules` POST/PATCH/DELETE `router.py:19214-19270` (upsert by `org_id,rule_key`; mig `312`) | `ma_recon.load_rules` → `match_rules` (first match by ascending priority; case/trim-insensitive; `effective_from/to` windows; bad regex skipped) |
@@ -7702,7 +7701,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /storeops/stores/geo-pins` · `PUT /storeops/stores/{store_code}/geo-pin` | `storeops/router.py` → `core/store_geofence.store_pin` | declaring where a store is, and which stores are NOT declared. Audited (`geo_pinned_by`/`geo_pinned_at`), org-scoped by construction (another tenant's store is a 404, never a pin), store code matched case-folded through `_norm_store` because `'b-1115'` once created a phantom store holding a day's money, and half a pin is a 400 rather than a store on the prime meridian (§STOREOPS-04) |
 | `POST /core/location-fixes/prune/run-due` | `core/router.py` → `core/geo_retention.sweep_all` | THE GPS retention sweep for every relation that stores where a person was. Clears COORDINATES, keeps the verdict and the distance. Run-secret guarded with a constant-time compare, platform-wide (a scheduler job honouring each tenant's own window, never a tenant request), keyset-paged and bounded, `dry_run` reports before anything is irreversible, and it degrades to `ok: false` naming the migration rather than 500ing the scheduler (§CORE-31) |
 | `GET /core/location-fixes/retention` | `core/router.py` → `core/geo_retention.retention_summary` | What this tenant holds, what is due, and what carries no commitment at all — the measurable replacement for the control box's `unmonitored` declaration. Super-admin; COUNTS ONLY, never a coordinate (§CORE-31) |
-| `GET /commcalc/commission-plans/preview` | `commcalc/router.preview_commission_plan` → `commcalc/commission_engine.preview` (which RESOLVES its own per-org inputs from `commcalc/money_path_inputs` — §COMMCALC-99) → `commcalc/plan_productivity` | **2026-12-04: this endpoint's figures MOVED, onto the Calculate path's own inputs.** It passed neither `identity_map` nor `source_mode`, so a roster-bridged rep attached to no plan and was skipped, and a `union`-configured tenant was previewed over the legacy universe. Measured: Vzone Sept 2025 reps=2 $880.00 → reps=4 $1,855.00; Luxelink Aug 2026 $2,248.69 → $8,729.67. Read-only, writes nothing, no stored pay moved. WHAT A PLAN WOULD PAY, now including a band chosen by a RATIO. Gains `box_vocabulary` (which departments this org declared a device, with its basis) and `ratio_tiers` — the metrics read, the metrics REFUSED, the hours basis and window, and every rep who could not be measured, by name and reason. Org-scoped at every read including the declaration itself. Absent any `min_ratio` row the two keys are omitted and every figure is byte-identical (§COMMCALC-87) |
+| `GET /commcalc/commission-plans/preview` | `commcalc/router.preview_commission_plan` → `commcalc/commission_engine.preview` (which RESOLVES its own per-org inputs from `commcalc/money_path_inputs` — §COMMCALC-90.8) → `commcalc/plan_productivity` | **2026-12-04: this endpoint's figures MOVED, onto the Calculate path's own inputs.** It passed neither `identity_map` nor `source_mode`, so a roster-bridged rep attached to no plan and was skipped, and a `union`-configured tenant was previewed over the legacy universe. Measured: Vzone Sept 2025 reps=2 $880.00 → reps=4 $1,855.00; Luxelink Aug 2026 $2,248.69 → $8,729.67. Read-only, writes nothing, no stored pay moved. WHAT A PLAN WOULD PAY, now including a band chosen by a RATIO. Gains `box_vocabulary` (which departments this org declared a device, with its basis) and `ratio_tiers` — the metrics read, the metrics REFUSED, the hours basis and window, and every rep who could not be measured, by name and reason. Org-scoped at every read including the declaration itself. Absent any `min_ratio` row the two keys are omitted and every figure is byte-identical (§COMMCALC-87) |
 | `GET /commcalc/rep-tier-targets/{period}` | `commcalc/router.rep_tier_targets` → `commcalc/commission_engine.preview` → `commcalc/plan_tier_targets` | WHAT TIER AM I ON, AND HOW MANY MORE BOXES REACH THE NEXT ONE — the rep-facing surface of the §COMMCALC-87 ladder, plus the accessory ladder in dollars per box, plus the MANAGER's roster of reps the ladder could not measure. **It measures nothing**: the rep's boxes, accessory dollars and scheduled hours are dereferenced from `preview`'s per-rep `ratio_tiers` block, and the bands are the plan's own `commission_tier` rows read through `plan_productivity`, so the target shown and the band that pays can never drift. `require_org` is its FIRST statement; every read carries `org_id`. A plan with no ratio tiers returns `ladders[].productivity.bands == []` and a message, never a borrowed ladder; a rep whose hours are unmeasurable gets their basis and NO box target; a band LABEL that contradicts its own threshold is REPORTED on `label_disagreements` rather than rendered as a target (§COMMCALC-88). A non-self viewer is bounded to `scope_keyset`'s stores, because the page sits under the UNGATED landing subtree (`harness_my_schedule.py` §1h). **GRANTED TO A CONFINED EMPLOYEE** on its own `rep_surface` surface (`tier_target`, tile "My tier target" → `/my/targets`) together with the page, because a page granted whose API is refused is §CORE-33.6; and **the `rep` argument is never the selector** — for a self-scoped caller the handler dereferences `_caller_rep_identity` (§CORE-33.5) and selects under the ROSTER's own name for that login, so `?rep=<colleague>` is answered with the caller's own row, the unmeasured roster names nobody but them, and a login linked to no employee is shown NOTHING with the fix in words |
 | `POST /commcalc/commission-plans` | `commcalc/router.save_commission_plan` | THE one writer of a plan and its rules and tiers, and it is DELETE-THEN-INSERT over an EXPLICIT column list — which is why a column it does not name is silently destroyed on the next save. It now round-trips mig `273`'s `rule_id` / `unit_rate` / `min_attainment_pct` / `label` (**never round-tripped by any writer before 2026-11-30**) and mig `1142`'s `min_ratio` / `ratio_metric` / `tier_pct` + `commission_plan.tier_ratio_metric`, each behind a column-presence probe so an un-migrated database behaves exactly as today. A blank stays NULL, not 0. Lock (f) of `harness_plan_ratio_tiers_lock.py` fails the build if a tier column exists in a migration and this path does not round-trip it (§COMMCALC-87.6) |
 | `GET /storeops/timeclock/attendance-exceptions` (the `geo` block + `off_site_clock_in` / `off_site_clock_out` rows) | `storeops/attendance_exceptions.compute_attendance_exceptions` pass 3 → `core/store_geofence.punch_off_site_flags` / `punch_geo_coverage` | an off-site punch reaching management, on the board they ALREADY review — not a second report nobody opens. One row per END of the punch. The row carries the DISTANCE and never the coordinates (§23.5). The `geo` block says how many stores are pinned and how many punches could be judged, so zero flags cannot be mistaken for a clean result (§STOREOPS-04) |
@@ -8232,8 +8231,8 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **Which columns of a per-org config table exist on the live database — what to apply before a switch takes effect (2026-09-22)** | `commission_org_config` read WHOLE (`core.column_tolerant.read_row`) against `ma_store_pnl.PL_CONFIG_COLUMNS` (column ↔ migration) | `ma_store_pnl.load_config` → `cfg["config_columns_missing"]` / `cfg["config_migrations_missing"]`; surfaced by `GET /commcalc/pl-commission-source` (the panel) and on each commission line's `commission_source.words` / `switch_ready` (the P&L). §4b.1; proof `harness_any_columns.py`; lock `harness_any_columns_lock.py` |
 | Carrier commission EARNED on a rep's activations (dealer REVENUE) | shape A: `raw_ma_commission` money columns netted by `_ma_gate_index`, attributed device→sale→rep via `ma_recon`. shape B: `rep_commissions.boost_commission` (already per rep). Which shape is used is decided by WHICH FEED HAS ROWS, never a carrier name | `carrier_vs_pay.rollup_by_rep` → `GET /commcalc/carrier-vs-pay/{period}`; §31. Three states — `reported` / `measured_zero` / `not_reported`; a `not_reported` earned figure is `null` and yields NO margin, never `$0.00` |
 | Employee commission PAID (payroll EXPENSE) — beside the earned figure | `rep_commissions.total_payout` as stored | same report, a SEPARATE key. §31.3 — the two ledgers are never summed or netted; `difference_measured_reps` states how many reps the published gap actually covers |
-| Which sales universe the PAY engines read (`'legacy'` vs `'union'`) | `commission_org_config.sales_source` (mig `306`) → **`commcalc/money_path_inputs.sales_source_mode`, THE one home of the input and of the `or 'legacy'` house rule** → `commission_engine._read_sales`. `router._sales_source_mode` and `router._commission_org_config` both dereference it, and `commission_engine.preview` RESOLVES it when the caller does not override (§COMMCALC-99) — it used to be an optional argument almost no call site passed | §31.9 § §COMMCALC-99 — measured live: the two universes are IDENTICAL on the house org (so its Exec MTD / Sales Report / back-office agreement proves nothing about the setting) and **3.3x apart** on LuxeLink in Aug 2026, worth **$6,480.98 of rep pay** — and $6,480.98 of it was missing from the plan preview until 2026-12-04 |
-| Who a POS salesperson IS, for the money path (`{alias(UPPER) -> canonical roster name}`) | `commcalc.name_map` + `commcalc.rep_aliases` → **`commcalc/money_path_inputs.rep_canon_map`, the ONE home** → `commission_engine._resolve_plan_for` via `preview`'s resolved `identity_map`; `router._rep_canon_map` delegates | §COMMCALC-99 — a rep the bridge does not reach attaches to NO plan and is SKIPPED, which reads as $0.00. Measured live: Vzone Sept 2025 reps=2 $880.00 against reps=4 $1,855.00. `org_id` is a REQUIRED argument and an org that declares nothing gets `{}`, never another tenant's pairs (owner directive 2026-10-30) |
+| Which sales universe the PAY engines read (`'legacy'` vs `'union'`) | `commission_org_config.sales_source` (mig `306`) → **`commcalc/money_path_inputs.sales_source_mode`, THE one home of the input and of the `or 'legacy'` house rule** → `commission_engine._read_sales`. `router._sales_source_mode` and `router._commission_org_config` both dereference it, and `commission_engine.preview` RESOLVES it when the caller does not override (§COMMCALC-90.8) — it used to be an optional argument almost no call site passed | §31.9 § §COMMCALC-90.8 — measured live: the two universes are IDENTICAL on the house org (so its Exec MTD / Sales Report / back-office agreement proves nothing about the setting) and **3.3x apart** on LuxeLink in Aug 2026, worth **$6,480.98 of rep pay** — and $6,480.98 of it was missing from the plan preview until 2026-12-04 |
+| Who a POS salesperson IS, for the money path (`{alias(UPPER) -> canonical roster name}`) | `commcalc.name_map` + `commcalc.rep_aliases` → **`commcalc/money_path_inputs.rep_canon_map`, the ONE home** → `commission_engine._resolve_plan_for` via `preview`'s resolved `identity_map`; `router._rep_canon_map` delegates | §COMMCALC-90.8 — a rep the bridge does not reach attaches to NO plan and is SKIPPED, which reads as $0.00. Measured live: Vzone Sept 2025 reps=2 $880.00 against reps=4 $1,855.00. `org_id` is a REQUIRED argument and an org that declares nothing gets `{}`, never another tenant's pairs (owner directive 2026-10-30) |
 | Which source drives ACTIVATION counts — and the two axes that are NOT the same question | PAY: `commission_plan.activation_source` (mig `297`) > `commission_org_config.activation_source` (mig `296`) > `'raw_sales'`, resolved PER REP by `commission_engine._plan_activation_source`. DISPLAY: `metric_source_of_truth.activations` (mig `923`), org-wide, auto-enabled, **degrading to `sales_agg` when the report has no rows** | §31.8 — precedence IS defined; the pay delta measured on live data is **$0.00** in every month and mode. ⚠ the PAY path has NO rows-exist gate where the DISPLAY path does |
 | Canonical commission buckets — the org's REGISTRY (`commcalc.commission_bucket`, mig 1009; house defaults Commission / Spiff / Equipment rebate / Residual-monthly / Auto-Pay residual + Chargebacks / Vendor fee / Misc charges; a tenant adds / renames / deactivates) from ANY carrier's statement | the five column-backed keys in `commcalc.commission_ledger.{commission,spiff,equipment_rebate,residual_monthly,autopay_residual}`; EVERY bucket (incl. the deductions and tenant-defined ones) in (`category`, `payout_total`) — booked from the mapped `raw_amount` by the tenant's own `commission_category_map` rules; a DEDUCTION bucket books the canonical signed amount, so Σ(all active buckets) = the statement's own total | `commission_ledger.classify_line` → `booked_amount` → `build_row` → `summarize`. **Direction first, magnitude second:** `column_mapping.sign_convention` on the amount column says which sign is EARNED, so a chargeback books `−|amt|` into the bucket it reverses and the bucket reads NET. An unmapped label is `'other'` and surfaced, never guessed; a $0 line books nothing (§15, §25.12) |
 | Event goal ATTAINMENT (activations / accessory $ / boxes / upgrades / BYOD over an event window) | `raw_sales`/`daily_sales_feed` → `_sales_cell_agg` → `_compute_feed_actuals_py` output fields (`prem_count`, `acc_gp`, `box_count`, `upg_count`, `byod_count`) — **read, never re-derived and never stored** | `marketing/actuals.aggregate_actual_rows` (filters the shared pass's rows to the event's stores × calendar days) → `compare_windows` (per-DAY vs the same weekday in the preceding 4 weeks) → `build_goal_lines`; `GET /marketing/events/{id}/actuals`; §23. A goal metric with no automatic source reports "no automatic actual", NEVER 0; a zero baseline yields `pct_change: null`, never an infinite lift |
@@ -27475,7 +27474,6 @@ status word rather than a blank that reads as nil.
 | COMMCALC-96 | commcalc |
 | COMMCALC-97 | commcalc |
 | COMMCALC-98 | commcalc |
-| COMMCALC-99 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -58730,6 +58728,174 @@ No migration — `sign_convention` has existed since mig `1006`.
 - the generic ingest this reaches: `router.upload_mapped` → `_ingest_mapped_df`
 - the landing that found it: §CORE-63 (where an upload's rows show up), §CORE-64 (why the upload
   failed at all)
+- §COMMCALC-90.8 — the same class on the PAY side: a per-org input with one home that only some of
+  its callers dereferenced. Filed here rather than as its own top-level id because `COMMCALC-NN` is
+  a two-digit space and 01..99 are all allocated (`harness_index_section_register.check_scheme_closed`).
+
+### §COMMCALC-90.8 A PER-ORG INPUT THE MONEY PATH NEEDS WAS AN ARGUMENT A CALLER COULD FORGET (2026-12-04)
+
+Diagnosed in-process against production (both screens run through the REAL code paths, nothing
+re-derived by hand) while answering why Vzone's plan preview and its Rep Incentive Report disagreed
+for September 2025. The report had the right PEOPLE; the preview had the right MONEY; neither showed
+what today's configured plan actually pays.
+
+#### §COMMCALC-90.8.1 THE CLASS, NAMED BEFORE FIXING
+
+> The per-org inputs the money path resolves — **who a POS name is**, and **which sales universe
+> counts** — were **optional arguments every caller had to remember**, instead of facts
+> **dereferenced from their one home**.
+
+`commission_engine.preview()` is the function every *"what does this rep earn"* surface runs through:
+the plan preview, the pay simulator, the accessory cost audit, the accessory money drill-down, the
+commission drill-down, the plan-impact previews, the tier-target read, the daily payout accrual, the
+installment engines, the commission statement and the import-health probe. It took both facts as
+keyword arguments defaulting to `None`:
+
+| input | what it decides | its home |
+|---|---|---|
+| `identity_map` | WHO a POS salesperson is — `{alias(UPPER) -> canonical roster name}` | `commcalc.name_map` + `commcalc.rep_aliases` |
+| `source_mode` | WHICH sales universe counts — `'legacy'` \| `'union'` | `commission_org_config.sales_source` (mig `306`) |
+
+The live **Calculate** path passed both (`router._resolve_plan_by_rep`, §6c). Of ~22 `preview()` call
+sites, about **five** threaded the identity map and **almost none** threaded the source mode. Every
+one that forgot silently **understated pay**, and did so invisibly: a rep whose employee-scope
+assignment is pinned under their ROSTER name matches no assignment, attaches to **no plan at all**,
+and is **skipped** — which on screen is indistinguishable from a rep who earned $0.00.
+
+#### §COMMCALC-90.8.2 MEASURED, LIVE
+
+**Vzone** (`f4f1c16e-2acf-4221-854a-c29a605754a7`), September 2025, the org's only plan
+"Flat Comission" (`d843f8e7-cf75-44e8-82b3-1656ebc39021`), via `GET /commcalc/commission-plans/preview`:
+
+| | reps | payout |
+|---|---|---|
+| endpoint as shipped | **2** | **$880.00** |
+| with the identity map | **4** | **$1,855.00** |
+
+Vzone's roster stores short names while the POS feed rings the full ones — `Shweta`/`Shweta Singh`,
+`SS`/`Sanjot Singh`, `Mailk`/`Jona Sejat` — so `'shweta'` vs `'shweta singh'` missed. Jona and Anum
+appeared anyway only because `name_map` happened to bridge them the other way; Shweta and Sanjot fell
+through. **Reproduced in every period checked** (Sept 2025, Sept 2026, Oct 2026). Unit counting was
+never wrong: 105 / 86 / 36 / 28 matched the report's PA/BA/UA columns exactly in both runs.
+
+**Luxelink** (`854f6d7b-6590-4e4d-88ab-646f560d4f4c`), August 2026, same endpoint:
+
+| | lines | reps | payout |
+|---|---|---|---|
+| endpoint as shipped | 4,117 | 46 | **$2,248.69** |
+| with `source_mode` | 11,047 | 46 | **$8,729.67** |
+
+**Understated by $6,480.98.** July and October 2026 happen to agree between the two universes, which
+is precisely why this hid — it needs a month where `raw_sales` is partial. The gap was already
+documented, in a comment, in `accessory_money_drilldown.py` ("NOT fixed — changing that read moves
+every figure on the page"); documenting a defect is not fixing it.
+
+`sales_source` live at the time: **Cellfonz R Us** `union`, **Luxelink** `union`, **Vzone** `legacy`,
+**NY LOGISTICS** `legacy`.
+
+#### §COMMCALC-90.8.3 THE FIX, AS A DESIGN
+
+**One fact, one home, dereferenced — never copied, and the callers actually wired to it.**
+
+1. **`backend/app/modules/commcalc/money_path_inputs.py`** is the ONE home:
+   `rep_canon_map(client, org_id)`, `sales_source_mode(client, org_id, cfg=None)`,
+   `read_org_config_row`, `normalize_sales_source` and `resolve(client, org_id, identity_map, source_mode)`.
+   It imports **no fastapi, no router, no settings** — only the client handed in — because
+   `commission_engine` is driven by DB-free proof harnesses and the module it dereferences for its
+   inputs has to be importable without the web stack. Every read is fully wrapped: a fake client, a
+   missing table or a revoked grant degrades to **no bridge / `'legacy'`** and can never raise inside
+   a payout computation.
+2. **The router DELEGATES, it does not keep a copy.** `router._rep_canon_map` and
+   `router._sales_source_mode` keep their names and signatures — dozens of call sites, several
+   source-text locks and two monkeypatching test suites bind to them — and now return the one home's
+   answer. `router._commission_org_config` reads its row through `read_org_config_row` (ONE query
+   shape) and dereferences `normalize_sales_source` for its `sales_source` key, so the
+   `or 'legacy'` house rule exists **once**.
+3. **`preview()` RESOLVES both when the caller does not override**, at entry, so a caller **cannot**
+   forget. The signature is unchanged and every existing explicit caller is byte-identical.
+4. **The escape hatch stays explicit:** `identity_map={}` is NO bridge and an explicit
+   `source_mode='legacy'|'union'` is that universe even on a tenant configured otherwise — what a
+   proof harness needs for a bridge-free or legacy control. `None` means RESOLVE.
+5. **A second dereference path inside the engine was removed.** The per-plan Activation-Details
+   basis (migs `296`/`297`, `_activation_detail_lines`) loaded the bridge itself through
+   `router._rep_canon_map` when `identity_map` was empty — so `{}` meant "no bridge" for plan resolution and "load it anyway" for that basis. One
+   home, one resolution, one meaning.
+
+#### §COMMCALC-90.8.4 WHAT MOVED, AND WHAT DID NOT
+
+**Nothing is written by this change and no stored pay moved.** It changes what READ-SIDE surfaces
+DISPLAY, by converging them onto the inputs the Calculate path has always used. The Calculate path
+itself is unchanged — it passed both already.
+
+| surface | moves? |
+|---|---|
+| `POST /commcalc/calculate` (Run Calculation) and `POST /commcalc/recompute-rep` | **no** — both passed both inputs already (§6c, §6k) |
+| `GET /commcalc/commission-plans/preview` | **yes** — Vzone Sept 2025 $880.00 → $1,855.00 (2 reps → 4); Luxelink Aug 2026 $2,248.69 → $8,729.67 |
+| the accessory cost audit, the accessory money drill-down, the commission drill-down, the plan-impact previews, the pay simulator, the tier-target read, the commission statement, the import-health probe | **yes, where the tenant declares a bridge or `union`** — all toward the Calculate figure |
+| `commcalc.payout_accrual` (the advisory day-grain accrual) | **its NEXT run computes the converged figure.** It upserts its own advisory rows and moves no cash; no accrual run was triggered by this change |
+| Cellfonz R Us and NY LOGISTICS | **byte-identical** — both measured $0.00 / 0 reps on the months checked, verified in the cross-tenant tests |
+| anything on `sales_source='legacy'` with no `name_map` row | **byte-identical by construction** |
+
+A **re-Calculate is NOT part of this** and was not run: Vzone's stored Sept 2025 rows carry lower
+amounts than today's configured plan produces (no single rate change explains all four reps, so the
+snapshot predates a plan-rule or pay-gate change), and bringing the stored report onto $1,855.00
+**moves stored pay, which is the owner's call.** No migration is involved.
+
+#### §COMMCALC-90.8.5 WHAT IS LOCKED
+
+`backend/harness_money_path_inputs_one_home.py` — **52 checks, DB-free, no network**, an in-memory
+fake Supabase client (which honours `.eq()`, because a fake that ignores filters cannot prove tenant
+isolation) plus the REAL `preview`, the REAL resolver and the REAL loaders:
+
+- **§A/§B regressions** reproduce both measured defects as fixtures: Vzone's four reps (three
+  reachable only through the declared bridge) and Luxelink's two-table month where legacy sees one
+  line and the union four. Both also assert the **pre-fix answer is still reachable** through the
+  escape hatch, which is what makes them regressions rather than rewrites.
+- **§C the default cannot revert to "off"** — behavioural, per input.
+- **§E the engine really DEREFERENCES the one home** — the loaders are replaced with recording stubs
+  and the REAL engine driven; both must be called with this org's id, and the **stub's** map must be
+  what reached the money, with the org's own declarations stripped from the fixture. A name-anchored
+  source search would match the declaration and pass while un-wired; this cannot. Armed control:
+  removing the one resolve line reddens **12 checks** across §A/§B/§C/§E.
+- **§F no second copy** — nothing outside the one home reads `commcalc.rep_aliases` (two named,
+  reasoned exceptions: `core.identity`'s entity index and `router._intake_rep_resolver`/the
+  `/rep-aliases` CRUD that MAINTAINS the rows), nothing re-expresses the `sales_source` rule, both
+  router names exist AND delegate, and **no caller hand-rolls either input** — every `identity_map=`
+  / `source_mode=` value under `backend/app` must come off the one home or be the documented escape
+  hatch.
+- **§G cross-tenant** — all four tenants in ONE database, each resolving its OWN universe and its OWN
+  bridge; Vzone's three declared pairs reach Vzone alone and the other three see `{}`; the two
+  $0.00/0-rep controls stay byte-identical; another tenant's identically-named assignment is
+  unreachable.
+- **§H degradation** — a raising client, and a client with no `schema()` at all, still answer
+  no-bridge / `'legacy'`, and the preview still returns.
+
+`backend/tests/integration/test_preview_resolves_its_own_money_path_inputs.py` — 12 tests through the
+REAL endpoint, real routing and middleware, the real `router._sales_rows_union_txn` union, over the
+in-memory database double. Armed control: removing the resolve line reddens 5 of them.
+
+`backend/harness_luxelink_name_bridge.py` — the sibling harness, extended rather than duplicated: its
+part (3) now exercises the explicit escape hatch (it previously asserted that the DEFAULT call was
+bridge-free, which was the defect), and a new part (6) pins that the default call resolves the bridge
+from the org's own declarations.
+
+#### §COMMCALC-90.8.6 WHERE IT ALL LIVES
+
+| fact | home |
+|---|---|
+| who a POS salesperson is, for the money path | `commcalc/money_path_inputs.rep_canon_map` |
+| which sales universe counts | `commcalc/money_path_inputs.sales_source_mode` |
+| the `sales_source` vocabulary + house answer | `commcalc/money_path_inputs.SALES_SOURCES` / `HOUSE_SALES_SOURCE` / `normalize_sales_source` |
+| the per-org config ROW read | `commcalc/money_path_inputs.read_org_config_row` |
+| both inputs at once, for a money path | `commcalc/money_path_inputs.resolve` |
+| the router names every caller binds to | `router._rep_canon_map` / `router._sales_source_mode` (delegating) |
+| what the engine consumes them as | `commission_engine.preview(identity_map=…, source_mode=…)`, resolved at entry |
+
+**See also:** §6c (THE ONE PLAN RESOLUTION — the same two inputs, the earlier half of this class, where
+a second copy of `plan_by_rep` destroyed money) § §6k (the one-rep recalculate; one identity map) §
+§31.9 (what `sales_source` actually moves) § §COMMCALC-49.10 (a tenant's vocabulary as a REQUIRED
+argument, never a house default) § §19.18 (writing a registry without wiring the callers to it is not
+a fix).
 
 ## §CORE-62 A GATE NOBODY ASKS IS NOT A GATE — the super-admin gate reaches the upload surfaces
 
@@ -60664,168 +60830,3 @@ copies) § §COMMCALC-49.10 (a tenant's vocabulary as a required argument).
 
 
 ---
-
-## §COMMCALC-99. A PER-ORG INPUT THE MONEY PATH NEEDS WAS AN ARGUMENT A CALLER COULD FORGET (2026-12-04)
-
-Diagnosed in-process against production (both screens run through the REAL code paths, nothing
-re-derived by hand) while answering why Vzone's plan preview and its Rep Incentive Report disagreed
-for September 2025. The report had the right PEOPLE; the preview had the right MONEY; neither showed
-what today's configured plan actually pays.
-
-### §COMMCALC-99.1 THE CLASS, NAMED BEFORE FIXING
-
-> The per-org inputs the money path resolves — **who a POS name is**, and **which sales universe
-> counts** — were **optional arguments every caller had to remember**, instead of facts
-> **dereferenced from their one home**.
-
-`commission_engine.preview()` is the function every *"what does this rep earn"* surface runs through:
-the plan preview, the pay simulator, the accessory cost audit, the accessory money drill-down, the
-commission drill-down, the plan-impact previews, the tier-target read, the daily payout accrual, the
-installment engines, the commission statement and the import-health probe. It took both facts as
-keyword arguments defaulting to `None`:
-
-| input | what it decides | its home |
-|---|---|---|
-| `identity_map` | WHO a POS salesperson is — `{alias(UPPER) -> canonical roster name}` | `commcalc.name_map` + `commcalc.rep_aliases` |
-| `source_mode` | WHICH sales universe counts — `'legacy'` \| `'union'` | `commission_org_config.sales_source` (mig `306`) |
-
-The live **Calculate** path passed both (`router._resolve_plan_by_rep`, §6c). Of ~22 `preview()` call
-sites, about **five** threaded the identity map and **almost none** threaded the source mode. Every
-one that forgot silently **understated pay**, and did so invisibly: a rep whose employee-scope
-assignment is pinned under their ROSTER name matches no assignment, attaches to **no plan at all**,
-and is **skipped** — which on screen is indistinguishable from a rep who earned $0.00.
-
-### §COMMCALC-99.2 MEASURED, LIVE
-
-**Vzone** (`f4f1c16e-2acf-4221-854a-c29a605754a7`), September 2025, the org's only plan
-"Flat Comission" (`d843f8e7-cf75-44e8-82b3-1656ebc39021`), via `GET /commcalc/commission-plans/preview`:
-
-| | reps | payout |
-|---|---|---|
-| endpoint as shipped | **2** | **$880.00** |
-| with the identity map | **4** | **$1,855.00** |
-
-Vzone's roster stores short names while the POS feed rings the full ones — `Shweta`/`Shweta Singh`,
-`SS`/`Sanjot Singh`, `Mailk`/`Jona Sejat` — so `'shweta'` vs `'shweta singh'` missed. Jona and Anum
-appeared anyway only because `name_map` happened to bridge them the other way; Shweta and Sanjot fell
-through. **Reproduced in every period checked** (Sept 2025, Sept 2026, Oct 2026). Unit counting was
-never wrong: 105 / 86 / 36 / 28 matched the report's PA/BA/UA columns exactly in both runs.
-
-**Luxelink** (`854f6d7b-6590-4e4d-88ab-646f560d4f4c`), August 2026, same endpoint:
-
-| | lines | reps | payout |
-|---|---|---|---|
-| endpoint as shipped | 4,117 | 46 | **$2,248.69** |
-| with `source_mode` | 11,047 | 46 | **$8,729.67** |
-
-**Understated by $6,480.98.** July and October 2026 happen to agree between the two universes, which
-is precisely why this hid — it needs a month where `raw_sales` is partial. The gap was already
-documented, in a comment, in `accessory_money_drilldown.py` ("NOT fixed — changing that read moves
-every figure on the page"); documenting a defect is not fixing it.
-
-`sales_source` live at the time: **Cellfonz R Us** `union`, **Luxelink** `union`, **Vzone** `legacy`,
-**NY LOGISTICS** `legacy`.
-
-### §COMMCALC-99.3 THE FIX, AS A DESIGN
-
-**One fact, one home, dereferenced — never copied, and the callers actually wired to it.**
-
-1. **`backend/app/modules/commcalc/money_path_inputs.py`** is the ONE home:
-   `rep_canon_map(client, org_id)`, `sales_source_mode(client, org_id, cfg=None)`,
-   `read_org_config_row`, `normalize_sales_source` and `resolve(client, org_id, identity_map, source_mode)`.
-   It imports **no fastapi, no router, no settings** — only the client handed in — because
-   `commission_engine` is driven by DB-free proof harnesses and the module it dereferences for its
-   inputs has to be importable without the web stack. Every read is fully wrapped: a fake client, a
-   missing table or a revoked grant degrades to **no bridge / `'legacy'`** and can never raise inside
-   a payout computation.
-2. **The router DELEGATES, it does not keep a copy.** `router._rep_canon_map` and
-   `router._sales_source_mode` keep their names and signatures — dozens of call sites, several
-   source-text locks and two monkeypatching test suites bind to them — and now return the one home's
-   answer. `router._commission_org_config` reads its row through `read_org_config_row` (ONE query
-   shape) and dereferences `normalize_sales_source` for its `sales_source` key, so the
-   `or 'legacy'` house rule exists **once**.
-3. **`preview()` RESOLVES both when the caller does not override**, at entry, so a caller **cannot**
-   forget. The signature is unchanged and every existing explicit caller is byte-identical.
-4. **The escape hatch stays explicit:** `identity_map={}` is NO bridge and an explicit
-   `source_mode='legacy'|'union'` is that universe even on a tenant configured otherwise — what a
-   proof harness needs for a bridge-free or legacy control. `None` means RESOLVE.
-5. **A second dereference path inside the engine was removed.** The per-plan Activation-Details
-   basis (migs `296`/`297`, `_activation_detail_lines`) loaded the bridge itself through
-   `router._rep_canon_map` when `identity_map` was empty — so `{}` meant "no bridge" for plan resolution and "load it anyway" for that basis. One
-   home, one resolution, one meaning.
-
-### §COMMCALC-99.4 WHAT MOVED, AND WHAT DID NOT
-
-**Nothing is written by this change and no stored pay moved.** It changes what READ-SIDE surfaces
-DISPLAY, by converging them onto the inputs the Calculate path has always used. The Calculate path
-itself is unchanged — it passed both already.
-
-| surface | moves? |
-|---|---|
-| `POST /commcalc/calculate` (Run Calculation) and `POST /commcalc/recompute-rep` | **no** — both passed both inputs already (§6c, §6k) |
-| `GET /commcalc/commission-plans/preview` | **yes** — Vzone Sept 2025 $880.00 → $1,855.00 (2 reps → 4); Luxelink Aug 2026 $2,248.69 → $8,729.67 |
-| the accessory cost audit, the accessory money drill-down, the commission drill-down, the plan-impact previews, the pay simulator, the tier-target read, the commission statement, the import-health probe | **yes, where the tenant declares a bridge or `union`** — all toward the Calculate figure |
-| `commcalc.payout_accrual` (the advisory day-grain accrual) | **its NEXT run computes the converged figure.** It upserts its own advisory rows and moves no cash; no accrual run was triggered by this change |
-| Cellfonz R Us and NY LOGISTICS | **byte-identical** — both measured $0.00 / 0 reps on the months checked, verified in the cross-tenant tests |
-| anything on `sales_source='legacy'` with no `name_map` row | **byte-identical by construction** |
-
-A **re-Calculate is NOT part of this** and was not run: Vzone's stored Sept 2025 rows carry lower
-amounts than today's configured plan produces (no single rate change explains all four reps, so the
-snapshot predates a plan-rule or pay-gate change), and bringing the stored report onto $1,855.00
-**moves stored pay, which is the owner's call.** No migration is involved.
-
-### §COMMCALC-99.5 WHAT IS LOCKED
-
-`backend/harness_money_path_inputs_one_home.py` — **52 checks, DB-free, no network**, an in-memory
-fake Supabase client (which honours `.eq()`, because a fake that ignores filters cannot prove tenant
-isolation) plus the REAL `preview`, the REAL resolver and the REAL loaders:
-
-- **§A/§B regressions** reproduce both measured defects as fixtures: Vzone's four reps (three
-  reachable only through the declared bridge) and Luxelink's two-table month where legacy sees one
-  line and the union four. Both also assert the **pre-fix answer is still reachable** through the
-  escape hatch, which is what makes them regressions rather than rewrites.
-- **§C the default cannot revert to "off"** — behavioural, per input.
-- **§E the engine really DEREFERENCES the one home** — the loaders are replaced with recording stubs
-  and the REAL engine driven; both must be called with this org's id, and the **stub's** map must be
-  what reached the money, with the org's own declarations stripped from the fixture. A name-anchored
-  source search would match the declaration and pass while un-wired; this cannot. Armed control:
-  removing the one resolve line reddens **12 checks** across §A/§B/§C/§E.
-- **§F no second copy** — nothing outside the one home reads `commcalc.rep_aliases` (two named,
-  reasoned exceptions: `core.identity`'s entity index and `router._intake_rep_resolver`/the
-  `/rep-aliases` CRUD that MAINTAINS the rows), nothing re-expresses the `sales_source` rule, both
-  router names exist AND delegate, and **no caller hand-rolls either input** — every `identity_map=`
-  / `source_mode=` value under `backend/app` must come off the one home or be the documented escape
-  hatch.
-- **§G cross-tenant** — all four tenants in ONE database, each resolving its OWN universe and its OWN
-  bridge; Vzone's three declared pairs reach Vzone alone and the other three see `{}`; the two
-  $0.00/0-rep controls stay byte-identical; another tenant's identically-named assignment is
-  unreachable.
-- **§H degradation** — a raising client, and a client with no `schema()` at all, still answer
-  no-bridge / `'legacy'`, and the preview still returns.
-
-`backend/tests/integration/test_preview_resolves_its_own_money_path_inputs.py` — 12 tests through the
-REAL endpoint, real routing and middleware, the real `router._sales_rows_union_txn` union, over the
-in-memory database double. Armed control: removing the resolve line reddens 5 of them.
-
-`backend/harness_luxelink_name_bridge.py` — the sibling harness, extended rather than duplicated: its
-part (3) now exercises the explicit escape hatch (it previously asserted that the DEFAULT call was
-bridge-free, which was the defect), and a new part (6) pins that the default call resolves the bridge
-from the org's own declarations.
-
-### §COMMCALC-99.6 WHERE IT ALL LIVES
-
-| fact | home |
-|---|---|
-| who a POS salesperson is, for the money path | `commcalc/money_path_inputs.rep_canon_map` |
-| which sales universe counts | `commcalc/money_path_inputs.sales_source_mode` |
-| the `sales_source` vocabulary + house answer | `commcalc/money_path_inputs.SALES_SOURCES` / `HOUSE_SALES_SOURCE` / `normalize_sales_source` |
-| the per-org config ROW read | `commcalc/money_path_inputs.read_org_config_row` |
-| both inputs at once, for a money path | `commcalc/money_path_inputs.resolve` |
-| the router names every caller binds to | `router._rep_canon_map` / `router._sales_source_mode` (delegating) |
-| what the engine consumes them as | `commission_engine.preview(identity_map=…, source_mode=…)`, resolved at entry |
-
-**See also:** §6c (THE ONE PLAN RESOLUTION — the same two inputs, the earlier half of this class, where
-a second copy of `plan_by_rep` destroyed money) § §6k (the one-rep recalculate; one identity map) §
-§31.9 (what `sales_source` actually moves) § §COMMCALC-49.10 (a tenant's vocabulary as a REQUIRED
-argument, never a house default) § §19.18 (writing a registry without wiring the callers to it is not
-a fix).

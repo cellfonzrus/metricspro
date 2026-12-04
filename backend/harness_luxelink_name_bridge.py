@@ -13,7 +13,7 @@ Proves, with NO database (a fake Supabase client + direct calls to the PURE reso
      without a map supplied.
   5. MAP SHAPE/SOURCE: the map the calc threads in (_rep_canon_map over commcalc.name_map) has the shape
      the bridge expects — {POS salesperson (UPPER) -> roster name}.
-  6. THE CALLER CANNOT FORGET (index §COMMCALC-99, 2026-12-04): the DEFAULT call — no kwargs at all —
+  6. THE CALLER CANNOT FORGET (index §COMMCALC-90.8, 2026-12-04): the DEFAULT call — no kwargs at all —
      resolves that map from the org's own declarations, because `identity_map` being an optional
      argument is what silently understated Vzone's preview by two reps and $975.00. `identity_map={}`
      stays the explicit escape hatch for a bridge-free control, which is what (3) now exercises.
@@ -148,9 +148,9 @@ def main():
           (br_map.get("Bob Smith") or {}).get("plan_name") == "Accessory Plan")
     check("WITH map: Jane Doe NOT paid (no plan, no mis-attach)", "Jane Doe" not in br_map, sorted(br_map))
 
-    print("\n(3) preview() with the bridge EXPLICITLY OFF — the escape hatch (index §COMMCALC-99):")
+    print("\n(3) preview() with the bridge EXPLICITLY OFF — the escape hatch (index §COMMCALC-90.8):")
     # `identity_map={}` is the documented escape hatch: NO bridge, whatever the org declares. It is
-    # what a proof harness uses for a bridge-free control. (Before §COMMCALC-99, `None` meant the
+    # what a proof harness uses for a bridge-free control. (Before §COMMCALC-90.8, `None` meant the
     # same thing — now it means RESOLVE from commcalc.name_map / rep_aliases, and this fixture's
     # client declares nothing, so the two still coincide HERE. (6) below pins the difference.)
     pr_empty = ce.preview(_client(), ORG, PERIOD, identity_map={})
@@ -179,7 +179,7 @@ def main():
           ce._resolve_plan_for("Bob Smith", "S1", "", plans, identity_map=built) is not None
           and ce._resolve_plan_for("Bob Smith", "S1", "", plans, identity_map=built).get("id") == "P1")
 
-    # ── (6) the caller no longer has to remember (index §COMMCALC-99, 2026-12-04) ──────────────────
+    # ── (6) the caller no longer has to remember (index §COMMCALC-90.8, 2026-12-04) ──────────────────
     # The defect this closes: `identity_map` was an OPTIONAL argument, and 17 of ~22 preview() call
     # sites did not pass it — so a bridged rep attached to NO plan and was skipped, which looks
     # exactly like a rep who earned $0.00. Measured live: Vzone Sept 2025 shipped reps=2 $880.00
