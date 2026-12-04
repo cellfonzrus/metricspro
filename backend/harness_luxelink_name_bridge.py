@@ -13,6 +13,10 @@ Proves, with NO database (a fake Supabase client + direct calls to the PURE reso
      without a map supplied.
   5. MAP SHAPE/SOURCE: the map the calc threads in (_rep_canon_map over commcalc.name_map) has the shape
      the bridge expects — {POS salesperson (UPPER) -> roster name}.
+  6. THE CALLER CANNOT FORGET (index §COMMCALC-90.8, 2026-12-04): the DEFAULT call — no kwargs at all —
+     resolves that map from the org's own declarations, because `identity_map` being an optional
+     argument is what silently understated Vzone's preview by two reps and $975.00. `identity_map={}`
+     stays the explicit escape hatch for a bridge-free control, which is what (3) now exercises.
 
 Run:  python harness_luxelink_name_bridge.py
 """
@@ -144,18 +148,22 @@ def main():
           (br_map.get("Bob Smith") or {}).get("plan_name") == "Accessory Plan")
     check("WITH map: Jane Doe NOT paid (no plan, no mis-attach)", "Jane Doe" not in br_map, sorted(br_map))
 
-    print("\n(3) preview() with NO map — regression guard (must equal pre-fix behaviour):")
-    pr_none = ce.preview(_client(), ORG, PERIOD, identity_map=None)
-    br_none = _by_rep(pr_none)
-    check("NO map: Bob Smith is NOT paid (silently skipped, exactly as before)",
-          "Bob Smith" not in br_none, sorted(br_none))
-    check("NO map: no reps paid at all (Robert has no sales lines under that spelling)",
-          br_none == {}, sorted(br_none))
+    print("\n(3) preview() with the bridge EXPLICITLY OFF — the escape hatch (index §COMMCALC-90.8):")
+    # `identity_map={}` is the documented escape hatch: NO bridge, whatever the org declares. It is
+    # what a proof harness uses for a bridge-free control. (Before §COMMCALC-90.8, `None` meant the
+    # same thing — now it means RESOLVE from commcalc.name_map / rep_aliases, and this fixture's
+    # client declares nothing, so the two still coincide HERE. (6) below pins the difference.)
     pr_empty = ce.preview(_client(), ORG, PERIOD, identity_map={})
-    check("EMPTY map: identical to NO map (both skip Bob)", _by_rep(pr_empty) == br_none)
-    # DEFAULT call (no identity_map kwarg at all) must also be byte-identical to the None call.
+    br_none = _by_rep(pr_empty)
+    check("BRIDGE OFF: Bob Smith is NOT paid (silently skipped, exactly as before)",
+          "Bob Smith" not in br_none, sorted(br_none))
+    check("BRIDGE OFF: no reps paid at all (Robert has no sales lines under that spelling)",
+          br_none == {}, sorted(br_none))
+    pr_none = ce.preview(_client(), ORG, PERIOD, identity_map=None)
+    check("a client that DECLARES NOTHING resolves to no bridge — same answer, not another "
+          "tenant's pairs", _by_rep(pr_none) == br_none)
     pr_default = ce.preview(_client(), ORG, PERIOD)
-    check("DEFAULT preview (no identity_map kwarg) == NO-map preview (byte-identical default)",
+    check("DEFAULT preview (no identity_map kwarg) == the nothing-declared answer",
           _by_rep(pr_default) == br_none)
 
     # ── (5) map shape/source: _rep_canon_map over commcalc.name_map ───────────────────────────────────
@@ -170,6 +178,25 @@ def main():
     check("map built from name_map drives the bridge identically",
           ce._resolve_plan_for("Bob Smith", "S1", "", plans, identity_map=built) is not None
           and ce._resolve_plan_for("Bob Smith", "S1", "", plans, identity_map=built).get("id") == "P1")
+
+    # ── (6) the caller no longer has to remember (index §COMMCALC-90.8, 2026-12-04) ──────────────────
+    # The defect this closes: `identity_map` was an OPTIONAL argument, and 17 of ~22 preview() call
+    # sites did not pass it — so a bridged rep attached to NO plan and was skipped, which looks
+    # exactly like a rep who earned $0.00. Measured live: Vzone Sept 2025 shipped reps=2 $880.00
+    # where the configured plan pays reps=4 $1,855.00. The DEFAULT call now resolves the bridge from
+    # the org's own declarations, so the SAME fixture plus a name_map row pays Bob with NO kwarg.
+    print("\n(6) the DEFAULT call resolves the bridge from the org's own declarations:")
+    declared = dict(_client()._tables)
+    declared["name_map"] = [{"epay_salesperson": "Bob Smith", "storeops_name": "Robert Smith"}]
+    pr_declared = ce.preview(_FakeClient(declared), ORG, PERIOD)
+    br_declared = _by_rep(pr_declared)
+    check("DEFAULT call (no kwargs at all) pays Bob Smith $50.00 from the DECLARED bridge",
+          "Bob Smith" in br_declared
+          and abs(float(br_declared["Bob Smith"].get("total_payout", 0)) - 50.0) < 0.005,
+          sorted(br_declared))
+    check("  and the escape hatch still turns it off on the SAME declaring client",
+          _by_rep(ce.preview(_FakeClient(declared), ORG, PERIOD, identity_map={})) == {})
+    check("  Jane Doe still never mis-attaches", "Jane Doe" not in br_declared, sorted(br_declared))
 
     print(f"\n==== {_passed} passed, {_failed} failed ====")
     return 1 if _failed else 0

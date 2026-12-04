@@ -137,15 +137,16 @@ bug. Every entry point below returns an empty mapping in that case.
 
 LIVE DEFECTS THESE THREE REPORTS HAVE TODAY — ALL SIX REPORTED, NO FIGURE MOVED
 ───────────────────────────────────────────────────────────────────────────────
-1. **The cost audit reads a DIFFERENT sales universe from the engine that pays.** `audit()` calls
-   `commission_engine.preview(...)` without `source_mode`, so it always reads the LEGACY universe
-   (the monthly upload, falling back to the live feed), while the live calculator passes
+1. ~~**The cost audit reads a DIFFERENT sales universe from the engine that pays.**~~ FIXED
+   2026-12-04 (index §COMMCALC-90.8), and fixed for every caller rather than for this one: `audit()`
+   called `commission_engine.preview(...)` without `source_mode`, so it always read the LEGACY
+   universe (the monthly upload, falling back to the live feed), while the live calculator passed
    `router._sales_source_mode(...)` and a tenant configured for `union` (mig 306) is paid over the
-   transaction-grain union. Measured live in that migration's own note: 3,235 rows against 9,161. The
-   module's header claims the "today" column "can never drift from the money"; for a union-mode
-   tenant it can, by construction. NOT fixed — changing that read moves every figure on the page.
-   The panels name the two relations the legacy read actually walks, which is the truth about where
-   that money came from.
+   transaction-grain union. Measured live in that migration's own note: 3,235 rows against 9,161 —
+   and on the plan preview, Luxelink Aug 2026 understated by $6,480.98. `preview()` now RESOLVES
+   `source_mode` (and the POS->roster `identity_map`) from `money_path_inputs`, the one home, so a
+   caller cannot forget either input. THE FIGURES ON THIS PAGE MOVE for a union-mode tenant — which
+   is the point: they move ONTO the money. The panels still name the relations the read walked.
 2. **Neither the audit's payload nor the engine's records WHICH of those two relations answered.**
    `_read_sales` takes the monthly upload when it has rows and the live feed otherwise, and keeps no
    meta saying which. So grains 5 and 6 name BOTH with a note, rather than guessing one per row —
