@@ -118,6 +118,7 @@ SURFACE_KEYS = {
 # SET is what matters: a handler that stops asking disappears from the derivation and is reported BY
 # NAME, which is the only form of this check that catches an un-wiring.
 GATED_BY_IMPORT_ADMIN = {
+    "data_sources_run_due",            # the INTERACTIVE branch only (§CORE-68, 2026-12-04)
     "b2b_sweep_get_config",
     "b2b_sweep_put_config",
     "b2b_sweep_run_now",
@@ -257,9 +258,49 @@ ok("E1 the excused cron entrypoints are excused because they carry the RUN SECRE
    [k for k in ia.EXCUSED_WRITES if not BY_KEY.get(k, {}).get("secret_gated")])
 ok("E2 the header those routes carry is read from its one home, not spelled here",
    ia.SECRET_GATES == (_CRON_SECRET_PARAM,), ia.SECRET_GATES)
-ok("E3 no cron entrypoint was given a USER gate instead (that would stop every tenant's sweep)",
-   all("_require_import_admin" not in (BY_KEY.get(k, {}).get("gates") or ()) for k in ia.EXCUSED_WRITES),
-   [k for k in ia.EXCUSED_WRITES if "_require_import_admin" in (BY_KEY.get(k, {}).get("gates") or ())])
+# ★ E3 ASKS THE PATH, NOT THE FILE (rewritten 2026-12-04, index §CORE-68). ★
+# It used to assert that `_require_import_admin` appears NOWHERE in a cron entrypoint's body, which
+# reads the wrong thing: a cron door that ALSO serves an interactive caller must gate that caller,
+# and `/data-sources/sweep/run-due` does since the security pass found it reachable with no
+# credential at all. What must stay true is narrower and is the NO LOCKOUT half — the gate must not
+# sit on the path the SCHEDULER takes, because a user right there stops every tenant's sweep.
+#
+# The walk that answers it is `route_authority.secret_branch_verdict`, dereferenced, NOT copied:
+# `harness_public_allowlist_lock.py` §I reads the same function for the other half of the same fact
+# (does the no-secret branch refuse or reach the caller). Two harnesses with their own copy of this
+# walk is the §19.18 divergence the house rules forbid.
+import inspect as _ins                                                      # noqa: E402
+from app.modules.commcalc import router as _rt                              # noqa: E402
+
+_VERDICTS = {}
+for _k in ia.EXCUSED_WRITES:
+    _row = BY_KEY.get(_k) or {}
+    _fname = _row.get("func")
+    _src = None
+    if _fname:
+        try:
+            _src = _ins.getsource(getattr(_rt, _fname))
+        except Exception:
+            _src = None
+    _VERDICTS[_k] = (ra.secret_branch_verdict(_src, verifier="verify_notify_secret",
+                                               gate_names=ia.AUTHORITY_GATES) if _src else None)
+
+ok("E3 the user gate is never on the SCHEDULER's path (a right there stops every tenant's sweep)",
+   all(v is not None and not v["cron_path_gated"] for v in _VERDICTS.values()),
+   {k: (v and v["why"]) for k, v in _VERDICTS.items()
+    if v is None or v["cron_path_gated"]})
+
+ok("E3b and every cron entrypoint REFUSES, or reaches the caller, when the secret says no",
+   all(v is not None and v["ok"] for v in _VERDICTS.values()),
+   {k: (v and v["why"]) for k, v in _VERDICTS.items() if v is None or not v["ok"]})
+
+ok("control: E3 really would catch a gate on the scheduler's path",
+   ra.secret_branch_verdict(
+       "def h(org_id='', authorization='', x_notify_secret=''):\n"
+       "    _require_import_admin(authorization, org_id)\n"
+       "    cron = verify_notify_secret(x_notify_secret)\n"
+       "    if not cron:\n        raise HTTPException(403, 'no')\n    return s()\n",
+       verifier="verify_notify_secret", gate_names=ia.AUTHORITY_GATES)["cron_path_gated"] is True)
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n§F  no gated handler is reached IN-PROCESS without the caller's token  ★ NO LOCKOUT ★")
@@ -370,6 +411,7 @@ print("\n§G  the PROOF layer reaches these handlers in-process too, and must sa
 # another job's log.
 PROOF_CALLERS: set[str] = {
     "harness_any_columns.py",
+    "harness_data_sources_dispatch.py",      # §CORE-68, 2026-12-04: the interactive sweep branch
     "harness_connector_registry.py",
     "harness_ssrf_import_gate.py",
     "tests/unit/test_data_source_save_shape.py",

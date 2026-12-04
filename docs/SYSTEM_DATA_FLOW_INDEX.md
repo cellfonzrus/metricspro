@@ -266,6 +266,7 @@ Primary code homes:
 
 | CORE-65 | **A kind of tenant is a subject you can decide about, and the screen must fold both grains** | *"add all modules and sthier submodules in tenant gates for super admin to choose which ones to allow which tenant by the type of tenant not by the name of the tenant ... it will be very simliar to our roles module but for the tenants type rather than the emplioyees"*. The platform had stored the answer in two places since §35 — which MODULES a business type owns (`module_catalog.applies_to_vertical`) and which PAGES it does not see (`tenant_vertical.nav_hidden`) — and every GATE folded both while the super admin's own editor folded neither, showing them as two unrelated lists. Which 15 live pages read as shown while the sidebar hid them, why does un-ticking a page on that screen hand a franchise store 7 pages the hide-list was written to keep from it, which module gating 18 pages cannot be scoped to a business type at all and why the owner decided on 2026-12-03 to leave it that way rather than take the billing risk, and what fails the build when a second surface derives its own copy? |
 | CORE-66 | **A month name with no year is an INCOMPLETE period, refused at every landing** | *"teh p&l is showing sept as 295000 gross profit which is wrong"* — a statement committed with the period box reading `october`. 1,320 rows and $255,756.67 landed under that literal, matched by NO reader, so the month's P&L read $0 revenue and $0 COGS while the data sat in the table — and `is_canonical_period`, whose documented job is to call an unfindable spelling an orphan, declared it CORRECT. Why does `parse_period` answering `(10, 0)` make a month indistinguishable from `'Q3'`, why is refusing the only honest answer rather than dating it, how did an AST sweep find 32 period-stamping landings when the report named one, and why are 19 of them pinned rather than excused? |
+| CORE-68 | **Verifying a credential is not the same as refusing without it** | The house security pass of 2026-12-04 found `POST /commcalc/data-sources/sweep/run-due` reachable with **no credential at all** by anyone on the internet, naming any tenant in the query string — and that sweep signs into that tenant's carrier and vendor portals with their STORED passwords and returns the pull results inline. Nothing was smuggled: the `/run-due` paths are deliberately allowlisted PUBLIC so a JWT-less `pg_cron` can reach each handler's own secret check (§CORE-48/50/59), and this handler's second, "a person asked for this now" branch guarded itself with `require_org`, which checks that an org id is NON-EMPTY and authenticates nobody. That branch's scope note is dated 2026-07-26 and was true then — every route required a JWT, so the middleware had already established who the caller was. The allowlisting removed that authentication **in another file**, months later, and the handler went on claiming to be "an ordinary authenticated call". `harness_public_allowlist_lock.py` §H had already proved that every cron door VERIFIES the secret through the one home; **no check asked what a door does when the verification says no**. Of the 40 `/run-due` and `/promote-due` doors on the platform, exactly ONE had the shape — the other 39 refuse outright — so the measurement was the fix's own scope. The interactive branch now asks `_require_import_admin`, the import channel's one home (§COMMCALC-96), and the rule is locked platform-wide: a cron door must either REFUSE when the secret is false or REACH the caller, where *declaring* an `authorization` parameter and not using it is not reaching — the un-wired shape this check's own first spelling missed, caught by its disarm test. ★ NO CRON LOCKOUT ★: the gate may never sit on the scheduler's path, and that half is asserted separately, because a user right there would stop every tenant's sweep. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -27549,6 +27550,7 @@ status word rather than a blank that reads as nil.
 | CORE-65 | core |
 | CORE-66 | core, account, commcalc, storeops |
 | CORE-67 | core, commcalc |
+| CORE-68 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -59623,6 +59625,124 @@ categories.
 seven-step board that reports this state in words) § §CORE-20.10 (a media type guessed from a
 filename — the same class) § §COMMCALC-39 (one key, one declared report) § §CORE-52 (one route
 table) § §19.19 (a check that passed on a question nobody asked).
+
+## §CORE-68 VERIFYING A CREDENTIAL IS NOT THE SAME AS REFUSING WITHOUT IT (security pass 2026-12-04)
+
+Found by the house security pass the 2026-10-30 multi-tenant rule requires, run over the three
+commcalc import surfaces that shipped on 2026-12-03/04 (§COMMCALC-96, §COMMCALC-07.9, §COMMCALC-07.8).
+Those three came back clean to an anonymous caller and to a confined employee. One route beside them
+did not, and it is not one of them — it has been live since 2026-07-26.
+
+### §CORE-68.1 What was measured, on production
+
+    POST /api/v1/commcalc/data-sources/sweep/run-due?org_id=      ->  400 {"detail":"org_id required"}
+    POST /api/v1/commcalc/email-sweep/run-due?org_id=  (control)  ->  403 {"detail":"forbidden"}
+
+No credential of any kind in either request. **A 400 is the HANDLER speaking**, so the first request
+crossed the middleware and entered the body; the sibling never got that far. Supplying a real org id
+instead of a blank one would have run that tenant's data-source sweep, which signs into their carrier
+and vendor portals with their STORED passwords and — per the handler's own docstring — "runs inline
+and returns the full per-source results" to the caller. That call was NOT made: the pass stopped at
+the blank-org guard deliberately, because executing it is a production write and a credential spend.
+
+### §CORE-68.2 The class, named before the fix
+
+The guard the request walked through was:
+
+    cron = verify_notify_secret(x_notify_secret)
+    if not cron:
+        require_org(org_id)            # checks only that org_id is NON-EMPTY — authenticates nobody
+
+Nothing was smuggled, and the public allowlist was working as designed: the `/run-due` paths are
+deliberately exempt from the auth requirement so a JWT-less `pg_cron` can reach each handler's own
+secret check (§CORE-48 → §CORE-50 → §CORE-59). The scope note on this handler is dated 2026-07-26 and
+was TRUE then — *"without the secret it is an ordinary authenticated call"* — because at that time
+every route in the app required a JWT and the middleware had already established who the caller was,
+leaving `require_org` only the job of picking a scope. **The allowlisting removed that authentication
+in another file, months later**, and the branch went on claiming a protection that had moved out from
+under it.
+
+★ THE GENERAL FACT THAT WAS WRONG: a control that asks whether a credential is VERIFIED has not asked
+what happens when the verification says NO. ★ `harness_public_allowlist_lock.py` §H had already
+locked both halves it knew about — every route that asks for the run secret is reachable (no lockout)
+and every such route verifies it through the one home (so rotation reaches all 44). Both were true
+here. The third question was never put.
+
+### §CORE-68.3 The measurement is the fix's scope
+
+All 40 `/run-due` and `/promote-due` doors on the platform were read before anything was changed.
+**Exactly one** has a reachable branch that neither refuses nor authenticates; the other 39 raise
+`HTTPException(403)` unconditionally when the secret is false. So this is one route repaired and a
+class closed, not a sweep of 40 — and the ledger that proves the other 39 is the lock below, not this
+paragraph.
+
+### §CORE-68.4 The fix
+
+The interactive branch now asks `_require_import_admin` — the import channel's one home
+(§COMMCALC-96), which also tests MEMBERSHIP of the org being named rather than the login's default
+org — and the branch keeps its reason for existing: a person on the Imports screen may still ask for a
+pull now, they merely have to be someone. The CRON path is byte-for-byte unchanged.
+
+**ONE HOME FOR THE RULE, because two locks need it and they ask opposite halves.**
+`route_authority.secret_branch_verdict(src, *, verifier, gate_names=())` walks the handler's own AST
+and answers both: whether the no-secret path refuses or reaches the caller, and whether a user gate
+sits on the SCHEDULER's path. It lives in `app/core/route_authority.py` beside `classify_routes` and
+`sweep_platform` rather than in the harness that found the defect, because a walk copied into a
+second harness is the §19.18 divergence the house rules forbid. The verifier is a REQUIRED argument
+for the same reason the gates are: a default would let a caller that has not said what "the secret
+check" is get the answer *"this handler never verifies anything"*, which reads as a finding rather
+than as a missing argument.
+
+### §CORE-68.5 Locked, and the disarm test that caught the lock
+
+`harness_public_allowlist_lock.py` §I (115 checks in the file): every cron door must refuse without
+the secret or reach the caller. **Declaring an `authorization` parameter is not asking.** The first
+spelling of §I read the signature alone, so removing the gate call from the repaired handler left the
+lock GREEN — the un-wiring §19.18 warns about, in the control rather than in the code it guards. It
+now requires the no-secret branch to USE the caller, and the disarm test is itself a control
+("DECLARING the caller parameter without using it on the branch is CAUGHT"), beside one proving a
+`Depends(...)` default passes, because that resolves the caller before any branch runs.
+
+`harness_commcalc_import_authority.py` §E3 was REWRITTEN in the same change, because its old form
+asserted that `_require_import_admin` appears NOWHERE in a cron entrypoint's body — which reads the
+wrong thing now that one of them legitimately gates an interactive caller. It asks the path instead,
+through the same one home, and §E3b carries the other half. Its own trap: the gate name also appears
+in the handler's new DOCSTRING, so the count excludes the docstring BY NODE — `ast.get_docstring`
+returns a cleaned copy, and an identity test on the text misses it (the same trap as
+`harness_upload_container` §B and §F5 of the import lock).
+
+**Behaviour:** `backend/tests/integration/test_a_cron_door_refuses_without_the_secret.py` (33 tests,
+three tenants) — a stranger with no secret, a wrong secret and an EMPTY secret is refused for every
+org; the refusal does not depend on which org was named; the sweep never reaches `sb()`, so no
+password is spent; every sibling door is asserted to refuse too; and ★ NO CRON LOCKOUT ★ — the
+scheduler carrying the house run secret and no token still gets in, proved against the REAL
+`hmac.compare_digest` through the documented rotation secret rather than a stubbed verifier. Removing
+the gate reddens 11 of the 33.
+
+### §CORE-68.6 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+Searched the index for an existing mechanism answering "does this route ask who is calling" before
+writing anything: §CORE-55 (`route_authority.classify_routes`), §CORE-57 (`sweep_platform` + the
+coverage ledger), §CORE-59 (`declares_cron_secret`, the one home for "is this a cron entrypoint") and
+§COMMCALC-96 (`import_authority`, this surface's gate vocabulary). All four were REUSED and none
+duplicated: the new function joins the same module, the verdict dereferences `declares_cron_secret`
+for which routes are doors and `core.run_secret.verify_notify_secret` for the verifier's name, and
+the gate the fix installs is the one `import_authority` already declares. No new table, no migration,
+no money path.
+
+### §CORE-68.7 What this pass could NOT measure, stated rather than passed
+
+The cross-tenant persona was SKIPPED: no second-tenant admin credential is configured, so
+§COMMCALC-96's membership check (`active_org=org_id` with `MULTI_TENANT_ENFORCE` off) is covered by
+its integration tests and NOT by an outside probe. The authenticated half of §COMMCALC-07.9 — a
+hostile PDF against the upload reader, and the §CORE-67 payload ceilings on that path — needs an
+upload login the pass does not hold. Both are gaps in the EVIDENCE, not findings, and are recorded
+here so the next rotation does not read silence as a pass (§19.19).
+
+**See also:** §CORE-59 (a cron entrypoint is not a name) § §CORE-50 (a request path is not evidence of
+which route it reached) § §COMMCALC-96 (the import channel's gate, which this branch now asks) §
+§CORE-57 (the route-authority ledger) § §19.18 (a registry written and not wired) § §19.19 (a check
+that passed on a question nobody asked).
 ---
 
 ### §COMMCALC-07.8b A STEP NAMES WHAT IT ACHIEVES, NEVER WHICH CREDENTIAL IT DEMANDS (2026-12-03)

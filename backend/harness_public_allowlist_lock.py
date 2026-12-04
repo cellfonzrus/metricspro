@@ -345,6 +345,133 @@ except Exception as _exc:                                    # pragma: no cover 
     check("H. the handler-derived cron declaration is reachable", False, repr(_exc)[:160])
 
 print("H6. the vendor-facing inbound API is declared, so its own token check can run")
+# ── §I A CRON DOOR WITH A SECOND PATH (security pass 2026-12-04, index §CORE-68) ─────────────────
+# THE DEFECT THIS CLOSES. §H locked both halves of "is this route a cron entrypoint": a route that
+# asks for the run secret is reachable (no lockout), and a route that asks for it VERIFIES it. Both
+# were true of `POST /commcalc/data-sources/sweep/run-due`, and it was still reachable with NO
+# CREDENTIAL AT ALL by anyone on the internet:
+#
+#     POST /api/v1/commcalc/data-sources/sweep/run-due?org_id=      ->  400 {"detail":"org_id required"}
+#     POST /api/v1/commcalc/email-sweep/run-due?org_id=  (control)  ->  403 {"detail":"forbidden"}
+#
+# A 400 is the HANDLER speaking: the request passed the middleware with no token, because the route is
+# allowlisted public for the cron principal, and then entered the body. Its guard read
+#
+#     cron = verify_notify_secret(x_notify_secret)
+#     if not cron:
+#         require_org(org_id)            # checks only that org_id is NON-EMPTY — it authenticates nobody
+#
+# so a secret-less caller naming any org in the query string reached a sweep that signs into THAT
+# tenant's carrier and vendor portals with their stored passwords and returns the pull results inline.
+#
+# ★ THE CLASS: VERIFYING A CREDENTIAL IS NOT THE SAME AS REFUSING WITHOUT IT. ★ §H asks whether the
+# secret is verified; nothing asked what happens when the verification says NO. A handler's second,
+# "a person asked for this now" branch was written when every route in the app required a JWT, and
+# the §CORE-48/50 work that allowlisted these paths for the scheduler removed the only authentication
+# that branch ever had — in the middleware, far from the handler whose docstring still claims to be
+# "an ordinary authenticated call". The excuse in `commcalc/import_authority.EXCUSED_WRITES` ("carries
+# the house run secret, not a person's token") was true of the cron path and silently wrong of the
+# other one.
+#
+# THE RULE, AND IT IS VOCABULARY-FREE. A cron entrypoint must either REFUSE when the secret is false,
+# or be able to REACH THE CALLER another way (an `authorization` parameter or a `Depends(...)`
+# default) so that its own module's declaration judges it — exactly the division §CORE-57 draws. A
+# handler that does neither has a reachable branch that asks nobody anything, and is named here.
+# No gate words are read, so this cannot answer one module's question with another's.
+print("I. a cron door may not carry a second path that asks nobody (index §CORE-68)")
+try:
+    import ast as _ast, inspect as _ins
+    from app.core.run_secret import verify_notify_secret as _vns          # the one home, dereferenced
+    _VERIFIER = _vns.__name__
+
+    # ONE HOME, DEREFERENCED — never a second copy of the walk. `harness_commcalc_import_authority`
+    # §E reads the SAME function for the opposite half of this fact (is the CRON path free of a user
+    # gate), which is exactly why the walk is in `app/core/route_authority.py` and not in here.
+    from app.core.route_authority import secret_branch_verdict as _verdict
+
+    def _refuses_without_the_secret(src):
+        v = _verdict(src, verifier=_VERIFIER)
+        return v["ok"], v["why"]
+
+    _app2 = _real_app
+    _doors = [(t, ep) for t, ms, ep in _ROUTE_ROWS(_app2)
+              if "{" not in t and tm.declares_cron_secret(ep)]
+    _blind = []
+    for _t, _ep in _doors:
+        try:
+            _src = _ins.getsource(_ep)
+        except Exception as _e:                      # pragma: no cover - unreadable source is a red
+            _blind.append(f"{_t} — source unreadable: {_e!r}")
+            continue
+        ok, why = _refuses_without_the_secret(_src)
+        if not ok:
+            _blind.append(f"{_t} — {why}")
+    check("I1 every cron door either refuses without the secret or can reach the caller",
+          _blind == [], _blind[:6])
+    check("I2 the sweep the pass found is one of the doors measured",
+          any(t.endswith("/commcalc/data-sources/sweep/run-due") for t, _e in _doors))
+    check("I3 and it is the import channel's own excuse that covered it",
+          "POST /data-sources/sweep/run-due" in
+          __import__("app.modules.commcalc.import_authority", fromlist=["x"]).EXCUSED_WRITES)
+    # ── controls. A lock that cannot go red has measured nothing. ───────────────────────────────
+    check("control: the door set is EXACTLY the declared number of askers (a shrink names itself)",
+          len(_doors) == CRON_ASKERS_DECLARED, (len(_doors), CRON_ASKERS_DECLARED))
+
+    _ctl_blind = ("""
+        def h(org_id="", x_notify_secret=""):
+            cron = verify_notify_secret(x_notify_secret)
+            if not cron:
+                require_org(org_id)
+            return do_the_sweep()
+    """)
+    _ctl_refuses = ("""
+        def h(org_id="", x_notify_secret=""):
+            cron = verify_notify_secret(x_notify_secret)
+            if not cron:
+                raise HTTPException(403, "forbidden")
+            return do_the_sweep()
+    """)
+    _ctl_asks = ("""
+        def h(org_id="", authorization="", x_notify_secret=""):
+            cron = verify_notify_secret(x_notify_secret)
+            if not cron:
+                some_gate(authorization, org_id)
+            return do_the_sweep()
+    """)
+    check("control: the PRE-FIX shape (require_org on the no-secret branch) is CAUGHT",
+          _refuses_without_the_secret(_ctl_blind)[0] is False,
+          _refuses_without_the_secret(_ctl_blind)[1])
+    check("control: a handler that raises on the no-secret branch PASSES",
+          _refuses_without_the_secret(_ctl_refuses)[0] is True)
+    check("control: a handler that HANDS the caller to a gate PASSES (its module judges which)",
+          _refuses_without_the_secret(_ctl_asks)[0] is True,
+          _refuses_without_the_secret(_ctl_asks)[1])
+    # ★ The disarm test that caught this check's own first spelling. ★ Declaring `authorization` and
+    # then not using it on the branch read as "can ask", so removing the gate call from the fixed
+    # handler left this lock green — the un-wiring §19.18 warns about, in the control itself.
+    _ctl_declares_only = ("""
+        def h(org_id="", authorization="", x_notify_secret=""):
+            cron = verify_notify_secret(x_notify_secret)
+            if not cron:
+                require_org(org_id)
+            return do_the_sweep()
+    """)
+    check("control: DECLARING the caller parameter without using it on the branch is CAUGHT",
+          _refuses_without_the_secret(_ctl_declares_only)[0] is False,
+          _refuses_without_the_secret(_ctl_declares_only)[1])
+    _ctl_depends = ("""
+        def h(org_id="", caller=Depends(current_user), x_notify_secret=""):
+            cron = verify_notify_secret(x_notify_secret)
+            if not cron:
+                require_org(org_id)
+            return do_the_sweep()
+    """)
+    check("control: a Depends(...) default PASSES (it resolves before any branch runs)",
+          _refuses_without_the_secret(_ctl_depends)[0] is True)
+except Exception as _exc:                                    # pragma: no cover - a red is the point
+    check("I. the cron-door rule is reachable", False, repr(_exc)[:200])
+
+
 check("H6 /api/v1/vendor-api is declared public (the vendor carries no member JWT)",
       tm.public_surface_allows("/api/v1/vendor-api/orders", "GET") is True)
 check("H6 and for the status post-back it serves",

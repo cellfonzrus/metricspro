@@ -44448,7 +44448,8 @@ def _dispatch_data_sources_worker(rows, org_id):
 
 
 @router.post("/data-sources/sweep/run-due")
-async def data_sources_run_due(org_id: str = ORG_ID, x_notify_secret: str = Header(default="")):
+async def data_sources_run_due(org_id: str = ORG_ID, x_notify_secret: str = Header(default=""),
+                               authorization: str = Header(default="")):
     """Scheduled trigger (pg_cron → this endpoint, like the other /run-due sweeps): for every ENABLED
     data_source whose next_run_at has passed and whose processor has a wired scraper, pull ALL enabled
     reports (config-driven) and re-schedule next_run_at. The tenant does nothing in the UI. Best-effort
@@ -44462,11 +44463,33 @@ async def data_sources_run_due(org_id: str = ORG_ID, x_notify_secret: str = Head
     CRON PATH = advance-then-background (the email-sweep incident pattern, 2026-09-01): each due
     source's next_run_at is advanced UP FRONT, the pulls run on a dedicated thread, and the tick
     answers pg_net in milliseconds — a pull that outlives pg_net's 5 s hangup can no longer be
-    cancelled mid-flight or stall its source's schedule. The interactive (secret-less, org-scoped)
-    call still runs inline and returns the full per-source results: a human asked and is waiting."""
+    cancelled mid-flight or stall its source's schedule. The interactive (org-scoped) call still runs
+    inline and returns the full per-source results: a human asked and is waiting.
+
+    ★ THE INTERACTIVE BRANCH ASKS WHO IS CALLING (index §CORE-68, security pass 2026-12-04). ★
+    The scope note above dates from 2026-07-26, when it was true that "without the secret it is an
+    ordinary AUTHENTICATED call" — every route in this app required a JWT, so the middleware had
+    already established who the caller was and `require_org` only had to pick the scope. Then
+    §CORE-48/50/59 allowlisted the `/run-due` paths as PUBLIC so a JWT-less pg_cron could reach the
+    handler's own secret check, and that removed the only authentication this branch ever had, in a
+    file far from this one. The guard left behind called `require_org`, which checks that an org id
+    is NON-EMPTY and authenticates nobody, so a stranger on the internet could POST this with
+    `?org_id=<any tenant>` and run that tenant's portal sweep — signing in with their STORED
+    passwords and getting the pull results back inline. Measured on production 2026-12-04: a
+    credential-less call returned 400 "org_id required" (the handler, i.e. it was let in) where every
+    sibling sweep returned 403.
+
+    The branch now asks the same right the Imports screen's own Save has asked since 2026-08-06
+    (§COMMCALC-96): `_require_import_admin`, the import channel's one home, which also tests
+    MEMBERSHIP of the org being named rather than the login's default org. The cron path is
+    untouched — it carries the house run secret and no token, and 37 pg_cron jobs depend on that
+    staying so. The class is locked platform-wide by `harness_public_allowlist_lock.py` §I: a cron
+    door must either REFUSE when the secret is false or be able to reach the caller, and this handler
+    is now the second kind."""
     cron = verify_notify_secret(x_notify_secret)
     if not cron:
         require_org(org_id)
+        _require_import_admin(authorization, org_id)
     require_browser_service()   # SERVICE_ROLE=api → portal sweeps launch Chromium; repoint this cron to the sweeps worker
     client = sb()
     now = datetime.now(timezone.utc)
