@@ -1631,6 +1631,8 @@ on:
       - "backend/harness_sales_recon_basis.py"
       - "backend/harness_period_one_spelling.py"
       - "backend/harness_period_gate_integration.py"
+      - "backend/harness_upload_reach.py"
+      - "backend/harness_upload_reach_integration.py"
       - "backend/harness_pay_feed_balance.py"
       - "backend/app/modules/core/feed_read.py"
       - "backend/app/modules/commcalc/pay_data_quality.py"
@@ -2530,6 +2532,9 @@ jobs:
       - name: Run the one-spelling lock (one month, ONE stored spelling — every period-keyed writer stores the canonical form and every reader covers both and takes the newest; one home for a month's journal entries; a replace-per-period purge covers every spelling — owner 2026-10-06, index §19.47)
         working-directory: backend
         run: python3 harness_period_one_spelling.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the upload-reach lock (a landing reports on the READ as well as the write — ONE home declares which landing tables a report actually reads, the trace writer and the intake answer dereference it, an UNDECLARED table says nothing, and a table cannot be declared both read and unread — owner report 2026-12-03, index §COMMCALC-95)
+        working-directory: backend
+        run: python3 harness_upload_reach.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the pay-feed balance lock (every dollar the carrier paid is PLACED in a pay bucket or REPORTED unplaced with a reason; a feed read carries NO literal row ceiling and raises rather than returning a short list; two feeds for the same money must cover the same days — owner 2026-10-06, index §19.48)
         working-directory: backend
         run: python3 harness_pay_feed_balance.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2972,10 +2977,16 @@ jobs:
       # HERE, not in the dependency-free guard job, for the reason the comment below already gives:
       # it drives the REAL `_ledger_land_rows`, which imports the router and so FastAPI. Its
       # stdlib-only companion `harness_period_one_spelling.py` stays in that job and owns the rule;
-      # this half owns the proof that a refused landing WRITES NOTHING (index §CORE-65).
-      - name: Run the period-gate integration proof (a month with no year is refused by the real landing, and not one row is written or emptied — index §CORE-65)
+      # this half owns the proof that a refused landing WRITES NOTHING (index §CORE-66).
+      - name: Run the period-gate integration proof (a month with no year is refused by the real landing, and not one row is written or emptied — index §CORE-66)
         working-directory: backend
         run: python3 harness_period_gate_integration.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      # HERE for the same reason: it drives the REAL `_write_upload_trace`, which imports the router
+      # and so FastAPI. Its stdlib-only companion `harness_upload_reach.py` owns the rule; this half
+      # owns the proof that the sentence arrives on a row that is actually INSERTABLE (§COMMCALC-95).
+      - name: Run the upload-reach integration proof (the real trace writer says no report reads where the rows landed, keeps the import a success, leaves a read table untouched, and names no column upload_trace does not have — index §COMMCALC-95)
+        working-directory: backend
+        run: python3 harness_upload_reach_integration.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       # These two import the app (FastAPI) — they run here, where the backend's dependencies are installed. In the
       # dependency-free guard job they crashed on every run, and the missing pipefail hid it (index §19.25).
       # MOVED here 2026-10-04 from the dependency-free guard job, where §E crashed on `import fastapi`
