@@ -1980,7 +1980,25 @@ _all_routes = _flatten_routes(real_app.routes)
 # removing that filter fails 13 of those tests. No secret can reach either response — the mailbox
 # select names its columns and carries no password, and `portal_secret` seals the credential fields
 # the source select never asks for.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1886"))
+# 1886 -> 1888, 2026-12-04 (PR for §CORE-69, the carrier as a kind of tenant). RE-VERIFIED THE HOUSE
+# WAY BEFORE RE-PINNING: `git fetch origin main` first, then
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly TWO added routes and
+# none removed:
+#   PUT /core/module-carriers/{module_key}   — include / exclude one module for one carrier
+#   PUT /core/carrier-surfaces/{key}         — the pages one carrier does not see
+# Gate: `_require_super_admin(authorization, x_active_org)` is the FIRST statement of both handlers,
+# and neither path is declared in `core/rep_surface`, so `api_allowed`'s default-deny refuses a
+# confined employee at the middleware before the handler runs. Both are asserted refused for an
+# ordinary admin AND for no token at all
+# (`tests/integration/test_carrier_tenant_types.py::test_only_a_super_admin_may_*`).
+# Money: NONE, and structurally so. Both write one config array / one page list about which SCREENS a
+# kind of company sees; no ledger, rate, amount, period or commission figure is read or written, and
+# neither recomputes anything.
+# Cross-tenant: both are deliberately CROSS-tenant writes (a carrier spans companies), which is why
+# they are super-admin only. Neither accepts or returns an org id, and the carrier a write may name
+# must be one some company DECLARED (`_declared_carrier_keys`), so an arbitrary string cannot create a
+# subject. The reads they inform are org-scoped: `declared_carriers` applies `.eq("org_id", org_id)`.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1888"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

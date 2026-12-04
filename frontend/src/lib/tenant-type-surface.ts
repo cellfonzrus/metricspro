@@ -37,12 +37,15 @@
 // takes the module registry the platform actually holds; a caller that has not read it gets a tree in
 // which NOTHING is assignable and the reason said out loud, never a silent fall back to a built-in
 // list. Zero is a plausible-looking answer, which is why this class hides.
-import { grantableModules, TENANT_NAV, hrefHiddenByVertical, MODULE_ALIASES } from '@/lib/rbac'
+import { grantableModules, TENANT_NAV, hrefHiddenByVertical, MODULE_ALIASES, carrierCode } from '@/lib/rbac'
 import { groupHubItem, tileOnlySkipped } from '@/lib/tile-hubs'
+import { scopedTo, genericWireless } from '@/lib/carrier-scope'
 
 // ── the vocabulary a surface prints ──────────────────────────────────────────────────────────────
 export const REASON_ON = 'on'
 export const REASON_MODULE_OFF = 'module_off'
+export const REASON_OTHER_CARRIER = 'other_carrier'
+export const REASON_OTHER_TYPE = 'other_type'
 export const REASON_PAGE_HIDDEN = 'page_hidden'
 export const REASONS = [REASON_ON, REASON_MODULE_OFF, REASON_PAGE_HIDDEN] as const
 
@@ -268,4 +271,136 @@ export function assignedFromMe(hiddenModules: readonly string[] | undefined,
     submodules_on,
     submodules_total: PAGES.length,
   }
+}
+
+
+// ── §CORE-69 THE CARRIER AXIS ─────────────────────────────────────────────────────────────────────
+//
+// OWNER (2026-12-04), verbatim: *"in teh super admin when setting up teh tenants individually for the
+// specifica carrier, we should have perminssions liekwe set up 2 categories as wireless and ups it
+// shoudl also have verizon , boost cricket, total and whatever the user adds to allow them the reports
+// or uploads they need or even reporting , make it like we did for roles / config and ups and
+// wireless"*.
+//
+// THE DUPLICATE CHECK, stated. "Which reports and uploads does this kind of tenant get?" ALREADY has
+// one home — `commcalc.report_kind.applies_to_carrier` / `.applies_to_vertical` (mig 1010 + 1022),
+// read by `report_kinds.applies` and its TS twin `carrier-scope.kindApplies`, projected by
+// `setup_documents.applicable_documents` (§COMMCALC-98) and written by
+// `PUT /commcalc/report-kinds/house/{key}`. Nothing here adds a second answer, a second table or a
+// second writer: the grid reads and writes exactly those, and the cell state below is `scopedTo`, the
+// one rule, asked once per axis.
+//
+// WHAT WAS MISSING was not the fact but the SUBJECT: a carrier was not something the super admin could
+// decide about on the screen where the kind of tenant is decided. The carrier scope was editable only
+// as a comma-separated TEXT FIELD on another screen (`/admin/carrier-documents`), one report at a
+// time, so the answer existed and could not be read off the surface the decision is made on — the same
+// class §CORE-65 closed for the module and page grains.
+//
+// NO NEW VOCABULARY TABLE. The carriers are DERIVED (`carrierSubjects`) from the two places that
+// already name them — every code a company declares (`commcalc.carrier`, through the one home
+// `rbac.carrierCode`) and every code a registry row is scoped to — so a carrier the super admin adds
+// to any company becomes a column by itself, which is what "whatever the user adds" asks for. This
+// file still names no carrier (RULE TWO).
+
+export type CarrierSubject = { key: string; label: string; declared_by: number }
+export type ScopedKind = {
+  key?: string
+  applies_to_carrier?: string[]
+  applies_to_vertical?: string[]
+}
+export type CarrierRow = { code?: string | null; name?: string | null }
+
+/**
+ * The carriers that are subjects you can decide about: every code a company declares, plus every code
+ * a registry row is already scoped to, de-duplicated and ordered. `declared_by` counts the carrier
+ * ROWS behind each code, so a surface can show a carrier no company runs yet without pretending one
+ * does. The code comes from `rbac.carrierCode` — the one home — so a row with no code falls back to
+ * its name exactly as the declaration reader does. PURE.
+ */
+export function carrierSubjects(kinds: readonly ScopedKind[] | undefined,
+                                carrierRows: readonly CarrierRow[] | undefined): CarrierSubject[] {
+  const labels = new Map<string, string>()
+  const declared = new Map<string, number>()
+  for (const r of carrierRows || []) {
+    const key = carrierCode({ code: r?.code || undefined, name: r?.name || undefined })
+    if (!key) continue
+    declared.set(key, (declared.get(key) || 0) + 1)
+    const nice = String(r?.name || '').trim()
+    if (nice && !labels.has(key)) labels.set(key, nice)
+  }
+  for (const k of kinds || []) {
+    for (const c of k?.applies_to_carrier || []) {
+      const key = carrierCode({ code: String(c || '') })
+      if (key && !declared.has(key)) declared.set(key, 0)
+    }
+  }
+  return Array.from(declared.keys()).sort().map(key => ({
+    key, label: labels.get(key) || key, declared_by: declared.get(key) || 0,
+  }))
+}
+
+/**
+ * THE FOLD for the reports-and-uploads grain: one state for one registry row, one category and one
+ * carrier. BOTH axes are answered, in the order the gate answers them, and each through `scopedTo` —
+ * so this cell can never disagree with what `kindApplies` offers the tenant. PURE.
+ */
+export function reportCellState(kind: ScopedKind, typeKey: string, carrierKey: string): PageState {
+  if (!scopedTo(kind?.applies_to_carrier, carrierKey)) return { on: false, reason: REASON_OTHER_CARRIER }
+  if (!scopedTo(kind?.applies_to_vertical, typeKey)) return { on: false, reason: REASON_OTHER_TYPE }
+  return { on: true, reason: REASON_ON }
+}
+
+/**
+ * The scope after including / excluding ONE subject — the twin of backend
+ * `core/verticals.next_module_scope`, clause for clause, so the carrier axis and the module axis
+ * cannot drift: an empty scope means every subject, so excluding one from it lists the OTHERS, and a
+ * list that comes to cover every subject collapses back to empty (a subject added LATER then inherits
+ * it). Excluding the last named subject leaves the empty list, which means every subject — the
+ * surface must therefore refuse that write rather than call it an exclusion. PURE.
+ */
+export function toggleScope(scope: readonly string[] | undefined, subject: string, include: boolean,
+                            allSubjects: readonly string[]): string[] {
+  const cur = (scope || []).filter(Boolean)
+  const everyone = Array.from(new Set(allSubjects.filter(Boolean))).sort()
+  const members = new Set<string>(cur.length ? cur : everyone)
+  if (include) members.add(subject)
+  else members.delete(subject)
+  const covers = everyone.length > 0 && everyone.every(k => members.has(k))
+  return covers ? [] : Array.from(members).sort()
+}
+
+/**
+ * Would including this carrier collapse the row's carrier scope to "every carrier" AND leave it naming
+ * no category — that is, turn it GENERIC? A generic wireless report is one no business type that runs
+ * no carrier is offered (`carrier-scope.genericWireless`, the one test, dereferenced here), so the tick
+ * that collapses the scope quietly withdraws the row from such a category. The surface says this BEFORE
+ * the tick; it is never discovered afterwards. PURE.
+ */
+export function collapseTurnsGeneric(kind: ScopedKind, carrierKey: string,
+                                     allCarriers: readonly string[]): boolean {
+  if (genericWireless({ applies_to_carrier: kind?.applies_to_carrier, applies_to_vertical: kind?.applies_to_vertical })) {
+    return false
+  }
+  const next = toggleScope(kind?.applies_to_carrier, carrierKey, true, allCarriers)
+  return genericWireless({ applies_to_carrier: next, applies_to_vertical: kind?.applies_to_vertical })
+}
+
+/**
+ * THE HIDDEN SET a tenant actually reads: its business type's list PLUS its carrier's (§CORE-69, mig
+ * 1145). One spelling, so no surface adds the two itself and none forgets the carrier half — the
+ * backend's `payload()` folds exactly this into the one `nav_hidden` every gate already reads. PURE.
+ */
+export function hiddenFor(typeHidden: readonly string[] | undefined,
+                          carrierHidden: readonly string[] | undefined): string[] {
+  return Array.from(new Set([...(typeHidden || []), ...(carrierHidden || [])].filter(Boolean))).sort()
+}
+
+/**
+ * WHERE a page tick is written when both a kind of tenant and a carrier are in view. A tick belongs to
+ * exactly ONE home — writing it to both would make the other impossible to un-tick — so the surface
+ * says which, and this is that answer: a carrier in view owns the write, otherwise the business type
+ * does. PURE.
+ */
+export function pageWriteHome(carrierKey: string): 'carrier' | 'type' {
+  return String(carrierKey || '').trim() ? 'carrier' : 'type'
 }

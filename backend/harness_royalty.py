@@ -156,8 +156,14 @@ check("the seed row (1022, 18-column 1010 shape) exists and its vertical is set 
       "'royalty_report', 'Franchise royalty report (monthly)'" in SQL and "AND key = 'royalty_report';" in SQL
       and R.MIGRATION in RK.SEED_MIGRATIONS)
 cs_src = io.open(os.path.join(ROOT, "frontend", "src", "lib", "carrier-scope.ts"), encoding="utf-8").read()
+# This lock was anchored on the clause's old SPELLING. §CORE-69 gave "an empty applies-to means every
+# subject, and an unknown subject narrows" ONE home (`carrier-scope.scopedTo`, twin of the backend's
+# `verticals.scope_applies`) and `kindApplies` now dereferences it, so the literal is gone while the
+# fact is not. The lock follows the fact: the vertical axis is still folded into the verdict, and it is
+# still decided by the one rule. It reds the same way if the axis is dropped or inlined again — and
+# `frontend/prove_carrier_scope.mjs` proves the BEHAVIOUR (64 checks) against the real module.
 check("the frontend twin (kindApplies) carries the same axis: no applies_to_vertical = any; unknown vertical hides",
-      "const verOk = av.length === 0 || (!!dv && av.includes(dv))" in cs_src and "return posOk && carOk && verOk" in cs_src)
+      "const verOk = scopedTo(row.applies_to_vertical" in cs_src and "return posOk && carOk && verOk" in cs_src)
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 section("C. THE ROUNDING RULE — total = round(basis × Σ rates); one fee absorbs the remainder")

@@ -183,6 +183,10 @@ def get_house_kinds(authorization: str = Header(default=""), x_active_org: str =
                     **SD.setup_fields(n), "automation": SD.automation_proof(n, runs),
                     "setup_ready": all(c in r for c in RK.SETUP_COLS)})
     return {"kinds": out, "cadences": list(SD.CADENCES), "landings": list(RK.LANDINGS),
+            # THE CARRIER SUBJECTS (§CORE-69): the vocabulary the tenant-type grid shows as columns, so
+            # the super admin ticks a carrier instead of typing it into a text field on another screen.
+            # Derived from the rows companies declare — no vocabulary table, no second list.
+            "carriers": RK.carrier_vocabulary(client),
             "setup_ready": bool(out) and all(k["setup_ready"] for k in out),
             "migration": "1028_setup_documents.sql"}
 

@@ -222,6 +222,26 @@ export const KIND_PROVENANCE = {
   tenant: 'defined by a tenant on this carrier',
 } as const
 
+/**
+ * THE ONE HOME of "what does an applies-to list mean" (§CORE-69).
+ *
+ * An EMPTY or absent list claims nothing, so it means EVERY subject — the `module_applies` rule, the
+ * `kindApplies` POS / carrier / business-type clauses and the super admin's grid all asked this same
+ * question separately before, and a fifth subject (the carrier, as a column of the tenant-type grid)
+ * would have been a fifth copy. An UNKNOWN subject (`''`) NARROWS against a declared list and widens
+ * against an empty one: show less and say why, never show another subject's rows. PURE.
+ *
+ * `squash` is the comparison the axis uses — `posSquash` for POS and carrier codes, plain lowercase
+ * for business-type keys, which are compared as written (the twin of backend report_kinds.applies).
+ */
+export function scopedTo(appliesTo: readonly string[] | undefined, subject: string,
+                         squash: (s: string) => string = (s) => String(s || '').trim().toLowerCase()): boolean {
+  const list = (appliesTo || []).map(v => squash(String(v ?? ''))).filter(Boolean)
+  if (!list.length) return true
+  const want = squash(String(subject ?? ''))
+  return !!want && list.includes(want)
+}
+
 /** THE ONE TEST for "a general wireless POS report": a row scoped to no carrier and no business type.
  *  The twin of backend report_kinds.generic_wireless (which setup_documents.is_generic dereferences). */
 export function genericWireless(row: Pick<ScopedRow, 'applies_to_carrier' | 'applies_to_vertical'>): boolean {
@@ -230,17 +250,18 @@ export function genericWireless(row: Pick<ScopedRow, 'applies_to_carrier' | 'app
 
 /** The rows a kind's applies-to and a declaration intersect on (empty applies-to = any). Same squash as posSquash. */
 export function kindApplies(row: Pick<ScopedRow, 'applies_to_pos' | 'applies_to_carrier' | 'applies_to_vertical'>, decl: ReportDeclaration | null | undefined): boolean {
-  const pos = new Set((decl?.pos || []).map(posSquash))
-  const car = new Set((decl?.carriers || []).map(posSquash))
-  const ap = (row.applies_to_pos || []).map(posSquash).filter(Boolean)
-  const ac = (row.applies_to_carrier || []).map(posSquash).filter(Boolean)
-  const posOk = ap.length === 0 || ap.some(c => pos.has(c))
-  const carOk = ac.length === 0 || ac.some(c => car.has(c))
+  // Each axis asks the ONE rule (`scopedTo`, §CORE-69) rather than restating "empty means any": a
+  // declaration can name SEVERAL POS systems or carriers, so an axis is in scope when ANY declared
+  // value is, and an axis the tenant declared nothing for narrows — which is what `scopedTo('')` says.
+  const anyOf = (list: string[] | undefined, declared: string[], squash: (s: string) => string) =>
+    !((list || []).map(v => squash(String(v ?? ''))).filter(Boolean).length)
+      ? true
+      : declared.some(d => scopedTo(list, d, squash))
+  const posOk = anyOf(row.applies_to_pos, (decl?.pos || []).map(String), posSquash)
+  const carOk = anyOf(row.applies_to_carrier, (decl?.carriers || []).map(String), posSquash)
   // THE VERTICAL AXIS (mig 1022): vertical keys are compared as written (snake_case), never squashed — the twin
   // of backend report_kinds.applies. No applies_to_vertical (every connector, every pre-1022 kind) = any.
-  const av = (row.applies_to_vertical || []).map(v => String(v || '').trim().toLowerCase()).filter(Boolean)
-  const dv = String(decl?.vertical || '').trim().toLowerCase()
-  const verOk = av.length === 0 || (!!dv && av.includes(dv))
+  const verOk = scopedTo(row.applies_to_vertical, String(decl?.vertical || ''))
   // THE BUSINESS-TYPE AXIS (§COMMCALC-98), the twin of backend report_kinds.applies' `biz_ok`: a
   // general wireless report — scoped to no carrier and no business type — is not offered to a company
   // whose business type runs no carrier. `genericWireless` is the one test, so this clause and the

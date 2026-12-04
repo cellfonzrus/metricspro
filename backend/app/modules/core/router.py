@@ -2525,6 +2525,18 @@ class ModuleVerticalIn(LaxModel):
     include: bool = True
 
 
+class ModuleCarrierIn(LaxModel):
+    carrier: str = ""
+    include: bool = True
+
+
+class CarrierSurfaceIn(LaxModel):
+    label: str = ""
+    nav_hidden: Any = None
+    is_active: Any = None
+    sort_order: Any = None
+
+
 def _vertical_body(body: VerticalIn):
     return {k: getattr(body, k) for k in body.model_fields_set}
 
@@ -2651,6 +2663,86 @@ def set_module_vertical(module_key: str, body: ModuleVerticalIn, authorization: 
     except Exception:
         pass
     return {"ok": True, "module": module_key, "applies_to_vertical": new_scope, "tenants_resynced": resynced}
+
+
+def _declared_carrier_keys(client):
+    """The canonical carrier codes ANY company declares — the vocabulary a carrier scope may name
+    (§CORE-69). There is no carrier vocabulary table: a carrier is legitimate because a company
+    declared it, which is what the owner's *"whatever the user adds"* asks for. The squash has ONE
+    home (`report_labels.normalize_carrier_code`), asked here rather than copied."""
+    try:
+        from app.modules.commcalc.report_labels import normalize_carrier_code
+        rows = (client.schema("commcalc").table("carrier").select("code,name").execute().data) or []
+    except Exception:
+        return set()
+    out = set()
+    for r in rows:
+        key = normalize_carrier_code((r or {}).get("code") or (r or {}).get("name"))
+        if key:
+            out.add(key)
+    return out
+
+
+@router.put("/module-carriers/{module_key}")
+def set_module_carrier(module_key: str, body: ModuleCarrierIn, authorization: str = Header(default=""),
+                       x_active_org: str = Header(default="")):
+    """Include / exclude one module for one CARRIER (core.module_catalog.applies_to_carrier, mig 1145).
+
+    The carrier twin of `set_module_vertical`, and deliberately its mirror: the SAME alias home
+    canonicalises the module key, the SAME arithmetic decides the next scope (`next_module_scope` — an
+    empty scope is every carrier, excluding one from it lists the others, and a scope that comes to
+    cover every carrier collapses back), and the two axes subtract independently in `hidden_modules`.
+    A carrier no company declares is refused: the vocabulary is what the companies declared (§CORE-69).
+    """
+    _require_super_admin(authorization, x_active_org)
+    from app.modules.core import verticals as _vert
+    module_key = canonical_module_key(module_key)
+    client = sb()
+    carrier = str(body.carrier or "").strip()
+    known = _declared_carrier_keys(client)
+    if carrier not in known:
+        raise HTTPException(400, "unknown carrier — a carrier becomes assignable once a company declares it")
+    try:
+        exists = (client.schema("core").table("module_catalog").select("key").eq("key", module_key)
+                  .limit(1).execute().data) or []
+    except Exception:
+        exists = []
+    if not exists:
+        raise HTTPException(404, "unknown module")
+    scopes = _vert.load_module_carrier_scopes(client)
+    new_scope = _vert.next_module_scope(scopes.get(module_key), carrier, body.include, sorted(known))
+    _vertical_write(client, lambda: client.schema("core").table("module_catalog")
+                    .update({"applies_to_carrier": new_scope}).eq("key", module_key).execute())
+    return {"ok": True, "module": module_key, "carrier": carrier, "applies_to_carrier": new_scope}
+
+
+@router.put("/carrier-surfaces/{key}")
+def set_carrier_surface(key: str, body: CarrierSurfaceIn, authorization: str = Header(default=""),
+                        x_active_org: str = Header(default="")):
+    """The pages one CARRIER does not see (core.carrier_surface, mig 1145) — the carrier twin of
+    `PUT /verticals/{key}`'s nav_hidden, validated by the SAME one validator so the two writers cannot
+    accept different shapes. Upserts, because a carrier may be configured before the first company
+    runs it; a malformed page address is refused rather than silently dropped."""
+    _require_super_admin(authorization, x_active_org)
+    from app.modules.core import verticals as _vert
+    client = sb()
+    carrier = str(key or "").strip()
+    if carrier not in _declared_carrier_keys(client):
+        raise HTTPException(400, "unknown carrier — a carrier becomes assignable once a company declares it")
+    row, errs = _vert.validate_carrier_surface({k: getattr(body, k) for k in body.model_fields_set})
+    if errs:
+        raise HTTPException(400, "; ".join(errs))
+    if not row:
+        raise HTTPException(400, "nothing to update")
+    def _go():
+        have = (client.schema("core").table("carrier_surface").select("key").eq("key", carrier)
+                .limit(1).execute().data) or []
+        if have:
+            client.schema("core").table("carrier_surface").update(row).eq("key", carrier).execute()
+        else:
+            client.schema("core").table("carrier_surface").insert({**row, "key": carrier}).execute()
+    _vertical_write(client, _go)
+    return {"ok": True, "carrier": carrier, "saved": row}
 
 
 @router.get("/tenant-settings")
