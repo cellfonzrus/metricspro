@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
 import { SetupNotice } from '@/lib/setupNotice'
+import { rosterIsActive } from '@/lib/roster-visibility'
 import {
   carrierSubjects, reportCellState, toggleScope, collapseTurnsGeneric,
   REASON_OTHER_CARRIER, REASON_OTHER_TYPE,
@@ -80,7 +81,9 @@ export default function TenantTypeReportGrid({ typeKey, typeLabel, typeKeys }: {
 
   useEffect(() => { load() }, [load])
 
-  const kinds = useMemo(() => (data?.kinds || []).filter(k => k.is_active !== false), [data])
+  // One reading of an `is_active` flag (§CORE-45) — absent means active, and the string "false" the
+  // wire can carry means inactive. The registry is not a roster; the question is the same.
+  const kinds = useMemo(() => (data?.kinds || []).filter(k => rosterIsActive(k)), [data])
   // The carrier columns are DERIVED in the one home from the two places carriers are already named —
   // what the companies declare and what the registry rows are scoped to. A server that does not send
   // the declared rows yields the registry's own carriers alone, never a built-in list.

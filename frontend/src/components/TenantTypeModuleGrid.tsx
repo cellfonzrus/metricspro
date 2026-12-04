@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
 import { SetupNotice } from '@/lib/setupNotice'
+import { rosterIsActive } from '@/lib/roster-visibility'
 import TenantTypeReportGrid from '@/components/TenantTypeReportGrid'
 import {
   moduleTree, moduleOn, submoduleState, togglePage, strandedBy, typeSummary,
@@ -120,7 +121,10 @@ export default function TenantTypeModuleGrid({ typeKey, onPickType, compact }: {
     for (const m of data?.modules || []) out[m.key] = m.applies_to_carrier || []
     return out
   }, [data])
-  const carriers = useMemo(() => (data?.carriers || []).filter(c => c.is_active !== false), [data])
+  // `rosterIsActive` is the ONE reading of an `is_active` flag (§CORE-45): absent means active, and
+  // the STRING "false" the wire can carry means inactive — which a hand-written `!== false` gets
+  // wrong. The carrier surface is not a roster, but the question is the same one and has one home.
+  const carriers = useMemo(() => (data?.carriers || []).filter(c => rosterIsActive(c)), [data])
   const carrier = carriers.find(c => c.key === carrierPick) || null
   const vertical = (data?.verticals || []).find(v => v.key === pick) || null
   // What a company on this kind of tenant AND this carrier actually reads — one spelling of "both
