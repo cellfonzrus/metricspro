@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
 import { SetupNotice } from '@/lib/setupNotice'
 import { rosterIsActive } from '@/lib/roster-visibility'
+import { useTableSort, SortableTh } from '@/components/SortableTh'
 import {
   carrierSubjects, reportCellState, toggleScope, collapseTurnsGeneric,
   REASON_OTHER_CARRIER, REASON_OTHER_TYPE,
@@ -55,6 +56,15 @@ const th: React.CSSProperties = {
 }
 const td: React.CSSProperties = { textAlign: 'center', padding: '3px 6px' }
 
+// STABLE (module scope), per useTableSort's contract — a fresh closure re-runs the memo every render.
+// Only the row's own columns are comparable; a carrier column is a checkbox with nothing to compare,
+// which is what SortableTh's `disabled` is for.
+function kindCell(k: Kind, field: string) {
+  if (field === 'required') return k.required ? 1 : 0
+  if (field === 'landing') return k.landing
+  return k.label
+}
+
 /** Why a tick is off, in words. The reason codes are the one home's; this only spells them. */
 const WHY: Record<string, string> = {
   [REASON_OTHER_CARRIER]: 'kept for other carriers only',
@@ -84,6 +94,9 @@ export default function TenantTypeReportGrid({ typeKey, typeLabel, typeKeys }: {
   // One reading of an `is_active` flag (§CORE-45) — absent means active, and the string "false" the
   // wire can carry means inactive. The registry is not a roster; the question is the same.
   const kinds = useMemo(() => (data?.kinds || []).filter(k => rosterIsActive(k)), [data])
+  // The owner's 2026-08-10 directive — "sort function by clicking on the header for all reports" —
+  // through the ONE comparison home (`lib/table-sort`), never a comparator of this screen's own.
+  const { sorted, sort, toggle } = useTableSort(kinds, kindCell)
   // The carrier columns are DERIVED in the one home from the two places carriers are already named —
   // what the companies declare and what the registry rows are scoped to. A server that does not send
   // the declared rows yields the registry's own carriers alone, never a built-in list.
@@ -149,7 +162,9 @@ export default function TenantTypeReportGrid({ typeKey, typeLabel, typeKeys }: {
         <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
           <thead>
             <tr>
-              <th style={{ ...th, textAlign: 'left' }}>Report or upload</th>
+              <SortableTh field="label" sort={sort} onSort={toggle} style={{ ...th, textAlign: 'left' }}>
+                Report or upload
+              </SortableTh>
               <th style={th} title="Whether this kind of tenant is asked for it at all.">
                 {typeLabel || 'This kind'}
               </th>
@@ -165,7 +180,7 @@ export default function TenantTypeReportGrid({ typeKey, typeLabel, typeKeys }: {
             </tr>
           </thead>
           <tbody>
-            {kinds.map(k => {
+            {sorted.map(k => {
               const everyCarrier = !(k.applies_to_carrier || []).filter(Boolean).length
               const everyType = !(k.applies_to_vertical || []).filter(Boolean).length
               const typeOn = reportCellState(k, typeKey, '').reason !== REASON_OTHER_TYPE
