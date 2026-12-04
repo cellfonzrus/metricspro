@@ -269,6 +269,7 @@ Primary code homes:
 | CORE-65 | **A kind of tenant is a subject you can decide about, and the screen must fold both grains** | *"add all modules and sthier submodules in tenant gates for super admin to choose which ones to allow which tenant by the type of tenant not by the name of the tenant ... it will be very simliar to our roles module but for the tenants type rather than the emplioyees"*. The platform had stored the answer in two places since §35 — which MODULES a business type owns (`module_catalog.applies_to_vertical`) and which PAGES it does not see (`tenant_vertical.nav_hidden`) — and every GATE folded both while the super admin's own editor folded neither, showing them as two unrelated lists. Which 15 live pages read as shown while the sidebar hid them, why does un-ticking a page on that screen hand a franchise store 7 pages the hide-list was written to keep from it, which module gating 18 pages cannot be scoped to a business type at all and why the owner decided on 2026-12-03 to leave it that way rather than take the billing risk, and what fails the build when a second surface derives its own copy? |
 | CORE-66 | **A month name with no year is an INCOMPLETE period, refused at every landing** | *"teh p&l is showing sept as 295000 gross profit which is wrong"* — a statement committed with the period box reading `october`. 1,320 rows and $255,756.67 landed under that literal, matched by NO reader, so the month's P&L read $0 revenue and $0 COGS while the data sat in the table — and `is_canonical_period`, whose documented job is to call an unfindable spelling an orphan, declared it CORRECT. Why does `parse_period` answering `(10, 0)` make a month indistinguishable from `'Q3'`, why is refusing the only honest answer rather than dating it, how did an AST sweep find 32 period-stamping landings when the report named one, and why are 19 of them pinned rather than excused? |
 | CORE-68 | **Verifying a credential is not the same as refusing without it** | The house security pass of 2026-12-04 found `POST /commcalc/data-sources/sweep/run-due` reachable with **no credential at all** by anyone on the internet, naming any tenant in the query string — and that sweep signs into that tenant's carrier and vendor portals with their STORED passwords and returns the pull results inline. Nothing was smuggled: the `/run-due` paths are deliberately allowlisted PUBLIC so a JWT-less `pg_cron` can reach each handler's own secret check (§CORE-48/50/59), and this handler's second, "a person asked for this now" branch guarded itself with `require_org`, which checks that an org id is NON-EMPTY and authenticates nobody. That branch's scope note is dated 2026-07-26 and was true then — every route required a JWT, so the middleware had already established who the caller was. The allowlisting removed that authentication **in another file**, months later, and the handler went on claiming to be "an ordinary authenticated call". `harness_public_allowlist_lock.py` §H had already proved that every cron door VERIFIES the secret through the one home; **no check asked what a door does when the verification says no**. Of the 40 `/run-due` and `/promote-due` doors on the platform, exactly ONE had the shape — the other 39 refuse outright — so the measurement was the fix's own scope. The interactive branch now asks `_require_import_admin`, the import channel's one home (§COMMCALC-96), and the rule is locked platform-wide: a cron door must either REFUSE when the secret is false or REACH the caller, where *declaring* an `authorization` parameter and not using it is not reaching — the un-wired shape this check's own first spelling missed, caught by its disarm test. ★ NO CRON LOCKOUT ★: the gate may never sit on the scheduler's path, and that half is asserted separately, because a user right there would stop every tenant's sweep. |
+| CORE-69 | **A carrier is a kind of tenant you can decide about, and the two axes subtract independently** | *"in teh super admin when setting up teh tenants individually for the specifica carrier, we should have perminssions liekwe set up 2 categories as wireless and ups it shoudl also have verizon , boost cricket, total and whatever the user adds to allow them the reports or uploads they need or even reporting , make it like we did for roles / config and ups and wireless"* (owner 2026-12-04; asked whether a carrier should decide only reports and uploads or modules and pages as well, the owner chose modules and pages as well). §CORE-65 made the BUSINESS TYPE a subject the super admin decides about and folded its two grains into one grid. A CARRIER was not such a subject on that screen, although the platform had scoped reports and uploads by carrier since mig 1010: that scope was reachable only as a comma-separated TEXT FIELD on another screen (`/admin/carrier-documents`), one report at a time, so the answer existed and could not be read off the surface the decision is made on. Modules and pages had no carrier grain at all. Which five places answered "what does an applies-to list MEAN" before one rule was given a home, which axis decides first and why either one alone is enough to hide a module, why a tenant declaring TWO carriers has its page list withheld rather than guessed, and what fails the build if a surface derives its own carrier list? |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -27555,6 +27556,7 @@ status word rather than a blank that reads as nil.
 | CORE-66 | core, account, commcalc, storeops |
 | CORE-67 | core, commcalc |
 | CORE-68 | core, commcalc |
+| CORE-69 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -60657,3 +60659,127 @@ kind with the existing `kind:<key>` cap. Nothing here is silent and nothing here
 board) § §CORE-65 (the owner's decision that POS stays unscoped by business type) § §CORE-63 (after
 an upload, say where the data went) § §CORE-52 (what paths this app serves, and the ten private
 copies) § §COMMCALC-49.10 (a tenant's vocabulary as a required argument).
+
+---
+
+## §CORE-69 A CARRIER IS A KIND OF TENANT YOU CAN DECIDE ABOUT, AND THE TWO AXES SUBTRACT INDEPENDENTLY (owner directive 2026-12-04)
+
+**OWNER, verbatim.** *"in teh super admin when setting up teh tenants individually for the specifica
+carrier, we should have perminssions liekwe set up 2 categories as wireless and ups it shoudl also have
+verizon , boost cricket, total and whatever the user adds to allow them the reports or uploads they need
+or even reporting , make it like we did for roles / config and ups and wireless"*. Asked afterwards
+whether a carrier should decide only reports and uploads or modules and pages as well, the owner chose
+**modules and pages as well**.
+
+### THE DUPLICATE CHECK (CLAUDE.md build gate) — what already existed and was EXTENDED, not rebuilt
+
+| the question | its one home, before this change | what §CORE-69 did to it |
+| --- | --- | --- |
+| which reports and uploads does a carrier get | `commcalc.report_kind.applies_to_carrier` (mig 1010) + `.applies_to_vertical` (mig 1022), read by `report_kinds.applies` / `carrier-scope.kindApplies`, projected by `setup_documents.applicable_documents` (§COMMCALC-98), written by `PUT /commcalc/report-kinds/house/{key}` | **untouched.** The new grid reads and writes exactly these — no second table, no second writer |
+| which modules does a business type get | `core.module_catalog.applies_to_vertical` (mig 1020), `verticals.module_applies` | gained a **carrier twin**, `applies_to_carrier` (mig 1145) |
+| which pages does a business type not see | `core.tenant_vertical.nav_hidden` (mig 1020/1024), `verticals.href_hidden` | gained a **carrier twin**, `core.carrier_surface.nav_hidden` (mig 1145), read by the SAME matcher |
+| what is the vocabulary of carriers | `commcalc.carrier` — the rows each company declares, squashed by `report_labels.normalize_carrier_code` / `rbac.carrierCode` | **no new table.** The subjects are DERIVED from what companies declare, which is what *"whatever the user adds"* asks for |
+| the super admin's grid for a kind of tenant | `frontend/src/lib/tenant-type-surface.ts` (§CORE-65) | extended with the carrier axis; still the ONE fold |
+
+### THE CLASS, stated so nobody re-derives it
+
+**"What does an applies-to list MEAN?" had five answers.** `verticals.module_applies` restated it;
+`carrier-scope.kindApplies` restated it three times inline (the POS clause, the carrier clause, the
+business-type clause); `tenant-type-surface.givenToEveryType` restated it a fifth time. They agreed by
+luck, and the carrier axis the owner asked for would have been a sixth copy. The rule now has ONE home
+each side — `core/verticals.scope_applies` and its TS twin `carrier-scope.scopedTo` — and every one of
+those callers dereferences it. The rule, in full: an empty or absent list claims nothing, so it means
+**every** subject (a subject created later inherits it rather than silently losing it); otherwise it
+applies when it names **any** subject the tenant declares; and a tenant that declared **nothing** does
+not match a declared list, so an unknown subject **narrows, never widens**.
+
+**The subject, not the fact, was what was missing.** The platform has known since mig 1010 which
+carriers a report belongs to. What it did not have was a screen on which a carrier was something you
+decide about: the scope was editable only as free text on `/admin/carrier-documents`, one report at a
+time, so a super admin could not see — let alone set — what a Verizon company gets. This is exactly the
+class §CORE-65 closed for the module and page grains, at a third grain.
+
+### THE TWO AXES SUBTRACT INDEPENDENTLY
+
+A module is withheld when **either** its business-type scope or its carrier scope excludes the tenant —
+the same way the report registry's axes have always behaved. `verticals.hidden_modules` is the one fold
+and now takes the carrier scopes and the tenant's declared carriers as **optional** arguments that
+default to subtracting nothing, so every existing two-argument caller answers exactly as before and a
+database without mig 1145 is not newly narrowed. A tenant that declares **no** carrier has made no
+decision, so the carrier axis withholds nothing from it.
+
+### THE SIBLING, found by this change's own caller sweep
+
+`entitlements.effective_modules_by_rule` — what `require_module` enforces and what each tenant's
+`tenant_modules` rows are synced from — asked `hidden_modules` for the **business type alone**. Left
+there, a module a super admin kept from a carrier would have been hidden from the nav and still
+ENTITLED at the API: half the decision enforced, and the frontend and the backend disagreeing about
+the same question. That is the written-registry-with-un-wired-callers defect CLAUDE.md records
+happening three times, so the sweep was part of the change rather than a follow-up. It now passes both
+axes, `harness_carrier_tenant_types.py` §E3b fails the build if either is dropped, and
+`test_the_entitlement_gate_itself_honours_the_carrier_axis` proves it through the real app. The only
+other caller of the module rule is `hidden_modules` itself, and every frontend gate reads the folded
+`hidden_modules` / `nav_hidden` from `me_payload`, so the sweep is complete.
+
+### THE SINGLE-CARRIER RULE, and why it is a refusal rather than a guess
+
+The page grain subtracts a carrier's hidden pages **only when the company declares exactly one
+carrier**. With several there is no honest combination: an exact entry (`/x$`) on one carrier and a
+subtree entry (`/x`) on another do not merge, and either guess would show a page the platform meant to
+hide or hide one it meant to show. So nothing is subtracted and `verticals.carrier_surface_for` returns
+its `source` as `ambiguous`, which reaches the surface — an empty list must never read as "this carrier
+hides nothing". **MEASURED LIVE 2026-12-04:** all four companies declare exactly **one** carrier row
+(`boost`, `verizon`, `upsstore`, and one with a NULL `code` whose NAME squashes to `total` — the
+fallback `tenant_declaration` already relies on), so the rule costs nothing today and the ambiguous
+case is handled before it can arrive. The MODULE grain needs no such rule: *any* declared carrier in
+scope is enough, the clause `kindApplies` has always used.
+
+### ONE HOME PER TICK
+
+A page belongs to the business type **or** to the carrier, never both: a page written to both lists
+could not be un-ticked from either. `tenant-type-surface.pageWriteHome` is that answer (a carrier in
+view owns the write, otherwise the business type does) and the grid says in words where the next tick
+will land. `hiddenFor` is the one spelling of "the hidden set is both lists", so no surface adds them
+itself and none forgets the carrier half — the backend's `verticals.payload` folds exactly the same
+union into the single `nav_hidden` every frontend gate already reads, so **no gate learns a new
+question**.
+
+### WHAT THE SUPER ADMIN SEES
+
+`/admin/tenant-gates` → *By kind of tenant* now carries a **Carrier** picker beside the kind-of-tenant
+picker, a tick per carrier on every module row, and a **Reports and uploads** table whose rows are the
+registry's own and whose columns are the carriers the companies declare — a carrier no company runs yet
+is shown and marked `unused` rather than hidden, because a super admin may configure a carrier before
+the first company arrives. Collapsing a row's carrier scope to *every carrier* turns it **generic**,
+which a business type that runs no carrier then does not get (`carrier-scope.genericWireless`, the one
+test), so `collapseTurnsGeneric` says so **before** the tick rather than leaving it to be discovered.
+
+### MIGRATION 1145 — additive, and nothing moves when it is applied
+
+`applies_to_carrier` defaults to `'{}'` on every existing row, which the one rule reads as every
+carrier; `core.carrier_surface` is created **empty**, and a carrier with no row hides no page. Every
+tenant's modules and pages are byte-identical the moment after it runs. Not money-touching: two config
+facts about which screens a kind of company sees. It grants what it creates (`service_role` only).
+
+### PROOFS + THE LOCK
+
+- `frontend/src/lib/__tests__/tenant-type-carriers.test.ts` — **24 vitest checks** over the REAL
+  modules: the one rule and its edges, the derived vocabulary (including a carrier row with no code),
+  the fold both ways and **one carrier's answer never being another's**, the write arithmetic, and the
+  generic-collapse warning.
+- `backend/tests/integration/test_carrier_tenant_types.py` — **17 checks** through the real app: the
+  authority on both writers, the payload's subjects and whether each is configured, a module kept from
+  a carrier being disabled for a company on it **and still enabled for a company on another**, the
+  carrier's pages arriving through the same `nav_hidden`, the single-carrier rule end to end, and a
+  malformed page address refused rather than dropped.
+- `backend/tests/integration/test_carrier_subjects_payload.py` — **7 checks** that the carrier
+  vocabulary reaches the registry screen carrying **no company identity** at all.
+- `backend/harness_carrier_tenant_types.py` — **54 static + pure checks**, wired into CI: the one rule,
+  the independent axes, the single-carrier rule, the writers' arithmetic, five no-second-copy locks over
+  the two surfaces, the migration's grant and REVERT note, and five negative controls.
+
+### CROSS-REFERENCES
+
+§CORE-65 (the business type as a subject, and the fold this extends) · §COMMCALC-98 (the upload index
+whose carrier scope this screen now edits) · §35 (the business type itself) · §CORE-06.5 (the exact-vs-
+subtree hide rule both page lists are read by) · §7 (the report-kind registry and its visibility rule)

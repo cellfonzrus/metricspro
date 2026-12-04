@@ -102,15 +102,79 @@ def resolve_vertical(declared, vocab):
     return out
 
 
+def scope_applies(applies_to, subjects):
+    """THE ONE RULE for "what does an applies-to list mean" (§CORE-69). PURE.
+
+    '{}' / None claims nothing, so it means EVERY subject — and a subject created LATER inherits it
+    rather than silently losing it. Else the scope applies when it names ANY subject the tenant
+    declares. A tenant that declared NOTHING (`subjects` empty) does not match a declared scope: an
+    unknown subject NARROWS, never widens, so one kind of tenant's rows can never be reached from
+    another's request.
+
+    This was answered separately by `module_applies` here, by the three inline clauses of
+    `report_kinds.applies`, and by `givenToEveryType` in the frontend; the carrier axis would have
+    been a sixth copy. The TS twin is `carrier-scope.scopedTo`, clause for clause.
+    """
+    scope = [str(v).strip() for v in (applies_to or []) if str(v or "").strip()]
+    if not scope:
+        return True
+    want = [str(s).strip() for s in (subjects or []) if str(s or "").strip()]
+    return any(s in scope for s in want)
+
+
 def module_applies(applies_to_vertical, vertical_key):
-    """'{}' / None = any vertical. Else the tenant's vertical must be listed."""
-    scope = [v for v in (applies_to_vertical or []) if v]
-    return not scope or vertical_key in scope
+    """'{}' / None = any vertical. Else the tenant's vertical must be listed. Asks the ONE rule."""
+    return scope_applies(applies_to_vertical, [vertical_key])
 
 
-def hidden_modules(module_scopes, vertical_key):
-    """Module keys that do NOT apply to this vertical, from {module_key: applies_to_vertical}."""
-    return sorted(k for k, scope in (module_scopes or {}).items() if not module_applies(scope, vertical_key))
+def hidden_modules(module_scopes, vertical_key, carrier_scopes=None, carrier_keys=()):
+    """Module keys this tenant does NOT get, from {module_key: applies_to_vertical} and — since
+    §CORE-69 — {module_key: applies_to_carrier} plus the carriers the tenant declares.
+
+    THE TWO AXES SUBTRACT INDEPENDENTLY: either one excluding the module is enough to hide it, which
+    is how the business-type axis and the report registry's carrier axis have always behaved.
+
+    `carrier_scopes` / `carrier_keys` are OPTIONAL and default to subtracting nothing, so every
+    existing two-argument caller answers exactly as before and a database without mig 1145 is not
+    newly narrowed. A tenant that declares no carrier has made no decision, so the carrier axis
+    withholds nothing from it.
+    """
+    out = []
+    for k, scope in (module_scopes or {}).items():
+        if not module_applies(scope, vertical_key):
+            out.append(k)
+            continue
+        if carrier_keys and not scope_applies((carrier_scopes or {}).get(k), carrier_keys):
+            out.append(k)
+    return sorted(out)
+
+
+def carrier_surface_for(rows, carrier_keys):
+    """THE PAGES THE CARRIER GRAIN SUBTRACTS for one tenant (§CORE-69, mig 1145). PURE.
+
+    THE SINGLE-CARRIER RULE, stated so nobody re-derives it. The list is applied only when the tenant
+    declares EXACTLY ONE carrier. With several there is no honest combination — an exact entry
+    ('/x$') on one carrier and a subtree entry ('/x') on another do not merge, and guessing either way
+    would show a page the platform meant to hide or hide one it meant to show — so NOTHING is
+    subtracted and `source` says `ambiguous` rather than leaving an empty list to read as "this
+    carrier hides nothing". Measured 2026-12-04: all four live companies declare exactly one carrier.
+
+    An inactive row, and a declared carrier with no row at all, subtract nothing: a carrier the super
+    admin has not configured hides no page.
+    """
+    keys = [str(k).strip() for k in (carrier_keys or []) if str(k or "").strip()]
+    if not keys:
+        return {"key": None, "label": "", "nav_hidden": [], "source": "none"}
+    if len(set(keys)) > 1:
+        return {"key": None, "label": "", "nav_hidden": [], "source": "ambiguous",
+                "declared": sorted(set(keys))}
+    key = keys[0]
+    row = next((r for r in (rows or [])
+                if str((r or {}).get("key") or "").strip() == key and (r or {}).get("is_active", True) is not False),
+               None)
+    return {"key": key, "label": str((row or {}).get("label") or "").strip(),
+            "nav_hidden": [str(h).strip() for h in ((row or {}).get("nav_hidden") or []) if str(h).strip()],
+            "source": "single_carrier"}
 
 
 def href_hidden(href, nav_hidden):
@@ -125,16 +189,29 @@ def href_hidden(href, nav_hidden):
     return False
 
 
-def payload(vertical, module_scopes, vocab):
-    """What GET /core/me hands the frontend under tenant.vertical — everything the nav gate needs."""
+def payload(vertical, module_scopes, vocab, carrier_scopes=None, carrier_keys=(), carrier_surface=None):
+    """What GET /core/me hands the frontend under tenant.vertical — everything the nav gate needs.
+
+    THE CARRIER GRAIN (§CORE-69) rides the SAME two fields the gate already reads, so no frontend
+    gate learns a new question: `nav_hidden` is the business type's list PLUS the carrier's, and
+    `hidden_modules` folds both axes. `carrier` carries the provenance so a screen can say WHY the
+    carrier subtracted nothing (no carrier declared, several declared, or no row for it) instead of
+    an empty list reading as "this carrier hides nothing". Omitting the carrier arguments subtracts
+    nothing — every existing caller is answered exactly as before.
+    """
+    surface = carrier_surface or {"key": None, "label": "", "nav_hidden": [], "source": "none"}
     return {
         "key": vertical.get("key"),
         "label": vertical.get("label"),
         "source": vertical.get("source"),
         "uses_carriers": vertical.get("uses_carriers", True),
-        "nav_hidden": list(vertical.get("nav_hidden") or []),
+        "nav_hidden": sorted(set(list(vertical.get("nav_hidden") or []) + list(surface.get("nav_hidden") or []))),
         "closing_hidden": list(vertical.get("closing_hidden") or []),
-        "hidden_modules": hidden_modules(module_scopes, vertical.get("key")),
+        "carrier": {"key": surface.get("key"), "label": surface.get("label"),
+                    "source": surface.get("source"), "declared": list(carrier_keys or []),
+                    "pages_hidden": len(surface.get("nav_hidden") or [])},
+        "hidden_modules": hidden_modules(module_scopes, vertical.get("key"),
+                                         carrier_scopes=carrier_scopes, carrier_keys=carrier_keys),
         "choices": [{"key": r["key"], "label": r["label"]} for r in
                     sorted((normalise_vertical(x) for x in vocab or []), key=lambda r: (r["sort_order"], r["key"]))],
     }
@@ -184,6 +261,44 @@ def load_module_scopes(client):
     return {k: list(v) for k, v in HOUSE_MODULE_VERTICALS.items()}
 
 
+def load_module_carrier_scopes(client):
+    """{module_key: applies_to_carrier} (mig 1145). A database WITHOUT the column yields `{}`, which
+    the one rule reads as "every carrier" — so an unapplied migration widens and never narrows."""
+    try:
+        rows = (client.schema("core").table("module_catalog").select("key,applies_to_carrier")
+                .execute().data) or []
+        return {r["key"]: list(r.get("applies_to_carrier") or []) for r in rows if r.get("key")}
+    except Exception:
+        return {}
+
+
+_CARRIER_SURFACE_COLS = "key,label,nav_hidden,is_active,sort_order"
+
+
+def load_carrier_surfaces(client):
+    """(rows, ready) — the per-carrier page lists (core.carrier_surface, mig 1145). A database without
+    the table yields no rows and `ready=False`; there is NO house fallback, because nothing declared
+    means nothing identified and a built-in list would hide pages the platform was never told to."""
+    try:
+        rows = (client.schema("core").table("carrier_surface").select(_CARRIER_SURFACE_COLS)
+                .execute().data) or []
+        return rows, True
+    except Exception:
+        return [], False
+
+
+def declared_carriers(client, org_id):
+    """The canonical carrier codes this tenant declares, through the ONE squash
+    (`report_labels.normalize_carrier_code` / `carrier_codes`) — never a second spelling here."""
+    try:
+        from app.modules.commcalc.report_labels import carrier_codes
+        rows = (client.schema("commcalc").table("carrier").select("code,name")
+                .eq("org_id", org_id).execute().data) or []
+        return carrier_codes(rows)
+    except Exception:
+        return []
+
+
 def declared_vertical(client, org_id):
     try:
         rows = (client.schema("storeops").table("tenants").select("vertical")
@@ -200,20 +315,35 @@ def tenant_vertical(client, org_id):
 
 
 def vertical_context(client, org_id):
-    """One read of everything the gates need: {vertical, vocab, module_scopes, registry_ready}."""
+    """One read of everything the gates need: the business type, the module scopes on BOTH axes, and
+    the carrier grain (§CORE-69) — the carriers this tenant declares and the pages that carrier does
+    not see. Every carrier fact degrades to "subtracts nothing", so a database without mig 1145 gates
+    exactly as it did before."""
     vocab, ready = load_vocab(client)
+    carriers = declared_carriers(client, org_id)
+    surfaces, csready = load_carrier_surfaces(client)
     return {"vertical": resolve_vertical(declared_vertical(client, org_id), vocab), "vocab": vocab,
-            "module_scopes": load_module_scopes(client), "registry_ready": ready}
+            "module_scopes": load_module_scopes(client), "registry_ready": ready,
+            "carrier_scopes": load_module_carrier_scopes(client), "carriers": carriers,
+            "carrier_surface": carrier_surface_for(surfaces, carriers),
+            "carrier_registry_ready": csready}
 
 
 def module_applies_to_tenant(client, org_id, module_key):
+    """Both axes, because a module kept from this tenant's CARRIER is not enabled for it either
+    (§CORE-69). `hidden_modules` is the one fold, asked for one key."""
     ctx = vertical_context(client, org_id)
-    return module_applies(ctx["module_scopes"].get(module_key), ctx["vertical"]["key"])
+    return module_key not in hidden_modules({module_key: ctx["module_scopes"].get(module_key)},
+                                            ctx["vertical"]["key"],
+                                            carrier_scopes=ctx.get("carrier_scopes"),
+                                            carrier_keys=ctx.get("carriers") or [])
 
 
 def me_payload(client, org_id):
     ctx = vertical_context(client, org_id)
-    out = payload(ctx["vertical"], ctx["module_scopes"], ctx["vocab"])
+    out = payload(ctx["vertical"], ctx["module_scopes"], ctx["vocab"],
+                  carrier_scopes=ctx.get("carrier_scopes"), carrier_keys=ctx.get("carriers") or [],
+                  carrier_surface=ctx.get("carrier_surface"))
     out["registry_ready"] = ctx["registry_ready"]
     out["closing_sections"] = closing_sections()   # what a company may override (Display Labels)
     return out
@@ -270,11 +400,10 @@ def validate_vertical(body, known_sections, existing_keys=None, creating=False):
     if "is_active" in body:
         row["is_active"] = bool(body.get("is_active"))
     if "nav_hidden" in body:
-        hrefs = [str(h).strip() for h in (body.get("nav_hidden") or []) if str(h).strip()]
-        bad = [h for h in hrefs if not re.match(r"^/[A-Za-z0-9_\-/\[\]]*\$?$", h)]
+        hrefs, bad = validate_nav_hidden(body.get("nav_hidden"))
         if bad:
             errs.append(f"not a page address: {', '.join(bad[:5])}")
-        row["nav_hidden"] = sorted(set(hrefs))
+        row["nav_hidden"] = hrefs
     if "closing_hidden" in body:
         keys = [str(k).strip() for k in (body.get("closing_hidden") or []) if str(k).strip()]
         unknown = [k for k in keys if k not in known_sections]
@@ -283,6 +412,39 @@ def validate_vertical(body, known_sections, existing_keys=None, creating=False):
         row["closing_hidden"] = [k for k in known_sections if k in keys]
     if creating:
         row["key"] = key
+    return row, errs
+
+
+def validate_nav_hidden(value):
+    """(sorted entries, malformed entries) for a hidden-pages list. PURE — THE ONE validator, asked by
+    the business type's writer and the carrier's (§CORE-69), so the two cannot accept different shapes.
+    A malformed entry is REPORTED, never silently dropped: a dropped entry leaves a page visible that
+    somebody meant to hide and nothing says so."""
+    hrefs = [str(h).strip() for h in (value or []) if str(h or "").strip()]
+    bad = [h for h in hrefs if not re.match(r"^/[A-Za-z0-9_\-/\[\]]*\$?$", h)]
+    return sorted(set(hrefs)), bad
+
+
+def validate_carrier_surface(body):
+    """(row, errors) for one carrier's page list (core.carrier_surface, mig 1145). PURE. The key is not
+    validated here: a carrier is legitimate because a COMPANY DECLARED IT, which only the endpoint can
+    ask — this file holds no carrier vocabulary (RULE TWO)."""
+    errs, row = [], {}
+    label = str(body.get("label") or "").strip()
+    if label:
+        row["label"] = label[:120]
+    if "nav_hidden" in body:
+        hrefs, bad = validate_nav_hidden(body.get("nav_hidden"))
+        if bad:
+            errs.append(f"not a page address: {', '.join(bad[:5])}")
+        row["nav_hidden"] = hrefs
+    if "is_active" in body:
+        row["is_active"] = bool(body.get("is_active"))
+    if "sort_order" in body:
+        try:
+            row["sort_order"] = int(body.get("sort_order"))
+        except (TypeError, ValueError):
+            errs.append("sort_order must be a number")
     return row, errs
 
 
@@ -327,9 +489,42 @@ def admin_payload(client):
     default = default_vertical(rows)
     for r in rows:
         r["tenants"] = usage.get(r["key"], 0) + (usage.get("", 0) if default and r["key"] == default["key"] else 0)
+    # THE CARRIER AXIS (§CORE-69). The vocabulary is what the companies DECLARE — `commcalc.carrier`,
+    # through the one squash — so a carrier the super admin adds to any company becomes a column by
+    # itself and no vocabulary table exists to fall out of step. `carrier_registry_ready` says whether
+    # the per-carrier page lists could be read at all, so the screen never reports a house answer.
+    cscopes = load_module_carrier_scopes(client)
+    surfaces, csready = load_carrier_surfaces(client)
+    try:
+        from app.modules.commcalc.report_labels import normalize_carrier_code
+        crows = (client.schema("commcalc").table("carrier").select("code,name").execute().data) or []
+    except Exception:
+        crows, normalize_carrier_code = [], None
+    declared = {}
+    for r in crows:
+        key = normalize_carrier_code((r or {}).get("code") or (r or {}).get("name")) if normalize_carrier_code else ""
+        if not key:
+            continue
+        declared.setdefault(key, {"key": key, "label": str((r or {}).get("name") or "").strip() or key,
+                                  "declared_by": 0})
+        declared[key]["declared_by"] += 1
+    by_key = {str((r or {}).get("key") or "").strip(): r for r in surfaces}
+    for key in by_key:
+        if key and key not in declared:
+            declared[key] = {"key": key, "label": str((by_key[key] or {}).get("label") or "").strip() or key,
+                             "declared_by": 0}
+    carriers = []
+    for key in sorted(declared):
+        row = by_key.get(key) or {}
+        carriers.append({**declared[key],
+                         "nav_hidden": [str(h).strip() for h in (row.get("nav_hidden") or []) if str(h).strip()],
+                         "is_active": row.get("is_active", True) is not False,
+                         "configured": key in by_key})
     return {"registry_ready": ready, "module_registry_ready": module_registry_ready,
             "verticals": rows, "closing_sections": closing_sections(),
+            "carrier_registry_ready": csready, "carriers": carriers,
             "modules": [{"key": m["key"], "label": m.get("label") or m["key"],
-                         "applies_to_vertical": list(scopes.get(m["key"], m.get("applies_to_vertical") or []))}
+                         "applies_to_vertical": list(scopes.get(m["key"], m.get("applies_to_vertical") or [])),
+                         "applies_to_carrier": list(cscopes.get(m["key"], m.get("applies_to_carrier") or []))}
                         for m in mods]}
 

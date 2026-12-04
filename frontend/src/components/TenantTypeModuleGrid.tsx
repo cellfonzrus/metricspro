@@ -23,8 +23,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
 import { SetupNotice } from '@/lib/setupNotice'
+import TenantTypeReportGrid from '@/components/TenantTypeReportGrid'
 import {
   moduleTree, moduleOn, submoduleState, togglePage, strandedBy, typeSummary,
+  hiddenFor, pageWriteHome,
   REASON_MODULE_OFF, REASON_PAGE_HIDDEN, REASON_NO_REGISTRY,
   type ModuleNode,
 } from '@/lib/tenant-type-surface'
@@ -33,9 +35,15 @@ type Vertical = {
   key: string; label: string; is_default: boolean; uses_carriers: boolean
   nav_hidden: string[]; closing_hidden: string[]; sort_order: number; tenants?: number
 }
-type Module = { key: string; label: string; applies_to_vertical: string[] }
+type Module = { key: string; label: string; applies_to_vertical: string[]; applies_to_carrier?: string[] }
+/** One carrier the companies declare — a subject you can decide about (§CORE-69). */
+type Carrier = {
+  key: string; label: string; declared_by: number
+  nav_hidden: string[]; is_active: boolean; configured: boolean
+}
 type Payload = {
   registry_ready: boolean; module_registry_ready?: boolean
+  carrier_registry_ready?: boolean; carriers?: Carrier[]
   verticals: Vertical[]; modules: Module[]
 }
 
@@ -69,6 +77,9 @@ export default function TenantTypeModuleGrid({ typeKey, onPickType, compact }: {
 }) {
   const [data, setData] = useState<Payload | null>(null)
   const [picked, setPicked] = useState('')
+  // The carrier in view. Empty = none, and then every page tick belongs to the business type —
+  // `pageWriteHome` is the one answer to which home a tick is written to.
+  const [carrierPick, setCarrierPick] = useState('')
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
@@ -102,8 +113,20 @@ export default function TenantTypeModuleGrid({ typeKey, onPickType, compact }: {
     for (const m of data?.modules || []) out[m.key] = m.applies_to_vertical || []
     return out
   }, [data])
+  // The CARRIER axis's scopes, read by the SAME fold (`moduleOn` is generic over the subject), so the
+  // two axes cannot answer "is this module included" differently.
+  const carrierScopes = useMemo(() => {
+    const out: Record<string, string[]> = {}
+    for (const m of data?.modules || []) out[m.key] = m.applies_to_carrier || []
+    return out
+  }, [data])
+  const carriers = useMemo(() => (data?.carriers || []).filter(c => c.is_active !== false), [data])
+  const carrier = carriers.find(c => c.key === carrierPick) || null
   const vertical = (data?.verticals || []).find(v => v.key === pick) || null
-  const navHidden = useMemo(() => vertical?.nav_hidden || [], [vertical])
+  // What a company on this kind of tenant AND this carrier actually reads — one spelling of "both
+  // lists", so the carrier half is never forgotten by this screen.
+  const navHidden = useMemo(() => hiddenFor(vertical?.nav_hidden, carrier?.nav_hidden),
+                            [vertical, carrier])
   const summary = useMemo(
     () => (tree.length ? typeSummary(tree, pick, scopes, navHidden) : null),
     [tree, pick, scopes, navHidden],
@@ -125,11 +148,29 @@ export default function TenantTypeModuleGrid({ typeKey, onPickType, compact }: {
 
   async function setSubmodule(href: string, show: boolean) {
     if (!vertical) return
-    const next = togglePage(navHidden, href, !show)
+    // ONE HOME PER TICK (§CORE-69): a page written to both lists could never be un-ticked from
+    // either, so the carrier in view owns the write when there is one and the business type owns it
+    // otherwise. The list toggled is the list being written, never the folded pair.
+    const toCarrier = pageWriteHome(carrierPick) === 'carrier' && !!carrier
+    const own = toCarrier ? (carrier?.nav_hidden || []) : (vertical.nav_hidden || [])
+    const next = togglePage(own, href, !show)
     setBusy(href); setErr(''); setMsg('')
     try {
-      await api(`/api/v1/core/verticals/${encodeURIComponent(vertical.key)}`,
+      await api(toCarrier
+                  ? `/api/v1/core/carrier-surfaces/${encodeURIComponent(carrier!.key)}`
+                  : `/api/v1/core/verticals/${encodeURIComponent(vertical.key)}`,
                 { method: 'PUT', body: JSON.stringify({ nav_hidden: next }) })
+      load()
+    } catch (e) { setErr(emsg(e)) } finally { setBusy('') }
+  }
+
+  async function setModuleCarrier(m: ModuleNode, c: Carrier, include: boolean) {
+    if (!m.assignable || !m.registry_key) return
+    setBusy(m.key + c.key); setErr(''); setMsg('')
+    try {
+      await api(`/api/v1/core/module-carriers/${encodeURIComponent(m.registry_key)}`,
+                { method: 'PUT', body: JSON.stringify({ carrier: c.key, include }) })
+      setMsg(`${m.label} is now ${include ? 'given to' : 'kept from'} ${c.label}.`)
       load()
     } catch (e) { setErr(emsg(e)) } finally { setBusy('') }
   }
@@ -173,8 +214,39 @@ export default function TenantTypeModuleGrid({ typeKey, onPickType, compact }: {
             )}
           </>
         )}
-        {!compact && <button style={btn} onClick={() => load()}>Reload</button>}
+        {!compact && (
+          <>
+            <label style={{ fontSize: 13, fontWeight: 600 }}>Carrier</label>
+            <select value={carrierPick} onChange={e => setCarrierPick(e.target.value)}
+                    style={{ padding: '6px 9px', fontSize: 13, border: '1px solid var(--border)', borderRadius: 7 }}>
+              <option value="">Every carrier</option>
+              {carriers.map(c => (
+                <option key={c.key} value={c.key}>
+                  {c.label}{c.declared_by ? ` — ${c.declared_by} compan${c.declared_by === 1 ? 'y' : 'ies'}` : ' — unused'}
+                </option>
+              ))}
+            </select>
+            <button style={btn} onClick={() => load()}>Reload</button>
+          </>
+        )}
       </div>
+
+      {data.carrier_registry_ready === false && !compact && (
+        <div style={{ ...card, borderColor: 'var(--amber)' }}>
+          The per-carrier page lists could not be read on this server, so <b>no carrier hides any
+          page</b> and the carrier column below decides modules only. Nothing has fallen back to a
+          built-in list.
+        </div>
+      )}
+
+      {!!carrier && !compact && (
+        <div style={{ ...card, borderColor: 'var(--accent)' }}>
+          Switching a page off below now writes it to <b>{carrier.label}</b>, not to{' '}
+          {vertical?.label || 'this kind of tenant'} — a page belongs to one of the two, so it can
+          always be switched back on from the same place.{' '}
+          {carrier.declared_by === 0 && <>No company runs this carrier yet.</>}
+        </div>
+      )}
 
       {data.module_registry_ready === false && (
         <div style={{ ...card, borderColor: 'var(--amber)' }}>
@@ -217,6 +289,22 @@ export default function TenantTypeModuleGrid({ typeKey, onPickType, compact }: {
                        onChange={e => void setModule(m, e.target.checked)} />
                 <span style={{ fontWeight: 600, fontSize: 13 }}>{m.label}</span>
                 <span style={pill}>{subsOn} of {m.submodules.length} submodules</span>
+                {/* THE CARRIER AXIS, one tick per carrier (§CORE-69). The same fold answers it —
+                    `moduleOn` is generic over the subject — so a module cannot read as included by
+                    the carrier column and excluded by the gate. */}
+                {!compact && carriers.map(c => {
+                  const con = moduleOn(m.registry_key || m.key, c.key, carrierScopes)
+                  return (
+                    <label key={c.key} style={{ fontSize: 11, display: 'flex', gap: 3, alignItems: 'center',
+                                                color: con ? 'var(--text3)' : 'var(--amber)' }}
+                           title={`Whether a company on ${c.label} gets ${m.label}.`}>
+                      <input type="checkbox" checked={con}
+                             disabled={!m.assignable || busy === m.key + c.key}
+                             onChange={e => void setModuleCarrier(m, c, e.target.checked)} />
+                      {c.label}
+                    </label>
+                  )
+                })}
                 {!m.assignable && (
                   <span style={{ ...pill, borderColor: 'var(--amber)' }}
                         title={m.why}>
@@ -252,6 +340,15 @@ export default function TenantTypeModuleGrid({ typeKey, onPickType, compact }: {
           )
         })}
       </div>
+
+      {/* The REPORTS AND UPLOADS grain (§CORE-69), carriers as its columns. Not in the wizard's
+          compact step: a tenant admin may not read the cross-company registry, and the step is not
+          an editor. `typeKeys` is passed so a scope that comes to cover every type collapses back to
+          "every type" — the same rule the module writer applies. */}
+      {!compact && (
+        <TenantTypeReportGrid typeKey={pick} typeLabel={vertical?.label}
+                              typeKeys={(data.verticals || []).map(v => v.key)} />
+      )}
     </div>
   )
 }

@@ -252,12 +252,21 @@ def effective_modules_by_rule(client, org_id: str) -> set:
         mods = {canonical_module_key(m) for m in rows[0]["modules"] if canonical_module_key(m) in catalog}
     else:
         mods = set(catalog.keys())  # no plan / NULL / empty modules = all-access
-    # …minus the modules that do not belong to the tenant's vertical (mig 1020). '{}' scope = any vertical,
-    # so for every existing module and tenant this removes nothing.
+    # …minus the modules that do not belong to the tenant's KIND — its business type (mig 1020) and, since
+    # §CORE-69 / mig 1145, its CARRIER. '{}' scope = every subject on either axis, so for every existing
+    # module and tenant this removes nothing until a super admin narrows one.
+    #
+    # BOTH AXES ARE PASSED HERE DELIBERATELY. `hidden_modules` is the one fold, and a caller that asks it
+    # for the business type alone would enforce HALF the decision the super admin made — the registry
+    # written and its callers left un-wired is the defect CLAUDE.md records happening three times. The
+    # carrier arguments default to subtracting nothing, so this is also what a database without mig 1145
+    # answers. `harness_carrier_tenant_types.py` §E fails the build if this call loses either axis.
     try:
         from app.modules.core import verticals as _vert
         ctx = _vert.vertical_context(client, org_id)
-        mods -= set(_vert.hidden_modules(ctx["module_scopes"], ctx["vertical"]["key"]))
+        mods -= set(_vert.hidden_modules(ctx["module_scopes"], ctx["vertical"]["key"],
+                                         carrier_scopes=ctx.get("carrier_scopes"),
+                                         carrier_keys=ctx.get("carriers") or []))
     except Exception:
         pass
     return mods

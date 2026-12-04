@@ -1099,6 +1099,9 @@ on:
       - "backend/harness_tenant_vertical.py"
       - "backend/harness_nav_reachability.py"
       - "backend/harness_tenant_type_surface.py"
+      - "backend/harness_carrier_tenant_types.py"
+      - "frontend/src/components/TenantTypeReportGrid.tsx"
+      - "database/migrations/1145_carrier_tenant_types.sql"
       - "frontend/src/lib/tenant-type-surface.ts"
       - "frontend/src/components/TenantTypeModuleGrid.tsx"
       - "frontend/src/lib/tile-hubs.ts"
@@ -2190,6 +2193,9 @@ jobs:
       - name: Run the tenant-type surface lock (ONE answer to which modules and submodules a kind of tenant gets — the fold of the module grain and the page grain has one home, both super-admin surfaces and the tenant's setup step dereference it, a page tick writes an EXACT entry — index §CORE-65)
         working-directory: backend
         run: python3 harness_tenant_type_surface.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the carrier tenant-type lock — one rule for what an applies-to list means, the carrier axis subtracts independently of the business type, a page tick belongs to ONE home, and several declared carriers subtract nothing rather than guessing (index §CORE-69)
+        working-directory: backend
+        run: python3 harness_carrier_tenant_types.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the per-user UI preference proof (an undeclared key is refused not stored; a shape error degrades to today's behaviour; a read is scoped to the caller's own org, user and key; a write that did not happen raises — index §CORE-56)
         working-directory: backend
         run: python3 harness_user_ui_pref.py | tail -25 | tee -a "$GITHUB_STEP_SUMMARY"
