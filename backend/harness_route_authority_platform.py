@@ -157,6 +157,40 @@ check("C3 the platform total is pinned too, so a module split cannot launder deb
       sum(r["writes_cannot_ask"] for r in SWEEP) <= cov.PLATFORM_CEILING,
       f"{sum(r['writes_cannot_ask'] for r in SWEEP)} > {cov.PLATFORM_CEILING}")
 
+# ── the SAME ratchet on READS, added 2026-12-03 (§COMMCALC-96) ────────────────────────────────────
+# A blind READ is what the owner's "Fix it" was actually about: six commcalc sweep screens gated
+# every SAVE and left every GET beside it open, so the mailbox address, the IMAP and FTP hosts, the
+# portal URL and the filename routing rules were readable by any signed-in member of the tenant —
+# and none of it moved a number §C watched, because §C counted writes alone. A ratchet with one jaw
+# cannot see a surface whose writes were the half somebody remembered. The pins are not a clean bill
+# (the ledger says why); they are the floor under which a NEW blind read cannot be added quietly.
+for m, pin in sorted(cov.BOOTSTRAP.items()):
+    now = BY_MODULE.get(m, {}).get("reads_cannot_ask")
+    pinned = pin.get("reads_cannot_ask")
+    check(f"C4 {m}: READ routes that cannot ask ({now}) is within its pin ({pinned})",
+          now is not None and pinned is not None and now <= pinned,
+          "a NEW read route that asks nobody was added — gate it, or pin it with a reason")
+    check(f"C5 {m}: the read pin is not stale high (re-pin a debt you paid down)",
+          now is not None and pinned is not None and now >= pinned - cov.PIN_SLACK,
+          f"now {now}, pinned {pinned} — lower the pin so the ratchet keeps biting")
+
+check("C6 the platform READ total is pinned too, so a module split cannot launder debt",
+      sum(r["reads_cannot_ask"] for r in SWEEP) <= cov.PLATFORM_READ_CEILING,
+      f"{sum(r['reads_cannot_ask'] for r in SWEEP)} > {cov.PLATFORM_READ_CEILING}")
+# NEGATIVE CONTROLS for both jaws, over the SAME expressions §C evaluates: a ratchet nobody has
+# seen bite is a ratchet nobody knows is connected.
+_over = {"writes_cannot_ask": 99, "reads_cannot_ask": 99}
+check("C7a CONTROL: a module one over its WRITE pin fails C1's own test",
+      not (_over["writes_cannot_ask"] <= cov.BOOTSTRAP["crm"]["writes_cannot_ask"]))
+check("C7b CONTROL: a module one over its READ pin fails C4's own test",
+      not (_over["reads_cannot_ask"] <= cov.BOOTSTRAP["crm"]["reads_cannot_ask"]))
+check("C7c CONTROL: a module well UNDER its read pin fails C5's own test",
+      not (0 >= cov.BOOTSTRAP["commcalc"]["reads_cannot_ask"] - cov.PIN_SLACK))
+
+check("C8 every pinned module carries a READ pin too — a missing pin is a hole, not a zero",
+      all("reads_cannot_ask" in v for v in cov.BOOTSTRAP.values()),
+      [m for m, v in cov.BOOTSTRAP.items() if "reads_cannot_ask" not in v])
+
 print("\n§D  today's module — supply declares, and its vendor-portal write asks (§CORE-57.1)\n")
 
 check("D1 supply ships its own declaration",

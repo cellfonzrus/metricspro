@@ -223,6 +223,7 @@ Primary code homes:
 | COMMCALC-93 | **A goal type names what measures it, or it is a goal somebody has to type in** | *"im not able to add a target for tablets as a goal in vzone , im sure that is not avaivle in other tenansta also , need to let the user decide what goals are tehre rather than have them hard coded"* (owner 2026-12-03) — and he was right, and it was wider than it read. `target_axis([])` is Vzone's axis, because Vzone holds ZERO `closing_count_field_def` rows, and it returned exactly four categories: activations, upgrades, byod, accessories — physical columns on `commcalc.targets` since mig `006`, spelling ONE tenant's wireless vocabulary. Across all four tenants **fifteen** categories are declared (house 4, Luxelink 4, NY Logistics 7, Vzone 0) and **not one is a tablet**, so Tablets was unreachable everywhere. The machinery to declare a goal type had existed since mig `1072` and been targetable since mig `1074`; what was missing is that **"what answers this goal's ACHIEVED figure" had exactly TWO answers, both written in code** — `source_of` read `SOURCE_SALES_FEED if cat in BUILTIN_UNITS else SOURCE_DECLARED`, so a tenant could add a goal type but only one a rep hand-types at closing every day, while the platform's ONE device classifier has named a tablet sale since 2026-09-28. Mig `1144` lets a goal type POINT at it: `goal_measure` = `device_class:<class>`, dereferencing `installment_category.CATEGORY_KEYS` so no product or carrier word is created, and counting SALES not lines (a tablet activation carries a tablet line, a "Min $50 tablet plan" line and a SIM line — three rows of one sale, which is what `resolve_chain_category`'s priority ladder exists for). **ONE AUTHORITY PER GOAL TYPE, NEVER A SUM**: where a measure is named the feed answers and the typed figure is DROPPED — §ACCOUNT-03 at the goal grain, where measured labour added ON TOP of approved salary counted $86,369.22 of LuxeLink October twice. The second half of the report was DISCOVERABILITY: the editor sits on the Closing screen and the search index called it *"Cash Count Setup"*, which is what denomination counting is called, so an owner looking for where to add a goal could not find it and concluded the list was hard-coded. It was not; the door was unmarked. NULL stays the rep's declaration, so every one of the fifteen live categories and all four built-ins are byte-for-byte unmoved. |
 | COMMCALC-94 | **A store summary reports a goal the TENANT picked, and the rep row carries that goal too** | *"i addded the tablets to teh target but it does not appear int eh store target and neifther it gives the emplloye target"* (owner 2026-12-03, within the hour of §COMMCALC-93 going live). MEASURED FIRST AND THE SERVER WAS ALREADY COMPLETE: Vzone's `target_axis` carries `tablets`, `/targets/{period}/summary` returns its monthly **70** / today **8.2** / need **70** for store Ave U, `/calendar` carries it per day, and §COMMCALC-92's `rep_targets` already splits it by scheduled hours — Mailk **31** (214 hrs), Shweta **21** (144), Shakhnozakhon **18** (128), footing to 70 exactly. Not one figure was missing or wrong. **TWO TABLES could not print any of it.** "Store Summary — Activations & Trending", the main table on Daily Targets, read `s.categories?.activations` and `s.categories?.accessories` BY NAME behind a FIXED list of column headers, so **no declared goal has ever been able to appear on it in any tenant** — not a tablet, not NY Logistics' drop-offs or printing, not one of the fifteen; and its own title said "Activations", which is how it survived §CORE-44's sweep of nine hard-coded category lists, because it does not LOOK like one. "Reps at this store" filtered the axis to `source === 'sales_feed'` and then to keys present on the per-rep MTD payload, which answers only the four built-ins — so a declared goal had no per-rep column even once a measure was named, and the target the server had computed for each person went nowhere: that is the whole of *"neither it gives the employee target"*. The **EXPORT** read activations by name too, so a reader who switched the table exported a sheet answering a different question under identical headers. ONE home, `lib/store-summary.ts`, answers both tables and the sheet: the goal is **picked** from the tenant's own axis (pick-don't-type, and the opening goal is the axis's first entry rather than a word in this file), a cell asks the PAYLOAD what it carries, and a figure the payload lacks is a dash and a blank export cell — **never 0**, because a plausible-looking zero reads as "the store sold none". A rep cell prints that person's own goal even where no per-rep achieved figure exists, which is the honest statement of what the platform knows today. Locked by `harness_store_summary_goal.py` (46 checks, armed: reintroducing either literal reddens it). |
 | COMMCALC-95 | **A landing reports on the READ as well as the write** | *"i uploaded already earlier today"* — and he had. 847 invoices into `commcalc.raw_sales_invoice` and 1,790 into `raw_sales_invoice_tender`, covering the exact months whose P&L was wrong, `status: ok`, and a trace note that reads like reassurance (*"replaced ONLY this file's slice … derived each row's period from its own date"*). **No report reads either table** (§30.13), so the P&L stayed wrong, nothing told him, and the file he actually needed — `sales-by-product-report.xlsx`, which lands in `raw_sales` — went unuploaded for two more months. Why is "did the rows arrive" a different question from "will anything ever read them", why was the answer already declared in the registry and dereferenced by nobody for the fourth time, and why does an UNDECLARED table stay silent rather than warn? |
+| COMMCALC-96 | **A config surface gated its SAVE, and the Save gate was mistaken for the surface's gate** | Owner, 2026-12-03, in reply to being told that this module's RBAC was enforced in the browser only: *"Fix it"*. Six portal/mailbox sweeps ship a config screen each; every **SAVE** asked `_require_import_admin` and **not one of the GETs beside them asked anything**, so any signed-in member of the tenant — whatever the sidebar showed them — could `curl` back the mailbox address, the IMAP and FTP hosts, the portal URL and the filename routing rules, and `GET /data-sources/{sid}/login/screenshot` returned a rendered image of a browser **already signed in at the carrier**. The `live-login/*` acts, which spend the tenant's stored portal password, asked nobody either. THE CLASS: a config surface is ONE audience, not two — the right that answers *may you change this connection* is the right that answers *may you see it*. **Why no build caught it:** §CORE-57 ratchets "cannot ask" per module and these routes COULD ask (real HTTP, an `org_id` parameter) and simply decided nothing; judging whether a route that can ask asks the RIGHT thing lives in a module's own declaration, and commcalc had none. The coverage ledger's ratchet, meanwhile, counted **writes alone**, and 222 of commcalc's blind routes are reads. 47 routes now ask the same right their own Save has asked since 2026-08-06 (★ NO LOCKOUT ★); the 7 pg_cron entrypoints are EXCUSED BY NAME with a reason, measured as carrying the house run secret rather than a person's token (§CORE-59). **A SECOND HOLE the cross-tenant tests found:** the gate resolved the login's DEFAULT membership and never compared it to the org being asked about, and `MULTI_TENANT_ENFORCE` is OFF by default, so a member of ANOTHER tenant holding `import_health` in their own org could read this org's connection by passing `?org_id=`. The gate now resolves `active_org=org_id` — which is also what keeps a two-company operator from being locked out of the company they actually run — and requires membership there, platform super-admins excepted. ONE home `commcalc/import_authority.py` (gate vocabulary + markers + named excuses, dereferencing `app/core/route_authority.py`); locks `harness_commcalc_import_authority.py` (44, §F forbids a third in-process caller) and the platform ledger now ratchets blind **reads** as well as writes; behaviour `tests/integration/test_import_surface_asks_who.py` (74, three tenants). |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -27465,6 +27466,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-93 | commcalc |
 | COMMCALC-94 | commcalc |
 | COMMCALC-95 | commcalc |
+| COMMCALC-96 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -60163,3 +60165,112 @@ integration proof declares the live table's 17 columns and fails the build if th
 **See also:** §ACCOUNT-08 (the contra credit with no cost — the other half of the same report) §
 §CORE-66 (the month with no year, the first half) § §30.13 (what reads the invoice tables) § §19.18
 (a fact given a home and not wired to its callers) § §19.25 (a harness in the wrong CI job).
+---
+
+## §COMMCALC-96. A CONFIG SURFACE GATED ITS SAVE, AND THE SAVE GATE WAS MISTAKEN FOR THE SURFACE'S GATE (owner 2026-12-03)
+
+Owner, in reply to being told that the commcalc module's RBAC was enforced in the browser only:
+*"Fix it"*.
+
+### §COMMCALC-96.1 What was measured
+
+Six portal and mailbox sweeps ship a config screen each — email, FTP, DLAR, B2B, ePay, VIP. Every
+one of their **SAVE** routes has asked `_require_import_admin` since 2026-08-06. **Not one of the
+GETs beside them asked anything.** Any signed-in member of the tenant, whatever the sidebar showed
+them, could reach the API directly and read back:
+
+- the mailbox address, the IMAP host, port and folder, and the from/subject filters;
+- the FTP host, user and path;
+- each portal login's URL, account id and user id, and the filename routing rules;
+- the processed log — which reports have arrived and when;
+- and `GET /data-sources/{sid}/login/screenshot`, a rendered image of a browser session **already
+  signed in at the carrier**.
+
+The `live-login/*` acts, which spend the tenant's stored portal password, asked nobody either.
+
+### §COMMCALC-96.2 The class, named before the fix
+
+**A config surface is ONE audience, not two.** The right that answers *may you change this
+connection* is the right that answers *may you see it*. The instance is "the GETs were missed"; the
+class is that the gate was written for the EDIT, put on the edit alone, and then *the Save button
+was read as proof that the surface was gated*.
+
+### §COMMCALC-96.3 Why no build caught it, and the half of the control that was missing
+
+- §CORE-55 made the AST sweep shareable and §CORE-57 made it unavoidable, but what they ratchet is
+  **"cannot ask"** — a handler with no `authorization` parameter and no `Depends(...)`. These routes
+  *could* ask (real HTTP, an `org_id` parameter) and simply **decided nothing**. Judging whether a
+  route that can ask asks the RIGHT thing deliberately lives in a module's own declaration, where
+  its own vocabulary lives — and commcalc had no declaration.
+- The coverage ledger's ratchet counted **writes alone**. **222 of commcalc's blind routes are
+  reads**, so not one of them moved a number any lock watched. A ratchet with one jaw cannot see a
+  surface whose writes were the half somebody remembered. `route_authority_coverage` and
+  `harness_route_authority_platform` now pin `reads_cannot_ask` per module with
+  `PLATFORM_READ_CEILING` beside `PLATFORM_CEILING`, with negative controls proving both jaws bite.
+
+### §COMMCALC-96.4 The design fix
+
+- **`backend/app/modules/commcalc/import_authority.py`** — the surface's own declaration: its gate
+  vocabulary (`AUTHORITY_GATES`), its `SECRET_GATES` dereferenced from `tenant_middleware`'s one home
+  (§CORE-59), its `SURFACE_MARKERS`, and its named excuses with a reason each. It dereferences
+  `app/core/route_authority.py` and re-implements nothing. **Deliberately not named
+  `route_authority.py`**: that name obliges module-wide cleanliness of 647 routes and 153 blind
+  writes, which the coverage ledger itself calls a worse defect than the one it would cure.
+- **47 routes now ask `_require_import_admin`** — the same right their own Save has asked since
+  2026-08-06, so nobody loses a screen they have today (★ NO LOCKOUT ★).
+- **The 7 pg_cron entrypoints are EXCUSED BY NAME with a reason**, measured as carrying the house run
+  secret rather than a person's token. Putting a person's right in front of them would stop the
+  nightly sweep for every tenant — the §CORE-59 scar exactly.
+- **`supply` reached commcalc's live-login ROUTE in process.** Calling a FastAPI handler from Python
+  binds its `Header` default to a **truthy sentinel** the gate reads as "no token", so widening the
+  gate would have 401'd a caller already gated by `_require_vendor_admin`. The work is now a plain
+  `_live_login_start_body` — the ACT, with no gate of its own — and each route applies the gate its
+  own audience was ruled on with (§CORE-57.1).
+
+### §COMMCALC-96.5 The second hole, which the cross-tenant tests found
+
+The gate resolved `_resolve_caller(sb(), uid)` — **the login's DEFAULT membership** — and never
+compared it to the org being asked about. `MULTI_TENANT_ENFORCE` is **OFF by default**
+(`app/main.py`), so the middleware's `org_id` rewrite cannot be relied on to have pinned the tenant:
+a member of ANOTHER tenant holding `import_health` in their own org could read this org's connection
+by passing `?org_id=`. The grant is per tenant, so the answer must be too (owner directive
+2026-10-30).
+
+The gate now resolves **`active_org=org_id`** and requires membership there, platform super-admins
+excepted (crossing tenants is deliberate for them). `active_org` is honoured only when it names one
+of the login's own memberships, so it cannot invent access — and it is also what keeps a
+**two-company operator** from being locked out of the company they actually run, which resolving the
+default membership would have done. That no-lockout claim is proved over real membership rows and
+**fails when the argument is removed** (disarm-tested 2026-12-03).
+
+### §COMMCALC-96.6 The locks
+
+- `backend/harness_commcalc_import_authority.py` — 44 checks, DB-free, AST over the shipped source.
+  **Written first; 15 red on the broken code.** §A the declaration exists, dereferences the one home
+  and sweeps at least 50 routes; §B the six twins (a sweep's READ asks wherever its SAVE asks); §C
+  the acts that spend the stored password, named one by one; §D nothing on the surface is blind,
+  reads included, and no excuse is stale; §E the cron excuses are measured as secret-gated and none
+  was given a user gate; **§F no gated handler is reached in-process without the caller's token** —
+  the lockout trap above, so a third caller reds the build; §Z seven negative controls.
+- `backend/harness_route_authority_platform.py` — gains the READ ratchet (§C4–§C8) and its controls.
+- `backend/tests/integration/test_import_surface_asks_who.py` — 74 tests through the real app over
+  **three tenants**: a member without the right is refused on every read, a stranger is 401, an
+  explicit role DENY beats the admin role (§CORE-33.6), a holder of the right still gets their
+  config, an unreadable membership store is 503 rather than an allow, one tenant's grant never
+  answers another's, and the two-company operator keeps the company they run.
+
+### §COMMCALC-96.7 Duplicate check (the CLAUDE.md build gate, applied and recorded)
+
+Searched the index for an existing mechanism answering *"does this route ask who is calling"* before
+building: found `app/core/route_authority.py` (§CORE-55), `route_authority_coverage.py` +
+`harness_route_authority_platform.py` (§CORE-57), the per-module declarations of `storeops`,
+`storevisit` and `supply`, `declares_cron_secret` (§CORE-59), `route_table` (§CORE-52) and
+`self_lockout.can_edit_setting` (§CORE-12). **Every one is dereferenced and none is copied**: the AST
+sweep, the excuse grammar, the cron header name, the settings-precedence answer and the served-path
+surface all stay in their one homes. What is new is only commcalc's own vocabulary and its named
+excuses, which by the 2026-10-30 directive cannot be defaulted from another module's words.
+
+**See also:** §CORE-57 (coverage is the locked fact) § §CORE-55 (the sweep's one home) § §CORE-59 (a
+cron entrypoint is not a name) § §CORE-33.6 (a grant is a ceiling, not a floor) § §CORE-12 (the
+settings-authority one home) § §CORE-03 (a stored credential is encrypted at rest — what this
+surface was leaking the shape of).
