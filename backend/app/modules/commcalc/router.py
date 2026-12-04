@@ -5126,13 +5126,51 @@ def _xlsx_read(contents, filename, **kw):
 
 
 def _read_upload_df(contents: bytes, filename: str):
-    """Read an uploaded sheet into a string DataFrame, honoring .csv/.txt vs Excel by extension
-    (the wizard advertises CSV too — pd.read_excel alone throws on a CSV). An .xlsx whose string
-    table is mis-cased or absent is repaired by xlsx_tolerant (the same pandas read, after the ZIP
-    is made to match what it declares) and the repair NOTED; a non-workbook named .xlsx raises
-    xlsx_tolerant.UnreadableWorkbook, a sentence the 400 carries verbatim."""
+    """Read an uploaded sheet into a string DataFrame — CSV, workbook or PDF.
+
+    ★ THE CONTAINER IS ASKED OF THE BYTES, AND OF THE ONE HOME (owner 2026-12-03, §COMMCALC-07.9). ★
+    Owner, of a KPI report forwarded as a PDF and then uploaded by hand under the declared report
+    `kpi_details`: *"email forwarded … but in pdf form … pointed to kpi details"*. It failed with
+    *"This file is named like an Excel workbook but its content is text. Open it in Excel and save it
+    as .xlsx"* — advice to repair a file that was not wrong, about a file plainly named `.pdf`.
+
+    "Which container is this payload in" is ONE question, and it already had an answer:
+    `portal_report_pull.read_table` asks it BY SIGNATURE for every sweep and portal adapter, and has
+    read CSV, workbooks AND PDFs since §COMMCALC-07.7. This reader asked it again BY FILE EXTENSION
+    and knew nothing of a PDF, so the platform could read the owner's file and the door he used could
+    not. The signature tests are now DEREFERENCED from the two modules that own them
+    (`pdf_table.looks_like_pdf`, `xlsx_tolerant.looks_like_workbook`) — never a `%PDF` of our own,
+    which would be the second copy that later diverges.
+
+    SIGNATURE BEFORE EXTENSION, deliberately. The extension is a label the exporter chose and a mail
+    client may have rewritten; the first bytes are what the reader will actually meet. So a PDF saved
+    as `.xlsx` reads, and a workbook saved as `.pdf` reads. The `.csv`/`.txt` extension still routes
+    the text path, because text has no signature to test and the wizard advertises CSV.
+
+    An `.xlsx` whose string table is mis-cased or absent is repaired by xlsx_tolerant (the same
+    pandas read, after the ZIP is made to match what it declares) and the repair NOTED; a non-workbook
+    named `.xlsx` raises xlsx_tolerant.UnreadableWorkbook, a sentence the 400 carries verbatim.
+    """
+    import pandas as _pd_local
+    from app.modules.commcalc import pdf_table as _pdfr
+    from app.modules.commcalc import xlsx_tolerant as _xlr
+    raw = bytes(contents or b"")
+    if _pdfr.looks_like_pdf(raw):
+        rows = _pdfr.read_rows(raw)
+        if not rows:
+            # NOT "open it in Excel". The one home already has the sentence for this, and it names
+            # the real possibilities (a scan, or a table drawn without ruling lines).
+            raise ValueError(_pdfr.NO_TABLE_NOTE)
+        head, body = rows[0], rows[1:]
+        df = _pd_local.DataFrame(body, columns=head, dtype=str) if body else \
+            _pd_local.DataFrame(columns=head, dtype=str)
+        return df.fillna("")
     fname = (filename or "").lower()
-    if fname.endswith((".csv", ".txt")):
+    # A WORKBOOK named `.csv` goes to the workbook reader, because the signature says so and the csv
+    # reader would otherwise decode a ZIP as latin-1 and raise out of the csv module — the §COMMCALC-07.7
+    # failure at this door instead of in the sweep. Plain text still routes by extension: text has no
+    # signature to test, and the upload wizard advertises CSV.
+    if fname.endswith((".csv", ".txt")) and not _xlr.looks_like_workbook(raw):
         return _read_upload_csv(contents).fillna("")
     df, action = _xlsx_read(contents, filename, dtype=str)
     _note_xlsx_repair(filename, action)
@@ -5160,9 +5198,25 @@ def _read_upload_grids(contents: bytes, filename: str):
     """Every sheet of an upload as a RAW grid — [(sheet_name, [[cell, …], …])], every cell a string,
     NO header inferred — so the onboarding intake can find the header row itself (a statement often
     carries a title block above it) and list continuation sheets (onboarding_intake.stitch_sheets,
-    which reuses multisheet.same_header / is_header_echo). Same CSV encoding rule as _read_upload_df."""
+    which reuses multisheet.same_header / is_header_echo). Same CSV encoding rule as _read_upload_df.
+
+    And the same CONTAINER rule (§COMMCALC-07.9): a PDF is read through `pdf_table`, BY SIGNATURE.
+    This is `_read_upload_df`'s twin — the onboarding intake reaches a statement through this one —
+    and putting the PDF branch on only one of the two would be the same defect with a different door
+    number, which is what "find the siblings before you ship" means.
+    """
+    from app.modules.commcalc import pdf_table as _pdfr
+    from app.modules.commcalc import xlsx_tolerant as _xlr
+    raw = bytes(contents or b"")
+    if _pdfr.looks_like_pdf(raw):
+        rows = _pdfr.read_rows(raw)
+        if not rows:
+            raise ValueError(_pdfr.NO_TABLE_NOTE)
+        # ONE grid, named for what it is: a PDF has no sheets, and calling it "Sheet1" would let a
+        # caller's continuation-sheet logic believe there might be a second one.
+        return [("pdf", [list(r) for r in rows])]
     fname = (filename or "").lower()
-    if fname.endswith((".csv", ".txt")):
+    if fname.endswith((".csv", ".txt")) and not _xlr.looks_like_workbook(raw):
         # csv.reader, not pd.read_csv: a title block above the header has FEWER fields than the data
         # rows, and pandas' C engine sizes every row by the first line and refuses the file. Same
         # two-encoding rule as _read_upload_csv (utf-8-sig, then cp1252).
