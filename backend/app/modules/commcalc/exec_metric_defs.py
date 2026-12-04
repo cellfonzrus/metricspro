@@ -278,3 +278,101 @@ def bucket_coverage(sale_rows, resolved, buckets=LINE_BUCKETS, top_n=5):
                 f"column reads 0 — set them under Metric definitions.")
     return {'scanned': scanned, 'gaps': gaps, 'matched': matched,
             'not_applicable': not_applicable, 'note': note}
+
+
+# ── THE FIX THAT TRAVELS WITH THE WARNING (§COMMCALC-99) ──────────────────────────────────────────
+# Owner, 2026-12-04, of the coverage banner above: *"show a way to fix them along with this message
+# otherwise it does not mean anything, show the entire workflow and process to get these fixed"*.
+#
+# THE CLASS, named rather than the instance. A warning that names a stored setting as the fix must be
+# able to REACH that setting, with EVERY answer the fix can take. The banner pointed at ⚙ Metric
+# definitions, and that panel could express only one of the two answers a gap actually has:
+#
+#   (a) THE WORDS ARE WRONG — the tenant has such lines, spelled differently. The measurement that
+#       answers this already exists (`line_class.suggest_metric_rules`: candidate words drawn from the
+#       tenant's OWN values, with the count each would catch and a preview of the whole proposal), and
+#       was reachable only through the one-time onboarding wizard, which needs a file key. A recurring
+#       report cannot be repaired through a first-time door.
+#   (b) THE TENANT HAS NO SUCH LINE — the 0 is the correct answer. `applicable=false` (mig 963) is
+#       exactly this answer, and it had NO WRITER and NO UI: it was seeded by SQL for the house org
+#       and never wired, so the only reachable answer was the one that could not help. A registry
+#       whose callers cannot write it is not a fix (CLAUDE.md §19.18, third occurrence).
+#
+# Measured live 2026-12-04 on the tenant that reported it: 57,153 sales lines over 23 months, ONE
+# department (`activations (price sheet)`), and not one line carrying a bill-payment or activation-fee
+# word in department, category or product name. No token can be right there — the feed is a carrier
+# price-sheet extract, not a retail transaction export. Answer (b) is the honest one, and it was the
+# unreachable one. That is why a built-in default for THIS tenant's carrier is NOT the fix either: a
+# retail store on the same carrier does take bill payments, so a preset asserting otherwise would be
+# one tenant's shape answering for every tenant (the 2026-10-30 directive).
+#
+# THIS FUNCTION IS THE ONE HOME for "what can be done about this gap". Callers DEREFERENCE `fix.kind`;
+# a surface that re-derives it from `len(candidates)` is the second copy that will drift, and
+# harness_metric_gap_fixable.py fails the build if one appears.
+
+FIX_TOKENS = 'tokens'            # candidate words were measured in the tenant's own values
+FIX_DECLARE_ABSENT = 'declare_absent'   # no candidate word occurs at all — the lines are not here
+FIX_DISAGREEMENT = 'disagreement'       # the two readings of "matched" disagree; offer no button
+
+
+def coverage_with_fixes(coverage, suggestion=None):
+    """`bucket_coverage` output with each gap carrying the FIX it admits of. PURE; never raises.
+
+    `suggestion` is `line_class.suggest_metric_rules(rows, resolved)` over THE SAME rows — the one
+    measurement of "what should these tokens be". Pass None (or an unusable payload) and every gap
+    reports `FIX_DECLARE_ABSENT` with no candidates, which is the truthful degraded answer: nothing
+    was measured, so no word can be proposed, and marking the bucket absent is still open.
+
+    Each gap gains:
+        fix = {'kind': FIX_*, 'candidates': [{'field','token','lines'}…], 'proposal': {…}|None,
+               'preview': int|None, 'rules': {…}}
+    and the payload gains `fixable` (the buckets with a token proposal) and `absent` (the buckets with
+    no candidate word anywhere), so a caller never counts a list to learn a verdict.
+
+    THE DISAGREEMENT CASE is load-bearing, not defensive dressing. Two functions answer "how many
+    lines did this bucket match" — the detector and the suggester — and they must be given the same
+    rows and the same skip. If they ever disagree, the gap says so and offers NO button, because
+    applying words measured over a different slice than the one that reported the 0 would be a fix
+    aimed at a question nobody asked.
+    """
+    cov = dict(coverage or {})
+    sug_buckets = ((suggestion or {}).get('buckets') or {}) if isinstance(suggestion, dict) else {}
+    if not isinstance(sug_buckets, dict):
+        sug_buckets = {}
+    gaps, fixable, absent = [], [], []
+    for g in (cov.get('gaps') or []):
+        gap = dict(g or {})
+        bucket = gap.get('bucket')
+        _raw_item = sug_buckets.get(bucket)
+        item = _raw_item if isinstance(_raw_item, dict) else None
+        cands = [c for c in ((item or {}).get('candidates') or []) if isinstance(c, dict)]
+        proposal = (item or {}).get('proposal')
+        if item is not None and int(item.get('matched') or 0) != 0:
+            kind, cands, proposal, preview = FIX_DISAGREEMENT, [], None, None
+        elif cands and isinstance(proposal, dict) and proposal:
+            kind, preview = FIX_TOKENS, (item or {}).get('preview')
+        else:
+            kind, cands, proposal, preview = FIX_DECLARE_ABSENT, [], None, None
+        gap['fix'] = {'kind': kind,
+                      'candidates': [{'field': c.get('field'), 'token': c.get('token'),
+                                      'lines': int(c.get('lines') or 0),
+                                      'samples': list(c.get('samples') or [])}
+                                     for c in cands],
+                      'proposal': proposal, 'preview': preview,
+                      'rules': dict((gap.get('rules') or {}) or {})}
+        if kind == FIX_TOKENS:
+            fixable.append(bucket)
+        elif kind == FIX_DECLARE_ABSENT:
+            absent.append(bucket)
+        gaps.append(gap)
+    cov['gaps'] = gaps
+    cov['fixable'] = fixable
+    cov['absent'] = absent
+    if gaps:
+        cov['fix_note'] = (
+            (f"{len(fixable)} of {len(gaps)} can be fixed by applying words measured in this tenant's own data. "
+             if fixable else "")
+            + (f"{len(absent)} match no candidate word at all — either this tenant has no such line "
+               f"(mark it not applicable) or the feed carrying it has not been uploaded. "
+               if absent else "")).strip() or None
+    return cov

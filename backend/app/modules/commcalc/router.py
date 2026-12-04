@@ -36954,8 +36954,24 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
     #    2026-09-04). Reported over the SAME filter-applied `rows` the numbers come from, naming the
     #    department/category values that DID occur so the fix is one settings edit. DISPLAY-ONLY, pure,
     #    never raises; no gap (a normally-configured tenant) → note None → the UI banner stays hidden.
+    #    §COMMCALC-99 (owner 2026-12-04: "show a way to fix them along with this message otherwise it
+    #    does not mean anything"): each gap travels with the FIX it admits of, folded by the ONE home
+    #    `exec_metric_defs.coverage_with_fixes`. The measurement it folds in is the suggester that
+    #    already existed for the onboarding step (`line_class.suggest_metric_rules` — candidate words
+    #    read out of THIS tenant's own values, each with the lines it would catch, and a preview of the
+    #    whole proposal); a recurring report may not be repairable only through a first-time wizard
+    #    door. SAME `rows`, and NO skip on either reading, so the detector's "matched 0" and the
+    #    suggester's are one answer to one question — `coverage_with_fixes` refuses to offer a button
+    #    if they ever disagree. Measured only when there IS a gap, so a healthy tenant pays nothing.
     try:
-        _metric_cov_ex = _emd.bucket_coverage(rows, _exec_metric_config(client, org_id, with_sources=True))
+        _ex_res = _exec_metric_config(client, org_id, with_sources=True)
+        _metric_cov_ex = _emd.bucket_coverage(rows, _ex_res)
+        if _metric_cov_ex.get('gaps'):
+            try:
+                _ex_sug = _lc.suggest_metric_rules(rows, _ex_res, hints=(_line_rules_of(acfg) or {}).get('metric_hints'))
+            except Exception:
+                _ex_sug = None
+            _metric_cov_ex = _emd.coverage_with_fixes(_metric_cov_ex, _ex_sug)
     except Exception:
         _metric_cov_ex = {'scanned': 0, 'gaps': [], 'matched': {}, 'note': None}
 
@@ -38650,9 +38666,14 @@ def put_metric_source_config(body: PutMetricSourceIn, org_id: str = ORG_ID):
 @router.get("/exec-metric-config")
 def get_exec_metric_config(org_id: str = ORG_ID):
     """The tenant's Executive-MTD metric DEFINITIONS (config, falling back to code defaults). Drives the
-    admin-editable 'Metric definitions' panel — SAP-configurable, no hard-coded classifier."""
+    admin-editable 'Metric definitions' panel — SAP-configurable, no hard-coded classifier.
+
+    `with_sources=True` since §COMMCALC-99: the panel needs the TWO facts it could not see — where each
+    definition came from ('tenant' / 'carrier_preset' / 'default', so an inherited preset never reads as
+    a choice the tenant made) and whether the bucket is already declared not applicable. Both are
+    ADDITIVE keys beside `rules`/`basis`; no computed figure reads this endpoint."""
     require_org(org_id)
-    cfg = _exec_metric_config(sb(), org_id)
+    cfg = _exec_metric_config(sb(), org_id, with_sources=True)
     return {"buckets": list(_EXEC_BUCKETS), "config": cfg}
 
 
@@ -38660,6 +38681,11 @@ class PutExecMetricConfigIn(LaxModel):
     bucket: str = ""
     rules: Any = None
     basis: Any = None
+    # §COMMCALC-99 — THE ANSWER THAT HAD NO WRITER. `applicable=false` (mig 963) is "this tenant has no
+    # such line, the 0 is correct"; the column was seeded by SQL for the house org and nothing could
+    # write it, so the only answer reachable from the app was the one that cannot help a tenant whose
+    # feed carries no such line at all. None = leave it as it is (every pre-existing caller unmoved).
+    applicable: Any = None
 
 
 @router.put("/exec-metric-config")
@@ -38681,14 +38707,21 @@ def put_exec_metric_config(body: PutExecMetricConfigIn, org_id: str = ORG_ID):
     # column) still takes the legacy target — the same column ladder _exec_metric_config reads with.
     row = {'org_id': org_id, 'bucket': bucket, 'rules': rules, 'basis': basis,
            'updated_at': _datetime.now(_timezone.utc).isoformat()}
+    # `applicable` is written only when the caller SAID something about it, and the column ladder below
+    # degrades exactly like _exec_metric_config's read: a pre-963 database (no such column) still takes
+    # the write, minus the flag. A caller that omits it writes byte-identically to before.
+    _app = None if body.applicable is None else bool(body.applicable)
+    _rows = [({**row, 'applicable': _app} if _app is not None else None), row]
     errors = []
-    for _row, _target in (({**row, 'carrier': None}, 'org_id,bucket,carrier'), (row, 'org_id,bucket')):
-        try:
-            sb().schema('commcalc').table('exec_metric_config').upsert(_row, on_conflict=_target).execute()
-            return {"ok": True, "bucket": bucket, "conflict_target": _target}
-        except Exception as e:
-            errors.append(f"{_target}: {str(e)[:160]}")
-    return {"ok": False, "hint": "exec_metric_config could not be written (mig 204 / 962)", "error": " | ".join(errors)[:400]}
+    for _base in [r for r in _rows if r is not None]:
+        for _row, _target in (({**_base, 'carrier': None}, 'org_id,bucket,carrier'), (_base, 'org_id,bucket')):
+            try:
+                sb().schema('commcalc').table('exec_metric_config').upsert(_row, on_conflict=_target).execute()
+                return {"ok": True, "bucket": bucket, "conflict_target": _target,
+                        "applicable": _row.get('applicable', True)}
+            except Exception as e:
+                errors.append(f"{_target}: {str(e)[:160]}")
+    return {"ok": False, "hint": "exec_metric_config could not be written (mig 204 / 962 / 963)", "error": " | ".join(errors)[:400]}
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
