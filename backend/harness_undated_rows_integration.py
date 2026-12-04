@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""INTEGRATION — the REAL mapped ingest refuses the owner's file and writes NOTHING (§COMMCALC-96).
+"""INTEGRATION — the REAL mapped ingest refuses the owner's file and writes NOTHING (§COMMCALC-97).
 
 The companion to `harness_undated_rows_refused.py`, split by DEPENDENCY: this drives the shipped
 `commcalc.router._ingest_mapped_df`, which imports FastAPI and pandas, so it runs in the CI job that

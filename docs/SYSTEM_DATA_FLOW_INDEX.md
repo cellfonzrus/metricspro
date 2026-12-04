@@ -223,7 +223,7 @@ Primary code homes:
 | COMMCALC-93 | **A goal type names what measures it, or it is a goal somebody has to type in** | *"im not able to add a target for tablets as a goal in vzone , im sure that is not avaivle in other tenansta also , need to let the user decide what goals are tehre rather than have them hard coded"* (owner 2026-12-03) — and he was right, and it was wider than it read. `target_axis([])` is Vzone's axis, because Vzone holds ZERO `closing_count_field_def` rows, and it returned exactly four categories: activations, upgrades, byod, accessories — physical columns on `commcalc.targets` since mig `006`, spelling ONE tenant's wireless vocabulary. Across all four tenants **fifteen** categories are declared (house 4, Luxelink 4, NY Logistics 7, Vzone 0) and **not one is a tablet**, so Tablets was unreachable everywhere. The machinery to declare a goal type had existed since mig `1072` and been targetable since mig `1074`; what was missing is that **"what answers this goal's ACHIEVED figure" had exactly TWO answers, both written in code** — `source_of` read `SOURCE_SALES_FEED if cat in BUILTIN_UNITS else SOURCE_DECLARED`, so a tenant could add a goal type but only one a rep hand-types at closing every day, while the platform's ONE device classifier has named a tablet sale since 2026-09-28. Mig `1144` lets a goal type POINT at it: `goal_measure` = `device_class:<class>`, dereferencing `installment_category.CATEGORY_KEYS` so no product or carrier word is created, and counting SALES not lines (a tablet activation carries a tablet line, a "Min $50 tablet plan" line and a SIM line — three rows of one sale, which is what `resolve_chain_category`'s priority ladder exists for). **ONE AUTHORITY PER GOAL TYPE, NEVER A SUM**: where a measure is named the feed answers and the typed figure is DROPPED — §ACCOUNT-03 at the goal grain, where measured labour added ON TOP of approved salary counted $86,369.22 of LuxeLink October twice. The second half of the report was DISCOVERABILITY: the editor sits on the Closing screen and the search index called it *"Cash Count Setup"*, which is what denomination counting is called, so an owner looking for where to add a goal could not find it and concluded the list was hard-coded. It was not; the door was unmarked. NULL stays the rep's declaration, so every one of the fifteen live categories and all four built-ins are byte-for-byte unmoved. |
 | COMMCALC-94 | **A store summary reports a goal the TENANT picked, and the rep row carries that goal too** | *"i addded the tablets to teh target but it does not appear int eh store target and neifther it gives the emplloye target"* (owner 2026-12-03, within the hour of §COMMCALC-93 going live). MEASURED FIRST AND THE SERVER WAS ALREADY COMPLETE: Vzone's `target_axis` carries `tablets`, `/targets/{period}/summary` returns its monthly **70** / today **8.2** / need **70** for store Ave U, `/calendar` carries it per day, and §COMMCALC-92's `rep_targets` already splits it by scheduled hours — Mailk **31** (214 hrs), Shweta **21** (144), Shakhnozakhon **18** (128), footing to 70 exactly. Not one figure was missing or wrong. **TWO TABLES could not print any of it.** "Store Summary — Activations & Trending", the main table on Daily Targets, read `s.categories?.activations` and `s.categories?.accessories` BY NAME behind a FIXED list of column headers, so **no declared goal has ever been able to appear on it in any tenant** — not a tablet, not NY Logistics' drop-offs or printing, not one of the fifteen; and its own title said "Activations", which is how it survived §CORE-44's sweep of nine hard-coded category lists, because it does not LOOK like one. "Reps at this store" filtered the axis to `source === 'sales_feed'` and then to keys present on the per-rep MTD payload, which answers only the four built-ins — so a declared goal had no per-rep column even once a measure was named, and the target the server had computed for each person went nowhere: that is the whole of *"neither it gives the employee target"*. The **EXPORT** read activations by name too, so a reader who switched the table exported a sheet answering a different question under identical headers. ONE home, `lib/store-summary.ts`, answers both tables and the sheet: the goal is **picked** from the tenant's own axis (pick-don't-type, and the opening goal is the axis's first entry rather than a word in this file), a cell asks the PAYLOAD what it carries, and a figure the payload lacks is a dash and a blank export cell — **never 0**, because a plausible-looking zero reads as "the store sold none". A rep cell prints that person's own goal even where no per-rep achieved figure exists, which is the honest statement of what the platform knows today. Locked by `harness_store_summary_goal.py` (46 checks, armed: reintroducing either literal reddens it). |
 | COMMCALC-95 | **A landing reports on the READ as well as the write** | *"i uploaded already earlier today"* — and he had. 847 invoices into `commcalc.raw_sales_invoice` and 1,790 into `raw_sales_invoice_tender`, covering the exact months whose P&L was wrong, `status: ok`, and a trace note that reads like reassurance (*"replaced ONLY this file's slice … derived each row's period from its own date"*). **No report reads either table** (§30.13), so the P&L stayed wrong, nothing told him, and the file he actually needed — `sales-by-product-report.xlsx`, which lands in `raw_sales` — went unuploaded for two more months. Why is "did the rows arrive" a different question from "will anything ever read them", why was the answer already declared in the registry and dereferenced by nobody for the fourth time, and why does an UNDECLARED table stay silent rather than warn? |
-| COMMCALC-96 | **A file whose rows cannot be DATED is refused with the reason, not by the database** | *"❌ Import failed: Something went wrong saving or loading this."* — 8,279 rows, on a screen whose own instructions promise *"each row is booked to the month of its own date"*. The real error, from `upload_trace`: `null value in column "period" of relation "raw_sales_product" violates not-null constraint`, **0 rows saved**. Not one row of 8,279 could be dated, because that org's mapping points its date field at a header called `Created On` and the file's date column is `Sold On`. Why did a landing that already KNEW the count (`undated_rows` was computed and ignored) insert anyway, why is a NOT NULL constraint the right last line of defence and the wrong first one, and why does `raw_sales` — the table that actually feeds the reports — have the same constraint? |
+| COMMCALC-97 | **A file whose rows cannot be DATED is refused with the reason, not by the database** | *"❌ Import failed: Something went wrong saving or loading this."* — 8,279 rows, on a screen whose own instructions promise *"each row is booked to the month of its own date"*. The real error, from `upload_trace`: `null value in column "period" of relation "raw_sales_product" violates not-null constraint`, **0 rows saved**. Not one row of 8,279 could be dated, because that org's mapping points its date field at a header called `Created On` and the file's date column is `Sold On`. Why did a landing that already KNEW the count (`undated_rows` was computed and ignored) insert anyway, why is a NOT NULL constraint the right last line of defence and the wrong first one, and why does `raw_sales` — the table that actually feeds the reports — have the same constraint? |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -27466,7 +27466,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-93 | commcalc |
 | COMMCALC-94 | commcalc |
 | COMMCALC-95 | commcalc |
-| COMMCALC-96 | commcalc |
+| COMMCALC-97 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -60108,9 +60108,9 @@ integration proof declares the live table's 17 columns and fails the build if th
 **See also:** §ACCOUNT-08 (the contra credit with no cost — the other half of the same report) §
 §CORE-66 (the month with no year, the first half) § §30.13 (what reads the invoice tables) § §19.18
 (a fact given a home and not wired to its callers) § §19.25 (a harness in the wrong CI job).
-## §COMMCALC-96. A FILE WHOSE ROWS CANNOT BE DATED IS REFUSED WITH THE REASON (owner report 2026-12-03)
+## §COMMCALC-97. A FILE WHOSE ROWS CANNOT BE DATED IS REFUSED WITH THE REASON (owner report 2026-12-03)
 
-### §COMMCALC-96.1 The instance, measured live
+### §COMMCALC-97.1 The instance, measured live
 
 2026-12-03 23:09 UTC, org Vzone, `sales-by-product-report (1).xlsx` through the mapped ingest. The
 screen's own instructions read *"Leave Period empty, then Import file → load data — each row is booked
@@ -60128,7 +60128,7 @@ not-null constraint`.
 exactly what the same org's `sales` mapping uses, and why that key's uploads worked all year. So the
 derivation looked for a column that is not in the file, dated nothing, and the import inserted anyway.
 
-### §COMMCALC-96.2 The class, not the instance
+### §COMMCALC-97.2 The class, not the instance
 
 **A landing promised something, could not do it, and wrote anyway.** The promise is printed on the
 screen. The check that it was KEPT did not exist — and the number was already in hand:
@@ -60141,7 +60141,7 @@ person can act on, and a generic handler turns it into a shrug. 34 tables declar
 **`raw_sales` among them** — so this is not one org's mis-mapped row: it bites the very door the owner
 was then told to use.
 
-### §COMMCALC-96.3 One home
+### §COMMCALC-97.3 One home
 
 `data_lineage_registry.period_required(table)` — does that table declare `period NOT NULL`
 (`PERIOD_REQUIRED_TABLES`, measured from the live schema 2026-12-03; an unknown table answers False,
@@ -60159,7 +60159,7 @@ the schema and the file, so no tenant can be told something another is not. And 
 contains the database's own words — `null value in column "period" … violates not-null constraint` is
 precisely what the owner could already not act on.
 
-### §COMMCALC-96.4 Where it fires
+### §COMMCALC-97.4 Where it fires
 
 `router._ingest_mapped_df`, inside the `if not period` branch the derivation already guards, **before
 the insert**, reading the tenant's own mapped header out of the `rules` already in scope (no second
@@ -60167,7 +60167,7 @@ query, no guess at what the column might be called). A caller that NAMED a perio
 unaffected — the derivation does not even run. `derive_row_periods` itself is unchanged: it still
 reports and does not decide.
 
-### §COMMCALC-96.5 What is locked
+### §COMMCALC-97.5 What is locked
 
 * `backend/harness_undated_rows_refused.py` — **43 checks**, DB-free, stdlib only, written FIRST and
   verified RED. §A which tables require a period (including that `raw_sales` does, so the fix cannot
@@ -60181,7 +60181,7 @@ reports and does not decide.
   file plus a named period both landing exactly as before.
 * Both wired into `carrier-vocab-guard.yml` in the same PR (§19.25 placement).
 
-### §COMMCALC-96.6 Siblings and what was NOT done
+### §COMMCALC-97.6 Siblings and what was NOT done
 
 * **§CORE-66** is this rule's sibling at the other end: a month with no YEAR is refused at a landing.
   This is a row with no DATE AT ALL. Same principle — never invent the month, say what is missing —

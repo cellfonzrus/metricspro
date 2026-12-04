@@ -410,7 +410,7 @@ COMMISSION_CALC_FEEDS = (
 # reading one of them, moving it into COMMISSION_CALC_FEEDS is the whole change; no lander is touched.
 SALES_SIBLING_TABLES = ("raw_sales_invoice", "raw_sales_invoice_tender", "raw_sales_product")
 
-# ── A FILE WHOSE ROWS CANNOT BE DATED IS REFUSED, NOT INSERTED (owner report 2026-12-03, §COMMCALC-96)
+# ── A FILE WHOSE ROWS CANNOT BE DATED IS REFUSED, NOT INSERTED (owner report 2026-12-03, §COMMCALC-97)
 # The owner uploaded 8,279 rows on a screen that promises *"each row is booked to the month of its own
 # date"* and got *"Something went wrong saving or loading this."* The real error, from `upload_trace`:
 # `null value in column "period" of relation "raw_sales_product" violates not-null constraint`, 0 rows

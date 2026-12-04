@@ -4766,7 +4766,7 @@ def _ingest_mapped_df(org_id, report_key, table, rules, df, *, period="", carrie
     if not period:
         mapped, dated_n = column_mapping.derive_row_periods(mapped, report_key, sb(), org_id)
         undated_rows = len(mapped) - dated_n
-        # The REFUSAL that this count earns lives further down (§COMMCALC-96), after the landing
+        # The REFUSAL that this count earns lives further down (§COMMCALC-97), after the landing
         # identity gate, so that a file mapped through the WRONG LAYOUT still hears the more
         # specific "nobody can read this" sentence rather than a complaint about its dates.
     # (c) A BLANK IDENTIFIER IS NULL, NOT '' (owner bug report 2026-09-16). apply_transform yields the
@@ -4855,7 +4855,7 @@ def _ingest_mapped_df(org_id, report_key, table, rules, df, *, period="", carrie
         raise HTTPException(400, msg)
 
     # ── …AND THE LANDING KEPT ITS OTHER PROMISE TOO: EVERY ROW IS BOOKED TO ITS OWN MONTH
-    #    (owner report 2026-12-03, §COMMCALC-96). The screen promises "each row is booked to the
+    #    (owner report 2026-12-03, §COMMCALC-97). The screen promises "each row is booked to the
     #    month of its own date"; `derive_row_periods` already returned how many rows it stamped and
     #    the caller already computed `undated_rows`, and NOTHING ACTED ON IT. The import inserted the
     #    undated rows and let Postgres refuse the batch with `null value in column "period" …

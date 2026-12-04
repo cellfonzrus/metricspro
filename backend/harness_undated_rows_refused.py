@@ -1,4 +1,4 @@
-"""PROOF — a file whose rows cannot be DATED is refused with the reason, not by the database (§COMMCALC-96).
+"""PROOF — a file whose rows cannot be DATED is refused with the reason, not by the database (§COMMCALC-97).
 
 OWNER REPORT 2026-12-03, 23:09 UTC. The owner uploaded `sales-by-product-report (1).xlsx` — 8,279
 rows — on a screen whose own instructions read *"Leave Period empty, then Import file → load data —
