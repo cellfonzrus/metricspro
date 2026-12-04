@@ -157,7 +157,7 @@ check("C3 the platform total is pinned too, so a module split cannot launder deb
       sum(r["writes_cannot_ask"] for r in SWEEP) <= cov.PLATFORM_CEILING,
       f"{sum(r['writes_cannot_ask'] for r in SWEEP)} > {cov.PLATFORM_CEILING}")
 
-# ── the SAME ratchet on READS, added 2026-12-03 (§COMMCALC-95) ────────────────────────────────────
+# ── the SAME ratchet on READS, added 2026-12-03 (§COMMCALC-96) ────────────────────────────────────
 # A blind READ is what the owner's "Fix it" was actually about: six commcalc sweep screens gated
 # every SAVE and left every GET beside it open, so the mailbox address, the IMAP and FTP hosts, the
 # portal URL and the filename routing rules were readable by any signed-in member of the tenant —

@@ -93,6 +93,9 @@ type Commit2 = {
     tender_recon?: TenderRecon; tender_basis?: { basis: string; label: string; source: string; written?: { written?: boolean; error?: string } | null }
     shows_in?: import('@/lib/report-kinds').ShowsIn | null }
   state: { saved: boolean; reason?: string }
+  // WILL ANY REPORT READ WHAT JUST LANDED? (index §COMMCALC-95) — the READ half of a successful
+  // import, which this screen never reported. 'undeclared' for most tables and says nothing.
+  reach?: string; reach_note?: string
 }
 
 export const STAGE2_STEPS: [string, string][] = [
@@ -761,6 +764,16 @@ export function Stage2Flow({ state, who, reloadState, instanceKey, setInstanceKe
               <div style={{ ...card, borderColor: commitRes.ok && commitRes.verified !== false ? 'var(--c-bg-16a34a)' : commitRes.recorded ? 'var(--c-bg-f59e0b)' : 'var(--c-bg-ef4444)', background: commitRes.ok && commitRes.verified !== false ? 'rgba(22,163,74,.06)' : commitRes.recorded ? 'rgba(245,158,11,.08)' : 'rgba(239,68,68,.06)', marginBottom: 12 }}>
                 <div style={{ fontWeight: 700, fontSize: 15 }}>{commitRes.ok && commitRes.verified !== false ? 'Saved and verified' : commitRes.recorded ? 'Recorded as received — no destination yet' : commitRes.ok ? 'Rows landed, but NOT verified' : 'Saved, but NOT verified'} — {title}</div>
                 {(!commitRes.ok || commitRes.verified === false) && <ul style={{ margin: '6px 0 0 18px', color: commitRes.recorded ? 'var(--c-fg-b45309)' : 'var(--c-fg-ef4444)', fontSize: 13 }}>{commitRes.problems.map((p2, i) => <li key={i}>{p2}</li>)}</ul>}
+                {/* The import succeeded AND nothing reads where it landed (§COMMCALC-95). Not an
+                    error — the rows are really there — so it sits inside the green card rather than
+                    turning it red, and it is the first thing read after the headline. */}
+                {!!commitRes.reach_note && (
+                  <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, fontSize: 13,
+                                border: '1px solid var(--c-bg-f59e0b)', background: 'rgba(245,158,11,.10)',
+                                color: 'var(--c-fg-b45309)' }}>
+                    <b>These rows reach no report yet.</b> {commitRes.reach_note}
+                  </div>
+                )}
                 {commitRes.ok && commitRes.verified === false && commitRes.activation_gate?.blocked && (
                   <div style={{ marginTop: 6 }}><button style={{ ...primary, fontSize: 12, padding: '4px 10px' }} onClick={() => setStep('2.5a')}>Map what counts as an activation (2.5a)</button></div>
                 )}

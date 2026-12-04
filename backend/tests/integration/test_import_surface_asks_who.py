@@ -1,6 +1,6 @@
 """Integration: every screen on the commcalc IMPORT SURFACE asks what the caller may do.
 
-Index §COMMCALC-95. Owner, 2026-12-03, in reply to being told that this module's RBAC was enforced
+Index §COMMCALC-96. Owner, 2026-12-03, in reply to being told that this module's RBAC was enforced
 in the browser only: *"Fix it"*.
 
 WHAT ONLY THE WIRING CAN PROVE, and why each claim is here rather than in the DB-free lock

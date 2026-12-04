@@ -233,17 +233,32 @@ def _write_upload_trace(org_id, *, source="manual", filename=None, upload_type=N
         if isinstance(res.get("xreport_diag"), dict):
             guard = {"note": (str(res.get("note"))[:500] if res.get("note") else None),
                      "xreport_diag": res.get("xreport_diag")}
+        # WILL ANY REPORT READ WHAT JUST LANDED? (§COMMCALC-95) — the second question a landing owes
+        # the person, beside "did the rows arrive". Dereferenced from the registry, which is where
+        # the fact lives; this writer names no table of its own, and an UNDECLARED table stamps
+        # nothing, so a reader whose surfaces were never measured is never guessed at.
+        _target = tr.get("target_table") or _TRACE_TARGET_TABLE.get(upload_type)
+        _reach, _reach_note = _lineage.reader_reach(_target)
+        # It rides `note` and `guard`, which already exist. NOT a new column: `write_trace` swallows
+        # a failed insert by design, so an undeclared column would void the whole trace row rather
+        # than add a field — the loudest version of the silence this change is about (§19.25).
+        if _reach_note:
+            guard = (guard if isinstance(guard, dict) else ({"note": guard} if guard else {}))
+            guard = {**guard, "reach": _reach, "reach_note": _reach_note}
         row = {
             "org_id": org_id, "source": source, "filename": filename,
             "upload_type": upload_type,
-            "target_table": tr.get("target_table") or _TRACE_TARGET_TABLE.get(upload_type),
+            "target_table": _target,
             "rows_in": tr.get("rows_in"),
             "rows_saved": (int(rows_saved) if isinstance(rows_saved, (int, float)) else None),
             "status": status, "skipped": (str(skipped) if skipped else None),
             "guard": guard if isinstance(guard, (list, dict)) else ({"note": guard} if guard else None),
             "periods": tr.get("periods"), "date_counts": tr.get("date_counts"),
             "duration_ms": (int(duration_ms) if duration_ms is not None else None),
-            "note": (str(res.get("note"))[:500] if res.get("note") else None),
+            # the READ verdict goes FIRST, because the write note reads like reassurance and the
+            # person stops there ("replaced ONLY this file's slice …" — the reported instance).
+            "note": (" ".join(x for x in (_reach_note, str(res.get("note") or "")) if x)[:500]
+                     or None),
             "error": (str(error)[:800] if error else None),
         }
         _ingest_record.write_trace(sb(), row)
@@ -3530,7 +3545,7 @@ def _import_admin_strict():
 def _require_import_admin(authorization, org_id):
     """REACHING an IMPORT CHANNEL (portal credentials, mailbox rules, schedules) is a settings action.
 
-    READS TOO, from 2026-12-03 (index §COMMCALC-95). This gate was written for the EDIT and put on
+    READS TOO, from 2026-12-03 (index §COMMCALC-96). This gate was written for the EDIT and put on
     the edit alone, and "the surface is gated" was then read off the Save button. It was not: each
     of the six sweep config screens had a gated PUT and an OPEN GET beside it, so any signed-in
     member of the tenant could read back the mailbox address, the IMAP/FTP host, the portal URL and
@@ -3561,7 +3576,7 @@ def _require_import_admin(authorization, org_id):
     token" and 401s a caller that may already be gated. Two exist across the tree: `supply` passes
     the operator's token through to `save_data_source`, and `supply`'s catalog read reaches the
     live-login WORK through `_live_login_start_body` (the act, not the route) behind its own
-    `_require_vendor_admin` — §COMMCALC-95 states why. `harness_commcalc_import_authority.py` §F
+    `_require_vendor_admin` — §COMMCALC-96 states why. `harness_commcalc_import_authority.py` §F
     fails the build if a third one appears. Break-glass anyway: IMPORT_ADMIN_STRICT=0."""
     try:
         from app.modules.core.router import _uid_from_token, _resolve_caller, _can_edit_setting
@@ -3576,7 +3591,7 @@ def _require_import_admin(authorization, org_id):
         raise HTTPException(401, "Sign in to see or change import connections.")
     try:
         # RESOLVED AS THE TENANT BEING ASKED ABOUT, not as whichever membership happens to be the
-        # login's default (§COMMCALC-95, 2026-12-03). `active_org` is honoured only when it names one
+        # login's default (§COMMCALC-96, 2026-12-03). `active_org` is honoured only when it names one
         # of this login's own memberships, so passing the request's org here cannot invent access —
         # it makes a MULTI-TENANT operator's role in THIS tenant the role that answers, which is the
         # only reading of "may you see this connection" that is true for every tenant.
@@ -3594,7 +3609,7 @@ def _require_import_admin(authorization, org_id):
     # tenant_middleware exists for exactly that), so the tenant test below is not applied to them.
     if caller.get("super_admin"):
         return caller
-    # ★ THE TENANT TEST, added 2026-12-03 (§COMMCALC-95). ★ `MULTI_TENANT_ENFORCE` is OFF by
+    # ★ THE TENANT TEST, added 2026-12-03 (§COMMCALC-96). ★ `MULTI_TENANT_ENFORCE` is OFF by
     # default (app/main.py), so the middleware's org_id rewrite cannot be relied on to have already
     # pinned the tenant: without this, a member of ANOTHER tenant holding `import_health` in their
     # own org could read this org's mailbox, IMAP/FTP host and portal rules by passing `?org_id=`.
@@ -8861,10 +8876,16 @@ def _intake_commit_stage2(client, org_id, ctx, att, typed_total, who, fname):
         blocking_reason=("; ".join(problems) if problems else ""), by=who)
     # a CONFIRMED layout is learned (mig 1010 report_signature: header names only) — only on ok
     learned = _intake_learn_signature(client, org_id, ctx, kind, layout=report_key) if ok else {"learned": False, "reason": "not confirmed"}
+    # WILL ANY REPORT READ WHAT JUST LANDED? (§COMMCALC-95). The trace is a DEBUG surface nobody
+    # opens after a green upload, so the verdict also rides the answer the browser gets. Not a
+    # `problem` and not a block: the rows really did land and the import really did succeed — it is
+    # the READ half, which this screen has never reported, and an UNDECLARED table adds nothing.
+    _reach, _reach_note = _lineage.reader_reach(ctx["target_table"])
     return {"ok": ok, "verified": verified, "activation_gate": gate, "problems": problems, "saved": landed["saved"], "source_kind": kind,
             "instance_key": ctx["instance_key"], "report_key": report_key, "target_table": ctx["target_table"],
             "mapping_saved": saved_fields, "identity_written": identity_written,
             "verified_numbers": verified_numbers, "state": state, "landing": landed.get("detail"),
+            "reach": _reach, "reach_note": _reach_note,
             "report_kind": learned}
 
 
@@ -19822,7 +19843,7 @@ def _installment_lines(body, sid, org_id):
 
     This writer is DELETE-THEN-INSERT: whatever it does not list is GONE the next time anybody
     presses Save in the plan-installments editor. That has erased money policy three times in this
-    repo (§19.18), so `earned_pct` (mig 1143, §COMMCALC-91) is round-tripped below and
+    repo (§19.18), so `earned_pct` (mig 1143, §COMMCALC-95) is round-tripped below and
     `harness_pct_earned_installments.py` §D fails the build if it stops being.
     """
     return [{
@@ -45016,7 +45037,7 @@ def data_source_pull_diagnostic(sid: str, org_id: str = ORG_ID, authorization: s
 def _live_login_start_body(sid: str, org_id: str, confirm: bool = False) -> dict:
     """Start (or replace) the live-login session for this source — THE ACT, with no gate of its own.
 
-    ★ WHY THE ACT IS NOT THE ROUTE (index §COMMCALC-95, 2026-12-03). ★ `supply` reaches this work
+    ★ WHY THE ACT IS NOT THE ROUTE (index §COMMCALC-96, 2026-12-03). ★ `supply` reaches this work
     IN-PROCESS — `supply/router._read_catalog_via_portal` calls it behind its OWN gate
     `_require_vendor_admin`, the gate §CORE-57.1 ruled on for "sign in at a vendor with the tenant's
     stored password". Calling the ROUTED function from Python binds FastAPI's `Header` default to a

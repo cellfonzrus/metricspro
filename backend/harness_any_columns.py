@@ -150,7 +150,7 @@ def run():
           and meta["migration"] == MIG_1013, meta)
     try:
         from app.modules.commcalc import router as R
-        # THE IMPORT-ADMIN GATE IS NEUTRALISED HERE, DELIBERATELY AND BY NAME (§COMMCALC-95, 2026-12-03).
+        # THE IMPORT-ADMIN GATE IS NEUTRALISED HERE, DELIBERATELY AND BY NAME (§COMMCALC-96, 2026-12-03).
         # These handlers are called IN-PROCESS, so FastAPI's `Header(default="")` binds to a truthy sentinel
         # that the gate reads as "no token" — a 401 that says nothing about what this harness measures. The
         # gate's own behaviour is proved where it belongs: `harness_commcalc_import_authority.py` (every

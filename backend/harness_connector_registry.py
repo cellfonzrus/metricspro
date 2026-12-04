@@ -45,7 +45,7 @@ from app.modules.commcalc import import_audit as IA           # noqa: E402
 from app.modules.commcalc import router as R                  # noqa: E402
 from app.modules.core import import_health as IH              # noqa: E402
 
-# THE IMPORT-ADMIN GATE IS NEUTRALISED HERE, DELIBERATELY AND BY NAME (§COMMCALC-95, 2026-12-03).
+# THE IMPORT-ADMIN GATE IS NEUTRALISED HERE, DELIBERATELY AND BY NAME (§COMMCALC-96, 2026-12-03).
 # These handlers are called IN-PROCESS, so FastAPI's `Header(default="")` binds to a truthy sentinel
 # that the gate reads as "no token" — a 401 that says nothing about what this harness measures. The
 # gate's own behaviour is proved where it belongs: `harness_commcalc_import_authority.py` (every

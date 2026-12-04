@@ -18,7 +18,7 @@ reason and a number. The numbers are a RATCHET — the lock fails if a module's 
 blind route cannot be added quietly, and fails if a count sits well under its pin, so a debt paid
 down must be re-pinned rather than left as slack.
 
-BOTH DIRECTIONS ARE COUNTED, from 2026-12-03 (§COMMCALC-95). The ledger pinned writes only until a
+BOTH DIRECTIONS ARE COUNTED, from 2026-12-03 (§COMMCALC-96). The ledger pinned writes only until a
 surface turned up that had gated every SAVE and left every GET beside it open — 222 of commcalc's
 blind routes were reads, and none of them moved a number this file watched. `reads_cannot_ask` is
 pinned per module beside `writes_cannot_ask`, with `PLATFORM_READ_CEILING` as the platform's own.
@@ -42,12 +42,12 @@ PIN_SLACK = 2
 
 # The whole platform's ceiling, so that splitting a module cannot launder its debt into two rows
 # that each look modest. Measured 2026-11-29: 386; the vendor-portal write of §CORE-57.1 took it to
-# 385, and the 47 commcalc import routes gated on 2026-12-03 (§COMMCALC-95) take it to 358.
+# 385, and the 47 commcalc import routes gated on 2026-12-03 (§COMMCALC-96) take it to 358.
 # storeops' 8 + storevisit's 2 are pinned by their own locks.
 PLATFORM_CEILING = 358
 
 # ── and the same ratchet for READS, added 2026-12-03 ──────────────────────────────────────────────
-# ★ WHY A READ LEDGER AT ALL, and it is the §COMMCALC-95 lesson, not a tidy-up. ★ This file pinned
+# ★ WHY A READ LEDGER AT ALL, and it is the §COMMCALC-96 lesson, not a tidy-up. ★ This file pinned
 # `writes_cannot_ask` and nothing else, on the reading that a blind WRITE is the dangerous one. Then
 # the owner's "Fix it" of 2026-12-03 landed on exactly the opposite shape: commcalc's six sweep
 # config screens GATED EVERY SAVE and left every GET beside it open, so any signed-in member of the

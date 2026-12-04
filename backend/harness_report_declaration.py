@@ -249,7 +249,7 @@ ok("report_declaration" in src_router, "the router dereferences this home")
 # The columns are built in ONE place in the router — `_save_source_reports`, which both the editor's
 # save and §COMMCALC-85's fan-out call. The teeth are the pair: the one home builds them, and the
 # ENDPOINT does not, so a second door cannot grow its own reading of a declaration.
-# ASKED OF THE SYNTAX TREE, NOT OF A CHARACTER WINDOW (2026-12-03, §COMMCALC-95). These three were
+# ASKED OF THE SYNTAX TREE, NOT OF A CHARACTER WINDOW (2026-12-03, §COMMCALC-96). These three were
 # `re.search(r"def <fn>[\s\S]{0,1200}?<call>")` — a 1200-character reach from the `def` line. Adding
 # ONE line to the endpoint (its authorization parameter and the gate call) pushed the real
 # `_save_source_reports(` call past that window, and the lock reported the endpoint had stopped

@@ -1,6 +1,6 @@
 """ONE SURFACE — does a commcalc IMPORT-CHANNEL route ask WHAT THE CALLER MAY DO?
 
-Index §COMMCALC-95. Written 2026-12-03 after the owner, shown the finding, said *"Fix it"*.
+Index §COMMCALC-96. Written 2026-12-03 after the owner, shown the finding, said *"Fix it"*.
 
 THE FINDING, and it is not "no gate exists" — the gate existed and was put on one half.
 `_require_import_admin` has guarded the import channel since 2026-08-06, fail-closed, on core's

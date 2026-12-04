@@ -275,7 +275,7 @@ def _read_catalog_via_portal(client, org_id: str, v: dict, confirm: bool) -> dic
         raise HTTPException(400, "Add the vendor's catalog links first.")
     # The ACT, not the route: `live_login_start` is a FastAPI handler, so calling it from Python
     # binds its `authorization` Header default to a sentinel that reads as "no token" and 401s this
-    # already-gated caller (§COMMCALC-95). `read_vendor_catalog` asked `_require_vendor_admin`
+    # already-gated caller (§COMMCALC-96). `read_vendor_catalog` asked `_require_vendor_admin`
     # above — the gate §CORE-57.1 ruled on for signing in at a vendor — so the gate has been asked.
     from app.modules.commcalc.router import _live_login_start_body
     res = _live_login_start_body(v["data_source_id"], org_id, confirm)

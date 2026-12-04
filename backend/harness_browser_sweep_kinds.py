@@ -236,7 +236,7 @@ _LAUNCH_RE = re.compile(r"from\s+playwright|import\s+playwright|sync_playwright|
 # SERVICE_ROLE=api deploy proxies them to BROWSER_SERVICE_URL or answers a plain 503 — never a fake success);
 # the ones that do not reach a browser must NOT (they would 503 for nothing).
 # `_live_login_start_body(` is the ACT behind commcalc's live-login route, and it is listed here
-# BESIDE the route's own name rather than replacing it (§COMMCALC-95, 2026-12-03). The route grew an
+# BESIDE the route's own name rather than replacing it (§COMMCALC-96, 2026-12-03). The route grew an
 # authorization gate, so `supply` had to stop calling the ROUTED function — a FastAPI `Header`
 # default binds to a truthy sentinel that reads as "no token" — and the moment it called the act
 # instead, `read_vendor_catalog` fell OUT of this harness's derived reach: a browser-reaching
