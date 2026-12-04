@@ -303,6 +303,7 @@ SCHEMA_OF = {
     "auth_event": "core",
     "auth_otp": "core",
     "billing_statement": "core",
+    "carrier_surface": "core",
     "credential_reveal_audit": "core",
     "crm_activity": "core",
     "crm_agency": "core",
