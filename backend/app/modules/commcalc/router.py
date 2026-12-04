@@ -233,17 +233,32 @@ def _write_upload_trace(org_id, *, source="manual", filename=None, upload_type=N
         if isinstance(res.get("xreport_diag"), dict):
             guard = {"note": (str(res.get("note"))[:500] if res.get("note") else None),
                      "xreport_diag": res.get("xreport_diag")}
+        # WILL ANY REPORT READ WHAT JUST LANDED? (§COMMCALC-95) — the second question a landing owes
+        # the person, beside "did the rows arrive". Dereferenced from the registry, which is where
+        # the fact lives; this writer names no table of its own, and an UNDECLARED table stamps
+        # nothing, so a reader whose surfaces were never measured is never guessed at.
+        _target = tr.get("target_table") or _TRACE_TARGET_TABLE.get(upload_type)
+        _reach, _reach_note = _lineage.reader_reach(_target)
+        # It rides `note` and `guard`, which already exist. NOT a new column: `write_trace` swallows
+        # a failed insert by design, so an undeclared column would void the whole trace row rather
+        # than add a field — the loudest version of the silence this change is about (§19.25).
+        if _reach_note:
+            guard = (guard if isinstance(guard, dict) else ({"note": guard} if guard else {}))
+            guard = {**guard, "reach": _reach, "reach_note": _reach_note}
         row = {
             "org_id": org_id, "source": source, "filename": filename,
             "upload_type": upload_type,
-            "target_table": tr.get("target_table") or _TRACE_TARGET_TABLE.get(upload_type),
+            "target_table": _target,
             "rows_in": tr.get("rows_in"),
             "rows_saved": (int(rows_saved) if isinstance(rows_saved, (int, float)) else None),
             "status": status, "skipped": (str(skipped) if skipped else None),
             "guard": guard if isinstance(guard, (list, dict)) else ({"note": guard} if guard else None),
             "periods": tr.get("periods"), "date_counts": tr.get("date_counts"),
             "duration_ms": (int(duration_ms) if duration_ms is not None else None),
-            "note": (str(res.get("note"))[:500] if res.get("note") else None),
+            # the READ verdict goes FIRST, because the write note reads like reassurance and the
+            # person stops there ("replaced ONLY this file's slice …" — the reported instance).
+            "note": (" ".join(x for x in (_reach_note, str(res.get("note") or "")) if x)[:500]
+                     or None),
             "error": (str(error)[:800] if error else None),
         }
         _ingest_record.write_trace(sb(), row)
@@ -8881,10 +8896,16 @@ def _intake_commit_stage2(client, org_id, ctx, att, typed_total, who, fname):
         blocking_reason=("; ".join(problems) if problems else ""), by=who)
     # a CONFIRMED layout is learned (mig 1010 report_signature: header names only) — only on ok
     learned = _intake_learn_signature(client, org_id, ctx, kind, layout=report_key) if ok else {"learned": False, "reason": "not confirmed"}
+    # WILL ANY REPORT READ WHAT JUST LANDED? (§COMMCALC-95). The trace is a DEBUG surface nobody
+    # opens after a green upload, so the verdict also rides the answer the browser gets. Not a
+    # `problem` and not a block: the rows really did land and the import really did succeed — it is
+    # the READ half, which this screen has never reported, and an UNDECLARED table adds nothing.
+    _reach, _reach_note = _lineage.reader_reach(ctx["target_table"])
     return {"ok": ok, "verified": verified, "activation_gate": gate, "problems": problems, "saved": landed["saved"], "source_kind": kind,
             "instance_key": ctx["instance_key"], "report_key": report_key, "target_table": ctx["target_table"],
             "mapping_saved": saved_fields, "identity_written": identity_written,
             "verified_numbers": verified_numbers, "state": state, "landing": landed.get("detail"),
+            "reach": _reach, "reach_note": _reach_note,
             "report_kind": learned}
 
 
@@ -19827,7 +19848,7 @@ def _installment_lines(body, sid, org_id):
 
     This writer is DELETE-THEN-INSERT: whatever it does not list is GONE the next time anybody
     presses Save in the plan-installments editor. That has erased money policy three times in this
-    repo (§19.18), so `earned_pct` (mig 1143, §COMMCALC-91) is round-tripped below and
+    repo (§19.18), so `earned_pct` (mig 1143, §COMMCALC-95) is round-tripped below and
     `harness_pct_earned_installments.py` §D fails the build if it stops being.
     """
     return [{
