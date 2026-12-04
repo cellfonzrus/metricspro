@@ -1627,6 +1627,8 @@ on:
       - "backend/harness_undated_rows_refused.py"
       - "backend/harness_undated_rows_integration.py"
       - "backend/harness_period_gate_integration.py"
+      - "backend/harness_upload_reach.py"
+      - "backend/harness_upload_reach_integration.py"
       - "backend/harness_pay_feed_balance.py"
       - "backend/app/modules/core/feed_read.py"
       - "backend/app/modules/commcalc/pay_data_quality.py"
@@ -2526,6 +2528,9 @@ jobs:
       - name: Run the one-spelling lock (one month, ONE stored spelling — every period-keyed writer stores the canonical form and every reader covers both and takes the newest; one home for a month's journal entries; a replace-per-period purge covers every spelling — owner 2026-10-06, index §19.47)
         working-directory: backend
         run: python3 harness_period_one_spelling.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the upload-reach lock (a landing reports on the READ as well as the write — ONE home declares which landing tables a report actually reads, the trace writer and the intake answer dereference it, an UNDECLARED table says nothing, and a table cannot be declared both read and unread — owner report 2026-12-03, index §COMMCALC-95)
+        working-directory: backend
+        run: python3 harness_upload_reach.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the undated-rows lock (a file whose rows cannot be DATED is refused with the reason and writes nothing — ONE home declares which landing tables require a period and builds the sentence, the mapped ingest dereferences it, and the refusal names the mapped date column instead of repeating the database's constraint — owner report 2026-12-03, index §COMMCALC-96)
         working-directory: backend
         run: python3 harness_undated_rows_refused.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2965,10 +2970,16 @@ jobs:
       # HERE, not in the dependency-free guard job, for the reason the comment below already gives:
       # it drives the REAL `_ledger_land_rows`, which imports the router and so FastAPI. Its
       # stdlib-only companion `harness_period_one_spelling.py` stays in that job and owns the rule;
-      # this half owns the proof that a refused landing WRITES NOTHING (index §CORE-65).
-      - name: Run the period-gate integration proof (a month with no year is refused by the real landing, and not one row is written or emptied — index §CORE-65)
+      # this half owns the proof that a refused landing WRITES NOTHING (index §CORE-66).
+      - name: Run the period-gate integration proof (a month with no year is refused by the real landing, and not one row is written or emptied — index §CORE-66)
         working-directory: backend
         run: python3 harness_period_gate_integration.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      # HERE for the same reason: it drives the REAL `_write_upload_trace`, which imports the router
+      # and so FastAPI. Its stdlib-only companion `harness_upload_reach.py` owns the rule; this half
+      # owns the proof that the sentence arrives on a row that is actually INSERTABLE (§COMMCALC-95).
+      - name: Run the upload-reach integration proof (the real trace writer says no report reads where the rows landed, keeps the import a success, leaves a read table untouched, and names no column upload_trace does not have — index §COMMCALC-95)
+        working-directory: backend
+        run: python3 harness_upload_reach_integration.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       # HERE too: it drives the REAL `_ingest_mapped_df`, which imports the router, FastAPI and
       # pandas. Its stdlib-only companion owns the rule; this half owns the proof that the owner's
       # own file shape is refused and NOT ONE ROW is written (§COMMCALC-96).

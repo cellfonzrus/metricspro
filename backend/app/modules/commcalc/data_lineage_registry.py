@@ -483,6 +483,64 @@ def undated_refusal(*, table, date_column, rows, dated):
             f"could not be booked to a month. Nothing was imported: landing only the "
             f"{d:,} dated rows would drop the rest out of every month's figures without saying so."
             + named + (". Check that column in the file for blank or unreadable dates." if col else "."))
+# ── WILL ANY REPORT READ WHAT JUST LANDED? (owner report 2026-12-03, index §COMMCALC-95) ──────────
+# Owner, having uploaded the Sept–Nov sales file into the months whose P&L was wrong: *"i uploaded
+# already earlier today"*. He had. 847 invoices into `raw_sales_invoice`, 1,790 into
+# `raw_sales_invoice_tender`, `status: ok`, and a trace note that reads like reassurance. NO REPORT
+# READS EITHER TABLE, the P&L stayed wrong, and nothing told him — while the file he needed
+# (`sales-by-product-report.xlsx` → `raw_sales`) went unuploaded for two more months.
+#
+# THE CLASS: **a landing reported on the WRITE and never on the READ.** Two different questions, and
+# only the first was ever answered — for every feed, every tenant, every upload path. The fact was
+# already DECLARED three lines above ("the calculation does not read one of them") and no caller
+# dereferenced it: the §19.18 failure again.
+#
+# ONE FACT, ONE HOME, and deliberately NARROW. A table is listed here only where its readers have
+# been MEASURED. Everything else answers UNDECLARED and the surface stays silent, because warning on
+# a table that is in fact read is worse than silence — it teaches the owner to ignore the warning.
+# Growing this map is a measurement, never a guess; `harness_upload_reach.py` §B fails the build if
+# it is padded to cover every ingest table, and §C if a table is declared unread while another
+# declaration says something reads it.
+REACH_READ = "read"                  # measured: at least one report/money path reads this table
+REACH_NO_READER = "no_reader"        # measured: nothing reads it — the landing must say so
+REACH_UNDECLARED = "undeclared"      # not measured; claim nothing
+
+# The sentence a landing with no reader shows the person. It names the file that DOES reach the
+# reports, because "this went nowhere" without "upload that one instead" is half an answer.
+_NO_MONEY_READER = (
+    "These rows landed, but no report reads this table yet, so nothing on the P&L, the sales "
+    "reports or a commission run will change. The sales report those read is the by-PRODUCT one, "
+    "which lands in raw_sales — upload that for the same months if the P&L is what you are after."
+)
+
+READER_REACH = {
+    # MEASURED unread (index §30.13): the invoice/tender/product landing zones. The onboarding
+    # Stage-4 verify reads them to show the file back to the uploader; no money, tax, P&L, GP,
+    # payout or closing path does. Dereferenced from the tuple above — never a second list.
+    **{t: (REACH_NO_READER, _NO_MONEY_READER) for t in SALES_SIBLING_TABLES},
+    # MEASURED read: the two sales sources every sales surface and the P&L's device half take, and
+    # the commission run's own inputs. Dereferenced, so a table joining either set is read here too.
+    **{t: (REACH_READ, "") for t in SALES_DISPLAY_SOURCES},
+    **{t: (REACH_READ, "") for t in COMMISSION_CALC_FEEDS},
+}
+
+
+def reader_reach(table):
+    """Will any report read what just landed in `table`? → (verdict, sentence).
+
+    `(REACH_NO_READER, <sentence>)` only where the readers were MEASURED and there are none;
+    `(REACH_READ, "")` where something reads it; `(REACH_UNDECLARED, "")` for everything else,
+    which is most tables and is the honest answer for them. Always a 2-tuple, for any input,
+    including None — a caller on an upload path must never be able to crash on this.
+
+    It takes no org and reads no database: which readers a TABLE has is a fact about the code, so
+    it cannot differ between tenants, and a landing in one tenant can never be told something the
+    same landing in another is not.
+    """
+    key = str(table or "").strip()
+    if not key:
+        return (REACH_UNDECLARED, "")
+    return READER_REACH.get(key, (REACH_UNDECLARED, ""))
 
 # ── EXTERNAL-FEED INGEST TABLES, BY OWNING MODULE ─────────────────────────────────────────────────
 # Every table here must have an `ingest` edge in 925_data_lineage_seed.sql (the guard enforces it), so a
