@@ -108,6 +108,29 @@ def test_the_refusal_does_not_depend_on_which_org_was_NAMED(api_client):
     assert seen <= set(REFUSED), seen
 
 
+def test_a_stranger_is_AUTHENTICATED_before_the_request_is_VALIDATED(api_client):
+    """★ Found by re-probing production after the fix landed. ★
+
+    §CORE-68's first fix read
+
+        if not cron:
+            require_org(org_id)
+            _require_import_admin(authorization, org_id)
+
+    so a credential-less caller who named NO org still got `400 org_id required` — the handler
+    answering a question about the request's SHAPE before asking who was making it. The access is
+    closed either way, because any real org id reaches the gate, but two things were wrong with the
+    order: a 400 tells a stranger their request was accepted into the body, and it left the finding
+    unverifiable from outside without naming a real tenant, which would have spent a portal password.
+
+    Authenticate, then validate. Asserted for the shapes a prober actually sends.
+    """
+    for params in ({"org_id": ""}, {}):
+        r = api_client.post(SUBJECT, params=params)
+        assert r.status_code in REFUSED, (params, r.status_code, r.text)
+        assert r.status_code != 400, (params, r.text)
+
+
 def test_the_sweep_never_runs_so_no_portal_password_is_spent(api_client):
     """The refusal is raised BEFORE the handler reaches the database or a browser.
 
