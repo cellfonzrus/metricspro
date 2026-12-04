@@ -59990,6 +59990,63 @@ read the server's own folds and name no category.
 §COMMCALC-49.10 (a tenant's vocabulary as a required argument) § §COMMCALC-02 (the one monthly
 arithmetic).
 
+---
+
+### §COMMCALC-07.9 WHICH CONTAINER IS THIS UPLOAD IN — one question, asked of the bytes (owner 2026-12-03)
+
+Owner, of a KPI report forwarded as a PDF and then uploaded by hand under his declared report
+`kpi_details`: *"email forwarded to vzwaveu@gmail.com but in pdf form … pointed to kpi details"*.
+
+**What was measured in production.** The upload of `WZ Employee Analysis (1).pdf` failed at
+23:49 UTC with the WORKBOOK reader's sentence:
+
+> This file is named like an Excel workbook but its content is text. Open it in Excel and save it as
+> .xlsx, or export it as CSV, then upload that.
+
+About a file plainly named `.pdf`. That is worse than unhelpful: it tells the operator to go and
+repair a file that is not wrong.
+
+**The class.** "Which container is this payload in" had **two answers, and they disagreed.**
+`portal_report_pull.read_table` answers it BY SIGNATURE for every sweep and portal adapter, and has
+read CSV, workbooks **and PDFs** since §COMMCALC-07.7. `router._read_upload_df` — the reader behind
+the custom-report door, and `_read_upload_grids`, its twin behind the onboarding intake — answered it
+again **by file extension** and knew nothing of a PDF. So the platform could read the owner's file
+and the door he used could not.
+
+**The fix.** Both readers now ask the signature homes they already had —
+`pdf_table.looks_like_pdf` / `read_rows` and `xlsx_tolerant.looks_like_workbook` — **before** any
+extension test, and neither holds a magic number of its own. Signature before extension is
+deliberate: the extension is a label an exporter chose and a mail client may rewrite, so a PDF saved
+as `.xlsx` reads and a workbook saved as `.csv` reads. Plain text still routes by extension, because
+text has no signature to test. A PDF nothing can read raises the one home's `NO_TABLE_NOTE` — which
+honestly suggests asking for Excel or CSV instead — and never the workbook reader's repair advice.
+
+**Locked** by `backend/harness_upload_container.py` (25 checks, DB-free, AST): §A both readers
+dereference the signature homes and carry no `%PDF` of their own, §B the no-table sentence comes from
+`pdf_table` and neither reader writes one, §C **the ten doors that still decide a container from a
+filename are a declared, reasoned ledger with a ceiling that may only shrink** — the §CORE-57 pattern,
+because teaching ten more doors to read a PDF in this change would be a bigger defect than the one it
+cures (a reader guessed for a report nobody has asked about), and leaving them undeclared is how this
+class hid. §Z four negative controls, including one proving a docstring that *mentions* `%PDF` does
+not trip §A5 — the first spelling of that check searched the source TEXT and went red on the sentence
+explaining why there must not be a literal.
+
+**Behaviour:** `backend/tests/unit/test_an_uploaded_pdf_is_a_readable_sheet.py` (5) and
+`backend/tests/integration/test_a_pdf_report_lands_through_the_upload_door.py` (9, three tenants,
+through the real multipart door). Both build their PDFs with reportlab rather than a `b"%PDF"` stub,
+which would prove a prefix check fires and nothing about reading a table; disarm-tested — removing the
+PDF branch reddens 5 of the 9 integration tests.
+
+**Two findings reported, not fixed, because neither is ours to fix in code** (owner told 2026-12-03):
+Vzone's mailbox is `imap.gmail.com` and its last attempt returned
+`connect error: Basic authentication is disabled.` — Google refusing a plain IMAP password, so that
+inbox has never completed a sweep (`last_run_at` is null while Cellfonz and LuxeLink swept minutes
+earlier); and its one filename rule is `KPI performance` with **no wildcards**, so
+`fnmatch` matches nothing, where the working tenants' rules read `*Sales*Transaction*Details*`.
+
+**See also:** §COMMCALC-07.7 (the one home that already read PDFs) § §CORE-20.10 (a media type
+guessed from a filename) § §CORE-67 (the payload ceilings this reader inherits) § §CORE-57 (the
+declared-ledger pattern §C uses).
 
 ## §COMMCALC-95. A LANDING REPORTS ON THE READ AS WELL AS THE WRITE (owner report 2026-12-03)
 
