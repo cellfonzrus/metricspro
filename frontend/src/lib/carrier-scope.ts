@@ -198,7 +198,7 @@ export type ReportDeclaration = {
   // the tenant's resolved vertical key (backend report_kinds.tenant_declaration → core/verticals.tenant_vertical);
   // null/absent = not known, and an unknown vertical hides every vertical-scoped row (show less, never more)
   vertical?: string | null; vertical_source?: string
-  // THE FOURTH AXIS (owner 2026-12-03, index §COMMCALC-97) — the business type's own `uses_carriers`
+  // THE FOURTH AXIS (owner 2026-12-03, index §COMMCALC-98) — the business type's own `uses_carriers`
   // DATA, which subtracts the GENERAL wireless POS reports (the rows scoped to no carrier and no
   // business type) for a company that runs no carrier at all. Absent reads as true: the wider answer,
   // and what every caller answered before the axis existed.
@@ -241,7 +241,7 @@ export function kindApplies(row: Pick<ScopedRow, 'applies_to_pos' | 'applies_to_
   const av = (row.applies_to_vertical || []).map(v => String(v || '').trim().toLowerCase()).filter(Boolean)
   const dv = String(decl?.vertical || '').trim().toLowerCase()
   const verOk = av.length === 0 || (!!dv && av.includes(dv))
-  // THE BUSINESS-TYPE AXIS (§COMMCALC-97), the twin of backend report_kinds.applies' `biz_ok`: a
+  // THE BUSINESS-TYPE AXIS (§COMMCALC-98), the twin of backend report_kinds.applies' `biz_ok`: a
   // general wireless report — scoped to no carrier and no business type — is not offered to a company
   // whose business type runs no carrier. `genericWireless` is the one test, so this clause and the
   // backend's cannot drift.

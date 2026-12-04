@@ -1,5 +1,5 @@
 """PROOF + LOCK: THE UPLOAD CATALOG — one answer to "what does this tenant upload, and where"
-(owner 2026-12-03, index §COMMCALC-97). PURE / DB-FREE.
+(owner 2026-12-03, index §COMMCALC-98). PURE / DB-FREE.
 
 Owner, verbatim: *"So create separate links for both and mention clearly what reports need to be
 uploaded so the user know what they have to do, so far we have 3 reports being uploaded sales by
@@ -81,7 +81,7 @@ for r in ROWS:
 # The four declaration shapes measured live on 2026-12-03, as DATA (no tenant or vendor is named):
 #   a POS + carrier A tenant, a POS + carrier B tenant, a different-POS + carrier C tenant, and a
 #   tenant whose business type runs no carrier at all.
-#   `uses_carriers` rides the DECLARATION (§COMMCALC-97's fourth axis), so the visible set and the
+#   `uses_carriers` rides the DECLARATION (§COMMCALC-98's fourth axis), so the visible set and the
 #   catalog index are subtracted by the same fact — the defect §E6 caught was exactly those two
 #   disagreeing. The second element of each pair is the same value, passed to the document helpers.
 SHAPES = {
@@ -266,7 +266,7 @@ for label, src in (("the catalog function", cat_ts), ("the hook", hook_ts)):
 # ── F. registered ─────────────────────────────────────────────────────────────────────────────────
 print("F. registered")
 idx = read("docs/SYSTEM_DATA_FLOW_INDEX.md")
-check("F1 index §COMMCALC-97", "## §COMMCALC-97" in idx and "harness_upload_catalog.py" in idx)
+check("F1 index §COMMCALC-98", "## §COMMCALC-98" in idx and "harness_upload_catalog.py" in idx)
 
 print()
 print("%d FAIL(s)" % len(FAILS) if FAILS else "ALL PASS")

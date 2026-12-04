@@ -1,4 +1,4 @@
-"""Unit: THE UPLOAD CATALOG and the fourth visibility axis (owner 2026-12-03, index §COMMCALC-97).
+"""Unit: THE UPLOAD CATALOG and the fourth visibility axis (owner 2026-12-03, index §COMMCALC-98).
 
 `backend/harness_upload_catalog.py` is the broad DB-free proof over the whole house seed. These are the
 narrow units for the two functions this change added or widened, each written before the code that made

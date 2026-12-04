@@ -1,4 +1,4 @@
-// Proof harness — THE UPLOAD CATALOG, grouped for one surface (owner 2026-12-03, index §COMMCALC-97).
+// Proof harness — THE UPLOAD CATALOG, grouped for one surface (owner 2026-12-03, index §COMMCALC-98).
 //
 // Like prove_report_kinds.mjs, this does NOT re-implement the logic: it transpiles the REAL
 // src/app/(platform)/commcalc/_lib/uploadCatalog.ts (and the real uploadRoutes.ts it dereferences)
