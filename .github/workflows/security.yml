@@ -282,8 +282,12 @@ jobs:
         run: cd backend && python harness_storevisit_route_authority.py
       - name: harness_route_authority_platform (EVERY module is swept, and the debt only shrinks)
         run: cd backend && python harness_route_authority_platform.py
+      - name: harness_commcalc_import_authority (the import surface asks — reads included)
+        run: cd backend && python harness_commcalc_import_authority.py
       - run: pip install pytest
       - name: the regression and the end-to-end composition
         run: cd backend && python -m pytest tests/unit/test_public_path_gate_standdown.py tests/integration/test_public_path_reaches_its_handler.py -q
       - name: the storeops route-authority behaviour (refusal, no write, no lockout)
         run: cd backend && python -m pytest tests/integration/test_storeops_route_authority.py -q
+      - name: the import surface's behaviour, per tenant (refusal, no lockout, no cross-tenant read)
+        run: cd backend && python -m pytest tests/integration/test_import_surface_asks_who.py -q

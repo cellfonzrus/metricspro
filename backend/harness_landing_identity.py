@@ -21,6 +21,7 @@ lands in its OWN table and the line-level table is untouched.
   python3 backend/harness_landing_identity.py
 """
 import asyncio
+import datetime as _dt
 import io
 import os
 import re
@@ -235,11 +236,24 @@ LINE_HDR = ["Store", "Salesperson", "Trans ID", "Trans Date Time", "Department",
 PROD_HDR = ["Invoice #", "Invoiced At", "Sold By", "Sold On", "Product SKU", "Product Name", "Total Price", "Total Cost", "Gross Profit"]
 
 
+
+def _day(lo_day, i):
+    """The i-th day from 1 August + `lo_day`, as a REAL date.
+
+    The fixtures used to do `lo_day + (i % 20)` and format it into August, which silently
+    produced `08/32/2026` .. `08/36/2026` for lo_day=25 — not dates at all. The span those
+    call sites describe ("Aug 25 -> Sep 13") only exists if the day is allowed to roll into
+    the next month, so compute it instead of formatting an impossible one. With lo_day=2 the
+    answer is byte-identical to the old arithmetic (2..21 are all real August days).
+    """
+    return _dt.date(2026, 8, 1) + _dt.timedelta(days=lo_day - 1 + (i % 20))
+
+
 def line_df(n=48, lo_day=2, blank_class=False):
     rows = []
     for i in range(n):
-        d = lo_day + (i % 20)
-        rows.append([STORE, "bob.s", f"T{1000 + i}", f"2026-08-{d:02d} 10:{i % 60:02d}:00",
+        d = _day(lo_day, i)
+        rows.append([STORE, "bob.s", f"T{1000 + i}", f"{d:%Y-%m-%d} 10:{i % 60:02d}:00",
                      "" if blank_class else ("RTR" if i % 4 == 0 else "Accessories"),
                      "" if blank_class else ("RTR >> Bill Payments" if i % 4 == 0 else "Accessories >> Cases"),
                      "" if blank_class else f"Item {i}", f"{10 + i:.2f}", f"{3 + i * 0.5:.2f}",
@@ -250,8 +264,8 @@ def line_df(n=48, lo_day=2, blank_class=False):
 def prod_df(n=12, lo_day=2):
     rows = []
     for i in range(n):
-        d = lo_day + (i % 20)
-        rows.append([f"P{2000 + i}", STORE, "bob.s", f"08/{d:02d}/2026 09:00:00", f"SKU-{i}", f"Product {i}", f"{20 + i:.2f}", f"{12 + i:.2f}", f"{8:.2f}"])
+        d = _day(lo_day, i)
+        rows.append([f"P{2000 + i}", STORE, "bob.s", f"{d:%m/%d/%Y} 09:00:00", f"SKU-{i}", f"Product {i}", f"{20 + i:.2f}", f"{12 + i:.2f}", f"{8:.2f}"])
     return pd.DataFrame(rows, columns=PROD_HDR)
 
 
