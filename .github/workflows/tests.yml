@@ -1090,6 +1090,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_merchant_ids.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_metric_gap_fixable
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_metric_gap_fixable.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_mi_resolve_fail_closed
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

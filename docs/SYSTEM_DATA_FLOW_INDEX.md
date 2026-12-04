@@ -226,6 +226,7 @@ Primary code homes:
 | COMMCALC-96 | **A config surface gated its SAVE, and the Save gate was mistaken for the surface's gate** | Owner, 2026-12-03, in reply to being told that this module's RBAC was enforced in the browser only: *"Fix it"*. Six portal/mailbox sweeps ship a config screen each; every **SAVE** asked `_require_import_admin` and **not one of the GETs beside them asked anything**, so any signed-in member of the tenant — whatever the sidebar showed them — could `curl` back the mailbox address, the IMAP and FTP hosts, the portal URL and the filename routing rules, and `GET /data-sources/{sid}/login/screenshot` returned a rendered image of a browser **already signed in at the carrier**. The `live-login/*` acts, which spend the tenant's stored portal password, asked nobody either. THE CLASS: a config surface is ONE audience, not two — the right that answers *may you change this connection* is the right that answers *may you see it*. **Why no build caught it:** §CORE-57 ratchets "cannot ask" per module and these routes COULD ask (real HTTP, an `org_id` parameter) and simply decided nothing; judging whether a route that can ask asks the RIGHT thing lives in a module's own declaration, and commcalc had none. The coverage ledger's ratchet, meanwhile, counted **writes alone**, and 222 of commcalc's blind routes are reads. 47 routes now ask the same right their own Save has asked since 2026-08-06 (★ NO LOCKOUT ★); the 7 pg_cron entrypoints are EXCUSED BY NAME with a reason, measured as carrying the house run secret rather than a person's token (§CORE-59). **A SECOND HOLE the cross-tenant tests found:** the gate resolved the login's DEFAULT membership and never compared it to the org being asked about, and `MULTI_TENANT_ENFORCE` is OFF by default, so a member of ANOTHER tenant holding `import_health` in their own org could read this org's connection by passing `?org_id=`. The gate now resolves `active_org=org_id` — which is also what keeps a two-company operator from being locked out of the company they actually run — and requires membership there, platform super-admins excepted. ONE home `commcalc/import_authority.py` (gate vocabulary + markers + named excuses, dereferencing `app/core/route_authority.py`); locks `harness_commcalc_import_authority.py` (44, §F forbids a third in-process caller) and the platform ledger now ratchets blind **reads** as well as writes; behaviour `tests/integration/test_import_surface_asks_who.py` (74, three tenants). |
 | COMMCALC-97 | **A file whose rows cannot be DATED is refused with the reason, not by the database** | *"❌ Import failed: Something went wrong saving or loading this."* — 8,279 rows, on a screen whose own instructions promise *"each row is booked to the month of its own date"*. The real error, from `upload_trace`: `null value in column "period" of relation "raw_sales_product" violates not-null constraint`, **0 rows saved**. Not one row of 8,279 could be dated, because that org's mapping points its date field at a header called `Created On` and the file's date column is `Sold On`. Why did a landing that already KNEW the count (`undated_rows` was computed and ignored) insert anyway, why is a NOT NULL constraint the right last line of defence and the wrong first one, and why does `raw_sales` — the table that actually feeds the reports — have the same constraint? |
 | COMMCALC-98 | **An upload index, not a tile table — what this tenant uploads has one answer** | *"mention clearly what reports need to be uploaded so the user know what they have to do … the onboarding link is a great tool to upload but onboarding means first time and the user will forget what to do the next time … once the carrier is selected … the other uploads should be hidden automatically with an option to inside"* (owner 2026-12-03). "Which reports must this tenant upload" had THREE private answers that disagreed: `required_documents` (the setup wizard, required-only, first-time), `applicable_documents` (the super-admin readiness board, nowhere else) and the recurring Uploads page's own route tables. The recurring surface held the NARROWEST of the three, so a kind that lands through a declaration flow rather than a one-click file capture appeared in none of its tables and the page rendered nothing for it — and because the wizard lists only the REQUIRED documents, an OPTIONAL one of that shape was reachable from no surface at all, only by typing the intake URL. MEASURED LIVE 2026-12-03 against the production registry, per tenant: **8 / 8 / 6 / 1** documents the tenant is asked for that the Uploads page could not reach, `sales_by_invoice` among them on three of the four. THE SIBLING, found by this change's own subset lock: `setup_documents.is_generic` — a general wireless POS report is not for a business that runs no carrier — was dereferenced by the document checklist and by nothing else, so a franchise tenant was offered **4 upload tiles the platform never asks it for** while its one real document had none; its Uploads page was wrong in both directions. `applicable_documents` is now THE index and `setup_documents.catalog` its projection, read by the wizard, the Uploads page and the board; `for_surface` keeps its narrower question (which kinds a surface ships a CONTROL for) and §E6 of the lock fails the build if a control set grows WIDER than the index. `is_generic` moved to `report_kinds.generic_wireless` and `uses_carriers` rides the DECLARATION, so `applies` reads it and every surface inherits the subtraction — absent reads as the wider answer, so no existing caller is newly narrowed, and `carrier-scope.ts` carries the twin clause. What is withheld now says WHY per row in a collapsed "Not for your setup" group — a DISCLOSURE, never a switch, so a tenant cannot turn another carrier's feed on for itself. Listing is not scheduling: `ensure_feeds` and the gate still see the required subset alone. Locked by `harness_upload_catalog.py` (five declaration shapes) and `frontend/prove_upload_catalog.mjs` (26 checks against the real transpiled TS). |
+| COMMCALC-99 | **A warning that names a setting must reach that setting — with every answer the fix can take** | *"why is this being show and what doies it mean, show a way to fix them along with this message otherwise it dpoes not mean anything, show the entire workflow and process to get these fixed"* (owner 2026-12-04, of the Executive-MTD metric-coverage banner). The silent-zero detector (§962, above) was right about the defect and useless about the remedy: it named ⚙ Metric definitions, and that panel could express exactly ONE of the two answers a gap has. (a) THE WORDS ARE WRONG — the measurement that answers it already existed (`line_class.suggest_metric_rules`: candidate words read out of the tenant's OWN values, each with the lines it would catch, and a preview of the whole proposal) and was reachable only through the onboarding wizard, which needs a FILE KEY. A recurring report may not be repairable only through a first-time door — the same class as §COMMCALC-98. (b) THIS TENANT HAS NO SUCH LINE — `exec_metric_config.applicable` (mig `963`) is literally that answer, and it had **no writer and no UI**: seeded by SQL for the house org, never wired, so the only answer reachable from the app was the one that could not help. A registry its callers cannot write is not a fix (§19.18, third occurrence). MEASURED LIVE 2026-12-04 on the tenant that reported it: **57,153 sales lines over 23 months, ONE department (`activations (price sheet)`), and not one line carrying a bill-payment or activation-fee word** in department, category or product name — a carrier price-sheet export, not a retail transaction feed. No token can be right there, so (b) was the honest answer and the unreachable one. **A carrier PRESET is explicitly NOT the fix**: a retail store on the same carrier does take bill payments, so a preset asserting otherwise would be one tenant's feed shape answering for every tenant (§COMMCALC-49.10) — the owner's own ruling, 2026-12-04: *"that shoudl not be hard coded but given the option to the user to disbale it from teh notifiatio itself"*. `exec_metric_defs.coverage_with_fixes` is now THE one home for "what can be done about this gap" (`fix.kind` = `tokens` / `declare_absent` / `disagreement`) and the banner DEREFERENCES it rather than counting a candidate list; the disagreement verdict refuses to offer a button when the detector and the suggester read "matched" differently, because a fix measured over a different slice answers a question nobody asked. The flag silences the BANNER only — `strip_sources` still never carries it, so a line that does arrive is counted and never hidden. Locked by `harness_metric_gap_fixable.py` (65 checks) + `tests/integration/test_metric_gap_is_fixable_endpoint.py` (15, four tenant shapes, two sharing a store code). **No migration** — 963 already added the column. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -27472,6 +27473,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-96 | commcalc |
 | COMMCALC-97 | commcalc |
 | COMMCALC-98 | commcalc |
+| COMMCALC-99 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -60657,3 +60659,150 @@ kind with the existing `kind:<key>` cap. Nothing here is silent and nothing here
 board) § §CORE-65 (the owner's decision that POS stays unscoped by business type) § §CORE-63 (after
 an upload, say where the data went) § §CORE-52 (what paths this app serves, and the ten private
 copies) § §COMMCALC-49.10 (a tenant's vocabulary as a required argument).
+
+
+## §COMMCALC-99. A WARNING THAT NAMES A SETTING MUST REACH THAT SETTING (owner 2026-12-04)
+
+Owner, verbatim: *"why is this being show and what doies it mean , show a way to fix them along with
+this message otherwise it dpoes not mean anything, show the entire workflow and process to get these
+fixed"*. And, once the measurement below was put to them: *"Vzonw deos not take bill paymnets or
+charge activation fee , that shoudl not be hard coded but given the option to the user to disbale it
+from teh notifiatio itself"*.
+
+### §COMMCALC-99.1 THE CLASS, NAMED BEFORE FIXING
+
+The wrong general fact was not about tokens:
+
+> **A warning may name a stored setting as its own remedy without being able to reach that setting,
+> and without being able to express every answer the remedy can take.**
+
+The metric-coverage banner (the mig-`962` silent-zero detector, §962 above) is RIGHT about the
+defect — a column reading 0 because its vocabulary describes nobody's data is indistinguishable from
+a real 0, and this is the surface that makes it visible. It was useless about the remedy. A gap has
+exactly two answers and the banner could reach neither:
+
+1. **THE WORDS ARE WRONG** — the tenant does have such lines, spelled differently. The measurement
+   that answers this already existed: `line_class.suggest_metric_rules` scans the tenant's OWN
+   `category` / `department` / `product_desc` values for the bucket's hint words, returns each
+   candidate with the LINE COUNT it would catch and the values it was read out of, merges a proposal
+   onto the rule in force, and previews what the proposal would then count. It was reachable only
+   through `GET/PUT /commcalc/onboarding/intake/line-class`, which requires an `instance_key` — an
+   onboarding FILE. **A recurring monthly report cannot be repaired through a first-time door**; this
+   is the same class as §COMMCALC-98 and the `uploads-recurring-door-vs-onboarding` finding.
+2. **THIS TENANT HAS NO SUCH LINE** — the 0 is correct and the warning should stop.
+   `commcalc.exec_metric_config.applicable` (mig `963`) IS that answer. It had **no writer and no
+   UI**: `PutExecMetricConfigIn` carried `bucket` / `rules` / `basis` only, `GET /exec-metric-config`
+   stripped provenance and the flag, and the one surface that showed it (`line-class-step.tsx`) only
+   PRINTED it. The column was seeded by SQL for the house org and never wired to a caller — the
+   §19.18 pattern for the third time: *writing the registry without wiring the callers to it is not a
+   fix at all.*
+
+So the only answer reachable from the app was answer 1, and for the tenant that reported this it was
+the answer that cannot work.
+
+### §COMMCALC-99.2 MEASURED LIVE, 2026-12-04 — WHY ANSWER 1 COULD NOT WORK
+
+Read directly from `commcalc.raw_sales` for the reporting tenant, ALL periods, not just the one on
+screen:
+
+| what was measured | result |
+|---|---|
+| sales lines | **57,153**, over **23 months** (Jan 2025 – Nov 2026) |
+| distinct `department` values | **1** — `activations (price sheet)` |
+| lines carrying a bill-payment word anywhere (`bill pay`, `recharge`, `refill`, `top up`, `wallet`, `rtr`) | **0** |
+| lines carrying an activation-fee word anywhere (`activation fee`, `access charge`, `setup fee`, `upgrade fee`, `activation charge`) | **0** |
+| `exec_metric_config` rows for the tenant | 2 — `phones`, `accessory`. **Neither `bill_payment` nor `activation_fee`**, hence "(built-in default)" on the banner |
+
+Every category is a path under one carrier's price sheet (`>> … >> rate plans`, `>> … >> vz kickers`,
+`>> … >> integration skus >> other installment skus`). This is a **carrier commission price-sheet
+extract, not a retail transaction export**: the lines the two buckets describe are not in the feed at
+all, in any spelling. No token can be right.
+
+### §COMMCALC-99.3 WHY A CARRIER PRESET IS NOT THE FIX
+
+The tempting build is a house carrier PRESET (mig `962`'s own mechanism) asserting that this
+carrier's tenants have no bill payments and no activation fee. It is wrong, and the owner ruled the
+same way independently: *"that shoudl not be hard coded"*.
+
+A retail store on that carrier **does** take bill payments. What differs here is the shape of this
+tenant's FEED, not the carrier. A preset would be one tenant's feed shape answering for every tenant
+on that carrier — exactly the §COMMCALC-49.10 class — and it would be wrong for the next tenant
+onboarded whose POS exports retail transactions. **The absence is a per-tenant FACT, not a policy**,
+so it is declared per tenant, by a person, from the surface that reported it.
+
+### §COMMCALC-99.4 THE FIX, AS A DESIGN
+
+**ONE HOME for "what can be done about this gap":** `exec_metric_defs.coverage_with_fixes(coverage,
+suggestion)` — pure, stdlib only, never raises. It folds the detector's gaps together with the
+suggester's measurement and stamps each gap with `fix.kind`:
+
+| `fix.kind` | when | what the surface offers |
+|---|---|---|
+| `tokens` | candidate words were measured in this tenant's own values | the words with their line counts and sample values, **Use these words — would count N lines** (writes `proposal`), *Edit by hand*, and the absence switch |
+| `declare_absent` | not one candidate word occurs anywhere | **We have no `<bucket>` — stop warning me** (writes `applicable=false`), *A file is missing — go to uploads*, *Set the words by hand*. **Neither answer is taken for the tenant** — a code change that marked it absent would be hiding a possibly-missing feed |
+| `disagreement` | the detector and the suggester read `matched` differently | **no button at all.** Two functions answer "how many lines did this bucket match"; applying words measured over a different slice fixes a question nobody asked. This is a defect in us, reported as one |
+
+The payload also carries `fixable` / `absent` / `fix_note`, so no surface ever counts a list to learn
+a verdict. `harness_metric_gap_fixable.py` §G5/§G5b fails the build if the page re-derives one.
+
+**THE CALLERS, WIRED (not merely declared):**
+
+- `GET /commcalc/exec-mtd/{period}` → `metric_coverage.gaps[].fix`. Computed over the **SAME
+  filter-applied `rows`** the numbers come from, through the **SAME suggester** that already existed
+  — no second scan, no sibling derivation — and **only when there IS a gap**, so a healthy tenant
+  pays nothing. **No skip on either reading**, so the detector's "matched 0" and the suggester's are
+  one answer to one question; §D of the harness proves that a divergence yields `disagreement`
+  instead of a button.
+- `PUT /commcalc/exec-metric-config` gains `applicable` (`None` = leave as it is, so **every
+  pre-existing caller writes byte-identically**). The column ladder degrades exactly like
+  `_exec_metric_config`'s read: a pre-`963` database still takes the write, minus the flag.
+- `GET /commcalc/exec-metric-config` now serves `with_sources=True` — the two facts the panel could
+  not see: `source` (`tenant` / `carrier_preset` / `default`, so an inherited preset never reads as a
+  choice the tenant made) and `applicable`. Additive keys; no computed figure reads this endpoint.
+- `exec/mtd/page.tsx` — `<MetricGapFix>` inside the banner, plus the same switch and the provenance
+  label in `<MetricConfigPanel>`. The component holds **no vocabulary of its own**: the words it
+  offers are the server's candidates and the rules it sends are the server's proposal, so no tenant's
+  spelling can be typed into the file (RULE TWO).
+
+**WHAT THE FLAG STILL MAY NOT DO.** `strip_sources` does not carry `applicable`, unchanged from mig
+`963`: the bucket is still classified and counted, so a line that DOES arrive later is visible. The
+switch silences the BANNER, never the money. Pinned by the harness and by
+`test_the_flag_never_hides_a_line_that_does_arrive`.
+
+**SIBLINGS CHECKED.** `bill-payments/page.tsx` and `onboarding/intake/line-class-step.tsx` both point
+a reader at ⚙ Metric definitions; both are EXCUSED rather than changed, because the place they point
+to now carries both answers — the panel was the thing that could not express answer (b), and now it
+can. No other surface writes `exec_metric_config`.
+
+### §COMMCALC-99.5 EVERY TENANT
+
+`test_metric_gap_is_fixable_endpoint.py` asserts four feed shapes, per tenant, never on the house org
+alone: a RETAIL export (word-fixable, its own spelling), a PRICE-SHEET export (`declare_absent` on
+both buckets), a SHARER using the **same store code and period** as RETAIL with a THIRD spelling of
+the same concept (so a dropped `.eq("org_id", …)` fails rather than hiding behind another filter),
+and a QUIET tenant with no rows (an empty month is not a broken definition — no warning, no fix).
+Asserted both ways: each tenant's shape produces its own answer, and **no tenant is offered another
+tenant's words** or silenced by another tenant's declaration.
+
+A fixture note worth keeping: a word naming ≥ `line_class.BROAD_RATIO` (80%) of a month's lines is a
+DEPARTMENT word rather than a type and the suggester refuses to propose it. A fixture where one
+concept is the whole month tests the refusal, not the proposal.
+
+### §COMMCALC-99.6 WHERE IT ALL LIVES
+
+| thing | where |
+|---|---|
+| the verdict (one home) | `commcalc/exec_metric_defs.coverage_with_fixes`, `FIX_TOKENS` / `FIX_DECLARE_ABSENT` / `FIX_DISAGREEMENT` |
+| the measurement it folds | `commcalc/line_class.suggest_metric_rules` (unchanged, now dereferenced from the report too) |
+| served by | `GET /commcalc/exec-mtd/{period}` → `metric_coverage` |
+| written by | `PUT /commcalc/exec-metric-config` (`rules`, `basis`, **`applicable`**) — the ONE writer |
+| read by | `GET /commcalc/exec-metric-config` (`source`, `applicable`) |
+| the surface | `frontend/src/app/(platform)/commcalc/exec/mtd/page.tsx` — `<MetricGapFix>`, `<MetricConfigPanel>` |
+| proofs | `backend/harness_metric_gap_fixable.py` (65) · `backend/tests/integration/test_metric_gap_is_fixable_endpoint.py` (15) |
+| storage | `commcalc.exec_metric_config` (mig `204` / `962` / `963`) — **no new migration** |
+| money | **none.** Display/definition config only; no P&L line, payout, accrual or commission figure reads these buckets |
+
+**See also:** §962 (the silent-zero detector this extends, and mig `963`'s `applicable` column) §
+§COMMCALC-98 (a recurring surface may not be repairable only through a first-time door) §
+§COMMCALC-49.10 (a tenant's vocabulary is a required argument, never a default with house words
+behind it) § §19.18 (a registry whose callers do not dereference it is not a fix).

@@ -53,6 +53,27 @@ const DRILL_COLUMNS: DrillExtraColumn[] = [
     sortValue: (r: DrillRow) => Number(r.fields?.['accessory $'] ?? 0) },
 ]
 
+// A metric-definition gap and the fix it admits of (§COMMCALC-99). `kind` is the SERVER's verdict:
+//   'tokens'         — candidate words were measured in this tenant's own values; `proposal` is what
+//                      an Apply writes and `preview` the lines it would then count.
+//   'declare_absent' — not one candidate word occurs anywhere in this tenant's data, so no token can
+//                      be right: either the tenant has no such line (mark it not applicable) or the
+//                      feed carrying it was never uploaded. Both answers are offered; neither is
+//                      taken for the tenant.
+//   'disagreement'   — the detector and the suggester read "matched" differently. No button is shown:
+//                      applying words measured over another slice fixes a question nobody asked.
+type MetricFix = {
+  kind: 'tokens' | 'declare_absent' | 'disagreement'
+  candidates: { field: string; token: string; lines: number; samples: string[] }[]
+  proposal: Record<string, string[]> | null
+  preview: number | null
+  rules: Record<string, string[]>
+}
+type MetricGap = {
+  bucket: string; source: string; fix?: MetricFix
+  unmatched_departments: [string, number][]; unmatched_categories: [string, number][]
+}
+
 const pct = (n: number) => `${((n || 0) * 100).toFixed(1)}%`
 const n2 = (n: number) => Number(n || 0).toFixed(2)
 const int = (n: number) => String(Math.round(n || 0))
@@ -178,8 +199,12 @@ export default function ExecMtdPage() {
   // that DID occur, so the fix is one settings edit. A backend that predates this omits the key -> {}
   // -> the banner never renders; a normally-configured tenant returns no gaps -> hidden.
   const cov = data?.metric_coverage || {}
-  const covGaps: { bucket: string; source: string; unmatched_departments: [string, number][];
-    unmatched_categories: [string, number][] }[] = cov.gaps || []
+  // §COMMCALC-99 — EACH GAP CARRIES ITS OWN FIX. `fix.kind` is the server's verdict, folded by the ONE
+  // home (exec_metric_defs.coverage_with_fixes) out of the suggester that measures candidate words in
+  // THIS tenant's own values. This page DEREFERENCES that verdict; it must never re-derive one from
+  // `candidates.length`, because a second answer to "what can be done here" is the copy that drifts
+  // (harness_metric_gap_fixable.py §G5/G5b fails the build if it appears).
+  const covGaps: MetricGap[] = cov.gaps || []
   // THE WAY BACK TO THE UPLOAD (owner 2026-09-20: "the data is not flowing into the exec mtd from wherever
   // it is uploaded — need to know where the data is uploaded"). The backend derives, from ONE home
   // (landing_identity), which fields this page needs, whether the period's rows are blank on ALL of them
@@ -508,36 +533,17 @@ export default function ExecMtdPage() {
           </div>
           <div style={{ marginBottom: 6 }}>
             These columns are showing <b>0</b> because their stored department/category tokens don’t appear
-            in this tenant’s data — not because there were no sales. The values below are what the data
-            actually contains.
+            in this tenant’s data — not because there were no sales. Each one below says what can be done
+            about it, measured from this tenant’s own values. Reporting only — no commission pay is affected.
           </div>
           {covGaps.slice(0, 4).map((g) => (
-            <div key={g.bucket} style={{ marginBottom: 5 }}>
-              <b>{g.bucket}</b>{' '}
-              <span style={{ color: 'var(--c-fg-b91c1c)' }}>({g.source === 'tenant' ? 'your saved definition'
-                : g.source === 'carrier_preset' ? 'inherited carrier preset' : 'built-in default'})</span>
-              {(g.unmatched_departments || []).length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 3 }}>
-                  {(g.unmatched_departments || []).slice(0, 5).map(([v, n]) => (
-                    <span key={`d-${v}`} style={{ background: 'var(--c-bg-fee2e2)', border: '1px solid var(--c-bg-fca5a5)',
-                      borderRadius: 6, padding: '2px 8px', whiteSpace: 'nowrap' }}>
-                      dept: {v} <b>×{n}</b>
-                    </span>
-                  ))}
-                  {(g.unmatched_categories || []).slice(0, 5).map(([v, n]) => (
-                    <span key={`c-${v}`} style={{ background: 'var(--c-bg-fee2e2)', border: '1px solid var(--c-bg-fca5a5)',
-                      borderRadius: 6, padding: '2px 8px', whiteSpace: 'nowrap' }}>
-                      cat: {v} <b>×{n}</b>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+            <MetricGapFix key={g.bucket} gap={g} onFixed={load} onOpenPanel={() => setShowCfg(true)} />
           ))}
-          <div style={{ marginTop: 4 }}>
-            Fix the tokens under <b>⚙ Metric definitions</b> on this page. Reporting only — no commission
-            pay is affected.
-          </div>
+          {covGaps.length > 4 && (
+            <div style={{ marginTop: 4 }}>
+              …and {covGaps.length - 4} more. Open <b>⚙ Metric definitions</b> below for the rest.
+            </div>
+          )}
         </div>
       )}
 
@@ -635,7 +641,139 @@ export default function ExecMtdPage() {
   )
 }
 
+// ── THE FIX, WHERE THE WARNING IS (§COMMCALC-99) ──────────────────────────────────────────────────
+// Owner, 2026-12-04: *"show a way to fix them along with this message otherwise it does not mean
+// anything, show the entire workflow and process to get these fixed"*. The old banner named ⚙ Metric
+// definitions and stopped there, and that panel could express only ONE of the two answers a gap has —
+// so for a tenant whose feed carries no such line AT ALL (measured: 57,153 lines, 23 months, not one
+// bill-payment or activation-fee word), the only reachable answer was the one that cannot help.
+//
+// Both answers live here now, and the verdict which one applies is the SERVER's (`gap.fix.kind`), read
+// from the tenant's own values — never guessed from the length of a list on this side.
+//
+// Both writes go through the ONE writer, `PUT /commcalc/exec-metric-config`. This component holds no
+// vocabulary of its own: the words it offers are the server's candidates and the rules it sends are the
+// server's proposal, so no tenant's spelling can be typed into this file (RULE TWO).
+const GAP_FIELD_LABEL: Record<string, string> = { category: 'category', department: 'department', product_desc: 'product name' }
+
+function MetricGapFix({ gap, onFixed, onOpenPanel }: { gap: MetricGap; onFixed: () => void; onOpenPanel: () => void }) {
+  const [busy, setBusy] = useState<'apply' | 'absent' | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const fix = gap.fix
+  const name = gap.bucket.replace(/_/g, ' ')
+  const put = (body: Record<string, unknown>, which: 'apply' | 'absent') => {
+    setBusy(which); setErr(null)
+    api(`/api/v1/commcalc/exec-metric-config${orgParam() ? '?' + orgParam().slice(1) : ''}`,
+      { method: 'PUT', body: JSON.stringify({ bucket: gap.bucket, ...body }) })
+      .then((r: { ok?: boolean; error?: string; hint?: string } | null) => {
+        if (r?.ok === false) throw new Error(r?.error || r?.hint || 'could not save')
+        onFixed()
+      })
+      .catch((e) => setErr(String(e?.message || e)))
+      .finally(() => setBusy(null))
+  }
+  const chip = (bg: string, bd: string): React.CSSProperties => ({
+    background: `var(${bg})`, border: `1px solid var(${bd})`, borderRadius: 6,
+    padding: '2px 8px', whiteSpace: 'nowrap',
+  })
+  const btn: React.CSSProperties = { fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 6, cursor: 'pointer' }
+  return (
+    <div style={{ marginBottom: 8, paddingTop: 6, borderTop: '1px solid var(--c-bg-fecaca)' }}>
+      <b>{name}</b>{' '}
+      <span style={{ color: 'var(--c-fg-b91c1c)' }}>({gap.source === 'tenant' ? 'your saved definition'
+        : gap.source === 'carrier_preset' ? 'inherited carrier preset' : 'built-in default'})</span>
+
+      {/* (a) THE WORDS ARE WRONG — the words that WERE measured, each with the lines it would catch and
+          the tenant's own values it was read out of, so nobody types a word from memory. */}
+      {fix?.kind === 'tokens' && (
+        <div style={{ marginTop: 4 }}>
+          <div style={{ marginBottom: 4 }}>
+            These words appear in this tenant’s own data and would catch the lines this column is missing:
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 5 }}>
+            {fix.candidates.slice(0, 6).map((c) => (
+              <span key={`${c.field}-${c.token}`} style={chip('--c-bg-ecfdf5', '--c-bg-6ee7b7')} title={(c.samples || []).join(' · ')}>
+                {GAP_FIELD_LABEL[c.field] || c.field}: <b>{c.token}</b> ×{c.lines}
+              </span>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button onClick={() => put({ rules: fix.proposal }, 'apply')} disabled={busy !== null}
+              style={{ ...btn, background: 'var(--accent)', color: 'var(--c-fg-ffffff)', border: 'none' }}>
+              {busy === 'apply' ? 'Saving…' : `Use these words${fix.preview ? ` — would count ${fix.preview.toLocaleString()} lines` : ''}`}
+            </button>
+            <button onClick={onOpenPanel} disabled={busy !== null}
+              style={{ ...btn, background: 'none', border: '1px solid var(--c-bg-fca5a5)', color: 'var(--c-fg-991b1b)' }}>
+              Edit the words by hand
+            </button>
+            <button onClick={() => put({ rules: fix.rules, applicable: false }, 'absent')} disabled={busy !== null}
+              style={{ ...btn, background: 'none', border: '1px solid var(--c-bg-fca5a5)', color: 'var(--c-fg-991b1b)' }}>
+              {busy === 'absent' ? 'Saving…' : `We have no ${name}`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* (b) NO CANDIDATE WORD ANYWHERE — the honest two answers, and NEITHER is taken for the tenant.
+          A silent code change that marked the bucket absent would be hiding a possibly-missing feed. */}
+      {fix?.kind === 'declare_absent' && (
+        <div style={{ marginTop: 4 }}>
+          <div style={{ marginBottom: 5 }}>
+            No {name} word appears anywhere in this tenant’s department, category or product names this
+            period, so <b>no token can be right</b>. Either this tenant has no such line — the 0 is then
+            correct and this warning should stop — or the file that carries it has not been uploaded.
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button onClick={() => put({ rules: fix.rules, applicable: false }, 'absent')} disabled={busy !== null}
+              style={{ ...btn, background: 'var(--accent)', color: 'var(--c-fg-ffffff)', border: 'none' }}>
+              {busy === 'absent' ? 'Saving…' : `We have no ${name} — stop warning me`}
+            </button>
+            <Link href="/commcalc/upload" style={{ ...btn, background: 'none', border: '1px solid var(--c-bg-fca5a5)',
+              color: 'var(--c-fg-991b1b)', textDecoration: 'none' }}>
+              A file is missing — go to uploads
+            </Link>
+            <button onClick={onOpenPanel} disabled={busy !== null}
+              style={{ ...btn, background: 'none', border: '1px solid var(--c-bg-fca5a5)', color: 'var(--c-fg-991b1b)' }}>
+              Set the words by hand
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* (c) the two readings of "matched" disagree. No button: a fix aimed at a question nobody asked. */}
+      {fix?.kind === 'disagreement' && (
+        <div style={{ marginTop: 4 }}>
+          Two readings of this column disagree about what it matched, so no fix is offered here — this is
+          a defect to report, not a setting to change.
+        </div>
+      )}
+
+      {/* what the data actually contains, kept beneath the fix: the answer to "then what IS in there". */}
+      {((gap.unmatched_departments || []).length > 0 || (gap.unmatched_categories || []).length > 0) && (
+        <details style={{ marginTop: 5 }}>
+          <summary style={{ cursor: 'pointer', color: 'var(--c-fg-b91c1c)' }}>What this period’s lines actually say</summary>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+            {(gap.unmatched_departments || []).slice(0, 5).map(([v, n]) => (
+              <span key={`d-${v}`} style={chip('--c-bg-fee2e2', '--c-bg-fca5a5')}>dept: {v} <b>×{n}</b></span>
+            ))}
+            {(gap.unmatched_categories || []).slice(0, 5).map(([v, n]) => (
+              <span key={`c-${v}`} style={chip('--c-bg-fee2e2', '--c-bg-fca5a5')}>cat: {v} <b>×{n}</b></span>
+            ))}
+          </div>
+        </details>
+      )}
+      {err && <div style={{ marginTop: 4, fontWeight: 600 }}>Could not save: {err}</div>}
+    </div>
+  )
+}
+
 // ── Admin-editable metric definitions (SAP-configurable; no hard-coded classifier) ──────────────────
+// The shape `GET /commcalc/exec-metric-config` serves. `source` and `applicable` arrived with
+// §COMMCALC-99: the panel could not previously say where a definition came from, nor that a bucket was
+// already declared not applicable.
+type MetricCfgEntry = { rules: Record<string, string[]>; basis: string; source?: string; applicable?: boolean }
+type MetricCfgState = { buckets: string[]; config: Record<string, MetricCfgEntry> }
+
 function MetricConfigPanel({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const narrow = useNarrowViewport()   // §CORE-25 — a pinned pane stacks rather than starving its sibling on a phone
   const { pos } = usePosTerm()   // the tenant's POS name in copy (lib/report-labels.ts)
@@ -658,10 +796,21 @@ function MetricConfigPanel({ onClose, onSaved }: { onClose: () => void; onSaved:
       return nc
     })
   }
-  const save = (bucket: string) => {
+  const save = (bucket: string, applicable?: boolean) => {
     setSaving(bucket)
-    api('/api/v1/commcalc/exec-metric-config', { method: 'PUT', body: JSON.stringify({ bucket, rules: cfg.config[bucket].rules, basis: cfg.config[bucket].basis }) })
-      .then(() => onSaved()).catch(console.error).finally(() => setSaving(null))
+    // ONE writer for both answers (§COMMCALC-99). `applicable` is sent only when this call is about it,
+    // so saving words never silently re-declares a bucket the tenant had marked absent.
+    const body: Record<string, unknown> = { bucket, rules: cfg.config[bucket].rules, basis: cfg.config[bucket].basis }
+    if (applicable !== undefined) body.applicable = applicable
+    api('/api/v1/commcalc/exec-metric-config', { method: 'PUT', body: JSON.stringify(body) })
+      .then(() => {
+        // keep the tick box in step with what was just written, without a second GET
+        if (applicable !== undefined) {
+          setCfg((c: MetricCfgState) => ({ ...c, config: { ...c.config, [bucket]: { ...c.config[bucket], applicable } } }))
+        }
+        onSaved()
+      })
+      .catch(console.error).finally(() => setSaving(null))
   }
   if (!cfg) return <div className="card" style={{ padding: 16, marginBottom: 12 }}>Loading definitions…</div>
   return (
@@ -688,8 +837,24 @@ function MetricConfigPanel({ onClose, onSaved }: { onClose: () => void; onSaved:
       {(cfg.buckets as string[]).filter((b) => b !== 'activation').map((b) => (
         <div key={b} style={{ borderTop: '1px solid var(--border)', padding: '8px 0' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ fontWeight: 600, fontSize: 13 }}>{b} <span style={{ color: 'var(--text3)', fontWeight: 400 }}>({cfg.config[b].basis})</span></div>
-            <button onClick={() => save(b)} disabled={saving === b} style={{ fontSize: 12, padding: '3px 10px', cursor: 'pointer' }}>{saving === b ? 'Saving…' : 'Save'}</button>
+            <div style={{ fontWeight: 600, fontSize: 13 }}>{b} <span style={{ color: 'var(--text3)', fontWeight: 400 }}>({cfg.config[b].basis})</span>
+              {/* WHERE THIS DEFINITION CAME FROM (§COMMCALC-99): an inherited preset or a built-in default
+                  must never read as a choice this tenant made — that is what made the silent 0 unexplainable. */}
+              {cfg.config[b].source && <span style={{ color: 'var(--text3)', fontWeight: 400, marginLeft: 6 }}>
+                · {cfg.config[b].source === 'tenant' ? 'your saved definition'
+                  : cfg.config[b].source === 'carrier_preset' ? 'inherited carrier preset' : 'built-in default'}</span>}
+              {cfg.config[b].applicable === false && <span style={{ color: 'var(--c-fg-b45309)', fontWeight: 600, marginLeft: 6 }}>· marked not applicable</span>}
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {/* THE SECOND ANSWER, reachable at last. mig 963 added the column and nothing could write
+                  it, so "this tenant has no such line" could only be said in SQL. */}
+              <label style={{ fontSize: 12, color: 'var(--text2)', display: 'inline-flex', gap: 4, alignItems: 'center', cursor: 'pointer' }}>
+                <input type="checkbox" checked={cfg.config[b].applicable === false} disabled={saving === b}
+                  onChange={(e) => save(b, !e.target.checked)} />
+                we have no {b.replace(/_/g, ' ')}
+              </label>
+              <button onClick={() => save(b)} disabled={saving === b} style={{ fontSize: 12, padding: '3px 10px', cursor: 'pointer' }}>{saving === b ? 'Saving…' : 'Save'}</button>
+            </div>
           </div>
           {(BUCKET_KEYS[b] || Object.keys(cfg.config[b].rules)).map((k) => (
             <label key={k} style={{ display: 'grid', gridTemplateColumns: twoPaneColumns(190, narrow, 'start'), gap: 8, alignItems: 'center', margin: '4px 0' }}>
