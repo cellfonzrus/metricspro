@@ -445,8 +445,10 @@ def carrier_vocabulary(client):
     """THE CARRIERS A SCOPE CAN NAME — every carrier row any company declares, as (code, name) pairs
     (§CORE-69). I/O wrapper, super-admin surfaces only.
 
-    OWNER (2026-12-04) asked that the tenant-type grid offer *"verizon , boost cricket, total and
-    whatever the user adds"*. The carriers already live in ONE place — `commcalc.carrier`, the rows
+    OWNER (2026-12-04) asked that the tenant-type grid offer each carrier a company runs as its own
+    selectable subject, plus *"whatever the user adds"* — their words, with the carriers they named,
+    are quoted verbatim in index §CORE-69, which is where a vendor name belongs; RULE TWO keeps this
+    module free of one, docstring included. The carriers already live in ONE place — `commcalc.carrier`, the rows
     `tenant_declaration` reads — so this adds no vocabulary table and no second list: a carrier added
     to any company becomes a subject by being declared. The CODE is left exactly as stored, because the
     canonical squash has one home each side (`report_labels.normalize_carrier_code` and its TS twin
