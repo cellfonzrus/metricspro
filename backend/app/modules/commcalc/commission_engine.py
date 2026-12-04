@@ -28,6 +28,7 @@ from app.modules.commcalc.gp_report import (is_voided as _is_voided, VOID_TOKENS
 # the ONE spelling of the synthetic match field; `device_vocabulary` holds the dereference of the
 # org's own box declaration and the pure predicate over it.
 from app.modules.commcalc import plan_productivity
+from app.modules.commcalc import money_path_inputs as _mpi   # THE one home of this engine's PER-ORG inputs: who a POS name is, and which sales universe counts (index §COMMCALC-100)
 from app.modules.commcalc import device_vocabulary as _device_vocab
 # THE ONE DEVICE CLASSIFIER (index §6n) — dereferenced for the `box_class` synthetic so that
 # "what did this line sell" has exactly one answer on the pay path and the multi-month path alike.
@@ -1471,11 +1472,25 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     endpoint quotes an honest before/after — by driving the REAL engine twice rather than arithmetically
     guessing. None (every other caller, always) reads the tenant's stored switch, which defaults FALSE.
 
-    identity_map (luxelink money-path name-bridge) is a deterministic POS->roster identity map
-    {POS salesperson (UPPER) -> roster name} threaded straight into `_resolve_plan_for` so an
-    employee-scope plan pinned under a rep's ROSTER name still attaches to their POS sales. It is the
-    SAME map the calc loads from commcalc.name_map / rep_aliases; the default None makes the bridge inert,
-    so the money output is BYTE-IDENTICAL for every caller that does not pass it. Never fuzzy.
+    identity_map / source_mode — THE TWO PER-ORG INPUTS, DEREFERENCED FROM ONE HOME (§COMMCALC-100,
+    2026-12-04). `identity_map` is the deterministic POS->roster bridge {POS salesperson (UPPER) ->
+    roster name} threaded straight into `_resolve_plan_for`, so an employee-scope plan pinned under a
+    rep's ROSTER name still attaches to their POS sales (never fuzzy). `source_mode`
+    ('legacy'|'union', mig 306) selects WHICH sales universe the read covers — see `_read_sales`.
+
+    BOTH are RESOLVED HERE from `money_path_inputs` (commcalc.name_map + commcalc.rep_aliases, and
+    commission_org_config.sales_source) whenever the caller does not override them, which is what
+    makes them impossible to forget. They WERE optional arguments every caller had to remember, and
+    17 of ~22 call sites did not: measured live, Vzone Sept 2025 shipped reps=2 $880.00 where the
+    configured plan pays reps=4 $1,855.00 (two reps attach to NO plan and are silently skipped —
+    indistinguishable from earning $0.00), and Luxelink Aug 2026 shipped 4,117 lines $2,248.69
+    against 11,047 lines $8,729.67, understated by $6,480.98. The live Calculate path always passed
+    both, so IT is unchanged; this converges every other surface onto Calculate's own inputs.
+
+    THE ESCAPE HATCH, for the proof harnesses that need a bridge-free / legacy control:
+    `identity_map={}` is NO BRIDGE and an explicit `source_mode='legacy'|'union'` is that universe
+    even on a tenant configured otherwise. `None` means RESOLVE. Every caller that already passed an
+    explicit value is byte-identical.
 
     coverage=True (diagnostics only; mig 232) additionally returns a top-level "coverage" block: every
     seller with sales but NO plan attached (today they are silently skipped → a legit-looking $0), the
@@ -1494,6 +1509,13 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
         _accat_fresh.invalidate(org_id)
     except Exception as _cfe:
         print(f"WARN preview could not refresh accessory config cache: {_cfe}")
+    # ── THE PER-ORG INPUTS, RESOLVED FROM THEIR ONE HOME (§COMMCALC-100) ───────────────────────────
+    # A caller CANNOT forget who a POS name is or which sales universe counts, because this function
+    # asks instead of being told. An explicit value still wins (`{}` = no bridge, an explicit mode =
+    # that universe), which is the only escape hatch and the only thing a proof harness needs.
+    # Fully wrapped in `money_path_inputs`: a fake client, a missing table or a revoked grant degrades
+    # to no-bridge / 'legacy' — never an exception inside a payout computation.
+    identity_map, source_mode = _mpi.resolve(client, org_id, identity_map, source_mode)
     plans, ready = _load_plans(client, org_id)
     if not ready:
         return {"ready": False, "period": period, "by_rep": [], "totals": {},
@@ -1854,13 +1876,11 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     _ad_suppressed_reps, _ad_paid_reps = set(), set()   # per-rep bookkeeping for the result block
     _ad_dropped_non_ad_lines = 0   # Detail lines that resolved to a rep NOT on an activation_details plan
     if _ad_any:
+        # Already resolved at entry from the ONE home (§COMMCALC-100). This USED to load the bridge
+        # itself through `router._rep_canon_map` when the argument was empty — a second dereference
+        # path, and the one that made `identity_map={}` mean "no bridge" here but "load it anyway"
+        # for the Activation-Details basis. One home, one resolution, one meaning.
         _ad_idmap = dict(identity_map or {})
-        if not _ad_idmap:
-            try:
-                from app.modules.commcalc.router import _rep_canon_map as _rcm
-                _ad_idmap = _rcm(client, org_id) or {}
-            except Exception:
-                _ad_idmap = {}
         _ad_lines, _ad_meta = _activation_detail_lines(client, org_id, period, id_map=_ad_idmap)
         valid.extend(_ad_lines)
     _uses_bucket = any(

@@ -9,6 +9,7 @@ import functools as _functools
 import uuid as _uuid_mod   # _caller_uid: an actor id is a UUID or None, never a sentinel (index §19.34)
 from app.core.database import get_supabase
 from app.modules.commcalc import vip_invoice_filter as _vip_filter
+from app.modules.commcalc import money_path_inputs as _money_path_inputs   # 2026-12-04 — THE one home of the money path's per-org inputs: who a POS name is, and which sales universe counts (index §COMMCALC-100; client-only, no fastapi)
 from app.core.service_role import (require_browser_service,   # SERVICE_ROLE=api → clean 503 on browser endpoints
                                     browser_allowed as _browser_allowed,
                                     browser_service_url as _browser_service_url,
@@ -16593,14 +16594,12 @@ def _commission_org_config(client, org_id):
                "installment_mrc_basis": "plan_line", "installment_mrc_hardware_guard": True,
                "store_resolution": "exact", "calc_stale_minutes": None,
                "sales_source": "legacy"}
-    try:
-        rows = (client.schema('commcalc').table('commission_org_config').select('*')
-                .eq('org_id', org_id).limit(1).execute().data) or []
-    except Exception:
+    # ONE read, ONE home: the row comes off `money_path_inputs.read_org_config_row`, the same select
+    # the money path's own inputs resolve through (§COMMCALC-100), so there is no second query shape
+    # and no second `sales_source` rule below.
+    r = _money_path_inputs.read_org_config_row(client, org_id)
+    if not r:
         return default
-    if not rows:
-        return default
-    r = rows[0]
     _ctr = str(r.get("plan_ct_resolution") or "raw").strip().lower()
     _mb = str(r.get("installment_mrc_basis") or "plan_line").strip().lower()
     _hg = r.get("installment_mrc_hardware_guard")
@@ -16608,7 +16607,6 @@ def _commission_org_config(client, org_id):
     # assignment. 'exact' (default, and the value read when the column is absent) is today's
     # store_mapping-only lookup, byte-identical.
     _sr = str(r.get("store_resolution") or "exact").strip().lower()
-    _ss = str(r.get("sales_source") or "legacy").strip().lower()
     try:
         _csm = int(r["calc_stale_minutes"]) if r.get("calc_stale_minutes") is not None else None
     except Exception:
@@ -16637,7 +16635,10 @@ def _commission_org_config(client, org_id):
             # it back is an instant revert. Live measurement before the switch (org 854f6d7b, 2026-08):
             # the accessory basis for rules-plan reps grows ~2.75x (12-rep sample $6,165 → $16,969),
             # because raw_sales held 3,235 rows for the period while the union holds 9,161.
-            "sales_source": _ss if _ss in ("legacy", "union") else "legacy",
+            # The vocabulary and the house answer are `money_path_inputs`' (§COMMCALC-100) — this
+            # DEREFERENCES the shared rule instead of re-expressing it, so the P&L/config read and
+            # the engine's own `source_mode` resolution can never drift apart.
+            "sales_source": _money_path_inputs.normalize_sales_source(r.get("sales_source")),
             # mig 1013 — WHICH SOURCE BOOKS THE P&L COMMISSION LINES. 💰 MONEY SETTING (statement value).
             # 'feeds' (default, and the value read when the column is absent) = today's feed-table
             # bookings, byte-identical. 'ledger' / 'ledger_else_feeds' book from the Commission Ledger
@@ -16655,11 +16656,17 @@ def _sales_source_mode(client, org_id):
     """'legacy' | 'union' — which sales universe the pay engines and the commission drill read (mig 306,
     `commission_org_config.sales_source`). Defaults to 'legacy' (today's raw_sales-first read) whenever
     the config, column or table is absent, so this can never change a payout by accident. See
-    commission_engine._read_sales for what each mode covers and why the setting exists."""
+    commission_engine._read_sales for what each mode covers and why the setting exists.
+
+    DEREFERENCES `money_path_inputs.sales_source_mode` — the ONE home of this input (§COMMCALC-100),
+    the same reader `commission_engine.preview` resolves its `source_mode` from. The already-read
+    `_commission_org_config` row is handed over as `cfg` so the whole per-org posture still comes off
+    ONE select and the normalization rule is still only expressed once."""
     try:
-        return _commission_org_config(client, org_id).get("sales_source") or "legacy"
+        return _money_path_inputs.sales_source_mode(
+            client, org_id, cfg=_commission_org_config(client, org_id))
     except Exception:
-        return "legacy"
+        return _money_path_inputs.HOUSE_SALES_SOURCE
 
 
 def _can_view_carrier_residual(authorization, org_id):
@@ -31481,27 +31488,14 @@ def _period_bounds(period: str, today_override: str = ""):
 
 def _rep_canon_map(client, org_id=ORG_ID):
     """alias(UPPER) -> canonical rep name. From commcalc.name_map (epay_salesperson ->
-    storeops_name) + commcalc.rep_aliases (user merges, override). Degrades to {} if absent."""
-    m = {}
-    try:
-        for n in (client.schema('commcalc').table('name_map')
-                  .select('epay_salesperson,storeops_name').eq('org_id', org_id).execute().data or []):
-            a = (n.get('epay_salesperson') or '').strip().upper()
-            c = (n.get('storeops_name') or '').strip()
-            if a and c:
-                m[a] = c
-    except Exception:
-        pass
-    try:
-        for r in (client.schema('commcalc').table('rep_aliases')
-                  .select('alias,canonical').eq('org_id', org_id).execute().data or []):
-            a = (r.get('alias') or '').strip().upper()
-            c = (r.get('canonical') or '').strip()
-            if a and c:
-                m[a] = c
-    except Exception:
-        pass
-    return m
+    storeops_name) + commcalc.rep_aliases (user merges, override). Degrades to {} if absent.
+
+    DEREFERENCES `money_path_inputs.rep_canon_map` — the ONE home of this bridge (§COMMCALC-100), the
+    same reader `commission_engine.preview` resolves its `identity_map` from, so the Calculate path
+    and every read-side pay surface can never disagree about who a POS name is. The name and
+    signature are kept because dozens of call sites, locks and monkeypatchers bind to them; the body
+    is NOT a second copy."""
+    return _money_path_inputs.rep_canon_map(client, org_id)
 
 
 def _canon(name, cmap):

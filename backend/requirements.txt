@@ -1,4 +1,10 @@
 fastapi>=0.115.0
+# PINNED (not this PR's change — this is PR #820's fix, duplicated here only to get THIS branch's
+# CI green; drop whichever copy lands second). `opentelemetry-api` is a transitive, unpinned
+# dependency of fastapi; 1.46.0 (released 2026-12-04) changed `_logs.get_logger()`'s signature and
+# fastapi's telemetry shim still calls it the old way, so every request raised TypeError and ~40 CI
+# jobs went red on PRs that touched none of this.
+opentelemetry-api==1.45.3
 uvicorn[standard]>=0.32.0
 gunicorn>=22.0.0
 # PINNED, not floated (2026-11-04). `harness_db_resilience.py` A1 pins the EXACT versions of
