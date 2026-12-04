@@ -428,20 +428,23 @@ SALES_SIBLING_TABLES = ("raw_sales_invoice", "raw_sales_invoice_tender", "raw_sa
 # the derivation could not date CANNOT land in them at all. `raw_sales` is among them, which is why
 # this is not one mis-mapped org: it bites the door that actually feeds the reports.
 PERIOD_REQUIRED_TABLES = frozenset({
-    # Every table above that already has a constant here is DEREFERENCED, never re-spelled: a second
-    # literal copy of a table name in this file is the divergence the house rules forbid, and
-    # harness_batch19_drilldown.py §A3 fails the build when one appears.
+    # SCOPED TO WHAT A LANDING CAN ACTUALLY REACH. The live schema has 34 tables declaring
+    # `period NOT NULL`, but only these 15 are tables a mapped feed LANDS in — every caller of
+    # `_ingest_mapped_df` passes its table from the column mapping or the report's declaration, so
+    # the other 19 are computed or configuration tables (a snapshot, a goal, a ledger the engine
+    # writes) that no upload can target and about which this question never arises. Claiming
+    # authority over them would be scope this home has not earned, and one of them — the rep-pay
+    # snapshot — has an owner elsewhere that the registry is DELIBERATELY forbidden to re-name.
+    #
+    # Names are DEREFERENCED, never re-spelled: a second literal copy of a table name in this file
+    # is the divergence the registry exists to prevent, and harness_batch19_drilldown.py §A3 and
+    # harness_batch20_drilldown.py §A4 each fail the build over a different half of that rule.
     MONTHLY_SALES, LIVE_SALES_FEED, PAYMENT_DETAIL, MI_RESIDUAL, COMP_REPORT,
-    DLAR_REP, DLAR_STORE, STORE_EXPENSES, FINANCIAL_STATEMENTS, DISCREPANCY_SNAPSHOT,
-    # …and the rest, which have no constant in this file to read.
-    "raw_sales_product", "raw_sales_invoice", "raw_sales_invoice_tender",
-    "pos_builtin_daily_sales", "pos_builtin_sales",
-    "ma_overview_upload", "royalty_report",
-    "activation_rebate_ledger", "agency_invoice", "calc_status",
-    "chargeback_items", "financing_target", "flags", "gp_snapshot",
-    "journal_entries", "kpi_actual", "management_incentive_payout", "month_focus",
-    "mtd_commission_payout", "payout_config", "rep_commissions", "store_kpis",
-    "target_line", "targets",
+    DLAR_REP, DLAR_STORE,
+    *SALES_SIBLING_TABLES,          # the by-invoice, tender and by-product landings
+    # …and the four with no constant in this file to read.
+    "pos_builtin_daily_sales", "pos_builtin_sales", "ma_overview_upload", "royalty_report",
+    "activation_rebate_ledger",
 })
 
 

@@ -104,6 +104,17 @@ if hasattr(_reg, "period_required"):
           not pr("raw_custom_import") and not pr("pos_tender_summary"))
     check("A7 an unknown or blank table does not CLAIM a requirement",
           not pr("nope") and not pr(None) and not pr(""))
+    # SCOPE LOCK (added after harness_batch20_drilldown.py §A4 caught the first draft naming
+    # `rep_commissions`): the set answers only about tables a mapped feed LANDS in. The live schema
+    # has 34 tables declaring `period NOT NULL`; the other 19 are computed or configuration tables
+    # no upload can target, and one of them has an owner this registry is forbidden to re-name.
+    check("A7b every table in the set is a DECLARED ingest table — the scope cannot grow back into "
+          "computed tables this home has no authority over",
+          set(_reg.PERIOD_REQUIRED_TABLES) <= set(_reg.RAW_INGEST_TABLES),
+          str(sorted(set(_reg.PERIOD_REQUIRED_TABLES) - set(_reg.RAW_INGEST_TABLES))))
+    check("A7c and the rep-pay snapshot is NOT among them — it is not a landing, and its name has a "
+          "home elsewhere that this registry may not copy",
+          not pr("rep_commissions"))
     check("A8 it reads no database and takes no org", "client" not in func_src(REG, "period_required")
           and "org" not in func_src(REG, "period_required").split('"""')[0])
 
