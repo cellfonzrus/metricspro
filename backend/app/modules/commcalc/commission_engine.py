@@ -28,7 +28,7 @@ from app.modules.commcalc.gp_report import (is_voided as _is_voided, VOID_TOKENS
 # the ONE spelling of the synthetic match field; `device_vocabulary` holds the dereference of the
 # org's own box declaration and the pure predicate over it.
 from app.modules.commcalc import plan_productivity
-from app.modules.commcalc import money_path_inputs as _mpi   # THE one home of this engine's PER-ORG inputs: who a POS name is, and which sales universe counts (index §COMMCALC-100)
+from app.modules.commcalc import money_path_inputs as _mpi   # THE one home of this engine's PER-ORG inputs: who a POS name is, and which sales universe counts (index §COMMCALC-99)
 from app.modules.commcalc import device_vocabulary as _device_vocab
 # THE ONE DEVICE CLASSIFIER (index §6n) — dereferenced for the `box_class` synthetic so that
 # "what did this line sell" has exactly one answer on the pay path and the multi-month path alike.
@@ -1472,7 +1472,7 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     endpoint quotes an honest before/after — by driving the REAL engine twice rather than arithmetically
     guessing. None (every other caller, always) reads the tenant's stored switch, which defaults FALSE.
 
-    identity_map / source_mode — THE TWO PER-ORG INPUTS, DEREFERENCED FROM ONE HOME (§COMMCALC-100,
+    identity_map / source_mode — THE TWO PER-ORG INPUTS, DEREFERENCED FROM ONE HOME (§COMMCALC-99,
     2026-12-04). `identity_map` is the deterministic POS->roster bridge {POS salesperson (UPPER) ->
     roster name} threaded straight into `_resolve_plan_for`, so an employee-scope plan pinned under a
     rep's ROSTER name still attaches to their POS sales (never fuzzy). `source_mode`
@@ -1509,7 +1509,7 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
         _accat_fresh.invalidate(org_id)
     except Exception as _cfe:
         print(f"WARN preview could not refresh accessory config cache: {_cfe}")
-    # ── THE PER-ORG INPUTS, RESOLVED FROM THEIR ONE HOME (§COMMCALC-100) ───────────────────────────
+    # ── THE PER-ORG INPUTS, RESOLVED FROM THEIR ONE HOME (§COMMCALC-99) ───────────────────────────
     # A caller CANNOT forget who a POS name is or which sales universe counts, because this function
     # asks instead of being told. An explicit value still wins (`{}` = no bridge, an explicit mode =
     # that universe), which is the only escape hatch and the only thing a proof harness needs.
@@ -1876,7 +1876,7 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     _ad_suppressed_reps, _ad_paid_reps = set(), set()   # per-rep bookkeeping for the result block
     _ad_dropped_non_ad_lines = 0   # Detail lines that resolved to a rep NOT on an activation_details plan
     if _ad_any:
-        # Already resolved at entry from the ONE home (§COMMCALC-100). This USED to load the bridge
+        # Already resolved at entry from the ONE home (§COMMCALC-99). This USED to load the bridge
         # itself through `router._rep_canon_map` when the argument was empty — a second dereference
         # path, and the one that made `identity_map={}` mean "no bridge" here but "load it anyway"
         # for the Activation-Details basis. One home, one resolution, one meaning.

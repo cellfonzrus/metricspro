@@ -33,7 +33,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 698 gates
+## Gated — 699 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -405,6 +405,7 @@ the Runs on column is how you can tell.
 | `harness_module_graph_guard.py` | `data-qa-guard.yml` | Data assistant — semantic layer, arithmetic, design lock (`data-qa-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_module_graph_guard.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_module_graph_guard.py` | `module-graph-guard.yml` | What else answers this question? (`impact`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_money_path_inputs_one_home.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_month_focus.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_month_leg_resolution.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_month_trend_one_home.py` | `tests.yml` | One month-end projection, one outlier rule (lock) (`month-trend-one-home-lock`) | `pull_request`, `push`, `workflow_dispatch` |

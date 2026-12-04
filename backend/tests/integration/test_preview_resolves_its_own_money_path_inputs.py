@@ -1,4 +1,4 @@
-"""Integration: the plan preview resolves its OWN per-org inputs (index §COMMCALC-100).
+"""Integration: the plan preview resolves its OWN per-org inputs (index §COMMCALC-99).
 
 Real routing, real middleware, the real `commission_engine.preview` body and the real
 `GET /commcalc/commission-plans/preview` handler — over the in-memory database double, with conftest

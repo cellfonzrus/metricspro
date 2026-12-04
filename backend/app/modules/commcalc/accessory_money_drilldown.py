@@ -138,7 +138,7 @@ bug. Every entry point below returns an empty mapping in that case.
 LIVE DEFECTS THESE THREE REPORTS HAVE TODAY — ALL SIX REPORTED, NO FIGURE MOVED
 ───────────────────────────────────────────────────────────────────────────────
 1. ~~**The cost audit reads a DIFFERENT sales universe from the engine that pays.**~~ FIXED
-   2026-12-04 (index §COMMCALC-100), and fixed for every caller rather than for this one: `audit()`
+   2026-12-04 (index §COMMCALC-99), and fixed for every caller rather than for this one: `audit()`
    called `commission_engine.preview(...)` without `source_mode`, so it always read the LEGACY
    universe (the monthly upload, falling back to the live feed), while the live calculator passed
    `router._sales_source_mode(...)` and a tenant configured for `union` (mig 306) is paid over the
