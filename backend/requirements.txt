@@ -1,4 +1,17 @@
 fastapi>=0.115.0
+# PINNED, not floated (2026-12-04). `opentelemetry-api` is a TRANSITIVE dependency of fastapi
+# (`fastapi>=0.115.0` → `opentelemetry-api>=1.44.0`) and it floated, so CI and every deploy installed
+# whatever was newest. On 2026-12-04 that became 1.46.0, which changed `_logs.get_logger()`'s
+# signature; fastapi 0.165.1's own telemetry shim (`fastapi/telemetry/_asgi.py`) still calls it the
+# old way, so **every request through the app raised `TypeError: get_logger() takes 1 positional
+# argument but 3 ... were given`** — the app could not serve one request, and ~40 CI jobs went red on
+# PRs whose diffs touched none of this. Reproduced both ways on the container: 1.46.0 breaks a bare
+# two-line FastAPI app under TestClient, 1.45.3 serves it. The same fastapi version was installed on
+# main's last green run (0.165.1 with opentelemetry-api 1.45.3), which is how the cause was isolated.
+# This is the `supabase`/`httpx`/`h2` lesson one layer down: a floor on a dependency we do not control
+# is an install-time surprise waiting to happen. Advancing this is a reviewed step — re-check that
+# fastapi's telemetry shim matches the new API — never a float.
+opentelemetry-api==1.45.3
 uvicorn[standard]>=0.32.0
 gunicorn>=22.0.0
 # PINNED, not floated (2026-11-04). `harness_db_resilience.py` A1 pins the EXACT versions of
