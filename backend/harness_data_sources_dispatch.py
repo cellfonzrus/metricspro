@@ -100,6 +100,16 @@ def run():
     R.sb = lambda: _FakeSB(rows)
     R.verify_notify_secret = lambda s: s == 'sekret'
     R.require_org = lambda o: None
+    # THE IMPORT-ADMIN GATE IS NEUTRALISED HERE, DELIBERATELY AND BY NAME (§CORE-68, 2026-12-04).
+    # The INTERACTIVE branch of this handler now asks `_require_import_admin` — the security pass
+    # found it authenticated nobody. Called IN-PROCESS, FastAPI's `Header(default="")` binds to a
+    # truthy sentinel the gate reads as "no token", so step 3 below would 401 and measure nothing
+    # about dispatch, which is this harness's subject. The gate's own behaviour is proved where it
+    # belongs: `harness_public_allowlist_lock.py` §I (the rule, platform-wide),
+    # `harness_commcalc_import_authority.py` §E (the scheduler's path stays ungated) and
+    # `tests/integration/test_a_cron_door_refuses_without_the_secret.py` (a stranger is refused, the
+    # scheduler is not). Removing THOSE is what must red the build, never this line.
+    R._require_import_admin = lambda *a, **k: None
     R.require_browser_service = lambda: None
     R._SOURCE_SCRAPERS = {'vidapay': object()}
     R._source_reschedule = lambda client, sid, oid, nxt: rescheduled.append((sid, oid, bool(nxt)))
