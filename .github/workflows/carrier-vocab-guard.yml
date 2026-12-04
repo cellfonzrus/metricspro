@@ -1624,6 +1624,8 @@ on:
       - "backend/harness_feed_day_grain.py"
       - "backend/harness_sales_recon_basis.py"
       - "backend/harness_period_one_spelling.py"
+      - "backend/harness_undated_rows_refused.py"
+      - "backend/harness_undated_rows_integration.py"
       - "backend/harness_period_gate_integration.py"
       - "backend/harness_upload_reach.py"
       - "backend/harness_upload_reach_integration.py"
@@ -2529,6 +2531,9 @@ jobs:
       - name: Run the upload-reach lock (a landing reports on the READ as well as the write — ONE home declares which landing tables a report actually reads, the trace writer and the intake answer dereference it, an UNDECLARED table says nothing, and a table cannot be declared both read and unread — owner report 2026-12-03, index §COMMCALC-95)
         working-directory: backend
         run: python3 harness_upload_reach.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the undated-rows lock (a file whose rows cannot be DATED is refused with the reason and writes nothing — ONE home declares which landing tables require a period and builds the sentence, the mapped ingest dereferences it, and the refusal names the mapped date column instead of repeating the database's constraint — owner report 2026-12-03, index §COMMCALC-97)
+        working-directory: backend
+        run: python3 harness_undated_rows_refused.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the pay-feed balance lock (every dollar the carrier paid is PLACED in a pay bucket or REPORTED unplaced with a reason; a feed read carries NO literal row ceiling and raises rather than returning a short list; two feeds for the same money must cover the same days — owner 2026-10-06, index §19.48)
         working-directory: backend
         run: python3 harness_pay_feed_balance.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2975,6 +2980,12 @@ jobs:
       - name: Run the upload-reach integration proof (the real trace writer says no report reads where the rows landed, keeps the import a success, leaves a read table untouched, and names no column upload_trace does not have — index §COMMCALC-95)
         working-directory: backend
         run: python3 harness_upload_reach_integration.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      # HERE too: it drives the REAL `_ingest_mapped_df`, which imports the router, FastAPI and
+      # pandas. Its stdlib-only companion owns the rule; this half owns the proof that the owner's
+      # own file shape is refused and NOT ONE ROW is written (§COMMCALC-97).
+      - name: Run the undated-rows integration proof (the real mapped ingest refuses a file whose mapped date column is not in it, writes nothing, and leaves a datable file byte-for-byte as before — index §COMMCALC-97)
+        working-directory: backend
+        run: python3 harness_undated_rows_integration.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       # These two import the app (FastAPI) — they run here, where the backend's dependencies are installed. In the
       # dependency-free guard job they crashed on every run, and the missing pipefail hid it (index §19.25).
       # MOVED here 2026-10-04 from the dependency-free guard job, where §E crashed on `import fastapi`

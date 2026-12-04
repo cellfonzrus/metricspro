@@ -4796,9 +4796,13 @@ def _ingest_mapped_df(org_id, report_key, table, rules, df, *, period="", carrie
     mapped, _footers = column_mapping.split_footer_rows(mapped, report_key, base, sb(), org_id)
     footer_rows = len(_footers)
     undated_rows = 0
+    dated_n = 0
     if not period:
         mapped, dated_n = column_mapping.derive_row_periods(mapped, report_key, sb(), org_id)
         undated_rows = len(mapped) - dated_n
+        # The REFUSAL that this count earns lives further down (§COMMCALC-97), after the landing
+        # identity gate, so that a file mapped through the WRONG LAYOUT still hears the more
+        # specific "nobody can read this" sentence rather than a complaint about its dates.
     # (c) A BLANK IDENTIFIER IS NULL, NOT '' (owner bug report 2026-09-16). apply_transform yields the
     #     EMPTY STRING for a blank text cell, and Postgres treats '' as a real value — so on a feed
     #     where the key column is legitimately blank for some rows, the SECOND such row violates that
@@ -4883,6 +4887,39 @@ def _ingest_mapped_df(org_id, report_key, table, rules, df, *, period="", carrie
                                     "_trace": {"rows_in": parsed_n, "target_table": table}},
                             error=msg, status="error")
         raise HTTPException(400, msg)
+
+    # ── …AND THE LANDING KEPT ITS OTHER PROMISE TOO: EVERY ROW IS BOOKED TO ITS OWN MONTH
+    #    (owner report 2026-12-03, §COMMCALC-97). The screen promises "each row is booked to the
+    #    month of its own date"; `derive_row_periods` already returned how many rows it stamped and
+    #    the caller already computed `undated_rows`, and NOTHING ACTED ON IT. The import inserted the
+    #    undated rows and let Postgres refuse the batch with `null value in column "period" …
+    #    violates not-null constraint`, which a generic handler showed the owner as "Something went
+    #    wrong saving or loading this." The database is the right LAST line of defence and the wrong
+    #    first one: it names no column and it fires only after the whole file has been read.
+    #    Refused here — before the insert, so nothing half-lands, and AFTER the identity gate above
+    #    so the wrong-layout case keeps its own, more fixable sentence. The one home decides which
+    #    tables require a period; this function names no landing table of its own.
+    if not period and undated_rows and (dated_n == 0 or _lineage.period_required(table)):
+        _why = _lineage.undated_refusal(
+            table=table,
+            # the header the TENANT's own mapping named, read from the `rules` already in scope —
+            # no second query, and no guess at what the column might be called
+            date_column=next(
+                (str(r.get("source_header") or "") for r in (rules or [])
+                 if str(r.get("target_field") or "")
+                 == (column_mapping.period_source_field(report_key, sb(), org_id) or "")),
+                ""),
+            rows=len(mapped), dated=dated_n)
+        if _why:
+            # TRACED, not just raised: the owner's real cause was only ever recoverable from
+            # commcalc.upload_trace, so a refusal that left no row there would hide it again.
+            _write_upload_trace(org_id, source=trace_source, filename=fname, upload_type=report_key,
+                                period=period,
+                                result={"saved": 0, "note": _why,
+                                        "guard": {"undated_rows": undated_rows, "dated_rows": dated_n},
+                                        "_trace": {"rows_in": parsed_n, "target_table": table}},
+                                error=_why, status="error")
+            raise HTTPException(400, _why)
 
     def _trace(status, rows_saved, note, error=None):
         # mig-202 upload_trace (source='onboarding-import') so 🩺 Ingest health sees these imports too.
