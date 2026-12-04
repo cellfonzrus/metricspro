@@ -3543,7 +3543,17 @@ def _import_admin_strict():
 
 
 def _require_import_admin(authorization, org_id):
-    """Editing an IMPORT CHANNEL (portal credentials, mailbox rules, schedules) is a settings action.
+    """REACHING an IMPORT CHANNEL (portal credentials, mailbox rules, schedules) is a settings action.
+
+    READS TOO, from 2026-12-03 (index §COMMCALC-96). This gate was written for the EDIT and put on
+    the edit alone, and "the surface is gated" was then read off the Save button. It was not: each
+    of the six sweep config screens had a gated PUT and an OPEN GET beside it, so any signed-in
+    member of the tenant could read back the mailbox address, the IMAP/FTP host, the portal URL and
+    the filename rules — and `GET /data-sources/{sid}/login/screenshot` returned a picture of a
+    session already signed in at the carrier. A config surface is one audience, not two: the right
+    that answers "may you change this connection" is the right that answers "may you see it".
+    The surface and its gate vocabulary are declared in `commcalc/import_authority.py` and locked by
+    `harness_commcalc_import_authority.py`, so neither half can drift open again.
 
     Gated on core's registered 'import_health' settings area, so an owner can grant it to one role in the
     Roles UI instead of it being open to everyone with the page.
@@ -3561,10 +3571,13 @@ def _require_import_admin(authorization, org_id):
       membership store errored  -> 503  (was: ALLOW)   — honest "can't tell", never a silent yes
       resolved, lacks the right -> 403  (unchanged)
 
-    Verified before flipping: none of the ten gated handlers is ever called IN-PROCESS (which would
-    bind FastAPI's Header sentinel and look like "no token"), so no existing automation loses access;
-    every caller is a real HTTP request from the settings UI carrying the operator's bearer token.
-    Break-glass if that turns out to be wrong anywhere: IMPORT_ADMIN_STRICT=0."""
+    IN-PROCESS CALLERS ARE THE LOCKOUT RISK, and they are measured, not assumed. Calling a routed
+    handler from Python binds FastAPI's `Header` default to a sentinel object, which reads as "no
+    token" and 401s a caller that may already be gated. Two exist across the tree: `supply` passes
+    the operator's token through to `save_data_source`, and `supply`'s catalog read reaches the
+    live-login WORK through `_live_login_start_body` (the act, not the route) behind its own
+    `_require_vendor_admin` — §COMMCALC-96 states why. `harness_commcalc_import_authority.py` §F
+    fails the build if a third one appears. Break-glass anyway: IMPORT_ADMIN_STRICT=0."""
     try:
         from app.modules.core.router import _uid_from_token, _resolve_caller, _can_edit_setting
     except Exception:
@@ -3575,9 +3588,14 @@ def _require_import_admin(authorization, org_id):
     if not uid:
         if not _import_admin_strict():
             return
-        raise HTTPException(401, "Sign in to change import connections.")
+        raise HTTPException(401, "Sign in to see or change import connections.")
     try:
-        caller = _resolve_caller(sb(), uid)
+        # RESOLVED AS THE TENANT BEING ASKED ABOUT, not as whichever membership happens to be the
+        # login's default (§COMMCALC-96, 2026-12-03). `active_org` is honoured only when it names one
+        # of this login's own memberships, so passing the request's org here cannot invent access —
+        # it makes a MULTI-TENANT operator's role in THIS tenant the role that answers, which is the
+        # only reading of "may you see this connection" that is true for every tenant.
+        caller = _resolve_caller(sb(), uid, active_org=org_id)
     except Exception:
         if not _import_admin_strict():
             return
@@ -3585,12 +3603,26 @@ def _require_import_admin(authorization, org_id):
     if caller is None:
         if not _import_admin_strict():
             return
-        raise HTTPException(403, "This login isn't attached to a tenant, so it can't change import "
+        raise HTTPException(403, "This login isn't attached to a tenant, so it can't see import "
                                  "connections. Ask an administrator to add you.")
-    if caller.get("super_admin") or _can_edit_setting(caller, "import_health"):
+    # A PLATFORM SUPER-ADMIN crosses tenants deliberately (the no-rewrite bypass in
+    # tenant_middleware exists for exactly that), so the tenant test below is not applied to them.
+    if caller.get("super_admin"):
         return caller
-    raise HTTPException(403, "You don't have permission to change import connections. Ask an "
-                             "administrator to grant your role the 'Import Health' setting.")
+    # ★ THE TENANT TEST, added 2026-12-03 (§COMMCALC-96). ★ `MULTI_TENANT_ENFORCE` is OFF by
+    # default (app/main.py), so the middleware's org_id rewrite cannot be relied on to have already
+    # pinned the tenant: without this, a member of ANOTHER tenant holding `import_health` in their
+    # own org could read this org's mailbox, IMAP/FTP host and portal rules by passing `?org_id=`.
+    # The grant is per tenant, so the answer must be too (owner directive 2026-10-30). No lockout:
+    # `active_org` above already resolved a multi-tenant login to its row IN THIS tenant, so a
+    # member asking about a tenant they belong to matches by construction.
+    if (caller.get("org_id") or "") != (org_id or ""):
+        raise HTTPException(403, "This login isn't a member of that company, so it can't see its "
+                                 "import connections.")
+    if _can_edit_setting(caller, "import_health"):
+        return caller
+    raise HTTPException(403, "You don't have permission to see or change import connections. Ask "
+                             "an administrator to grant your role the 'Import Health' setting.")
 
 
 def _sweep_set_status(client, table, org_id, status, detail, mark_run=False, success=None,
@@ -3857,7 +3889,8 @@ def _do_vip_sweep(org_id):
 
 
 @router.get("/vip/sweep/config")
-def vip_sweep_get_config(org_id: str = ORG_ID):
+def vip_sweep_get_config(org_id: str = ORG_ID, authorization: str = Header(default="")):
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     return _vip_public_cfg(_vip_cfg(sb(), org_id), org_id)
 
@@ -3908,8 +3941,9 @@ async def vip_sweep_put_config(body: VipSweepPutConfigIn, org_id: str = ORG_ID,
 
 
 @router.post("/vip/sweep/run-now")
-def vip_sweep_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID):
+def vip_sweep_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Manual 'Run now' from the admin page (background task)."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     cfg = _vip_cfg(sb(), org_id)
     if not cfg or not cfg.get('portal_user') or not cfg.get('portal_pass'):
@@ -5178,13 +5212,51 @@ def _xlsx_read(contents, filename, **kw):
 
 
 def _read_upload_df(contents: bytes, filename: str):
-    """Read an uploaded sheet into a string DataFrame, honoring .csv/.txt vs Excel by extension
-    (the wizard advertises CSV too — pd.read_excel alone throws on a CSV). An .xlsx whose string
-    table is mis-cased or absent is repaired by xlsx_tolerant (the same pandas read, after the ZIP
-    is made to match what it declares) and the repair NOTED; a non-workbook named .xlsx raises
-    xlsx_tolerant.UnreadableWorkbook, a sentence the 400 carries verbatim."""
+    """Read an uploaded sheet into a string DataFrame — CSV, workbook or PDF.
+
+    ★ THE CONTAINER IS ASKED OF THE BYTES, AND OF THE ONE HOME (owner 2026-12-03, §COMMCALC-07.9). ★
+    Owner, of a KPI report forwarded as a PDF and then uploaded by hand under the declared report
+    `kpi_details`: *"email forwarded … but in pdf form … pointed to kpi details"*. It failed with
+    *"This file is named like an Excel workbook but its content is text. Open it in Excel and save it
+    as .xlsx"* — advice to repair a file that was not wrong, about a file plainly named `.pdf`.
+
+    "Which container is this payload in" is ONE question, and it already had an answer:
+    `portal_report_pull.read_table` asks it BY SIGNATURE for every sweep and portal adapter, and has
+    read CSV, workbooks AND PDFs since §COMMCALC-07.7. This reader asked it again BY FILE EXTENSION
+    and knew nothing of a PDF, so the platform could read the owner's file and the door he used could
+    not. The signature tests are now DEREFERENCED from the two modules that own them
+    (`pdf_table.looks_like_pdf`, `xlsx_tolerant.looks_like_workbook`) — never a `%PDF` of our own,
+    which would be the second copy that later diverges.
+
+    SIGNATURE BEFORE EXTENSION, deliberately. The extension is a label the exporter chose and a mail
+    client may have rewritten; the first bytes are what the reader will actually meet. So a PDF saved
+    as `.xlsx` reads, and a workbook saved as `.pdf` reads. The `.csv`/`.txt` extension still routes
+    the text path, because text has no signature to test and the wizard advertises CSV.
+
+    An `.xlsx` whose string table is mis-cased or absent is repaired by xlsx_tolerant (the same
+    pandas read, after the ZIP is made to match what it declares) and the repair NOTED; a non-workbook
+    named `.xlsx` raises xlsx_tolerant.UnreadableWorkbook, a sentence the 400 carries verbatim.
+    """
+    import pandas as _pd_local
+    from app.modules.commcalc import pdf_table as _pdfr
+    from app.modules.commcalc import xlsx_tolerant as _xlr
+    raw = bytes(contents or b"")
+    if _pdfr.looks_like_pdf(raw):
+        rows = _pdfr.read_rows(raw)
+        if not rows:
+            # NOT "open it in Excel". The one home already has the sentence for this, and it names
+            # the real possibilities (a scan, or a table drawn without ruling lines).
+            raise ValueError(_pdfr.NO_TABLE_NOTE)
+        head, body = rows[0], rows[1:]
+        df = _pd_local.DataFrame(body, columns=head, dtype=str) if body else \
+            _pd_local.DataFrame(columns=head, dtype=str)
+        return df.fillna("")
     fname = (filename or "").lower()
-    if fname.endswith((".csv", ".txt")):
+    # A WORKBOOK named `.csv` goes to the workbook reader, because the signature says so and the csv
+    # reader would otherwise decode a ZIP as latin-1 and raise out of the csv module — the §COMMCALC-07.7
+    # failure at this door instead of in the sweep. Plain text still routes by extension: text has no
+    # signature to test, and the upload wizard advertises CSV.
+    if fname.endswith((".csv", ".txt")) and not _xlr.looks_like_workbook(raw):
         return _read_upload_csv(contents).fillna("")
     df, action = _xlsx_read(contents, filename, dtype=str)
     _note_xlsx_repair(filename, action)
@@ -5212,9 +5284,25 @@ def _read_upload_grids(contents: bytes, filename: str):
     """Every sheet of an upload as a RAW grid — [(sheet_name, [[cell, …], …])], every cell a string,
     NO header inferred — so the onboarding intake can find the header row itself (a statement often
     carries a title block above it) and list continuation sheets (onboarding_intake.stitch_sheets,
-    which reuses multisheet.same_header / is_header_echo). Same CSV encoding rule as _read_upload_df."""
+    which reuses multisheet.same_header / is_header_echo). Same CSV encoding rule as _read_upload_df.
+
+    And the same CONTAINER rule (§COMMCALC-07.9): a PDF is read through `pdf_table`, BY SIGNATURE.
+    This is `_read_upload_df`'s twin — the onboarding intake reaches a statement through this one —
+    and putting the PDF branch on only one of the two would be the same defect with a different door
+    number, which is what "find the siblings before you ship" means.
+    """
+    from app.modules.commcalc import pdf_table as _pdfr
+    from app.modules.commcalc import xlsx_tolerant as _xlr
+    raw = bytes(contents or b"")
+    if _pdfr.looks_like_pdf(raw):
+        rows = _pdfr.read_rows(raw)
+        if not rows:
+            raise ValueError(_pdfr.NO_TABLE_NOTE)
+        # ONE grid, named for what it is: a PDF has no sheets, and calling it "Sheet1" would let a
+        # caller's continuation-sheet logic believe there might be a second one.
+        return [("pdf", [list(r) for r in rows])]
     fname = (filename or "").lower()
-    if fname.endswith((".csv", ".txt")):
+    if fname.endswith((".csv", ".txt")) and not _xlr.looks_like_workbook(raw):
         # csv.reader, not pd.read_csv: a title block above the header has FEWER fields than the data
         # rows, and pandas' C engine sizes every row by the first line and refuses the file. Same
         # two-encoding rule as _read_upload_csv (utf-8-sig, then cp1252).
@@ -13038,8 +13126,9 @@ def _slugify_report_key(s):
 
 
 @router.get("/custom-import-types")
-def list_custom_import_types(org_id: str = ORG_ID):
+def list_custom_import_types(org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Every user-defined custom sheet + its captured-row count, for the Email/FTP Imports dropdown."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     defs = (client.schema('commcalc').table('report_definitions').select('*')
@@ -13066,7 +13155,7 @@ class CustomImportTypeIn(LaxModel):
 
 
 @router.post("/custom-import-types")
-def create_custom_import_type(body: CustomImportTypeIn, background_tasks: BackgroundTasks, org_id: str = ORG_ID):
+def create_custom_import_type(body: CustomImportTypeIn, background_tasks: BackgroundTasks, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Register a self-serve custom sheet. body: {label, report_key?, period_mode?, note?}. Auto-slugs a
     report_key from the label, rejects a collision with a built-in type, and marks it as a generic JSONB
     capture (target_table=raw_custom_import). Returns the report_key to use in a filename pattern.
@@ -13078,6 +13167,7 @@ def create_custom_import_type(body: CustomImportTypeIn, background_tasks: Backgr
     (`_auto_custom_report_patterns`) derives the filename glob from this label + report_key, so NO manual
     filename rule is needed. The pg_cron every-15-min sweep and the "Run now" button remain as the
     scheduled and on-demand paths; this is the on-registration path."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     label = (body.label or '').strip()
     if not label:
@@ -13101,8 +13191,9 @@ def create_custom_import_type(body: CustomImportTypeIn, background_tasks: Backgr
 
 
 @router.delete("/custom-import-types/{report_key}")
-def delete_custom_import_type(report_key: str, purge: bool = False, org_id: str = ORG_ID):
+def delete_custom_import_type(report_key: str, purge: bool = False, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Remove a custom sheet definition. purge=true also deletes its captured rows (default keeps them)."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     if not _custom_report_def(client, org_id, report_key):
@@ -13120,9 +13211,10 @@ def delete_custom_import_type(report_key: str, purge: bool = False, org_id: str 
 
 
 @router.get("/custom-import/{report_key}")
-def view_custom_import(report_key: str, limit: int = 200, period: str = "", org_id: str = ORG_ID):
+def view_custom_import(report_key: str, limit: int = 200, period: str = "", org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Viewer: recent captured rows for a custom sheet + the union of columns seen, so it isn't a black
     box. Flattens each row's JSONB `data` for display."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     q = (client.schema('commcalc').table(CUSTOM_IMPORT_TABLE)
@@ -13271,9 +13363,10 @@ def _reingest_custom_binding(org_id, report_key):
 
 
 @router.get("/custom-import-types/{report_key}/columns")
-def custom_import_columns(report_key: str, auto: bool = True, org_id: str = ORG_ID):
+def custom_import_columns(report_key: str, auto: bool = True, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Detected header columns for a custom sheet (captured-first, else auto-read from the mailbox). Drives the
     setup-time 'map your columns' step so a new report can be wired the moment it is registered."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     if not _custom_report_def(client, org_id, report_key):
@@ -13302,10 +13395,11 @@ def _binding_payload(client, org_id, report_key, cols, target_dataset=""):
 
 
 @router.get("/custom-import-types/{report_key}/binding")
-def get_custom_import_binding(report_key: str, target_dataset: str = "", org_id: str = ORG_ID):
+def get_custom_import_binding(report_key: str, target_dataset: str = "", org_id: str = ORG_ID, authorization: str = Header(default="")):
     """The custom sheet's dataset binding + a PRE-FILLED column mapping. When a dataset is selected (or already
     bound), returns suggestions (source header→canonical field) from the detected header so the mapping opens
     mostly done. `datasets` lists the mappable canonical datasets."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     if not _custom_report_def(client, org_id, report_key):
@@ -13316,11 +13410,12 @@ def get_custom_import_binding(report_key: str, target_dataset: str = "", org_id:
 
 @router.post("/custom-import-types/{report_key}/sample")
 async def custom_import_sample(report_key: str, target_dataset: str = Form(""),
-                               file: UploadFile = File(...), org_id: str = ORG_ID):
+                               file: UploadFile = File(...), org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Read a SAMPLE of this report (uploaded, NOT ingested) to drive the mapping when the file isn't in the
     mailbox yet — the owner's "ask for the sample report" at setup. Returns the same shape as GET binding, but
     the header + sample rows come from the uploaded file, so the per-field mapping opens pre-filled from real
     columns and values. Nothing is captured or changed."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     if not _custom_report_def(client, org_id, report_key):
@@ -13346,10 +13441,11 @@ class CustomBindingIn(LaxModel):
 
 @router.put("/custom-import-types/{report_key}/binding")
 def put_custom_import_binding(report_key: str, body: CustomBindingIn, background_tasks: BackgroundTasks,
-                              org_id: str = ORG_ID):
+                              org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Bind a custom sheet to a canonical dataset + save its column mapping (stored in column_mapping under the
     custom report_key). Replaces the prior binding wholesale. Empty target_dataset UNBINDS (capture-only). On a
     non-empty binding, kicks a background re-ingest so the mapping applies to already-captured data at once."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     if not _custom_report_def(client, org_id, report_key):
@@ -15788,7 +15884,8 @@ def _do_dlar_sweep(org_id):
 
 
 @router.get("/dlar/sweep/config")
-def dlar_sweep_get_config(org_id: str = ORG_ID):
+def dlar_sweep_get_config(org_id: str = ORG_ID, authorization: str = Header(default="")):
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     return _dlar_public_cfg(_dlar_cfg(sb(), org_id), org_id)
 
@@ -15832,8 +15929,9 @@ async def dlar_sweep_put_config(body: DlarSweepPutConfigIn, org_id: str = ORG_ID
 
 
 @router.post("/dlar/sweep/run-now")
-def dlar_sweep_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID):
+def dlar_sweep_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Manual 'Run now' / 'Import DLAR now' (background task)."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     cfg = _dlar_cfg(sb(), org_id)
     if not cfg or not cfg.get('portal_user') or not cfg.get('portal_pass'):
@@ -15956,7 +16054,8 @@ def _do_b2b_sweep(org_id):
 
 
 @router.get("/b2b/sweep/config")
-def b2b_sweep_get_config(org_id: str = ORG_ID):
+def b2b_sweep_get_config(org_id: str = ORG_ID, authorization: str = Header(default="")):
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     return _b2b_public_cfg(_b2b_cfg(sb(), org_id), org_id)
 
@@ -15989,8 +16088,9 @@ def b2b_sweep_put_config(body: dict, org_id: str = ORG_ID,
 
 
 @router.post("/b2b/sweep/run-now")
-def b2b_sweep_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID):
+def b2b_sweep_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Manual 'Fetch inventory now' (background task)."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     cfg = _b2b_cfg(client, org_id)
@@ -16151,7 +16251,8 @@ def _do_epay_sweep(org_id, only=None):
 
 
 @router.get("/epay/sweep/config")
-def epay_sweep_get_config(org_id: str = ORG_ID):
+def epay_sweep_get_config(org_id: str = ORG_ID, authorization: str = Header(default="")):
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     return _epay_public_cfg(_epay_cfg(sb(), org_id), org_id)
 
@@ -16219,8 +16320,9 @@ async def epay_sweep_put_config(body: EpaySweepPutConfigIn, org_id: str = ORG_ID
 
 
 @router.post("/epay/sweep/run-now")
-def epay_sweep_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID):
+def epay_sweep_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Manual 'Run now' (background task)."""
+    _require_import_admin(authorization, org_id)
     require_browser_service()   # SERVICE_ROLE=api → this launches Chromium; run it on the sweeps worker
     require_org(org_id)
     cfg = _epay_cfg(sb(), org_id)
@@ -16231,10 +16333,11 @@ def epay_sweep_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID):
 
 
 @router.post("/epay/sweep/discover-reports")
-async def epay_discover_reports(org_id: str = ORG_ID):
+async def epay_discover_reports(org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Enumerate the epay Commissions report menu (id → label) so the Commission Payment Detail
     and Comprehensive Compensation report ids can be wired into the multi-report sweep. Runs the
     headless browser server-side (the portal WAF only allows Railway's egress), synchronously."""
+    _require_import_admin(authorization, org_id)
     require_browser_service()   # SERVICE_ROLE=api → this launches Chromium; run it on the sweeps worker
     require_org(org_id)
     cfg = _epay_cfg(sb(), org_id)
@@ -40489,8 +40592,9 @@ async def _run_ftp_sweep(org_id):
 
 
 @router.get("/ftp-sweep/config")
-def get_ftp_config(org_id: str = ORG_ID):
+def get_ftp_config(org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Config WITHOUT the password (presence only)."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     cfg = _ftp_cfg(sb(), org_id) or {"org_id": org_id, "patterns": [], "port": 21, "passive": True}
     cfg = dict(cfg)
@@ -40545,9 +40649,10 @@ class TestFtpIn(LaxModel):
 
 
 @router.post("/ftp-sweep/test")
-def test_ftp(body: TestFtpIn, org_id: str = ORG_ID):
+def test_ftp(body: TestFtpIn, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """List the remote directory (merging any unsaved overrides from the body) + which files match a
     pattern. Used by the 'Test connection' button before saving creds."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     cfg = dict(_ftp_cfg(sb(), org_id) or {})
     for k in ("host", "port", "username", "password", "use_tls", "passive", "remote_dir", "patterns"):
@@ -40564,13 +40669,15 @@ def test_ftp(body: TestFtpIn, org_id: str = ORG_ID):
 
 
 @router.post("/ftp-sweep/run-now")
-async def ftp_run_now(org_id: str = ORG_ID):
+async def ftp_run_now(org_id: str = ORG_ID, authorization: str = Header(default="")):
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     return await _run_ftp_sweep(org_id)
 
 
 @router.get("/ftp-sweep/processed")
-def ftp_processed(org_id: str = ORG_ID, limit: int = 100):
+def ftp_processed(org_id: str = ORG_ID, limit: int = 100, authorization: str = Header(default="")):
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     return (sb().schema("commcalc").table("ftp_processed").select("*").eq("org_id", org_id)
             .order("processed_at", desc=True).limit(limit).execute().data) or []
@@ -41709,16 +41816,18 @@ def _strip_pw(cfg):
 
 
 @router.get("/email-sweep/accounts")
-def list_email_accounts(org_id: str = ORG_ID):
+def list_email_accounts(org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Every mailbox configured for this tenant (passwords stripped). Multi-mailbox = one row per
     report source (e.g. B2B feed + Total Wireless). [] if none configured yet."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     return {"accounts": [_strip_pw(a) for a in _email_accounts(sb(), org_id)]}
 
 
 @router.get("/email-sweep/config")
-def get_email_config(org_id: str = ORG_ID, account: str = "default"):
+def get_email_config(org_id: str = ORG_ID, account: str = "default", authorization: str = Header(default="")):
     """One mailbox's config WITHOUT the password (presence only)."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     cfg = _email_cfg(sb(), org_id, account) or {"org_id": org_id, "account": account, "patterns": [],
                                                 "imap_port": 993, "use_ssl": True, "mailbox": "INBOX"}
@@ -41831,9 +41940,10 @@ def put_email_config(body: PutEmailConfigIn, org_id: str = ORG_ID, authorization
 
 
 @router.delete("/email-sweep/account/{account}")
-def delete_email_account(account: str, org_id: str = ORG_ID):
+def delete_email_account(account: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Remove a mailbox and its processed history. Won't delete the last 'default' row silently — any
     named account is fair game."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     try:
@@ -41858,9 +41968,10 @@ class TestEmailIn(LaxModel):
 
 
 @router.post("/email-sweep/test")
-def test_email(body: TestEmailIn, org_id: str = ORG_ID):
+def test_email(body: TestEmailIn, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Connect to the mailbox (merging any unsaved overrides) and list recent messages + their
     attachments and which match a pattern. Used by the 'Test connection' button before saving creds."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     cfg = dict(_email_cfg(sb(), org_id, (body.account or "default").strip() or "default") or {})
     for k in ("imap_host", "imap_port", "username", "password", "use_ssl", "mailbox", "from_filter", "since_days", "patterns"):
@@ -41883,7 +41994,7 @@ def test_email(body: TestEmailIn, org_id: str = ORG_ID):
 
 
 @router.post("/email-sweep/run-now")
-async def email_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID, account: str = "", wait: bool = False):
+async def email_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID, account: str = "", wait: bool = False, authorization: str = Header(default="")):
     """Run one mailbox (?account=total) or ALL of the tenant's mailboxes (omit account).
 
     By DEFAULT the sweep runs in the BACKGROUND and returns immediately ({started: true}). A full mailbox
@@ -41892,6 +42003,7 @@ async def email_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID,
     completed server-side. Backgrounding removes that: the processed-history list reflects progress as each
     report imports, and the user can navigate away. Pass wait=true to run it inline and get the final
     result summary (used by the freshness run-now, which wants the outcome back)."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     acct = account.strip()
     if wait:
@@ -41921,7 +42033,8 @@ async def email_run_now(background_tasks: BackgroundTasks, org_id: str = ORG_ID,
 
 
 @router.get("/email-sweep/processed")
-def email_processed(org_id: str = ORG_ID, limit: int = 100):
+def email_processed(org_id: str = ORG_ID, limit: int = 100, authorization: str = Header(default="")):
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     return (sb().schema("commcalc").table("email_processed").select("*").eq("org_id", org_id)
             .order("processed_at", desc=True).limit(limit).execute().data) or []
@@ -42077,7 +42190,7 @@ def apply_pos_profile(pos_key: str, org_id: str = ORG_ID, account: str = "defaul
 
 
 @router.get("/email-sweep/ingest-health")
-def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14):
+def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14, authorization: str = Header(default="")):
     """Per-day ingest health for the last N days so "my file isn't ingesting" is answerable from the page.
     Three DISTINCT, honest states per day (no more silent green ✓):
       • ingested  — the daily feed has PRICED rows for that business date (healthy);
@@ -42086,6 +42199,7 @@ def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14)
     Plus the recent processing outcomes (ok / partial / refused / parse-skip / error) and the mailbox's
     last run + any cross-org misfile warning. All org-scoped reads; falls back to a Python tally if the
     aggregate RPC (mig 200) isn't applied yet."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     days = max(1, min(int(days or 14), 60))
@@ -43234,8 +43348,9 @@ def _store_login_shot(client, sid, org_id, shot):
 
 
 @router.get("/data-sources")
-def list_data_sources(org_id: str = ORG_ID):
+def list_data_sources(org_id: str = ORG_ID, authorization: str = Header(default="")):
     """All of the tenant's payment-processor logins (passwords stripped). ready:false pre-083."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     try:
         rows = _ds_rows(sb().schema("commcalc").table("data_source").select("*")
@@ -43669,11 +43784,12 @@ class TestProxyIn(LaxModel):
 
 
 @router.post("/data-source/test-proxy")
-def test_proxy(body: TestProxyIn, org_id: str = ORG_ID):
+def test_proxy(body: TestProxyIn, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Make ONE request through the given proxy_url to an IP-echo, so an operator can confirm a
     residential/allow-listed proxy WORKS (and see the egress IP + country) BEFORE fighting a portal's 2FA.
     Also probes the server's OWN egress (no proxy) for comparison, so 'routed through proxy' is provable.
     Read-only; nothing is stored."""
+    _require_import_admin(authorization, org_id)
     proxy_url = (body.proxy_url or "").strip()
     if not proxy_url:
         raise HTTPException(400, "enter a proxy_url first (http://user:pass@host:port)")
@@ -43723,13 +43839,14 @@ def test_proxy(body: TestProxyIn, org_id: str = ORG_ID):
 
 
 @router.post("/data-sources/{sid}/run")
-async def run_data_source(sid: str, org_id: str = ORG_ID, confirm: bool = False):
+async def run_data_source(sid: str, org_id: str = ORG_ID, confirm: bool = False, authorization: str = Header(default="")):
     """Pull now from this login. Dispatches to the processor's scraper when one is wired; until
     then the row records an honest status and the data path is the email sweep / manual upload.
 
     COOLDOWN (mig 244): if the portal has temporarily blocked us, this returns blocked/requires_confirm
     instead of pulling. A human MAY override with ?confirm=true — the UI asks first, because another
     attempt during an active block typically extends it."""
+    _require_import_admin(authorization, org_id)
     # §COMMCALC-24 — launches Chromium AND reuses a live session out of _SESSIONS (see the PREFER THE
     # LIVE AUTHENTICATED BROWSER note below), so it must run in the process that holds them.
     from app.modules.commcalc import live_login
@@ -44693,7 +44810,7 @@ def _do_portal_login(sid: str, org_id: str):
 
 @router.post("/data-sources/{sid}/login/start")
 def data_source_login_start(sid: str, background_tasks: BackgroundTasks, org_id: str = ORG_ID,
-                                  confirm: bool = False):
+                                  confirm: bool = False, authorization: str = Header(default="")):
     """Phase 1 of the interactive portal login. The Playwright login (slow through a residential proxy)
     runs in the BACKGROUND, so this returns instantly with auth_status='authenticating'; the UI then polls
     the row until it flips to needs_2fa / authenticated / error. This fixes the 'Failed to fetch' a
@@ -44702,6 +44819,7 @@ def data_source_login_start(sid: str, background_tasks: BackgroundTasks, org_id:
     COOLDOWN (mig 244): a fresh headless login is the most expensive request this module makes, so it is
     the one thing that must NEVER happen automatically during a portal block. Human override with
     ?confirm=true, exactly like the live login."""
+    _require_import_admin(authorization, org_id)
     require_browser_service()   # SERVICE_ROLE=api → portal login launches Chromium; run it on the sweeps worker
     require_org(org_id)
     client = sb()
@@ -44736,9 +44854,10 @@ class LoginCodeIn(LaxModel):
 
 
 @router.post("/data-sources/{sid}/login/verify")
-async def data_source_login_verify(sid: str, body: LoginCodeIn, org_id: str = ORG_ID):
+async def data_source_login_verify(sid: str, body: LoginCodeIn, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Phase 2: submit the 2FA code against the pending session and, on success, store the durable
     authenticated session so scheduled/manual pulls reuse it until the portal invalidates it."""
+    _require_import_admin(authorization, org_id)
     require_browser_service()   # SERVICE_ROLE=api → 2FA verify re-launches Chromium; run it on the sweeps worker
     require_org(org_id)
     from app.modules.commcalc import vidapay_sweep as vp
@@ -44794,11 +44913,12 @@ async def data_source_login_verify(sid: str, body: LoginCodeIn, org_id: str = OR
 
 
 @router.get("/data-sources/{sid}/login/screenshot")
-def data_source_login_screenshot(sid: str, org_id: str = ORG_ID):
+def data_source_login_screenshot(sid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """The JPEG (base64 data-URI) of the LAST page the headless login browser saw for this source —
     the 2FA challenge, a bot-wall, or the portal's error. This is the visual debugging channel for
     portal logins: the operator sees the actual screen instead of guessing from text diagnostics.
     Served separately from /data-sources because the list is polled every 3s during a login."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     try:
         rows = (sb().schema("commcalc").table("data_source").select("id,login_shot,login_shot_at")
@@ -44964,7 +45084,7 @@ def _live_source_row(client, sid, org_id):
 
 
 @router.get("/data-sources/{sid}/pull-diagnostic")
-def data_source_pull_diagnostic(sid: str, org_id: str = ORG_ID):
+def data_source_pull_diagnostic(sid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """WHAT THE LAST PULL SAW — the per-report outcome plus the portal's own Reports vocabulary.
 
     This is the missing last mile of the module's stated calibration strategy: the driver has always
@@ -44972,6 +45092,7 @@ def data_source_pull_diagnostic(sid: str, org_id: str = ORG_ID):
     and thrown away, so an operator staring at "pulled 0 rows across 0 report(s)" had nothing to act on.
     Read-only, org-scoped, no credential ever enters the payload (the probe reads names/ids/labels, never
     input values). Degrades to an explanatory note before migration 242."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     # ANY SUBSET OF COLUMNS (index §4b.1): the row is read whole and PROJECTED to the diagnostic fields
@@ -45004,17 +45125,22 @@ def data_source_pull_diagnostic(sid: str, org_id: str = ORG_ID):
                      "pulled automatically) or press ▶ Pull now.")}
 
 
-@router.post("/data-sources/{sid}/live-login/start")
-def live_login_start(sid: str, org_id: str = ORG_ID, confirm: bool = False):
-    """Spawn (or replace) the persistent live-login session for this source. Non-blocking — a worker
-    thread drives the login to the 2FA code screen; the UI polls /live-login/state (~1s) to watch it.
+def _live_login_start_body(sid: str, org_id: str, confirm: bool = False) -> dict:
+    """Start (or replace) the live-login session for this source — THE ACT, with no gate of its own.
 
-    COOLDOWN (mig 244). A HUMAN is allowed to log in during a portal cooldown — sometimes that is the
-    only way to see what the portal is actually showing — but NOT by accident: without ?confirm=true
-    this returns blocked/requires_confirm and the page must warn ("the portal rate-limited us until
-    ~HH:MM — another attempt may extend the block") and take a second, deliberate click. The AUTOMATIC
-    post-login pull stays suppressed for the whole cooldown regardless of the confirm (auto_pull_gate),
-    so a human look at the login screen never turns into 5 reports x N months of traffic."""
+    ★ WHY THE ACT IS NOT THE ROUTE (index §COMMCALC-96, 2026-12-03). ★ `supply` reaches this work
+    IN-PROCESS — `supply/router._read_catalog_via_portal` calls it behind its OWN gate
+    `_require_vendor_admin`, the gate §CORE-57.1 ruled on for "sign in at a vendor with the tenant's
+    stored password". Calling the ROUTED function from Python binds FastAPI's `Header` default to a
+    sentinel object, which reads as "no token" and 401s a caller that is ALREADY gated — a security
+    fix breaking ★ NO LOCKOUT ★, which is the §19.18 shape in the control rather than in the code
+    it guards (and the house has measured that truthy-Header trap before: `auth_header.auth_str`).
+
+    So the WORK has one home here and each ROUTE applies the gate its own audience was ruled on
+    with: commcalc's `POST /data-sources/{sid}/live-login/start` asks `_require_import_admin`,
+    supply's `POST /vendors/{vendor_id}/catalog/read` asks `_require_vendor_admin`. No caller
+    reaches this ungated, and neither module's vocabulary answers the other's question.
+    """
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — launches Chromium AND owns the session
     require_org(org_id)
@@ -45054,8 +45180,23 @@ def live_login_start(sid: str, org_id: str = ORG_ID, confirm: bool = False):
                             if auto else "")))}
 
 
+@router.post("/data-sources/{sid}/live-login/start")
+def live_login_start(sid: str, org_id: str = ORG_ID, confirm: bool = False, authorization: str = Header(default="")):
+    """Spawn (or replace) the persistent live-login session for this source. Non-blocking — a worker
+    thread drives the login to the 2FA code screen; the UI polls /live-login/state (~1s) to watch it.
+
+    COOLDOWN (mig 244). A HUMAN is allowed to log in during a portal cooldown — sometimes that is the
+    only way to see what the portal is actually showing — but NOT by accident: without ?confirm=true
+    this returns blocked/requires_confirm and the page must warn ("the portal rate-limited us until
+    ~HH:MM — another attempt may extend the block") and take a second, deliberate click. The AUTOMATIC
+    post-login pull stays suppressed for the whole cooldown regardless of the confirm (auto_pull_gate),
+    so a human look at the login screen never turns into 5 reports x N months of traffic."""
+    _require_import_admin(authorization, org_id)
+    return _live_login_start_body(sid, org_id, confirm)
+
+
 @router.post("/data-sources/{sid}/live-login/submit-totp")
-def live_login_submit_totp(sid: str, org_id: str = ORG_ID):
+def live_login_submit_totp(sid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Submit the AUTHENTICATOR-APP code for this source into the LIVE session (mig 955).
 
     THIS IS NOT A 2FA BYPASS. It applies ONLY when the owner has enrolled this portal account in an
@@ -45070,6 +45211,7 @@ def live_login_submit_totp(sid: str, org_id: str = ORG_ID):
 
     Reuses the existing live-session submit queue verbatim — the worker fills the code into the SAME
     open page that requested it, exactly as it does for a human-typed code."""
+    _require_import_admin(authorization, org_id)
     from app.modules.commcalc import live_login, portal_totp
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -45188,9 +45330,10 @@ def clear_source_block(sid: str, org_id: str = ORG_ID, authorization: str = Head
 
 
 @router.get("/data-sources/{sid}/live-login/state")
-def live_login_state(sid: str, org_id: str = ORG_ID):
+def live_login_state(sid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """The live session's phase + human message + the LATEST screenshot (data-uri JPEG). Polled ~1s by
     the UI. Screenshot is served ONLY here (never in the polled data-sources list)."""
+    _require_import_admin(authorization, org_id)
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — answer from the process that HAS the session
     require_org(org_id)
@@ -45202,9 +45345,10 @@ def live_login_state(sid: str, org_id: str = ORG_ID):
 
 
 @router.post("/data-sources/{sid}/live-login/submit")
-def live_login_submit(sid: str, body: LoginCodeIn, org_id: str = ORG_ID):
+def live_login_submit(sid: str, body: LoginCodeIn, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Enqueue the operator's 2FA code into the LIVE session. The worker thread fills it into the same
     open page, selects the trust radio and clicks Verify — the UI polls /state for the outcome."""
+    _require_import_admin(authorization, org_id)
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -45219,8 +45363,9 @@ def live_login_submit(sid: str, body: LoginCodeIn, org_id: str = ORG_ID):
 
 
 @router.post("/data-sources/{sid}/live-login/resend")
-def live_login_resend(sid: str, org_id: str = ORG_ID):
+def live_login_resend(sid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Click the LIVE page's resend / send-code control — no re-login, no re-navigation."""
+    _require_import_admin(authorization, org_id)
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -45237,9 +45382,10 @@ class LiveLoginClickIn(LaxModel):
 
 
 @router.post("/data-sources/{sid}/live-login/click")
-def live_login_click(sid: str, body: LiveLoginClickIn, org_id: str = ORG_ID):
+def live_login_click(sid: str, body: LiveLoginClickIn, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """'Take control': forward an operator click (NORMALIZED x/y in 0..1 of the streamed image) to the
     live page, so they can press a control the auto-clicker missed (e.g. the portal's Next button)."""
+    _require_import_admin(authorization, org_id)
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -45264,11 +45410,12 @@ class LiveLoginInputIn(LaxModel):
 
 
 @router.post("/data-sources/{sid}/live-login/input")
-def live_login_input(sid: str, body: LiveLoginInputIn, org_id: str = ORG_ID):
+def live_login_input(sid: str, body: LiveLoginInputIn, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Forward a raw human input event to the LIVE page with HIGH priority (drained before SUBMIT_CODE /
     RESEND / PULL). type ∈ click|dblclick|type|key|scroll. Click coords are NORMALIZED (0..1 of the
     streamed image) and multiplied by the live viewport size server-side (DPR-proof — the img is rendered
     smaller than the real viewport). The first human input pauses auto-driving for the rest of pre-auth."""
+    _require_import_admin(authorization, org_id)
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -45298,11 +45445,12 @@ def live_login_input(sid: str, body: LiveLoginInputIn, org_id: str = ORG_ID):
 
 
 @router.get("/data-sources/{sid}/live-login/frame")
-def live_login_frame(sid: str, since: int = 0, org_id: str = ORG_ID):
+def live_login_frame(sid: str, since: int = 0, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Lightweight frame poll for the low-latency live view. Returns the newest JPEG (as a data-uri) ONLY
     when `_seq` advanced past `since`, else a tiny unchanged payload — so the panel can poll this ~250-400ms
     while the modal is open without shipping a frame every time. phase + message are always included so the
     status line stays fresh. No live session → an idle payload (the panel stops polling)."""
+    _require_import_admin(authorization, org_id)
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — answer from the process that HAS the session
     require_org(org_id)
@@ -45391,7 +45539,7 @@ def _calibration_answer(client, org_id, sid, res, editing=None):
 
 
 @router.post("/data-sources/{sid}/live-login/calibrate")
-def live_login_calibrate(sid: str, body: dict = Body(default={}), org_id: str = ORG_ID):
+def live_login_calibrate(sid: str, body: dict = Body(default={}), org_id: str = ORG_ID, authorization: str = Header(default="")):
     """READ this login's declared report pages on the live authenticated session and SUGGEST each
     report's declaration — its date boxes, its detail toggle, its Run and Export controls (index
     §COMMCALC-39).
@@ -45407,6 +45555,7 @@ def live_login_calibrate(sid: str, body: dict = Body(default={}), org_id: str = 
 
     Needs a live session that is already signed in: the whole point is to read the page as the portal
     actually renders it to this tenant."""
+    _require_import_admin(authorization, org_id)
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — the sessions live in the browser-owning process
     require_org(org_id)
@@ -45430,7 +45579,7 @@ def live_login_calibrate(sid: str, body: dict = Body(default={}), org_id: str = 
 
 
 @router.get("/data-sources/{sid}/reports")
-def data_source_reports(sid: str, org_id: str = ORG_ID):
+def data_source_reports(sid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """THIS login's declared reports, as the rows an operator edits (index §COMMCALC-48).
 
     DERIVED from the two columns the pull already reads — `portal_reports` (which reports) and
@@ -45441,6 +45590,7 @@ def data_source_reports(sid: str, org_id: str = ORG_ID):
     `problems` on a row is advice in the operator's words, not a refusal. A half-declared report is
     still saved and still shown, because §COMMCALC-37 already refuses to EXPORT a report whose
     declared filters could not be set — so a half-declared report cannot quietly produce figures."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     from app.modules.commcalc import report_declaration as rd
     rows = _ds_rows(sb().schema("commcalc").table("data_source")
@@ -45499,7 +45649,7 @@ def _save_source_reports(client, org_id, src, sent):
 
 
 @router.put("/data-sources/{sid}/reports")
-def save_data_source_reports(sid: str, body: dict = Body(...), org_id: str = ORG_ID):
+def save_data_source_reports(sid: str, body: dict = Body(...), org_id: str = ORG_ID, authorization: str = Header(default="")):
     """SAVE the declared reports an operator edited (index §COMMCALC-48).
 
     Writes the two columns the pull reads, built by `report_declaration.columns` from the rows the
@@ -45509,6 +45659,7 @@ def save_data_source_reports(sid: str, body: dict = Body(...), org_id: str = ORG
     A calibration entry's other keys are folded through untouched: an entry may hold facts this editor
     does not edit, and a save that dropped what it did not understand would delete working
     configuration while looking like a no-op."""
+    _require_import_admin(authorization, org_id)
     require_org(org_id)
     client = sb()
     rows = _ds_rows(client.schema("commcalc").table("data_source")
@@ -45634,8 +45785,9 @@ def declare_reports_across_logins(body: DeclareReportsIn, org_id: str = ORG_ID,
 
 
 @router.post("/data-sources/{sid}/live-login/cancel")
-def live_login_cancel(sid: str, org_id: str = ORG_ID):
+def live_login_cancel(sid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Cancel + close the live session (frees the headless browser)."""
+    _require_import_admin(authorization, org_id)
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)

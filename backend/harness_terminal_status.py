@@ -169,7 +169,13 @@ print("\n— E. the pre-login status is captured, not guessed —")
 init = _body_raw(LL_SRC, "__init__")
 ok('self._status_before = row.get("auth_status")' in init,
    "__init__ captures the row's status — the row is read BEFORE live_login_start stamps over it")
-start_ep = _body_raw(RT_SRC, "live_login_start")
+# THE WORK, not the route (§COMMCALC-96, 2026-12-03). `live_login_start` is now the ROUTE — it asks
+# `_require_import_admin` and calls the act — because `supply` reaches this same work IN-PROCESS and
+# calling the routed handler from Python binds FastAPI's `Header` default to a truthy sentinel that
+# reads as "no token". The ORDER this section locks is a property of the WORK, so it is read from the
+# function that now holds it; reading the route instead would make this check pass VACUOUSLY on an
+# empty body, which is what it did for one CI run.
+start_ep = _body_raw(RT_SRC, "_live_login_start_body")
 i_read, i_stamp = start_ep.find("_live_source_row"), start_ep.find('"auth_status": "authenticating"')
 ok(0 <= i_read < i_stamp,
    "ARMED: the endpoint still reads the row BEFORE stamping it — the capture depends on that order",
