@@ -231,3 +231,98 @@ def sweep_platform(modules_root: str) -> list[dict]:
             "reads_cannot_ask": len([r for r in blind if not r["is_write"]]),
         })
     return out
+
+
+# ── ONE HOME — WHAT DOES A CRON DOOR DO WHEN THE SECRET SAYS NO? (index §CORE-68) ────────────────
+# Added 2026-12-04 by the house security pass, which found `POST /commcalc/data-sources/sweep/run-due`
+# reachable with NO CREDENTIAL AT ALL: the `/run-due` paths are allowlisted public so a JWT-less
+# pg_cron can reach the handler's own secret check (§CORE-48/50/59), and this handler's second,
+# "a person asked for this now" branch called `require_org` — which checks that an org id is
+# non-empty and authenticates nobody. Naming any tenant in the query string ran that tenant's portal
+# sweep with their stored passwords.
+#
+# ★ THE CLASS: verifying a credential is not the same as refusing without it. ★
+#
+# WHY IT LIVES HERE AND NOT IN THE LOCK THAT FOUND IT. Two locks need this same fact and they ask
+# opposite halves of it: `harness_public_allowlist_lock.py` §I asks "does the no-secret branch refuse
+# or reach the caller", and `harness_commcalc_import_authority.py` §E asks "is the CRON path free of
+# a user gate" (a user right on the scheduler's path would stop every tenant's sweep — that is the
+# NO LOCKOUT half). Two harnesses walking the same tree with their own copy of the walk is the
+# §19.18 divergence the house rules forbid, so the walk is here and both READ it.
+#
+# THE VERIFIER IS A REQUIRED ARGUMENT, like the gates above. It is the house's own one home
+# (`core.run_secret.verify_notify_secret`), not a tenant's vocabulary, but a default here would let a
+# caller that has not said what "the secret check" is get an answer anyway — and that answer would be
+# "this handler never verifies anything", which reads as a finding rather than as a missing argument.
+def secret_branch_verdict(src: str, *, verifier: str, gate_names=()) -> dict:
+    """What a cron door does on the path its secret does NOT authenticate.
+
+    `src` is the handler's SOURCE TEXT (not the endpoint): a handler built by `exec` has no file for
+    `inspect` to read, and a control that cannot be written is a control that does not run.
+
+    Returns `{"ok", "why", "cron_path_gated", "takes_authorization"}`.
+
+      · `ok` — the no-secret path either REFUSES (raises or returns) or HANDS THE CALLER to a gate.
+        Which gate is never read, so this cannot answer one module's question with another's: that
+        judgement stays with the module's own declaration, exactly as `sweep_platform` leaves it.
+        Declaring an `authorization` parameter and not using it is NOT asking — that un-wired shape
+        is what the first spelling of this check missed, and a disarm test caught.
+      · `cron_path_gated` — a name from `gate_names` appears OUTSIDE the no-secret branch, i.e. on the
+        path the scheduler takes. That is a LOCKOUT, not a fix, and 37 pg_cron jobs depend on it
+        being false. Empty `gate_names` (the vocabulary-free call) always answers False.
+    """
+    if not verifier:
+        raise ValueError("route_authority.secret_branch_verdict needs the name of the secret "
+                         "verifier; there is deliberately no default (see the note above)")
+    fn = ast.parse(__import__("textwrap").dedent(src)).body[0]
+    args = [a.arg for a in fn.args.args] + [a.arg for a in fn.args.kwonlyargs]
+    defaults = list(fn.args.defaults or []) + [d for d in (fn.args.kw_defaults or []) if d]
+    takes_auth = "authorization" in args
+    out = {"takes_authorization": takes_auth, "cron_path_gated": False}
+    # Names bound from the verifier, e.g. `cron = verify_notify_secret(x)`.
+    truths = {t.id for n in ast.walk(fn) if isinstance(n, ast.Assign) and verifier in ast.unparse(n.value)
+              for t in n.targets if isinstance(t, ast.Name)}
+
+    def _is_negative(test: str) -> bool:
+        return (("not " in test and (any(t in test for t in truths) or verifier in test))
+                or any(f"{t} is False" in test for t in truths))
+
+    negative_bodies = [ast.unparse(n.body) for n in ast.walk(fn)
+                       if isinstance(n, ast.If) and _is_negative(ast.unparse(n.test))]
+    if gate_names:
+        # THE DOCSTRING IS NOT CODE. A handler that explains in prose which gate its interactive
+        # branch now asks would otherwise read as gating the SCHEDULER's path — the same
+        # own-prose trap that reddened `harness_upload_container` §B and `harness_commcalc_import_
+        # authority` §F5 on the sentences written to explain them. Dropped by NODE, not by value:
+        # `ast.get_docstring` returns a CLEANED copy, so an identity test on the text misses it.
+        body_nodes = list(fn.body)
+        if (body_nodes and isinstance(body_nodes[0], ast.Expr)
+                and isinstance(getattr(body_nodes[0], "value", None), ast.Constant)
+                and isinstance(body_nodes[0].value.value, str)):
+            body_nodes = body_nodes[1:]
+        whole = "\n".join(ast.unparse(n) for n in body_nodes)
+        for g in gate_names:
+            outside = whole.count(g) - sum(b.count(g) for b in negative_bodies)
+            if outside > 0:
+                out["cron_path_gated"] = True
+    # A `Depends(...)` default resolves the caller BEFORE the body runs, so no branch escapes it.
+    if any("Depends(" in ast.unparse(d) for d in defaults):
+        return {**out, "ok": True,
+                "why": "a Depends(...) default resolves the caller before any branch runs"}
+    for n in ast.walk(fn):
+        if not isinstance(n, ast.If):
+            continue
+        test = ast.unparse(n.test)
+        if not _is_negative(test):
+            continue
+        body = ast.unparse(n.body)
+        if "raise" in body or body.strip().startswith("return"):
+            return {**out, "ok": True, "why": f"refuses on `{test}`"}
+        if takes_auth and "authorization" in body:
+            return {**out, "ok": True, "why": f"hands the caller to a gate on `{test}`"}
+        return {**out, "ok": False,
+                "why": (f"the `{test}` branch neither refuses nor uses the caller"
+                        + ("" if takes_auth else " (and the handler cannot reach one)"))}
+    if not truths and verifier not in ast.unparse(fn):
+        return {**out, "ok": False, "why": "never verifies the secret at all"}
+    return {**out, "ok": False, "why": "verifies the secret but no branch REFUSES when it is false"}

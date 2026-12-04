@@ -107,7 +107,13 @@ EXCUSED_WRITES = {
     "POST /vip/sweep/run-due":
         "pg_cron entrypoint, same principal as above (§CORE-59).",
     "POST /data-sources/sweep/run-due":
-        "pg_cron entrypoint, same principal as above (§CORE-59).",
+        "pg_cron entrypoint, same principal as above (§CORE-59) — and the ONE door on this surface "
+        "that also serves an interactive caller, who since 2026-12-04 must hold `import_health` "
+        "like every other screen here. The excuse covers the CRON path only: the security pass "
+        "found that the other path authenticated nobody, because these /run-due paths are "
+        "allowlisted public for the scheduler and `require_org` only checked that an org id was "
+        "non-empty. `harness_public_allowlist_lock.py` §I now fails the build on any cron door "
+        "whose no-secret branch neither refuses nor reaches the caller (§CORE-68).",
 }
 
 EXCUSED_READS: dict[str, str] = {}
