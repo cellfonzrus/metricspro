@@ -140,7 +140,7 @@ export const NOT_SAVED_KEYS = ['pay_fields_ignored', 'kpi_assessed_ignored'] as 
  *  unapplied migration sends them to the wrong screen. */
 export const NOT_SAVED_WHY_BY_KEY: Record<string, string> = {
   pay_fields_ignored: 'the server refused to write it (pay is restricted for your role)',
-  kpi_assessed_ignored: 'this database does not have that setting yet (migration 1146)',
+  kpi_assessed_ignored: 'this setting is not switched on for your company yet (an administrator has one setup step left)',
 }
 
 /** The pay reason, kept as its own export because every screen built on it says "pay". It is also
