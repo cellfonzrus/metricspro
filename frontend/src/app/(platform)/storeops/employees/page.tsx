@@ -14,6 +14,10 @@ interface Employee {
   id: number; employee_id: string | null; name: string; home_store: string | null
   role: string | null; pay_rate: number; is_active: boolean
   epay_login: string | null; epay_salesperson: string | null; email: string | null; phone: string | null
+  // IS THIS PERSON ASSESSED ON REP KPIs (owner ruling 2026-12-05, index §COMMCALC-100)? Absent on a
+  // database where migration 1146 has not been applied, and absent reads as ASSESSED — which is
+  // what every tenant read before the column existed.
+  kpi_assessed?: boolean | null
 }
 
 const sel: React.CSSProperties = { padding: '5px 8px', borderRadius: 7, border: '1px solid var(--border)', fontSize: 13, background: 'var(--surface)' }
@@ -76,7 +80,9 @@ export default function EmployeesPage() {
         name: e.name, employee_id: e.employee_id, home_store: e.home_store,
         is_active: !!e.is_active, email: e.email, phone: e.phone,   // pay + role set in HR / Roles & Access
         epay_login: e.epay_login, epay_salesperson: e.epay_salesperson,
+        kpi_assessed: e.kpi_assessed !== false,
       }) })
+      if (e.kpi_assessed === false) setMsg(`Saved ${e.name} — not assessed on KPIs`)
       setMsg(`Saved ${e.name}`)
     } catch (err: any) { setMsg('Save failed: ' + (err?.message || err)) }
     setSaving(null)
@@ -148,6 +154,8 @@ export default function EmployeesPage() {
     { header: 'ePay Login', field: 'epay_login', get: e => e.epay_login || '' },
     { header: 'ePay Salesperson', field: 'epay_salesperson', get: e => e.epay_salesperson || '' },
     { header: 'Active', field: 'is_active', get: e => e.is_active ? 'Yes' : 'No' },
+    { header: 'KPI assessed', field: 'kpi_assessed', get: e => e.kpi_assessed === false ? 'No' : 'Yes',
+      tip: 'Unticked means this person is left out of the KPI reports, the coaching card, the action plan and the KPI letters. Their pay is not affected.' },
   ]
 
   return (
@@ -181,7 +189,7 @@ export default function EmployeesPage() {
         <div className="table-wrapper" style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
-              {['', 'Name', 'Emp ID', 'Home store', 'Role', 'Email', 'Phone', 'ePay login', 'ePay salesperson', 'Active', ''].map((h, i) =>
+              {['', 'Name', 'Emp ID', 'Home store', 'Role', 'Email', 'Phone', 'ePay login', 'ePay salesperson', 'Active', 'KPI', ''].map((h, i) =>
                 <th key={h + i} style={{ textAlign: 'left', padding: '8px', fontSize: 11, fontWeight: 600, color: 'var(--text2)', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>{h}</th>)}
             </tr></thead>
             <tbody>
@@ -210,6 +218,17 @@ export default function EmployeesPage() {
                     <td style={cell}><input style={{ ...sel, width: 120 }} value={e.epay_login || ''} onChange={ev => setEmp(e.id, { epay_login: ev.target.value })} /></td>
                     <td style={cell}><input style={{ ...sel, width: 150 }} value={e.epay_salesperson || ''} onChange={ev => setEmp(e.id, { epay_salesperson: ev.target.value })} /></td>
                     <td style={cell}><input type="checkbox" checked={!!e.is_active} onChange={ev => setEmp(e.id, { is_active: ev.target.checked })} /></td>
+                    {/* ASSESSED ON KPIs — a REPORTING fact, never a pay switch. Untick it for a
+                        manager who adds apps at doors where they do not sell: they leave the KPI
+                        report, the coaching card, the action plan and the KPI letters, and their
+                        tier and payout stay exactly as the engine wrote them. */}
+                    <td style={cell}>
+                      <input type="checkbox" checked={e.kpi_assessed !== false}
+                        title={e.kpi_assessed === false
+                          ? 'Not assessed on KPIs — left out of the KPI reports, coaching and KPI letters. Pay is unaffected.'
+                          : 'Assessed on KPIs. Untick for someone who should not be scored on the KPI scorecard (pay is unaffected either way).'}
+                        onChange={ev => setEmp(e.id, { kpi_assessed: ev.target.checked })} />
+                    </td>
                     <td style={cell}>
                       <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                         <button className="btn btn-primary" style={{ fontSize: 12, padding: '4px 8px' }} disabled={saving === e.id} onClick={() => saveEmp(e)} title="Save">{saving === e.id ? '…' : '💾'}</button>
@@ -224,7 +243,7 @@ export default function EmployeesPage() {
                   </tr>
                   {expanded === e.id && e.employee_id && (
                     <tr>
-                      <td colSpan={11} style={{ padding: '4px 8px 12px 34px', borderBottom: '1px solid var(--border)', background: 'var(--surface2)' }}>
+                      <td colSpan={12} style={{ padding: '4px 8px 12px 34px', borderBottom: '1px solid var(--border)', background: 'var(--surface2)' }}>
                         <GoogleReviewsCard employeeId={e.employee_id} compact compactTitle={`⭐ Google Reviews — ${e.name}'s store(s)`} />
                       </td>
                     </tr>

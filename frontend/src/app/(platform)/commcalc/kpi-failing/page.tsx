@@ -12,6 +12,7 @@
 // metrics (target vs actual vs gap) and the failing reps working that store.
 // A metric with no recorded value shows as "no data" — it is NEVER counted as failing.
 import { useEffect, useMemo, useState } from 'react'
+import KpiAssessmentNote from '@/components/KpiAssessmentNote'
 import { api } from '@/lib/client'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import ReportExportBar from '@/components/ReportExportBar'
@@ -230,6 +231,11 @@ export default function FailingKpiPage() {
           )}
 
           {data.note && <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 13, color: 'var(--text2)' }}>{data.note}</div>}
+
+
+          {/* WHO THIS REPORT LEFT OUT (owner ruling 2026-12-05, index §COMMCALC-100) — one home for
+              the wording, shared with the coaching card. */}
+          <KpiAssessmentNote assessment={data.assessment} what="this report" />
 
           <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>

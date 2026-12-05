@@ -65,7 +65,10 @@ GRANDFATHERED_SECTIONS = {
 _MIG = re.compile(r"^(\d+[a-z]?)_.+\.sql$")
 # An id is either LEGACY numeric (`6p`, `23aa`, `19.32`, `23s.8`) or MODULE-PREFIXED (`COMMCALC-01`,
 # `CORE-01.2`). Both shapes are matched here so a prefixed id cannot be claimed twice either.
-_ID = r"(?:\d+[a-z]*|[A-Z][A-Z0-9]{2,11}-\d{2})(?:\.\d+[a-z]?)*"
+# commcalc FILLED the two-digit space on 2026-12-05 (§COMMCALC-99 was the last that fitted), so a
+# module id is two OR three digits now. Every existing id stays valid and a single digit stays
+# forbidden, so nobody drops a leading zero.
+_ID = r"(?:\d+[a-z]*|[A-Z][A-Z0-9]{2,11}-\d{2,3})(?:\.\d+[a-z]?)*"
 _HEADING = re.compile(r"^#{2,4}\s+§?\s*(" + _ID + r")\.?\s")
 _PARA = re.compile(r"^§(\d+\.\d+[a-z]?)\s+\*\*")
 _TOC = re.compile(r"^\|\s*(" + _ID + r")\s*\|\s*\*\*")
