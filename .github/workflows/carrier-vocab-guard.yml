@@ -674,6 +674,12 @@ on:
       - "mobile/src/lib/running-bundle.ts"
       - "mobile/src/lib/useRunningBundle.ts"
       - "mobile/src/lib/running-bundle.test.ts"
+      # index §CORE-26.9 — the ANDROID half of the build button: one home for which store a
+      # platform ships to and where its binary landed (harness §R10).
+      - "mobile/scripts/delivery-target.js"
+      - "mobile/scripts/delivery-target.mjs"
+      - "mobile/scripts/delivery-target.test.ts"
+      - "mobile/.gitignore"
       - "mobile/app.config.ts"
       # index §CORE-38 — the DELIVERY-CONFIG PARITY lock: every path that ships the app carries its
       # configuration, and a bundle with none of it cannot be published (owner report 2026-11-09).

@@ -629,6 +629,145 @@ check("R9.8 the camera sentence claims a selfie only if a screen captures one",
 control("R9.8", True <= False)
 
 
+# ── R10 · the ANDROID half of the delivery can run unattended, and the bundle can be reached ──────
+#
+# §CORE-26.8 gave the build a button and wrote the delivery for iOS. The Android half was never
+# finished, and the three gaps were one fact wearing three hats (index §CORE-26.9):
+#
+#   * mobile/eas.json submit.production.android carried only `track` — exactly the shape that broke
+#     iOS at R6.17, where the fourth build SUCCEEDED and then died at `eas submit` with "Set
+#     ascAppId in the submit profile". An interactive submit from somebody's Mac never has to write
+#     that field down, so it stays missing until an unattended one needs it.
+#   * the .aab had no way of reaching a person, and Google requires an app's FIRST release to be
+#     uploaded by hand before its API will accept one — so the pipeline could not ship it at all.
+#   * the step that reads the artifact URL out of the build log grepped for `.ipa` inline in YAML;
+#     a `.aab` grep beside it would have been the second copy the house rules forbid.
+#
+# ONE HOME: mobile/scripts/delivery-target.js — which extension each platform's binary carries,
+# which store it goes to, and what a non-interactive submit cannot run without. This section refuses
+# the ways that un-wires.
+DELIVERY_TARGET = MOBILE / "scripts/delivery-target.js"
+DELIVERY_TARGET_CLI = MOBILE / "scripts/delivery-target.mjs"
+DELIVERY_TARGET_TESTS = MOBILE / "scripts/delivery-target.test.ts"
+MOBILE_GITIGNORE = MOBILE / ".gitignore"
+target_src = read(DELIVERY_TARGET)
+target_cli = read(DELIVERY_TARGET_CLI)
+target_tests = read(DELIVERY_TARGET_TESTS)
+
+check("R10.1 the delivery one home exists", bool(target_src) and bool(target_cli),
+      f"{DELIVERY_TARGET.relative_to(ROOT)} (and its CLI face) is what both platforms' steps read. "
+      "Without it each step answers 'where did the binary land' for itself.")
+control("R10.1", bool("") and bool(""))
+
+# PURE, so the rule is provable in CI on any machine. The one fact that must come from a filesystem
+# — is the Play key present in this checkout — is passed IN as a predicate.
+check("R10.2 the rule is pure, and takes the filesystem as an argument",
+      "node:fs" not in target_src and "fileExists" in target_src,
+      f"{DELIVERY_TARGET.relative_to(ROOT)} reads the filesystem itself, so its rule can no longer "
+      "be exercised without a checkout. Inject the predicate, as delivery-env.js does for eas.json.")
+control("R10.2", "node:fs" not in "import { readFileSync } from 'node:fs'" and True)
+
+# The extension is DECLARED there and dereferenced, so eas.json cannot ask Play for a file Play
+# refuses. Play has not accepted .apk for a new app since 2021, and the build minutes are spent
+# before anybody finds out.
+_declared_ext = re.search(r"android:\s*\{[^}]*?artifactExtension:\s*'([a-z]+)'", target_src, re.S)
+_android_build = ((eas.get("build") or {}).get("production") or {}).get("android") or {}
+check("R10.3 the production Android build makes the bundle Play requires",
+      _declared_ext is not None and _declared_ext.group(1) == "aab"
+      and str(_android_build.get("buildType") or "") == "app-bundle",
+      f"delivery-target declares {_declared_ext.group(1) if _declared_ext else None!r} and "
+      f"mobile/eas.json build.production.android.buildType is "
+      f"{_android_build.get('buildType')!r}. Play refuses an .apk for a new app.")
+control("R10.3", str({"buildType": "apk"}.get("buildType") or "") == "app-bundle")
+
+# R6.17's rule, on the other platform, DEREFERENCED rather than restated: the field name comes from
+# the one home and eas.json must name it.
+_required_field = re.search(r"android:\s*\{[^}]*?submitRequires:\s*'([A-Za-z]+)'", target_src, re.S)
+_android_submit = ((eas.get("submit") or {}).get("production") or {}).get("android") or {}
+_key_path = str(_android_submit.get(_required_field.group(1), "") if _required_field else "").strip()
+check("R10.4 the Android submit profile names what an unattended submit needs",
+      bool(_required_field) and bool(_key_path),
+      f"mobile/eas.json submit.production.android does not name "
+      f"{_required_field.group(1) if _required_field else 'the required field'}. This is R6.17 on "
+      "the other platform: the build succeeds and the submission dies, after the minutes are spent.")
+control("R10.4", bool(_required_field) and bool(str({"track": "internal"}.get("serviceAccountKeyPath") or "")))
+
+# Google's credential is a PRIVATE KEY, unlike Apple's public app id. eas.json names only the path;
+# the key arrives from a repository secret at build time. The path must be unable to be committed.
+_ignored = read(MOBILE_GITIGNORE)
+_key_name = _key_path.split("/")[-1]
+check("R10.5 the Play key's path cannot be committed",
+      bool(_key_name) and _key_name in _ignored,
+      f"{_key_name!r} is not in mobile/.gitignore, so a Play service-account key written to the "
+      "path eas.json declares could be swept into a commit by the `git add -A` habit this repo has.")
+control("R10.5", "play-service-account.json" in "# Secrets\n.env\n*.keystore\n")
+
+# The workflow DEREFERENCES the one home rather than carrying its own artifact grep.
+check("R10.6 the build workflow dereferences the delivery one home",
+      "scripts/delivery-target.mjs" in build_wf,
+      f"{BUILD_WORKFLOW.relative_to(ROOT)} must read the artifact URL and the store name through "
+      "the one home. A grep in YAML is the second copy CLAUDE.md forbids.")
+control("R10.6", "scripts/delivery-target.mjs" in "url=$(grep -oE 'artifacts/eas/.*ipa' log)")
+
+check("R10.7 the workflow carries no second artifact-URL reader",
+      "artifacts/eas" not in build_wf,
+      f"{BUILD_WORKFLOW.relative_to(ROOT)} greps for an EAS artifact URL itself. One fact, one "
+      "home, dereferenced — the Android half needs the same fact.")
+control("R10.7", "artifacts/eas" not in "grep -oE 'https://expo.dev/artifacts/eas/x.ipa'")
+
+# The bundle has to be able to reach a person, because Google requires the first release by hand.
+check("R10.8 the Android bundle is downloadable from the run",
+      "actions/upload-artifact" in build_wf and "name: android-app-bundle" in build_wf,
+      f"{BUILD_WORKFLOW.relative_to(ROOT)} does not attach the .aab to the run, so the first "
+      "release — which Google requires to be uploaded by hand — cannot be shipped at all.")
+control("R10.8", "actions/upload-artifact" in "- name: build it"
+        and "name: android-app-bundle" in "- name: build it")
+
+# THE KEY IS WRITTEN, NEVER PRINTED. A job log is readable by anybody who can see the run, and a
+# service-account key printed once is a key that has to be rotated. The secret's NAME may be
+# written (the summary tells a person which secret to set); its VALUE may only be redirected to the
+# path eas.json declares. So the defect is an expansion of the value on a line that prints.
+_PRINTS = ("echo", "printf '%s\\n'", "cat <<", "tee ")
+_EXPANSIONS = ("$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON")
+
+
+def _would_print_the_key(line: str) -> bool:
+    expanded = any(token in line for token in _EXPANSIONS)
+    # A redirect to a file is the one legitimate use, and it is not a print.
+    return expanded and any(p in line for p in _PRINTS) and ">" not in line
+
+
+_leaks = [line.strip() for line in build_wf.splitlines() if _would_print_the_key(line)]
+check("R10.9 the Play key is written to the declared path and never echoed", _leaks == [],
+      f"these lines would print the service-account key into the job log: {_leaks}")
+control("R10.9", not _would_print_the_key('echo "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"'))
+
+# ORDER IS THE GATE, for the same reason as R8.8: a readiness check that ran after the submission
+# would explain a failure that had already reached a store.
+try:
+    _i_ready = _names.index("is there anything to submit with?")
+    _ready_ordered = _i_ready < _names.index("send it to testers")
+except ValueError:
+    _ready_ordered = False
+check("R10.10 the readiness check runs BEFORE the submission", _ready_ordered,
+      f"step order is {_names} — 'is there anything to submit with?' must precede 'send it to "
+      "testers', or the job dies inside the CLI instead of saying what is missing.")
+control("R10.10", ["send it to testers", "is there anything to submit with?"]
+        .index("is there anything to submit with?") < 1)
+
+# The rule is PROVED, not merely present: the app's own suite exercises the two failures that would
+# otherwise be silent — an empty artifact URL, and one platform picking up the other's binary.
+check("R10.11 the delivery rule's regressions are the test's own assertions",
+      all(token in target_tests for token in
+          ("no \\.aab artifact URL", "no delivery is declared", "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON")),
+      f"{DELIVERY_TARGET_TESTS.relative_to(ROOT)} must assert that a log with no bundle THROWS, "
+      "that an undeclared platform is refused rather than defaulted, and that a missing key names "
+      "the secret that supplies it. Without those, the rule is present but unproven.")
+control("R10.11", all(t in "expect(artifactUrl(LOG, 'android')).toBeTruthy()" for t in
+                      ("no \\.aab artifact URL", "no delivery is declared")))
+
+
+
 
 if failures:
     print(f"FAIL — {len(failures)} of {checks} checks failed\n")
