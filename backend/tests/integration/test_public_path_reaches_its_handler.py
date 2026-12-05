@@ -112,3 +112,72 @@ def test_every_declared_public_route_the_app_mounts_is_not_auth_refused(api_clie
         if status in AUTH_REFUSALS:
             refused.append(f"GET {probe} -> {status}")
     assert not refused, "declared public, answered with an auth refusal: " + "; ".join(refused)
+
+
+# ── AND NOT REFUSED TO THE EMPLOYEE IT WAS BUILT FOR ─────────────────────────────────────────────
+# ★ THIS CONTROL ASKED ONLY THE STRANGER'S QUESTION ★ (found from outside 2026-12-05, access probe
+# run 340, module `billing`, index §CORE-70). Every sweep above is ANONYMOUS, so it could not see
+# that `RepSurfaceMiddleware` — a third, independent gate over the same requests, always on and
+# never wired to the one home — refused all 85 declared-public operations to a signed-in confined
+# employee. Measured on production as a real NY LOGISTICS sales rep:
+#
+#     GET /api/v1/billing/public-pricing   anon -> 200   rep -> 403 {"code":"not_your_access"}
+#     GET /health                          anon -> 200   rep -> 403 {"code":"not_your_access"}
+#     GET /api/v1/pos/public/w9/<token>    anon -> 404   rep -> 403 {"code":"not_your_access"}
+#
+# The composition is the defect again: the middleware allowlisted the path, the confinement gate
+# refused it anyway, and neither component was wrong about its own question.
+_REP_TOKEN = "a-confined-employees-token"
+_REP_ORG = "11111111-1111-1111-1111-111111111111"
+_NOT_YOUR_ACCESS = "not_your_access"
+
+
+@pytest.fixture
+def signed_in_as_a_confined_employee(monkeypatch):
+    """A real request through the real middleware stack, carrying a rep's bearer token. The identity
+    read and the role read are the double here — this file is about COMPOSITION, and the role lookup
+    has its own proofs (`tests/integration/test_rep_surface_gate.py`)."""
+    from app.core import tenant_middleware as tm
+
+    monkeypatch.setattr(tm, "_resolve_identity",
+                        lambda token: (True, False, [_REP_ORG], _REP_ORG,
+                                       {_REP_ORG: {"role": "sales_rep"}}, "uid-rep"))
+    monkeypatch.setattr(tm, "_is_individual_contributor", lambda org, role: True)
+    monkeypatch.setattr(tm, "_role_switches", lambda org, role: {})
+    monkeypatch.setattr(tm, "_tenant_nav_hidden", lambda org: [])
+
+
+@pytest.mark.parametrize("path", [
+    "/health",
+    "/api/v1/billing/public-pricing",
+    "/api/v1/core/signup-status",
+    "/api/v1/pos/public/w9/a-token-that-does-not-exist",
+])
+def test_a_confined_employee_is_not_refused_a_declared_public_path(
+        api_client, signed_in_as_a_confined_employee, path):
+    """THE REGRESSION, end to end: the four production measurements, through the assembled app."""
+    r = api_client.get(path, headers={"Authorization": f"Bearer {_REP_TOKEN}"})
+    assert _NOT_YOUR_ACCESS not in r.text, f"{path} -> {r.status_code} {r.text[:200]}"
+
+
+def test_a_confined_employee_is_still_refused_a_manager_screen(
+        api_client, signed_in_as_a_confined_employee):
+    """NOT a hole — the Manan case must still answer 403. A stand-down that over-matches would show
+    here, and this is the assertion that keeps the fix from becoming the next leak."""
+    r = api_client.get("/api/v1/storeops/payroll/actual-hours-detail?employee_id=E999",
+                       headers={"Authorization": f"Bearer {_REP_TOKEN}"})
+    assert r.status_code == 403 and _NOT_YOUR_ACCESS in r.text, f"{r.status_code} {r.text[:200]}"
+
+
+def test_no_declared_public_get_is_refused_to_a_confined_employee(
+        api_client, signed_in_as_a_confined_employee):
+    """Derived from the live route table and the one home, so a public path added tomorrow is
+    covered with no edit — the same derivation the anonymous sweep above uses, asked of the other
+    caller. 85 declared-public operations were refused before the fix."""
+    refused = []
+    for probe in _declared_public_gets(api_client):
+        r = api_client.get(probe, headers={"Authorization": f"Bearer {_REP_TOKEN}"})
+        if _NOT_YOUR_ACCESS in r.text:
+            refused.append(f"GET {probe} -> {r.status_code}")
+    assert not refused, ("declared public, refused to the employee it was built for: "
+                         + "; ".join(refused))

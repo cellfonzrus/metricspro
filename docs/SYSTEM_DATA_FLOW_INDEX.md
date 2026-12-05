@@ -272,6 +272,7 @@ Primary code homes:
 | CORE-66 | **A month name with no year is an INCOMPLETE period, refused at every landing** | *"teh p&l is showing sept as 295000 gross profit which is wrong"* — a statement committed with the period box reading `october`. 1,320 rows and $255,756.67 landed under that literal, matched by NO reader, so the month's P&L read $0 revenue and $0 COGS while the data sat in the table — and `is_canonical_period`, whose documented job is to call an unfindable spelling an orphan, declared it CORRECT. Why does `parse_period` answering `(10, 0)` make a month indistinguishable from `'Q3'`, why is refusing the only honest answer rather than dating it, how did an AST sweep find 32 period-stamping landings when the report named one, and why are 19 of them pinned rather than excused? |
 | CORE-68 | **Verifying a credential is not the same as refusing without it** | The house security pass of 2026-12-04 found `POST /commcalc/data-sources/sweep/run-due` reachable with **no credential at all** by anyone on the internet, naming any tenant in the query string — and that sweep signs into that tenant's carrier and vendor portals with their STORED passwords and returns the pull results inline. Nothing was smuggled: the `/run-due` paths are deliberately allowlisted PUBLIC so a JWT-less `pg_cron` can reach each handler's own secret check (§CORE-48/50/59), and this handler's second, "a person asked for this now" branch guarded itself with `require_org`, which checks that an org id is NON-EMPTY and authenticates nobody. That branch's scope note is dated 2026-07-26 and was true then — every route required a JWT, so the middleware had already established who the caller was. The allowlisting removed that authentication **in another file**, months later, and the handler went on claiming to be "an ordinary authenticated call". `harness_public_allowlist_lock.py` §H had already proved that every cron door VERIFIES the secret through the one home; **no check asked what a door does when the verification says no**. Of the 40 `/run-due` and `/promote-due` doors on the platform, exactly ONE had the shape — the other 39 refuse outright — so the measurement was the fix's own scope. The interactive branch now asks `_require_import_admin`, the import channel's one home (§COMMCALC-96), and the rule is locked platform-wide: a cron door must either REFUSE when the secret is false or REACH the caller, where *declaring* an `authorization` parameter and not using it is not reaching — the un-wired shape this check's own first spelling missed, caught by its disarm test. ★ NO CRON LOCKOUT ★: the gate may never sit on the scheduler's path, and that half is asserted separately, because a user right there would stop every tenant's sweep. |
 | CORE-69 | **A carrier is a kind of tenant you can decide about, and the two axes subtract independently** | *"in teh super admin when setting up teh tenants individually for the specifica carrier, we should have perminssions liekwe set up 2 categories as wireless and ups it shoudl also have verizon , boost cricket, total and whatever the user adds to allow them the reports or uploads they need or even reporting , make it like we did for roles / config and ups and wireless"* (owner 2026-12-04; asked whether a carrier should decide only reports and uploads or modules and pages as well, the owner chose modules and pages as well). §CORE-65 made the BUSINESS TYPE a subject the super admin decides about and folded its two grains into one grid. A CARRIER was not such a subject on that screen, although the platform had scoped reports and uploads by carrier since mig 1010: that scope was reachable only as a comma-separated TEXT FIELD on another screen (`/admin/carrier-documents`), one report at a time, so the answer existed and could not be read off the surface the decision is made on. Modules and pages had no carrier grain at all. Which five places answered "what does an applies-to list MEAN" before one rule was given a home, which axis decides first and why either one alone is enough to hide a module, why a tenant declaring TWO carriers has its page list withheld rather than guessed, and what fails the build if a surface derives its own carrier list? |
+| CORE-70 | **A gate cannot protect what is already world-readable — and the one that tried closed every public door on our own employee** | Found from OUTSIDE by the daily adversarial access probe (run 340, 2026-12-05, module `billing`), signed in as a real NY LOGISTICS sales rep. `GET /api/v1/billing/public-pricing` answered a stranger **200** and the employee **403 `not_your_access`**; so did `/health`, `/core/signup-status`, `/core/password-policy/public`, and the emailed one-use links an employee opens while signed in — their own HR onboarding, their own Form W-9, any notification download. **85 declared-public operations, 17 of them GETs.** `RepSurfaceMiddleware` is a THIRD, always-on gate over the same requests and it asked only `rep_surface.api_allowed`, the confined employee's own surface, never whether the platform had DECLARED the path public. The class is §CORE-48's exactly — "is this path public" has one home, `tenant_middleware.public_surface_allows`, and a second independent gate did not dereference it — and the refusal bought no protection at all, because every one of those paths is reachable with no credential whatsoever. Why the controls could not see it (every stand-down sweep on the platform asked the STRANGER's question and none asked the employee's), why the stand-down is exactly as wide as the declaration and no wider, and what fails the build if the gate stops asking. ★ NO LOCKOUT ★ |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -27563,6 +27564,7 @@ status word rather than a blank that reads as nil.
 | CORE-67 | core, commcalc |
 | CORE-68 | core, commcalc |
 | CORE-69 | core, commcalc |
+| CORE-70 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -61056,6 +61058,100 @@ whose carrier scope this screen now edits) · §35 (the business type itself) ·
 subtree hide rule both page lists are read by) · §7 (the report-kind registry and its visibility rule)
 
 ---
+
+## §CORE-70 A GATE CANNOT PROTECT WHAT IS ALREADY WORLD-READABLE (access probe run 340, 2026-12-05)
+
+Found from OUTSIDE, by the daily adversarial access probe (§CORE-42), module `billing`, signed in as
+a real NY LOGISTICS sales rep whose role is scope `self` — the Manan shape. The module itself was
+faultless; the finding is in a platform-wide gate the module merely happened to sit behind.
+
+### §CORE-70.1 What was measured, on production
+
+`api.metricspro.tech`, commit `bc1df38`. Every request hand-sent twice: once with no `Authorization`
+header at all, once with a live JWT from a real confined employee's sign-in.
+
+| request | the stranger | our own employee |
+|---|---|---|
+| `GET /api/v1/billing/public-pricing` | **200** — the full price list | **403** `{"code":"not_your_access"}` |
+| `GET /health` | **200** | **403** `not_your_access` |
+| `GET /api/v1/core/signup-status` | **200** | **403** `not_your_access` |
+| `GET /api/v1/core/password-policy/public` | **200** | **403** `not_your_access` |
+| `GET /api/v1/pos/public/w9/<token>` | **404** (reached the handler, token not found) | **403** `not_your_access` |
+| `GET /api/v1/hr/public/onboarding/<token>` | **404** (reached the handler) | **403** `not_your_access` |
+| `GET /api/v1/notify/dl/<token>` | **404** (reached the handler) | **403** `not_your_access` |
+
+The anonymous **404**s are the sharp part: routing worked and the handler read the token, so a REAL
+token would have been honoured for a stranger — and refused for the employee it belongs to. Those
+are emailed one-use links. An employee doing their own HR onboarding, returning their own Form W-9,
+or clicking a download link in a notification is refused the moment they are signed in to the app in
+the same browser.
+
+**Blast radius, derived from the deployed route table: 85 declared-public operations, 17 of them
+GETs**, across `billing`, `core`, `hr`, `notify`, `pos`, `referral`, `remediation`, `vendor-api`,
+`vision` and `/health`. Every one refused to every confined employee in every tenant.
+
+### §CORE-70.2 The class, named before the fix
+
+`RepSurfaceMiddleware` (§CORE-33) is a THIRD, always-on gate over the same requests. It asked
+`rep_surface.api_allowed` — the confined employee's OWN surface — and refused everything else,
+without ever asking whether the platform had DECLARED the path public.
+
+This is **§CORE-48's class exactly**: *"is this path public" has ONE home,
+`tenant_middleware.public_surface_allows`, and a second independent gate did not dereference it.*
+§CORE-48 wired every router-level `Depends()` gate to that home and built
+`app/core/router_gate.stand_down` for them. The confinement gate is not a `Depends()` gate — ASGI
+runs it, it never sees a `Request` — so the fix of 2026-11-23 passed it by, and nothing noticed for
+four weeks.
+
+**And the refusal bought no protection whatsoever.** Every path in the set is reachable with no
+credential at all. A gate cannot protect what is already world-readable; refusing the employee only
+took a screen away. ★ NO LOCKOUT ★ is a defect of the same weight as a leak.
+
+### §CORE-70.3 Why every control here reported green
+
+Three controls already guard this exact property, and **all three ask only the stranger's
+question**: `harness_public_allowlist_lock.py`, `harness_router_gate_dereference.py` §C, and
+`tests/integration/test_public_path_reaches_its_handler.py` all sweep declared-public paths
+**anonymously**. A gate that refuses only a *signed-in* caller is invisible to every one of them.
+That is why the probe's `rep` persona exists, and this is the first defect it has found that no
+in-process control could have.
+
+### §CORE-70.4 The fix — one dereference, in the one place the answer is made
+
+`tenant_middleware._rep_surface_refusal` stands down when `public_surface_allows(path, method,
+cron_paths=…)` says the platform declared this path public. One call site, the one home asked, no
+copy of the allowlist, and `cron_paths` passed in full from the middleware's own app so the question
+is not asked by halves (§CORE-59). `RepSurfaceMiddleware` is the only caller, so the gate and the
+declaration cannot drift.
+
+**Exactly as wide as the declaration and no wider.** Method scoping is honoured
+(`billing/public-pricing` is public for GET and for nothing else, and a PUT at that path is still
+refused); prefixes match at a segment boundary; everything else still meets the gate. The paths that
+stand down authenticate by their own mechanism inside the handler — a one-use link token, a cron
+secret, a verified JWT. `/api/v1/storeops/payroll/actual-hours-detail`, the §STOREOPS-07.65 leak, is
+still refused, and that is asserted in its own right.
+
+### §CORE-70.5 Locked, and disarm-verified
+
+`harness_router_gate_dereference.py` **§G**: the confinement gate asks `public_surface_allows`, passes
+`cron_paths` through, holds no path literal of its own, and — measured against the served route table,
+both directions — refuses no declared-public operation while still refusing the 500+ gated ones and
+the Manan case by name. §A locks the gates FastAPI injects; §G locks the gate ASGI runs, which is the
+hole this section is.
+
+Regression, TDD, written failing first: `tests/unit/test_public_path_gate_standdown.py` (the four
+production measurements plus a derived sweep of every declared-public operation) and
+`tests/integration/test_public_path_reaches_its_handler.py` (the same question through the assembled
+app, carrying a confined employee's bearer token — the composition is where the defect lived).
+Disarm-verified: removing the two added lines reds 9 unit tests, 5 integration tests and 4 §G checks.
+
+### §CORE-70.6 Not fixed here, and said plainly
+
+`rep_surface.api_allowed` grants a confined employee `/api/v1/core/auth-config` **path-wide**, PUT
+included — the call that flips the global enforce-login flag. Not a leak: the handler's own
+`_require_super_admin` refuses it, and a rep-surface grant is a MAXIMUM, never a mandate
+(§CORE-33.6). Recorded as a defence-in-depth note, not repaired in this PR.
+
 
 ## §COMMCALC-99. A WARNING THAT NAMES A SETTING MUST REACH THAT SETTING (owner 2026-12-04)
 

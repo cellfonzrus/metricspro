@@ -104,3 +104,102 @@ def test_the_gate_stands_down_on_the_declared_paths_and_no_others():
         else:
             assert status == 401, f"gated but the gate did not answer: {probe} -> {status}"
     assert checked > 50, f"only {checked} GET routes seen - the derivation stopped working"
+
+
+# ── THE SECOND GATE THAT COULD NOT ASK (found 2026-12-05, access probe run 340, module `billing`) ─
+# The run-327 fix above wired every ROUTER-LEVEL gate to the one home. `RepSurfaceMiddleware` is a
+# THIRD, independent gate over the same requests, and it was never wired: it asks only
+# `rep_surface.api_allowed` — the confined employee's own surface — and refuses everything else,
+# without ever asking whether the platform had DECLARED the path public.
+#
+# Measured on production (api.metricspro.tech, commit bc1df38), signed in as a real NY LOGISTICS
+# sales rep whose role is scope `self`:
+#
+#     GET /api/v1/billing/public-pricing   anon -> 200   rep -> 403 {"code":"not_your_access"}
+#     GET /health                          anon -> 200   rep -> 403 {"code":"not_your_access"}
+#     GET /api/v1/pos/public/w9/<token>    anon -> 404   rep -> 403 {"code":"not_your_access"}
+#     GET /api/v1/hr/public/onboarding/<t> anon -> 404   rep -> 403 {"code":"not_your_access"}
+#
+# 88 declared-public operations platform-wide, 17 of them GETs. The stranger reads them with no
+# credential at all; the employee they were built for is refused. A gate cannot protect what is
+# already world-readable, so the refusal buys no safety and only takes a screen away — ★ NO LOCKOUT ★
+# is a defect of the same weight as a leak.
+#
+# THE CLASS is the run-327 class exactly: "is this path public" has one home and a second gate did
+# not dereference it. Fixed in `_rep_surface_refusal`, the one place the confinement answer is made.
+_CONFINED_ORG = "11111111-1111-1111-1111-111111111111"
+
+
+@pytest.fixture
+def confined(monkeypatch):
+    """A caller the confinement gate WILL judge: the role read says individual contributor, and the
+    role's switches and the tenant's hidden pages are empty, so nothing but the declaration decides.
+    Patched because this is a unit test with no database — the point under test is the dereference,
+    not the role lookup."""
+    monkeypatch.setattr(tm, "_is_individual_contributor", lambda org, role: True)
+    monkeypatch.setattr(tm, "_role_switches", lambda org, role: {})
+    monkeypatch.setattr(tm, "_tenant_nav_hidden", lambda org: [])
+    return ("sales_rep",)
+
+
+@pytest.mark.parametrize("path,method", [
+    ("/health", "GET"),
+    ("/api/v1/billing/public-pricing", "GET"),
+    ("/api/v1/core/signup-status", "GET"),
+    ("/api/v1/core/password-policy/public", "GET"),
+    ("/api/v1/pos/public/w9/a-token", "GET"),
+    ("/api/v1/hr/public/onboarding/a-token", "GET"),
+    ("/api/v1/notify/dl/a-token", "GET"),
+])
+def test_the_confinement_gate_stands_down_on_a_declared_public_path(confined, path, method):
+    """THE REGRESSION, in the one place the confinement answer is made."""
+    assert tm.public_surface_allows(path, method) is True, "fixture drift: not declared public"
+    assert tm._rep_surface_refusal(_CONFINED_ORG, confined[0], path, method) is None, (
+        f"a confined employee was refused the declared-public {method} {path}, "
+        "which any stranger reads with no credential at all")
+
+
+def test_the_confinement_gate_still_refuses_a_manager_screen(confined):
+    """NOT a hole: standing down is exactly as wide as the public declaration and no wider."""
+    assert tm.public_surface_allows("/api/v1/storeops/payroll/actual-hours-detail", "GET") is False
+    assert tm._rep_surface_refusal(
+        _CONFINED_ORG, confined[0], "/api/v1/storeops/payroll/actual-hours-detail", "GET")
+
+
+def test_the_stand_down_honours_the_method_scoping(confined):
+    """The declaration scopes by METHOD, and so must the stand-down: `billing/public-pricing` is
+    declared public for GET and for nothing else, so a PUT at the same path is still this gate's to
+    refuse. (Asked of a path the rep surface does not otherwise grant — `/core/auth-config` is in
+    the rep allowlist path-wide because a rep needs its GET to sign in, so the confinement gate is
+    not what decides its PUT; `_require_super_admin` in the handler is, §CORE-33.6.)"""
+    assert tm.public_surface_allows("/api/v1/billing/public-pricing", "GET") is True
+    assert tm.public_surface_allows("/api/v1/billing/public-pricing", "PUT") is False
+    assert tm._rep_surface_refusal(_CONFINED_ORG, confined[0],
+                                   "/api/v1/billing/public-pricing", "GET") is None
+    assert tm._rep_surface_refusal(_CONFINED_ORG, confined[0],
+                                   "/api/v1/billing/public-pricing", "PUT")
+
+
+def test_no_declared_public_operation_is_refused_to_a_confined_employee(confined):
+    """DERIVED, not listed: every (path, method) the platform declares public, asked of the gate.
+    A public path added tomorrow is covered by this test with no edit."""
+    import re
+
+    from app.core import route_table
+    from app.main import app as real_app
+
+    refused, checked = [], 0
+    for path, method in route_table.route_surface(real_app):
+        probe = re.sub(r"\{[^}]+\}", "1", path)
+        if not tm.public_surface_allows(probe, method):
+            continue
+        checked += 1
+        if tm._rep_surface_refusal(_CONFINED_ORG, confined[0], probe, method):
+            refused.append(f"{method} {probe}")
+    # 88 declared-public operations on the deployed route table 2026-12-05. The floor is the
+    # derivation's own tripwire — a sweep that finds a handful has stopped seeing the module routes
+    # (the §CORE-52 trap), and a control that silently checks nothing reports green.
+    assert checked >= 60, f"only {checked} declared-public operations found — derivation broken"
+    assert not refused, (
+        f"{len(refused)} declared-public operations refused to a confined employee: "
+        + "; ".join(sorted(refused)[:12]))

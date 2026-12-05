@@ -665,15 +665,41 @@ def _tenant_nav_hidden(org: str) -> list:
     return out
 
 
-def _rep_surface_refusal(org: str, role, path: str, method: str):
+def _rep_surface_refusal(org: str, role, path: str, method: str, cron_paths=None):
     """The refusal sentence for a confined caller reaching a path their surface does not carry, else
     None. TWO ways it can be refused, and the second one is the admin's:
       • the declaration never granted it — default deny, `api_allowed`;
       • the declaration grants it but THIS ROLE has the screen switched off on the Roles screen, so
         the surface is not theirs and neither are its calls (§CORE-33.6). A switch can only
-        subtract: it never opens a path the declaration refuses."""
+        subtract: it never opens a path the declaration refuses.
+
+    ★ AND IT STANDS DOWN ON A PATH THE PLATFORM DECLARED PUBLIC ★ (found from outside 2026-12-05,
+    access probe run 340, module `billing`; index §CORE-70). This gate asked the confined
+    employee's OWN surface and nothing else, so a world-readable path was closed to the one person
+    it was built for. Measured on production, signed in as a real NY LOGISTICS sales rep:
+
+        GET /api/v1/billing/public-pricing   anon -> 200   rep -> 403 not_your_access
+        GET /health                          anon -> 200   rep -> 403 not_your_access
+        GET /api/v1/pos/public/w9/<token>    anon -> 404   rep -> 403 not_your_access
+
+    85 declared-public operations, 17 of them GETs, including the emailed one-use links an employee
+    opens while signed in — their own HR onboarding, their own W-9, any notification download.
+
+    THE CLASS is the run-327 class exactly (`app/core/router_gate.py`): "is this path public" has
+    ONE home, `public_surface_allows`, and a second independent gate did not dereference it. It is
+    not a hole, and not a trade: a stranger already reads every one of these with no credential at
+    all, so refusing the employee buys no protection and only takes a screen away — ★ NO LOCKOUT ★
+    is a defect of the same weight as a leak. The stand-down is exactly as wide as the declaration:
+    method scoping is honoured, prefixes match at a segment boundary, and the handler's own
+    mechanism (a one-use token, a cron secret, a verified JWT) still decides the rest.
+
+    `cron_paths` is the WHOLE question (§CORE-59): omitting it is not "no cron paths" but the
+    middleware's name-suffix fail-safe, so the caller that has the app passes the app's own answer.
+    """
     if not _rep_confine():
         return None
+    if public_surface_allows(path, method, cron_paths=cron_paths):
+        return None                       # declared public — this gate is not what may refuse it
     from app.core import rep_surface as _rs
     if _rs.api_allowed(path, method) and not _rs.api_switchable(path, method):
         return None                       # declared and un-switchable — the hot path, still no role read
@@ -1617,7 +1643,8 @@ class RepSurfaceMiddleware:
         requested = (headers.get(_ACTIVE_ORG_HEADER, "") or "").strip()
         org = _pick_active_org(member_orgs, default_org, requested)
         refusal = await asyncio.to_thread(_rep_surface_refusal, org,
-                                          (org_info.get(org) or {}).get("role"), path, method)
+                                          (org_info.get(org) or {}).get("role"), path, method,
+                                          cron_paths_for_app(scope.get("app")))
         if refusal:
             return await _reject_rep_surface(send, refusal)
         return await self.app(scope, receive, send)
