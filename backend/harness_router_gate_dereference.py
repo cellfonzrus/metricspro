@@ -22,6 +22,11 @@ The three things locked here, each the failure mode that actually happened somew
   §C  Measured, not asserted: for every route a gated router mounts, the gate stands down exactly
       where the declaration says public and refuses everywhere else. Both directions, because a
       stand-down that over-matches is a hole and one that under-matches is the lockout.
+  §G  The ALWAYS-ON confinement gate (`RepSurfaceMiddleware`) asks the SAME one home, and holds no
+      copy of the allowlist (2026-12-05, access probe run 340, index §CORE-70). §A locks the gates
+      FastAPI injects; this locks the gate ASGI runs, which is how a second gate over the same
+      requests went four weeks refusing every world-readable path to the confined employee it was
+      built for.
 
 Run: python3 harness_router_gate_dereference.py
 """
@@ -242,6 +247,69 @@ check("router_gate imports nothing from fastapi (a gate that cannot be imported 
 
 check("at least one declared-public route sits under a gated router (the lock is ARMED, not vacuous)",
       total_declared >= 1, f"{total_declared} found — if this is 0 the §C checks prove nothing")
+
+
+print("\n§G  the ALWAYS-ON confinement gate dereferences the same one home (§CORE-70)\n")
+# WHAT THIS STOPS COMING BACK (2026-12-05, access probe run 340, module `billing`).
+# `RepSurfaceMiddleware` is a gate of the same class as the router-level ones above — a second,
+# independent refusal over the same requests — and it was not wired. It asked `rep_surface
+# .api_allowed`, the confined employee's OWN surface, and nothing else, so every path the platform
+# declares WORLD-READABLE was closed to the one person it was built for. Measured on production
+# signed in as a real NY LOGISTICS sales rep: /health, /billing/public-pricing, /core/signup-status
+# and the emailed one-use links (/pos/public/w9/{token}, /hr/public/onboarding/{token},
+# /notify/dl/{token}) all answered 403 `not_your_access` while a stranger read them with no
+# credential. 85 declared-public operations, 17 of them GETs.
+#
+# §A locks the gates FastAPI injects. This locks the gate ASGI runs, because "every gate asks the
+# declaration" was only ever enforced for the ones that take a Request.
+_tm_src = open(os.path.join(APP_DIR, "core", "tenant_middleware.py")).read()
+_refusal_src = _tm_src.split("def _rep_surface_refusal(")[1].split("\ndef ")[0]
+check("_rep_surface_refusal asks public_surface_allows — the one home, not a copy",
+      "public_surface_allows(" in _refusal_src,
+      "the confinement gate stopped dereferencing the public declaration")
+check("_rep_surface_refusal passes cron_paths through (omitting it asks half the question, §CORE-59)",
+      "cron_paths=cron_paths" in _refusal_src)
+_mw_src = _tm_src.split("class RepSurfaceMiddleware:")[1]
+check("the middleware hands the APP's own cron declaration to the gate",
+      "cron_paths_for_app(scope.get(\"app\"))" in _mw_src)
+check("the confinement gate holds NO second copy of the allowlist (no path literal of its own)",
+      not re.search(r'["\']/api/v1/', _refusal_src) and '"/health"' not in _refusal_src,
+      "a path literal appeared inside the confinement gate")
+
+# MEASURED, both directions, and against the DECLARATION rather than a list kept here. A confined
+# caller the gate really judges: the role read says individual contributor and nothing is switched
+# off, so only the declaration decides.
+_ic, _sw, _nav = tm._is_individual_contributor, tm._role_switches, tm._tenant_nav_hidden
+tm._is_individual_contributor = lambda org, role: True
+tm._role_switches = lambda org, role: {}
+tm._tenant_nav_hidden = lambda org: []
+try:
+    from app.core import route_table as _rt
+    from app.main import app as _real_app
+    _org = "11111111-1111-1111-1111-111111111111"
+    _locked, _declared, _gated_still_refused = [], 0, 0
+    for _path, _method in _rt.route_surface(_real_app):
+        _probe = re.sub(r"\{[^}]+\}", "1", _path)
+        if tm.public_surface_allows(_probe, _method):
+            _declared += 1
+            if tm._rep_surface_refusal(_org, "sales_rep", _probe, _method):
+                _locked.append(f"{_method} {_probe}")
+        elif tm._rep_surface_refusal(_org, "sales_rep", _probe, _method):
+            _gated_still_refused += 1
+    check(f"no declared-public operation is refused to a confined employee ({_declared} declared)",
+          not _locked, "; ".join(sorted(_locked)[:4]))
+    # ANTI-VACUITY, stated as the exact shape rather than a bare lower bound: a derivation that
+    # stops seeing the module routes (the §CORE-52 trap) answers a handful, and a stand-down that
+    # swallowed the gate would leave nothing refused at all.
+    check("the §G sweep really walked the served route table (not the 5 docs paths)",
+          _declared >= 60, f"only {_declared} declared-public operations found")
+    check("★ NOT A HOLE ★ the gate still refuses the manager surfaces it always refused",
+          _gated_still_refused >= 500, f"only {_gated_still_refused} gated operations refused")
+    check("the Manan case itself is still refused",
+          bool(tm._rep_surface_refusal(
+              _org, "sales_rep", "/api/v1/storeops/payroll/actual-hours-detail", "GET")))
+finally:
+    tm._is_individual_contributor, tm._role_switches, tm._tenant_nav_hidden = _ic, _sw, _nav
 
 print("\n" + "=" * 78)
 print(f"router gate dereference lock: {len(PASSED)} passed, {len(FAILED)} failed")
