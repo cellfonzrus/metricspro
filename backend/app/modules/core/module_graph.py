@@ -1491,6 +1491,37 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/dlar_metric_catalog.py': ('_kf',),
         },
     },
+    'kpi_assessment': {
+        "question": 'Is this PERSON assessed on the rep KPI scorecard at all \u2014 and, when they are '
+                    'not, which surfaces must leave them out?',
+        "homes": ('app/modules/commcalc/kpi_assessment.py',),
+        "index": ('COMMCALC-100',),
+        "locks": ('harness_kpi_assessment_lock.py',),
+        # SNAPSHOT — written BY HAND, multi-line, never blessed (§50).
+        #
+        # Owner 2026-12-05: "Non selling manager is not assessed on kpi", of the DM whose Carrier
+        # App % read 250% because he signs customers up at doors where he makes no activations of
+        # his own. SIX surfaces had each decided privately that everybody with a `rep_commissions`
+        # row was assessed — a question nobody had declared — so every count, average and "needs
+        # improvement" verdict folded him in.
+        #
+        # ★ THE MONEY PATHS ARE DELIBERATELY ABSENT FROM THIS LIST ★ The owner chose "reports only,
+        # pay unchanged" of three options costed for him, so `calculator.py`, `commission_engine.py`
+        # and `payout_audience.py` must NOT appear here: an exempt person keeps the tier the engine
+        # gave them and no period is re-scored. §C of the lock fails the build if one starts to read
+        # it. Wiring this into pay is the owner's decision, not a refactor's side effect.
+        "callers": {
+            # The failing-KPI report, the coaching card, the targets action plan and the
+            # productivity KPI standards, plus the `_kpi_assessment` gathering they share.
+            'app/modules/commcalc/router.py': ('_kas',),
+            # The KPI letters, including the AUTOMATIC two-month miss letter — the sharpest end of
+            # this, since it posts a disciplinary letter without anybody reading it first.
+            'app/modules/hr/letters.py': ('_kas',),
+            # The rep's OWN commission screen: the scorecard is withheld as None, never a zero, and
+            # every money figure on the bundle is untouched.
+            'app/modules/core/router.py': ('_kas',),
+        },
+    },
     'dlar_store_metric_catalog': {
         "question": 'What figures does the carrier\'s store-grain KPI feed carry, what is each one '
                     'called, which of them are scored, and which exist in this database yet?',
@@ -1979,6 +2010,12 @@ FACTS: dict[str, dict] = {
         # SNAPSHOT — written BY HAND, multi-line, never blessed (§50: `--bless` silently deleted 11
         # of 12 facts on 2026-10-04).
         "callers": {
+            # §COMMCALC-100. "Is this person assessed on rep KPIs" is declared on the ROSTER row and
+            # judged against the name a PAY ROW carries, and on the house org those two spellings
+            # differ for the very person the owner flagged (`Ismail` vs `Ismail Khan`). It asks THIS
+            # home, chain-walked, rather than matching spellings: a fold or a containment test would
+            # hide the WRONG employee from their own coaching report.
+            'app/modules/commcalc/kpi_assessment.py': ('_pi',),
             # The commission PLAN engine's `_canon_person`, read ~30 times inside commcalc and the
             # key a payout is matched on. Byte-identical to what it ran before, on purpose.
             'app/modules/commcalc/commission_engine.py': ('_person_identity',),
@@ -3440,6 +3477,10 @@ FACTS: dict[str, dict] = {
             # PROBED, never assumed, so the code is inert until the migration is applied.
             'app/modules/commcalc/carrier_dollar_class.py': ('_ct',),
             'app/modules/commcalc/commission_engine.py': ('_ct',),
+            # §COMMCALC-100, the WRITE half: the roster editor posts the whole row back, so naming
+            # `kpi_assessed` on a database without migration 1146 would 400 an ordinary name edit.
+            # Probed before the write, dropped rather than guessed, and named in the response.
+            'app/modules/storeops/router.py': ('_ct',),
             'app/modules/commcalc/dlar_sweep.py': ('_ct',),
             'app/modules/commcalc/expenses_effective.py': ('_ct',),
             # §19.51 — the residual installment ledger's mig-1059 columns are PROBED, never assumed,

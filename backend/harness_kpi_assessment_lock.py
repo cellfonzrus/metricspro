@@ -43,6 +43,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from app.modules.commcalc import kpi_assessment as kas      # noqa: E402  (pure)
+from app.modules.core.module_graph import home_under_app   # noqa: E402  (the ONE home of the ruling)
 
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app")
 P = F = 0
@@ -80,7 +81,10 @@ def py_files():
                 yield os.path.relpath(os.path.join(root, name), APP)
 
 
-HOME = "modules/commcalc/kpi_assessment.py"
+# WHERE THE FACT LIVES IS THE GRAPH'S ANSWER, NOT THIS FILE'S. A lock carrying its own
+# `HOME = "modules/.../x.py"` literal is a second copy of the ruling, and goes stale the moment the
+# module moves (index §19.18).
+HOME = home_under_app("kpi_assessment")
 ROUTER = read("modules/commcalc/router.py")
 LETTERS = read("modules/hr/letters.py")
 CORE_ROUTER = read("modules/core/router.py")
@@ -104,6 +108,8 @@ COLUMN_EXCUSED = {
                                   "the declaration and never interprets it.",
     "modules/core/router.py": "the rep's own screen, which names the payload key `kpi_assessed` it "
                               "serves; the decision itself is `kas.declares_exempt`.",
+    "modules/core/module_graph.py": "the dependency registry — it names the column in the PROSE of "
+                                    "the fact it registers and decides nothing.",
 }
 strays = [rel for rel in py_files() if COLUMN in read(rel) and rel not in COLUMN_EXCUSED]
 ok("a3 no module outside the home and the roster write path names the column", not strays, strays)
