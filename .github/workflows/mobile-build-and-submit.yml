@@ -1,4 +1,4 @@
-name: mobile build and submit to TestFlight
+name: mobile build and submit to the store
 
 # THE APP'S BINARY REACHES A PHONE BY ITSELF — the sibling of the over-the-air workflow (index
 # §CORE-26.8, measured 2026-10-31).
@@ -88,7 +88,7 @@ jobs:
               echo "   It needs permission to **start builds**, not only to publish updates."
               echo "2. This repository → **Settings → Secrets and variables → Actions** →"
               echo "   **New repository secret**, named \`EXPO_TOKEN\`, paste it, **Add secret**."
-              echo "3. Come back to **Actions → mobile build and submit to TestFlight** → **Run workflow**."
+              echo "3. Come back to **Actions → mobile build and submit to the store** → **Run workflow**."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -201,11 +201,10 @@ jobs:
             echo "::error::build.$PROFILE.ios.image in mobile/eas.json names no Xcode version, so there is nothing to check this binary against. Pin it (index CORE-29.3c, harness R7)."
             exit 1
           fi
-          url="$(grep -oE 'https://expo\.dev/artifacts/eas/[A-Za-z0-9_.@-]+\.ipa' /tmp/build.log | tail -n 1)"
-          if [ -z "$url" ]; then
-            echo "::error::the build log carried no .ipa artifact URL, so the binary cannot be read"
-            exit 1
-          fi
+          # Through the one home (scripts/delivery-target.js), which knows which extension each
+          # platform's binary carries and exits non-zero with a reason when the log has none. A
+          # grep here would be the second copy of that fact — the Android half needs it too.
+          url="$(node scripts/delivery-target.mjs artifact-url ios /tmp/build.log)" || exit 1
           work="$(mktemp -d)"
           curl -fsSL -o "$work/app.ipa" "$url"
           unzip -o -q "$work/app.ipa" 'Payload/*.app/Info.plist' -d "$work"
@@ -228,9 +227,100 @@ jobs:
           echo "sdkname=$(get DTSDKName)" >> "$GITHUB_OUTPUT"
           echo "buildno=$(get CFBundleVersion)" >> "$GITHUB_OUTPUT"
 
+      # THE ANDROID HALF (index §CORE-26.9). Google requires an app's FIRST release to be uploaded
+      # by hand through the Play Console before its API will accept one, so a pipeline that can only
+      # submit through the API cannot ship the first release at all. The bundle therefore has to be
+      # able to reach a person — in a browser, for the same reason the build got a button.
+      #
+      # Through the one home, which knows that Android's binary is an `.aab`: Play has refused
+      # `.apk` for new apps since 2021, and that is a failure you only discover after the build
+      # minutes are spent.
+      - name: fetch the bundle so it can be downloaded
+        id: bundle
+        if: steps.gate.outputs.ready == 'true' && !inputs.skip_build && inputs.platform == 'android'
+        working-directory: mobile
+        run: |
+          set -o pipefail
+          url="$(node scripts/delivery-target.mjs artifact-url android /tmp/build.log)" || exit 1
+          mkdir -p /tmp/bundle
+          out="/tmp/bundle/metricspro-${GITHUB_SHA::7}.aab"
+          curl -fsSL -o "$out" "$url"
+          size="$(du -h "$out" | cut -f1)"
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+          {
+            echo "### The Android App Bundle"
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| File | \`$(basename "$out")\` ($size) |"
+            echo "| EAS artifact | <$url> |"
+            echo
+            echo "It is attached to this run as the artifact **android-app-bundle** — open the run"
+            echo "page, scroll to **Artifacts**, download it, and upload the \`.aab\` inside to"
+            echo "Play Console → **Testing → Internal testing → Create new release**."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.bundle.outputs.path != ''
+        with:
+          name: android-app-bundle
+          path: ${{ steps.bundle.outputs.path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      # CAN IT BE SENT UNATTENDED? Asked BEFORE the submit runs, by the one home, because this is
+      # the defect iOS already had: the fourth build succeeded and then died at `eas submit` with
+      # "Set ascAppId in the submit profile" (harness R6.17) — an interactive submit from somebody's
+      # Mac never has to write that field down, so it stayed missing until an unattended one needed
+      # it. Android's missing field is `serviceAccountKeyPath`, and its key is PRIVATE, so eas.json
+      # names only the path and the key itself is written here from a repository secret, to a
+      # gitignored file, with no `echo` of its contents anywhere.
+      #
+      # A missing Play credential is NOT a failure: the bundle above was built correctly and can be
+      # uploaded by hand, which is what Google requires for the first release in any case. So this
+      # step explains itself and the submission is skipped.
+      - name: is there anything to submit with?
+        id: readiness
+        if: steps.gate.outputs.ready == 'true' && inputs.submit
+        working-directory: mobile
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          PROFILE: ${{ inputs.profile }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ "$PLATFORM" = "android" ] && [ -n "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON}" ]; then
+            # Written, never printed. The path is the one eas.json declares and mobile/.gitignore
+            # already refuses to commit.
+            printf '%s' "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON}" > ./play-service-account.json
+            chmod 600 ./play-service-account.json
+            echo "the Play service-account key was written from the repository secret"
+          fi
+          blockers="$(node scripts/delivery-target.mjs submit-blockers "$PLATFORM" "$PROFILE")"
+          store="$(node scripts/delivery-target.mjs store "$PLATFORM")"
+          if [ -z "$blockers" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Nothing was sent to $store"
+              echo
+              echo "$blockers" | sed 's/^/- /'
+              echo
+              echo "The build itself is fine. For Android, Google requires an app's **first**"
+              echo "release to be uploaded by hand anyway, so download the bundle above and upload"
+              echo "it in Play Console. Switching this on later, in a browser:"
+              echo "1. Play Console → **Setup → API access** → link a Google Cloud project →"
+              echo "   **Create new service account**, give it **Release manager**, and download"
+              echo "   its JSON key."
+              echo "2. This repository → **Settings → Secrets and variables → Actions** →"
+              echo "   **New repository secret**, named \`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON\`, paste"
+              echo "   the whole JSON file, **Add secret**."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: send it to testers
         id: submit
-        if: steps.gate.outputs.ready == 'true' && inputs.submit
+        if: steps.gate.outputs.ready == 'true' && inputs.submit && steps.readiness.outputs.ready == 'true'
         working-directory: mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -253,11 +343,17 @@ jobs:
       # earns its place: the owner reads the issue, not the logs.
       - name: say what happened
         if: always() && steps.gate.outputs.ready == 'true'
+        working-directory: mobile
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE: ${{ inputs.issue }}
+          PLATFORM: ${{ inputs.platform }}
         run: |
           report=/tmp/report.md
+          # Which store this platform ships to comes from the one home, so this report cannot go on
+          # telling an Android build to look in TestFlight — which is what it did until §CORE-26.9.
+          # `|| echo` because this step runs on failure too, including before `npm ci` got anywhere.
+          store="$(node scripts/delivery-target.mjs store "$PLATFORM" 2>/dev/null || echo 'the store')"
           {
             echo "## Build result"
             echo
@@ -265,8 +361,15 @@ jobs:
             echo
             echo "- build step: \`${{ steps.build.outcome }}\`"
             echo "- toolchain check: \`${{ steps.toolchain.outcome }}\`"
+            echo "- bundle fetched for download: \`${{ steps.bundle.outcome }}\`"
+            echo "- can it be submitted unattended: \`${{ steps.readiness.outputs.ready }}\`"
             echo "- submit step: \`${{ steps.submit.outcome }}\`"
             echo
+            if [ "${{ steps.bundle.outcome }}" = "success" ]; then
+              echo "The **android-app-bundle** artifact on this run holds the \`.aab\` to upload in"
+              echo "Play Console → Testing → Internal testing → Create new release."
+              echo
+            fi
             if [ -n "${{ steps.toolchain.outputs.dtxcode }}" ]; then
               echo "Built with **Xcode ${{ steps.toolchain.outputs.xcode_major }}** (DTXcode \`${{ steps.toolchain.outputs.dtxcode }}\`, \`${{ steps.toolchain.outputs.sdkname }}\`), build number \`${{ steps.toolchain.outputs.buildno }}\` — read from the binary itself, not from eas.json."
               echo
@@ -287,7 +390,7 @@ jobs:
           if [ "${{ steps.submit.outcome }}" = "success" ]; then
             {
               echo
-              echo "On the phone: open **TestFlight**, and the new build appears once Apple has"
+              echo "On the phone: open **$store**, and the new build appears once the store has"
               echo "processed it (usually a few minutes). Install it. Over-the-air updates then"
               echo "apply to THIS build from now on."
             } >> "$report"

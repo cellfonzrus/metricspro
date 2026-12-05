@@ -45552,6 +45552,103 @@ Shape, and what each part is there for:
   network allowlist) — `gh api .../check-runs/<id>/annotations` is the only other way in.
 
 
+### §CORE-26.9 THE ANDROID HALF OF THAT BUTTON (2026-12-05)
+
+§CORE-26.8 gave the build a button and wrote the delivery for **iOS**. The owner created the app in
+Google Play Console on 2026-12-05 and asked for the Android bundle, and the Android half of that
+button turned out never to have been finished — in three places that are **one fact wearing three
+hats**, which is why they are fixed together rather than one at a time.
+
+#### §CORE-26.9.1 DUPLICATE CHECK (the build gate)
+
+| The question | Its existing one home | What this change did |
+|---|---|---|
+| "build the app and send it to a store" | `.github/workflows/mobile-build-and-submit.yml` (§CORE-26.8) | **extended**; no sibling workflow was created |
+| "what configuration does a bundle carry" | `mobile/scripts/delivery-env.js` (§CORE-38) | reused, untouched |
+| "what actually built this binary" | `mobile/scripts/binary-toolchain.py` (§CORE-29.3d) | reused; its inline artifact grep now **dereferences** the new one home |
+| "which store does a platform ship to, and where did its binary land" | *nothing — it was inside the iOS step* | **new one home**: `mobile/scripts/delivery-target.js` |
+| "what must be in place before an unattended submit" | `mobile/eas.json` submit profile + harness R6.17 (iOS only) | **extended to both platforms**, through the same declaration |
+
+#### §CORE-26.9.2 THE CLASS, not the instance
+
+The instance was "there is no `.aab`". The class is **"what does platform X need from us before a
+binary can leave?" answered inside one platform's step.** Each hat it was wearing:
+
+1. **`mobile/eas.json` submit.production.android carried only `track: internal`.** That is exactly
+   the shape that broke iOS: the fourth build SUCCEEDED and then died at `eas submit` with *"Set
+   ascAppId in the submit profile"* (§CORE-26.8, harness R6.17). An **interactive** submit from
+   somebody's Mac never has to write that field down, so it stays missing until an **unattended**
+   one needs it. Android's missing field is `serviceAccountKeyPath` — it would have failed the same
+   way, for the same reason, one press and twenty build-minutes later.
+2. **The bundle had no way of reaching a person.** Google requires an app's **first** release to be
+   uploaded by hand through the Play Console before its API will accept one, so a pipeline that can
+   only submit through the API could not ship the first release at all.
+3. **The artifact URL was grepped inline in YAML for `\.ipa`.** Adding `\.aab` beside it would have
+   been the second copy the house rules forbid.
+
+And a fourth, smaller, same class: the result comment told **every** build to "open **TestFlight**",
+including an Android one.
+
+#### §CORE-26.9.3 What shipped
+
+* **`mobile/scripts/delivery-target.js` — the one home.** For each platform: the store a person
+  looks in, the **extension EAS produced** (`ipa` / `aab`), the submit-profile field an unattended
+  submit cannot run without (`ascAppId` / `serviceAccountKeyPath`), and whether that credential is
+  public or a secret. `artifactUrl(log, platform)` is anchored on the platform's own extension, so
+  an Android job can never pick up an iOS URL; it **throws** rather than returning `''`, because an
+  empty string flows into a `curl` that downloads nothing and a step that reports success.
+  `submitBlockers(easJson, platform, …)` answers "why can this not be sent unattended" in plain
+  sentences. An **undeclared platform is refused, never defaulted** — a default would mean looking
+  for an `.ipa` in an Android build log and reporting that nothing was built (owner directive
+  2026-10-30: nothing declared means nothing identified, and the surface says so).
+* **Pure, and proved without a Mac.** The one fact that needs a filesystem — is the Play key present
+  in this checkout — is **injected as a predicate**. 19 tests in
+  `mobile/scripts/delivery-target.test.ts`; `scripts/delivery-target.mjs` is the CLI face the
+  workflow calls.
+* **`mobile/eas.json`**: `build.production.android.buildType: "app-bundle"` (Play has refused `.apk`
+  for a new app since 2021 — a failure you discover only after the minutes are spent), and
+  `submit.production.android.serviceAccountKeyPath`.
+* **The workflow**: the `.aab` is fetched and attached to the run as the **`android-app-bundle`**
+  artifact, so the first release can be uploaded in a browser; a readiness step writes the Play key
+  from the `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` repository secret to the **gitignored** path eas.json
+  declares, never echoing it, and **skips the submission with the reason in the summary** when the
+  secret is not set — a missing credential is not a build failure, the bundle is still there to
+  upload by hand. The iOS toolchain step and the result comment now dereference the one home.
+* **Signing.** EAS holds the upload keystore: `eas-cli` 18.2.0 (2026-03-09) **auto-generates an
+  Android keystore in non-interactive mode** instead of refusing, which is what previously made a
+  first Android build from CI impossible without a terminal. No keystore, password or key ever
+  enters this repository; Play App Signing then holds the app signing key and EAS's keystore is the
+  upload key.
+
+#### §CORE-26.9.4 What the lock refuses
+
+`backend/harness_running_bundle_lock.py` **§R10**, 11 checks each with a negative control (every one
+was re-run against the defect and seen to go red before this shipped):
+
+| | |
+|---|---|
+| R10.1/.2 | the one home exists, and its rule stays **pure** (the filesystem is an argument) |
+| R10.3 | the production Android build makes an **app bundle**, and the declaration agrees |
+| R10.4 | the Android submit profile names the field an unattended submit needs — R6.17 on the other platform, **dereferenced** from the one home rather than restated |
+| R10.5 | the Play key's path is **gitignored**, so a service-account key cannot be committed |
+| R10.6/.7 | the workflow dereferences the one home and carries **no second artifact-URL reader** |
+| R10.8 | the `.aab` is attached to the run, or the first release cannot be shipped at all |
+| R10.9 | the Play key is written to the declared path and **never printed** into a job log |
+| R10.10 | the readiness check runs **BEFORE** the submission (order is the gate, as R8.8) |
+| R10.11 | the two silent failures — an empty artifact URL, one platform taking the other's binary — are the **test's own assertions** |
+
+#### §CORE-26.9.5 Every tenant, and not money
+
+The app is one binary for every tenant; nothing here reads an org, a store or a figure. No endpoint,
+no table, no migration, no money. **The submission is still never automatic** — there is no `push:`
+trigger and there must not be one: the press of the button is the authorisation, and a release to a
+store cannot be recalled.
+
+**Cross-refs:** §CORE-26.8 (the button this is the other half of) · §CORE-29.3d (a pin is a request,
+the binary is the answer — the step whose grep now dereferences this) · §CORE-38 (what a bundle
+carries; the sibling one home)
+
+
 ### §CORE-26.5 Not money
 
 No endpoint, no table, no migration, no query, no figure. Nothing about what a number IS changes;
