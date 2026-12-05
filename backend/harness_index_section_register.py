@@ -78,7 +78,12 @@ LEGACY_NUMERIC = frozenset({
     '69', '70', '75', '72', '73', '74', '23aa', '15.1', '15.2', '15.3',
 })
 
-PREFIXED = re.compile(r"^([A-Z][A-Z0-9]{2,11})-([0-9]{2})$")
+# TWO digits was the whole space, and commcalc FILLED IT on 2026-12-05 (§COMMCALC-99 was the last
+# one that fitted). Widened to two OR three, which leaves every existing id valid and keeps the
+# allocator, the gapless check and `parent_of` reading the number as an int — the only thing that
+# changes is that a module may now run past 99 instead of having nowhere to put its next section.
+# A single digit stays forbidden, so `COMMCALC-7` is still not an id and nobody drops a zero.
+PREFIXED = re.compile(r"^([A-Z][A-Z0-9]{2,11})-([0-9]{2,3})$")
 _ROW = re.compile(r"^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*$")
 
 passed = failed = 0
@@ -135,7 +140,7 @@ def headings(lines) -> set:
 # A top-level heading's id: legacy numeric (`6p`, `23aa`, `15.1`) or module-prefixed. Deliberately
 # narrow — a `## ` heading that does not match is an UNNUMBERED top-level section, which `unnumbered`
 # reports rather than quietly treating its first word as an id.
-TOP = re.compile(r"^## +§?\s*((?:\d+[a-z]*|[A-Z][A-Z0-9]{2,11}-\d{2})(?:\.\d+[a-z]?)*)\.?\s+\S")
+TOP = re.compile(r"^## +§?\s*((?:\d+[a-z]*|[A-Z][A-Z0-9]{2,11}-\d{2,3})(?:\.\d+[a-z]?)*)\.?\s+\S")
 ANY_TOP = re.compile(r"^## +\S")
 
 
@@ -261,7 +266,7 @@ def check_scheme_closed(rows) -> list:
         if sid[0].isupper():
             m = PREFIXED.match(sid)
             if not m:
-                probs.append(f"{sid} is not <MODULE>-NN (upper-cased folder name, two digits)")
+                probs.append(f"{sid} is not <MODULE>-NN (upper-cased folder name, two or three digits)")
                 continue
             prefix, num = m.group(1), int(m.group(2))
             if prefix.lower() not in {x.lower() for x in mods}:

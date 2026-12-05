@@ -227,6 +227,7 @@ Primary code homes:
 | COMMCALC-97 | **A file whose rows cannot be DATED is refused with the reason, not by the database** | *"❌ Import failed: Something went wrong saving or loading this."* — 8,279 rows, on a screen whose own instructions promise *"each row is booked to the month of its own date"*. The real error, from `upload_trace`: `null value in column "period" of relation "raw_sales_product" violates not-null constraint`, **0 rows saved**. Not one row of 8,279 could be dated, because that org's mapping points its date field at a header called `Created On` and the file's date column is `Sold On`. Why did a landing that already KNEW the count (`undated_rows` was computed and ignored) insert anyway, why is a NOT NULL constraint the right last line of defence and the wrong first one, and why does `raw_sales` — the table that actually feeds the reports — have the same constraint? |
 | COMMCALC-98 | **An upload index, not a tile table — what this tenant uploads has one answer** | *"mention clearly what reports need to be uploaded so the user know what they have to do … the onboarding link is a great tool to upload but onboarding means first time and the user will forget what to do the next time … once the carrier is selected … the other uploads should be hidden automatically with an option to inside"* (owner 2026-12-03). "Which reports must this tenant upload" had THREE private answers that disagreed: `required_documents` (the setup wizard, required-only, first-time), `applicable_documents` (the super-admin readiness board, nowhere else) and the recurring Uploads page's own route tables. The recurring surface held the NARROWEST of the three, so a kind that lands through a declaration flow rather than a one-click file capture appeared in none of its tables and the page rendered nothing for it — and because the wizard lists only the REQUIRED documents, an OPTIONAL one of that shape was reachable from no surface at all, only by typing the intake URL. MEASURED LIVE 2026-12-03 against the production registry, per tenant: **8 / 8 / 6 / 1** documents the tenant is asked for that the Uploads page could not reach, `sales_by_invoice` among them on three of the four. THE SIBLING, found by this change's own subset lock: `setup_documents.is_generic` — a general wireless POS report is not for a business that runs no carrier — was dereferenced by the document checklist and by nothing else, so a franchise tenant was offered **4 upload tiles the platform never asks it for** while its one real document had none; its Uploads page was wrong in both directions. `applicable_documents` is now THE index and `setup_documents.catalog` its projection, read by the wizard, the Uploads page and the board; `for_surface` keeps its narrower question (which kinds a surface ships a CONTROL for) and §E6 of the lock fails the build if a control set grows WIDER than the index. `is_generic` moved to `report_kinds.generic_wireless` and `uses_carriers` rides the DECLARATION, so `applies` reads it and every surface inherits the subtraction — absent reads as the wider answer, so no existing caller is newly narrowed, and `carrier-scope.ts` carries the twin clause. What is withheld now says WHY per row in a collapsed "Not for your setup" group — a DISCLOSURE, never a switch, so a tenant cannot turn another carrier's feed on for itself. Listing is not scheduling: `ensure_feeds` and the gate still see the required subset alone. Locked by `harness_upload_catalog.py` (five declaration shapes) and `frontend/prove_upload_catalog.mjs` (26 checks against the real transpiled TS). |
 | COMMCALC-99 | **A warning that names a setting must reach that setting — with every answer the fix can take** | *"why is this being show and what doies it mean, show a way to fix them along with this message otherwise it dpoes not mean anything, show the entire workflow and process to get these fixed"* (owner 2026-12-04, of the Executive-MTD metric-coverage banner). The silent-zero detector (§962, above) was right about the defect and useless about the remedy: it named ⚙ Metric definitions, and that panel could express exactly ONE of the two answers a gap has. (a) THE WORDS ARE WRONG — the measurement that answers it already existed (`line_class.suggest_metric_rules`: candidate words read out of the tenant's OWN values, each with the lines it would catch, and a preview of the whole proposal) and was reachable only through the onboarding wizard, which needs a FILE KEY. A recurring report may not be repairable only through a first-time door — the same class as §COMMCALC-98. (b) THIS TENANT HAS NO SUCH LINE — `exec_metric_config.applicable` (mig `963`) is literally that answer, and it had **no writer and no UI**: seeded by SQL for the house org, never wired, so the only answer reachable from the app was the one that could not help. A registry its callers cannot write is not a fix (§19.18, third occurrence). MEASURED LIVE 2026-12-04 on the tenant that reported it: **57,153 sales lines over 23 months, ONE department (`activations (price sheet)`), and not one line carrying a bill-payment or activation-fee word** in department, category or product name — a carrier price-sheet export, not a retail transaction feed. No token can be right there, so (b) was the honest answer and the unreachable one. **A carrier PRESET is explicitly NOT the fix**: a retail store on the same carrier does take bill payments, so a preset asserting otherwise would be one tenant's feed shape answering for every tenant (§COMMCALC-49.10) — the owner's own ruling, 2026-12-04: *"that shoudl not be hard coded but given the option to the user to disbale it from teh notifiatio itself"*. `exec_metric_defs.coverage_with_fixes` is now THE one home for "what can be done about this gap" (`fix.kind` = `tokens` / `declare_absent` / `disagreement`) and the banner DEREFERENCES it rather than counting a candidate list; the disagreement verdict refuses to offer a button when the detector and the suggester read "matched" differently, because a fix measured over a different slice answers a question nobody asked. The flag silences the BANNER only — `strip_sources` still never carries it, so a line that does arrive is counted and never hidden. Locked by `harness_metric_gap_fixable.py` (65 checks) + `tests/integration/test_metric_gap_is_fixable_endpoint.py` (15, four tenant shapes, two sharing a store code). **No migration** — 963 already added the column. |
+| COMMCALC-100 | **A scorecard is not a fact about everybody who has a pay row** | *"disregard ismail as he is teh dm he might not have sold anything but added the app"* (owner 2026-12-03), then the rule: *"Non selling manager is not assessed on kpi"* (2026-12-05). The 250% was REAL — a DM who signs customers up for the app at doors where he makes no activations of his own — and it moved no money (tier 0.50, 4 of 7 KPIs, $8.32; 4 is under the 5 the next tier needs). The defect was that **six surfaces answered a question nobody had declared**: "is this person assessed on the KPI scorecard" was whatever fell out of reading `rep_commissions`, decided privately by the failing-KPI report, the coaching card, the action plan, the HR KPI letters, the rep's own screen and the productivity standards. Two measured facts shaped the fix: the engine cannot tell who is a manager (all three manager roster rows carry no POS login, 14 of 60 carry one at all), and "manager" is not "non-selling" — the one *Store* Manager is November's biggest earner, so a title-based rule would have handed him a full tier worth $1,071 for that month. So the declaration is a flag on the person (`storeops.employees.kpi_assessed`, mig `1146`, default **true** — silence assesses everybody), bridged to a pay row only by the **declared** same-person chain and never by a fold or a containment test, with a declaration that reaches nobody REPORTED rather than guessed. **Reports only, pay unchanged** was the owner's own choice of three options costed for him, so no money path may read it and the lock fails the build if one starts to. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -27477,6 +27478,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-97 | commcalc |
 | COMMCALC-98 | commcalc |
 | COMMCALC-99 | commcalc |
+| COMMCALC-100 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -61200,3 +61202,133 @@ concept is the whole month tests the refusal, not the proposal.
 §COMMCALC-98 (a recurring surface may not be repairable only through a first-time door) §
 §COMMCALC-49.10 (a tenant's vocabulary is a required argument, never a default with house words
 behind it) § §19.18 (a registry whose callers do not dereference it is not a fix).
+
+
+## §COMMCALC-100. A SCORECARD IS NOT A FACT ABOUT EVERYBODY WHO HAS A PAY ROW (owner ruling 2026-12-05)
+
+Owner, 2026-12-03, of the one rep whose Carrier App % read **250%** after §COMMCALC-86's fix
+re-scored October: *"disregard ismail as he is teh dm he might not have sold anything but added the
+app"*. Then, 2026-12-05, the rule itself: *"Non selling manager is not assessed on kpi"*.
+
+### §COMMCALC-100.1 WHAT WAS MEASURED FIRST (house org, read-only 2026-12-03/05)
+
+The 250% is **not an arithmetic defect**. Ismail Khan (`E007`, the Cellfonz DM) signs customers up
+for the carrier app at doors where he makes almost no activations of his own, so the numerator
+genuinely exceeds his personal denominator — he read 120% in September too, before the fix. And
+nothing turned on it: his October row sits at tier **0.50** with **4 of 7** KPIs met on an **$8.32**
+payout, and 4 is under the 5 the 0.75 tier needs with or without that KPI. His store changes every
+month (509 Nostrand → 1750 5th → 418 Uniondale → 509 Nostrand), which is what a floating manager
+looks like in a per-store pay row.
+
+Two facts decided the design, and neither was guessable:
+
+- **The engine cannot tell who is a manager.** `storeops.employees.role` is filled in for 35 of 60
+  Cellfonz rows, and **all three manager rows carry no POS login** (`epay_login` / `epay_salesperson`
+  NULL on `E007` Ismail, `E012` Rana, `E253` Ennio; 14 of 60 rows carry one at all). A pay row
+  reaches a person through `commcalc.name_map`, not through the roster, so a rule keyed on the job
+  title would have resolved nothing.
+- **"Manager" and "non-selling" are not the same people here.** `Rana Akhtar` — a *Store* Manager,
+  demoted from DM (§dm-roster) — is **November's biggest earner**: $2,142.24 of subtotal, $1,071.12
+  paid at the 0.50 tier. A title-based rule would have handed him a full tier worth **$1,071 for
+  November alone**, about **$3,667 since March** across the two managers. That is why the declaration
+  is a flag on the person and never an inference from their role or their sales volume.
+
+### §COMMCALC-100.2 THE CLASS, NAMED BEFORE FIXING
+
+> **Six surfaces were answering a question nobody had declared.** "Is this person assessed on the
+> rep KPI scorecard" was never a declaration; it was whatever fell out of reading
+> `rep_commissions` — a person with a calculated row was assessed, privately, in each of the
+> failing-KPI report, the coaching card, the targets action plan, the HR KPI letters, the rep's own
+> commission screen and the productivity KPI standards. Every count, average and *needs improvement*
+> verdict folded them in, and the one person the owner wanted disregarded appeared in all six.
+
+The sibling shape of §COMMCALC-86: there, a policy was read as a figure about one month; here, an
+**absence of policy** was read as a policy about every person.
+
+### §COMMCALC-100.3 THE ONE HOME
+
+`backend/app/modules/commcalc/kpi_assessment.py` — pure, DB-free, imports no router:
+
+| | |
+| --- | --- |
+| `ASSESSED_DEFAULT` | `True`. **Silence assesses everybody**, so a tenant that never touches this reads exactly what it read before, and the feature can only ever take someone OUT of a report. |
+| `FLAG_COLUMN` | `storeops.employees.kpi_assessed` (migration `1146`, `boolean not null default true`), declared once so no caller holds a copy. |
+| `declares_exempt(row)` | **Only an explicit `false` is a declaration.** `None`, a missing key (migration unapplied) and an unreadable value all mean assessed. PostgREST's string booleans (`"false"`, `"f"`, `"0"`, `"no"`, `"off"`) are read. |
+| `resolve(roster, scored_names, links)` | `{exempt, declared, unmatched}`. The roster↔pay-row bridge is `core.person_identity.declared_identities` — the **chain-walked declared** same-person links (§CORE-33.5b), from `money_path_inputs.rep_canon_map`. |
+| `split(rows, exempt, name_of)` | `(assessed, excused)` — **both halves**, so a surface can say who it left out instead of quietly shrinking. |
+| `payload(res, excused)` | The block every surface publishes: `not_assessed`, `declared_unmatched`, `unavailable`, `basis`. |
+
+**NOT A FUZZY MATCH, on purpose.** `people()`, `folded_token_key` and `loosely_same_person` would all
+bridge `Ismail` → `Ismail Khan` by spelling alone, and `Ismail` is *contained in* `Ismail Khan`. They
+are refused: a fuzzy equality here hides the WRONG employee from their own coaching report, and on
+this roster `Ismail Ahmed` is exactly the collision that would cost. A declaration that reaches
+nobody is therefore the **normal** case (46 of 60 roster rows carry no login) and is **reported** in
+`declared_unmatched` — the remedy is to fix the roster spelling or declare the alias, never to guess.
+
+The gathering is `router._kpi_assessment(client, org_id, scored_names)`: org-scoped, the column
+probed through `core.column_tolerant.present_columns` so a tenant without migration `1146` is
+byte-identical to today, and a failed read reported as `unavailable` rather than answered as
+"nobody is exempt" — two different facts.
+
+### §COMMCALC-100.4 REPORTS ONLY — THE OWNER'S OWN CHOICE, AND WHAT IT EXCLUDES
+
+Three options were put to him on 2026-12-05 with the money measured on each; he chose
+**"Reports only, pay unchanged"**. So:
+
+- the **commission engine does not import this module**. An exempt person keeps the tier the engine
+  gave them, their stored `kpi_values` stay written, and **no period is re-scored**;
+- `payout_audience` (the pay export) and `commission_engine` do not read it either;
+- §C of the lock **fails the build** if any of them starts to. Wiring this into pay is the owner's
+  decision, not a refactor's side effect.
+
+The six surfaces that DO dereference it — each in its own function body, pinned by §B of the lock:
+
+| surface | what changes | what does not |
+| --- | --- | --- |
+| `GET /kpi-failing/{period}` | the person leaves `reps`, the counts and the per-metric tallies | store rows (a store declares nothing) |
+| `GET /coaching/{period}` | the person leaves the card and every total on it | applied AFTER both scope filters, so no exclusion can widen what a caller sees |
+| `GET /targets/{period}/action-plan` | only the KPI-derived `commission` item is withheld | their conversion, accessory and near-miss items stay — "not assessed on KPI" is not "not coached" |
+| HR letters (`build_merge_defaults`, `_run_metrics_miss_for_org`) | the prefill says *not assessed on KPIs*; the **automatic** two-month KPI-miss letter can never fire for them, and the run reports `not_assessed` | an admin may still write a letter by hand |
+| `GET /core/employee-dashboard` | `kpi_assessed: false` + the scorecard withheld as `None` on their own screen and every month of their tracking | every money figure |
+| `router._prod_kpi_by_rep` | dropped from the KPI map, so each `kpi_*` metric and the composite read `n/a` | their hours-and-output metrics |
+
+Frontend: one component, `components/KpiAssessmentNote.tsx`, shared by the failing-KPI page and the
+coaching card (a second copy of the sentence is the divergence this house keeps paying for), and the
+checkbox itself is the **KPI** column on `storeops/employees` — ticked by default, with the tooltip
+saying in words that pay is unaffected. The write path whitelists `kpi_assessed` in `EMP_FIELDS` and
+**probes before writing** (`column_tolerant.writable_columns`), because naming a column PostgREST does
+not know 400s the whole update — which would have broken an ordinary name edit on every tenant until
+the SQL was applied.
+
+### §COMMCALC-100.5 LOCKED
+
+`backend/harness_kpi_assessment_lock.py` (54 checks, 8 armed negative controls, stdlib-only, wired
+into the `carrier-vocab-guard` job): (a) one home, nobody else names the column or tests the raw flag
+— the roster write path and the payload key are excused BY NAME; (b) all six surfaces dereference it
+in their own bodies, the three reports publish the block, and the gathering reads the alias bridge,
+probes the column and scopes the org; (c) no money path reads it; (d) no fuzzy matcher is **called**
+— read off the AST, not the text, because the module's own docstring names them in order to refuse
+them (a text scan would fail on its own explanation, and a comment-stripping scan has its own
+ordering trap); (e) the decision driven on the live roster and pay-row spellings; (f) each control
+shown to fire.
+
+Behaviour: `tests/unit/test_kpi_assessment.py` (27) and
+`tests/integration/test_kpi_assessment_surfaces.py` (15, **three tenants** — one that declares and
+bridges, one that declares nothing, one whose declaration cannot be bridged), which assert both that
+each tenant is answered from its own roster and that the exempt person's tier, payout and scorecard
+row are untouched.
+
+### §COMMCALC-100.6 WHAT THIS DOES NOT FIX
+
+- **The roster spelling.** The declaration reaches Ismail only because `commcalc.name_map` bridges
+  `Ismail → Ismail Khan`. The other 45 login-less roster rows have no such bridge, so a flag set on
+  one of them lands in `declared_unmatched` until the roster name is corrected or an alias declared.
+- **Whether a non-selling manager should be in `rep_commissions` at all.** He is there because POS
+  sales ring under his login. That is a pay-structure question (the `Total Comp DM` plan), untouched.
+- **The 250% itself.** The honest fix is the carrier's own published `boost_ready_percent` from the
+  Boost Ready by-advocate report, which is still blocked on the report's date window (§COMMCALC-86).
+
+**See also:** §COMMCALC-86 (the sibling: a policy declared for a period) § §CORE-33.5b (the
+chain-walked declared identity this bridge dereferences) § §COMMCALC-90.8 (the one home for the
+alias bridge) § §4b.1 (the any-subset column rule, both halves) § §19.18 (a registry whose callers
+do not dereference it is not a fix) § §CORE-17.3i (absence is never zero).

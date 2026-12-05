@@ -2698,7 +2698,11 @@ ORG_ID = "00000000-0000-0000-0000-000000000001"
 
 EMP_FIELDS = ("name", "home_store", "role", "pay_rate", "is_active", "email",
               "phone", "notes", "epay_login", "epay_salesperson", "employee_id",
-              "pay_basis", "pay_amount", "termination_date")
+              "pay_basis", "pay_amount", "termination_date",
+              # WHETHER THIS PERSON IS ASSESSED ON REP KPIs (owner ruling 2026-12-05, migration
+              # 1146, index §COMMCALC-100). A fact about the person, so it lives on the person's
+              # record; the KPI surfaces DEREFERENCE it and no money path reads it.
+              "kpi_assessed")
 STORE_FIELDS = ("store_code", "address", "market", "monthly_target", "net_profit_target", "is_active", "phone", "notes", "timezone")
 
 
@@ -2902,6 +2906,22 @@ def update_employee(emp_id: str, updates: dict, authorization: str = Header(defa
     # The policy itself lives in `gate_pay_write` (§19.44) — the SAME gate every employee pay writer
     # calls; this endpoint was its first home and its behavior is unchanged.
     row, pay_fields_ignored = gate_pay_write(row, authorization, org_id)
+    # THE KPI-ASSESSMENT COLUMN MAY NOT EXIST YET (migration 1146, §COMMCALC-100). PostgREST 400s the
+    # WHOLE update when it is named on a table that lacks it, and this editor posts the row back — so
+    # pre-migration an ordinary name or phone save would fail outright. Probed ONLY when the field is
+    # actually being set (so no ordinary edit pays for it), DROPPED rather than guessed, and NAMED in
+    # the response: the write half of `core.column_tolerant`, the same rule the pay gate above
+    # follows. A caller whose only field was dropped is told, not silently told "saved".
+    kpi_assessed_ignored = False
+    if "kpi_assessed" in row:
+        from app.core import column_tolerant as _ct
+        if "kpi_assessed" not in _ct.writable_columns(
+                lambda: sb().table("employees"), lambda q: q.eq("org_id", org_id), ("kpi_assessed",)):
+            row.pop("kpi_assessed", None)
+            kpi_assessed_ignored = True
+            if not row:
+                raise HTTPException(400, "kpi_assessed is not available on this database yet "
+                                         "(migration 1146 has not been applied)")
     # Clearing the Emp ID must store NULL, not '' (TEXT UNIQUE → '' collides across people).
     if "employee_id" in row and not (row.get("employee_id") or "").strip():
         row["employee_id"] = None
@@ -2963,6 +2983,9 @@ def update_employee(emp_id: str, updates: dict, authorization: str = Header(defa
     if pay_fields_ignored:
         out = dict(out)
         out["pay_fields_ignored"] = pay_fields_ignored
+    if kpi_assessed_ignored:
+        out = dict(out)
+        out["kpi_assessed_ignored"] = True
     return out
 
 

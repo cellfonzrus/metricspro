@@ -5,6 +5,7 @@ import { usePeriod } from '@/lib/period-context'
 import GoalTypesLink from '@/components/commcalc/GoalTypesLink'
 import { useAuth } from '@/lib/auth-context'
 import ReportExportBar, { type ExportColumn } from '@/components/ReportExportBar'
+import KpiAssessmentNote from '@/components/KpiAssessmentNote'
 import DrillDownPanel, {
   DrillTileLinks, useDrillTile, type DrillExtraColumn, type DrillPanel, type DrillRow,
 } from '@/components/DrillDownPanel'
@@ -179,6 +180,11 @@ export default function RepCoachingPage() {
         <div style={{ flex: 1 }} />
         {reps.length > 0 && <ReportExportBar title={`Rep Coaching ${period}`} filename={`rep_coaching_${String(period).replace(/\s+/g, '_')}`} columns={exportCols} rows={reps} />}
       </div>
+
+      {/* WHO THIS CARD LEFT OUT (owner ruling 2026-12-05, index §COMMCALC-100). ABOVE the empty
+          branch on purpose: when the only person in view is the one not assessed, "no reps match"
+          would otherwise be the whole answer and the reason would be nowhere. */}
+      {!loading && <KpiAssessmentNote assessment={data?.assessment} what="this card" />}
 
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>

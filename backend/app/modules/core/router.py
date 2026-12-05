@@ -5432,6 +5432,22 @@ def employee_dashboard(employee_id: str = "", period: str = "",
     track = [c for c in allc if _is_me(c, "storeops_name", "epay_salesperson")]
     track.sort(key=lambda r: (r.get("period_year") or 0, r.get("period_month") or 0))
     out["commission_tracking"] = track
+    # IS THIS PERSON ASSESSED ON KPIs AT ALL (owner ruling 2026-12-05, index §COMMCALC-100)? The
+    # declaration is on their own roster record, which this handler already read whole, so there is
+    # no name to bridge and nothing to re-derive — just the one home's rule. For a person who is not
+    # assessed, the KPI scorecard is withheld as `None` (this codebase's word for "no measurement",
+    # never a fabricated 0) on their own screen and on every month of their tracking, and the flag
+    # tells the page to say so. PAY IS UNTOUCHED: tier, payout and every money figure stay exactly as
+    # the engine wrote them, which is what the owner chose.
+    from app.modules.commcalc import kpi_assessment as _kas
+    _kpi_assessed = not _kas.declares_exempt(emp)
+    out["kpi_assessed"] = _kpi_assessed
+    if not _kpi_assessed:
+        for _row in ([out.get("commission")] if isinstance(out.get("commission"), dict) else []) + track:
+            for _k in ("kpis_met", "total_kpis", "kpi_values"):
+                if _k in _row:
+                    _row[_k] = None
+        out["kpi_assessment_note"] = "Not assessed on KPIs."
     # The rep name used by the sales/commission data (e.g. 'ali, mohammad khalid'), so the coaching +
     # target-calendar calls (which match rep names exactly) scope to the right person, not the short
     # employee name. Prefer the selected month's row, else the most recent month the rep has.

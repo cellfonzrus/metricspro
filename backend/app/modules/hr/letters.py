@@ -450,6 +450,28 @@ def _kpi_summary_from_row(row) -> str | None:
     return combined or None
 
 
+def _not_assessed(org_id, emp) -> bool:
+    """Does this employee's own roster record declare them NOT assessed on rep KPIs? (owner ruling
+    2026-12-05, index §COMMCALC-100.)
+
+    A letter is built FOR a roster employee, so there is no name to bridge here — the declaration is
+    read off the person's own record through the ONE home's rule, never re-interpreted. A missing
+    column (migration 1146 unapplied), a row that says nothing and a failed read all mean ASSESSED,
+    which is what this module did before the declaration existed."""
+    from app.modules.commcalc import kpi_assessment as _kas
+    if isinstance(emp, dict) and _kas.FLAG_COLUMN in emp:
+        return _kas.declares_exempt(emp)
+    eid = (emp or {}).get("employee_id") if isinstance(emp, dict) else None
+    if not eid:
+        return False
+    try:
+        rows = (_so().table("employees").select("employee_id," + _kas.FLAG_COLUMN)
+                .eq("org_id", org_id).eq("employee_id", eid).limit(1).execute().data) or []
+    except Exception:
+        return False
+    return _kas.declares_exempt(rows[0]) if rows else False
+
+
 def _is_kpi_miss(row) -> bool:
     if not row:
         return False
@@ -520,11 +542,22 @@ def build_merge_defaults(org_id, employee, category, incident_date=None, period=
         derived_period = derived_period or _default_prior_period(org_id, tenant)
         prior_period = _shift_period(derived_period, -1)
         row = _rep_commissions_row(org_id, employee, derived_period)
-        merge.update({"period": derived_period or "", "prior_period": prior_period or "",
-                     "kpi_summary": _kpi_summary_from_row(row) or "No KPI snapshot found for this period.",
-                     "commission_amount": _money(row.get("total_payout")) if row else "$0.00"})
-        if not row:
-            notes.append("No commission/KPI snapshot found for this employee/period.")
+        # A PERSON NOT ASSESSED ON KPIs HAS NO KPI PERFORMANCE TO PUT IN A LETTER (§COMMCALC-100).
+        # The prefill says so plainly instead of quoting a scorecard nobody is measured against; the
+        # letter is not blocked, because an admin may still have a reason to write one, and the note
+        # is what tells them what they are doing.
+        if _not_assessed(org_id, employee):
+            merge.update({"period": derived_period or "", "prior_period": prior_period or "",
+                         "kpi_summary": "This employee is not assessed on KPIs.",
+                         "commission_amount": _money(row.get("total_payout")) if row else "$0.00"})
+            notes.append("This employee's record says they are not assessed on KPIs, so no KPI "
+                         "scorecard was filled in.")
+        else:
+            merge.update({"period": derived_period or "", "prior_period": prior_period or "",
+                         "kpi_summary": _kpi_summary_from_row(row) or "No KPI snapshot found for this period.",
+                         "commission_amount": _money(row.get("total_payout")) if row else "$0.00"})
+            if not row:
+                notes.append("No commission/KPI snapshot found for this employee/period.")
 
     elif category == "commission_statement":
         derived_period = derived_period or _default_prior_period(org_id, tenant)
@@ -985,10 +1018,24 @@ async def _run_metrics_miss_for_org(org_id, tenant) -> dict:
     template = _get_template(org_id, "metrics_miss_2consec")
     if not template:
         return {"skipped": "template missing"}
-    emps = (_so().table("employees").select("employee_id,name,email,home_store,epay_salesperson")
-            .eq("org_id", org_id).eq("is_active", True).execute().data) or []
-    fired = 0
+    # THE COLUMN RIDES THE SELECT WHEN IT EXISTS (migration 1146). Asked for on its own so an
+    # unapplied migration cannot 400 the whole roster read and silence the whole run.
+    from app.modules.commcalc import kpi_assessment as _kas
+    _emp_cols = "employee_id,name,email,home_store,epay_salesperson"
+    try:
+        emps = (_so().table("employees").select(_emp_cols + "," + _kas.FLAG_COLUMN)
+                .eq("org_id", org_id).eq("is_active", True).execute().data) or []
+    except Exception:
+        emps = (_so().table("employees").select(_emp_cols)
+                .eq("org_id", org_id).eq("is_active", True).execute().data) or []
+    fired, not_assessed = 0, 0
     for e in emps:
+        # AN AUTOMATIC DISCIPLINARY LETTER IS THE SHARPEST END OF THIS (§COMMCALC-100). A person the
+        # roster says is not assessed on KPIs can never be sent one for missing them, and the count
+        # is REPORTED on the run so a silent nothing is never mistaken for nobody qualifying.
+        if _not_assessed(org_id, e):
+            not_assessed += 1
+            continue
         row_cur = _rep_commissions_row(org_id, e, period)
         row_prior = _rep_commissions_row(org_id, e, prior_period)
         if not (_is_kpi_miss(row_cur) and _is_kpi_miss(row_prior)):
@@ -1002,7 +1049,8 @@ async def _run_metrics_miss_for_org(org_id, tenant) -> dict:
             dedupe_key=f"metrics_miss_2consec:{e.get('employee_id')}:{period}")
         if letter:
             fired += 1
-    return {"checked": len(emps), "fired": fired, "period": period, "prior_period": prior_period}
+    return {"checked": len(emps), "fired": fired, "not_assessed": not_assessed,
+            "period": period, "prior_period": prior_period}
 
 
 @router.post("/late-checkin/run-due")

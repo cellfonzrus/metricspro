@@ -19070,7 +19070,16 @@ def get_kpi_failing(period: str, authorization: str = Header(default=""), org_id
     comms = [c for c in comms if in_keyset(ks, c.get('store'))]
     stores = _kpif.store_rows(dlar_rows, kpi_defs, targets, resolve_market=resolve_market)
     reps = _kpif.rep_rows(comms, kpi_defs, targets)
+    # NOT EVERYBODY WITH A PAY ROW IS ASSESSED (owner ruling 2026-12-05, §COMMCALC-100). The
+    # declaration lives on the person's roster record and is DEREFERENCED here, never re-derived:
+    # an exempt person leaves this report's rows, its counts, its per-metric tallies and its
+    # averages, and is NAMED in `assessment` so the page says who it left out instead of quietly
+    # shrinking. Store rows are untouched — a store is not a person and declares nothing.
+    from app.modules.commcalc import kpi_assessment as _kas
+    _kas_res = _kpi_assessment(client, org_id, [r.get("rep") for r in reps])
+    reps, _kas_excused = _kas.split(reps, _kas_res.get("exempt"))
     out = {"period": cperiod, "targets": targets,
+           "assessment": _kas.payload(_kas_res, _kas_excused),
             # WHICH GRAIN each KPI is actually measured at (§19.28). Three of the seven a Boost rep is
             # tiered on — familyplan / tmr3 / aal — have never been published at rep grain (all 516
             # `raw_dlar_rep` rows are NULL in those columns, every period), so a rep reaches them only
@@ -31504,6 +31513,45 @@ def _canon(name, cmap):
     return cmap.get(name.strip().upper(), name)
 
 
+def _kpi_assessment(client, org_id, scored_names):
+    """WHO AMONG `scored_names` IS NOT ASSESSED on rep KPIs — the GATHERING for the pure
+    `kpi_assessment.resolve` (owner ruling 2026-12-05, index §COMMCALC-100).
+
+    This function reads; it decides nothing. The roster is `storeops.employees` (the person record,
+    where a fact about a person belongs) probed through `core.column_tolerant` so a tenant whose
+    migration 1146 has not been applied reads exactly what it read before, and the roster↔pay-row
+    bridge is `_rep_canon_map` — the ONE home for the declared same-person links (§COMMCALC-90.8),
+    never a second name match invented here.
+
+    A read that FAILS reports `unavailable` rather than answering "nobody is exempt": the two are
+    different facts and a report that cannot look must say so."""
+    from app.modules.commcalc import kpi_assessment as _kas
+    from app.core import column_tolerant as _ct
+
+    def _tbl():
+        return client.schema('storeops').table('employees')
+
+    def _scope(q):
+        return q.eq('org_id', org_id)
+
+    roster, unavailable = [], False
+    try:
+        if _kas.FLAG_COLUMN in _ct.present_columns(_tbl, _scope, (_kas.FLAG_COLUMN,)):
+            roster = (_scope(_tbl().select('name,epay_salesperson,' + _kas.FLAG_COLUMN))
+                      .limit(10000).execute().data) or []
+    except Exception as e:
+        print(f"WARN kpi assessment roster read failed: {e}")
+        roster, unavailable = [], True
+    try:
+        links = _rep_canon_map(client, org_id) or {}
+    except Exception as e:
+        print(f"WARN kpi assessment alias read failed: {e}")
+        links, unavailable = {}, True
+    res = dict(_kas.resolve(roster, scored_names, links))
+    res['unavailable'] = unavailable
+    return res
+
+
 def _fetch_shifts(client, start, end, org_id=ORG_ID):
     rows = (client.schema('storeops').table('shifts')
             .select('employee_name,store_code,shift_date,scheduled_hours,is_deleted')
@@ -35969,13 +36017,22 @@ def rep_coaching(period: str, store: Optional[List[str]] = Query(default=None),
     if rep_keys is not None:
         _cmap = _rep_canon_map(sb(), org_id)
         reps = _pa.mine_only(reps, rep_keys, canon=lambda v: _canon(v, _cmap))
+    # A PERSON NOT ASSESSED ON KPIs IS NOT COACHED ON THEM (owner ruling 2026-12-05,
+    # §COMMCALC-100). Dereferenced from the one home and applied AFTER both scope filters, so the
+    # exclusion can never widen what this caller may see, and BEFORE `summary`, so the roll-up this
+    # card prints is a roll-up of the people it actually shows. Nobody's pay moves: this handler
+    # writes nothing and the engine does not import the declaration.
+    from app.modules.commcalc import kpi_assessment as _kas
+    _kas_res = _kpi_assessment(client, org_id, [r.get('rep') for r in reps])
+    reps, _kas_excused = _kas.split(reps, _kas_res.get('exempt'))
     summary = {'reps': len(reps),
                'total_at_risk': round(sum(r['at_risk'] for r in reps), 2),
                'total_chargebacks': round(sum(r['chargeback_deducted'] for r in reps), 2),
                'total_ops_chargebacks': round(sum(r.get('ops_chargeback_deduction', 0) for r in reps), 2),
                'total_money_on_table': round(sum(r['money_on_table'] for r in reps), 2),
                'below_tier': sum(1 for r in reps if r['tier'] < 1.0)}
-    out = {"period": period, "reps": reps, "summary": summary}
+    out = {"period": period, "reps": reps, "summary": summary,
+           "assessment": _kas.payload(_kas_res, _kas_excused)}
     # WHERE EVERY FIGURE ON THIS CARD CAME FROM (§CORE-17.3t). Attached LAST, after the scope filter
     # and after the self-scope narrowing above, so a panel can only ever fold rows this caller is
     # already being served. Read-only: the declaration takes this response and nothing else.
@@ -38853,6 +38910,17 @@ def _prod_kpi_by_rep(client, org_id, period, cmap):
             d[k] = v  # first non-empty wins per key (a rep appears once per period)
         for k, v in vals.items():
             d.setdefault(k, v)
+    # NOT ASSESSED ON KPIs ⇒ NO KPI STANDARD HERE EITHER (owner ruling 2026-12-05, §COMMCALC-100).
+    # Such a person is dropped from THIS map only, so every `kpi_*` metric and the composite read
+    # `n/a` for them — the word this report already uses for a metric nothing fed — while their
+    # hours-and-output metrics, which are not KPI judgements, are untouched.
+    try:
+        from app.modules.commcalc import kpi_assessment as _kas
+        _ex = _kpi_assessment(client, org_id, list(out.keys())).get('exempt') or frozenset()
+        for _k in [k for k in out if not _kas.is_assessed(k, _ex)]:
+            out.pop(_k, None)
+    except Exception as e:
+        print(f"WARN productivity KPI assessment read skipped: {e}")
     return out
 
 
@@ -39592,6 +39660,16 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
         if key:
             comm_by_rep[key] = cr
 
+    # WHO IS NOT ASSESSED ON KPIs (owner ruling 2026-12-05, §COMMCALC-100), resolved ONCE over every
+    # name that has a commission row, which is every name `rep_commission` below can be asked about.
+    # Only the KPI-derived item is withheld for such a person: their conversion, accessory and
+    # near-miss items are not KPI judgements and stay, which is the difference between "not assessed
+    # on KPI" and "not coached at all".
+    from app.modules.commcalc import kpi_assessment as _kas
+    _kas_res = _kpi_assessment(client, org_id, list(comm_by_rep.keys()))
+    _kas_exempt = _kas_res.get('exempt')
+    _kas_excused_names = []
+
     # Accessory flags per rep (over/under-priced accessory sales) — surfaced as a rep action item so
     # employees see their accessory-pricing issues alongside conversion + commission.
     try:
@@ -39757,7 +39835,12 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
                 {'categories': {}, 'open_days_total': 0}, rep_conv,
                 include_categories=False, rep_below_store=below)
             comm = rep_commission(rep_name)
-            citem = commission_item(comm)
+            if _kas.is_assessed(rep_name, _kas_exempt):
+                citem = commission_item(comm)
+            else:
+                citem = None
+                if rep_name and rep_name not in _kas_excused_names:
+                    _kas_excused_names.append(rep_name)
             if citem:
                 rep_items.append(citem)
             # AN EMPLOYEE-SCOPE gate is this person's near miss, so it is this person's item — the
@@ -39873,6 +39956,7 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
             'peer': peer_meta,
             'team_total': _team,
             'drilldown': _drill,
+            'assessment': _kas.payload(_kas_res, _kas_excused_names, name_of=lambda n: n),
             'stores': out}
 
 
