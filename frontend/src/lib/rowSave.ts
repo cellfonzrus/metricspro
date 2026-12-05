@@ -131,20 +131,47 @@ export interface RowSaveResult {
  *  200, deliberately: the rest of the body was written). Each must be read here, or the UI reports a
  *  dropped field as saved. The lock (§8) derives the backend's keys from `storeops/router.py` and fails
  *  if one is missing from this list. */
-export const NOT_SAVED_KEYS = ['pay_fields_ignored'] as const
+export const NOT_SAVED_KEYS = ['pay_fields_ignored', 'kpi_assessed_ignored'] as const
 
-/** Why a NOT_SAVED_KEYS field was not written — the one sentence every screen shows for it. */
-export const NOT_SAVED_WHY = 'the server refused to write it (pay is restricted for your role)'
+/** Why a NOT_SAVED_KEYS field was not written, PER KEY — a screen says the reason that applies, not
+ *  the first reason this file ever had. `pay_fields_ignored` is a RIGHTS answer (your role may not
+ *  write pay); `kpi_assessed_ignored` is a SCHEMA one (the column does not exist on this database
+ *  yet, index §COMMCALC-100), and telling an admin their role is restricted when the truth is an
+ *  unapplied migration sends them to the wrong screen. */
+export const NOT_SAVED_WHY_BY_KEY: Record<string, string> = {
+  pay_fields_ignored: 'the server refused to write it (pay is restricted for your role)',
+  kpi_assessed_ignored: 'this database does not have that setting yet (migration 1146)',
+}
+
+/** The pay reason, kept as its own export because every screen built on it says "pay". It is also
+ *  the FALLBACK for a key no reason is declared for — a field is never reported as saved because
+ *  nobody wrote it a sentence. */
+export const NOT_SAVED_WHY = NOT_SAVED_WHY_BY_KEY.pay_fields_ignored
+
+/** The reason each dropped field was not written, keyed by field. It does NOT read NOT_SAVED_KEYS
+ *  itself: `notSavedFields` stays the ONE reader of that registry (§19.44 G6) and fills this as it
+ *  walks, so there can never be two interpretations of the same reply. */
+export function notSavedReasons(response: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  notSavedFields(response, out)
+  return out
+}
 
 /** THE reader of NOT_SAVED_KEYS: every field a reply names as accepted-but-not-written (deduped, in
  *  order). `notPersisted` and every create / upload screen read the reply through this, so a field the
  *  server drops with a 200 can never read as saved anywhere (§19.37 rows, §19.44 creates). */
-export function notSavedFields(response: unknown): string[] {
+export function notSavedFields(response: unknown, reasonsOut?: Record<string, string>): string[] {
   const reply = response && typeof response === 'object' ? (response as Record<string, unknown>) : null
   const out: string[] = []
   for (const k of NOT_SAVED_KEYS) {
     const v = reply ? reply[k] : null
-    if (Array.isArray(v)) for (const f of v) if (!out.includes(String(f))) out.push(String(f))
+    if (!Array.isArray(v)) continue
+    for (const f of v) {
+      const name = String(f)
+      if (!out.includes(name)) out.push(name)
+      // The reason rides along with the field, filled by this ONE walk — see `notSavedReasons`.
+      if (reasonsOut && !(name in reasonsOut)) reasonsOut[name] = NOT_SAVED_WHY_BY_KEY[k] || NOT_SAVED_WHY
+    }
   }
   return out
 }
@@ -155,8 +182,21 @@ export function notSavedFields(response: unknown): string[] {
 export function notSavedNote(response: unknown): string {
   const fields = notSavedFields(response)
   if (!fields.length) return ''
-  const names = fields.map(f => f.replace(/_/g, ' ')).join(', ')
-  return ` · NOT saved: ${names} — your role can't set pay. An admin can turn on 'Employee pay rates & gross pay' for your role in Roles & Access.`
+  const why = notSavedReasons(response)
+  // ONE SENTENCE PER REASON, so a reply that dropped a pay field AND a field whose column is missing
+  // does not explain both as a permissions problem.
+  const byReason = new Map<string, string[]>()
+  for (const f of fields) {
+    const r = why[f] || NOT_SAVED_WHY
+    byReason.set(r, [...(byReason.get(r) || []), f.replace(/_/g, ' ')])
+  }
+  const parts: string[] = []
+  for (const [reason, names] of byReason) {
+    parts.push(reason === NOT_SAVED_WHY
+      ? `${names.join(', ')} — your role can't set pay. An admin can turn on 'Employee pay rates & gross pay' for your role in Roles & Access.`
+      : `${names.join(', ')} — ${reason}.`)
+  }
+  return ` · NOT saved: ${parts.join(' · ')}`
 }
 
 const _shown = (v: unknown) => (v === null || v === undefined || v === '' ? 'nothing' : String(v))
@@ -183,7 +223,8 @@ export function notPersisted(w: RowWrite, response: unknown): NotKept[] {
   for (const field of Object.keys(w.body || {})) {
     const key = Object.prototype.hasOwnProperty.call(echo, field) ? echo[field] : null
     if (dropped.has(field) || (key && dropped.has(key))) {
-      out.push({ field, why: NOT_SAVED_WHY })
+      const why = notSavedReasons(response)
+      out.push({ field, why: why[field] || (key ? why[key] : '') || NOT_SAVED_WHY })
     } else if (!key) {
       out.push({ field, why: 'nothing in the reply can confirm it was saved' })
     } else if (!reply || !Object.prototype.hasOwnProperty.call(reply, key)) {

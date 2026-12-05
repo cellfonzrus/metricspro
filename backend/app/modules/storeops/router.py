@@ -2985,7 +2985,10 @@ def update_employee(emp_id: str, updates: dict, authorization: str = Header(defa
         out["pay_fields_ignored"] = pay_fields_ignored
     if kpi_assessed_ignored:
         out = dict(out)
-        out["kpi_assessed_ignored"] = True
+        # A LIST OF THE FIELD NAMES, the same shape as `pay_fields_ignored` above — that is what
+        # `rowSave.notSavedFields` reads, and a bare `true` would be a second shape for the one
+        # question "which fields did you accept and not write" (`harness_row_save_lock` §8f).
+        out["kpi_assessed_ignored"] = ["kpi_assessed"]
     return out
 
 
