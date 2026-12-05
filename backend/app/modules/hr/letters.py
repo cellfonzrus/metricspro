@@ -1022,12 +1022,15 @@ async def _run_metrics_miss_for_org(org_id, tenant) -> dict:
     # unapplied migration cannot 400 the whole roster read and silence the whole run.
     from app.modules.commcalc import kpi_assessment as _kas
     _emp_cols = "employee_id,name,email,home_store,epay_salesperson"
+
+    def _roster(cols):
+        # ONE active test for this run, whichever column list is asked for (§CORE-45 ledger).
+        return (_so().table("employees").select(cols)
+                .eq("org_id", org_id).eq("is_active", True).execute().data) or []
     try:
-        emps = (_so().table("employees").select(_emp_cols + "," + _kas.FLAG_COLUMN)
-                .eq("org_id", org_id).eq("is_active", True).execute().data) or []
+        emps = _roster(_emp_cols + "," + _kas.FLAG_COLUMN)
     except Exception:
-        emps = (_so().table("employees").select(_emp_cols)
-                .eq("org_id", org_id).eq("is_active", True).execute().data) or []
+        emps = _roster(_emp_cols)
     fired, not_assessed = 0, 0
     for e in emps:
         # AN AUTOMATIC DISCIPLINARY LETTER IS THE SHARPEST END OF THIS (§COMMCALC-100). A person the
