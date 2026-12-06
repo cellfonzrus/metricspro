@@ -21752,6 +21752,37 @@ the owner-gated `pickup_actual.outflow_amount` / `cash_pickup_config.pickup_actu
 The eight rows above are **reported, not rewritten** — their stored `declared_amount` is the old
 drawer figure and a repair is the owner's call.
 
+#### 48.9b The same envelope's other half — the split the declaration does not back
+
+> Owner, same report: *"Dec 1st 652 sunstroke declared total cash of 288 but the break is as not
+> showing proper between the eBay cash and the store cash, apparently the total of 288 was right, but
+> the store cash should have been 247 or something, but it kept on showing 288"*
+
+**MEASURED THROUGH THE REAL ENDPOINT** (`closing.router.closing_pickups`, house org, 2026-12-01 —
+run in-process, not re-derived): drawer **$1,326.00**, POS bill-pay cash **$1,037.81** netted out
+(`sales:sales_tx`, including $52.00 of fee cash), envelope **$288.19**; the closing declared
+**$1,081.00** of bill-pay cash, which leaves **$245.00** — and $245.00 is exactly what the DM counted
+in the bag. The owner is right that the split is off, by **$43.19**, and that $43.19 is the gap
+between what the POS saw of the bill-payment cash and what the rep declared of it.
+
+**THE AMOUNT IS NOT THE DEFECT.** It is the POS figure by the owner's own 2026-09-08 rule (*"not as
+declared by the employee but as CALCULATED BY THE POS"*), and which figure a tenant nets by is
+already a config row — `cash_pickup_config.pickup_billpay_net_source` (mig 1038; house org `pos`).
+Setting it to `declared` makes this envelope read $245.00. That is a decision, not a fix.
+
+**WHAT WAS MISSING: the sentence.** `billpay_netting.net_store_day` computed `pos_gap` /
+`pos_disagrees` on the **`declared` source only**, so on the source the house org uses the
+disagreement was never measured — and the frontend's existing "POS DISAGREES" chip could not fire
+because the server never set the flag. **A check written for one source is not a check.** The gap now
+has ONE definition (declared − POS) on both sources, `envelope_note` words it in the direction the DM
+will meet it, and the chip + that sentence sit beside the cash-from-sales figure they explain rather
+than only on the total-cash cell. The netted amount, the per-rep split, the envelope floor and the
+`unallocated` spill are byte-identical (asserted).
+
+Lock `harness_billpay_netting.py` §J (14 checks + a vacuity control);
+`tests/unit/test_the_envelope_says_when_the_declaration_disagrees.py` (15, the live row as the
+regression). No migration.
+
 **Lock.** `harness_cash_pickup.py` §14 (22 checks): the pure home, the share's two totals, and the
 build fails if the writer stops reading the envelope row or dereferencing either home, if a second
 tolerance literal appears in it, if the fallback escapes the no-envelope branch, or if either pickup
