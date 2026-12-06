@@ -21,6 +21,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, File, Header
 
 from app.core.config import settings
 from app.core.database import get_supabase
+from app.core import stored_id
 from app.core.schemas import LaxModel
 from app.modules.core import tenant_identity  # one home for the tenant's name (§POS-02)
 
@@ -51,6 +52,16 @@ from . import dashboard_drilldown as _dashboard_drilldown
 
 def _module_enabled(org_id: str, key: str = "helpdesk") -> bool:
     return _core_module_enabled(org_id, key)
+
+
+def _rows_by_id(table: str, org_id: str, row_id):
+    """A by-id read, with §CORE-71 asked FIRST: an id the column cannot hold names no row, and
+    handing it to the store raises instead of answering (a masked 500 where the caller's own 404
+    belongs). One home for the shape question; this is helpdesk's single by-id read."""
+    if not stored_id.can_name_a_stored_row(row_id):
+        return []
+    return (db(table).select("*").eq("org_id", org_id).eq("id", row_id)
+            .limit(1).execute().data) or []
 
 
 def _require_module(org_id: str, key: str = "helpdesk"):
@@ -455,7 +466,7 @@ def export_tickets(org_id: str = ORG_ID, status_key: str = "", stage: str = "", 
 @router.get("/tickets/{tid}")
 def ticket_detail(tid: str, org_id: str = ORG_ID, agent: bool = False):
     _require_module(org_id)
-    rows = db("tickets").select("*").eq("org_id", org_id).eq("id", tid).limit(1).execute().data or []
+    rows = _rows_by_id("tickets", org_id, tid)
     if not rows:
         raise HTTPException(404, "ticket not found")
     st, pr, ca, te = _maps(org_id)
@@ -484,7 +495,7 @@ class UpdateTicketIn(LaxModel):
 @router.patch("/tickets/{tid}")
 def update_ticket(tid: str, body: UpdateTicketIn, org_id: str = ORG_ID, actor: str = ""):
     _require_module(org_id)
-    cur = db("tickets").select("*").eq("org_id", org_id).eq("id", tid).limit(1).execute().data or []
+    cur = _rows_by_id("tickets", org_id, tid)
     if not cur:
         raise HTTPException(404, "ticket not found")
     cur = cur[0]
@@ -513,7 +524,7 @@ def update_ticket(tid: str, body: UpdateTicketIn, org_id: str = ORG_ID, actor: s
             "org_id": org_id, "ticket_id": tid, "actor": actor or "agent",
             "event_type": f"set_{f}", "detail": {"from": old, "to": new}}).execute()
 
-    rows = db("tickets").select("*").eq("org_id", org_id).eq("id", tid).limit(1).execute().data or []
+    rows = _rows_by_id("tickets", org_id, tid)
     st, pr, ca, te = _maps(org_id)
     return _decorate(rows[0], st, pr, ca, te)
 
@@ -522,6 +533,8 @@ def update_ticket(tid: str, body: UpdateTicketIn, org_id: str = ORG_ID, actor: s
 def delete_ticket(tid: str, org_id: str = ORG_ID):
     """Agent-only in the UI. Comments/events/attachments cascade via FK ON DELETE CASCADE."""
     _require_module(org_id)
+    if not stored_id.can_name_a_stored_row(tid):
+        return {"deleted": False}      # §CORE-71 — no ticket exists under an unstorable id
     db("tickets").delete().eq("org_id", org_id).eq("id", tid).execute()
     return {"deleted": True}
 
@@ -536,6 +549,8 @@ class AddCommentIn(LaxModel):
 @router.post("/tickets/{tid}/comments")
 def add_comment(tid: str, body: AddCommentIn, org_id: str = ORG_ID, agent: bool = False):
     _require_module(org_id)
+    if not _rows_by_id("tickets", org_id, tid):
+        raise HTTPException(404, "ticket not found")   # §CORE-71 + a comment needs its ticket
     text = (body.body or "").strip()
     if not text:
         raise HTTPException(422, "comment body required")
@@ -585,7 +600,7 @@ async def upload_attachment(tid: str, file: UploadFile = File(...), org_id: str 
 @router.get("/tickets/{tid}/attachments/{aid}/url")
 def attachment_url(tid: str, aid: str, org_id: str = ORG_ID):
     _require_module(org_id)
-    rows = db("ticket_attachments").select("storage_path").eq("org_id", org_id).eq("id", aid).limit(1).execute().data or []
+    rows = _rows_by_id("ticket_attachments", org_id, aid)
     if not rows:
         raise HTTPException(404, "attachment not found")
     try:
@@ -944,6 +959,8 @@ def _escalated_ticket_ids(org_id: str, ticket_ids):
 
 def _ticket_support_case(org_id: str, tid: str):
     """The support_case (status/priority) for a tenant ticket, or None. Best-effort (mig un-run → None)."""
+    if not stored_id.can_name_a_stored_row(tid):
+        return None        # §CORE-71
     try:
         rows = (db("support_case").select("id,status,priority,sla_due_at,created_at,assignee_email")
                 .eq("org_id", org_id).eq("ticket_id", tid).limit(1).execute().data) or []
@@ -975,7 +992,7 @@ async def escalate_ticket(tid: str, body: Optional[EscalateTicketIn] = None, org
     the tenant's helpdesk notify list. org_id is the (middleware-rewritten) tenant query param."""
     _require_module(org_id)
     body = body or EscalateTicketIn()
-    rows = db("tickets").select("*").eq("org_id", org_id).eq("id", tid).limit(1).execute().data or []
+    rows = _rows_by_id("tickets", org_id, tid)
     if not rows:
         raise HTTPException(404, "ticket not found")
     ticket = rows[0]
