@@ -16,6 +16,7 @@ from app.core.database import get_supabase
 from app.modules.approvals import engine
 from app.modules.chat import push, realtime
 from app.core import router_gate as _router_gate
+from app.core import stored_id
 
 ORG_ID = "00000000-0000-0000-0000-000000000001"
 BUCKET = "chat-attachments"   # Supabase Storage bucket, private (signed-url access), same as helpdesk
@@ -70,15 +71,33 @@ def _me(authorization: str, org_id: str):
 
 
 def _member_ids(org_id, channel_id):
+    if not stored_id.can_name_a_stored_row(channel_id):
+        return []          # §CORE-71 — no membership can exist under an unstorable id
     return [m.get("employee_id") for m in
             (sb().table("chat_members").select("employee_id").eq("org_id", org_id)
              .eq("channel_id", channel_id).execute().data or [])]
 
 
 def _is_member(org_id, channel_id, eid) -> bool:
+    # §CORE-71: an id the column cannot hold makes the store RAISE, so the gate could never answer
+    # and a masked 500 went back instead of a refusal. No row can match it, so the answer is False —
+    # the same answer an unknown channel gets, which keeps the refusal from becoming an existence
+    # oracle. The shape question has ONE home; this asks it.
+    if not stored_id.can_name_a_stored_row(channel_id):
+        return False
     rows = (sb().table("chat_members").select("id").eq("org_id", org_id)
             .eq("channel_id", channel_id).eq("employee_id", eid).limit(1).execute().data) or []
     return bool(rows)
+
+
+def _channel_row(org_id, channel_id):
+    """The channel row, or None. Asks §CORE-71 first: a value the `id` column cannot hold names no
+    row, and must not be handed to the store (see _is_member)."""
+    if not stored_id.can_name_a_stored_row(channel_id):
+        return None
+    rows = (sb().table("chat_channels").select("*").eq("org_id", org_id)
+            .eq("id", channel_id).limit(1).execute().data) or []
+    return rows[0] if rows else None
 
 
 def _require_channel_member(org_id, channel_id, eid):
@@ -120,6 +139,8 @@ def _dm_key(ids):
 
 def _bump(org_id, channel_id):
     try:
+        if not stored_id.can_name_a_stored_row(channel_id):
+            return            # §CORE-71 — nothing to bump under an id the column cannot hold
         sb().table("chat_channels").update({"updated_at": _now()}).eq("org_id", org_id).eq("id", channel_id).execute()
     except Exception:
         pass
@@ -295,11 +316,9 @@ def send_message(channel_id: str, body: dict, authorization: str = Header(defaul
     """Post a message. Sender is stamped from the token (never the body). Membership required; a
     non-private channel auto-joins the sender. Bumps channel recency + marks the sender caught up."""
     org_id, eid, name = _me(authorization, org_id)
-    chans = (sb().table("chat_channels").select("*").eq("org_id", org_id)
-             .eq("id", channel_id).limit(1).execute().data) or []
-    if not chans:
+    ch = _channel_row(org_id, channel_id)
+    if not ch:
         raise HTTPException(404, "conversation not found")
-    ch = chans[0]
     if not _is_member(org_id, channel_id, eid):
         if ch.get("kind") == "channel" and not ch.get("is_private"):
             sb().table("chat_members").insert({
@@ -368,12 +387,16 @@ def add_member(channel_id: str, body: dict, authorization: str = Header(default=
 
 # ── Reactions / edit / delete (Phase 2) ────────────────────────────────────────────────────────
 def _message_in_channel(org_id, channel_id, message_id):
+    if not stored_id.can_name_a_stored_row(message_id):
+        return None          # §CORE-71 — names no row; the caller's own 404 is the right answer
     rows = (sb().table("chat_messages").select("*").eq("org_id", org_id)
             .eq("id", message_id).eq("channel_id", channel_id).limit(1).execute().data) or []
     return rows[0] if rows else None
 
 
 def _reactions_for(org_id, message_id):
+    if not stored_id.can_name_a_stored_row(message_id):
+        return []          # §CORE-71
     rx = (sb().table("chat_reactions").select("employee_id,emoji").eq("org_id", org_id)
           .eq("message_id", message_id).execute().data) or []
     out: dict = {}
@@ -682,11 +705,9 @@ def browse_channels(authorization: str = Header(default=""), org_id: str = ORG_I
 def join_channel(channel_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Join a PUBLIC channel. A private channel / DM can only be joined by invitation (add_member)."""
     org_id, eid, _name = _me(authorization, org_id)
-    chans = (sb().table("chat_channels").select("*").eq("org_id", org_id)
-             .eq("id", channel_id).limit(1).execute().data) or []
-    if not chans:
+    ch = _channel_row(org_id, channel_id)
+    if not ch:
         raise HTTPException(404, "conversation not found")
-    ch = chans[0]
     if ch.get("kind") != "channel" or ch.get("is_private"):
         raise HTTPException(403, "this conversation is invite-only")
     if not _is_member(org_id, channel_id, eid):
@@ -703,6 +724,8 @@ def join_channel(channel_id: str, authorization: str = Header(default=""), org_i
 def leave_channel(channel_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Leave a conversation (drops the caller's membership; their unread badge clears with it)."""
     org_id, eid, _name = _me(authorization, org_id)
+    if not stored_id.can_name_a_stored_row(channel_id):
+        return {"ok": True}  # §CORE-71 — no membership can exist under an id the column cannot hold
     sb().table("chat_members").delete().eq("org_id", org_id).eq(
         "channel_id", channel_id).eq("employee_id", eid).execute()
     return {"ok": True}
@@ -759,6 +782,8 @@ def update_channel(channel_id: str, body: dict, authorization: str = Header(defa
         upd["archived"] = bool(body.get("archived"))
     if not upd:
         raise HTTPException(400, "nothing to update")
+    if not stored_id.can_name_a_stored_row(channel_id):
+        raise HTTPException(403, "you are not a member of this conversation")   # §CORE-71
     row = (sb().table("chat_channels").update(upd).eq("org_id", org_id)
            .eq("id", channel_id).execute().data or [{}])[0]
     return {"channel": row}

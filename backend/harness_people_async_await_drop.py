@@ -63,7 +63,12 @@ for name in ("_do_onboard_delete_document", "_do_onboard_sign", "onboarding_dele
     check(f"{name} is a plain function (not a coroutine function)", not inspect.iscoroutinefunction(fn))
 
 # Call _do_onboard_delete_document directly (no event loop involved at all) against a stubbed _doc_row.
-org_id, employee_id, task_id, file_id = "org1", "emp1", "task1", "file1"
+# §CORE-71: employee_onboarding.task_id is UUID (migration 073, referencing
+# onboarding_task.id — the readable slug lives in that table's separate TEXT `key`). A "task1" id is
+# one Postgres rejects, so the delete path now refuses its SHAPE before asking the store, exactly as
+# the live gate does. Measured on production 2026-12-06: the unstorable id answered a masked 500.
+org_id, employee_id, task_id, file_id = ("org1", "emp1",
+                                         "3c9e1f70-8a42-4d61-b2f5-6e0d7c81a953", "file1")
 row = {"documents": [{"id": file_id, "name": "w4.pdf", "path": "org1/emp1/w4.pdf", "uploaded_role": "employee"}]}
 
 class _FakeTable:

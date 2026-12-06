@@ -18,6 +18,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Header, HTTPException, UploadFile, File, Form, Response
 from fastapi.responses import StreamingResponse
 from app.core.database import get_supabase
+from app.core import stored_id
 from app.core import upload_format as _upload_format
 from app.core.schemas import LaxModel
 from app.core.config import settings
@@ -562,10 +563,22 @@ def _employee_can_delete_document(task_status, file_uploaded_role):
     return task_status == "pending" and file_uploaded_role == "employee"
 
 
-def _doc_row(org_id, employee_id, task_id):
-    rows = (_so().table("employee_onboarding").select("*").eq("org_id", org_id)
+def _onboarding_row(org_id, employee_id, task_id, columns="*"):
+    """ONE home for "the onboarding row for this employee's task" (§CORE-71).
+
+    task_id is a uuid column. A value it cannot hold makes the store RAISE rather than answer, so
+    every caller used to return a masked 500 where its own "no document" 404 belongs. The shape
+    question is asked HERE, once, for every by-task read.
+    """
+    if not stored_id.can_name_a_stored_row(task_id):
+        return {}
+    rows = (_so().table("employee_onboarding").select(columns).eq("org_id", org_id)
             .eq("employee_id", employee_id).eq("task_id", task_id).limit(1).execute().data) or []
     return rows[0] if rows else {}
+
+
+def _doc_row(org_id, employee_id, task_id):
+    return _onboarding_row(org_id, employee_id, task_id)
 
 
 def _check_upload_format(org_id, data, filename):
@@ -1562,10 +1575,10 @@ def onboarding_doc_url(employee_id: str, task_id: str, org_id: str = ORG_ID):
     pre-402 caller, or a task that only ever had one file, still works exactly as before). A task with
     multiple files should use GET .../document/{file_id} per file instead — see the `documents` list on
     onboarding_for_employee's task payload."""
-    rows = (_so().table("employee_onboarding").select("document_path").eq("org_id", org_id)
-            .eq("employee_id", employee_id).eq("task_id", task_id).limit(1).execute().data) or []
-    if not rows or not rows[0].get("document_path"):
+    row = _onboarding_row(org_id, employee_id, task_id, "document_path")
+    if not row.get("document_path"):
         raise HTTPException(404, "no document")
+    rows = [row]
     try:
         res = get_supabase().storage.from_(ONBOARD_BUCKET).create_signed_url(rows[0]["document_path"], 3600)
         url = (res.get("signedURL") or res.get("signed_url") or res.get("signedUrl")) if isinstance(res, dict) else res
@@ -1608,6 +1621,8 @@ def _do_onboard_delete_document(org_id, employee_id, task_id, file_id, actor, ac
     latest = sorted(remaining, key=lambda f: f.get("uploaded_at") or "")[-1] if remaining else None
     upd = {"documents": remaining, "document_path": (latest or {}).get("path"),
            "document_name": (latest or {}).get("name"), "updated_at": _now_iso()}
+    if not stored_id.can_name_a_stored_row(task_id):
+        raise HTTPException(404, "no such file")       # §CORE-71
     try:
         _so().table("employee_onboarding").update(upd).eq("org_id", org_id) \
             .eq("employee_id", employee_id).eq("task_id", task_id).execute()
@@ -3178,10 +3193,10 @@ async def onboarding_return_task(employee_id: str, task_id: str, body: Onboardin
 @router.get("/onboarding/employee/{employee_id}/task/{task_id}/signature")
 def onboarding_signature_url(employee_id: str, task_id: str, org_id: str = ORG_ID):
     """A 1-hour signed URL for the online-drawn signature image (HR verification view)."""
-    rows = (_so().table("employee_onboarding").select("signature_path").eq("org_id", org_id)
-            .eq("employee_id", employee_id).eq("task_id", task_id).limit(1).execute().data) or []
-    if not rows or not rows[0].get("signature_path"):
+    row = _onboarding_row(org_id, employee_id, task_id, "signature_path")
+    if not row.get("signature_path"):
         raise HTTPException(404, "no signature on file")
+    rows = [row]
     url = _sign_onboard_path(rows[0]["signature_path"])
     if not url:
         raise HTTPException(500, "could not sign the url")

@@ -241,7 +241,10 @@ def _call(fn):
 
 ORG = "org-1"
 EMP = "emp-1"
-TASK = "ss_card"
+# §CORE-71: this value is onboarding_task.id and employee_onboarding.task_id, both UUID
+# (migration 073). "ss_card" is the task's TEXT `key`, a different column — seeding it here proved
+# the upload and delete paths against an id the real database rejects.
+TASK = "b41d6a28-7e05-4c93-8f17-2d5a9b0c3e6f"
 hr._so().table("onboarding_task").upsert(
     {"org_id": ORG, "id": TASK, "label": "Social Security Card", "requires_signature": False}, on_conflict="org_id,id"
 ).execute()

@@ -258,6 +258,23 @@ jobs:
       - name: harness_security_probe
         run: python backend/harness_security_probe.py
 
+  stored-id-shape:
+    # Enforcing (index §CORE-71). A gate that refuses by asking the store cannot refuse when the
+    # identifier cannot be stored: the store raises, the middleware masks it, and a masked 500 goes
+    # back where a refusal belongs. Measured on production by the access probe's blast-radius sweep
+    # (run 341, 2026-12-06) — six id-keyed GETs in three modules. This fails the build if a caller
+    # stops asking `core/stored_id.can_name_a_stored_row`, if a second copy of the cast appears, or
+    # if an id filter reappears outside a guarded chokepoint.
+    name: A gate that cannot answer is not a gate (stored-id shape)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - run: pip install -r backend/requirements.txt
+      - name: harness_stored_id_shape
+        run: python backend/harness_stored_id_shape.py
+
   router-gate-standdown:
     # A path the platform DECLARES public must not be refused by a router-level auth gate. The POS
     # router's gate refused /api/v1/pos/public/w9/{token} — the link a wholesale customer is emailed
