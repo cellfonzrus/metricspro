@@ -61344,6 +61344,29 @@ drift:
 helpdesk's `_ticket_support_case` sit behind paths the rep gate refuses first. The LOCK found them,
 which is the argument for writing the lock before declaring the sweep complete.
 
+### §CORE-71.5b FOUR test doubles were proving the gates against ids no column can hold
+
+CI caught this, and was right to. The fix refuses an identifier whose SHAPE the column cannot hold,
+and four proofs were seeding exactly such ids:
+
+| proof | seeded | the real column |
+|---|---|---|
+| `harness_chat` (its own `FakeQuery`) | `chat_channels-1` | `storeops.chat_channels.id` UUID (mig 868) |
+| `harness_tech_support` | `{"id": "tkt-1"}` | `storeops.tickets.id` UUID (mig 053) |
+| `harness_people_async_await_drop` | `task_id = "task1"` | `employee_onboarding.task_id` UUID (mig 073) |
+| `harness_multifile_docs` | `TASK = "ss_card"` | same — and `ss_card` is a real value of `onboarding_task.key`, a DIFFERENT, TEXT column |
+
+The shared double already mints a real uuid (`tests/fakes/supabase.py:276`, "`default
+gen_random_uuid()`"); each of these held a second, divergent id-minting rule. **A fixture that cannot
+occur in production hides the class of defect that can** — which is precisely why no in-process
+control saw the six 500s. Every assertion was kept; only the input was made realistic.
+
+Checked and deliberately left alone: `harness_hr_compliance_doc_filters`,
+`harness_hr_employee_database`, `harness_rule4_pii_export` and `harness_helpdesk_export` also seed
+non-uuid task and ticket ids, and stay green because they read through LIST queries rather than the
+guarded by-id chokepoints. Changed for tidiness they would be, and tidiness is not a reason to touch
+a passing proof.
+
 ### §CORE-71.6 Not fixed here, and said plainly
 
 `GET /api/v1/commcalc/rep-tier-targets/{period}` answers **`200` with empty `reps` and `ladders`**
