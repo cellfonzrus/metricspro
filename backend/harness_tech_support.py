@@ -267,7 +267,12 @@ check("11. no match → None", r is None)
 # ── 12-13: ESCALATE idempotency + SLA stamp + visible marker ────────────────────────────────────
 st = fresh_store()
 st["ticket_priorities"] = [{"id": "pri-h", "org_id": TEN_A, "key": "high", "label": "High"}]
-st["tickets"] = [{"id": "tkt-1", "org_id": TEN_A, "subject": "Payroll wrong", "ticket_number": 42,
+# §CORE-71: storeops.tickets.id is UUID (migration 053), so a ticket id Postgres could
+# never hold must not stand in for a real one here — `_rows_by_id` asks the shape before the store,
+# exactly as the live gate does, and a "tkt-1" fixture would prove the escalation against an id the
+# database rejects. Measured on production 2026-12-06: GET /helpdesk/tickets/zzz answered 500.
+TKT_1 = "7bf2a3e4-5c1d-4a8b-9e0f-1a2b3c4d5e6f"
+st["tickets"] = [{"id": TKT_1, "org_id": TEN_A, "subject": "Payroll wrong", "ticket_number": 42,
                   "priority_id": "pri-h", "requester_email": "u@alpha.com", "created_at": "2026-07-22T10:00:00+00:00"}]
 st["support_sla_policy"] = [
     {"org_id": HOUSE, "priority": "high", "response_hours": 8, "resolve_hours": 48},
@@ -276,7 +281,7 @@ st["support_sla_policy"] = [
 wire(st)
 hd._require_module = lambda org, key="helpdesk": None       # entitlement gate out of scope here
 
-r1 = run(hd.escalate_ticket("tkt-1", _body(hd.EscalateTicketIn, {"page_key": "/storeops/payroll"}), org_id=TEN_A, actor="agent@alpha.com"))
+r1 = run(hd.escalate_ticket(TKT_1, _body(hd.EscalateTicketIn, {"page_key": "/storeops/payroll"}), org_id=TEN_A, actor="agent@alpha.com"))
 cases = st["support_case"]
 case = cases[0] if cases else {}
 check("12a. escalate creates exactly ONE case", len(cases) == 1 and not r1.get("already_escalated"))
@@ -291,7 +296,7 @@ check("12d. visible 'escalated' comment on the tenant ticket",
 check("12e. ticket_event 'escalated' recorded",
       any(e.get("event_type") == "escalated" for e in st["ticket_events"]))
 
-r2 = run(hd.escalate_ticket("tkt-1", _body(hd.EscalateTicketIn, {}), org_id=TEN_A, actor="agent@alpha.com"))
+r2 = run(hd.escalate_ticket(TKT_1, _body(hd.EscalateTicketIn, {}), org_id=TEN_A, actor="agent@alpha.com"))
 check("13. second escalate = no-op (already_escalated, still ONE case)",
       r2.get("already_escalated") is True and len(st["support_case"]) == 1)
 

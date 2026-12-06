@@ -13,6 +13,7 @@ handlers against an in-memory fake Supabase client, proving:
 Run: `python3 harness_chat.py` from backend/.
 """
 import sys
+import uuid as _uuid
 
 sys.path.insert(0, ".")
 
@@ -101,7 +102,11 @@ class FakeQuery:
             out = []
             for p in payload:
                 r = dict(p)
-                r.setdefault("id", f"{self.key[1]}-{len(rows) + len(out) + 1}")
+                # §CORE-71: Postgres mints these with `gen_random_uuid()` and every id column here
+                # is `uuid` (migration 868). A "chat_channels-1" id is one the real database could
+                # never hold, so a double that mints it proves the gates against an input that
+                # cannot occur — and hides a gate that cannot answer for one that can.
+                r.setdefault("id", str(_uuid.uuid4()))
                 # stamp created_at/updated_at monotonically so ordering is deterministic
                 if self.key[1] in ("chat_messages", "chat_channels") and "created_at" not in r:
                     r["created_at"] = _tick()
@@ -436,12 +441,13 @@ try:
 except HTTPException as e:
     check("10n retention requires chat admin", e.status_code == 403, e.status_code)
 CHAT_ADMIN[0] = True
-fake.store[("storeops", "chat_messages")].append({"id": "old-1", "org_id": ORG, "channel_id": DM, "body": "ancient", "created_at": "2000-01-01T00:00:00Z"})
-fake.store[("storeops", "chat_messages")].append({"id": "future-1", "org_id": ORG, "channel_id": DM, "body": "future", "created_at": "2999-01-01T00:00:00Z"})
+ANCIENT_ID, FUTURE_ID = str(_uuid.uuid4()), str(_uuid.uuid4())
+fake.store[("storeops", "chat_messages")].append({"id": ANCIENT_ID, "org_id": ORG, "channel_id": DM, "body": "ancient", "created_at": "2000-01-01T00:00:00Z"})
+fake.store[("storeops", "chat_messages")].append({"id": FUTURE_ID, "org_id": ORG, "channel_id": DM, "body": "future", "created_at": "2999-01-01T00:00:00Z"})
 res = C.run_retention({"days": 1}, authorization=AUTH, org_id=ORG)
 ids_after = {m["id"] for m in fake.store[("storeops", "chat_messages")]}
 check("10o a chat admin retention sweep hard-deletes messages older than the window",
-      "old-1" not in ids_after and "future-1" in ids_after and res["deleted"] >= 1, res)
+      ANCIENT_ID not in ids_after and FUTURE_ID in ids_after and res["deleted"] >= 1, res)
 CHAT_ADMIN[0] = False
 
 
