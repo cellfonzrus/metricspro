@@ -970,6 +970,123 @@ check("13ab. and a pickup recorded on a basis the screen no longer uses SAYS so 
       and "stale_note" in _pg13)
 
 
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# 14. A DISPOSITION IS SCORED AGAINST ITS OWN ENVELOPE (owner report 2026-12-05, index §48.9)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# *"Rajiv just tried to update the cash at 5135 before picking up and corrected the amount but the
+# share did not correct the amount and it took around 668 as it was showing earlier and went to the
+# management step"*.
+#
+# Measured live before the fix: eight envelopes opened and counted on 2026-12-05 were handed to
+# management, and the hand-over stored the WHOLE DECLARED DRAWER as the figure to score them
+# against ($1,340.00 against a $661.84 envelope the DM had counted at $370.00). Seven of the eight
+# were flagged as a mismatch; not one was. The expected figure had two homes and the writer used
+# the wrong one.
+#
+# This section fails the build if the writer stops dereferencing the one home, if a second
+# tolerance literal appears, if the drawer fallback escapes the no-envelope branch, or if a screen
+# claims the expected figure back.
+print("\n== 14. a deposit/hand-over is scored against the envelope, never a re-derived drawer ==")
+
+from app.modules.closing import pickup_actual as _pa14  # noqa: E402
+
+
+def _env14(amount, basis="off", counted=None):
+    r = {"amount": amount, "amount_basis": basis}
+    if counted is not None:
+        r["actual_picked_amount"] = counted
+    return r
+
+
+# ── 14a-g: the pure home ───────────────────────────────────────────────────────────────────────────
+check("14a. the expected figure for a disposition is the ENVELOPE's own amount",
+      _pa14.disposition_expected(_env14(661.84, "pos"), "cash_pickup")["amount"] == 661.84)
+check("14b. and it names where it came from, so a reply can be honest about it",
+      _pa14.disposition_expected(_env14(5.0), "cash_pickup")["source"]
+      == _pa14.EXPECTED_FROM_ENVELOPE)
+check("14c. an envelope with no row, and one with no snapshot, have NO expected figure — never 0.00",
+      _pa14.disposition_expected(None, "cash_pickup")["amount"] is None
+      and _pa14.disposition_expected({"amount_basis": "off"}, "cash_pickup")["amount"] is None)
+check("14d. the count already recorded on the envelope rides with it, so the correction can be "
+      "offered instead of asked for again",
+      _pa14.disposition_expected(_env14(661.84, "pos", 370.0), "cash_pickup")["counted"] == 370.0)
+check("14e. a POS-netted envelope cannot be scored, and the verdict REFUSES rather than accuses "
+      "(the live defect: seven true hand-overs flagged)",
+      (lambda v: v["flagged"] is False and v["matched"] is None and bool(v["reason"]))(
+          _pa14.disposition_match(
+              _pa14.disposition_expected(_env14(661.84, "pos", 370.0), "cash_pickup"), 370.0)))
+check("14f. a real shortage on a comparable basis is STILL flagged, to the cent",
+      (lambda v: v["flagged"] is True and v["variance"] == -6.52)(
+          _pa14.disposition_match(
+              _pa14.disposition_expected(_env14(274.52, "off", 268.0), "cash_pickup"), 268.0)))
+check("14g. the bill-pay envelope has no basis column by construction and is NOT refused for it "
+      "(the sibling a basis guard breaks if it asks for a column)",
+      _pa14.disposition_expected({"amount": 500.0}, "billpay_pickup")["comparable"] is True)
+
+# ── 14h-k: what a pickup summary SAYS ─────────────────────────────────────────────────────────────
+check("14h. a counted envelope is reported at its COUNT, not at the figure the count replaced",
+      _pa14.reported_figures({"amount": 661.84, "actual_amount": 370})["figure"] == 370.0)
+check("14i. an uncounted envelope is reported at its snapshot, and says it was not counted",
+      (lambda f: f["figure"] == 661.84 and f["counted"] is None and f["counted_wins"] is False)(
+          _pa14.reported_figures({"amount": 661.84})))
+check("14j. a counted $0.00 is a count ('I opened it and it was empty'), never an absence",
+      _pa14.reported_figures({"amount": 100, "actual_amount": 0})["counted_wins"] is True)
+check("14k. nobody counting anything is ABSENCE, never a zero counted total",
+      _pa14.reported_total([{"amount": 5.0}])["counted_total"] is None)
+check("14l. the two totals are reported separately, neither standing for the other (tonight's real "
+      "batch was $3,089.00 declared against $1,732.00 counted in 8 of 23 envelopes)",
+      (lambda t: t["counted_rows"] == 2 and t["counted_total"] == 638.0
+       and t["declared_total"] == 936.36)(
+          _pa14.reported_total([{"amount": 661.84, "actual_amount": 370},
+                                {"amount": 274.52, "actual_amount": 268}])))
+
+# ── 14m-s: THE WRITER IS WIRED TO THE HOME (source locks) ─────────────────────────────────────────
+_rt14 = open("app/modules/closing/router.py").read()
+
+
+def _fn_body(src, name):
+    """The source of one top-level function — from its own `def` to the next top-level one. Both
+    spellings, because `_notify_pickup` is `async def` and a lock that only knows one of them reads
+    an absent function as a passing check."""
+    i = min(k for k in (src.find(f"\ndef {name}("), src.find(f"\nasync def {name}(")) if k >= 0)
+    nxt = [k for k in (src.find("\ndef ", i + 1), src.find("\nasync def ", i + 1)) if k > 0]
+    return src[i:(min(nxt) if nxt else len(src))]
+
+
+_dep14 = _fn_body(_rt14, "_record_deposit_impl")
+check("14m. the deposit/hand-over writer READS the envelope row it is about",
+      '.table(table).select("*")' in _dep14 and '.eq("employee_name", emp)' in _dep14)
+check("14n. and takes its expected figure from the one home",
+      "_pickup_actual.disposition_expected(" in _dep14)
+check("14o. and its verdict from the same home — no second tolerance literal in the writer",
+      "_pickup_actual.disposition_match(" in _dep14 and "<= 1.0" not in _dep14)
+check("14p. the tolerance itself has ONE home",
+      "DISPOSITION_TOLERANCE" in open("app/modules/closing/pickup_actual.py").read())
+check("14q. the drawer/claimed fallback is reachable ONLY where the envelope has no figure of its "
+      "own — otherwise the two answers diverge again",
+      _dep14.count("declared_fn(") == 1 and _dep14.count("payload.declared_amount") == 1
+      and "if declared is None:" in _dep14)
+check("14r. the reply states which figure was used, whether it could be scored, and the count "
+      "already on the envelope",
+      '"expected_source"' in _dep14 and '"comparable"' in _dep14
+      and '"counted_at_pickup"' in _dep14)
+check("14s. the pickup summary that goes to management dereferences the same home for its figures",
+      (lambda b: "_pickup_actual.reported_total(" in b and "_pickup_actual.reported_figures(" in b)(
+          _fn_body(_rt14, "_notify_pickup")))
+
+# ── 14t-v: THE SCREENS (source locks — the correction must reach the human too) ───────────────────
+_dr14 = open("../frontend/src/app/(platform)/closing/deposit-recon/page.tsx").read()
+check("14t. the hand-over box starts from the count already recorded on the envelope",
+      "handoverPrefill" in _dr14 and "actual_picked_amount" in _dr14)
+check("14u. and the row shows that count beside the expected figure, so nobody retypes blind",
+      "already counted" in _dr14)
+for _pg14 in ("pickup", "billpay-pickup"):
+    _src14 = open(f"../frontend/src/app/(platform)/closing/{_pg14}/page.tsx").read()
+    check(f"14v. the {_pg14} page no longer CLAIMS the expected figure — the server resolves it "
+          "from the envelope",
+          "declared_amount: dep.e.cash" not in _src14)
+
+
 # ── Summary ──────────────────────────────────────────────────────────────────────────────────────
 print(f"\n{len(PASS)}/{len(PASS) + len(FAIL)} checks passed")
 if FAIL:

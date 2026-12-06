@@ -481,6 +481,20 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
   // goes to the SAME `deposit_amount` / `declared_amount` pair a deposit already records, through
   // the same endpoint, so the mismatch flag works identically on both dispositions. Per envelope,
   // because that is the grain the money is at; left blank it behaves exactly as before.
+  // THE CORRECTION REACHES THE MANAGEMENT STEP (owner report 2026-12-05). Rajiv opened eight
+  // envelopes, typed what he had counted, and then handed them over — and the hand-over asked for
+  // the figure again with an empty box, so what reached management was the envelope's old snapshot.
+  // A count already recorded on the envelope IS the corrected figure, so it is what this box
+  // starts with; it stays editable, because management may count the bag again, and an envelope
+  // with no count still opens blank (an absence is never pre-filled with a guess).
+  type CountedEnv = { state?: string; employee_name?: string; kind?: string
+                      actual_picked_amount?: number | null }
+  const handoverPrefill = (r: { envelopes?: CountedEnv[] }) => Object.fromEntries(
+    (r.envelopes || [])
+      .filter((e: CountedEnv) => e.state === 'undisposed'
+        && e.actual_picked_amount !== null && e.actual_picked_amount !== undefined)
+      .map((e: CountedEnv) => [envKey(r, e), String(e.actual_picked_amount)]))
+
   async function markHanded(r: any, amounts?: Record<string, string>) {
     const undisposed = (r.envelopes || []).filter((e: any) => e.state === 'undisposed')
     if (!undisposed.length) return
@@ -704,7 +718,7 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
                                : undisposed.length ? 'Mark the remaining picked-up envelope(s) of this day as handed to management'
                                : 'No picked-up envelopes without a disposition'}>
                         <input type="checkbox" checked={!!r.handed} disabled={busy || r.handed || !undisposed.length}
-                               onChange={() => setHandModal({ row: r, amounts: {} })} />
+                               onChange={() => setHandModal({ row: r, amounts: handoverPrefill(r) })} />
                         {r.handed ? <span>{fmt(r.handed_total)}</span> : <span style={{ color: 'var(--text3)' }}>{undisposed.length ? 'mark handed' : '—'}</span>}
                       </label>
                     </td>
@@ -790,8 +804,9 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
             <h3 style={{ margin: 0, fontSize: 16 }}>🤝 Hand over to management</h3>
             <p style={{ fontSize: 13, color: 'var(--text2)', marginTop: 6 }}>
               {handModal.row.store_name || handModal.row.store_code} · {handModal.row.day}. Enter what
-              management actually received for each envelope. Leave one blank to record the hand-over
-              without a figure, exactly as before.
+              management actually received for each envelope. An envelope that was already opened and
+              counted starts with that count — change it if management counted it again. Leave one
+              blank to record the hand-over without a figure, exactly as before.
             </p>
             <div style={{ display: 'grid', gap: 8 }}>
               {(handModal.row.envelopes || []).filter((e: any) => e.state === 'undisposed').map((e: any) => (
@@ -799,6 +814,9 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
                   <span style={{ flex: 1 }}>
                     {e.employee_name || '—'}{e.kind === 'billpay' ? ' · bill-pay' : ''}
                     <span style={{ color: 'var(--text3)' }} title={e.amount_basis_label || undefined}> · expected {fmt(e.amount)}</span>
+                    {e.actual_picked_amount !== null && e.actual_picked_amount !== undefined
+                      ? <span style={{ color: 'var(--c-fg-166534)' }}> · {fmt(e.actual_picked_amount)} already counted{e.actual_counted_by ? ` by ${e.actual_counted_by}` : ''}</span>
+                      : null}
                   </span>
                   <input className="select" style={{ width: 120 }} inputMode="decimal" placeholder="Received $"
                     value={handModal.amounts[envKey(handModal.row, e)] ?? ''}

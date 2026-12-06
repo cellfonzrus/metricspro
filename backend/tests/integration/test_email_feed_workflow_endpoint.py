@@ -14,6 +14,8 @@ MULTI-TENANT (project rule 2026-10-30): three orgs, each with its own mailbox, i
 own declared categories and its own report — and the two that share a report KEY are what arms the
 org-scope tests, because only the org filter separates them.
 """
+import datetime as _dt
+
 import pytest
 
 BOARD = "/api/v1/commcalc/email-feed-workflow"
@@ -37,7 +39,12 @@ REPORT = {HOUSE: "worker_kpi", ORG_B: "staff_kpi", ORG_C: "worker_kpi"}
 LABEL = {HOUSE: "House KPI", ORG_B: "Bee KPI", ORG_C: "Cee KPI"}
 SOURCE = {HOUSE: "src-house", ORG_B: "src-bee", ORG_C: "src-cee"}
 MAILBOX = {HOUSE: "house@example.test", ORG_B: "bee@example.test", ORG_C: "cee@example.test"}
-DAY = "2026-12-02"
+#: The seeded figure's day. It must be TODAY, never a literal: the arrival step reads as
+#: `needs_input` once the newest figure is older than `email_feed_flow.FRESH_DAYS` (3), so a
+#: hard-coded date makes this test pass on the day it is written and go red three days later
+#: on every open PR — which is what it did on 2026-12-06. The freshness WINDOW itself is
+#: covered by the stale-feed tests below, which seed their own deliberately old day.
+DAY = _dt.date.today().isoformat()
 #: A DISTINCT declared pay-figure authority per tenant — see the seed comment in `wired`.
 AUTHORITY = {HOUSE: "closing_count", ORG_B: "portal_metric_day", ORG_C: "daily_sales_feed"}
 

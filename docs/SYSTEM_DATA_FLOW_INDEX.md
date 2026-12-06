@@ -8030,6 +8030,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /closing/billpay-pickups` (envelopes carry `credit` = declared bill-pay-on-card + `total_credit`, mig `944`; POS comparison base = declared cash+credit; `market=` resolves via the shared `_resolve_market_filter` — comma-joined multi-market grants match per-component, 2026-09-02 DM-envelopes fix, same as `GET /closing/pickups`), `POST /closing/billpay-pickup` (+`/undo`, `/deposit`), `GET/PUT /closing/billpay-pickup-config` (mig `942` — the cash-pickup machinery, parameterized, on the sibling `billpay_pickup` table) | `closing/router.py` (`billpay_pickups`/`billpay_confirm_pickup`/`billpay_undo_pickup`/`billpay_record_deposit`; core `_billpay_position_core`, pure `closing/billpay_pickup.py`) | §12 Bill Payment Pickup / §12 3-way recon / §12 multi-market-grant filter |
 | `GET /closing/cash-recon-management` (GATED market-manager-and-above via `billpay_pickup.can_see_cash_recon`, fail-closed 403; declared vs pickups vs POS on one screen, bill-pay mismatch flag; since mig `944` ALSO the 3-WAY bill-pay recon — declared vs sales-tx (tender-split) vs processor, `three_way_status` per row + `three_way` summary); W3 scheduled report key `closing_billpay_recon` | `closing/router.py` (`cash_recon_management`; POS sides via the shared `_pos_tenders_for_days`/`_pos_billpay_for_days`, sales side via `_sales_billpay_for_days` → `commcalc.router._billpay_sales_by_store_day`; pure math `metric_recon.reconcile_billpay_three_way_days`); `notify/closing_reports.py` | §12 management cash recon / §12 3-way recon |
 | `GET /pos/reports/tender-mismatch` (standard store / rep / date filters + the ReportShell Send bar; `kind` = mismatch (default) / collect / refund / unmeasured / all) — every sale whose recorded tender does not match what it now comes to, DERIVED LIVE so an EDITED sale and a VOIDED one appear on one screen; screen `/pos/tender-mismatch` | `pos/router.report_tender_mismatch`, every figure from the one home `pos/sale_settlement.outstanding` / `summarise` / `blockers`; the filed row (mig 1108) joined on for what the till saw and who settled it | §POS-17 |
+| `POST /closing/pickup/deposit` + `POST /closing/billpay-pickup/deposit` (what happened to picked-up cash: DEPOSITED with a slip, or HANDED to management with the figure management received). **The expected figure is the ENVELOPE's own `amount` with its mig-1039 basis, from the one home `closing/pickup_actual.disposition_expected`; the verdict is `disposition_match`, which REFUSES across bases (`matched` NULL / `flagged` false + the reason) rather than accusing. A `declared_amount` claimed by the client, and the drawer fallback, are reachable only where the envelope has no snapshot of its own** | `closing/router.py` (`_record_deposit_impl`, one writer for both kinds — mig 942); pure `closing/pickup_actual.py`; basis rule `closing/billpay_netting.py` | §48.9, §12 actual cash picked |
 | `GET /closing/deposit-accountability` (keyset-scoped green-day board; `can_confirm` flag; since mig `949` day rows also carry `pickup_short_rows`/`pickup_over_rows`/`pickup_variance_total` + summary `short_pickup_days`; since 2026-09-08 also **`by_dm` + `dm_summary` — THE CASH SHORT BY DM REPORT**, folded from the SAME keyset-filtered day rows on `cash_pickup.picked_up_by`, never a second read; uncounted is reported as uncounted, never as short, and `over` never nets a short away, §23p), `POST /closing/deposit-mgmt-confirm` (GATED `can_see_cash_recon`, fail-closed 403) | `closing/router.py` (`deposit_accountability_board`/`deposit_mgmt_confirm`; pure `closing/deposit_accountability.py`, mig `943`; variance via `closing/pickup_actual.py`, mig `949`) | §12 deposit accountability / §12 actual cash picked |
 | `GET /closing/deposit-accountability` (keyset-scoped green-day board; `can_confirm` flag; since mig `949` day rows also carry `pickup_short_rows`/`pickup_over_rows`/`pickup_variance_total` + summary `short_pickup_days`), `POST /closing/deposit-mgmt-confirm` (GATED `can_see_cash_recon`, fail-closed 403) | `closing/router.py` (`deposit_accountability_board`/`deposit_mgmt_confirm`; pure `closing/deposit_accountability.py`, mig `943`; variance via `closing/pickup_actual.py`, mig `949`) | §12 deposit accountability / §12 actual cash picked |
 | `GET /closing/accountability-chain` (**THE FIVE-STAGE CASH ACCOUNTABILITY CHAIN** — per (store, day): Daily Closing / DM verified / Cash pickup / Cash handover / Management review, each `done`+`at`+`by`, plus `stuck_at`; **plus `dm` (the assigned district manager) and `worked` (who was actually in the store that day, `actual`/`scheduled`/`none`, resolved for the 31 most recent dates with `worked_resolved_dates` / `worked_dates_capped`) — §48.7**; keyset-scoped, 62-day cap, **plus, per row, `closing_state`/`closing_label` (dereferencing `unfinished_day.describe`) and `pickup_state`/`pickup_label` + `cash_declared`/`cash_picked`/`cash_awaiting` (dereferencing `deposit_accountability.cash_pickup_state` over the declared envelope spine) — §48.8**; keyset-scoped, 62-day cap, ALL THREE standard filters (`stores`/`markets`+`market`/`employees`) through their one resolver each, plus `pickup=picked|not_picked` and `closing=submitted|not_submitted`) | `closing/router.py` (`accountability_chain`); pure `closing/deposit_accountability.py` (`expected_store_codes`, `date_span`, `stage_chain`, `chain_summary`, `stage_catalog`) dereferencing `day_accountability`; names via `core/actors.py` (`is_actor_uid`/`resolve_actor_names`); pure `storeops/org_chain.py` (`dm_by_store`) over `storeops.router.org_chain_inputs`; who-worked via `closing/router._who_worked_display_by_store`; cash via `envelope_report.declared_total_cash` + `envelope.net_row` + `envelope.is_collectable`; screens `/closing/accountability` and `/closing/closing-pickup-status` (+ the `/closing` dashboard tab, same component) | §48, §48.7, §48.8 |
@@ -8338,6 +8339,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **Cash still in the store (per store-day)** | the declared cash of the envelopes nobody has collected yet (`cash_awaiting`); `collected_recorded` beside it is what the pickup rows themselves carry, never subtracted from it | `deposit_accountability.cash_pickup_state` → `GET /closing/accountability-chain` (§48.8) |
 | Cash-chain STUCK AT | the FIRST stage, in chain order, that is not done (NULL = fully accounted) | `deposit_accountability.stage_chain` → `GET /closing/accountability-chain` (§48) |
 | Store-days a closing is EXPECTED from | active store, in the viewer's keyset, passing the screen's store/market filters × every day in the range — a roster fact, NOT a staffing fact (§48.5) | `deposit_accountability.expected_store_codes` × `date_span` → `GET /closing/accountability-chain`, and `not_closed` on `GET /closing/pickups` |
+| **Deposit / hand-over vs expected (per envelope)** | what management received (`cash_pickup`/`billpay_pickup.deposit_amount`, NULL = not recorded, never 0) against the ENVELOPE's own `amount` snapshot on its mig-1039 basis — never a re-derived store-day drawer total, which included the bill-payment cash collected on the other screen and flagged 7 of 8 true hand-overs on 2026-12-05. $1.00 tolerance (`pickup_actual.DISPOSITION_TOLERANCE`) | `pickup_actual.disposition_expected` + `disposition_match` → `POST /closing/pickup/deposit` + billpay sibling → stored `declared_amount` / `deposit_matched` / `deposit_flagged`, read by the deposit-accountability board. An uncomparable basis is neither flagged nor matched. Moves no money (§48.9) |
 | Actual cash picked from envelope (variance vs declared, per pickup) | `cash_pickup`/`billpay_pickup.actual_picked_amount` (mig `949`; NULL = not recorded, never 0) vs the declared `amount` snapshot; short/over/match = `envelope_report.count_fields` (the mig-936 truth table, reused) | `pickup_actual.row_variance` → `GET /closing/pickups`/`/billpay-pickups` variance fields + accountability day chips; RELIEVES `_cash_position_core` (→ mig-938 BS store-cash) ONLY under `cash_pickup_config.pickup_actual_relieves_cash` (default false = declared, byte-identical; `pickup_actual.outflow_amount`) |
 | POS-beside-declared status (pickup pages) | store-day declared vs POS (X-report cash / processor bill pay — billpay declared base = `epay_on_cash`+`epay_on_credit` since mig `944`), $1 tolerance; honest `no_pos_data` gaps | `deposit_accountability.pos_next_to` ← `_pos_tenders_for_days`/`_pos_billpay_for_days` (`GET /closing/pickups`, `GET /closing/billpay-pickups`) |
 | Declared-vs-POS bill-pay mismatch (per store-day) | `daily_closing.epay_on_cash+epay_on_credit` vs the mig-939 processor feed | `billpay_pickup.billpay_pos_mismatch` (`GET /closing/cash-recon-management`) |
@@ -21684,6 +21686,111 @@ row's verdict IS the cell's verdict; and the build fails if a second copy of the
 reappears in the router, if the chain stops selecting `refused`, or if the rep-filter spine rule is
 removed. §B's "no closing filed" wording assertion was UPDATED — the flattened string was the thing
 being fixed.
+
+### 48.9 A CORRECTED COUNT MUST REACH THE MANAGEMENT STEP (owner 2026-12-05)
+
+> Owner: *"Rajiv just tried to update the cash at 5135 before picking up and corrected the amount but
+> the share did not correct the amount and it took around 668 as it was showing earlier and went to
+> the management step - check and fix"*
+
+**DUPLICATE CHECK (the build gate), and what it found.** No new endpoint, no new table, no migration.
+"What is this envelope's expected cash" already had a home — `cash_pickup.amount` with its mig-1039
+`amount_basis`, which `pickup_actual.row_variance` scores the DM's count against on the pickup list
+and the accountability board. The **write** path had its own second answer: `_record_deposit_impl`
+never read the envelope row at all and re-derived a store-day DRAWER total from `daily_closing`
+(`_cash_declared_for_envelope` → `envelope_report.declared_total_cash`). Two paths, one question, and
+the one a human reads as an accusation was the wrong one.
+
+**MEASURED LIVE BEFORE TOUCHING THE CODE** (house org, 2026-12-05, read-only). Eight envelopes opened
+and counted between 23:02 and 23:09 UTC, then handed to management. Every count landed; every
+comparison was wrong:
+
+| store · day | envelope `amount` | counted | stored as "expected" | verdict then |
+|---|---|---|---|---|
+| B-196 · 11-30 | $274.52 | $268.00 | **$715.00** | flagged |
+| B-196 · 12-01 | $661.84 | $370.00 | **$1,340.00** | flagged |
+| B-196 · 12-02 | $380.40 | $373.00 | **$1,606.00** | flagged |
+| B-196 · 12-03 | $300.69 | $300.00 | **$1,200.00** | flagged |
+| B-652 · 11-30 | $20.00 | $25.00 | **$321.00** | flagged |
+| B-652 · 12-01 | $288.19 | $245.00 | **$1,326.00** | flagged |
+| B-652 · 12-02 | $11.00 | $11.00 | **$380.47** | flagged |
+| B-652 · 12-03 | $139.23 | $140.00 | **$1,071.00** | no figure sent |
+
+Seven of eight hand-overs accused somebody of a shortage that was the **bill-payment cash collected
+on the other screen**, plus the POS-versus-declared netting gap `billpay_netting.count_comparable`
+already exists to refuse. The same batch's share (the pickup summary email/WhatsApp) announced
+**$3,089.00 declared** and never mentioned the **$1,732.00** actually counted in those eight bags.
+
+**THE CLASS.** A figure a human corrected must reach the next step, and the figure it is scored
+against must be the one the surface beside it already uses. Two homes now answer both, dereferenced
+rather than copied:
+
+| fact | home | callers |
+|---|---|---|
+| what figure is a deposit / hand-over of THIS envelope scored against, on which basis, and may it be scored at all | **`closing/pickup_actual.disposition_expected` + `disposition_match`** (NEW; the basis judgement is still `billpay_netting`'s, the $1.00 tolerance is `DISPOSITION_TOLERANCE`) | `closing/router._record_deposit_impl` — and through it `POST /closing/pickup/deposit` and `POST /closing/billpay-pickup/deposit` (mig 942, one shared writer) |
+| what a pickup summary SAYS about an envelope — snapshot, count, and which was collected | **`closing/pickup_actual.reported_figures` + `reported_total`** (NEW) | `closing/router._notify_pickup` (both pickup kinds) |
+
+**REFUSES RATHER THAN ACCUSES.** A figure on a basis that cannot be compared with a count of the
+whole envelope lands `deposit_matched = NULL` / `deposit_flagged = false` **with the reason stated in
+the reply** — never a red flag, and never a tie either. The identical posture `gate_on_basis` already
+takes on the DM's count. A genuine shortage on a comparable basis is still flagged to the cent
+(B-5135's $274.52 envelope counted at $268.00 reads short by $6.52 — a finding that was previously
+drowned by a $440 fake one).
+
+**THE CLIENT MAY NO LONGER CLAIM THE EXPECTED FIGURE.** `declared_amount` from the wire, and the
+kind-specific drawer fallback, are reachable ONLY where the envelope has no snapshot of its own (a
+disposition recorded with no collection behind it) — otherwise a screen could put the old answer back
+and the two paths would diverge again. Both pickup pages stopped sending it.
+
+**AND THE CORRECTION REACHES THE HUMAN.** The accountability board's hand-over box now **starts from
+the count already recorded on the envelope** (`handoverPrefill`), shows it beside the expected figure
+with who counted it, and stays editable — management may count the bag again. An envelope with no
+count still opens blank: an absence is never pre-filled with a guess.
+
+**💰 MOVES NO MONEY.** `deposit_matched` / `deposit_flagged` are review flags; the money gate is still
+the owner-gated `pickup_actual.outflow_amount` / `cash_pickup_config.pickup_actual_relieves_cash`.
+The eight rows above are **reported, not rewritten** — their stored `declared_amount` is the old
+drawer figure and a repair is the owner's call.
+
+#### 48.9b The same envelope's other half — the split the declaration does not back
+
+> Owner, same report: *"Dec 1st 652 sunstroke declared total cash of 288 but the break is as not
+> showing proper between the eBay cash and the store cash, apparently the total of 288 was right, but
+> the store cash should have been 247 or something, but it kept on showing 288"*
+
+**MEASURED THROUGH THE REAL ENDPOINT** (`closing.router.closing_pickups`, house org, 2026-12-01 —
+run in-process, not re-derived): drawer **$1,326.00**, POS bill-pay cash **$1,037.81** netted out
+(`sales:sales_tx`, including $52.00 of fee cash), envelope **$288.19**; the closing declared
+**$1,081.00** of bill-pay cash, which leaves **$245.00** — and $245.00 is exactly what the DM counted
+in the bag. The owner is right that the split is off, by **$43.19**, and that $43.19 is the gap
+between what the POS saw of the bill-payment cash and what the rep declared of it.
+
+**THE AMOUNT IS NOT THE DEFECT.** It is the POS figure by the owner's own 2026-09-08 rule (*"not as
+declared by the employee but as CALCULATED BY THE POS"*), and which figure a tenant nets by is
+already a config row — `cash_pickup_config.pickup_billpay_net_source` (mig 1038; house org `pos`).
+Setting it to `declared` makes this envelope read $245.00. That is a decision, not a fix.
+
+**WHAT WAS MISSING: the sentence.** `billpay_netting.net_store_day` computed `pos_gap` /
+`pos_disagrees` on the **`declared` source only**, so on the source the house org uses the
+disagreement was never measured — and the frontend's existing "POS DISAGREES" chip could not fire
+because the server never set the flag. **A check written for one source is not a check.** The gap now
+has ONE definition (declared − POS) on both sources, `envelope_note` words it in the direction the DM
+will meet it, and the chip + that sentence sit beside the cash-from-sales figure they explain rather
+than only on the total-cash cell. The netted amount, the per-rep split, the envelope floor and the
+`unallocated` spill are byte-identical (asserted).
+
+Lock `harness_billpay_netting.py` §J (14 checks + a vacuity control);
+`tests/unit/test_the_envelope_says_when_the_declaration_disagrees.py` (15, the live row as the
+regression). No migration.
+
+**Lock.** `harness_cash_pickup.py` §14 (22 checks): the pure home, the share's two totals, and the
+build fails if the writer stops reading the envelope row or dereferencing either home, if a second
+tolerance literal appears in it, if the fallback escapes the no-envelope branch, or if either pickup
+page claims the expected figure again. `harness_deposit_accountability.py` §Jb1 was **re-anchored**,
+not relaxed — its text anchor named the arithmetic that moved, so it would have passed vacuously on a
+writer that had stopped comparing at all. Tests: `tests/unit/test_a_disposition_is_scored_against_its_own_envelope.py` (46, the eight live rows parametrized) and
+`tests/integration/test_a_handover_carries_the_corrected_amount.py` (13, four tenants' envelopes in
+one table, both siblings). Index §48.9.
 
 ## 49. THE CAMERAS WENT DARK AND NOTHING SAID SO — registering vision with the machinery that already existed (owner 2026-10-02)
 

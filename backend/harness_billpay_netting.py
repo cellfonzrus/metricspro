@@ -293,6 +293,62 @@ check("I4 control: the vocabulary tie really can fail — a word absent from the
       "'drawer'" not in _m1039 and "drawer" not in BN.PICKUP_BASES)
 
 
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# J. THE DECLARATION'S DISAGREEMENT IS STATED ON BOTH SOURCES (owner report 2026-12-05, §48.9)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# B-652 / 2026-12-01, measured through the real endpoint: drawer $1,326.00, POS bill-pay cash
+# $1,037.81 netted out, envelope $288.19 — while the closing declared $1,081.00, which leaves
+# $245.00, which is what the DM counted. The $43.19 was reported nowhere, because `pos_gap` /
+# `pos_disagrees` were computed on the 'declared' source ONLY. A check written for one source is not
+# a check; the gap has one definition (declared − POS) and both sources state it.
+print("\n== J. the POS-versus-declared gap is measured and worded on BOTH sources ==")
+
+_J_DRAWER, _J_POS, _J_DECL = 1326.00, 1037.81, 1081.00
+
+
+def _j(source="pos", pos=_J_POS, declared=_J_DECL):
+    return BN.net_store_day([{"key": "k", "t_cash": _J_DRAWER, "epay_on_cash": declared}],
+                            pos_billpay_cash=pos, enabled=True, source=source)
+
+
+check("J1 the AMOUNT is untouched — the envelope is still the drawer less the POS figure (the "
+      "owner's 2026-09-08 rule; the source itself is config, never code)",
+      _j()["rows"]["k"]["net"] == 288.19)
+check("J2 the declared source would have left exactly what the DM counted in the bag",
+      _j(source="declared")["rows"]["k"]["net"] == 245.00)
+for _s in ("pos", "declared"):
+    check(f"J3 the gap is measured on the {_s!r} source, with ONE definition (declared − POS)",
+          _j(source=_s)["pos_gap"] == 43.19 and _j(source=_s)["pos_disagrees"] is True)
+    check(f"J4 agreement is not a disagreement on the {_s!r} source",
+          _j(source=_s, pos=_J_DECL)["pos_gap"] == 0.0
+          and _j(source=_s, pos=_J_DECL)["pos_disagrees"] is False)
+check("J5 the envelope SAYS it, in the direction the DM will meet it",
+      (lambda n: "$43.19" in n and "MORE" in n and "declaration leaves in it" in n)(
+          BN.envelope_note(_j(), "k")))
+check("J6 and in the other direction when the declaration is below the POS figure",
+      (lambda n: "LESS" in n and "$137.81" in n)(BN.envelope_note(_j(declared=900.0), "k")))
+check("J7 NO POS FIGURE IS NOT A DISAGREEMENT — nobody checked, and nothing is netted",
+      (lambda r: r["basis"] == "none" and r["pos_gap"] is None
+       and r["pos_disagrees"] is False)(_j(pos=None)))
+_j_off = BN.net_store_day([{"key": "k", "t_cash": _J_DRAWER, "epay_on_cash": _J_DECL}],
+                          pos_billpay_cash=_J_POS, enabled=False, source="pos")
+check("J8 netting switched off says nothing about a gap at all",
+      _j_off["basis"] == "off" and _j_off["pos_gap"] is None
+      and BN.envelope_note(_j_off, "k") is None)
+check("J9 the spill is unchanged: POS past every declaration still reports `unallocated`",
+      (lambda r: r["unallocated"] == 300.0
+       and "more bill-pay cash passed through" in BN.envelope_note(r, "a"))(
+          BN.net_store_day([{"key": "a", "t_cash": 100.0, "epay_on_cash": 50.0}],
+                           pos_billpay_cash=400.0, enabled=True, source="pos")))
+check("J10 the gap reaches the SCREEN beside the figure it explains, and the server's own sentence "
+      "rides on it (no second wording in the browser)",
+      (lambda pg: "vs declared" in pg and "e.billpay_note" in pg
+       and "e.billpay_pos_disagrees" in pg)(
+          open("../frontend/src/app/(platform)/closing/pickup/page.tsx").read()))
+check("J11 CONTROL: the lock is not vacuous — a note for an agreeing day carries no gap sentence",
+      "declaration leaves in it" not in (BN.envelope_note(_j(pos=_J_DECL), "k") or ""))
+
+
 print("\n== F. RULE TWO — no carrier / tenant / processor literal in the rule ==")
 _src = open("app/modules/closing/billpay_netting.py").read()
 import io as _io, tokenize as _tok                                          # noqa: E402
