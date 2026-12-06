@@ -208,6 +208,24 @@ def net_store_day(rows, pos_billpay_cash=None, enabled=True, source=NET_SOURCE_D
         }
         out["netted_total"] = _r2(out["netted_total"] + t)
     out["unallocated"] = _r2(max(0.0, pos - out["netted_total"]))
+    # ── DOES THE DECLARATION BACK THE FIGURE WE NETTED? (owner report 2026-12-05) ────────────────
+    # Owner, on B-652 / 2026-12-01: *"declared total cash of 288 but the break is not showing proper
+    # between the epay cash and the store cash, apparently the total of 288 was right, but the store
+    # cash should have been 247 or something, but it kept on showing 288"*.
+    #
+    # Measured through the real endpoint: drawer $1,326.00, POS bill-pay cash $1,037.81 netted out,
+    # envelope $288.19 — while the rep declared $1,081.00 of bill-pay cash, which would leave
+    # $245.00, and $245.00 is exactly what the DM counted in the bag. The $43.19 difference was
+    # reported NOWHERE: `pos_gap` / `pos_disagrees` were computed on the 'declared' source only, so
+    # on the source the house org actually uses, the one sentence the DM needed did not exist.
+    #
+    # THE CLASS: a figure that disagrees with its own sibling must SAY SO on every source, not on
+    # the one somebody happened to write the check for. The AMOUNT is unchanged — it is still the POS
+    # figure, which is the owner's 2026-09-08 rule and which `pickup_billpay_net_source` is the place
+    # to change. One definition of the gap, both sources: declared − POS.
+    _declared_sum = _r2(sum(it["declared"] for it in items))
+    out["pos_gap"] = _r2(_declared_sum - pos)
+    out["pos_disagrees"] = abs(out["pos_gap"]) > 0.005
     out["basis"] = "pos"
     return out
 
@@ -241,6 +259,15 @@ def envelope_note(res, row_key):
         if res.get("unallocated", 0) > 0.005:
             s += (f" The POS says ${res['unallocated']:,.2f} more bill-pay cash passed through this "
                   "store-day than anyone declared holding.")
+        # THE SENTENCE THAT WAS MISSING (owner report 2026-12-05). The amount netted is the POS
+        # figure; when the closing's own declaration disagrees, the envelope asks for cash the rep's
+        # own figures do not leave in it, and the DM is told in the direction they will meet it.
+        if res.get("pos_disagrees") and res.get("pos_gap") is not None:
+            _g = res["pos_gap"]
+            s += (f" The closing declared ${abs(_g):,.2f} "
+                  f"{'MORE' if _g > 0 else 'LESS'} bill-pay cash than the POS figure netted here, so "
+                  f"this envelope expects ${abs(_g):,.2f} "
+                  f"{'more' if _g > 0 else 'less'} than the declaration leaves in it.")
         return s
     return None
 

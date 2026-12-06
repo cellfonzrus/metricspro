@@ -604,9 +604,14 @@ export default function CashPickupPage() {
                           not look like one taken from the rep's own declaration, and "no bill-pay"
                           means no bill-pay figure existed at all for this store-day, so the whole
                           drawer is sales cash by default rather than by evidence. */}
+                      {/* OWNER REPORT 2026-12-05 (B-652 / 12-01): the figure here was $288.19 while
+                          the closing's own declaration left $245.00, and nothing on the screen said
+                          why. The server's own sentence (`billpay_note`, which now words the
+                          POS-versus-declared gap on BOTH sources) rides on the figure it explains,
+                          and the chip below names the gap where the DM reads the number. */}
                       <td style={cell} title={
-                        e.cash_sales_basis === 'pos' ? `POS-calculated: ${fmt(e.cash_gross ?? e.cash)} total cash − ${fmt(e.cash_billpay_used)} POS bill-pay cash`
-                          : e.cash_sales_basis === 'declared' ? `As declared on the closing: ${fmt(e.cash_gross ?? e.cash)} total cash − ${fmt(e.cash_billpay_used)} declared bill-pay cash`
+                        e.cash_sales_basis === 'pos' ? `POS-calculated: ${fmt(e.cash_gross ?? e.cash)} total cash − ${fmt(e.cash_billpay_used)} POS bill-pay cash${e.billpay_note ? `\n\n${e.billpay_note}` : ''}`
+                          : e.cash_sales_basis === 'declared' ? `As declared on the closing: ${fmt(e.cash_gross ?? e.cash)} total cash − ${fmt(e.cash_billpay_used)} declared bill-pay cash${e.billpay_note ? `\n\n${e.billpay_note}` : ''}`
                           : 'No bill-pay cash recorded for this store-day — the whole drawer is sales cash'}>
                         {e.cash_sales == null ? <span style={{ color: 'var(--text3)' }}>—</span> : <>
                           <span style={{ fontWeight: collecting(e) === 'sales' ? 700 : 500 }}>{fmt(e.cash_sales)}</span>
@@ -615,6 +620,12 @@ export default function CashPickupPage() {
                             {collecting(e) === 'sales' ? 'COLLECTING · ' : ''}
                             {e.cash_sales_basis === 'pos' ? 'POS' : e.cash_sales_basis === 'declared' ? 'DECLARED' : 'no bill-pay'}
                           </span>
+                          {e.billpay_pos_disagrees && e.billpay_pos_gap ? (
+                            <span style={{ display: 'block', fontSize: 10, fontWeight: 700, marginTop: 1, color: 'var(--c-fg-b45309)' }}
+                                  title={e.billpay_note || undefined}>
+                              ±{fmt(Math.abs(e.billpay_pos_gap))} vs declared
+                            </span>
+                          ) : null}
                         </>}
                       </td>
                       {/* TOTAL CASH — the whole declared drawer, bill payments included (the
