@@ -5524,12 +5524,24 @@ async def _notify_pickup(client, org_id, dm_name, date, items, total,
             cfg = rows[0] if rows else cfg
         except Exception:
             pass
-    lines = "\n".join(
-        f"• {it.get('store_name') or it.get('store_code') or '—'} — {it.get('employee_name') or '—'}: {_usd(it.get('amount') or it.get('cash'))}"
-        + (f"  ({it['note']})" if it.get("note") else "")
-        for it in items)
+    # ── THE SHARE REPORTS THE COUNT, NOT THE FIGURE THE COUNT REPLACED (owner 2026-12-05) ───────
+    # *"corrected the amount but the share did not correct the amount"*. This summary listed the
+    # envelope SNAPSHOT per row and totalled it, so an envelope the DM had just opened and counted
+    # was announced to management at the superseded figure. Both figures are reported now, from the
+    # ONE home (`pickup_actual.reported_figures` / `reported_total`) that also words the screen, so
+    # the message and the stored rows can never disagree. Nothing is re-derived here.
+    _tot = _pickup_actual.reported_total(items)
+    def _line(it):
+        f = _pickup_actual.reported_figures(it)
+        who = f"{it.get('store_name') or it.get('store_code') or '—'} — {it.get('employee_name') or '—'}"
+        money = (f"{_usd(f['counted'])} counted (envelope {_usd(f['declared'])})"
+                 if f["counted_wins"] else _usd(f["declared"]))
+        return f"• {who}: {money}" + (f"  ({it['note']})" if it.get("note") else "")
+    lines = "\n".join(_line(it) for it in items)
+    _counted_note = (f" {_tot['counted_rows']} opened and counted, {_usd(_tot['counted_total'])} "
+                     f"counted." if _tot["counted_rows"] else "")
     summary = (f"{kind_label} confirmed by {dm_name or 'DM'} on {date}: "
-               f"{len(items)} envelope(s), {_usd(total)} total.\n{lines}")
+               f"{len(items)} envelope(s), {_usd(total)} declared.{_counted_note}\n{lines}")
     results = []
     email = (cfg.get("recipient_email") or "").strip()
     if cfg.get("notify_email", True) and email:
@@ -8188,10 +8200,31 @@ def _record_deposit_impl(payload: RecordDepositIn, org_id: str, table: str, decl
     # money, against `declared_amount`, the system's figure.
     if disp == "handed_to_mgmt":
         upd["handed_to"] = payload.handed_to
-    # declared = the system's figure for this envelope (kind-specific: full cash vs ePay-on-cash)
-    declared = payload.declared_amount
+    # ── WHAT THIS DISPOSITION IS SCORED AGAINST (owner report 2026-12-05) ────────────────────────
+    # THE ENVELOPE'S OWN EXPECTED FIGURE, from the ONE home (`pickup_actual.disposition_expected`),
+    # read off the pickup row this disposition is about. It used to be a store-day DRAWER total
+    # re-derived from `daily_closing` — a second answer to a question the read path already answers,
+    # and the bigger one, so seven of eight live hand-overs on 2026-12-05 were flagged as mismatched
+    # by the bill-payment cash that is collected on the other screen. The count the DM recorded on
+    # the envelope rides along, so a correction reaches this step instead of stopping at it.
+    #
+    # Neither the client's claim nor the drawer may override it: `declared_amount` from the wire is
+    # accepted ONLY where this envelope has no pickup row at all (a disposition recorded before any
+    # collection), and the kind-specific `declared_fn` is the last resort for that same case —
+    # otherwise a screen could put the old figure back and the two paths would diverge again.
+    env_row = None
+    try:
+        env_row = ((client.schema("commcalc").table(table).select("*").eq("org_id", org_id)
+                    .eq("close_date", cdate).eq("store_code", store)
+                    .eq("employee_name", emp).limit(1).execute().data) or [None])[0]
+    except Exception as _e:                 # an unreadable envelope must not lose the disposition
+        print(f"WARN disposition expected-figure read failed ({table}): {str(_e)[:160]}")
+    expected = _pickup_actual.disposition_expected(env_row, table)
+    declared = expected["amount"]
     if declared is None:
-        declared = declared_fn(client, org_id, cdate, store, emp)
+        declared = payload.declared_amount
+        if declared is None:
+            declared = declared_fn(client, org_id, cdate, store, emp)
     amount = payload.deposit_amount
     slip = payload.deposit_slip if disp == "deposited" else None
     if slip and "," in str(slip):
@@ -8206,18 +8239,30 @@ def _record_deposit_impl(payload: RecordDepositIn, org_id: str, table: str, decl
     upd["deposit_amount"] = (float(amount) if amount not in (None, "") else None)
     upd["declared_amount"] = (round(_f(declared), 2) if declared is not None else None)
     upd["deposit_ocr"] = ocr
-    if upd["deposit_amount"] is not None and upd["declared_amount"] is not None:
-        matched = abs(upd["deposit_amount"] - upd["declared_amount"]) <= 1.0
-        upd["deposit_matched"] = matched
-        upd["deposit_flagged"] = not matched
-    else:
-        upd["deposit_matched"] = None
-        upd["deposit_flagged"] = False
+    # THE VERDICT COMES FROM THE SAME HOME, AND IT REFUSES RATHER THAN ACCUSES. A figure on a basis
+    # that cannot be compared with a count of the whole envelope lands `matched = None` /
+    # `flagged = False` with the reason stated, never a red flag and never a tie — the identical
+    # posture `pickup_actual.gate_on_basis` already takes on the DM's count at pickup time.
+    # Where the envelope itself has no expected figure the FALLBACK is scored exactly as it was
+    # before this change (a disposition recorded with no collection behind it keeps its old
+    # verdict); where the envelope HAS one, the envelope's basis decides.
+    _scored = expected if expected["amount"] is not None else {
+        "amount": upd["declared_amount"], "comparable": upd["declared_amount"] is not None,
+        "reason": expected["reason"]}
+    _verdict = _pickup_actual.disposition_match(_scored, upd["deposit_amount"])
+    upd["deposit_matched"] = _verdict["matched"]
+    upd["deposit_flagged"] = bool(_verdict["flagged"])
     client.schema("commcalc").table(table).upsert(
         upd, on_conflict="org_id,close_date,store_code,employee_name").execute()
     return {"ok": True, "disposition": disp, "deposit_amount": upd.get("deposit_amount"),
             "declared_amount": upd.get("declared_amount"), "matched": upd.get("deposit_matched"),
-            "flagged": upd.get("deposit_flagged"), "ocr": ocr}
+            "flagged": upd.get("deposit_flagged"), "ocr": ocr,
+            # WHICH figure this was scored against, whether it could be scored at all, and the count
+            # already on the envelope — so the screen states the basis instead of the human guessing
+            # why a hand-over is or is not flagged.
+            "expected_source": expected["source"], "amount_basis": expected["amount_basis"],
+            "comparable": _verdict["comparable"], "basis_reason": _verdict["reason"],
+            "counted_at_pickup": expected["counted"], "variance": _verdict["variance"]}
 
 
 @router.post("/pickup/deposit")

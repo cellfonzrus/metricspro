@@ -465,11 +465,16 @@ check("J12 the board CARRIES the counter back, so a count made here is attributa
 # and no figure at all, so a hand-over short by $200 looked exactly like one that tied.
 print("\n== J-b. a hand-over records an amount, scored like a deposit ==")
 _DEP = _ROUTER.split("def _record_deposit_impl")[1].split("@router.post(\"/pickup/deposit\")")[0]
+# RE-ANCHORED 2026-12-05 (owner report, index §48.9): the FACT this lock protects is unchanged —
+# one comparison, one flag, for both dispositions — but the comparison is no longer spelled here.
+# It is `pickup_actual.disposition_match`, called ONCE after the disposition branch, so the old
+# text anchor would have passed vacuously on a writer that had stopped comparing at all.
 check("Jb1 the declared comparison and the mismatch flag run for BOTH dispositions — one "
       "mechanism, not a branch that records money on one path and nothing on the other",
       _DEP.index('upd["deposit_amount"] =') > _DEP.index('if disp == "handed_to_mgmt":')
       and 'if disp == "handed_to_mgmt":' in _DEP
-      and _DEP.count('upd["deposit_flagged"] = not matched') == 1)
+      and _DEP.count("_pickup_actual.disposition_match(") == 1
+      and _DEP.count('upd["deposit_flagged"] = bool(_verdict["flagged"])') == 1)
 check("Jb2 the SLIP stays particular to a deposit — only a deposit has one, so a hand-over never "
       "uploads or OCRs anything",
       'slip = payload.deposit_slip if disp == "deposited" else None' in _DEP)

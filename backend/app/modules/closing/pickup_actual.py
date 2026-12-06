@@ -374,3 +374,171 @@ def day_variance(rows):
     out.update({"variance": cf["variance"], "status": cf["status"], "comparable": True,
                 "reason": None})
     return out
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# WHAT A DISPOSITION IS SCORED AGAINST — ONE HOME (owner report 2026-12-05)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# The owner's words: *"Rajiv just tried to update the cash at 5135 before picking up and corrected
+# the amount but the share did not correct the amount and it took around 668 as it was showing
+# earlier and went to the management step"*.
+#
+# WHAT WAS ACTUALLY WRONG, MEASURED ON THE LIVE ROWS BEFORE TOUCHING THE CODE (2026-12-05, house
+# org, read-only). Eight envelopes were opened and counted between 23:02 and 23:09 UTC and then
+# handed to management. Every count LANDED. What the hand-over then stored as the figure to score it
+# against was the WHOLE DECLARED DRAWER:
+#
+#     B-196 · 12-01   envelope $661.84   counted $370.00   stored expected $1,340.00   FLAGGED
+#     B-196 · 12-02   envelope $380.40   counted $373.00   stored expected $1,606.00   FLAGGED
+#     B-196 · 12-03   envelope $300.69   counted $300.00   stored expected $1,200.00   FLAGGED
+#     B-196 · 11-30   envelope $274.52   counted $268.00   stored expected   $715.00   FLAGGED
+#     B-652 · 12-01   envelope $288.19   counted $245.00   stored expected $1,326.00   FLAGGED
+#     B-652 · 12-02   envelope  $11.00   counted  $11.00   stored expected   $380.47   FLAGGED
+#     B-652 · 12-03   envelope $139.23   counted $140.00   stored expected $1,071.00   flag n/a
+#     B-652 · 11-30   envelope  $20.00   counted  $25.00   stored expected   $321.00   FLAGGED
+#
+# Seven of eight hand-overs were flagged as a mismatch, and not one of them was one: the gap is the
+# bill-payment cash, which is collected on the OTHER screen, plus the POS-versus-declared netting
+# gap the basis gate already exists to refuse.
+#
+# THE CLASS, NOT THE INSTANCE (CLAUDE.md, "A fix is a DESIGN fix or it is not a fix). The instance is
+# "the hand-over at 5135 showed the old amount". The class is:
+#
+#   **"WHAT IS THIS ENVELOPE'S EXPECTED CASH" HAD TWO ANSWERS, AND THE ONE THE DISPOSITION USED WAS
+#   NOT THE ENVELOPE'S.** The read path (`row_variance`, the pickup list, the accountability board's
+#   chips) answers it from the envelope's own mig-034 `amount` with its mig-1039 basis. The WRITE
+#   path (`_record_deposit_impl`) never read the envelope row at all: it re-derived a store-day
+#   drawer total from `daily_closing`. Two paths answering one question, which is the duplicate
+#   defect the index rules forbid — and the one that moved was the one a human reads as an
+#   accusation.
+#
+# So the figure is a FUNCTION of the envelope row, dereferenced by every writer of a disposition,
+# and the basis gate that already guards the read path guards the write path through the same home.
+# A count recorded on the envelope is the correction; this is what makes it reach the next step.
+#
+# 💰 MOVES NO MONEY. `deposit_matched` / `deposit_flagged` are review flags; no payout, ledger or
+# cash-position figure reads anything added here (the money gate stays `outflow_amount`, above).
+#
+# PURE: rows in, dicts out. Proof: backend/harness_cash_pickup.py §14. Index §48.9.
+
+#: Where a disposition's expected figure came from. VALUES, so no caller spells one.
+EXPECTED_FROM_ENVELOPE = "envelope_amount"
+EXPECTED_ENVELOPE_ABSENT = "envelope_absent"
+
+#: The tolerance a deposit/hand-over is matched within — the pre-existing $1.00 of the deposit
+#: writer, kept to the cent so this change moves no verdict it should not. House POLICY, not a
+#: tenant's vocabulary.
+DISPOSITION_TOLERANCE = 1.0
+
+
+def disposition_expected(row, table=None):
+    """PURE — THE ONE HOME for the figure a deposit or hand-over of this envelope is scored against.
+
+    `row` is the pickup row (`cash_pickup` / `billpay_pickup`) as read; `table` names which, so the
+    basis comes from `billpay_netting.pickup_amount_basis_for` exactly as it does on the read path
+    and the bill-pay sibling is never refused for lacking a column it has no reason to have.
+
+    Returns {amount, amount_basis, comparable, reason, source, counted}:
+
+      · `amount` is the envelope's OWN expected cash — `amount`, the mig-034 snapshot the pickup
+        list offered and the board's chips already score against. Never a store-day drawer total:
+        the drawer includes the bill-payment cash collected on the other screen, so scoring a bag
+        against it reports a shortage equal to money that is not missing.
+      · `amount` is None where the row carries no snapshot at all — absence, never 0.00, which
+        would read as "the envelope was expected to be empty".
+      · `comparable` / `reason` are `billpay_netting`'s judgement, through the same gate
+        `gate_on_basis` applies to the DM's count. Nothing is decided here.
+      · `counted` is the count already recorded on the envelope (None where none is), so a caller
+        can offer the correction instead of asking for the figure again.
+      · `source` says which of the two states produced this, so a reply can be honest about it.
+    """
+    r = row or {}
+    if not r:
+        return {"amount": None, "amount_basis": None, "comparable": False,
+                "reason": "no pickup row for this envelope, so it has no expected figure",
+                "source": EXPECTED_ENVELOPE_ABSENT, "counted": None}
+    from . import billpay_netting as _bn
+    basis = _bn.pickup_amount_basis_for(table, r.get("amount_basis"))
+    raw = r.get("amount")
+    amount = None if raw is None or str(raw).strip() == "" else round(_f(raw), 2)
+    comparable = bool(_bn.count_comparable(basis)) and amount is not None
+    reason = None
+    if amount is None:
+        reason = "the envelope carries no expected figure, so nothing can be scored against it"
+    elif not comparable:
+        reason = _bn.count_incomparable_reason(basis)
+    return {"amount": amount,
+            "amount_basis": (str(basis).strip().lower() if str(basis or "").strip() else None),
+            "comparable": comparable, "reason": reason, "source": EXPECTED_FROM_ENVELOPE,
+            "counted": (round(_f(r.get("actual_picked_amount")), 2) if has_actual(r) else None)}
+
+
+def disposition_match(expected, received, tolerance=DISPOSITION_TOLERANCE):
+    """PURE: the match verdict for one disposition — {matched, flagged, variance, comparable,
+    reason}, in the stored vocabulary (`deposit_matched` / `deposit_flagged`).
+
+    REFUSES RATHER THAN ACCUSES. `matched` is None and `flagged` is False whenever the question
+    cannot be asked: no figure received (not recorded is not a shortage), no expected figure, or an
+    expected figure on a basis `billpay_netting` will not compare with a count of the whole
+    envelope. A refused comparison must never land as `flagged = True` — that is the live defect
+    above, where seven true hand-overs were marked mismatched — and it must never land as
+    `matched = True` either, which would read as "it tied out".
+    """
+    exp = expected or {}
+    amount = exp.get("amount")
+    got = None if received is None or str(received).strip() == "" else round(_f(received), 2)
+    if got is None or amount is None or not exp.get("comparable"):
+        return {"matched": None, "flagged": False, "variance": None,
+                "comparable": bool(exp.get("comparable")) and amount is not None,
+                "reason": (exp.get("reason") if amount is None or not exp.get("comparable")
+                           else "no figure was recorded for this disposition")}
+    variance = round(got - amount, 2)
+    matched = abs(variance) <= _f(tolerance)
+    return {"matched": matched, "flagged": not matched, "variance": variance,
+            "comparable": True, "reason": None}
+
+
+# ── WHAT A SUMMARY OF A PICKUP SAYS (the other half of the same report) ─────────────────────────
+# "the share did not correct the amount". The pickup confirmation's email/WhatsApp summary listed
+# `amount` per envelope and totalled it, so an envelope the DM had just opened and counted was
+# announced to management at the figure the count replaced. The count is the better evidence — the
+# bag was opened and the money in it was counted — so a summary that omits it is reporting the guess
+# over the measurement. Both figures are reported, because they answer different questions, and the
+# one that was COUNTED is named as such.
+
+def reported_figures(item):
+    """PURE: what a human-facing summary must say about one envelope —
+    {declared, counted, figure, counted_wins}.
+
+    `declared` is the snapshot the screen offered; `counted` is the DM's recorded count or None;
+    `figure` is the count where one was recorded and the snapshot otherwise. Accepts either wire
+    shape (`amount`/`cash` for the snapshot, `actual_amount`/`actual_picked_amount` for the count)
+    through the same rules the writers use, so a summary can never disagree with what was stored.
+    """
+    it = dict(item or {})
+    declared = round(_f(it.get("amount") if it.get("amount") is not None else it.get("cash")), 2)
+    probe = dict(it)
+    if "actual_picked_amount" not in probe and "actual_amount" in probe:
+        probe["actual_picked_amount"] = probe.get("actual_amount")
+    counted = round(_f(probe.get("actual_picked_amount")), 2) if has_actual(probe) else None
+    return {"declared": declared, "counted": counted,
+            "figure": (counted if counted is not None else declared),
+            "counted_wins": counted is not None}
+
+
+def reported_total(items):
+    """PURE: the totals a pickup summary reports — {declared_total, counted_total, figure_total,
+    counted_rows}. `counted_total` is None when nobody counted anything (honest absence, never a
+    zero that would read as "the bags were empty"); `figure_total` counts the count where there is
+    one and the snapshot where there is not."""
+    declared = figure = counted = 0.0
+    counted_rows = 0
+    for it in items or []:
+        f = reported_figures(it)
+        declared = round(declared + f["declared"], 2)
+        figure = round(figure + f["figure"], 2)
+        if f["counted_wins"]:
+            counted = round(counted + f["counted"], 2)
+            counted_rows += 1
+    return {"declared_total": declared, "figure_total": figure,
+            "counted_total": (counted if counted_rows else None), "counted_rows": counted_rows}

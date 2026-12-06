@@ -68,10 +68,16 @@ export default function BillPayPickupPage() {
       const r: any = await api('/api/v1/closing/billpay-pickup/deposit', { method: 'POST', body: JSON.stringify({
         store_code: dep.e.store_code, close_date: dep.e.close_date || date, employee_name: dep.e.employee_name,
         disposition: dep.disposition, deposit_amount: dep.deposit_amount || undefined, handed_to: dep.handed_to || undefined,
-        declared_amount: dep.e.cash, deposit_slip: dep.slip || undefined,
+        // THE EXPECTED FIGURE IS THE SERVER'S (owner report 2026-12-05): it resolves this
+        // envelope's own amount, its basis and any count already recorded on it from the one
+        // home. A figure claimed from here was the second answer that made every hand-over
+        // read as a mismatch.
+        deposit_slip: dep.slip || undefined,
       }) })
       setMsg(dep.disposition === 'deposited'
-        ? (r.flagged ? `⚠️ Deposit ${fmt(r.deposit_amount)} vs declared ${fmt(r.declared_amount)} — flagged for review.` : `✅ Deposit recorded${r.matched ? ' — matches declared bill-pay cash.' : '.'}`)
+        ? (r.flagged ? `⚠️ Deposit ${fmt(r.deposit_amount)} vs expected ${fmt(r.declared_amount)} — flagged for review.`
+          : r.comparable === false ? `✅ Deposit recorded — not scored: ${r.basis_reason || 'the expected figure counts a different cash than the envelope holds'}.`
+          : `✅ Deposit recorded${r.matched ? ' — matches declared bill-pay cash.' : '.'}`)
         : '✅ Marked handed to management.')
       setDep(null); load()
     } catch (e: any) { setMsg('❌ ' + (e?.message || e)) }
