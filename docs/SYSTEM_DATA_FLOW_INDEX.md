@@ -273,6 +273,7 @@ Primary code homes:
 | CORE-68 | **Verifying a credential is not the same as refusing without it** | The house security pass of 2026-12-04 found `POST /commcalc/data-sources/sweep/run-due` reachable with **no credential at all** by anyone on the internet, naming any tenant in the query string — and that sweep signs into that tenant's carrier and vendor portals with their STORED passwords and returns the pull results inline. Nothing was smuggled: the `/run-due` paths are deliberately allowlisted PUBLIC so a JWT-less `pg_cron` can reach each handler's own secret check (§CORE-48/50/59), and this handler's second, "a person asked for this now" branch guarded itself with `require_org`, which checks that an org id is NON-EMPTY and authenticates nobody. That branch's scope note is dated 2026-07-26 and was true then — every route required a JWT, so the middleware had already established who the caller was. The allowlisting removed that authentication **in another file**, months later, and the handler went on claiming to be "an ordinary authenticated call". `harness_public_allowlist_lock.py` §H had already proved that every cron door VERIFIES the secret through the one home; **no check asked what a door does when the verification says no**. Of the 40 `/run-due` and `/promote-due` doors on the platform, exactly ONE had the shape — the other 39 refuse outright — so the measurement was the fix's own scope. The interactive branch now asks `_require_import_admin`, the import channel's one home (§COMMCALC-96), and the rule is locked platform-wide: a cron door must either REFUSE when the secret is false or REACH the caller, where *declaring* an `authorization` parameter and not using it is not reaching — the un-wired shape this check's own first spelling missed, caught by its disarm test. ★ NO CRON LOCKOUT ★: the gate may never sit on the scheduler's path, and that half is asserted separately, because a user right there would stop every tenant's sweep. |
 | CORE-69 | **A carrier is a kind of tenant you can decide about, and the two axes subtract independently** | *"in teh super admin when setting up teh tenants individually for the specifica carrier, we should have perminssions liekwe set up 2 categories as wireless and ups it shoudl also have verizon , boost cricket, total and whatever the user adds to allow them the reports or uploads they need or even reporting , make it like we did for roles / config and ups and wireless"* (owner 2026-12-04; asked whether a carrier should decide only reports and uploads or modules and pages as well, the owner chose modules and pages as well). §CORE-65 made the BUSINESS TYPE a subject the super admin decides about and folded its two grains into one grid. A CARRIER was not such a subject on that screen, although the platform had scoped reports and uploads by carrier since mig 1010: that scope was reachable only as a comma-separated TEXT FIELD on another screen (`/admin/carrier-documents`), one report at a time, so the answer existed and could not be read off the surface the decision is made on. Modules and pages had no carrier grain at all. Which five places answered "what does an applies-to list MEAN" before one rule was given a home, which axis decides first and why either one alone is enough to hide a module, why a tenant declaring TWO carriers has its page list withheld rather than guessed, and what fails the build if a surface derives its own carrier list? |
 | CORE-70 | **A gate cannot protect what is already world-readable — and the one that tried closed every public door on our own employee** | Found from OUTSIDE by the daily adversarial access probe (run 340, 2026-12-05, module `billing`), signed in as a real NY LOGISTICS sales rep. `GET /api/v1/billing/public-pricing` answered a stranger **200** and the employee **403 `not_your_access`**; so did `/health`, `/core/signup-status`, `/core/password-policy/public`, and the emailed one-use links an employee opens while signed in — their own HR onboarding, their own Form W-9, any notification download. **85 declared-public operations, 17 of them GETs.** `RepSurfaceMiddleware` is a THIRD, always-on gate over the same requests and it asked only `rep_surface.api_allowed`, the confined employee's own surface, never whether the platform had DECLARED the path public. The class is §CORE-48's exactly — "is this path public" has one home, `tenant_middleware.public_surface_allows`, and a second independent gate did not dereference it — and the refusal bought no protection at all, because every one of those paths is reachable with no credential whatsoever. Why the controls could not see it (every stand-down sweep on the platform asked the STRANGER's question and none asked the employee's), why the stand-down is exactly as wide as the declaration and no wider, and what fails the build if the gate stops asking. ★ NO LOCKOUT ★ |
+| CORE-71 | **A gate that cannot answer is not a gate** | Found from OUTSIDE by the daily adversarial access probe (run 341, 2026-12-06, module `chat`) on a run its own verdict called clean, by sweeping all **186 id-keyed GET operations** as a confined NY LOGISTICS rep with a value no id column can hold. 172 answered an honest `403`; **six answered a masked 500** — three chat paths, two helpdesk, one hr. The discriminator was Postgres' own cast: a uuid-shaped value reached the gate, anything else made PostgREST refuse the filter before `_require_channel_member` could put its question. Nothing leaked and nobody was let in — it fails closed — but a gate whose refusal depends on the store being reachable is NOT the gate the in-process harnesses prove, because every one of them passes a well-formed id. One home `core/stored_id.can_name_a_stored_row`, refusing the identifier's SHAPE before the store is asked, with the SAME refusal an unknown id gets so the status code is never an existence oracle. Seven chokepoints wired, four raw helpdesk filters and two raw hr reads folded into shared reads, and the lock found three siblings the production sweep could not reach. ★ NO LOCKOUT ★ |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -27672,6 +27673,7 @@ status word rather than a blank that reads as nil.
 | CORE-68 | core, commcalc |
 | CORE-69 | core, commcalc |
 | CORE-70 | core |
+| CORE-71 | core, chat, helpdesk, hr |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -27690,7 +27692,6 @@ it is removed.
 |---|---|
 | approvals | the approvals engine is covered only by `harness_approvals_engine.py`; no section describes it |
 | asset | its paths appear in passing in §34 only; no section documents the asset module itself |
-| helpdesk | undocumented |
 | recovery | undocumented |
 | remediation | undocumented |
 
@@ -61259,6 +61260,106 @@ included — the call that flips the global enforce-login flag. Not a leak: the 
 `_require_super_admin` refuses it, and a rep-surface grant is a MAXIMUM, never a mandate
 (§CORE-33.6). Recorded as a defence-in-depth note, not repaired in this PR.
 
+
+## §CORE-71 A GATE THAT CANNOT ANSWER IS NOT A GATE (access probe run 341, 2026-12-06)
+
+Found from OUTSIDE by the daily adversarial access probe (§CORE-42), module `chat`, signed in as a
+real NY LOGISTICS sales rep — the confined-employee shape. The probe's own verdict on `chat` was
+**clean**; this came from the BLAST-RADIUS question afterwards, as every finding but one has.
+
+### §CORE-71.1 What was measured, on production
+
+Every one of the **186 id-keyed GET operations** the deployed platform serves, sent as a confined
+employee with a value no id column can hold (`zzz-not-an-id`):
+
+| answer | count | what it means |
+|---|---|---|
+| `403` | 172 | the gate fired and refused — the right answer |
+| `404` / `400` / `422` | 7 | the handler's own refusal |
+| `200` | 1 | a false zero, recorded in §CORE-71.6 below — NOT this fix |
+| **`500`** | **6** | **the gate was asked and could not answer** |
+
+The six: `GET /api/v1/chat/channels/{id}/messages`, `.../members`, `.../attachments/sign`,
+`GET /api/v1/helpdesk/tickets/{tid}`, `.../tickets/{tid}/attachments/{aid}/url`,
+`GET /api/v1/hr/onboarding/me/task/{task_id}/document/{file_id}`. Each answered
+`{"detail":"A system error occurred. Reference: …"}`.
+
+The discriminator is Postgres' own cast, established by bisecting the input: a dashed uuid, a BARE
+HEX uuid and an upper-case uuid all answered the honest `403 you are not a member of this
+conversation`; `123`, `general`, `{channel_id}`, a space and `' or 1=1--` all answered `500`.
+PostgREST refuses the filter, the client raises, `HardeningMiddleware` masks it.
+
+**Nothing leaked and nobody was let in — it fails closed.** The defect is not exposure.
+
+### §CORE-71.2 The class, named before the fix
+
+> **A refusal that depends on a store lookup cannot be GIVEN when the identifier cannot be stored.**
+
+`_require_channel_member` asks the store "is this employee a member of this channel". Hand the store
+an id its column cannot hold and *the question is never put* — so the gate's answer is a crash, not a
+refusal. A gate whose refusal depends on the store being reachable is **not the gate the in-process
+harnesses prove**: every one of them passes a well-formed id, which is precisely the input that
+works.
+
+The instance is "chat 500s on a bad channel id". The class is "the shape of an identifier is refused
+by the store, after the gate, instead of before it".
+
+### §CORE-71.3 The one home
+
+`backend/app/core/stored_id.py` — `can_name_a_stored_row(value, kind="uuid")`. True when the value
+*could* name a row under that key, never that such a row exists.
+
+- **Total by construction.** Any input, of any type, returns True or False; nothing raises. A
+  predicate that throws while deciding whether to refuse is the defect this module closes.
+- **Mirrors Postgres' parser, not Python's.** The braced form Postgres accepts is accepted; the
+  `urn:uuid:` form `uuid.UUID` accepts and Postgres does not is refused.
+- **The kind is declared.** A TEXT-keyed column holds `general` perfectly well, so asking `uuid` of
+  it would invent a refusal the store never made. An undeclared kind answers False.
+
+### §CORE-71.4 No existence oracle, and ★ NO LOCKOUT ★
+
+The shape refusal is **the same refusal an unknown id gets** — `403 you are not a member of this
+conversation` in chat, the handler's own `404` elsewhere. If malformed and not-yours answered
+differently, the status code would tell a stranger which conversations exist.
+
+And the guard refuses a SHAPE, never a conversation: a uuid-shaped id is still put to the store. The
+integration test proves that by what the store was actually ASKED, not by the status code, because
+both answers are `403`.
+
+### §CORE-71.5 The siblings, all in the same PR
+
+Seven chokepoints dereference the one home. Four raw by-id filters in helpdesk and two raw reads in
+hr were FOLDED INTO shared chokepoints rather than guarded in place, so there is no second copy to
+drift:
+
+| module | chokepoint | what it covers |
+|---|---|---|
+| chat | `_is_member` | every `_require_channel_member` path (13 operations) |
+| chat | `_channel_row` (new) | the two handlers that look a channel up before membership |
+| chat | `_message_in_channel`, `_reactions_for`, `_member_ids`, `_bump`, `leave_channel`, `update_channel` | the message- and membership-keyed reads and writes |
+| helpdesk | `_rows_by_id` (new) | the single by-id read, replacing four raw filters; plus the delete and comment paths |
+| hr | `_onboarding_row` (new) | `_doc_row`, `onboarding_doc_url`, `onboarding_signature_url` and the document delete |
+
+★ **Three of those the production sweep could not reach** — `_member_ids`, `_reactions_for` and
+helpdesk's `_ticket_support_case` sit behind paths the rep gate refuses first. The LOCK found them,
+which is the argument for writing the lock before declaring the sweep complete.
+
+### §CORE-71.6 Not fixed here, and said plainly
+
+`GET /api/v1/commcalc/rep-tier-targets/{period}` answers **`200` with empty `reps` and `ladders`**
+for an unparseable period, while its sibling `GET /api/v1/commcalc/coaching/{period}` answers
+`400 Unrecognized period 'zzz-not-an-id'`. That is the §CORE-66 class — a period that is not a
+period must be REFUSED, never answered as an empty month — at a landing §CORE-66 did not reach. The
+sibling set is **105 period-keyed operations**; repairing one of them is the patchwork CLAUDE.md
+forbids, and the period one home belongs to the commission agent's work, not to a security pass.
+**Reported, not repaired.**
+
+The chat Realtime surface is also unmeasured and unrepaired: `chat/realtime.publish` broadcasts with
+`"private": False` to topics a confined employee can CONSTRUCT for all eleven colleagues the chat
+directory names (`chat-user:<org_id>:<employee_id>`, both halves handed out by `GET /chat/me` and
+`GET /chat/directory`). The payload is deliberately a hint and not a body, so no message content
+rides it — but no HTTP gate covers that surface and the probe cannot reach it without the project's
+public anon key in the environment. **Stated as a gap, never as a pass.**
 
 ## §COMMCALC-99. A WARNING THAT NAMES A SETTING MUST REACH THAT SETTING (owner 2026-12-04)
 
