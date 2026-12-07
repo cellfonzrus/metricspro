@@ -75,9 +75,18 @@ def candidates():
     return out
 
 
+#: THE DECLARED SET — the modules that supply the ingest contract today, written out. A bare
+#: `len(found) >= 3` is forbidden here (`harness_subject_set_lock.py` B1, and it caught exactly that
+#: on this file): a lower bound passes when discovery breaks AND when it finds something nobody
+#: looked at. Equality fails in both directions, which is the point — a new module of this shape
+#: must be looked at and added, and a module that stops supplying the contract must be explained.
+EXPECTED_CONTRACT_MODULES = {"pos_report_sweep", "processor_backoffice_sweep",
+                             "supplier_invoice_sweep"}
+
 print("== §A  EVERY MODULE THAT SUPPLIES THE CONTRACT HAS A DOOR ==")
 found = candidates()
-ok(len(found) >= 3, "the contract is supplied by %d modules: %s" % (len(found), ", ".join(found)))
+eq(set(found), EXPECTED_CONTRACT_MODULES,
+   "the modules that supply the ingest contract are exactly the declared set")
 registered = {m.__name__.rsplit(".", 1)[-1] for m in R._DELIVERY_INGESTS.values()}
 missing = [m for m in found if m not in registered]
 eq(missing, [],
