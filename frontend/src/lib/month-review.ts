@@ -61,7 +61,11 @@ export type MonthReviewPack = {
     classification: Record<string, ClassificationCoverage>
     classification_note: string
     device_vocabulary: { declared: boolean; departments: string[]; basis: string }
-    profit: Record<string, { readable: boolean; reason: string }>
+    profit: Record<string, { readable?: boolean; measured?: boolean; reason: string }>
+    /** Store rows the BOOKS name and the sale feed never does — usually a duplicate mapping row.
+     *  Reported, never merged: two rows the tenant declared are two stores here. */
+    books_only_stores?: string[]
+    books_only_note?: string
   }
   params?: Record<string, string | number | boolean>
   error?: string

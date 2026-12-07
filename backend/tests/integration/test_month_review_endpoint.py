@@ -153,6 +153,14 @@ def wired(monkeypatch, fake_supabase):
     fake_supabase.seed("storeops.stores", _stores())
     fake_supabase.seed("storeops.tenants", [{"org_id": o} for o in TENANTS])
     fake_supabase.seed("commcalc.daily_sales_feed", _feed())
+    # EACH TENANT DECLARES ITS OWN VOCABULARY (owner directive 2026-10-30). The house default is
+    # deliberately not relied on here: a test that leans on it is a test of one tenant's POS labels
+    # dressed up as a test of the feature.
+    fake_supabase.seed("commcalc.accessory_config",
+                       [{"org_id": o, "departments": ["Accessories"],
+                         "categories": ["Accessories"], "product_keywords": [],
+                         "box_departments": ["Handsets"], "setup_fee_keywords": []}
+                        for o in TENANTS])
     fake_supabase.holder = holder
     return fake_supabase
 
@@ -232,12 +240,20 @@ def test_B2_one_tenants_login_reaches_no_other_tenants_pack(wired, api_client, o
     """The security pass the 2026-10-30 rule requires: a tenant-scoped read is where cross-tenant
     leakage lives, and an administrator of one tenant is still a stranger to the next."""
     for other in [o for o in TENANTS if o != org]:
-        r = _get(api_client, wired, other, ADMIN)
-        # the login is minted in `org`; asking for `other` must not answer with `other`'s money
-        if r.status_code == 200:
-            body = r.text
-            for code in _codes(other):
-                assert code not in body, f"{org}'s administrator read {other}'s store {code}"
+        # SIGNED IN TO `org`, ASKING FOR `other` — the exact shape the 2026-11-30 security pass
+        # found on the Weekly Performance Review: `pick_membership` falls back to the login's own
+        # default row when the asked org is not one of its memberships, so without the door's own
+        # tenant check an administrator resolved as an admin of their OWN tenant and the pack was
+        # then built for the tenant the query named.
+        headers = {"authorization": "Bearer t", "x-active-org": other}
+        wired.holder["auth"] = f"{TENANTS.index(org)}-{ADMIN}"
+        r = api_client.get(PACK, params={"org_id": other, "period": PERIOD}, headers=headers)
+        assert r.status_code == 403, f"{org}'s administrator reached {other} ({r.status_code})"
+        body = r.text
+        for code in _codes(other):
+            assert code not in body, f"{org}'s administrator read {other}'s store {code}"
+        for market in OWN_MARKETS[other]:
+            assert market not in body
 
 
 @pytest.mark.parametrize("org", TENANTS)
@@ -255,16 +271,27 @@ def test_B3_the_pdf_bytes_carry_no_other_tenants_words(wired, api_client, org):
 
 # ── §C a half nobody could read says so, and never zero ───────────────────────────────────────────
 @pytest.mark.parametrize("org", TENANTS)
-def test_C1_an_unreadable_profit_and_loss_is_none_with_a_reason(wired, api_client, org):
-    """No books are seeded, so every store's P&L half must be absent WITH a sentence. A zero in a
-    profit column reads as "measured, and it was nothing" — the fake-zero class."""
+def test_C1_every_profit_cell_is_a_figure_or_an_absence_with_a_reason(wired, api_client, org):
+    """THE INVARIANT, at the door. No books are seeded, and `profit_by_store` still answers — it
+    derives the statement from the same feed — so this is NOT a test that the P&L is missing. It is
+    the test that there is no third state: a cell either carries the statement's figures, or it
+    carries None WITH a sentence saying why. A 0 standing in for an absence is the fake-zero class,
+    and a profit column is the worst place to tell it. The unreadable-month case is pinned DB-free
+    in `harness_month_review.py`, where a statement can be made to refuse.
+    """
     pack = _pack(api_client, wired, org)
+    seen_figure = False
     for row in pack["stores"]:
         for m in pack["months"]:
             cell = row["months"][m]
-            assert cell["pl"] is None, "a profit nobody read is absent, not zero"
-            assert cell["net_income"] is None
-            assert cell["pl_reason"], "and the absence carries why"
+            if cell["pl"] is None:
+                assert cell["pl_net_income"] is None, "the flat key and the block must agree"
+                assert cell["pl_reason"], "an absent profit must carry why"
+            else:
+                assert not cell["pl_reason"], "a measured profit carries no excuse"
+                seen_figure = True
+    # NON-VACUITY: at least one real statement row, or the loop above proves nothing.
+    assert seen_figure, "the fixture produced no statement row for the invariant to hold over"
 
 
 @pytest.mark.parametrize("org", TENANTS)
@@ -284,7 +311,7 @@ def test_C3_the_sales_half_is_measured_even_when_the_books_are_not(wired, api_cl
     pack = _pack(api_client, wired, org)
     total = pack["totals"]["months"][pack["latest"]]
     assert (total.get("revenue") or 0) > 0, total
-    assert (total.get("accessory_revenue") or 0) > 0, total
+    assert (total.get("accessory_rev") or 0) > 0, total
 
 
 # ── §D the window ─────────────────────────────────────────────────────────────────────────────────
@@ -336,3 +363,32 @@ def test_E3_a_market_nobody_declared_yields_an_empty_pack_not_everything(wired, 
     pack = _pack(api_client, wired, HOUSE, markets="Atlantis")
     assert pack["stores"] == []
     assert pack["scope_label"] == "Atlantis"
+
+
+# ── §F the month in progress ──────────────────────────────────────────────────────────────────────
+def test_F1_the_default_window_ends_at_the_month_that_CLOSED(wired, api_client):
+    """FOUND IN THE FIRST LIVE RUN, 2026-12-07. With no `period` the pack ended at the month in
+    progress, so seven days of December sat beside the whole of November and the headline announced
+    revenue -83%. Every figure was right and the sentence was a lie. The default is now the last
+    month that closed, decided in `month_review.default_period`."""
+    from datetime import date
+    r = api_client.get(PACK, params={"org_id": HOUSE}, headers=_as(wired, HOUSE, ADMIN))
+    assert r.status_code == 200, r.text
+    today = date.today()
+    closed = f"{today.year - 1}-12" if today.month == 1 else f"{today.year}-{today.month - 1:02d}"
+    body = r.json()
+    assert body["months"][-1] == closed
+    assert body["coverage"]["partial_months"] == [], "a closed month is never partial"
+
+
+def test_F2_a_caller_who_asks_for_the_month_in_progress_is_told_which_one(wired, api_client):
+    """Asking for it anyway is allowed — a manager mid-month wants the month so far. What is not
+    allowed is letting it read as a fall, so the month is NAMED and the sentence travels into the
+    PDF as well as onto the screen."""
+    from datetime import date
+    today = date.today()
+    this_month = f"{today.year}-{today.month:02d}"
+    body = _pack(api_client, wired, HOUSE, period=this_month)
+    assert body["coverage"]["partial_months"] == [this_month]
+    note = body["coverage"]["partial_note"] or ""
+    assert "part" in note.lower() and "never as a fall" in note.lower(), note

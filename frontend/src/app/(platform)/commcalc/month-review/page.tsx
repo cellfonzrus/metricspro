@@ -242,6 +242,15 @@ export default function MonthReviewPage() {
                    + 'comparable with the other months, so they are withheld rather than shown.'}
             </div>
           )}
+          {/* A STORE WITH BOOKS AND NO SALES, measured live on LuxeLink NY 2026-12-07: two
+              store_mapping rows for one store split its statement money, and the row with no
+              sales reads as a store that stopped selling. Reported, never merged — the repair is
+              a mapping row the owner owns. */}
+          {!!pack.coverage?.books_only_note && (
+            <div className="card" style={{ ...card, fontSize: 12, color: 'var(--text2)' }}>
+              ⚠︎ {pack.coverage.books_only_note}
+            </div>
+          )}
           {pack.coverage?.device_vocabulary?.declared === false && (
             <div className="card" style={{ ...card, fontSize: 12, color: 'var(--text2)' }}>
               ⚠︎ This company has not declared which POS departments are device departments, so no

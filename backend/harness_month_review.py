@@ -67,6 +67,36 @@ check("a month that cannot be parsed returns no window rather than guessing toda
       mr.months_window("whenever", 4) == [])
 check("a count below one is refused", mr.months_window("2026-11", 0) == [])
 
+# ── A2 · a month still being traded is not a month that collapsed ────────────────────────────────
+print("\nA2 · the month in progress is named as partial, never read as a fall")
+
+#: FOUND IN THE FIRST LIVE RUN, 2026-12-07. Asked for "this month" on the 7th, the pack compared
+#: seven days of December against the whole of November and announced revenue **-83%** and net
+#: income -$84,814 in its headline. Every figure was right and the sentence was a lie: the month
+#: had not collapsed, it had not finished. Two answers, and both are needed — the window must END
+#: at the last COMPLETE month by default, and a caller that asks for the month in progress anyway
+#: must be told which month that is.
+check("asked for the month in progress, the default window ends at the month BEFORE it",
+      mr.default_period("2026-12-07") == "2026-11")
+check("on the first of a month, the default is still the month that closed",
+      mr.default_period("2027-01-01") == "2026-12")
+check("a day it cannot read gives nothing rather than guessing a month",
+      mr.default_period("whenever") == "")
+
+PARTIAL = mr.fold(["2026-11", "2026-12"], {"2026-11": {}, "2026-12": {}}, {},
+                  store_key_of=lambda v: v, field_coverage={},
+                  company_label="X", partial_months=["2026-12"])
+check("a pack asked for the month in progress names it",
+      PARTIAL["coverage"]["partial_months"] == ["2026-12"])
+check("...in a sentence that says the comparison is not like for like",
+      "part" in (PARTIAL["coverage"]["partial_note"] or "").lower()
+      and "December 2026" in (PARTIAL["coverage"]["partial_note"] or ""),
+      f"got {PARTIAL['coverage'].get('partial_note')!r}")
+check("the warning reaches the PDF, where nobody can hover a cell for it",
+      any("part" in str(b).lower()
+          for sec in mr.pdf_payload(PARTIAL, scope_label="NY", generated="x")["sections"]
+          for b in (sec.get("items") or []) + ([sec.get("text")] if sec.get("text") else [])))
+
 
 # ── the fixture: two stores, four months, one of them not yet open ───────────────────────────────
 MONTHS = ["2026-08", "2026-09", "2026-10", "2026-11"]
@@ -133,9 +163,27 @@ COVERAGE = {"2026-08": {"fields": ("contract_type",), "rows": 2543, "populated":
             "2026-10": {"fields": ("contract_type",), "rows": 2441, "populated": 133},
             "2026-11": {"fields": ("contract_type",), "rows": 3351, "populated": 1321}}
 
+#: THE STORE-MONTH'S WHOLE POS MONEY, as the ROUTER hands it over: already passed through
+#: `revenue_scope.unclassified_addend`, so this module never sees the switch and cannot re-decide
+#: the policy next to the money (the shape `daily_incentive` settled on, §COMMCALC-84). Keyed by the
+#: SALE FEED's spelling, like TALLY, so the same fold key joins both.
+MONEY = {
+    "2026-08": {"957 Pennsylvania Avenue": {"revenue": 77217.26, "gross_profit": 5654.02}},
+    "2026-09": {"957 Pennsylvania Avenue": {"revenue": 79178.11, "gross_profit": 7543.38}},
+    "2026-10": {"957 Pennsylvania Avenue": {"revenue": 78582.49, "gross_profit": 13479.22}},
+    "2026-11": {"957 Pennsylvania Avenue": {"revenue": 99057.90, "gross_profit": 24541.11},
+                "64 Graham Ave": {"revenue": 5981.20, "gross_profit": 1140.00}},
+}
+
 PACK = mr.fold(MONTHS, TALLY, PROFIT, store_key_of=fold_key, field_coverage=COVERAGE,
                device_vocabulary=(("Handset", "BrandedHandset"), "declared"),
-               company_label="Luxelink Wireless LLC")
+               company_label="Luxelink Wireless LLC", money_by_month=MONEY)
+
+#: The SAME pack with no money handed over — a caller that did not measure the POS money must get
+#: an absence for it, not a zero.
+PACK_NO_MONEY = mr.fold(MONTHS, TALLY, PROFIT, store_key_of=fold_key, field_coverage=COVERAGE,
+                        device_vocabulary=(("Handset", "BrandedHandset"), "declared"),
+                        company_label="Luxelink Wireless LLC")
 
 
 def store(key):
@@ -156,6 +204,82 @@ check("the declared code and market come from the books' own row, not from a sec
       penn["store_code"] == "957" and penn["market"] == "NY")
 check("a store the books name and the feed does not still appears",
       store("64 Graham Ave") is not None)
+
+
+# ── B2 · the two headline figures of the pack the owner asked us to reproduce ─────────────────────
+print("\nB2 · POS revenue and gross profit are the pack's headline, and they are the CALLER'S")
+
+check("POS revenue and gross profit lead the sale half, as they do on the delivered pack",
+      [m["key"] for m in mr.METRICS if m["source"] == "sales"][:2] == ["revenue", "gross_profit"])
+check("they are money, not counts",
+      all(m["kind"] == "money" for m in mr.METRICS
+          if m["key"] in ("revenue", "gross_profit")))
+check("the figure is the one the caller measured, to the cent",
+      store("957 Pennsylvania Ave")["months"]["2026-11"]["revenue"] == 99057.90
+      and store("957 Pennsylvania Ave")["months"]["2026-11"]["gross_profit"] == 24541.11)
+check("both spellings of one store fold onto the SAME money row",
+      store("957 Pennsylvania Ave")["months"]["2026-08"]["revenue"] == 77217.26)
+check("a month the store was not trading carries no money, not zero money",
+      store("64 Graham Ave")["months"]["2026-08"]["revenue"] is None
+      and store("64 Graham Ave")["months"]["2026-08"]["gross_profit"] is None)
+check("the month it DID trade carries the money",
+      store("64 Graham Ave")["months"]["2026-11"]["revenue"] == 5981.20)
+check("the company total is the sum of the stores' measured money",
+      abs(PACK["totals"]["months"]["2026-11"]["revenue"] - (99057.90 + 5981.20)) < 1e-6,
+      f"got {PACK['totals']['months']['2026-11']['revenue']}")
+check("the change between two measured months is stated",
+      PACK["totals"]["change"]["revenue"]["previous"] == 78582.49)
+check("A CALLER THAT DID NOT MEASURE THE MONEY GETS AN ABSENCE, NEVER A ZERO",
+      all(r["months"][m]["revenue"] is None
+          for r in PACK_NO_MONEY["stores"] for m in MONTHS),
+      "a pack with no money handed over must not publish $0 revenue for every store")
+check("...and its company total is absent too, rather than a measured nothing",
+      PACK_NO_MONEY["totals"]["months"]["2026-11"]["revenue"] is None)
+
+
+# ── B3 · a store the BOOKS name and the feed never does ──────────────────────────────────────────
+print("\nB3 · a store with books and no sales is NAMED, never merged away")
+
+#: MEASURED LIVE on LuxeLink NY, 2026-12-07. `commcalc.store_mapping` carries TWO rows for one
+#: store — "957 Pennsylvania Ave" (code 957) and "957 Pennsylvania Avenue" (code LUX-NY-PENN) — so
+#: the store resolver, correctly, answers each spelling as itself and November's statement money
+#: SPLITS: $7,590.57 beside the sales and a further -$753.18 stranded on a row with no sales at
+#: all. 902 Ave U splits the same way (-726.90 / +243.40). The pack must not merge them: that would
+#: be guessing that two declared stores are one, and the repair is a mapping row the owner owns.
+#: What it MUST do is say which rows have books and no sales, so a reader cannot misread the pair.
+#: `CANON` deliberately folds the two 957 spellings, so the SPLIT is staged on the other live pair:
+#: "902 Ave U" (code Ave U) carries books, "902 Avenue U" (code LUX-NY-AVENUEU) carries the sales,
+#: and no mapping row joins them.
+BOOKS_ONLY = {m: {"stores": [
+    {"store": "902 Ave U", "store_label": "902 Ave U", "store_code": "Ave U",
+     "market": "NY", "revenue": 0.0, "cogs": 0.0, "opex": 753.18, "gross_profit": 0.0,
+     "net_income": -753.18}]} for m in MONTHS}
+PACK_SPLIT = mr.fold(MONTHS, TALLY, BOOKS_ONLY, store_key_of=fold_key, field_coverage=COVERAGE,
+                     device_vocabulary=(("Handset",), "declared"),
+                     company_label="Luxelink Wireless LLC", money_by_month=MONEY)
+
+check("the books-only store gets a row of its own rather than being dropped",
+      any(r["store_key"] == "902 Ave U" for r in PACK_SPLIT["stores"]))
+check("the pack REPORTS it as a store the sale feed never names",
+      PACK_SPLIT["coverage"]["books_only_stores"] == ["902 Ave U"],
+      f"got {PACK_SPLIT['coverage'].get('books_only_stores')}")
+check("...with a sentence a reader can act on, naming the mapping rows",
+      "mapping" in (PACK_SPLIT["coverage"]["books_only_note"] or "").lower()
+      and "902 Ave U" in (PACK_SPLIT["coverage"]["books_only_note"] or ""),
+      f"got {PACK_SPLIT['coverage'].get('books_only_note')!r}")
+check("NOTHING IS MERGED: its figures are not added to the store that does have sales",
+      PACK_SPLIT["totals"]["months"]["2026-11"]["pl_net_income"] == -753.18,
+      "the pack must report the split, never guess the two rows are one store")
+check("a pack with no such store says so with an empty list and no note",
+      PACK["coverage"]["books_only_stores"] == []
+      and not PACK["coverage"]["books_only_note"])
+check("a pack of CLOSED months says nothing about partial months either",
+      PACK["coverage"]["partial_months"] == [] and not PACK["coverage"]["partial_note"])
+check("and the note reaches the PDF's method page, where the reader of the file sees it",
+      any("mapping" in str(b).lower()
+          for sec in mr.pdf_payload(PACK_SPLIT, scope_label="NY", generated="read today")["sections"]
+          for b in (sec.get("items") or []) + ([sec.get("text")] if sec.get("text") else [])),
+      "a finding that only reaches the screen is invisible to whoever is handed the PDF")
 
 
 # ── C · three different absences ─────────────────────────────────────────────────────────────────
@@ -282,7 +406,7 @@ check("the pack names its own window and company",
       PACK["months"] == MONTHS and PACK["latest"] == "2026-11"
       and PACK["previous"] == "2026-10" and PACK["company"] == "Luxelink Wireless LLC")
 check("every metric the pack serves is declared once, with its kind",
-      [m["key"] for m in mr.METRICS][:4] == ["phone", "activation", "byod", "tablet"]
+      [m["key"] for m in mr.METRICS][:4] == ["revenue", "gross_profit", "phone", "activation"]
       and {m["kind"] for m in mr.METRICS} == {"count", "money"})
 
 # ── G · the pack as a DOCUMENT ───────────────────────────────────────────────────────────────────
@@ -328,14 +452,26 @@ check("a pack with nothing to warn about carries only the dash rule",
       "a store still opened mid-window in this fixture, so two: the openings and the dash rule")
 
 _tables = [s for s in PAYLOAD["sections"] if s["type"] == "table"]
-check("there are three tables: sales, the P&L, and the trend", len(_tables) == 3)
+check("there are four tables: the numbers, the accessories, the P&L and the trend",
+      len(_tables) == 4, f"got {len(_tables)}")
+_pl = next(t for t in _tables if any(c["field"].startswith("ni_") for c in t["columns"]))
+check("the NUMBERS table leads with POS revenue and gross profit, the pack's headline",
+      [c["field"] for c in _tables[0]["columns"]][:5]
+      == ["store", "rev_c", "rev_p", "gp_c", "gp_p"],
+      f'got {[c["field"] for c in _tables[0]["columns"]][:5]}')
+check("the ACCESSORY table is its own table rather than more columns on a page that cannot hold them",
+      [c["field"] for c in _tables[1]["columns"]]
+      == ["store", "acu_c", "acu_p", "acr_c", "acr_p", "acg_c", "acg_p"])
+check("no table is wider than a landscape page can set without overprinting its own headings",
+      all(len(t["columns"]) <= 14 for t in _tables),
+      f'widest is {max(len(t["columns"]) for t in _tables)} columns')
 check("the P&L table carries a revenue AND a net income column for every month",
-      sum(1 for c in _tables[1]["columns"] if c["field"].startswith("rev_")) == len(MONTHS)
-      and sum(1 for c in _tables[1]["columns"] if c["field"].startswith("ni_")) == len(MONTHS))
+      sum(1 for c in _pl["columns"] if c["field"].startswith("rev_")) == len(MONTHS)
+      and sum(1 for c in _pl["columns"] if c["field"].startswith("ni_")) == len(MONTHS))
 check("every table ends with an emphasised Total row",
       all(t["rows"][t["emphasis"][-1]]["store"].strip() == "Total" for t in _tables))
 check("an unmeasured cell reaches the renderer as None, never as 0",
-      _tables[1]["rows"][0]["rev_2026-09"] is None)
+      _pl["rows"][0]["rev_2026-09"] is None)
 
 from app.modules.notify import render as _render   # noqa: E402
 check("a chart series keeps an unmeasured month as a GAP, never a bar at zero — the fake zero "

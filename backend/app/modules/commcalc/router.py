@@ -55041,6 +55041,27 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
 # *"i need this month over momnth pdf in the management dashboard as an on demand pdf in the same
 # format"* + *"also need the p&l for each store for teh last 4 months"*.
 #
+def _month_review_money(rows):
+    """A store-month's WHOLE POS money: every line the store rang, classified or not.
+
+    §COMMCALC-80 settled that "how much did category X do" and "what did the store take" are two
+    different questions, and that the sum over placed categories is the right answer to the first
+    and the WRONG answer to the second. This is the second question, so it is answered over every
+    line — which is also why it deliberately does NOT read `revenue_scope`: that switch governs
+    whether money no category claimed may count toward a category or a pay GATE, and nothing here
+    pays anybody or credits a category. The pack's method page says in words that these two figures
+    are every line and are not the sum of the categories beside them.
+
+    One pass over the rows the caller already read and already scoped. No second read."""
+    out = {}
+    for r in rows or []:
+        st = str(r.get("store") or "").strip()
+        b = out.setdefault(st, {"revenue": 0.0, "gross_profit": 0.0})
+        b["revenue"] += safe_float(r.get("ext_price"))
+        b["gross_profit"] += safe_float(r.get("gp"))
+    return {st: {k: round(v, 2) for k, v in b.items()} for st, b in out.items()}
+
+
 # THE READS ARE OTHER PEOPLE'S PRODUCERS, ON PURPOSE. Sale figures come from
 # `sales_comparison.tally` (the Sales Comparison screen's own categories and classifiers, over the
 # same `_sales_rows_union` display source) and the P&L from `statement_engine.profit_by_store` (the
@@ -55048,7 +55069,7 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
 # filters and joins; `month_review` folds; `notify/render` draws. Nothing here derives a sale or a
 # profit, which is the whole reason the pack can be trusted beside the screens it quotes.
 def _month_review_pack(client, org_id, authorization, months, *, stores="", markets="",
-                       carrier="", with_pl=True):
+                       carrier="", with_pl=True, partial_months=None):
     """Read the window and hand `month_review.fold` what it cannot ask for itself.
 
     COST, said out loud: one sales read and one STATEMENT per month. `profit_by_store` measured
@@ -55100,6 +55121,7 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
         class_fields = ("contract_type",)
 
     tally_by_month, coverage_by_month, profit_by_month = {}, {}, {}
+    money_by_month = {}
     for m in months:
         try:
             rows, _meta = _sales_rows_union(client, org_id, m, cols=_FIN_SALES_COLS)
@@ -55109,6 +55131,7 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
         rows = [r for r in rows if _keep(r.get("store"))]
         tally_by_month[m] = _salescmp.tally(rows, rules, is_acc, vendors, line_rules)
         coverage_by_month[m] = _mrev.field_coverage(rows, class_fields)
+        money_by_month[m] = _month_review_money(rows)
 
         if not with_pl:
             profit_by_month[m] = _mrev.Unreadable(
@@ -55133,7 +55156,8 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
     _resolve = _coa.store_resolver(client, org_id)
     fold_key = lambda v: _store_identity.store_key(_resolve, v)        # noqa: E731
     return _mrev.fold(months, tally_by_month, profit_by_month, store_key_of=fold_key,
-                      field_coverage=coverage_by_month,
+                      field_coverage=coverage_by_month, money_by_month=money_by_month,
+                      partial_months=partial_months,
                       device_vocabulary=_devvocab.declared_device_departments_with_basis(
                           client, org_id),
                       company_label=_weekly_review_org_label(client, org_id))
@@ -55162,13 +55186,28 @@ def _month_review_window(period, months):
     except (TypeError, ValueError):
         count = 4
     if not (period or "").strip():
-        from datetime import datetime as _d, timezone as _t
-        n = _d.now(_t.utc)
-        period = f"{n.year}-{n.month:02d}"
+        # THE DEFAULT IS THE LAST MONTH THAT CLOSED, not the one in progress. Asked for "this
+        # month" on 7 December the pack set seven days beside the whole of November and announced
+        # revenue -83%: right figures, false sentence. Decided in the module's one home, which also
+        # owns the January→December wrap.
+        period = _mrev.default_period(_today_utc()) or ""
     window = _mrev.months_window(period, count)
     if not window:
         raise HTTPException(400, f"'{period}' is not a month this report can read.")
     return window
+
+
+def _today_utc():
+    from datetime import datetime as _d, timezone as _t
+    return _d.now(_t.utc).date()
+
+
+def _month_review_partial(window):
+    """The months in the window that are still being traded — the clock half `month_review` will
+    not read for itself."""
+    now = _today_utc()
+    this_month = f"{now.year}-{now.month:02d}"
+    return [m for m in window if m >= this_month]
 
 
 @router.get("/month-review")
@@ -55187,7 +55226,8 @@ def month_review_pack(period: str = "", months: int = 4, stores: str = "", marke
     eff_markets = markets or (",".join(sorted(covered)) if covered else "")
     client = sb()
     pack = _month_review_pack(client, org_id, authorization, window, stores=stores,
-                              markets=eff_markets, carrier=carrier, with_pl=with_pl)
+                              markets=eff_markets, carrier=carrier, with_pl=with_pl,
+                              partial_months=_month_review_partial(window))
     pack["scope_label"] = _month_review_scope_label(eff_markets, stores, covered)
     pack["params"] = {"period": window[-1], "months": len(window), "stores": stores,
                       "markets": eff_markets, "with_pl": bool(with_pl)}
@@ -55211,7 +55251,8 @@ def month_review_pdf(period: str = "", months: int = 4, stores: str = "", market
     eff_markets = markets or (",".join(sorted(covered)) if covered else "")
     client = sb()
     pack = _month_review_pack(client, org_id, authorization, window, stores=stores,
-                              markets=eff_markets, carrier=carrier, with_pl=with_pl)
+                              markets=eff_markets, carrier=carrier, with_pl=with_pl,
+                              partial_months=_month_review_partial(window))
     from datetime import datetime as _d, timezone as _t
     generated = "read " + _d.now(_t.utc).strftime("%d %B %Y")
     payload = _mrev.pdf_payload(

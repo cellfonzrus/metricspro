@@ -709,6 +709,15 @@ def build_pack_pdf(payload: dict) -> bytes:
                                 textColor=muted),
         "cell": ParagraphStyle("pcell", fontName="Helvetica", fontSize=8.4, leading=10.4,
                                textColor=ink),
+        # A HEADER WRAPS. A plain string in a reportlab cell does not: it overruns its column and
+        # overprints its neighbour, which is how a per-store table came back with
+        # "Acc. units NovAccessory $ Nov" printed on top of itself. A wide pack table has long
+        # headings by construction (a metric AND a month), so this is the general fix rather than
+        # a shorter word.
+        "hcellL": ParagraphStyle("phcellL", fontName="Helvetica-Bold", fontSize=7.4, leading=8.8,
+                                 textColor=colors.white, alignment=0),
+        "hcellR": ParagraphStyle("phcellR", fontName="Helvetica-Bold", fontSize=7.4, leading=8.8,
+                                 textColor=colors.white, alignment=2),
         "bullet": None,
     }
     st["bullet"] = ParagraphStyle("pbul", parent=st["body"], leftIndent=10, firstLineIndent=-10,
@@ -752,7 +761,9 @@ def build_pack_pdf(payload: dict) -> bytes:
         weights = [float(c.get("width") or 1.0) for c in cols]
         total = sum(weights) or 1.0
         widths = [avail * w / total for w in weights]
-        header = [c.get("header") or "" for c in cols]
+        header = [Paragraph(_pack_para(c.get("header") or ""),
+                            st["hcellL"] if ci == 0 else st["hcellR"])
+                  for ci, c in enumerate(cols)]
         body = []
         for row in rows:
             line = []
@@ -771,7 +782,8 @@ def build_pack_pdf(payload: dict) -> bytes:
             ("FONTSIZE", (0, 1), (-1, -1), 8.5),
             ("TEXTCOLOR", (0, 1), (-1, -1), ink),
             ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("VALIGN", (0, 0), (-1, 0), "BOTTOM"),
+            ("VALIGN", (0, 1), (-1, -1), "MIDDLE"),
             ("TOPPADDING", (0, 0), (-1, -1), float(sec.get("pad") or 4.2)),
             ("BOTTOMPADDING", (0, 0), (-1, -1), float(sec.get("pad") or 4.2)),
             ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),

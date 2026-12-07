@@ -85,6 +85,14 @@ FIELD_DEPENDENT_METRICS = ("activation", "byod")
 #: cannot label one figure two ways. `source` says which producer answered, because a reader who
 #: asks "where did this come from" should not have to read the router.
 METRICS = (
+    # THE PACK'S HEADLINE, and the two figures the delivered NY pack led with. They are the WHOLE
+    # store-month's POS money, not the sum of the categories we could place: §COMMCALC-80 settled
+    # that those are two different questions, and this is the second one. The caller measures them
+    # off the same rows it tallied and passes them through `revenue_scope.unclassified_addend`
+    # BEFORE this module sees them, so the policy switch is read in exactly one place and the fold
+    # cannot re-decide it next to the money (the shape `daily_incentive` settled on).
+    {"key": "revenue", "label": "POS revenue", "kind": "money", "source": "sales"},
+    {"key": "gross_profit", "label": "POS gross profit", "kind": "money", "source": "sales"},
     {"key": "phone", "label": "Devices", "kind": "count", "source": "sales"},
     {"key": "activation", "label": "Activations", "kind": "count", "source": "sales"},
     {"key": "byod", "label": "BYOD", "kind": "count", "source": "sales"},
@@ -100,6 +108,9 @@ METRICS = (
 )
 
 METRIC_KEYS = tuple(m["key"] for m in METRICS)
+#: The metrics the CALLER measures and hands over, rather than ones read out of the tally. Named
+#: here so a caller that measured nothing produces an absence for exactly these and no others.
+MONEY_METRICS = ("revenue", "gross_profit")
 PL_METRICS = tuple(m["key"] for m in METRICS if m["source"] == "pl")
 
 #: `profit_by_store`'s field name for each P&L metric this pack serves. One place, so a renamed
@@ -160,6 +171,27 @@ def months_window(period, count):
 
 
 # ── coverage of the fields the counts rest on ────────────────────────────────────────────────────
+def default_period(today):
+    """THE month a pack ENDS at when the caller named none: the last month that CLOSED.
+
+    Found in the first live run, 2026-12-07. Asked for "this month" on the 7th, the pack set seven
+    days of December beside the whole of November and announced revenue **-83%** and net income
+    -$84,814. Every figure was right and the sentence was a lie: the month had not collapsed, it
+    had not finished. A month-over-month pack whose default compares a part-month with a whole one
+    is a report that is wrong by default, which is the worst kind.
+
+    `today` is a date or an ISO day — handed in, because this module does not read the clock.
+    A day it cannot read returns "" rather than guessing, and the caller refuses."""
+    raw = str(getattr(today, "isoformat", lambda: today)() or "")[:10]
+    try:
+        y, m = int(raw[0:4]), int(raw[5:7])
+    except (TypeError, ValueError):
+        return ""
+    if not (1 <= m <= 12) or y < 1900:
+        return ""
+    return f"{y - 1}-12" if m == 1 else f"{y}-{m - 1:02d}"
+
+
 def field_coverage(rows, fields):
     """PURE: how many of `rows` carry at least one of `fields` populated.
 
@@ -300,7 +332,7 @@ def _profit_index(profit_month, store_key_of):
 
 def fold(months, tally_by_month, profit_by_month, *, store_key_of,
          field_coverage=None, device_vocabulary=None, company_label="",
-         label_of=None, market_of=None):
+         money_by_month=None, partial_months=None, label_of=None, market_of=None):
     """THE PACK. PURE apart from the injected `store_key_of(raw)` store-identity fold.
 
     `tally_by_month`  — {month: `sales_comparison.tally` output}, keyed by the SALE FEED's spelling.
@@ -308,10 +340,19 @@ def fold(months, tally_by_month, profit_by_month, *, store_key_of,
                         by the BOOKS' canonical spelling.
     `field_coverage`  — {month: `field_coverage()` output} for the org's declared classification
                         fields. A month missing from it is UNKNOWN, never assumed full.
+    `money_by_month`  — {month: {feed store: {"revenue": x, "gross_profit": y}}}, the store-month's
+                        WHOLE POS money, already passed through `revenue_scope.unclassified_addend`
+                        by the caller. OMITTED means nobody measured it, and the pack then reports
+                        an ABSENCE for those two metrics — never $0, which would publish "this
+                        store took nothing" for every store in the estate.
+    `partial_months`  — months in the window that are still being traded. The caller knows the day;
+                        this module does not read the clock. Named in the pack and in the PDF, so a
+                        part-month beside a whole one is never read as a fall.
     """
     months = [str(m) for m in (months or [])]
     tally_by_month = tally_by_month or {}
     profit_by_month = profit_by_month or {}
+    money_by_month = money_by_month if money_by_month is not None else None
     fold_key = store_key_of or (lambda v: str(v or "").strip())
 
     classification = _coverage_cells(months, field_coverage)
@@ -323,6 +364,21 @@ def fold(months, tally_by_month, profit_by_month, *, store_key_of,
         profit_idx[m] = idx
         profit_cov[m] = {"measured": idx is not None, "reason": reason,
                          "stores": len(idx or {})}
+
+    # ── the caller's money, folded onto the SAME key, so two spellings of one store add up once ──
+    money_idx = None
+    if money_by_month is not None:
+        money_idx = {}
+        for m in months:
+            per_key = {}
+            for raw, vals in (money_by_month.get(m) or {}).items():
+                k = fold_key(raw)
+                bucket = per_key.setdefault(k, {})
+                for mk in MONEY_METRICS:
+                    v = _num((vals or {}).get(mk))
+                    if v is not None:
+                        bucket[mk] = _round((bucket.get(mk) or 0.0) + v)
+            money_idx[m] = per_key
 
     # ── every store either side knows about, on ONE key ──
     keys, meta = [], {}
@@ -359,6 +415,12 @@ def fold(months, tally_by_month, profit_by_month, *, store_key_of,
             cell = _cell_from_tally(entry) if traded else _blank_cell()
             cell["absent"] = None if traded else NOT_TRADING
 
+            # THE CALLER'S MONEY. Absent when nobody measured it, and absent for a month the store
+            # was not trading — a store that was not open is not a store that took nothing.
+            for mk in MONEY_METRICS:
+                cell[mk] = (None if (money_idx is None or not traded)
+                            else _num((money_idx.get(m) or {}).get(k, {}).get(mk)))
+
             # the P&L half, from the statement — None with a reason, never 0
             prow = (profit_idx.get(m) or {}).get(k) if profit_idx.get(m) is not None else None
             for key_, field in PL_FIELD_OF.items():
@@ -385,6 +447,8 @@ def fold(months, tally_by_month, profit_by_month, *, store_key_of,
     stores.sort(key=lambda r: (str(r.get("market") or "~"), str(r.get("label") or "")))
 
     totals_months = {m: _total_cell(stores, m) for m in months}
+    books_only = _books_only(stores, months)
+    _partial = [m for m in months if m in set(partial_months or ())]
     return {
         "company": company_label or "",
         "months": months,
@@ -397,8 +461,64 @@ def fold(months, tally_by_month, profit_by_month, *, store_key_of,
         "coverage": {"classification": classification,
                      "classification_note": _classification_note(classification),
                      "device_vocabulary": vocabulary,
-                     "profit": profit_cov},
+                     "profit": profit_cov,
+                     "books_only_stores": books_only,
+                     "books_only_note": _books_only_note(books_only),
+                     "partial_months": _partial,
+                     "partial_note": _partial_note(_partial)},
     }
+
+
+def _partial_note(partial):
+    """One sentence naming the month that has not finished, or nothing."""
+    if not partial:
+        return ""
+    names = ", ".join(month_label(m) for m in partial)
+    many = len(partial) > 1
+    return (f"{names} {'are' if many else 'is'} still being traded, so "
+            f"{'those months are' if many else 'that month is'} a PART month beside whole ones. "
+            f"Read the change as "
+            f"\"{'these months' if many else 'this month'} so far\", never as a fall.")
+
+
+def _books_only(stores, months):
+    """Store rows the BOOKS name and the sale feed never does, in any month of the window.
+
+    MEASURED LIVE on LuxeLink NY 2026-12-07: `commcalc.store_mapping` carries two rows for one
+    store ("957 Pennsylvania Ave" code 957, and "957 Pennsylvania Avenue" code LUX-NY-PENN), so the
+    store resolver — correctly — answers each spelling as itself, and November's statement money
+    SPLIT: $7,590.57 beside the sales and a further -$753.18 stranded on a row with no sales at all.
+    902 Ave U splits the same way.
+
+    The pack does NOT merge them. Two rows the tenant declared are two stores as far as this report
+    is concerned, and guessing otherwise would be the report deciding a mapping question that only
+    the owner can settle — and silently restating a store's profit while doing it. What it does
+    instead is NAME them, because a pair of rows where one has no sales is exactly what a reader
+    misreads as a store that stopped selling."""
+    out = []
+    for r in stores or []:
+        cells = [(r.get("months") or {}).get(m) or {} for m in months or []]
+        traded = any(c.get("absent") is None for c in cells)
+        has_books = any(c.get("pl") is not None for c in cells)
+        if has_books and not traded:
+            out.append(r.get("store_key") or r.get("label") or "")
+    return sorted(x for x in out if x)
+
+
+def _books_only_note(books_only):
+    """One sentence a reader can act on, or nothing. A warning about a thing that did not happen
+    teaches a reader to skip the whole list."""
+    if not books_only:
+        return ""
+    names = ", ".join(books_only)
+    many = len(books_only) > 1
+    return (f"{names} {'carry' if many else 'carries'} profit and loss figures but no sales in any "
+            f"month shown. That is usually a DUPLICATE store mapping row — the same store spelled "
+            f"two ways, with the books on one row and the sales on the other — so "
+            f"{'these rows' if many else 'this row'} and the store "
+            f"{'they belong' if many else 'it belongs'} to should be read together until the "
+            f"mapping is merged. The figures are reported as they are stored and nothing has been "
+            f"merged here.")
 
 
 def _change(by_month, months):
@@ -530,9 +650,11 @@ def pdf_payload(pack, *, scope_label="", generated=""):
                      "values": [(totals.get(m) or {}).get("pl_net_income") for m in months]}],
          "height": 180},
         {"type": "break"},
-        {"type": "heading", "text": "Store by store — sales and accessories",
-         "note": f"{month_label(latest)} against {month_label(previous)}."},
-        _sales_table(pack),
+        {"type": "heading", "text": "Store by store — the numbers",
+         "note": (f"{month_label(latest)} against {month_label(previous)}. POS revenue and POS "
+                  f"gross profit are EVERY line the store rang in the month, classified or not — "
+                  f"not the sum of the categories beside them, which is a different question."),},
+    ] + _sales_table(pack) + [
         {"type": "break"},
         {"type": "heading", "text": "Store by store — profit and loss",
          "note": (f"Every month in the window, from the platform's own statement. "
@@ -667,28 +789,53 @@ def _store_rows(pack, fields):
 
 
 def _sales_table(pack):
-    fields = {"dev_c": ("phone", "latest"), "dev_p": ("phone", "previous"),
-              "act_c": ("activation", "latest"), "byod_c": ("byod", "latest"),
+    """THE SALE HALF, in TWO tables rather than one of fifteen columns.
+
+    The first live render put every sale metric side by side and the headings overprinted each
+    other — a metric and a month is a long heading, and fifteen of them do not fit a landscape
+    page however the widths are shared. Splitting on the owner's own two words for this pack,
+    *"numbers and accessories"*, is both narrower and the way a reader reads it. Returns a LIST of
+    sections, so the caller splices rather than nests."""
+    fields = {"rev_c": ("revenue", "latest"), "rev_p": ("revenue", "previous"),
+              "gp_c": ("gross_profit", "latest"), "gp_p": ("gross_profit", "previous"),
+              "dev_c": ("phone", "latest"), "dev_p": ("phone", "previous"),
               "tab_c": ("tablet", "latest"), "tab_p": ("tablet", "previous"),
+              "txn_c": ("txns", "latest"), "txn_p": ("txns", "previous"),
+              "act_c": ("activation", "latest"), "byod_c": ("byod", "latest"),
               "acu_c": ("accessory_units", "latest"), "acu_p": ("accessory_units", "previous"),
               "acr_c": ("accessory_rev", "latest"), "acr_p": ("accessory_rev", "previous"),
-              "acg_c": ("accessory_gp", "latest"), "acg_p": ("accessory_gp", "previous"),
-              "txn_c": ("txns", "latest"), "txn_p": ("txns", "previous")}
+              "acg_c": ("accessory_gp", "latest"), "acg_p": ("accessory_gp", "previous")}
     rows, emphasis = _store_rows(pack, fields)
     cur, prev = month_label(pack.get("latest"), True), month_label(pack.get("previous"), True)
-    cols = [{"header": "Store", "field": "store", "kind": "text", "width": 2.3}]
-    for head, a, b, kind in (("Devices", "dev_c", "dev_p", "count"),
-                             ("Tablets", "tab_c", "tab_p", "count"),
-                             ("Acc. units", "acu_c", "acu_p", "count"),
-                             ("Accessory $", "acr_c", "acr_p", "money"),
-                             ("Accessory GP", "acg_c", "acg_p", "money"),
-                             ("Receipts", "txn_c", "txn_p", "count")):
-        cols += [{"header": f"{head} {cur}", "field": a, "kind": kind, "width": 1.0},
-                 {"header": f"{head} {prev}", "field": b, "kind": kind, "width": 1.0}]
-    cols += [{"header": f"Activations {cur}", "field": "act_c", "kind": "count", "width": 1.0},
-             {"header": f"BYOD {cur}", "field": "byod_c", "kind": "count", "width": 0.9}]
     note = (pack.get("coverage") or {}).get("classification_note")
-    return {"type": "table", "columns": cols, "rows": rows, "emphasis": emphasis, "note": note}
+
+    def pair(head, a, b, kind, w=1.0):
+        return [{"header": f"{head} {cur}", "field": a, "kind": kind, "width": w},
+                {"header": f"{head} {prev}", "field": b, "kind": kind, "width": w}]
+
+    numbers = [{"header": "Store", "field": "store", "kind": "text", "width": 2.4}]
+    numbers += pair("POS revenue", "rev_c", "rev_p", "money", 1.15)
+    numbers += pair("POS gross profit", "gp_c", "gp_p", "money", 1.15)
+    numbers += pair("Devices", "dev_c", "dev_p", "count")
+    numbers += pair("Tablets", "tab_c", "tab_p", "count", 0.85)
+    numbers += pair("Receipts", "txn_c", "txn_p", "count", 0.95)
+    numbers += [{"header": f"Activations {cur}", "field": "act_c", "kind": "count", "width": 1.15},
+                {"header": f"BYOD {cur}", "field": "byod_c", "kind": "count", "width": 0.85}]
+
+    accessories = [{"header": "Store", "field": "store", "kind": "text", "width": 2.4}]
+    accessories += pair("Accessory units", "acu_c", "acu_p", "count", 1.1)
+    accessories += pair("Accessory $", "acr_c", "acr_p", "money", 1.1)
+    accessories += pair("Accessory GP", "acg_c", "acg_p", "money", 1.1)
+
+    return [
+        {"type": "table", "columns": numbers, "rows": rows, "emphasis": emphasis, "note": note},
+        {"type": "break"},
+        {"type": "heading", "text": "Store by store — accessories",
+         "note": ("Every accessory LINE on a receipt, with the money and the margin the POS "
+                  "recorded against it — the Sales Comparison's own accessory test, over this "
+                  "company's own declared accessory departments.")},
+        {"type": "table", "columns": accessories, "rows": rows, "emphasis": emphasis},
+    ]
 
 
 def _pl_table(pack):
@@ -795,6 +942,10 @@ def _caveats(pack):
                    f"{', '.join(opened)} {'are' if len(opened) > 1 else 'is'} blank in the months "
                    "before trading began, so a month-over-month rise that includes them is partly "
                    "new doors rather than the same doors doing more.")
+    if cov.get("partial_note"):
+        out.append("**A month in this window has not finished.** " + cov["partial_note"])
+    if cov.get("books_only_note"):
+        out.append("**A store here has books and no sales.** " + cov["books_only_note"])
     out.append("**A dash is never a zero.** Every blank cell in this pack is a figure nobody "
                "measured — a store that was not open, a statement that could not be read, or a "
                "count whose field the upload left empty. A measured zero prints as a zero.")
