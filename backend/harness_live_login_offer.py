@@ -1,0 +1,307 @@
+"""THE PROOF AND THE LOCK — a login row that EXISTS may be operated, and nothing re-derives that.
+Stdlib only (one CI job, carrier-vocab-guard.yml).  python3 backend/harness_live_login_offer.py
+
+OWNER, 2026-12-07 02:45 UTC, verbatim: *"not able to initiate live login for the team portal to pull
+reports for ny logistics"*.
+
+WHAT WAS MEASURED ON PRODUCTION THAT NIGHT. His two clicks at 02:44 went to
+`POST /data-sources/{sid}/login/start` — the BLIND automated sign-in — and there were ZERO calls to
+`/live-login/start`. The row then stored the automated path's own refusal
+(`vidapay_sweep._HUMAN_CHECK_BLOCKED["visible"]`): *"an automated sign-in cannot complete it. Open
+the live login and pass the check once."* An error naming a button the page had decided not to draw.
+
+THE CLASS, named rather than the instance. "Is this connector OFFERED to this tenant?" and "may this
+login row that ALREADY EXISTS be operated?" are DIFFERENT QUESTIONS, and only the first is the offer
+catalogue's. `commcalc/email-imports` drew the 🔴 Live login button from
+`useConnectors().byKey(processor)?.kind === 'portal'`, and `byKey` searches the tenant-VISIBLE rows
+alone. NY LOGISTICS declares no POS, and its vertical runs no carrier, so that list is EMPTY for it
+— measured live: `GET /connector-registry` returns `connectors: []`, all 15 rows withheld with
+`miss='both'`. ALL FIVE of its existing logins lost the button, one of them sitting on `needs_2fa`,
+which has no other way to be handed a code. The BACKEND act (`_live_login_start_body`) never asked
+that question at all — it takes any row with credentials, subject to `connector_route_policy` (mig
+998) — so the surface was refusing what the platform permits.
+
+ONE FACT, ONE HOME: `connector_registry.live_login_offered`. The registry kind is the input, and
+every registry row carries it whether or not it is offered — `scope()` returns it on a withheld row
+too, so no new read exists. `_strip_source_pw` attaches the answer per row (the ONE place a
+data_source row reaches a surface) and the page dereferences that field.
+
+WHAT FAILS THE BUILD
+  (A) the PREDICATE answering wrong on the truth table, the owner's empty-catalogue shape included;
+  (B) the predicate CONSULTING the offer catalogue: `applies` / `miss` / a declaration / an org — the
+      cross-tenant property of the 2026-10-30 rule, asserted over the source AND by feeding both
+      values of `applies` and demanding the same answer;
+  (C) `_strip_source_pw` not calling the one home, or calling it with something other than the row's
+      own `connector_scope` + address;
+  (D) the FRONTEND live-login button not dereferencing `live_login`, or ANY file under
+      frontend/src re-deriving the decision (a connector `kind` compared to a kind literal, or
+      `byKey(...)` / `connectors.visible` reached, inside a live-login expression);
+  (E) a SECOND COPY: `live_login_offered` or `LIVE_LOGIN_KINDS` defined more than once;
+  (F) NEGATIVE CONTROLS over synthetic copies of the real text: the pre-fix button condition → RED;
+      a button with no condition at all → RED; the predicate reading `applies` → RED; the backend
+      surface dropping the call → RED. A lock that cannot go red proves nothing.
+"""
+import ast
+import io
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
+from app.modules.commcalc import connector_registry as CR
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FE = os.path.join(ROOT, "frontend", "src")
+REGISTRY = os.path.join(ROOT, "backend", "app", "modules", "commcalc", "connector_registry.py")
+ROUTER = os.path.join(ROOT, "backend", "app", "modules", "commcalc", "router.py")
+#: The page the owner was on. Pinned by name so a rename cannot drop it from the scan.
+BUTTON_PAGE = os.path.join(FE, "app", "(platform)", "commcalc", "email-imports", "page.tsx")
+#: The field the backend attaches and every surface must read instead of deciding for itself.
+FIELD = "live_login"
+HOME = "live_login_offered"
+
+P = F = 0
+
+
+def check(label, ok, extra=""):
+    global P, F
+    if ok:
+        P += 1
+        print("  ok   %s" % label)
+    else:
+        F += 1
+        print("  FAIL %s%s" % (label, ("  — " + extra) if extra else ""))
+
+
+def read(path):
+    try:
+        return io.open(path, encoding="utf-8").read()
+    except Exception:
+        return ""
+
+
+def strip_ts_comments(src):
+    """Comments out, `//` LINES FIRST and `/* */` blocks after.
+
+    THE ORDER IS THE POINT and it is a measured trap (project note comment-strip-order.md): prose
+    inside a `//` line can open a block that is never closed — `// the /commcalc/* page` — and
+    stripping blocks first then swallows everything to the next `*/`, which makes a source-text check
+    pass VACUOUSLY over code it never read."""
+    src = re.sub(r"(?m)^\s*//.*$", "", src)
+    src = re.sub(r"//[^\n\"'`]*$", "", src, flags=re.M)
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    return src
+
+
+def jsx_conditions_rendering(src, needle):
+    """Every `{<cond> && (` guard in `src` whose rendered body mentions `needle`.
+
+    Read off the COMMENT-STRIPPED text, and the body is taken as the text up to the matching close,
+    so a guard three lines above the button it protects is still its guard."""
+    out = []
+    for m in re.finditer(r"\{([^{}\n][^\n]*?)&&\s*\(", src):
+        cond = m.group(1).strip()
+        body = src[m.end():m.end() + 1400]
+        if needle in body:
+            out.append(cond)
+    return out
+
+
+def fn_code(py_src, name):
+    """One function's EXECUTABLE text: its docstring and its `#` comments removed.
+
+    AN ABSENCE LOCK MUST READ CODE, NOT PROSE (project note absence-lock-must-read-code-not-prose.md).
+    Scanning the raw body for a forbidden token makes the check fail on a comment that NAMES what the
+    code must not do — which is exactly the sentence a one-home fix needs to carry — and, worse, lets
+    a real call hide behind the same word in a docstring. Reconstructed by AST so the removal cannot
+    be fooled by a token appearing inside a string."""
+    try:
+        tree = ast.parse(py_src)
+    except Exception:
+        return ""
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            body = node.body
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
+                    and isinstance(body[0].value.value, str):
+                body = body[1:]
+            if not body:
+                return ""
+            clone = ast.Module(body=body, type_ignores=[])
+            try:
+                return ast.unparse(clone)
+            except Exception:
+                return ""
+    return ""
+
+
+def fn_source(py_src, name):
+    """The source text of one top-level function / one method, by AST position."""
+    try:
+        tree = ast.parse(py_src)
+    except Exception:
+        return ""
+    lines = py_src.splitlines(True)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            return "".join(lines[node.lineno - 1:node.end_lineno])
+    return ""
+
+
+# ── the shapes the predicate is asked about ───────────────────────────────────────────────────────
+def sc(kind=None, registered=True, applies=True, miss=None):
+    return {"applies": applies, "registered": registered, "key": "k", "label": "L", "host": None,
+            "kind": kind, "why": None, "miss": miss, "provenance": None}
+
+
+URL = "https://frs.example.com/UI/Reporting/POS/POSReports.aspx"
+
+
+def main():
+    print("§A — the predicate's truth table")
+    # ★ THE OWNER'S SHAPE: a registered portal connector that the tenant's catalogue WITHHOLDS.
+    owner = CR.live_login_offered(sc(kind="portal", applies=False, miss="both"), URL)
+    check("★ a withheld PORTAL connector on an existing row → OFFERED (the 2026-12-07 report)",
+          owner["offered"] is True)
+    check("…and it says why, so a surface never has to invent the sentence",
+          bool(str(owner.get("why") or "").strip()))
+    check("an OFFERED portal connector → offered",
+          CR.live_login_offered(sc(kind="portal", applies=True), URL)["offered"] is True)
+    for dead in ("mailbox", "ftp", "google_sa"):
+        r = CR.live_login_offered(sc(kind=dead, applies=True), URL)
+        check("a %s connector → refused (there is no page to sign in at)" % dead,
+              r["offered"] is False)
+        check("…and the refusal NAMES the kind rather than blaming the tenant",
+              dead in str(r.get("why") or ""))
+    check("a TENANT-DEFINED connector (no registry row) WITH an address → offered",
+          CR.live_login_offered(sc(kind=None, registered=False), URL)["offered"] is True)
+    check("a tenant-defined connector with NO address → refused, and says to add one",
+          CR.live_login_offered(sc(kind=None, registered=False), "")["offered"] is False)
+    check("a scope that could not be read at all (None) falls back to the row's address",
+          CR.live_login_offered(None, URL)["offered"] is True
+          and CR.live_login_offered(None, None)["offered"] is False)
+    check("a kind spelled oddly is still matched on its meaning, not its spacing",
+          CR.live_login_offered(sc(kind="  PORTAL "), URL)["offered"] is True)
+    check("every registry kind is answered (no kind falls through unanswered)",
+          all(isinstance(CR.live_login_offered(sc(kind=k), URL)["offered"], bool)
+              for k in CR.KINDS))
+    check("a shape with no get() never raises",
+          CR.live_login_offered("not a dict", URL)["offered"] is True)
+
+    print("\n§B — the offer catalogue is NOT the input (cross-tenant; owner rule 2026-10-30)")
+    for kind in CR.KINDS:
+        a = CR.live_login_offered(sc(kind=kind, applies=True), URL)
+        b = CR.live_login_offered(sc(kind=kind, applies=False, miss="both"), URL)
+        c = CR.live_login_offered(sc(kind=kind, applies=False, miss=CR.MISS_NOT_GRANTED), URL)
+        check("'%s' answers the same however the catalogue scopes it" % kind, a == b == c,
+              "%r vs %r vs %r" % (a, b, c))
+    home_src = fn_code(read(REGISTRY), HOME)
+    check("the one home exists and its EXECUTABLE text could be read", bool(home_src))
+    check("…and the reader really dropped the prose (the docstring is not being scanned)",
+          "THE RULE, in one place" not in home_src,
+          "the scan below would be reading comments, not code")
+    for forbidden in ("applies", "miss", "declaration", "visible", "org_id", "caps"):
+        check("…and its body never reaches for `%s`" % forbidden, forbidden not in home_src,
+              "a tenant's declaration must not be able to reach another tenant's answer")
+    check("…and it takes no org and no declaration argument",
+          re.search(r"def %s\(\s*sc\s*,\s*portal_url=None\s*\)" % HOME, read(REGISTRY))
+          is not None)
+
+    print("\n§C — the BACKEND surface dereferences it")
+    router = read(ROUTER)
+    strip = fn_source(router, "_strip_source_pw")
+    check("_strip_source_pw could be read", bool(strip))
+    check("…and it calls the one home", HOME in strip)
+    check("…with the ROW'S OWN scope and address, not a catalogue",
+          re.search(r"%s\(\s*\n?\s*row\.get\(\"connector_scope\"\)\s*,\s*row\.get\(\"portal_url\"\)"
+                    % HOME, strip) is not None)
+    check("…and it attaches the answer as `%s`" % FIELD,
+          re.search(r'row\["%s"\]\s*=' % FIELD, strip) is not None)
+    check("…unconditionally — not inside the `if scope_ctx is not None` branch the old scope used",
+          strip.count('row["%s"]' % FIELD) >= 1
+          and not re.search(r"if scope_ctx is not None:\s*\n(\s+).*\n\1\s*row\[\"%s\"\]" % FIELD,
+                            strip))
+    check("the one home is the ONLY producer of that field in the router",
+          len(re.findall(r'\["%s"\]\s*=' % FIELD, router)) == len(re.findall(
+              r'\["%s"\]\s*=' % FIELD, strip)))
+
+    print("\n§D — the FRONTEND button dereferences it and re-derives nothing")
+    page = strip_ts_comments(read(BUTTON_PAGE))
+    check("the email-imports page could be read", bool(page.strip()))
+    conds = jsx_conditions_rendering(page, "startLive(")
+    check("the 🔴 Live login button is behind a condition", bool(conds), "found none")
+    check("…and every such condition reads `%s`" % FIELD,
+          bool(conds) and all(FIELD in c for c in conds), "conditions: %r" % (conds,))
+    check("…and none of them asks the offer catalogue",
+          bool(conds) and not any(("byKey(" in c) or ("connectors.visible" in c) or
+                                  ("'portal'" in c) or ('"portal"' in c) for c in conds),
+          "conditions: %r" % (conds,))
+    # No file anywhere may re-derive it. The ADD picker legitimately reads the catalogue, so the scan
+    # is scoped to expressions that mention the live login itself.
+    offenders = []
+    for base, _dirs, files in os.walk(FE):
+        for fn in files:
+            if not fn.endswith((".ts", ".tsx")):
+                continue
+            path = os.path.join(base, fn)
+            src = strip_ts_comments(read(path))
+            if "live-login" not in src and "startLive" not in src and "liveLogin" not in src:
+                continue
+            for c in jsx_conditions_rendering(src, "startLive("):
+                if FIELD not in c:
+                    offenders.append((os.path.relpath(path, ROOT), c[:70]))
+    check("no file under frontend/src guards a live login on anything else", not offenders,
+          repr(offenders))
+
+    print("\n§E — no second copy")
+    reg = read(REGISTRY)
+    check("`%s` is defined exactly once" % HOME, reg.count("def %s(" % HOME) == 1)
+    check("`LIVE_LOGIN_KINDS` is declared exactly once",
+          len(re.findall(r"(?m)^LIVE_LOGIN_KINDS\s*=", reg)) == 1)
+    be = os.path.join(ROOT, "backend", "app", "modules")
+    dup = []
+    for base, _dirs, files in os.walk(be):
+        for fn in files:
+            if fn.endswith(".py") and os.path.join(base, fn) != REGISTRY:
+                if "def %s(" % HOME in read(os.path.join(base, fn)):
+                    dup.append(os.path.relpath(os.path.join(base, fn), ROOT))
+    check("…and no other backend module defines its own", not dup, repr(dup))
+
+    print("\n§F — negative controls (a lock that cannot go red proves nothing)")
+    pre_fix = ("{((connectors.byKey(s.processor)?.kind || '') === 'portal' || (!!declaredPos && "
+               "posSquash(s.processor) === posSquash(declaredPos))) && (\n"
+               "  <button onClick={() => startLive(s)}>Live login</button>\n)}")
+    c1 = jsx_conditions_rendering(pre_fix, "startLive(")
+    check("the PRE-FIX condition → RED",
+          bool(c1) and not all(FIELD in c for c in c1))
+    check("…and the control really parsed it (it is not passing on an empty read)", len(c1) == 1)
+    unguarded = "<button onClick={() => startLive(s)}>Live login</button>"
+    check("a button with NO condition → RED",
+          not jsx_conditions_rendering(unguarded, "startLive("))
+    fake_home = ('def %s(sc, portal_url=None):\n'
+                 '    if not (sc or {}).get("applies"):\n'
+                 '        return {"offered": False, "why": "not offered"}\n'
+                 '    return {"offered": True, "why": "ok"}\n' % HOME)
+    check("a predicate that reads `applies` → RED", "applies" in fn_code(fake_home, HOME))
+    check("…and a predicate that only MENTIONS it in prose → green (prose is not code)",
+          "applies" not in fn_code('def %s(sc, portal_url=None):\n    """never reads applies"""\n    return {"offered": True}\n' % HOME, HOME))
+    check("a backend surface that drops the call → RED",
+          HOME not in 'def _strip_source_pw(row):\n    row["has_password"] = True\n    return row\n')
+    check("the comment stripper takes `//` lines before `/* */` blocks",
+          "KEPT" in strip_ts_comments("// a /* page comment\nKEPT\n"),
+          "a line comment opening a block swallowed real code")
+
+    print("\n%d passed, %d failed" % (P, F))
+    if F:
+        print("\nFAIL — the offer catalogue is answering a question that is not its own. A login row "
+              "that EXISTS is operable: `connector_registry.live_login_offered` is the one answer, "
+              "`_strip_source_pw` attaches it per row, and a surface READS that field. See index "
+              "§COMMCALC-101.")
+        sys.exit(1)
+    print("\nOK — an existing login keeps its live login whatever its tenant is offered; one home; "
+          "no surface re-derives it.")
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()
