@@ -62134,10 +62134,14 @@ own, and — by PARSING the body, so the word *exception* in prose cannot satisf
 nothing. Re-measured live afterwards on NY LOGISTICS, 1 Nov – 7 Dec: 98 till rows, **98 distinct
 ids**, unchanged.
 
-**The lesson for the next reader:** a green PR is not a green `main`. This check ran on the pull
-request and is reported `failure` on five heads including the one that was merged, while a poll of
-the same sha returned 29 success / 1 skipped with no failures — so the merge gate was read from an
-incomplete answer. Read the check runs on the MERGE COMMIT before calling a merge done.
+**THE LESSON FOR THE NEXT READER, and it is a mechanical one.** This check is reported `failure`
+on five heads including the one that was merged, while the pre-merge poll of the same sha returned
+29 success / 1 skipped and no failures. The cause is not subtle: **this repository runs 130 check
+runs on one commit, and `GET /commits/{sha}/check-runs` serves at most 100 per page.** A single-page
+read hands back 100 runs with nothing to say that 30 are missing, so an all-green answer is
+indistinguishable from an all-green-so-far answer. Read `total_count` and PAGE until you have it —
+on the MERGE COMMIT, not on the PR head — before calling a merge done. `--paginate` is not a fix;
+it can stop after the first page without saying so.
 
 ### §COMMCALC-102.10 LOCKED
 
