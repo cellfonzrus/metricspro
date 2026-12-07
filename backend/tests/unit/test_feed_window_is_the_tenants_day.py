@@ -84,10 +84,24 @@ def test_the_tenants_today_comes_from_the_one_home():
 
 
 def test_the_one_home_answers_in_the_zone_it_is_given():
-    """Two zones on opposite sides of the date line cannot both be today."""
-    a = rf.business_today("Pacific/Kiritimati")
-    b = rf.business_today("Pacific/Niue")
-    assert (a - b).days in (0, 1)
+    """Each zone's answer IS the calendar date in that zone at this instant.
+
+    This used to assert that two zones either side of the date line differ by 0 or 1 days. They
+    differ by **2** for one hour of every UTC day: Pacific/Kiritimati is UTC+14 and Pacific/Niue is
+    UTC-11, a 25-hour span, so between 10:00 and 11:00 UTC Kiritimati has rolled to D+1 while Niue
+    is still on D-1. The check was therefore a clock-dependent flake that reddened `main` — and so
+    blocked every open PR — for one hour a day from 2026-10-31 (PR #628) until it was caught at
+    10:20 UTC on 2026-12-07.
+
+    The expectation is NOT widened to allow 2, which would only move the flake. It asserts what the
+    check always meant: the home answers in the zone it is GIVEN, which is clock-independent and
+    strictly stronger than a gap between two zones."""
+    now = datetime.now(timezone.utc)
+    for zone in ("Pacific/Kiritimati", "Pacific/Niue", EASTERN, "UTC", "Asia/Kolkata"):
+        assert rf.business_today(zone) == now.astimezone(ZoneInfo(zone)).date(), zone
+    # ...and the two zones either side of the date line really are a live control: at no instant is
+    # the far-east zone BEHIND the far-west one.
+    assert rf.business_today("Pacific/Kiritimati") >= rf.business_today("Pacific/Niue")
 
 
 def test_an_unusable_zone_does_not_crash_the_sweep():
