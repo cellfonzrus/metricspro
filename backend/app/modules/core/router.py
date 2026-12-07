@@ -5452,8 +5452,8 @@ def employee_dashboard(employee_id: str = "", period: str = "",
     except Exception as _e:
         print(f"WARN employee-dashboard trade_in_returns failed: {_e}")
         out["trade_in_returns"] = {"rows": [], "available": False, "bounded": True,
-                                   "unavailable_reason": "the send-back list could not be read just "
-                                                         "now, so this is not a measurement"}
+                                   "unavailable_reason": "this list could not be read just now, so "
+                                                         "it is not a measurement"}
 
     # Commission (selected period) + tracking (all periods). period-variant match so the picked month
     # hits the data whether it's stored 'July 2026' or '2026-07'.

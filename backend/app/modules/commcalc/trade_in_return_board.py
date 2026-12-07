@@ -216,7 +216,11 @@ def outstanding(client, org_id, *, store_keys, today=None, since=None, until=Non
     if not available:
         # NAMED, never a silent empty list: "nothing to send back" and "we could not read the table"
         # are different answers and the second one is an operator's job.
-        res["unavailable_reason"] = ("the trade-in return table could not be read, so this list is "
-                                     "not a measurement — apply migration 1149 and check the feed")
+        # NO INTERNALS IN THE SENTENCE A TENANT READS. An earlier draft named the migration number
+        # here, and the setup-internals boundary (§19.36) refused it: a key the boundary does not
+        # read cannot carry platform internals, because nothing would strip them on the way out. The
+        # operator-facing specifics go in `detail`, which IS a message key and IS neutralized.
+        res["unavailable_reason"] = ("this list could not be read just now, so it is not a "
+                                     "measurement — nothing here means nothing is outstanding")
         res["detail"] = note[:200]
     return res

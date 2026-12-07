@@ -98,6 +98,18 @@ function Progress({ pct, color = 'var(--accent)' }: { pct: number; color?: strin
   )
 }
 
+// ONE SEND-BACK ROW, written out rather than `any`: `frontend/eslint_pending.txt` pins this file at
+// 17 explicit-`any` findings and the register may only SHRINK, so a new widget may not add an 18th.
+// `due_declared` is the field that keeps a house-derived deadline from reading as the portal's own.
+type ReturnRow = {
+  reference?: string | null
+  imei?: string | null
+  device_label?: string | null
+  due_effective?: string | null
+  due_state?: string | null
+  due_declared?: boolean
+}
+
 export default function EmployeeWidgets({ data, coach, repTargets }: { data: any; coach: any; repTargets: any }) {
   // The tenant's target axis for this period, so "My Targets" shows every category the rep is
   // actually measured on rather than the four sales ones.
@@ -167,7 +179,7 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
             </div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <tbody>
-                {(data.trade_in_returns.rows || []).slice(0, 12).map((p: any, i: number) => (
+                {(data.trade_in_returns.rows || []).slice(0, 12).map((p: ReturnRow, i: number) => (
                   <tr key={p.reference || p.imei || i}>
                     <td style={cell}>{p.device_label || '—'}</td>
                     <td style={{ ...cell, fontFamily: 'monospace', fontSize: 11 }}>{p.imei || p.reference || ''}</td>

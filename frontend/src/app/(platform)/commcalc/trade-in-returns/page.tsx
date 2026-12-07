@@ -1,6 +1,6 @@
 'use client'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, fmt, getActiveOrg } from '@/lib/client'
+import { useEffect, useMemo, useState } from 'react'
+import { api, getActiveOrg } from '@/lib/client'
 import ReportShell from '@/components/ReportShell'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
@@ -59,46 +59,88 @@ const BASIS_WORD: Record<string, string> = {
   undated: 'nothing to derive it from',
 }
 
-type Row = any
+// THE SHAPES THIS PAGE READS, written out rather than `any`: the frontend lint register may only
+// SHRINK (frontend/eslint_pending.txt), so a new page that leaned on `any` could not land — and a
+// named row is what makes the deadline's BASIS a field a reader can see rather than a string nobody
+// typed. `due_basis` and `due_state` are the server's own vocabularies, served on the response.
+type Row = {
+  reference?: string | null
+  imei?: string | null
+  device_label?: string | null
+  store_code?: string | null
+  store_label?: string | null
+  employee_name?: string | null
+  trade_date?: string | null
+  status?: string | null
+  tracking?: string | null
+  value?: number | null
+  due_effective?: string | null
+  due_basis?: string | null
+  due_declared?: boolean
+  due_state?: string | null
+  days_left?: number | null
+}
+type Payload = {
+  rows: Row[]
+  states?: string[]
+  notes?: string[]
+  today?: string
+  available?: boolean
+  bounded?: boolean
+  overdue?: number
+  received?: number
+  undated?: number
+  unplaced?: number
+  unavailable_reason?: string
+}
 
 export default function TradeInReturnsPage() {
   const [sf, setSf] = useState<StandardFilterValue>(emptyStandardFilter())
   const [state, setState] = useState('')
   const [includeDone, setIncludeDone] = useState(false)
-  const [d, setD] = useState<any>(null)
-  const [busy, setBusy] = useState(false)
+  const [d, setD] = useState<Payload | null>(null)
   const [msg, setMsg] = useState('')
 
-  const load = useCallback(async () => {
-    setBusy(true); setMsg('')
-    try {
-      const p = new URLSearchParams()
-      // `period` / `periodTo` are the standard bar's own range state (range mode); they become the
-      // report's window. Named once here so the page has no second date state of its own.
-      if (sf.period) p.set('date_from', sf.period)
-      if (sf.periodTo) p.set('date_to', sf.periodTo)
-      if (sf.stores?.length) p.set('store', sf.stores.join(','))
-      if (sf.markets?.length) p.set('market', sf.markets.join(','))
-      if (state) p.set('state', state)
-      if (includeDone) p.set('include_done', '1')
-      setD(await api(`/commcalc/trade-in-returns?${p.toString()}${orgParam()}`))
-    } catch (e: any) {
-      setMsg(e?.message || 'Could not load the trade-in returns')
-      setD(null)
-    } finally { setBusy(false) }
+  // THE QUERY IS DERIVED, never a second copy of the filter state. `period` / `periodTo` are the
+  // standard bar's own range state (range mode) and become the report's window, so this page keeps no
+  // date state of its own.
+  const query = useMemo(() => {
+    const p = new URLSearchParams()
+    if (sf.period) p.set('date_from', sf.period)
+    if (sf.periodTo) p.set('date_to', sf.periodTo)
+    if (sf.stores?.length) p.set('store', sf.stores.join(','))
+    if (sf.markets?.length) p.set('market', sf.markets.join(','))
+    if (state) p.set('state', state)
+    if (includeDone) p.set('include_done', '1')
+    return p.toString()
   }, [sf, state, includeDone])
 
-  useEffect(() => { load() }, [load])
+  // THE FETCH IS STARTED IN THE EFFECT AND EVERY setState HAPPENS IN ITS CALLBACKS. A state write in
+  // the effect BODY is what `react-hooks/set-state-in-effect` fails the build over, and the lint
+  // ratchet may only shrink, so this is written the compliant way rather than registered as debt.
+  // There is deliberately no `busy` flag: setting one is itself a body write, and "we have nothing
+  // yet" is already answerable from the state we keep (`d === null` with no error).
+  useEffect(() => {
+    let alive = true
+    api(`/commcalc/trade-in-returns?${query}${orgParam()}`)
+      .then((payload: Payload) => { if (alive) { setD(payload); setMsg('') } })
+      .catch((e: unknown) => {
+        if (!alive) return
+        setMsg(e instanceof Error && e.message ? e.message : 'Could not load the trade-in returns')
+        setD(null)
+      })
+    return () => { alive = false }
+  }, [query])
 
   const rows: Row[] = d?.rows || []
 
   const cols: ExportColumn[] = useMemo(() => [
     { header: 'Due', field: 'due_effective', type: 'date', get: (r: Row) => r.due_effective || '',
       tip: 'The deadline for sending this device back. The portal’s own due date when it gave one, otherwise the following cut-off day after the trade-in. Blank means neither was available, so no deadline could be derived — it was NOT given one.' },
-    { header: 'Deadline from', field: 'due_basis', get: (r: Row) => BASIS_WORD[r.due_basis] || r.due_basis || '',
+    { header: 'Deadline from', field: 'due_basis', get: (r: Row) => BASIS_WORD[r.due_basis || ''] || r.due_basis || '',
       tip: 'Which of the two produced the date beside it. “the portal” is the deadline you were actually given; “our cut-off day” is this company’s own Friday rule filling in a blank. Shipping to the second believing it was the first is what this column exists to prevent.' },
-    { header: 'State', field: 'due_state', get: (r: Row) => STATE_WORD[r.due_state] || r.due_state || '',
-      render: (r: Row) => <span style={{ color: STATE_TINT[r.due_state] || 'var(--text)', fontWeight: r.due_state === 'overdue' ? 700 : 400 }}>{STATE_WORD[r.due_state] || r.due_state}</span>,
+    { header: 'State', field: 'due_state', get: (r: Row) => STATE_WORD[r.due_state || ''] || r.due_state || '',
+      render: (r: Row) => <span style={{ color: STATE_TINT[r.due_state || ''] || 'var(--text)', fontWeight: r.due_state === 'overdue' ? 700 : 400 }}>{STATE_WORD[r.due_state || ''] || r.due_state}</span>,
       tip: 'Measured against today in this company’s own timezone, never the server’s.' },
     { header: 'Days left', field: 'days_left', type: 'number', get: (r: Row) => r.days_left ?? '',
       tip: 'Negative means the deadline has passed. Blank where there is no deadline to count to.' },
@@ -119,7 +161,7 @@ export default function TradeInReturnsPage() {
   const notice = useMemo(() => {
     const ns: string[] = (d?.notes || []).filter((n: string) => !!n)
     if (!ns.length) return undefined
-    return <div style={{ lineHeight: 1.6 }}>{ns.map((n, i) => <div key={i}>{n}</div>)}</div>
+    return <div style={{ lineHeight: 1.6 }}>{ns.map(n => <div key={n}>{n}</div>)}</div>
   }, [d])
 
   return (
@@ -190,7 +232,7 @@ export default function TradeInReturnsPage() {
         </div>
       </>}
 
-      {!d && !busy && !msg && <div className="card" style={{ padding: 14, fontSize: 13 }}>Loading…</div>}
+      {!d && !msg && <div className="card" style={{ padding: 14, fontSize: 13 }}>Loading…</div>}
     </div>
   )
 }
