@@ -46,6 +46,8 @@ Proof: `backend/harness_report_arrivals.py` (DB-free) ·
 `backend/tests/integration/test_report_arrivals_endpoint.py`.
 """
 
+from urllib.parse import quote as _quote
+
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 # WHAT A JOURNAL ROW SAYS HAPPENED — one home, dereferenced by every surface that tallies arrivals
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -223,7 +225,9 @@ def destination(*, table, report_key, reach, surface, capture_only) -> dict:
         return {
             "state": DEST_CAPTURED_ONLY,
             "label": DEST_LABELS[DEST_CAPTURED_ONLY],
-            "href": CAPTURE_VIEWER + ("?report=%s" % key if key else ""),
+            # The key is a tenant's own word, so it is URL-ENCODED into the query string rather
+            # than pasted in: a `&` or `#` in a declared report key would otherwise mangle the link.
+            "href": CAPTURE_VIEWER + ("?report=%s" % _quote(key, safe="") if key else ""),
             "href_label": "See the captured rows",
             "advice": ("These rows are captured as text under %s and no report reads them yet. "
                        "Open Email Imports and map this sheet's columns to a dataset — until then "
