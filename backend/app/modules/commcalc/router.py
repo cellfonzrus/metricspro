@@ -55133,16 +55133,18 @@ async def _weekly_review_pack(client, org_id, authorization, as_of, cfg, markets
     # the claimed stores to find the unplaced ones, so a shrunken declaration turned "no market
     # claims this store" into "no market of YOURS claims it" — every other market's stores, with
     # their rows, under a note saying they belonged to nobody. Visibility is a SEPARATE argument.
-    visible = None
-    if only_markets is not None:
-        _mine = {str(m).strip().lower() for m in only_markets}
-        visible = {k for k in declared if str(k).strip().lower() in _mine}
+    # THE BOUND INTERSECTED WITH THE PICK, through the ONE home (`core/scope.bounded_markets`).
+    # This intersection used to live here and here only, inline and correct — which is exactly how
+    # the Month Review came to copy this gate WITHOUT it and ship `markets or covered`, serving a
+    # bounded manager any market they typed. There is one copy now, and
+    # `harness_month_review.py` §I fails the build if a review route stops dereferencing it.
+    from app.core import scope as _cscope
+    _eff, _unbounded = _cscope.bounded_markets(only_markets, markets)
+    _allowed = {_cscope._market_cmp(x) for x in _eff}
+    visible = None if _unbounded else {k for k in declared
+                                       if _cscope._market_cmp(k) in _allowed}
     if markets:
-        wanted = {str(m).strip().lower() for m in markets}
-        asked = {k for k in declared if str(k).strip().lower() in wanted}
-        # The requested filter can only narrow what the assignment already allowed.
-        visible = asked if visible is None else (visible & asked)
-        codes = sorted({c for k in visible for c in declared[k] if c in set(codes)})
+        codes = sorted({c for k in (visible or set()) for c in declared[k] if c in set(codes)})
     scope_list = _wrev.scopes(markets=declared, store_codes=codes, visible_markets=visible)
     pack = _wrev.build(scope_list, facts=facts, week=week, as_of=str(as_of)[:10], period=period,
                        facts_by_scope=_weekly_review_growth_by_scope(scope_list, store_week,
@@ -55445,7 +55447,7 @@ def _month_review_money(rows):
 # filters and joins; `month_review` folds; `notify/render` draws. Nothing here derives a sale or a
 # profit, which is the whole reason the pack can be trusted beside the screens it quotes.
 def _month_review_pack(client, org_id, authorization, months, *, stores="", markets="",
-                       carrier="", with_pl=True, partial_months=None):
+                       carrier="", with_pl=True, partial_months=None, only_markets=None):
     """Read the window and hand `month_review.fold` what it cannot ask for itself.
 
     COST, said out loud: one sales read and one STATEMENT per month. `profit_by_store` measured
@@ -55466,7 +55468,31 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
     except Exception:
         ks, in_keyset = None, None
     sel_stores = {x.strip() for x in (stores or "").split(",") if x.strip()}
-    sel_markets = {x.strip() for x in (markets or "").split(",") if x.strip()}
+    # A BOUND AND A FILTER ARE TWO FACTS, intersected in ONE home (`core/scope.bounded_markets`).
+    # `only_markets` is what the GATE decided this caller may see (None = an administrator, every
+    # market); `markets` is what they ASKED for. The pick narrows the bound and can never widen it,
+    # and `market_filter` — not the truthiness of the set — says whether a filter applies at all,
+    # because an empty set means "no market is visible" and a bare truthiness test on that set
+    # reads it as "no filter was asked for" and serves the lot. That is the leak this pair exists
+    # to stop; see the
+    # class note above `bounded_markets`.
+    from app.core import scope as _cscope
+    sel_markets, _unbounded = _cscope.bounded_markets(only_markets, markets)
+    market_filter = not _unbounded
+    _mcmp = _cscope._market_cmp
+    sel_markets_cmp = {_mcmp(x) for x in sel_markets}
+
+    def _in_ks(*vals):
+        """Does the RBAC keyset admit ANY spelling of this store? Either spelling may be the one it
+        knows, which is why every caller below asks about both and never about one."""
+        if ks is None or in_keyset is None:
+            return True
+        return any(in_keyset(ks, str(v or "").strip()) for v in vals if str(v or "").strip())
+
+    def _in_stores(*vals):
+        if not sel_stores:
+            return True
+        return any(str(v or "").strip() in sel_stores for v in vals)
 
     def _keep(store):
         st = str(store or "").strip()
@@ -55474,7 +55500,7 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
             return False
         if sel_stores and st not in sel_stores:
             return False
-        if sel_markets and (resolve_market(st) or "") not in sel_markets:
+        if market_filter and _mcmp(resolve_market(st)) not in sel_markets_cmp:
             return False
         return True
 
@@ -55522,14 +55548,23 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
         try:
             from app.modules.account import statement_engine as _stmt
             pbs = _stmt.profit_by_store(client, org_id, m)
-            kept = [r for r in (pbs.get("stores") or [])
-                    if _keep(r.get("store")) or _keep(r.get("store_code"))
-                    or (not sel_stores and not sel_markets and ks is None)]
+            rows_all = list(pbs.get("stores") or [])
+            kept = [r for r in rows_all
+                    if _keep(r.get("store")) or _keep(r.get("store_code"))]
             # A MARKET PICK must bind on the books' own market too, because the statement names it
-            # and the sale-feed resolver may not know a store that never sold.
-            if sel_markets:
-                kept = [r for r in (pbs.get("stores") or [])
-                        if str(r.get("market") or "").strip() in sel_markets]
+            # and the sale-feed resolver may not know a store that never sold. So this is ADDITIVE:
+            # it RESCUES a row whose statement market matches but whose feed-side market the
+            # resolver could not answer. It used to REBUILD `kept` from the whole org-wide
+            # statement, which threw away the RBAC keyset and the store pick with it — a manager
+            # bounded to two of a market's five stores was handed all five. Found by the security
+            # pass 2026-12-07, alongside the market-bound leak above.
+            if market_filter:
+                seen = {id(r) for r in kept}
+                kept += [r for r in rows_all
+                         if id(r) not in seen
+                         and _mcmp(r.get("market")) in sel_markets_cmp
+                         and _in_ks(r.get("store"), r.get("store_code"))
+                         and _in_stores(r.get("store"), r.get("store_code"))]
             profit_by_month[m] = {**pbs, "stores": kept}
         except Exception as e:
             profit_by_month[m] = _mrev.Unreadable(
@@ -55544,22 +55579,32 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
                           client, org_id),
                       company_label=_weekly_review_org_label(client, org_id))
     pack["source_meta"] = {"sales": {"per_period": sales_metas}}
+    # THE SCOPE THE FIGURES WERE ACTUALLY BUILT FOR, so the label, the `params` echo and the PDF
+    # cover all quote the EFFECTIVE set rather than what the request asked for. A document that
+    # names a wider scope than its figures is the §CORE-53 leak in print.
+    pack["effective_markets"] = sorted(sel_markets)
+    pack["market_filter"] = bool(market_filter)
     return pack
 
 
-def _month_review_scope_label(markets, stores, covered):
-    """What the pack COVERS, in the words of the filters that produced it. The pack never decides
-    its own scope: a document that claims a wider scope than its figures is the leak §CORE-53 is
-    about, in print."""
-    picks = [x.strip() for x in (markets or "").split(",") if x.strip()]
-    if picks:
-        return " + ".join(sorted(picks))
+def _month_review_scope_label(pack, stores):
+    """What the pack COVERS, in the words of the scope that PRODUCED it. The pack never decides its
+    own scope: a document that claims a wider scope than its figures is the leak §CORE-53 is about,
+    in print.
+
+    Read off `pack["effective_markets"]` — the bound-and-pick intersection the builder applied —
+    rather than off the request, so the label cannot name a market the figures do not come from.
+    `market_filter` is what distinguishes "every market" from "no market at all": both are an empty
+    list, and only one of them is "All stores"."""
+    eff = sorted((pack or {}).get("effective_markets") or [])
+    if eff:
+        return " + ".join(eff)
+    if (pack or {}).get("market_filter"):
+        return "No market you are assigned to"
     picked_stores = [x.strip() for x in (stores or "").split(",") if x.strip()]
     if picked_stores:
         return (picked_stores[0] if len(picked_stores) == 1
                 else f"{len(picked_stores)} stores")
-    if covered:
-        return " + ".join(sorted(covered))
     return "All stores"
 
 
@@ -55607,12 +55652,17 @@ def month_review_pack(period: str = "", months: int = 4, stores: str = "", marke
     require_org(org_id)
     _caller, _access, covered = _require_weekly_review(authorization, org_id)
     window = _month_review_window(period, months)
-    eff_markets = markets or (",".join(sorted(covered)) if covered else "")
     client = sb()
+    # THE BOUND GOES IN AS ITS OWN ARGUMENT, never folded into the caller's filter. The builder
+    # intersects the two through `core/scope.bounded_markets`, so this route gets its bound by
+    # construction instead of by remembering to ask — and a market the gate did not grant cannot be
+    # reached by typing it into the URL. `markets or covered` was the 2026-12-07 leak.
     pack = _month_review_pack(client, org_id, authorization, window, stores=stores,
-                              markets=eff_markets, carrier=carrier, with_pl=with_pl,
+                              markets=markets, only_markets=covered, carrier=carrier,
+                              with_pl=with_pl,
                               partial_months=_month_review_partial(window))
-    pack["scope_label"] = _month_review_scope_label(eff_markets, stores, covered)
+    eff_markets = ",".join(pack.get("effective_markets") or [])
+    pack["scope_label"] = _month_review_scope_label(pack, stores)
     pack["params"] = {"period": window[-1], "months": len(window), "stores": stores,
                       "markets": eff_markets, "with_pl": bool(with_pl)}
     # WHERE EVERY FIGURE ON THIS SCREEN CAME FROM (§CORE-17). Attached LAST, over the payload this
@@ -55640,15 +55690,18 @@ def month_review_pdf(period: str = "", months: int = 4, stores: str = "", market
     require_org(org_id)
     _caller, _access, covered = _require_weekly_review(authorization, org_id)
     window = _month_review_window(period, months)
-    eff_markets = markets or (",".join(sorted(covered)) if covered else "")
     client = sb()
+    # SAME SHAPE AS THE JSON ROUTE, and it matters most here: a pack that is BYTES is where a scope
+    # leak reaches furthest, because nothing downstream reads inside it. The bound is an argument of
+    # its own and the cover quotes the EFFECTIVE scope off the pack.
     pack = _month_review_pack(client, org_id, authorization, window, stores=stores,
-                              markets=eff_markets, carrier=carrier, with_pl=with_pl,
+                              markets=markets, only_markets=covered, carrier=carrier,
+                              with_pl=with_pl,
                               partial_months=_month_review_partial(window))
     from datetime import datetime as _d, timezone as _t
     generated = "read " + _d.now(_t.utc).strftime("%d %B %Y")
     payload = _mrev.pdf_payload(
-        pack, scope_label=_month_review_scope_label(eff_markets, stores, covered),
+        pack, scope_label=_month_review_scope_label(pack, stores),
         generated=generated)
     try:
         data, filename, mime = _render.render(payload, "pdf")
@@ -55660,6 +55713,12 @@ def month_review_pdf(period: str = "", months: int = 4, stores: str = "", market
     from io import BytesIO
     return StreamingResponse(BytesIO(data), media_type=mime,
                              headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+# END THE MONTH REVIEW PACK — nothing below this line is part of it. The block is BOUNDED for the
+# same reason the weekly review's is: `harness_month_review.py` §I audits every route in here for
+# the market bound, and a lock that reads past its own subject mis-attributes somebody else's code.
+# That harness fails the build if this sentinel goes missing.
 
 # `harness_weekly_review.py` slices this file from the review's own banner and used to read to EOF,
 # so the FIRST thing appended after it was audited as review code: three of that lock's checks went

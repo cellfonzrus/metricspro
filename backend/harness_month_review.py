@@ -564,5 +564,100 @@ check("H16 control: the witness is not vacuous — the catalogue really covers e
       == {s["metric"] for s in mrd.CATALOGUE})
 
 
+# ══ I. THE MARKET BOUND: a bound and a filter are two facts ══════════════════════════════════════
+#
+# WHAT WENT WRONG, named as a class so the next report cannot repeat it. Two separate things decide
+# which markets a pack may print: the BOUND the gate decided, and the PICK the caller asked for.
+# PR #832 collapsed them into one argument —
+#
+#     eff_markets = markets or (",".join(sorted(covered)) if covered else "")
+#
+# — so a manager bounded to one market typed another into the URL and was served it, in JSON and
+# inside the PDF, where nothing downstream reads to notice. The Weekly Performance Review had the
+# intersection RIGHT but kept it inline, which is precisely how this report copied that gate
+# without it. The intersection is now ONE home, `app.core.scope.bounded_markets`, and this section
+# fails the build if either route stops dereferencing it or if the replacement shape comes back.
+#
+# The block is sliced between its own sentinels: a lock that reads past its subject mis-attributes
+# somebody else's code, which is the mistake `harness_weekly_review.py` made and documents.
+print("\n── I. the market bound (the 2026-12-07 security pass) ──")
+import re as _re                                                            # noqa: E402
+from app.core import scope as _scope                                        # noqa: E402
+
+_RSRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "app", "modules", "commcalc", "router.py")).read()
+_START = "# ── THE MONTH REVIEW PACK (owner 2026-12-06"
+_END = "# END THE MONTH REVIEW PACK"
+check("I1 the block is BOUNDED by its own sentinels, so this section cannot audit another "
+      "report's routes and blame this one",
+      _RSRC.count(_START) == 1 and _RSRC.count(_END) == 1
+      and _RSRC.index(_START) < _RSRC.index(_END))
+BLOCK = _RSRC[_RSRC.index(_START):_RSRC.index(_END)]
+
+# EVERY ROUTE IN THE BLOCK, so a THIRD door cannot be added without the bound.
+_routes = [b for b in BLOCK.split("\n@router.get(")[1:]]
+check("I2 the block really holds both doors (JSON and PDF), so the sweep below is not vacuous",
+      len(_routes) == 2 and '"/month-review"' in _routes[0]
+      and '"/month-review/pdf"' in _routes[1], [r.split("\n")[0] for r in _routes])
+for _r in _routes:
+    _name = _r.split("\n")[0].strip()
+    check(f"I3 {_name}: the gate's bound is passed as its OWN argument, never folded into the "
+          f"caller's filter",
+          "only_markets=covered" in _r and "markets=markets," in _r)
+    check(f"I4 {_name}: the replacement shape that leaked is GONE and cannot come back",
+          not _re.search(r"markets\s+or\s+\(", _r)
+          and "eff_markets = markets" not in _r)
+    check(f"I5 {_name}: the scope it PRINTS is read off the pack it built, never off the request",
+          "_month_review_scope_label(pack," in _r)
+
+check("I6 the builder intersects through the ONE home, in the argument order that makes the "
+      "bound the bound",
+      bool(_re.search(r"bounded_markets\(\s*only_markets\s*,\s*markets\s*\)", BLOCK)))
+check("I7 ...and it decides WHETHER a filter applies from the pair's flag, never from the "
+      "TRUTHINESS of the set — an empty set means 'no market is visible', and `if sel_markets:` "
+      "reads that as 'nothing was asked for' and serves the lot",
+      "market_filter = not _unbounded" in BLOCK
+      and not _re.search(r"if\s+sel_markets\s*:", BLOCK)
+      and not _re.search(r"if\s+not\s+sel_markets\b", BLOCK))
+
+# THE SECOND HALF OF THE FINDING: the P&L branch rebuilt `kept` from the ORG-WIDE statement, so a
+# manager bounded to two of a market's five stores was handed all five.
+_pl = BLOCK[BLOCK.index("profit_by_store(client, org_id, m)"):]
+_pl = _pl[:_pl.index("profit_by_month[m] = {**pbs")]
+check("I8 the P&L market branch is ADDITIVE to the keyset, never a rebuild from the whole "
+      "statement: it APPENDS rescued rows and tests the RBAC keyset and the store pick on each",
+      "kept +=" in _pl and "_in_ks(" in _pl and "_in_stores(" in _pl
+      # EXACTLY ONE assignment of `kept`, and it happens BEFORE the market branch. A second one
+      # inside that branch is the rebuild-from-the-whole-statement that dropped the keyset.
+      and len(_re.findall(r"^\s*kept\s*=\s", _pl, _re.M)) == 1
+      and _pl.index("kept =") < _pl.index("if market_filter:"),
+      [_pl.count("kept ="), "kept +=" in _pl])
+check("I9 ...and the rescue is keyed on the BOOKS' own market, which is why it exists at all "
+      "(the sale-feed resolver cannot name the market of a store that never sold)",
+      '_mcmp(r.get("market"))' in _pl)
+
+# THE PACK CARRIES ITS OWN SCOPE, so the label, the params echo and the PDF cover cannot name a
+# market the figures did not come from.
+check("I10 the pack reports the EFFECTIVE scope it was built for",
+      'pack["effective_markets"] = sorted(sel_markets)' in BLOCK
+      and 'pack["market_filter"] = bool(market_filter)' in BLOCK)
+check("I11 ...and the `params` echo the caller reads back is the EFFECTIVE set, never what they "
+      "asked for",
+      'eff_markets = ",".join(pack.get("effective_markets") or [])' in BLOCK)
+
+# BEHAVIOUR, not only text — and a control that must stay red-shaped forever.
+check("I12 a market outside the bound comes back EMPTY, and emptiness is NOT 'unbounded'",
+      _scope.bounded_markets(["NY"], "IL") == (frozenset(), False))
+check("I13 a mixed pick keeps only the held market",
+      _scope.bounded_markets(["NY", "NJ"], "IL,NY")[0] == {"NY"})
+check("I14 an administrator (no bound, no pick) is genuinely unbounded",
+      _scope.bounded_markets(None, "") == (frozenset(), True))
+_leak = lambda bound, asked: asked or (",".join(sorted(bound)) if bound else "")   # noqa: E731
+check("I15 CONTROL — the shipped defect and the fix DISAGREE on the reported case, so I12–I14 "
+      "are testing something and a rewrite back to `asked or bound` cannot pass",
+      _leak(["NY"], "IL") == "IL"
+      and _scope.bounded_markets(["NY"], "IL")[0] == frozenset())
+
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

@@ -6697,6 +6697,12 @@ sites already rely on.
   store with a market grant. She narrows to that store. If she genuinely covers the Chicago market
   she wants `market_manager`, or more `store_codes` on her login — a setting, either way.
 
+- **A FOURTH QUESTION, added 2026-12-07 and living in the same file:** *which MARKETS may this
+  request read* — `app/core/scope.py::bounded_markets(bound, asked) -> (markets, unbounded)`, the
+  one home for intersecting what the gate decided with what the caller asked for. A bound and a
+  filter are two facts; a route that collapses them lets the filter stand in for the bound. Full
+  account, including why it returns a pair rather than a set, in **§COMMCALC-103.4**; proven in
+  `harness_core_scope.py` §M.
 - **THE ONE HOME (the ruling):** `app/core/scope.py` —
   `people_visibility(role_perms) -> 'self' | 'span' | 'all'` and
   `visible_people_keyset(...) -> (employee_ids | None, why)`. Module graph fact
@@ -62204,12 +62210,14 @@ comparability floors, the join of the two halves, the PDF payload) ·
 **Frontend:** `frontend/src/lib/month-review.ts` (pure: how a figure and an ABSENCE are spelled, and
 which drill key a cell asks for) ·
 `frontend/src/app/(platform)/commcalc/month-review/page.tsx` (the Management Overview surface)
-**Lock:** `backend/harness_month_review.py` — 103 checks, run by `month-review-pack-proof` in
+**Lock:** `backend/harness_month_review.py` — 121 checks (§I is the market bound), run by `month-review-pack-proof` in
 `carrier-vocab-guard.yml` (NOT the dependency-free `carrier-vocab-guard` job: §G renders a real PDF
 through reportlab, so by §19.25b the proof lives where it can run) ·
 `backend/harness_drilldown_coverage.py` + `backend/harness_drilldown_pending.txt` (the route's state) ·
 `backend/tests/integration/test_month_review_endpoint.py` (the gate, cross-tenant isolation in the
-JSON *and* in the PDF bytes, the window, the filters) · `frontend/src/lib/__tests__/month-review.test.ts`
+JSON *and* in the PDF bytes, the window, the filters) ·
+`backend/tests/integration/test_month_review_covered_bound.py` (a BOUNDED manager's market pick, on
+both tenants — §COMMCALC-103.4) · `frontend/src/lib/__tests__/month-review.test.ts`
 **Migration:** none. Every fact this reads is already stored.
 
 ### COMMCALC-103.0 EVERY FIGURE THIS PACK PRINTS NAMES THE ROWS BEHIND IT (§CORE-17)
@@ -62316,8 +62324,41 @@ management — and two gates answering one question is the duplicate defect wear
   that change would have made every `/commcalc/month-review` grant and deny on the Roles screen
   silently inert — a default read in place of the data meant to override it (§CORE-56's class, in a
   mirror).
-- **The scope label is the filters' own**, never the pack's guess: a document claiming a wider scope
-  than its figures is §CORE-53's leak, in print.
+- **The scope label is the EFFECTIVE scope's own**, read off `pack["effective_markets"]`, never the
+  request's: a document claiming a wider scope than its figures is §CORE-53's leak, in print.
+
+**A BOUND AND A FILTER ARE TWO FACTS** (security pass 2026-12-07, fixed after PR #832 shipped).
+This section used to claim the requested market filter "can only narrow" the assignment. It could
+not: both routes shipped `eff_markets = markets or covered`, so a caller's own `markets=`
+**replaced** their bound and a manager assigned to one market was served any market they typed — in
+the JSON, in the printed scope label and inside the PDF. The Weekly Review had the intersection
+right but kept it *inline*, which is exactly how this report copied that gate without it.
+
+- **One home**: `app.core.scope.bounded_markets(bound, asked)` returns `(markets, unbounded)`. The
+  pick narrows the bound and can never widen it; comparison folds case and inner space, because the
+  two market vocabularies (`storeops.stores.market`, `commcalc.store_mapping.market`) are known to
+  differ in spelling and a bound that fails on capitalisation is not a bound. The labels returned
+  are the **bound's** spelling, because that is what the server asserted.
+- **Why it returns a PAIR.** An empty market set is *falsy*, so a caller writing `if markets:` reads
+  "you may see nothing" as "no filter was asked for" and serves everything — the leak restored by
+  the truthiness of `set()`. Only `unbounded` says "no filter at all"; an empty set with
+  `unbounded=False` means the report must come back **empty**.
+- **The bound goes in as its own argument.** Both routes pass `only_markets=covered` beside
+  `markets=markets` and `_month_review_pack` intersects, so a route gets its bound by construction
+  rather than by remembering to ask. The Weekly Review now dereferences the same home.
+- **The second half of the finding**: the P&L branch rebuilt its row list from the **org-wide**
+  statement whenever a market was picked, discarding the RBAC store keyset, so a manager bounded to
+  two of a market's five stores was handed all five. That branch is now **additive** — it rescues a
+  row whose statement market matches but whose feed-side market the resolver could not answer, and
+  tests the keyset and the store pick on each rescued row.
+- **Locked**: `harness_core_scope.py` §M proves the primitive (including a control that the shipped
+  defect and the fix disagree on the reported case); `harness_month_review.py` §I sweeps **every**
+  route in the bounded month-review block for the two-argument shape and fails the build if the
+  replacement expression returns, if a third door is added without the bound, or if the filter
+  decision goes back to reading the set's truthiness; `harness_weekly_review.py` e15/n8 now exercise
+  the shared home instead of pinning the inline text that was never copied.
+  `tests/integration/test_month_review_covered_bound.py` is the end-to-end witness on both tenants,
+  including the PDF's decompressed streams and the drill-down panels.
 
 ### COMMCALC-103.5 What the owner asked for, and where it is
 

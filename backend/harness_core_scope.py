@@ -566,6 +566,80 @@ ok("MARKET_ORPHAN_STORES_VISIBLE=0 restores old behaviour (orphan hidden)",
    "LEF" not in S.reporting_span_codes(FakeClient(ORPHAN_DATA), ORG, u_ny, "market"))
 os.environ.pop("MARKET_ORPHAN_STORES_VISIBLE", None)
 
+print("\n── M. A BOUND AND A FILTER ARE TWO FACTS (the 2026-12-07 month-review leak) ──────")
+# THE DEFECT, as a test. `GET /commcalc/month-review` shipped with
+#     eff_markets = markets or (",".join(sorted(covered)) if covered else "")
+# so a manager bounded to one market typed another into the URL and was served it. These checks are
+# about the SHAPE of the answer, which is why they belong here and not in the endpoint's own
+# harness: the pair exists so that "you may see nothing" cannot be read as "no filter was asked".
+
+# M1. An administrator (no bound) who asks for nothing gets no filter at all.
+m, unb = S.bounded_markets(None, "")
+ok("M1 no bound + no pick => unbounded", unb is True and m == frozenset(), (sorted(m), unb))
+ok("M1b None pick is the same as a blank one", S.bounded_markets(None, None) == (frozenset(), True))
+
+# M2. An administrator's pick is their own, unbounded by anything else.
+m, unb = S.bounded_markets(None, "NY,IL")
+ok("M2 no bound + a pick => exactly the pick", unb is False and m == {"NY", "IL"}, sorted(m))
+
+# M3. A bound with no pick is the bound — and it is a FILTER, not an absence of one.
+m, unb = S.bounded_markets(["NY"], "")
+ok("M3 a bound alone binds", unb is False and m == {"NY"}, (sorted(m), unb))
+
+# M4. THE LEAK: a pick the caller is not bounded to is NOT served.
+m, unb = S.bounded_markets(["NY"], "IL")
+ok("M4 a market outside the bound is refused", unb is False and m == frozenset(), (sorted(m), unb))
+ok("M4b and refusing it NEVER reads as unbounded", unb is False)
+
+# M5. THE SECOND HALF OF THE LEAK: a comma list that mixes one they hold with one they do not keeps
+#     only the one they hold.
+m, unb = S.bounded_markets(["NY", "NJ"], "IL,NY")
+ok("M5 a mixed pick narrows to the held market only", m == {"NY"} and unb is False, sorted(m))
+
+# M6. The pick can only NARROW. There is no argument order that widens a bound.
+for pick in ("", None, "NY", "NY,IL", "IL", "ny , il"):
+    m, _u = S.bounded_markets(["NY"], pick)
+    ok(f"M6 pick {pick!r} never widens the bound", m <= {"NY"}, sorted(m))
+
+# M7. Spelling is not a way past a bound: comparison folds case and inner space.
+ok("M7 case folds", S.bounded_markets(["NY"], "ny")[0] == {"NY"})
+ok("M7b spaces fold", S.bounded_markets(["New  York"], " new york ")[0] == {"New  York"})
+ok("M7c the BOUND's spelling is what comes back",
+   S.bounded_markets(["New York"], "NEW YORK")[0] == {"New York"})
+
+# M8. An EMPTY bound is fail-closed, never "everything".
+m, unb = S.bounded_markets([], "")
+ok("M8 an empty bound sees nothing", m == frozenset() and unb is False, (sorted(m), unb))
+m, unb = S.bounded_markets([], "NY")
+ok("M8b an empty bound cannot be widened by asking", m == frozenset() and unb is False)
+
+# M9. Both shapes the call sites hold: a CSV query parameter and a gate's iterable.
+ok("M9 a CSV bound works like a list", S.bounded_markets("NY,NJ", "NY")[0] == {"NY"})
+ok("M9b a set pick works like a CSV", S.bounded_markets(["NY", "NJ"], {"NJ"})[0] == {"NJ"})
+ok("M9c blank members are dropped, not counted",
+   S.bounded_markets(None, "NY, ,,")[0] == {"NY"})
+
+# M10. PURE and total: nothing here raises, whatever it is handed.
+for bad in (0, 1.5, object(), {"NY": 1}):
+    try:
+        S.bounded_markets(["NY"], bad)
+        S.bounded_markets(bad, "NY")
+        ok(f"M10 never raises on {type(bad).__name__}", True)
+    except Exception as e:
+        ok(f"M10 never raises on {type(bad).__name__}", False, f"{type(e).__name__}: {e}")
+
+# M11. The CSV echo is sorted and round-trips through the pair.
+ok("M11 csv echo is the sorted effective set",
+   S.bounded_markets_csv(["NY", "NJ", "CT"], "ny,ct") == "CT,NY")
+ok("M11b csv echo of an unbounded read is blank", S.bounded_markets_csv(None, "") == "")
+
+# M12. NON-VACUITY: the leaking expression and the fix DISAGREE on the reported case, so a future
+#      rewrite back to `asked or bound` cannot pass this section.
+def _the_defect(bound, asked):
+    return asked or (",".join(sorted(bound)) if bound else "")
+ok("M12 the fix and the shipped defect disagree on the leak",
+   _the_defect(["NY"], "IL") == "IL" and S.bounded_markets(["NY"], "IL")[0] == frozenset())
+
 print(f"\n{'='*72}\n  RESULT: {PASS} passed, {FAIL} failed\n{'='*72}")
 sys.exit(1 if FAIL else 0)
 sys.exit(1 if FAIL else 0)
