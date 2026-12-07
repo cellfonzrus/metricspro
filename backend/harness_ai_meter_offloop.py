@@ -113,6 +113,35 @@ class _Resp:
         output_tokens = 40
 
 
+# ── THE SEPARATION A TIMING WITNESS NEEDS, named once ────────────────────────────────────────────
+#
+# A1 and F1 are the only two load-dependent checks in this file, and A1 FAILED on a loaded CI runner
+# on 2026-12-07 at `0.121s` against a `0.10s` ceiling while the simulated write was `0.30s`. The
+# shipped behaviour was correct: the call returned in about a millisecond and a scheduling hiccup
+# ate the rest. A check whose verdict depends on how busy the machine is tells you about the
+# machine.
+#
+# NOT FIXED BY RELAXING THE CEILING, which would shrink the gap between "paid the write" and "did
+# not" until the check stopped distinguishing them. Fixed by WIDENING THE SEPARATION: the stand-in
+# write is slow enough that the defect would blow the ceiling by 4x, and the ceiling is high enough
+# to absorb far more jitter than CI has ever shown. Both numbers move together, from here, and the
+# ratio is asserted below so neither can be nudged on its own.
+#
+# The STRUCTURAL claim is not timing at all and is unchanged: A3 and F1 prove the insert ran on a
+# WORKER thread and never on the loop's. The timing witness is corroboration, and it should be
+# robust rather than tight.
+SLOW_WRITE_S = 2.00          # stands in for a slow PostgREST; the old code paid this on the loop
+LOOP_CEILING_S = 0.50        # a non-blocking return, with room for a loaded runner's jitter
+DRAIN_TICKS, DRAIN_TICK_S = 250, 0.02      # >= SLOW_WRITE_S, so the detached write can still land
+
+assert SLOW_WRITE_S >= 4 * LOOP_CEILING_S, (
+    "the stand-in write must be far slower than the ceiling, or the witness stops telling the "
+    "defect apart from a busy machine")
+assert DRAIN_TICKS * DRAIN_TICK_S > SLOW_WRITE_S, (
+    "the drain wait must outlast the stand-in write, or A2/A3 read 'not written' for a write that "
+    "simply had not landed yet")
+
+
 print("=" * 78)
 print("A. record() does no database I/O on the caller's thread while a loop is running")
 print("=" * 78)
@@ -123,23 +152,45 @@ async def _on_loop():
     """Exactly the shape of the real defect: a bare record() inside a coroutine."""
     loop_thread = threading.current_thread().name
     t0 = time.monotonic()
-    DB.delay = 0.30            # stands in for a slow PostgREST; the old code paid this on the loop
+    DB.delay = SLOW_WRITE_S
     ai_meter.record("agency_ocr", "claude-x", _Resp(), org_id="org-a")
     elapsed = time.monotonic() - t0
     # The loop must be free immediately. Give the detached drain time to land, without blocking on it.
-    for _ in range(60):
+    for _ in range(DRAIN_TICKS):
         if DB.rows:
             break
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(DRAIN_TICK_S)
     return elapsed, loop_thread
 
 
 _elapsed, _loop_thread = asyncio.run(_on_loop())
-check("A1 record() returns immediately — the 300ms write is NOT paid on the event loop "
-      "(pre-fix this was the whole insert, up to the 120s postgrest timeout)",
-      _elapsed < 0.10, "record() took %.3fs on the loop" % _elapsed)
+check("A1 record() returns immediately — the %.2fs write is NOT paid on the event loop "
+      "(pre-fix this was the whole insert, up to the 120s postgrest timeout)" % SLOW_WRITE_S,
+      _elapsed < LOOP_CEILING_S,
+      "record() took %.3fs on the loop, ceiling %.2fs, stand-in write %.2fs"
+      % (_elapsed, LOOP_CEILING_S, SLOW_WRITE_S))
 check("A2 the row was written anyway — off the loop, not skipped",
       len(DB.rows) == 1, "rows written: %d" % len(DB.rows))
+# THE WITNESS IS NOT VACUOUS. A ceiling raised to absorb jitter is only worth having if the defect
+# still blows it, so the defect is RE-ENACTED here — the write paid inline on the loop — and the
+# elapsed time measured. This control is what makes A1's number a verdict rather than a hope.
+async def _on_loop_paying_it():
+    t0 = time.monotonic()
+    DB.delay = SLOW_WRITE_S
+    # THE PRE-FIX SHAPE: the PostgREST insert itself, awaited by nobody, on the loop's own thread.
+    DB.schema("core").table("ai_call_audit").insert({"source": "control"}).execute()
+    return time.monotonic() - t0
+
+
+reset()
+_paid = asyncio.run(_on_loop_paying_it())
+check("A1-control paying the write ON the loop really does blow the ceiling, so A1 tells the "
+      "defect apart from a busy machine",
+      _paid >= SLOW_WRITE_S and _paid > 4 * LOOP_CEILING_S,
+      "the defect's shape took %.3fs against a %.2fs ceiling" % (_paid, LOOP_CEILING_S))
+reset()
+_elapsed, _loop_thread = asyncio.run(_on_loop())
+
 check("A3 the write ran on a WORKER thread, never the loop thread",
       bool(DB.calls) and all(c["thread"] != _loop_thread for c in DB.calls),
       "insert threads: %s (loop was %s)" % ([c["thread"] for c in DB.calls], _loop_thread))
@@ -270,22 +321,23 @@ async def _audit_on_loop():
     """The real shape: control-box `ai_triage`, storeops `post_document_extract` and remediation
     `_ai_diagnose` all call `_gate.audit(...)` from inside a coroutine."""
     me = threading.current_thread().name
-    DB.delay = 0.30
+    DB.delay = SLOW_WRITE_S
     t0 = time.monotonic()
     ok = gate.audit(_NoRows(), ai_meter.build_row("control_box_triage", org_id="org-a"),
                     label="test")
     elapsed = time.monotonic() - t0
-    for _ in range(60):
+    for _ in range(DRAIN_TICKS):
         if DB.rows:
             break
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(DRAIN_TICK_S)
     return ok, elapsed, me
 
 
 _ok, _el, _me = asyncio.run(_audit_on_loop())
 check("F1 ai_gate.audit() does not insert on the event loop "
       "(pre-fix this was a bare PostgREST insert inside three async endpoints)",
-      _ok is True and _el < 0.10 and DB.calls and all(c["thread"] != _me for c in DB.calls),
+      _ok is True and _el < LOOP_CEILING_S and DB.calls
+      and all(c["thread"] != _me for c in DB.calls),
       "accepted=%s took=%.3fs on-loop-thread-inserts=%d"
       % (_ok, _el, sum(1 for c in DB.calls if c["thread"] == _me)))
 DB.delay = 0.0

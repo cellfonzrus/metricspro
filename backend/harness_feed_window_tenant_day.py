@@ -165,8 +165,20 @@ for name, mod in DRIVER_MODULES.items():
     check("B2:%s `feed_today` IS `report_filters.business_today`" % name,
           getattr(mod, "feed_today", None) is rf.business_today,
           repr(getattr(mod, "feed_today", None)))
-check("B3 the home answers in the zone it is given",
-      (rf.business_today("Pacific/Kiritimati") - rf.business_today("Pacific/Niue")).days in (0, 1))
+# B3 USED TO BE A CLOCK-DEPENDENT FLAKE, and it reddened `main` — and so blocked every open PR —
+# for one hour of every UTC day from 2026-10-31 (PR #628) until it was caught at 10:20 UTC on
+# 2026-12-07. It asserted that two zones either side of the date line differ by 0 or 1 days; they
+# differ by TWO for one hour a day, because Pacific/Kiritimati is UTC+14 and Pacific/Niue is UTC-11
+# — a 25-hour span — so between 10:00 and 11:00 UTC Kiritimati has rolled to D+1 while Niue is
+# still on D-1. The expectation is NOT widened to allow 2, which would only move the flake: it now
+# asserts what the check always MEANT, which is clock-independent and strictly stronger than a gap.
+_now_utc = datetime.now(timezone.utc)
+for _z in ("Pacific/Kiritimati", "Pacific/Niue", "America/New_York", "UTC", "Asia/Kolkata"):
+    check("B3:%s the home answers in the zone it is GIVEN" % _z,
+          rf.business_today(_z) == _now_utc.astimezone(ZoneInfo(_z)).date(),
+          f"{rf.business_today(_z)} vs {_now_utc.astimezone(ZoneInfo(_z)).date()}")
+check("B3z control — the far-east zone is never BEHIND the far-west one, at any instant",
+      rf.business_today("Pacific/Kiritimati") >= rf.business_today("Pacific/Niue"))
 check("B4 an unusable zone never takes a feed down", isinstance(rf.business_today("Not/AZone"), date))
 
 
