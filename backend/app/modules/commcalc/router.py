@@ -6,6 +6,7 @@ import pandas as pd
 import io
 import re
 import functools as _functools
+import time as _time   # the REQUEST BUDGET's clock: a read that cannot finish inside the worker's timeout is broken, not slow (month_review.PL_BUDGET_S)
 import uuid as _uuid_mod   # _caller_uid: an actor id is a UUID or None, never a sentinel (index §19.34)
 from app.core.database import get_supabase
 from app.modules.commcalc import vip_invoice_filter as _vip_filter
@@ -29,7 +30,7 @@ from app.modules.core import relation_home as _relation_home   # 2026-10-31 — 
 from app.modules.commcalc import pay_data_quality as _pdq   # 2026-10-06 — THE pay-feed balance: placed, or reported unplaced (index §19.48)
 from app.modules.commcalc import device_reimb_recon as _drr   # 2026-10-08 — ePay-paid vs distributor-claimed device reimbursement (index §19.52; pure)
 from app.modules.commcalc import carrier_device_money as _cdm   # THE device-financing dollars per device (index §COMMCALC-44)
-from app.modules.commcalc import report_arrival as _report_arrival   # 2026-12-07 — THE one home for what an ingest-journal row says happened, and whether anybody can read what arrived (index §COMMCALC-105; pure)
+from app.modules.commcalc import report_arrival as _report_arrival   # 2026-12-07 — THE one home for what an ingest-journal row says happened, and whether anybody can read what arrived (index §COMMCALC-107; pure)
 from app.modules.commcalc import report_status   # 2026-11-10 — THE per-report sweep verdict writer (index §COMMCALC-68)
 from app.modules.commcalc import month_trend as _month_trend   # 2026-11-12 — THE "what is this month trending to" window, factor and verdict (index §COMMCALC-72)
 from app.modules.commcalc.calculator import calc_rep_commissions, parse_period, safe_float, classify_line
@@ -1534,7 +1535,7 @@ async def _upload_file_impl(
             diag = b2b_sweep.inventory_diagnostics(rows)
             ddiag = b2b_sweep.device_diagnostics(rows)
             found = ', '.join(str(c) for c in diag['columns'][:25]) or '(no columns — empty/misread file)'
-            # THE MARKER IS DEREFERENCED, never typed twice (§COMMCALC-105): this sentence is read
+            # THE MARKER IS DEREFERENCED, never typed twice (§COMMCALC-107): this sentence is read
             # back by `report_arrival.classify` to tell a 0-row PARSE from a guard REFUSAL, and a
             # writer and a reader of one sentence that each spell it eventually disagree.
             note = (f"{_report_arrival.PARSE_SKIP_MARKER} stores + 0 devices from {diag['n_rows']} row(s) — need either a STORE "
@@ -42453,7 +42454,7 @@ def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14,
         except Exception:
             pass
     proc = q.execute().data or []
-    # WHAT A JOURNAL ROW MEANS IS ASKED, NOT RE-DERIVED (index §COMMCALC-105). This was an if/elif
+    # WHAT A JOURNAL ROW MEANS IS ASKED, NOT RE-DERIVED (index §COMMCALC-107). This was an if/elif
     # ladder here, the only copy — and it had no branch for two of the statuses the journal writes
     # (`superseded`, `duplicate`), so a run whose every attachment was superseded tallied as nothing
     # at all. `commcalc/report_arrival.tally` is the one home; the three branches that existed keep
@@ -42467,7 +42468,7 @@ def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14,
 
     return {"days": day_list, "window_days": days, "from": start.isoformat(), "to": today.isoformat(),
             "recent_counts": counts, "recent": proc[:20],
-            # THE WORDS AND THE ORDER COME WITH THE COUNTS (§COMMCALC-105). The screen used to carry
+            # THE WORDS AND THE ORDER COME WITH THE COUNTS (§COMMCALC-107). The screen used to carry
             # its own list of five states and their labels, so the three the journal writes and that
             # list omitted were invisible there however the tally counted them — a second copy of
             # the same fact, one screen along. It renders what this names, and nothing else.
@@ -52648,7 +52649,7 @@ def get_daily_incentive(close_date: str, store_code: str = "", metric_source: st
     declared = _mc.declared(cat, row, lines)
     per_emp = _mc.by_employee(cat, lines)
     # WHEN THE CARRIER'S BILL AND THE TILL DISAGREE ABOUT A DAY'S SHIPMENTS, WHICH ONE PAYS is the
-    # org's own declaration, resolved in one home (§COMMCALC-105). It moves COUNTS and never money,
+    # org's own declaration, resolved in one home (§COMMCALC-107). It moves COUNTS and never money,
     # and it moves nothing at all for a tenant that has not declared it — which is every tenant
     # until an operator does. The engine below is untouched: it measures whatever counts it is given,
     # exactly as it does for the feed half above.
@@ -55548,13 +55549,28 @@ def _month_review_money(rows):
 # filters and joins; `month_review` folds; `notify/render` draws. Nothing here derives a sale or a
 # profit, which is the whole reason the pack can be trusted beside the screens it quotes.
 def _month_review_pack(client, org_id, authorization, months, *, stores="", markets="",
-                       carrier="", with_pl=True, partial_months=None, only_markets=None):
+                       carrier="", with_pl=True, partial_months=None, only_markets=None,
+                       pl_months=""):
     """Read the window and hand `month_review.fold` what it cannot ask for itself.
 
-    COST, said out loud: one sales read and one STATEMENT per month. `profit_by_store` measured
-    ~15s per month on a 27-store tenant, so a four-month pack with the P&L is a minute of work.
-    `with_pl=False` serves the sales half alone for a caller that wants it quickly; the pack then
-    says the P&L was not asked for rather than showing zeros."""
+    COST, said out loud, AND BOUNDED. One sales read and one STATEMENT per month, and
+    `profit_by_store` costs what the tenant's books cost — measured against production 2026-12-07:
+    LuxeLink 15.8s a month (4-month pack 67s), Cellfonz R Us **55.1s a month (4-month pack 267s)**.
+    `backend/Dockerfile` runs gunicorn with `--timeout 120`, so the second of those was killed every
+    time and the screen showed the owner an empty report. See the request-budget note in
+    `month_review.py`.
+
+    So this builder SPENDS WHAT IT MAY and says what it did not reach:
+
+    * `pl_months` — a caller's CSV subset of the window whose P&L to compute, which is how the
+      screen fills the columns in one request at a time. Blank means "as many as fit".
+    * the budget — `month_review.may_start_another` decides, on what the LAST statement actually
+      cost, whether there is room for another. A month not reached carries
+      `month_review.BUDGET_SPENT` through the pack's existing `Unreadable` absence, so it reads as
+      "not worked out yet" and NEVER as a store that earned nothing.
+
+    `with_pl=False` still serves the sales half alone, and the pack then says the P&L was not asked
+    for rather than showing zeros."""
     from app.modules.commcalc import month_review as _mrev
     from app.modules.commcalc import sales_comparison as _sc
     from app.modules.commcalc import installment_category as _icat
@@ -55630,6 +55646,13 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
     # one window may be led by different relations (an open month is feed-led, a closed one
     # raw-led), which is exactly the shape `sales_union_tables` reads under `per_period`.
     sales_metas = []
+    # THE BUDGET'S CLOCK. The decision is `month_review`'s (pure, and the one home for it); the
+    # measuring is this function's, because only an I/O function may read a clock. `_pl_wanted` is
+    # the months whose statement this request may even attempt, newest first — so a budget spent
+    # part-way through leaves the month somebody opened the report to see.
+    _t0 = _time.monotonic()
+    _pl_order = _mrev.pl_order(months, pl_months) if with_pl else []
+    _pl_last_cost = None
     for m in months:
         try:
             rows, _meta = _sales_rows_union(client, org_id, m, cols=_FIN_SALES_COLS)
@@ -55642,10 +55665,31 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
         coverage_by_month[m] = _mrev.field_coverage(rows, class_fields)
         money_by_month[m] = _month_review_money(rows)
 
+    # ── THE P&L, IN ITS OWN PASS, NEWEST FIRST AND INSIDE THE BUDGET ────────────────────────────
+    # A SECOND pass, deliberately: the sales loop above must run in WINDOW order, because
+    # `sales_metas` is positional and the drill-down reads it per period. The statements must run in
+    # `pl_order`'s order — NEWEST FIRST — because that is the month somebody opened the report to
+    # see, and a budget spent part-way through should leave that one computed rather than the oldest.
+    # Folding the two into one loop is how the first version of this spent a 30-store tenant's whole
+    # budget on August and served the owner a blank November.
+    for m in months:
         if not with_pl:
             profit_by_month[m] = _mrev.Unreadable(
                 "the profit and loss was not asked for on this run")
-            continue
+        else:
+            # Everything starts as NOT REACHED, and the pass below replaces what it reaches. So a
+            # month this request never attempts says so by construction rather than by a branch
+            # somebody can forget — and never reads as a store that earned nothing.
+            profit_by_month[m] = _mrev.Unreadable(_mrev.BUDGET_SPENT)
+
+    for m in _pl_order:
+        if not _mrev.may_start_another(elapsed_s=_time.monotonic() - _t0,
+                                       last_cost_s=_pl_last_cost):
+            # THE WORKER WOULD HAVE BEEN KILLED HERE. Stopping with the remaining months named as
+            # unreached is the whole fix: an honest, incomplete pack beats a request that never
+            # returns. The screen then asks for them one at a time.
+            break
+        _t_month = _time.monotonic()
         try:
             from app.modules.account import statement_engine as _stmt
             pbs = _stmt.profit_by_store(client, org_id, m)
@@ -55670,6 +55714,11 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
         except Exception as e:
             profit_by_month[m] = _mrev.Unreadable(
                 f"the profit and loss statement could not be read ({str(e)[:160]})")
+        finally:
+            # WHAT IT COST, measured however it ended — a statement that RAISED still spent the
+            # time, so leaving the cost unrecorded on that path would let the next month be
+            # attempted on a stale prediction and put the kill back.
+            _pl_last_cost = _time.monotonic() - _t_month
 
     _resolve = _coa.store_resolver(client, org_id)
     fold_key = lambda v: _store_identity.store_key(_resolve, v)        # noqa: E731
@@ -55685,6 +55734,16 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
     # names a wider scope than its figures is the §CORE-53 leak in print.
     pack["effective_markets"] = sorted(sel_markets)
     pack["market_filter"] = bool(market_filter)
+    # WHAT THIS REQUEST SPENT AND WHICH MONTHS IT REACHED, so a caller (the screen) knows exactly
+    # which months to ask for next instead of guessing from empty cells, and so a slow tenant is
+    # visible as a measurement rather than as a mystery.
+    pack["pl_computed"] = sorted(m for m, v in profit_by_month.items()
+                                 if not isinstance(v, _mrev.Unreadable))
+    pack["pl_pending"] = sorted((m for m, v in profit_by_month.items()
+                                 if isinstance(v, _mrev.Unreadable)
+                                 and str(v) == _mrev.BUDGET_SPENT), reverse=True)
+    pack["pl_budget_s"] = _mrev.PL_BUDGET_S
+    pack["read_seconds"] = round(_time.monotonic() - _t0, 1)
     return pack
 
 
@@ -55742,7 +55801,7 @@ def _month_review_partial(window):
 
 @router.get("/month-review")
 def month_review_pack(period: str = "", months: int = 4, stores: str = "", markets: str = "",
-                      carrier: str = "", with_pl: bool = True,
+                      carrier: str = "", with_pl: bool = True, pl_months: str = "",
                       authorization: str = Header(default=""), org_id: str = ORG_ID):
     """THE MONTH REVIEW — every store, several months side by side, with its profit and loss.
 
@@ -55758,14 +55817,22 @@ def month_review_pack(period: str = "", months: int = 4, stores: str = "", marke
     # intersects the two through `core/scope.bounded_markets`, so this route gets its bound by
     # construction instead of by remembering to ask — and a market the gate did not grant cannot be
     # reached by typing it into the URL. `markets or covered` was the 2026-12-07 leak.
+    # `pl_months` is how the SCREEN fills the profit-and-loss columns in: the first request takes as
+    # many months as the budget affords, and each month it names as pending is then asked for on its
+    # own. On a tenant whose books cost 55s a month that is the difference between a report and a
+    # killed worker — see the request-budget note in `month_review.py`.
     pack = _month_review_pack(client, org_id, authorization, window, stores=stores,
                               markets=markets, only_markets=covered, carrier=carrier,
-                              with_pl=with_pl,
+                              with_pl=with_pl, pl_months=pl_months,
                               partial_months=_month_review_partial(window))
     eff_markets = ",".join(pack.get("effective_markets") or [])
     pack["scope_label"] = _month_review_scope_label(pack, stores)
     pack["params"] = {"period": window[-1], "months": len(window), "stores": stores,
-                      "markets": eff_markets, "with_pl": bool(with_pl)}
+                      "markets": eff_markets, "with_pl": bool(with_pl),
+                      # The months this run ACTUALLY computed, read off the pack rather than off the
+                      # request — a params echo that repeats what was asked for, while the budget
+                      # served less, is the §CORE-53 class in miniature.
+                      "pl_months": ",".join(pack.get("pl_computed") or [])}
     # WHERE EVERY FIGURE ON THIS SCREEN CAME FROM (§CORE-17). Attached LAST, over the payload this
     # request is actually serving, so a panel discloses exactly what the report already showed and
     # the market bound above governs both. The four P&L figures are REFUSED a panel in writing —
@@ -55779,13 +55846,20 @@ def month_review_pack(period: str = "", months: int = 4, stores: str = "", marke
 
 @router.get("/month-review/pdf")
 def month_review_pdf(period: str = "", months: int = 4, stores: str = "", markets: str = "",
-                     carrier: str = "", with_pl: bool = True,
+                     carrier: str = "", with_pl: bool = True, pl_months: str = "",
                      authorization: str = Header(default=""), org_id: str = ORG_ID):
     """THE SAME PACK, as the PDF (owner 2026-12-06: *"as an on demand pdf in the same format"*).
 
     The same read, the same gate and the same bounds as the JSON above — a pack that is BYTES
     rather than JSON is where a scope leak reaches furthest, because nothing downstream reads
-    inside it, so this route gets its bound by construction rather than by remembering to ask."""
+    inside it, so this route gets its bound by construction rather than by remembering to ask.
+
+    THE REQUEST BUDGET APPLIES HERE TOO, and a document cannot be filled in month by month the way
+    the screen can, so on a tenant whose books cost 55s a month this PDF carries the months the
+    budget reached and PRINTS the reason for the rest. That is a worse document than the owner asked
+    for and a better one than the killed worker it replaces; serving a complete 4-month pack for such
+    a tenant needs either a longer worker timeout or a background build, which is a capacity decision
+    and is surfaced rather than taken here. See the request-budget note in `month_review.py`."""
     from app.modules.commcalc import month_review as _mrev
     from app.modules.notify import render as _render
     require_org(org_id)
@@ -55797,7 +55871,7 @@ def month_review_pdf(period: str = "", months: int = 4, stores: str = "", market
     # its own and the cover quotes the EFFECTIVE scope off the pack.
     pack = _month_review_pack(client, org_id, authorization, window, stores=stores,
                               markets=markets, only_markets=covered, carrier=carrier,
-                              with_pl=with_pl,
+                              with_pl=with_pl, pl_months=pl_months,
                               partial_months=_month_review_partial(window))
     from datetime import datetime as _d, timezone as _t
     generated = "read " + _d.now(_t.utc).strftime("%d %B %Y")
@@ -56063,7 +56137,7 @@ from app.modules.commcalc.email_feed_api import router as _email_feed_router  # 
 router.include_router(_email_feed_router)
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-# THE ARRIVALS BOARD — "what reports arrived, and can anybody see them" (no migration, §COMMCALC-105)
+# THE ARRIVALS BOARD — "what reports arrived, and can anybody see them" (no migration, §COMMCALC-107)
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 # Mounted here for the same two reasons as the board above: main.py is shared and no agent edits it
 # (AGENT_CONTRACT §1), and that module asks THIS one for the import-channel gate and the custom-

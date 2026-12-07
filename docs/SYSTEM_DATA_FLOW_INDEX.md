@@ -27778,6 +27778,8 @@ status word rather than a blank that reads as nil.
 | COMMCALC-103 | commcalc |
 | COMMCALC-104 | commcalc |
 | COMMCALC-105 | commcalc |
+| COMMCALC-106 | commcalc |
+| COMMCALC-107 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -38134,6 +38136,9 @@ outcome; an unfiltered export is not.
 | which verbs a declaration may use | `prp.PARAM_KINDS` — a closed list | `apply_report_params` dispatches on it |
 | does this report run once per day | `prp.is_per_day` — **DERIVED** from the declaration (`{date}` appears in a value) | never a second switch beside the declaration that could disagree with it |
 | which days one per-day report covers | `prp.pull_days` — inclusive, oldest first, bounded by `MAX_WINDOW_DAYS` | the loop; a backwards or unreadable range is no days, never a crash |
+| why a parameter could not be set | `prp.failure_reason` — the first line of the browser's message, never the `Call log:` transcript, bounded to 140 chars | every failure string in the pull; PURE (§COMMCALC-105) |
+| setting a control that refuses the keyboard | `prp.set_control_value` + `prp._SET_VALUE_JS` — the widget's door, for a readonly calendar-backed box; `""` or the reason | reached ONLY after `fill` has failed and ONLY for the `fill` verb, so nothing can mask a selector that does not match (§COMMCALC-105) |
+| one declared parameter, set or refused | `prp._apply_one_param` | `apply_report_params` is a loop over it; the keyboard is always tried first |
 | one report over its days | `prp.pull_one_report` | returns ONE result dict whatever the number of days, so a per-day report and a window report read identically to every surface |
 
 RULE TWO holds throughout: no report name, menu word, selector or filter value appears in this
@@ -38152,7 +38157,9 @@ declares no parameters behaves byte-identically to before this section.
 ### COMMCALC-37.4 THE REFUSAL, AND WHAT IT SAYS
 
 `apply_report_params` returns the LABELS it could not set — the operator's own words for the filter,
-not a selector — and the loop skips that day's export and names them. A day covered is counted
+not a selector — **each with the browser's own one-line reason beside it, `Date (nothing on the page
+matches this selector)` (§COMMCALC-105: the label alone names three different fixes)** — and the loop
+skips that day's export and names them. A day covered is counted
 (`days_run`), so a report that managed nine of ten days reports the gap as a gap rather than as a
 smaller number. A Run that does not respond is its own message, because it is a different fix from a
 filter whose box has moved.
@@ -62718,14 +62725,18 @@ comparability floors, the join of the two halves, the PDF payload) ·
 **Frontend:** `frontend/src/lib/month-review.ts` (pure: how a figure and an ABSENCE are spelled, and
 which drill key a cell asks for) ·
 `frontend/src/app/(platform)/commcalc/month-review/page.tsx` (the Management Overview surface)
-**Lock:** `backend/harness_month_review.py` — 121 checks (§I is the market bound), run by `month-review-pack-proof` in
+**Lock:** `backend/harness_month_review.py` — 146 checks (§I is the market bound, §J the request budget), run by `month-review-pack-proof` in
 `carrier-vocab-guard.yml` (NOT the dependency-free `carrier-vocab-guard` job: §G renders a real PDF
 through reportlab, so by §19.25b the proof lives where it can run) ·
 `backend/harness_drilldown_coverage.py` + `backend/harness_drilldown_pending.txt` (the route's state) ·
 `backend/tests/integration/test_month_review_endpoint.py` (the gate, cross-tenant isolation in the
 JSON *and* in the PDF bytes, the window, the filters) ·
 `backend/tests/integration/test_month_review_covered_bound.py` (a BOUNDED manager's market pick, on
-both tenants — §COMMCALC-103.4) · `frontend/src/lib/__tests__/month-review.test.ts`
+both tenants — §COMMCALC-103.4) ·
+`backend/tests/unit/test_month_review_request_budget.py` +
+`backend/tests/integration/test_month_review_request_budget_endpoint.py` +
+`frontend/src/lib/__tests__/month-review-budget.test.ts` (the request budget — §COMMCALC-103.7) ·
+`frontend/src/lib/__tests__/month-review.test.ts`
 **Migration:** none. Every fact this reads is already stored.
 
 ### COMMCALC-103.0 EVERY FIGURE THIS PACK PRINTS NAMES THE ROWS BEHIND IT (§CORE-17)
@@ -62881,6 +62892,76 @@ right but kept it *inline*, which is exactly how this report copied that gate wi
   in the export, with four months as the default window.
 - **The standard filters and the Send bar** (the report rule, 2026-10-30): the month, markets and
   stores all bind the READ on the server, and `ReportExportBar` carries Excel, PDF, Print and Send.
+
+### COMMCALC-103.7 A READ WHOSE COST GROWS WITH THE TENANT HAS A BUDGET (owner report 2026-12-07)
+
+Owner, verbatim: *"the month over momnth shows in cellfonz rus but does not give any data"*.
+
+**The defect, measured against production.** `statement_engine.profit_by_store` costs what the
+tenant's books cost, and this pack built one statement per month in a single request:
+
+| | the sales half | ONE month's P&L | the whole 4-month pack |
+|---|---|---|---|
+| LuxeLink (24 stores) | 4.3s | 15.8s | **67s** — answers |
+| Cellfonz R Us (30 stores) | 12.3s | 55.1s | **267s** — never answers |
+
+`backend/Dockerfile` runs gunicorn with `--timeout 120`, so a request still working after two
+minutes has its worker killed. The figures were right (built with no time limit the pack returns all
+30 stores with every month's profit and loss) and the gate was right; the read simply could not
+finish, and **a killed worker cannot say so**, so the screen fell through to its own
+"no store in this scope traded" copy. One tenant answered in 67 seconds and another never answered —
+the 2026-10-30 rule in its purest form: the feature was finished for exactly one company.
+
+**THE CLASS.** *A read whose cost grows with the tenant has a BUDGET, and a read that cannot finish
+inside it is not a slow report, it is a broken one.* The fix may not be a per-tenant exception, and
+it may not be "make the slow tenant's figures cheaper", because the figures are another module's
+producer and are correct. It is that the report **spends what one request may, says what it did not
+reach, and lets the rest be asked for separately.**
+
+**One home for both decisions, pure and clock-free** — `commcalc/month_review.py`. The caller
+measures the time; the module decides what may be spent, so the next report cannot copy the loop
+without the budget:
+
+| | |
+|---|---|
+| `PL_BUDGET_S = 90.0` | a SLICE of the worker's 120s, never the whole of it: the pack still has to fold, serialise and travel after the last statement lands, so a budget equal to the timeout just moves the kill to the response. §J3 of the lock fails the build if the Dockerfile's `--timeout` stops being larger than this |
+| `pl_order(months, asked)` | which months' P&L a request may compute, **newest first** — the month somebody opened the report to see. `asked` is a caller's CSV subset, and a month outside the window is never computed |
+| `may_start_another(elapsed_s, last_cost_s)` | is there room for one more statement, judged on what the LAST one actually cost — the only honest predictor available, and it needs no per-tenant configuration. The FIRST is always allowed: a tenant whose single month is slower than the whole budget must still be served that month |
+| `BUDGET_SPENT` | the reason an unreached month carries, through the pack's EXISTING `Unreadable` absence (§COMMCALC-103.3) — so it reads "ask for this month on its own" and **never as a store that earned nothing**. It says the REQUEST ran out of room, not that the books are wrong, because the remedy is to ask again |
+
+**THE STATEMENTS RUN IN THEIR OWN PASS.** The sales loop stays in WINDOW order, because
+`sales_metas` is positional and the drill-down reads it per period; the statements run in
+`pl_order`'s order. Folding the two together is how the first version of this fix spent a 30-store
+tenant's entire budget on **August** and served a blank November — caught on production, pinned as
+§J23/§J24, and the reason every month starts as not-reached before that pass rather than relying on
+a branch somebody can forget.
+
+**Three states, not two.** `pl_computed` and `pl_pending` are published on the pack so the screen
+asks for exactly the right months instead of inferring them from empty cells; a statement that
+RAISED is in neither, because asking again will not help and its cells carry the statement's own
+words. `with_pl=false` is kept apart from a spent budget too: "you did not ask for it" is not "we
+ran out of time", and a reader told the wrong one looks in the wrong place.
+
+**The screen fills the columns in.** `GET /commcalc/month-review` takes `pl_months`, and
+`frontend/src/lib/month-review.ts::mergePlMonth` folds each answer into the pack already on display:
+only that month's P&L fields move, a store the answer does not name keeps its pending reason rather
+than being blanked, and a patch whose own budget ran out is refused — a merge that blanked what it
+could not find would turn a slow month into a month of nothing. The requests are **sequential on
+purpose**: four at once would put four statements back on the same two workers and starve the till
+and the clock-ins. A notice names the months still being worked out, so a blank profit cell is never
+read as "no figure".
+
+**Measured after the fix, on production:** Cellfonz's first read answers in **71.9s** with
+**November** computed and August–October named as pending; each fill-in request costs 61–67s. Every
+request is inside the budget, on both tenants, and LuxeLink still gets all four months in one read
+(71.6s) — the budget costs a tenant nothing it could afford.
+
+**Still owed, and surfaced not assumed.** The PDF route takes `pl_months` too and prints the reason
+for a month it could not reach, because a document cannot be filled in month by month. A COMPLETE
+four-month PDF for a tenant this size needs either a longer worker timeout — which would hold half
+the API's capacity for four minutes, on a platform that also serves the till and the time clock — or
+a background build. Put to the owner 2026-12-07; **he chose the background build**, which is its own
+piece of work and is not in this change.
 
 ### COMMCALC-103.6 What the LIVE run found that no fixture had
 
@@ -63038,9 +63119,137 @@ Cross-references: §COMMCALC-102 (the reconciliation this rules on, and the inge
 §COMMCALC-84 (`declared_revenue_scope`, the other sibling, and why a policy may have a house default) §
 §CORE-17.3i (an absence is never a zero) § §CORE-05 (the one paged read) § §19.18 (a registry whose
 callers do not dereference it is not a fix) § §CORE-01.5 (the section register).
+
+## §COMMCALC-105. AN UNSET FILTER THAT DOES NOT SAY WHY NAMES THREE FIXES AT ONCE, AND A READONLY DATE BOX IS NOT AN UNSETTABLE ONE (owner report 2026-12-07)
+
+**THE MEASUREMENT.** NY LOGISTICS' Team Portal pull, 2026-12-07 22:06:59 UTC, reached its report for
+the first time ever and reported: *"2026-11-30: could not set Date; 2026-12-01: could not set Date;
+…"*. The owner read the screen correctly — *"there is a button for go but the system does not click
+on it to pull the report"* — and the reason is the order `pull_one_report` runs in: set the declared
+filters, press Run, export. The filters failed, so the loop `continue`d and Run was never pressed.
+That refusal is RIGHT (§COMMCALC-37: a report exported without the filters it was asked for is the
+wrong report), so the defect is not the refusal; it is that the refusal said nothing anyone could act
+on.
+
+**THE CLASS — an absence reported without its reason (§CORE-17.3i).** `apply_report_params` caught
+the browser's exception and appended the step's LABEL alone. "The box is not on the page", "the box
+will not accept typed text" and "the dropdown has no such option" are three different fixes, and the
+sentence that reached the operator could not tell them apart. The exception carrying the difference
+was discarded one line after it was raised. Same shape as `run_report` reporting "no press needed"
+for "nothing declared", and as §COMMCALC-48.11's export error naming the wrong step.
+
+**AND THE CAUSE IT HID.** An ASP.NET ReportViewer date box is `readonly`: a calendar widget writes
+it and a human never types it. Playwright's `fill` refuses a readonly input, correctly — it will not
+pretend a human typed what a human could not — but the form still POSTs `value`, and the calendar's
+own click does exactly what setting `value` and firing `input`/`change` does. So a readonly box was
+never an unsettable filter; it was a filter reached through the widget's door instead of the
+keyboard's, and the pull had no door but the keyboard.
+
+**ONE HOME EACH, DEREFERENCED.**
+- `portal_report_pull.failure_reason(exc, limit=140)` — THE one-line reason a browser action failed:
+  the first line of the message, never the `Call log:` transcript that buries it, bounded because a
+  status string is read by a human. PURE.
+- `portal_report_pull.set_control_value(page, sel, val)` — the widget's door: `""` when the control
+  now holds the value, else the one-line reason it does not. `_SET_VALUE_JS` names a disabled control
+  rather than forcing it and VERIFIES the value stuck rather than assuming it did. Never raises.
+- `portal_report_pull._apply_one_param(page, step, …)` — one parameter: `""` or its reason.
+  `apply_report_params` is now a loop over it that returns `"<label> (<reason>)"` per failure, so
+  every caller of the pull gets the reason without asking for it.
+
+**THE RULE THIS MUST NOT BREAK, and the lock that holds it.** The keyboard is tried FIRST on every
+control, so a normal box is driven byte-identically to before and nothing here can mask a selector
+that does not match. The widget's door is reached only after `fill` has failed AND only for the
+value-setting verb `fill` — a dropdown, a tick box or a button that would not respond is a different
+fact, and forcing one is how a wrong report gets exported. `harness_portal_report_pull.py` §L (30
+checks, DB-free, already in `carrier-vocab-guard.yml`) counts the EXPORTS and the forced values
+rather than the error string, proves the shipped order keyboard-before-widget, proves one home each,
+and carries the two negative controls (the label-only failure, and a fallback applied to every verb).
+Measured RED against `origin/main`'s own function: it answers `['Date']`, with no reason and with a
+readonly box reported as unsettable.
+
+**SIBLINGS CHECKED.** `apply_report_params` and `set_control_value` have no second caller in the
+tree (`module_graph` only documents the order). `epay_sweep`'s `page.fill` calls are a SIGN-IN form —
+editable text boxes, and a failure there raises with its own wording rather than being swallowed —
+explicitly excused, not fixed. The known remaining gap in the same area is unchanged and still open:
+`download_report` presses ONE `export_selector`, while a ReportViewer export is a save icon that
+opens a menu and then a format item (two clicks), which needs a declared pair extending
+§COMMCALC-48.11's `CONTROL_FIELDS`.
+
+**NOT A MONEY OR SCHEMA CHANGE.** No migration, no money path touched.
+
+Cross-references: §COMMCALC-37 (the declared filters, and the refusal this keeps) § §COMMCALC-07
+(the one portal-pull loop this lives in) § §COMMCALC-101 (the live login that finally reached the
+report) § §COMMCALC-48.11 (`CONTROL_FIELDS`, and the two-click export still open) § §CORE-17.3i (an
+absence is never a zero) § §CORE-01.5 (the section register).
+
+## §COMMCALC-106. A LIVE VIEW THAT HAS LOST ITS SESSION IS NOT A LIVE VIEW, AND A REFUSED CLICK IS NOT A CLICK (owner report 2026-12-07)
+
+**THE OWNER'S WORDS.** *"when i click on sign in i have search for the right spot to hit the mouse for
+oth signin and also the captcah , how can it be made more insensitve and easy to log in"*. It reads as
+a hit-target complaint and it is not one. His aim was never the problem.
+
+**THE MEASUREMENT.** `core.access_log`, org `ba084e25`, 21:00–22:10 UTC, excluding the frame poll:
+
+| what | count |
+| --- | --- |
+| `POST …/live-login/input` → **400** | **132** |
+| `POST …/live-login/input` → 200 | 2 |
+| `POST …/live-login/start` → 200 | 4 (two pairs — the page fires it twice) |
+
+Every 400 falls before the 22:02:59 `live-login/start`; the only two 200s are the clicks right after
+it. The 400 is the backend's own sentence, *"No live session running — click 🔴 Live login to start
+one."* — his session had closed on `_POST_AUTH_IDLE_SECONDS` (15 minutes post-auth). He was clicking
+at a photograph.
+
+**THE COORDINATE MAPPING WAS NEVER WRONG, and must not be "fixed".** `normXY` divides by the `<img>`
+element's own `getBoundingClientRect`, the image is `maxWidth: '100%'` with automatic height and no
+`object-fit`, so the scaling is proportional, and the backend multiplies the 0..1 fractions by the
+live viewport (DPR-proof). Measured: nothing in that path can introduce an offset.
+
+**THE TWO SWALLOWS, which together make a dead session indistinguishable from a live one.**
+1. `sendInput`'s `catch { /* the frame poll shows the outcome */ }` — and the frame poll did not show
+   it. Nothing did. The same comment, verbatim, in `LiveVendorWindow.tsx`.
+2. **ONE VALUE, TWO FACTS.** `GET /live-login/frame` answers `{phase:'idle', shot:null}` when there is
+   no session, and both callers read that as *"the session has not started yet — keep the local
+   'starting' state, don't flash idle"*. That is one of its two meanings. The other is **ENDED**, and
+   read as the first, the last screenshot stays on screen, clickable, forever.
+
+**THE CLASS:** an absence reported without its reason (§CORE-17.3i) — the same shape as
+§COMMCALC-105's "could not set Date" and `run_report`'s "nothing declared = no press needed".
+
+**ONE HOME, DEREFERENCED — `frontend/src/lib/live-view.ts`.** Both facts had two copies, in
+`commcalc/email-imports/page.tsx` and `supply/LiveVendorWindow.tsx`, reading the same two endpoints
+with the same two swallows; fixing one would be the patchwork the 2026-09-20 directive forbids.
+- `liveViewVerdict(frameAnswer, seenFrame)` → `{state: 'starting'|'live'|'ended', drivable,
+  keepPolling, notice}`. **`seenFrame` is the fact that separates the two readings, and the page
+  already holds it** — no new state, no new request, no backend change. A view that has shown a
+  screen and is then told there is no session is looking at a session that ended: it stops polling,
+  stops accepting input, and shows `LIVE_ENDED_NOTICE`.
+- `inputRefusalNotice(e)` → the backend's OWN sentence (`detail` or `message`), first line only,
+  bounded to 200 characters, and **never empty** — silence is the defect.
+Both PURE, so `frontend/prove_live_view_session.mjs` imports them as they ship via `ts_import.mjs`
+(Node 22) rather than re-implementing them.
+
+**THE LOCK.** `prove_live_view_session.mjs` — 37 checks, new CI job `live-view-session-proof`. §A
+asserts the SAME answer read two ways, because a verdict that ignored `seenFrame` would pass every
+other check. §D reads BOTH callers' source: each must import the one home, call both functions, and
+**no longer contain its own `phase === 'idle'` test or the "frame poll shows it" promise** — a
+ratchet, so the private reading cannot come back. Measured RED against `origin/main`'s real caller
+files: **9 reds**, restored green.
+
+**NOT A MONEY OR SCHEMA CHANGE, AND NOTHING WAS MADE EASIER TO PASS.** No migration. Nothing here
+helps a human check be solved, and nothing makes the server-side browser look less like one — the
+refusal on both counts stands. This reports what the server already decided.
+
+Cross-references: §COMMCALC-24 (`require_session_host`, where `_SESSIONS` lives) § §COMMCALC-27 (the
+one ordered input chain) § §COMMCALC-28 (the frame poll's cadence) § §COMMCALC-31 (the activity line,
+the last time "nothing seems to be moving" was reported) § §COMMCALC-101 (the button that finally let
+him start a session) § §COMMCALC-105 (the sibling absence-without-its-reason, same day) § §CORE-17.3i
+§ §CORE-01.5 (the section register).
+
 ---
 
-## §COMMCALC-105. AN ARRIVAL IS NOT AN IMPORT UNTIL SOMETHING READS IT (owner ask 2026-12-07)
+## §COMMCALC-107. AN ARRIVAL IS NOT AN IMPORT UNTIL SOMETHING READS IT (owner ask 2026-12-07)
 
 Owner, verbatim: *"kpi reports are ingested in emails , how to see them in the portal , create a
 proper workflow ot see the new reports ingested and make them useful"*.

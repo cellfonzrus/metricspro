@@ -659,5 +659,129 @@ check("I15 CONTROL — the shipped defect and the fix DISAGREE on the reported c
       and _scope.bounded_markets(["NY"], "IL")[0] == frozenset())
 
 
+
+# ── J. THE REQUEST BUDGET (owner report 2026-12-07: the pack was blank for one tenant) ───────────
+#
+# `statement_engine.profit_by_store` costs what the tenant's books cost — measured against
+# production: LuxeLink 15.8s a month (4-month pack 67s), Cellfonz R Us 55.1s a month (4-month pack
+# **267s**). `backend/Dockerfile` runs gunicorn with `--timeout 120`, so the second was KILLED every
+# time and the owner was shown an empty report. The figures and the gate were both right; the read
+# could not finish, and a killed worker cannot say so.
+#
+# THE CLASS: a read whose cost grows with the tenant has a BUDGET, and a read that cannot finish
+# inside it is not a slow report, it is a broken one. This section fails the build if the budget is
+# removed, widened to the worker's whole timeout, moved out of the pure home into the router, or
+# stops being published — and if the absence it produces ever becomes a zero.
+print("\n── J. the request budget (the 2026-12-07 blank pack) ──")
+
+check("J1 the budget is declared in the PURE home, as a number of seconds",
+      isinstance(mr.PL_BUDGET_S, (int, float)) and mr.PL_BUDGET_S > 0)
+check("J2 and it is a SLICE of the worker's 120s timeout, never the whole of it — the pack still "
+      "has to fold, serialise and travel after the last statement lands, so a budget equal to the "
+      "timeout just moves the kill to the response",
+      0 < mr.PL_BUDGET_S <= 100, f"PL_BUDGET_S={mr.PL_BUDGET_S}")
+_DOCKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "backend", "Dockerfile")
+_dsrc = open(_DOCKER).read() if os.path.isfile(_DOCKER) else ""
+_m = _re.search(r"--timeout\s+(\d+)", _dsrc)
+check("J3 THE TIMEOUT THIS BUDGET IS A SLICE OF IS REALLY WHAT THE SERVER RUNS — raise the one "
+      "without the other and the lock above is measuring nothing",
+      bool(_m) and mr.PL_BUDGET_S < int(_m.group(1)),
+      f"Dockerfile --timeout={_m.group(1) if _m else '(none)'} budget={mr.PL_BUDGET_S}")
+
+check("J4 the first statement is ALWAYS allowed: nothing has been measured, so nothing can be "
+      "predicted, and a tenant must never be handed a pack with no profit and loss at all",
+      mr.may_start_another(elapsed_s=0.0, last_cost_s=None) is True
+      and mr.may_start_another(elapsed_s=119.0, last_cost_s=None) is True)
+check("J5 THE REPORTED CASE: Cellfonz's 12.3s of sales then 55.1s a month — the first month is "
+      "served and the second is refused at 67.4s, because it would land at 122.5s, which is where "
+      "the worker was killed",
+      mr.may_start_another(elapsed_s=12.3, last_cost_s=None) is True
+      and mr.may_start_another(elapsed_s=67.4, last_cost_s=55.1) is False)
+check("J6 ...while the faster tenant still gets all four in one request, so the budget costs a "
+      "tenant nothing it could afford (LuxeLink: 4.3s + 4 x 15.8s = 67.5s)",
+      all(mr.may_start_another(elapsed_s=4.3 + i * 15.8, last_cost_s=(None if i == 0 else 15.8))
+          for i in range(4)))
+check("J7 CONTROL — the SHIPPED DEFECT and the fix DISAGREE on the reported case, so J5 is not "
+      "vacuous: the old loop had no decision at all and would have started the fourth statement",
+      mr.may_start_another(elapsed_s=122.5, last_cost_s=55.1) is False)
+check("J8 junk in is a refusal, not an exception — a budget that raises is a budget that kills the "
+      "request it exists to save",
+      mr.may_start_another(elapsed_s="soon", last_cost_s=1.0) is False)
+
+check("J9 the months are computed NEWEST FIRST, so a budget spent part-way leaves the month "
+      "somebody opened the report to see",
+      mr.pl_order(["2026-08", "2026-09", "2026-10"], "") == ["2026-10", "2026-09", "2026-08"])
+check("J10 a caller may ask for ONE month — the mechanism the whole fix rests on",
+      mr.pl_order(["2026-08", "2026-09"], "2026-08") == ["2026-08"])
+check("J11 a month OUTSIDE the window is never computed: the budget belongs to the window being "
+      "shown, and a figure nothing displays is spend with no reader",
+      mr.pl_order(["2026-08", "2026-09"], "2026-07,2027-01") == []
+      and set(mr.pl_order(["2026-08"], "2026-08,2026-12")) == {"2026-08"})
+check("J12 no window means nothing to compute, and nothing raises",
+      mr.pl_order(None, "") == [] and mr.pl_order([], "2026-08") == []
+      and mr.pl_order(["2026-08"], None) == ["2026-08"])
+
+check("J13 A SPENT BUDGET IS AN ABSENCE WITH A REASON, through the pack's EXISTING `Unreadable` "
+      "device — not a second spelling of absence, and never a zero",
+      issubclass(mr.Unreadable, str) and isinstance(mr.BUDGET_SPENT, str) and mr.BUDGET_SPENT)
+_bp = mr.fold(["2026-10", "2026-11"],
+              {"2026-10": {}, "2026-11": {}},
+              {"2026-11": {"stores": [{"store": "1 Main St", "revenue": 9.0, "net_income": 3.0}]},
+               "2026-10": mr.Unreadable(mr.BUDGET_SPENT)},
+              store_key_of=lambda v: str(v or "").strip(), company_label="T")
+_brow = next(r for r in _bp["stores"] if r["store_key"] == "1 Main St")
+check("J14 the month it reached carries its figure and the month it did not carries None + the "
+      "reason, in the SAME pack",
+      _brow["months"]["2026-11"]["pl_net_income"] == 3.0
+      and _brow["months"]["2026-10"]["pl_net_income"] is None
+      and _brow["months"]["2026-10"]["pl"] is None
+      and mr.BUDGET_SPENT in str(_brow["months"]["2026-10"]["pl_reason"]))
+check("J15 the reason says the REQUEST ran out of room, not that the books are wrong — the remedy "
+      "is to ask again, and a reader sent to check an upload is sent to the wrong place",
+      "error" not in mr.BUDGET_SPENT.lower()
+      and "unreadable" not in mr.BUDGET_SPENT.lower()
+      and ("again" in mr.BUDGET_SPENT.lower() or "longer" in mr.BUDGET_SPENT.lower()))
+
+# ── THE BUILDER IS REALLY WIRED TO IT, inside the block's own sentinels ──────────────────────────
+check("J16 the builder takes `pl_months`, so the screen can ask month by month",
+      "pl_months" in BLOCK and "def _month_review_pack(" in BLOCK)
+check("J17 the builder DEREFERENCES the pure decisions and keeps no copy of them — a budget "
+      "re-derived in the router is the §19.18 second copy, and the next report would inherit the "
+      "loop without it",
+      "_mrev.may_start_another(" in BLOCK and "_mrev.pl_order(" in BLOCK
+      and "def may_start_another" not in BLOCK and "PL_BUDGET_S =" not in BLOCK)
+check("J18 the cost of each statement is recorded in a `finally`, so a statement that RAISED still "
+      "counts the time it spent — leaving that path unmeasured puts the kill back",
+      _re.search(r"finally:\s*\n\s*#[^\n]*\n(\s*#[^\n]*\n)*\s*_pl_last_cost = ", BLOCK)
+      is not None)
+check("J19 BOTH doors take the parameter: a document cannot be filled in month by month, so the "
+      "one thing it must be able to do is say what it lacks",
+      all("pl_months" in r for r in _routes), f"{[('pl_months' in r) for r in _routes]}")
+check("J20 the pack PUBLISHES which months it computed and which are pending, so a screen asks for "
+      "the right ones instead of inferring them from empty cells",
+      '"pl_computed"' in BLOCK and '"pl_pending"' in BLOCK and '"pl_budget_s"' in BLOCK)
+check("J21 ...and the two are built from the SAME `profit_by_month` the fold was given, so the "
+      "pack cannot claim to have computed a month whose cells are empty",
+      "profit_by_month.items()" in BLOCK)
+check("J23 THE STATEMENTS RUN IN `pl_order`'S ORDER, NOT THE WINDOW'S — a separate pass, because "
+      "the sales loop must stay in window order (`sales_metas` is positional). The first version "
+      "folded the two together and spent a 30-store tenant's whole budget on AUGUST, serving a "
+      "blank November: measured on production, `computed=['2026-08']`",
+      _re.search(r"for m in _pl_order:", BLOCK) is not None
+      and BLOCK.index("for m in _pl_order:") < BLOCK.index("_stmt.profit_by_store("))
+check("J24 ...and every month starts as NOT REACHED before that pass, so a month the request never "
+      "attempts says so by construction rather than by a branch somebody can forget",
+      _re.search(r"profit_by_month\[m\] = _mrev\.Unreadable\(_mrev\.BUDGET_SPENT\)\s*\n\s*\n"
+                 r"\s*for m in _pl_order:", BLOCK) is not None)
+check("J25 a statement that RAISED is a THIRD state, not a pending month: asking again will not "
+      "help, so its reason is the statement's own and it is absent from `pl_pending`",
+      "could not be read (" in BLOCK
+      and 'str(v) == _mrev.BUDGET_SPENT' in BLOCK)
+check("J22 `with_pl=false` is kept APART from a spent budget — \"you did not ask for it\" is not "
+      "\"we ran out of time\", and a reader told the wrong one looks in the wrong place",
+      "the profit and loss was not asked for on this run" in BLOCK)
+
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

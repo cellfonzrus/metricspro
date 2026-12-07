@@ -7,7 +7,7 @@ import ReportShell from '@/components/ReportShell'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, filterRows, sortStandard, type StandardFilterValue, type SortRow } from '@/lib/standard-filters'
 
-// REPORT ARRIVALS — "what came in, and can anybody see it" (index §COMMCALC-105).
+// REPORT ARRIVALS — "what came in, and can anybody see it" (index §COMMCALC-107).
 //
 // Sanjot, 2026-12-07: *"kpi reports are ingested in emails , how to see them in the portal , create a
 // proper workflow ot see the new reports ingested and make them useful"*.

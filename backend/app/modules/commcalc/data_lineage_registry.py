@@ -546,11 +546,11 @@ def reader_reach(table):
     return READER_REACH.get(key, (REACH_UNDECLARED, ""))
 
 
-# ── WHERE THE FIGURES A LANDING HOLDS CAN BE SEEN (index §COMMCALC-105) ───────────────────────────
+# ── WHERE THE FIGURES A LANDING HOLDS CAN BE SEEN (index §COMMCALC-107) ───────────────────────────
 # `reader_reach` above answers "will any report READ this table". It does not answer "and where do I
 # LOOK", which is the question an arrivals board has to answer to be worth opening — measured
 # 2026-12-07, when a tenant's KPI report had been landing daily for five days and no surface in the
-# platform could tell anybody where to see it (it reached nothing; see §COMMCALC-105).
+# platform could tell anybody where to see it (it reached nothing; see §COMMCALC-107).
 #
 # SAME POSTURE AS `READER_REACH`, deliberately: a table is listed only where the DISPLAY was
 # measured, it is DEREFERENCED from the sets above rather than re-listing table names, and everything

@@ -2041,7 +2041,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # checked against each other's market names, store codes and a planted product word in the JSON AND
 # in the PDF's BYTES (`test_month_review_endpoint.py` §B) — a PDF being where a scope leak reaches
 # furthest, since nothing downstream reads inside one.
-# 1891 -> 1892, 2026-12-07 (PR for §COMMCALC-105, the report-arrivals board). RE-VERIFIED THE HOUSE
+# 1891 -> 1892, 2026-12-07 (PR for §COMMCALC-107, the report-arrivals board). RE-VERIFIED THE HOUSE
 # WAY BEFORE RE-PINNING: `git fetch origin main` first, then
 # `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly ONE added route and
 # none removed:
