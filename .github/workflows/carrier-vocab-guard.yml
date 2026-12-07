@@ -1689,6 +1689,19 @@ on:
       # declaration, the router block, the page and the registrations, so a change to any of them
       # must run it.
       - "backend/harness_weekly_review.py"
+      # index §COMMCALC-104 — TRADE-IN RETURNS: the deadline is the portal's due date or the
+      # following Friday, with the BASIS carried on every row and nothing derived ever stored; one
+      # reader serves the report and the rep's dashboard; and the caller's store reach is the BOUND
+      # the pick can only narrow. The lock reads the pure fold, the board, the adapter, the
+      # migration, the router block, the page and the widget, so a change to ANY of them must run it
+      # — a job behind an allowlist that does not name its own subject skips silently (§13e).
+      - "backend/harness_trade_in_return.py"
+      - "backend/app/modules/commcalc/trade_in_return_feed.py"
+      - "backend/app/modules/commcalc/trade_in_return_board.py"
+      - "backend/app/modules/commcalc/trade_in_return_sweep.py"
+      - "database/migrations/1149_trade_in_return.sql"
+      - "frontend/src/app/(platform)/commcalc/trade-in-returns/page.tsx"
+      - "frontend/src/components/EmployeeWidgets.impl.tsx"
       - "backend/app/modules/commcalc/weekly_review.py"
       - "backend/app/modules/commcalc/weekly_review_drilldown.py"
       - "frontend/src/app/(platform)/commcalc/weekly-review/page.tsx"
@@ -3082,6 +3095,9 @@ jobs:
       - name: "This month's focus (index §63): the due list is computed and clears itself, a blank spiff rate is never $0, the declaration and the pay config are reconciled in BOTH directions, every play carries the number behind it, and 'market manager or above' is dereferenced from core.scope rather than copied a fourth time"
         working-directory: backend
         run: python3 harness_month_focus.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: "Trade-in returns (index §COMMCALC-104): the deadline is the portal's date or the following Friday and the ROW says which, a device with neither is never given an invented one, nothing derived is stored so a policy change restates every row, one reader feeds both the report and the rep's dashboard, and the caller's own store reach is a bound the screen filter can only narrow"
+        working-directory: backend
+        run: python3 harness_trade_in_return.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
       # Runs HERE and not in the dependency-free job because §I reads the router's own source to prove
       # the two endpoints dereference §5's homes rather than re-deriving them — and the module graph
       # names this lock, so a lock no workflow runs would fail the module-graph guard.

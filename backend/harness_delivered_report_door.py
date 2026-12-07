@@ -81,7 +81,11 @@ def candidates():
 #: looked at. Equality fails in both directions, which is the point — a new module of this shape
 #: must be looked at and added, and a module that stops supplying the contract must be explained.
 EXPECTED_CONTRACT_MODULES = {"pos_report_sweep", "processor_backoffice_sweep",
-                             "supplier_invoice_sweep"}
+                             "supplier_invoice_sweep",
+                             # The trade-in return feed (§COMMCALC-104, 2026-12-07). This equality is
+                             # what caught it: the module was written, registered in the pull loop,
+                             # and had NO delivery door until this guard failed the build.
+                             "trade_in_return_sweep"}
 
 print("== §A  EVERY MODULE THAT SUPPLIES THE CONTRACT HAS A DOOR ==")
 found = candidates()

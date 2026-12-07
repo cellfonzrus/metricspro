@@ -122,7 +122,7 @@ export default function TradeInReturnsPage() {
   // yet" is already answerable from the state we keep (`d === null` with no error).
   useEffect(() => {
     let alive = true
-    api(`/commcalc/trade-in-returns?${query}${orgParam()}`)
+    api(`/api/v1/commcalc/trade-in-returns?${query}${orgParam()}`)
       .then((payload: Payload) => { if (alive) { setD(payload); setMsg('') } })
       .catch((e: unknown) => {
         if (!alive) return

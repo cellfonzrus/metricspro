@@ -41065,6 +41065,13 @@ _DELIVERY_INGESTS[_supplier_invoice_sweep.CONNECTOR] = _supplier_invoice_sweep
 # where the next patchwork hides.
 from app.modules.commcalc import processor_backoffice_sweep as _processor_backoffice_sweep  # noqa: E402
 _DELIVERY_INGESTS[_processor_backoffice_sweep.CONNECTOR] = _processor_backoffice_sweep
+# THE FOURTH, registered in the same PR that created it (§COMMCALC-104). The trade-in return feed
+# supplies the same contract, so its unified report could already arrive as an email attachment or a
+# hand upload — and the portal it comes from is exactly the kind that sits behind a login nobody can
+# automate on a bad day, which is when a delivered file is the ONLY way in. Registering it here is
+# what makes that door exist; `harness_delivered_report_door.py` §A is what told me it did not.
+from app.modules.commcalc import trade_in_return_sweep as _trade_in_return_sweep  # noqa: E402
+_DELIVERY_INGESTS[_trade_in_return_sweep.CONNECTOR] = _trade_in_return_sweep
 
 
 def _portal_report_routes(client, org_id):

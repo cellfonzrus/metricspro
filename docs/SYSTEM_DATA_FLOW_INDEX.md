@@ -62655,6 +62655,14 @@ General lesson, worth the sentence: **a date filter is a statement about rows th
 Applied to a nullable column it is also a silent `IS NOT NULL`, and the rows it removes are the ones
 whose missing date was the point.
 
+**A feed with no DELIVERY DOOR, found by the guard that exists for it.** The adapter was written,
+registered in the one pull loop and tested — and `harness_delivered_report_door.py` §A failed the
+build, because a module supplying the `ingest_report` + `report_specs` + `CONNECTOR` contract had no
+entry in `commcalc/router._DELIVERY_INGESTS`. The pull loop is only one way a report arrives: the
+same file can come as an email attachment or a hand upload, and for a portal behind a login nobody
+can automate on a bad day that is the ONLY way in. Registered, not excused — and the harness's
+declared set is an EQUALITY, so the fourth module of this shape could not be quietly skipped.
+
 ### COMMCALC-104.6 EVERY TENANT (owner rule 2026-10-30)
 
 - The portal's column wording is the tenant's own declaration (`portal_calibration.column_synonyms`),

@@ -614,13 +614,6 @@ export const NAV: NavGroup[] = [
     // GATE as the Weekly Performance Review, because it is the same kind of pack — per-store money
     // for management — so this href is in REVIEW_GATED too and invents no gate of its own.
     { href: '/commcalc/month-review', label: 'Month Review', icon: '📓', module: 'admin', tileOnly: true },
-    // TRADE-IN RETURNS (owner ask 2026-12-07, index §COMMCALC-104) — the handsets a store still owes
-    // back, by deadline. NOT admin-gated and NOT tileOnly: the owner asked for the DM to get it for
-    // the stores under them, so it is scoped ['all','market'] and the BACKEND bounds every row to
-    // whatever the caller's own reach resolves to. A rep reaches the same fact through their own
-    // dashboard widget rather than through this screen, which is why this href is not in the rep
-    // surface: the widget is already bounded to their store and needs no report page.
-    { href: '/commcalc/trade-in-returns', label: 'Trade-In Returns', icon: '📦', module: 'commissions', scopes: ['all', 'market'] },
     // THIS MONTH'S FOCUS (owner ask 2026-10-09, index §63) — what the month is about, which pay type
     // is driving its spiffs, which stores have a target, the temporary spiffs on the table, and the
     // weekly check-in. Scoped ['all','market'] because the owner asked for "market manager or above";
@@ -683,6 +676,22 @@ export const NAV: NavGroup[] = [
     // about who may see it; the server span-scopes every row through the same get_flags filter.
     { href: '/watchdog', label: 'Management Watchdog', icon: '👀', module: 'commissions', scopes: ['all', 'market'] },
     { href: '/watchdog/void-register', label: 'Void & Return Register', icon: '↩️', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+    // TRADE-IN RETURNS (owner ask 2026-12-07, index §COMMCALC-104) — the handsets a store still
+    // owes back, by deadline. NOT admin-gated: the owner asked for the DM to get it for the stores
+    // under them, so it is scoped ['all', 'market'] and the BACKEND bounds every row to whatever the
+    // caller's own reach resolves to. A rep reaches the same fact through their own dashboard widget
+    // rather than through this screen, which is why this href is not in the rep surface: the widget
+    // is already bounded to their store and needs no report page.
+    //
+    // ITS HOME IS THIS GROUP, and NOT the Management Overview hub where it first sat: every interior
+    // row there is `tileOnly`, so that group renders as a hub and nothing else, and a non-tileOnly
+    // row would have been the only one rendering in it. harness_nav_reachability F1 caught exactly
+    // that — the pre-fix stranding it reproduces got SMALLER, which is the measurement saying this
+    // row changed how a whole group draws. A deadline a store has missed is the same kind of fact as
+    // the Void & Return Register above it: an exception a manager goes and acts on. First-class (not
+    // tileOnly) on purpose, because a tileOnly row's only door is a configured hub TILE, and a
+    // tenant whose hub layout lacks that tile would have no door to this page at all.
+    { href: '/commcalc/trade-in-returns', label: 'Trade-In Returns', icon: '📦', module: 'commissions', scopes: ['all', 'market'] },
     // SEVERAL HANDSETS TO ONE BUYER — THE DRILL-DOWN (owner ask 2026-10-12: "we need to have the
     // drilldown to check who made the sale for how much"). Same group, same module and the same
     // scopes as the register above, for the same reason: the Fraud area page already shows the

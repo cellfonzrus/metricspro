@@ -90,6 +90,9 @@ PINNED = {
     # Person-NAME matching, not a store. Same shape, different fact — pinned so the widened regex
     # has a reviewed classification for each and a NEW address site cannot hide among them.
     "modules/hr/letters.py": {"_common_merge": "NOT-AN-ADDRESS"},        # employee first name
+    # The trade-in return feed's date reader (§COMMCALC-104): "2026-12-09T00:00:00" -> the
+    # date part. A trade-in row carries no address at all — the store arrives as a CODE.
+    "modules/commcalc/trade_in_return_feed.py": {"as_date": "NOT-AN-ADDRESS"},
     # `loosely_same_person` IS the rule the two closing `_name_match` helpers used to spell for
     # themselves; both now dereference it (2026-10-14, index CORE-08), so the pin MOVED with the
     # body rather than being added beside the old ones — one home, one pin.

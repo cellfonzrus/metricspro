@@ -37,14 +37,14 @@ WHAT THIS PROVES, DB-free and browser-free:
 
 Run:  cd backend && python3 harness_trade_in_return.py        Exit 0 = all green.
 """
-import io
 import os
 import re
 import sys
-import tokenize
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import harnesslib as _hl                                              # noqa: E402
 
 from app.modules.commcalc import report_columns as rc                 # noqa: E402
 from app.modules.commcalc import trade_in_return_feed as feed         # noqa: E402
@@ -78,25 +78,15 @@ def read(rel):
 
 def code_only(src):
     """Executable text with comments and docstrings stripped — a RULE TWO scan that reads prose is
-    not a RULE TWO scan (project memory `absence-lock-must-read-code-not-prose`). Line comments are
-    dropped by the tokenizer before block strings are, which is the order the comment-strip trap
-    needs (`comment-strip-order-trap`)."""
-    out = []
-    prev = None
-    try:
-        for tok in tokenize.generate_tokens(io.StringIO(src).readline):
-            if tok.type == tokenize.COMMENT:
-                continue
-            if tok.type == tokenize.STRING and prev in (None, tokenize.NEWLINE, tokenize.NL,
-                                                        tokenize.INDENT, tokenize.DEDENT):
-                prev = tok.type
-                continue
-            out.append(tok.string)
-            if tok.type not in (tokenize.NL,):
-                prev = tok.type
-    except tokenize.TokenError:                                     # pragma: no cover
-        return src
-    return "\n".join(out)
+    not a RULE TWO scan (project memory `absence-lock-must-read-code-not-prose`), and this harness
+    needed it twice: the sweep's docstring NAMES `return_due` to say it does not call it, and the
+    board's docstring QUOTES `if store_keys:` to warn against it. Both are truthful prose a lock
+    must not break, so the lock reads code.
+
+    It dereferences `harnesslib.py_code_only` rather than walking `tokenize.STRING` itself: a
+    private string-token walk is blind to PEP 701 f-strings on some interpreters, which is exactly
+    what `harness_py_string_reader_lock.py` fails the build on (§CORE-10)."""
+    return _hl.py_code_only(src)
 
 
 feed_src = read("backend/app/modules/commcalc/trade_in_return_feed.py")
