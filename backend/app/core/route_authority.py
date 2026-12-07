@@ -157,6 +157,11 @@ def classify_routes(module_dir: str, *, gates, secret_gates, skip_files=()) -> l
                         "takes_authorization": takes_auth,
                         "has_dependency": has_dep,
                         "gates": found, "secret_gated": secret,
+                        # ADDITIVE (§CORE-72): the handler's own parameter names and body text, so
+                        # "whose person does this route answer about" can be asked of the SAME rows
+                        # rather than by a second AST walk. Every existing reader indexes these rows
+                        # by `key` and reads named fields, so two more fields change no answer.
+                        "params": tuple(args), "body": body,
                         "is_write": any(w in dec for w in _WRITE_DECORATORS),
                         "asks": bool(secret or (takes_auth and found)),
                     })
@@ -326,3 +331,58 @@ def secret_branch_verdict(src: str, *, verifier: str, gate_names=()) -> dict:
     if not truths and verifier not in ast.unparse(fn):
         return {**out, "ok": False, "why": "never verifies the secret at all"}
     return {**out, "ok": False, "why": "verifies the secret but no branch REFUSES when it is false"}
+
+
+# ── WHOSE PERSON DOES THIS ROUTE ANSWER ABOUT (index §CORE-72) ───────────────────────────────────
+# Added 2026-12-07 by the daily access pass (§CORE-42, run 342), which measured a confined sales rep
+# in NY LOGISTICS reading a COLLEAGUE's closing state and coaching banner by typing their name into
+# the query string. Both routes were reachable, both answered, and neither asked who held the token.
+#
+# ★ THE CLASS: a route keyed on a person NAMED IN THE REQUEST is answering about somebody the caller
+# has not been shown to be, or to have authority over. That is a different question from "does this
+# route ask who is calling" (`classify_routes.asks`, §CORE-55/§CORE-57) — a route can ask perfectly
+# well who is calling and still hand back a stranger's row, which is exactly what §STOREOPS-07.65's
+# actual-hours drill-down did. So it lives HERE, beside that question, rather than in a second
+# sweeper of its own: both read the same AST rows, and a module that ships tomorrow is in tomorrow's
+# answer with no edit.
+#
+# THE VOCABULARY IS REQUIRED, NEVER DEFAULTED (owner directive 2026-10-30), for the same reason the
+# gates are: which parameter names mean "a person" is the asking module's own words. `employee_name`
+# is closing's; another module's is `rep_name` or `tech_id`. A caller that has not said which
+# parameters name a person must not get an answer, because the answer would silently be some other
+# module's list — the shape that read 1,034 handsets as zero.
+
+
+def person_keyed_routes(rows, *, person_params):
+    """Every route in `rows` that takes one of `person_params` as a request parameter.
+
+    `rows` are `classify_routes` rows; each answer carries `person_params` — the ones it actually
+    takes — so a lock can report WHICH parameter names the person rather than just that one does.
+    """
+    if not person_params:
+        raise ValueError("route_authority.person_keyed_routes needs the module's OWN person-naming "
+                         "parameter names; there is deliberately no default "
+                         "(owner directive 2026-10-30)")
+    wanted = tuple(person_params)
+    out = []
+    for r in rows:
+        found = tuple(p for p in wanted if p in (r.get("params") or ()))
+        if found:
+            out.append({**r, "person_params": found})
+    return out
+
+
+def person_reads_not_gated(rows, *, person_params, gate, excused):
+    """Every READ route keyed on a person named in the request whose handler does NOT dereference
+    `gate`, and is not excused by name.
+
+    `excused` is REQUIRED, and a reason is the lock's business: one module's excuse must never
+    silently forgive another module's route (same rule as `ungated_reads`).
+    """
+    if excused is None:
+        raise ValueError("route_authority.person_reads_not_gated needs the module's OWN excused map")
+    if not gate:
+        raise ValueError("route_authority.person_reads_not_gated needs the gate the module expects "
+                         "its person-keyed reads to dereference")
+    return [r for r in person_keyed_routes(rows, person_params=person_params)
+            if (not r["is_write"]) and gate not in (r.get("body") or "") and r["key"] not in excused]

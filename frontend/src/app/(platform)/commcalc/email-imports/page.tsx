@@ -124,6 +124,11 @@ export default function EmailImportsPage() {
   const [cfg, setCfg] = useState<any>({ account: 'default', ...BLANK })
   const [accounts, setAccounts] = useState<any[]>([])
   const [pwd, setPwd] = useState('')
+  // The password that opens a password-protected ATTACHMENT (owner 2026-12-07: the weekly carrier
+  // invoice arrives as an encrypted zip). A SECOND credential, kept in its own state for the same
+  // reason as the mailbox one: write-only, never seeded from the config the API returned, so a
+  // re-save cannot blank a secret this screen was never shown.
+  const [zipPwd, setZipPwd] = useState('')
   const [test, setTest] = useState<any>(null)
   const [processed, setProcessed] = useState<any[]>([])
   const [health, setHealth] = useState<any>(null)   // per-day ingest health (mig 200)
@@ -244,7 +249,8 @@ export default function EmailImportsPage() {
   const delPat = (i: number) => setCfg((c: any) => ({ ...c, patterns: c.patterns.filter((_: any, j: number) => j !== i) }))
   const knownTypeKeys = new Set([...kinds.uploadTypes, ...customTypes.map((c: any) => c.report_key)])
 
-  const body = () => ({ ...cfg, password: pwd || undefined })
+  const body = () => ({ ...cfg, password: pwd || undefined,
+                        archive_password: zipPwd || undefined })
 
   // Live-login low-latency frame poll: hit /live-login/frame?since=<seq> (~300ms). The backend returns a
   // NEW JPEG only when its frame seq advanced past `since` (else a tiny unchanged payload) — so we swap the
@@ -305,13 +311,13 @@ export default function EmailImportsPage() {
 
   function pickAccount(acct: string) {
     const a = accounts.find(x => x.account === acct)
-    if (a) { setCfg({ ...a, patterns: a.patterns || [] }); setPwd(''); setTest(null); setMsg('') }
+    if (a) { setCfg({ ...a, patterns: a.patterns || [] }); setPwd(''); setZipPwd(''); setTest(null); setMsg('') }
   }
   function addMailbox() {
     const key = (prompt('Short key for the new mailbox (letters/numbers, e.g. "total"):', '') || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '')
     if (!key) return
     if (accounts.some(a => a.account === key)) { setMsg('That mailbox key already exists — pick it from the list.'); return }
-    setPwd(''); setTest(null); setMsg('New mailbox — fill in the details and Save.')
+    setPwd(''); setZipPwd(''); setTest(null); setMsg('New mailbox — fill in the details and Save.')
     setCfg({ account: key, label: '', ...BLANK, patterns: [...DEFAULT_RULES], enabled: false })
   }
   async function delMailbox() {
@@ -333,7 +339,7 @@ export default function EmailImportsPage() {
         if (confirm(`⚠️ MISFILE RISK\n\n${r.message}\n\nAlready enabled under: ${others}\n\nSave anyway? Both tenants will then ingest this inbox.`)) { setBusy(''); return save(true) }
         setMsg('⚠️ Not saved — this mailbox is enabled under another tenant (cross-tenant misfile risk).'); return
       }
-      setPwd(''); setMsg(r?.warning === 'cross_org_mailbox' ? '✅ Saved · ⚠️ note: this address is also configured under another tenant.' : '✅ Saved.'); refresh(r.account || cfg.account)
+      setPwd(''); setZipPwd(''); setMsg(r?.warning === 'cross_org_mailbox' ? '✅ Saved · ⚠️ note: this address is also configured under another tenant.' : '✅ Saved.'); refresh(r.account || cfg.account)
     }
     catch (e: any) { setMsg('❌ ' + (e?.message || e)) } finally { setBusy('') }
   }
@@ -987,6 +993,10 @@ export default function EmailImportsPage() {
           <div><label style={lbl}>Username</label><input id="imap_user" name="imap_user" autoComplete="off" style={{ ...sel, width: '100%' }} placeholder="the inbox email address" value={cfg.username || ''} onChange={e => set({ username: e.target.value })} /></div>
           <div><label style={lbl}>Password {cfg.has_password && <span style={{ color: 'var(--c-fg-16794a)' }}>✓ saved</span>}</label><input id="imap_pass" name="imap_pass" type="password" autoComplete="new-password" style={{ ...sel, width: '100%' }} placeholder={cfg.has_password ? 'saved — leave blank to keep' : 'mailbox password'} value={pwd} onChange={e => setPwd(e.target.value)} />
             {cfg.has_password && !pwd && <div style={{ fontSize: 10.5, color: 'var(--text3)', marginTop: 2 }}>The password stays saved — this field is blank for security, not because it was lost.</div>}</div>
+          <div><label style={lbl}>Attachment (zip) password {cfg.has_archive_password && <span style={{ color: 'var(--c-fg-16794a)' }}>✓ saved</span>}</label><input id="zip_pass" name="zip_pass" type="password" autoComplete="new-password" style={{ ...sel, width: '100%' }} placeholder={cfg.has_archive_password ? 'saved — leave blank to keep' : 'only if attachments arrive encrypted'} value={zipPwd} onChange={e => setZipPwd(e.target.value)} />
+            <div style={{ fontSize: 10.5, color: 'var(--text3)', marginTop: 2 }}>{cfg.has_archive_password && !zipPwd
+              ? 'The attachment password stays saved — this field is blank for security, not because it was lost.'
+              : 'Leave blank unless a sender zips the report with a password. Without it the sweep REPORTS the sealed attachment rather than treating it as an empty archive.'}</div></div>
           <div><label style={lbl}>Mailbox</label><input style={{ ...sel, width: '100%' }} placeholder="INBOX" value={cfg.mailbox || ''} onChange={e => set({ mailbox: e.target.value })} /></div>
           <div><label style={lbl}>From filter (optional)</label><input style={{ ...sel, width: '100%' }} placeholder="vendor.com" value={cfg.from_filter || ''} onChange={e => set({ from_filter: e.target.value })} /></div>
           <div><label style={lbl}>Security</label>

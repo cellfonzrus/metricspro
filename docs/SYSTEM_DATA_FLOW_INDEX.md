@@ -276,6 +276,7 @@ Primary code homes:
 | CORE-69 | **A carrier is a kind of tenant you can decide about, and the two axes subtract independently** | *"in teh super admin when setting up teh tenants individually for the specifica carrier, we should have perminssions liekwe set up 2 categories as wireless and ups it shoudl also have verizon , boost cricket, total and whatever the user adds to allow them the reports or uploads they need or even reporting , make it like we did for roles / config and ups and wireless"* (owner 2026-12-04; asked whether a carrier should decide only reports and uploads or modules and pages as well, the owner chose modules and pages as well). §CORE-65 made the BUSINESS TYPE a subject the super admin decides about and folded its two grains into one grid. A CARRIER was not such a subject on that screen, although the platform had scoped reports and uploads by carrier since mig 1010: that scope was reachable only as a comma-separated TEXT FIELD on another screen (`/admin/carrier-documents`), one report at a time, so the answer existed and could not be read off the surface the decision is made on. Modules and pages had no carrier grain at all. Which five places answered "what does an applies-to list MEAN" before one rule was given a home, which axis decides first and why either one alone is enough to hide a module, why a tenant declaring TWO carriers has its page list withheld rather than guessed, and what fails the build if a surface derives its own carrier list? |
 | CORE-70 | **A gate cannot protect what is already world-readable — and the one that tried closed every public door on our own employee** | Found from OUTSIDE by the daily adversarial access probe (run 340, 2026-12-05, module `billing`), signed in as a real NY LOGISTICS sales rep. `GET /api/v1/billing/public-pricing` answered a stranger **200** and the employee **403 `not_your_access`**; so did `/health`, `/core/signup-status`, `/core/password-policy/public`, and the emailed one-use links an employee opens while signed in — their own HR onboarding, their own Form W-9, any notification download. **85 declared-public operations, 17 of them GETs.** `RepSurfaceMiddleware` is a THIRD, always-on gate over the same requests and it asked only `rep_surface.api_allowed`, the confined employee's own surface, never whether the platform had DECLARED the path public. The class is §CORE-48's exactly — "is this path public" has one home, `tenant_middleware.public_surface_allows`, and a second independent gate did not dereference it — and the refusal bought no protection at all, because every one of those paths is reachable with no credential whatsoever. Why the controls could not see it (every stand-down sweep on the platform asked the STRANGER's question and none asked the employee's), why the stand-down is exactly as wide as the declaration and no wider, and what fails the build if the gate stops asking. ★ NO LOCKOUT ★ |
 | CORE-71 | **A gate that cannot answer is not a gate** | Found from OUTSIDE by the daily adversarial access probe (run 341, 2026-12-06, module `chat`) on a run its own verdict called clean, by sweeping all **186 id-keyed GET operations** as a confined NY LOGISTICS rep with a value no id column can hold. 172 answered an honest `403`; **six answered a masked 500** — three chat paths, two helpdesk, one hr. The discriminator was Postgres' own cast: a uuid-shaped value reached the gate, anything else made PostgREST refuse the filter before `_require_channel_member` could put its question. Nothing leaked and nobody was let in — it fails closed — but a gate whose refusal depends on the store being reachable is NOT the gate the in-process harnesses prove, because every one of them passes a well-formed id. One home `core/stored_id.can_name_a_stored_row`, refusing the identifier's SHAPE before the store is asked, with the SAME refusal an unknown id gets so the status code is never an existence oracle. Seven chokepoints wired, four raw helpdesk filters and two raw hr reads folded into shared reads, and the lock found three siblings the production sweep could not reach. ★ NO LOCKOUT ★ |
+| CORE-72 | **A person-keyed read must learn WHOSE person from the token, never from the request** | Found from OUTSIDE by the daily adversarial access probe (run 342, 2026-12-07, module `closing`) on a run its own verdict called clean — 255 probes, 0 findings — by asking the BLAST-RADIUS question after it. Measured as a real confined sales rep in NY LOGISTICS (the Manan shape), signed in with their own token: `GET /closing/resume` with a COLLEAGUE's name typed into the query string answered `200 {"state": "finished"}` for eleven colleague-days and `turned_away` for a twelfth, and `GET /closing/entry-quality/me` answered about all eleven names the chat directory hands a rep. Both filtered on the typed name; neither asked who held the token, and `/entry-quality/me` was the ONE of the platform's 31 `me / my / mine` routes that did not even take `authorization`. The rule already had ONE HOME and the SUBMIT on the same screen already dereferenced it (`closing/closer_pick.verdict`, §29.7): one mechanism, two reads, and neither asking. One answer now — `_closer_verdict`, asked by `_closer_gate` (write) and `_require_own_person` (reads) — plus the sibling defect it exposed: `may_pick_any({})` is True, so a caller nobody could identify was read as "may act under anybody's name". ★ NO LOCKOUT ★ — a rep still reads their own, a DM still reads the employee they picked. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -7413,7 +7414,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 - `commcalc/shipment_recon.py` (2026-12-07, PURE, no migration) — THE one home for *"did the carrier bill what the store rang"*. `reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map, pos_line_map, store_blind)` answers at **day × declared service** and holds no vocabulary of its own: the catalog is REQUIRED (no house default behind it) and both sides are matched through `pos_report_feed.match_metric`, the same function object, so a service cannot mean one thing on the invoice and another on the till. THREE verdicts, not one mismatch: `match`, `billed_not_sold` (the carrier charged for more than was rung) and `sold_not_billed` (the till rang more than was charged for) — the two gaps mean and cost different things. A line nobody declared is listed with its money and its `basis`, never counted as zero; a metric this carrier does not bill is listed separately; `by_rep` counts the TILL's lines only, because the invoice names no employee and this report feeds a per-unit incentive, so an invented count would be somebody's pay. Five named sentences carry what the report cannot see (`GRAIN_NOTE`, `NO_INVOICE_NOTE`, `NO_POS_NOTE`, `UNDECLARED_NOTE`, `NOT_BILLED_NOTE`, `STORE_UNKNOWN_NOTE`). Read in ONE place, `router.get_shipment_recon`. Lock: `harness_shipment_recon.py` (§COMMCALC-102).
 - `commcalc.supplier_invoice` (mig `1148`) — THE invoice's own HEADER record, one row per (`org_id`, `source_id`, `invoice_number`), written by `supplier_invoice_sweep.store_invoice` and by nothing else. It holds the supplier's OWN figures AS WRITTEN (`charges_this_period`, `amount_outstanding`, `total_outstanding`, `incentive_savings`) **beside** the measured `lines_amount` and `lines_read`, with `crosscheck_ok` / `crosscheck_gap` saying whether the two agree — never one reconciled figure, because which of them is wrong is the whole question when they differ. The three money facts are separate columns: paying `total_outstanding` when `charges_this_period` was meant pays an old invoice twice. The lines stay in `commcalc.supplier_invoice_line` (mig `1098`), not duplicated here. `grant … to service_role` in the same file; the unique index mirrors the writer's `INVOICE_ON_CONFLICT` byte for byte (§COMMCALC-102).
-- `commcalc.email_sweep_config.archive_password` (mig `1147`, nullable TEXT) — the password that opens a password-protected attachment, for THIS source's mailbox. It is a credential because `core/portal_secret.SECRET_COLUMNS` says so, and that registration — not this column's existence — is what seals it on write, opens it for the sweep alone and strips it from every API read. `harness_portal_secret_lock.py` fails the build on a credential column that is not registered. Read in ONE place, `email_sweep.fetch_new_attachments` → `archive_read.read_members`, which is handed the password and never asks for it (§COMMCALC-102.4, §CORE-03).
+- `commcalc.email_sweep_config.archive_password` (mig `1147`, nullable TEXT) — the password that opens a password-protected attachment, for THIS source's mailbox. It is a credential because `core/portal_secret.SECRET_COLUMNS` says so, and that registration — not this column's existence — is what seals it on write, opens it for the sweep alone and strips it from every API read. `harness_portal_secret_lock.py` fails the build on a credential column that is not registered. Read in ONE place, `email_sweep.fetch_new_attachments` → `archive_read.read_members`, which is handed the password and never asks for it. WRITTEN from ONE place, the **Attachment (zip) password** field on `/commcalc/email-imports` (added 2026-12-07 — it shipped sealed, stripped and with no way to type it in, which is §COMMCALC-102.11) (§COMMCALC-102.4, §COMMCALC-102.11, §CORE-03).
 - `commcalc/archive_read.py` (2026-12-07, PURE, no migration) — THE one home for *"what is in this archive"*. `looks_like_archive` answers by MEMBERS (so a workbook, which is a zip, is not one), `members` reads the central DIRECTORY before anything is decompressed, and `read_members(contents, *, password=None, want=None)` returns `{"files", "problems"}` — three deliberately different sentences for *no password stored*, *stored password refused* and *AES, cannot open*, because they call for three different actions. Every ceiling is `app/core/body_limit`'s, checked from `ZipInfo.file_size` BEFORE any read, and the module declares no size number of its own. It replaced a `try/except: continue` in `email_sweep` under which an encrypted member, a refused password and an unreadable compression were all indistinguishable from an empty archive — a stale feed behind a green sweep. `email_sweep` holds no `zipfile` of its own and the lock fails the build if one returns (§COMMCALC-102.3).
 
 - `commcalc.plan_ratio_metric` (mig `1142`) — THE ratio metrics a commission plan may tier on: one row per (`org_id`, `metric_key`), declaring what a ratio IS (`numerator` / `denominator` / `scale`) and never what it pays. Per org with HOUSE-org defaults a tenant row overrides on the same key — the `report_pull_map` inheritance shape (mig `207`) — which is right here because a metric DEFINITION is a policy, not a tenant's own words. `numerator` and `denominator` may only name a quantity the engine can MEASURE, and that allowlist lives in exactly one place, `commcalc/plan_productivity.RATIO_NUMERATORS` / `RATIO_DENOMINATORS`; a row naming anything else is REFUSED by the normalizer and reported, never measured as zero. Two house rows are seeded (`boxes_per_100_hours`, `accessory_dollars_per_box`) and they pay nobody anything: a metric no `commission_tier` row refers to is never measured. Read in ONE place, `plan_productivity.load_metrics` → `normalise_metrics`. `service_role` grant in the same file (§COMMCALC-87), and its schema is registered in `core/relation_home.SCHEMA_OF` in the same change — §CORE-30's lock derives the list from the migrations, so a relation created without being named there is a reader with nowhere to look and fails the build (§COMMCALC-87).
@@ -27794,6 +27795,7 @@ status word rather than a blank that reads as nil.
 | CORE-69 | core, commcalc |
 | CORE-70 | core |
 | CORE-71 | core, chat, helpdesk, hr |
+| CORE-72 | core, closing |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -61663,6 +61665,200 @@ directory names (`chat-user:<org_id>:<employee_id>`, both halves handed out by `
 rides it — but no HTTP gate covers that surface and the probe cannot reach it without the project's
 public anon key in the environment. **Stated as a gap, never as a pass.**
 
+## §CORE-72 A PERSON-KEYED READ LEARNS WHOSE PERSON FROM THE TOKEN, NEVER FROM THE REQUEST (access probe run 342, 2026-12-07)
+
+Found from OUTSIDE by the daily adversarial access pass (§CORE-42), module `closing`. **The probe's
+own verdict was CLEAN** — 114 operations, 255 probes, 0 findings, declaration and measurement
+agreeing on all 53 reads — and the defect came from the blast-radius question afterwards, which is
+where every finding but one has come from. ★ A clean report is the moment to audit the control. ★
+
+### §CORE-72.1 What was measured, on production
+
+As a REAL confined sales rep in NY LOGISTICS (`sales_rep`, scope `self`, people_visibility `self` —
+the Manan shape), signed in with their own token, asking only about people the platform itself had
+just named to them (`GET /chat/directory`, eleven colleagues, id + name):
+
+| request | answer |
+|---|---|
+| `GET /closing/resume?store_code=7710&employee_name=<a colleague>&close_date=2026-11-28` | `200 {"state":"turned_away","resume":{},"tries":0}` |
+| `GET /closing/resume` × 11 roster names × 10 days (110 requests) | **12 answers about somebody who was not the caller** — eleven `finished`, one `turned_away` |
+| `GET /closing/entry-quality/me?employee_name=<a colleague>` | `200 {"needs_walkthrough":false,"enabled":true}` for **every one of the eleven names** |
+
+What came back is modest and it is still a foreign person's fact: **which colleague closed which
+day, and that one colleague's closing was turned away.** What did NOT come back, because no NY
+LOGISTICS employee was mid-correction in the window, is the body `resume` carries in the
+`awaiting_correction` state — the colleague's typed accessory sale, their counts, their remarks and
+their envelope photo reference. That half is established by reading the handler, not by witnessing
+it, and is reported as such.
+
+### §CORE-72.2 The class, named before the fix
+
+Not "this endpoint leaks". The class is: **a person-keyed read must learn WHOSE person it answers
+about from the caller's token; and when another person may legitimately be named, that is a
+different question, gated on the caller's authority over that person — never answered because the
+name was typed.** §STOREOPS-07.65 is the same class at a different route (an hours drill-down that
+carried the pay gate and never asked whose employee id it had been handed).
+
+★ **And the rule already had one home, with the WRITE on the very same screen dereferencing it.**
+`closing/closer_pick.verdict(perms, submitted_name, own_names)` (§29.7, owner 2026-09-26) is the one
+answer to "may this caller act under this person's name", and `create_row` asks it through
+`_closer_gate` before anything is written. Two reads on the same screen, about the same person,
+asked nobody. One fact, one home, and one of its callers not dereferencing it is the §19.18 pattern
+the house rules forbid — here with the write gated and the reads open, which is the shape §STOREOPS
+approvals carries too ("writes deref the token, reads trust the param").
+
+★ `/closing/entry-quality/me` could not have asked: it was the ONE of the platform's **31**
+`me / my / mine` routes whose handler did not take `authorization` at all. A route that cannot see
+the caller cannot be about the caller, whatever its path says.
+
+### §CORE-72.3 The one home, dereferenced three ways
+
+`closing/router._closer_verdict(client, org_id, authorization, person_name) -> (ok, message, names)`
+resolves the two facts the pure rule needs — the caller's permissions and the caller's own names —
+and is the only place that does. Three callers, one answer:
+
+| caller | what it does with the answer |
+|---|---|
+| `_closer_gate` (the submit, §29.7) | returns a declared `submit_refusal` code, so the refusal is recorded in the attempt trail |
+| `_require_own_person` → `GET /closing/resume` | raises `403` carrying the rule's own sentence |
+| `_require_own_person` → `GET /closing/entry-quality/me` | same, and the route now takes `authorization` so it can ask |
+
+A read is refused on the spot rather than written into the submit-refusal trail: that trail exists
+for attempted submits and a page load is not one.
+
+### §CORE-72.4 The sibling defect the wiring exposed: a caller nobody could identify
+
+`_caller_perms` returns `{}` for a missing or unresolvable token, and `closer_pick.may_pick_any({})`
+is **True** — `is_market_or_wider` reads a permissions dict with no scope recorded as company-wide,
+which is right for a role row and wrong for "we resolved nobody". So the gate's answer for a caller
+nobody could identify was *may act under anybody's name*.
+
+`_can_mgmt_review` fixed exactly this trap on 2026-07-26 and wrote the reason into its docstring;
+the sibling gate still carried it. In production the tenant middleware 401s an unresolvable token
+before any of these routes, so nothing was reachable through it — **the gate was being saved by
+another layer rather than answering, which is §CORE-71's class.** The refusal is made in the ROUTER,
+before the pure rule is asked, so `may_pick_any`'s contract and its `frontend/src/lib/rbac.ts`
+mirror are untouched and no screen loses its picker.
+
+### §CORE-72.5 ★ NO LOCKOUT ★, asserted as its own claim
+
+Gating a read must never take a screen away from the people whose job it is. Asserted both ways, in
+tests that were GREEN before the fix and must stay green:
+
+- the rep still reads their OWN resume and their OWN coaching banner, and the name is FOLDED
+  (`closer_pick._fold`), so their own spacing and casing is still them;
+- a district manager — who may pick anyone, which is what the submit screen does on a manager's
+  login — still reads the resume and the banner of the employee they picked;
+- each tenant's rep reads their own person in their own tenant, so the refusal is not vacuous.
+
+### §CORE-72.6 The siblings, checked in the same PR
+
+The question was asked of the whole platform, not of `closing`: **75** GET operations are reachable
+by a confined rep (`core/rep_surface.api_allowed`), and **5** of those are keyed on a person named in
+the request. Each was hand-sent on production as the rep, asking about the other probe employee:
+
+| route | asks whose person? | how |
+|---|---|---|
+| `GET /core/employee-dashboard` | **yes** | `403 "You can only view your own dashboard."` — the positive control: the house already knows this rule |
+| `GET /storeops/time-off` | **yes** | `gate_person_rows(...)` filters the rows to the people the caller may see |
+| `GET /storeops/timeclock/list` | **yes** | `schedule_emp_ids` / `scope_emp_ids`, the same declared answer |
+| `GET /closing/resume` | **NO — fixed here** | |
+| `GET /closing/entry-quality/me` | **NO — fixed here** | |
+
+Two further person-keyed closing reads exist and are **excused by name, with the reason pinned in
+the lock**, never silently: `GET /closing/envelope-url` and `GET /closing/expenses` are manager-only
+(measured 2026-12-07: `403 not_your_access` for both NY LOGISTICS reps, `401` anonymous). What they
+still do not ask is WHOSE STORE, and that is the scope question (`core/scope`), not this gate's — it
+needs a manager test account to measure and is reported to the owner rather than patched blind.
+
+### §CORE-72.7 The lock
+
+Extended `harness_closing_closer_pick.py` (the control that already locked the write) rather than
+adding a second sweeper:
+
+- **§B3/§B3b/§B4/§B4b** — the two facts moved into `_closer_verdict`, so the lock's REACHABILITY was
+  repaired and never its expectation; §B3b pins that `_closer_gate` dereferences that one answer and
+  keeps no `_caller_perms` call of its own, and §B4b that an unresolved caller is refused BEFORE the
+  rule is asked.
+- **§F1** fails the build if ANY person-keyed closing read stops dereferencing `_require_own_person`
+  or a new one ships un-wired. **§F2** is the anti-vacuity check and names the EXACT set
+  (`{"GET /resume", "GET /entry-quality/me"}`) rather than a lower bound — `harness_subject_set_lock`
+  §B1's lesson. **§F3** that both reads can see the caller at all. **§F5** that every excuse carries
+  a reason somebody can argue with. **§F6** that the shared predicate refuses to answer without the
+  module's own vocabulary.
+
+The question itself has a home beside the one it is a cousin of: `core/route_authority
+.person_keyed_routes` / `.person_reads_not_gated` (§CORE-55/§CORE-57's module), reading the SAME AST
+rows, which now also carry each handler's `params` and `body`. The person-naming parameter names are
+a REQUIRED argument with no default (owner directive 2026-10-30): which parameters name a person is
+the asking module's own words, and a caller that has not said must not be able to answer.
+
+**Disarm-verified:** removing the two `_require_own_person` calls reds §F1, §F2 and 4 of the 11
+integration tests; the 6 no-lockout tests stay green either way, which is what makes them controls.
+
+### §CORE-72.8 Tests
+
+`backend/tests/integration/test_closing_person_read_asks_whose_person.py` (11) — the measured leak in
+both reads, the no-lockout claims, the every-tenant claim, and the unresolved-token refusal on both
+the read and the write. `backend/tests/unit/test_route_authority_person_keyed.py` (7) — the shared
+predicates over a temporary module, including that the vocabulary cannot be defaulted and that a
+write is never judged by the read rule.
+
+**No migration, no permission change, no money moved.**
+
+### §CORE-72.9 Reported, not repaired
+
+`GET /api/v1/closing/metric-catalog` answers the confined rep — who is GRANTED it by
+`rep_surface.api_allowed` — a masked **500** (`A system error occurred. Reference: …`) on NY
+LOGISTICS, on every call, with and without `include_inactive`. Anonymous is `401`, so the gate is
+right; the surface behind it is broken for a tenant whose reps are declared to need it, which is a
+LOCKOUT and therefore a finding of equal weight. The traceback is in `core.failure_log` at
+`detail->>'ref'` and **could not be read**: every direct database read from this container was
+refused by the session's permission classifier, through `psycopg2`, through `router.sb()` and
+through the Supabase MCP alike — the third consecutive run with that gap. Not root-caused, so not
+fixed.
+
+### §CORE-72.10 A HARNESS THAT CALLS THE ENDPOINT SIGNS IN, OR THE GATE READS AS A BREAKAGE (2026-12-07)
+
+§CORE-72 left `main` RED on the CI check **"Unfinished closing day lock (a started day is never blank,
+and never money)"**, and the red was correct: `backend/harness_closing_unfinished_day.py` §F called
+`cr.closing_resume(store_code=…, employee_name="Rana", close_date=…)` **with no `authorization`**, so
+the new `_require_own_person` raised `403 "We could not tell who is signed in…"` and the harness died
+on an uncaught exception — printing its §F header and exiting 1 with nothing after it, which reads as
+a truncated log rather than a failure. The gate was right; the CALLER was missing.
+
+**The class, and it is a control-side one.** *A harness that invokes a real endpoint function is a
+CALLER, and once that endpoint learns who is signed in, an unsigned-in call is not a test of the
+endpoint — it is a test of the gate, answered before the harness's own subject.* The harness's
+subject is "an unfinished day never reaches a money report"; it must keep exercising the real
+endpoint to assert that, so the repair is to GIVE §F a caller identity, never to relax
+`_require_own_person` or to stop calling the endpoint.
+
+**The repair.** The harness now signs two callers in through the same seams production uses —
+`core_router._uid_from_token` and `tenant_middleware.caller_app_user` — and seeds the gate's own two
+reads (`storeops.roles` with a `{"scope": "self"}` rep role, `storeops.employees` with the two
+names), so the real `_caller_perms`, the real name resolution and the pure `closer_pick.verdict` all
+run. Every `closing_resume` call carries a caller: the rep for §F/§G (their own day), and a
+district manager for §I, whose subject is a store-spelling mismatch on ANOTHER person's day and so
+needs a caller who may legitimately read it.
+
+**And the breakage was turned into four controls**, so the gate cannot be removed without this
+harness noticing (§F10–F13): a colleague cannot resume this rep's day (403); the refusal never names
+the person asked about (no existence oracle on a name); a caller nobody can identify is refused
+rather than defaulted to company-wide (§CORE-72.4's `may_pick_any({})` sibling); and ★ NO LOCKOUT ★
+a district manager still resumes the rep's day. 108 checks, 0 failed.
+
+**Sibling sweep, same PR.** Only three places call the two newly gated endpoints: this harness
+(fixed), `backend/harness_closing_submit_refusal.py` (already passes a caller — green) and
+`backend/tests/integration/test_closing_person_read_asks_whose_person.py` (§CORE-72's own, 11
+passed). No other harness calls `closing_resume` or `entry_quality_me`.
+
+★ **The lesson for the next gate.** A path-filtered CI job does not run on a PR that does not touch
+its paths, so a gate added under `backend/app/` can red a harness its own PR never executed. After
+adding an authentication or authorization requirement to an endpoint, grep for every in-process
+caller of that endpoint function — `grep -rn "<endpoint_name>(" backend/harness_* backend/tests/` —
+in the SAME PR, not after the merge.
+
 ## §COMMCALC-99. A WARNING THAT NAMES A SETTING MUST REACH THAT SETTING (owner 2026-12-04)
 
 Owner, verbatim: *"why is this being show and what doies it mean , show a way to fix them along with
@@ -62323,6 +62519,34 @@ stronger than the literal it replaced, not weaker.
 second place — a pin, a relation map, a lock's anchor — and the build is the only thing that knows.
 That is the register-the-thing-you-created rule working as designed; it failed only because its
 verdict was read from one page of two.
+
+### §COMMCALC-102.11 A CREDENTIAL WITH NO INPUT IS NOT SHIPPED (owner 2026-12-07)
+
+Owner, after applying both migrations: *"give me teh link whwewerto store the zip password"*. There
+was no link. `email_sweep_config.archive_password` had a migration, a registration in
+`portal_secret.SECRET_COLUMNS`, a sealing write, a stripping read and a `has_archive_password` flag
+for the screen — and **no field on the screen**. Everything a credential needs except the one place
+a person touches. §COMMCALC-102.8 listed it under what was not built; nobody reading the §16 row
+would have known, because the row described a complete mechanism.
+
+**THE CLASS:** a credential column is shipped when it can be SET and cannot be SEEN. Those pull in
+opposite directions and a lock that checks one invites the other — check only "no way to see it" and
+having no field at all passes (the defect above); check only "there is a way to set it" and a page
+that helpfully pre-fills the stored secret passes.
+
+So `harness_portal_secret_lock.py` §H asserts BOTH, for **every** credential
+`SECRET_COLUMNS["email_sweep_config"]` carries, **derived from the registry and never a list typed
+in the harness** — a hand-written list is precisely what let `_strip_pw` go on returning the second
+credential to the browser (§COMMCALC-102.4). For each column: the page sends that field name (so it
+can be stored), the page never binds `cfg.<column>` as a value (so it cannot be rendered), and it
+reports presence through `has_<column>`. Three controls prove each half can fail. It went red on
+`archive_password` and green on `password` before the field existed, which is the only evidence that
+the two halves are really being asked.
+
+The field itself follows the mailbox password's own posture, because it is the same class of secret:
+its own write-only state (`zipPwd`), never seeded from what the API returned, sent only when typed so
+a blank save keeps the stored one, and cleared whenever the mailbox password is cleared — on save and
+on switching account — so a typed secret cannot follow the operator to another mailbox.
 
 ### §COMMCALC-102.10 LOCKED
 

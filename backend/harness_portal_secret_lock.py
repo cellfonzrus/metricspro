@@ -490,5 +490,54 @@ eq(_plant_scan("ALTER TABLE commcalc.data_source ADD COLUMN IF NOT EXISTS backup
 eq(_plant_scan("CREATE TABLE IF NOT EXISTS x.y (\n  id UUID PRIMARY KEY,\n  label TEXT,\n);\n"), {},
    "G7  …and does not flag an ordinary column (no false positive)")
 
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════
+# §H  THE BROWSER CAN SET A CREDENTIAL AND CAN NEVER BE SHOWN ONE (owner 2026-12-07)
+#
+# THE INSTANCE. Migration 1147 added `email_sweep_config.archive_password`, registered it, sealed it
+# and stripped it from every API read — and there was NO FIELD on the screen to type it into. So the
+# feature was complete everywhere except the one place a person touches, and the owner asked for a
+# link to a box that did not exist. A credential column with a writer, a sealer, a stripper and no
+# input is not shipped; it is a column.
+#
+# THE CLASS, which is what this locks: for every credential the mailbox screen is responsible for,
+# BOTH halves must hold, and they pull in opposite directions —
+#   · there is a way to SET it (an input that sends that exact field name), and
+#   · there is no way to SEE it (the page never binds the raw column as a rendered value; it may
+#     only read the `has_<column>` flag the API returns in its place).
+# A check for only the first invites a page that helpfully pre-fills the stored secret; a check for
+# only the second is satisfied by having no field at all, which is the defect above.
+#
+# DERIVED FROM THE REGISTRY, never a list typed here — that is the whole point of §CORE-03, and a
+# hand-written list is exactly what let `_strip_pw` keep returning the second credential.
+print("\n— H. the mailbox screen can set every credential it owns, and display none —")
+MAILBOX_PAGE = os.path.join(ROOT, "frontend", "src", "app", "(platform)", "commcalc",
+                            "email-imports", "page.tsx")
+ok(os.path.exists(MAILBOX_PAGE), "H0  the mailbox screen is where this lock expects it",
+   MAILBOX_PAGE)
+PAGE_TSX = read(MAILBOX_PAGE)
+
+for _col in ps.SECRET_COLUMNS.get("email_sweep_config", ()):
+    # SET: the PUT body names the column. The backend only writes a credential it was SUPPLIED
+    # (blank keeps the stored one), so the field name has to appear in what the page sends.
+    ok(re.search(r"\b%s\s*:" % re.escape(_col), PAGE_TSX) is not None,
+       "H1  the screen sends %r, so there is a way to store it" % _col)
+    # SEE: the stored value must never be bound as a value. `has_<col>` is the only shape allowed,
+    # because that is all the API returns — a page reading `cfg.<col>` would be reading a field the
+    # stripper removed, and the day someone "fixes" the stripper it would render the secret.
+    ok(not re.search(r"cfg\.%s\b(?!\s*:)" % re.escape(_col), PAGE_TSX),
+       "H2  …and never binds cfg.%s, so the stored value cannot be rendered" % _col)
+    ok(("has_%s" % _col) in PAGE_TSX,
+       "H3  …and says whether one is stored through has_%s, not by showing it" % _col)
+
+# CONTROLS — each half of H must be able to fail, or it is decoration.
+ok(not re.search(r"\bnot_a_real_credential_column\s*:", PAGE_TSX),
+   "H4  control: the SET scanner does not match a field the page never sends")
+_fake = 'value={cfg.archive_password}'
+ok(re.search(r"cfg\.archive_password\b(?!\s*:)", _fake) is not None,
+   "H5  control: the SEE scanner DOES catch a page that binds the raw column as a value")
+ok(not re.search(r"cfg\.archive_password\b(?!\s*:)", "archive_password: zipPwd || undefined"),
+   "H6  control: …and does not mistake the PUT body's own field name for a render")
+
 print(f"\n{P} passed, {F} failed")
 sys.exit(1 if F else 0)
