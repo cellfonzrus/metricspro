@@ -508,7 +508,21 @@ disagain (owner directive 2026-07-16, 2026-07-25).
   `build_payload`; proof `harness_report_labels.py`): **tenant override > carrier preset > built-in
   default**, keyed off the org's `commcalc.carrier` rows (mig `038`, the onboarding "Carrier
   Selection" step) → auto-assign for a NEW tenant is LAZY (pick a carrier, labels follow; no setup
-  hook; no carrier row / no preset = built-ins, byte-identical). Served by `GET /report-labels`
+  hook; no carrier row / no preset = built-ins, byte-identical).
+  **THE CARRIER LENS A REPORT APPLIES IS THIS MODULE'S TOO (owner 2026-12-06, PR #829):**
+  `report_labels.active_carrier_lens(client, org_id, picked)` — the picked lens normalized, else
+  this tenant's own `default_carrier`, else `''` (no lens applied; never a house `boost` the tenant
+  did not choose), over the single org-scoped read `report_labels.carrier_rows` that
+  `load_report_labels` also dereferences. `commcalc/router._active_carrier_lens` is the router's
+  only way in — a FUNCTION, so the lookup has a scope of its own. It replaces the private copy
+  `GET /commcalc/sales-comparison` carried inline, which read the carrier table into the local
+  already holding that report's COMPARE WINDOW and so returned `previous = 0` on every row for
+  every blank-carrier call (live LuxeLink NY: 1,100 October transactions arrived as 1; the
+  `source_meta.compare` row count stayed honest, which is why it hid). The copy had also drifted to
+  a second spelling — `total wireless` blank vs `total` picked, one tenant, one carrier. Locked by
+  `harness_carrier_lens_one_home.py`: no private copy may live in `commcalc/router.py`, and the
+  seven that remain elsewhere are pinned SHRINK-ONLY with what each asks. Regression
+  `tests/integration/test_sales_comparison_compare_window.py`. Served by `GET /report-labels`
   (resolved per carrier + raw layers), edited by `PUT /report-labels` (registry-validated keys,
   ''=delete=revert-to-inheritance; gated on the `classification` settings area). Frontend:
   `lib/report-labels.ts` (`useReportLabels`/`pickLabelMap` — payload-carries-the-label, the mig-932
