@@ -184,6 +184,8 @@ jobs:
     #   · harness_supplier_invoice_statement — a typeset statement with no ruling lines, built here
     #     by reportlab and read back by the positional reader.
     #   · harness_delivered_report_door — every module that supplies the ingest contract has a door.
+    #   · harness_shipment_recon — the reconciliation's verdicts, its stated blind spots, and the
+    #     report rule (standard filters + the Send bar) for this report.
     name: An invoice we cannot read is not an empty invoice (lock)
     runs-on: ubuntu-latest
     steps:
@@ -202,6 +204,9 @@ jobs:
       - name: harness_delivered_report_door
         working-directory: backend
         run: python harness_delivered_report_door.py
+      - name: harness_shipment_recon
+        working-directory: backend
+        run: python harness_shipment_recon.py
 
   portal-backfill-lock:
     # The design-fix lock for the portal pull backlog (index §COMMCALC-59): one home for which span a

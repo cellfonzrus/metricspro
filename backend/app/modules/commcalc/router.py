@@ -43091,6 +43091,184 @@ from app.modules.commcalc.supplier_invoice_sweep import (  # noqa: E402
 _SOURCE_SCRAPERS[_SUPPLIER_INVOICE_CONNECTOR] = _supplier_invoice_scraper
 
 
+# ── the shipment reconciliation's readers (§COMMCALC-101) ─────────────────────────────────────────
+# Each one is a READ, and each defers the question it is not the home of: the window to
+# `notify.report_filters`, the market to `_store_market_resolver`, the declared catalog to
+# `pos_report_sweep._catalog`, the per-source wording to `pos_report_sweep._line_map`.
+from app.modules.commcalc import shipment_recon as _shipment_recon  # noqa: E402
+
+_RECON_DEFAULT_DAYS = 30     # the look-back when the caller names no window. A LOOK-BACK, not a
+                             # vocabulary: the permitted kind of house default (RULE TWO).
+
+
+def _recon_window(date_from, date_to, days):
+    """(lo, hi) ISO dates for the standard date / look-back filters. The tenant's own TODAY, from
+    `notify.report_filters.business_today` — never this server's date, which is a different day."""
+    from datetime import date as _date, timedelta as _delta
+    from app.modules.notify import report_filters as _rf
+    hi = str(date_to or "").strip()[:10]
+    lo = str(date_from or "").strip()[:10]
+    if not hi:
+        hi = _rf.business_today().isoformat()
+    if not lo:
+        try:
+            back = int(days)
+        except (TypeError, ValueError):
+            back = 0
+        back = back if back > 0 else _RECON_DEFAULT_DAYS
+        try:
+            lo = (_date.fromisoformat(hi) - _delta(days=back - 1)).isoformat()
+        except ValueError:
+            # An unparseable date_to is the caller's, not ours to correct: the window is refused
+            # rather than silently moved to a day they did not ask for.
+            raise HTTPException(400, "date_to must be a date, as YYYY-MM-DD.")
+    return lo, hi
+
+
+def _recon_rows(client, table, date_col, org_id, lo, hi):
+    """One landing table's rows inside the window, org-scoped at the QUERY and paged — never a
+    `.limit()` that silently truncates a month."""
+    out, off, page = [], 0, 1000
+    while True:
+        try:
+            chunk = (client.schema("commcalc").table(table).select("*")
+                     .eq("org_id", org_id).gte(date_col, lo).lte(date_col, hi)
+                     .range(off, off + page - 1).execute().data) or []
+        except Exception:
+            return out
+        out += chunk
+        if len(chunk) < page:
+            return out
+        off += page
+
+
+def _recon_store(row):
+    """A landing row's own store, whichever column its feed writes it in, or ''."""
+    for col in ("store_code", "store", "store_key", "center"):
+        v = str((row or {}).get(col) or "").strip()
+        if v:
+            return v
+    return ""
+
+
+def _recon_picked(client, org_id, store, market):
+    """The set of store spellings the picked filters allow, or None for "no store filter".
+
+    A MARKET is resolved through `_store_market_resolver` — the canonical union index — so this
+    report's market filter binds the same stores every other report's does (§19.3's 1115 Liberty Ave
+    class). A market nobody can resolve yields an EMPTY set rather than every store."""
+    picked = {s.strip() for s in str(store or "").split(",") if s.strip()}
+    wanted = {m.strip().lower() for m in str(market or "").split(",") if m.strip()}
+    if not picked and not wanted:
+        return None
+    if wanted:
+        resolve, _markets = _store_market_resolver(client, org_id)
+        try:
+            rows = (client.schema("storeops").table("stores").select("store_code")
+                    .eq("org_id", org_id).execute().data) or []
+        except Exception:
+            rows = []
+        for r in rows:
+            code = str(r.get("store_code") or "").strip()
+            if code and str(resolve(code) or "").strip().lower() in wanted:
+                picked.add(code)
+    return picked
+
+
+def _recon_line_map(client, org_id, connector):
+    """One connector's declared feed-line wording, assembled by the ONE home
+    (`pos_report_sweep._line_map`) over this org's source rows for that connector."""
+    out = {}
+    try:
+        rows = (client.schema("commcalc").table("data_source").select("*")
+                .eq("org_id", org_id).eq("processor", connector).execute().data) or []
+    except Exception:
+        return out
+    for src in rows:
+        try:
+            specs = _pos_report_sweep.report_specs(connector, src_row=src) or []
+        except Exception:
+            specs = []
+        out.update(_pos_report_sweep._line_map(src, {}))
+        for spec in specs:
+            out.update(_pos_report_sweep._line_map(src, spec))
+    return out
+
+
+def _recon_invoices(client, org_id, lo, hi):
+    """The invoice HEADERS whose dates fall in the window — what a payment is made from, with the
+    supplier's own figures beside the measured sum and the crosscheck verdict as stored."""
+    try:
+        return (client.schema("commcalc").table(_supplier_invoice_sweep.INVOICE_TABLE).select("*")
+                .eq("org_id", org_id).gte("invoice_date", lo).lte("invoice_date", hi)
+                .order("invoice_date", desc=True).execute().data) or []
+    except Exception:
+        return []
+
+
+@router.get("/shipment-recon")
+def get_shipment_recon(date_from: str = "", date_to: str = "", store: str = "", market: str = "",
+                       days: int = 0,
+                       authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """THE SHIPMENT RECONCILIATION — what the carrier BILLED against what the till RANG. READ-ONLY.
+
+    Owner 2026-12-07: the weekly carrier invoice must be reviewable *"and also tied in to teh employee
+    commission bnased on the shipments for next day . 2day etc and also for payment purposes"*.
+
+    IT COMPOSES; IT DOES NOT RE-DERIVE (the duplicate-check gate):
+      · the verdicts are PURE in `commcalc/shipment_recon.py` (proof `harness_shipment_recon.py`);
+      · "WHICH DECLARED SERVICE IS THIS FEED LINE" is `pos_report_feed.match_metric` — the existing
+        one home with its own ladder — and the per-source wording comes from
+        `pos_report_sweep._line_map`, the one home for assembling `portal_calibration.line_map`.
+        Each side brings its own words (the invoice says *Next Day Air*, the till says *NDA*) and the
+        TENANT's declaration is what makes them one service;
+      · "WHAT DOES THIS COMPANY COUNT AT THE END OF A DAY" is `closing.router._metric_catalog`,
+        handed in as a REQUIRED argument. A company that has declared nothing identifies nothing and
+        the response says so — never a fall back to another tenant's words (owner 2026-10-30);
+      · the caller's own store reach is `scope_keyset` / `in_keyset`, as every other report here.
+
+    THE GRAIN IS A COUNT MATCH, AND THE RESPONSE SAYS SO. Measured live 2026-12-07: the invoice
+    carries a tracking number on every shipment line and the POS export carries none, so there is
+    nothing to join one package to one sale on. `notes` always opens with that sentence.
+
+    THE STANDARD FILTERS ARE HERE (`date_from`, `date_to`, `days`, `store`, `market`) and the Send bar
+    is the `shipment_recon` entry in `notify/report_registry.REPORTS`. A store or market filter
+    narrows only the lines that NAME a store; the carrier statement names none, and the response says
+    that rather than letting the filter read as "that store shipped nothing"."""
+    require_org(org_id)
+    client = sb()
+    lo, hi = _recon_window(date_from, date_to, days)
+
+    invoice_lines = _recon_rows(client, "supplier_invoice_line", "charge_date", org_id, lo, hi)
+    pos_lines = _recon_rows(client, "raw_sales", "trans_date", org_id, lo, hi)
+
+    # THE CALLER'S OWN REACH FIRST, then the picked filters — the same order as every report here, so
+    # a filter can never widen what the token allows.
+    from app.modules.storeops.router import scope_keyset, in_keyset
+    ks = scope_keyset(authorization, org_id)
+    if ks:
+        pos_lines = [r for r in pos_lines if in_keyset(ks, _recon_store(r))]
+        invoice_lines = [r for r in invoice_lines
+                         if not _recon_store(r) or in_keyset(ks, _recon_store(r))]
+    picked = _recon_picked(client, org_id, store, market)
+    if picked is not None:
+        invoice_lines = [r for r in invoice_lines
+                         if not _recon_store(r) or _recon_store(r) in picked]
+        pos_lines = [r for r in pos_lines if not _recon_store(r) or _recon_store(r) in picked]
+    store_blind = any(not _recon_store(r) for r in invoice_lines + pos_lines)
+
+    catalog = _pos_report_sweep._catalog(client, org_id)
+    out = _shipment_recon.reconcile(
+        invoice_lines, pos_lines, catalog=catalog,
+        invoice_line_map=_recon_line_map(client, org_id, _supplier_invoice_sweep.CONNECTOR),
+        pos_line_map=_recon_line_map(client, org_id, _pos_report_sweep.CONNECTOR),
+        store_blind=store_blind)
+    out["filters"] = {"date_from": lo, "date_to": hi, "store": store, "market": market,
+                      "days": days}
+    out["invoices"] = _recon_invoices(client, org_id, lo, hi)
+    return out
+
+
 async def _processor_backoffice_scraper(org_id, src_row):
     """_SOURCE_SCRAPERS handler for a PAYMENT PROCESSOR'S PER-STORE BACK OFFICE (owner 2026-11-10):
     the processor issues one login per store, and every report it publishes is pulled per store for

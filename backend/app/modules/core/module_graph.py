@@ -970,6 +970,10 @@ FACTS: dict[str, dict] = {
             'app/modules/notify/report_registry.py': ('ReportConfigError', '_business_today',
                                                       '_resolve_billing_friday', '_validate_filters'),
             'app/modules/notify/workforce_reports.py': ('_business_today',),
+            # §COMMCALC-101 — the shipment reconciliation's default window. A report whose look-back
+            # was measured off THIS server's date would reconcile a different day from the one the
+            # store had, which is the whole class this home exists for.
+            'app/modules/commcalc/router.py': ('_rf',),
         },
     },
     # ── §COMMCALC-38 — what a supplier billed us ─────────────────────────────────────────────────
@@ -1043,6 +1047,12 @@ FACTS: dict[str, dict] = {
             # mapping, as REQUIRED arguments. A board that re-derived "is this mapping usable" would
             # eventually show a green tick over a feed that lands nothing.
             'app/modules/commcalc/email_feed_api.py': ('_feed',),
+            # §COMMCALC-101 — the shipment reconciliation asks THIS ladder of BOTH sides (the carrier
+            # invoice's wording and the till's), so a service means one thing on both. It is a READER:
+            # it holds no vocabulary, takes the declared catalog as a REQUIRED argument, and binds
+            # `match_metric` itself — the identity the lock asserts, because a second ladder here is
+            # precisely the disagreement a reconciliation exists to find rather than to commit.
+            'app/modules/commcalc/shipment_recon.py': ('match_metric',),
         },
     },
     # ── §4a.4 (owner decision 2026-10-19) — which POS departments are DEVICE departments ────────

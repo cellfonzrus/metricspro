@@ -749,6 +749,76 @@ async def _portout_fraud(org_id, f, authorization=""):
             ]}
 
 
+async def _shipment_recon(org_id, f, authorization=""):
+    """THE SHIPMENT RECONCILIATION (owner 2026-12-07) — what the carrier billed against what the till
+    rang, at DAY × DECLARED SERVICE, plus the invoices a payment is made from.
+
+    THE SUBTITLE CARRIES WHAT THIS CANNOT SEE, before anything it found: whether either side's feed
+    landed at all, and how many lines neither side could identify. A recipient reading "11 sold, 0
+    billed" without being told the invoice has not arrived would read a carrier that undercharged.
+    The first sheet is that confession, in the §19.32 posture, not the findings.
+    """
+    out = C.get_shipment_recon(date_from=(f or {}).get("date_from") or "",
+                               date_to=(f or {}).get("date_to") or "",
+                               store=(f or {}).get("store") or "",
+                               market=(f or {}).get("market") or "",
+                               days=int((f or {}).get("days") or 0),
+                               org_id=org_id, authorization=authorization)
+    s_ = out.get("summary") or {}
+    gaps = s_.get("rows_with_gap") or 0
+    subtitle = ("%d day%s · %d service%s · billed %d (%s) vs rung %d · %d row%s disagree · "
+                "%d line%s neither side could identify"
+                % (s_.get("days") or 0, "" if s_.get("days") == 1 else "s",
+                   s_.get("services") or 0, "" if s_.get("services") == 1 else "s",
+                   s_.get("billed_count") or 0, ("$" + format(s_.get("billed_amount") or 0, ",.2f")),
+                   s_.get("sold_count") or 0,
+                   gaps, "" if gaps == 1 else "s",
+                   s_.get("unmatched_lines") or 0, "" if s_.get("unmatched_lines") == 1 else "s"))
+    notes = [{"note": n} for n in (out.get("notes") or [])]
+    return {"title": "Shipment Reconciliation — carrier invoice vs the till",
+            "subtitle": subtitle,
+            "filename": "shipment-recon-%s" % date.today().isoformat(),
+            "sheets": [
+                {"name": "What this report could not see", "rows": notes,
+                 "columns": [{"header": "Read this first", "key": "note"}]},
+                {"name": "Day by service", "rows": out.get("rows") or [], "columns": [
+                    {"header": "Day", "key": "day"},
+                    {"header": "Service", "key": "metric_label"},
+                    {"header": "Billed", "key": "billed_count", "align": "right"},
+                    {"header": "Billed $", "key": "billed_amount", "money": True},
+                    {"header": "Rung", "key": "sold_count", "align": "right"},
+                    {"header": "Rung $", "key": "sold_amount", "money": True},
+                    {"header": "Gap", "key": "gap", "align": "right"},
+                    {"header": "Verdict", "key": "verdict"}]},
+                {"name": "Invoices to pay", "rows": out.get("invoices") or [], "columns": [
+                    {"header": "Invoice", "key": "invoice_number"},
+                    {"header": "Dated", "key": "invoice_date"},
+                    {"header": "Due", "key": "due_date"},
+                    {"header": "Charges this period", "key": "charges_this_period", "money": True},
+                    {"header": "Earlier still owed", "key": "amount_outstanding", "money": True},
+                    {"header": "Total outstanding", "key": "total_outstanding", "money": True},
+                    {"header": "Lines read", "key": "lines_read", "align": "right"},
+                    {"header": "Lines total", "key": "lines_amount", "money": True},
+                    {"header": "Ties to the invoice", "key": "crosscheck_ok"},
+                    {"header": "Gap", "key": "crosscheck_gap", "money": True}]},
+                {"name": "Shipments by rep", "rows": out.get("by_rep") or [], "columns": [
+                    {"header": "Rep", "key": "salesperson"},
+                    {"header": "Shipments rung", "key": "shipments", "align": "right"}]},
+                {"name": "Not identified", "rows": out.get("unmatched") or [], "columns": [
+                    {"header": "Side", "key": "side"},
+                    {"header": "Day", "key": "day"},
+                    {"header": "Its own wording", "key": "label"},
+                    {"header": "Count", "key": "count", "align": "right"},
+                    {"header": "Amount", "key": "amount", "money": True},
+                    {"header": "Why", "key": "basis"}]},
+                {"name": "This carrier does not bill", "rows": out.get("not_billed_by_carrier") or [],
+                 "columns": [
+                    {"header": "Service", "key": "metric_label"},
+                    {"header": "Rung", "key": "sold_count", "align": "right"},
+                    {"header": "Rung $", "key": "sold_amount", "money": True}]},
+            ]}
+
+
 REPORTS = {
     "portout_fraud": {
         # Owner 2026-09-28: "a daily fraud report being sent to all market managers and above via
@@ -762,6 +832,16 @@ REPORTS = {
         "build": _portout_fraud, "wants_auth": True,
         "urgent": True,
         "role_scopes": ["market", "region", "regional", "all"]},
+    "shipment_recon": {
+        # Owner 2026-12-07: the weekly carrier invoice must be reviewable "and also tied in to teh
+        # employee commission bnased on the shipments for next day . 2day etc and also for payment
+        # purposes". The standard filters are the report rule's (stores, markets, dates / look-back);
+        # `days` is the look-back, which is a POLICY and so may have a house default.
+        "label": "Shipment Reconciliation — carrier invoice vs the till",
+        "filters": ["date_from", "date_to", "days", "store", "market"],
+        "live_path": lambda f: "/commcalc/shipment-recon" + _qs(
+            f, ["date_from", "date_to", "days", "store", "market"]),
+        "build": _shipment_recon, "wants_auth": True},
     "processor_ledger": {
         "label": "Processor Daily Debits & Credits",
         "filters": ["date_from", "date_to", "store", "type", "market"],
