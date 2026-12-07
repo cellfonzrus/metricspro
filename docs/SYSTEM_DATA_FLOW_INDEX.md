@@ -7413,7 +7413,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 - `commcalc/shipment_recon.py` (2026-12-07, PURE, no migration) — THE one home for *"did the carrier bill what the store rang"*. `reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map, pos_line_map, store_blind)` answers at **day × declared service** and holds no vocabulary of its own: the catalog is REQUIRED (no house default behind it) and both sides are matched through `pos_report_feed.match_metric`, the same function object, so a service cannot mean one thing on the invoice and another on the till. THREE verdicts, not one mismatch: `match`, `billed_not_sold` (the carrier charged for more than was rung) and `sold_not_billed` (the till rang more than was charged for) — the two gaps mean and cost different things. A line nobody declared is listed with its money and its `basis`, never counted as zero; a metric this carrier does not bill is listed separately; `by_rep` counts the TILL's lines only, because the invoice names no employee and this report feeds a per-unit incentive, so an invented count would be somebody's pay. Five named sentences carry what the report cannot see (`GRAIN_NOTE`, `NO_INVOICE_NOTE`, `NO_POS_NOTE`, `UNDECLARED_NOTE`, `NOT_BILLED_NOTE`, `STORE_UNKNOWN_NOTE`). Read in ONE place, `router.get_shipment_recon`. Lock: `harness_shipment_recon.py` (§COMMCALC-102).
 - `commcalc.supplier_invoice` (mig `1148`) — THE invoice's own HEADER record, one row per (`org_id`, `source_id`, `invoice_number`), written by `supplier_invoice_sweep.store_invoice` and by nothing else. It holds the supplier's OWN figures AS WRITTEN (`charges_this_period`, `amount_outstanding`, `total_outstanding`, `incentive_savings`) **beside** the measured `lines_amount` and `lines_read`, with `crosscheck_ok` / `crosscheck_gap` saying whether the two agree — never one reconciled figure, because which of them is wrong is the whole question when they differ. The three money facts are separate columns: paying `total_outstanding` when `charges_this_period` was meant pays an old invoice twice. The lines stay in `commcalc.supplier_invoice_line` (mig `1098`), not duplicated here. `grant … to service_role` in the same file; the unique index mirrors the writer's `INVOICE_ON_CONFLICT` byte for byte (§COMMCALC-102).
-- `commcalc.email_sweep_config.archive_password` (mig `1147`, nullable TEXT) — the password that opens a password-protected attachment, for THIS source's mailbox. It is a credential because `core/portal_secret.SECRET_COLUMNS` says so, and that registration — not this column's existence — is what seals it on write, opens it for the sweep alone and strips it from every API read. `harness_portal_secret_lock.py` fails the build on a credential column that is not registered. Read in ONE place, `email_sweep.fetch_new_attachments` → `archive_read.read_members`, which is handed the password and never asks for it (§COMMCALC-102.4, §CORE-03).
+- `commcalc.email_sweep_config.archive_password` (mig `1147`, nullable TEXT) — the password that opens a password-protected attachment, for THIS source's mailbox. It is a credential because `core/portal_secret.SECRET_COLUMNS` says so, and that registration — not this column's existence — is what seals it on write, opens it for the sweep alone and strips it from every API read. `harness_portal_secret_lock.py` fails the build on a credential column that is not registered. Read in ONE place, `email_sweep.fetch_new_attachments` → `archive_read.read_members`, which is handed the password and never asks for it. WRITTEN from ONE place, the **Attachment (zip) password** field on `/commcalc/email-imports` (added 2026-12-07 — it shipped sealed, stripped and with no way to type it in, which is §COMMCALC-102.11) (§COMMCALC-102.4, §COMMCALC-102.11, §CORE-03).
 - `commcalc/archive_read.py` (2026-12-07, PURE, no migration) — THE one home for *"what is in this archive"*. `looks_like_archive` answers by MEMBERS (so a workbook, which is a zip, is not one), `members` reads the central DIRECTORY before anything is decompressed, and `read_members(contents, *, password=None, want=None)` returns `{"files", "problems"}` — three deliberately different sentences for *no password stored*, *stored password refused* and *AES, cannot open*, because they call for three different actions. Every ceiling is `app/core/body_limit`'s, checked from `ZipInfo.file_size` BEFORE any read, and the module declares no size number of its own. It replaced a `try/except: continue` in `email_sweep` under which an encrypted member, a refused password and an unreadable compression were all indistinguishable from an empty archive — a stale feed behind a green sweep. `email_sweep` holds no `zipfile` of its own and the lock fails the build if one returns (§COMMCALC-102.3).
 
 - `commcalc.plan_ratio_metric` (mig `1142`) — THE ratio metrics a commission plan may tier on: one row per (`org_id`, `metric_key`), declaring what a ratio IS (`numerator` / `denominator` / `scale`) and never what it pays. Per org with HOUSE-org defaults a tenant row overrides on the same key — the `report_pull_map` inheritance shape (mig `207`) — which is right here because a metric DEFINITION is a policy, not a tenant's own words. `numerator` and `denominator` may only name a quantity the engine can MEASURE, and that allowlist lives in exactly one place, `commcalc/plan_productivity.RATIO_NUMERATORS` / `RATIO_DENOMINATORS`; a row naming anything else is REFUSED by the normalizer and reported, never measured as zero. Two house rows are seeded (`boxes_per_100_hours`, `accessory_dollars_per_box`) and they pay nobody anything: a metric no `commission_tier` row refers to is never measured. Read in ONE place, `plan_productivity.load_metrics` → `normalise_metrics`. `service_role` grant in the same file (§COMMCALC-87), and its schema is registered in `core/relation_home.SCHEMA_OF` in the same change — §CORE-30's lock derives the list from the migrations, so a relation created without being named there is a reader with nowhere to look and fails the build (§COMMCALC-87).
@@ -62321,6 +62321,34 @@ stronger than the literal it replaced, not weaker.
 second place — a pin, a relation map, a lock's anchor — and the build is the only thing that knows.
 That is the register-the-thing-you-created rule working as designed; it failed only because its
 verdict was read from one page of two.
+
+### §COMMCALC-102.11 A CREDENTIAL WITH NO INPUT IS NOT SHIPPED (owner 2026-12-07)
+
+Owner, after applying both migrations: *"give me teh link whwewerto store the zip password"*. There
+was no link. `email_sweep_config.archive_password` had a migration, a registration in
+`portal_secret.SECRET_COLUMNS`, a sealing write, a stripping read and a `has_archive_password` flag
+for the screen — and **no field on the screen**. Everything a credential needs except the one place
+a person touches. §COMMCALC-102.8 listed it under what was not built; nobody reading the §16 row
+would have known, because the row described a complete mechanism.
+
+**THE CLASS:** a credential column is shipped when it can be SET and cannot be SEEN. Those pull in
+opposite directions and a lock that checks one invites the other — check only "no way to see it" and
+having no field at all passes (the defect above); check only "there is a way to set it" and a page
+that helpfully pre-fills the stored secret passes.
+
+So `harness_portal_secret_lock.py` §H asserts BOTH, for **every** credential
+`SECRET_COLUMNS["email_sweep_config"]` carries, **derived from the registry and never a list typed
+in the harness** — a hand-written list is precisely what let `_strip_pw` go on returning the second
+credential to the browser (§COMMCALC-102.4). For each column: the page sends that field name (so it
+can be stored), the page never binds `cfg.<column>` as a value (so it cannot be rendered), and it
+reports presence through `has_<column>`. Three controls prove each half can fail. It went red on
+`archive_password` and green on `password` before the field existed, which is the only evidence that
+the two halves are really being asked.
+
+The field itself follows the mailbox password's own posture, because it is the same class of secret:
+its own write-only state (`zipPwd`), never seeded from what the API returned, sent only when typed so
+a blank save keeps the stored one, and cleared whenever the mailbox password is cleared — on save and
+on switching account — so a typed secret cannot follow the operator to another mailbox.
 
 ### §COMMCALC-102.10 LOCKED
 
