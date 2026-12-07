@@ -215,8 +215,26 @@ ok(spells("a notary service", "notary") and not spells("upsert", "ups"),
 
 print("\n§J — the upload door is the SAME ingest, not a second one")
 ok("/pos-report/upload" in ROUTER, "the door exists")
-ok("_pos_report_sweep.ingest_report" in ROUTER_X,
+# WHAT THIS CHECK IS FOR, restated 2026-12-07 (§COMMCALC-102.7). It used to read the literal
+# `_pos_report_sweep.ingest_report`, which asserted the right thing about the wrong number of feeds:
+# the door was hard-wired to ONE connector and refused the owner's carrier invoice outright, though
+# three modules answer the same `(CONNECTOR, report_specs, ingest_report)` contract. The door now
+# looks the source's own `processor` up in `router._DELIVERY_INGESTS` and calls `ingest_report` on
+# whatever it finds. The claim is UNCHANGED and now holds for every feed — a delivered file and a
+# pulled one are the same ingest — so this asserts the registry form, and separately that the POS
+# pull's own module is still what is registered for the POS connector, which is what the old literal
+# really meant.
+_door = ROUTER_X.split("def upload_pos_report")[-1][:6000]
+ok("_DELIVERY_INGESTS" in _door,
+   "the door asks the registry which ingest this source's kind has, rather than naming one feed")
+ok("ingest_report" in _door,
    "it lands through the pull's own ingest — a delivered file and a pulled one are the same")
+ok("_DELIVERY_INGESTS[_pos_report_sweep.CONNECTOR] = _pos_report_sweep" in ROUTER_X,
+   "…and the POS connector is registered to the POS pull's own module, which is what this check "
+   "asserted when it named that module directly")
+ok("_pos_report_sweep.ingest_report" not in _door,
+   "control: the door does not ALSO call one feed's ingest directly, which would be the hard-wiring "
+   "back again")
 ok("store_rows" not in ROUTER_X.split("/pos-report/upload")[-1][:4000],
    "the door does not land rows itself")
 ok(len(re.findall(r"def upload_pos_report", ROUTER_X)) == 1, "exactly one door exists")

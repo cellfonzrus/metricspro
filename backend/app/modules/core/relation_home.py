@@ -272,6 +272,7 @@ SCHEMA_OF = {
     "store_mapping": "commcalc",
     "store_prospect": "commcalc",
     "subscriber_installments": "commcalc",
+    "supplier_invoice": "commcalc",
     "supplier_invoice_line": "commcalc",
     "supply_favorite": "commcalc",
     "target_field_registry": "commcalc",

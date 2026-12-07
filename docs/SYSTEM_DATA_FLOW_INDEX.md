@@ -62143,6 +62143,34 @@ indistinguishable from an all-green-so-far answer. Read `total_count` and PAGE u
 on the MERGE COMMIT, not on the PR head — before calling a merge done. `--paginate` is not a fix;
 it can stop after the first page without saying so.
 
+### §COMMCALC-102.9c THE OTHER TWO REDS ON `main`, AND WHAT THEY HAVE IN COMMON (2026-12-07)
+
+The same unpaged read hid two more failures on `57639ff`. Both are registration misses, and both are
+the shape this index already warns about — which is the point worth recording.
+
+**`harness_relation_home_lock.py` §A3 — `['supplier_invoice']`.** Migration `1148` creates
+`commcalc.supplier_invoice`, and `core/relation_home.py` did not name it. *"Every relation the
+migrations create is named — a gap is a reader with nowhere to look"*, and `schema_of` RAISES on an
+unnamed one, so the header record had no reachable schema. One line added beside
+`supplier_invoice_line`. Checked the siblings this trips, because `relation_home` names every table
+and so trips any lock that scans *"nothing else names table X"*: the nine harnesses that read
+`relation_home` and the five that name `supplier_invoice` are all green.
+
+**`harness_feed_declared_metrics_lock.py` §J — the door's literal.** The check read
+`"_pos_report_sweep.ingest_report" in ROUTER_X`, asserting the right thing about the wrong number of
+feeds: §COMMCALC-102.7 deliberately replaced that hard-wiring with the `_DELIVERY_INGESTS` lookup,
+so the lock went red for the fix it was meant to protect. This is the §19.x *"moving logic reddens a
+source-text lock"* class. The check now asserts the REGISTRY form — the door dereferences
+`_DELIVERY_INGESTS` and calls `ingest_report` on what it finds — **plus** that the POS connector is
+registered to the POS pull's own module, which is what naming that module directly actually meant,
+**plus** a control that the door does not also call one feed's ingest directly. The claim is
+stronger than the literal it replaced, not weaker.
+
+**What the three have in common:** none is a logic error. Each is a fact that had to be written in a
+second place — a pin, a relation map, a lock's anchor — and the build is the only thing that knows.
+That is the register-the-thing-you-created rule working as designed; it failed only because its
+verdict was read from one page of two.
+
 ### §COMMCALC-102.10 LOCKED
 
 `harness_archive_read.py` (33, real zips built in-process, the encrypted fixture built with the `zip`
