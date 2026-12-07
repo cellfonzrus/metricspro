@@ -297,6 +297,73 @@ def not_applicable_copy(sc, pos, pos_declared):
             f"if this tenant does use it.")
 
 
+# ── OPERATING A LOGIN ROW THAT ALREADY EXISTS (§COMMCALC-101, owner report 2026-12-07) ─────────────
+#
+# THE CLASS. "Is this connector OFFERED to this tenant?" and "may this login row that ALREADY EXISTS
+# be operated?" are DIFFERENT QUESTIONS, and the offer catalogue answers only the first. The offer
+# catalogue governs what a tenant may ADD; a row that is already there — with a portal URL, a sealed
+# credential and a saved session on it — is a portal login by construction, and whether its kind is
+# currently offered for setup cannot un-make that.
+#
+# WHAT WENT WRONG. `commcalc/email-imports` drew its 🔴 Live login button only for a connector the
+# registry SHOWS this tenant (`useConnectors().byKey(processor)` searches `visible` alone). NY
+# LOGISTICS declares no POS and its carrier is not on any house row, so `visible` is EMPTY for it —
+# all five of its existing logins lost the button, including one sitting on `needs_2fa`, which has no
+# other way to be given a code. The operator was left with the blind 🔐 Log in, whose own refusal
+# reads "Open the live login and pass the check once" (`vidapay_sweep._HUMAN_CHECK_BLOCKED`): an error
+# naming a button the page had decided not to draw. Measured on production 2026-12-07: two presses of
+# `/login/start`, none of `/live-login/start`.
+#
+# WHY THE KIND AND NOT `applies`. The BACKEND act has never asked the offer catalogue —
+# `_live_login_start_body` takes any row with credentials, subject to `connector_route_policy` (mig
+# 998), which is the declared answer to "may this route be attempted at all". So a surface that hides
+# the button is refusing what the platform permits. The honest fact about a row is its connector's
+# KIND, which every registry row carries whether or not it is offered — `scope()` returns it on a
+# withheld row too, so no new read is introduced here.
+LIVE_LOGIN_KINDS = ("portal",)
+"""The connector kinds that are reached by SIGNING IN AT A WEB PAGE. A mailbox, an FTP drop and a
+Google service account have no sign-in page, so no live login can be offered for one — that is the
+only reason a row is refused the button, and it is a fact about the kind, never about the tenant."""
+
+
+def live_login_offered(sc, portal_url=None):
+    """THE one answer to "may this EXISTING login row be driven through the watchable live login?".
+
+    `sc` is the row's own `connector_scope` (from `scope` / `scope_for`, already attached by
+    `_strip_source_pw`) and `portal_url` is the row's address. Returns
+    `{"offered": bool, "why": str}` — the `why` is the sentence a surface may show, so a refusal is
+    never silent.
+
+    THE RULE, in one place:
+      · a REGISTERED connector whose kind signs in at a page → OFFERED, whatever the offer catalogue
+        currently shows this tenant (that is the defect this function exists to end);
+      · a REGISTERED connector of any other kind → refused, with the kind named;
+      · NO registry answer (a tenant-defined connector, or a scope this could not be read) → the
+        ROW'S OWN evidence decides: an address means a web login, and the registry's own stated
+        principle is that a tenant-defined connector is never withheld.
+
+    `applies` is deliberately NEVER consulted, which is also what makes this cross-tenant safe: one
+    tenant's declaration cannot reach into another tenant's answer, because no declaration is read.
+    Never raises — a shape this cannot inspect falls through to the address test."""
+    kind = None
+    if isinstance(sc, dict):
+        kind = sc.get("kind")
+    kind = (str(kind).strip().lower() if kind else "") or None
+    if kind:
+        if kind in LIVE_LOGIN_KINDS:
+            return {"offered": True,
+                    "why": "this login signs in at a web page, so it can be driven live"}
+        return {"offered": False,
+                "why": (f"a {kind} connector has no sign-in page, so there is nothing for a live "
+                        f"browser to sign in to")}
+    if str(portal_url or "").strip():
+        return {"offered": True,
+                "why": "this login has a web address of its own, so it can be driven live"}
+    return {"offered": False,
+            "why": ("this login has no web address and no registered connector, so there is no page "
+                    "to sign in at — add its address on this row first")}
+
+
 # ── payload ───────────────────────────────────────────────────────────────────────────────────────
 def payload(rows, ready, declaration, caps, org_id, pos=None, pos_declared=False, posture=None):
     """The GET /commcalc/connector-registry body — everything a connector surface needs, computed ONCE."""

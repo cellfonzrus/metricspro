@@ -10,7 +10,7 @@ import {
 } from '@/lib/month-review'
 
 // MONTH REVIEW — every store, four months side by side, with each store's own profit and loss, and
-// the same pack as an on-demand PDF (owner ask 2026-12-07, index §COMMCALC-101).
+// the same pack as an on-demand PDF (owner ask 2026-12-07, index §COMMCALC-102).
 //
 // Owner, verbatim: *"i need this month over momnth pdf in the management dashboard as an on demand
 // pdf in the same format"* and *"also need the p&l for each store for teh last 4 months"*. The PDF

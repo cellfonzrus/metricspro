@@ -98,7 +98,7 @@ describe('the limits of a mirror that is handed only `perms`', () => {
   })
 })
 
-// ── THE SAME GATE NOW SERVES TWO PAGES (owner ask 2026-12-07, §COMMCALC-101) ───────────────────────
+// ── THE SAME GATE NOW SERVES TWO PAGES (owner ask 2026-12-07, §COMMCALC-102) ───────────────────────
 //
 // The Month Review is the same kind of pack — per-store money for management — and the server
 // guards it with the same `_require_weekly_review`, so the href joined REVIEW_GATED rather than

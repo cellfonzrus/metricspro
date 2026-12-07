@@ -606,7 +606,7 @@ export const NAV: NavGroup[] = [
     // than a module tick of its own. `module` is kept for ⌘K/report grouping only; it grants nothing
     // on its own for this href (owner 2026-11-30: a regional manager reaches their own markets).
     { href: '/commcalc/weekly-review', label: 'Weekly Performance Review', icon: '📋', module: 'admin', tileOnly: true },
-    // MONTH REVIEW (owner ask 2026-12-07, index §COMMCALC-101) — every store, four months side by
+    // MONTH REVIEW (owner ask 2026-12-07, index §COMMCALC-102) — every store, four months side by
     // side, with each store's own profit and loss, and the same pack as an on-demand PDF. Owner,
     // verbatim: *"i need this month over momnth pdf in the management dashboard as an on demand pdf
     // in the same format"* and *"also need the p&l for each store for teh last 4 months"*. SAME

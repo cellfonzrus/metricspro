@@ -43105,6 +43105,18 @@ def _strip_source_pw(row, policy_rows=None, scope_ctx=None):
         row["route_policy"] = None
     if scope_ctx is not None:
         row["connector_scope"] = _connector_scope(scope_ctx, row.get("processor"))
+    # MAY THIS ROW BE DRIVEN THROUGH THE LIVE LOGIN (§COMMCALC-101)? Computed here because this is the
+    # one place a data_source row reaches a surface, and DEREFERENCED from the registry's one home so
+    # no page can re-derive it. The offer catalogue (`connector_scope.applies`) is deliberately not
+    # the input: it answers what a tenant may ADD, and a row that already exists is already added —
+    # a tenant with nothing offered lost the button on logins it had been operating for months.
+    # Unconditional: the button must survive a scope context that could not be read, exactly as the
+    # backend act does.
+    try:
+        row["live_login"] = _connector_registry.live_login_offered(
+            row.get("connector_scope"), row.get("portal_url"))
+    except Exception:
+        row["live_login"] = {"offered": True, "why": "the connector registry could not be read"}
     # AN IN-FLIGHT STATUS WITH NO PROCESS BEHIND IT (§COMMCALC-13). A live-login worker that is killed
     # mid-login — a deploy, a container recycle — never writes its own ending, so the row keeps
     # claiming "⏳ Logging in…" forever. The rule lives in live_login (the module that owns how long a
@@ -55037,7 +55049,7 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
                              headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
-# ── THE MONTH REVIEW PACK (owner 2026-12-06, index §COMMCALC-101) ────────────────────────────────
+# ── THE MONTH REVIEW PACK (owner 2026-12-06, index §COMMCALC-102) ────────────────────────────────
 # *"i need this month over momnth pdf in the management dashboard as an on demand pdf in the same
 # format"* + *"also need the p&l for each store for teh last 4 months"*.
 #

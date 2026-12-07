@@ -1998,7 +1998,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # they are super-admin only. Neither accepts or returns an org id, and the carrier a write may name
 # must be one some company DECLARED (`_declared_carrier_keys`), so an arbitrary string cannot create a
 # subject. The reads they inform are org-scoped: `declared_carriers` applies `.eq("org_id", org_id)`.
-# 1888 -> 1890, 2026-12-07 (PR for §COMMCALC-101, the Month Review pack). RE-VERIFIED THE HOUSE
+# 1888 -> 1890, 2026-12-07 (PR for §COMMCALC-102, the Month Review pack). RE-VERIFIED THE HOUSE
 # WAY BEFORE RE-PINNING: `git fetch origin main` first, then
 # `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly TWO added routes and
 # none removed:
