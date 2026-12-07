@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { api, apiUpload } from '@/lib/client'
+import { liveViewVerdict, inputRefusalNotice } from '@/lib/live-view'
 import { apiCached, LOOKUP } from '@/lib/cache'
 import { WhereAreMyRowsButton } from '../_lib/UploadTracePanel'
 import { SweepStatusCell, summarizeSweepRun } from '../_lib/sweepOutcome'
@@ -207,6 +208,11 @@ export default function EmailImportsPage() {
   const frameSoonRef = useRef(false)
   const frameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const frameOpenRef = useRef(false)                     // false once the modal closes — stops the loop
+  // §COMMCALC-106 — has this view ever shown a frame? It is what tells "the session ENDED" from "the
+  // session has not started yet", and the two must not share one reading.
+  const liveSeenFrameRef = useRef(false)
+  const [liveEnded, setLiveEnded] = useState<string | null>(null)
+  const [liveRefused, setLiveRefused] = useState<string | null>(null)
   const [customTypes, setCustomTypes] = useState<any[]>([])   // self-serve custom sheets (mig 099)
   const [newSheet, setNewSheet] = useState('')
   const [viewer, setViewer] = useState<any>(null)             // { report_key, label } while viewing data
@@ -261,8 +267,18 @@ export default function EmailImportsPage() {
     if (!id) return
     try {
       const r: any = await api(`/api/v1/commcalc/data-sources/${id}/live-login/frame?since=${liveSeqRef.current}`)
-      if (!r) return
-      if (r.phase === 'idle' && !r.shot) return   // session not up yet — keep the local 'starting' state, don't flash idle
+      // §COMMCALC-106 — `{phase:'idle', shot:null}` means TWO things: not started YET, and ENDED.
+      // The difference is whether this view has ever shown a frame, which it already knows. Read as
+      // "not yet", a dead session keeps its last screenshot on screen and eats every click in
+      // silence — 132 refused clicks on 2026-12-07, which the owner could only read as bad aim.
+      const verdict = liveViewVerdict(r, liveSeenFrameRef.current)
+      if (verdict.state === 'ended') {
+        liveSeenFrameRef.current = false            // one notice per session, not one per poll
+        frameOpenRef.current = false                // the session is gone: stop asking
+        setLiveEnded(verdict.notice)
+        return
+      }
+      if (verdict.state === 'starting') return      // keep the local 'starting' state, don't flash idle
       liveSeqRef.current = r.seq ?? liveSeqRef.current
       setLiveState((p: any) => {
         const next: any = { ...(p || {}), phase: r.phase, message: r.message, seq: r.seq,
@@ -270,6 +286,7 @@ export default function EmailImportsPage() {
           // tick (it rides the unchanged payload too, so it moves even when no new frame arrived).
           activity: r.activity ?? (p || {}).activity }
         if (r.changed && r.shot) next.shot = r.shot   // only replace the frame when a newer one actually arrived
+        if (next.shot) liveSeenFrameRef.current = true  // §COMMCALC-106 — the fact that tells 'ended' from 'starting'
         return next
       })
     } catch { /* keep the last frame on a transient poll error */ }
@@ -302,6 +319,8 @@ export default function EmailImportsPage() {
     liveSeqRef.current = 0
     frameOpenRef.current = true
     frameSoonRef.current = false
+    liveSeenFrameRef.current = false
+    setLiveEnded(null); setLiveRefused(null)
     pollFrames()
     return () => {
       frameOpenRef.current = false
@@ -778,8 +797,13 @@ export default function EmailImportsPage() {
   async function sendInput(ev: LiveInputEvent) {
     const id = live?.source?.id
     if (!id) return
-    try { await api(`/api/v1/commcalc/data-sources/${id}/live-login/input`, { method: 'POST', body: JSON.stringify(ev) }) }
-    catch { /* the frame poll shows the outcome */ }
+    // §COMMCALC-106 — a refused input is REPORTED. This used to swallow it with "the frame poll shows
+    // the outcome", and the frame poll did not: 132 of 134 of the owner's clicks were answered 400
+    // ("No live session running") and the screen never said so.
+    try {
+      await api(`/api/v1/commcalc/data-sources/${id}/live-login/input`, { method: 'POST', body: JSON.stringify(ev) })
+      setLiveRefused(null)
+    } catch (e: unknown) { setLiveRefused(inputRefusalNotice(e)) }
   }
   // THE one ordered path to the live page (§COMMCALC-27). Every event goes through this chain, so a
   // flushed password can never land behind the Enter that submits it, and the keyboard handler never
@@ -1834,6 +1858,17 @@ export default function EmailImportsPage() {
                   {typeof liveState.activity.doing_age_s === 'number' ? ` · ${liveState.activity.doing_age_s.toFixed(1)}s` : ''}
                   {typeof liveState.activity.frame_age_s === 'number' ? ` · screen updated ${liveState.activity.frame_age_s.toFixed(1)}s ago` : ' · no frame yet'}
                 </p>
+              )}
+              {/* §COMMCALC-106 — the two things the live view used to say nothing about. */}
+              {liveEnded && (
+                <div style={{ fontSize: 12.5, color: 'var(--c-fg-9a3412)', margin: '0 0 8px', fontWeight: 700, padding: '8px 10px', borderRadius: 8, background: 'var(--c-bg-fff7ed)', border: '1px solid var(--c-bg-fdba74)' }}>
+                  ⌛ {liveEnded}
+                </div>
+              )}
+              {!liveEnded && liveRefused && (
+                <div style={{ fontSize: 12.5, color: 'var(--c-fg-9a3412)', margin: '0 0 8px', fontWeight: 600, padding: '8px 10px', borderRadius: 8, background: 'var(--c-bg-fff7ed)', border: '1px solid var(--c-bg-fdba74)' }}>
+                  ⚠️ The live browser did not accept that click: {liveRefused}
+                </div>
               )}
               {ph === 'human_action' ? (
                 <div style={{ fontSize: 12.5, color: 'var(--c-fg-9a3412)', margin: '0 0 6px', fontWeight: 700, padding: '8px 10px', borderRadius: 8, background: 'var(--c-bg-fff7ed)', border: '1px solid var(--c-bg-fdba74)' }}>

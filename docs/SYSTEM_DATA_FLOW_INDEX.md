@@ -27709,6 +27709,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-103 | commcalc |
 | COMMCALC-104 | commcalc |
 | COMMCALC-105 | commcalc |
+| COMMCALC-106 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -62967,3 +62968,68 @@ Cross-references: §COMMCALC-37 (the declared filters, and the refusal this keep
 (the one portal-pull loop this lives in) § §COMMCALC-101 (the live login that finally reached the
 report) § §COMMCALC-48.11 (`CONTROL_FIELDS`, and the two-click export still open) § §CORE-17.3i (an
 absence is never a zero) § §CORE-01.5 (the section register).
+
+## §COMMCALC-106. A LIVE VIEW THAT HAS LOST ITS SESSION IS NOT A LIVE VIEW, AND A REFUSED CLICK IS NOT A CLICK (owner report 2026-12-07)
+
+**THE OWNER'S WORDS.** *"when i click on sign in i have search for the right spot to hit the mouse for
+oth signin and also the captcah , how can it be made more insensitve and easy to log in"*. It reads as
+a hit-target complaint and it is not one. His aim was never the problem.
+
+**THE MEASUREMENT.** `core.access_log`, org `ba084e25`, 21:00–22:10 UTC, excluding the frame poll:
+
+| what | count |
+| --- | --- |
+| `POST …/live-login/input` → **400** | **132** |
+| `POST …/live-login/input` → 200 | 2 |
+| `POST …/live-login/start` → 200 | 4 (two pairs — the page fires it twice) |
+
+Every 400 falls before the 22:02:59 `live-login/start`; the only two 200s are the clicks right after
+it. The 400 is the backend's own sentence, *"No live session running — click 🔴 Live login to start
+one."* — his session had closed on `_POST_AUTH_IDLE_SECONDS` (15 minutes post-auth). He was clicking
+at a photograph.
+
+**THE COORDINATE MAPPING WAS NEVER WRONG, and must not be "fixed".** `normXY` divides by the `<img>`
+element's own `getBoundingClientRect`, the image is `maxWidth: '100%'` with automatic height and no
+`object-fit`, so the scaling is proportional, and the backend multiplies the 0..1 fractions by the
+live viewport (DPR-proof). Measured: nothing in that path can introduce an offset.
+
+**THE TWO SWALLOWS, which together make a dead session indistinguishable from a live one.**
+1. `sendInput`'s `catch { /* the frame poll shows the outcome */ }` — and the frame poll did not show
+   it. Nothing did. The same comment, verbatim, in `LiveVendorWindow.tsx`.
+2. **ONE VALUE, TWO FACTS.** `GET /live-login/frame` answers `{phase:'idle', shot:null}` when there is
+   no session, and both callers read that as *"the session has not started yet — keep the local
+   'starting' state, don't flash idle"*. That is one of its two meanings. The other is **ENDED**, and
+   read as the first, the last screenshot stays on screen, clickable, forever.
+
+**THE CLASS:** an absence reported without its reason (§CORE-17.3i) — the same shape as
+§COMMCALC-105's "could not set Date" and `run_report`'s "nothing declared = no press needed".
+
+**ONE HOME, DEREFERENCED — `frontend/src/lib/live-view.ts`.** Both facts had two copies, in
+`commcalc/email-imports/page.tsx` and `supply/LiveVendorWindow.tsx`, reading the same two endpoints
+with the same two swallows; fixing one would be the patchwork the 2026-09-20 directive forbids.
+- `liveViewVerdict(frameAnswer, seenFrame)` → `{state: 'starting'|'live'|'ended', drivable,
+  keepPolling, notice}`. **`seenFrame` is the fact that separates the two readings, and the page
+  already holds it** — no new state, no new request, no backend change. A view that has shown a
+  screen and is then told there is no session is looking at a session that ended: it stops polling,
+  stops accepting input, and shows `LIVE_ENDED_NOTICE`.
+- `inputRefusalNotice(e)` → the backend's OWN sentence (`detail` or `message`), first line only,
+  bounded to 200 characters, and **never empty** — silence is the defect.
+Both PURE, so `frontend/prove_live_view_session.mjs` imports them as they ship via `ts_import.mjs`
+(Node 22) rather than re-implementing them.
+
+**THE LOCK.** `prove_live_view_session.mjs` — 37 checks, new CI job `live-view-session-proof`. §A
+asserts the SAME answer read two ways, because a verdict that ignored `seenFrame` would pass every
+other check. §D reads BOTH callers' source: each must import the one home, call both functions, and
+**no longer contain its own `phase === 'idle'` test or the "frame poll shows it" promise** — a
+ratchet, so the private reading cannot come back. Measured RED against `origin/main`'s real caller
+files: **9 reds**, restored green.
+
+**NOT A MONEY OR SCHEMA CHANGE, AND NOTHING WAS MADE EASIER TO PASS.** No migration. Nothing here
+helps a human check be solved, and nothing makes the server-side browser look less like one — the
+refusal on both counts stands. This reports what the server already decided.
+
+Cross-references: §COMMCALC-24 (`require_session_host`, where `_SESSIONS` lives) § §COMMCALC-27 (the
+one ordered input chain) § §COMMCALC-28 (the frame poll's cadence) § §COMMCALC-31 (the activity line,
+the last time "nothing seems to be moving" was reported) § §COMMCALC-101 (the button that finally let
+him start a session) § §COMMCALC-105 (the sibling absence-without-its-reason, same day) § §CORE-17.3i
+§ §CORE-01.5 (the section register).

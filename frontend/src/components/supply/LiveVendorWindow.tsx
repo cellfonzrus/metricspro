@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/client'
 import { panel, btn, input } from '@/lib/supply'
+import { liveViewVerdict, inputRefusalNotice } from '@/lib/live-view'
 
 // The fields of the live-login /frame payload this panel reads.
 interface LiveFrame { phase?: string; message?: string; shot?: string | null; seq?: number; changed?: boolean }
@@ -25,6 +26,12 @@ export default function LiveVendorWindow({ sid, title, onClose, children }: {
   const [state, setState] = useState<{ phase?: string; message?: string; shot?: string | null }>({ phase: 'starting', message: 'Starting…' })
   const [code, setCode] = useState('')
   const seq = useRef(0)
+  // §COMMCALC-106 — the same two facts as the commcalc live view, read through the same one home:
+  // has a frame ever appeared (which tells "ended" from "starting"), and was an input refused.
+  const seenFrame = useRef(false)
+  const alive = useRef(true)
+  const [ended, setEnded] = useState<string | null>(null)
+  const [refused, setRefused] = useState<string | null>(null)
   const view = useRef<HTMLDivElement>(null)
   const wheelTs = useRef(0)
   const base = `/api/v1/commcalc/data-sources/${sid}/live-login`
@@ -32,21 +39,34 @@ export default function LiveVendorWindow({ sid, title, onClose, children }: {
   const refresh = useCallback(async () => {
     try {
       const r: LiveFrame | null = await api(`${base}/frame?since=${seq.current}`)
-      if (!r || (r.phase === 'idle' && !r.shot)) return
+      const verdict = liveViewVerdict(r, seenFrame.current)
+      if (verdict.state === 'ended') {
+        seenFrame.current = false; alive.current = false
+        setEnded(verdict.notice)
+        return
+      }
+      if (verdict.state === 'starting' || !r) return
       seq.current = r.seq ?? seq.current
+      if (r.changed && r.shot) seenFrame.current = true
       setState(p => ({ ...p, phase: r.phase, message: r.message, ...(r.changed && r.shot ? { shot: r.shot } : {}) }))
     } catch { /* keep the last frame */ }
   }, [base])
 
   useEffect(() => {
     seq.current = 0
+    seenFrame.current = false
+    alive.current = true
+    setEnded(null); setRefused(null)
     refresh()
-    const iv = setInterval(refresh, 350)
+    const iv = setInterval(() => { if (alive.current) refresh() }, 350)
     return () => clearInterval(iv)
   }, [refresh])
 
   async function send(ev: LiveInput) {
-    try { await api(`${base}/input`, { method: 'POST', body: JSON.stringify(ev) }) } catch { /* the frame poll shows it */ }
+    // §COMMCALC-106 — a refused input is REPORTED, never swallowed on the promise that the frame
+    // poll shows it. It does not.
+    try { await api(`${base}/input`, { method: 'POST', body: JSON.stringify(ev) }); setRefused(null) }
+    catch (e: unknown) { setRefused(inputRefusalNotice(e)) }
     for (const d of [140, 400, 900]) setTimeout(refresh, d)
   }
   function xy(e: React.MouseEvent<HTMLImageElement>) {
@@ -90,6 +110,8 @@ export default function LiveVendorWindow({ sid, title, onClose, children }: {
         <button style={btn} onClick={close}>Close window</button>
       </div>
       {state.message && <div style={{ fontSize: 13, marginBottom: 8, color: 'var(--text2)' }}>{state.message}</div>}
+      {ended && <div style={{ fontSize: 12.5, marginBottom: 8, fontWeight: 700, color: 'var(--c-fg-9a3412)', padding: '8px 10px', borderRadius: 8, background: 'var(--c-bg-fff7ed)', border: '1px solid var(--c-bg-fdba74)' }}>⌛ {ended}</div>}
+      {!ended && refused && <div style={{ fontSize: 12.5, marginBottom: 8, fontWeight: 600, color: 'var(--c-fg-9a3412)', padding: '8px 10px', borderRadius: 8, background: 'var(--c-bg-fff7ed)', border: '1px solid var(--c-bg-fdba74)' }}>⚠️ The live browser did not accept that: {refused}</div>}
       {children}
       {phase === 'awaiting_code' && (
         <div style={{ display: 'flex', gap: 8, margin: '8px 0' }}>
