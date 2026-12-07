@@ -2041,7 +2041,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # checked against each other's market names, store codes and a planted product word in the JSON AND
 # in the PDF's BYTES (`test_month_review_endpoint.py` §B) — a PDF being where a scope leak reaches
 # furthest, since nothing downstream reads inside one.
-# 1891 -> 1892, 2026-12-07 (PR for §COMMCALC-104, the trade-in returns report). RE-VERIFIED rather
+# 1891 -> 1892, 2026-12-07 (PR for §COMMCALC-105, the trade-in returns report). RE-VERIFIED rather
 # than relaxed, which is what this tripwire is for: the delta is exactly ONE and exactly
 # `GET /commcalc/trade-in-returns`, measured by diffing the leaf route list against this branch's
 # merge base. The dashboard widget adds no route — it is a key inside the existing

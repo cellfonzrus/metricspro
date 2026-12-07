@@ -186,6 +186,9 @@ jobs:
     #   · harness_delivered_report_door — every module that supplies the ingest contract has a door.
     #   · harness_shipment_recon — the reconciliation's verdicts, its stated blind spots, and the
     #     report rule (standard filters + the Send bar) for this report.
+    #   · harness_shipment_authority — the owner's ruling that the carrier's bill wins, and the
+    #     three zeros it must tell apart: a bill that covered the day and billed none, a bill that
+    #     has not arrived, and a service the carrier does not bill. The literal reading pays NOBODY.
     name: An invoice we cannot read is not an empty invoice (lock)
     runs-on: ubuntu-latest
     steps:
@@ -207,6 +210,9 @@ jobs:
       - name: harness_shipment_recon
         working-directory: backend
         run: python harness_shipment_recon.py
+      - name: harness_shipment_authority
+        working-directory: backend
+        run: python harness_shipment_authority.py
 
   portal-backfill-lock:
     # The design-fix lock for the portal pull backlog (index §COMMCALC-59): one home for which span a

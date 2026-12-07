@@ -573,7 +573,7 @@ INGEST_TABLES_BY_MODULE = {
         # would destroy the comparison the feed exists for.
         "portal_metric_day",
         # Trade-in return portal (owner ask 2026-12-07, mig 1149). Which traded-in handsets a store
-        # still owes back, pulled by the shared portal loop (index §COMMCALC-104). It is the PORTAL's
+        # still owes back, pulled by the shared portal loop (index §COMMCALC-105). It is the PORTAL's
         # claim about a physical device, kept beside — never merged into — the till record that says a
         # trade-in happened (§COMMCALC-01): merging them would destroy the ability to say which of the
         # two we are reading, and only one of them is money. NO money path reads this table.
