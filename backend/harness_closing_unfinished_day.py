@@ -207,6 +207,36 @@ check("E5 and takes no client: every function is handed rows the caller already 
 print("\n== F. the real endpoint hands back what the rep typed ==")
 
 
+# ── A SIGNED-IN CALLER, because §CORE-72 gated this read ─────────────────────────────────────────
+# `closing_resume` now asks `_require_own_person` → `_closer_verdict` whose closing this is (index
+# §CORE-72, the access probe's run 342). A harness that called the endpoint with NO token was
+# answered `403 NO_CALLER_MESSAGE` — correctly: a caller nobody can identify is refused BEFORE the
+# pure rule is asked. So §F signs in, as Rana, and resumes HER OWN day; the gate is exercised, not
+# relaxed. The two facts the gate resolves are supplied the way production supplies them — a token
+# that maps to an `app_users` row, and a `roles` row carrying that role's permissions — so the real
+# `_caller_perms`, the real name lookup and the pure `closer_pick.verdict` all run.
+RANA, OTHER = "Bearer rana", "Bearer someone-else"
+_USERS = {
+    "uid-rana":  {"org_id": HOUSE, "role": "sales_rep", "super_admin": False,
+                  "full_name": "Rana Bilal", "employee_id": "E1"},
+    "uid-other": {"org_id": HOUSE, "role": "sales_rep", "super_admin": False,
+                  "full_name": "Abid Hussain", "employee_id": "E2"},
+}
+_UID = {RANA: "uid-rana", OTHER: "uid-other"}
+
+
+def sign_in_callers():
+    """Point the two identity readers the gate uses at the fixtures above. Patched on the modules the
+    gate imports them FROM, because it imports inside the call."""
+    import app.modules.core.router as core_router
+    import app.core.tenant_middleware as tmw
+    core_router._uid_from_token = lambda a: _UID.get((a or "").strip())
+    tmw.caller_app_user = lambda uid, _cols="": _USERS.get(uid)
+
+
+sign_in_callers()
+
+
 def db_with(tries, closing=None, resume_cols=True):
     db = FakeDB()
     cols = ["id", "org_id", "close_date", "period", "store_code", "store_address", "sfid",
@@ -234,13 +264,23 @@ def db_with(tries, closing=None, resume_cols=True):
     db.tables["store_aliases"] = [
         {"org_id": HOUSE, "alias": "1800 Great Neck rd", "store_code": "B-1800"},
     ]
+    # The §CORE-72 gate's own two reads. `scope: self` is the CONFINED rep — so
+    # `closer_pick.may_pick_any` is False and the caller must be the person named, which is the
+    # question under test. A role with no scope recorded would read as company-wide and pass
+    # everybody, hiding the gate.
+    db.declared["roles"] = ["org_id", "name", "permissions"]
+    db.declared["employees"] = ["org_id", "employee_id", "name"]
+    db.tables["roles"] = [{"org_id": HOUSE, "name": "sales_rep",
+                           "permissions": {"scope": "self"}}]
+    db.tables["employees"] = [{"org_id": HOUSE, "employee_id": "E1", "name": "Rana"},
+                              {"org_id": HOUSE, "employee_id": "E2", "name": "Abid"}]
     cr.sb = lambda: db
     cr.get_supabase = lambda: db
     return db
 
 
 db_with([try_row(1, acc_sale=434.0, upgrade_count=3, remarks="4 trade ins"), try_row(2)])
-_res = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01")
+_res = cr.closing_resume(authorization=RANA, store_code="B-117", employee_name="Rana", close_date="2026-10-01")
 check("F1 the endpoint reports awaiting_correction for the reported store-day",
       _res["state"] == ud.AWAITING_CORRECTION)
 check("F2 and hands back the money the rep entered", _res["resume"]["t_cash"] == 2826.0
@@ -253,21 +293,60 @@ check("F5 nor the gate's over/short direction",
 
 db_with([try_row(1)], closing={"id": "c1", "org_id": HOUSE, "close_date": "2026-10-01",
                                "store_code": "B-117", "employee_name": "Rana"})
-_res2 = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01")
+_res2 = cr.closing_resume(authorization=RANA, store_code="B-117", employee_name="Rana", close_date="2026-10-01")
 check("F6 a day already closed offers nothing to resume",
       _res2["state"] == ud.FINISHED and _res2["resume"] == {})
 
 db_with([try_row(0, refused=True, blocked=False)])
-_res3 = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01")
+_res3 = cr.closing_resume(authorization=RANA, store_code="B-117", employee_name="Rana", close_date="2026-10-01")
 check("F7 a submit turned away before the gate has nothing of the rep's to hand back",
       _res3["state"] == ud.TURNED_AWAY and _res3["resume"] == {})
 
 db_with([])
 check("F8 no store or no name -> a clean not_started, never an exception",
-      cr.closing_resume(store_code=None, employee_name=None)["state"] == ud.NOT_STARTED)
+      cr.closing_resume(authorization=RANA, store_code=None, employee_name=None)["state"] == ud.NOT_STARTED)
 check("F9 a store-day nobody touched -> not_started",
-      cr.closing_resume(store_code="B-117", employee_name="Rana",
+      cr.closing_resume(authorization=RANA, store_code="B-117", employee_name="Rana",
                         close_date="2026-10-01")["state"] == ud.NOT_STARTED)
+
+# ── THE GATE ITSELF (index §CORE-72, access probe run 342) ───────────────────────────────────────
+# These are the reason §F needed a caller at all, and they are asserted here rather than left to the
+# source-text lock in harness_closing_closer_pick: the name arrives in the QUERY STRING, so without
+# the gate this endpoint answered "whoever you typed" — the probe read a colleague's state, and a
+# colleague mid-correction would have handed back their typed accessory sale, counts, remarks and
+# envelope photo. A harness that only proved the happy path would go green the day the gate is
+# removed.
+from fastapi import HTTPException as _HTTPException                              # noqa: E402
+
+db_with([try_row(1, acc_sale=434.0, remarks="4 trade ins"), try_row(2)])
+try:
+    cr.closing_resume(authorization=OTHER, store_code="B-117", employee_name="Rana",
+                      close_date="2026-10-01")
+    check("F10 a COLLEAGUE cannot resume this rep's day", False, "no refusal")
+except _HTTPException as e:
+    check("F10 a COLLEAGUE cannot resume this rep's day", e.status_code == 403, e.status_code)
+    check("F11 and the refusal never names the person asked about",
+          "Rana" not in str(e.detail) and "rana" not in str(e.detail).lower())
+
+try:
+    cr.closing_resume(authorization="", store_code="B-117", employee_name="Rana",
+                      close_date="2026-10-01")
+    check("F12 a caller nobody can identify is refused, not defaulted to company-wide", False,
+          "no refusal")
+except _HTTPException as e:
+    check("F12 a caller nobody can identify is refused, not defaulted to company-wide",
+          e.status_code == 403, e.status_code)
+
+# NO LOCKOUT, the other direction: a DM may still resume somebody else's day, so gating the read
+# did not take the correction screen away from the person whose job it is.
+_USERS["uid-dm"] = {"org_id": HOUSE, "role": "dm", "super_admin": False,
+                    "full_name": "Ismail Khan", "employee_id": "E9"}
+_UID["Bearer dm"] = "uid-dm"
+_db = db_with([try_row(1, acc_sale=434.0, remarks="4 trade ins"), try_row(2)])
+_db.tables["roles"].append({"org_id": HOUSE, "name": "dm", "permissions": {"scope": "market"}})
+check("F13 ★ NO LOCKOUT ★ a district manager still resumes the rep's day",
+      cr.closing_resume(authorization="Bearer dm", store_code="B-117", employee_name="Rana",
+                        close_date="2026-10-01")["state"] == ud.AWAITING_CORRECTION)
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n== G. degrade — migration 1052 not run ==")
@@ -287,7 +366,7 @@ check("G2 and it keeps the money and the variance the gate acted on",
       and _logged[0]["blocked"] is True)
 check("G3 the non-money fields are simply absent, so the form falls back to empty",
       not any(k in _logged[0] for k in ud.ENTRY_COLUMNS))
-_res4 = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01")
+_res4 = cr.closing_resume(authorization=RANA, store_code="B-117", employee_name="Rana", close_date="2026-10-01")
 check("G4 and the state is still right pre-migration", _res4["state"] == ud.AWAITING_CORRECTION)
 
 db = db_with([])
@@ -408,12 +487,19 @@ check("I3c a blank store code keys to blank, never to a real store",
 
 # THE REGRESSION. The closing is filed under the canonical code, the tries under the twin spelling.
 # Before this key, /closing/resume saw no closing and offered the rep a finished day to redo.
+#
+# The caller here is the DM, not Rana: this section asks about LESLIE MARTINEZ's day, and §CORE-72
+# means Rana may not read it — correctly. A DM covering the floor is exactly who meets a
+# store-spelling mismatch (the defect was reported off the DM-verify screen), so DM is the faithful
+# caller rather than a convenience.
+DM = "Bearer dm"
 _db = db_with([try_row(1, store_code="1800GreatNeckRd", employee_name="Leslie Martinez",
                        blocked=False, accepted=True)],
               closing={"id": "c1", "org_id": HOUSE, "close_date": "2026-10-01",
                        "store_code": "B-1800", "employee_name": "Leslie Martinez",
                        "t_cash": 418.0})
-_res = cr.closing_resume(store_code="1800GreatNeckRd", employee_name="Leslie Martinez",
+_db.tables["roles"].append({"org_id": HOUSE, "name": "dm", "permissions": {"scope": "market"}})
+_res = cr.closing_resume(authorization=DM, store_code="1800GreatNeckRd", employee_name="Leslie Martinez",
                          close_date="2026-10-01", org_id=HOUSE)
 check("I4 a day CLOSED under the canonical code reads as finished from the twin spelling",
       _res.get("state") == ud.FINISHED, detail=str(_res))
@@ -422,7 +508,8 @@ check("I4b and nothing of the rep's is offered back for a day that is already cl
 # ...and the converse still works: a genuinely unfinished day is still offered back.
 _db = db_with([try_row(1, store_code="1800GreatNeckRd", employee_name="Leslie Martinez",
                        acc_sale=120.0)])
-_res2 = cr.closing_resume(store_code="B-1800", employee_name="Leslie Martinez",
+_db.tables["roles"].append({"org_id": HOUSE, "name": "dm", "permissions": {"scope": "market"}})
+_res2 = cr.closing_resume(authorization=DM, store_code="B-1800", employee_name="Leslie Martinez",
                           close_date="2026-10-01", org_id=HOUSE)
 check("I4c while a day with tries and no closing is still resumable from EITHER spelling",
       _res2.get("state") == ud.AWAITING_CORRECTION and _res2["resume"].get("acc_sale") == 120.0,
