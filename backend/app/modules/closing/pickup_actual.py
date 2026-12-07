@@ -521,9 +521,16 @@ def reported_figures(item):
     if "actual_picked_amount" not in probe and "actual_amount" in probe:
         probe["actual_picked_amount"] = probe.get("actual_amount")
     counted = round(_f(probe.get("actual_picked_amount")), 2) if has_actual(probe) else None
+    # `figure` DEREFERENCES the collected home (owner report 2026-12-07) rather than asking the
+    # pickup count alone: a figure the DM recorded at the deposit door is just as much "what was
+    # collected", and reporting the declaration over it is what made the share say 210.00 when
+    # Rajiv had recorded 190.00. `counted`/`counted_wins` keep their narrow meaning — the count
+    # taken at pickup — because the short/over verdict is still only ever about that.
+    col = collected_figures(it)
     return {"declared": declared, "counted": counted,
-            "figure": (counted if counted is not None else declared),
-            "counted_wins": counted is not None}
+            "figure": (col["amount"] if col["amount"] is not None else declared),
+            "counted_wins": counted is not None,
+            "collected_source": col["source"], "collected_measured": col["measured"]}
 
 
 def reported_total(items):
@@ -542,3 +549,174 @@ def reported_total(items):
             counted_rows += 1
     return {"declared_total": declared, "figure_total": figure,
             "counted_total": (counted if counted_rows else None), "counted_rows": counted_rows}
+
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+# WHAT WAS ACTUALLY COLLECTED — one home, and it asks EVERY door (owner report 2026-12-07).
+#
+# The owner's words: "when Rajiv updates that he picked up 190 instead of 210 the system still
+# captures 210 and the 3 way recon reflects 210 where as the 3 way recon and all related reports
+# should show the actual cash picked by the dm or the management … check and fix platform wide."
+#
+# THE CLASS. "How much cash was actually collected" can be recorded at FOUR doors:
+#   1. the DM's count at pickup            `cash_pickup.actual_picked_amount`   (mig 949)
+#   2. management's later count            `envelope_count.counted_amount`      (mig 936)
+#   3. the deposit / hand-over record      `cash_pickup.deposit_amount`         (mig 089/942)
+#   4. the rep's declaration, as the fallback   `cash_pickup.amount` snapshot    (mig 034)
+# Every reader asked door 1 alone, through `has_actual`, so a figure entered at any other door
+# read as ABSENT and the surface silently fell back to the declaration. MEASURED 2026-12-07:
+# 88 `cash_pickup` rows and 55 `billpay_pickup` rows carry a deposit figure and no pickup count —
+# $8,992.00 recorded against $12,857.84 reported on the house org, $243.00 against $833.00 on
+# Luxelink. B-559 on 2026-11-24 is the row the owner reported: 190.00 recorded, 210.00 reported.
+#
+# WHY NOT just widen `has_actual`: that predicate guards the SHORT/OVER accusation
+# (`row_variance`), which compares a count of the whole bag against the envelope on a comparable
+# basis. A deposit is not a count of the bag — the DM may legitimately keep change back, and 5
+# live rows carry both figures with different values — so letting it in would invent shortages.
+# "What was collected" and "was the bag short" are two questions; this is the first one.
+#
+# A DECLARATION IS NOT A MEASUREMENT, and `measured` says so on every answer, so no surface can
+# print a guess as though somebody had counted it.
+
+COLLECTED_FROM_PICKUP_COUNT = "counted_at_pickup"
+COLLECTED_FROM_MGMT_COUNT = "counted_by_management"
+COLLECTED_FROM_DEPOSIT = "deposit_record"
+COLLECTED_FROM_DECLARED = "declared_envelope"
+
+#: The doors that hold a MEASUREMENT, in the order they answer. A count of the bag outranks a
+#: record of what left with it; the DM's count outranks management's later one because the
+#: question is what was PICKED UP. A VALUE, so no caller spells the order itself.
+COLLECTED_MEASURED_SOURCES = (COLLECTED_FROM_PICKUP_COUNT, COLLECTED_FROM_MGMT_COUNT,
+                              COLLECTED_FROM_DEPOSIT)
+COLLECTED_SOURCES = COLLECTED_MEASURED_SOURCES + (COLLECTED_FROM_DECLARED,)
+
+#: What each door is called in a sentence a DM reads.
+COLLECTED_SOURCE_PHRASE = {
+    COLLECTED_FROM_PICKUP_COUNT: "counted at pickup",
+    COLLECTED_FROM_MGMT_COUNT: "counted by management",
+    COLLECTED_FROM_DEPOSIT: "recorded on the deposit",
+    COLLECTED_FROM_DECLARED: "declared, never counted",
+}
+
+
+def _recorded(v):
+    """PURE: is there a figure here at all? A stored 0 IS a measurement (an empty bag is a fact
+    somebody recorded); None, absent and blank are not. The same rule `has_actual` applies, so a
+    figure counts as recorded at every door on identical terms."""
+    return v is not None and str(v).strip() != ""
+
+
+def has_deposit(row):
+    """PURE: does this pickup row carry a recorded deposit / hand-over figure? (mig 089/942)"""
+    return _recorded((row or {}).get("deposit_amount"))
+
+
+def _collected_doors(row, mgmt_counted=None):
+    """PURE: {source: value} for every door that actually holds a figure on this row. Accepts both
+    wire shapes — the stored row (`actual_picked_amount`) and the list endpoints' own spelling
+    (`actual_amount`) — through the same rules the writers use."""
+    r = dict(row or {})
+    if "actual_picked_amount" not in r and "actual_amount" in r:
+        r["actual_picked_amount"] = r.get("actual_amount")
+    doors = {}
+    if _recorded(r.get("actual_picked_amount")):
+        doors[COLLECTED_FROM_PICKUP_COUNT] = round(_f(r.get("actual_picked_amount")), 2)
+    if _recorded(mgmt_counted):
+        doors[COLLECTED_FROM_MGMT_COUNT] = round(_f(mgmt_counted), 2)
+    if _recorded(r.get("deposit_amount")):
+        doors[COLLECTED_FROM_DEPOSIT] = round(_f(r.get("deposit_amount")), 2)
+    return doors
+
+
+def collected_declared(row):
+    """PURE: the envelope's own declared figure, or None where the row carries none — the mig-034
+    snapshot (`amount`, or `cash` in the list endpoints' wire shape). NEVER 0.0 for absence."""
+    r = row or {}
+    raw = r.get("amount") if _recorded(r.get("amount")) else r.get("cash")
+    return round(_f(raw), 2) if _recorded(raw) else None
+
+
+def collected_figures(row, mgmt_counted=None):
+    """PURE — THE ONE HOME for "how much cash was actually collected on this envelope".
+
+    Returns {amount, source, measured, counted, mgmt_counted, deposited, declared, label}.
+    `amount` is the first door in `COLLECTED_MEASURED_SOURCES` that holds a figure, and the
+    declaration where none does; `measured` is False in exactly that case and `source` names the
+    door either way, so a caller can show WHERE the figure came from instead of implying a count
+    nobody took. `amount` is None only when the row holds no figure anywhere — absence, never 0.00.
+
+    `mgmt_counted` is management's own later count for this envelope (`envelope_count.
+    counted_amount`, mig 936) where the caller has it; the argument keeps this function pure and
+    keeps the cross-table read at the caller, which already knows that row's key.
+    """
+    doors = _collected_doors(row, mgmt_counted)
+    declared = collected_declared(row)
+    source = next((s for s in COLLECTED_MEASURED_SOURCES if s in doors), COLLECTED_FROM_DECLARED)
+    amount = doors[source] if source in doors else declared
+    shown = declared if amount is None else amount
+    label = (f"${shown:,.2f} {COLLECTED_SOURCE_PHRASE[source]}" if shown is not None
+             else f"no figure recorded, and nothing was {COLLECTED_SOURCE_PHRASE[source]}")
+    # MAY this collected figure be SUBTRACTED from the declared one? Only where the envelope's
+    # stored basis is on the same footing as a count of the whole bag — `billpay_netting.
+    # count_comparable` is the one home for that, and nothing is decided here. The gate covers the
+    # COMPARISON only: the money was collected either way, so `amount` is never withheld over it.
+    from . import billpay_netting as _bn
+    comparable = bool(_bn.count_comparable((row or {}).get("amount_basis")))
+    return {"amount": amount, "source": source, "measured": source != COLLECTED_FROM_DECLARED,
+            "counted": doors.get(COLLECTED_FROM_PICKUP_COUNT),
+            "mgmt_counted": doors.get(COLLECTED_FROM_MGMT_COUNT),
+            "deposited": doors.get(COLLECTED_FROM_DEPOSIT),
+            "declared": declared, "label": label, "comparable": comparable}
+
+
+def collected_total(rows, mgmt_by_key=None, key_fn=None):
+    """PURE: the totals a surface reports for "what was collected" —
+    {collected_total, measured_total, declared_total, measured_vs_declared, measured_rows,
+     unmeasured_rows, by_source}.
+
+    `collected_total` is the collected figure of every row (the measurement where there is one, the
+    declaration where there is not). `measured_total` and `measured_vs_declared` cover ONLY the
+    rows somebody actually measured, because a difference computed over declarations compares a
+    figure with itself and reads as a clean $0.00 — the agreement-manufacturing defect this
+    module's own §23p note already names. Every total is None over an empty set: absence, never a
+    zero that would read as "the bags were empty".
+    """
+    rows = list(rows or [])
+    collected = measured = declared_all = 0.0
+    comparable_measured = comparable_declared = 0.0
+    measured_rows = unmeasured_rows = comparable_rows = incomparable_rows = 0
+    by_source = {s: 0 for s in COLLECTED_SOURCES}
+    for r in rows:
+        mc = None
+        if mgmt_by_key and key_fn:
+            mc = mgmt_by_key.get(key_fn(r))
+        f = collected_figures(r, mc)
+        by_source[f["source"]] += 1
+        if f["declared"] is not None:
+            declared_all = round(declared_all + f["declared"], 2)
+        if f["amount"] is not None:
+            collected = round(collected + f["amount"], 2)
+        if f["measured"]:
+            measured_rows += 1
+            measured = round(measured + (f["amount"] or 0.0), 2)
+            # THE DIFFERENCE IS BASIS-GATED (see `collected_figures`): a whole-bag figure minus a
+            # NETTED envelope is the netting wearing a variance's clothes. A refused row still
+            # counts as collected and is reported as `incomparable_rows`, never dropped in silence.
+            if f["comparable"]:
+                comparable_rows += 1
+                comparable_measured = round(comparable_measured + (f["amount"] or 0.0), 2)
+                comparable_declared = round(comparable_declared + (f["declared"] or 0.0), 2)
+            else:
+                incomparable_rows += 1
+        else:
+            unmeasured_rows += 1
+    if not rows:
+        return {"collected_total": None, "measured_total": None, "declared_total": None,
+                "measured_vs_declared": None, "measured_rows": 0, "unmeasured_rows": 0,
+                "incomparable_rows": 0, "by_source": by_source}
+    return {"collected_total": collected, "declared_total": declared_all,
+            "measured_total": (measured if measured_rows else None),
+            "measured_vs_declared": (round(comparable_measured - comparable_declared, 2)
+                                     if comparable_rows else None),
+            "measured_rows": measured_rows, "unmeasured_rows": unmeasured_rows,
+            "incomparable_rows": incomparable_rows, "by_source": by_source}

@@ -36,6 +36,17 @@ const chipTitles = (chips: WorkedChip[]) => chips.map(w =>
   `${w.name}${w.emails ? ` — name shared by: ${w.emails.join(', ')}`
     : (w.email ? ` (${w.email})` : '')}${w.tag && w.tag !== 'clocked' ? ` [${w.tag}]` : ''}`).join('\n')
 
+/** WHAT WAS ACTUALLY COLLECTED, as the backend's one home reports it (owner report 2026-12-07).
+ *  `collected_source` names the door the figure came in by; the wording is declared ONCE here so
+ *  the column, the tile and any later surface cannot word the same door two ways. */
+type Collected = { collected_amount?: number | null; collected_source?: string }
+const COLLECTED_DOOR: Record<string, string> = {
+  counted_at_pickup: 'counted at pickup',
+  counted_by_management: 'counted by management',
+  deposit_record: 'recorded on the deposit',
+  declared_envelope: 'declared — not counted',
+}
+
 export default function CashPickupPage() {
   const { user, permissions } = useAuth()
   const [rangeMode, setRangeMode] = useState(false)   // Day | Range (retail-ops-7 item 2)
@@ -157,6 +168,12 @@ export default function CashPickupPage() {
           { header: 'Recorded basis (collected)', get: (r: CashFigures) => r.amount_basis ? (r.amount_basis.recorded ? r.amount_basis.label : 'not recorded') : '' },
           { header: 'Envelope opened', get: (r: any) => (r.picked_up ? (r.envelope_opened ? 'opened' : 'sealed') : '') },
           { header: 'Actual picked', get: (r: any) => r.actual_picked_amount ?? '', money: true },
+          // WHAT WAS ACTUALLY COLLECTED, and by which door (owner report 2026-12-07). The column
+          // above is the count taken AT PICKUP alone; this one is the backend's one home, so a
+          // figure the DM recorded on the deposit — or management's own later count — is reported
+          // here instead of the declaration silently standing in for it.
+          { header: 'Collected (actual)', get: (r: Collected) => r.collected_amount ?? '', money: true },
+          { header: 'Collected from', get: (r: Collected) => COLLECTED_DOOR[r.collected_source || ''] || '' },
           { header: 'Pickup variance', get: (r: any) => !r.pickup_variance_status ? '' : r.pickup_variance == null ? r.pickup_variance_status : `${r.pickup_variance} (${r.pickup_variance_status})` },
           { header: 'POS cash (store-day)', get: (r: any) => r.pos_cash ?? 'no POS data', money: true },
           { header: 'POS status', get: (r: any) => r.pos_status || '' },
@@ -496,6 +513,21 @@ export default function CashPickupPage() {
                 + (data.collected_actual_missing ? ` · ${data.collected_actual_missing} not counted` : '')
               : `no counts recorded${data.collected ? ` on ${data.collected} collected` : ''}`}
             drill={drill} drills={dl('collected_actual', 'what was counted', 'collected_actual_variance', 'the difference', 'collected_actual_missing', 'the uncounted envelopes')} />
+          {/* WHAT WAS ACTUALLY COLLECTED, every door (owner report 2026-12-07: "the system still
+              captures 210" when the DM had recorded 190). "Actually picked" beside this one is the
+              count taken AT PICKUP only; this tile is the backend's one home, so a figure recorded
+              on the deposit or by management counts too, and the sub-line says how many of the
+              envelopes carry a recorded figure at all — a declared fallback never passes for one. */}
+          <Stat label="Collected (actual)"
+            value={data.collected_total != null ? fmt(data.collected_total) : '—'}
+            color={(data.collected_measured_vs_declared ?? 0) < 0 ? 'var(--c-fg-dc2626)' : undefined}
+            sub={data.collected_measured_rows
+              ? `${data.collected_measured_rows} of ${(data.collected_measured_rows || 0) + (data.collected_unmeasured_rows || 0)} recorded`
+                + (data.collected_measured_vs_declared != null
+                    ? ` · ${data.collected_measured_vs_declared >= 0 ? '+' : ''}${fmt(data.collected_measured_vs_declared)} vs declared` : '')
+                + (data.collected_incomparable_rows ? ` · ${data.collected_incomparable_rows} not comparable` : '')
+              : `nothing recorded${data.collected ? ` on ${data.collected} collected` : ''}`}
+            drill={drill} drills={dl('collected_actual', 'what was counted', 'collected_actual_missing', 'the uncounted envelopes')} />
           <Stat label="Still to collect" value={fmt(data.ready_cash || 0)} sub={`${data.ready} envelope${data.ready === 1 ? '' : 's'}`}
             drill={drill} drills={dl('ready_cash', 'what is waiting', 'ready', 'the envelopes')} />
         </div>

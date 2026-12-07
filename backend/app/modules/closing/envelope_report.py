@@ -590,3 +590,44 @@ def totals(rows):
             out["chargebacks"] += 1
             out["chargeback_total"] = round(out["chargeback_total"] + _f(r.get("chargeback_amount")), 2)
     return out
+
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+# MANAGEMENT'S OWN COUNT, keyed by the LOGICAL envelope — the one reader (owner report 2026-12-07).
+#
+# `envelope_count` (mig 936) is management's later count of the same envelope the DM picked up, and
+# the owner asked for "the actual cash picked by the dm OR the management". Callers that need it
+# beside the pickup figure therefore need it at the pickup's own grain, and the table carries that
+# grain already (`store_code`, `close_date`, `employee_name`) beside its `closing_row_id`. This is
+# the ONE place that index is built, so the pickup list and the 3-way recon cannot key it two ways.
+#
+# Keys FOLD CASE on the store code and the rep name, because the same envelope is spelled both ways
+# across these tables (`store-code-case-phantom-store`): an unfolded join silently finds nothing,
+# which is the same silence this whole change exists to remove. ADAPTIVE — a database without mig
+# 936 returns {} rather than raising, so no surface fails over a count nobody has taken.
+
+def mgmt_count_key(store_code, close_date, employee_name):
+    """PURE: the logical-envelope key, folded. One spelling for every caller."""
+    return (str(store_code or "").strip().casefold(),
+            str(employee_name or "").strip().casefold(),
+            str(close_date or "")[:10])
+
+
+def mgmt_counted_by_envelope(client, org_id, date_from=None, date_to=None, limit=20000):
+    """{mgmt_count_key(...): counted_amount} for management's counts in the window. Never raises."""
+    out = {}
+    try:
+        q = (client.schema("commcalc").table("envelope_count")
+             .select("store_code,close_date,employee_name,counted_amount").eq("org_id", org_id))
+        if date_from:
+            q = q.gte("close_date", date_from)
+        if date_to:
+            q = q.lte("close_date", date_to)
+        for c in (q.limit(limit).execute().data) or []:
+            if c.get("counted_amount") is None:
+                continue
+            out[mgmt_count_key(c.get("store_code"), c.get("close_date"),
+                               c.get("employee_name"))] = c.get("counted_amount")
+    except Exception as e:                                     # pragma: no cover - adaptive path
+        print(f"WARN envelope_count read failed (run migration 936?): {str(e)[:160]}")
+    return out

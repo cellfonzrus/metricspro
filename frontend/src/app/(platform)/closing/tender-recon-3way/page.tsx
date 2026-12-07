@@ -45,6 +45,14 @@ type StoreDay = {
   x_report_unmapped?: { amount: number; raw_labels: string[] } | null
   sales_unmapped?: { amount: number; raw_labels: string[] } | null
   bank_deposit?: any
+  // WHAT WAS ACTUALLY COLLECTED (owner report 2026-12-07) — the figure the DM or management
+  // recorded taking, from the backend's one home, with the door each figure came in by.
+  collected?: {
+    amount: number | null; measured: number | null; declared: number | null
+    envelopes: number; measured_envelopes: number; unmeasured_envelopes: number
+    measured_vs_declared: number | null; incomparable_envelopes: number
+    by_source: Record<string, number>
+  } | null
 }
 
 export default function TenderRecon3WayPage() {
@@ -180,7 +188,8 @@ export default function TenderRecon3WayPage() {
   const sp = useMemo(() => days.reduce((a: any, d: any) => ({
     closing: a.closing || !!d.sources_present?.closing, x_report: a.x_report || !!d.sources_present?.x_report,
     sales: a.sales || !!d.sources_present?.sales, bank_deposit: a.bank_deposit || !!d.sources_present?.bank_deposit,
-  }), { closing: false, x_report: false, sales: false, bank_deposit: false }), [days])
+    collected: a.collected || !!d.sources_present?.collected,
+  }), { closing: false, x_report: false, sales: false, bank_deposit: false, collected: false }), [days])
   const xReportEver = days.length > 0 ? !!days[0]?.x_report_ever : false
   const depositBasis = flat.find(r => r.bank_deposit?.match_target)?.bank_deposit?.match_target as string | undefined
   const note = useMemo(() => {
@@ -301,6 +310,7 @@ export default function TenderRecon3WayPage() {
         <Src label="POS X-report" ok={sp.x_report} />
         <Src label="Sales Transactions" ok={sp.sales} />
         <Src label="Bank Deposit" ok={sp.bank_deposit} />
+        <Src label="Collected" ok={sp.collected} />
       </div>
 
       {/* RULE FIVE core set — store(s)/market(s)/date-range. No rep dimension in this per-store recon
@@ -407,6 +417,29 @@ export default function TenderRecon3WayPage() {
                         </>
                       )}
                       {!s.bank_deposit?.has_deposit && <span> · bank deposit — not recorded</span>}
+                      {/* The collected leg. The three legs above say what the drawer HELD; this
+                          says how much of it actually left with the DM, which is the figure the
+                          owner found missing on 2026-11-24 (Rajiv recorded 190.00, the page showed
+                          the declared 210.00). `measured_envelopes` travels with it so a figure
+                          nobody counted is never read as one that was. */}
+                      {!!s.collected?.envelopes && (
+                        <> · collected {s.collected.amount == null ? '—' : fmt(s.collected.amount)}
+                          {s.collected.measured_envelopes === 0
+                            ? <span style={{ color: 'var(--c-fg-b45309)' }} title="Nobody recorded a count or a deposit for these envelopes, so this is the declared amount."> (declared — not counted)</span>
+                            : <span style={{ color: 'var(--text3)' }} title={`${s.collected.measured_envelopes} of ${s.collected.envelopes} envelope(s) carry a recorded figure`}> ({s.collected.measured_envelopes}/{s.collected.envelopes} recorded)</span>}
+                          {s.collected.measured_vs_declared != null && s.collected.measured_vs_declared !== 0 && (
+                            <span style={{ color: s.collected.measured_vs_declared < 0 ? 'var(--c-fg-b91c1c)' : 'var(--c-fg-15803d)', fontWeight: 700 }}>
+                              {' '}{s.collected.measured_vs_declared >= 0 ? '+' : ''}{fmt(s.collected.measured_vs_declared)} vs declared
+                            </span>
+                          )}
+                          {!!s.collected.incomparable_envelopes && (
+                            <span style={{ color: 'var(--text3)' }} title="A bag count cannot be subtracted from an envelope that had bill-pay cash netted out of it — that difference is the netting, not a shortage.">
+                              {' '}· {s.collected.incomparable_envelopes} not comparable
+                            </span>
+                          )}
+                        </>
+                      )}
+                      {!s.collected?.envelopes && <span> · collected — no envelope picked up</span>}
                       {(s.x_report_unmapped?.amount || 0) > 0 && (
                         <span style={{ color: 'var(--c-fg-b91c1c)', fontWeight: 700 }} title={`Raw label(s): ${(s.x_report_unmapped?.raw_labels || []).join(', ')}`}>
                           {' '}· ⚠ {fmt(s.x_report_unmapped!.amount)} unmapped X-report

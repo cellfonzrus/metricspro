@@ -1087,6 +1087,90 @@ for _pg14 in ("pickup", "billpay-pickup"):
           "declared_amount: dep.e.cash" not in _src14)
 
 
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# §15. WHAT WAS COLLECTED ASKS EVERY DOOR, AND ONE HOME ANSWERS (owner report 2026-12-07)
+#
+# "when Rajiv updates that he picked up 190 instead of 210 the system still captures 210 and the
+# 3 way recon reflects 210 whereas the 3 way recon and all related reports should show the actual
+# cash picked by the dm or the management … check and fix platform wide."
+#
+# The figure was stored (`cash_pickup.deposit_amount` = 190.00 on B-559 / 2026-11-24) and every
+# reader asked `actual_picked_amount` alone, so it read as absent and the declaration stood in.
+# These checks fail the build if a reader stops dereferencing `collected_figures`/`collected_total`,
+# if the door order stops being a declared value, or if the basis gate on the difference is lost.
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+_pa15 = open("app/modules/closing/pickup_actual.py").read()
+_rt15 = open("app/modules/closing/router.py").read()
+_da15 = open("app/modules/closing/deposit_accountability.py").read()
+_er15 = open("app/modules/closing/envelope_report.py").read()
+
+check("15a. the collected figure has ONE home, and it is pure",
+      "def collected_figures(" in _pa15 and "def collected_total(" in _pa15)
+check("15b. every door is a declared VALUE, not a literal spelled at a call site",
+      all(k in _pa15 for k in ("COLLECTED_FROM_PICKUP_COUNT", "COLLECTED_FROM_MGMT_COUNT",
+                               "COLLECTED_FROM_DEPOSIT", "COLLECTED_FROM_DECLARED"))
+      and "COLLECTED_MEASURED_SOURCES" in _pa15)
+check("15c. the ORDER the doors answer in is declared once, so no caller re-ranks them",
+      _pa15.count("COLLECTED_MEASURED_SOURCES = ") == 1
+      and "for s in COLLECTED_MEASURED_SOURCES if s in doors" in _pa15)
+check("15d. a declaration is never reported as a measurement",
+      '"measured": source != COLLECTED_FROM_DECLARED' in _pa15)
+check("15e. the DIFFERENCE is basis-gated by the one home for that judgement, never re-decided",
+      "count_comparable(" in _pa15 and 'if f["comparable"]:' in _pa15)
+check("15f. and a refused row is COUNTED, not dropped in silence",
+      '"incomparable_rows": incomparable_rows' in _pa15)
+check("15g. a stored zero is a measurement and a blank is not — one predicate for every door",
+      "def _recorded(v):" in _pa15 and _pa15.count("_recorded(") >= 5)
+check("15h. a total over no envelopes is ABSENT, never a zero that reads as empty bags",
+      '"collected_total": None' in _pa15)
+check("15i. the short/over verdict still asks the pickup count ALONE — a deposit is not a count "
+      "of the bag, and 5 live rows carry both figures with different values",
+      "def has_actual(row):" in _pa15
+      and 'v = (row or {}).get("actual_picked_amount")' in _pa15)
+check("15j. management's count is indexed ONCE, by its owning module, at the envelope's grain",
+      "def mgmt_counted_by_envelope(" in _er15 and "def mgmt_count_key(" in _er15)
+check("15k. and that key FOLDS CASE, or the join silently finds nothing",
+      "casefold()" in _er15.split("def mgmt_count_key(")[1][:400])
+check("15l. the cash pickup list dereferences the home for every envelope AND its totals",
+      _rt15.count("_pickup_actual.collected_figures(") >= 2
+      and _rt15.count("_pickup_actual.collected_total(") >= 2)
+check("15m. the pickup list passes management's index to BOTH, or the row and the total disagree",
+      _rt15.count("mgmt_by_key=_mgmt_counted") >= 1
+      and "envelope_report_mod.mgmt_counted_by_envelope(" in _rt15)
+check("15n. the four count-only tiles ask has_actual rather than re-deriving it with their own "
+      "`is not None` — that re-derivation is how the question got a second answer",
+      'e["picked_up"] and _pickup_actual.has_actual(e)' in _rt15
+      and 'e.get("actual_picked_amount") is not None), 2),' not in _rt15)
+check("15o. the 3-WAY RECON carries the collected leg",
+      '_collected_by_store' in _rt15 and 's_out["collected"] = {' in _rt15)
+check("15p. and its first three legs are untouched — the drawer really did hold 210.00",
+      '"closing": cv, "x_report": xv, "sales": sv' in _rt15)
+check("15q. the recon's leg counts only envelopes that LEFT the store",
+      'if not _r.get("picked_up"):' in _rt15)
+check("15r. the accountability board reports the same figure per envelope and per day",
+      "_collected_figures(r)" in _da15 and "_collected_total([r for r in rs" in _da15)
+check("15s. the new leg is named in sources_present, so an empty one reads as absent",
+      '"collected": bool(_collected_by_store)' in _rt15)
+
+# ── 15t-w: THE SCREENS (source locks — the figure must reach the human) ───────────────────────────
+_pu15 = open("../frontend/src/app/(platform)/closing/pickup/page.tsx").read()
+_3w15 = open("../frontend/src/app/(platform)/closing/tender-recon-3way/page.tsx").read()
+check("15t. the pickup page shows the collected figure and WHICH door it came in by",
+      "Collected (actual)" in _pu15 and "collected_source" in _pu15)
+check("15u. the door wording is declared ONCE on that page, not re-worded per surface",
+      _pu15.count("COLLECTED_DOOR") >= 2 and _pu15.count("'counted at pickup'") == 1)
+check("15v. the 3-way recon page shows the collected leg beside the three declared ones",
+      "s.collected" in _3w15 and "collected —" in _3w15)
+check("15w. and says how many envelopes carry a recorded figure, so a declared fallback is visible",
+      "measured_envelopes" in _3w15 and "not counted" in _3w15)
+
+# ── 15x: THE CONTROL. These locks must be able to FAIL. ──────────────────────────────────────────
+check("15x. control — the anchors above are really present in the sources read "
+      "(a lock that reads an absent file passes vacuously)",
+      len(_pa15) > 5000 and len(_rt15) > 100000 and len(_er15) > 5000
+      and "collected" in _pu15 and "collected" in _3w15)
+
+
 # ── Summary ──────────────────────────────────────────────────────────────────────────────────────
 print(f"\n{len(PASS)}/{len(PASS) + len(FAIL)} checks passed")
 if FAIL:
