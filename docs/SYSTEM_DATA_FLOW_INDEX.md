@@ -46634,6 +46634,75 @@ requires is adopted from RN 0.81 — it stays pinned so that it moves deliberate
 (the iOS floor this upgrade was supposed to delete, and does not) · §CORE-29.3c (the same class, one
 step in: a platform fact recorded nowhere) · §CORE-38 (what a bundle carries)
 
+### §CORE-29.8 EACH STORE'S ID IS PERMANENT, AND THE TWO DO NOT MATCH (2026-12-07)
+
+The first Android upload after the SDK 54 build was refused by the Play Console, in these words:
+
+> *"Your APK or Android App Bundle needs to have the package name playstore.metricspro.tech"*
+
+The bundle was built as `com.metricspro.app`. **A store record's id cannot be changed once set, on
+either store**, so neither value is ours to tidy. The owner was offered a fresh Play record carrying
+the matching id and **chose to keep the existing record**, so from 2026-12-07 the two stores know
+this app by different names, by decision:
+
+| | | |
+|---|---|---|
+| iOS | `com.metricspro.app` | App Store Connect record **6804841051** — Apple named it back to us itself in the error that found the wrong `ascAppId` (§CORE-26.8, harness R6.17) |
+| Android | `playstore.metricspro.tech` | the Play record, as Play itself named it at upload |
+
+#### §CORE-29.8.1 Why this needs a lock at all
+
+`playstore.metricspro.tech` **does not read like an app id.** It reads like a subdomain, beside the
+real `app.metricspro.tech` and `api.metricspro.tech` — which is almost certainly how the record came
+to carry it. So it looks exactly like a typo a later reader would helpfully correct, and correcting
+either value sends a binary to a store record that **refuses** it, twenty minutes after the build
+minutes are spent. R6.17 is the same failure from the owner's side: a submit profile that named the
+wrong record, found only when an unattended submit needed it.
+
+This is also the one case where *"make the two platforms agree"* is the **wrong** instinct. A lock
+that only forbade divergence would have forbidden the correct state.
+
+#### §CORE-29.8.2 DUPLICATE CHECK (the build gate)
+
+No new mechanism and no new file. `mobile/app.config.ts` already owned the pattern — `PERMISSION_COPY`
+(§CORE-29.3e) is the same shape: a fact two platform blocks need, declared once above them and
+dereferenced, because two literals means the one that gets edited is whichever a reader reaches
+first. The store ids join it as `STORE_APP_ID`. The pins join
+`harness_running_bundle_lock.py` as **§R12**, beside R6.17's `PINNED_ASC_APP_ID`, rather than
+arriving as a sibling harness.
+
+#### §CORE-29.8.3 What shipped
+
+* **`STORE_APP_ID` in `mobile/app.config.ts`** — `{ ios, android }`, with the Play sentence quoted
+  verbatim and the permanence stated, where somebody would reach to "fix" the mismatch. Both
+  platform blocks dereference it.
+* **VERIFIED against the evaluated config, not the source**: `npx expo config --type public` reports
+  `android.package = playstore.metricspro.tech` and `ios.bundleIdentifier = com.metricspro.app`.
+* **EAS mints a fresh Android upload keystore** for the new package, unprompted (`eas-cli` 18.2.0+,
+  §CORE-26.9). Nothing had been uploaded under the old package, so no key and no install is lost.
+
+#### §CORE-29.8.4 What the lock refuses
+
+**§R12**, 5 checks with negative controls, each re-run against its defect and seen to go red:
+
+| | |
+|---|---|
+| R12.1 | each store's id is declared in ONE place, not as two bare literals |
+| R12.2 | the iOS identifier is the one record 6804841051 accepts |
+| R12.3 | the Android package is the one the Play record demands — "not a value to correct, a value to match" |
+| R12.4 | the mismatch is **explained** where a reader would try to fix it, quoting what Play answered |
+| R12.5 | no platform block re-spells its own id beside the declaration |
+
+#### §CORE-29.8.5 Every tenant, and not money
+
+One binary for every tenant. No endpoint, no table, no migration, no money, no tenant data. The
+owner's own decision is what makes the divergence legitimate, and it is recorded here because the
+next reader will not have been in the room for it.
+
+**Cross-refs:** §CORE-29.7 (the SDK upgrade that produced the bundle this refused) · §CORE-26.8 /
+R6.17 (the same class on the Apple side: a store record's id, found wrong by an unattended submit) ·
+§CORE-29.3e (`PERMISSION_COPY`, the pattern this follows) · §CORE-26.9 (the Android delivery)
+
 ## §CORE-30. A RELATION'S SCHEMA IS ONE FACT WITH ONE HOME (owner report 2026-10-31)
 
 Found while answering §COMMCALC-41.9 — the owner asked why a plan edit had not recalculated anything,

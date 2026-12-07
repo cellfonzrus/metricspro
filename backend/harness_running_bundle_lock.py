@@ -822,6 +822,68 @@ check("R11.3 every mobile workflow runs a Node the EAS CLI still supports",
 control("R11.3", sorted(["mobile-x.yml"]) == [])
 
 
+# ── R12 · EACH STORE'S ID IS PERMANENT, DECLARED ONCE, AND THEY DO NOT MATCH ───────────────────────
+#
+# 2026-12-07: the Play Console refused the first upload — "Your APK or Android App Bundle needs to
+# have the package name playstore.metricspro.tech" — against a bundle built as `com.metricspro.app`.
+# A store record's id cannot be changed once set, on either store, so NEITHER of these is ours to
+# tidy. The owner was offered a fresh Play record carrying the matching id and chose to keep the
+# existing one, so the divergence is DECLARED rather than inherited (index §CORE-29.8).
+#
+# WHY IT NEEDS A LOCK AT ALL. `playstore.metricspro.tech` does not read like an app id — it reads
+# like a subdomain, beside the real `app.`/`api.metricspro.tech` — so it looks exactly like a typo a
+# later reader would helpfully correct. Correcting either value sends a binary to a store record
+# that refuses it, twenty minutes after the build minutes are spent, and R6.17 already shows what
+# that failure looks like from the owner's side. An id that two platforms disagree about is also the
+# one case where "make them the same" is the WRONG instinct.
+PINNED_IOS_BUNDLE_ID = "com.metricspro.app"            # App Store Connect record 6804841051
+PINNED_ANDROID_PACKAGE = "playstore.metricspro.tech"   # the Play record, as Play itself named it
+
+_ids = dict(re.findall(r"(ios|android):\s*'([A-Za-z0-9_.]+)'",
+                       re.search(r"const STORE_APP_ID = \{(.*?)\} as const", config_src, re.S).group(1)
+                       if re.search(r"const STORE_APP_ID = \{(.*?)\} as const", config_src, re.S) else ""))
+
+check("R12.1 each store's id is declared in ONE place",
+      set(_ids) == {"ios", "android"},
+      "mobile/app.config.ts must declare STORE_APP_ID with an ios and an android value. Two bare "
+      "literals in the platform blocks is two homes for 'what is this app called', and the one that "
+      f"gets edited is whichever a reader reaches first. Found: {sorted(_ids)}")
+control("R12.1", set(dict(re.findall(r"(ios|android):\s*'([A-Za-z0-9_.]+)'", ""))) == {"ios", "android"})
+
+check("R12.2 the iOS bundle identifier is the one its App Store Connect record accepts",
+      _ids.get("ios") == PINNED_IOS_BUNDLE_ID,
+      f"STORE_APP_ID.ios is {_ids.get('ios')!r} but record {PINNED_ASC_APP_ID} accepts "
+      f"{PINNED_IOS_BUNDLE_ID!r}. Apple named it back to us itself (see R6.17). A submission to a "
+      "record that refuses the identifier cannot be recalled or retried cheaply.")
+control("R12.2", {"ios": "tech.metricspro.app"}.get("ios") == PINNED_IOS_BUNDLE_ID)
+
+check("R12.3 the Android package is the one the Play record accepts",
+      _ids.get("android") == PINNED_ANDROID_PACKAGE,
+      f"STORE_APP_ID.android is {_ids.get('android')!r} but the Play record demands "
+      f"{PINNED_ANDROID_PACKAGE!r}, in those words, at upload. A package name is permanent for a "
+      "listing: this is not a value to correct, it is a value to match.")
+control("R12.3", {"android": "com.metricspro.app"}.get("android") == PINNED_ANDROID_PACKAGE)
+
+# The reason has to sit where somebody would reach to "fix" the mismatch, or the next reader sees
+# only two ids that disagree.
+check("R12.4 the mismatch is explained where a reader would try to fix it",
+      "needs to have the package name" in config_src and "PERMANENT" in config_src,
+      "mobile/app.config.ts carries two deliberately different store ids and does not say why. "
+      "Quote what Play actually answered, and say that a store id cannot be changed once set.")
+control("R12.4", "needs to have the package name" in "const STORE_APP_ID = { ios: 'a', android: 'b' }")
+
+# And no bare copy may come back beside the declaration.
+_bare = [v for v in (PINNED_IOS_BUNDLE_ID, PINNED_ANDROID_PACKAGE)
+         if re.search(r"(bundleIdentifier|package):\s*'" + re.escape(v) + r"'", config_src)]
+check("R12.5 no platform block re-spells its own id", _bare == [],
+      f"these ids are written straight into a platform block as well as declared: {_bare}. "
+      "One home, dereferenced — a second copy is the next divergence.")
+control("R12.5", [v for v in ("com.metricspro.app",)
+                  if re.search(r"(bundleIdentifier|package):\s*'" + re.escape(v) + r"'",
+                               "    bundleIdentifier: 'com.metricspro.app',")] == [])
+
+
+
 
 
 
