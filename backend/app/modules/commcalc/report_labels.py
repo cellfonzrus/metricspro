@@ -253,7 +253,40 @@ def build_payload(parsed, carriers, default_code):
     }
 
 
-# ── Thin loader (the ONLY DB touch in this module; client injected; degrades, never raises) ───────
+# ── Thin loaders (the ONLY DB touches in this module; client injected; degrade, never raise) ──────
+def carrier_rows(client, org_id):
+    """This org's `commcalc.carrier` rows, org-scoped. Degrades to [] — a carrier table that cannot
+    be read is "no carrier chosen", never another tenant's carrier."""
+    try:
+        return (client.schema("commcalc").table("carrier").select("name,code,is_default")
+                .eq("org_id", str(org_id or "").strip()).execute().data) or []
+    except Exception:
+        return []
+
+
+def active_carrier_lens(client, org_id, picked=""):
+    """THE CARRIER LENS a report applies: the one the caller PICKED, else this tenant's own default.
+
+    ONE HOME for a question three surfaces were answering privately. The answer is always a
+    NORMALIZED code (`normalize_carrier_code`), which is what `rbac.carrierCode()` sends from the
+    screen — so a lens left blank and the same lens picked resolve to the identical string instead
+    of to 'total' and 'total wireless', two spellings of one tenant's one carrier.
+
+    `default_carrier` decides the precedence (the is_default row, else the sole row, else the
+    first): a tenant's reports must not fall back to a carrier the tenant never picked, so there is
+    NO house 'boost' behind this — an org with no carrier rows gets '', which every carrier-scoped
+    predicate reads as "no lens applied" rather than as somebody else's carrier.
+
+    A report that needs the lens calls THIS. The copy that used to live inside
+    `commcalc/router.sales_comparison` destroyed that report's comparison window for eighteen
+    months of blank-carrier calls (see that endpoint's own note), and the lesson is the duplicate,
+    not the local it happened to shadow."""
+    lens = normalize_carrier_code(picked)
+    if lens:
+        return lens
+    return default_carrier(carrier_rows(client, org_id))
+
+
 def load_report_labels(client, org_id, house_org=HOUSE_ORG):
     """Resolved report labels for one org. Two org-scoped reads: the org's carrier rows (mig 038 —
     the SAME table the onboarding 'Carrier Selection' step writes, which is what makes preset
@@ -261,11 +294,7 @@ def load_report_labels(client, org_id, house_org=HOUSE_ORG):
     (tenant override scopes + the house preset scopes for exactly this org's carriers). Any failure
     (mig 068 absent, no carriers) → empty/default maps = built-in labels, byte-identical."""
     org_id = str(org_id or "").strip() or house_org
-    try:
-        crows = (client.schema("commcalc").table("carrier").select("name,code,is_default")
-                 .eq("org_id", org_id).execute().data) or []
-    except Exception:
-        crows = []
+    crows = carrier_rows(client, org_id)
     codes = carrier_codes(crows)
     scopes = [SCOPE_COL, SCOPE_BANNER, SCOPE_TERM]
     for c in codes:

@@ -842,6 +842,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_carrier_engine_mode.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_carrier_lens_one_home
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_carrier_lens_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_carrier_vs_pay
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

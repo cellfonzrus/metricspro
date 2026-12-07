@@ -27996,6 +27996,14 @@ def sales_report_detail(period: str = "", store: str = "", salesperson: str = ""
 
 
 # ═══ SALES COMPARISON (period-over-period % change by category) ══════════════════════════════════════
+def _active_carrier_lens(client, org_id, picked=""):
+    """THE carrier lens for a report in this router — `report_labels.active_carrier_lens`, nothing
+    of its own. A FUNCTION rather than an inline block on purpose: it has a scope of its own, so a
+    lookup done for the lens can never land on a name the caller is holding a window of rows in,
+    which is exactly what happened to the Sales Comparison's comparison month."""
+    return _report_labels.active_carrier_lens(client, org_id, picked)
+
+
 @router.get("/sales-comparison")
 def sales_comparison(period: str = "", mode: str = "mom", compare_period: str = "",
                      as_of_day: int = -1, week: int = 0, stores: str = "", markets: str = "",
@@ -28093,19 +28101,25 @@ def sales_comparison(period: str = "", mode: str = "mom", compare_period: str = 
     rules = icat.load_category_rules(client, org_id)
     # CARRIER-SCOPED FINANCING (compliance-critical): resolve the active carrier, then keep ONLY that
     # carrier's financing vendors so the single Financing line can never mix Boost + Total. Blank lens →
-    # a safe single carrier (the tenant's only carrier, else its default, else 'boost') — never "all".
-    active_carrier = (carrier or "").strip().lower()
-    if not active_carrier:
-        try:
-            crows = (client.schema('commcalc').table('carrier')
-                     .select('name,code,is_default').eq('org_id', org_id).execute().data) or []
-        except Exception:
-            crows = []
-        if len(crows) == 1:
-            active_carrier = str(crows[0].get('code') or crows[0].get('name') or '').strip().lower()
-        else:
-            dfl = next((c for c in crows if c.get('is_default')), None)
-            active_carrier = str((dfl or {}).get('code') or (dfl or {}).get('name') or 'boost').strip().lower()
+    # the tenant's OWN carrier (`_active_carrier_lens`), never "all" and never another tenant's.
+    #
+    # THIS USED TO BE A PRIVATE COPY OF THE PRECEDENCE, AND IT COST THE WHOLE COMPARISON MONTH.
+    # (Owner 2026-12-06: *"fix th aparameter where the carrier is left blacnk as it has to be same
+    # carrier as the other stores being a part of the same tenanat"*.) The copy read the carrier
+    # table into a local named `crows` — the name already holding the COMPARE window's sale rows,
+    # read forty lines above. So whenever the caller passed no carrier, which is the screen's
+    # default state, the comparison month was overwritten by the carrier table before any
+    # arithmetic saw it: every store × category read `previous = 0` and `previous_txns` read the
+    # number of carrier rows. Measured on live LuxeLink NY, 1,100 October transactions arrived as 1.
+    # `source_meta.compare` still reported the real row count, because it describes the READ, which
+    # was always healthy — which is why nothing looked wrong.
+    #
+    # The repair is not the rename. "Which carrier is this tenant's" already HAD a home
+    # (`report_labels.default_carrier`, which `exec_metric_defs` delegates to), and this endpoint
+    # was answering it a second way — so the fix is to dereference that home, in a helper with a
+    # scope of its own that cannot alias a caller's locals. `harness_carrier_lens_one_home.py`
+    # fails the build if a second copy of the precedence appears in a router.
+    active_carrier = _active_carrier_lens(client, org_id, carrier)
     vendors = _finreg.resolve_vendors(client, org_id)
     vendors = _salescmp.vendors_for_carrier(vendors, active_carrier)
     acfg = _accessory_config(client, org_id)
