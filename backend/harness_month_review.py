@@ -594,21 +594,48 @@ check("I1 the block is BOUNDED by its own sentinels, so this section cannot audi
       and _RSRC.index(_START) < _RSRC.index(_END))
 BLOCK = _RSRC[_RSRC.index(_START):_RSRC.index(_END)]
 
-# EVERY ROUTE IN THE BLOCK, so a THIRD door cannot be added without the bound.
-_routes = [b for b in BLOCK.split("\n@router.get(")[1:]]
-check("I2 the block really holds both doors (JSON and PDF), so the sweep below is not vacuous",
-      len(_routes) == 2 and '"/month-review"' in _routes[0]
-      and '"/month-review/pdf"' in _routes[1], [r.split("\n")[0] for r in _routes])
-for _r in _routes:
+# EVERY DOOR IN THE BLOCK, so a FOURTH cannot be added without the bound. The split is on the
+# decorator itself and takes POST as well as GET: the background build (§COMMCALC-103.8) added a
+# door that WRITES, and a sweep that only read `@router.get(` would have let it in unaudited.
+_doors = [b for b in _re.split(r"\n@router\.(?:get|post)\(", BLOCK)[1:]]
+_names = [d.split("\n")[0].strip() for d in _doors]
+# A door either BUILDS the pack (and bounds it where it is built) or RESOLVES THE SCOPE for the
+# queue — two shapes, one intersection, and every door must be one of them.
+_pack_doors = [d for d in _doors if "_month_review_pack(" in d]
+_scope_doors = [d for d in _doors if "_month_review_pack(" not in d]
+check("I2 the block really holds every door — the two that build the pack (JSON and PDF) and the "
+      "two that drive the background build — so the sweep below is not vacuous",
+      len(_doors) == 4 and len(_pack_doors) == 2 and len(_scope_doors) == 2
+      and any('"/month-review"' in n for n in _names)
+      and any('"/month-review/pdf"' in n for n in _names)
+      and any('"/month-review/pdf/request"' in n for n in _names)
+      and any('"/month-review/pdf/status"' in n for n in _names), _names)
+for _r in _pack_doors:
     _name = _r.split("\n")[0].strip()
     check(f"I3 {_name}: the gate's bound is passed as its OWN argument, never folded into the "
           f"caller's filter",
           "only_markets=covered" in _r and "markets=markets," in _r)
+    check(f"I5 {_name}: the scope it PRINTS is read off the pack it built, never off the request",
+          "_month_review_scope_label(pack," in _r)
+for _r in _scope_doors:
+    _name = _r.split("\n")[0].strip()
+    check(f"I3b {_name}: it resolves the caller's scope through the SHARED resolver, so a queued "
+          f"document cannot cover a market the caller was never granted",
+          "_month_review_scope(" in _r and "covered" in _r)
+    check(f"I5b {_name}: ...and it gets `covered` from the gate itself, in the same breath",
+          _re.search(r"_require_weekly_review\(authorization, org_id\)", _r) is not None)
+for _r in _doors:
+    _name = _r.split("\n")[0].strip()
     check(f"I4 {_name}: the replacement shape that leaked is GONE and cannot come back",
           not _re.search(r"markets\s+or\s+\(", _r)
           and "eff_markets = markets" not in _r)
-    check(f"I5 {_name}: the scope it PRINTS is read off the pack it built, never off the request",
-          "_month_review_scope_label(pack," in _r)
+
+# THE SHARED RESOLVER IS THE SAME INTERSECTION, not a second one. A resolver that answered
+# "whose document is this" its own way would be §COMMCALC-103.4 all over again, one layer along.
+_sc = BLOCK[BLOCK.index("def _month_review_scope("):BLOCK.index("def _month_review_job(")]
+check("I2b the queue's scope resolver dereferences the ONE home and derives no bound of its own",
+      "bounded_markets(covered, markets)" in _sc
+      and not _re.search(r"markets\s+or\s+\(", _sc))
 
 check("I6 the builder intersects through the ONE home, in the argument order that makes the "
       "bound the bound",
@@ -755,9 +782,10 @@ check("J18 the cost of each statement is recorded in a `finally`, so a statement
       "counts the time it spent — leaving that path unmeasured puts the kill back",
       _re.search(r"finally:\s*\n\s*#[^\n]*\n(\s*#[^\n]*\n)*\s*_pl_last_cost = ", BLOCK)
       is not None)
-check("J19 BOTH doors take the parameter: a document cannot be filled in month by month, so the "
-      "one thing it must be able to do is say what it lacks",
-      all("pl_months" in r for r in _routes), f"{[('pl_months' in r) for r in _routes]}")
+check("J19 BOTH PACK doors take the parameter: a document cannot be filled in month by month, so "
+      "the one thing it must be able to do is say what it lacks",
+      all("pl_months" in r for r in _pack_doors),
+      f"{[('pl_months' in r) for r in _pack_doors]}")
 check("J20 the pack PUBLISHES which months it computed and which are pending, so a screen asks for "
       "the right ones instead of inferring them from empty cells",
       '"pl_computed"' in BLOCK and '"pl_pending"' in BLOCK and '"pl_budget_s"' in BLOCK)
@@ -782,6 +810,145 @@ check("J22 `with_pl=false` is kept APART from a spent budget — \"you did not a
       "\"we ran out of time\", and a reader told the wrong one looks in the wrong place",
       "the profit and loss was not asked for on this run" in BLOCK)
 
+
+
+# ── K. THE DOCUMENT BUILT OFF THE REQUEST (owner choice 2026-12-07) ──────────────────────────────
+#
+# Shown three ways to get a COMPLETE four-month PDF for a tenant whose books cost nearly a minute a
+# month, the owner chose **"Build it in the background"**: *"You press Download, it is prepared and
+# then delivered. Nothing is held up."* §J bounded the READ so the SCREEN can fill its columns one
+# month at a time; a DOCUMENT needs the whole pack at once, so it is queued and a poller builds it.
+#
+# WHAT THIS SECTION FAILS THE BUILD FOR, each of which has a live defect behind it:
+#   · the queue's decisions moving into the router (§19.18: a registry nobody dereferences);
+#   · `BackgroundTasks`, which Starlette runs on the REQUEST'S OWN event loop — the whole point is
+#     that nothing is waiting on an HTTP response;
+#   · the stored pack being served on the strength of its KEY alone (a key is not a capability);
+#   · the budget being switched off anywhere but the background build;
+#   · the scope being left out of the key, or the queue growing a second table;
+#   · the merge landing before migration 1152 and 500ing instead of degrading.
+print("\n── K. the document built off the request (§COMMCALC-103.8) ──")
+
+from datetime import datetime as _dt, timezone as _tz                       # noqa: E402
+
+from app.modules.commcalc import month_review_build as mb                   # noqa: E402
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_BSRC = open(os.path.join(_HERE, "app", "modules", "commcalc", "month_review_build.py")).read()
+_MAIN = open(os.path.join(_HERE, "app", "main.py")).read()
+_NOW_ISO = _dt.now(_tz.utc).isoformat()
+
+check("K1 the queue has ONE home, and it is the pure module — the router holds no copy of what a "
+      "job is, who may build it, or what the person is told",
+      all(hasattr(mb, n) for n in ("job_key", "claimable", "build_order", "view", "is_fresh",
+                                   "unavailable", "request_build", "claim", "finish", "fail")))
+check("K2 ...and the router DEREFERENCES it rather than re-deriving any of that",
+      "_mbuild.job_key(" in BLOCK and "_mbuild.view(" in BLOCK
+      and "_mbuild.is_fresh(" in BLOCK and "_mbuild.request_build(" in BLOCK
+      and "def job_key" not in BLOCK and "STALE_CLAIM_S" not in BLOCK)
+check("K3 THE SCOPE IS IN THE KEY. A stored pack is a scoped document at rest, so two managers of "
+      "one tenant must never meet on one key",
+      mb.job_key(org_id="o", months=["2026-11"], markets=["NY"], stores=[])
+      != mb.job_key(org_id="o", months=["2026-11"], markets=["NJ"], stores=[])
+      and mb.job_key(org_id="a", months=["2026-11"], markets=[], stores=[])
+      != mb.job_key(org_id="b", months=["2026-11"], markets=[], stores=[]))
+check("K4 ...and the key is order-free and spelling-insensitive, or the SAME ask would be built "
+      "(and paid for, at 267 seconds) twice",
+      mb.job_key(org_id="o", months=["2026-10", "2026-11"], markets=["NY", "NJ"], stores=[])
+      == mb.job_key(org_id="o", months=["2026-11", "2026-10"], markets=[" nj ", "Ny"], stores=[]))
+check("K5 THE KEY IS NOT A CAPABILITY: the download re-resolves the asking caller's own bound and "
+      "refuses a stored pack whose scope falls outside it, even though the key matched",
+      "def _month_review_stored_pack(" in BLOCK and "caller_bound" in BLOCK
+      and _re.search(r"bounded_markets\(caller_bound,", BLOCK) is not None)
+check("K6 ...and the PDF door really goes through that check before it serves stored bytes",
+      _re.search(r"_month_review_stored_pack\(client, org_id, scope,\s*caller_bound=covered\)",
+                 BLOCK) is not None)
+check("K7 THE POLLER IS A DAEMON THREAD, never `BackgroundTasks` — Starlette runs those on the "
+      "request's own event loop, which is the very thing this feature exists to get off",
+      "threading.Thread" in _BSRC and "daemon=True" in _BSRC
+      # The name is only allowed where this file EXPLAINS why it is not used, so the check looks
+      # for the import and the call rather than the word.
+      and _re.search(r"import[^\n]*BackgroundTasks|BackgroundTasks\(", _BSRC) is None)
+check("K8 ...and it can be switched off by configuration, the way `auto_calc`'s can",
+      "MONTH_REVIEW_POLLER" in _BSRC)
+check("K9 ...and it is started where every other poller in this app is started, so a deploy "
+      "really runs it",
+      "month_review_build" in _MAIN and "start_poller" in _MAIN)
+check("K10 EXACTLY ONE PROCESS BUILDS A JOB: the claim is a conditional UPDATE on the row's own "
+      "status, re-judged by the pure rule immediately before the write",
+      '.eq("status", str(row.get("status")))' in _BSRC
+      and "if not claimable(row" in _BSRC)
+check("K11 ...and a claim that DIED is reclaimable, or a worker restart would leave somebody "
+      "waiting for a document nobody is making",
+      mb.claimable({"status": "building", "claimed_at": None}) is True
+      and mb.claimable({"status": "queued"}) is True)
+check("K12 ...while a claim that is still RUNNING is left alone — the slowest measured build is "
+      "267s, so the stale window must be comfortably longer than a real one",
+      mb.STALE_CLAIM_S > 267
+      and mb.claimable({"status": "building", "claimed_at": _NOW_ISO}) is False)
+check("K13 THE BUDGET IS OFF ONLY ON THE BACKGROUND PATH. `budget_s=None` means nothing is waiting "
+      "on an HTTP response; on a request it would put the killed worker straight back",
+      mr.may_start_another(elapsed_s=10_000.0, last_cost_s=5_000.0, budget_s=None) is True
+      # ...and it is PASSED only there: the router may explain it in prose (every occurrence in
+      # the block is inside a backquote) but may never hand it to the pack builder.
+      and _re.search(r"budget_s=None[,)]", _BSRC) is not None
+      and _re.search(r"[^`]budget_s=None[,)]", BLOCK) is None)
+check("K14 ...and the poller builds EVERY month of the stored window, not the ones a budget would "
+      "have reached",
+      'pl_months=",".join(months)' in _BSRC)
+check("K15 IT STORES THE PACK, NOT THE BYTES: rendering a finished pack is milliseconds and the "
+      "statements are the whole cost, so a second download and a later format cost nothing",
+      '"pack"' in _BSRC and "build_pack_pdf(" not in _BSRC)
+check("K16 A FINISHED PACK GOES STALE. Figures move under it — an upload lands, a statement is "
+      "corrected — and a document presented as today's must not be last week's",
+      mb.FRESH_FOR_S > 0
+      and mb.is_fresh({"status": "ready", "months": ["2026-11"], "pack": {"stores": []},
+                       "built_at": "2020-01-01T00:00:00+00:00"}, months=["2026-11"]) is False)
+check("K17 ...and the WINDOW is checked as well as the age: serving the wrong four months is the "
+      "one failure a reader cannot detect from the document in their hand",
+      mb.is_fresh({"status": "ready", "months": ["2026-10"], "pack": {"stores": []},
+                   "built_at": _NOW_ISO}, months=["2026-11"]) is False
+      and mb.is_fresh({"status": "ready", "months": ["2026-11"], "pack": {"stores": []},
+                       "built_at": _NOW_ISO}, months=["2026-11"]) is True)
+check("K18 A READY ROW WITH NO PACK IS A FAILURE, never a document — it is the one state that "
+      "would hand the renderer nothing and call it ready",
+      mb.view({"status": "ready", "pack": None})["state"] == "failed"
+      and mb.view({"status": "ready", "pack": None})["ready"] is False)
+check("K19 ...and STALE is kept APART from EMPTY on the status door, or that failure would be "
+      "reported as 'nobody has asked yet' and hide for ever",
+      'and bool(row.get("pack"))' in BLOCK)
+check("K20 NOBODY HAS ASKED is not a failure: a screen must be able to tell it from a build that "
+      "broke, because one says press the button and the other says press it again",
+      mb.view(None)["state"] == "none" and mb.view(None)["ready"] is False)
+check("K21 ASKING TWICE DOES NOT BUILD IT TWICE, which on the larger tenant is four minutes of a "
+      "two-worker API",
+      'in ("queued", "building")' in _BSRC and "existing = read_job(" in _BSRC)
+check("K22 IT DEGRADES WHILE MIGRATION 1152 WAITS: every read and write here is wrapped and the "
+      "sentence says so, because the merge lands before the owner applies the migration",
+      "not switched on" in mb.unavailable() and _BSRC.count("except Exception") >= 6)
+check("K23 ...and the live budgeted PDF is still served when there is no stored pack, so the "
+      "download never DEPENDS on the queue being on",
+      "stored = (" in BLOCK and "if stored" in BLOCK)
+check("K24 THE QUEUE IS ONE TABLE, registered in migration 1152, and this module names no other",
+      mb.TABLE == "month_review_pack_run"
+      and set(_re.findall(r"\.table\((\w+)\)", _BSRC)) <= {"TABLE"})
+_MIG = os.path.join(os.path.dirname(_HERE), "database", "migrations",
+                    "1152_month_review_pack_run.sql")
+_msrc = open(_MIG).read() if os.path.isfile(_MIG) else ""
+check("K25 ...and that migration GRANTS what it creates (§CORE-13: from 2026-10-30 Supabase no "
+      "longer grants a new table to the role the backend reaches it with) and carries its undo",
+      "grant select, insert, update, delete" in _msrc.lower()
+      and "service_role" in _msrc and "-- REVERT:" in _msrc
+      and " anon" not in _msrc.lower())
+check("K26 THE POLLER'S SCAN IS THE ONLY READ HERE THAT IS NOT ORG-SCOPED, for the reason "
+      "`auto_calc`'s is not — there is no caller whose org could scope it — and every other "
+      "function here takes an org_id",
+      _re.search(r"def pending\(client, limit=\d+\)", _BSRC) is not None
+      and all(f"def {fn}(client, org_id" in _BSRC
+              for fn in ("read_job", "request_build", "claim", "finish", "fail")))
+check("K27 ...and each job is then built with THE SCOPE THE REQUEST STORED, so nothing the poller "
+      "does can widen what a document covers",
+      'row.get("scope")' in _BSRC or '(row or {}).get("scope")' in _BSRC)
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

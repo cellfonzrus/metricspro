@@ -374,3 +374,70 @@ export function monthReviewSheets(pack: MonthReviewPack | null): ExportSheet[] {
     coverageSheet(pack),
   ]
 }
+
+// ── THE DOCUMENT THAT IS BUILT OFF THE REQUEST (§COMMCALC-103.8) ───────────────────────────────
+//
+// Owner's choice, 2026-12-07, from three offered: **"Build it in the background"** — *"You press
+// Download, it is prepared and then delivered. Nothing is held up, but it is a bigger build and
+// arrives a few minutes later."*
+//
+// WHY the button cannot just fetch the file. `profit_by_store` costs ~2s a store, so the complete
+// four-month pack is 267s on a 30-store tenant, and `backend/Dockerfile` runs gunicorn with
+// `--timeout 120`: the request is KILLED, and a killed worker cannot say why. So the press ASKS the
+// server to build it, the screen waits, and the bytes are fetched once the server says ready.
+//
+// WHAT IS PURE HERE and what is not: this file decides what the screen should do next and what the
+// person is told; the component owns the fetching and the timer. The STATE is the server's own
+// (`month_review_build.view`) — there is no second copy of "where is my document up to" to drift.
+
+/** Where a background build is up to, as `GET /month-review/pdf/status` answers it. */
+export type PdfJobView = {
+  job?: string
+  state?: 'none' | 'queued' | 'building' | 'ready' | 'failed' | 'unavailable'
+  ready?: boolean
+  /** False while migration 1152 waits: the queue is not there, so there is nothing to wait for. */
+  available?: boolean
+  sentence?: string
+  waited_s?: number | null
+  fresh?: boolean
+  build_seconds?: number | null
+  months?: string[]
+}
+
+/** What the screen should do next.
+ *
+ *  `live` is the honest fall-through, NOT a failure: with no queue on this database the download
+ *  still serves the months one request can afford (§COMMCALC-103.7), which is what the button did
+ *  before this existed. A screen that waited for a build nobody is making would be worse than the
+ *  partial document it already had.
+ */
+export type PdfStep = 'download' | 'wait' | 'retry' | 'live'
+
+/** HOW LONG THE SCREEN WAITS before it stops promising a document. Matches the server's
+ *  `STALE_CLAIM_S`: past that the server itself treats the build as dead and lets another process
+ *  take it, so a screen still waiting is waiting on nothing. */
+export const PDF_WAIT_CEILING_S = 900
+
+export function pdfStep(view: PdfJobView | null | undefined): PdfStep {
+  if (!view) return 'live'
+  if (view.available === false || view.state === 'unavailable') return 'live'
+  if (view.ready === true) return 'download'
+  if (view.state === 'queued' || view.state === 'building') {
+    return (view.waited_s || 0) > PDF_WAIT_CEILING_S ? 'retry' : 'wait'
+  }
+  // `none` (nobody has asked) and `failed` are both "press it again": one has nothing to wait for,
+  // the other has a build that will not finish. Neither is ever reported as ready.
+  return 'retry'
+}
+
+/** The words on the button while a document is being prepared. The server's own sentence is what a
+ *  NOTICE shows; a button has room for three words, so it gets its own short ones. */
+export function pdfButtonLabel(view: PdfJobView | null | undefined, busy: boolean): string {
+  if (!busy) return '⬇ Download PDF'
+  const step = pdfStep(view)
+  if (step === 'wait') {
+    const mins = Math.floor((view?.waited_s || 0) / 60)
+    return mins >= 1 ? `Preparing… ${mins}m` : 'Preparing…'
+  }
+  return 'Building…'
+}

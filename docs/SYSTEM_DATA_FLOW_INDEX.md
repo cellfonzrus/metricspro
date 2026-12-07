@@ -62713,11 +62713,15 @@ comparability floors, the join of the two halves, the PDF payload) ·
 `backend/app/modules/commcalc/router.py` (`_month_review_pack`, `GET /commcalc/month-review`,
 `GET /commcalc/month-review/pdf` — the reads, the scoping and the gate) ·
 `backend/app/modules/notify/render.py` (`build_pack_pdf` — the designed pack, drawn from a payload) ·
-`backend/app/modules/commcalc/month_review_drilldown.py` (PURE: the rows behind every figure, §CORE-17)
+`backend/app/modules/commcalc/month_review_drilldown.py` (PURE: the rows behind every figure, §CORE-17) ·
+`backend/app/modules/commcalc/month_review_build.py` (the QUEUE for the document built off the
+request — §COMMCALC-103.8: which document, who may build it, what the person is told; plus the
+claim, the poller and the degradation)
 **Frontend:** `frontend/src/lib/month-review.ts` (pure: how a figure and an ABSENCE are spelled, and
 which drill key a cell asks for) ·
 `frontend/src/app/(platform)/commcalc/month-review/page.tsx` (the Management Overview surface)
-**Lock:** `backend/harness_month_review.py` — 146 checks (§I is the market bound, §J the request budget), run by `month-review-pack-proof` in
+**Lock:** `backend/harness_month_review.py` — 180 checks (§I is the market bound, §J the request
+budget, §K the background build), run by `month-review-pack-proof` in
 `carrier-vocab-guard.yml` (NOT the dependency-free `carrier-vocab-guard` job: §G renders a real PDF
 through reportlab, so by §19.25b the proof lives where it can run) ·
 `backend/harness_drilldown_coverage.py` + `backend/harness_drilldown_pending.txt` (the route's state) ·
@@ -62728,8 +62732,13 @@ both tenants — §COMMCALC-103.4) ·
 `backend/tests/unit/test_month_review_request_budget.py` +
 `backend/tests/integration/test_month_review_request_budget_endpoint.py` +
 `frontend/src/lib/__tests__/month-review-budget.test.ts` (the request budget — §COMMCALC-103.7) ·
+`backend/tests/unit/test_month_review_build.py` +
+`backend/tests/integration/test_month_review_pdf_background.py` +
+`frontend/src/lib/__tests__/month-review-pdf-job.test.ts` (the background build — §COMMCALC-103.8) ·
 `frontend/src/lib/__tests__/month-review.test.ts`
-**Migration:** none. Every fact this reads is already stored.
+**Migration:** `1152_month_review_pack_run.sql` — `commcalc.month_review_pack_run`, the queue for
+§COMMCALC-103.8 (one row per (org, document), storing the PACK and never the bytes). Everything the
+pack itself READS was already stored.
 
 ### COMMCALC-103.0 EVERY FIGURE THIS PACK PRINTS NAMES THE ROWS BEHIND IT (§CORE-17)
 
@@ -62972,6 +62981,63 @@ fifteen-column table overprinted its own headings (`Acc. units NovAccessory $ No
 every pack table benefits — headers are wrapping right-aligned `Paragraph`s in `build_pack_pdf` —
 rather than by choosing a shorter word. The sale half is now TWO tables, split on the owner's own
 words for this pack, *"numbers and accessories"*.
+
+### COMMCALC-103.8 A DOCUMENT THAT CANNOT BE BUILT INSIDE A REQUEST IS BUILT OFF IT (owner choice 2026-12-07)
+
+Shown three ways to get a COMPLETE four-month PDF for a tenant whose books cost nearly a minute a
+month, the owner chose **"Build it in the background"**: *"You press Download, it is prepared and
+then delivered. Nothing is held up, but it is a bigger build and arrives a few minutes later."*
+
+**Why §COMMCALC-103.7 was not enough.** The budget lets the SCREEN serve what one request may and
+fill its remaining columns one month at a time. A DOCUMENT cannot be filled in month by month: the
+PDF needs the whole pack at once, and on a 30-store tenant that is 267 seconds against gunicorn's
+`--timeout 120`. The only honest place to build it is off the request.
+
+**One home, pure, taking its clock** — `commcalc/month_review_build.py`. Everything that decides
+lives there and the router dereferences it:
+
+| | |
+|---|---|
+| `job_key(org_id, months, markets, stores, carrier, with_pl)` | WHICH DOCUMENT. The EFFECTIVE scope is part of the key — a stored pack is a scoped document at rest, so two managers of one tenant must never meet on one key. Order-free and spelling-insensitive, or the same ask would be built (at 267s) twice |
+| `claimable(row)` / `claim()` | WHO BUILDS IT. Exactly one process, by one conditional UPDATE on the row's own status; `STALE_CLAIM_S = 900` is comfortably longer than the slowest measured build, so a job still running is never paid for twice, and a build that DIED is reclaimable rather than wedging the queue for ever |
+| `view(row)` | WHAT THE PERSON IS TOLD, in words, at every stage. `none` (nobody has asked) is NOT a failure — a screen must be able to tell it from a build that broke. **A `ready` row carrying no pack is reported as FAILED**: that is the one state that would hand the renderer nothing and call it a document |
+| `is_fresh(row, months)` | WHETHER A FINISHED PACK MAY STILL SERVE. `FRESH_FOR_S = 3600`, and the WINDOW is checked as well as the age, because serving the wrong four months is the one failure a reader cannot detect from the document in their hand |
+| `unavailable()` | the sentence while migration 1152 waits. Never a 500 |
+
+**IT STORES THE PACK, NOT THE BYTES.** Rendering a finished pack is milliseconds
+(`notify/render.build_pack_pdf`); the four statements are the entire cost. So one build serves a
+second download and any later format, and the renderer stays free to change.
+
+**The pattern it EXTENDS rather than invents** (the duplicate check, stated): the platform has no
+generic job queue, and the nearest relative — `commcalc.weekly_review_run` (migration 1123) — stores
+a DELIVERY of a different pack keyed on (org, week), so its table is not this one. What IS reused is
+`commcalc/auto_calc`'s queue-and-claim SHAPE: a requested-at timestamp, a claim by one conditional
+UPDATE so one process builds it across gunicorn workers, a daemon poller started by `main.py` on
+every boot (`MONTH_REVIEW_POLLER=0` disables it), and the outcome recorded where the screen reads it.
+**Never `BackgroundTasks`** — Starlette runs those on the request's own event loop, which is the very
+thing this exists to get off.
+
+**THE KEY IS NOT A CAPABILITY.** The key travels in nothing a caller controls here, but it travels,
+so the download re-resolves the ASKING caller's bound through `core/scope.bounded_markets` and
+refuses a stored pack whose `effective_markets` fall outside it — then serves that caller the live
+budgeted pack instead of another manager's document. A key that ignored the scope would make that
+single check the only thing standing between two managers of one tenant (§COMMCALC-103.4).
+
+**`budget_s=None` means off the request**, and only the poller passes it: nothing is waiting on an
+HTTP response, so there is no worker to kill and every month is computed. §K13 of the lock fails the
+build if that value is ever handed to the pack builder from inside a route.
+
+**It degrades while migration 1152 waits** (§POS-01): the merge lands before the owner applies the
+migration, so every read and write in the module is wrapped, each door answers that the background
+build is not switched on for this company yet, and the live budgeted PDF still downloads exactly as
+it did before. Three tenants are asserted against that shape.
+
+**The doors:** `POST /commcalc/month-review/pdf/request` (queue it — one row, no figures) ·
+`GET /commcalc/month-review/pdf/status` (where it is up to; it takes NO job id, so it cannot be
+pointed at somebody else's build) · the existing `GET /commcalc/month-review/pdf`, which serves a
+fresh stored pack when there is one and falls through to the live budgeted read when there is not.
+The screen's side is `pdfStep` / `pdfButtonLabel` in `frontend/src/lib/month-review.ts`: pure, and
+derived from the server's own state, so there is no second copy of "where is my document up to".
 
 **See also:** §COMMCALC-76 (the Weekly Performance Review, whose gate and tier this reuses) §
 §3 (`report_labels.active_carrier_lens`, the carrier lens one home this dereferences) § §ACCOUNT-03 (the one labour authority
