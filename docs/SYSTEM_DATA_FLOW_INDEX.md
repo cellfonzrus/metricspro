@@ -8373,6 +8373,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | Cash-chain STUCK AT | the FIRST stage, in chain order, that is not done (NULL = fully accounted) | `deposit_accountability.stage_chain` → `GET /closing/accountability-chain` (§48) |
 | Store-days a closing is EXPECTED from | active store, in the viewer's keyset, passing the screen's store/market filters × every day in the range — a roster fact, NOT a staffing fact (§48.5) | `deposit_accountability.expected_store_codes` × `date_span` → `GET /closing/accountability-chain`, and `not_closed` on `GET /closing/pickups` |
 | **Deposit / hand-over vs expected (per envelope)** | what management received (`cash_pickup`/`billpay_pickup.deposit_amount`, NULL = not recorded, never 0) against the ENVELOPE's own `amount` snapshot on its mig-1039 basis — never a re-derived store-day drawer total, which included the bill-payment cash collected on the other screen and flagged 7 of 8 true hand-overs on 2026-12-05. $1.00 tolerance (`pickup_actual.DISPOSITION_TOLERANCE`) | `pickup_actual.disposition_expected` + `disposition_match` → `POST /closing/pickup/deposit` + billpay sibling → stored `declared_amount` / `deposit_matched` / `deposit_flagged`, read by the deposit-accountability board. An uncomparable basis is neither flagged nor matched. Moves no money (§48.9) |
+| **Cash actually collected (per envelope, per store-day)** | the figure the DM or management RECORDED taking, from the first door that holds one — count at pickup (`cash_pickup.actual_picked_amount`, mig 949) → management's count (`envelope_count.counted_amount`, mig 936) → the deposit record (`deposit_amount`, mig 089/942) → the declared envelope, which reports `measured: false`. Asking only the first door made 88 cash + 55 bill-pay rows read as uncounted and the declaration stand in (B-559 2026-11-24: 190.00 recorded, 210.00 reported) | `pickup_actual.collected_figures` / `collected_total` (+ `envelope_report.mgmt_counted_by_envelope` for management's door) → `GET /closing/pickups`, `/closing/billpay-pickups`, `GET /closing/tender-recon-3way` (`stores[].collected`, the 5th leg — the three declared legs are untouched), the deposit-accountability board and the management share. The difference against the declaration is basis-gated by `billpay_netting.count_comparable`; the short/over verdict still asks the pickup count alone. Moves no money, no migration (§48.10) |
 | Actual cash picked from envelope (variance vs declared, per pickup) | `cash_pickup`/`billpay_pickup.actual_picked_amount` (mig `949`; NULL = not recorded, never 0) vs the declared `amount` snapshot; short/over/match = `envelope_report.count_fields` (the mig-936 truth table, reused) | `pickup_actual.row_variance` → `GET /closing/pickups`/`/billpay-pickups` variance fields + accountability day chips; RELIEVES `_cash_position_core` (→ mig-938 BS store-cash) ONLY under `cash_pickup_config.pickup_actual_relieves_cash` (default false = declared, byte-identical; `pickup_actual.outflow_amount`) |
 | POS-beside-declared status (pickup pages) | store-day declared vs POS (X-report cash / processor bill pay — billpay declared base = `epay_on_cash`+`epay_on_credit` since mig `944`), $1 tolerance; honest `no_pos_data` gaps | `deposit_accountability.pos_next_to` ← `_pos_tenders_for_days`/`_pos_billpay_for_days` (`GET /closing/pickups`, `GET /closing/billpay-pickups`) |
 | Declared-vs-POS bill-pay mismatch (per store-day) | `daily_closing.epay_on_cash+epay_on_credit` vs the mig-939 processor feed | `billpay_pickup.billpay_pos_mismatch` (`GET /closing/cash-recon-management`) |
@@ -21824,6 +21825,74 @@ not relaxed — its text anchor named the arithmetic that moved, so it would hav
 writer that had stopped comparing at all. Tests: `tests/unit/test_a_disposition_is_scored_against_its_own_envelope.py` (46, the eight live rows parametrized) and
 `tests/integration/test_a_handover_carries_the_corrected_amount.py` (13, four tenants' envelopes in
 one table, both siblings). Index §48.9.
+
+### 48.10 WHAT WAS COLLECTED ASKS EVERY DOOR, AND ONE HOME ANSWERS (owner 2026-12-07)
+
+Owner, verbatim: *"On the cash pick up screen for boost when Rajiv updates that he picked up 190
+instead of 210 the system still captures 210 and the 3 way recon reflects 210 where as the 3 way
+recon and all related reports should show the actual cash picked by the dm or the management, this
+is for 11/24 for 559 broadway store check and fix platform wide."*
+
+**DUPLICATE CHECK.** §48 already documents that ONE envelope carries THREE numbers from three
+people (the rep declares `daily_closing.t_cash`, the DM counts at pickup
+`cash_pickup.actual_picked_amount` mig 949, management counts `envelope_count.counted_amount`
+mig 936) and that the deposit step pairs `deposit_amount` with `declared_amount` (mig 089/942).
+Nothing was built that answers "how much was collected" — the four places that record it had no
+reader in common, which is the defect. `pickup_actual` is EXTENDED; no sibling module, no new
+table, no migration.
+
+**MEASURED IN PRODUCTION, 2026-12-07.** B-559 / 2026-11-24 / Radhika, house org: the rep declared
+`t_cash` **210.00**, `pos_tender_summary` agreed at **210.00**, the envelope snapshot was **41.97**
+on the `pos` basis, Rajiv's **190.00** was in `deposit_amount`, `actual_picked_amount` was NULL —
+and `GET /closing/tender-recon-3way` returned a cash leg of 210.00 with the 190.00 nowhere in the
+payload (verified by running the endpoint). Platform-wide: **88 of 2,783 `cash_pickup` rows** and
+**55 of 1,006 `billpay_pickup` rows** carry a deposit figure and no pickup count — $8,992.00
+recorded against $12,857.84 reported on the house org (86 rows, 2026-09-14 → 11-25) and $243.00
+against $833.00 on Luxelink (2 rows). `envelope_count` holds **1 row ever**, so management's door
+is wired for correctness rather than for volume.
+
+**THE CLASS.** `has_actual` asked `actual_picked_amount` alone and every reader asked `has_actual`,
+so a figure recorded at any other door read as ABSENCE and the declaration quietly stood in for it.
+The fix is not arithmetic; it is which field the readers ask for.
+
+**THE HOME.** `closing/pickup_actual.collected_figures(row, mgmt_counted=None)` →
+`{amount, source, measured, counted, mgmt_counted, deposited, declared, label, comparable}`, and
+`collected_total(rows, mgmt_by_key=, key_fn=)` →
+`{collected_total, measured_total, declared_total, measured_vs_declared, measured_rows,
+unmeasured_rows, incomparable_rows, by_source}`. The door ORDER is one declared value
+(`COLLECTED_MEASURED_SOURCES`: count at pickup → management's count → deposit record), the
+declaration is the last resort and `measured` is False in exactly that case.
+`envelope_report.mgmt_counted_by_envelope` / `mgmt_count_key` is the ONE index of management's
+counts at the envelope's grain (case-folded, or the join silently finds nothing — see
+`store-code-case-phantom-store`).
+
+**THREE JUDGEMENT CALLS, don't re-derive.** (1) The 3-way recon's first three legs are
+UNCHANGED: the drawer really did hold 210.00 and the X-report agreed, so rewriting the closing leg
+to 190.00 would turn a correct declaration into a false error. The recon gains a FIFTH leg,
+`stores[].collected`, additive like the mig-502 bank-deposit leg, with `sources_present.collected`.
+(2) The SHORT/OVER verdict still asks the pickup count alone (`has_actual` → `row_variance`): a
+deposit is not a count of the bag, the DM may keep change back, and 5 live `cash_pickup` rows carry
+both figures with different values. (3) `measured_vs_declared` is BASIS-GATED through
+`billpay_netting.count_comparable` — 190.00 − 41.97 is the bill-pay netting, not a shortage (the
+2026-10-10 gate, §48.9) — and a refused row is reported as `incomparable_rows`, never dropped.
+
+**READERS WIRED.** `GET /closing/pickups` (per envelope `collected_amount`/`_source`/`_measured`/
+`_label`, plus the `collected_*` totals, both reading the same management index so row and total
+cannot disagree), `GET /closing/billpay-pickups` (the sibling), `deposit_accountability`
+(per envelope + the day's `collected`), `pickup_actual.reported_figures`' `figure` (so the
+management share stops reporting the declaration), and the four count-only tiles now dereference
+`has_actual` instead of re-deriving it with their own `is not None`. SCREENS: the pickup page gains
+a "Collected (actual)" tile and two export columns with the door's wording declared once
+(`COLLECTED_DOOR`); the 3-way recon page shows the collected leg beside the three declared ones
+with `n/m recorded` and the not-comparable count.
+
+**NO MIGRATION, NO DATA WRITE** — every figure was already stored; nothing but the reading changed.
+
+**LOCK** `harness_cash_pickup.py` §15 (24 checks, mutation-tested: removing the basis gate and
+restoring one tile's own `is not None` each fail the build) + a module-graph caller edge.
+TESTS `tests/unit/test_what_was_collected_asks_every_door.py` (24) +
+`tests/integration/test_the_reports_show_what_was_actually_collected.py` (18 — four tenants, the
+owner's row, cross-tenant isolation both ways, and a tenant with no pickups reading absent).
 
 ## 49. THE CAMERAS WENT DARK AND NOTHING SAID SO — registering vision with the machinery that already existed (owner 2026-10-02)
 

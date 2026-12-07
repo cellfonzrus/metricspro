@@ -122,6 +122,8 @@ def day_accountability(pickup_rows):
             continue
         by_sd.setdefault((code, dday), []).append(r)
 
+    from .pickup_actual import collected_figures as _collected_figures
+    from .pickup_actual import collected_total as _collected_total
     from .pickup_actual import row_variance as _row_variance
     from .pickup_actual import day_variance as _day_variance
     from .pickup_actual import envelope_opened as _envelope_opened
@@ -189,6 +191,14 @@ def day_accountability(pickup_rows):
                 "envelope_opened": _envelope_opened(r),
                 # mig 949 — the DM's actual count at pickup (None = not recorded, never fake 0)
                 "actual_picked_amount": vf["actual"] if vf else None,
+                # WHAT WAS ACTUALLY COLLECTED on this envelope, from the one home that asks every
+                # door the figure can be recorded at — the count at pickup, management's own count,
+                # the deposit record, then the declaration (owner report 2026-12-07). `collected_
+                # source` names which answered and `collected_measured` is False for a declaration,
+                # so the board never shows a guess as though somebody had counted it.
+                **{("collected_" + k if k != "label" else "collected_label"): v
+                   for k, v in _collected_figures(r).items()
+                   if k in ("amount", "source", "measured", "label")},
                 # mig 1067 — WHO made that count and when. Until now the row recorded a count with
                 # no counter, which was tolerable only while the DM confirming the pickup was the
                 # only person who could make one; the board can now open a sealed envelope later,
@@ -247,6 +257,10 @@ def day_accountability(pickup_rows):
             # The day's count of envelopes whose variance cannot be measured — reported beside the
             # total so a clean-looking total is never mistaken for a day with nothing outstanding.
             "pickup_not_comparable_rows": pickup_not_comparable_rows,
+            # THE DAY'S COLLECTED SIDE, from `pickup_actual.collected_total` — what the DM or
+            # management actually recorded taking, over the envelopes that left the store, with the
+            # door each figure came in by (owner report 2026-12-07). Additive: nothing above moved.
+            "collected": _collected_total([r for r in rs if envelope_state(r) != "unpicked"]),
             # THE DAY'S VERDICT, from the ONE home for it (§CLOSING-01). Fails closed: a day with any
             # refused envelope has NO verdict rather than the comparable rows' subtotal wearing the
             # whole day's clothes. Dereferenced rather than re-derived, so this board and the

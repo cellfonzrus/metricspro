@@ -3498,6 +3498,47 @@ def _tender_recon_3way_day(client, org_id, d, store, keys, tlabel, resolve_x, re
             "any_mismatch_flag": bool(bk and bk.get("any_mismatch")),
         }
 
+    # ── 5TH LEG (owner report 2026-12-07): WHAT WAS ACTUALLY COLLECTED, additive-only. ───────────
+    #    The owner's words: "when Rajiv updates that he picked up 190 instead of 210 the system
+    #    still captures 210 and the 3 way recon reflects 210 whereas the 3 way recon and all
+    #    related reports should show the actual cash picked by the dm or the management."
+    #
+    #    The three legs above are NOT changed, and deliberately: for B-559 on 2026-11-24 the rep
+    #    declared 210.00 and the X-report agreed at 210.00, so the drawer really did hold 210.00
+    #    and rewriting that leg to 190.00 would turn a correct declaration into a false error.
+    #    What the recon was missing is the DIFFERENT fact — how much of it actually left with the
+    #    DM — which it now carries per store, from `pickup_actual.collected_total`, the one home
+    #    that asks every door the figure can be recorded at and names which one answered.
+    _collected_by_store = {}
+    try:
+        _mgmt_c = envelope_report_mod.mgmt_counted_by_envelope(client, org_id, date_from=d, date_to=d)
+        _cp_rows = (client.schema("commcalc").table("cash_pickup")
+                    .select("store_code,close_date,employee_name,amount,amount_basis,"
+                            "actual_picked_amount,deposit_amount,picked_up")
+                    .eq("org_id", org_id).eq("close_date", d).limit(20000).execute().data) or []
+        for _r in _cp_rows:
+            if not _r.get("picked_up"):
+                continue          # not collected yet: an envelope still in the store is not a leg
+            _collected_by_store.setdefault(_r.get("store_code") or "?", []).append(_r)
+    except Exception as _e:
+        print(f"WARN 3-way collected leg read failed: {str(_e)[:160]}")
+        _mgmt_c = {}
+    for s_out in stores_out:
+        _code = s_out.get("store_code")
+        _rs = _collected_by_store.get(_code) or []
+        _ct = _pickup_actual.collected_total(
+            _rs, mgmt_by_key=_mgmt_c,
+            key_fn=lambda _r: envelope_report_mod.mgmt_count_key(
+                _r.get("store_code"), _r.get("close_date"), _r.get("employee_name")))
+        s_out["collected"] = {
+            "amount": _ct["collected_total"], "measured": _ct["measured_total"],
+            "declared": _ct["declared_total"], "envelopes": len(_rs),
+            "measured_envelopes": _ct["measured_rows"],
+            "unmeasured_envelopes": _ct["unmeasured_rows"],
+            "measured_vs_declared": _ct["measured_vs_declared"],
+            "incomparable_envelopes": _ct["incomparable_rows"], "by_source": _ct["by_source"],
+        }
+
     x_report_unmapped_total = round(sum(u["amount"] for u in xrep_unmapped.values()), 2)
     sales_unmapped_total = round(sum(u["amount"] for u in sales_unmapped.values()), 2)
     note = ("X-report tender amounts include tax; sales-transaction figures are merchandise "
@@ -3516,7 +3557,8 @@ def _tender_recon_3way_day(client, org_id, d, store, keys, tlabel, resolve_x, re
                  "tenant's mapping doesn't recognize.")
     return {"date": d, "stores": stores_out,
             "sources_present": {"closing": bool(closing), "x_report": bool(xrows), "sales": bool(sales),
-                                "bank_deposit": bool(bank_by_store)},
+                                "bank_deposit": bool(bank_by_store),
+                                "collected": bool(_collected_by_store)},
             "x_report_ever": x_report_ever,
             "x_report_unmapped_total": x_report_unmapped_total,
             "sales_unmapped_total": sales_unmapped_total,
@@ -7339,6 +7381,13 @@ def closing_pickups(date: str = "", start: str = "", end: str = "", market: str 
     # The basis a pickup written NOW would carry (mig 1039), so each stored row can say whether its
     # own amount still answers the question this screen is asking. Read once for the whole list.
     _amount_basis_now = pickup_amount_basis(client, org_id)
+    # Management's own count of the same envelopes, at the pickup's grain — the ONE index
+    # (`envelope_report.mgmt_counted_by_envelope`), so "what did management count" is not keyed a
+    # second way here (owner report 2026-12-07: "the actual cash picked by the dm or the
+    # management"). Empty where nobody has counted, which is the normal case today.
+    _mgmt_counted = envelope_report_mod.mgmt_counted_by_envelope(
+        client, org_id, date_from=(_pu_dates[0] if _pu_dates else None),
+        date_to=(_pu_dates[-1] if _pu_dates else None))
 
     out, emp_options = [], set()
     for r in rows:
@@ -7427,6 +7476,18 @@ def closing_pickups(date: str = "", start: str = "", end: str = "", market: str 
             # schema and on every row recorded before the checkbox existed: "collected sealed",
             # which is exactly how those pickups behaved.
             "envelope_opened": _pickup_actual.envelope_opened(p) if p else False,
+            # WHAT WAS ACTUALLY COLLECTED, from the one home that asks EVERY door the figure can
+            # enter by (owner report 2026-12-07: "the 3 way recon and all related reports should
+            # show the actual cash picked by the dm or the management"). The count at pickup, then
+            # management's own count, then the deposit/hand-over record, then the declaration —
+            # and `collected_source` / `collected_measured` NAME which of those answered, so no
+            # surface can print a declaration as though somebody had counted it. B-559 on
+            # 2026-11-24 read 210.00 here while Rajiv's 190.00 sat in the deposit field.
+            **{("collected_" + k if k != "label" else "collected_label"): v
+               for k, v in _pickup_actual.collected_figures(
+                   p or {}, _mgmt_counted.get(envelope_report_mod.mgmt_count_key(
+                       code, r.get("close_date"), r.get("employee_name")))).items()
+               if k in ("amount", "source", "measured", "label")},
         })
     # OWNER 2026-09-02 ("the cash pick up ... only show what the stores have entered but not what
     # is in the system, from the pos report, those numbers should be right next to these numbers"):
@@ -7687,15 +7748,28 @@ def closing_pickups(date: str = "", start: str = "", end: str = "", market: str 
         # treating an unrecorded envelope as 0.00 would manufacture a 100% shortfall. Both are
         # the silent-zero defect this page keeps paying for. `collected_actual_variance` is only
         # meaningful over the envelopes it covers, which is why the count travels with it.
+        # "is there a count on this envelope" is `pickup_actual.has_actual`, dereferenced — these
+        # four used to re-derive it with their own `is not None`, which is how the question came to
+        # have a second answer in the first place (owner report 2026-12-07).
         "collected_actual": round(sum(_f(e["actual_picked_amount"]) for e in out
-                                      if e["picked_up"] and e.get("actual_picked_amount") is not None), 2),
+                                      if e["picked_up"] and _pickup_actual.has_actual(e)), 2),
         "collected_actual_envelopes": sum(1 for e in out
-                                          if e["picked_up"] and e.get("actual_picked_amount") is not None),
+                                          if e["picked_up"] and _pickup_actual.has_actual(e)),
         "collected_actual_missing": sum(1 for e in out
-                                        if e["picked_up"] and e.get("actual_picked_amount") is None),
+                                        if e["picked_up"] and not _pickup_actual.has_actual(e)),
         "collected_actual_variance": round(sum(_f(e["actual_picked_amount"]) - _f(e["cash"])
                                                for e in out
-                                               if e["picked_up"] and e.get("actual_picked_amount") is not None), 2),
+                                               if e["picked_up"] and _pickup_actual.has_actual(e)), 2),
+        # THE COLLECTED SIDE, every door (owner report 2026-12-07). The four figures above are the
+        # count-at-pickup ones and answer "was the bag short"; these answer "how much cash did we
+        # actually collect", which is the question the recon and the related reports were getting
+        # the declaration for. `collected_measured_*` cover only the envelopes somebody actually
+        # measured, because a difference taken over declarations compares a figure with itself.
+        **{("collected_" + k if not k.startswith("collected") else k): v
+           for k, v in _pickup_actual.collected_total(
+               [e for e in out if e["picked_up"]], mgmt_by_key=_mgmt_counted,
+               key_fn=lambda e: envelope_report_mod.mgmt_count_key(
+                   e.get("store_code"), e.get("close_date"), e.get("employee_name"))).items()},
         # The equipment/accessory split (§23m), totalled the same way the column shows it.
         "total_cash_sales": round(sum(_f(e.get("cash_sales")) for e in out), 2),
         # The GROSS column's own total. It was the one footer figure the screen folded itself, which
@@ -8939,6 +9013,12 @@ def billpay_pickups(date: str = "", start: str = "", end: str = "", market: str 
             # schema and on every row recorded before the checkbox existed: "collected sealed",
             # which is exactly how those pickups behaved.
             "envelope_opened": _pickup_actual.envelope_opened(p) if p else False,
+            # THE COLLECTED SIDE, the bill-pay sibling of the cash list's own block above — the
+            # same one home, so a figure recorded at the deposit door is read here too (owner
+            # report 2026-12-07; 55 live `billpay_pickup` rows carry one with no pickup count).
+            **{("collected_" + k if k != "label" else "collected_label"): v
+               for k, v in _pickup_actual.collected_figures(p or {}).items()
+               if k in ("amount", "source", "measured", "label")},
         })
     # OWNER 2026-09-02 ("bill pick up only show what the stores have entered but not what is in
     # the system, from the pos report"): attach the POS-report bill payments for each envelope's
@@ -9007,6 +9087,12 @@ def billpay_pickups(date: str = "", start: str = "", end: str = "", market: str 
         "total_credit": round(sum(e["credit"] for e in out), 2),
         "collected_cash": round(sum(e["cash"] for e in out if e["picked_up"]), 2),
         "ready_cash": round(sum(e["cash"] for e in out if not e["picked_up"]), 2),
+        # WHAT WAS ACTUALLY COLLECTED, every door — `pickup_actual.collected_total`, the same one
+        # home the cash list totals through. `collected_cash` above is the DECLARED side and stays
+        # exactly as it was.
+        **{("collected_" + k if not k.startswith("collected") else k): v
+           for k, v in _pickup_actual.collected_total(
+               [e for e in out if e["picked_up"]]).items()},
     }
     return {"date": date, "start": start, "end": end, "envelopes": out, **_totals,
             # §CORE-17. Every figure opens to the envelopes behind it, through the SAME declaration
