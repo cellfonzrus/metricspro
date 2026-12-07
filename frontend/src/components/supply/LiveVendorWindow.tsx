@@ -46,6 +46,7 @@ export default function LiveVendorWindow({ sid, title, onClose, children }: {
         return
       }
       if (verdict.state === 'starting' || !r) return
+      setEnded(null)                              // a live session clears a previous session's notice
       seq.current = r.seq ?? seq.current
       if (r.changed && r.shot) seenFrame.current = true
       setState(p => ({ ...p, phase: r.phase, message: r.message, ...(r.changed && r.shot ? { shot: r.shot } : {}) }))
@@ -56,7 +57,6 @@ export default function LiveVendorWindow({ sid, title, onClose, children }: {
     seq.current = 0
     seenFrame.current = false
     alive.current = true
-    setEnded(null); setRefused(null)
     refresh()
     const iv = setInterval(() => { if (alive.current) refresh() }, 350)
     return () => clearInterval(iv)

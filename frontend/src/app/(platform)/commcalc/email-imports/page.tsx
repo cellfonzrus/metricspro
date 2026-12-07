@@ -279,6 +279,7 @@ export default function EmailImportsPage() {
         return
       }
       if (verdict.state === 'starting') return      // keep the local 'starting' state, don't flash idle
+      setLiveEnded(null)                            // a live session clears a previous one's notice
       liveSeqRef.current = r.seq ?? liveSeqRef.current
       setLiveState((p: any) => {
         const next: any = { ...(p || {}), phase: r.phase, message: r.message, seq: r.seq,
@@ -320,7 +321,6 @@ export default function EmailImportsPage() {
     frameOpenRef.current = true
     frameSoonRef.current = false
     liveSeenFrameRef.current = false
-    setLiveEnded(null); setLiveRefused(null)
     pollFrames()
     return () => {
       frameOpenRef.current = false
