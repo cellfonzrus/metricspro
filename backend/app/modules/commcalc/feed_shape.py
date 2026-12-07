@@ -107,6 +107,27 @@ def is_rollup_label(value) -> bool:
     return is_total_label(v) or bool(SUMMARY_LABEL_RE.match(v))
 
 
+def is_rollup_prefix(value) -> bool:
+    """True when this cell BEGINS with the word a roll-up line is labelled with ("Total Outbound",
+    "Total Service Charges", "Subtotal for this section").
+
+    WHY A PREFIX TEST EXISTS AT ALL, when the note above forbids a substring one. A typeset
+    STATEMENT does not label its roll-up line with the bare word: it names what is being rolled up,
+    on the same line as the figure. Those lines are sums of lines already read, so admitting one
+    DOUBLES a section — on a real 24-page invoice, "Total Outbound … 2,101.82" would have been
+    booked as a 104th shipment worth the other 103 put together.
+
+    IT IS A DIFFERENT QUESTION FROM `is_total_label`, not a laxer version of it, and the two are not
+    interchangeable: this one may only be asked of a charge DESCRIPTION cell in a document reader,
+    never of an identity cell in a portal export — "Total Wireless" in a settlement's first column
+    is a carrier, and that mistake has already cost this platform a day's money once (see above).
+    The protection against it being wrong anyway is not the test: it is the statement reader's
+    crosscheck against the document's OWN printed total, which goes red if a real charge is dropped.
+    """
+    words = str(value or "").strip().split()
+    return bool(words) and bool(TOTAL_LABEL_RE.match(words[0]))
+
+
 def category_path(value, sep=">>"):
     """Split a hierarchical category cell into (top_level, leaf).
 

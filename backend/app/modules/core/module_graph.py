@@ -679,6 +679,15 @@ FACTS: dict[str, dict] = {
             # the report editor (§COMMCALC-48) folds a capture's suggested filter in only where the row
             # has no filter meaning the same thing, and "the same thing" is this rule, not a second one
             'app/modules/commcalc/report_declaration.py': ('_rc',),
+            # §COMMCALC-102: the PDF reader asks the SAME question of a heading it has measured off a
+            # typeset page as every other feed asks of a header row, and it is a READER — the
+            # vocabulary it matches against is handed in by the feed, so no statement's words live
+            # here. A second matcher there would have made a heading match one way on a PDF and
+            # another way on a workbook of the same report.
+            'app/modules/commcalc/pdf_table.py': ('rc',),
+            # the invoice sweep normalizes a statement block through the same home its own feed
+            # module uses, rather than re-reading the headings it was handed
+            'app/modules/commcalc/supplier_invoice_sweep.py': ('rc',),
         },
     },
     # ── §COMMCALC-47 — where a click on the live screen lands ────────────────────────────────────
@@ -961,6 +970,10 @@ FACTS: dict[str, dict] = {
             'app/modules/notify/report_registry.py': ('ReportConfigError', '_business_today',
                                                       '_resolve_billing_friday', '_validate_filters'),
             'app/modules/notify/workforce_reports.py': ('_business_today',),
+            # §COMMCALC-102 — the shipment reconciliation's default window. A report whose look-back
+            # was measured off THIS server's date would reconcile a different day from the one the
+            # store had, which is the whole class this home exists for.
+            'app/modules/commcalc/router.py': ('_rf',),
         },
     },
     # ── §COMMCALC-38 — what a supplier billed us ─────────────────────────────────────────────────
@@ -989,8 +1002,12 @@ FACTS: dict[str, dict] = {
             # feed ends up dispatchable with no door (§12a.2a)
             'app/modules/commcalc/connector_registry.py': ('SUPPLIER_INVOICE_CONNECTOR',),
             # the dispatcher; the reconciliation that reads these rows is not built yet
-            # (§COMMCALC-38.8 states that plainly rather than implying it shipped)
-            'app/modules/commcalc/router.py': ('_SUPPLIER_INVOICE_CONNECTOR', 'sis'),
+            # (§COMMCALC-38.8 states that plainly rather than implying it shipped). `_supplier_invoice_sweep`
+            # joined 2026-12-07 (§COMMCALC-102): the DELIVERED-report registry names the module once,
+            # by its own CONNECTOR, so an invoice that arrives by email or by hand lands through the
+            # same ingest the pull uses instead of through a second door.
+            'app/modules/commcalc/router.py': ('_SUPPLIER_INVOICE_CONNECTOR', '_supplier_invoice_sweep',
+                                               'sis'),
         },
     },
     'pos_report_declared_metric': {
@@ -1030,6 +1047,12 @@ FACTS: dict[str, dict] = {
             # mapping, as REQUIRED arguments. A board that re-derived "is this mapping usable" would
             # eventually show a green tick over a feed that lands nothing.
             'app/modules/commcalc/email_feed_api.py': ('_feed',),
+            # §COMMCALC-102 — the shipment reconciliation asks THIS ladder of BOTH sides (the carrier
+            # invoice's wording and the till's), so a service means one thing on both. It is a READER:
+            # it holds no vocabulary, takes the declared catalog as a REQUIRED argument, and binds
+            # `match_metric` itself — the identity the lock asserts, because a second ladder here is
+            # precisely the disagreement a reconciliation exists to find rather than to commit.
+            'app/modules/commcalc/shipment_recon.py': ('match_metric',),
         },
     },
     # ── §4a.4 (owner decision 2026-10-19) — which POS departments are DEVICE departments ────────
