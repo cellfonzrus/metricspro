@@ -5,9 +5,10 @@ import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
 import ReportExportBar from '@/components/ReportExportBar'
 import DrillDownPanel from '@/components/DrillDownPanel'
+import { SortableTh, useTableSort } from '@/components/SortableTh'
 import {
-  ABSENT, changeText, drillFor, drillRefusal, monthHeading, monthReviewSheets, storeRows,
-  totalCell, type MonthReviewPack,
+  ABSENT, changeText, drillFor, drillRefusal, monthHeading, monthReviewCell, monthReviewSheets,
+  storeRows, totalCell, type MonthReviewPack, type ScreenRow,
 } from '@/lib/month-review'
 
 // MONTH REVIEW — every store, four months side by side, with each store's own profit and loss, and
@@ -51,6 +52,15 @@ const tabBtn = (on: boolean): React.CSSProperties => ({
 /** One metric's table: every store down the side, every month across the top. */
 function MetricTable({ pack, metricKey }: { pack: MonthReviewPack; metricKey: string }) {
   const rows = useMemo(() => storeRows(pack, metricKey), [pack, metricKey])
+  // CLICK A HEADER TO SORT (owner directive 2026-08-10, "for all reports"), through the ONE hook
+  // and the ONE accessor. No sort state of this page's own: the harness fails the build on one,
+  // and rightly — a second implementation is a second set of comparison rules. With no sort chosen
+  // the rows keep the SERVER's order (market, then store), so the screen and the PDF list the
+  // estate the same way until a reader asks for something else.
+  const cellOf = useCallback(
+    (r: ScreenRow, field: string) => monthReviewCell(r, field, pack.months || []),
+    [pack.months])
+  const { sorted, sort, toggle } = useTableSort(rows, cellOf)
   // WHICH MONTH'S TOTAL IS OPEN. A drill-down is a second look at a figure already on the screen,
   // so it opens in place and closes by clicking the same number again.
   const [openMonth, setOpenMonth] = useState('')
@@ -69,13 +79,18 @@ function MetricTable({ pack, metricKey }: { pack: MonthReviewPack; metricKey: st
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
           <tr style={{ borderBottom: '1px solid var(--border)' }}>
-            <th style={{ ...th, textAlign: 'left' }}>Store</th>
-            {pack.months.map(m => <th key={m} style={th}>{monthHeading(m)}</th>)}
-            <th style={th}>Change</th>
+            <SortableTh field="store" sort={sort} onSort={toggle}
+                        style={{ ...th, textAlign: 'left' }}>Store</SortableTh>
+            {pack.months.map(m => (
+              <SortableTh key={m} field={m} sort={sort} onSort={toggle} style={th}>
+                {monthHeading(m)}
+              </SortableTh>
+            ))}
+            <SortableTh field="change" sort={sort} onSort={toggle} style={th}>Change</SortableTh>
           </tr>
         </thead>
         <tbody>
-          {rows.map(r => (
+          {sorted.map(r => (
             <tr key={r.store_key} style={{ borderBottom: '1px solid var(--border)' }}>
               <td style={{ ...td, textAlign: 'left' }}>
                 {r.label}

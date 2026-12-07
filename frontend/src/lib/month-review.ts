@@ -149,6 +149,9 @@ export type ScreenRow = {
   store_key: string; label: string; store_code: string | null; market: string | null
   cells: ScreenCell[]
   change: string
+  /** The change as its NUMBER, so a header sorts +9% below +80% rather than above it. null when
+   *  the pack could not measure a change — an absence, never a zero. */
+  changePct: number | null
   /** Never set — see the header note. Kept so a caller cannot silently invent one. */
   isTotal?: false
 }
@@ -191,7 +194,24 @@ export function storeRows(pack: MonthReviewPack | null, metricKey: string): Scre
       }
     }),
     change: changeText((s.change || {})[metricKey], metric.kind),
+    changePct: numOrNull(((s.change || {})[metricKey] || {}).pct),
   }))
+}
+
+/** WHAT A HEADER SORTS ON — the ONE accessor the screen hands `useTableSort` (owner directive
+ *  2026-08-10, "sort function by clicking on the header for all reports").
+ *
+ *  A month sorts on its NUMBER and never on the text in the cell: "$1,200" and "$900" compare the
+ *  wrong way round as strings, and `—` would sort among the figures. A cell nobody measured returns
+ *  null, which `sortRows` orders as an absence rather than as a zero — the same rule the rest of
+ *  this file keeps. A column this report does not serve returns null rather than guessing, so a
+ *  renamed field fails visibly instead of sorting on something arbitrary. */
+export function monthReviewCell(row: ScreenRow, field: string, months: string[]): unknown {
+  if (field === 'store') return row.label
+  if (field === 'market') return row.market
+  if (field === 'change') return row.changePct
+  const i = (months || []).indexOf(field)
+  return i < 0 ? null : (row.cells[i]?.value ?? null)
 }
 
 /** The server's measured total for a month — never a sum of the rows on screen. */

@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   cellText, changeText, drillFor, drillKey, drillRefusal, monthHeading,
-  monthReviewSheets, storeRows,
+  monthReviewCell, monthReviewSheets, storeRows,
   type MonthReviewPack,
 } from '@/lib/month-review'
 
@@ -255,5 +255,35 @@ describe('the drill-down a cell asks for', () => {
   it('carries the REFUSAL in the server’s words, so the screen never writes its own excuse', () => {
     expect(drillRefusal(withDrill, 'pl_net_income')).toContain('/accounts/pl')
     expect(drillRefusal(withDrill, 'revenue')).toBe('')
+  })
+})
+
+// ── CLICK-A-HEADER SORTING (owner directive 2026-08-10, "for all reports") ───────────────────────
+describe('what a header sorts on', () => {
+  const rows = storeRows(PACK, 'revenue')
+
+  it('reads the store name and the market as themselves', () => {
+    expect(monthReviewCell(rows[0], 'store', MONTHS)).toBe(rows[0].label)
+    expect(monthReviewCell(rows[0], 'market', MONTHS)).toBe(rows[0].market)
+  })
+
+  it('sorts a month on its NUMBER, never on the text in the cell', () => {
+    const v = monthReviewCell(rows[0], MONTHS[2], MONTHS)
+    expect(v).toBe(rows[0].cells[2].value)
+    expect(typeof v === 'number' || v === null).toBe(true)
+  })
+
+  it('sorts Change on its percentage, so +9% does not sort above +80%', () => {
+    expect(monthReviewCell(rows[0], 'change', MONTHS)).toBe(rows[0].changePct)
+    expect(rows[0].change).toMatch(/%|—/)
+  })
+
+  it('a cell nobody measured sorts as an absence, never as a zero', () => {
+    const r = { ...rows[0], cells: rows[0].cells.map(c => ({ ...c, value: null })) }
+    expect(monthReviewCell(r, MONTHS[0], MONTHS)).toBeNull()
+  })
+
+  it('a column it does not know sorts on nothing rather than guessing', () => {
+    expect(monthReviewCell(rows[0], 'not_a_column', MONTHS)).toBeNull()
   })
 })
