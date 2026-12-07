@@ -28,6 +28,7 @@ WHAT THIS PINS, and why each would otherwise be a live defect:
   · THE STANDARD FILTERS BIND THE READ, not the display: a store pick and a market pick each
     narrow the pack, and a market nobody declared yields an empty pack rather than everything.
 """
+import json
 import pytest
 
 PACK = "/api/v1/commcalc/month-review"
@@ -392,3 +393,57 @@ def test_F2_a_caller_who_asks_for_the_month_in_progress_is_told_which_one(wired,
     assert body["coverage"]["partial_months"] == [this_month]
     note = body["coverage"]["partial_note"] or ""
     assert "part" in note.lower() and "never as a fall" in note.lower(), note
+
+
+# ── §G every figure names the rows behind it (§CORE-17) ───────────────────────────────────────────
+def test_G1_each_months_total_opens_to_the_store_rows_behind_it(wired, api_client):
+    """The drill-down coverage gate refuses a new report that summarises a figure with no way to the
+    rows behind it. This asserts the panels arrive on the REAL payload, over the real reads — the
+    pure proof (`harness_month_review.py` §H) cannot see whether the router attached them."""
+    body = _pack(api_client, wired, HOUSE)
+    drill = body.get("drilldown") or {}
+    assert drill, "the payload carries no panels at all"
+    month = body["months"][-1]
+    panel = drill.get(f"month.{month}.revenue")
+    assert panel, sorted(drill)[:8]
+    assert panel["figure"]["unit"] == "money"
+    assert len(panel["rows"]) == len(body["stores"])
+    assert panel["tie_out"]["ties"] is True, panel["tie_out"].get("words")
+
+
+def test_G2_every_row_names_a_relation_this_read_actually_came_out_of(wired, api_client):
+    """A provenance claim nothing checked is the lie the mechanism exists to refuse, so the tables
+    come from the sales read's OWN meta and not from a constant."""
+    body = _pack(api_client, wired, HOUSE)
+    month = body["months"][-1]
+    panel = (body.get("drilldown") or {})[f"month.{month}.revenue"]
+    named = {o.get("table") for r in panel["rows"] for o in (r.get("origins") or ())}
+    assert named, "no row named any origin"
+    assert named <= {"raw_sales", "daily_sales_feed", None}, named
+
+
+def test_G3_the_four_PL_figures_are_refused_a_panel_and_the_refusal_is_written_down(wired,
+                                                                                   api_client):
+    """`profit_by_store` derives a whole statement per store, so the rows behind one net income are
+    that statement's lines out of relations this pack never read. REPORTED, never papered over."""
+    body = _pack(api_client, wired, HOUSE)
+    drill, refused = body.get("drilldown") or {}, body.get("drilldown_refused") or {}
+    month = body["months"][-1]
+    for key in ("pl_revenue", "pl_gross_profit", "pl_opex", "pl_net_income"):
+        assert f"month.{month}.{key}" not in drill, key
+        assert "/accounts/pl" in (refused.get(key) or ""), key
+    assert "revenue" not in refused, "a sales figure must not be refused"
+
+
+@pytest.mark.parametrize("org,other", [(HOUSE, ORG_B), (ORG_B, ORG_C), (ORG_C, HOUSE)])
+def test_G4_a_panel_discloses_only_what_the_report_already_showed(wired, api_client, org, other):
+    """A drill-down is a second read of the same figure, so it is bound by the same tenant scope.
+    The planted product word is checked in the PANEL rows specifically, because a panel is a second
+    payload and a second payload is a second chance to leak."""
+    body = _pack(api_client, wired, org)
+    blob = json.dumps(body.get("drilldown") or {})
+    assert OWN_WORD[other] not in blob, f"{other}'s words reached {org}'s panels"
+    own = {r.get("label") for r in body["stores"]}
+    for panel in (body.get("drilldown") or {}).values():
+        for row in panel.get("rows") or ():
+            assert row.get("label") in own, row.get("label")

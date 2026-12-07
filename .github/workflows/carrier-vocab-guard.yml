@@ -856,6 +856,7 @@ on:
       # producers it quotes, so a change to any of them must run it.
       - "backend/harness_month_review.py"
       - "backend/app/modules/commcalc/month_review.py"
+      - "backend/app/modules/commcalc/month_review_drilldown.py"
       - "backend/app/modules/notify/render.py"
       - "backend/harness_month_focus.py"
       - "backend/app/modules/commcalc/month_focus.py"

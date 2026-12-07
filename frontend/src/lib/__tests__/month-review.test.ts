@@ -11,7 +11,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  cellText, changeText, monthHeading, monthReviewSheets, storeRows,
+  cellText, changeText, drillFor, drillKey, drillRefusal, monthHeading,
+  monthReviewSheets, storeRows,
   type MonthReviewPack,
 } from '@/lib/month-review'
 
@@ -216,5 +217,43 @@ describe('monthReviewSheets', () => {
     const sales = monthReviewSheets(PACK).find(s => s.name === 'Sales')!
     expect(sales.heading).toContain('Luxelink Wireless LLC')
     expect(sales.heading).toContain('NY')
+  })
+})
+
+// ── EVERY FIGURE NAMES THE ROWS BEHIND IT (§CORE-17, owner ask 2026-10-24) ───────────────────────
+describe('the drill-down a cell asks for', () => {
+  const panel = { schema: 1, figure: { label: 'POS revenue', amount: 10, unit: 'money' },
+                  rows: [] } as never
+  const withDrill: MonthReviewPack = {
+    ...PACK,
+    drilldown: { 'month.2026-11.revenue': panel },
+    drilldown_refused: { pl_net_income: 'that is a derived statement; open /accounts/pl' },
+  }
+
+  it('spells the key exactly as the server does', () => {
+    expect(drillKey('2026-11', 'revenue')).toBe('month.2026-11.revenue')
+  })
+
+  it('trims what a filter may have padded, so a key cannot miss by a space', () => {
+    expect(drillKey(' 2026-11 ', ' revenue ')).toBe('month.2026-11.revenue')
+  })
+
+  it('finds the panel the server served', () => {
+    expect(drillFor(withDrill, '2026-11', 'revenue')).toBe(panel)
+  })
+
+  it('returns null for a figure with no panel rather than an empty one', () => {
+    expect(drillFor(withDrill, '2026-10', 'revenue')).toBeNull()
+    expect(drillFor(withDrill, '2026-11', 'pl_net_income')).toBeNull()
+  })
+
+  it('is null-safe before the first read', () => {
+    expect(drillFor(null, '2026-11', 'revenue')).toBeNull()
+    expect(drillRefusal(null, 'pl_net_income')).toBe('')
+  })
+
+  it('carries the REFUSAL in the server’s words, so the screen never writes its own excuse', () => {
+    expect(drillRefusal(withDrill, 'pl_net_income')).toContain('/accounts/pl')
+    expect(drillRefusal(withDrill, 'revenue')).toBe('')
   })
 })

@@ -17,6 +17,7 @@
 // filter bar that adds up its own visible rows publishes a company figure it never read. The
 // pack's `totals` are the server's, measured over the same scope it was asked for.
 import type { ExportColumn, ExportSheet } from '@/lib/export'
+import type { DrillPanel } from '@/components/DrillDownPanel'
 
 /** A metric's unit, as the PACK declares it — never guessed from the key's spelling. */
 export type MetricKind = 'money' | 'count' | 'pct'
@@ -68,7 +69,31 @@ export type MonthReviewPack = {
     books_only_note?: string
   }
   params?: Record<string, string | number | boolean>
+  /** THE ROWS BEHIND EVERY FIGURE (§CORE-17), keyed `month.<period>.<metric>`. The server builds
+   *  these through `core/report_drilldown`; this file only decides which key a cell asks for. */
+  drilldown?: Record<string, DrillPanel>
+  /** Why a metric gets NO panel, in the server's own words. The four P&L figures are refused one:
+   *  they are a derived statement, not a sum of this report's rows. */
+  drilldown_refused?: Record<string, string>
   error?: string
+}
+
+/** THE KEY A CELL ASKS FOR — the one spelling, so the screen and the server cannot drift. Server
+ *  twin: `commcalc/month_review_drilldown.month_key`. */
+export function drillKey(period: string, metric: string): string {
+  return `month.${(period || '').trim()}.${(metric || '').trim()}`
+}
+
+/** The panel for one month's total of one metric, or null when this figure has none. A metric the
+ *  server REFUSED returns null here too: the reason belongs beside the table, not in a cell. */
+export function drillFor(pack: MonthReviewPack | null, period: string,
+                         metric: string): DrillPanel | null {
+  return (pack?.drilldown || {})[drillKey(period, metric)] || null
+}
+
+/** Why this metric is served no panel, or '' when it is served one. */
+export function drillRefusal(pack: MonthReviewPack | null, metric: string): string {
+  return (pack?.drilldown_refused || {})[metric] || ''
 }
 
 /** The one spelling of an absence, on the screen and in a chart legend. */

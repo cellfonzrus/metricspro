@@ -494,5 +494,75 @@ check("a SHEETS payload still reaches the old renderer, byte for byte",
                                   "rows": [{"a": 1}]}]}, "pdf")[0][:5] == b"%PDF-")
 
 
+print("\nH · every figure the pack prints names the rows behind it")
+
+from app.modules.commcalc import month_review_drilldown as mrd   # noqa: E402
+from app.modules.commcalc.processor_money_drilldown import (      # noqa: E402
+    sales_union_tables as _pmd_sales_union_tables)
+from app.modules.core import report_drilldown as rd             # noqa: E402
+
+DRILL = mrd.drilldowns(PACK, sales_meta={"primary": "raw_sales", "primary_rows": 98})
+
+check("H1 the sales half of every month opens to the store rows it was folded from",
+      all(mrd.month_key(m, "revenue") in DRILL for m in MONTHS),
+      sorted(DRILL)[:6])
+check("H2 and the panel's rows are this report's own store rows, one each",
+      len(DRILL[mrd.month_key(MONTHS[-1], "revenue")]["rows"]) == len(PACK["stores"]),
+      f'{len(DRILL[mrd.month_key(MONTHS[-1], "revenue")]["rows"])} rows '
+      f'vs {len(PACK["stores"])} stores')
+check("H3 THE TIE-OUT IS REAL — the rows add up to the total the pack printed",
+      DRILL[mrd.month_key(MONTHS[-1], "revenue")]["tie_out"]["ties"] is True,
+      DRILL[mrd.month_key(MONTHS[-1], "revenue")]["tie_out"].get("words"))
+check("H4 and it is computed by the shared home, not by a fold of this module's own",
+      DRILL[mrd.month_key(MONTHS[-1], "revenue")]["schema"] == rd.SCHEMA)
+check("H5 a money figure carries the money unit and a count carries the count unit",
+      DRILL[mrd.month_key(MONTHS[-1], "revenue")]["figure"]["unit"] == rd.UNIT_MONEY
+      and DRILL[mrd.month_key(MONTHS[-1], "phone")]["figure"]["unit"] == rd.UNIT_COUNT)
+check("H6 every row names where it was read from, through the ONE sales-union home",
+      all(o.get("table") == "raw_sales"
+          for r in DRILL[mrd.month_key(MONTHS[-1], "revenue")]["rows"]
+          for o in (r.get("origins") or ())),
+      "the tables must come from processor_money_drilldown.sales_union_tables")
+check("H7 and this module holds NO copy of that resolver",
+      mrd.sales_union_tables is _pmd_sales_union_tables)
+
+check("H8 A STORE THAT WAS NOT TRADING IS SHOWN WITH ITS REASON, never counted as nothing",
+      any(r.get("measured") is False and r.get("reason")
+          for r in DRILL[mrd.month_key(MONTHS[0], "revenue")]["rows"]),
+      "the four November openings have no August row")
+check("H9 a month whose classification fields were too blank serves NO activation panel — "
+      "the pack withheld the figure, so there are no rows to show for it",
+      mrd.month_key("2026-10", "activation") not in DRILL
+      and mrd.month_key(MONTHS[-1], "activation") in DRILL)
+
+print("\nH2 · a figure this pack cannot honestly explain is REFUSED, in writing")
+
+check("H10 the four P&L figures get no panel",
+      all(mrd.month_key(MONTHS[-1], k) not in DRILL for k in mr.PL_FIELD_OF),
+      [k for k in mr.PL_FIELD_OF if mrd.month_key(MONTHS[-1], k) in DRILL])
+check("H11 and each refusal carries a WRITTEN reason a reader is shown — an excuse nobody "
+      "wrote down is indistinguishable from an oversight",
+      all(isinstance(mrd.why_no_panel(k), str) and len(mrd.why_no_panel(k)) > 40
+          for k in mr.PL_FIELD_OF))
+check("H12 that reason names the report that DOES explain them, so the refusal is a direction "
+      "rather than a dead end",
+      all("/accounts/pl" in mrd.why_no_panel(k) for k in mr.PL_FIELD_OF))
+check("H13 a sales figure is NOT refused — the refusal list cannot quietly grow to cover "
+      "everything",
+      mrd.why_no_panel("revenue") is None)
+check("H14 every metric the pack prints is either served or refused, never neither",
+      all((mrd.month_key(MONTHS[-1], k) in DRILL) != (mrd.why_no_panel(k) is not None)
+          or k in mr.FIELD_DEPENDENT_METRICS
+          for k in mr.METRIC_KEYS),
+      [k for k in mr.METRIC_KEYS
+       if (mrd.month_key(MONTHS[-1], k) in DRILL) == (mrd.why_no_panel(k) is not None)])
+check("H15 a pack with no stores drills to nothing rather than to an empty panel",
+      mrd.drilldowns(mr.fold(MONTHS, {}, {}, store_key_of=fold_key)) == {})
+check("H16 control: the witness is not vacuous — the catalogue really covers every sales "
+      "metric the pack prints",
+      {m["key"] for m in mr.METRICS if m["source"] == "sales"}
+      == {s["metric"] for s in mrd.CATALOGUE})
+
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

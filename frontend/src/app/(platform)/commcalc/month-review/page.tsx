@@ -4,9 +4,10 @@ import { api, apiDownload, getActiveOrg } from '@/lib/client'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
 import ReportExportBar from '@/components/ReportExportBar'
+import DrillDownPanel from '@/components/DrillDownPanel'
 import {
-  ABSENT, changeText, monthHeading, monthReviewSheets, storeRows, totalCell,
-  type MonthReviewPack,
+  ABSENT, changeText, drillFor, drillRefusal, monthHeading, monthReviewSheets, storeRows,
+  totalCell, type MonthReviewPack,
 } from '@/lib/month-review'
 
 // MONTH REVIEW — every store, four months side by side, with each store's own profit and loss, and
@@ -50,8 +51,13 @@ const tabBtn = (on: boolean): React.CSSProperties => ({
 /** One metric's table: every store down the side, every month across the top. */
 function MetricTable({ pack, metricKey }: { pack: MonthReviewPack; metricKey: string }) {
   const rows = useMemo(() => storeRows(pack, metricKey), [pack, metricKey])
+  // WHICH MONTH'S TOTAL IS OPEN. A drill-down is a second look at a figure already on the screen,
+  // so it opens in place and closes by clicking the same number again.
+  const [openMonth, setOpenMonth] = useState('')
   const metric = pack.metrics.find(m => m.key === metricKey)
   if (!metric) return null
+  const openPanel = openMonth ? drillFor(pack, openMonth, metricKey) : null
+  const refused = drillRefusal(pack, metricKey)
   return (
     <div className="card" style={{ ...card, overflowX: 'auto' }}>
       <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>{metric.label}</div>
@@ -95,13 +101,33 @@ function MetricTable({ pack, metricKey }: { pack: MonthReviewPack; metricKey: st
             <td style={{ ...td, textAlign: 'left' }}>All stores in this scope</td>
             {pack.months.map(m => {
               const c = totalCell(pack, m, metricKey)
+              const panel = drillFor(pack, m, metricKey)
               return <td key={m} style={{ ...td, color: c.value === null ? 'var(--text3)' : 'var(--text)' }}
-                         title={c.note || undefined}>{c.text}</td>
+                         title={c.note || (panel ? 'Open the store rows behind this figure' : undefined)}>
+                {panel
+                  ? <button type="button"
+                            onClick={() => setOpenMonth(openMonth === m ? '' : m)}
+                            style={{ background: 'none', border: 'none', padding: 0, font: 'inherit',
+                                     color: 'var(--accent)', cursor: 'pointer',
+                                     textDecoration: 'underline dotted' }}>
+                      {c.text}
+                    </button>
+                  : c.text}
+              </td>
             })}
             <td style={td}>{changeText(pack.totals?.change?.[metricKey], metric.kind)}</td>
           </tr>
         </tbody>
       </table>
+      {/* THE ROWS BEHIND THE FIGURE, through the ONE shared renderer — never a shape of this
+          page's own (§CORE-17). The tie-out it prints is the server's, including when the rows do
+          NOT add up: a drill-down that averaged a disagreement away would look like proof. */}
+      {openPanel && <div style={{ marginTop: 10 }}><DrillDownPanel panel={openPanel} /></div>}
+      {/* A FIGURE THIS REPORT CANNOT HONESTLY EXPLAIN SAYS SO, in the server's own words, rather
+          than offering a link to rows it never read. */}
+      {refused && (
+        <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text3)' }}>{refused}</div>
+      )}
     </div>
   )
 }

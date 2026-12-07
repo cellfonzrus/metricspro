@@ -61897,13 +61897,45 @@ the p&l for each store for teh last 4 months"*.
 comparability floors, the join of the two halves, the PDF payload) ·
 `backend/app/modules/commcalc/router.py` (`_month_review_pack`, `GET /commcalc/month-review`,
 `GET /commcalc/month-review/pdf` — the reads, the scoping and the gate) ·
-`backend/app/modules/notify/render.py` (`build_pack_pdf` — the designed pack, drawn from a payload)
-**Frontend:** `frontend/src/lib/month-review.ts` (pure: how a figure and an ABSENCE are spelled) ·
+`backend/app/modules/notify/render.py` (`build_pack_pdf` — the designed pack, drawn from a payload) ·
+`backend/app/modules/commcalc/month_review_drilldown.py` (PURE: the rows behind every figure, §CORE-17)
+**Frontend:** `frontend/src/lib/month-review.ts` (pure: how a figure and an ABSENCE are spelled, and
+which drill key a cell asks for) ·
 `frontend/src/app/(platform)/commcalc/month-review/page.tsx` (the Management Overview surface)
-**Lock:** `backend/harness_month_review.py` — 61 checks, run by `carrier-vocab-guard.yml` ·
+**Lock:** `backend/harness_month_review.py` — 103 checks, run by `month-review-pack-proof` in
+`carrier-vocab-guard.yml` (NOT the dependency-free `carrier-vocab-guard` job: §G renders a real PDF
+through reportlab, so by §19.25b the proof lives where it can run) ·
+`backend/harness_drilldown_coverage.py` + `backend/harness_drilldown_pending.txt` (the route's state) ·
 `backend/tests/integration/test_month_review_endpoint.py` (the gate, cross-tenant isolation in the
 JSON *and* in the PDF bytes, the window, the filters) · `frontend/src/lib/__tests__/month-review.test.ts`
 **Migration:** none. Every fact this reads is already stored.
+
+### COMMCALC-102.0 EVERY FIGURE THIS PACK PRINTS NAMES THE ROWS BEHIND IT (§CORE-17)
+
+The drill-down coverage gate refused this report the moment its route appeared — which is the gate
+working, and the owner's *"drilldown is needed for every report geenerated from any data which
+comming from within the platforma as a defalut"* enforced rather than remembered.
+
+`commcalc/month_review_drilldown.py` is the answer. The pack's grain is one STORE per MONTH, and the
+figure a reader acts on is the month's company total, so each panel opens that total to the store
+rows it was folded from: key `month.<period>.<metric>`, one row per store, built by
+`core/report_drilldown.served_tiles` — this module writes no fold, no subtraction and no tie-out of
+its own. The relations are named by `processor_money_drilldown.sales_union_tables` (bound BY
+IDENTITY, §H7 fails the build on a copy) off **this read's own per-month meta**, which is why
+`_month_review_pack` now keeps the metas it used to discard: two months of one window may be led by
+different relations. The catalogue is DERIVED from `month_review.METRICS` rather than typed out
+beside it, so a metric added to the pack cannot be left silently without a panel (§H16).
+
+**Three refusals, each written down.** A month whose classification fields were too blank serves no
+panel for the field-dependent counts — the pack withheld the figure, so there are no rows to show,
+and `served_tiles` reaches that conclusion without this module testing for it. The CHANGE columns
+get none: a change is the subtraction of two figures that each have a panel (§CORE-17.3k). And the
+**four P&L figures are refused one in writing** (`NO_PANEL`): `statement_engine.profit_by_store`
+derives a whole statement per store through `coa.build_inputs_full`, so the rows behind one store's
+net income are that statement's own lines out of dozens of relations this pack never read — naming
+any of them here would be the provenance claim nothing checked that §CORE-17.3j forbids. The refusal
+is a DIRECTION rather than a dead end: it names `/accounts/pl`, whose own drill explains those
+lines, and §H12 fails the build if it stops doing so.
 
 ### COMMCALC-102.1 The duplicate check, stated
 

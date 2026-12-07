@@ -55134,9 +55134,15 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
 
     tally_by_month, coverage_by_month, profit_by_month = {}, {}, {}
     money_by_month = {}
+    # WHICH RELATIONS EACH MONTH'S SALES CAME OUT OF, kept rather than discarded, because the
+    # drill-down names them and only this read knows the answer. One meta PER MONTH: two months of
+    # one window may be led by different relations (an open month is feed-led, a closed one
+    # raw-led), which is exactly the shape `sales_union_tables` reads under `per_period`.
+    sales_metas = []
     for m in months:
         try:
             rows, _meta = _sales_rows_union(client, org_id, m, cols=_FIN_SALES_COLS)
+            sales_metas.append(_meta if isinstance(_meta, dict) else {})
         except Exception as e:
             print(f"WARN month-review sales read failed for {m}: {type(e).__name__}: {e}")
             rows = []
@@ -55167,12 +55173,14 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
 
     _resolve = _coa.store_resolver(client, org_id)
     fold_key = lambda v: _store_identity.store_key(_resolve, v)        # noqa: E731
-    return _mrev.fold(months, tally_by_month, profit_by_month, store_key_of=fold_key,
+    pack = _mrev.fold(months, tally_by_month, profit_by_month, store_key_of=fold_key,
                       field_coverage=coverage_by_month, money_by_month=money_by_month,
                       partial_months=partial_months,
                       device_vocabulary=_devvocab.declared_device_departments_with_basis(
                           client, org_id),
                       company_label=_weekly_review_org_label(client, org_id))
+    pack["source_meta"] = {"sales": {"per_period": sales_metas}}
+    return pack
 
 
 def _month_review_scope_label(markets, stores, covered):
@@ -55243,6 +55251,14 @@ def month_review_pack(period: str = "", months: int = 4, stores: str = "", marke
     pack["scope_label"] = _month_review_scope_label(eff_markets, stores, covered)
     pack["params"] = {"period": window[-1], "months": len(window), "stores": stores,
                       "markets": eff_markets, "with_pl": bool(with_pl)}
+    # WHERE EVERY FIGURE ON THIS SCREEN CAME FROM (§CORE-17). Attached LAST, over the payload this
+    # request is actually serving, so a panel discloses exactly what the report already showed and
+    # the market bound above governs both. The four P&L figures are REFUSED a panel in writing —
+    # see `month_review_drilldown.NO_PANEL`.
+    from app.modules.commcalc import month_review_drilldown as _mrd
+    pack["drilldown"] = _mrd.drilldowns(
+        pack, sales_meta=(pack.get("source_meta") or {}).get("sales"))
+    pack["drilldown_refused"] = dict(_mrd.NO_PANEL)
     return pack
 
 
