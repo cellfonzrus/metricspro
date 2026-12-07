@@ -5,11 +5,13 @@ name: mobile build and submit to the store
 #
 # WHY THIS EXISTS. `mobile-ota-update.yml` carries JAVASCRIPT to phones that already have a
 # compatible app. On 2026-10-31 it was proved that the owner's installed build is NOT compatible: EAS
-# records it as Expo SDK 57.0.0 while this repository declares SDK 52 / React Native 0.76.5. Expo
+# recorded it as Expo SDK 57.0.0 while this repository declared SDK 52 / React Native 0.76.5. Expo
 # served the update, the app downloaded it, and `expo-updates` discarded it on launch and fell back
 # to the bundle built into the binary — in silence, by design. Six weeks of a merged, correct fix
 # never reached a phone, and no amount of publishing would have changed that (index §CORE-26.7,
-# §CORE-29).
+# §CORE-29). The repository now declares SDK 54 / React Native 0.81.5 (index §CORE-29.4), which it
+# had to: Google Play has required new apps to target Android API 36 since 2026-08-31 and SDK 52
+# could not reach it. Node is 22 here because the EAS CLI has deprecated 20.
 #
 # A new BUILD is the only thing that fixes it, and the owner has no Mac and no terminal. So the build
 # gets a button, in a browser, for the same reason publishing did.
@@ -96,7 +98,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         if: steps.gate.outputs.ready == 'true'
-        with: { node-version: "20", cache: npm, cache-dependency-path: mobile/package-lock.json }
+        with: { node-version: "22", cache: npm, cache-dependency-path: mobile/package-lock.json }
 
       # REQUIRED. `mobile/app.config.ts` is TypeScript and the loader that transpiles it comes from
       # the project's own dependencies, so every EAS command fails with

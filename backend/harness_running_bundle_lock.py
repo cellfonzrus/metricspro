@@ -348,7 +348,8 @@ for profile_name in SHIPPING_IOS_PROFILES:
           image == PINNED_IOS_BUILD_IMAGE,
           f"mobile/eas.json build.{profile_name}.ios.image is {image!r} but this harness pins "
           f"{PINNED_IOS_BUILD_IMAGE!r}. An app built with the iOS 27 SDK is killed at launch by UIKit "
-          "until it adopts the UIScene lifecycle, which Expo SDK 52 does not.")
+          "until it adopts the UIScene lifecycle — which Expo SDK 52 did not, and SDK 54 does. The "
+          "pin can now move; it may not move by accident (index §CORE-29.4).")
 control("R7.2", "latest" == PINNED_IOS_BUILD_IMAGE)
 
 floating = sorted(name for name, ios in ios_profiles.items()
@@ -765,6 +766,61 @@ check("R10.11 the delivery rule's regressions are the test's own assertions",
       "the secret that supplies it. Without those, the rule is present but unproven.")
 control("R10.11", all(t in "expect(artifactUrl(LOG, 'android')).toBeTruthy()" for t in
                       ("no \\.aab artifact URL", "no delivery is declared")))
+
+
+# ── R11 · the STORE'S OWN REQUIREMENT is recorded here, or nothing fails when we fall behind it ────
+#
+# 2026-12-06: the first Android build failed, and while reading it something larger came out —
+# **Google Play has required new apps to target Android API 36 since 31 August 2026, and this
+# repository did not know that anywhere.** The project targeted API 34, which is what Expo SDK 52's
+# React Native shipped, and API 36 needs Android Gradle Plugin 8.9.1 or newer (Google's own
+# compatibility table) while SDK 52 resolves AGP 8.6.0. So the bundle could not have been accepted
+# on any track however the build was repaired: the ceiling was the SDK, not the build.
+#
+# THE CLASS is the one §CORE-29.3c already taught on the iOS side, one step further out: a fact the
+# PLATFORM owns, that this repository depends on, recorded in neither. There it was the toolchain;
+# here it is the store's minimum API level. A deadline nothing reads is a deadline nothing can fail.
+#
+# So it is declared, with the SDK that satisfies it, and the build fails if the app drops below it.
+# MEASURED, not assumed: `expo-modules-core/android/ExpoModulesCorePlugin.gradle` defaults
+# `targetSdkVersion` to 36 on SDK 54, and RN 0.81's version catalog carries AGP 8.11.0.
+PLAY_TARGET_API = 36          # Google Play, new apps and updates, from 2026-08-31
+MIN_EXPO_SDK_FOR_PLAY = 54    # the first Expo SDK whose default targetSdk meets it
+
+_pkg = _json.loads(read(MOBILE / "package.json") or "{}")
+_expo_range = str((_pkg.get("dependencies") or {}).get("expo") or "")
+_expo_major = re.search(r"(\d+)", _expo_range)
+_declared_sdk = int(_expo_major.group(1)) if _expo_major else 0
+
+check("R11.1 the app declares an Expo SDK Google Play will accept",
+      _declared_sdk >= MIN_EXPO_SDK_FOR_PLAY,
+      f"mobile/package.json declares expo {_expo_range!r} (SDK {_declared_sdk}). Play requires new "
+      f"apps to target Android API {PLAY_TARGET_API} since 2026-08-31, and SDK "
+      f"{MIN_EXPO_SDK_FOR_PLAY} is the first whose default targetSdk meets it. Below that the "
+      "bundle is refused at upload, after the build minutes are spent — and API "
+      f"{PLAY_TARGET_API} also needs AGP 8.9.1+, which an older SDK does not carry.")
+control("R11.1", int(re.search(r"(\d+)", "~52.0.0").group(1)) >= MIN_EXPO_SDK_FOR_PLAY)
+
+# The requirement itself must stay READABLE here, not be reduced to a number nobody can date. The
+# next deadline is the one this check exists to be ready for.
+_own_src = read(pathlib.Path(__file__))
+check("R11.2 the requirement says whose it is and when it started",
+      "2026-08-31" in _own_src and "Play" in _own_src,
+      "the Play target-API requirement is declared as a bare number with no owner and no date, so "
+      "the next person cannot tell whether it is current. Say which store, which level, from when.")
+control("R11.2", "2026-08-31" in "PLAY_TARGET_API = 36")
+
+# Node 20 is on EAS CLI's deprecation path ("a future release of EAS CLI will require Node.js 22 or
+# newer" — printed on the 2026-12-06 build). A warning today is a dead button the morning it stops
+# being a warning, and the owner has no terminal to debug it from.
+_mobile_wfs = sorted((ROOT / ".github/workflows").glob("mobile-*.yml"))
+_old_node = sorted(w.name for w in _mobile_wfs if 'node-version: "20"' in read(w))
+check("R11.3 every mobile workflow runs a Node the EAS CLI still supports",
+      _old_node == [],
+      f"these workflows still ask for Node 20, which the EAS CLI has deprecated: {_old_node}. "
+      "The frontend's own jobs are a separate question and are not covered here.")
+control("R11.3", sorted(["mobile-x.yml"]) == [])
+
 
 
 

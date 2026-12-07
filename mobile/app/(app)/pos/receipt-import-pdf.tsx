@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import * as DocumentPicker from 'expo-document-picker'
-import * as FileSystem from 'expo-file-system'
+import { File } from 'expo-file-system'
 import * as Print from 'expo-print'
 
 import {
@@ -54,7 +54,9 @@ export default function ReceiptImportPdf() {
     setBusy('parse')
     setSavedId(null)
     try {
-      const b64 = await FileSystem.readAsStringAsync(res.assets[0].uri, { encoding: FileSystem.EncodingType.Base64 })
+      // expo-file-system 19 (Expo SDK 54) replaced readAsStringAsync/EncodingType with the
+      // File object. `base64()` is the same read, and the legacy entry point is deprecated.
+      const b64 = await new File(res.assets[0].uri).base64()
       const r = await previewStructuredReceipt(source, b64)
       setDoc(r.document)
       setNotes('')
