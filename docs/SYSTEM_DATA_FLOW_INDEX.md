@@ -7714,7 +7714,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 ## 17. Cross-reference: by ENDPOINT (high-value)
 
 
-- `GET /commcalc/shipment-recon` — THE SHIPMENT RECONCILIATION: what the carrier BILLED against what the till RANG, at **day × declared service**, plus the invoices a payment is made from. **It is a COUNT match and the response says so in its own `notes`** — measured live 2026-12-07, the invoice carries a tracking number on every shipment line and the POS export carries none, so there is nothing to join one package to one sale on. Verdicts are PURE in `commcalc/shipment_recon.py`; "which declared service is this feed line" is `pos_report_feed.match_metric` (the existing one home and its ladder) over each SOURCE's own `portal_calibration.line_map`, so the invoice's *Next Day Air* and the till's *NDA* are one service because the tenant said so and not because this report decided. The declared catalog is `closing.router._metric_catalog`, handed in as a REQUIRED argument: a company that has declared nothing identifies nothing and is told so, never falling back to another tenant's words. **Which metrics this carrier bills at all** is the invoice source's own `line_map`, so a service the carrier never bills (printing) is LISTED rather than shown as a gap — it read as "10 sold, 0 billed, gap 10" before that. Each absence has its own sentence: no invoice landed, no till rows landed, a service nobody declared, a line that names no store. Standard filters `date_from` / `date_to` / `days` / `store` / `market`; the caller's own reach (`scope_keyset`) is applied BEFORE them so a filter can never widen it. Send bar: `notify/report_registry.REPORTS["shipment_recon"]`. Lock: `harness_shipment_recon.py` (67) (§COMMCALC-102).
+- `GET /commcalc/shipment-recon` — THE SHIPMENT RECONCILIATION: what the carrier BILLED against what the till RANG, at **day × declared service**, plus the invoices a payment is made from. **It is a COUNT match and the response says so in its own `notes`** — measured live 2026-12-07, the invoice carries a tracking number on every shipment line and the POS export carries none, so there is nothing to join one package to one sale on. Verdicts are PURE in `commcalc/shipment_recon.py`; "which declared service is this feed line" is `pos_report_feed.match_metric` (the existing one home and its ladder) over each SOURCE's own `portal_calibration.line_map`, so the invoice's *Next Day Air* and the till's *NDA* are one service because the tenant said so and not because this report decided. The declared catalog is `closing.router._metric_catalog`, handed in as a REQUIRED argument: a company that has declared nothing identifies nothing and is told so, never falling back to another tenant's words. **Which metrics this carrier bills at all** is the invoice source's own `line_map`, so a service the carrier never bills (printing) is LISTED rather than shown as a gap — it read as "10 sold, 0 billed, gap 10" before that. Each absence has its own sentence: no invoice landed, no till rows landed, a service nobody declared, a line that names no store. Standard filters `date_from` / `date_to` / `days` / `store` / `market`; the caller's own reach (`scope_keyset`) is applied BEFORE them so a filter can never widen it. Send bar: `notify/report_registry.REPORTS["shipment_recon"]`. Lock: `harness_shipment_recon.py` (71) (§COMMCALC-102).
 - `POST /commcalc/pos-report/upload` — land a DELIVERED report that arrived as a file, through the SAME ingest the pull uses. **Which ingest is the registry's answer, not one module's**: it looks the source's `processor` up in `router._DELIVERY_INGESTS` and refuses a kind that has no ingest by NAMING the kinds it accepts, derived from the registry so the sentence cannot go stale. Hard-wired to the POS-report connector, this door refused the owner's weekly carrier invoice outright — the only hand-upload door on the platform for a delivered report worked for exactly one of the three feeds that answer the same contract. `shows_in` is read off the module that actually landed the file, so a feed that writes elsewhere links there and a feed with no single table says nothing rather than pointing at another feed's screens. `org_id` is a QUERY parameter and must never become a `Form` field (§CORE-64). The name is kept for its existing callers; the door is no longer POS-only (§COMMCALC-102.7).
 
 - `POST /storeops/dropoff-label/read-batch` · `POST …/barcodes` — up to 25 label photos → every reference each one yields, each with its provenance; then the confirmed references → a printable code each and one audit row each. A decoded barcode is a FACT (Code 128 carries its own check symbol) and needs no declaration from the tenant; a reference read off the printed text is a SUGGESTION, always `confirm_required`, with its look-alike characters named. An unread photo is NAMED, never folded into a total. Singular siblings `…/read` and `…/barcode`; `GET …/barcode.svg` is the renderer alone; `GET …/scans` is org-scoped at the query, and is the one
@@ -62111,6 +62111,33 @@ the owner's to rule on, and nothing here widens it.
 **What was NOT done, so nobody records this as complete:** `security_probe.py`'s three personas were
 not run against this surface, because it is not deployed. It enters the probe rotation once it is on
 `main` and should be probed on the next run.
+
+### §COMMCALC-102.9b THE ROW READER PAGED AN UNORDERED SET (found by CI on `main`, fixed 2026-12-07)
+
+`harness_feed_read_lock.py`'s C1 — *"every unordered paged read in `backend/app` is counted"* — went
+red on the merge commit `57639ff`: the pin is 95 and the tree held 96. The 96th was this report's own
+`router._recon_rows`, which cut its own pages with `.range(off, off + page - 1)` and **no ORDER BY**,
+and wrapped the page in `except Exception: return out`. Both halves of that are the §CORE-05 class
+exactly: Postgres promises no row order without `ORDER BY`, so a second page is a second plan and the
+backend may serve one row twice and another never (measured live 2026-10-14 on
+`commcalc.prospect_feed_row`: 137,374 rows read, **88,294 distinct**), and a page loop that swallows
+its own exception turns a failed read into a short answer. On a reconciliation both failures are
+worse than elsewhere, because a row that was never served reads as a **gap on the other side** —
+*"sold, not billed"* — so the report would have invented discrepancies and, through the incentive
+tie-in, somebody's pay.
+
+The fix is not a higher pin. `_recon_rows` now dereferences the one home, `core/feed_read.read_all`,
+which appends the stable key on every page and raises `IncompleteRead` rather than returning a
+scrambled or partial feed; the pin stays at **95** and the lock is green with no edit to it.
+`harness_shipment_recon.py` §H2 asserts the dereference, that the reader holds no `.range(` of its
+own, and — by PARSING the body, so the word *exception* in prose cannot satisfy it — that it catches
+nothing. Re-measured live afterwards on NY LOGISTICS, 1 Nov – 7 Dec: 98 till rows, **98 distinct
+ids**, unchanged.
+
+**The lesson for the next reader:** a green PR is not a green `main`. This check ran on the pull
+request and is reported `failure` on five heads including the one that was merged, while a poll of
+the same sha returned 29 success / 1 skipped with no failures — so the merge gate was read from an
+incomplete answer. Read the check runs on the MERGE COMMIT before calling a merge done.
 
 ### §COMMCALC-102.10 LOCKED
 
