@@ -277,7 +277,7 @@ def reap_stale(*, hours=REAP_AFTER_HOURS_DEFAULT, limit=500, client=None):
 
 #: THE NAMED MARKER a refused duplicate carries, in the `skipped` column of both ingest journals.
 #: Spelled ONCE here, where it is written, and dereferenced by every reader of it — the sweep's
-#: outcome ladder and `commcalc/report_arrival.classify` (§COMMCALC-104). Three literals of one
+#: outcome ladder and `commcalc/report_arrival.classify` (§COMMCALC-105). Three literals of one
 #: marker is how a reader starts disagreeing with the writer about what happened.
 DUPLICATE_MARKER = "duplicate_file"
 

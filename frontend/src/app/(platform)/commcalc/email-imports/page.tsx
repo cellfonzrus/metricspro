@@ -107,7 +107,7 @@ interface ImportResult {
 }
 
 // HOW EACH ARRIVAL STATE IS COLOURED. The states themselves and their words come from the backend
-// (`commcalc/report_arrival`, §COMMCALC-104) — this is only the tone, and a state with no tone
+// (`commcalc/report_arrival`, §COMMCALC-105) — this is only the tone, and a state with no tone
 // declared renders in the ordinary text colour rather than being dropped.
 const STATE_TONE: Record<string, string> = {
   ok: '#16794a', partial: '#b45309', superseded: 'var(--text3)', duplicate: 'var(--text3)',
@@ -1179,7 +1179,7 @@ export default function EmailImportsPage() {
             </div>
           )}
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 10, fontSize: 12 }}>
-            {/* THE STATES AND THEIR WORDS ARE THE BACKEND'S (§COMMCALC-104). This was a hard-coded
+            {/* THE STATES AND THEIR WORDS ARE THE BACKEND'S (§COMMCALC-105). This was a hard-coded
                 list of five, and the journal writes eight: `superseded`, `duplicate` and anything
                 nobody has classified could not appear here whatever the tally said. The order and
                 the labels now arrive with the counts, from the one classifier. */}

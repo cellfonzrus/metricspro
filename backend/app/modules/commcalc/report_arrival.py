@@ -1,4 +1,4 @@
-"""AN ARRIVAL IS NOT AN IMPORT UNTIL SOMETHING READS IT — the one home (index §COMMCALC-104). PURE.
+"""AN ARRIVAL IS NOT AN IMPORT UNTIL SOMETHING READS IT — the one home (index §COMMCALC-105). PURE.
 
 Sanjot, 2026-12-07: *"kpi reports are ingested in emails , how to see them in the portal , create a
 proper workflow ot see the new reports ingested and make them useful"*.

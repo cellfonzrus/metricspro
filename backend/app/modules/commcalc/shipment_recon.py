@@ -86,6 +86,21 @@ STORE_UNKNOWN_NOTE = ("Some lines here name no store of their own, so a store or
 #: INVOICE source's own `line_map`, the same declaration that tells the reader what *Next Day Air*
 #: means. A metric outside it is listed here instead of reconciled, because a gap against a side that
 #: never bills it is not a gap.
+#: Said when the statement's own source declares NO wording at all. Measured live 2026-12-07: the
+#: billing source's `portal_calibration` held no `line_map`, so `billable_metrics` was EMPTY — and an
+#: empty set is "we have not been told", not "this carrier bills nothing". `reconcile` reads it as
+#: no filter and therefore reconciles every service the tenant counts, printing included, which is
+#: how a non-shipment service reads as a gap the carrier failed to pay for. The rows are still shown,
+#: because hiding them would hide the invoice; what is withheld is the CLAIM that a gap is a finding.
+#: (The pay path refuses to act on this set for the same reason — `shipment_authority` treats an
+#: empty billable set as unknown and moves nothing.)
+NO_BILLING_VOCABULARY_NOTE = (
+    "This carrier's feed has no wording declared for it yet, so nothing below is known to be a "
+    "service this carrier bills at all. Every gap shown is therefore unverified: a service the "
+    "carrier never bills looks exactly like one it billed nothing for. Map this carrier's own "
+    "wording to the services you count on its feed's settings, and these rows become real "
+    "verdicts.")
+
 NOT_BILLED_NOTE = ("These are services this company counts that this carrier does not bill for at "
                    "all, so there is nothing to reconcile them against. They are listed rather than "
                    "shown as a gap.")
@@ -154,6 +169,38 @@ def _side(lines, *, side, catalog, line_map, label_field, day_field, count_field
     return out, unmatched, reps, read
 
 
+def billed_side(invoice_lines, *, catalog, line_map=None):
+    """THE BILL'S OWN SIDE, folded to `{(day, metric_key): {count, amount, lines}}`. PURE.
+
+    One home for "how a carrier statement line is read" — which column is the service, which is the
+    charge day, which is the quantity and which is the money. `reconcile` reads the bill THROUGH
+    here, and so does the pay path, so the count a rep is paid on and the count the report shows can
+    never come from two different readings of the same statement.
+
+    Returns `(billed, unmatched, lines_read)`.
+    """
+    billed, unmatched, _no_reps, read = _side(
+        invoice_lines, side=SIDE_INVOICE, catalog=catalog, line_map=line_map or {},
+        label_field="service", day_field="charge_date", count_field="quantity",
+        money_fields=("amount",))
+    return billed, unmatched, read
+
+
+def billable_metrics(line_map, billed=None):
+    """WHICH SERVICES THIS CARRIER BILLS AT ALL — the invoice source's OWN declaration, plus anything
+    it has actually billed. PURE.
+
+    Not a new vocabulary to invent: it is the same `portal_calibration.line_map` that tells the
+    reader what the statement's wording means. A service outside it is one the carrier does not bill,
+    so its silence is not a gap and may never reduce anybody's pay — see `NOT_BILLED_NOTE`. An EMPTY
+    set means the tenant has declared nothing on the invoice source, and a caller must read that as
+    "unknown", never as "nothing is billable".
+    """
+    out = {str(v or "").strip() for v in (line_map or {}).values() if str(v or "").strip()}
+    out |= {key for _day, key in (billed or ())}
+    return out
+
+
 def reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map=None, pos_line_map=None,
               store_blind=False):
     """The reconciliation: `{rows, unmatched, by_rep, summary, notes}`. PURE, no DB, no network.
@@ -168,10 +215,8 @@ def reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map=None, pos_l
     """
     labels = {str(m.get("key") or "").strip(): (m.get("label") or m.get("key") or "")
               for m in (catalog or ()) if m.get("key")}
-    billed, inv_unmatched, _no_reps, inv_read = _side(
-        invoice_lines, side=SIDE_INVOICE, catalog=catalog, line_map=invoice_line_map or {},
-        label_field="service", day_field="charge_date", count_field="quantity",
-        money_fields=("amount",))
+    billed, inv_unmatched, inv_read = billed_side(
+        invoice_lines, catalog=catalog, line_map=invoice_line_map)
     sold, pos_unmatched, reps, pos_read = _side(
         pos_lines, side=SIDE_POS, catalog=catalog, line_map=pos_line_map or {},
         label_field="product_desc", day_field="trans_date", count_field="quantity",
@@ -179,8 +224,7 @@ def reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map=None, pos_l
 
     # WHICH METRICS THIS CARRIER BILLS — the invoice source's OWN declaration, plus anything it has
     # actually billed. A key outside it is not reconciled: see `NOT_BILLED_NOTE`.
-    billable = {str(v or "").strip() for v in (invoice_line_map or {}).values() if str(v or "").strip()}
-    billable |= {key for _day, key in billed}
+    billable = billable_metrics(invoice_line_map, billed)
     rows, not_billed = [], {}
     for day, key in sorted(set(billed) | set(sold)):
         if billable and key not in billable:
@@ -214,6 +258,8 @@ def reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map=None, pos_l
         notes.append(UNDECLARED_NOTE)
     if not_billed:
         notes.append(NOT_BILLED_NOTE)
+    if labels and not billable:
+        notes.append(NO_BILLING_VOCABULARY_NOTE)
     if store_blind:
         notes.append(STORE_UNKNOWN_NOTE)
     notes.append(REP_BASIS_NOTE)
@@ -238,4 +284,8 @@ def reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map=None, pos_l
         "not_billed_metrics": len(not_billed),
     }
     return {"rows": rows, "unmatched": unmatched, "by_rep": by_rep, "summary": summary,
+            # The billable set ITSELF, not just its size, because the pay path and anything that
+            # rules on these rows must ask the same question of the same answer rather than
+            # recomputing it from a line_map that may since have been re-read.
+            "billable": sorted(billable),
             "not_billed_by_carrier": [v for _k, v in sorted(not_billed.items())], "notes": notes}

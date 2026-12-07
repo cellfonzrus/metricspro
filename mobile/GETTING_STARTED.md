@@ -130,7 +130,11 @@ eas build --platform android --profile preview
 iPhones don't sideload freely, so use Apple's **TestFlight**:
 
 1. Enroll in the **Apple Developer Program** ($99/yr).
-2. In **App Store Connect**, create the app (name **MetricsPro**, bundle id **`com.metricspro.app`**).
+2. In **App Store Connect**, create the app (name **MetricsPro**, bundle id
+   **`com.metricspro.app`**). On **Google Play** the same app is
+   **`playstore.metricspro.tech`** — the two stores deliberately disagree, and neither id can
+   be changed once a record carries it. Both are declared once, as `STORE_APP_ID` in
+   `app.config.ts`; see index §CORE-29.8 before "fixing" either.
 3. Fill your Apple details into `eas.json` → `submit.production.ios` (Apple ID, App Store Connect app
    id, Team id).
 4. Build and upload:

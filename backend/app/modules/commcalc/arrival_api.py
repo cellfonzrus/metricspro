@@ -1,4 +1,4 @@
-"""THE ENDPOINT for "what reports arrived, and can anybody see them" (index §COMMCALC-104).
+"""THE ENDPOINT for "what reports arrived, and can anybody see them" (index §COMMCALC-105).
 
 Sanjot, 2026-12-07: *"kpi reports are ingested in emails , how to see them in the portal , create a
 proper workflow ot see the new reports ingested and make them useful"*.
@@ -9,7 +9,7 @@ Email Imports asks *"what did THIS inbox do"*, and the sweep's status line asks 
 run go"*. None of them answers the question somebody actually has when a report is emailed in —
 *"did today's file arrive, and where do I look at the numbers"* — and the production measurement that
 started this work found a tenant's KPI report landing daily into a landing nothing reads, with every
-one of those three surfaces green. See §COMMCALC-104.
+one of those three surfaces green. See §COMMCALC-105.
 
 EVERY FACT IS READ FROM ITS OWN HOME, never re-derived here:
 

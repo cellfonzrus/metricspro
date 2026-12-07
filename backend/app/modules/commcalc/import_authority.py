@@ -74,7 +74,7 @@ SECRET_GATES = (_CRON_SECRET_PARAM,)
 SURFACE_MARKERS = (
     "/email-sweep", "/ftp-sweep", "/dlar/sweep", "/b2b/sweep", "/epay/sweep", "/vip/sweep",
     "/data-sources", "/data-source/", "/custom-import", "/custom-import-types",
-    # The arrivals board (§COMMCALC-104) names the attachments a mailbox received and the reports
+    # The arrivals board (§COMMCALC-105) names the attachments a mailbox received and the reports
     # they were filed as — the same audience as the mailbox screen itself, so it is swept here.
     "/report-arrivals",
 )

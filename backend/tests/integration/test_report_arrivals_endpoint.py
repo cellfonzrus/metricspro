@@ -1,4 +1,4 @@
-"""Integration: the arrivals board, through the REAL app (§COMMCALC-104).
+"""Integration: the arrivals board, through the REAL app (§COMMCALC-105).
 
 Real routing, real middleware, the real endpoint body — over the in-memory database double, with
 conftest blocking every outbound socket. There is no staging Supabase, so "integration" here means

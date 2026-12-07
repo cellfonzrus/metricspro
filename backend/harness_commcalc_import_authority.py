@@ -317,7 +317,7 @@ print("\n§F  no gated handler is reached IN-PROCESS without the caller's token 
 # This is the LOCK on that, not a one-off check: a third caller appearing tomorrow reds the build.
 import ast as _ast                                                          # noqa: E402
 
-# THE SCAN READS THE MODULE'S OWN FILES, not one hand-named path (§COMMCALC-104). It used to parse
+# THE SCAN READS THE MODULE'S OWN FILES, not one hand-named path (§COMMCALC-105). It used to parse
 # `router.py` alone, which was true of the surface on the day it was written and stopped being true
 # the first time a board on this surface shipped in a file of its own: its handler asked the gate,
 # the scan could not see it, and §F would have gone on reporting a complete answer about an

@@ -1,4 +1,4 @@
-"""BUILD GATE + DB-FREE PROOF — an arrival is not an import until something reads it (§COMMCALC-104).
+"""BUILD GATE + DB-FREE PROOF — an arrival is not an import until something reads it (§COMMCALC-105).
 
 No database, no network: the real modules, exercised directly.
 

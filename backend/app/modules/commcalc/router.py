@@ -29,7 +29,7 @@ from app.modules.core import relation_home as _relation_home   # 2026-10-31 — 
 from app.modules.commcalc import pay_data_quality as _pdq   # 2026-10-06 — THE pay-feed balance: placed, or reported unplaced (index §19.48)
 from app.modules.commcalc import device_reimb_recon as _drr   # 2026-10-08 — ePay-paid vs distributor-claimed device reimbursement (index §19.52; pure)
 from app.modules.commcalc import carrier_device_money as _cdm   # THE device-financing dollars per device (index §COMMCALC-44)
-from app.modules.commcalc import report_arrival as _report_arrival   # 2026-12-07 — THE one home for what an ingest-journal row says happened, and whether anybody can read what arrived (index §COMMCALC-104; pure)
+from app.modules.commcalc import report_arrival as _report_arrival   # 2026-12-07 — THE one home for what an ingest-journal row says happened, and whether anybody can read what arrived (index §COMMCALC-105; pure)
 from app.modules.commcalc import report_status   # 2026-11-10 — THE per-report sweep verdict writer (index §COMMCALC-68)
 from app.modules.commcalc import month_trend as _month_trend   # 2026-11-12 — THE "what is this month trending to" window, factor and verdict (index §COMMCALC-72)
 from app.modules.commcalc.calculator import calc_rep_commissions, parse_period, safe_float, classify_line
@@ -1534,7 +1534,7 @@ async def _upload_file_impl(
             diag = b2b_sweep.inventory_diagnostics(rows)
             ddiag = b2b_sweep.device_diagnostics(rows)
             found = ', '.join(str(c) for c in diag['columns'][:25]) or '(no columns — empty/misread file)'
-            # THE MARKER IS DEREFERENCED, never typed twice (§COMMCALC-104): this sentence is read
+            # THE MARKER IS DEREFERENCED, never typed twice (§COMMCALC-105): this sentence is read
             # back by `report_arrival.classify` to tell a 0-row PARSE from a guard REFUSAL, and a
             # writer and a reader of one sentence that each spell it eventually disagree.
             note = (f"{_report_arrival.PARSE_SKIP_MARKER} stores + 0 devices from {diag['n_rows']} row(s) — need either a STORE "
@@ -42453,7 +42453,7 @@ def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14,
         except Exception:
             pass
     proc = q.execute().data or []
-    # WHAT A JOURNAL ROW MEANS IS ASKED, NOT RE-DERIVED (index §COMMCALC-104). This was an if/elif
+    # WHAT A JOURNAL ROW MEANS IS ASKED, NOT RE-DERIVED (index §COMMCALC-105). This was an if/elif
     # ladder here, the only copy — and it had no branch for two of the statuses the journal writes
     # (`superseded`, `duplicate`), so a run whose every attachment was superseded tallied as nothing
     # at all. `commcalc/report_arrival.tally` is the one home; the three branches that existed keep
@@ -42467,7 +42467,7 @@ def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14,
 
     return {"days": day_list, "window_days": days, "from": start.isoformat(), "to": today.isoformat(),
             "recent_counts": counts, "recent": proc[:20],
-            # THE WORDS AND THE ORDER COME WITH THE COUNTS (§COMMCALC-104). The screen used to carry
+            # THE WORDS AND THE ORDER COME WITH THE COUNTS (§COMMCALC-105). The screen used to carry
             # its own list of five states and their labels, so the three the journal writes and that
             # list omitted were invisible there however the tally counted them — a second copy of
             # the same fact, one screen along. It renders what this names, and nothing else.
@@ -43117,6 +43117,7 @@ _SOURCE_SCRAPERS[_SUPPLIER_INVOICE_CONNECTOR] = _supplier_invoice_scraper
 # `notify.report_filters`, the market to `_store_market_resolver`, the declared catalog to
 # `pos_report_sweep._catalog`, the per-source wording to `pos_report_sweep._line_map`.
 from app.modules.commcalc import shipment_recon as _shipment_recon  # noqa: E402
+from app.modules.commcalc import shipment_authority as _shipment_authority  # noqa: E402
 
 _RECON_DEFAULT_DAYS = 30     # the look-back when the caller names no window. A LOOK-BACK, not a
                              # vocabulary: the permitted kind of house default (RULE TWO). The
@@ -43308,6 +43309,25 @@ def get_shipment_recon(date_from: str = "", date_to: str = "", store: str = "", 
         store_blind=store_blind)
     if clamped:
         out["notes"].append(_shipment_recon.WINDOW_CLAMPED_NOTE)
+    # WHICH SIDE PAYS is the owner's ruling (2026-12-07, *"invocie wins"*), declared per org and
+    # resolved in ONE home. The reconciliation itself stays neutral — it reports three verdicts and
+    # names no winner — and the authority DECORATES its rows, so the two counts that produced a
+    # payable figure are still on the row beside it. Nothing here is persisted and nobody is paid by
+    # reading this report.
+    ship_declared, ship_pending = _declared_shipment_authority(client, org_id)
+    out["rows"], ship_summary = _shipment_authority.rule_on_rows(
+        out["rows"], ship_declared,
+        covered_days=_shipment_authority.days_a_bill_covers(invoice_lines),
+        billable=out.get("billable") or ())
+    out["summary"].update(ship_summary)
+    out["shipment_authority_declared"] = ship_declared
+    # The standing declaration needs mig 1151; until it lands the column cannot be read and the
+    # report says so rather than reporting "the till answers" as a settled choice.
+    out["shipment_authority_declaration_pending"] = ship_pending
+    out["shipment_authority_options"] = [
+        {"value": a, "label": _shipment_authority.AUTHORITY_LABELS[a]}
+        for a in _shipment_authority.AUTHORITIES]
+    out["notes"].append(ship_summary["shipment_authority_note"])
     out["filters"] = {"date_from": lo, "date_to": hi, "store": store, "market": market,
                       "days": days}
     out["invoices"] = _recon_invoices(client, org_id, lo, hi)
@@ -52627,6 +52647,13 @@ def get_daily_incentive(close_date: str, store_code: str = "", metric_source: st
         lines = _metric_lines(client, org_id, store_code, close_date)
     declared = _mc.declared(cat, row, lines)
     per_emp = _mc.by_employee(cat, lines)
+    # WHEN THE CARRIER'S BILL AND THE TILL DISAGREE ABOUT A DAY'S SHIPMENTS, WHICH ONE PAYS is the
+    # org's own declaration, resolved in one home (§COMMCALC-105). It moves COUNTS and never money,
+    # and it moves nothing at all for a tenant that has not declared it — which is every tenant
+    # until an operator does. The engine below is untouched: it measures whatever counts it is given,
+    # exactly as it does for the feed half above.
+    declared, per_emp, ship_trail = _shipment_authority_for_day(
+        client, org_id, close_date, cat, declared, per_emp)
     hours, roster, hours_detail = _incentive_hours_for_day(client, org_id, store_code,
                                                              close_date)
     # WHETHER that money counts is the org's own declaration, resolved in one home (§COMMCALC-84).
@@ -52648,6 +52675,10 @@ def get_daily_incentive(close_date: str, store_code: str = "", metric_source: st
     result["store_code"] = store_code
     result["hours"] = hours
     result["declared"] = declared
+    # The PER-PERSON declared counts, beside the store-day's. Carried because the shipment authority
+    # can move them (it spreads a day's payable count over the reps the till named), and a figure
+    # that moved somebody's pay has to be visible next to the trail that explains it.
+    result["declared_by_employee"] = per_emp
     result["metrics"] = cat
     result["metric_source"] = source
     result["metric_source_declared"] = src_declared
@@ -52663,6 +52694,7 @@ def get_daily_incentive(close_date: str, store_code: str = "", metric_source: st
     # WHAT THE REVENUE FIGURE INCLUDES, in words, beside the figure. A revenue number shown without
     # this cannot be reconciled against the report the operator is holding — which is how $22,653.31
     # of one tenant's October went unnoticed.
+    result.update(ship_trail)
     result["revenue_scope"] = scope
     result["revenue_scope_declared"] = scope_declared
     result["revenue_scope_overridden"] = bool(revenue_scope)
@@ -52712,6 +52744,68 @@ def _declared_revenue_scope(client, org_id):
     except Exception:
         return "", True
     return (str((rows[0] if rows else {}).get("declared_revenue_scope") or "").strip(), False)
+
+
+def _shipment_authority_for_day(client, org_id, close_date, catalog, declared_map, per_employee):
+    """Apply the org's declared SHIPMENT AUTHORITY to one store-day's counts (owner 2026-12-07,
+    *"invocie wins"*). Returns `(declared_map, per_employee, trail)`.
+
+    IT COMPOSES; IT DOES NOT RE-DERIVE (the duplicate-check gate):
+      · the policy — which side pays, and the three zeros that must never reduce pay — is
+        `commcalc/shipment_authority`, the one home, proof `harness_shipment_authority.py`;
+      · the statement is read through `shipment_recon.billed_side`, the SAME fold the reconciliation
+        report reads it with, so a rep cannot be paid on one reading of a bill while the report shows
+        another;
+      · which services this carrier bills at all is `shipment_recon.billable_metrics` over the
+        invoice source's own `portal_calibration.line_map` — the tenant's declaration, required, with
+        no house vocabulary behind it (owner 2026-10-30);
+      · the window read is the ONE day, through `_recon_rows`, which pages through
+        `core/feed_read.read_all`.
+
+    DEGRADES TO TODAY'S BEHAVIOUR at every step a tenant has not completed: no declaration (mig 1151
+    unapplied or the column unset), no statement table, no `line_map` on the invoice source, or no
+    bill covering this day — each leaves every figure exactly as the reps declared it, and the trail
+    says which. A tenant that has declared nothing here cannot be moved by this function at all."""
+    declared, pending = _declared_shipment_authority(client, org_id)
+    billed_counts, landed, billable = {}, False, set()
+    if _shipment_authority.invoice_wins(declared):
+        day = str(close_date)[:10]
+        inv = _recon_rows(client, "supplier_invoice_line", "charge_date", org_id, day, day)
+        line_map = _recon_line_map(client, org_id, _supplier_invoice_sweep.CONNECTOR)
+        billed, _unmatched, _read = _shipment_recon.billed_side(
+            inv, catalog=catalog, line_map=line_map)
+        billed_counts = {key: cell["count"] for (_d, key), cell in billed.items()}
+        billable = _shipment_recon.billable_metrics(line_map, billed)
+        landed = day in _shipment_authority.days_a_bill_covers(inv)
+    dec, emp, trail = _shipment_authority.rule_on_day(
+        declared_map, per_employee, declared, billed_counts=billed_counts,
+        invoice_landed=landed, billable=billable)
+    trail["shipment_authority_declared"] = declared
+    # The standing declaration needs mig 1151; until it lands the column cannot be read and the
+    # answer says so rather than reporting "the till answers" as a settled choice.
+    trail["shipment_authority_declaration_pending"] = pending
+    trail["shipment_authority_options"] = [
+        {"value": a, "label": _shipment_authority.AUTHORITY_LABELS[a]}
+        for a in _shipment_authority.AUTHORITIES]
+    return dec, emp, trail
+
+
+def _declared_shipment_authority(client, org_id):
+    """(the org's declared shipment authority, whether its column is still missing).
+
+    The third of the family, after `_declared_metric_authority` (mig 1124) and
+    `_declared_revenue_scope` (mig 1126), and degrading for the same reason: code deploys on merge
+    here while a migration waits for the owner, so a read of a column that does not exist yet must
+    answer "nothing declared" — which resolves to today's behaviour for every tenant — rather than
+    500 at the point a rep opens the screen. The second half of the pair says the column is missing,
+    so a surface can tell "they chose the till" from "they have not been able to choose yet"."""
+    try:
+        rows = (client.schema("commcalc").table("commission_org_config")
+                .select("declared_shipment_authority").eq("org_id", org_id).limit(1)
+                .execute().data) or []
+    except Exception:
+        return "", True
+    return (str((rows[0] if rows else {}).get("declared_shipment_authority") or "").strip(), False)
 
 
 def _incentive_shortfall_payload(client, org_id, period, *, store_code="", metric_source="",
@@ -55969,7 +56063,7 @@ from app.modules.commcalc.email_feed_api import router as _email_feed_router  # 
 router.include_router(_email_feed_router)
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-# THE ARRIVALS BOARD — "what reports arrived, and can anybody see them" (no migration, §COMMCALC-104)
+# THE ARRIVALS BOARD — "what reports arrived, and can anybody see them" (no migration, §COMMCALC-105)
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 # Mounted here for the same two reasons as the board above: main.py is shared and no agent edits it
 # (AGENT_CONTRACT §1), and that module asks THIS one for the import-channel gate and the custom-

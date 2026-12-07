@@ -1,4 +1,4 @@
-"""Unit: an ARRIVAL is not an import until something reads it (§COMMCALC-104).
+"""Unit: an ARRIVAL is not an import until something reads it (§COMMCALC-105).
 
 Sanjot, 2026-12-07: *"kpi reports are ingested in emails , how to see them in the portal , create a
 proper workflow ot see the new reports ingested and make them useful"*.

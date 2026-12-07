@@ -1578,7 +1578,7 @@ FACTS: dict[str, dict] = {
         # 119 lines of them on 2026-10-12), so this entry was written by hand.
         "callers": {
             'app/modules/closing/billpay_pickup.py': ('_outflow',),
-            'app/modules/closing/deposit_accountability.py': ('_day_variance', '_envelope_opened', '_row_variance'),
+            'app/modules/closing/deposit_accountability.py': ('_collected_figures', '_collected_total', '_day_variance', '_envelope_opened', '_row_variance'),
             'app/modules/closing/router.py': ('_pickup_actual',),
         },
     },

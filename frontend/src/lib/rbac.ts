@@ -1258,7 +1258,7 @@ export const NAV: NavGroup[] = [
     // report got. `workflow` makes it a tile in THIS group (§CORE-58) and gives every step screen
     // Back and Next through the one workflow index (§CORE-54).
     { href: '/commcalc/email-feed-workflow', label: 'Emailed Report Workflow', icon: '🧭', module: 'commissions', scopes: ['all'], tileOnly: true, workflow: 'email_feed_setup', tile: 'Emailed Report Workflow', blurb: 'Seven steps to a report that arrives by email being measured every day \u2014 leave it half-done and pick up where you left off.' },
-    // THE READING OF WHAT THOSE FEEDS DELIVERED (§COMMCALC-104). The workflow row above asks
+    // THE READING OF WHAT THOSE FEEDS DELIVERED (§COMMCALC-105). The workflow row above asks
     // "how far is this report's setup"; this one asks "what arrived, and can anybody see it" —
     // the question that had no surface at all until a tenant's KPI report landed daily into a
     // landing nothing reads and every health screen stayed green.
@@ -1628,7 +1628,7 @@ export const REPORT_DIRECTORY: [string, string][] = [
   // NOTE: do not name those config hrefs literally here — prove_import_health_nav.mjs asserts the
   // directory block does not CONTAIN that string, and a mention in a comment would trip it.
   ['/admin/fix-requests', 'admin'],
-  // WHAT ARRIVED, AND CAN ANYBODY READ IT (§COMMCALC-104). A report, not a config surface: it
+  // WHAT ARRIVED, AND CAN ANYBODY READ IT (§COMMCALC-105). A report, not a config surface: it
   // narrows with the standard bar, exports and sends like every other report, and states a
   // measured verdict per row. The feed CONFIG screens stay out of the directory, as the note
   // above says; this one is the reading of what those feeds delivered.
