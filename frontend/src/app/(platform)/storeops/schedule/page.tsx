@@ -6,7 +6,7 @@ import { api, localToday, parseLocalDate, addDays, mondayOf } from '@/lib/client
 import { apiCached, LOOKUP, CONFIG } from '@/lib/cache'
 import { ExportButtons, ExportPayload } from '@/lib/export'
 import { SendReportButton } from '@/lib/send-report'
-import { buildScheduleExport, hoursBetween, shiftHours } from '../lib/scheduleExport'
+import { buildScheduleExport, hoursBetween, shiftHours, scheduledEmployees, isEmployeeShift } from '../lib/scheduleExport'
 import { currentPeriodFromSettingsResponse } from '@/lib/pay-period'
 import { buildStoreMarket, marketsFromRoster } from '@/lib/store-market'
 
@@ -79,6 +79,11 @@ export default function SchedulePage() {
   const [allEmps, setAllEmps] = useState<Employee[]>([])       // whole-company roster — for the picker
   const [stores, setStores] = useState<Store[]>([])
   const [view, setView] = useState<'store' | 'employee'>('store')
+  // By-employee DEFAULT: only the people with a shift in the week on screen (owner 2026-12-07 —
+  // *"show only those employees whoa re schduled with an option to show all employees"*). The switch
+  // brings the whole filtered roster back, which is how a manager gives somebody their first shift
+  // of the week. Not persisted: a fresh open is the scheduled list, which is the asked-for default.
+  const [showAllEmps, setShowAllEmps] = useState(false)
   // Markets are MULTI-select so a market/district manager can build the schedule for every store
   // across all the markets he runs in one grid. Empty selection = all markets (the old default).
   const [filterMarkets, setFilterMarkets] = useState<string[]>([])
@@ -226,6 +231,13 @@ export default function SchedulePage() {
   const filteredEmps = employees.filter(e =>
     (selMkt.size === 0 || selMkt.has(mktOf.marketOf(e.home_store))) &&
     (!filterStore || e.home_store === filterStore))
+
+  // Who the by-employee grid actually LISTS. Through the one home in ../lib/scheduleExport, which the
+  // export also dereferences, so the screen and the printed document can never hold two answers to
+  // "who works this week". `shifts` is already exactly the displayed week's rows.
+  const displayedEmps = useMemo(
+    () => scheduledEmployees(filteredEmps, shifts, showAllEmps),
+    [filteredEmps, shifts, showAllEmps])
 
   const shiftsOf = (pred: (s: Shift) => boolean) => shifts.filter(pred)
 
@@ -431,26 +443,29 @@ export default function SchedulePage() {
       weekDates: weekDates.map(d => ({ iso: d, ...dayLabel(d) })),
       filterMarkets,
       filteredStores: filteredStores.map(s => ({ store_code: s.store_code })),
+      // The UNNARROWED list plus the switch — the builder applies the same `scheduledEmployees`
+      // the grid above does. Handing it a pre-narrowed list would let the two drift apart again.
       filteredEmps: filteredEmps.map(e => ({ name: e.name })),
+      showAllEmployees: showAllEmps,
       shifts,
     })
   }
 
   const today = localToday()
-  const rows = view === 'store' ? filteredStores : filteredEmps
+  const rows = view === 'store' ? filteredStores : displayedEmps
 
   // Footer totals for the CURRENTLY DISPLAYED (filtered) rows — per weekday column + a grand total.
   // Built from exactly the rows the grid shows, so narrowing the market/store filter narrows the total.
   const footer = useMemo(() => {
     const keys = new Set(view === 'store'
       ? filteredStores.map(s => s.store_code)
-      : filteredEmps.map(e => e.name))
+      : displayedEmps.map(e => e.name))
     const disp = shifts.filter(s => keys.has(view === 'store' ? s.store_code : s.employee_name))
     const perDay: Record<string, number> = {}
     let grand = 0
     for (const s of disp) { const h = shiftHrs(s); perDay[s.shift_date] = (perDay[s.shift_date] || 0) + h; grand += h }
     return { perDay, grand }
-  }, [shifts, filteredStores, filteredEmps, view])
+  }, [shifts, filteredStores, displayedEmps, view])
 
   // Render the chips of shifts inside one grid cell.
   const Cell = ({ date, cellShifts, onAdd, off }: { date: string; cellShifts: Shift[]; onAdd: () => void; off?: boolean }) => (
@@ -486,6 +501,17 @@ export default function SchedulePage() {
             <button className="btn" style={{ borderRadius: 0, border: 'none', background: view === 'store' ? 'var(--accent)' : 'transparent', color: view === 'store' ? 'var(--c-fg-ffffff)' : 'var(--text2)' }} onClick={() => setView('store')}>By store</button>
             <button className="btn" style={{ borderRadius: 0, border: 'none', background: view === 'employee' ? 'var(--accent)' : 'transparent', color: view === 'employee' ? 'var(--c-fg-ffffff)' : 'var(--text2)' }} onClick={() => setView('employee')}>By employee</button>
           </div>
+          {/* Only in the by-employee view: the by-store grid answers a different question (a store
+              with nobody on it is a coverage GAP and must keep its row). The count tells the manager
+              what the switch would add, so an empty week is never read as a broken filter. */}
+          {view === 'employee' && (
+            <label title="Unticked, the grid lists only the people with a shift this week."
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--text2)', whiteSpace: 'nowrap' }}>
+              <input type="checkbox" checked={showAllEmps} onChange={e => setShowAllEmps(e.target.checked)} />
+              Show all employees
+              <span style={{ color: 'var(--text3)' }}>({filteredEmps.length})</span>
+            </label>
+          )}
           {/* Multi-select markets: pick one or several markets to schedule a whole district at once. */}
           <div style={{ position: 'relative' }}>
             <button className="btn btn-secondary" onClick={() => setMktOpen(o => !o)}
@@ -600,7 +626,7 @@ export default function SchedulePage() {
                 const isStore = view === 'store'
                 const label = isStore ? r.store_code : r.name
                 const sub = isStore ? (r.market || r.address?.substring(0, 22)) : r.role
-                const rowShifts = isStore ? shiftsOf(s => s.store_code === r.store_code) : shiftsOf(s => s.employee_name === r.name)
+                const rowShifts = isStore ? shiftsOf(s => s.store_code === r.store_code) : shiftsOf(s => isEmployeeShift(s, r.name))
                 const total = rowShifts.reduce((a, s) => a + shiftHrs(s), 0)
                 // ZEBRA STRIPE — through the ONE HOME (`lib/surface.rowStripe`, index §CORE-37).
                 // This was `ri % 2 === 1 ? 'var(--surface2)' : 'white'` (owner 2026-11-26: *"cannot
@@ -629,7 +655,9 @@ export default function SchedulePage() {
               })}
               {rows.length === 0 && (
                 <tr><td colSpan={9} style={{ textAlign: 'center', padding: 40, color: 'var(--text3)' }}>
-                  No {view === 'store' ? 'stores' : 'employees'} match the filter.
+                  {view === 'employee' && !showAllEmps && filteredEmps.length > 0
+                    ? 'Nobody is scheduled this week. Tick “Show all employees” to list everyone and add a shift.'
+                    : `No ${view === 'store' ? 'stores' : 'employees'} match the filter.`}
                 </td></tr>
               )}
             </tbody>

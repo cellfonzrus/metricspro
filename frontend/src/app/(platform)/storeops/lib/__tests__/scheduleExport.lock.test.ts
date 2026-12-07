@@ -7,6 +7,11 @@
 //   1. THE PRINTED LINE IS A PERSON, never a store-day cell holding a list of names. That is the
 //      illegible form the owner reported on 2026-11-26, and it comes back the moment somebody puts
 //      a name into a day cell again "so you can see who it is".
+//   3. "WHO WORKS THIS WEEK" HAS ONE HOME, AND THE EXPORT CANNOT ANSWER IT ALONE. The by-employee
+//      view listed the whole filtered ROSTER, scheduled or not, so the printed week was mostly blank
+//      rows (owner 2026-12-07). The narrowing lives in `scheduledEmployees`; the page dereferences
+//      it instead of filtering itself, and `showAllEmployees` is a REQUIRED input so a caller cannot
+//      get a list without saying which one it asked for.
 //   2. "HOW LONG IS THIS SHIFT" HAS ONE HOME. The schedule grid had its own `hoursBetween` /
 //      `shiftHrs` while the export totalled `scheduled_hours || 0` — two answers, so an overnight
 //      shift read one way on screen and another in the emailed PDF. The page now dereferences
@@ -35,7 +40,7 @@ describe('lock 1 — the printed line is a person, not a grid cell', () => {
   const input: ScheduleExportInput = {
     view: 'store', weekStartLabel: 'November 23, 2026', weekStartIso: '2026-11-23',
     weekDates: week.map((iso, i) => ({ iso, dow: 'Mon', md: `11/${23 + i}` })),
-    filterMarkets: [], filteredStores: [{ store_code: 'ST-1' }], filteredEmps: [],
+    filterMarkets: [], filteredStores: [{ store_code: 'ST-1' }], filteredEmps: [], showAllEmployees: true,
     shifts: week.flatMap(d => names.map(n => ({
       employee_name: n, store_code: 'ST-1', shift_date: d,
       start_time: '09:00', end_time: '17:00', scheduled_hours: 8,
@@ -100,5 +105,73 @@ describe('lock 2 — "how long is this shift" has one home', () => {
     // parameter type, and the documented fallback inside `shiftHours` itself. A fourth is a second
     // answer to the question.
     expect((home.match(/scheduled_hours/g) || []).length).toBe(3)
+  })
+})
+
+describe('lock 3 — "who works this week" has one home and one switch', () => {
+  const week = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']
+  const base = (showAllEmployees: boolean): ScheduleExportInput => ({
+    view: 'employee', weekStartLabel: 'December 7, 2026', weekStartIso: '2026-12-07',
+    weekDates: week.map((iso, i) => ({ iso, dow: 'Mon', md: `12/${7 + i}` })),
+    filterMarkets: [], filteredStores: [], showAllEmployees,
+    filteredEmps: [{ name: 'Works Person' }, { name: 'Idle Person' }],
+    shifts: [{
+      employee_name: 'Works Person', store_code: 'ST-1', shift_date: '2026-12-07',
+      start_time: '09:00', end_time: '17:00', scheduled_hours: 8,
+    }],
+  })
+
+  it('an unscheduled person never reaches the printed document by default', () => {
+    expect(JSON.stringify(scheduleLines(base(false)))).not.toContain('Idle Person')
+  })
+
+  it('the switch is the ONLY thing that brings them back', () => {
+    expect(JSON.stringify(scheduleLines(base(true)))).toContain('Idle Person')
+  })
+
+  it('the document says which list it is, so a PDF reader can tell', () => {
+    expect(buildScheduleExport(base(false)).subtitle).toContain('scheduled only')
+    expect(buildScheduleExport(base(true)).subtitle).toContain('all employees')
+  })
+
+  it('the narrowing is in the home, not in the page', () => {
+    // A page that filters its own roster is a second copy: the export would keep printing the blank
+    // rows while the screen stopped showing them, which is exactly the §STOREOPS-13 sibling defect.
+    const page = code(PAGE)
+    expect(page).toMatch(/\bscheduledEmployees\(/)
+    expect(page).not.toMatch(/filteredEmps\s*\.filter\(/)
+    expect(page).not.toMatch(/shifts\.some\(/)
+    // and it must hand the builder the UNNARROWED list plus the switch
+    expect(page).toContain('showAllEmployees: showAllEmps')
+    expect(page).toMatch(/filteredEmps:\s*filteredEmps\.map/)
+  })
+
+  it('"is this shift theirs" is not re-asked anywhere on the page', () => {
+    const page = code(PAGE)
+    expect(page).toMatch(/\bisEmployeeShift\(/)
+    expect(page).not.toMatch(/s\.employee_name\s*===\s*r\.name/)
+  })
+
+  it('the switch exists on the screen, and only in the by-employee view', () => {
+    const page = code(PAGE)
+    expect(page).toContain('Show all employees')
+    expect(page).toMatch(/view === 'employee' && \(/)
+    expect(page).toMatch(/setShowAllEmps/)
+  })
+
+  it('showAllEmployees cannot acquire a default — a caller must say which list it wants', () => {
+    const home = code(HOME)
+    expect(home).toMatch(/showAllEmployees:\s*boolean\b/)
+    expect(home).not.toMatch(/showAllEmployees\s*\?\?/)
+    expect(home).not.toMatch(/showAllEmployees\s*=\s*(true|false)/)
+    expect(home).not.toMatch(/showAllEmployees\?:/)
+  })
+
+  it('the by-store view is untouched by the switch', () => {
+    const store: ScheduleExportInput = {
+      ...base(false), view: 'store', filteredStores: [{ store_code: 'ST-2' }],
+    }
+    const lines = scheduleLines(store)
+    expect(lines.some(l => l.store === 'ST-2')).toBe(true)
   })
 })
