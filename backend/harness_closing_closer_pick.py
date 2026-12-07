@@ -70,6 +70,16 @@ ok, why = cp.verdict(rep, "Anyone", set())
 check("A13 a rep with no name on file is refused, told why", not ok and "no name on file" in why)
 check("A14 own_names drops blanks", cp.own_names("", None, "  ") == set())
 
+def _raises(fn):
+    """True when `fn()` refuses rather than answering — used to prove a REQUIRED argument is really
+    required (a default would make every assertion above answerable with another module's words)."""
+    try:
+        fn()
+        return False
+    except Exception:
+        return True
+
+
 # ── B. the server asks it ────────────────────────────────────────────────────────────────────────
 print("B. the server asks it")
 router = read("backend/app/modules/closing/router.py")
@@ -81,9 +91,21 @@ write_at = min([i for i in (body.find(".insert("), body.find(".update(")) if i >
 check("B2 create_row calls _closer_gate before any write", 0 <= gate_at < write_at, "gate missing or after the write")
 g = re.search(r"def _closer_gate\(.*?\n(?=\ndef |\nasync def |@router\.)", router, re.S)
 gs = g.group(0) if g else ""
-check("B3 _closer_gate asks closer_pick.verdict", "closer_pick.verdict(perms, submitted_name, names)" in gs)
+# The two facts the rule needs — the caller's perms and the caller's own names — moved into
+# `_closer_verdict` on 2026-12-07 (§CORE-72) so the READS could ask the identical question. The
+# expectations are unchanged; they are asserted where the code now lives, and B3b pins that the gate
+# DEREFERENCES that one answer instead of resolving its own.
+v = re.search(r"def _closer_verdict\(.*?\n(?=\ndef |\nasync def |@router\.)", router, re.S)
+vs = v.group(0) if v else ""
+check("B3 the one answer asks closer_pick.verdict", "closer_pick.verdict(perms, person_name, names)" in vs)
+check("B3b _closer_gate dereferences it rather than resolving its own",
+      "_closer_verdict(client, org_id, authorization, submitted_name)" in gs
+      and "_caller_perms(" not in gs and "closer_pick.verdict(" not in gs)
 check("B4 own names = login full_name + employee record name",
-      "full_name" in gs and "employee_id" in gs and "closer_pick.own_names(" in gs)
+      "full_name" in vs and "employee_id" in vs and "closer_pick.own_names(" in vs)
+check("B4b a caller nobody could identify is refused BEFORE the rule is asked (§CORE-72)",
+      'if not perms.get("__resolved"):' in vs
+      and vs.find('__resolved') < vs.find("closer_pick.verdict("))
 # B5 (updated 2026-10-02, index §29.11): the gate no longer raises its own 403. It RETURNS one of
 # two declared refusal codes and `create_row` refuses through the one audited raise site, so the
 # refusal is recorded in commcalc.closing_attempt instead of vanishing — which is what made a
@@ -118,10 +140,61 @@ check("C5 otherwise the signed-in name, read-only, and never a draft's name",
 print("D. configurable per role")
 check("D1 DATA_GRANTS lists the key (Roles page tick box)", "{ key: '%s'" % cp.GRANT_KEY in rbac)
 
+
+# ── F. EVERY person-keyed closing READ asks the same one answer (§CORE-72) ────────────────────────
+# Added 2026-12-07 after the daily access pass measured a confined sales rep reading a COLLEAGUE's
+# closing state by typing their name into the query string. §B locks the WRITE; this locks the reads,
+# so the next person-keyed read cannot ship un-wired — which is how these two came to exist beside a
+# gated submit on the same screen.
+print("F. every person-keyed closing READ asks it too (§CORE-72)")
+from app.core import route_authority as _ra                                  # noqa: E402
+
+PERSON_PARAMS = ("employee_name", "employee_id")
+GATE = "_require_own_person"
+# EXCUSED BY NAME, WITH A REASON — never a silent omission, and never a shape ("everything in this
+# file"), because an excuse that forgives a pattern forgives tomorrow's route too.
+EXCUSED_READS = {
+    "GET /envelope-url": (
+        "a manager-only surface: `rep_surface.api_allowed` refuses it to every confined employee in "
+        "every tenant (MEASURED on production 2026-12-07 — 403 `not_your_access` for both NY "
+        "LOGISTICS reps, 401 anonymous). What it still does not ask is WHOSE STORE the envelope "
+        "belongs to, and that is the scope question (`core.scope`), not this gate's; it needs a "
+        "manager test account to measure and is reported to the owner, not patched blind."),
+    "GET /expenses": (
+        "same: manager-only (403 for both reps, measured 2026-12-07), and `employee_id` here names "
+        "whose EXPENSE a store's closing booked, not whose closing is being read."),
+}
+_rows = _ra.classify_routes(os.path.join(ROOT, "backend", "app", "modules", "closing"),
+                            gates=(GATE, "_closer_gate"), secret_gates=("x_run_secret",))
+_person = _ra.person_keyed_routes(_rows, person_params=PERSON_PARAMS)
+_open = _ra.person_reads_not_gated(_rows, person_params=PERSON_PARAMS, gate=GATE,
+                                   excused=EXCUSED_READS)
+check("F1 no person-keyed closing READ is left un-gated and un-excused",
+      not _open, "; ".join(r["key"] for r in _open))
+# ANTI-VACUITY, and it names the EXACT set rather than a lower bound: a `>= 2` would be met by a
+# sweep that found the two excused routes and lost both real ones (harness_subject_set_lock §B1's
+# lesson, 2026-12-02).
+_gated = {r["key"] for r in _person if not r["is_write"] and GATE in r["body"]}
+check("F2 the sweep really found the two reads the probe measured",
+      _gated == {"GET /resume", "GET /entry-quality/me"}, repr(sorted(_gated)))
+check("F3 both reads can SEE the caller — a route with no `authorization` cannot ask",
+      all("authorization" in dict((r["key"], r["params"]) for r in _person)[k]
+          for k in ("GET /resume", "GET /entry-quality/me")))
+check("F4 the gate raises rather than returning a code a caller could ignore",
+      "raise HTTPException(403" in re.search(
+          r"def _require_own_person\(.*?\n(?=\ndef |\nasync def |@router\.)", router, re.S).group(0))
+check("F5 every excuse carries a reason somebody can argue with",
+      all(isinstance(v, str) and len(v) > 60 for v in EXCUSED_READS.values()))
+check("F6 the shared predicate refuses to answer without the module's own vocabulary",
+      _raises(lambda: _ra.person_keyed_routes(_rows, person_params=()))
+      and _raises(lambda: _ra.person_reads_not_gated(_rows, person_params=PERSON_PARAMS,
+                                                     gate=GATE, excused=None)))
+
 # ── E. registered ────────────────────────────────────────────────────────────────────────────────
 print("E. registered")
 idx = read("docs/SYSTEM_DATA_FLOW_INDEX.md")
 check("E1 index §29.7 documents it", "### 29.7" in idx and "harness_closing_closer_pick.py" in idx)
+check("E2 index §CORE-72 documents the read side", "§CORE-72" in idx and "_require_own_person" in idx)
 
 print()
 print("%d FAIL(s)" % len(FAILS) if FAILS else "ALL PASS")
