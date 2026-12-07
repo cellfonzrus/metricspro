@@ -5218,7 +5218,7 @@ def purge_employee(body: PurgeEmployeeIn, org_id: str = ORG_ID, authorization: s
 # `/commcalc/device-history` for the roles whose nav allows it. Index §CORE-33.4.
 # `trade_in_returns` added 2026-12-07 (owner: *"update the employee dashboard with the required
 # phones they need to send back as per teh due date or teh fololwig friday if tehre is no due
-# date"*). Index §COMMCALC-105. It is a widget like any other, so an admin can switch it off per
+# date"*). Index §COMMCALC-104. It is a widget like any other, so an admin can switch it off per
 # role — but it is ON by default, because a device nobody is reminded about is a chargeback.
 EMP_WIDGETS = ["schedule", "timeoff", "hours", "commission", "targets",
                "report_card", "commission_tracking", "flags", "chargebacks", "phone_priority",
@@ -5423,7 +5423,7 @@ def employee_dashboard(employee_id: str = "", period: str = "",
     except Exception:
         out["phone_priority"] = []
 
-    # ── THE PHONES THIS REP MUST SEND BACK (owner ask 2026-12-07, index §COMMCALC-105) ───────────
+    # ── THE PHONES THIS REP MUST SEND BACK (owner ask 2026-12-07, index §COMMCALC-104) ───────────
     # THE SAME READER THE MANAGER'S REPORT USES — `trade_in_return_board.outstanding`, bounded to
     # this employee's own store. A second query here is exactly how a rep's list and a DM's report
     # come to disagree about what is outstanding, which is the duplicate defect the index forbids;

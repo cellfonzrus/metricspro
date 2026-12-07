@@ -27707,8 +27707,8 @@ status word rather than a blank that reads as nil.
 | COMMCALC-101 | commcalc |
 | COMMCALC-102 | commcalc |
 | COMMCALC-103 | commcalc |
-| COMMCALC-105 | **A deadline nobody gave us is not the same fact as one the portal did** | "we also need to create a Trade in module which will derive its data from the trade in portal … and download the unified report … update the employee dashboard with the required phones they need to send back as per teh due date or teh fololwig friday if tehre is no due date" — the money side of a trade-in has had a home since §COMMCALC-01 and the DEVICE side had none, so a handset a store physically owes somebody was a liability nothing in this platform could see. The owner's sentence contains two different facts wearing one date: the portal's own deadline, and the house cut-off filling in a blank. A surface handed only the date prints the second as the first, and a rep misses a real deadline they were never actually given. And the row with NEITHER date — no deadline derivable at all — is the one that must say so rather than be given today's Friday, because a list that looks complete is where the rows needing a human hide. |
-| COMMCALC-105 | commcalc |
+| COMMCALC-104 | **A deadline nobody gave us is not the same fact as one the portal did** | "we also need to create a Trade in module which will derive its data from the trade in portal … and download the unified report … update the employee dashboard with the required phones they need to send back as per teh due date or teh fololwig friday if tehre is no due date" — the money side of a trade-in has had a home since §COMMCALC-01 and the DEVICE side had none, so a handset a store physically owes somebody was a liability nothing in this platform could see. The owner's sentence contains two different facts wearing one date: the portal's own deadline, and the house cut-off filling in a blank. A surface handed only the date prints the second as the first, and a rep misses a real deadline they were never actually given. And the row with NEITHER date — no deadline derivable at all — is the one that must say so rather than be given today's Friday, because a list that looks complete is where the rows needing a human hide. |
+| COMMCALC-104 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -62769,7 +62769,7 @@ behind `profit_by_store`) § §CORE-66 (a month name with no year is refused, no
 §CORE-17.3i (absence is never zero) § §19.18 (a registry whose callers do not dereference it is not
 a fix).
 
-## §COMMCALC-105. A DEADLINE NOBODY GAVE US IS NOT THE SAME FACT AS ONE THE PORTAL DID — the devices a trade-in owes back (owner ask 2026-12-07)
+## §COMMCALC-104. A DEADLINE NOBODY GAVE US IS NOT THE SAME FACT AS ONE THE PORTAL DID — the devices a trade-in owes back (owner ask 2026-12-07)
 
 Owner, verbatim: *"we also need to create a Trade in module which will derive its data from the trade
 in portal boost.assurantlogisctics.com and download the unified report, with our standard filters and
@@ -62791,7 +62791,7 @@ access tiers; collapsing the bound to `None` reddens 7 of them
 **Migrations:** **1149** (the landing table, the cut-off-weekday config column, the `report_pull_map`
 row) · **1150** (the connector registry door). Neither is money-touching and neither turns anything on.
 
-### COMMCALC-105.1 THE DUPLICATE CHECK, stated (build gate)
+### COMMCALC-104.1 THE DUPLICATE CHECK, stated (build gate)
 
 Searched before anything was built. **Nothing new was built for logging in, pulling, filtering,
 sending or scoping** — all five already had one home each, and what was missing was the device fact:
@@ -62809,7 +62809,7 @@ sending or scoping** — all five already had one home each, and what was missin
 | "which record says a trade-in happened" | `commcalc/trade_in_basis.py` (§COMMCALC-01) | **NOT TOUCHED.** That is the MONEY side (the till, declared). This is the DEVICE side, and the two are deliberately not joined — see 104.7 |
 | "what a supplier billed us" | `commcalc.supplier_invoice_line` (mig 1098) | **NOT REUSED**, and why is stated in mig 1149: a charge to reconcile against a sale is not a device to ship back |
 
-### COMMCALC-105.2 THE CLASS, not the instance
+### COMMCALC-104.2 THE CLASS, not the instance
 
 The instance is "we cannot see which phones to send back". Two classes sit behind it.
 
@@ -62827,7 +62827,7 @@ and bury the only rows a human has to deal with. It reads `undated` / `no_deadli
 (urgency is not what it needs), and it is COUNTED on the surface and in the mailed subtitle — the
 absence-is-not-a-zero rule (§CORE-17.3i) applied before the defect rather than after it.
 
-### COMMCALC-105.3 NOTHING DERIVED IS STORED
+### COMMCALC-104.3 NOTHING DERIVED IS STORED
 
 The table holds what the portal SAID: `due_date`, `trade_date`, `received_date`, `status`. The
 effective deadline is derived **on every read**, by the reader, through the one home. There is
@@ -62837,7 +62837,7 @@ landed, and a tenant changing its policy would need a hand backfill — the copi
 house has lost three times (§19.18). Because nothing is stored, a tenant changing its cut-off day
 restates every row's deadline at once.
 
-### COMMCALC-105.4 THE OWNER'S THREE TIERS ARE ONE EXISTING MECHANISM, and a role's NAME is never read
+### COMMCALC-104.4 THE OWNER'S THREE TIERS ARE ONE EXISTING MECHANISM, and a role's NAME is never read
 
 *"the dm will get the report for all stores under them and the regional manager will get the report
 for the entore company like the admins"*. `storeops.router.scope_keyset` → `caller_scope` →
@@ -62865,7 +62865,7 @@ bound to any store"* — two sentences, and only one of them is good news. The l
 truthiness test on that keyset, scanned over **code with comments and docstrings stripped** (an
 earlier draft of that very check matched the module's own docstring warning about the trap).
 
-### COMMCALC-105.5 WHAT THE INTEGRATION TESTS FOUND IN THIS CHANGE'S OWN FIRST CUT
+### COMMCALC-104.5 WHAT THE INTEGRATION TESTS FOUND IN THIS CHANGE'S OWN FIRST CUT
 
 **A windowed read silently dropped every undated device.** `read_rows` filtered `trade_date` with
 `gte`/`lte` in the query, and SQL comparison against NULL is never true — so a device whose trade date
@@ -62887,7 +62887,7 @@ same file can come as an email attachment or a hand upload, and for a portal beh
 can automate on a bad day that is the ONLY way in. Registered, not excused — and the harness's
 declared set is an EQUALITY, so the fourth module of this shape could not be quietly skipped.
 
-### COMMCALC-105.5b WHAT THE SECURITY PASS FOUND, AND WHAT IT CHANGED
+### COMMCALC-104.5b WHAT THE SECURITY PASS FOUND, AND WHAT IT CHANGED
 
 The bound, the org-scoping on every read, the delivery door's refusal to take a connector from a
 request, migration 1149's `service_role`-only grant and the ON CONFLICT / unique-index match all held
@@ -62941,7 +62941,7 @@ first time. §F now reads all three between sentinels, and knows **every** spell
 falsy" — `if not ks:` slipped past the first version of the check while doing exactly the forbidden
 thing.
 
-### COMMCALC-105.6 EVERY TENANT (owner rule 2026-10-30)
+### COMMCALC-104.6 EVERY TENANT (owner rule 2026-10-30)
 
 - The portal's column wording is the tenant's own declaration (`portal_calibration.column_synonyms`),
   merged **in front** of the house axes by `report_columns.merge_synonyms`, and `COLUMN_SYNONYMS` is
@@ -62957,7 +62957,7 @@ thing.
   `available: false` with a reason rather than an empty list, because *"nothing to send back"* and
   *"we could not look"* are different answers and only one of them is safe to act on.
 
-### COMMCALC-105.7 WHAT IS DELIBERATELY NOT HERE
+### COMMCALC-104.7 WHAT IS DELIBERATELY NOT HERE
 
 - **No money.** No P&L, GP, payout, commission or balance-sheet path reads `commcalc.trade_in_return`,
   and nothing in it books. The money a trade-in earns is §COMMCALC-01 (the till, declared) and the
@@ -62972,7 +62972,7 @@ thing.
   operator declares a portal and at least one report on a `commcalc.data_source` row — and it SAYS so
   (`setup_hint`) rather than pulling zero rows and looking healthy (§43).
 
-### COMMCALC-105.8 Cross-references
+### COMMCALC-104.8 Cross-references
 
 Same loop, other feeds: §COMMCALC-07 (the one pull loop and its adapter contract), §COMMCALC-38 (the
 column vocabulary), §COMMCALC-39 (`spec_key` and the capture), §COMMCALC-48 (the editable report

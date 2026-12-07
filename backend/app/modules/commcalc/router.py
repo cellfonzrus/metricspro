@@ -41065,7 +41065,7 @@ _DELIVERY_INGESTS[_supplier_invoice_sweep.CONNECTOR] = _supplier_invoice_sweep
 # where the next patchwork hides.
 from app.modules.commcalc import processor_backoffice_sweep as _processor_backoffice_sweep  # noqa: E402
 _DELIVERY_INGESTS[_processor_backoffice_sweep.CONNECTOR] = _processor_backoffice_sweep
-# THE FOURTH, registered in the same PR that created it (§COMMCALC-105). The trade-in return feed
+# THE FOURTH, registered in the same PR that created it (§COMMCALC-104). The trade-in return feed
 # supplies the same contract, so its unified report could already arrive as an email attachment or a
 # hand upload — and the portal it comes from is exactly the kind that sits behind a login nobody can
 # automate on a bad day, which is when a delivered file is the ONLY way in. Registering it here is
@@ -43124,7 +43124,7 @@ async def _trade_in_return_scraper(org_id, src_row):
     auth_status=needs_2fa prompt rather than a hard error. The portal's address, its report list, its
     date filters and its column vocabulary are all declared on the source row, so a source nobody has
     configured yet refuses with the feed's own setup words instead of pulling nothing and looking
-    healthy (index §COMMCALC-105)."""
+    healthy (index §COMMCALC-104)."""
     from app.modules.commcalc import trade_in_return_sweep as tirs
     from fastapi.concurrency import run_in_threadpool
     return await run_in_threadpool(tirs.run_trade_in_return_sweep, sb(), org_id,
@@ -43132,7 +43132,7 @@ async def _trade_in_return_scraper(org_id, src_row):
 
 
 # The trade-in-return connector KIND is named ONCE, by its module — never re-spelled here, exactly
-# as the three connectors above are not (index §COMMCALC-105).
+# as the three connectors above are not (index §COMMCALC-104).
 from app.modules.commcalc.trade_in_return_sweep import (  # noqa: E402
     CONNECTOR as _TRADE_IN_RETURN_CONNECTOR)
 _SOURCE_SCRAPERS[_TRADE_IN_RETURN_CONNECTOR] = _trade_in_return_scraper
@@ -55985,7 +55985,7 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-# TRADE-IN RETURNS — the devices a store still owes back (owner ask 2026-12-07, index §COMMCALC-105)
+# TRADE-IN RETURNS — the devices a store still owes back (owner ask 2026-12-07, index §COMMCALC-104)
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 # Owner: *"update the employee dashboard with the required phones they need to send back as per teh due
 # date or teh fololwig friday if tehre is no due date, the dm will get the report for all stores under

@@ -1,4 +1,4 @@
-"""PROOF + LOCK: which traded-in phones must go back, and by when (index §COMMCALC-105).
+"""PROOF + LOCK: which traded-in phones must go back, and by when (index §COMMCALC-104).
 
 WHAT THIS PROVES, DB-free and browser-free:
 

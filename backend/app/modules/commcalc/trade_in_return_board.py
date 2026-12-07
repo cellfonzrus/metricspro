@@ -1,4 +1,4 @@
-"""WHAT MUST THIS STORE SEND BACK, AND BY WHEN — the ONE reader (index §COMMCALC-105).
+"""WHAT MUST THIS STORE SEND BACK, AND BY WHEN — the ONE reader (index §COMMCALC-104).
 
 WHY THIS MODULE EXISTS, AND WHY IT IS NOT TWO MODULES. The owner asked for the same fact on three
 surfaces: a rep's own dashboard list, a district manager's report over the stores under them, and a

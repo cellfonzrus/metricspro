@@ -2041,7 +2041,18 @@ _all_routes = _flatten_routes(real_app.routes)
 # checked against each other's market names, store codes and a planted product word in the JSON AND
 # in the PDF's BYTES (`test_month_review_endpoint.py` §B) — a PDF being where a scope leak reaches
 # furthest, since nothing downstream reads inside one.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1891"))
+# 1891 -> 1892, 2026-12-07 (PR for §COMMCALC-104, the trade-in returns report). RE-VERIFIED rather
+# than relaxed, which is what this tripwire is for: the delta is exactly ONE and exactly
+# `GET /commcalc/trade-in-returns`, measured by diffing the leaf route list against this branch's
+# merge base. The dashboard widget adds no route — it is a key inside the existing
+# `/core/employee-dashboard` payload, which is the point of there being one reader.
+# Money: NONE. No P&L, GP, payout, commission or ledger path reads commcalc.trade_in_return and
+# nothing in it books; a missed deadline is REPORTED, never turned into a deduction.
+# Cross-tenant: every read is org-scoped, the caller's store reach is a BOUND the screen filter can
+# only narrow, and a token this org has no app_users row for is DENIED rather than read as an
+# administrator — four cross-tenant personas in both directions, in
+# `tests/integration/test_trade_in_returns_endpoint.py`, and all four go red without that gate.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1892"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
