@@ -94,6 +94,16 @@ _harness_dbfree.install(FakeClient({}))
 
 from app.modules.account.coa import store_resolver            # noqa: E402  THE REAL RESOLVER
 from app.modules.account import store_identity_audit as audit_mod  # noqa: E402
+from app.modules.account import store_identity as sid            # noqa: E402  THE ONE HOME
+import inspect as _inspect                                       # noqa: E402
+
+
+def code_of_resolver():
+    return _inspect.getsource(sid.build_store_resolver)
+
+
+def code_of_split():
+    return _inspect.getsource(sid.split_identities) + _inspect.getsource(sid.street_key)
 from app.core import setup_notice as _sn                        # noqa: E402  the §19.38 key list
 
 ORG = "00000000-0000-0000-0000-000000000001"
@@ -469,6 +479,348 @@ try:
        _after("Not A Store At All") is None)
 except ImportError as _e:                 # the closing router needs the backend's deps
     print("  SKIP §G — closing router not importable here (%s)" % _e)
+
+# ── §H  THE SAME DEFECT AT ANOTHER TENANT, AND THE DETECTOR THAT NOW REPORTS IT ─────────────────
+# Owner, 2026-12-07: *"fix the duplicate row issue"*, of the split I reported on 957 Pennsylvania
+# while building the Month Review.
+#
+# THE SHAPE, read live from LuxeLink the same day. Two seedings 47 minutes apart on 2026-08-05 left
+# 19 of its 21 stores with TWO `store_mapping` rows: one synthetic `LUX-*` code and one short code
+# from the feed. SEVENTEEN of those pairs carry the SAME `store_address`, so the code step folds
+# both codes onto one canonical address and the money meets — the healthy shape, and the proof that
+# two rows are not by themselves a defect.
+#
+# TWO pairs spell the address differently as well — `Ave` against `Avenue` — and those two stores
+# are SPLIT IN TWO, because step 1 of the chain is EXACT address, so a spelling that is itself a row
+# is authoritative for itself. Neither existing detector could see it: `shared_identity_pairs` finds
+# no shared name (the codes differ) and `ambiguous_identities` finds nothing ambiguous (one code per
+# address). Both reported health for four months while every report that joins the sale feed to the
+# books counted those stores twice.
+print("\n§H  one store, two rows, two spellings — LuxeLink's 957 Pennsylvania (owner 2026-12-07)")
+
+LUX = "854f6d7b-6590-4e4d-88ab-646f560d4f4c"
+# THE LIVE ROWS, verbatim shapes read read-only on 2026-12-07. Both split pairs, two of the
+# seventeen healthy same-address pairs, and `3 Palisade Ave`-style neighbours as controls.
+LUX_MAPPING = [
+    # ── the two SPLIT pairs: the address string itself differs ──
+    {"org_id": LUX, "store_code": "LUX-NY-PENN", "store_address": "957 Pennsylvania Avenue",
+     "market": "NY", "is_active": True},
+    {"org_id": LUX, "store_code": "957", "store_address": "957 Pennsylvania Ave",
+     "market": "NY", "is_active": True},
+    {"org_id": LUX, "store_code": "LUX-NY-AVENUEU", "store_address": "902 Avenue U",
+     "market": "NY", "is_active": True},
+    {"org_id": LUX, "store_code": "Ave U", "store_address": "902 Ave U",
+     "market": "NY", "is_active": False},          # closed 29 Oct 2026 — still must add up
+    # ── two of the SEVENTEEN healthy pairs: two codes, ONE address ──
+    {"org_id": LUX, "store_code": "LUX-NY-UTICA", "store_address": "531 Utica Ave",
+     "market": "NY", "is_active": True},
+    {"org_id": LUX, "store_code": "Utica", "store_address": "531 Utica Ave",
+     "market": "NY", "is_active": True},
+    {"org_id": LUX, "store_code": "LUX-CHI-DIVERSEY", "store_address": "4640-A W Diversey Ave",
+     "market": "Chicago", "is_active": True},
+    {"org_id": LUX, "store_code": "Diversey", "store_address": "4640-A W Diversey Ave",
+     "market": "Chicago", "is_active": True},
+    # ── singletons, including the two 26th St stores that share NOTHING but a street ──
+    {"org_id": LUX, "store_code": "LUX-CHI-26TH-3352", "store_address": "3352 W 26th St",
+     "market": "Chicago", "is_active": True},
+    {"org_id": LUX, "store_code": "LUX-CHI-26TH-3735", "store_address": "3735 W 26th St",
+     "market": "Chicago", "is_active": True},
+    {"org_id": LUX, "store_code": "Lefferts", "store_address": "104-08 Lefferts Blvd",
+     "market": "NY", "is_active": True},
+]
+
+# THE ALIASES LUXELINK ALREADY HAS, read live the same day — and they are the second finding.
+# Somebody (the Store-Matching screen) ALREADY declared that the long spelling and the `LUX-*` code
+# belong to the SHORT code's store. Those declarations are INERT: step 1 of the chain is exact
+# address, step 2 is the alias, so a long spelling that is ITSELF a `store_mapping` row wins over
+# the alias written to merge it. The tenant has been told nothing — the screen accepted the
+# declaration and the duplicate row quietly overruled it.
+LUX_ALIASES = [
+    {"org_id": LUX, "alias": "957 Pennsylvania Avenue", "store_code": "957"},
+    {"org_id": LUX, "alias": "LUX-NY-PENN", "store_code": "957"},
+    {"org_id": LUX, "alias": "902 Avenue U", "store_code": "Ave U"},
+    {"org_id": LUX, "alias": "LUX-NY-AVENUEU", "store_code": "Ave U"},
+]
+
+# `storeops.stores` — the STORE MASTER, read live 2026-12-07 (24 rows, and not one `LUX-*` code
+# among them). It is the authority on which spelling a store really has, and it is why the repair
+# runs in the short direction: the detector below reports a split, it never decides the answer.
+STORE_MASTER_ADDRESSES = {"957 Pennsylvania Ave", "902 Ave U"}
+
+
+def lux_resolver_for(mapping, aliases=None):
+    """THE REAL resolver over LuxeLink's own org. The fake client filters on `org_id`, so handing it
+    these rows under `resolver_for`'s house org returns ZERO rows and a resolver that answers every
+    string with itself — under which the repair below "closes the split" without resolving anything
+    at all. That vacuous pass happened while writing this section, which is why L1 exists."""
+    return store_resolver(FakeClient({"store_mapping": mapping,
+                                      "store_aliases": LUX_ALIASES if aliases is None
+                                      else aliases}), LUX)
+
+
+_lux_resolve = lux_resolver_for(LUX_MAPPING)
+_split = sid.split_identities(LUX_MAPPING, _lux_resolve)
+_by_sk = {e["street_key"]: e for e in _split}
+
+ok("H1 the live rows really DO split those two stores — reproduced, not asserted",
+   len(_split) == 2 and set(_by_sk) == {"957 PENNSYLVANIA AVE", "902 AVE U"},
+   str(_split))
+ok("H2 and the finding names BOTH canonical addresses, so the reader can see the double count",
+   _by_sk["957 PENNSYLVANIA AVE"]["addresses"]
+   == ["957 Pennsylvania Ave", "957 Pennsylvania Avenue"],
+   str(_by_sk.get("957 PENNSYLVANIA AVE")))
+ok("H3 ...and both store_codes, which is what the repair has to keep",
+   _by_sk["957 PENNSYLVANIA AVE"]["codes"] == ["957", "LUX-NY-PENN"])
+ok("H4 THE DEFECT ITSELF: the resolver gives the one store two canonical keys",
+   _lux_resolve("957 Pennsylvania Ave") != _lux_resolve("957 Pennsylvania Avenue"),
+   f'{_lux_resolve("957 Pennsylvania Ave")!r} vs {_lux_resolve("957 Pennsylvania Avenue")!r}')
+ok("H5 a CLOSED row is still reported — 902 Avenue U closed 29 Oct and is half the finding, so "
+   "narrowing to active rows would hide it",
+   "902 AVE U" in _by_sk and any(not r["is_active"] for r in LUX_MAPPING
+                                 if r["store_address"] == "902 Ave U"))
+
+# WHY THE TWO EXISTING DETECTORS STAY SILENT. Not an accident of this fixture — it is the gap.
+_lux_index = sid.store_identity_index(LUX_MAPPING, _lux_resolve)
+ok("H6 `shared_identity_pairs` cannot see it: the two rows share no code and no salesforce_id",
+   not any({"957 Pennsylvania Ave", "957 Pennsylvania Avenue"} == set(p)
+           for p in sid.shared_identity_pairs(LUX_MAPPING, _lux_resolve)))
+ok("H7 `ambiguous_identities` cannot see it either: each address has exactly one code",
+   not any(a["store"] in ("957 Pennsylvania Ave", "957 Pennsylvania Avenue")
+           for a in sid.ambiguous_identities(_lux_index)),
+   str(sid.ambiguous_identities(_lux_index)))
+ok("H8 ...while the SEVENTEEN same-address pairs are exactly what `ambiguous_identities` is for, "
+   "so the three questions partition the ground instead of overlapping",
+   {a["store"] for a in sid.ambiguous_identities(_lux_index)}
+   == {"531 Utica Ave", "4640-A W Diversey Ave"},
+   str(sid.ambiguous_identities(_lux_index)))
+
+# THE SECOND FINDING: the merge was ALREADY DECLARED, and the duplicate row overruled it.
+ok("H9 an alias ALREADY declares the long spelling to be the short code's store",
+   {"957 Pennsylvania Avenue", "LUX-NY-PENN"}
+   <= {a["alias"] for a in LUX_ALIASES if a["store_code"] == "957"})
+ok("H10 ...and it is INERT, because step 1 (exact address) beats step 2 (alias): the long spelling "
+   "is itself a row, so it answers for itself and the declaration is silently overruled",
+   _lux_resolve("957 Pennsylvania Avenue") == "957 Pennsylvania Avenue",
+   repr(_lux_resolve("957 Pennsylvania Avenue")))
+# The row that overrules the alias is the LONG one: the alias was written to fold the long spelling
+# onto the short code's store, and it is the long spelling existing as a row of its own that makes
+# step 1 answer first. Take that row away and the declaration fires exactly as its author intended.
+ok("H11 CONTROL — with the overruling row gone the SAME alias does fire, so H10 is about the "
+   "duplicate row and not about the alias being wrong",
+   lux_resolver_for([r for r in LUX_MAPPING if r["store_code"] != "LUX-NY-PENN"])(
+       "957 Pennsylvania Avenue") == "957 Pennsylvania Ave",
+   repr(lux_resolver_for([r for r in LUX_MAPPING if r["store_code"] != "LUX-NY-PENN"])(
+       "957 Pennsylvania Avenue")))
+ok("H12 ...and removing the SHORT row instead does NOT revive it, because the alias points at that "
+   "row's code — which is why the repair updates an address and deletes nothing",
+   lux_resolver_for([r for r in LUX_MAPPING if r["store_code"] != "957"])(
+       "957 Pennsylvania Avenue") == "957 Pennsylvania Avenue")
+
+
+# ── §I  NO FALSE POSITIVES — the detector must be narrower than a street number ─────────────────
+print("\n§I  negative controls — two different stores are never reported as one")
+
+ok("I1 two stores on the SAME STREET are not one store (3352 vs 3735 W 26th St)",
+   not any("26TH" in e["street_key"] for e in _split), str(_split))
+ok("I2 the same STREET NUMBER on two different streets is not one store — the case "
+   "`build_store_resolver`'s own docstring names, and why this is not keyed on `lead_num_key`",
+   sid.split_identities([{"store_code": "A", "store_address": "3 Palisade Ave"},
+                         {"store_code": "B", "store_address": "3 Broadway"}]) == [])
+ok("I3 ...and `lead_num_key` really WOULD have conflated them, so I2 is not vacuous",
+   sid.lead_num_key("3 Palisade Ave") == sid.lead_num_key("3 Broadway") == "3")
+ok("I4 a healthy tenant reports NOTHING — empty is the normal answer, not a missing read",
+   sid.split_identities(LIVE_MAPPING, resolver_for(LIVE_MAPPING, LIVE_ALIASES)) == [],
+   str(sid.split_identities(LIVE_MAPPING, resolver_for(LIVE_MAPPING, LIVE_ALIASES))))
+ok("I5 no rows, None, and junk rows never raise — a detector that crashes reports nothing",
+   sid.split_identities(None) == [] and sid.split_identities([]) == []
+   and sid.split_identities([{}, {"store_address": ""}, None]) == [])
+ok("I6 the street-type fold works token by token, so a street NAME that merely contains one is "
+   "untouched (the `control_purpose` substring bug, which matched inside longer words)",
+   sid.street_key("12 Stratford Northgate") == "12 STRATFORD NORTHGATE"
+   and sid.street_key("8 Avenue St") == "8 AVE ST")
+ok("I7 with no resolver the detector can only report MORE, never fewer — the right degradation",
+   len(sid.split_identities(LUX_MAPPING, None)) >= len(_split))
+
+
+# ── §J  THE REPAIR, PROVEN OVER THE REAL RESOLVER — and it deletes nothing ──────────────────────
+# ONE address for the two rows, BOTH store_codes kept. The address that stays is the SHORT one,
+# because three independent authorities say so and they agree: the owner's own ruling inside
+# `database/migrations/511_closing_store_code_twin_repair.sql` ("the canonical code stays the short
+# one, because that is what storeops.stores carries"), `storeops.stores` itself (code `957` ->
+# '957 Pennsylvania Ave', code `Ave U` -> '902 Ave U', and zero `LUX-*` codes in its 24 rows), and
+# both `store_aliases` rows, which already point AT the short code. It is also the smaller change:
+# the short direction moves two of LuxeLink's 86 spellings, the long direction six.
+print("\n§J  the repair — one address, both codes, nothing deleted")
+
+LUX_REPAIRED = [dict(r, store_address=("957 Pennsylvania Ave" if r["store_code"] == "LUX-NY-PENN"
+                                       else "902 Ave U" if r["store_code"] == "LUX-NY-AVENUEU"
+                                       else r["store_address"]))
+                for r in LUX_MAPPING]
+_rep_resolve = lux_resolver_for(LUX_REPAIRED)
+
+ok("J1 the repair closes the split", sid.split_identities(LUX_REPAIRED, _rep_resolve) == [],
+   str(sid.split_identities(LUX_REPAIRED, _rep_resolve)))
+for _spelling in ("957 Pennsylvania Avenue", "957 Pennsylvania Ave", "957", "LUX-NY-PENN"):
+    ok(f"J2 {_spelling!r} now lands on the ONE canonical address",
+       _rep_resolve(_spelling) == "957 Pennsylvania Ave", repr(_rep_resolve(_spelling)))
+for _spelling in ("902 Avenue U", "902 Ave U", "Ave U", "LUX-NY-AVENUEU"):
+    ok(f"J3 {_spelling!r} now lands on the ONE canonical address",
+       _rep_resolve(_spelling) == "902 Ave U", repr(_rep_resolve(_spelling)))
+ok("J4 THE CANONICAL ANSWER IS THE STORE MASTER'S SPELLING, not whichever row the sale feed "
+   "happened to be loudest under — a repair that picked by row count would contradict the ruling "
+   "migration 511 already recorded",
+   _rep_resolve("LUX-NY-PENN") == _rep_resolve("957") == "957 Pennsylvania Ave"
+   and _rep_resolve("LUX-NY-AVENUEU") == _rep_resolve("Ave U") == "902 Ave U")
+ok("J5 the closing-side CODES still resolve, so 139 + 76 closings are not stranded",
+   _rep_resolve("957") == "957 Pennsylvania Ave" and _rep_resolve("Ave U") == "902 Ave U")
+ok("J6 BOTH codes survive the repair — a delete would orphan whichever side it removed",
+   {r["store_code"] for r in LUX_REPAIRED} == {r["store_code"] for r in LUX_MAPPING})
+ok("J7 NO COLLATERAL MERGE: every store the repair does not name keeps its canonical key",
+   all(_lux_resolve(r["store_address"]) == _rep_resolve(r["store_address"])
+       for r in LUX_MAPPING if r["store_code"] not in ("LUX-NY-PENN", "LUX-NY-AVENUEU")))
+_moved = {v for r in LUX_MAPPING for v in (r["store_address"], r["store_code"])
+          if _lux_resolve(v) != _rep_resolve(v)}
+ok("J8 ...and exactly the TWO long spellings change, no more — every other spelling of those two "
+   "stores already answered with the short address",
+   _moved == {"957 Pennsylvania Avenue", "902 Avenue U"}, str(sorted(_moved)))
+ok("J9 THE SMALLER CHANGE: the rejected direction (the LUX-* spelling winning) would have moved "
+   "more spellings, so the choice is measured and not asserted",
+   len({v for r in LUX_MAPPING for v in (r["store_address"], r["store_code"])
+        if _lux_resolve(v) != lux_resolver_for(
+            [dict(r2, store_address=("957 Pennsylvania Avenue" if r2["store_code"] == "957"
+                                     else "902 Avenue U" if r2["store_code"] == "Ave U"
+                                     else r2["store_address"])) for r2 in LUX_MAPPING])(v)})
+   > len(_moved))
+ok("J10 CONTROL — undo either half and its finding comes straight back, so §J is not vacuous",
+   len(sid.split_identities([dict(r, store_address="957 Pennsylvania Avenue")
+                             if r["store_code"] == "LUX-NY-PENN" else r for r in LUX_REPAIRED],
+                            None)) == 1)
+ok("J11 the canonical address the repair lands on is the one `storeops.stores` carries, read live "
+   "2026-12-07 — the detector reports, the MASTER decides",
+   _rep_resolve("LUX-NY-PENN") in STORE_MASTER_ADDRESSES
+   and _rep_resolve("LUX-NY-AVENUEU") in STORE_MASTER_ADDRESSES)
+
+
+# ── §K  THE DETECTOR IS WIRED, AND CANNOT QUIETLY UN-WIRE ───────────────────────────────────────
+print("\n§K  the finding reaches a surface — a refusal nobody is told about is how this survived")
+
+_gp_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "app", "modules", "commcalc", "gp_report.py")).read()
+ok("K1 the GP report publishes `split_identities` beside its two sibling findings",
+   "'split_identities': _sid.split_identities(" in _gp_src
+   and "'ambiguous_identities': _sid.ambiguous_identities(" in _gp_src)
+ok("K2 ...from the ONE home, never a second copy of the question",
+   "_sid.split_identities(" in _gp_src
+   and "def split_identities" not in _gp_src and "STREET_TYPES" not in _gp_src)
+ok("K3 the one home EXPORTS it, so a caller does not reach past `__all__`",
+   {"street_key", "split_identities", "STREET_TYPES"} <= set(sid.__all__))
+ok("K4 it is a DETECTION key and NOT a step of the resolver chain — which spelling a tenant meant "
+   "is the tenant's answer, and guessing would move money on a coin-flip",
+   "street_key" not in code_of_resolver(), "street_key leaked into build_store_resolver")
+ok("K5 the detector reads NO tenant declarations, so the street-type fold cannot be one tenant's "
+   "vocabulary standing in for another's (owner rule 2026-10-30)",
+   "org_id" not in code_of_split() and "client" not in code_of_split())
+
+# ── §L  THE FIXTURE IS REALLY BEING RESOLVED ────────────────────────────────────────────────────
+# A resolver handed zero rows answers every string with itself, under which §J's repair "closes the
+# split" while resolving nothing. That is how §H–§J first passed, and it is the same shape as every
+# other vacuous-pass trap in this repo: the check was testing the harness, not the code.
+print("\n§L  the fixture reaches the real resolver — the vacuous-pass control")
+
+ok("L1 the resolver really READ the LuxeLink rows: a short code it could only know from them "
+   "resolves to a declared address",
+   _lux_resolve("Lefferts") == "104-08 Lefferts Blvd", repr(_lux_resolve("Lefferts")))
+ok("L2 ...and under the WRONG org it reads nothing, so L1 is the difference between the two",
+   resolver_for(LUX_MAPPING, [])("Lefferts") == "Lefferts")
+ok("L3 the repaired fixture is resolved too, not just echoed",
+   _rep_resolve("Utica") == "531 Utica Ave", repr(_rep_resolve("Utica")))
+
+# ── §M  THE REPAIR PATH ON DISK MATCHES WHAT §J PROVES ──────────────────────────────────────────
+# Same discipline as §F for the house runbook: there is exactly ONE repair path for this defect and
+# this harness pins ITS statements, so the proof and the thing the owner actually runs cannot drift.
+print("\n§M  LuxeLink's runbook says what §J models")
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+LUX_RUNBOOK = os.path.join(_HERE, "..", "database", "runbooks",
+                           "store_identity_merge_luxelink_957_aveu.sql")
+ok("M1 the runbook exists (the one repair path for this defect)",
+   os.path.isfile(LUX_RUNBOOK), LUX_RUNBOOK)
+_rb = open(LUX_RUNBOOK).read() if os.path.isfile(LUX_RUNBOOK) else ""
+_rb_updates = _rb.count("update commcalc.store_mapping\n   set")
+
+ok("M2 every statement names LuxeLink's org — a repair that forgets the tenant is a cross-tenant "
+   "write",
+   _rb_updates == 2 and _rb.count(LUX) >= _rb_updates + 1,   # +1: the verify select
+   f'org mentions={_rb.count(LUX)} updates={_rb_updates}')
+for _code, _addr in (("LUX-NY-PENN", "957 Pennsylvania Ave"), ("LUX-NY-AVENUEU", "902 Ave U")):
+    ok(f"M3 it sets {_code!r} to the address §J proves ({_addr!r})",
+       f"set store_address = '{_addr}'" in _rb and f"and store_code    = '{_code}'" in _rb)
+ok("M4 each statement is GUARDED on the value being repaired, so re-running changes nothing",
+   _rb.count("and store_address = '957 Pennsylvania Avenue';") == 1
+   and _rb.count("and store_address = '902 Avenue U';") == 1)
+ok("M5 it carries a REVERT note per statement, naming the exact row id",
+   _rb.count("-- REVERT:") == 2
+   and "1dae4fb2-b9d9-46cc-bfe3-5e8556e0fa0e" in _rb
+   and "7942639d-d3ca-4670-83b2-2919e83ea670" in _rb)
+ok("M6 it REMOVES no row — that would strand the closings filed under the short codes",
+   "delete from" not in _rb.lower() and "truncate" not in _rb.lower())
+ok("M7 it does not touch `is_active`: closing a store and spelling it are two different facts "
+   "(§ACCOUNT-04 — a closed store with no identity once dropped $106,617.08)",
+   "set is_active" not in _rb.lower())
+ok("M8 it repairs the LUX-* rows and NOT the short rows, so the store master stays the authority",
+   "2cf5195b-73e7-452f-b88d-c49f5b18dbf0" not in _rb
+   and "4f61da0e-7e43-4bc7-8a56-b9e76a1684fc" not in _rb)
+
+_MIGDIR = os.path.join(_HERE, "..", "database", "migrations")
+_MIGS = {_f: open(os.path.join(_MIGDIR, _f)).read()
+         for _f in sorted(os.listdir(_MIGDIR)) if _f.endswith(".sql")} \
+        if os.path.isdir(_MIGDIR) else {}
+ok("M9 NO migration repeats THIS repair — one path for it, not two (the duplicate rule). Migrations "
+   "may name these addresses (511 does, as the record of an earlier pass); what may not exist twice "
+   "is a write to these rows",
+   not [_f for _f, _t in _MIGS.items()
+        if "1dae4fb2-b9d9-46cc-bfe3-5e8556e0fa0e" in _t
+        or "7942639d-d3ca-4670-83b2-2919e83ea670" in _t],
+   str([_f for _f, _t in _MIGS.items()
+        if "1dae4fb2-b9d9-46cc-bfe3-5e8556e0fa0e" in _t
+        or "7942639d-d3ca-4670-83b2-2919e83ea670" in _t]))
+
+
+# ── §N  WHY AN EARLIER REPAIR MISSED THESE TWO — the mechanism hole, written down once ──────────
+# Migration 511 repaired this same class in August 2026 and these two pairs walked straight past it.
+# Not bad luck: its `_twin_map` CTE joins the phantom row to the canonical row on store_address
+# EXACTLY, so a pair that ALSO disagrees about the spelling never enters the map — and its 1:1 guard
+# counts rows IN the map, so a phantom that joined ZERO canonical rows is silently absent instead of
+# reported. Pinned here so the next person does not re-derive it, and so that a rewrite of 511 which
+# claims to cover this class has to face these checks.
+print("\n§N  the August repair could not see these two, and its own guard could not say so")
+
+_M511 = next((_t for _f, _t in _MIGS.items() if _f.startswith("511_")), "")
+ok("N1 migration 511 is on disk (the earlier pass over this class)", bool(_M511))
+ok("N2 its twin join matches store_address EXACTLY, so a pair that spells it differently never "
+   "enters `_twin_map`",
+   "s.store_address = l.store_address" in _M511, "join shape changed — re-read 511")
+ok("N3 ...and it NEVER folds the spelling, so no normalisation saves it",
+   not any(_k in _M511 for _k in ("street_key", "squash_addr(s.store_address) = squash_addr(")),
+   "511 grew an address fold — re-check whether §N still holds")
+_m511 = _M511.lower()
+ok("N4 its 1:1 guard counts rows INSIDE the map, which cannot see a phantom that joined none",
+   "group by phantom" in _m511 and "having count(*) <> 1" in _m511)
+ok("N4b ...and 511's own comment BELIEVES that guard catches the zero case ('matching 0 or 2+'), "
+   "which is the belief that let these two pass in silence",
+   "0 or 2+" in _M511, "511's comment changed — re-read the guard")
+ok("N5 THE HOLE, RE-ENACTED: an exact-address twin join finds the 17 healthy pairs and NONE of the "
+   "two split ones — the same silence 511 produced",
+   {r["store_code"] for r in LUX_MAPPING
+    if r["store_code"].startswith("LUX-")
+    and any(o["store_address"] == r["store_address"] and not o["store_code"].startswith("LUX-")
+            for o in LUX_MAPPING)}
+   .isdisjoint({"LUX-NY-PENN", "LUX-NY-AVENUEU"}))
+ok("N6 ...while THIS detector names both, which is the whole reason it exists",
+   {e["street_key"] for e in _split}
+   == {sid.street_key("957 Pennsylvania Ave"), sid.street_key("902 Ave U")},
+   str([e["street_key"] for e in _split]))
+
 
 print("\n%d checks passed, %d failed" % (PASSED[0], len(FAILED)))
 if FAILED:

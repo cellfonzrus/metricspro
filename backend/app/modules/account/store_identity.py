@@ -33,6 +33,7 @@ __all__ = [
     "CodeAddressMap", "build_store_resolver", "store_key",
     "store_identity_index", "ambiguous_identities",
     "shared_identity_pairs", "may_be_one_store",
+    "STREET_TYPES", "street_key", "split_identities",
 ]
 
 
@@ -432,3 +433,104 @@ def may_be_one_store(a, b, pairs) -> bool:
     if not ka or not kb or ka == kb:
         return False
     return frozenset((ka, kb)) in (pairs or set())
+
+
+# ── WHEN THE CONFIG ITSELF SAYS ONE STORE IS TWO (owner ask 2026-12-07: "fix the duplicate row
+# ── issue") ──────────────────────────────────────────────────────────────────────────────────────
+#
+# THE THIRD QUESTION, and the reason the two above could not catch it. This module already answers:
+#
+#   `ambiguous_identities`    ONE canonical address claimed by TWO codes.  HARMLESS: step 3 of the
+#                             chain places both codes on that one address, so the money meets.
+#   `shared_identity_pairs`   ONE NAME (a store_code or a salesforce_id) at TWO addresses. The
+#                             RELOCATION shape.
+#
+# Neither sees a store whose two `store_mapping` rows carry DIFFERENT codes AND different spellings
+# of the same address. There is no shared name, so `shared_identity_pairs` is empty; each address
+# has one code, so nothing is `ambiguous`. Both detectors report health while the store is split in
+# two — which is how LuxeLink's 957 Pennsylvania Ave/Avenue and 902 Ave/Avenue U went four months
+# unreported, splitting that store across every report that joins the sale feed to the books.
+#
+# WHY `build_store_resolver` CANNOT FIX IT BY ITSELF, and should not try. Its first step is EXACT
+# address, so a spelling that is itself a row is authoritative for itself; and steps 4–7 refuse an
+# ambiguous fold rather than pick a winner, which is right — a street number shared by two
+# addresses may be two real stores (`'3 Palisade Ave'` / `'3 Broadway'`). A resolver that reads a
+# table can be no more correct than the table, and guessing which of two declared spellings a
+# tenant meant would move money on a coin-flip. So the chain's answer stays as it is and this
+# function makes the contradiction READABLE instead. That refusal, computed and then discarded by
+# `_unambiguous`, is exactly the evidence of the defect, and for four months nobody was told.
+#
+# THE REPAIR IS A CONFIG ROW, never code: give the two rows one `store_address` and keep both
+# `store_code`s, which the code step already folds onto it (17 of LuxeLink's 19 duplicate pairs are
+# already that healthy shape). Nothing is deleted, so no money is orphaned.
+#
+# `STREET_TYPES` IS POSTAL ORTHOGRAPHY, NOT A TENANT'S VOCABULARY, which is why it is a constant
+# here and not a per-org declaration: "Avenue" and "Ave" are the same English word however a tenant
+# trades, exactly like `fold_accents`. The owner rule that bans a house default is about a tenant's
+# OWN words (its departments, its carriers, its categories); it does not make address abbreviation
+# a per-tenant fact. Nothing here reads a tenant's declarations at all.
+STREET_TYPES = {
+    "AVENUE": "AVE", "AVE": "AVE", "STREET": "ST", "ST": "ST",
+    "BOULEVARD": "BLVD", "BLVD": "BLVD", "ROAD": "RD", "RD": "RD",
+    "DRIVE": "DR", "DR": "DR", "PLACE": "PL", "PL": "PL",
+    "COURT": "CT", "CT": "CT", "LANE": "LN", "LN": "LN",
+    "TERRACE": "TER", "TER": "TER", "HIGHWAY": "HWY", "HWY": "HWY",
+    "PARKWAY": "PKWY", "PKWY": "PKWY", "TURNPIKE": "TPKE", "TPKE": "TPKE",
+    "CIRCLE": "CIR", "CIR": "CIR", "SQUARE": "SQ", "SQ": "SQ",
+    "SUITE": "STE", "STE": "STE",
+    "NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W",
+}
+
+
+def street_key(v):
+    """PURE: `squash_key`'s idea, plus the postal street-type fold, so `'957 Pennsylvania Ave'` and
+    `'957 Pennsylvania Avenue'` share a key. Never raises; "" for an empty input.
+
+    DELIBERATELY NOT A STEP OF THE RESOLVER CHAIN. This is a DETECTION key — it answers "do these
+    two declared spellings look like one store", and a caller uses it to REPORT, never to place
+    money. Two addresses sharing it still resolve to themselves, because which spelling a tenant
+    meant is the tenant's answer to give, not this module's to guess.
+
+    Tokens are folded one by one rather than by substring, so `'Stratford'` does not become
+    `'STford'` and `'Northgate'` does not become `'Ngate'` — the substring bug this codebase has
+    already met once in `control_purpose`, which matched its vocabulary inside longer words."""
+    folded = fold_accents(v)
+    toks = [t for t in "".join(ch if ch.isalnum() else " " for ch in folded).upper().split() if t]
+    return " ".join(STREET_TYPES.get(t, t) for t in toks)
+
+
+def split_identities(mapping_rows, resolve=None) -> list:
+    """PURE: the stores this tenant's own `store_mapping` has SPLIT IN TWO — one `street_key`
+    claimed by more than one canonical address.
+
+    Returns `[{'street_key': …, 'addresses': [canonical, …], 'codes': [code, …]}, …]`, sorted, and
+    EMPTY for a healthy tenant. Every entry is a contradiction in the config, not a finding about
+    money: it says two rows describe one store and the reports therefore cannot add them up.
+
+    `resolve` is `build_store_resolver`'s callable, handed in because this module does no I/O; with
+    None each address stands for itself, which is the right degradation (it can only report MORE
+    pairs, never fewer, so a missing resolver cannot hide a split).
+
+    STRICTLY NARROWER THAN A STREET NUMBER, on purpose. `lead_num_key` would group `'3 Palisade
+    Ave'` with `'3 Broadway'` and report two real stores as one; the street NAME must match too.
+    Measured against all four live tenants on 2026-12-07: two entries, both real, zero false
+    positives, and the 17 LuxeLink pairs that already share one address are correctly silent.
+
+    INACTIVE ROWS ARE INCLUDED, like `store_identity_index` and unlike `shared_identity_pairs`.
+    A closed store's history still has to add up, and 902 Avenue U — closed 29 October 2026 — is
+    one of the two live cases: narrowing to active rows would have hidden half the finding."""
+    by_key: dict = {}
+    for r in (mapping_rows or []):
+        addr = _norm((r or {}).get("store_address"))
+        if not addr:
+            continue
+        sk = street_key(addr)
+        if not sk:
+            continue
+        ent = by_key.setdefault(sk, {"addresses": set(), "codes": set()})
+        ent["addresses"].add(store_key(resolve, addr))
+        code = _norm((r or {}).get("store_code"))
+        if code:
+            ent["codes"].add(code)
+    return [{"street_key": sk, "addresses": sorted(v["addresses"]), "codes": sorted(v["codes"])}
+            for sk, v in sorted(by_key.items()) if len(v["addresses"]) > 1]

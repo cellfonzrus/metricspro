@@ -1255,6 +1255,14 @@ def calc_gp_report(
         'unplaced_comp_total': round(sum(safe_float(u.get('comp_total')) for u in unplaced), 2),
         'unplaced_rep_pay': round(sum(safe_float(u.get('rep_pay')) for u in unplaced), 2),
         'ambiguous_identities': _sid.ambiguous_identities(store_identity),
+        # ONE STORE THIS TENANT'S OWN CONFIG HAS SPLIT IN TWO — the third identity question, which
+        # the two above cannot see (different codes AND different spellings of one address: no
+        # shared name, nothing ambiguous, and the store silently counted twice). Reported here
+        # beside its siblings rather than on a surface of its own, because this report already
+        # publishes the identity evidence and a second home for one question is the duplicate
+        # defect. EMPTY is the healthy answer; a non-empty list means the figures below cannot be
+        # added up for those stores until the tenant gives the two rows one address.
+        'split_identities': _sid.split_identities(store_mapping, resolve_store_canonical),
     }
 
     return {'store_rows': store_rows, 'rep_rows': rep_rows, 'totals': totals, 'period': period,

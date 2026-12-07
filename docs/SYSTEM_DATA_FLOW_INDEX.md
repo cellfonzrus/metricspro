@@ -8184,7 +8184,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **Did the carrier actually PAY the device reimbursement the distributor claims it was paid?** — per store per month; the two directions in separate buckets and never netted; an absence reported with its reason and `difference = None`; and a shortfall against a month whose statement arrived SHORT withheld as `not_measured` rather than flagged, because a floor proves only the direction it points | `commcalc.raw_comp_report` (classified through the org's own `carrier_category_map`) × `commcalc.asset_ledger.reimbursement` / `reimbursement_date` | ONE home `commcalc/device_reimb_recon.py` → `GET /commcalc/device-reimbursement-recon`; flags `DEVICE_REIMB_CLAIMED_NOT_PAID` / `DEVICE_REIMB_NOT_MEASURED` on the existing board; lock `harness_device_reimb_recon.py` (117) — §19.53. Live 2026-10-08: the owner's $7,583.96 vs $7,999.93 at one store reproduces to the cent ($415.97), and **zero** of the eight months can confirm a shortfall because every one of them is missing statement days — $287,367.64 withheld and named |
 | **How do I READ this chart — what does moving up or down mean?** | the chart card itself (no data source; the copy is passed by the page) | ONE home `frontend/src/components/ChartNote.tsx`; dereferenced by all four chart cards on `accounts/trends/page.tsx`; ungated (NOT `.pg-note`, which is Master-admin-only); lock `harness_trends_chart_notes.py` (17) — §56 |
 | **Has this month closed, so is its month-end archive due — and may a live feed be compared against that archive at all?** — a FUTURE month is OPEN, both period spellings and the abbreviated forms resolve, and `today` is INJECTED so nothing reads a hidden clock | the calendar against the period label; then `commcalc.raw_sales` vs `commcalc.daily_sales_feed` line counts | ONE home `commcalc/feed_period.month_state` / `.archive_due`, dereferenced by `router._is_open_month`, `router.sales_derive_gap` and `sales_recon.comparability` (which is itself the one home for the five verdicts + `REPORTABLE_BUCKETS`, read by `run_sales_recon`, `sync_recon_flags`, `derive_gap` and `notify/report_registry._sales_recon`); locks `harness_sales_recon_basis.py` (66) + `harness_feed_day_grain.py` §H2 — §19.52. Live 2026-10-06: **October 3,001** and **September 11,233** critical `sales_leak` flags against a `raw_sales` of **0 lines** in both months |
-| **Which STORE does this money belong to?** — asked by the GP report, the commission-leg trend/breakout, the residual report, flags 7/8, the closing store-day match, the P&L's store grain and the MA account index. Answered by the org's OWN declared spellings; AMBIGUITY RESOLVES TO NOTHING and unplaceable money is reported on its own row, never dropped and never guessed | `commcalc.store_mapping` × `commcalc.store_aliases` (config rows; a new spelling is ONE alias row, never code) | ONE home `account/store_identity.py` (`build_store_resolver` / `store_key` / `store_identity_index` / `ambiguous_identities`) behind the I/O wrapper `coa.store_resolver`; lock `harness_store_identity_lock.py` (523 checks), proof `harness_gp_store_identity.py` (50) — §64. Measured live Jul–Oct 2026: the token join it replaced was dropping **$106,400.37** of house revenue out of the Gross Profit report |
+| **Which STORE does this money belong to?** — asked by the GP report, the commission-leg trend/breakout, the residual report, flags 7/8, the closing store-day match, the P&L's store grain and the MA account index. Answered by the org's OWN declared spellings; AMBIGUITY RESOLVES TO NOTHING and unplaceable money is reported on its own row, never dropped and never guessed | `commcalc.store_mapping` × `commcalc.store_aliases` (config rows; a new spelling is ONE alias row, never code) | ONE home `account/store_identity.py` (`build_store_resolver` / `store_key` / `store_identity_index` / `ambiguous_identities` / `split_identities`) behind the I/O wrapper `coa.store_resolver`; lock `harness_store_identity_lock.py` (523 checks), proof `harness_gp_store_identity.py` (50), split-identity lock `harness_store_mapping_identity.py` (133) — §64, §64.6. Measured live Jul–Oct 2026: the token join it replaced was dropping **$106,400.37** of house revenue out of the Gross Profit report |
 | **What did this month SELL?** — asked by the Gross Profit report, the P&L's accessory/device lines, the Sales Report, the tax report and the pay engines. Answered by `raw_sales` ∪ `daily_sales_feed` deduped by `trans_id`, NEVER by either table alone: the archive is the month-END record and the feed is where a day's lines arrive, so a reader bound to one goes blind exactly when the other is the truth | `commcalc.raw_sales` × `commcalc.daily_sales_feed` | ONE transaction-grain home `router._sales_rows_union_txn` (per-day display sibling `_sales_rows_union`, NOT pay-eligible; the P&L's own `coa._sales_union_rows` is the same union's rule inside the statement engine), dereferenced by `router._compute_gp` (§4a.3, 2026-10-17), the tax report, the sales report and `commission_engine._read_sales` under `sales_source='union'`. Measured live Luxelink September 2026: the archive-only read silenced **$53,639.38** of accessory revenue and five GP columns | §4, §4a.3 — lock §I of `harness_gp_pnl_commission_parity.py` |
 | **Is this carrier dollar a commission, a spiff, a residual or a reimbursement — and is that the ORG'S OWN declaration or a guess the platform made?** The basis is part of every answer: `declared` / `inferred_prior_year_twin` / `keyword_rule` / `declared_category_unmapped` / `unresolved`, each with its reason in words. An inference never passes as a declaration | `commcalc.payment_categories` (the declaration) × `commcalc.carrier_category_map` (the fallback ladder) × `commission_org_config.carrier_class_*` | ONE home `commcalc/carrier_dollar_class.py` (`classify` / `tally` / `component_line` for the P&L line, `gp_column_of_classification` / `gp_column_of_declared_category` for the GROSS-PROFIT column, and `component_is_evidence` — §66 — for "is this component evidence about the dollar, or a placement of last resort", which a per-device caller answers by DECLINING the dollar and a statement by NAMING a column for it), dereferenced by `account/coa.py`, `commcalc/gp_report.py` and `commcalc/router.py`; locks `harness_carrier_dollar_class.py` (88 checks, the owner's 103 Fulton figures armed as a negative control) and `harness_gp_carrier_class_dereference.py` (§58.7, the GP dereference and `harness_component_basis_evidence.py` (§66, the basis→reliability rule, its caller inventory and its one-copy check); module-graph fact `carrier_dollar_component` — §58. Measured live Mar–Oct 2026: **$2,784,846.76** booked as commission against the org's own declaration, $1,078,862.83 of the reclassification resting on an inference. **§69: the declaration must be EXPRESSIBLE** — `carrier_map.COMPONENTS` covers every category `PLACEABLE_CATEGORIES` names, because a category it could not express left a keyword guess booking $260,500.00 of the house org's own declared MDF money on the device-financing reimbursement line; `component_label`, `device_reimb_line` and `device_reimb_components` are the same fact and live here too; lock `harness_declared_category_honourable.py` (74) |
 | **Did the carrier actually pay what the distributor claims it paid?** One payment, two sides: the carrier statement is the money, `asset_ledger.reimbursement` is a claim about it. The claim books NO revenue under `device_reimb_source='carrier_paid'` and is HELD, per store, with the difference named | `commcalc.raw_comp_report` (REIMBURSEMENT component) vs `commcalc.asset_ledger.reimbursement` | `account/coa.py` → `L["_distributor_reimb_claim"]` (`claim_total`, `carrier_paid_total`, `difference`, `status`). 103 Fulton Sept 2026: claimed $7,999.93 vs paid $7,583.96, gap $415.97. Reconciling the gap and flagging it is a SEPARATE mechanism — §58.3 |
@@ -24964,6 +24964,8 @@ an identity, in three distinct ways, all three measured live on 2026-10-09 (hous
 | `store_key(resolve, raw)` | THE key a row is grouped/joined on. Unresolvable → the stripped raw string, so unknown money groups with itself and stays visible |
 | `store_identity_index(rows, resolve)` | `{canonical address → {store_code, market, salesforce_id, codes[], ambiguous}}`. Folds field-by-field, first NON-EMPTY, with the row the CARRIER knows (it has a `salesforce_id`) considered first, then by code — total and reproducible, never insertion order. `is_active is False` skipped (NULL is active — the 2026-08-06 rule). The collision is REPORTED, not silently resolved |
 | `ambiguous_identities(index)` | the §13d evidence rows, so a report can say which store is still spelled by two codes |
+| `street_key(v)` | postal orthography ONLY: accent-fold, strip punctuation, upper-case, then map each TOKEN through `STREET_TYPES` (`AVENUE`→`AVE`, `STREET`→`ST`, `BOULEVARD`→`BLVD`, …). Token-by-token, so a street NAME containing a type word (`12 Stratford Northgate`) is untouched. NOT a tenant vocabulary and NOT a step of the chain |
+| `split_identities(mapping_rows, resolve=None)` | **§64.6 — the THIRD identity question.** `[{street_key, addresses[], codes[]}]` for every `street_key` claimed by MORE THAN ONE canonical address: one physical store entered twice under two spellings, so the chain answers each spelling for itself and the money is counted twice. Reported, never auto-merged — which spelling a tenant meant is the tenant's answer. Published by the GP report beside `ambiguous_identities` |
 
 `account.coa.store_resolver` is now ONLY the I/O wrapper (read `store_mapping` + `store_aliases`,
 hand them over) and states no rule of its own; `coa._squash_key` / `coa._lead_num_key` dereference
@@ -25119,6 +25121,88 @@ places a bare token on the canonical address exactly like any other spelling —
 ambiguous bare token resolves to nothing rather than to a winner, and that a declared address's
 number keeps precedence over an alias's. Merged-without-applied works; applied-after also works.
 (It was written as `1065` and renumbered when mig `1065_month_focus_declaration.sql` landed on main.)
+
+---
+
+### 64.6 THE THIRD IDENTITY QUESTION — one store entered TWICE (owner ask 2026-12-07)
+
+Owner, verbatim: *"fix the duplicate row issue"*, of the split in 957 Pennsylvania's November
+profit and loss.
+
+**The class, named.** §64 already asked two identity questions and answered both. It had never asked
+the third:
+
+| question | answer | shape |
+|---|---|---|
+| one address, two `store_code`s | `ambiguous_identities` | harmless — the code step folds them onto one address |
+| one name, two addresses | `shared_identity_pairs` / `may_be_one_store` (§70) | a relocation, decided per store-month |
+| **one store, two addresses under two spellings** | **`split_identities` (new)** | **the money is counted twice, and nothing said so** |
+
+**Why nothing said so.** Step 1 of the chain is EXACT address, so a spelling that exists as a
+`store_mapping` row is authoritative for itself. Steps 4–7 refuse an AMBIGUOUS key rather than
+picking a winner — correctly, because `3 Palisade Ave` and `3 Broadway` share a leading number and
+are two different stores — but `_unambiguous` then DISCARDS that evidence. The chain was right to
+refuse and wrong to stay silent: a refusal nobody is told about is how this survived.
+`split_identities` is that discarded evidence, re-keyed on postal orthography (`street_key`) rather
+than on the leading number, so `3 Palisade Ave` / `3 Broadway` is NOT a finding and
+`957 Pennsylvania Avenue` / `957 Pennsylvania Ave` is.
+
+**It detects; it never merges.** Deciding which spelling a tenant meant would move money on a
+coin-flip, and `street_key` deliberately holds no tenant words (owner rule 2026-10-30): it is
+USPS-style street-type orthography, the same for every tenant. The repair is a config row.
+
+**Measured live 2026-12-07, all four tenants: exactly two findings, zero false positives.** Two
+seedings 47 minutes apart on 2026-08-05 left 19 of LuxeLink's 21 stores with two `store_mapping`
+rows. SEVENTEEN pairs share one `store_address` and fold correctly — the healthy shape, left alone.
+Two also disagree about the spelling and are split in two:
+`'957 Pennsylvania Avenue'` (`LUX-NY-PENN`) vs `'957 Pennsylvania Ave'` (`957`), and
+`'902 Avenue U'` (`LUX-NY-AVENUEU`) vs `'902 Ave U'` (`Ave U`). Cellfonz's two codes at
+`'1598 Mount Ephraim Ave'` are correctly silent (one canonical address, so nothing is split).
+
+**The merge had ALREADY been declared, and was inert.** Four `commcalc.store_aliases` rows fold the
+long spelling and the `LUX-*` code onto the short code's store — two from `mig_511_twin_repair`, two
+`suggested`. Step 1 beats step 2, so the duplicate row silently overruled the declaration and the
+Store-Matching screen reported success.
+
+**WHY AN EARLIER REPAIR MISSED THEM — the mechanism hole.**
+`database/migrations/511_closing_store_code_twin_repair.sql` repaired this class in August 2026. Its
+`_twin_map` CTE joins the phantom to the canonical row on `s.store_address = l.store_address`
+EXACTLY, so a pair that ALSO disagrees about the spelling never enters the map. Its 1:1 guard
+(`select phantom from _twin_map group by phantom having count(*) <> 1`) counts rows INSIDE the map,
+so a phantom that joined ZERO canonical rows is silently ABSENT rather than reported — while the
+migration's own comment says the guard catches "0 or 2+". *A guard that counts rows in a set cannot
+see what failed to enter the set.* Pinned in §N of the harness so it is not re-derived.
+
+**The repair, and its direction.** Tenant data, not schema:
+`database/runbooks/store_identity_merge_luxelink_957_aveu.sql`, surfaced for owner approval. The two
+`LUX-*` rows take the SHORT spelling, because three independent authorities agree — migration 511's
+own OWNER RULING (*"the canonical code stays the short one, because that is what storeops.stores
+carries"*), `storeops.stores` itself (code `957` → `'957 Pennsylvania Ave'`, code `Ave U` →
+`'902 Ave U'`, and ZERO `LUX-*` codes in its 24 rows), and both alias rows, which already point at
+the short code. It is also the smaller change: measured over the real resolver, the short direction
+moves TWO of LuxeLink's 86 spellings and the long direction six. **Both `store_code`s are kept and
+nothing is deleted** — 139 `daily_closing` rows are filed under `'957'` and 76 under `'Ave U'`, so
+removing a row would strand whichever side it took away. 26 canonical addresses become 24.
+
+**Surfaces (§17).** `GET /gp/{period}` publishes `split_identities` in its `store_identity` evidence
+block beside `ambiguous_identities`.
+
+**The lock — `backend/harness_store_mapping_identity.py` §H–§N, 133 checks.** §H reproduces both
+splits over the REAL resolver on live row shapes and proves neither sibling question can see them;
+§I is seven negative controls (same street, same street number on different streets, a healthy
+tenant, junk rows, the token-by-token fold, degradation with no resolver); §J proves the repair over
+the real resolver, including that the rejected direction moves MORE spellings; §K fails the build if
+the detector un-wires from the GP report, leaves `__all__`, becomes a step of the chain, or starts
+reading tenant declarations; §L is the vacuous-pass control (the fixture is really resolved, not
+echoed — §H–§J first passed because the fake client filtered on the house org and read nothing);
+§M pins the runbook's statements so the proof and the thing the owner runs cannot drift; §N pins
+migration 511's hole.
+
+**Duplicate check.** Searched §64 (`store_identity_index`, `ambiguous_identities`, `_unambiguous`),
+§70 (`shared_identity_pairs` / `may_be_one_store`), §13d and mig 511/274. No existing mechanism asks
+whether two canonical ADDRESSES are one store; §70's predicate asks it of a NAME pair and is
+decided per store-month. The new function is ADDED to the one home and the GP report dereferences
+it; no sibling derivation was created.
 
 ---
 
