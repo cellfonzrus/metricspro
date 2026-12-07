@@ -61816,6 +61816,47 @@ refused by the session's permission classifier, through `psycopg2`, through `rou
 through the Supabase MCP alike — the third consecutive run with that gap. Not root-caused, so not
 fixed.
 
+### §CORE-72.10 A HARNESS THAT CALLS THE ENDPOINT SIGNS IN, OR THE GATE READS AS A BREAKAGE (2026-12-07)
+
+§CORE-72 left `main` RED on the CI check **"Unfinished closing day lock (a started day is never blank,
+and never money)"**, and the red was correct: `backend/harness_closing_unfinished_day.py` §F called
+`cr.closing_resume(store_code=…, employee_name="Rana", close_date=…)` **with no `authorization`**, so
+the new `_require_own_person` raised `403 "We could not tell who is signed in…"` and the harness died
+on an uncaught exception — printing its §F header and exiting 1 with nothing after it, which reads as
+a truncated log rather than a failure. The gate was right; the CALLER was missing.
+
+**The class, and it is a control-side one.** *A harness that invokes a real endpoint function is a
+CALLER, and once that endpoint learns who is signed in, an unsigned-in call is not a test of the
+endpoint — it is a test of the gate, answered before the harness's own subject.* The harness's
+subject is "an unfinished day never reaches a money report"; it must keep exercising the real
+endpoint to assert that, so the repair is to GIVE §F a caller identity, never to relax
+`_require_own_person` or to stop calling the endpoint.
+
+**The repair.** The harness now signs two callers in through the same seams production uses —
+`core_router._uid_from_token` and `tenant_middleware.caller_app_user` — and seeds the gate's own two
+reads (`storeops.roles` with a `{"scope": "self"}` rep role, `storeops.employees` with the two
+names), so the real `_caller_perms`, the real name resolution and the pure `closer_pick.verdict` all
+run. Every `closing_resume` call carries a caller: the rep for §F/§G (their own day), and a
+district manager for §I, whose subject is a store-spelling mismatch on ANOTHER person's day and so
+needs a caller who may legitimately read it.
+
+**And the breakage was turned into four controls**, so the gate cannot be removed without this
+harness noticing (§F10–F13): a colleague cannot resume this rep's day (403); the refusal never names
+the person asked about (no existence oracle on a name); a caller nobody can identify is refused
+rather than defaulted to company-wide (§CORE-72.4's `may_pick_any({})` sibling); and ★ NO LOCKOUT ★
+a district manager still resumes the rep's day. 108 checks, 0 failed.
+
+**Sibling sweep, same PR.** Only three places call the two newly gated endpoints: this harness
+(fixed), `backend/harness_closing_submit_refusal.py` (already passes a caller — green) and
+`backend/tests/integration/test_closing_person_read_asks_whose_person.py` (§CORE-72's own, 11
+passed). No other harness calls `closing_resume` or `entry_quality_me`.
+
+★ **The lesson for the next gate.** A path-filtered CI job does not run on a PR that does not touch
+its paths, so a gate added under `backend/app/` can red a harness its own PR never executed. After
+adding an authentication or authorization requirement to an endpoint, grep for every in-process
+caller of that endpoint function — `grep -rn "<endpoint_name>(" backend/harness_* backend/tests/` —
+in the SAME PR, not after the merge.
+
 ## §COMMCALC-99. A WARNING THAT NAMES A SETTING MUST REACH THAT SETTING (owner 2026-12-04)
 
 Owner, verbatim: *"why is this being show and what doies it mean , show a way to fix them along with
