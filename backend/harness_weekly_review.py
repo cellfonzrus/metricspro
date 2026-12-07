@@ -308,8 +308,12 @@ check("e14. a manager with NO assignment is REFUSED IN WORDS — never handed an
       "because zero is a plausible-looking answer on a review pack",
       "not assigned to manage any market" in BLOCK)
 check("e15. the covered tier is bounded BEFORE the requested market filter, so a filter can only "
-      "narrow the assignment and never reach past it",
-      BLOCK.index("if only_markets is not None:") < BLOCK.index("    if markets:\n        wanted"))
+      "narrow the assignment and never reach past it — and the intersection is the SHARED one "
+      "home, in the argument order that makes the bound the bound (2026-12-07: this check used "
+      "to pin the INLINE copy, which is how the Month Review copied this gate without it)",
+      bool(re.search(r"bounded_markets\(\s*only_markets\s*,\s*markets\s*\)", BLOCK))
+      and "markets or only_markets" not in BLOCK
+      and 'only_markets or markets' not in BLOCK)
 check("e16. the bound is WHICH MARKET PACKS, never a narrowed store set: the consolidated pack is "
       "the whole estate for every viewer the gate admits (owner 2026-11-30, "
       "\"markets + consolidated\"), so `scopes` takes no switch for it",
@@ -709,8 +713,17 @@ check("n7. the ROUTER hands the whole declaration and bounds VISIBILITY apart �
       "`declared` before calling `scopes`",
       "visible_markets=visible" in BLOCK
       and "declared = {k: v for k, v in declared.items()" not in BLOCK)
+# The narrowing is no longer this file's own expression — it is `core/scope.bounded_markets`, the
+# one home both reviews dereference — so this check EXERCISES it rather than pinning its text. A
+# text pin is what let the Month Review copy this gate without the intersection at all.
+_SC = __import__("app.core.scope", fromlist=["scope"])
 check("n8. ...and the requested filter can only narrow what the assignment already allowed",
-      "visible = asked if visible is None else (visible & asked)" in BLOCK)
+      _SC.bounded_markets(["North"], ["South"])[0] == frozenset()
+      and _SC.bounded_markets(["North", "South"], ["South"])[0] == {"South"}
+      and _SC.bounded_markets(["North"], None) == (frozenset({"North"}), False)
+      and _SC.bounded_markets(None, None) == (frozenset(), True)
+      and _SC.bounded_markets(["North"], ["South"])[1] is False,
+      "a market outside the assignment must come back EMPTY and NOT as 'no filter asked for'")
 check("n9. NEGATIVE CONTROL — a visible set naming an UNDECLARED market yields no market pack and "
       "still never empties `claimed`",
       [s["kind"] for s in W.scopes(markets=_N_MK, store_codes=_N_ALL,

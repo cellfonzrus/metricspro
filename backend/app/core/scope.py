@@ -217,6 +217,101 @@ def is_market_or_wider(role_perms, *, default="all") -> bool:
     return scope in MARKET_OR_WIDER_SCOPES
 
 
+# ── A BOUND AND A FILTER ARE TWO DIFFERENT FACTS ─────────────────────────────────────────────────
+#
+# THE CLASS, named once so nobody re-derives it. Two separate things decide which markets a report
+# may print:
+#
+#   the BOUND   what the SERVER decided this caller is allowed to see (their assignment)
+#   the PICK    what the CALLER asked to look at (a filter on the screen, or a typed URL)
+#
+# They are not interchangeable, and a route that collapses them into one argument lets the pick
+# stand in for the bound. That is exactly what shipped on `GET /commcalc/month-review` in PR #832:
+#
+#     eff_markets = markets or (",".join(sorted(covered)) if covered else "")
+#
+# — the caller's own `markets=` REPLACED their assignment, so a manager bounded to one market typed
+# another market's name into the URL and was served it, in JSON and inside the PDF. Found by the
+# security pass 2026-12-07. The Weekly Performance Review had the intersection right but kept it
+# INLINE, so there was no one home to dereference and the second report copied the gate without it.
+#
+# THE SECOND HALF OF THE TRAP, and the reason this returns a flag rather than just a set: an EMPTY
+# market set is FALSY. A caller that writes `if markets:` reads "you may see nothing" as "no filter
+# was asked for" and serves everything — the leak the fix was supposed to close, restored by the
+# truthiness of `set()`. So the answer is a PAIR, and the only way to learn "no filter at all" is to
+# read the second element. An empty set with `unbounded=False` means NOTHING IS VISIBLE, and callers
+# must honour it by producing an empty report rather than a whole one.
+#
+# Comparison is case- and space-insensitive, because the two market vocabularies this file unions
+# (`storeops.stores.market` and `commcalc.store_mapping.market`) are known to differ in spelling and
+# a bound that fails to bind on capitalisation is not a bound. The LABELS returned are the BOUND's
+# own spelling whenever there is a bound, because that is the spelling the server asserted.
+
+
+def _market_labels(value):
+    """A market argument as a list of labels, or None when nothing was given. Pure.
+
+    Accepts the two shapes the call sites hold: a comma-separated string (a query parameter) and any
+    iterable of labels (a gate's return). `None` means "not given" and is NOT the same as an empty
+    string or an empty list, which mean "given, and it names no market"."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        parts = [x.strip() for x in value.split(",") if x.strip()]
+        return parts
+    try:
+        return [str(x).strip() for x in value if str(x or "").strip()]
+    except TypeError:
+        return [str(value).strip()] if str(value or "").strip() else []
+
+
+def _market_cmp(label) -> str:
+    """The key two market labels are compared ON. Pure; never raises."""
+    return " ".join(str(label or "").strip().lower().split())
+
+
+def bounded_markets(bound, asked):
+    """THE ONE HOME for "which markets may this request actually read".
+
+    Returns `(markets, unbounded)`:
+
+      * `markets`   a frozenset of market LABELS. When there is a bound these are the bound's own
+                    spelling, because that is what the server asserted.
+      * `unbounded` True ONLY when there is neither a bound nor a pick, i.e. no market filter at
+                    all. When it is False the set is exhaustive, EMPTY INCLUDED — an empty set means
+                    the request may read no market and the report must come back empty.
+
+    `bound` is the server's decision (None = unbounded, e.g. an administrator). `asked` is the
+    caller's filter (None or blank = did not ask). The pick can only NARROW the bound; a market the
+    caller is not bounded to is dropped, never served, and asking for one they do not hold leaves
+    the intersection empty rather than falling back to the bound.
+
+    PURE: no I/O, no exceptions. Proven in `backend/harness_core_scope.py` §M.
+    """
+    b = _market_labels(bound)
+    a = _market_labels(asked)
+    if b is None and a is None:
+        return frozenset(), True
+    if b is None:
+        if not a:
+            return frozenset(), True            # asked for nothing, and nothing bounds them
+        return frozenset(a), False
+    if a is None or not a:
+        return frozenset(b), False              # the bound alone, even when it is empty
+    wanted = {_market_cmp(x) for x in a}
+    return frozenset(x for x in b if _market_cmp(x) in wanted), False
+
+
+def bounded_markets_csv(bound, asked) -> str:
+    """`bounded_markets` as the comma-separated string the query parameters speak. Pure.
+
+    NOT a substitute for the pair: a blank string here is ambiguous in exactly the way the pair
+    exists to stop being, so use it only to ECHO the effective scope back to a caller (a label, a
+    `params` block), never to decide a filter."""
+    markets, _unbounded = bounded_markets(bound, asked)
+    return ",".join(sorted(markets))
+
+
 def roster_reach(role_perms) -> str:
     """Which of the three roster reaches a role gets. Pure; never raises.
 

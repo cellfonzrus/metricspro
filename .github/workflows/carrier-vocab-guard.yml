@@ -857,6 +857,12 @@ on:
       - "backend/harness_month_review.py"
       - "backend/app/modules/commcalc/month_review.py"
       - "backend/app/modules/commcalc/month_review_drilldown.py"
+      # §COMMCALC-103.4 — the MARKET BOUND. `harness_month_review.py` §I audits both month-review
+      # routes for the two-argument shape, and `bounded_markets` is the one home it audits them
+      # against, so a change to EITHER must run that lock. The §13e lesson, in the file that
+      # records it: a job behind an allowlist that does not name its own subject skips silently.
+      - "backend/app/core/scope.py"
+      - "backend/harness_core_scope.py"
       - "backend/app/modules/notify/render.py"
       - "backend/harness_month_focus.py"
       - "backend/app/modules/commcalc/month_focus.py"
