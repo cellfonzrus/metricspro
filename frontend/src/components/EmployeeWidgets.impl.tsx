@@ -163,12 +163,12 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
         && ((data.trade_in_returns.rows?.length > 0) || data.trade_in_returns.available === false) && (
         <Card title="Send These Phones Back" icon="📦"
           right={data.trade_in_returns.overdue > 0
-            ? <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-fg-b91c1c, #b91c1c)' }}>
+            ? <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-fg-b91c1c)' }}>
                 {data.trade_in_returns.overdue} overdue
               </span>
             : undefined}>
           {data.trade_in_returns.available === false ? (
-            <div style={{ fontSize: 12, color: 'var(--c-fg-b45309, #b45309)' }}>
+            <div style={{ fontSize: 12, color: 'var(--c-fg-b45309)' }}>
               {data.trade_in_returns.unavailable_reason
                 || 'This list could not be read just now, so it is not a measurement.'}
             </div>
@@ -184,7 +184,7 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
                     <td style={cell}>{p.device_label || '—'}</td>
                     <td style={{ ...cell, fontFamily: 'monospace', fontSize: 11 }}>{p.imei || p.reference || ''}</td>
                     <td style={{ ...cell, textAlign: 'right', fontWeight: 600,
-                      color: p.due_state === 'overdue' ? 'var(--c-fg-b91c1c, #b91c1c)'
+                      color: p.due_state === 'overdue' ? 'var(--c-fg-b91c1c)'
                         : p.due_state === 'due_today' ? 'var(--c-fg-d97706)' : 'var(--text)' }}>
                       {p.due_effective
                         ? <>due {p.due_effective}<div style={{ fontSize: 10, fontWeight: 400, color: 'var(--text3)' }}>

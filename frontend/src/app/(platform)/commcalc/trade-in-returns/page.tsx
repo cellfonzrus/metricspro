@@ -46,8 +46,8 @@ const STATE_WORD: Record<string, string> = {
   no_deadline: 'No deadline',
 }
 const STATE_TINT: Record<string, string> = {
-  overdue: 'var(--c-fg-b91c1c, #b91c1c)',
-  due_today: 'var(--c-fg-b45309, #b45309)',
+  overdue: 'var(--c-fg-b91c1c)',
+  due_today: 'var(--c-fg-b45309)',
   due_this_week: 'var(--text)',
   scheduled: 'var(--text2)',
   no_deadline: 'var(--text3)',
