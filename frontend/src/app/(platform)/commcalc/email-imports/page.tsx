@@ -110,8 +110,8 @@ interface ImportResult {
 // (`commcalc/report_arrival`, §COMMCALC-105) — this is only the tone, and a state with no tone
 // declared renders in the ordinary text colour rather than being dropped.
 const STATE_TONE: Record<string, string> = {
-  ok: '#16794a', partial: '#b45309', superseded: 'var(--text3)', duplicate: 'var(--text3)',
-  parse_skip: '#b45309', refused: '#b45309', error: '#dc2626', unknown: '#b45309',
+  ok: 'var(--green)', partial: 'var(--amber)', superseded: 'var(--text3)', duplicate: 'var(--text3)',
+  parse_skip: 'var(--amber)', refused: 'var(--amber)', error: 'var(--red)', unknown: 'var(--amber)',
 }
 
 export default function EmailImportsPage() {

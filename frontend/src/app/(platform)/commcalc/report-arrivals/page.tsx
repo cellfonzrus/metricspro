@@ -162,13 +162,13 @@ export default function ReportArrivalsPage() {
       />
 
       {!loading && data && !data.ok && data.problems.length > 0 &&
-        <div className="card" style={{ padding: 12, fontSize: 13, borderLeft: '3px solid var(--amber, #f59e0b)' }}>
+        <div className="card" style={{ padding: 12, fontSize: 13, borderLeft: '3px solid var(--amber)' }}>
           Some of this could not be read, so the list below is incomplete — it is not a statement that
           nothing arrived. {data.problems.map(p => `${p.read}: ${p.error}`).join(' · ')}
         </div>}
 
       {!loading && data?.ok && unreadableNow.length > 0 &&
-        <div className="card" style={{ padding: 12, fontSize: 13, borderLeft: '3px solid var(--amber, #f59e0b)' }}>
+        <div className="card" style={{ padding: 12, fontSize: 13, borderLeft: '3px solid var(--amber)' }}>
           <b>{unreadableNow.length} arrival{unreadableNow.length === 1 ? '' : 's'} reached no report.</b>{' '}
           The file came in and the rows were stored, but nothing in the portal reads them yet
           {data.unreadable_keys.length ? ` (${data.unreadable_keys.join(', ')})` : ''}. Each row below
