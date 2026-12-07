@@ -7412,7 +7412,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 ## 16. Cross-reference: by TABLE
 
-- `commcalc/shipment_recon.py` (2026-12-07, PURE, no migration) — THE one home for *"did the carrier bill what the store rang"*. `reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map, pos_line_map, store_blind)` answers at **day × declared service** and holds no vocabulary of its own: the catalog is REQUIRED (no house default behind it) and both sides are matched through `pos_report_feed.match_metric`, the same function object, so a service cannot mean one thing on the invoice and another on the till. THREE verdicts, not one mismatch: `match`, `billed_not_sold` (the carrier charged for more than was rung) and `sold_not_billed` (the till rang more than was charged for) — the two gaps mean and cost different things. A line nobody declared is listed with its money and its `basis`, never counted as zero; a metric this carrier does not bill is listed separately; `by_rep` counts the TILL's lines only, because the invoice names no employee and this report feeds a per-unit incentive, so an invented count would be somebody's pay. Five named sentences carry what the report cannot see (`GRAIN_NOTE`, `NO_INVOICE_NOTE`, `NO_POS_NOTE`, `UNDECLARED_NOTE`, `NOT_BILLED_NOTE`, `STORE_UNKNOWN_NOTE`). Read in ONE place, `router.get_shipment_recon`. Lock: `harness_shipment_recon.py` (§COMMCALC-102).
+- `commcalc/shipment_recon.py` (2026-12-07, PURE, no migration) — THE one home for *"did the carrier bill what the store rang"*. `reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map, pos_line_map, store_blind)` answers at **day × declared service** and holds no vocabulary of its own: the catalog is REQUIRED (no house default behind it) and both sides are matched through `pos_report_feed.match_metric`, the same function object, so a service cannot mean one thing on the invoice and another on the till. THREE verdicts, not one mismatch: `match`, `billed_not_sold` (the carrier charged for more than was rung) and `sold_not_billed` (the till rang more than was charged for) — the two gaps mean and cost different things. A line nobody declared is listed with its money and its `basis`, never counted as zero; a metric this carrier does not bill is listed separately; `by_rep` counts the TILL's lines only, because the invoice names no employee and this report feeds a per-unit incentive, so an invented count would be somebody's pay. Five named sentences carry what the report cannot see (`GRAIN_NOTE`, `NO_INVOICE_NOTE`, `NO_POS_NOTE`, `UNDECLARED_NOTE`, `NOT_BILLED_NOTE`, `STORE_UNKNOWN_NOTE`). Read in ONE place, `router.get_shipment_recon`. **`billed_side` and `billable_metrics` are the statement's own read, factored out 2026-12-07 so the PAY path reads the bill through the same fold rather than a second one (§COMMCALC-104.6); `reconcile` returns the `billable` SET, not only its size.** **An EMPTY billable set is `NO_BILLING_VOCABULARY_NOTE`, not a complete answer** — the live billing source declares no `line_map`, so `reconcile` read the empty set as *no filter* and every service the tenant counts was reconciled, printing included (§COMMCALC-104.5). Lock: `harness_shipment_recon.py` (77) (§COMMCALC-102).
 - `commcalc.supplier_invoice` (mig `1148`) — THE invoice's own HEADER record, one row per (`org_id`, `source_id`, `invoice_number`), written by `supplier_invoice_sweep.store_invoice` and by nothing else. It holds the supplier's OWN figures AS WRITTEN (`charges_this_period`, `amount_outstanding`, `total_outstanding`, `incentive_savings`) **beside** the measured `lines_amount` and `lines_read`, with `crosscheck_ok` / `crosscheck_gap` saying whether the two agree — never one reconciled figure, because which of them is wrong is the whole question when they differ. The three money facts are separate columns: paying `total_outstanding` when `charges_this_period` was meant pays an old invoice twice. The lines stay in `commcalc.supplier_invoice_line` (mig `1098`), not duplicated here. `grant … to service_role` in the same file; the unique index mirrors the writer's `INVOICE_ON_CONFLICT` byte for byte (§COMMCALC-102).
 - `commcalc.email_sweep_config.archive_password` (mig `1147`, nullable TEXT) — the password that opens a password-protected attachment, for THIS source's mailbox. It is a credential because `core/portal_secret.SECRET_COLUMNS` says so, and that registration — not this column's existence — is what seals it on write, opens it for the sweep alone and strips it from every API read. `harness_portal_secret_lock.py` fails the build on a credential column that is not registered. Read in ONE place, `email_sweep.fetch_new_attachments` → `archive_read.read_members`, which is handed the password and never asks for it. WRITTEN from ONE place, the **Attachment (zip) password** field on `/commcalc/email-imports` (added 2026-12-07 — it shipped sealed, stripped and with no way to type it in, which is §COMMCALC-102.11) (§COMMCALC-102.4, §COMMCALC-102.11, §CORE-03).
 - `commcalc/archive_read.py` (2026-12-07, PURE, no migration) — THE one home for *"what is in this archive"*. `looks_like_archive` answers by MEMBERS (so a workbook, which is a zip, is not one), `members` reads the central DIRECTORY before anything is decompressed, and `read_members(contents, *, password=None, want=None)` returns `{"files", "problems"}` — three deliberately different sentences for *no password stored*, *stored password refused* and *AES, cannot open*, because they call for three different actions. Every ceiling is `app/core/body_limit`'s, checked from `ZipInfo.file_size` BEFORE any read, and the module declares no size number of its own. It replaced a `try/except: continue` in `email_sweep` under which an encrypted member, a refused password and an unreadable compression were all indistinguishable from an empty archive — a stale feed behind a green sweep. `email_sweep` holds no `zipfile` of its own and the lock fails the build if one returns (§COMMCALC-102.3).
@@ -7721,7 +7721,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 ## 17. Cross-reference: by ENDPOINT (high-value)
 
 
-- `GET /commcalc/shipment-recon` — THE SHIPMENT RECONCILIATION: what the carrier BILLED against what the till RANG, at **day × declared service**, plus the invoices a payment is made from. **It is a COUNT match and the response says so in its own `notes`** — measured live 2026-12-07, the invoice carries a tracking number on every shipment line and the POS export carries none, so there is nothing to join one package to one sale on. Verdicts are PURE in `commcalc/shipment_recon.py`; "which declared service is this feed line" is `pos_report_feed.match_metric` (the existing one home and its ladder) over each SOURCE's own `portal_calibration.line_map`, so the invoice's *Next Day Air* and the till's *NDA* are one service because the tenant said so and not because this report decided. The declared catalog is `closing.router._metric_catalog`, handed in as a REQUIRED argument: a company that has declared nothing identifies nothing and is told so, never falling back to another tenant's words. **Which metrics this carrier bills at all** is the invoice source's own `line_map`, so a service the carrier never bills (printing) is LISTED rather than shown as a gap — it read as "10 sold, 0 billed, gap 10" before that. Each absence has its own sentence: no invoice landed, no till rows landed, a service nobody declared, a line that names no store. Standard filters `date_from` / `date_to` / `days` / `store` / `market`; the caller's own reach (`scope_keyset`) is applied BEFORE them so a filter can never widen it. Send bar: `notify/report_registry.REPORTS["shipment_recon"]`. Lock: `harness_shipment_recon.py` (71) (§COMMCALC-102).
+- `GET /commcalc/shipment-recon` — THE SHIPMENT RECONCILIATION: what the carrier BILLED against what the till RANG, at **day × declared service**, plus the invoices a payment is made from. **It is a COUNT match and the response says so in its own `notes`** — measured live 2026-12-07, the invoice carries a tracking number on every shipment line and the POS export carries none, so there is nothing to join one package to one sale on. Verdicts are PURE in `commcalc/shipment_recon.py`; "which declared service is this feed line" is `pos_report_feed.match_metric` (the existing one home and its ladder) over each SOURCE's own `portal_calibration.line_map`, so the invoice's *Next Day Air* and the till's *NDA* are one service because the tenant said so and not because this report decided. The declared catalog is `closing.router._metric_catalog`, handed in as a REQUIRED argument: a company that has declared nothing identifies nothing and is told so, never falling back to another tenant's words. **Which metrics this carrier bills at all** is the invoice source's own `line_map`, so a service the carrier never bills (printing) is LISTED rather than shown as a gap — it read as "10 sold, 0 billed, gap 10" before that. **CORRECTION 2026-12-07: that is NOT true on the live tenant, whose billing source declares no `line_map` at all — an empty billable set reads as *no filter*, so printing is still reconciled. The report now says so (`NO_BILLING_VOCABULARY_NOTE`) and the pay path refuses to act on it; the remaining half is DATA the tenant declares (§COMMCALC-104.5).** **Which side PAYS when the two disagree is §COMMCALC-104** — the rows carry `payable_count`, `payable_reason`, `payable_adjustment` and `payable_note`, and the summary carries the authority and what it cost. Each absence has its own sentence: no invoice landed, no till rows landed, a service nobody declared, a line that names no store. Standard filters `date_from` / `date_to` / `days` / `store` / `market`; the caller's own reach (`scope_keyset`) is applied BEFORE them so a filter can never widen it. Send bar: `notify/report_registry.REPORTS["shipment_recon"]`. Lock: `harness_shipment_recon.py` (71) (§COMMCALC-102).
 - `POST /commcalc/pos-report/upload` — land a DELIVERED report that arrived as a file, through the SAME ingest the pull uses. **Which ingest is the registry's answer, not one module's**: it looks the source's `processor` up in `router._DELIVERY_INGESTS` and refuses a kind that has no ingest by NAMING the kinds it accepts, derived from the registry so the sentence cannot go stale. Hard-wired to the POS-report connector, this door refused the owner's weekly carrier invoice outright — the only hand-upload door on the platform for a delivered report worked for exactly one of the three feeds that answer the same contract. `shows_in` is read off the module that actually landed the file, so a feed that writes elsewhere links there and a feed with no single table says nothing rather than pointing at another feed's screens. `org_id` is a QUERY parameter and must never become a `Form` field (§CORE-64). The name is kept for its existing callers; the door is no longer POS-only (§COMMCALC-102.7).
 
 - `POST /storeops/dropoff-label/read-batch` · `POST …/barcodes` — up to 25 label photos → every reference each one yields, each with its provenance; then the confirmed references → a printable code each and one audit row each. A decoded barcode is a FACT (Code 128 carries its own check symbol) and needs no declaration from the tenant; a reference read off the printed text is a SUGGESTION, always `confirm_required`, with its look-alike characters named. An unread photo is NAMED, never folded into a total. Singular siblings `…/read` and `…/barcode`; `GET …/barcode.svg` is the renderer alone; `GET …/scans` is org-scoped at the query, and is the one
@@ -27707,6 +27707,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-101 | commcalc |
 | COMMCALC-102 | commcalc |
 | COMMCALC-103 | commcalc |
+| COMMCALC-104 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -62766,3 +62767,135 @@ behind `profit_by_store`) § §CORE-66 (a month name with no year is refused, no
 §COMMCALC-49.10 (a tenant's vocabulary is a required argument, never a house default) §
 §CORE-17.3i (absence is never zero) § §19.18 (a registry whose callers do not dereference it is not
 a fix).
+
+## §COMMCALC-104. A RECONCILIATION THAT REPORTS A DIFFERENCE HAS NOT SAID WHICH SIDE IS TRUE (owner ruling 2026-12-07)
+
+Owner, verbatim, asked which side wins when the weekly carrier billing invoice and the store's till
+disagree about a day's shipment count: *"invocie wins"*. It is what books and what pays. Said of the
+tie-in he asked for in the same breath as the ingest — *"also tied in to teh employee commission
+bnased on the shipments for next day . 2day etc and also for payment purposes"*.
+
+**Module:** `backend/app/modules/commcalc/shipment_authority.py` (PURE: the declaration, the ruling,
+the per-rep split, the sentences) · `backend/app/modules/commcalc/shipment_recon.py`
+(`billed_side`, `billable_metrics` — the statement read ONCE, for both the report and the pay path) ·
+`backend/app/modules/commcalc/router.py` (`_declared_shipment_authority`,
+`_shipment_authority_for_day`, and the two surfaces that read them)
+**Lock:** `backend/harness_shipment_authority.py` — 100 checks, run by
+`An invoice we cannot read is not an empty invoice (lock)` in `tests.yml` ·
+`backend/harness_shipment_recon.py` (77, §J is the empty-vocabulary half) ·
+`backend/tests/unit/test_shipment_authority.py` (the PROPERTIES: a split always sums) ·
+`backend/tests/integration/test_shipment_authority_endpoint.py` (three tenants, two sharing a store
+code and a service key, both surfaces)
+**Migration:** `1151_declared_shipment_authority.sql` — one nullable column on
+`commcalc.commission_org_config`. **NOT APPLIED; surfaced for the owner.** NULL resolves to `till`,
+which is byte-for-byte today's behaviour for every tenant, and the reader degrades while it waits.
+
+### COMMCALC-104.0 The class, and why §COMMCALC-102 was not finished
+
+§COMMCALC-102 shipped the day × declared-service reconciliation with THREE verdicts — `match`,
+`billed_not_sold`, `sold_not_billed` — and **no winner**. That was right for a report and wrong for
+everything downstream: every surface that wanted a shipment count was free to decide for itself which
+side was real. Two sides answering one question with no declared authority between them is the
+duplicate defect the house rules already forbid, in the place it costs the most, because the question
+is somebody's pay.
+
+### COMMCALC-104.1 THE THREE ZEROS — the whole design, and why the literal ruling pays nobody
+
+Taken literally, "the bill wins" would, on the one day of live data measured when the ruling was
+given, have paid **NOBODY**: the invoice side held zero lines while the till had rung eighteen
+shipments, because no invoice had arrived yet. A billed count of zero means three different things:
+
+| what is true | what it is | what pays |
+| --- | --- | --- |
+| the bill COVERED the day and billed none of this service | a real zero | the bill's zero |
+| no bill has landed covering this day at all | an ABSENCE | the till's figure |
+| this carrier does not bill this service at all | not its question | the till's figure |
+
+Conflating any two of them is a wage theft or a free lunch. So `invoice_landed` and `carrier_bills`
+are REQUIRED facts the caller brings; `invoice_landed` deliberately has **no default**, because every
+default for it would be a lie in one direction. Six named reasons, not one "adjusted" verdict:
+`till_is_the_authority`, `no_invoice_for_this_day`, `carrier_does_not_bill_this`, `both_sides_agree`,
+`invoice_billed_fewer`, `invoice_billed_more`.
+
+### COMMCALC-104.2 WHICH DAYS A BILL ANSWERS FOR is DERIVED, and the derivation states its own limit
+
+`commcalc.supplier_invoice` (mig 1148) carries `invoice_date` and `due_date` and **no billing
+period**, so `shipment_authority.days_a_bill_covers` takes "covered" from the days the statement's own
+lines name. The cost of that is known and is in the safe direction: a day the statement really covered
+but billed nothing on reads as a day no statement has reached, so the till's figure stands and nobody's
+pay falls on an inference. The opposite derivation — treating the span between the first and last
+billed day as covered — would withhold pay on no evidence at all. **Declaring the period on the header
+is the follow-up that turns that absence into the real zero it may be.**
+
+### COMMCALC-104.3 IT RULES ON THE COUNT AND NEVER ON THE MONEY
+
+The statement says how many packages the carrier carried; it says nothing about what the store charged
+the customer. So `units` move and `amount` does not — a per-unit payout follows the bill (it measures
+units) and a percent-of-revenue payout follows the store's own takings (it measures amount). That is
+the design, not an omission.
+
+### COMMCALC-104.4 A SPLIT MAY NOT PICK A REP
+
+The invoice names no employee — measured, not assumed (§COMMCALC-102). So when the authority moves a
+day's count, "whose shipments changed" has no evidence behind it. `apportion` spreads the payable count
+over the reps the **till** named, in proportion to what each of them rang, remainder to the largest
+share and ties broken on the rep's own name so the same inputs always give the same pay. It sums to the
+payable count exactly — a shipment lost to rounding is somebody's money — and when the till named
+nobody it returns nothing rather than inventing a rep.
+
+### COMMCALC-104.5 AN EMPTY BILLING VOCABULARY IS "UNKNOWN", NEVER "BILLS NOTHING"
+
+**Found live while wiring this, and it is a defect in §COMMCALC-102's own `NOT_BILLED_NOTE`.** That
+note's gating set is `billable_metrics` over the INVOICE source's `portal_calibration.line_map`, and
+on the live tenant that calibration is **empty** — so the set is empty, `reconcile` reads an empty set
+as *no filter*, and every service the tenant counts is reconciled against the statement, printing
+included. §COMMCALC-102's claim that the note stops printing reading as "10 sold, 0 billed, gap 10" is
+therefore **not true on live data today**. Two halves of a fix:
+
+- the report gains `NO_BILLING_VOCABULARY_NOTE` and reports `billable` as a list, so the rows are
+  still shown (hiding them would hide the invoice) while the CLAIM that a gap is a finding is withheld;
+- the pay path refuses to act on an empty set at all, so the first bill to land cannot zero every
+  service a tenant counts on a declaration nobody had made.
+
+The remaining half is **DATA, and the tenant's to declare**: the billing source needs its own
+`line_map` from the carrier's wording to the services the company counts. Not invented here.
+
+### COMMCALC-104.6 The duplicate check, stated
+
+- `commcalc.commission_org_config` — **REUSED**, a new column rather than a new table. It already
+  holds `declared_metric_authority` (mig 1124) and `declared_revenue_scope` (mig 1126); this is the
+  third question of that family. The reader is the third `_declared_*` helper, degrading identically.
+- `declared_metric_authority` — **read, not extended.** 1124 chooses between two accounts of the same
+  event *inside* the store (what a rep typed, or what the store's own POS export says). This chooses
+  between the store's account and an **outside party's bill**, for the subset of services that party
+  bills. They compose: 1124 picks the till's figure, this rules on it against the carrier.
+- `shipment_recon.reconcile` — **read, not extended.** It stays neutral; the authority DECORATES its
+  rows, so both counts survive beside the payable figure.
+- `shipment_recon.billed_side` / `billable_metrics` — **NEW, and they remove a duplicate**: the
+  statement's own column names were spelled inline in `reconcile`, and the pay path would have been a
+  second reading of the same bill. One fold now, both callers.
+- `daily_incentive.compute_day` — **UNTOUCHED.** The engine measures whatever counts it is given,
+  exactly as it does for the feed half (§COMMCALC-77). The authority is applied to the declared map
+  and the per-employee map before the engine sees them.
+- `core/feed_read.read_all` — the statement is paged through it (§CORE-05), as §COMMCALC-102.9b.
+
+### COMMCALC-104.7 What the LIVE run found
+
+Measured 2026-12-07 on NY LOGISTICS (`ba084e25-adcf-4d4d-9cc5-d3728775513f`), read-only, with the
+declaration simulated in-process and never written:
+
+- nothing declared: every row's payable count equals the till's, reason `till_is_the_authority`;
+- `invoice` declared: the three live rows (`2nd_day_3rd_day` 1, `ground_residential` 7, `printing` 10)
+  all still pay in full, reason **`no_invoice_for_this_day`** — which is the finding. The literal
+  ruling would have withheld all 18;
+- the billing source's `billable` set is **empty** (§COMMCALC-104.5), so the pay path moves nothing
+  for this tenant even once a bill lands, until its wording is declared;
+- `GET /commcalc/daily-incentive/2026-11-29` reads `total` 0.0 before and after, because that
+  store-day has nothing on the closing side — so "unchanged" is unchanged-at-zero, and the safety of
+  this change rests on the assertions above and not on a measured non-zero before/after.
+
+Cross-references: §COMMCALC-102 (the reconciliation this rules on, and the ingest beneath it) §
+§COMMCALC-77 (`declared_metric_authority`, the sibling that picks the till's own figure) §
+§COMMCALC-84 (`declared_revenue_scope`, the other sibling, and why a policy may have a house default) §
+§CORE-17.3i (an absence is never a zero) § §CORE-05 (the one paged read) § §19.18 (a registry whose
+callers do not dereference it is not a fix) § §CORE-01.5 (the section register).
