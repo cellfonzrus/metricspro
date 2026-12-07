@@ -90,6 +90,13 @@ NOT_BILLED_NOTE = ("These are services this company counts that this carrier doe
                    "all, so there is nothing to reconcile them against. They are listed rather than "
                    "shown as a gap.")
 
+#: Said when the window asked for was wider than `date_window.MAX_DAYS` and was narrowed to it. The
+#: response's `filters` always echo the window actually used, so the two together say what was read;
+#: a scan bound applied in silence would have the report answer about a different range than the one
+#: on the screen.
+WINDOW_CLAMPED_NOTE = ("The date range asked for was wider than this report will scan, so it was "
+                       "narrowed. The dates it actually read are the ones shown in its filters.")
+
 REP_BASIS_NOTE = ("A rep's shipment count is the till's own — the invoice names no employee. Where "
                   "the till side has not landed, a rep's count is absent rather than zero.")
 

@@ -62075,6 +62075,43 @@ archive password is a per-source stored secret, the column vocabulary is the fee
 declares nothing lands nothing and **says** so. The ingest is org-scoped at every query, and the
 password is never returned by any API read.
 
+### §COMMCALC-102.9a THE SECURITY PASS, PERFORMED 2026-12-07 BEFORE ANY MERGE
+
+The 2026-10-30 rule requires a security pass before a feature goes live. **Verdict: PASS, with one
+finding of its own fixed and one pre-existing residual surfaced rather than carried quietly.**
+
+**Measured, not asserted:**
+- **Confined employees are refused at the middleware.** `rep_surface.api_allowed('/commcalc/shipment-recon', 'GET')`
+  is `False` — the path is declared on no rep surface, so default-deny answers it before the handler
+  runs. Checked for both the bare and the `/api/v1` form.
+- **Cross-tenant: org-scoped at every query** (`supplier_invoice_line`, `raw_sales`,
+  `supplier_invoice`, `data_source`, `storeops.stores`), and the declared catalog plus each source's
+  wording are fetched PER ORG. Three tenants in
+  `tests/integration/test_shipment_recon_endpoint.py`, including
+  `test_no_tenants_rows_reach_another_tenants_answer`.
+- **The caller's own reach is applied BEFORE the picked filters**, asserted in that ORDER by
+  `harness_shipment_recon.py` §H, so a filter can never widen what the token allows.
+- **No credential can reach a response.** Source rows are read through `_ds_rows`;
+  `harness_portal_secret_lock.py` §E6 **caught a raw `data_source` select in this very endpoint**
+  before it shipped, which is the lock working rather than a clean bill.
+
+**THE FINDING, found here and fixed here:** the window had **no scan ceiling**. The first draft
+computed its own ends with `date.fromisoformat`, so `?date_from=1900-01-01` would have paged every
+invoice line and every sales row the company holds into memory — a cost an ordinary admin could
+impose with one URL. The window is now `date_window.resolve_window` (one home, validating `day()`,
+inclusive ends) and the scan bound is that module's own `MAX_DAYS`, with the narrowing **said**
+(`WINDOW_CLAMPED_NOTE`) rather than applied in silence.
+
+**THE RESIDUAL, pre-existing and not introduced here:** commcalc module RBAC is enforced in the
+BROWSER only, so any signed-in non-confined member of the company can `curl` this report and read
+the invoice totals and the per-rep shipment counts — exactly as they can `curl`
+`/commcalc/email-sweep/config` today. Same class as the 2026-12-03 email-feed pass recorded; it is
+the owner's to rule on, and nothing here widens it.
+
+**What was NOT done, so nobody records this as complete:** `security_probe.py`'s three personas were
+not run against this surface, because it is not deployed. It enters the probe rotation once it is on
+`main` and should be probed on the next run.
+
 ### §COMMCALC-102.10 LOCKED
 
 `harness_archive_read.py` (33, real zips built in-process, the encrypted fixture built with the `zip`

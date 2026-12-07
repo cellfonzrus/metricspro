@@ -230,6 +230,26 @@ def test_a_store_filter_narrows_and_says_what_it_could_not_narrow(wired, api_cli
     assert kept["summary"]["sold_count"] > 0
 
 
+def test_the_window_has_a_ceiling_and_a_malformed_bound_is_no_bound(wired, api_client):
+    """FOUND IN THIS CHANGE'S OWN SECURITY REVIEW. The first draft computed its own window with no
+    ceiling, so `?date_from=1900-01-01` would have paged every invoice line and every sales row the
+    company has into memory. The window is now `date_window.resolve_window` — one home, inclusive
+    ends, a validating `day()` and a `MAX_DAYS` clamp."""
+    from app.modules.commcalc import date_window as dw
+    r = api_client.get("%s?org_id=%s&date_from=1900-01-01&date_to=2026-12-05" % (RECON, ORG_A))
+    assert r.status_code == 200, r.text
+    f = r.json()["filters"]
+    start, end = f["date_from"], f["date_to"]
+    assert start > "1900-01-01", "a 126-year scan is clamped, not trusted"
+    span = (dw.date.fromisoformat(end) - dw.date.fromisoformat(start)).days + 1
+    assert span <= dw.MAX_DAYS, "the ceiling is the one home's, not a number written here"
+    from app.modules.commcalc import shipment_recon as sr
+    assert sr.WINDOW_CLAMPED_NOTE in r.json()["notes"], "the narrowing is said, never silent"
+    junk = api_client.get("%s?org_id=%s&date_from=not-a-date" % (RECON, ORG_A))
+    assert junk.status_code == 200, "a malformed bound is NO bound, never a bound made of junk"
+    assert junk.json()["filters"]["date_from"]
+
+
 def test_a_market_filter_binds_through_the_canonical_resolver(wired, api_client):
     out = _get(api_client, ORG_A, market="Brooklyn")
     assert out["summary"]["sold_count"] > 0

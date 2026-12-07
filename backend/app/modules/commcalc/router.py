@@ -43112,31 +43112,46 @@ _SOURCE_SCRAPERS[_SUPPLIER_INVOICE_CONNECTOR] = _supplier_invoice_scraper
 from app.modules.commcalc import shipment_recon as _shipment_recon  # noqa: E402
 
 _RECON_DEFAULT_DAYS = 30     # the look-back when the caller names no window. A LOOK-BACK, not a
-                             # vocabulary: the permitted kind of house default (RULE TWO).
+                             # vocabulary: the permitted kind of house default (RULE TWO). The
+                             # CEILING is not here — it is `date_window.MAX_DAYS`, dereferenced.
 
 
 def _recon_window(date_from, date_to, days):
-    """(lo, hi) ISO dates for the standard date / look-back filters. The tenant's own TODAY, from
-    `notify.report_filters.business_today` — never this server's date, which is a different day."""
-    from datetime import date as _date, timedelta as _delta
+    """(lo, hi, clamped) — the standard date / look-back filters as a real window.
+
+    IT DECIDES NOTHING ITSELF. The window is `commcalc/date_window.resolve_window` — the one home for
+    "which days is this surface measuring", with its inclusive ends, its validating `day()` (so a
+    malformed `?date_to=` is no bound rather than a bound made of junk) and its `MAX_DAYS` clamp. The
+    first draft of this function computed its own window with `date.fromisoformat` and had NO ceiling,
+    so `?date_from=1900-01-01` would have paged every invoice line and every sales row this company
+    has into memory. A look-back is a scan bound, not a preference; found in this change's own
+    security review.
+
+    TODAY is the TENANT's, from `notify.report_filters.business_today` — never this server's date,
+    which at 8pm Eastern is already tomorrow and would reconcile a day the store has not had.
+    """
+    from app.modules.commcalc import date_window as _dw
     from app.modules.notify import report_filters as _rf
-    hi = str(date_to or "").strip()[:10]
-    lo = str(date_from or "").strip()[:10]
-    if not hi:
-        hi = _rf.business_today().isoformat()
-    if not lo:
-        try:
-            back = int(days)
-        except (TypeError, ValueError):
-            back = 0
-        back = back if back > 0 else _RECON_DEFAULT_DAYS
-        try:
-            lo = (_date.fromisoformat(hi) - _delta(days=back - 1)).isoformat()
-        except ValueError:
-            # An unparseable date_to is the caller's, not ours to correct: the window is refused
-            # rather than silently moved to a day they did not ask for.
-            raise HTTPException(400, "date_to must be a date, as YYYY-MM-DD.")
-    return lo, hi
+    try:
+        back = int(days)
+    except (TypeError, ValueError):
+        back = 0
+    win = _dw.resolve_window(date_from, date_to,
+                             lookback_days=back if back > 0 else _RECON_DEFAULT_DAYS,
+                             today=_rf.business_today())
+    lo, hi = win["start"], win["end"]
+    # THE SCAN BOUND. `resolve_window` clamps the day COUNT it reports; it does not move the ends,
+    # and it is right not to — a window is the caller's. The ceiling a READER needs is a different
+    # thing, so it is applied here, from that module's own `MAX_DAYS` rather than a number of ours,
+    # and the narrowing is SAID (`WINDOW_CLAMPED_NOTE`) rather than done in silence.
+    from datetime import date as _date, timedelta as _delta
+    try:
+        first, last = _date.fromisoformat(lo), _date.fromisoformat(hi)
+    except ValueError:
+        return lo, hi, False
+    if (last - first).days + 1 > _dw.MAX_DAYS:
+        return (last - _delta(days=_dw.MAX_DAYS - 1)).isoformat(), hi, True
+    return lo, hi, False
 
 
 def _recon_rows(client, table, date_col, org_id, lo, hi):
@@ -43255,7 +43270,7 @@ def get_shipment_recon(date_from: str = "", date_to: str = "", store: str = "", 
     that rather than letting the filter read as "that store shipped nothing"."""
     require_org(org_id)
     client = sb()
-    lo, hi = _recon_window(date_from, date_to, days)
+    lo, hi, clamped = _recon_window(date_from, date_to, days)
 
     invoice_lines = _recon_rows(client, "supplier_invoice_line", "charge_date", org_id, lo, hi)
     pos_lines = _recon_rows(client, "raw_sales", "trans_date", org_id, lo, hi)
@@ -43281,6 +43296,8 @@ def get_shipment_recon(date_from: str = "", date_to: str = "", store: str = "", 
         invoice_line_map=_recon_line_map(client, org_id, _supplier_invoice_sweep.CONNECTOR),
         pos_line_map=_recon_line_map(client, org_id, _pos_report_sweep.CONNECTOR),
         store_blind=store_blind)
+    if clamped:
+        out["notes"].append(_shipment_recon.WINDOW_CLAMPED_NOTE)
     out["filters"] = {"date_from": lo, "date_to": hi, "store": store, "market": market,
                       "days": days}
     out["invoices"] = _recon_invoices(client, org_id, lo, hi)
