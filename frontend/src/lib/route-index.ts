@@ -106,10 +106,6 @@ export const ROUTES: RouteEntry[] = [
   { path: '/closing/cash-recon-management' },
   { path: '/closing/cash-variance' },
   { path: '/closing/closing-pickup-status', aliases: ['not closed', 'did not close', 'missing closing', 'closing not submitted', 'cash not picked up', 'cash still in store', 'who did not close', 'pickup status'] },
-  // NOT "Cash Count Setup" — that is what denomination counting is called, and this page is where a
-  // tenant DEFINES ITS GOAL TYPES and closing categories (mig 1072 / 1144). Labelled as cash
-  // counting, an owner looking for "where do I add a tablets goal" could never find it, which is
-  // exactly what happened on 2026-12-03 (§COMMCALC-93).
   { path: '/closing/count-config', label: 'Goal & Count-Field Types', aliases: ['goal types', 'define goals', 'add a goal', 'new goal type', 'goal setup', 'count config', 'count fields', 'declared categories', 'tablets goal'] },
   { path: '/closing/declared-vs-captured' },
   { path: '/closing/deposit-categories' },
@@ -232,6 +228,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/commcalc/mapping' },
   { path: '/commcalc/mdf-entitlement-coverage' },
   { path: '/commcalc/month-focus', aliases: ['month focus', 'monthly focus', 'focus of the month', 'declare the month', 'monthly initiative', 'temporary spiff', 'weekly check-in', 'monday check-in', 'spiff initiative'] },
+  { path: '/commcalc/month-review', aliases: ['month review', 'month over month', 'month-over-month', 'mom', 'store by store', 'per store p&l', 'p&l by store', 'monthly pack', 'monthly comparison', 'four month trend'] },
   { path: '/commcalc/onboarding' },
   { path: '/commcalc/pay-simulator' },
   { path: '/commcalc/payables' },
