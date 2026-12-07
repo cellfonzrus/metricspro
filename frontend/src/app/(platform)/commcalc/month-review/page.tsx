@@ -7,8 +7,8 @@ import ReportExportBar from '@/components/ReportExportBar'
 import DrillDownPanel from '@/components/DrillDownPanel'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
 import {
-  ABSENT, changeText, drillFor, drillRefusal, monthHeading, monthReviewCell, monthReviewSheets,
-  storeRows, totalCell, type MonthReviewPack, type ScreenRow,
+  ABSENT, changeText, drillFor, drillRefusal, mergePlMonth, monthHeading, monthReviewCell,
+  monthReviewSheets, storeRows, totalCell, type MonthReviewPack, type ScreenRow,
 } from '@/lib/month-review'
 
 // MONTH REVIEW — every store, four months side by side, with each store's own profit and loss, and
@@ -157,6 +157,10 @@ export default function MonthReviewPage() {
   const [downloading, setDownloading] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [tab, setTab] = useState<'sales' | 'pl'>('sales')
+  // Months whose own fill-in request failed. Kept so the "working this out" notice does not sit
+  // there for ever promising a figure that is not coming; the cells keep their "ask again" reason
+  // either way, which is the honest answer and the one a reader can act on.
+  const [stuck, setStuck] = useState<string[]>([])
 
   // ONE dependency value per filter: an array literal would be a new object every render and the
   // effect would fetch forever.
@@ -185,6 +189,48 @@ export default function MonthReviewPage() {
       })
     return () => { live = false }
   }, [query, refresh])
+
+  // ONE REQUEST PER MONTH THE FIRST READ COULD NOT AFFORD (owner report 2026-12-07).
+  // `profit_by_store` costs what a tenant's books cost — 15.8s a month on one tenant, 55.1s on
+  // another — and gunicorn abandons a request after 120 seconds, so the four-month pack for the
+  // bigger tenant was killed every time and this screen showed "no store in this scope traded".
+  // The server now serves what one request may and NAMES the rest in `pl_pending`; these follow-up
+  // reads fetch those months one at a time, each comfortably inside the budget, and fold each
+  // answer in. Sequential ON PURPOSE: four at once would put four statements back on the same two
+  // workers and starve the till and the clock-ins (`backend/Dockerfile`, `-w 2`).
+  //
+  // `pl_pending` is the server's own list and SHRINKS as each answer is merged, so it is both the
+  // work queue and the notice — no second copy of "which months are outstanding" to drift from it.
+  const pending = (pack?.pl_pending || []).join(',')
+  useEffect(() => {
+    const todo = pending ? pending.split(',') : []
+    if (!todo.length) return
+    let live = true
+    void (async () => {
+      for (const m of todo) {
+        if (!live) return
+        try {
+          const patch: MonthReviewPack = await api(
+            `/api/v1/commcalc/month-review?${query()}&pl_months=${encodeURIComponent(m)}${orgParam()}`)
+          if (!live) return
+          // The MERGE is the library's, not this component's: only that month's profit-and-loss
+          // fields move, a store the answer does not name stays pending rather than being blanked,
+          // and a patch whose own budget ran out is refused. A screen that merged by spreading the
+          // whole payload would restate the sales half from a second read.
+          setPack(prev => mergePlMonth(prev, patch, m))
+        } catch {
+          // The month keeps its "ask again" reason in every cell. A failed fill-in must not blank a
+          // column, and must not replace the pack that IS on screen with an error.
+          if (live) setStuck(prev => (prev.includes(m) ? prev : [...prev, m]))
+        }
+      }
+    })()
+    return () => { live = false }
+  }, [pending, query])
+
+  // DERIVED, never stored: the months still outstanding, minus the ones whose own request failed.
+  const filling = useMemo(
+    () => (pack?.pl_pending || []).filter(m => !stuck.includes(m)), [pack?.pl_pending, stuck])
 
   // THE PDF IS A FILE, so it is fetched as bytes and handed to the browser. `apiDownload` is the
   // platform's one door onto a server-rendered file: the same auth, the same org scoping and the
@@ -271,6 +317,18 @@ export default function MonthReviewPage() {
       )}
 
       {loading && !pack && <div style={{ marginTop: 16, color: 'var(--text2)' }}>Loading&hellip;</div>}
+
+      {/* A BLANK PROFIT COLUMN THAT IS STILL BEING WORKED OUT SAYS SO. On a company whose books
+          cost nearly a minute a month, the table arrives before its profit and loss does, and a
+          reader who is not told that reads the blank as "no figure" — which is the fake-zero class
+          one step removed. The months themselves also carry the reason in each cell. */}
+      {!!filling.length && (
+        <div className="card" style={{ ...card, marginTop: 14, color: 'var(--text2)' }}>
+          Working out the profit and loss for {filling.map(m => monthHeading(m)).join(', ')} &mdash;
+          one month at a time, so the rest of the system stays quick. The figures appear as each
+          month lands.
+        </div>
+      )}
 
       {pack && !pack.error && !!(pack.stores || []).length && (
         <>

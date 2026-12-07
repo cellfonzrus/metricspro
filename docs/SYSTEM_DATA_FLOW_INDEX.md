@@ -62717,14 +62717,18 @@ comparability floors, the join of the two halves, the PDF payload) ·
 **Frontend:** `frontend/src/lib/month-review.ts` (pure: how a figure and an ABSENCE are spelled, and
 which drill key a cell asks for) ·
 `frontend/src/app/(platform)/commcalc/month-review/page.tsx` (the Management Overview surface)
-**Lock:** `backend/harness_month_review.py` — 121 checks (§I is the market bound), run by `month-review-pack-proof` in
+**Lock:** `backend/harness_month_review.py` — 146 checks (§I is the market bound, §J the request budget), run by `month-review-pack-proof` in
 `carrier-vocab-guard.yml` (NOT the dependency-free `carrier-vocab-guard` job: §G renders a real PDF
 through reportlab, so by §19.25b the proof lives where it can run) ·
 `backend/harness_drilldown_coverage.py` + `backend/harness_drilldown_pending.txt` (the route's state) ·
 `backend/tests/integration/test_month_review_endpoint.py` (the gate, cross-tenant isolation in the
 JSON *and* in the PDF bytes, the window, the filters) ·
 `backend/tests/integration/test_month_review_covered_bound.py` (a BOUNDED manager's market pick, on
-both tenants — §COMMCALC-103.4) · `frontend/src/lib/__tests__/month-review.test.ts`
+both tenants — §COMMCALC-103.4) ·
+`backend/tests/unit/test_month_review_request_budget.py` +
+`backend/tests/integration/test_month_review_request_budget_endpoint.py` +
+`frontend/src/lib/__tests__/month-review-budget.test.ts` (the request budget — §COMMCALC-103.7) ·
+`frontend/src/lib/__tests__/month-review.test.ts`
 **Migration:** none. Every fact this reads is already stored.
 
 ### COMMCALC-103.0 EVERY FIGURE THIS PACK PRINTS NAMES THE ROWS BEHIND IT (§CORE-17)
@@ -62880,6 +62884,76 @@ right but kept it *inline*, which is exactly how this report copied that gate wi
   in the export, with four months as the default window.
 - **The standard filters and the Send bar** (the report rule, 2026-10-30): the month, markets and
   stores all bind the READ on the server, and `ReportExportBar` carries Excel, PDF, Print and Send.
+
+### COMMCALC-103.7 A READ WHOSE COST GROWS WITH THE TENANT HAS A BUDGET (owner report 2026-12-07)
+
+Owner, verbatim: *"the month over momnth shows in cellfonz rus but does not give any data"*.
+
+**The defect, measured against production.** `statement_engine.profit_by_store` costs what the
+tenant's books cost, and this pack built one statement per month in a single request:
+
+| | the sales half | ONE month's P&L | the whole 4-month pack |
+|---|---|---|---|
+| LuxeLink (24 stores) | 4.3s | 15.8s | **67s** — answers |
+| Cellfonz R Us (30 stores) | 12.3s | 55.1s | **267s** — never answers |
+
+`backend/Dockerfile` runs gunicorn with `--timeout 120`, so a request still working after two
+minutes has its worker killed. The figures were right (built with no time limit the pack returns all
+30 stores with every month's profit and loss) and the gate was right; the read simply could not
+finish, and **a killed worker cannot say so**, so the screen fell through to its own
+"no store in this scope traded" copy. One tenant answered in 67 seconds and another never answered —
+the 2026-10-30 rule in its purest form: the feature was finished for exactly one company.
+
+**THE CLASS.** *A read whose cost grows with the tenant has a BUDGET, and a read that cannot finish
+inside it is not a slow report, it is a broken one.* The fix may not be a per-tenant exception, and
+it may not be "make the slow tenant's figures cheaper", because the figures are another module's
+producer and are correct. It is that the report **spends what one request may, says what it did not
+reach, and lets the rest be asked for separately.**
+
+**One home for both decisions, pure and clock-free** — `commcalc/month_review.py`. The caller
+measures the time; the module decides what may be spent, so the next report cannot copy the loop
+without the budget:
+
+| | |
+|---|---|
+| `PL_BUDGET_S = 90.0` | a SLICE of the worker's 120s, never the whole of it: the pack still has to fold, serialise and travel after the last statement lands, so a budget equal to the timeout just moves the kill to the response. §J3 of the lock fails the build if the Dockerfile's `--timeout` stops being larger than this |
+| `pl_order(months, asked)` | which months' P&L a request may compute, **newest first** — the month somebody opened the report to see. `asked` is a caller's CSV subset, and a month outside the window is never computed |
+| `may_start_another(elapsed_s, last_cost_s)` | is there room for one more statement, judged on what the LAST one actually cost — the only honest predictor available, and it needs no per-tenant configuration. The FIRST is always allowed: a tenant whose single month is slower than the whole budget must still be served that month |
+| `BUDGET_SPENT` | the reason an unreached month carries, through the pack's EXISTING `Unreadable` absence (§COMMCALC-103.3) — so it reads "ask for this month on its own" and **never as a store that earned nothing**. It says the REQUEST ran out of room, not that the books are wrong, because the remedy is to ask again |
+
+**THE STATEMENTS RUN IN THEIR OWN PASS.** The sales loop stays in WINDOW order, because
+`sales_metas` is positional and the drill-down reads it per period; the statements run in
+`pl_order`'s order. Folding the two together is how the first version of this fix spent a 30-store
+tenant's entire budget on **August** and served a blank November — caught on production, pinned as
+§J23/§J24, and the reason every month starts as not-reached before that pass rather than relying on
+a branch somebody can forget.
+
+**Three states, not two.** `pl_computed` and `pl_pending` are published on the pack so the screen
+asks for exactly the right months instead of inferring them from empty cells; a statement that
+RAISED is in neither, because asking again will not help and its cells carry the statement's own
+words. `with_pl=false` is kept apart from a spent budget too: "you did not ask for it" is not "we
+ran out of time", and a reader told the wrong one looks in the wrong place.
+
+**The screen fills the columns in.** `GET /commcalc/month-review` takes `pl_months`, and
+`frontend/src/lib/month-review.ts::mergePlMonth` folds each answer into the pack already on display:
+only that month's P&L fields move, a store the answer does not name keeps its pending reason rather
+than being blanked, and a patch whose own budget ran out is refused — a merge that blanked what it
+could not find would turn a slow month into a month of nothing. The requests are **sequential on
+purpose**: four at once would put four statements back on the same two workers and starve the till
+and the clock-ins. A notice names the months still being worked out, so a blank profit cell is never
+read as "no figure".
+
+**Measured after the fix, on production:** Cellfonz's first read answers in **71.9s** with
+**November** computed and August–October named as pending; each fill-in request costs 61–67s. Every
+request is inside the budget, on both tenants, and LuxeLink still gets all four months in one read
+(71.6s) — the budget costs a tenant nothing it could afford.
+
+**Still owed, and surfaced not assumed.** The PDF route takes `pl_months` too and prints the reason
+for a month it could not reach, because a document cannot be filled in month by month. A COMPLETE
+four-month PDF for a tenant this size needs either a longer worker timeout — which would hold half
+the API's capacity for four minutes, on a platform that also serves the till and the time clock — or
+a background build. Put to the owner 2026-12-07; **he chose the background build**, which is its own
+piece of work and is not in this change.
 
 ### COMMCALC-103.6 What the LIVE run found that no fixture had
 

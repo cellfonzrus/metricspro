@@ -75,7 +75,68 @@ export type MonthReviewPack = {
   /** Why a metric gets NO panel, in the server's own words. The four P&L figures are refused one:
    *  they are a derived statement, not a sum of this report's rows. */
   drilldown_refused?: Record<string, string>
+  /** THE REQUEST BUDGET (owner report 2026-12-07). `statement_engine.profit_by_store` costs what a
+   *  tenant's books cost — 15.8s a month on one tenant, 55.1s on another — and gunicorn abandons a
+   *  request after 120s, so the four-month pack for the bigger tenant was killed every time and
+   *  this screen showed "no store in this scope traded". The server now spends what it may and
+   *  NAMES the months it did not reach, so the screen asks for those one at a time. */
+  pl_computed?: string[]
+  pl_pending?: string[]
+  pl_budget_s?: number
+  read_seconds?: number
   error?: string
+}
+
+/** FOLD ONE MONTH'S PROFIT AND LOSS, fetched on its own, into the pack already on screen.
+ *
+ *  Only that month's P&L fields move, and only for a store the PATCH actually carries: the sales
+ *  half, the change columns, the totals and every other month are the first read's and stay
+ *  untouched, so a follow-up request can never restate a figure it was not asked about. A store the
+ *  patch does not name keeps its pending reason rather than being emptied — a merge that blanks
+ *  what it could not find would turn a slow month into a month of nothing, which is the fake-zero
+ *  class this report refuses everywhere else.
+ *
+ *  Returns the SAME pack object when there is nothing to merge, so a caller may use identity to
+ *  decide whether to re-render. */
+export function mergePlMonth(
+  pack: MonthReviewPack | null, patch: MonthReviewPack | null, month: string,
+): MonthReviewPack | null {
+  const m = String(month || '').trim()
+  if (!pack || !patch || !m) return pack
+  if (!(pack.months || []).includes(m)) return pack
+  // The patch must have actually computed it. A patch whose own budget ran out carries the same
+  // pending reason, and merging that would be writing an absence over an absence.
+  if (!(patch.pl_computed || []).includes(m)) return pack
+
+  const PL = ['pl', 'pl_revenue', 'pl_gross_profit', 'pl_opex', 'pl_net_income', 'pl_reason']
+  const from = new Map((patch.stores || []).map(r => [r.store_key, r.months?.[m]]))
+  const stores = (pack.stores || []).map(row => {
+    const cell = from.get(row.store_key)
+    if (!cell) return row
+    const merged: MonthCell = { ...row.months[m] }
+    for (const k of PL) merged[k] = cell[k] as MonthCell[string]
+    return { ...row, months: { ...row.months, [m]: merged } }
+  })
+
+  const totals = { ...pack.totals,
+                   months: { ...pack.totals?.months,
+                             [m]: { ...(pack.totals?.months?.[m] || {}) } } }
+  const pmonth = patch.totals?.months?.[m] || {}
+  for (const k of PL) {
+    if (k === 'pl' || k === 'pl_reason') continue
+    totals.months[m][k] = (pmonth[k] ?? null) as number | null
+  }
+
+  return {
+    ...pack,
+    stores,
+    totals,
+    coverage: { ...pack.coverage,
+                profit: { ...pack.coverage?.profit,
+                          [m]: patch.coverage?.profit?.[m] ?? pack.coverage?.profit?.[m] } },
+    pl_computed: [...new Set([...(pack.pl_computed || []), m])].sort(),
+    pl_pending: (pack.pl_pending || []).filter(x => x !== m),
+  }
 }
 
 /** THE KEY A CELL ASKS FOR — the one spelling, so the screen and the server cannot drift. Server
