@@ -1998,7 +1998,31 @@ _all_routes = _flatten_routes(real_app.routes)
 # they are super-admin only. Neither accepts or returns an org id, and the carrier a write may name
 # must be one some company DECLARED (`_declared_carrier_keys`), so an arbitrary string cannot create a
 # subject. The reads they inform are org-scoped: `declared_carriers` applies `.eq("org_id", org_id)`.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1888"))
+# 1888 -> 1889, 2026-12-07 (PR for §COMMCALC-102, the carrier billing invoice). RE-VERIFIED THE
+# HOUSE WAY BEFORE RE-PINNING: `git fetch origin main` first, then
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly ONE added route and
+# none removed:
+#   GET /commcalc/shipment-recon   — the shipment reconciliation, carrier invoice vs the till
+# Gate: `require_org(org_id)` is its first statement, and the caller's own store reach is applied
+# through `scope_keyset` / `in_keyset` BEFORE the picked store and market filters — asserted in that
+# ORDER by `harness_shipment_recon.py` §H, so a filter can never widen what the token allows. The
+# path is not declared in `core/rep_surface`, so `api_allowed`'s default-deny refuses a confined
+# employee at the middleware before the handler runs.
+# Money: NONE, and structurally so. It is READ-ONLY — it writes no row, books nothing and pays
+# nothing. It reports what the carrier billed beside what the till rang and never reconciles the two
+# into one figure; the incentive tie-in that would touch pay is deliberately NOT built, pending the
+# owner's ruling on which side is the authority when they disagree.
+# Cross-tenant: every read is org-scoped at the query (`.eq("org_id", org_id)` on
+# `supplier_invoice_line`, `raw_sales`, `supplier_invoice`, `data_source` and `storeops.stores`), and
+# the declared metric catalog plus each source's own wording are fetched PER ORG, so no tenant's
+# vocabulary can identify another's lines. Asserted with three tenants in
+# `tests/integration/test_shipment_recon_endpoint.py` (one declaring two services in its own words,
+# one declaring a different service in different words, one declaring nothing), including
+# `test_no_tenants_rows_reach_another_tenants_answer`. No secret can reach the response: the source
+# rows are read through `_ds_rows`, and the response carries only the calibration's line map —
+# `harness_portal_secret_lock.py` §E6 fails the build on a raw `data_source` select, and it caught
+# exactly that on this endpoint before it shipped.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1889"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
