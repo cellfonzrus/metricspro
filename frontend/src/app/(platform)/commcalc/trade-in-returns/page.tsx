@@ -6,7 +6,7 @@ import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
 import { type ExportColumn } from '@/components/ReportExportBar'
 
-// TRADE-IN RETURNS — the handsets a store still owes back (owner ask 2026-12-07, index §COMMCALC-104).
+// TRADE-IN RETURNS — the handsets a store still owes back (owner ask 2026-12-07, index §COMMCALC-105).
 //
 // Owner: "update the employee dashboard with the required phones they need to send back as per teh due
 // date or teh fololwig friday if tehre is no due date, the dm will get the report for all stores under
@@ -195,8 +195,18 @@ export default function TradeInReturnsPage() {
 
       {msg && <div className="card" style={{ padding: 14, fontSize: 13 }}>{msg}</div>}
 
+      {/* A FIGURE IS ONLY PRINTED WHEN IT WAS MEASURED. `available === false` means the list could
+          not be read — and five tiles of 0 beside that sentence is the page saying "nothing is
+          outstanding", which is the one answer it must never give by accident. The notice carries
+          the reason; the counts stay away until there is something to count. The rep's own card
+          already worked this way, and the security pass found the page did not. */}
       {d && <>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+        {d.available === false
+          ? <div className="card" style={{ padding: 14, fontSize: 13, marginBottom: 12 }}>
+              No figures are shown below, because this list could not be read just now — so there is
+              nothing here to count, and a zero would be wrong rather than reassuring.
+            </div>
+          : <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
           <div style={tile}><div style={tileCap}>To send back</div>
             <div style={{ fontSize: 22, fontWeight: 700 }}>{rows.length}</div></div>
           <div style={tile}><div style={tileCap}>Overdue</div>
@@ -207,11 +217,13 @@ export default function TradeInReturnsPage() {
             <div style={{ fontSize: 22, fontWeight: 700 }}>{d.undated ?? 0}</div></div>
           <div style={tile}><div style={tileCap}>Store not mapped</div>
             <div style={{ fontSize: 22, fontWeight: 700 }}>{d.unplaced ?? 0}</div></div>
-        </div>
+        </div>}
 
         <ReportShell
           title="Trade-In Returns — devices to send back"
-          subtitle={`${rows.length} outstanding · ${d.overdue ?? 0} overdue · as of ${d.today || ''}`}
+          subtitle={d.available === false
+            ? 'This list could not be read just now, so nothing below is a measurement.'
+            : `${rows.length} outstanding · ${d.overdue ?? 0} overdue · as of ${d.today || ''}`}
           notice={notice}
           noticeTone={(d.overdue || !d.available) ? 'warn' : 'info'}
           filename={`trade-in-returns-${d.today || ''}`}

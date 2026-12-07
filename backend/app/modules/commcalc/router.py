@@ -41065,7 +41065,7 @@ _DELIVERY_INGESTS[_supplier_invoice_sweep.CONNECTOR] = _supplier_invoice_sweep
 # where the next patchwork hides.
 from app.modules.commcalc import processor_backoffice_sweep as _processor_backoffice_sweep  # noqa: E402
 _DELIVERY_INGESTS[_processor_backoffice_sweep.CONNECTOR] = _processor_backoffice_sweep
-# THE FOURTH, registered in the same PR that created it (§COMMCALC-104). The trade-in return feed
+# THE FOURTH, registered in the same PR that created it (§COMMCALC-105). The trade-in return feed
 # supplies the same contract, so its unified report could already arrive as an email attachment or a
 # hand upload — and the portal it comes from is exactly the kind that sits behind a login nobody can
 # automate on a bad day, which is when a delivered file is the ONLY way in. Registering it here is
@@ -43124,7 +43124,7 @@ async def _trade_in_return_scraper(org_id, src_row):
     auth_status=needs_2fa prompt rather than a hard error. The portal's address, its report list, its
     date filters and its column vocabulary are all declared on the source row, so a source nobody has
     configured yet refuses with the feed's own setup words instead of pulling nothing and looking
-    healthy (index §COMMCALC-104)."""
+    healthy (index §COMMCALC-105)."""
     from app.modules.commcalc import trade_in_return_sweep as tirs
     from fastapi.concurrency import run_in_threadpool
     return await run_in_threadpool(tirs.run_trade_in_return_sweep, sb(), org_id,
@@ -43132,7 +43132,7 @@ async def _trade_in_return_scraper(org_id, src_row):
 
 
 # The trade-in-return connector KIND is named ONCE, by its module — never re-spelled here, exactly
-# as the three connectors above are not (index §COMMCALC-104).
+# as the three connectors above are not (index §COMMCALC-105).
 from app.modules.commcalc.trade_in_return_sweep import (  # noqa: E402
     CONNECTOR as _TRADE_IN_RETURN_CONNECTOR)
 _SOURCE_SCRAPERS[_TRADE_IN_RETURN_CONNECTOR] = _trade_in_return_scraper
@@ -55985,7 +55985,7 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-# TRADE-IN RETURNS — the devices a store still owes back (owner ask 2026-12-07, index §COMMCALC-104)
+# TRADE-IN RETURNS — the devices a store still owes back (owner ask 2026-12-07, index §COMMCALC-105)
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 # Owner: *"update the employee dashboard with the required phones they need to send back as per teh due
 # date or teh fololwig friday if tehre is no due date, the dm will get the report for all stores under
@@ -56027,10 +56027,49 @@ def _trade_in_return_keyset(authorization, org_id):
     """
     from app.modules.storeops.router import scope_keyset
     from app.modules.commcalc import trade_in_return_feed as _tirf
+    #
+    # A CALLER THIS ORG HAS NEVER HEARD OF IS NOT ITS ADMINISTRATOR.
+    #
+    # `caller_scope` answers None for FOUR different facts — enforcement off, no token, a token this
+    # org has no `app_users` row for, and a genuinely company-wide role — and only the last of them
+    # means "may see everything". The security pass on this PR measured the consequence: with
+    # MULTI_TENANT_ENFORCE off, `org_id` is a plain query parameter, so an admin of tenant B asking
+    # for tenant A's org_id has no row in A, falls down the `if not rows: return None` path, and is
+    # served tenant A's ENTIRE device list with `bounded: false`. That conflation is platform-wide and
+    # reported as such; what this route can do is refuse to be the door. A presented token that
+    # resolves to nobody HERE is denied, which costs a legitimately provisioned caller nothing,
+    # because they have the row.
+    #
+    # Deliberately narrow in the other direction: a BLANK header still takes the org-wide path, which
+    # is the house posture for a scheduled send, and its blast radius is bounded by the report
+    # registry's own `role_scopes` instead.
+    if str(authorization or "").strip():
+        try:
+            from app.modules.storeops.router import _rbac_enabled, sb as _so_sb
+            from app.modules.core.router import _uid_from_token
+            if _rbac_enabled(org_id):
+                _uid = _uid_from_token(authorization)
+                _known = bool(_uid) and bool(
+                    _so_sb().table("app_users").select("auth_id")
+                    .eq("org_id", org_id).eq("auth_id", _uid).limit(1).execute().data or [])
+                if not _known:
+                    # An EMPTY SET, which is a deny that says so — never None, and never a 403, because
+                    # "you are not a member of this company" is what an empty bounded answer means.
+                    return set(), True
+        except Exception as _e:                                      # pragma: no cover - I/O guard
+            # A membership check we could not run is not a membership we may assume.
+            print(f"WARN trade_in_return keyset membership check failed: {_e}")
+            return set(), True
     ks = scope_keyset(authorization, org_id)
     if ks is None:
         return None, False
-    return {_tirf.norm(k) for k in ks}, True
+    # A BLANK NORM IS DROPPED, and that is not tidiness. `_in_bound` compares
+    # `norm(store_key or store_code)`, so a `""` member of this set would match every row that names
+    # no store at all — handing a bounded caller precisely the unplaced rows the design says only an
+    # unrestricted reader may see. `widen_codes_to_keys` filters blanks today, so this cannot fire
+    # now; the comprehension makes it unable to fire ever, which is the difference between a bound
+    # that holds and a bound that happens to hold.
+    return {k for k in (_tirf.norm(k) for k in ks) if k}, True
 
 
 @router.get("/trade-in-returns")
@@ -56054,6 +56093,7 @@ def get_trade_in_returns(date_from: str = "", date_to: str = "", days: int = 0, 
     """
     require_org(org_id)
     from app.modules.commcalc import trade_in_return_board as _tirb
+    from app.modules.commcalc import trade_in_return_feed as _tirf
     from app.modules.notify import report_filters as _rf
     client = sb()
     lo, hi, clamped = _recon_window(date_from, date_to, days)
@@ -56069,9 +56109,17 @@ def get_trade_in_returns(date_from: str = "", date_to: str = "", days: int = 0, 
         # THE PICK NARROWS THE BOUND AND CAN NEVER WIDEN IT — applied AFTER the server's keyset, in
         # that order, for the §COMMCALC-103.4 reason. A row naming no store survives a pick only for
         # an unrestricted reader; a bounded one has already lost it above.
+        #
+        # COMPARED UNDER THE SAME NORMALIZER AS THE BOUND, and on EITHER store field. The first cut
+        # tested `.strip().upper()` against a pick `_recon_picked` returns un-normalized, so a
+        # mixed-case store (this tenant has a live lowercase one) answered a pick of its own name
+        # with an empty list; and a row placed only by `store_label` was dropped by every pick, even
+        # the one naming its store. A filter that silently returns nothing is read as "nothing is
+        # outstanding", which is the one thing this report must never say by accident.
+        _picked = {_tirf.norm(p) for p in picked} - {""}
         rows = [r for r in rows
-                if (str(r.get("store_code") or "").strip().upper() in picked)
-                or (not str(r.get("store_code") or "").strip() and not bounded)]
+                if (_tirf.norm(r.get("store_key") or r.get("store_code")) in _picked)
+                or (not _tirf.norm(r.get("store_key") or r.get("store_code")) and not bounded)]
     res["rows"] = rows
     res["total_shown"] = len(rows)
     res["notes"] = []
@@ -56094,8 +56142,7 @@ def get_trade_in_returns(date_from: str = "", date_to: str = "", days: int = 0, 
                             "store setup screen." % res["unplaced"])
     res["filters"] = {"date_from": lo, "date_to": hi, "days": days, "store": store,
                       "market": market, "state": state, "include_done": include_done}
-    from app.modules.commcalc import trade_in_return_feed as _tirf2
-    res["states"] = list(_tirf2.DUE_STATES)
+    res["states"] = list(_tirf.DUE_STATES)
     return res
 
 

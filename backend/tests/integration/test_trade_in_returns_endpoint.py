@@ -371,20 +371,62 @@ def test_the_dashboard_widget_agrees_with_the_report_for_that_store(wired, api_c
         "and it is a widget an admin can switch off per role, like every other one")
 
 
-def test_the_widget_is_bounded_even_when_the_home_store_is_unknown(wired, api_client, monkeypatch):
-    """An employee whose store cannot be resolved gets an EMPTY bound, never an unbounded read.
+def test_the_widget_is_bounded_when_there_is_no_evidence_of_where_they_worked(wired, api_client):
+    """An employee whose stores cannot be resolved gets an EMPTY bound, never an unbounded read.
 
     This is the falsy-empty-set trap in the place it would cost most: `None` means unrestricted in
     the reader's contract, so handing it a falsy value for "we do not know" would show one rep every
-    store's devices.
+    store's devices. The bound is EVIDENCE (`core.scope.worked_store_codes`), so the way to have none
+    is to have been nowhere — which is a real state: live, 7 of the 71 self-visibility logins have
+    neither a shift nor a punch anywhere.
     """
-    wired.seed("storeops.employees",
-               [dict(e, home_store="") for e in _employees()])
+    wired.seed("storeops.shifts", [])
     r = api_client.get(DASH, params={"employee_id": f"E0{REP}", "org_id": HOUSE},
                        headers=_as(wired, HOUSE, REP))
     assert r.status_code == 200, r.text
     widget = r.json().get("trade_in_returns") or {}
     assert widget.get("bounded") is True and (widget.get("rows") or []) == []
+
+
+def test_a_home_store_pin_is_not_what_the_widget_is_bounded_by(wired, api_client):
+    """The CONTROL on the security pass's M1, and on owner directive §14x.
+
+    The first cut of the dashboard block read `employees.home_store`, which is a SECOND answer to
+    "which stores may this login see" and fails WIDE for anyone still pinned to a store they have
+    left. Blanking the pin must change nothing, because the pin is not the basis; put the pin back as
+    the basis and this test goes red while the rep's list empties.
+    """
+    wired.seed("storeops.employees", [dict(e, home_store="") for e in _employees()])
+    r = api_client.get(DASH, params={"employee_id": f"E0{REP}", "org_id": HOUSE},
+                       headers=_as(wired, HOUSE, REP))
+    assert r.status_code == 200, r.text
+    widget = r.json().get("trade_in_returns") or {}
+    assert widget.get("bounded") is True
+    assert (widget.get("rows") or []) != [], (
+        "the rep worked a store and that store owes devices; a blanked pin must not take them away")
+
+
+def test_the_reps_own_card_carries_only_what_the_card_draws(wired, api_client):
+    """A widget a tenant switches off still ships its rows, so the rep's copy is narrowed.
+
+    The reader returns the colleague who took each device in and the credit it was worth. The card
+    renders neither. So those fields are not in the rep's payload at all — the report screen, which
+    managers open, keeps the whole row.
+    """
+    r = api_client.get(DASH, params={"employee_id": f"E0{REP}", "org_id": HOUSE},
+                       headers=_as(wired, HOUSE, REP))
+    assert r.status_code == 200, r.text
+    rows = (r.json().get("trade_in_returns") or {}).get("rows") or []
+    assert rows, "the fixture must give the rep something, or this test proves nothing"
+    for r_ in rows:
+        assert "employee_name" not in r_ and "value" not in r_, (
+            "a confined rep's dashboard payload carries no colleague's name and no trade-in value")
+        assert r_.get("due_effective") is not None or r_.get("due_basis") == "undated", (
+            "and it still carries the deadline and where the deadline came from, which is the "
+            "whole point of the card")
+    report = _rows(api_client, wired, HOUSE, ADMIN)
+    assert any("value" in x for x in report["rows"]), (
+        "the manager's report is NOT narrowed — the narrowing is the rep payload's, not the reader's")
 
 
 # ── before the migration lands, it degrades loudly ──────────────────────────────────────────────
@@ -402,3 +444,37 @@ def test_a_missing_table_is_reported_and_never_an_empty_measurement(wired, api_c
         "an empty list that means 'we could not look' must say so — that is the one lie this "
         "feature cannot afford to tell a rep")
     assert any("not a measurement" in n for n in body["notes"])
+
+
+# ── the cross-tenant persona (added by this PR's security pass) ──────────────────────────────────
+#
+# `org_id` is a plain query parameter whenever MULTI_TENANT_ENFORCE is off, and `caller_scope`
+# answers None for a token it finds no `app_users` row for — so an admin of one tenant asking for
+# another tenant's org_id fell down the unprovisioned path and was served that tenant's ENTIRE list
+# with `bounded: false`. These two tests are the house rule's "ship the cross-tenant tests WITH it",
+# and they are the control on the membership gate in `_trade_in_return_keyset`: delete that gate and
+# both of them go red with another company's stores in the body.
+@pytest.mark.parametrize("org,other", [(HOUSE, ORG_B), (ORG_B, HOUSE)])
+def test_an_admin_of_one_tenant_asking_for_anothers_org_id_gets_nothing(wired, api_client, org, other):
+    """Signed in as `other`'s administrator, asking for `org`."""
+    r = api_client.get(PATH, params={"org_id": org}, headers=_as(wired, other, ADMIN))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["rows"] == [], (
+        "a caller this company has no record of is not its administrator — being unknown here must "
+        "deny, and the unprovisioned path answering 'unrestricted' is how it served everything")
+    assert body["bounded"] is True, (
+        "and the answer must SAY it was bounded: `bounded: false` on this request is the leak "
+        "announcing itself")
+    assert OWN_WORD[org] not in r.text, (
+        "not one device of the asked tenant may appear anywhere in the body, the diagnostics and "
+        "the notes included")
+
+
+@pytest.mark.parametrize("org,other", [(HOUSE, ORG_B), (ORG_B, HOUSE)])
+def test_a_manager_of_one_tenant_cannot_pick_anothers_store(wired, api_client, org, other):
+    """The pick may narrow a bound; it may never reach across one."""
+    r = api_client.get(PATH, params={"org_id": org, "store": OWN_STORES[org][0]},
+                       headers=_as(wired, other, MANAGER))
+    assert r.status_code == 200, r.text
+    assert r.json()["rows"] == [] and OWN_WORD[org] not in r.text

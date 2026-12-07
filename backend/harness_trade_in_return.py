@@ -1,4 +1,4 @@
-"""PROOF + LOCK: which traded-in phones must go back, and by when (index §COMMCALC-104).
+"""PROOF + LOCK: which traded-in phones must go back, and by when (index §COMMCALC-105).
 
 WHAT THIS PROVES, DB-free and browser-free:
 
@@ -265,6 +265,55 @@ ok("store_keys" in board.board_rows.__code__.co_varnames
    and "store_keys" in board.outstanding.__code__.co_varnames,
    "both entry points take the bound as a named argument — a caller that has not asked the authority "
    "must not be able to answer")
+
+# THE SWEEP MUST REACH EVERY SITE THAT HOLDS A KEYSET, not only the reader. The first cut of this
+# check read `board_src` alone, and the security pass said plainly what that leaves open: the two
+# places a future edit would reintroduce `if keys:` are the ROUTE's keyset helper and the DASHBOARD's
+# block, neither of them swept. That is precisely how §COMMCALC-103.4 got copied in the first place —
+# the correct answer existed, inline, with no lock over it. Each block is read between sentinels so a
+# third door cannot be added outside the sweep.
+_router_src = read("backend/app/modules/commcalc/router.py")
+_core_src = read("backend/app/modules/core/router.py")
+
+
+def between(src, start, end):
+    """The source between two anchors, or '' when either is missing — and '' FAILS the checks below
+    rather than passing them, because a slice that found nothing must not read as a slice with
+    nothing wrong in it."""
+    i = src.find(start)
+    if i < 0:
+        return ""
+    j = src.find(end, i + len(start))
+    return src[i:j] if j > i else src[i:]
+
+
+_keyset_fn = between(_router_src, "def _trade_in_return_keyset(", "\n@router.get(\"/trade-in-returns\"")
+_route_fn = between(_router_src, '@router.get("/trade-in-returns")', '\n@router.')
+_dash_blk = between(_core_src, 'from app.modules.commcalc import trade_in_return_board as _tirb',
+                    'out["trade_in_returns"] = _tirb.outstanding')
+for label, blk in (("the route's keyset helper", _keyset_fn),
+                   ("the report route itself", _route_fn),
+                   ("the employee dashboard's block", _dash_blk)):
+    ok(bool(blk.strip()), "%s was located, so the sweep below is not vacuous" % label)
+    # EVERY SPELLING OF "the keyset is falsy", not the one the defect happened to use. `if not ks:`
+    # slipped past the first version of this check while doing exactly the forbidden thing — reading
+    # an empty bound as unrestricted — which is the same lesson harness_store_identity_lock learned
+    # about `.split()[0]`: a guard that knows one spelling of a fact guards one spelling of a fact.
+    ok(bool(blk.strip())
+       and not re.search(r"if\s+(?:not\s+)?(?:ks|keys|store_keys)\s*(?:\)\s*)?:", code_only(blk)),
+       "no truthiness test on the keyset in %s — an empty set is FALSY, and only `is None` may mean "
+       "unrestricted" % label)
+ok("if ks is None:" in code_only(_keyset_fn),
+   "the keyset helper asks `is None` EXPLICITLY — that is the only test that distinguishes "
+   "'the server set no bound' from 'the bound is empty, so deny'")
+ok("store_keys=set()" in _core_src or "if _home else set()" in _core_src
+   or re.search(r"store_keys=\{[^}]*\}", _core_src) is not None,
+   "the dashboard hands the reader a SET, never None: a rep whose stores cannot be resolved must be "
+   "denied, not promoted to an unrestricted reader")
+ok("worked_store_codes" in code_only(_core_src),
+   "...and it asks core.scope for which stores that person may see, rather than keeping a second "
+   "answer of its own — a home store is not a visibility basis (§14x), and a pin fails WIDE for "
+   "anyone still pinned to a store they have left")
 
 print("\n== §G  THE ADAPTER CONTRACT — the one pull loop, not a second one ==")
 for name in prp.REQUIRED:

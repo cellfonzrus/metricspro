@@ -150,7 +150,7 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
         </Card>
       )}
 
-      {/* ── PHONES TO SEND BACK (owner ask 2026-12-07, index §COMMCALC-104) ────────────────────
+      {/* ── PHONES TO SEND BACK (owner ask 2026-12-07, index §COMMCALC-105) ────────────────────
           THE DEADLINE'S SOURCE IS ON EVERY ROW. "Due 11 Dec" that came from this company's own
           Friday cut-off is not the same promise as "due 11 Dec" the portal actually made, and a rep
           reading only the date cannot tell. The word beside it says which.
@@ -198,10 +198,14 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
                 ))}
               </tbody>
             </table>
+            {/* NO LINK HERE, on purpose. This card is drawn for the person who has the devices, and
+                the full report is scoped to market-and-above — so "see the full list" sent exactly
+                the rep it was written for to a refusal. The soonest twelve are shown, the count is
+                honest about the rest, and the next step names somebody who can actually act. */}
             {(data.trade_in_returns.rows || []).length > 12 && (
               <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 8 }}>
-                and {(data.trade_in_returns.rows || []).length - 12} more —{' '}
-                <a href="/commcalc/trade-in-returns" style={{ color: 'var(--accent,var(--c-fg-2563eb))' }}>see the full list</a>
+                and {(data.trade_in_returns.rows || []).length - 12} more, after these — the twelve
+                with the nearest deadlines are shown first. Your manager can see the whole list.
               </div>
             )}
             {data.trade_in_returns.undated > 0 && (

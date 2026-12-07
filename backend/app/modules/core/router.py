@@ -5218,7 +5218,7 @@ def purge_employee(body: PurgeEmployeeIn, org_id: str = ORG_ID, authorization: s
 # `/commcalc/device-history` for the roles whose nav allows it. Index §CORE-33.4.
 # `trade_in_returns` added 2026-12-07 (owner: *"update the employee dashboard with the required
 # phones they need to send back as per teh due date or teh fololwig friday if tehre is no due
-# date"*). Index §COMMCALC-104. It is a widget like any other, so an admin can switch it off per
+# date"*). Index §COMMCALC-105. It is a widget like any other, so an admin can switch it off per
 # role — but it is ON by default, because a device nobody is reminded about is a chargeback.
 EMP_WIDGETS = ["schedule", "timeoff", "hours", "commission", "targets",
                "report_card", "commission_tracking", "flags", "chargebacks", "phone_priority",
@@ -5423,7 +5423,7 @@ def employee_dashboard(employee_id: str = "", period: str = "",
     except Exception:
         out["phone_priority"] = []
 
-    # ── THE PHONES THIS REP MUST SEND BACK (owner ask 2026-12-07, index §COMMCALC-104) ───────────
+    # ── THE PHONES THIS REP MUST SEND BACK (owner ask 2026-12-07, index §COMMCALC-105) ───────────
     # THE SAME READER THE MANAGER'S REPORT USES — `trade_in_return_board.outstanding`, bounded to
     # this employee's own store. A second query here is exactly how a rep's list and a DM's report
     # come to disagree about what is outstanding, which is the duplicate defect the index forbids;
@@ -5444,11 +5444,35 @@ def employee_dashboard(employee_id: str = "", period: str = "",
         from app.modules.commcalc import trade_in_return_board as _tirb
         from app.modules.commcalc import trade_in_return_feed as _tirf
         from app.modules.notify import report_filters as _rf_tz
-        _home = str(emp.get("home_store") or "").strip()
+        from app.core import scope as _tir_scope
+        from app.modules.storeops import router as _tir_so
+        # THE BOUND IS THE EVIDENCE ANSWER, not a pin. The first cut of this block read
+        # `emp["home_store"]`, and the security pass named it for what it was: a SECOND answer to
+        # "which stores may this login see", when the report beside it asks `core.scope`. Owner
+        # directive 2026-10-05 / §14x is explicit that a home store is not a visibility basis, and
+        # the two failure modes are not symmetric — a rep borrowed to another store never sees the
+        # devices they took in THERE (fails narrow, annoying), but a rep still pinned to a store they
+        # have left keeps seeing that store's list (fails WIDE, which is the one that matters).
+        # `worked_store_codes` is the one home for this question and returns a SET, never None.
+        _codes = _tir_scope.worked_store_codes(client, org_id, employee_id)
+        _keys = _tir_scope.widen_codes_to_keys(client, org_id, _codes) if _codes else set()
         out["trade_in_returns"] = _tirb.outstanding(
             client, org_id,
-            store_keys={_tirf.norm(_home)} if _home else set(),
+            # A SET AND NEVER None. `None` means unrestricted in that reader's contract, so a person
+            # with no evidence anywhere must be handed an EMPTY set — which serves nothing — rather
+            # than a falsy value that would read as "no filter" and show them every store's devices.
+            store_keys={k for k in (_tirf.norm(k) for k in _keys) if k},
             today=_rf_tz.business_today().isoformat())
+        # WHAT THE WIDGET DRAWS IS WHAT THE PAYLOAD CARRIES. The reader returns the colleague who
+        # took each device in and the credit it was worth; the card renders neither, and a widget a
+        # tenant switches off still ships its rows (the platform posture for all 11). So the rep's
+        # copy is narrowed to the fields their own card uses — a device, its deadline, and where the
+        # deadline came from. The report screen, which managers open, keeps the full row.
+        _keep = ("reference", "imei", "device_label", "store_code", "store_label", "trade_date",
+                 "due_effective", "due_basis", "due_declared", "due_state", "days_left", "status")
+        _tir = out["trade_in_returns"]
+        if isinstance(_tir, dict) and isinstance(_tir.get("rows"), list):
+            _tir["rows"] = [{k: r.get(k) for k in _keep if k in r} for r in _tir["rows"]]
     except Exception as _e:
         print(f"WARN employee-dashboard trade_in_returns failed: {_e}")
         out["trade_in_returns"] = {"rows": [], "available": False, "bounded": True,

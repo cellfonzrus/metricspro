@@ -1689,7 +1689,7 @@ on:
       # declaration, the router block, the page and the registrations, so a change to any of them
       # must run it.
       - "backend/harness_weekly_review.py"
-      # index §COMMCALC-104 — TRADE-IN RETURNS: the deadline is the portal's due date or the
+      # index §COMMCALC-105 — TRADE-IN RETURNS: the deadline is the portal's due date or the
       # following Friday, with the BASIS carried on every row and nothing derived ever stored; one
       # reader serves the report and the rep's dashboard; and the caller's store reach is the BOUND
       # the pick can only narrow. The lock reads the pure fold, the board, the adapter, the
@@ -3095,7 +3095,7 @@ jobs:
       - name: "This month's focus (index §63): the due list is computed and clears itself, a blank spiff rate is never $0, the declaration and the pay config are reconciled in BOTH directions, every play carries the number behind it, and 'market manager or above' is dereferenced from core.scope rather than copied a fourth time"
         working-directory: backend
         run: python3 harness_month_focus.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: "Trade-in returns (index §COMMCALC-104): the deadline is the portal's date or the following Friday and the ROW says which, a device with neither is never given an invented one, nothing derived is stored so a policy change restates every row, one reader feeds both the report and the rep's dashboard, and the caller's own store reach is a bound the screen filter can only narrow"
+      - name: "Trade-in returns (index §COMMCALC-105): the deadline is the portal's date or the following Friday and the ROW says which, a device with neither is never given an invented one, nothing derived is stored so a policy change restates every row, one reader feeds both the report and the rep's dashboard, and the caller's own store reach is a bound the screen filter can only narrow"
         working-directory: backend
         run: python3 harness_trade_in_return.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
       # Runs HERE and not in the dependency-free job because §I reads the router's own source to prove

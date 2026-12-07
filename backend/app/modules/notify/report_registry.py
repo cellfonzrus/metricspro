@@ -883,7 +883,16 @@ REPORTS = {
         "filters": ["date_from", "date_to", "days", "store", "market", "state"],
         "live_path": lambda f: "/commcalc/trade-in-returns" + _qs(
             f, ["date_from", "date_to", "days", "store", "market", "state"]),
-        "build": _trade_in_returns, "wants_auth": True},
+        "build": _trade_in_returns, "wants_auth": True,
+        # WHO MAY RECEIVE THIS, resolved and not typed. The security pass measured that a SCHEDULED
+        # send passes `authorization=""`, and `caller_scope("")` finds no uid and answers None =
+        # UNRESTRICTED — the house posture for scheduled runs, and a blank credential read as "no
+        # restriction" rather than "no authority". That is the platform's to fix and is reported as
+        # such; what this entry can do is bound the BLAST RADIUS, so the company-wide pack reaches
+        # only the tiers the owner said may see the company: "the regional manager will get the
+        # report for the entore company like the admins". Same vocabulary and the same resolver as
+        # the fraud report below, which is why this is a declaration and not a recipient list.
+        "role_scopes": ["region", "regional", "all"]},
     "portout_fraud": {
         # Owner 2026-09-28: "a daily fraud report being sent to all market managers and above via
         # whats app and email - with a big red mark and open urgently". `role_scopes` is what makes

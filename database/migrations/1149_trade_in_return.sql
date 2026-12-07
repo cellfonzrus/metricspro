@@ -84,7 +84,13 @@
 create table if not exists commcalc.trade_in_return (
   id              uuid primary key default gen_random_uuid(),
   org_id          uuid        not null,
-  source_id       uuid,                        -- commcalc.data_source.id (which login pulled it)
+  -- NOT NULL, and that is the UNIQUE INDEX's requirement rather than a style choice. In Postgres a
+  -- unique index over a nullable column does not dedupe a NULL: an upsert whose source_id is null can
+  -- never conflict, so every pull would land a fresh copy of every device and nothing would ever say
+  -- so. Both doors resolve a real data_source row today, so `_project` is handed a real id and this
+  -- cannot happen — but the harness that compares ON CONFLICT to this index reads column NAMES and
+  -- cannot see nullability, which is exactly the kind of gap that waits for the next caller.
+  source_id       uuid not null,               -- commcalc.data_source.id (which login pulled it)
   portal_key      text,                        -- the connector KIND ('trade_in_return'), never a name
   report_key      text,                        -- the report as the TENANT declared it on the source row
   -- WHICH RETURN. reference is the portal's own per-trade identifier, kept verbatim; reference_key is
