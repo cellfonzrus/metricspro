@@ -55535,6 +55535,12 @@ def _month_review_money(rows):
     return {st: {k: round(v, 2) for k, v in b.items()} for st, b in out.items()}
 
 
+#: "no budget argument was given", so that the DEFAULT is the request budget and `None` can mean
+#: OFF THE REQUEST. A plain `budget_s=None` default would make "I forgot to think about it" and
+#: "nothing is waiting on me" the same call, and the first of those is a killed worker.
+_SENTINEL_BUDGET = object()
+
+
 # THE READS ARE OTHER PEOPLE'S PRODUCERS, ON PURPOSE. Sale figures come from
 # `sales_comparison.tally` (the Sales Comparison screen's own categories and classifiers, over the
 # same `_sales_rows_union` display source) and the P&L from `statement_engine.profit_by_store` (the
@@ -55543,7 +55549,7 @@ def _month_review_money(rows):
 # profit, which is the whole reason the pack can be trusted beside the screens it quotes.
 def _month_review_pack(client, org_id, authorization, months, *, stores="", markets="",
                        carrier="", with_pl=True, partial_months=None, only_markets=None,
-                       pl_months=""):
+                       pl_months="", budget_s=_SENTINEL_BUDGET):
     """Read the window and hand `month_review.fold` what it cannot ask for itself.
 
     COST, said out loud, AND BOUNDED. One sales read and one STATEMENT per month, and
@@ -55561,6 +55567,10 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
       cost, whether there is room for another. A month not reached carries
       `month_review.BUDGET_SPENT` through the pack's existing `Unreadable` absence, so it reads as
       "not worked out yet" and NEVER as a store that earned nothing.
+    * `budget_s=None` — OFF THE REQUEST. Only the background build passes it (§COMMCALC-103.8):
+      nothing is waiting on an HTTP response, so there is no worker to kill and every month is
+      computed. It is an explicit argument rather than a flag because a caller that is on a request
+      must not be able to get it by forgetting something.
 
     `with_pl=False` still serves the sales half alone, and the pack then says the P&L was not asked
     for rather than showing zeros."""
@@ -55677,7 +55687,9 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
 
     for m in _pl_order:
         if not _mrev.may_start_another(elapsed_s=_time.monotonic() - _t0,
-                                       last_cost_s=_pl_last_cost):
+                                       last_cost_s=_pl_last_cost,
+                                       budget_s=(_mrev.PL_BUDGET_S
+                                                 if budget_s is _SENTINEL_BUDGET else budget_s)):
             # THE WORKER WOULD HAVE BEEN KILLED HERE. Stopping with the remaining months named as
             # unreached is the whole fix: an honest, incomplete pack beats a request that never
             # returns. The screen then asks for them one at a time.
@@ -55735,7 +55747,7 @@ def _month_review_pack(client, org_id, authorization, months, *, stores="", mark
     pack["pl_pending"] = sorted((m for m, v in profit_by_month.items()
                                  if isinstance(v, _mrev.Unreadable)
                                  and str(v) == _mrev.BUDGET_SPENT), reverse=True)
-    pack["pl_budget_s"] = _mrev.PL_BUDGET_S
+    pack["pl_budget_s"] = (_mrev.PL_BUDGET_S if budget_s is _SENTINEL_BUDGET else budget_s)
     pack["read_seconds"] = round(_time.monotonic() - _t0, 1)
     return pack
 
@@ -55837,6 +55849,149 @@ def month_review_pack(period: str = "", months: int = 4, stores: str = "", marke
     return pack
 
 
+def _month_review_scope(client, org_id, authorization, covered, *, period, months,
+                        stores="", markets="", carrier="", with_pl=True):
+    """THE SCOPE A CALLER IS ASKING WITHIN, resolved ONCE and shaped for the queue.
+
+    The background build stores a document at rest, so it needs the EFFECTIVE scope written down —
+    the bound-and-pick intersection, not what the request asked for. This resolves it through the
+    SAME one home the pack uses (`core/scope.bounded_markets`) so a queued job can never cover a
+    market the caller was not granted, and so the three doors (request, status, download) cannot
+    answer "whose document is this" three ways. §COMMCALC-103.4 is what happens when they do.
+    """
+    from app.core import scope as _cscope
+    window = _month_review_window(period, months)
+    sel, unbounded = _cscope.bounded_markets(covered, markets)
+    return {
+        "months": list(window),
+        "period": (window[-1] if window else ""),
+        "effective_markets": sorted(sel),
+        "unbounded": bool(unbounded),
+        "stores": [x.strip() for x in (stores or "").split(",") if x.strip()],
+        "carrier": str(carrier or ""),
+        "with_pl": bool(with_pl),
+    }
+
+
+def _month_review_job(scope, org_id):
+    from app.modules.commcalc import month_review_build as _mbuild
+    return _mbuild.job_key(org_id=org_id, months=scope["months"],
+                           markets=scope["effective_markets"], stores=scope["stores"],
+                           carrier=scope["carrier"], with_pl=scope["with_pl"])
+
+
+def _month_review_stored_pack(client, org_id, scope, *, caller_bound):
+    """A STORED pack for this scope, or None — and the bound is re-checked here.
+
+    THE KEY IS NOT A CAPABILITY. It travels in a URL, so a caller who guesses or inherits one must
+    gain nothing by it: the stored pack's own `effective_markets` are tested against THIS caller's
+    bound, through the same intersection the pack was built with. A stored document that covers a
+    market this caller may not see is refused even though its key matched, which is the only safe
+    way to let a key travel at all.
+    """
+    from app.modules.commcalc import month_review_build as _mbuild
+    from app.core import scope as _cscope
+    row = _mbuild.read_job(client, org_id, _month_review_job(scope, org_id))
+    if not _mbuild.is_fresh(row, months=scope["months"]):
+        return None
+    stored = sorted((row.get("pack") or {}).get("effective_markets") or [])
+    allowed, unbounded = _cscope.bounded_markets(caller_bound, ",".join(stored))
+    if not unbounded and sorted(allowed) != stored:
+        print(f"REFUSED a stored month-review pack whose scope is outside the caller's bound "
+              f"({org_id})")
+        return None
+    return row
+
+
+@router.post("/month-review/pdf/request")
+def request_month_review_pdf(period: str = "", months: int = 4, stores: str = "",
+                             markets: str = "", carrier: str = "", with_pl: bool = True,
+                             authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """ASK FOR THE COMPLETE DOCUMENT, built off the request (owner choice 2026-12-07: *"Build it in
+    the background"* — *"You press Download, it is prepared and then delivered. Nothing is held
+    up."*).
+
+    Returns at once with the job's state. A poller builds the pack with NO request budget, because
+    nothing is waiting on an HTTP response; `GET /month-review/pdf/status` says where it is up to
+    and `GET /month-review/pdf` serves it the moment it is ready.
+
+    THE SAME GATE AND THE SAME BOUNDS as the review itself, and the scope is stored WITH the job, so
+    a queued document covers exactly what this caller may see. Pressing Download twice does not
+    build it twice (`request_build` is idempotent on a job already under way).
+
+    It writes one queue row and nothing else — no money, no config, no pay. While migration 1152
+    waits, it answers honestly that the background build is not switched on yet, and the live
+    budgeted PDF still downloads.
+    """
+    from app.modules.commcalc import month_review_build as _mbuild
+    require_org(org_id)
+    caller, _access, covered = _require_weekly_review(authorization, org_id)
+    client = sb()
+    scope = _month_review_scope(client, org_id, authorization, covered, period=period,
+                                months=months, stores=stores, markets=markets, carrier=carrier,
+                                with_pl=with_pl)
+    if not scope["months"]:
+        # §CORE-66: a month this report cannot read is REFUSED, never respelled into another one.
+        raise HTTPException(400, f"'{period}' is not a month this report can read. Use a month like "
+                                 "'2026-11' or 'November 2026'.")
+    key = _month_review_job(scope, org_id)
+    row, queued = _mbuild.request_build(client, org_id, key, period=scope["period"],
+                                        months=scope["months"], scope=scope,
+                                        requested_by=str((caller or {}).get("role") or ""))
+    if row is None:
+        return {"job": key, "queued": False, "available": False,
+                "state": "unavailable", "ready": False, "sentence": _mbuild.unavailable(),
+                "scope_label": _month_review_scope_label(
+                    {"effective_markets": scope["effective_markets"],
+                     "market_filter": not scope["unbounded"]}, stores)}
+    view = _mbuild.view(row)
+    return {"job": key, "queued": bool(queued), "available": True, **view,
+            "months": scope["months"],
+            "scope_label": _month_review_scope_label(
+                {"effective_markets": scope["effective_markets"],
+                 "market_filter": not scope["unbounded"]}, stores)}
+
+
+@router.get("/month-review/pdf/status")
+def month_review_pdf_status(period: str = "", months: int = 4, stores: str = "",
+                            markets: str = "", carrier: str = "", with_pl: bool = True,
+                            authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """WHERE IS MY DOCUMENT UP TO — in words, at every stage.
+
+    Keyed on the CALLER'S OWN resolved scope, never on a job id handed in, so this door cannot be
+    used to look at somebody else's build. `none` means nobody has asked yet, which a screen must be
+    able to tell apart from a build that broke.
+    """
+    from app.modules.commcalc import month_review_build as _mbuild
+    require_org(org_id)
+    _caller, _access, covered = _require_weekly_review(authorization, org_id)
+    client = sb()
+    scope = _month_review_scope(client, org_id, authorization, covered, period=period,
+                                months=months, stores=stores, markets=markets, carrier=carrier,
+                                with_pl=with_pl)
+    key = _month_review_job(scope, org_id)
+    row = _mbuild.read_job(client, org_id, key)
+    # STALE means "finished, and too old to hand over" — it is NOT the same fact as "finished with
+    # nothing in it". A `ready` row carrying no pack is a FAILED build (`view` says so), and
+    # reporting it as nothing-asked-yet would hide the one state that breaks silently.
+    stale = (row is not None and str(row.get("status") or "") == "ready"
+             and bool(row.get("pack"))
+             and not _mbuild.is_fresh(row, months=scope["months"]))
+    view = _mbuild.view(row)
+    if stale:
+        # A finished pack that has gone stale is NOT a document to hand over: figures have moved
+        # under it. Reported as nothing-asked-yet so the screen asks again rather than downloading
+        # last hour's answer as today's.
+        view = _mbuild.view(None)
+    return {"job": key,
+            # A row of our own proves the queue is there; with no row the question is asked once,
+            # because "nobody has asked yet" and "the background build is not switched on here" are
+            # two different sentences and `read_job` answers None to both.
+            "available": True if row is not None else _mbuild.available(client),
+            **view, "months": scope["months"],
+            "fresh": bool(row is not None and not stale)}
+
+
 @router.get("/month-review/pdf")
 def month_review_pdf(period: str = "", months: int = 4, stores: str = "", markets: str = "",
                      carrier: str = "", with_pl: bool = True, pl_months: str = "",
@@ -55859,15 +56014,36 @@ def month_review_pdf(period: str = "", months: int = 4, stores: str = "", market
     _caller, _access, covered = _require_weekly_review(authorization, org_id)
     window = _month_review_window(period, months)
     client = sb()
-    # SAME SHAPE AS THE JSON ROUTE, and it matters most here: a pack that is BYTES is where a scope
-    # leak reaches furthest, because nothing downstream reads inside it. The bound is an argument of
-    # its own and the cover quotes the EFFECTIVE scope off the pack.
-    pack = _month_review_pack(client, org_id, authorization, window, stores=stores,
-                              markets=markets, only_markets=covered, carrier=carrier,
-                              with_pl=with_pl, pl_months=pl_months,
-                              partial_months=_month_review_partial(window))
+    # ── A DOCUMENT ALREADY BUILT OFF THE REQUEST IS SERVED FROM STORE (§COMMCALC-103.8) ──────────
+    # The owner's choice for a tenant whose four statements cost four minutes: the pack was built by
+    # the poller, so here there is nothing left to pay but the rendering, which is milliseconds. The
+    # STORED pack's own scope is re-checked against THIS caller's bound inside
+    # `_month_review_stored_pack` — a key that travels in a URL may not be a capability. With no
+    # fresh stored pack this falls through to the live, BUDGETED read below, so the download never
+    # depends on the queue being on and never waits for it.
+    scope = _month_review_scope(client, org_id, authorization, covered, period=period,
+                                months=months, stores=stores, markets=markets, carrier=carrier,
+                                with_pl=with_pl)
+    stored = (_month_review_stored_pack(client, org_id, scope, caller_bound=covered)
+              if scope["months"] else None)
+    pack = (stored.get("pack") if stored else None) or _month_review_pack(
+        client, org_id, authorization, window, stores=stores,
+        markets=markets, only_markets=covered, carrier=carrier,
+        with_pl=with_pl, pl_months=pl_months,
+        partial_months=_month_review_partial(window))
     from datetime import datetime as _d, timezone as _t
-    generated = "read " + _d.now(_t.utc).strftime("%d %B %Y")
+    # WHEN THE FIGURES WERE READ, not when the file was printed — a stored pack says its OWN time,
+    # because a cover dated today over figures read an hour ago is the document telling a reader
+    # something that is not so.
+    def _read_day():
+        if stored:
+            try:
+                return _d.fromisoformat(
+                    str(stored.get("built_at")).replace("Z", "+00:00")).strftime("%d %B %Y")
+            except (TypeError, ValueError):
+                pass
+        return _d.now(_t.utc).strftime("%d %B %Y")
+    generated = "read " + _read_day()
     payload = _mrev.pdf_payload(
         pack, scope_label=_month_review_scope_label(pack, stores),
         generated=generated)
