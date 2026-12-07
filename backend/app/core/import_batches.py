@@ -275,6 +275,13 @@ def reap_stale(*, hours=REAP_AFTER_HOURS_DEFAULT, limit=500, client=None):
     return res
 
 
+#: THE NAMED MARKER a refused duplicate carries, in the `skipped` column of both ingest journals.
+#: Spelled ONCE here, where it is written, and dereferenced by every reader of it — the sweep's
+#: outcome ladder and `commcalc/report_arrival.classify` (§COMMCALC-104). Three literals of one
+#: marker is how a reader starts disagreeing with the writer about what happened.
+DUPLICATE_MARKER = "duplicate_file"
+
+
 def duplicate_response(file_type: str, claim_result: Dict[str, Any]) -> Dict[str, Any]:
     """The upload result for a refused duplicate.
 
@@ -291,7 +298,7 @@ def duplicate_response(file_type: str, claim_result: Dict[str, Any]) -> Dict[str
         detail += f" ({rows:,} rows)"
     return {
         "status": "skipped",
-        "skipped": "duplicate_file",
+        "skipped": DUPLICATE_MARKER,
         "file_type": file_type,
         "rows": 0,
         "duplicate": True,

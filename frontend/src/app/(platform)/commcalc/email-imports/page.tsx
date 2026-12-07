@@ -106,6 +106,14 @@ interface ImportResult {
   note?: string; lines?: ImportLine[]; failed?: { store_code: string; note: string }[]
 }
 
+// HOW EACH ARRIVAL STATE IS COLOURED. The states themselves and their words come from the backend
+// (`commcalc/report_arrival`, §COMMCALC-104) — this is only the tone, and a state with no tone
+// declared renders in the ordinary text colour rather than being dropped.
+const STATE_TONE: Record<string, string> = {
+  ok: '#16794a', partial: '#b45309', superseded: 'var(--text3)', duplicate: 'var(--text3)',
+  parse_skip: '#b45309', refused: '#b45309', error: '#dc2626', unknown: '#b45309',
+}
+
 export default function EmailImportsPage() {
   // THE REGISTRY (design §7): the declared POS standard's filename rules restricted to the kinds this
   // tenant may upload, the upload types a rule may route to, and the standard the preset applies.
@@ -1171,8 +1179,14 @@ export default function EmailImportsPage() {
             </div>
           )}
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 10, fontSize: 12 }}>
-            {([['ok', 'ingested clean', '#16794a'], ['partial', 'partial', '#b45309'], ['refused', 'refused (guard)', '#b45309'], ['parse_skip', '0-row parse', '#b45309'], ['error', 'errored', '#dc2626']] as [string, string, string][]).map(([k, lbl, c]) => (
-              <span key={k} style={{ color: c }}>{lbl}: <b>{health.recent_counts?.[k] ?? 0}</b></span>
+            {/* THE STATES AND THEIR WORDS ARE THE BACKEND'S (§COMMCALC-104). This was a hard-coded
+                list of five, and the journal writes eight: `superseded`, `duplicate` and anything
+                nobody has classified could not appear here whatever the tally said. The order and
+                the labels now arrive with the counts, from the one classifier. */}
+            {((health.recent_state_order || Object.keys(health.recent_counts || {})) as string[]).map((k: string) => (
+              <span key={k} style={{ color: STATE_TONE[k] || 'var(--text2)' }}>
+                {health.recent_state_labels?.[k] || k}: <b>{health.recent_counts?.[k] ?? 0}</b>
+              </span>
             ))}
           </div>
           <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>

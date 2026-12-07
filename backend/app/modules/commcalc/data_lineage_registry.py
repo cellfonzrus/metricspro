@@ -545,6 +545,36 @@ def reader_reach(table):
         return (REACH_UNDECLARED, "")
     return READER_REACH.get(key, (REACH_UNDECLARED, ""))
 
+
+# ── WHERE THE FIGURES A LANDING HOLDS CAN BE SEEN (index §COMMCALC-104) ───────────────────────────
+# `reader_reach` above answers "will any report READ this table". It does not answer "and where do I
+# LOOK", which is the question an arrivals board has to answer to be worth opening — measured
+# 2026-12-07, when a tenant's KPI report had been landing daily for five days and no surface in the
+# platform could tell anybody where to see it (it reached nothing; see §COMMCALC-104).
+#
+# SAME POSTURE AS `READER_REACH`, deliberately: a table is listed only where the DISPLAY was
+# measured, it is DEREFERENCED from the sets above rather than re-listing table names, and everything
+# else answers `("", "")` — "we have not measured where this is shown". An invented link is worse
+# than no link, because a person who follows one and finds nothing stops trusting the board.
+READER_SURFACE = {
+    # MEASURED: the two sales sources every sales surface reads are displayed by the Sales report.
+    **{t: ("/commcalc/sales-report", "Sales report") for t in SALES_DISPLAY_SOURCES},
+}
+
+
+def reader_surface(table):
+    """Where are the figures in `table` displayed? → `(href, label)`, or `("", "")` when unmeasured.
+
+    Takes no org and reads no database: which SURFACE shows a table is a fact about the code, so a
+    landing in one tenant can never be told something the same landing in another is not. A caller
+    must treat `("", "")` as "no link", never as a reason to reach for another report's address.
+    """
+    key = str(table or "").strip()
+    if not key:
+        return ("", "")
+    return READER_SURFACE.get(key, ("", ""))
+
+
 # ── EXTERNAL-FEED INGEST TABLES, BY OWNING MODULE ─────────────────────────────────────────────────
 # Every table here must have an `ingest` edge in 925_data_lineage_seed.sql (the guard enforces it), so a
 # new feed cannot land undocumented. Extended one module at a time (owner 2026-08-30).

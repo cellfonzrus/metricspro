@@ -50,6 +50,7 @@ SURFACE_KEYS = {
     "DELETE /email-sweep/account/{account}",
     "GET /b2b/sweep/config",
     "GET /custom-import-types",
+    "GET /report-arrivals",
     "GET /custom-import-types/{report_key}/binding",
     "GET /custom-import-types/{report_key}/columns",
     "GET /custom-import/{report_key}",
@@ -168,6 +169,7 @@ GATED_BY_IMPORT_ADMIN = {
     "put_email_config",
     "put_ftp_config",
     "put_sales_derive_config",
+    "report_arrivals",
     "reveal_source_password",
     "run_data_source",
     "save_data_source",
@@ -315,13 +317,30 @@ print("\n§F  no gated handler is reached IN-PROCESS without the caller's token 
 # This is the LOCK on that, not a one-off check: a third caller appearing tomorrow reds the build.
 import ast as _ast                                                          # noqa: E402
 
+# THE SCAN READS THE MODULE'S OWN FILES, not one hand-named path (§COMMCALC-104). It used to parse
+# `router.py` alone, which was true of the surface on the day it was written and stopped being true
+# the first time a board on this surface shipped in a file of its own: its handler asked the gate,
+# the scan could not see it, and §F would have gone on reporting a complete answer about an
+# incomplete set — the §CORE-53 shape (a verdict on a question nobody asked). Same correction
+# `harness_workflow_index` §A4 made for the same reason.
 _ROUTER = os.path.join(ia.MODULE_DIR, "router.py")
 _RSRC = open(_ROUTER, encoding="utf-8").read()
 _RTREE = _ast.parse(_RSRC)
+_MODULE_SOURCES = {}
+for _fn in sorted(os.listdir(ia.MODULE_DIR)):
+    if not _fn.endswith(".py"):
+        continue
+    try:
+        _src = open(os.path.join(ia.MODULE_DIR, _fn), encoding="utf-8").read()
+        _MODULE_SOURCES[_fn] = (_src, _ast.parse(_src))
+    except Exception as _pe:                      # a file this python cannot parse is NAMED, not skipped
+        print(f"  note  {_fn} could not be parsed for the gate scan: {_pe}")
 GATED_HANDLERS = {
-    n.name for n in _ast.walk(_RTREE)
+    n.name
+    for _src, _tree in _MODULE_SOURCES.values()
+    for n in _ast.walk(_tree)
     if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef)) and n.name != "_require_import_admin"
-    and "_require_import_admin(" in (_ast.get_source_segment(_RSRC, n) or "")
+    and "_require_import_admin(" in (_ast.get_source_segment(_src, n) or "")
 }
 
 
