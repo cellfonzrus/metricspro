@@ -27602,7 +27602,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-98 | commcalc |
 | COMMCALC-99 | commcalc |
 | COMMCALC-100 | commcalc |
-| COMMCALC-102 | commcalc |
+| COMMCALC-101 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -61771,7 +61771,7 @@ chain-walked declared identity this bridge dereferences) § §COMMCALC-90.8 (the
 alias bridge) § §4b.1 (the any-subset column rule, both halves) § §19.18 (a registry whose callers
 do not dereference it is not a fix) § §CORE-17.3i (absence is never zero).
 
-## §COMMCALC-102. A MONTH-OVER-MONTH PACK IS A READ OF OTHER PEOPLE'S PRODUCERS, AND A MONTH NOBODY COULD MEASURE SAYS SO (owner ask 2026-12-07)
+## §COMMCALC-101. A MONTH-OVER-MONTH PACK IS A READ OF OTHER PEOPLE'S PRODUCERS, AND A MONTH NOBODY COULD MEASURE SAYS SO (owner ask 2026-12-07)
 
 Owner, verbatim, of the LuxeLink NY pack delivered by hand on 2026-12-05: *"i need this month over
 momnth pdf in the management dashboard as an on demand pdf in the same format"*, then *"also need
@@ -61789,7 +61789,7 @@ comparability floors, the join of the two halves, the PDF payload) ·
 JSON *and* in the PDF bytes, the window, the filters) · `frontend/src/lib/__tests__/month-review.test.ts`
 **Migration:** none. Every fact this reads is already stored.
 
-### COMMCALC-102.1 The duplicate check, stated
+### COMMCALC-101.1 The duplicate check, stated
 
 Nothing here derives a sale or a profit, because both already have an owner and a second derivation
 would drift from it (§19.18, and the build-gate duplicate rule). The pack **quotes**:
@@ -61806,7 +61806,7 @@ would drift from it (§19.18, and the build-gate duplicate rule). The pack **quo
 The endpoint reads, filters and joins; `month_review` folds; `notify/render` draws. That is the
 whole reason the pack can be trusted beside the screens it quotes.
 
-### COMMCALC-102.2 A month whose classification fields are mostly blank is NOT comparable, and that is MEASURED
+### COMMCALC-101.2 A month whose classification fields are mostly blank is NOT comparable, and that is MEASURED
 
 The hand-built NY pack found it: `contract_type` was blank on **94.6%** of October 2026's LuxeLink
 NY lines against 60.6% in November. An Activation count read off that month is not a lower count —
@@ -61830,7 +61830,7 @@ unreadable and the only one.
 A relative floor alone was the first version and it was wrong: it withheld all four months. That is
 recorded because a floor that refuses everything looks like rigour and is just a broken report.
 
-### COMMCALC-102.3 Three absences, each with its own words — and never a zero
+### COMMCALC-101.3 Three absences, each with its own words — and never a zero
 
 A pack of this shape has three different ways to have no figure, and collapsing them is the
 fake-zero class (§CORE-17.3i):
@@ -61850,7 +61850,7 @@ September's unreadable statement drew three zero bars: the exact lie the pack ex
 the one place a reader does not read a footnote. `None` now passes through as a gap in the series,
 and a harness check pins it.
 
-### COMMCALC-102.4 The gate is the Weekly Performance Review's, on purpose
+### COMMCALC-101.4 The gate is the Weekly Performance Review's, on purpose
 
 Both routes call `_require_weekly_review` (§COMMCALC-76.3): an administrator opens every market, a
 manager at market level or wider opens the company pack and the markets they are **assigned** to
@@ -61869,7 +61869,7 @@ management — and two gates answering one question is the duplicate defect wear
 - **The scope label is the filters' own**, never the pack's guess: a document claiming a wider scope
   than its figures is §CORE-53's leak, in print.
 
-### COMMCALC-102.5 What the owner asked for, and where it is
+### COMMCALC-101.5 What the owner asked for, and where it is
 
 - *"in the management dashboard"* — a tile in the **Management Overview** group
   (`/commcalc/month-review`), beside the Weekly Performance Review.
@@ -61883,7 +61883,7 @@ management — and two gates answering one question is the duplicate defect wear
 - **The standard filters and the Send bar** (the report rule, 2026-10-30): the month, markets and
   stores all bind the READ on the server, and `ReportExportBar` carries Excel, PDF, Print and Send.
 
-### COMMCALC-102.6 What the LIVE run found that no fixture had
+### COMMCALC-101.6 What the LIVE run found that no fixture had
 
 Measured against production LuxeLink NY on 2026-12-07 — four months, 54 seconds, a real PDF
 rendered from the read. Three things came back that the DB-free harness could not have shown, and
