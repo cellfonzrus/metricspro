@@ -176,7 +176,7 @@ jobs:
         run: python harness_geo_retention_lock.py
 
   supplier-invoice-ingest-lock:
-    # The design-fix locks for the carrier billing invoice (index §COMMCALC-101), wired on the day
+    # The design-fix locks for the carrier billing invoice (index §COMMCALC-102), wired on the day
     # the harnesses were written — a harness no workflow runs is a file, not a gate.
     #   · harness_archive_read — an archive we cannot open is not an empty archive. Needs the `zip`
     #     CLI, which is on the runner image: the encrypted fixture is built with it rather than
@@ -875,6 +875,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_carrier_engine_mode.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_carrier_lens_one_home
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_carrier_lens_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_carrier_vs_pay
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

@@ -27996,6 +27996,14 @@ def sales_report_detail(period: str = "", store: str = "", salesperson: str = ""
 
 
 # ═══ SALES COMPARISON (period-over-period % change by category) ══════════════════════════════════════
+def _active_carrier_lens(client, org_id, picked=""):
+    """THE carrier lens for a report in this router — `report_labels.active_carrier_lens`, nothing
+    of its own. A FUNCTION rather than an inline block on purpose: it has a scope of its own, so a
+    lookup done for the lens can never land on a name the caller is holding a window of rows in,
+    which is exactly what happened to the Sales Comparison's comparison month."""
+    return _report_labels.active_carrier_lens(client, org_id, picked)
+
+
 @router.get("/sales-comparison")
 def sales_comparison(period: str = "", mode: str = "mom", compare_period: str = "",
                      as_of_day: int = -1, week: int = 0, stores: str = "", markets: str = "",
@@ -28093,19 +28101,25 @@ def sales_comparison(period: str = "", mode: str = "mom", compare_period: str = 
     rules = icat.load_category_rules(client, org_id)
     # CARRIER-SCOPED FINANCING (compliance-critical): resolve the active carrier, then keep ONLY that
     # carrier's financing vendors so the single Financing line can never mix Boost + Total. Blank lens →
-    # a safe single carrier (the tenant's only carrier, else its default, else 'boost') — never "all".
-    active_carrier = (carrier or "").strip().lower()
-    if not active_carrier:
-        try:
-            crows = (client.schema('commcalc').table('carrier')
-                     .select('name,code,is_default').eq('org_id', org_id).execute().data) or []
-        except Exception:
-            crows = []
-        if len(crows) == 1:
-            active_carrier = str(crows[0].get('code') or crows[0].get('name') or '').strip().lower()
-        else:
-            dfl = next((c for c in crows if c.get('is_default')), None)
-            active_carrier = str((dfl or {}).get('code') or (dfl or {}).get('name') or 'boost').strip().lower()
+    # the tenant's OWN carrier (`_active_carrier_lens`), never "all" and never another tenant's.
+    #
+    # THIS USED TO BE A PRIVATE COPY OF THE PRECEDENCE, AND IT COST THE WHOLE COMPARISON MONTH.
+    # (Owner 2026-12-06: *"fix th aparameter where the carrier is left blacnk as it has to be same
+    # carrier as the other stores being a part of the same tenanat"*.) The copy read the carrier
+    # table into a local named `crows` — the name already holding the COMPARE window's sale rows,
+    # read forty lines above. So whenever the caller passed no carrier, which is the screen's
+    # default state, the comparison month was overwritten by the carrier table before any
+    # arithmetic saw it: every store × category read `previous = 0` and `previous_txns` read the
+    # number of carrier rows. Measured on live LuxeLink NY, 1,100 October transactions arrived as 1.
+    # `source_meta.compare` still reported the real row count, because it describes the READ, which
+    # was always healthy — which is why nothing looked wrong.
+    #
+    # The repair is not the rename. "Which carrier is this tenant's" already HAD a home
+    # (`report_labels.default_carrier`, which `exec_metric_defs` delegates to), and this endpoint
+    # was answering it a second way — so the fix is to dereference that home, in a helper with a
+    # scope of its own that cannot alias a caller's locals. `harness_carrier_lens_one_home.py`
+    # fails the build if a second copy of the precedence appears in a router.
+    active_carrier = _active_carrier_lens(client, org_id, carrier)
     vendors = _finreg.resolve_vendors(client, org_id)
     vendors = _salescmp.vendors_for_carrier(vendors, active_carrier)
     acfg = _accessory_config(client, org_id)
@@ -41023,7 +41037,7 @@ def _report_name_glob(name):
     return "*" + "*".join(words) + "*"
 
 
-# WHICH CONNECTOR KINDS DECLARE REPORTS A DELIVERED FILE CAN LAND IN — the one home (§COMMCALC-101).
+# WHICH CONNECTOR KINDS DECLARE REPORTS A DELIVERED FILE CAN LAND IN — the one home (§COMMCALC-102).
 #
 # THE CLASS, found 2026-12-07. `_portal_report_routes` asked `data_source` for ONE processor, named
 # by one module's constant, so "a report declared on a source has a door the email and FTP sweeps
@@ -43091,7 +43105,7 @@ from app.modules.commcalc.supplier_invoice_sweep import (  # noqa: E402
 _SOURCE_SCRAPERS[_SUPPLIER_INVOICE_CONNECTOR] = _supplier_invoice_scraper
 
 
-# ── the shipment reconciliation's readers (§COMMCALC-101) ─────────────────────────────────────────
+# ── the shipment reconciliation's readers (§COMMCALC-102) ─────────────────────────────────────────
 # Each one is a READ, and each defers the question it is not the home of: the window to
 # `notify.report_filters`, the market to `_store_market_resolver`, the declared catalog to
 # `pos_report_sweep._catalog`, the per-source wording to `pos_report_sweep._line_map`.
@@ -43180,8 +43194,12 @@ def _recon_line_map(client, org_id, connector):
     (`pos_report_sweep._line_map`) over this org's source rows for that connector."""
     out = {}
     try:
-        rows = (client.schema("commcalc").table("data_source").select("*")
-                .eq("org_id", org_id).eq("processor", connector).execute().data) or []
+        # THROUGH `_ds_rows`, never a raw select: that is the reader which OPENS a source row's
+        # sealed columns (§CORE-03). A raw read here would hand the calibration over with the
+        # credentials still ciphertext, and `harness_portal_secret_lock.py` §E6 fails the build on
+        # one — it caught this line.
+        rows = _ds_rows(client.schema("commcalc").table("data_source").select("*")
+                        .eq("org_id", org_id).eq("processor", connector))
     except Exception:
         return out
     for src in rows:
@@ -43338,6 +43356,18 @@ def _strip_source_pw(row, policy_rows=None, scope_ctx=None):
         row["route_policy"] = None
     if scope_ctx is not None:
         row["connector_scope"] = _connector_scope(scope_ctx, row.get("processor"))
+    # MAY THIS ROW BE DRIVEN THROUGH THE LIVE LOGIN (§COMMCALC-102)? Computed here because this is the
+    # one place a data_source row reaches a surface, and DEREFERENCED from the registry's one home so
+    # no page can re-derive it. The offer catalogue (`connector_scope.applies`) is deliberately not
+    # the input: it answers what a tenant may ADD, and a row that already exists is already added —
+    # a tenant with nothing offered lost the button on logins it had been operating for months.
+    # Unconditional: the button must survive a scope context that could not be read, exactly as the
+    # backend act does.
+    try:
+        row["live_login"] = _connector_registry.live_login_offered(
+            row.get("connector_scope"), row.get("portal_url"))
+    except Exception:
+        row["live_login"] = {"offered": True, "why": "the connector registry could not be read"}
     # AN IN-FLIGHT STATUS WITH NO PROCESS BEHIND IT (§COMMCALC-13). A live-login worker that is killed
     # mid-login — a deploy, a container recycle — never writes its own ending, so the row keeps
     # claiming "⏳ Logging in…" forever. The rule lives in live_login (the module that owns how long a

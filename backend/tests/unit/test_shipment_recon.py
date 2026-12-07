@@ -1,6 +1,6 @@
 """Unit: the shipment reconciliation's verdicts, and the things it refuses to pretend it knows.
 
-Index §COMMCALC-101. Owner 2026-12-07: the carrier's weekly invoice must be reviewable "and also
+Index §COMMCALC-102. Owner 2026-12-07: the carrier's weekly invoice must be reviewable "and also
 tied in to teh employee commission bnased on the shipments for next day . 2day etc and also for
 payment purposes".
 

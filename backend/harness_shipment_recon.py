@@ -1,4 +1,4 @@
-"""Proof harness: THE SHIPMENT RECONCILIATION IS A COUNT MATCH, AND SAYS SO (§COMMCALC-101).
+"""Proof harness: THE SHIPMENT RECONCILIATION IS A COUNT MATCH, AND SAYS SO (§COMMCALC-102).
 
 WHY THIS EXISTS. Owner, 2026-12-07: the carrier's weekly invoice must be reviewable "and also tied in
 to teh employee commission bnased on the shipments for next day . 2day etc and also for payment

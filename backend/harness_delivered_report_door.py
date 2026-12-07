@@ -1,4 +1,4 @@
-"""Proof harness: A DELIVERED REPORT'S INGEST IS A REGISTRY, NOT ONE MODULE (§COMMCALC-101).
+"""Proof harness: A DELIVERED REPORT'S INGEST IS A REGISTRY, NOT ONE MODULE (§COMMCALC-102).
 
 WHY THIS EXISTS. A declared portal report can arrive three ways: pulled from the portal, delivered as
 an email attachment, or handed over as a file by an operator. The PULL has been adapter-driven since

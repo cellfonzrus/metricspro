@@ -1,4 +1,4 @@
-"""Proof harness: A STATEMENT IS NOT AN EXPORT — reading a typeset invoice (§COMMCALC-101).
+"""Proof harness: A STATEMENT IS NOT AN EXPORT — reading a typeset invoice (§COMMCALC-102).
 
 WHY THIS EXISTS. The weekly carrier invoice arrives as a PDF inside a password-protected zip. It is
 not an export: it is a TYPESET STATEMENT, with no ruling lines anywhere, so `pdf_table.pages` — which
