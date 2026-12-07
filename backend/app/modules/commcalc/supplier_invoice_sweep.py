@@ -27,6 +27,7 @@ says so rather than pulling zero rows and looking healthy.
 Proof: `backend/harness_supplier_invoice_feed.py` (the parser + the adapter contract, DB-free and
 browser-free).
 """
+from app.modules.commcalc import pdf_table as _pdf
 from app.modules.commcalc import portal_report_pull as prp
 from app.modules.commcalc import supplier_invoice_feed as feed
 
@@ -47,6 +48,18 @@ _LAND_COLS = ("org_id", "source_id", "supplier_key", "report_key", "invoice_numb
               "due_date", "charge_date", "store_code", "store_key", "store_label", "shipment_ref",
               "shipment_key", "counter_ref", "counter_key", "service", "service_key", "quantity",
               "weight", "amount", "source_line")
+
+# THE INVOICE ITSELF, as opposed to its lines (§COMMCALC-103). Owner 2026-12-07: *"and also for
+# payment purposes"*. A statement states three money facts about ITSELF — what this period bills,
+# what earlier periods still owe, and the total it will take — and none of them is a line. Summing
+# the lines is not the same fact and must not be made to stand in for it: a line this reader could
+# not read would quietly reduce the amount somebody pays.
+INVOICE_TABLE = "supplier_invoice"
+INVOICE_ON_CONFLICT = "org_id,source_id,invoice_number"
+_INVOICE_COLS = ("org_id", "source_id", "supplier_key", "report_key", "invoice_number",
+                 "invoice_date", "due_date", "account_ref", "charges_this_period",
+                 "amount_outstanding", "total_outstanding", "incentive_savings", "lines_read",
+                 "lines_amount", "crosscheck_ok", "crosscheck_gap", "note")
 
 DEFAULT_WINDOW_DAYS = 31
 SESSION_TTL_HOURS = 8
@@ -115,20 +128,85 @@ def read_table(payload, filename=""):
     return prp.read_table(payload, filename, header_score=feed.header_score)
 
 
-def parse_report(connector, spec, payload, *, src_row=None, filename="", resolve_store=None):
-    """One downloaded invoice report → normalized lines. No DB, no browser (the resolver is passed
-    in, which is what keeps `supplier_invoice_feed` pure and provable)."""
-    src_row = src_row or {}
-    cal = (src_row.get("portal_calibration") or {})
+def _calibration(src_row, spec):
+    """The source's column/header vocabulary for THIS report: the source's own, with the report's
+    own overriding it. One merge, so the two readers below cannot be given different vocabularies."""
+    cal = (src_row or {}).get("portal_calibration") or {}
     cal = cal if isinstance(cal, dict) else {}
-    per_report = cal.get(spec["key"]) if isinstance(cal.get(spec["key"]), dict) else {}
+    key = (spec or {}).get("key")
+    per_report = cal.get(key) if isinstance(cal.get(key), dict) else {}
     merged = dict(cal)
     merged.update(per_report or {})
-    return feed.normalize(read_table(payload, filename), calibration=merged,
-                          org_id=src_row.get("org_id"), source_id=src_row.get("id"),
-                          connector=prp.connector(connector), report_key=spec.get("key"),
-                          resolve_store=resolve_store,
-                          store_code_default=src_row.get("account_id"))
+    return merged
+
+
+def parse_report(connector, spec, payload, *, src_row=None, filename="", resolve_store=None):
+    """One downloaded or delivered invoice report → normalized lines. No DB, no browser (the
+    resolver is passed in, which is what keeps `supplier_invoice_feed` pure and provable).
+
+    TWO SHAPES, ONE PARSER. A portal EXPORT is a table and reads exactly as before. A STATEMENT is a
+    typeset document — the shape the owner's weekly invoice actually arrives in — and it is read
+    through the same `feed.normalize`, with `pdf_table` supplying the geometry and
+    `feed.statement_tables` the meaning. The statement path is reached only when the ordinary one
+    finds no table, so nothing that imports today changes.
+
+    The result carries two extra keys on the statement path: `facts`, the invoice-level figures a
+    payment is made from, and `crosscheck`, whether what was read adds up to the total the document
+    prints for itself. A failed crosscheck is a WARNING on the import, never a refusal: the lines
+    are the evidence a person needs in order to see what went wrong.
+    """
+    src_row = src_row or {}
+    merged = _calibration(src_row, spec)
+    args = dict(calibration=merged, org_id=src_row.get("org_id"), source_id=src_row.get("id"),
+                connector=prp.connector(connector), report_key=(spec or {}).get("key"),
+                resolve_store=resolve_store, store_code_default=src_row.get("account_id"))
+    table = read_table(payload, filename)
+    if table and len(table) > 1:
+        return feed.normalize(table, **args)
+    if not _pdf.looks_like_pdf(payload):
+        return feed.normalize(table, **args)
+    return _parse_statement(payload, merged, args)
+
+
+def _parse_statement(payload, calibration, args):
+    """A typeset statement → the same result shape as a table export, plus `facts`/`crosscheck`."""
+    syn = calibration.get("column_synonyms")
+    syn = syn if isinstance(syn, dict) else None
+    hsyn = calibration.get("header_synonyms")
+    hsyn = hsyn if isinstance(hsyn, dict) else None
+    try:
+        facts = feed.header_facts(_pdf.lines(payload), synonyms=hsyn)
+        blocks = _pdf.blocks(payload,
+                             synonyms=feed.column_vocabulary(syn),
+                             require=feed.STATEMENT_REQUIRE,
+                             exact=feed.STATEMENT_EXACT)
+    except _pdf.UnreadablePdf as e:
+        return {"rows": [], "skipped": [], "warnings": [str(e)], "headers": {},
+                "facts": {}, "crosscheck": None}
+    rows, skipped, warnings, headers = [], [], [], {}
+    for part in feed.statement_tables(blocks, facts=facts, calibration=calibration):
+        out = feed.normalize(part, **args)
+        rows += out["rows"]
+        skipped += out["skipped"]
+        headers = headers or out["headers"]
+        for note in out["warnings"] or ():
+            # THE SHIPMENT-REFERENCE WARNING IS ABOUT THE DOCUMENT, not a block of it. A statement's
+            # flat-charge sections name no shipment and never could, so carrying their warning up
+            # told the owner that his fully-referenced invoice could not be reconciled at all.
+            # Re-asked below, once, against every row that was read.
+            if note == feed.NO_SHIPMENT_REF_NOTE:
+                continue
+            if note not in warnings:
+                warnings.append(note)
+    if rows and not any(r.get("shipment_key") for r in rows):
+        warnings.append(feed.NO_SHIPMENT_REF_NOTE)
+    if not rows:
+        warnings.insert(0, _pdf.NO_TABLE_NOTE)
+    check = feed.crosscheck(rows, facts)
+    if rows and not check.get("ok"):
+        warnings.insert(0, check.get("note") or "")
+    return {"rows": rows, "skipped": skipped, "warnings": [w for w in warnings if w],
+            "headers": headers, "facts": facts, "crosscheck": check}
 
 
 def _project(rows, org_id, source_id):
@@ -161,6 +239,61 @@ def store_rows(client, org_id, source_id, rows, chunk=400):
     return saved
 
 
+def invoice_row(org_id, source_id, rows, facts, check):
+    """The invoice's OWN record, from the facts it printed about itself. PURE. None when there is no
+    invoice to record.
+
+    WHAT IS STORED AS WRITTEN AND WHAT IS MEASURED, kept apart deliberately. The four money columns
+    are the statement's own figures, parsed and not recomputed — they are what a payment is made
+    from, and a figure this platform derived is a different kind of fact from one the supplier
+    stated. `lines_amount` is what was READ, beside them, with `crosscheck_ok` saying whether the
+    two agree. A screen can then show "the supplier is taking $2,253.77 and we have accounted for
+    all of it" or say plainly that it cannot.
+    """
+    facts = facts or {}
+    number = str(facts.get("invoice_number") or "").strip()
+    if not number:
+        # Without the invoice's own number there is nothing to pay against, nothing to dispute and
+        # nothing to restate on a re-pull. Reported by the caller, never stored under a made-up key.
+        return None
+    from app.modules.commcalc import report_columns as rc
+    check = check or {}
+    return {"org_id": org_id, "source_id": source_id, "supplier_key": CONNECTOR,
+            "invoice_number": number,
+            "invoice_date": feed.iso_date(facts.get("invoice_date")),
+            "due_date": feed.iso_date(facts.get("due_date")),
+            "account_ref": str(facts.get("account_ref") or "").strip() or None,
+            "charges_this_period": rc.money_or_none(facts.get("charges_this_period")),
+            "amount_outstanding": rc.money_or_none(facts.get("amount_outstanding")),
+            "total_outstanding": rc.money_or_none(facts.get("total_outstanding")),
+            "incentive_savings": rc.money_or_none(facts.get("incentive_savings")),
+            "lines_read": len(rows or ()),
+            "lines_amount": check.get("read"),
+            "crosscheck_ok": bool(check.get("ok")),
+            "crosscheck_gap": check.get("gap"),
+            "note": (check.get("note") or None)}
+
+
+def store_invoice(client, org_id, source_id, rows, facts, check, *, report_key=None):
+    """Upsert the invoice's own record. Returns how many were stamped (0 or 1). Never raises.
+
+    NEVER RAISES, deliberately: the LINES are the evidence, and a statement whose header record
+    could not be written must not lose them. A failure here is silent in this function and visible
+    as a missing invoice record on the report, which is a gap a person can see.
+    """
+    row = invoice_row(org_id, source_id, rows, facts, check)
+    if not row:
+        return 0
+    row["report_key"] = report_key
+    payload = {c: row.get(c) for c in _INVOICE_COLS}
+    try:
+        client.schema(SCHEMA).table(INVOICE_TABLE).upsert(
+            [payload], on_conflict=INVOICE_ON_CONFLICT).execute()
+        return 1
+    except Exception:
+        return 0
+
+
 def ingest_report(client, org_id, src_row, connector, spec, payload, filename=""):
     """Parse → persist ONE invoice report. `delivered` is True only when rows actually landed,
     mirroring `router._pull_delivered`, so the live session, the data_source stamp and the UI can
@@ -184,10 +317,15 @@ def ingest_report(client, org_id, src_row, connector, spec, payload, filename=""
                     "why": "this store spelling is not mapped"}
             if item not in unresolved:
                 unresolved.append(item)
+    header_saved = store_invoice(client, org_id, (src_row or {}).get("id"), rows,
+                                 parsed.get("facts"), parsed.get("crosscheck"),
+                                 report_key=spec.get("key"))
     return {"report": spec["key"], "label": spec.get("label"), "rows_parsed": len(rows),
             "rows_ingested": saved, "delivered": saved > 0,
             "warnings": parsed.get("warnings") or [],
             "invoice_totals": feed.totals_by_invoice(rows),
+            "invoices_stamped": header_saved,
+            "crosscheck": parsed.get("crosscheck"),
             "unresolved": unresolved[:50], "unresolved_count": len(unresolved)}
 
 

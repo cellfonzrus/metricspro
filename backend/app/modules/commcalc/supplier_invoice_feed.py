@@ -72,7 +72,7 @@ COLUMN_SYNONYMS = {
     "weight": ("weight", "billed weight", "actual weight", "dim weight"),
     "amount": ("billed charge", "net charge", "net amount", "total charge", "charge", "amount",
                "line total", "extended amount", "billed amount", "total"),
-    # THE TWO HALVES OF A DISCOUNTED CHARGE, added 2026-12-07 (§COMMCALC-96). A statement that
+    # THE TWO HALVES OF A DISCOUNTED CHARGE, added 2026-12-07 (§COMMCALC-103). A statement that
     # negotiates rates prints THREE money columns — what the charge would list at, the credit, and
     # what we are actually billed — and `amount` must be the last of those: it is the money that
     # leaves the bank account, so it is the money a reconciliation and a payment are about.
@@ -100,6 +100,14 @@ SKIP_REASONS = (SKIP_NO_INVOICE, SKIP_NO_DATE, SKIP_NO_AMOUNT)
 # `component_is_evidence` shape, index §66).
 MATCH_KEYS = ("shipment_ref", "counter_ref")
 
+#: Said ONCE when nothing in a report carries a shipment reference, because it decides how a recon
+#: can match at all. A CONSTANT because a statement is read a block at a time: a document whose
+#: shipments are all referenced still has sections that bill a flat fee and name no shipment, and a
+#: per-block warning told the owner his fully-referenced invoice could not be matched at all.
+NO_SHIPMENT_REF_NOTE = ("No line of this export carries a shipment reference, so a reconciliation "
+                        "against the sales reports cannot match shipment-for-shipment. Declare the "
+                        "shipment_ref column for this report if the export has one.")
+
 _LINE_FIELDS = ("invoice_number", "invoice_date", "due_date", "charge_date", "store_code",
                 "store_label", "store_key", "shipment_ref", "shipment_key", "counter_ref",
                 "counter_key", "service", "quantity", "weight", "amount", "published_amount",
@@ -112,6 +120,17 @@ def match_key(value):
     normalize under different rules the shipment is reported as unbilled on one side and uncollected
     on the other. ONE rule, dereferenced."""
     return rc.norm(value)
+
+
+def column_vocabulary(extra=None):
+    """THIS feed's column vocabulary, with a tenant's declared spellings merged in. PURE.
+
+    Exists so the statement reader and `normalize` cannot be handed different vocabularies: the
+    reader finds a heading with it and `normalize` binds the columns with it, and a second merge
+    would be two answers to "what does this tenant call its columns" — one of them finding a header
+    the other cannot read.
+    """
+    return rc.merge_synonyms(COLUMN_SYNONYMS, extra if isinstance(extra, dict) else None)
 
 
 def map_headers(header_row, synonyms=None):
@@ -207,9 +226,7 @@ def normalize(table, *, calibration=None, org_id=None, source_id=None, connector
     if rows and not any(r["shipment_key"] for r in rows):
         # Said once, up front, because it decides how the recon can match at all — and a recon that
         # matched on day and amount without saying so would read as exact when it is not.
-        warnings.append("No line of this export carries a shipment reference, so a reconciliation "
-                        "against the sales reports cannot match shipment-for-shipment. Declare the "
-                        "shipment_ref column for this report if the export has one.")
+        warnings.append(NO_SHIPMENT_REF_NOTE)
     return {"rows": rows, "skipped": skipped, "warnings": warnings, "headers": hdr}
 
 
@@ -248,7 +265,7 @@ def totals_by_invoice(rows):
     return out
 
 
-# ── A TYPESET STATEMENT, AS OPPOSED TO AN EXPORT (§COMMCALC-96) ──────────────────────────────────
+# ── A TYPESET STATEMENT, AS OPPOSED TO AN EXPORT (§COMMCALC-103) ──────────────────────────────────
 # Owner, 2026-12-07: *"i added a billing invoice as a email ingest from the ups billing which will
 # come every week in a zip pdf file with a password"*.
 #

@@ -1,4 +1,4 @@
-"""AN ARCHIVE WE CANNOT OPEN IS NOT AN EMPTY ARCHIVE — the one home (index §COMMCALC-96).
+"""AN ARCHIVE WE CANNOT OPEN IS NOT AN EMPTY ARCHIVE — the one home (index §COMMCALC-103).
 
 WHY THIS EXISTS. Sanjot, 2026-12-07: *"i added a billing invoice as a email ingest from the ups
 billing which will come every week in a zip pdf file with a password"*.

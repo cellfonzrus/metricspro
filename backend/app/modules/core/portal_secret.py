@@ -88,8 +88,14 @@ TABLES = {
     "b2b_sweep_config":   {"schema": "commcalc", "key": ("org_id",), "secrets": ("portal_pass",)},
     "ftp_sweep_config":   {"schema": "commcalc", "key": ("org_id",), "secrets": ("password",)},
     # mig 075 re-keyed the mailbox table on (org_id, account) so a tenant can have several inboxes
+    # `archive_password` (mig 1147) joined 2026-12-07: a supplier that emails a weekly statement
+    # sends it as a PASSWORD-PROTECTED archive, and the password is in the covering message. It is a
+    # credential for a system outside the platform in exactly the sense this registry is for — it
+    # has to be REPLAYED to open the file, so it is reversible and sealed, not hashed — and putting
+    # it here is what makes it sealed on write and stripped from API reads without either of those
+    # being remembered by hand at the one call site.
     "email_sweep_config": {"schema": "commcalc", "key": ("org_id", "account"),
-                           "secrets": ("password",)},
+                           "secrets": ("password", "archive_password")},
     # the generic portal-login row (mig 083 + 955): password, the authenticator-app shared secret,
     # and the two browser-session blobs, which carry live session cookies and are a credential in
     # every sense that matters — a stolen session is a stolen login.

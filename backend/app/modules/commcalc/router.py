@@ -40741,6 +40741,13 @@ def put_ftp_config(body: PutFtpConfigIn, org_id: str = ORG_ID, authorization: st
            "updated_at": _datetime.now(_timezone.utc).isoformat()}
     if (body.password or "").strip():
         row["password"] = body.password
+    # Only written when SUPPLIED and when the column exists, so the save works before and after the
+    # migration (the same tolerance posture as cleanup_mode below). Blank leaves the stored one
+    # alone, exactly like the mailbox password — a screen that re-saves a config it read back must
+    # not be able to erase a credential it was never shown.
+    if (body.archive_password or "").strip() and _table_has_column(
+            sb(), "email_sweep_config", "archive_password"):
+        row["archive_password"] = body.archive_password
     if body.enabled:
         row["next_run_at"] = _vip_next_run(row["frequency"], None, None, row["hour"], "America/New_York")
     sb().schema("commcalc").table("ftp_sweep_config").upsert(
@@ -41016,9 +41023,29 @@ def _report_name_glob(name):
     return "*" + "*".join(words) + "*"
 
 
+# WHICH CONNECTOR KINDS DECLARE REPORTS A DELIVERED FILE CAN LAND IN — the one home (§COMMCALC-103).
+#
+# THE CLASS, found 2026-12-07. `_portal_report_routes` asked `data_source` for ONE processor, named
+# by one module's constant, so "a report declared on a source has a door the email and FTP sweeps
+# can deliver through" was answered for the POS-report feed and for nothing else. The
+# supplier-invoice feed declares its reports through the SAME reader (`pos_report_sweep.report_specs`
+# — it dereferences it rather than re-parsing the column) and lands them through the same
+# `ingest_report` contract, and it still had no door: the owner's weekly invoice, which arrives by
+# EMAIL and cannot be pulled at all while its portal sits on a second factor, had nowhere to go.
+#
+# One registry, each module named once by its own CONNECTOR constant — the same posture as
+# `_SOURCE_SCRAPERS` below, for the same reason. `harness_delivered_report_door.py` fails the build
+# if a module grows the `ingest_report` + `report_specs` + `CONNECTOR` contract and is not here or
+# excused in writing, so the third feed of this shape cannot repeat it.
+_DELIVERY_INGESTS = {}
+_DELIVERY_INGESTS[_pos_report_sweep.CONNECTOR] = _pos_report_sweep
+from app.modules.commcalc import supplier_invoice_sweep as _supplier_invoice_sweep  # noqa: E402
+_DELIVERY_INGESTS[_supplier_invoice_sweep.CONNECTOR] = _supplier_invoice_sweep
+
+
 def _portal_report_routes(client, org_id):
-    """`{report_key: {"src": <data_source row>, "spec": <declared report>}}` for every report
-    DECLARED on a back-office POS-report login of this org. Never raises.
+    """`{report_key: {"src": <data_source row>, "spec": <declared report>, "mod": <feed module>}}`
+    for every report DECLARED on a report-declaring login of this org. Never raises.
 
     WHY THIS EXISTS (owner 2026-12-03, *"the platform will fecth from the email"*). The mail and FTP
     sweeps could deliver a fetched file only to a BUILT-IN upload type or a registered custom sheet.
@@ -41036,12 +41063,15 @@ def _portal_report_routes(client, org_id):
     out, clashes = {}, set()
     try:
         rows = _ds_rows(client.schema("commcalc").table("data_source").select("*")
-                        .eq("org_id", org_id).eq("processor", _pos_report_sweep.CONNECTOR))
+                        .eq("org_id", org_id).in_("processor", sorted(_DELIVERY_INGESTS)))
     except Exception:
         return {}
     for src in rows or []:
+        mod = _DELIVERY_INGESTS.get((src.get("processor") or "").strip())
+        if mod is None:
+            continue
         try:
-            specs = _pos_report_sweep.report_specs(src.get("processor"), src_row=src) or []
+            specs = mod.report_specs(src.get("processor"), src_row=src) or []
         except Exception:
             continue
         for spec in specs:
@@ -41053,7 +41083,7 @@ def _portal_report_routes(client, org_id):
                 out[key] = None
                 continue
             if key not in clashes:
-                out[key] = {"src": src, "spec": spec}
+                out[key] = {"src": src, "spec": spec, "mod": mod}
     return out
 
 
@@ -41110,10 +41140,13 @@ def _deliver_to_portal_report(client, org_id, upload_type, payload, routes, *, f
                 "terminal": False,
                 "detail": (f"Two sources declare a report called {upload_type!r}, so there is no "
                            "answer to which one this attachment belongs to. Rename one of them.")}
+    # THE FEED'S OWN INGEST, named by the route rather than by this function — the delivery is a
+    # transport question and WHICH ingest a declared report lands in is the feed's.
+    mod = route.get("mod") or _pos_report_sweep
     try:
-        out = _pos_report_sweep.ingest_report(client, org_id, route["src"],
-                                             (route["src"] or {}).get("processor"), route["spec"],
-                                             payload, filename=filename or "")
+        out = mod.ingest_report(client, org_id, route["src"],
+                                (route["src"] or {}).get("processor"), route["spec"],
+                                payload, filename=filename or "")
     except Exception as e:
         return {"status": "error", "rows_saved": 0, "shrink": [], "skipped": None,
                 "terminal": False, "detail": str(e)[:300]}
@@ -41921,8 +41954,16 @@ def sales_promote_due(x_notify_secret: str = Header(default=""), period: str = N
 
 
 def _strip_pw(cfg):
+    """A mailbox config as an API may return it: every CREDENTIAL column removed, each replaced by
+    `has_<column>` so a screen can say whether one is stored without being told what it is.
+
+    DEREFERENCED FROM THE REGISTRY (`core/portal_secret`), never listed again here. It used to name
+    `password` by hand, and when a second credential column arrived (the archive password, 2026-12-07)
+    a hand-written list would have gone on returning it to the browser — sealed at rest and handed
+    out through the API, which is the two-controls-not-one lesson §CORE-03 is built on."""
     cfg = dict(cfg)
-    cfg['has_password'] = bool(cfg.pop('password', None))
+    for col in _psec.SECRET_COLUMNS.get('email_sweep_config', ('password',)):
+        cfg[f'has_{col}'] = bool(cfg.pop(col, None))
     return cfg
 
 
@@ -41967,6 +42008,9 @@ class PutEmailConfigIn(LaxModel):
     frequency: Any = None
     hour: Any = None
     password: Any = None
+    # The password of a password-protected ARCHIVE this mailbox receives (mig 1147). Sealed at rest
+    # by `portal_secret` and never returned by a read — only `has_archive_password`.
+    archive_password: Any = None
     cleanup_mode: Any = None   # 'off' (keep every email) | 'delete' (remove a report email once ingested)
     acknowledge_cross_org: Any = None
 
@@ -42010,6 +42054,13 @@ def put_email_config(body: PutEmailConfigIn, org_id: str = ORG_ID, authorization
            "updated_at": _datetime.now(_timezone.utc).isoformat()}
     if (body.password or "").strip():
         row["password"] = body.password
+    # Only written when SUPPLIED and when the column exists, so the save works before and after the
+    # migration (the same tolerance posture as cleanup_mode below). Blank leaves the stored one
+    # alone, exactly like the mailbox password — a screen that re-saves a config it read back must
+    # not be able to erase a credential it was never shown.
+    if (body.archive_password or "").strip() and _table_has_column(
+            sb(), "email_sweep_config", "archive_password"):
+        row["archive_password"] = body.archive_password
     # cleanup_mode (mig 928) — only write it when the column exists, so the save works before AND after the
     # migration is applied (same tolerance posture as carrier_id/trans_ts elsewhere).
     if body.cleanup_mode is not None and _table_has_column(sb(), "email_sweep_config", "cleanup_mode"):
