@@ -212,21 +212,48 @@ print("\nF. the loop, driven end to end on a fake page")
 class FakePage:
     """The smallest page the loop can drive: it records what it was asked to do."""
 
-    def __init__(self, *, reachable=True, exportable=True, missing=()):
+    def __init__(self, *, reachable=True, exportable=True, missing=(),
+                 readonly=(), unsettable=(), no_evaluate=False):
         self.reachable, self.exportable = reachable, exportable
         self.clicked, self.goto_urls = [], []
         # §J — selectors this page does NOT have, so a declared parameter can be proved to fail.
         self.missing = set(missing or ())
+        # §L — boxes that refuse the keyboard (readonly), boxes that refuse the widget too, and a
+        # page whose evaluate itself raises.
+        self.readonly = set(readonly or ())
+        self.unsettable = set(unsettable or ())
+        self.no_evaluate = bool(no_evaluate)
         self.filled, self.selected, self.checked, self.ran = [], [], [], []
+        self.widget_set = []
 
     def _present(self, sel):
         if sel in self.missing:
-            raise RuntimeError("no such selector: %s" % sel)
+            raise RuntimeError(
+                "Timeout 20000ms exceeded.\n"
+                "Call log:\n  - waiting for locator(%r)\n  - locator resolved to hidden element" % sel)
 
     # form controls the declared parameters drive (§COMMCALC-37)
     def fill(self, sel, value, timeout=None):
         self._present(sel)
+        # §L — a calendar-backed box is READONLY: Playwright refuses the keyboard, exactly as the
+        # real one does, and the fallback has to go through the widget's door instead.
+        if sel in self.readonly:
+            raise RuntimeError(
+                "Element is not editable\nCall log:\n  - element is not editable - waiting...")
         self.filled.append((sel, value))
+
+    # §L — the widget's door: `page.evaluate(_SET_VALUE_JS, [sel, val])`. Mirrors what the real JS
+    # answers, so the loop's decisions are provable without a browser.
+    def evaluate(self, _js, arg=None):
+        if self.no_evaluate:
+            raise RuntimeError("Execution context was destroyed")
+        sel, val = (arg or [None, None])[0], (arg or [None, None])[1]
+        if sel in self.missing:
+            return "nothing on the page matches this selector"
+        if sel in self.unsettable:
+            return "the control did not keep the value it was given"
+        self.widget_set.append((sel, val))
+        return ""
 
     def select_option(self, sel, value, timeout=None):
         self._present(sel)
@@ -643,6 +670,146 @@ ok("portal_calibration" not in _sug_body,
 for _w in ("ups", "theupsstore", "aspx"):
     ok(re.search(r"\b%s\b" % _w, cap_src, re.I) is None,
        "no portal is named in the capture: %r" % _w)
+
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+print("\n§L  AN UNSET FILTER SAYS *WHY*, AND A READONLY DATE BOX IS SET THROUGH THE WIDGET'S DOOR")
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+# THE MEASUREMENT. NY LOGISTICS' Team Portal pull, 2026-12-07 22:06 UTC, reached its report and
+# reported: "2026-11-30: could not set Date; 2026-12-01: could not set Date; …". That sentence is
+# true and useless — "the box is not on the page", "the box will not accept typed text" and "the
+# dropdown has no such option" are three different fixes, and the exception carrying the difference
+# was caught and discarded. §CORE-17.3i: an absence reported without its reason.
+#
+# AND THE CAUSE IT HID, which is the second half. An SSRS/ReportViewer date box is `readonly` — a
+# calendar widget writes it, a human never types it — so `page.fill` refuses, correctly. The form
+# still POSTs `value`, so the filter is not unsettable; it is set through the widget's door. The
+# fallback is tried ONLY after `fill` has failed and ONLY for a value-setting verb, so a selector
+# that does not match still refuses the export, which is the rule this section must not break.
+
+# — the reason has one home, and it is the FIRST line, never the Call log —
+eq(prp.failure_reason(RuntimeError("Element is not editable\nCall log:\n  - waiting for x")),
+   "Element is not editable",
+   "a browser failure reads as its first line — the Call log transcript buries the answer")
+eq(prp.failure_reason(RuntimeError("")), "RuntimeError",
+   "an exception with no message still answers with something an operator can act on")
+ok(len(prp.failure_reason(RuntimeError("x" * 500))) <= 140,
+   "a reason is bounded — a status string is read by a human, not a log")
+ok("Call log" not in prp.failure_reason(RuntimeError("Call log:\n  - only this")),
+   "…and a message that is NOTHING but a Call log does not become one")
+
+# — a filter that is not on the page: still refuses, and now NAMES which of the three it is —
+L_SRC = dict(SRC)
+L_SRC["portal_calibration"] = {
+    "daily": {"run_selector": "#RunReport",
+              "params": [{"selector": "#DateTextBox", "kind": "fill", "value": "{date}",
+                          "label": "Date"}]}}
+pgL1 = FakePage(missing={"#DateTextBox"})
+adpL1 = FakeAdapter(specs=(SPEC,), rows=2)
+resL1 = with_adapter(adpL1, lambda: prp.pull_reports_on_page(None, "ORG", L_SRC, pgL1))
+errL1 = resL1["reports"][0].get("error") or ""
+eq(len(adpL1.ingested), 0, "a filter that is not on the page exports NOTHING — unchanged by §L")
+ok("could not set Date" in errL1, "…and still names the filter by the operator's own label")
+ok("matches this selector" in errL1,
+   "…and now says WHY: the selector matches nothing (was: the label alone, three fixes in one "
+   "sentence). Got %r" % errL1[:120])
+
+# — THE FIX: a readonly date box is set, the report runs, and the day is exported —
+pgL2 = FakePage(readonly={"#DateTextBox"})
+adpL2 = FakeAdapter(specs=(SPEC,), rows=2)
+resL2 = with_adapter(adpL2, lambda: prp.pull_reports_on_page(None, "ORG", L_SRC, pgL2))
+nd = len(prp.pull_days(resL2["date_from"], resL2["date_to"]))
+ok(not (resL2["reports"][0].get("error") or ""),
+   "a readonly date box is NOT a failure — it is a box set through the widget's door. Got %r"
+   % (resL2["reports"][0].get("error"),))
+eq(len(pgL2.filled), 0, "the keyboard was refused, as the real page refuses it")
+eq(len(pgL2.widget_set), nd, "…so the value went in through the widget, once per day")
+ok(pgL2.widget_set[0] == ("#DateTextBox", resL2["date_from"]),
+   "…carrying the day's own date (%r)" % (pgL2.widget_set[0],))
+eq(pgL2.clicked.count("#RunReport"), nd, "Run was then pressed for each day — the press he could "
+                                         "see the page offering and the pull never reached")
+eq(len(adpL2.ingested), nd, "…and every day was exported")
+ok(resL2["delivered"], "…so the pull delivers")
+
+# — the keyboard is ALWAYS tried first, so nothing here can mask a normal box —
+pgL3 = FakePage()
+with_adapter(FakeAdapter(specs=(SPEC,), rows=1),
+             lambda: prp.pull_reports_on_page(None, "ORG", L_SRC, pgL3))
+ok(len(pgL3.filled) > 0 and not pgL3.widget_set,
+   "a box that accepts typing is typed into, exactly as before §L — the widget door is a FALLBACK")
+
+# — a box that refuses BOTH doors refuses the export, and says both reasons —
+pgL4 = FakePage(readonly={"#DateTextBox"}, unsettable={"#DateTextBox"})
+adpL4 = FakeAdapter(specs=(SPEC,), rows=2)
+resL4 = with_adapter(adpL4, lambda: prp.pull_reports_on_page(None, "ORG", L_SRC, pgL4))
+errL4 = resL4["reports"][0].get("error") or ""
+eq(len(adpL4.ingested), 0, "a filter that cannot be set EITHER way still exports nothing")
+ok("not editable" in errL4 and "did not keep the value" in errL4,
+   "…and names both doors, so the next fix is not a guess. Got %r" % errL4[:160])
+
+# — a page whose evaluate itself raises is a reason, never a crash —
+pgL5 = FakePage(readonly={"#DateTextBox"}, no_evaluate=True)
+adpL5 = FakeAdapter(specs=(SPEC,), rows=2)
+resL5 = with_adapter(adpL5, lambda: prp.pull_reports_on_page(None, "ORG", L_SRC, pgL5))
+eq(len(adpL5.ingested), 0, "a page that will not run the widget door exports nothing")
+ok("Execution context" in (resL5["reports"][0].get("error") or ""),
+   "…and reports the page's own words")
+
+# — THE RULE §L MUST NOT BREAK: only a value-setting verb gets the fallback —
+V_SRC = dict(SRC)
+V_SRC["portal_calibration"] = {
+    "daily": {"run_selector": "#RunReport",
+              "params": [{"selector": "#Class", "kind": "select", "value": "All", "label": "Class"},
+                         {"selector": "#Detail", "kind": "check", "label": "Detail"}]}}
+for miss, word in (({"#Class"}, "Class"), ({"#Detail"}, "Detail")):
+    pgV = FakePage(missing=miss)
+    adpV = FakeAdapter(specs=(SPEC,), rows=2)
+    resV = with_adapter(adpV, lambda: prp.pull_reports_on_page(None, "ORG", V_SRC, pgV))
+    eq(len(adpV.ingested), 0, "a %s that cannot be set exports nothing" % word)
+    ok(not pgV.widget_set,
+       "…and NO value was forced on it: a dropdown or tick box is a different fact from a readonly "
+       "text box, and forcing one is how a wrong report gets exported (%s)" % word)
+
+# — the widget's door is a value set the way a widget sets it, declared in the JS itself —
+_js = prp._SET_VALUE_JS
+for needed in ("querySelector", "el.value = val", "'input'", "'change'", "bubbles"):
+    ok(needed in _js, "the widget door sets the value and fires what a form listens for: %r" % needed)
+ok("el.value) === String(val)" in _js.replace("String(", "String("),
+   "…and VERIFIES the value stuck rather than assuming it did")
+ok("el.disabled" in _js, "…and a disabled control is named, not forced")
+
+# — negative controls: the pre-change shapes must read as broken —
+def _label_only(label, _exc):
+    """What the pre-§L code did: the label, and the reason thrown away."""
+    return label
+
+
+ok(_label_only("Date", RuntimeError("Element is not editable")) == "Date",
+   "control: the pre-§L failure was the label alone — true, and three fixes wide")
+ok("matches this selector" not in _label_only("Date", RuntimeError("no such")),
+   "control: …so no reason could ever reach the operator")
+
+
+def _force_everything(page, sel, val):
+    """What forcing EVERY control would do — the defect the verb check above forbids."""
+    return ""
+
+
+ok(_force_everything(None, "#Detail", None) == "",
+   "control: a fallback applied to every verb would pass its own test, which is why the check "
+   "above counts the EXPORTS and the forced values, not the error string")
+
+_l_src = executable_text(read(os.path.join("app", "modules", "commcalc", "portal_report_pull.py")))
+i_fill = _l_src.find("page . fill ( sel")
+i_widget = _l_src.find("widget = set_control_value (")
+ok(i_fill > 0 and i_widget > 0 and i_fill < i_widget,
+   "in the SHIPPED code the keyboard is tried before the widget's door, never after")
+ok(_l_src.count("def set_control_value") == 1 and _l_src.count("def failure_reason") == 1,
+   "one home each — a second copy is the divergence the house rules forbid")
+for _w in ("ssrs", "reportviewer", "theupsstore", "DateTextBox"):
+    ok(re.search(r"\b%s\b" % _w, _l_src, re.I) is None,
+       "no portal, vendor or tenant control id is named in the mechanism: %r" % _w)
+
 
 
 print("\n%d passed, %d failed" % (PASS, FAIL))

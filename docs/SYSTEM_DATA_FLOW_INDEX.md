@@ -27708,6 +27708,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-102 | commcalc |
 | COMMCALC-103 | commcalc |
 | COMMCALC-104 | commcalc |
+| COMMCALC-105 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -38064,6 +38065,9 @@ outcome; an unfiltered export is not.
 | which verbs a declaration may use | `prp.PARAM_KINDS` — a closed list | `apply_report_params` dispatches on it |
 | does this report run once per day | `prp.is_per_day` — **DERIVED** from the declaration (`{date}` appears in a value) | never a second switch beside the declaration that could disagree with it |
 | which days one per-day report covers | `prp.pull_days` — inclusive, oldest first, bounded by `MAX_WINDOW_DAYS` | the loop; a backwards or unreadable range is no days, never a crash |
+| why a parameter could not be set | `prp.failure_reason` — the first line of the browser's message, never the `Call log:` transcript, bounded to 140 chars | every failure string in the pull; PURE (§COMMCALC-105) |
+| setting a control that refuses the keyboard | `prp.set_control_value` + `prp._SET_VALUE_JS` — the widget's door, for a readonly calendar-backed box; `""` or the reason | reached ONLY after `fill` has failed and ONLY for the `fill` verb, so nothing can mask a selector that does not match (§COMMCALC-105) |
+| one declared parameter, set or refused | `prp._apply_one_param` | `apply_report_params` is a loop over it; the keyboard is always tried first |
 | one report over its days | `prp.pull_one_report` | returns ONE result dict whatever the number of days, so a per-day report and a window report read identically to every surface |
 
 RULE TWO holds throughout: no report name, menu word, selector or filter value appears in this
@@ -38082,7 +38086,9 @@ declares no parameters behaves byte-identically to before this section.
 ### COMMCALC-37.4 THE REFUSAL, AND WHAT IT SAYS
 
 `apply_report_params` returns the LABELS it could not set — the operator's own words for the filter,
-not a selector — and the loop skips that day's export and names them. A day covered is counted
+not a selector — **each with the browser's own one-line reason beside it, `Date (nothing on the page
+matches this selector)` (§COMMCALC-105: the label alone names three different fixes)** — and the loop
+skips that day's export and names them. A day covered is counted
 (`days_run`), so a report that managed nine of ten days reports the gap as a gap rather than as a
 smaller number. A Run that does not respond is its own message, because it is a different fix from a
 filter whose box has moved.
@@ -62899,3 +62905,65 @@ Cross-references: §COMMCALC-102 (the reconciliation this rules on, and the inge
 §COMMCALC-84 (`declared_revenue_scope`, the other sibling, and why a policy may have a house default) §
 §CORE-17.3i (an absence is never a zero) § §CORE-05 (the one paged read) § §19.18 (a registry whose
 callers do not dereference it is not a fix) § §CORE-01.5 (the section register).
+
+## §COMMCALC-105. AN UNSET FILTER THAT DOES NOT SAY WHY NAMES THREE FIXES AT ONCE, AND A READONLY DATE BOX IS NOT AN UNSETTABLE ONE (owner report 2026-12-07)
+
+**THE MEASUREMENT.** NY LOGISTICS' Team Portal pull, 2026-12-07 22:06:59 UTC, reached its report for
+the first time ever and reported: *"2026-11-30: could not set Date; 2026-12-01: could not set Date;
+…"*. The owner read the screen correctly — *"there is a button for go but the system does not click
+on it to pull the report"* — and the reason is the order `pull_one_report` runs in: set the declared
+filters, press Run, export. The filters failed, so the loop `continue`d and Run was never pressed.
+That refusal is RIGHT (§COMMCALC-37: a report exported without the filters it was asked for is the
+wrong report), so the defect is not the refusal; it is that the refusal said nothing anyone could act
+on.
+
+**THE CLASS — an absence reported without its reason (§CORE-17.3i).** `apply_report_params` caught
+the browser's exception and appended the step's LABEL alone. "The box is not on the page", "the box
+will not accept typed text" and "the dropdown has no such option" are three different fixes, and the
+sentence that reached the operator could not tell them apart. The exception carrying the difference
+was discarded one line after it was raised. Same shape as `run_report` reporting "no press needed"
+for "nothing declared", and as §COMMCALC-48.11's export error naming the wrong step.
+
+**AND THE CAUSE IT HID.** An ASP.NET ReportViewer date box is `readonly`: a calendar widget writes
+it and a human never types it. Playwright's `fill` refuses a readonly input, correctly — it will not
+pretend a human typed what a human could not — but the form still POSTs `value`, and the calendar's
+own click does exactly what setting `value` and firing `input`/`change` does. So a readonly box was
+never an unsettable filter; it was a filter reached through the widget's door instead of the
+keyboard's, and the pull had no door but the keyboard.
+
+**ONE HOME EACH, DEREFERENCED.**
+- `portal_report_pull.failure_reason(exc, limit=140)` — THE one-line reason a browser action failed:
+  the first line of the message, never the `Call log:` transcript that buries it, bounded because a
+  status string is read by a human. PURE.
+- `portal_report_pull.set_control_value(page, sel, val)` — the widget's door: `""` when the control
+  now holds the value, else the one-line reason it does not. `_SET_VALUE_JS` names a disabled control
+  rather than forcing it and VERIFIES the value stuck rather than assuming it did. Never raises.
+- `portal_report_pull._apply_one_param(page, step, …)` — one parameter: `""` or its reason.
+  `apply_report_params` is now a loop over it that returns `"<label> (<reason>)"` per failure, so
+  every caller of the pull gets the reason without asking for it.
+
+**THE RULE THIS MUST NOT BREAK, and the lock that holds it.** The keyboard is tried FIRST on every
+control, so a normal box is driven byte-identically to before and nothing here can mask a selector
+that does not match. The widget's door is reached only after `fill` has failed AND only for the
+value-setting verb `fill` — a dropdown, a tick box or a button that would not respond is a different
+fact, and forcing one is how a wrong report gets exported. `harness_portal_report_pull.py` §L (30
+checks, DB-free, already in `carrier-vocab-guard.yml`) counts the EXPORTS and the forced values
+rather than the error string, proves the shipped order keyboard-before-widget, proves one home each,
+and carries the two negative controls (the label-only failure, and a fallback applied to every verb).
+Measured RED against `origin/main`'s own function: it answers `['Date']`, with no reason and with a
+readonly box reported as unsettable.
+
+**SIBLINGS CHECKED.** `apply_report_params` and `set_control_value` have no second caller in the
+tree (`module_graph` only documents the order). `epay_sweep`'s `page.fill` calls are a SIGN-IN form —
+editable text boxes, and a failure there raises with its own wording rather than being swallowed —
+explicitly excused, not fixed. The known remaining gap in the same area is unchanged and still open:
+`download_report` presses ONE `export_selector`, while a ReportViewer export is a save icon that
+opens a menu and then a format item (two clicks), which needs a declared pair extending
+§COMMCALC-48.11's `CONTROL_FIELDS`.
+
+**NOT A MONEY OR SCHEMA CHANGE.** No migration, no money path touched.
+
+Cross-references: §COMMCALC-37 (the declared filters, and the refusal this keeps) § §COMMCALC-07
+(the one portal-pull loop this lives in) § §COMMCALC-101 (the live login that finally reached the
+report) § §COMMCALC-48.11 (`CONTROL_FIELDS`, and the two-click export still open) § §CORE-17.3i (an
+absence is never a zero) § §CORE-01.5 (the section register).
