@@ -847,6 +847,12 @@ on:
       # attention provider that is the login surface, and `core/scope.py` + `closing/closer_pick.py`
       # (where the "market manager or above" scope tiers now live, dereferenced rather than copied a
       # fourth time), so a change to any of them must run it.
+      # index §COMMCALC-102 — the Month Review pack: the comparability floors, the three absences
+      # and the PDF payload. The lock reads the pure fold, the renderer that draws it and the two
+      # producers it quotes, so a change to any of them must run it.
+      - "backend/harness_month_review.py"
+      - "backend/app/modules/commcalc/month_review.py"
+      - "backend/app/modules/notify/render.py"
       - "backend/harness_month_focus.py"
       - "backend/app/modules/commcalc/month_focus.py"
       - "backend/app/modules/commcalc/import_audit.py"
@@ -2099,6 +2105,13 @@ jobs:
       # fix, including the byte-identity of an org that declares no per-rung sourcing. It shipped with
       # #272/#494 and was never wired in, so nothing failed the build if a booking function stopped
       # asking the one home. DB-free, stdlib + the backend package only.
+      # index §COMMCALC-102 — the Month Review's pure half: the window, the two comparability
+      # floors (absolute AND window-relative, pinned against the LIVE LuxeLink NY ratios), the three
+      # distinct absences, the store-identity fold, and that a value nobody measured reaches the
+      # renderer as None rather than a zero bar. DB-free: no FastAPI, no clock, no database.
+      - name: Run the Month Review pack proof (comparability floors; an absence is never a zero — index §COMMCALC-102)
+        working-directory: backend
+        run: python3 harness_month_review.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the month-of-life leg + per-rung feed proof (the two M1 regressions; one feed per rung; byte-identical for an undeclared org — index §COMMCALC-17)
         working-directory: backend
         run: python3 harness_month_leg_resolution.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"

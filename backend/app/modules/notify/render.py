@@ -593,6 +593,337 @@ def _fmt_cell(v):
     return str(v)
 
 
+
+# ── A DESIGNED PACK, as a PDF ────────────────────────────────────────────────────────────────────
+# A pack is a REVIEW DOCUMENT, not a spreadsheet printed sideways: stat tiles, a paragraph that
+# says what the month did, tables that lead with the store, charts, and the caveats that stop a
+# figure being quoted out of its context. `build_pdf` above renders `sheets` and stays exactly as
+# it was — a payload reaches this renderer only by declaring `kind: 'pack'`, so every existing
+# caller is byte-identical.
+#
+# WHY HERE AND NOT IN THE MODULE THAT BUILDS THE PACK. This file is already the house's one home
+# for "what a file LOOKS like" (the deck's whole look is declared above, for the same reason). The
+# pack's module decides what it SAYS. A second file writer living in commcalc would be the
+# duplicate defect, and the Send bar and the scheduled sends could not reuse it.
+#
+# THE SECTION VOCABULARY, which is deliberately generic — no section knows what a store or a month
+# is, so the next pack to want a designed PDF declares sections rather than writing a renderer:
+#   cover   title, subtitle
+#   tiles   items[{label, value, sub}]              — the figures that lead
+#   prose   heading, body                           — paragraphs
+#   bullets heading, items[str]                     — a list, each item possibly '**bold** lead.'
+#   table   heading, note, columns[{header, field, kind, width}], rows[], emphasis[row index]
+#   bars    heading, categories[], series[{label, values[]}], money
+#   break   a new page
+#
+# A CELL THAT IS None PRINTS AS AN EM DASH, NEVER AS 0 OR AS BLANK. That is the whole point of the
+# packs that reach this renderer: a figure nobody measured must look different from a measured
+# zero, on the page, to the person reading it.
+PACK_INK = (21, 24, 29)
+PACK_MUTED = (107, 114, 128)
+PACK_RULE = (217, 220, 225)
+PACK_BAND = (244, 246, 248)
+PACK_ACCENT = (31, 95, 168)
+PACK_ACCENT_SOFT = (127, 168, 214)
+PACK_HEAD = (31, 42, 55)
+PACK_NOT_MEASURED = "—"
+
+
+def _pack_rgb(t):
+    from reportlab.lib import colors
+    return colors.Color(t[0] / 255.0, t[1] / 255.0, t[2] / 255.0)
+
+
+def _pack_num(v):
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def pack_cell_text(value, kind):
+    """ONE home for how a pack prints a figure. `None` is an em dash at every kind — a measured
+    zero and an unmeasured figure must never look the same."""
+    if value is None:
+        return PACK_NOT_MEASURED
+    if kind == "text":
+        return str(value)
+    n = _pack_num(value)
+    if n is None:
+        return str(value)
+    if kind == "money":
+        return ("-" if n < 0 else "") + "$" + format(abs(n), ",.0f")
+    if kind == "money2":
+        return ("-" if n < 0 else "") + "$" + format(abs(n), ",.2f")
+    if kind == "pct":
+        return f"{n:+.0f}%"
+    if kind == "delta":
+        return f"{n:+,.0f}"
+    return format(int(round(n)), ",d")
+
+
+def _pack_para(text):
+    """Markdown-lite a pack may use in prose: **bold**. Everything else is escaped."""
+    out = _para(text)
+    parts = out.split("**")
+    if len(parts) > 1 and len(parts) % 2 == 1:
+        out = "".join(p if i % 2 == 0 else f"<b>{p}</b>" for i, p in enumerate(parts))
+    return out
+
+
+def build_pack_pdf(payload: dict) -> bytes:
+    """A pack payload → a designed landscape PDF. See the section vocabulary above."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import landscape, letter
+    from reportlab.lib.units import inch
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
+                                    PageBreak, KeepTogether)
+    from reportlab.graphics.shapes import Drawing, String, Rect
+    from reportlab.graphics.charts.barcharts import VerticalBarChart
+
+    ink, muted = _pack_rgb(PACK_INK), _pack_rgb(PACK_MUTED)
+    rule, band = _pack_rgb(PACK_RULE), _pack_rgb(PACK_BAND)
+    accent, head_bg = _pack_rgb(PACK_ACCENT), _pack_rgb(PACK_HEAD)
+    palette = [accent, _pack_rgb(PACK_ACCENT_SOFT), colors.HexColor("#12795a"),
+               colors.HexColor("#e0a33c")]
+
+    page = landscape(letter)
+    margin = 0.52 * inch
+    avail = page[0] - 2 * margin
+
+    st = {
+        "h1": ParagraphStyle("ph1", fontName="Helvetica-Bold", fontSize=22, leading=26,
+                             textColor=ink, spaceAfter=4),
+        "h2": ParagraphStyle("ph2", fontName="Helvetica-Bold", fontSize=14, leading=17,
+                             textColor=ink, spaceAfter=6),
+        "h3": ParagraphStyle("ph3", fontName="Helvetica-Bold", fontSize=10.5, leading=13,
+                             textColor=accent, spaceBefore=9, spaceAfter=3),
+        "body": ParagraphStyle("pbody", fontName="Helvetica", fontSize=9.3, leading=13.2,
+                               textColor=ink),
+        "kick": ParagraphStyle("pkick", fontName="Helvetica", fontSize=10, leading=14,
+                               textColor=muted),
+        "small": ParagraphStyle("psmall", fontName="Helvetica", fontSize=8.1, leading=11.2,
+                                textColor=muted),
+        "cell": ParagraphStyle("pcell", fontName="Helvetica", fontSize=8.4, leading=10.4,
+                               textColor=ink),
+        "bullet": None,
+    }
+    st["bullet"] = ParagraphStyle("pbul", parent=st["body"], leftIndent=10, firstLineIndent=-10,
+                                  spaceAfter=5)
+
+    def hrule():
+        t = Table([[""]], colWidths=[avail], rowHeights=[0.6])
+        t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.7, rule)]))
+        return t
+
+    def tiles(items):
+        items = [i for i in (items or []) if i]
+        if not items:
+            return Spacer(1, 0)
+        n = len(items)
+        data = [
+            [Paragraph(f'<font size=7.6 color="#6b7280">{_para(i.get("label"))}</font>',
+                       st["small"]) for i in items],
+            [Paragraph(f'<font size=17><b>{_para(i.get("value"))}</b></font>', st["body"])
+             for i in items],
+            [Paragraph(f'<font size=7.8 color="#6b7280">{_para(i.get("sub"))}</font>',
+                       st["small"]) for i in items],
+        ]
+        t = Table(data, colWidths=[avail / n] * n)
+        t.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), band),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ("TOPPADDING", (0, 0), (-1, 0), 8), ("BOTTOMPADDING", (0, 0), (-1, 0), 1),
+            ("TOPPADDING", (0, 1), (-1, 1), 1), ("BOTTOMPADDING", (0, 1), (-1, 1), 2),
+            ("TOPPADDING", (0, 2), (-1, 2), 1), ("BOTTOMPADDING", (0, 2), (-1, 2), 9),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LINEAFTER", (0, 0), (-2, -1), 0.7, colors.white),
+        ]))
+        return t
+
+    def table(sec):
+        cols = sec.get("columns") or []
+        rows = sec.get("rows") or []
+        if not cols:
+            return Spacer(1, 0)
+        weights = [float(c.get("width") or 1.0) for c in cols]
+        total = sum(weights) or 1.0
+        widths = [avail * w / total for w in weights]
+        header = [c.get("header") or "" for c in cols]
+        body = []
+        for row in rows:
+            line = []
+            for ci, c in enumerate(cols):
+                v = (row or {}).get(c.get("field"))
+                txt = pack_cell_text(v, c.get("kind") or "text")
+                line.append(Paragraph(_pack_para(txt), st["cell"]) if ci == 0 else txt)
+            body.append(line)
+        t = Table([header] + body, colWidths=widths, repeatRows=1)
+        style = [
+            ("BACKGROUND", (0, 0), (-1, 0), head_bg),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, 0), 7.6),
+            ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
+            ("FONTSIZE", (0, 1), (-1, -1), 8.5),
+            ("TEXTCOLOR", (0, 1), (-1, -1), ink),
+            ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), float(sec.get("pad") or 4.2)),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), float(sec.get("pad") or 4.2)),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ("LINEBELOW", (0, 0), (-1, -2), 0.4, rule),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#fafbfc")]),
+        ]
+        for r in sec.get("emphasis") or []:
+            try:
+                i = int(r) + 1
+            except (TypeError, ValueError):
+                continue
+            if 1 <= i <= len(body):
+                style += [("BACKGROUND", (0, i), (-1, i), colors.HexColor("#eef3fa")),
+                          ("FONTNAME", (0, i), (-1, i), "Helvetica-Bold"),
+                          ("LINEABOVE", (0, i), (-1, i), 0.9, head_bg)]
+        t.setStyle(TableStyle(style))
+        return t
+
+    def bars(sec, width):
+        series = [s for s in (sec.get("series") or []) if s.get("values")]
+        cats = [str(c) for c in (sec.get("categories") or [])]
+        if not series or not cats:
+            return Spacer(1, 0)
+        height = float(sec.get("height") or 170)
+        dr = Drawing(width, height)
+        bc = VerticalBarChart()
+        bc.x, bc.y = 46, 26
+        bc.width, bc.height = width - 64, height - 54
+        # A FIGURE NOBODY MEASURED IS A GAP IN THE CHART, NOT A BAR AT ZERO. Coercing None to 0.0
+        # here would redraw, in the one place a reader looks first, exactly the fake zero the packs
+        # that reach this renderer exist to refuse. reportlab draws no bar for a None.
+        data = [[_pack_num(v) for v in s["values"]] for s in series]
+        bc.data = data
+        bc.categoryAxis.categoryNames = cats
+        bc.categoryAxis.labels.fontName = "Helvetica"
+        bc.categoryAxis.labels.fontSize = 8
+        bc.categoryAxis.labels.dy = -2
+        bc.categoryAxis.strokeColor = rule
+        flat = [v for row in data for v in row if v is not None]
+        if not flat:
+            return Spacer(1, 0)
+        lo, hi = min(flat), (max(flat) * 1.18 if max(flat) > 0 else 1.0)
+        lo = lo * 1.25 if lo < 0 else 0
+        bc.valueAxis.valueMin, bc.valueAxis.valueMax = lo, hi
+        bc.valueAxis.valueStep = (hi - lo) / 4.0 if hi > lo else 1.0
+        bc.valueAxis.labels.fontName = "Helvetica"
+        bc.valueAxis.labels.fontSize = 7.5
+        # A tick reading '27443.9925' is a number nobody asked for. Round to something a person
+        # reads, in thousands once the scale earns it.
+        span = max(abs(lo), abs(hi))
+        if span >= 10000:
+            bc.valueAxis.labelTextFormat = lambda v: f"{v / 1000.0:,.0f}k"
+        elif span >= 100:
+            bc.valueAxis.labelTextFormat = lambda v: f"{v:,.0f}"
+        else:
+            bc.valueAxis.labelTextFormat = lambda v: f"{v:,.1f}"
+        bc.valueAxis.strokeColor = rule
+        bc.valueAxis.visibleGrid = 1
+        bc.valueAxis.gridStrokeColor = colors.HexColor("#edeff2")
+        bc.barSpacing, bc.groupSpacing = 1.5, 14
+        for i in range(len(data)):
+            bc.bars[i].fillColor = palette[i % len(palette)]
+            bc.bars[i].strokeColor = None
+        bc.barLabels.fontName = "Helvetica"
+        bc.barLabels.fontSize = 7
+        bc.barLabelFormat = (lambda v: "" if v is None
+                             else (f"{v / 1000.0:,.1f}k" if abs(v) >= 10000 else f"{v:,.0f}"))
+        bc.barLabels.dy = 6
+        bc.barLabels.fillColor = muted
+        dr.add(bc)
+        if sec.get("heading"):
+            dr.add(String(0, height - 11, str(sec["heading"]), fontName="Helvetica-Bold",
+                          fontSize=9.4, fillColor=ink))
+        if len(series) > 1:
+            x = 46
+            for i, srs in enumerate(series):
+                lb = str(srs.get("label") or "")
+                dr.add(Rect(x, 6, 8, 8, fillColor=palette[i % len(palette)], strokeColor=None))
+                dr.add(String(x + 11, 7.5, lb, fontName="Helvetica", fontSize=7.6,
+                              fillColor=muted))
+                x += 13 + 5.2 * len(lb)
+        return dr
+
+    story = []
+    for sec in payload.get("sections") or []:
+        kind = str((sec or {}).get("type") or "").lower()
+        if kind == "break":
+            story.append(PageBreak())
+        elif kind == "cover":
+            story.append(Paragraph(_para(sec.get("title")), st["h1"]))
+            if sec.get("subtitle"):
+                story.append(Paragraph(_pack_para(sec["subtitle"]), st["kick"]))
+            story += [Spacer(1, 6), hrule(), Spacer(1, 10)]
+        elif kind == "tiles":
+            story.append(tiles(sec.get("items")))
+            story.append(Spacer(1, 12))
+        elif kind == "prose":
+            if sec.get("heading"):
+                story.append(Paragraph(_para(sec["heading"]), st["h3"]))
+            story.append(Paragraph(_pack_para(sec.get("body")), st["body"]))
+            story.append(Spacer(1, 6))
+        elif kind == "bullets":
+            if sec.get("heading"):
+                story.append(Paragraph(_para(sec["heading"]), st["h3"]))
+            for item in sec.get("items") or []:
+                story.append(Paragraph("&bull;&nbsp; " + _pack_para(item), st["bullet"]))
+            story.append(Spacer(1, 4))
+        elif kind == "heading":
+            story.append(Paragraph(_para(sec.get("text")), st["h2"]))
+            if sec.get("note"):
+                story.append(Paragraph(_pack_para(sec["note"]), st["small"]))
+            story.append(Spacer(1, 8))
+        elif kind == "table":
+            block = []
+            if sec.get("heading"):
+                block.append(Paragraph(_para(sec["heading"]), st["h3"]))
+            block.append(table(sec))
+            # A SHORT table keeps its heading on its own page; a long one must be allowed to split,
+            # or reportlab silently drops a table taller than one page.
+            story.append(KeepTogether(block) if len(sec.get("rows") or []) <= 6 else None)
+            if len(sec.get("rows") or []) > 6:
+                story.extend(block)
+            if sec.get("note"):
+                story += [Spacer(1, 7), Paragraph(_pack_para(sec["note"]), st["small"])]
+            story.append(Spacer(1, 9))
+        elif kind == "bars":
+            story.append(bars(sec, avail))
+            story.append(Spacer(1, 8))
+
+    footer = payload.get("footer") or ""
+
+    def furniture(canv, doc):
+        canv.saveState()
+        canv.setStrokeColor(rule)
+        canv.setLineWidth(0.6)
+        canv.line(margin, 0.44 * inch, page[0] - margin, 0.44 * inch)
+        canv.setFont("Helvetica", 7.3)
+        canv.setFillColor(muted)
+        canv.drawString(margin, 0.30 * inch, footer[:140])
+        canv.drawRightString(page[0] - margin, 0.30 * inch,
+                             f"{payload.get('generated') or ''} · page {doc.page}".strip(" ·"))
+        canv.restoreState()
+
+    buf = BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=page, leftMargin=margin, rightMargin=margin,
+                            topMargin=0.46 * inch, bottomMargin=0.62 * inch,
+                            title=payload.get("title") or "Pack", author="MetricsPro")
+    doc.build([s_ for s_ in story if s_ is not None], onFirstPage=furniture,
+              onLaterPages=furniture)
+    return buf.getvalue()
+
+
 def render(payload: dict, fmt: str) -> tuple[bytes, str, str]:
     """Return (bytes, filename, mime) for fmt in {'xlsx','pdf','pptx'}."""
     base = payload.get("filename") or "report"
@@ -600,7 +931,10 @@ def render(payload: dict, fmt: str) -> tuple[bytes, str, str]:
         return (build_xlsx(payload), f"{base}.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     if fmt == "pdf":
-        return build_pdf(payload), f"{base}.pdf", "application/pdf"
+        # A DESIGNED pack asks for itself by name; everything else keeps the sheets renderer, so
+        # every caller that existed before packs did is byte-identical.
+        builder = build_pack_pdf if str(payload.get("kind") or "") == "pack" else build_pdf
+        return builder(payload), f"{base}.pdf", "application/pdf"
     if fmt == "pptx":
         return build_pptx(payload), f"{base}.pptx", PPTX_MIME
     raise ValueError(f"unknown format {fmt!r}")

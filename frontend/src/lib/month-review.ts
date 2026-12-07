@@ -1,0 +1,266 @@
+// MONTH REVIEW — the screen's and the file's own derivations (owner ask 2026-12-07, §COMMCALC-96).
+//
+// Owner, verbatim: *"i need this month over momnth pdf in the management dashboard as an on demand
+// pdf in the same format"* and *"also need the p&l for each store for teh last 4 months"*.
+//
+// PURE. No React, no fetch. Every FIGURE here is the server's (`commcalc/month_review.py`, which in
+// turn quotes `sales_comparison.tally` and `account.statement_engine.profit_by_store`); this file
+// chooses nothing but how a figure is spelled and how an ABSENCE is spelled.
+//
+// THE RULE THIS FILE EXISTS FOR, borrowed verbatim from the Weekly Performance Review: a
+// spreadsheet has no colour, no tooltip and no banner, and a screen cell has no room for a
+// sentence. A half nobody could read must therefore render and export BLANK with its reason beside
+// it — never 0. In a profit column a 0 reads as "we measured it, and the store broke even", which
+// is the fake-zero class this platform treats as a defect rather than a rounding choice.
+//
+// THE SCREEN NEVER SUMS. There is no derived totals row here on purpose: a table narrowed by the
+// filter bar that adds up its own visible rows publishes a company figure it never read. The
+// pack's `totals` are the server's, measured over the same scope it was asked for.
+import type { ExportColumn, ExportSheet } from '@/lib/export'
+
+/** A metric's unit, as the PACK declares it — never guessed from the key's spelling. */
+export type MetricKind = 'money' | 'count' | 'pct'
+export type Metric = { key: string; label: string; kind: MetricKind; source: 'sales' | 'pl' }
+
+/** A month's cell for one store. Every metric key the pack declared is a figure or an absence. */
+export type MonthCell = {
+  [metric: string]: number | null | undefined | string | string[] | Record<string, number | null>
+} & {
+  /** Why the whole cell is empty: `not_trading` where the store was not open that month. */
+  absent?: string | null
+  /** The metrics withheld for this month because the fields they read were mostly blank. */
+  suppressed?: string[] | null
+  /** The statement's own words for a profit half nobody could read. */
+  pl_reason?: string | null
+  pl?: Record<string, number | null> | null
+}
+export type Change = {
+  current: number | null; previous: number | null; delta: number | null; pct: number | null
+}
+export type StoreRow = {
+  store_key: string; label: string; store_code: string | null; market: string | null
+  months: Record<string, MonthCell>
+  change: Record<string, Change>
+}
+export type ClassificationCoverage = {
+  comparable: boolean; ratio: number | null; measured: number | null; lines: number | null
+  why: string
+}
+export type MonthReviewPack = {
+  company: string
+  months: string[]
+  latest: string | null
+  previous: string | null
+  scope_label?: string
+  metrics: Metric[]
+  stores: StoreRow[]
+  markets: string[]
+  totals: { months: Record<string, Record<string, number | null>>
+            change: Record<string, Change> }
+  coverage: {
+    classification: Record<string, ClassificationCoverage>
+    classification_note: string
+    device_vocabulary: { declared: boolean; departments: string[]; basis: string }
+    profit: Record<string, { readable: boolean; reason: string }>
+  }
+  params?: Record<string, string | number | boolean>
+  error?: string
+}
+
+/** The one spelling of an absence, on the screen and in a chart legend. */
+export const ABSENT = '—'
+
+const MONTH_WORD = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** `2026-11` → `Nov 2026`. A month this cannot read comes back UNCHANGED rather than respelled:
+ *  §CORE-66's lesson is that a gate which quietly respells a period breaks every caller that
+ *  compares it. */
+export function monthHeading(ym: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(ym || ''))
+  if (!m) return String(ym || '')
+  const i = Number(m[2]) - 1
+  return i >= 0 && i < 12 ? `${MONTH_WORD[i]} ${m[1]}` : String(ym)
+}
+
+function numOrNull(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null
+  const n = typeof v === 'number' ? v : Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+/** A figure in its declared unit, or the absence mark. A real 0 is a figure and stays one. */
+export function cellText(v: unknown, kind: MetricKind): string {
+  const n = numOrNull(v)
+  if (n === null) return ABSENT
+  if (kind === 'pct') return `${n.toFixed(1)}%`
+  if (kind === 'count') return n.toLocaleString('en-US')
+  const body = `$${Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+  return n < 0 ? `-${body}` : body
+}
+
+/** Latest against the month before it. A side nobody measured makes the whole change absent — a
+ *  fall from a figure nobody measured is not a fall. */
+export function changeText(c: Change | undefined, kind: MetricKind): string {
+  if (!c || c.delta === null || c.delta === undefined) return ABSENT
+  const sign = c.delta > 0 ? '+' : c.delta < 0 ? '-' : ''
+  const body = cellText(Math.abs(c.delta), kind)
+  const pct = c.pct === null || c.pct === undefined ? '' : ` (${c.pct > 0 ? '+' : ''}${c.pct.toFixed(1)}%)`
+  return `${sign}${body}${pct}`
+}
+
+export type ScreenCell = {
+  text: string
+  value: number | null
+  /** The sentence behind an absence: why this store, this month, this metric is blank. */
+  note: string
+  absent: string | null
+}
+export type ScreenRow = {
+  store_key: string; label: string; store_code: string | null; market: string | null
+  cells: ScreenCell[]
+  change: string
+  /** Never set — see the header note. Kept so a caller cannot silently invent one. */
+  isTotal?: false
+}
+
+function metricOf(pack: MonthReviewPack, key: string): Metric {
+  return pack.metrics.find(m => m.key === key)
+      || { key, label: key, kind: 'count', source: 'sales' }
+}
+
+/** WHY this cell is blank, in the server's words, with the pack's own fallbacks. */
+function noteFor(pack: MonthReviewPack, cell: MonthCell, month: string, metric: Metric): string {
+  if (cell.absent) return 'the store was not trading in this month'
+  if (metric.source === 'pl') {
+    return String(cell.pl_reason || pack.coverage?.profit?.[month]?.reason || '')
+  }
+  if ((cell.suppressed || []).includes(metric.key)) {
+    return String(pack.coverage?.classification?.[month]?.why || '')
+  }
+  return ''
+}
+
+/** One row per store, one cell per month, in the pack's order — which is the server's sort by
+ *  market then store, so the screen and the PDF list the estate the same way. */
+export function storeRows(pack: MonthReviewPack | null, metricKey: string): ScreenRow[] {
+  if (!pack) return []
+  const metric = metricOf(pack, metricKey)
+  return (pack.stores || []).map(s => ({
+    store_key: s.store_key,
+    label: s.label,
+    store_code: s.store_code,
+    market: s.market,
+    cells: (pack.months || []).map(m => {
+      const cell = (s.months || {})[m] || {}
+      const value = numOrNull(cell[metricKey])
+      return {
+        text: cellText(value, metric.kind),
+        value,
+        note: value === null ? noteFor(pack, cell, m, metric) : '',
+        absent: (cell.absent as string) || null,
+      }
+    }),
+    change: changeText((s.change || {})[metricKey], metric.kind),
+  }))
+}
+
+/** The server's measured total for a month — never a sum of the rows on screen. */
+export function totalCell(pack: MonthReviewPack | null, month: string, metricKey: string): ScreenCell {
+  if (!pack) return { text: ABSENT, value: null, note: '', absent: null }
+  const metric = metricOf(pack, metricKey)
+  const value = numOrNull((pack.totals?.months?.[month] || {})[metricKey])
+  return {
+    text: cellText(value, metric.kind), value, absent: null,
+    note: value === null
+      ? (metric.source === 'pl'
+          ? String(pack.coverage?.profit?.[month]?.reason || '')
+          : String(pack.coverage?.classification?.[month]?.why || ''))
+      : '',
+  }
+}
+
+function cols(headers: string[]): ExportColumn[] {
+  return headers.map(h => ({ header: h, get: (r: Record<string, unknown>) => r[h] as string }))
+}
+
+/** A figure as a SPREADSHEET cell: a number where one was measured, an EMPTY cell where it was
+ *  not. A file outlives the screen and carries no note, so an absence must survive the download
+ *  rather than becoming a 0 somebody later sums. */
+function rawCell(v: unknown): number | '' {
+  const n = numOrNull(v)
+  return n === null ? '' : n
+}
+
+function metricSheet(pack: MonthReviewPack, source: 'sales' | 'pl', name: string): ExportSheet {
+  const months = pack.months || []
+  const metrics = (pack.metrics || []).filter(m => m.source === source)
+  const rows: Record<string, string | number>[] = []
+  for (const s of pack.stores || []) {
+    for (const metric of metrics) {
+      const row: Record<string, string | number> = {
+        Market: s.market || '', Store: s.label, Code: s.store_code || '', Metric: metric.label,
+      }
+      const notes: string[] = []
+      for (const m of months) {
+        const cell = (s.months || {})[m] || {}
+        row[monthHeading(m)] = rawCell(cell[metric.key])
+        const why = numOrNull(cell[metric.key]) === null ? noteFor(pack, cell, m, metric) : ''
+        if (why) notes.push(`${monthHeading(m)}: ${why}`)
+      }
+      const ch = (s.change || {})[metric.key]
+      row.Change = ch && ch.delta !== null && ch.delta !== undefined ? ch.delta : ''
+      row['Change %'] = ch && ch.pct !== null && ch.pct !== undefined ? ch.pct : ''
+      // THE REASON TRAVELS WITH THE BLANK, because a spreadsheet has no tooltip.
+      row['Why a month is blank'] = notes.join(' · ')
+      rows.push(row)
+    }
+  }
+  const scope = pack.scope_label || 'All stores'
+  return {
+    name,
+    heading: `Month Review — ${name} · ${pack.company || ''} · ${scope}`,
+    subheading: `${months.map(monthHeading).join(' · ')}. A month nobody could measure is blank, `
+      + 'never 0, and the reason is in the last column.',
+    columns: cols(['Market', 'Store', 'Code', 'Metric', ...months.map(monthHeading),
+                   'Change', 'Change %', 'Why a month is blank']),
+    rows,
+  }
+}
+
+function coverageSheet(pack: MonthReviewPack): ExportSheet {
+  const rows = (pack.months || []).map(m => {
+    const cl = pack.coverage?.classification?.[m]
+    const pl = pack.coverage?.profit?.[m]
+    return {
+      Month: monthHeading(m),
+      'Counts comparable': cl ? (cl.comparable ? 'Yes' : 'No') : '',
+      'Lines classified': cl ? rawCell(cl.measured) : '',
+      'Lines read': cl ? rawCell(cl.lines) : '',
+      Why: cl ? cl.why || '' : '',
+      Statement: pl ? (pl.readable ? 'Read' : pl.reason || 'Not read') : '',
+    }
+  })
+  return {
+    name: 'Coverage',
+    heading: `Month Review — what was measurable · ${pack.company || ''}`,
+    subheading: pack.coverage?.classification_note
+      || 'Each month states whether its classified counts are comparable with the others.',
+    columns: cols(['Month', 'Counts comparable', 'Lines classified', 'Lines read', 'Why',
+                   'Statement']),
+    rows,
+    pageBreakBefore: true,
+  }
+}
+
+/** The sheets the one shared toolbar (`ReportExportBar` → `lib/export` → `/notify/send-file`)
+ *  hands to Excel, PDF, Print and Send. The sales half and the profit half are separate sheets
+ *  because they come from two producers and a reader must be able to tell which is which. */
+export function monthReviewSheets(pack: MonthReviewPack | null): ExportSheet[] {
+  if (!pack || !(pack.stores || []).length) return []
+  return [
+    metricSheet(pack, 'sales', 'Sales'),
+    { ...metricSheet(pack, 'pl', 'Profit and loss'), pageBreakBefore: true },
+    coverageSheet(pack),
+  ]
+}

@@ -55023,6 +55023,198 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
                              headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
+# ── THE MONTH REVIEW PACK (owner 2026-12-06, index §COMMCALC-101) ────────────────────────────────
+# *"i need this month over momnth pdf in the management dashboard as an on demand pdf in the same
+# format"* + *"also need the p&l for each store for teh last 4 months"*.
+#
+# THE READS ARE OTHER PEOPLE'S PRODUCERS, ON PURPOSE. Sale figures come from
+# `sales_comparison.tally` (the Sales Comparison screen's own categories and classifiers, over the
+# same `_sales_rows_union` display source) and the P&L from `statement_engine.profit_by_store` (the
+# finance module's producer, whose `net_income` IS that scope's statement). This endpoint reads,
+# filters and joins; `month_review` folds; `notify/render` draws. Nothing here derives a sale or a
+# profit, which is the whole reason the pack can be trusted beside the screens it quotes.
+def _month_review_pack(client, org_id, authorization, months, *, stores="", markets="",
+                       carrier="", with_pl=True):
+    """Read the window and hand `month_review.fold` what it cannot ask for itself.
+
+    COST, said out loud: one sales read and one STATEMENT per month. `profit_by_store` measured
+    ~15s per month on a 27-store tenant, so a four-month pack with the P&L is a minute of work.
+    `with_pl=False` serves the sales half alone for a caller that wants it quickly; the pack then
+    says the P&L was not asked for rather than showing zeros."""
+    from app.modules.commcalc import month_review as _mrev
+    from app.modules.commcalc import sales_comparison as _sc
+    from app.modules.commcalc import installment_category as _icat
+    from app.modules.commcalc import device_vocabulary as _devvocab
+    from app.modules.account import coa as _coa
+
+    # ── the SAME scoping every sales report applies: RBAC keyset, then the caller's picks ──
+    resolve_market, _all_markets = _store_market_resolver(client, org_id)
+    try:
+        from app.modules.storeops.router import scope_keyset, in_keyset
+        ks = scope_keyset(authorization, org_id)
+    except Exception:
+        ks, in_keyset = None, None
+    sel_stores = {x.strip() for x in (stores or "").split(",") if x.strip()}
+    sel_markets = {x.strip() for x in (markets or "").split(",") if x.strip()}
+
+    def _keep(store):
+        st = str(store or "").strip()
+        if ks is not None and in_keyset is not None and not in_keyset(ks, st):
+            return False
+        if sel_stores and st not in sel_stores:
+            return False
+        if sel_markets and (resolve_market(st) or "") not in sel_markets:
+            return False
+        return True
+
+    acfg = _accessory_config(client, org_id)
+    line_rules = _line_rules_of(acfg)
+    rules = _icat.load_category_rules(client, org_id)
+    is_acc = lambda r: _is_accessory(r.get("department"), r.get("category"),  # noqa: E731
+                                     r.get("product_desc"), acfg)
+    # CARRIER-SCOPED FINANCING, through the one home — the same lens the Sales Comparison applies,
+    # so the two reports cannot scope one tenant's vendors two ways.
+    active_carrier = _active_carrier_lens(client, org_id, carrier)
+    vendors = _salescmp.vendors_for_carrier(_finreg.resolve_vendors(client, org_id), active_carrier)
+
+    # THE classification fields THIS tenant's rules read — never a hard-coded 'contract_type'.
+    try:
+        from app.modules.commcalc import line_class as _lc
+        _r = line_rules if isinstance(line_rules, dict) else _lc.HOUSE_RULES
+        class_fields = tuple(_r.get("fields") or _lc.HOUSE_FIELDS)
+    except Exception:
+        class_fields = ("contract_type",)
+
+    tally_by_month, coverage_by_month, profit_by_month = {}, {}, {}
+    for m in months:
+        try:
+            rows, _meta = _sales_rows_union(client, org_id, m, cols=_FIN_SALES_COLS)
+        except Exception as e:
+            print(f"WARN month-review sales read failed for {m}: {type(e).__name__}: {e}")
+            rows = []
+        rows = [r for r in rows if _keep(r.get("store"))]
+        tally_by_month[m] = _salescmp.tally(rows, rules, is_acc, vendors, line_rules)
+        coverage_by_month[m] = _mrev.field_coverage(rows, class_fields)
+
+        if not with_pl:
+            profit_by_month[m] = _mrev.Unreadable(
+                "the profit and loss was not asked for on this run")
+            continue
+        try:
+            from app.modules.account import statement_engine as _stmt
+            pbs = _stmt.profit_by_store(client, org_id, m)
+            kept = [r for r in (pbs.get("stores") or [])
+                    if _keep(r.get("store")) or _keep(r.get("store_code"))
+                    or (not sel_stores and not sel_markets and ks is None)]
+            # A MARKET PICK must bind on the books' own market too, because the statement names it
+            # and the sale-feed resolver may not know a store that never sold.
+            if sel_markets:
+                kept = [r for r in (pbs.get("stores") or [])
+                        if str(r.get("market") or "").strip() in sel_markets]
+            profit_by_month[m] = {**pbs, "stores": kept}
+        except Exception as e:
+            profit_by_month[m] = _mrev.Unreadable(
+                f"the profit and loss statement could not be read ({str(e)[:160]})")
+
+    _resolve = _coa.store_resolver(client, org_id)
+    fold_key = lambda v: _store_identity.store_key(_resolve, v)        # noqa: E731
+    return _mrev.fold(months, tally_by_month, profit_by_month, store_key_of=fold_key,
+                      field_coverage=coverage_by_month,
+                      device_vocabulary=_devvocab.declared_device_departments_with_basis(
+                          client, org_id),
+                      company_label=_weekly_review_org_label(client, org_id))
+
+
+def _month_review_scope_label(markets, stores, covered):
+    """What the pack COVERS, in the words of the filters that produced it. The pack never decides
+    its own scope: a document that claims a wider scope than its figures is the leak §CORE-53 is
+    about, in print."""
+    picks = [x.strip() for x in (markets or "").split(",") if x.strip()]
+    if picks:
+        return " + ".join(sorted(picks))
+    picked_stores = [x.strip() for x in (stores or "").split(",") if x.strip()]
+    if picked_stores:
+        return (picked_stores[0] if len(picked_stores) == 1
+                else f"{len(picked_stores)} stores")
+    if covered:
+        return " + ".join(sorted(covered))
+    return "All stores"
+
+
+def _month_review_window(period, months):
+    from app.modules.commcalc import month_review as _mrev
+    try:
+        count = max(1, min(int(months or 4), 12))
+    except (TypeError, ValueError):
+        count = 4
+    if not (period or "").strip():
+        from datetime import datetime as _d, timezone as _t
+        n = _d.now(_t.utc)
+        period = f"{n.year}-{n.month:02d}"
+    window = _mrev.months_window(period, count)
+    if not window:
+        raise HTTPException(400, f"'{period}' is not a month this report can read.")
+    return window
+
+
+@router.get("/month-review")
+def month_review_pack(period: str = "", months: int = 4, stores: str = "", markets: str = "",
+                      carrier: str = "", with_pl: bool = True,
+                      authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """THE MONTH REVIEW — every store, several months side by side, with its profit and loss.
+
+    The same gate and the same market bounds as the Weekly Performance Review, because it is the
+    same kind of pack: store profitability and per-store money, for management. A covered manager
+    sees their own markets and no others; hiding a tile is not a gate, so a typed URL is refused
+    here."""
+    require_org(org_id)
+    _caller, _access, covered = _require_weekly_review(authorization, org_id)
+    window = _month_review_window(period, months)
+    eff_markets = markets or (",".join(sorted(covered)) if covered else "")
+    client = sb()
+    pack = _month_review_pack(client, org_id, authorization, window, stores=stores,
+                              markets=eff_markets, carrier=carrier, with_pl=with_pl)
+    pack["scope_label"] = _month_review_scope_label(eff_markets, stores, covered)
+    pack["params"] = {"period": window[-1], "months": len(window), "stores": stores,
+                      "markets": eff_markets, "with_pl": bool(with_pl)}
+    return pack
+
+
+@router.get("/month-review/pdf")
+def month_review_pdf(period: str = "", months: int = 4, stores: str = "", markets: str = "",
+                     carrier: str = "", with_pl: bool = True,
+                     authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """THE SAME PACK, as the PDF (owner 2026-12-06: *"as an on demand pdf in the same format"*).
+
+    The same read, the same gate and the same bounds as the JSON above — a pack that is BYTES
+    rather than JSON is where a scope leak reaches furthest, because nothing downstream reads
+    inside it, so this route gets its bound by construction rather than by remembering to ask."""
+    from app.modules.commcalc import month_review as _mrev
+    from app.modules.notify import render as _render
+    require_org(org_id)
+    _caller, _access, covered = _require_weekly_review(authorization, org_id)
+    window = _month_review_window(period, months)
+    eff_markets = markets or (",".join(sorted(covered)) if covered else "")
+    client = sb()
+    pack = _month_review_pack(client, org_id, authorization, window, stores=stores,
+                              markets=eff_markets, carrier=carrier, with_pl=with_pl)
+    from datetime import datetime as _d, timezone as _t
+    generated = "read " + _d.now(_t.utc).strftime("%d %B %Y")
+    payload = _mrev.pdf_payload(
+        pack, scope_label=_month_review_scope_label(eff_markets, stores, covered),
+        generated=generated)
+    try:
+        data, filename, mime = _render.render(payload, "pdf")
+    except Exception as e:
+        # NEVER A HALF-FILE: a browser handed 0 bytes with a .pdf name reports a corrupt document
+        # and nobody learns why.
+        raise HTTPException(500, f"The pack could not be built ({str(e)[:200]}).")
+    from fastapi.responses import StreamingResponse
+    from io import BytesIO
+    return StreamingResponse(BytesIO(data), media_type=mime,
+                             headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
 @router.post("/weekly-review/run-now")
 async def run_weekly_review_now(as_of: str = "", authorization: str = Header(default=""),
                                 org_id: str = ORG_ID):

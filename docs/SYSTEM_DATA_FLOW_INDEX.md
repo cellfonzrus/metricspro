@@ -27588,6 +27588,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-98 | commcalc |
 | COMMCALC-99 | commcalc |
 | COMMCALC-100 | commcalc |
+| COMMCALC-102 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -61755,3 +61756,122 @@ row are untouched.
 chain-walked declared identity this bridge dereferences) § §COMMCALC-90.8 (the one home for the
 alias bridge) § §4b.1 (the any-subset column rule, both halves) § §19.18 (a registry whose callers
 do not dereference it is not a fix) § §CORE-17.3i (absence is never zero).
+
+## §COMMCALC-102. A MONTH-OVER-MONTH PACK IS A READ OF OTHER PEOPLE'S PRODUCERS, AND A MONTH NOBODY COULD MEASURE SAYS SO (owner ask 2026-12-07)
+
+Owner, verbatim, of the LuxeLink NY pack delivered by hand on 2026-12-05: *"i need this month over
+momnth pdf in the management dashboard as an on demand pdf in the same format"*, then *"also need
+the p&l for each store for teh last 4 months"*.
+
+**Module:** `backend/app/modules/commcalc/month_review.py` (the PURE fold: the window, the
+comparability floors, the join of the two halves, the PDF payload) ·
+`backend/app/modules/commcalc/router.py` (`_month_review_pack`, `GET /commcalc/month-review`,
+`GET /commcalc/month-review/pdf` — the reads, the scoping and the gate) ·
+`backend/app/modules/notify/render.py` (`build_pack_pdf` — the designed pack, drawn from a payload)
+**Frontend:** `frontend/src/lib/month-review.ts` (pure: how a figure and an ABSENCE are spelled) ·
+`frontend/src/app/(platform)/commcalc/month-review/page.tsx` (the Management Overview surface)
+**Lock:** `backend/harness_month_review.py` — 61 checks, run by `carrier-vocab-guard.yml` ·
+`backend/tests/integration/test_month_review_endpoint.py` (the gate, cross-tenant isolation in the
+JSON *and* in the PDF bytes, the window, the filters) · `frontend/src/lib/__tests__/month-review.test.ts`
+**Migration:** none. Every fact this reads is already stored.
+
+### COMMCALC-102.1 The duplicate check, stated
+
+Nothing here derives a sale or a profit, because both already have an owner and a second derivation
+would drift from it (§19.18, and the build-gate duplicate rule). The pack **quotes**:
+
+| half | producer it dereferences | what that buys |
+|---|---|---|
+| sale figures | `sales_comparison.tally` over `_sales_rows_union` | the Sales Comparison screen's own categories, classifiers and display source — so the pack and that screen cannot disagree |
+| profit and loss | `account.statement_engine.profit_by_store` | the finance module's producer, whose `net_income` IS that scope's statement (§ACCOUNT-03, profit-by-store) |
+| the store identity the two are joined on | `account.store_identity.store_key` over `coa.store_resolver` | one store spelled two ways in the feed and the books folds to ONE row (the 957 Pennsylvania "Ave"/"Avenue" pair) |
+| which departments are device departments | `device_vocabulary.declared_device_departments_with_basis` | the tenant's own words, with the BASIS beside them, never the house's (owner directive 2026-10-30) |
+| the carrier lens | `report_labels.active_carrier_lens` (§COMMCALC-101's one home) | the pack and the Sales Comparison cannot scope one tenant's vendors two ways |
+| the window's month arithmetic | `sales_comparison.period_ym` / `shift_month` | a month this report cannot read is REFUSED, never respelled (§CORE-66) |
+
+The endpoint reads, filters and joins; `month_review` folds; `notify/render` draws. That is the
+whole reason the pack can be trusted beside the screens it quotes.
+
+### COMMCALC-102.2 A month whose classification fields are mostly blank is NOT comparable, and that is MEASURED
+
+The hand-built NY pack found it: `contract_type` was blank on **94.6%** of October 2026's LuxeLink
+NY lines against 60.6% in November. An Activation count read off that month is not a lower count —
+it is a count of the lines that happened to carry the field. Printed beside November's it reads as a
+collapse that never happened.
+
+The fix is not a note in the prose. `field_coverage` counts the rows carrying at least one of the
+**org's own declared** classification fields (`line_rules["fields"]`, never a literal
+`'contract_type'`), and `_coverage_cells` refuses a month on two floors:
+
+- an **absolute** floor, `ABSOLUTE_FLOOR = 0.10` — below a tenth, the field is effectively absent;
+- a **window-relative** floor, `RELATIVE_FLOOR = 0.5` of the window's median — a month far thinner
+  than its neighbours cannot be read beside them even when both clear the absolute floor.
+
+Only the **field-dependent** metrics are withheld (`FIELD_DEPENDENT_METRICS` — activation, BYOD).
+Revenue, gross profit, devices and accessories never read the field, so they stay comparable and are
+NOT withheld; withholding them too would be the opposite error. On the live LuxeLink NY window
+(ratios 0.34 / 0.31 / 0.05 / 0.39) exactly October is refused, which is the month that is genuinely
+unreadable and the only one.
+
+A relative floor alone was the first version and it was wrong: it withheld all four months. That is
+recorded because a floor that refuses everything looks like rigour and is just a broken report.
+
+### COMMCALC-102.3 Three absences, each with its own words — and never a zero
+
+A pack of this shape has three different ways to have no figure, and collapsing them is the
+fake-zero class (§CORE-17.3i):
+
+| absence | how it reaches the page | the words |
+|---|---|---|
+| the store was not trading that month | `cell["absent"] = NOT_TRADING` | "the store was not trading in this month" — the four NY stores that opened 11–12 Nov 2026 are not stores that sold nothing in October |
+| the month's fields were too blank to classify | `cell["suppressed"] = FIELD_DEPENDENT_METRICS` | the coverage cell's own `why`, naming the field and the share |
+| the statement could not be read, or was not asked for | `Unreadable(str)`, carried into `pl_reason` | the statement's own error, or "the profit and loss was not asked for on this run" |
+
+`with_pl=false` serves the sale half alone — one statement per month measured ~15s on a 27-store
+tenant, so a four-month pack with the P&L is a minute of work — and the pack then SAYS the profit
+was not asked for rather than showing zeros.
+
+**The bar chart is where this nearly leaked.** The first renderer coerced `None` to `0.0`, so
+September's unreadable statement drew three zero bars: the exact lie the pack exists to refuse, in
+the one place a reader does not read a footnote. `None` now passes through as a gap in the series,
+and a harness check pins it.
+
+### COMMCALC-102.4 The gate is the Weekly Performance Review's, on purpose
+
+Both routes call `_require_weekly_review` (§COMMCALC-76.3): an administrator opens every market, a
+manager at market level or wider opens the company pack and the markets they are **assigned** to
+manage. No second gate was invented, because this is the same kind of pack — per-store money for
+management — and two gates answering one question is the duplicate defect wearing a hat.
+
+- **The PDF route is gated identically**, and that is the one worth saying out loud: a route that
+  answers in BYTES is where a scope leak reaches furthest, because nothing downstream reads inside a
+  PDF. The integration test checks every other tenant's market names, store codes and a planted
+  product word against the PDF's bytes, not only against the JSON.
+- **The frontend mirror takes the HREF as an argument** now. `canOpenWeeklyReview` read
+  `perms.pages['/commcalc/weekly-review']` by name; adding a second href to `REVIEW_GATED` without
+  that change would have made every `/commcalc/month-review` grant and deny on the Roles screen
+  silently inert — a default read in place of the data meant to override it (§CORE-56's class, in a
+  mirror).
+- **The scope label is the filters' own**, never the pack's guess: a document claiming a wider scope
+  than its figures is §CORE-53's leak, in print.
+
+### COMMCALC-102.5 What the owner asked for, and where it is
+
+- *"in the management dashboard"* — a tile in the **Management Overview** group
+  (`/commcalc/month-review`), beside the Weekly Performance Review.
+- *"as an on demand pdf in the same format"* — `GET /commcalc/month-review/pdf`, drawn by
+  `build_pack_pdf` from the SAME pack the screen renders, so the screen and the file cannot tell two
+  stories. The layout is the delivered NY pack's: a cover, the headline tiles, the prose read, the
+  per-store tables, the trend bars and the method page.
+- *"the p&l for each store for teh last 4 months"* — the `pl`-source metrics (revenue, COGS, opex,
+  gross profit, net income) per store per month, on their own tab on the screen and their own sheet
+  in the export, with four months as the default window.
+- **The standard filters and the Send bar** (the report rule, 2026-10-30): the month, markets and
+  stores all bind the READ on the server, and `ReportExportBar` carries Excel, PDF, Print and Send.
+
+**See also:** §COMMCALC-76 (the Weekly Performance Review, whose gate and tier this reuses) §
+§COMMCALC-101 (the carrier lens one home this dereferences) § §ACCOUNT-03 (the one labour authority
+behind `profit_by_store`) § §CORE-66 (a month name with no year is refused, not respelled) §
+§COMMCALC-49.10 (a tenant's vocabulary is a required argument, never a house default) §
+§CORE-17.3i (absence is never zero) § §19.18 (a registry whose callers do not dereference it is not
+a fix).
