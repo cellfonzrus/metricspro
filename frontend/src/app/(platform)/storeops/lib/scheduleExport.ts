@@ -37,6 +37,25 @@
 // `scheduled_hours || 0` — two answers to "how long is this shift", so an overnight shift could read
 // one way on screen and another in the PDF, and a stored negative read as negative. `shiftHours`
 // below is now the ONE home and the page imports it; nothing recomputes hours a second time.
+// ── 2026-12-07: ONLY THOSE SCHEDULED. A ROSTER IS NOT A SCHEDULE. ────────────────────────────────
+// Owner: *"on the schdule show only those employees whoa re schduled with an option to show all
+// employees when displayed by employee"*.
+//
+// THE CLASS, not the instance. The by-employee view listed every person the market/store filter let
+// through, scheduled or not, so a week in which four people work printed as thirty lines with
+// twenty-six empty ones — on screen and, because the export renders from the same rows, in the PDF,
+// the .xlsx, the Print view and the emailed send alike. The general fact that was wrong is that the
+// view treated the ROSTER as the answer to "who works this week", when the SHIFTS are. The roster
+// stays available behind one switch (`showAllEmployees`), because assigning a shift to somebody who
+// has none is exactly what a manager opens this screen to do.
+//
+// `showAllEmployees` is a REQUIRED input, never a default: a caller that has not said which list it
+// wants must not be able to get one, or the export silently drifts from the screen again — which is
+// the defect §STOREOPS-13 above was written about.
+//
+// AND THE ONE HOME IT NEEDS. "Does this person work the displayed period" is decided by the SAME
+// predicate that decides which shifts land on their line (`isEmployeeShift`). Two answers would put
+// a name on the list with an empty week — the blank row this change exists to remove.
 import type { ExportPayload, ExportColumn } from '@/lib/export'
 
 export interface ScheduleShiftRow {
@@ -62,6 +81,10 @@ export interface ScheduleExportInput {
   filteredStores: { store_code: string }[]
   filteredEmps: { name: string }[]
   shifts: ScheduleShiftRow[]
+  // REQUIRED (see the 2026-12-07 note): false = only the people with a shift in `weekDates`,
+  // true = the whole filtered roster. The by-STORE view is unaffected — a store with nobody on it
+  // keeps its coverage-gap line, which is a different question.
+  showAllEmployees: boolean
 }
 
 // One printed line: a person, the store they work it at, their own weekly hours, and their own times
@@ -96,6 +119,29 @@ export function shiftHours(s: { start_time?: string; end_time?: string; schedule
   return s.scheduled_hours || 0
 }
 
+// ── the ONE home for "is this shift this person's" ───────────────────────────────────────────────
+// Exact-name equality, which is what the schedule grid, the footer totals and the lines have always
+// used. It lives here so the LIST of people and the ROWS under them can never answer differently:
+// a looser match for the list would put a name on screen with an empty week.
+export function isEmployeeShift(s: { employee_name: string }, name: string): boolean {
+  return s.employee_name === name
+}
+
+/**
+ * The ONE home for "which of these people work the displayed period".
+ *
+ * `showAll` true returns the input untouched (same objects, same order). Otherwise it keeps only the
+ * people with at least ONE shift among `shifts` — order and duplicates exactly as given, because the
+ * caller's ordering is the screen's ordering. `shifts` must already be the displayed period's rows;
+ * this module never decides what the period is.
+ */
+export function scheduledEmployees<T extends { name: string }>(
+  emps: readonly T[], shifts: readonly { employee_name: string }[], showAll: boolean,
+): T[] {
+  if (showAll) return emps.slice()
+  return emps.filter(e => shifts.some(s => isEmployeeShift(s, e.name)))
+}
+
 // A person's times on one day, their own split shifts stacked on separate lines (autotable and the
 // print stylesheet both honour a newline inside a cell). Never a name — the name IS the line.
 function dayCell(rows: ScheduleShiftRow[]): string {
@@ -125,7 +171,7 @@ const uniqSorted = (xs: string[]) => Array.from(new Set(xs)).sort((a, b) => a.lo
  * `view: 'employee'`→ the filtered people in the order given, each followed by the stores they work.
  */
 export function scheduleLines(input: ScheduleExportInput): ScheduleExportLine[] {
-  const { view, weekDates, filteredStores, filteredEmps, shifts } = input
+  const { view, weekDates, filteredStores, filteredEmps, shifts, showAllEmployees } = input
   const out: ScheduleExportLine[] = []
 
   if (view === 'store') {
@@ -134,14 +180,14 @@ export function scheduleLines(input: ScheduleExportInput): ScheduleExportLine[] 
       const names = uniqSorted(atStore.map(s => s.employee_name))
       if (!names.length) { out.push(lineFor(NOBODY_SCHEDULED, st.store_code, [], weekDates)); continue }
       for (const name of names) {
-        out.push(lineFor(name, st.store_code, atStore.filter(s => s.employee_name === name), weekDates))
+        out.push(lineFor(name, st.store_code, atStore.filter(s => isEmployeeShift(s, name)), weekDates))
       }
     }
     return out
   }
 
-  for (const emp of filteredEmps) {
-    const theirs = shifts.filter(s => s.employee_name === emp.name)
+  for (const emp of scheduledEmployees(filteredEmps, shifts, showAllEmployees)) {
+    const theirs = shifts.filter(s => isEmployeeShift(s, emp.name))
     const stores = uniqSorted(theirs.map(s => s.store_code))
     if (!stores.length) { out.push(lineFor(emp.name, '', [], weekDates)); continue }
     for (const store of stores) {
@@ -152,7 +198,7 @@ export function scheduleLines(input: ScheduleExportInput): ScheduleExportLine[] 
 }
 
 export function buildScheduleExport(input: ScheduleExportInput): ExportPayload {
-  const { view, weekStartLabel, weekStartIso, weekDates, filterMarkets } = input
+  const { view, weekStartLabel, weekStartIso, weekDates, filterMarkets, showAllEmployees } = input
   const rows = scheduleLines(input)
 
   // Name, store, then the hours — BESIDE the name, before the days, which is what was asked for and
@@ -169,9 +215,13 @@ export function buildScheduleExport(input: ScheduleExportInput): ExportPayload {
   ]
 
   const grouping = view === 'store' ? 'By store' : 'By employee'
+  // Which LIST the reader is holding, said on the document itself. A printed page with no idle reps
+  // on it is indistinguishable from a page whose roster is short, and the reader of a PDF cannot see
+  // the switch on screen.
+  const scope = view === 'employee' ? ` · ${showAllEmployees ? 'all employees' : 'scheduled only'}` : ''
   return {
     title: `Schedule — week of ${weekStartLabel}`,
-    subtitle: `${grouping} · one line per employee${filterMarkets.length ? ` · ${filterMarkets.join(', ')}` : ''}`,
+    subtitle: `${grouping} · one line per employee${scope}${filterMarkets.length ? ` · ${filterMarkets.join(', ')}` : ''}`,
     filename: `schedule_${weekStartIso}`,
     sheets: [{ name: 'Schedule', columns: cols, rows }],
   }

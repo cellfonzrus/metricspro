@@ -171,3 +171,60 @@ def test_C2_a_tenant_with_no_shifts_gets_an_empty_week_not_another_tenants(wired
 def test_C3_one_tenants_store_codes_never_appear_in_anothers_week(wired, api_client):
     assert {r["store_code"] for r in _week(api_client, SOLO)} == {"L-01"}
     assert "L-01" not in {r["store_code"] for r in _week(api_client, HOUSE)}
+
+
+# ── §D. the premise the "scheduled only" list rests on (index §STOREOPS-13.1) ────────────────────
+# Owner 2026-12-07: *"on the schdule show only those employees whoa re schduled with an option to
+# show all employees when displayed by employee"*. The narrowing itself is pure TypeScript and is
+# proved in `scheduleExport.test.ts`; what it cannot prove is its PREMISE — that the names this route
+# returns for the week on screen are exactly the people who should be listed. Every way that premise
+# can fail (a stale week, a deleted row, a leaked tenant) turns into a person listed with an empty
+# row, or a person silently dropped from their own week, and both are the defect dressed differently.
+ROSTERS = {
+    HOUSE: ["Rep One", "Rep Two", "Deleted Rep", "Never Scheduled"],
+    SOLO: ["Night Rep", "Day Rep"],
+    BARE: ["First Hire", "Second Hire"],
+}
+
+
+@pytest.mark.parametrize("org,scheduled", [
+    (HOUSE, {"Rep One", "Rep Two"}),
+    (SOLO, {"Night Rep"}),
+    (BARE, set()),
+])
+def test_D1_the_week_names_only_the_people_who_work_it(wired, api_client, org, scheduled):
+    """The list is the roster INTERSECTED with the week's names, so the week's names decide it."""
+    names = {r["employee_name"] for r in _week(api_client, org)}
+    assert names == scheduled
+    kept = [p for p in ROSTERS[org] if p in names]
+    assert kept == [p for p in ROSTERS[org] if p in scheduled]
+    # …and everyone the switch would add is a person with no shift, never a person who has one
+    for p in ROSTERS[org]:
+        if p not in kept:
+            assert not [r for r in _week(api_client, org) if r["employee_name"] == p]
+
+
+def test_D2_last_weeks_shift_does_not_make_somebody_scheduled_this_week(wired, api_client):
+    """`Rep One` also works 2026-12-07. A route that ignored the week bounds would list people in
+    weeks they do not work — the list would be the roster again, with extra steps."""
+    other = api_client.get(SHIFTS_PATH, params={"org_id": HOUSE, "week_start": "2026-12-07",
+                                                "week_end": "2026-12-13"}).json()
+    assert {r["employee_name"] for r in other} == {"Rep One"}
+    assert "Rep Two" not in {r["employee_name"] for r in other}
+
+
+def test_D3_a_deleted_shift_never_puts_a_person_on_the_scheduled_list(wired, api_client):
+    assert "Deleted Rep" not in {r["employee_name"] for r in _week(api_client, HOUSE)}
+    assert "Deleted Rep" in ROSTERS[HOUSE]      # on the roster, so only the switch may show them
+
+
+def test_D4_one_tenants_roster_keeps_nobody_from_anothers_week(wired, api_client):
+    """The narrowing measures each tenant's roster against its OWN week. Measured against another
+    tenant's week it must keep nobody — a kept name would be a cross-tenant read on the surface a
+    manager looks at every morning."""
+    for org, names in ROSTERS.items():
+        for other in ROSTERS:
+            if other == org:
+                continue
+            week = {r["employee_name"] for r in _week(api_client, other)}
+            assert [p for p in names if p in week] == []

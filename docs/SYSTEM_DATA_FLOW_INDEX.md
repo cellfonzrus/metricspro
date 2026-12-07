@@ -251,7 +251,7 @@ Primary code homes:
 | STOREOPS-07 | **A correction a human types reaches the figure, or nothing does** | "i just fixed the hours in ny logistics , went in to check it still shows the old hours , check and fix for good platform wide" — and nothing he could have typed could have moved those figures. **616 hand-typed corrections** sat in `storeops.manual_hours` (51 house, 565 LuxeLink; ±4,441h gross), eight of them filed in the ten days before the report, and no pay or hours path read that table at all. All four tenants had declared `count_manual_hours = true` and `resolve_config` forced it FALSE for the three on `schedule_fallback`. The one correction the figure DID honour, `shifts.actual_hours`, is written by nothing in the product — the frontend displays it in seven places and writes it in none. And the mig-914 RPC decided `correction > punch > schedule` in SQL, where it could read neither the corrections nor the declaration. Who owns "what are this person's paid hours that day", what does a correction MEAN when 2,249 of its hours are negative, and what stops a closed month restating the moment the fold is switched on? |
 | STOREOPS-09 | **An expense line per org level, named in the tenant's own words** | "Anybody who is a dm their salary is divided among the stores they are responsible for , similarly for the regional manager or market manager whatever stores they cover their salary is divided amount their stores , add a line in the expenses with the name dm salary and rm salary or mm salary , if we add another level the expense report should automatically add they level and then divide the salary based on the people who report to them" — the mechanism existed (§14t) and booked ONE combined line. Four live tenants declare four different level vocabularies agreeing on not one rung, so whose word names the line, what stops a house default from labelling one tenant's expenses in another's language, and what makes a level added tomorrow appear with no deploy? |
 | STOREOPS-12 | **A package the scanner refused still has its number, and the platform can re-print it** | "sometimes the barcode, which is used to consolidate the packages, do not work properly, and we have packages sitting in the store which are not scanned ... the user should be able to upload the picture to our platform and the platform should generate a barcode using the reference numbers" — the reference is printed under the bars the whole time, so what is lost is a MACHINE-READABLE copy of it. Which symbology does a label actually use (measured, not assumed), what part of this is a published standard and what part is one tenant's description of one vendor's paperwork, and what stops a reference read off a photograph from printing a barcode that scans perfectly into the wrong record? |
-| STOREOPS-13 | **A printed schedule is a line per person, not a picture of the grid** | "the schdule show show line by line which employee is working and thier houre next to their name instaed of in this illegible form" — the export mirrored the SCREEN GRID, so one store-day cell held every name that fell in it and a store's 127 hours sat at the far edge of a landscape page. The LINE is now the unit: one row per person per store, `Employee · Store · Hrs · Mon…Sun`, a day cell holding times only, both views over one builder. Carries the sibling it exposed — the screen and the export each had their own answer to "how long is this shift", so an overnight shift could total differently in the emailed PDF than on screen. |
+| STOREOPS-13 | **A printed schedule is a line per person, not a picture of the grid** | "the schdule show show line by line which employee is working and thier houre next to their name instaed of in this illegible form" — the export mirrored the SCREEN GRID, so one store-day cell held every name that fell in it and a store's 127 hours sat at the far edge of a landscape page. The LINE is now the unit: one row per person per store, `Employee · Store · Hrs · Mon…Sun`, a day cell holding times only, both views over one builder. Carries the sibling it exposed — the screen and the export each had their own answer to "how long is this shift", so an overnight shift could total differently in the emailed PDF than on screen. **§13.1 (2026-12-07):** and the by-employee view listed the whole ROSTER, so a four-person week printed as thirty lines, twenty-six blank — `scheduledEmployees` is the one home for "who works this period", `showAllEmployees` is a REQUIRED input, and one `Show all employees` switch moves the screen and the printed document together. |
 | STOREOPS-14 | **Employee setup is a flow somebody can leave halfway, and the tenant's own roles decide it** | "The way we have set up teh closing workflow , it is very easy for a new person to start and then pick up where tehy left off, need similar for the Employee set up in logical steps leading up to onboaring" — six screens each knew its own piece and nothing knew the order, so a half-finished person looked identical to a finished one on every one of them. What are the steps, where does somebody pick up, and what stops a wizard becoming a second writer for every field an employee already has? |
 | STOREOPS-15 | **Scheduling a store-week is a flow somebody can leave halfway, and the week is the tenant's own** | "...and then simlar workflow for scheduling", said of the daily-closing workflow a new person can start and come back to. What are the steps for ONE store in ONE week, where does somebody pick up, what does "the week" mean for a tenant that does not start it on a Monday, and how is a day with nobody on it reported when nothing in the platform declares which days a store opens? |
 | STOREOPS-16 | **Running a pay period is a flow somebody can leave halfway, and the gate it shows is the run's own** | "...and simlar workflow for runnign the payroll with paying attention to details". What are the checks for ONE store in ONE pay period, where does somebody pick up, how does a surface show "ready" without ever disagreeing with the run's own refusal, and what can it honestly say about a run whose record is kept by month rather than by pay period? |
@@ -56164,6 +56164,53 @@ or negative stored value, read one way on screen and another in the emailed PDF.
 `hoursBetween` in `scheduleExport.ts` are now the one home and `schedule/page.tsx` dereferences
 them; the page defines no hours arithmetic of its own.
 
+### §STOREOPS-13.1. ONLY THOSE SCHEDULED — A ROSTER IS NOT A SCHEDULE (owner 2026-12-07)
+
+Owner: *"on the schdule show only those employees whoa re schduled with an option to show all
+employees when displayed by employee"*.
+
+**DUPLICATE CHECK (build gate).** Searched the index for an existing mechanism answering "who works
+this period": §STOREOPS-13 (this builder, the one home for a printed schedule), §CORE-45.7
+(`rosterOptions` — which people a PICKER may OFFER, a different question and left untouched),
+§STOREOPS-05 (the week a tenant declares), §14w (`gate_person_rows` — whose shifts a viewer MAY
+read). None narrows a LIST to the people with a shift, so this extends §STOREOPS-13's builder rather
+than adding a sibling derivation, and the narrowing is read by both the screen and the export.
+
+**THE CLASS.** The by-employee view listed every person the market/store filter let through,
+scheduled or not. A week in which four people work printed as thirty lines, twenty-six of them
+blank — on screen and, because all five outputs render from the one payload (§4), in the PDF, the
+Print view, the .xlsx, the .csv and the emailed/WhatsApp'd send alike. The general fact that was
+wrong is that the view treated the **roster** as the answer to "who works this week" when the
+**shifts** are. True for every tenant, every market and every week.
+
+**ONE FACT, ONE HOME.**
+
+| the question | the one home |
+|---|---|
+| which of these people work the displayed period | `scheduledEmployees(emps, shifts, showAll)` in `scheduleExport.ts` — keeps the caller's order and duplicates; `showAll` returns the input untouched |
+| is this shift this person's | `isEmployeeShift(shift, name)` — exact name equality, the same predicate the grid rows, the footer totals and the lines have always used |
+
+Two answers to the second question is what would put a name on the list with an empty week, which is
+the blank row this change removes. `schedule/page.tsx` dereferences both; it filters no roster of its
+own and hands the builder the **unnarrowed** list plus the switch, so the printed document cannot
+drift from the screen.
+
+- **`showAllEmployees` is a REQUIRED input of `ScheduleExportInput`, never a default.** A caller that
+  has not said which list it asked for must not be able to get one — the §STOREOPS-13 sibling defect
+  above is exactly what a silently-defaulted export does.
+- **The switch** is `Show all employees` beside the view toggle, offered ONLY in the by-employee view,
+  carrying the in-scope roster count so the manager can see what it would add. Not persisted: a fresh
+  open is the scheduled list. Assigning a first shift to somebody who has none is the reason the
+  roster stays one tick away.
+- **The by-STORE view is untouched.** A store with nobody on it keeps its `NOBODY_SCHEDULED` line —
+  that is a coverage GAP, a different question, and hiding it would be the defect §STOREOPS-13 names.
+- **The document says which list it is.** The subtitle carries `· scheduled only` or `· all
+  employees`, because a PDF reader cannot see the switch and a short page is otherwise
+  indistinguishable from a short roster.
+- **An empty result is worded, never blank.** "Nobody is scheduled this week. Tick *Show all
+  employees* to list everyone and add a shift." A zero that looks like a broken filter is its own
+  defect.
+
 ### WHAT FAILS THE BUILD
 
 `scheduleExport.lock.test.ts` (CI, `npm run test`):
@@ -56176,21 +56223,34 @@ them; the page defines no hours arithmetic of its own.
 | D | `schedule/page.tsx` defines `hoursBetween` / `shiftHrs` / `scheduled_hours \|\| 0` / the `24 * 60` wrap again |
 | E | the page stops importing `shiftHours` from the home |
 | F | a fourth mention of `scheduled_hours` appears in the home (a second answer) |
+| G | an unscheduled person reaches the printed document with the switch off, or the switch stops bringing them back |
+| H | `schedule/page.tsx` filters `filteredEmps` itself, re-asks `s.employee_name === r.name`, hands the builder a pre-narrowed list, or loses the `Show all employees` switch |
+| I | `showAllEmployees` acquires a default, a `??` or a `?:` in the home |
 
 ### TESTS
 
-- `frontend/src/app/(platform)/storeops/lib/__tests__/scheduleExport.test.ts` — 21, DB-free: the
+- `frontend/src/app/(platform)/storeops/lib/__tests__/scheduleExport.test.ts` — 36, DB-free: the
   reported defect reproduced, both views, split shifts, overnight hours, the empty store and the
   empty employee, **four tenants** with their own store-code and name shapes, a cross-tenant leak
-  case, RULE TWO over the source, and the payload through the real `payloadToCsv` renderer.
-- `frontend/src/app/(platform)/storeops/lib/__tests__/scheduleExport.lock.test.ts` — 8, the gate above.
-- `backend/tests/integration/test_schedule_shifts_export_contract.py` — 14: `GET /storeops/shifts`
+  case, RULE TWO over the source, and the payload through the real `payloadToCsv` renderer — plus
+  §STOREOPS-13.1: the scheduled-only list, the switch, the zero-length shift that still counts, the
+  worded empty result, the subtitle, and one tenant's shift never listing another tenant's person.
+- `frontend/src/app/(platform)/storeops/lib/__tests__/scheduleExport.lock.test.ts` — 16, the gate above.
+- `frontend/src/app/(platform)/storeops/schedule/__tests__/schedule.scheduled-only.test.tsx` — 10,
+  the PAGE in jsdom over the real API shapes: the grid lists only the scheduled, the switch adds and
+  removes the roster, the **export payload and the Send bar follow the switch**, the switch appears
+  only in the by-employee view, the by-store view keeps a store nobody works, an empty week is
+  worded, and all four tenant shapes, with no tenant's roster or store code reachable from another's.
+- `backend/tests/integration/test_schedule_shifts_export_contract.py` — 20: `GET /storeops/shifts`
   really returns the six fields a line is built from, one row per shift and never pre-grouped per
-  store-day, for three tenant shapes including one with no shifts at all.
+  store-day, for three tenant shapes including one with no shifts at all — and §D, the premise the
+  scheduled-only list rests on (the week's names ARE the list; last week's shift, a deleted shift and
+  another tenant's week each put nobody on it).
 
 **Cross-references:** §4 (export governance — one payload behind Excel / PDF / Print / CSV / Send) ·
 §14w (`gate_person_rows` — whose shifts a week may contain) · §STOREOPS-05 (the week a tenant
-declares) · §CORE-15 / the Dark theme lock (the white-on-white stripe on the same screen, found in
+declares) · §CORE-45.7 (`rosterOptions` — which people a PICKER may offer; a different question, and
+the schedule's add-shift picker still goes through it) · §CORE-15 / the Dark theme lock (the white-on-white stripe on the same screen, found in
 the same report — fixed there, through `lib/surface.rowStripe`, not here) · §16–18.
 
 ---

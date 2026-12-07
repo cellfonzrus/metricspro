@@ -11,6 +11,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   buildScheduleExport, scheduleLines, shiftHours, NOBODY_SCHEDULED,
+  scheduledEmployees, isEmployeeShift,
   type ScheduleExportInput, type ScheduleShiftRow,
 } from '../scheduleExport'
 import { payloadToCsv } from '@/lib/export'
@@ -29,7 +30,10 @@ function input(p: Partial<ScheduleExportInput> = {}): ScheduleExportInput {
   return {
     view: 'store', weekStartLabel: 'November 23, 2026', weekStartIso: '2026-11-23',
     weekDates, filterMarkets: [], filteredStores: [{ store_code: '7710' }],
-    filteredEmps: [{ name: 'Manan Ali' }], shifts: [shift({})], ...p,
+    filteredEmps: [{ name: 'Manan Ali' }], shifts: [shift({})],
+    // The fixture asks for EVERYONE, so every expectation written before the scheduled-only
+    // default keeps exactly its old meaning. The default itself is proved in its own block below.
+    showAllEmployees: true, ...p,
   }
 }
 
@@ -109,9 +113,10 @@ describe('both views keep one line per person', () => {
     expect(lines).toHaveLength(1)
     expect(lines[0]).toMatchObject({ store: '7710', employee: NOBODY_SCHEDULED, totalHours: 0 })
   })
-  it('an employee with no shifts still gets a line in employee view', () => {
+  it('an employee with no shifts still gets a line in employee view WHEN ALL ARE ASKED FOR', () => {
     const lines = scheduleLines(input({
       view: 'employee', shifts: [], filteredEmps: [{ name: 'Idle Rep' }], filteredStores: [],
+      showAllEmployees: true,
     }))
     expect(lines).toEqual([{ employee: 'Idle Rep', store: '', totalHours: 0, cells: ['', '', '', '', '', '', ''] }])
   })
@@ -207,5 +212,128 @@ describe('through the real export renderer', () => {
     expect(p.filename).toBe('schedule_2026-11-23')
     expect(p.subtitle).toContain('Brooklyn, Queens')
     expect(p.sheets).toHaveLength(1)
+  })
+})
+
+// ── ONLY THOSE SCHEDULED (owner 2026-12-07) ──────────────────────────────────────────────────────
+// *"on the schdule show only those employees whoa re schduled with an option to show all employees
+// when displayed by employee"*. The by-employee view listed the WHOLE roster in scope, so a week
+// where four people work read as thirty rows, twenty-six of them blank — and the printed PDF was
+// those same blank rows. `scheduledEmployees` is the one home for "does this person work the
+// displayed period", and `isEmployeeShift` is the one home for "is this shift theirs", so the list
+// and the rows can never disagree about who is in it.
+describe('only the employees who are scheduled (by-employee view)', () => {
+  const roster = [{ name: 'Ana Ruiz' }, { name: 'Idle Rep' }, { name: 'Bob Stone' }]
+  const worked = [
+    shift({ employee_name: 'Ana Ruiz', shift_date: '2026-11-23' }),
+    shift({ employee_name: 'Bob Stone', shift_date: '2026-11-27', start_time: '09:00', end_time: '17:00' }),
+  ]
+
+  it('lists only the people with at least one shift in the displayed period', () => {
+    const lines = scheduleLines(input({
+      view: 'employee', shifts: worked, filteredEmps: roster, filteredStores: [],
+      showAllEmployees: false,
+    }))
+    expect(lines.map(l => l.employee)).toEqual(['Ana Ruiz', 'Bob Stone'])
+    expect(JSON.stringify(lines)).not.toContain('Idle Rep')
+  })
+
+  it('brings everyone back when all employees are asked for', () => {
+    const lines = scheduleLines(input({
+      view: 'employee', shifts: worked, filteredEmps: roster, filteredStores: [],
+      showAllEmployees: true,
+    }))
+    expect(lines.map(l => l.employee)).toEqual(['Ana Ruiz', 'Idle Rep', 'Bob Stone'])
+  })
+
+  it('keeps the roster order and never re-sorts or de-dupes the people it keeps', () => {
+    const r = [{ name: 'Zed Ames' }, { name: 'Ana Ruiz' }]
+    const kept = scheduledEmployees(r, [...worked, shift({ employee_name: 'Zed Ames' })], false)
+    expect(kept.map(e => e.name)).toEqual(['Zed Ames', 'Ana Ruiz'])
+  })
+
+  it('a shift that is not a whole-day match still counts — one shift is enough', () => {
+    const kept = scheduledEmployees(roster, [shift({ employee_name: 'Idle Rep', scheduled_hours: 0, start_time: '10:00', end_time: '10:00' })], false)
+    expect(kept.map(e => e.name)).toEqual(['Idle Rep'])
+  })
+
+  it('a zero-length shift still counts as scheduled — a row the manager must see', () => {
+    const [l] = scheduleLines(input({
+      view: 'employee', shifts: [shift({ employee_name: 'Idle Rep', start_time: '10:00', end_time: '10:00' })],
+      filteredEmps: roster, filteredStores: [], showAllEmployees: false,
+    }))
+    expect(l.employee).toBe('Idle Rep')
+    expect(l.totalHours).toBe(0)
+  })
+
+  it('nobody scheduled at all yields NO lines, never a roster of blanks', () => {
+    const lines = scheduleLines(input({
+      view: 'employee', shifts: [], filteredEmps: roster, filteredStores: [], showAllEmployees: false,
+    }))
+    expect(lines).toEqual([])
+  })
+
+  it('the by-STORE view is untouched — an empty store keeps its coverage-gap line', () => {
+    const lines = scheduleLines(input({
+      view: 'store', shifts: [], filteredStores: [{ store_code: '7710' }], filteredEmps: roster,
+      showAllEmployees: false,
+    }))
+    expect(lines).toHaveLength(1)
+    expect(lines[0].employee).toBe(NOBODY_SCHEDULED)
+  })
+
+  it('the subtitle says which list the reader is holding', () => {
+    const only = buildScheduleExport(input({ view: 'employee', filteredEmps: roster, shifts: worked, showAllEmployees: false }))
+    const all = buildScheduleExport(input({ view: 'employee', filteredEmps: roster, shifts: worked, showAllEmployees: true }))
+    expect(only.subtitle).toContain('scheduled only')
+    expect(all.subtitle).toContain('all employees')
+    expect(all.subtitle).not.toContain('scheduled only')
+  })
+
+  it('the printed document carries only the scheduled lines', () => {
+    const csv = payloadToCsv(buildScheduleExport(input({
+      view: 'employee', shifts: worked, filteredEmps: roster, filteredStores: [], showAllEmployees: false,
+    })))
+    expect(csv).toContain('Ana Ruiz')
+    expect(csv).toContain('Bob Stone')
+    expect(csv).not.toContain('Idle Rep')
+  })
+
+  it('"is this shift theirs" is one answer, shared by the list and the lines', () => {
+    // A name that differs only by trailing space is NOT the same person to the row filter, so it
+    // must not be the same person to the list either — otherwise a name would be listed with an
+    // empty week, which is the blank row this change removes.
+    expect(isEmployeeShift(shift({ employee_name: 'Ana Ruiz' }), 'Ana Ruiz ')).toBe(false)
+    const kept = scheduledEmployees([{ name: 'Ana Ruiz ' }], worked, false)
+    expect(kept).toEqual([])
+  })
+
+  // EVERY TENANT (owner directive 2026-10-30) — each tenant's own roster and name shapes, and no
+  // tenant's roster reachable from another tenant's rows.
+  const tenantShapes = [
+    { name: 'Cellfonz R Us', roster: [{ name: 'Manan Ali' }, { name: 'Zohaib Ali' }], worked: 'Manan Ali', store: 'B-1598' },
+    { name: 'LuxeLink', roster: [{ name: 'Hajra Cheema' }, { name: 'Naima K' }], worked: 'Hajra Cheema', store: '7710' },
+    { name: 'Vzone', roster: [{ name: 'Rana Bilal' }, { name: 'Sunethri' }], worked: 'Rana Bilal', store: 'VZ-01' },
+    { name: 'NY Logistics', roster: [{ name: 'Tooba Rafique' }, { name: 'Abdullah' }], worked: 'Tooba Rafique', store: 'NYL-BK-1' },
+  ]
+  for (const t of tenantShapes) {
+    it(`${t.name}: its own scheduled person, measured against its OWN roster`, () => {
+      const lines = scheduleLines(input({
+        view: 'employee', filteredStores: [], filteredEmps: t.roster, showAllEmployees: false,
+        shifts: [shift({ employee_name: t.worked, store_code: t.store })],
+      }))
+      expect(lines.map(l => l.employee)).toEqual([t.worked])
+      for (const other of tenantShapes) {
+        if (other === t) continue
+        for (const p of other.roster) expect(JSON.stringify(lines)).not.toContain(p.name)
+      }
+    })
+  }
+  it('one tenant’s shift can never put another tenant’s person on the list', () => {
+    const kept = scheduledEmployees(
+      tenantShapes[1].roster,
+      [shift({ employee_name: tenantShapes[0].worked, store_code: tenantShapes[0].store })],
+      false)
+    expect(kept).toEqual([])
   })
 })
