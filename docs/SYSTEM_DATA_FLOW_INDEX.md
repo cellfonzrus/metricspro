@@ -46415,6 +46415,102 @@ from GitHub) · §CORE-26.7 (the diagnosis that produced this section) · §COMM
 the right reason) · §CORE-13 (a harness that fails the build) · §19.18 (one fact, one home,
 dereferenced).
 
+### §CORE-29.7 THE STORE'S OWN DEADLINE WAS RECORDED NOWHERE — AND THE SDK UPGRADE (2026-12-07)
+
+The owner pressed the Android build button for the first time (§CORE-26.9) and it failed in Gradle.
+Reading it turned up something larger than the failure: **Google Play has required new apps and
+updates to target Android API 36 since 2026-08-31, and nothing in this repository knew that.**
+
+| | |
+|---|---|
+| the project targeted | API **34** — what Expo SDK 52's React Native 0.76 ships |
+| Play requires | API **36**, new apps and updates, from 2026-08-31 |
+| API 36 needs | **AGP 8.9.1+** (Google's own AGP/API compatibility table) |
+| SDK 52 resolves | **AGP 8.6.0** — whose ceiling is API 35 |
+
+So the bundle could not have been accepted on **any** track however the Gradle failure was repaired.
+The ceiling was the SDK, not the build. The only documented exception is a *permanently private*
+app distributed inside one organisation through Managed Google Play — a different product.
+
+#### §CORE-29.7.1 THE CLASS, not the instance
+
+This is §CORE-29.3c's class one step further out. There, a fact the PLATFORM owned (which Xcode built
+the binary) was recorded in neither the config nor the binary, so a toolchain moved and three builds
+died before anybody could see why. Here the platform fact is **the store's minimum API level**, and
+the same hole: *a deadline nothing reads is a deadline nothing can fail.* Four months passed after
+2026-08-31 with every gate green.
+
+#### §CORE-29.7.2 DUPLICATE CHECK (the build gate)
+
+No new mechanism. `harness_running_bundle_lock.py` already owned "the mobile platform's facts are
+pinned here" (R6 the OTA policy, R7 the toolchain, R8 the binary's own account of itself, R10 the
+delivery) — the store's requirement joins it as **§R11** rather than arriving as a sibling harness.
+`mobile/scripts/delivery-target.js` (§CORE-26.9) is untouched: it owns where a binary GOES, not what
+the store will accept.
+
+#### §CORE-29.7.3 What shipped
+
+**Expo SDK 52 → 54**, which is the fix rather than a workaround: SDK 54's
+`expo-modules-core/android/ExpoModulesCorePlugin.gradle` defaults `targetSdkVersion` to **36** and
+RN 0.81's catalog carries **AGP 8.11.0**, both MEASURED in the installed tree, not assumed.
+React Native 0.76.5 → **0.81.5**, React 18.3.1 → **19.1.0**, `expo-router` 4 → 6,
+`expo-file-system` 18 → 19, `react-native-reanimated` 3 → 4 (+ `react-native-worklets`, which
+Reanimated 4 requires), and the New Architecture is now ON — it is SDK 54's default and Reanimated 4
+has no old-architecture path.
+
+The app's own code needed **two** changes, which is the whole measurement worth recording here:
+
+* `expo-file-system` 19 removed `readAsStringAsync` / `EncodingType` from the main entry point. The
+  one caller (`app/(app)/pos/receipt-import-pdf.tsx`) now reads `new File(uri).base64()` — the new
+  object API, not the deprecated `expo-file-system/legacy` shim, because a shim is a second home
+  with a removal date.
+* `src/lib/app-lock-gate-lock.test.ts` passed a DOM `URL` to `node:url`'s `fileURLToPath`; it passes
+  `.href`.
+
+**`ios.buildNumber` and `android.versionCode` are GONE from `app.config.ts`.** `cli.appVersionSource`
+is `remote`, so EAS owns the build number and says on every run that those values are ignored — but
+they still land in the manifest where `expo-constants` reports them. The copy that is ignored is also
+the copy that lies.
+
+**`plugins/with-pod-deployment-floor.js` STAYS, and is excused rather than deleted.** Its own comment
+said to delete it with the SDK upgrade; measured on SDK 54 that is wrong — the SDK 54 Podfile still
+carries no pod-wide deployment floor of its own, and the plugin's anchor is still present and still
+injects exactly one hook (`npx expo prebuild --platform ios`, 2026-12-07). The house rules require a
+sibling to be fixed **or explicitly excused**; this is the excuse, stated.
+
+**Node 20 → 22 in the three `mobile-*` workflows.** The 2026-12-06 build printed *"a future release
+of EAS CLI will require Node.js 22 or newer"*. A warning today is a dead button the morning it stops
+being one, and the owner has no terminal to debug it from. The frontend's jobs stay on 20 — a
+separate question, deliberately not swept in.
+
+#### §CORE-29.7.4 What the lock refuses
+
+`harness_running_bundle_lock.py` **§R11**, 3 checks with negative controls, each re-run against its
+defect and seen to go red:
+
+| | |
+|---|---|
+| R11.1 | `mobile/package.json` declares an Expo SDK **≥ 54**, so the app cannot drop below what Play accepts. Downgrading to `~52.0.0` fails the build. |
+| R11.2 | the requirement stays readable — which store, which level, **from when** — so the next person can tell whether it is current, instead of inheriting an undated number |
+| R11.3 | every `mobile-*` workflow asks for a Node the EAS CLI still supports |
+
+#### §CORE-29.7.5 Every tenant, and not money
+
+One binary for every tenant; no org, store or figure is read. No endpoint, no table, no migration, no
+money. 205 mobile tests pass on SDK 54 and `tsc --noEmit` is clean.
+
+**STILL OPEN, and stated rather than hidden:** the Android `build.*.android.image` in `mobile/eas.json`
+is **not pinned**, so R7's toolchain discipline covers iOS only. The image names could not be verified
+from this container — `docs.expo.dev` is outside its network allowlist (`expo.dev` and `api.expo.dev`
+too, which is also why the failing build's Gradle log had to be read by the owner). Pinning a name
+that does not exist fails a build instantly, so no guess was committed. The iOS pin
+(`macos-sequoia-15.6-xcode-26.2`) can now safely move, because the UIScene lifecycle that Xcode 27
+requires is adopted from RN 0.81 — it stays pinned so that it moves deliberately.
+
+**Cross-refs:** §CORE-26.9 (the Android build button, whose first press found this) · §CORE-29.3b
+(the iOS floor this upgrade was supposed to delete, and does not) · §CORE-29.3c (the same class, one
+step in: a platform fact recorded nowhere) · §CORE-38 (what a bundle carries)
+
 ## §CORE-30. A RELATION'S SCHEMA IS ONE FACT WITH ONE HOME (owner report 2026-10-31)
 
 Found while answering §COMMCALC-41.9 — the owner asked why a plan edit had not recalculated anything,

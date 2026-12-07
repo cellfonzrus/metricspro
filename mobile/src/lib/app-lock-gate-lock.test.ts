@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
+const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url).href), 'utf8')
 
 const GATE = read('../auth/AppLockGate.tsx')
 const BIOMETRIC = read('../auth/biometric.ts')

@@ -70,10 +70,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // The splash screen is configured through the expo-splash-screen config plugin below (the
   // top-level `splash` field was removed in SDK 54); keeping only the plugin avoids a duplicate.
   assetBundlePatterns: ['**/*'],
+  // NO `ios.buildNumber` / `android.versionCode` HERE. eas.json sets
+  // `cli.appVersionSource: "remote"`, so EAS owns the build number and increments it per build
+  // (`autoIncrement` on the production profile). A value here is IGNORED for the build and EAS says
+  // so on every run — but it still lands in the manifest, where expo-constants will report it, so
+  // the copy that is ignored is also the copy that lies. One home: EAS.
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'com.metricspro.app',
-    buildNumber: '1',
     // The app talks only to your own HTTPS backend + Supabase — keep ATS on (no arbitrary loads).
     infoPlist: {
       NSFaceIDUsageDescription: PERMISSION_COPY.faceId,
@@ -85,7 +89,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: 'com.metricspro.app',
-    versionCode: 1,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#0B1220',
@@ -110,19 +113,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // every pod, which is the one lever that reaches dependencies we do not own. It is PINNED by
     // harness_running_bundle_lock.py (R6.4) so it cannot silently drop back.
     //
-    // THIS IS NOT THE WHOLE FIX. The underlying fact is that this app is pinned to Expo SDK 52
-    // while the binary in TestFlight is SDK 57 and EAS's image has moved on — see index §CORE-29.3.
-    // Raising the floor lets SDK 52 compile again on today's Xcode; it does not stop the next Xcode
-    // from moving past it. The design fix is the SDK upgrade, and this buys the time to do it
-    // properly rather than under an outage.
+    // KEPT AFTER THE SDK 54 UPGRADE (index §CORE-29.4). 15.1 is SDK 54's own iOS floor, so this
+    // line now agrees with the platform rather than raising it — and it stays declared because the
+    // floor is what three pods still need and a silent default is not evidence.
     ['expo-build-properties', { ios: { deploymentTarget: '15.1' } }],
     // And the half `expo-build-properties` does NOT reach. Setting `ios.deploymentTarget` raises the
     // Podfile's platform and the APP target; it does not touch the targets CocoaPods GENERATES for
     // each pod and each pod's resource bundle, which inherit the pod's own declared minimum. Three
     // of this app's dependencies still declare iOS 9 or 12, and the second build failed on exactly
-    // those three WITH the line above already in place (EAS d34458a2). A current Expo Podfile
-    // rewrites them itself; SDK 52's does not. See plugins/with-pod-deployment-floor.js, and delete
-    // it along with this line when the app is upgraded off SDK 52 (index §CORE-29.3b).
+    // those three WITH the line above already in place (EAS d34458a2). An earlier note here said to
+    // delete this with the SDK upgrade; MEASURED on SDK 54 (2026-12-07) that is WRONG — the SDK 54
+    // Podfile still carries no pod-wide floor of its own, and the plugin's anchor is still there and
+    // still injects exactly one hook. It is EXCUSED rather than deleted, which the house rules
+    // require to be stated rather than assumed. See plugins/with-pod-deployment-floor.js.
     ['./plugins/with-pod-deployment-floor', { floor: '15.1' }],
     'expo-router',
     'expo-secure-store',
