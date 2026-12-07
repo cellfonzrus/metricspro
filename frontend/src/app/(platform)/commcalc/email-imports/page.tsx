@@ -1417,9 +1417,19 @@ export default function EmailImportsPage() {
                         📨 Use {s.route_policy?.remedy_label || 'the supported route'}
                       </a>
                     ) : (<>
-                    {/* the live-login button: a PORTAL connector the registry offers this tenant, or the declared POS's own login */}
-                    {((connectors.byKey(s.processor)?.kind || '') === 'portal' || (!!declaredPos && posSquash(s.processor) === posSquash(declaredPos))) && (
+                    {/* THE LIVE-LOGIN BUTTON (§COMMCALC-101). Dereferenced from `s.live_login`, the ONE
+                        answer the backend computes per row (connector_registry.live_login_offered) —
+                        never re-derived here. It used to ask whether the registry OFFERS this tenant
+                        this connector, which is the question for ＋ Add login below and NOT for a row
+                        that already exists: a tenant with no POS declared is offered nothing, so all
+                        five of NY Logistics' live logins lost their button while the backend act
+                        happily permitted them, and the blind 🔐 Log in's own error told the operator
+                        to press the button that was missing. */}
+                    {s.live_login?.offered !== false && (
                       <><button className="btn btn-secondary" title="Watchable LIVE login: one browser stays open from login through the 2FA code — the code is sent ONCE (no re-send). Best for portals that send a single-use code." style={{ fontSize: 12, padding: '3px 9px', color: 'var(--c-fg-dc2626)', fontWeight: 700 }} onClick={() => startLive(s)}>🔴 Live login</button>{' '}</>
+                    )}
+                    {s.live_login?.offered === false && s.live_login?.why && (
+                      <span style={{ fontSize: 11, color: 'var(--text3)' }} title={s.live_login.why}>no live login</span>
                     )}
                     <button className="btn btn-secondary" style={{ fontSize: 12, padding: '3px 9px' }} disabled={authBusy === s.id} onClick={() => startLogin(s)}>{authBusy === s.id ? '…' : (s.auth_status === 'authenticated' ? '🔁 Re-auth' : '🔐 Log in')}</button>{' '}
                     <button className="btn btn-secondary" style={{ fontSize: 12, padding: '3px 9px' }} onClick={() => runSource(s)}>▶ Pull now</button>{' '}
