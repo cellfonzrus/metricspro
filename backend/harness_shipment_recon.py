@@ -239,6 +239,36 @@ ok(not [n for n in _ast.walk(_ast.parse(_tw.dedent(rsrc))) if isinstance(n, _ast
 ok(CR._feed_read is FR,
    "control: the name the reader dereferences IS the one home module, not a copy")
 
+print("\n== §J  AN EMPTY BILLING VOCABULARY IS 'UNKNOWN', NOT 'BILLS NOTHING' ==")
+# MEASURED LIVE 2026-12-07: the billing source's portal_calibration held NO line_map, so the
+# billable set was empty — and `reconcile` reads an empty set as "no filter". Every service the
+# tenant counts was therefore reconciled against the statement, printing included, and read as a gap
+# the carrier had failed to pay for. The rows stay (hiding them would hide the invoice); the CLAIM
+# that a gap is a finding does not.
+# The statement's lines carry wording this tenant has never mapped, which is the live shape:
+# the bill is readable, nothing on it is identified, so the billable set is empty.
+_BLIND_INVOICE = [{"service": "Zone 4 Surcharge", "charge_date": "2026-11-29", "quantity": 2,
+                   "amount": 11.5}]
+_blind = sr.reconcile(_BLIND_INVOICE, POS_LINES, catalog=CATALOG, invoice_line_map={},
+                      pos_line_map=POS_MAP)
+ok(sr.NO_BILLING_VOCABULARY_NOTE in _blind["notes"],
+   "J1: with no wording declared on the statement's source, the report SAYS its gaps are unverified")
+ok(_blind["rows"],
+   "J2: ...and still shows every row, because hiding them would hide the invoice itself")
+eq(_blind["billable"], [],
+   "J3: ...and reports the billable set as empty rather than as a complete answer")
+ok(sr.NO_BILLING_VOCABULARY_NOTE not in sr.reconcile(
+       INVOICE_LINES, POS_LINES, catalog=CATALOG, invoice_line_map=INVOICE_MAP,
+       pos_line_map=POS_MAP)["notes"],
+   "J4: control — a tenant that HAS declared the wording never sees that sentence")
+ok(sr.NO_BILLING_VOCABULARY_NOTE not in sr.reconcile(
+       INVOICE_LINES, POS_LINES, catalog=[], invoice_line_map={}, pos_line_map={})["notes"],
+   "J5: control — a tenant that declared NO METRIC is told THAT instead, not this; two different "
+   "absences get two different sentences")
+ok(sorted(sr.billable_metrics(INVOICE_MAP)) and
+   sr.billable_metrics({}, {("2026-11-29", "next_day"): {}}) == {"next_day"},
+   "J6: the billable set is the declared wording PLUS anything actually billed — one home for it")
+
 print("\n== §Z  NEGATIVE CONTROLS ==")
 eq(sr.reconcile([], [], catalog=CATALOG, invoice_line_map={}, pos_line_map={})["rows"], [],
    "control: nothing in, nothing out — no row is manufactured")
