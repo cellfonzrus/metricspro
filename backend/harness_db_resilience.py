@@ -2022,7 +2022,26 @@ _all_routes = _flatten_routes(real_app.routes)
 # rows are read through `_ds_rows`, and the response carries only the calibration's line map —
 # `harness_portal_secret_lock.py` §E6 fails the build on a raw `data_source` select, and it caught
 # exactly that on this endpoint before it shipped.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1889"))
+# 1889 -> 1891, 2026-12-07 (PR for §COMMCALC-103, the Month Review pack). RE-VERIFIED THE HOUSE
+# WAY BEFORE RE-PINNING: `git fetch origin main` first, then
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly TWO added routes and
+# none removed:
+#   GET /commcalc/month-review       — every store, N months side by side, with its own P&L
+#   GET /commcalc/month-review/pdf   — the same pack as bytes
+# Gate: `_require_weekly_review(authorization, org_id)` is the first statement of both handlers after
+# `require_org`, which is §COMMCALC-76.3's own gate rather than a new one — administrators, and a
+# manager bounded by the markets they are ASSIGNED to manage. Both are asserted refused for a rep,
+# for a company-wide-but-not-admin login and for no token at all, on the JSON route AND on the PDF
+# route, in `tests/integration/test_month_review_endpoint.py` §A.
+# Money: READ ONLY, and structurally so. Both quote producers that already own their figures
+# (`sales_comparison.tally`, `account.statement_engine.profit_by_store`); nothing is written, no
+# rate, ledger or payout is touched, and no recompute is triggered.
+# Cross-tenant: both are strictly org-scoped. The door refuses an `org_id` that is not one of the
+# caller's memberships (the 2026-11-30 F2 check), every read carries the org, and three tenants are
+# checked against each other's market names, store codes and a planted product word in the JSON AND
+# in the PDF's BYTES (`test_month_review_endpoint.py` §B) — a PDF being where a scope leak reaches
+# furthest, since nothing downstream reads inside one.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1891"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

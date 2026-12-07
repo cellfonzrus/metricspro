@@ -97,3 +97,51 @@ describe('the limits of a mirror that is handed only `perms`', () => {
     expect(canOpenWeeklyReview(perms({ scope: 'store', modules: { admin: true } }))).toBe(true)
   })
 })
+
+// ── THE SAME GATE NOW SERVES TWO PAGES (owner ask 2026-12-07, §COMMCALC-102) ───────────────────────
+//
+// The Month Review is the same kind of pack — per-store money for management — and the server
+// guards it with the same `_require_weekly_review`, so the href joined REVIEW_GATED rather than
+// a second mirror being invented. What that move nearly broke, and what these pin: a per-role
+// override is a fact about a PAGE. While this mirror read `perms.pages['/commcalc/weekly-review']`
+// by name, every grant and deny of `/commcalc/month-review` on the Roles screen would have been
+// silently inert — a default read in place of the data that was meant to override it.
+describe('the Month Review rides the same gate, with its OWN per-page override', () => {
+  const MONTH = '/commcalc/month-review'
+  const monthItem = () => ({ href: MONTH, label: 'Month Review', module: 'admin',
+                             tileOnly: true } as Parameters<typeof canSeeItem>[1])
+
+  it('is gated by this mirror rather than by a module tick of its own', () => {
+    expect(REVIEW_GATED.has(MONTH)).toBe(true)
+  })
+
+  it('admits the same two tiers the Weekly Performance Review admits', () => {
+    expect(canOpenWeeklyReview(perms({ scope: 'all', modules: {} }), MONTH)).toBe(true)
+    expect(canOpenWeeklyReview(perms({ scope: 'market', modules: {} }), MONTH)).toBe(true)
+    expect(canOpenWeeklyReview(perms({ scope: 'self', modules: {} }), MONTH)).toBe(false)
+  })
+
+  it('reads ITS OWN per-page grant, not the Weekly Review’s', () => {
+    const granted = perms({ scope: 'self', modules: {}, pages: { [MONTH]: true } })
+    expect(canOpenWeeklyReview(granted, MONTH)).toBe(true)
+    // …and the grant does not leak sideways onto the other page
+    expect(canOpenWeeklyReview(granted)).toBe(false)
+  })
+
+  it('reads ITS OWN per-page deny, so a revoked page really is revoked', () => {
+    const denied = perms({ scope: 'all', modules: {}, pages: { [MONTH]: false } })
+    expect(canOpenWeeklyReview(denied, MONTH)).toBe(false)
+    expect(canOpenWeeklyReview(denied)).toBe(true)
+  })
+
+  it('the sidebar asks the mirror with the item’s own href', () => {
+    const denied = perms({ scope: 'all', modules: {}, pages: { [MONTH]: false } })
+    expect(canSeeItem(denied, monthItem())).toBe(false)
+    expect(navBlockReason(denied, monthItem())).not.toBeNull()
+  })
+
+  it('is listed in the navigation, so the tile has somewhere to come from', () => {
+    const hrefs = TENANT_NAV.flatMap(g => (g.items || []).map(i => i.href))
+    expect(hrefs).toContain(MONTH)
+  })
+})

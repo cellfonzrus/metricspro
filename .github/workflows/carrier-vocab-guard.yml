@@ -851,6 +851,13 @@ on:
       # attention provider that is the login surface, and `core/scope.py` + `closing/closer_pick.py`
       # (where the "market manager or above" scope tiers now live, dereferenced rather than copied a
       # fourth time), so a change to any of them must run it.
+      # index §COMMCALC-103 — the Month Review pack: the comparability floors, the three absences
+      # and the PDF payload. The lock reads the pure fold, the renderer that draws it and the two
+      # producers it quotes, so a change to any of them must run it.
+      - "backend/harness_month_review.py"
+      - "backend/app/modules/commcalc/month_review.py"
+      - "backend/app/modules/commcalc/month_review_drilldown.py"
+      - "backend/app/modules/notify/render.py"
       - "backend/harness_month_focus.py"
       - "backend/app/modules/commcalc/month_focus.py"
       - "backend/app/modules/commcalc/import_audit.py"
@@ -2106,6 +2113,12 @@ jobs:
       # fix, including the byte-identity of an org that declares no per-rung sourcing. It shipped with
       # #272/#494 and was never wired in, so nothing failed the build if a booking function stopped
       # asking the one home. DB-free, stdlib + the backend package only.
+      # index §COMMCALC-103 — the Month Review pack proof runs in `month-review-pack-proof`
+      # below, NOT here. §19.25b (THE PROOF LIVES WHERE IT CAN RUN): this job installs nothing, and
+      # the harness's §G renders a REAL PDF through reportlab, so here it would die on the import —
+      # which is exactly how it failed on 2026-12-07. Splitting the file to keep the stdlib half
+      # here was the other option and was rejected: there is no second home for these facts, and a
+      # harness that only half-runs is the vacuous-pass shape §19.18 already warns about.
       - name: Run the month-of-life leg + per-rung feed proof (the two M1 regressions; one feed per rung; byte-identical for an undeclared org — index §COMMCALC-17)
         working-directory: backend
         run: python3 harness_month_leg_resolution.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -3214,6 +3227,28 @@ jobs:
         working-directory: backend
         shell: bash
         run: python3 harness_payout_structure.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # THE MONTH REVIEW PACK PROOF (index §COMMCALC-103) proves the pure half — the window and its
+  # part-finished-month default, the TWO comparability floors (absolute 0.10 AND half the window
+  # median, pinned against the LIVE LuxeLink NY ratios so that exactly October is refused), the
+  # three distinct absences, the store-identity fold — and then renders the payload through the REAL
+  # `notify.render` pack renderer, which is where "a value nobody measured must reach the chart as a
+  # GAP, never a zero bar" is actually provable. DB-free (no FastAPI, no clock, no database), but it
+  # takes reportlab, so by §19.25b it lives HERE and not in `carrier-vocab-guard`, which installs
+  # nothing.
+  month-review-pack-proof:
+    name: Month Review pack — the comparability floors, and an absence is never a zero (DB-free, the real renderer)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Install the backend's dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run the Month Review pack proof (window + part-month default; absolute AND relative comparability floors on the live NY ratios; three absences, never collapsed; the bar series keeps its GAP through the real renderer — index §COMMCALC-103)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_month_review.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
 
   pos-receipt-render-proof:
     name: POS receipts — one renderer, one declared format (DB-free, the real router)

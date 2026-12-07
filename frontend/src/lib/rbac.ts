@@ -212,6 +212,7 @@ const REPORT_TREES: [string, string][] = [
   ['/commcalc/targets/report-cards', 'commissions'],
   ['/commcalc/spiff-impact', 'commissions'],
   ['/commcalc/weekly-review', 'commissions'],
+  ['/commcalc/month-review', 'commissions'],
   ['/commcalc/month-focus', 'commissions'],
   ['/commcalc/accessory-target-plan', 'commissions'],
   ['/commcalc/product-mix', 'commissions'],
@@ -605,6 +606,13 @@ export const NAV: NavGroup[] = [
     // than a module tick of its own. `module` is kept for ⌘K/report grouping only; it grants nothing
     // on its own for this href (owner 2026-11-30: a regional manager reaches their own markets).
     { href: '/commcalc/weekly-review', label: 'Weekly Performance Review', icon: '📋', module: 'admin', tileOnly: true },
+    // MONTH REVIEW (owner ask 2026-12-07, index §COMMCALC-103) — every store, four months side by
+    // side, with each store's own profit and loss, and the same pack as an on-demand PDF. Owner,
+    // verbatim: *"i need this month over momnth pdf in the management dashboard as an on demand pdf
+    // in the same format"* and *"also need the p&l for each store for teh last 4 months"*. SAME
+    // GATE as the Weekly Performance Review, because it is the same kind of pack — per-store money
+    // for management — so this href is in REVIEW_GATED too and invents no gate of its own.
+    { href: '/commcalc/month-review', label: 'Month Review', icon: '📓', module: 'admin', tileOnly: true },
     // THIS MONTH'S FOCUS (owner ask 2026-10-09, index §63) — what the month is about, which pay type
     // is driving its spiffs, which stores have a target, the temporary spiffs on the table, and the
     // weekly check-in. Scoped ['all','market'] because the owner asked for "market manager or above";
@@ -1532,6 +1540,7 @@ export const REPORT_DIRECTORY: [string, string][] = [
   ['/commcalc/targets/report-cards', 'sales'],
   ['/commcalc/spiff-impact', 'comm'],
   ['/commcalc/weekly-review', 'comm'],
+  ['/commcalc/month-review', 'comm'],
   ['/commcalc/month-focus', 'comm'],
   ['/commcalc/accessory-target-plan', 'targets'],
   ['/commcalc/product-mix', 'sales'],
@@ -1813,9 +1822,17 @@ export function isSuperAdmin(perms: Permissions): boolean {
 //
 // The server refuses the read, the deck, the config and the on-demand run independently, and the
 // config WRITE and the on-demand run stay administrators-only.
-export function canOpenWeeklyReview(perms: Permissions): boolean {
+//
+// THE HREF IS AN ARGUMENT (2026-12-07), because this gate now serves TWO pages: the Weekly
+// Performance Review and the Month Review, both of which the server guards with the same
+// `_require_weekly_review`. A per-role override is a fact about a PAGE, so reading it off a
+// hard-coded href would have made every `/commcalc/month-review` grant and deny on the Roles
+// screen silently inert — the "default copied into data" class, in a mirror. Callers reach this
+// through REVIEW_GATED, which passes the item's own href.
+export function canOpenWeeklyReview(perms: Permissions,
+                                    href = '/commcalc/weekly-review'): boolean {
   if (isSuperAdmin(perms)) return true
-  const ov = perms?.pages?.['/commcalc/weekly-review']
+  const ov = perms?.pages?.[href]
   if (typeof ov === 'boolean') return ov
   return ['market', 'region', 'regional', 'all'].includes(perms?.scope || '')
 }
@@ -2078,7 +2095,7 @@ export function verticalPathOK(path: string, v: VerticalInfo | null | undefined)
 const MGMT_ONLY = new Set<string>(['/closing/management'])
 // Pages gated by `canOpenWeeklyReview` rather than by a module tick — the mirror of
 // `commcalc/weekly_review.review_access`, which admits two tiers an operational module cannot express.
-export const REVIEW_GATED = new Set<string>(['/commcalc/weekly-review'])
+export const REVIEW_GATED = new Set<string>(['/commcalc/weekly-review', '/commcalc/month-review'])
 export function canManage(perms: Permissions, href: string): boolean {
   if (isSuperAdmin(perms)) return true
   const ov = perms.pages?.[href]
@@ -2188,7 +2205,7 @@ export function canSeeItem(perms: Permissions, item: NavItem): boolean {
   if (MGMT_ONLY.has(item.href)) return canManage(perms, item.href)
   // A page whose server gate is NOT a module tick asks that gate's one mirror instead, the same way
   // MGMT_ONLY does — otherwise the sidebar and the server disagree in one direction or the other.
-  if (REVIEW_GATED.has(item.href)) return canOpenWeeklyReview(perms)
+  if (REVIEW_GATED.has(item.href)) return canOpenWeeklyReview(perms, item.href)
   // Per-function override wins (either direction) — lets an admin grant/deny each function per role.
   // It is checked BEFORE the item's scope tier: the docs (and the Roles UI) have always promised
   // "these per-function settings override the module/report toggles", but the scope gate used to
@@ -2232,7 +2249,7 @@ export function navBlockReason(perms: Permissions, item: NavItem): NavBlockReaso
       : { gate: 'scope', detail: 'management-only page (company-wide scope, or grant it per function)' }
   }
   if (REVIEW_GATED.has(item.href)) {
-    return canOpenWeeklyReview(perms) ? null
+    return canOpenWeeklyReview(perms, item.href) ? null
       : { gate: 'scope', detail: 'administrators, and managers at market level or wider (who see the company pack and only their own assigned markets) — or tick this function to grant it anyway' }
   }
   const ov = perms.pages?.[item.href]
