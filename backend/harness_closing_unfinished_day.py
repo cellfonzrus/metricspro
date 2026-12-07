@@ -207,7 +207,7 @@ check("E5 and takes no client: every function is handed rows the caller already 
 print("\n== F. the real endpoint hands back what the rep typed ==")
 
 
-def db_with(tries, closing=None, resume_cols=True):
+def db_with(tries, closing=None, resume_cols=True, caller="Rana"):
     db = FakeDB()
     cols = ["id", "org_id", "close_date", "period", "store_code", "store_address", "sfid",
             "employee_name", "attempt_no", "entered_cash", "entered_credit",
@@ -234,13 +234,41 @@ def db_with(tries, closing=None, resume_cols=True):
     db.tables["store_aliases"] = [
         {"org_id": HOUSE, "alias": "1800 Great Neck rd", "store_code": "B-1800"},
     ]
+    # WHOSE closing this is (index §CORE-72, 2026-12-07). `closing_resume` now asks
+    # `_require_own_person` before it reads anything, because the employee name arrives in the QUERY
+    # STRING and the access probe measured a confined rep reading a COLLEAGUE's turned-back entry
+    # with it. So this harness must drive the endpoint AS SOMEBODY — which is the honest shape
+    # anyway: every live request carries a token, and a harness that could only pass by having no
+    # caller was proving the endpoint against the one input production never sends.
+    db.declared["app_users"] = ["id", "auth_id", "org_id", "role", "full_name", "employee_id",
+                                "super_admin", "is_active"]
+    db.declared["roles"] = ["id", "org_id", "name", "permissions"]
+    db.declared["employees"] = ["id", "org_id", "employee_id", "name", "home_store", "is_active"]
+    db.tables["app_users"] = [{"id": "u-rana", "auth_id": "uid-rana", "org_id": HOUSE,
+                               "role": "sales_rep", "full_name": caller, "employee_id": "E117",
+                               "super_admin": False, "is_active": True}]
+    db.tables["roles"] = [{"id": "r-rep", "org_id": HOUSE, "name": "sales_rep",
+                           "permissions": {"scope": "self", "people_visibility": "self"}}]
+    db.tables["employees"] = [{"id": "e-rana", "org_id": HOUSE, "employee_id": "E117",
+                               "name": caller, "home_store": "B-117", "is_active": True}]
+    import app.modules.core.router as _core_router
+    import app.core.tenant_middleware as _tm
+    _core_router._uid_from_token = lambda a: ("uid-rana" if str(a or "").strip() else None)
+    _tm.caller_app_user = lambda uid, cols="*": next(
+        (u for u in db.tables["app_users"] if u["auth_id"] == uid), None)
     cr.sb = lambda: db
     cr.get_supabase = lambda: db
     return db
 
 
+# Rana's own token. Passed on every call below, so each F check is driven by the person whose entry
+# it is — and F8 proves the gate is really there rather than assumed.
+RANA = "Bearer rana"       # whoever `db_with(caller=…)` seeded
+
+
 db_with([try_row(1, acc_sale=434.0, upgrade_count=3, remarks="4 trade ins"), try_row(2)])
-_res = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01")
+_res = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01",
+                         authorization=RANA)
 check("F1 the endpoint reports awaiting_correction for the reported store-day",
       _res["state"] == ud.AWAITING_CORRECTION)
 check("F2 and hands back the money the rep entered", _res["resume"]["t_cash"] == 2826.0
@@ -253,12 +281,14 @@ check("F5 nor the gate's over/short direction",
 
 db_with([try_row(1)], closing={"id": "c1", "org_id": HOUSE, "close_date": "2026-10-01",
                                "store_code": "B-117", "employee_name": "Rana"})
-_res2 = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01")
+_res2 = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01",
+                         authorization=RANA)
 check("F6 a day already closed offers nothing to resume",
       _res2["state"] == ud.FINISHED and _res2["resume"] == {})
 
 db_with([try_row(0, refused=True, blocked=False)])
-_res3 = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01")
+_res3 = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01",
+                         authorization=RANA)
 check("F7 a submit turned away before the gate has nothing of the rep's to hand back",
       _res3["state"] == ud.TURNED_AWAY and _res3["resume"] == {})
 
@@ -266,8 +296,26 @@ db_with([])
 check("F8 no store or no name -> a clean not_started, never an exception",
       cr.closing_resume(store_code=None, employee_name=None)["state"] == ud.NOT_STARTED)
 check("F9 a store-day nobody touched -> not_started",
-      cr.closing_resume(store_code="B-117", employee_name="Rana",
-                        close_date="2026-10-01")["state"] == ud.NOT_STARTED)
+      cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01",
+                        authorization=RANA)["state"] == ud.NOT_STARTED)
+# §CORE-72, proved HERE too and not only in the integration tests: the endpoint is reached by a
+# person, and a person who is not the one named gets nothing. A harness that could pass only by
+# having no caller at all was proving this endpoint against the one input production never sends.
+db_with([try_row(1, acc_sale=434.0)])
+try:
+    cr.closing_resume(store_code="B-117", employee_name="Someone Else", close_date="2026-10-01",
+                      authorization=RANA)
+    _refused = False
+except Exception as _e:
+    _refused = getattr(_e, "status_code", None) == 403
+check("F9b a colleague's name is REFUSED, not answered (§CORE-72)", _refused)
+try:
+    cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01",
+                      authorization="")
+    _anon = False
+except Exception as _e:
+    _anon = getattr(_e, "status_code", None) == 403
+check("F9c and a caller nobody could identify is refused too", _anon)
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n== G. degrade — migration 1052 not run ==")
@@ -287,7 +335,8 @@ check("G2 and it keeps the money and the variance the gate acted on",
       and _logged[0]["blocked"] is True)
 check("G3 the non-money fields are simply absent, so the form falls back to empty",
       not any(k in _logged[0] for k in ud.ENTRY_COLUMNS))
-_res4 = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01")
+_res4 = cr.closing_resume(store_code="B-117", employee_name="Rana", close_date="2026-10-01",
+                         authorization=RANA)
 check("G4 and the state is still right pre-migration", _res4["state"] == ud.AWAITING_CORRECTION)
 
 db = db_with([])
@@ -412,18 +461,19 @@ _db = db_with([try_row(1, store_code="1800GreatNeckRd", employee_name="Leslie Ma
                        blocked=False, accepted=True)],
               closing={"id": "c1", "org_id": HOUSE, "close_date": "2026-10-01",
                        "store_code": "B-1800", "employee_name": "Leslie Martinez",
-                       "t_cash": 418.0})
+                       "t_cash": 418.0},
+              caller="Leslie Martinez")
 _res = cr.closing_resume(store_code="1800GreatNeckRd", employee_name="Leslie Martinez",
-                         close_date="2026-10-01", org_id=HOUSE)
+                         close_date="2026-10-01", org_id=HOUSE, authorization=RANA)
 check("I4 a day CLOSED under the canonical code reads as finished from the twin spelling",
       _res.get("state") == ud.FINISHED, detail=str(_res))
 check("I4b and nothing of the rep's is offered back for a day that is already closed",
       not _res.get("resume"))
 # ...and the converse still works: a genuinely unfinished day is still offered back.
 _db = db_with([try_row(1, store_code="1800GreatNeckRd", employee_name="Leslie Martinez",
-                       acc_sale=120.0)])
+                       acc_sale=120.0)], caller="Leslie Martinez")
 _res2 = cr.closing_resume(store_code="B-1800", employee_name="Leslie Martinez",
-                          close_date="2026-10-01", org_id=HOUSE)
+                          close_date="2026-10-01", org_id=HOUSE, authorization=RANA)
 check("I4c while a day with tries and no closing is still resumable from EITHER spelling",
       _res2.get("state") == ud.AWAITING_CORRECTION and _res2["resume"].get("acc_sale") == 120.0,
       detail=str(_res2))
