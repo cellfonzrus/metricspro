@@ -55330,6 +55330,89 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
                              headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
+@router.post("/weekly-review/run-now")
+async def run_weekly_review_now(as_of: str = "", authorization: str = Header(default=""),
+                                org_id: str = ORG_ID):
+    """GENERATE THE PACK NOW and store the snapshot — the button on the report (owner: *"is there
+    any way we can make this on demand"* / *"let us make it on demand"*). Writes nothing but the
+    snapshot: no money, no config, no pay.
+
+    ADMINISTRATORS ONLY, and the snapshot is why: this stores THE TENANT'S pack for the week, whole
+    — every market, consolidated. A covered caller's own review is recomputed on open (the Refresh
+    button), which is the same figures without writing somebody else's markets into the tenant's
+    record of the week."""
+    require_org(org_id)
+    caller, _access, _covered = _require_weekly_review(authorization, org_id,
+                                                        admin_only=True)
+    client = sb()
+    cfg, _s = _weekly_review_config(client, org_id)
+    from datetime import datetime as _dtm, timezone as _tzc
+    pack = await _weekly_review_pack(client, org_id, authorization,
+                                     (as_of or _dtm.now(_tzc.utc).date().isoformat())[:10], cfg)
+    stored = _weekly_review_store_run(client, org_id, pack,
+                                      generated_by=str((caller or {}).get("role") or ""))
+    return {**pack, "stored": stored, "generated": True}
+
+
+@router.post("/weekly-review/run-due")
+async def run_weekly_review_due(dry_run: bool = False, org_id_filter: str = "",
+                                x_notify_secret: str = Header(default="")):
+    """THE STANDING WEEKLY RUN — generate each tenant's pack on ITS declared closing day, so the
+    Monday review with the district managers opens a pack that was already made (owner 2026-11-16).
+
+    Registered as one `cron.schedule` line that calls this daily; a tenant whose closing weekday is
+    not today is skipped, which keeps the cadence in the tenant's config rather than in the schedule.
+    NEVER raises: one tenant's failure cannot stop another's pack.
+
+    THE GATE IS THE SWEEP GATE, not the review's admin gate. This route reads EVERY tenant under the
+    root client — there is no caller whose own org could scope it — so it is guarded exactly as every
+    other pg_cron entrypoint in the house is (`NOTIFY_RUN_SECRET`, `core.run_secret`). Without that,
+    an anonymous stranger could name another tenant in `org_id_filter`, read back its coverage and
+    make the server build every tenant's pack on demand."""
+    from datetime import datetime as _dtm, timezone as _tzc
+    if not verify_notify_secret(x_notify_secret):
+        raise HTTPException(403, "forbidden")
+    root = get_supabase()
+    try:
+        tenants = root.schema("storeops").table("tenants").select("org_id").execute().data or []
+    except Exception:
+        tenants = []
+    if org_id_filter:
+        tenants = [t for t in tenants if str(t.get("org_id")) == str(org_id_filter)]
+    results = []
+    for t in tenants:
+        oid = t.get("org_id")
+        if not oid:
+            continue
+        try:
+            cfg, _s = _weekly_review_config(root, oid)
+            if not cfg.get("weekly_run_enabled"):
+                results.append({"org_id": oid, "skipped": "the standing run is off"})
+                continue
+            try:
+                from app.modules.storeops.router import _biz_tz_for
+                today = _dtm.now(_tzc.utc).astimezone(_biz_tz_for(oid)).date()
+            except Exception:
+                today = _dtm.now(_tzc.utc).date()
+            if today.weekday() != int(cfg["week_ends_on"]):
+                results.append({"org_id": oid, "skipped": "not this tenant's closing day"})
+                continue
+            pack = await _weekly_review_pack(root, oid, "", today.isoformat(), cfg)
+            stored = False if dry_run else _weekly_review_store_run(root, oid, pack,
+                                                                    generated_by="weekly run")
+            # The coverage block whole, rather than its counts spelled out again here: the state
+            # words have ONE home (`weekly_review.MEASURED` / `NOT_MEASURED`) and a sweep's log is
+            # not a second place to keep them.
+            results.append({"org_id": oid, "week_ending": pack["week"]["week_ending"],
+                            "stored": stored, "coverage": pack["company"]["coverage"]})
+        except Exception as e:
+            results.append({"org_id": oid, "error": str(e)[:200]})
+    return {"ran": len(results), "dry_run": bool(dry_run), "results": results}
+
+
+# END WEEKLY PERFORMANCE REVIEW — nothing below this line is part of the Monday review pack.
+
+
 # ── THE MONTH REVIEW PACK (owner 2026-12-06, index §COMMCALC-103) ────────────────────────────────
 # *"i need this month over momnth pdf in the management dashboard as an on demand pdf in the same
 # format"* + *"also need the p&l for each store for teh last 4 months"*.
@@ -55578,88 +55661,6 @@ def month_review_pdf(period: str = "", months: int = 4, stores: str = "", market
     return StreamingResponse(BytesIO(data), media_type=mime,
                              headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
-
-@router.post("/weekly-review/run-now")
-async def run_weekly_review_now(as_of: str = "", authorization: str = Header(default=""),
-                                org_id: str = ORG_ID):
-    """GENERATE THE PACK NOW and store the snapshot — the button on the report (owner: *"is there
-    any way we can make this on demand"* / *"let us make it on demand"*). Writes nothing but the
-    snapshot: no money, no config, no pay.
-
-    ADMINISTRATORS ONLY, and the snapshot is why: this stores THE TENANT'S pack for the week, whole
-    — every market, consolidated. A covered caller's own review is recomputed on open (the Refresh
-    button), which is the same figures without writing somebody else's markets into the tenant's
-    record of the week."""
-    require_org(org_id)
-    caller, _access, _covered = _require_weekly_review(authorization, org_id,
-                                                        admin_only=True)
-    client = sb()
-    cfg, _s = _weekly_review_config(client, org_id)
-    from datetime import datetime as _dtm, timezone as _tzc
-    pack = await _weekly_review_pack(client, org_id, authorization,
-                                     (as_of or _dtm.now(_tzc.utc).date().isoformat())[:10], cfg)
-    stored = _weekly_review_store_run(client, org_id, pack,
-                                      generated_by=str((caller or {}).get("role") or ""))
-    return {**pack, "stored": stored, "generated": True}
-
-
-@router.post("/weekly-review/run-due")
-async def run_weekly_review_due(dry_run: bool = False, org_id_filter: str = "",
-                                x_notify_secret: str = Header(default="")):
-    """THE STANDING WEEKLY RUN — generate each tenant's pack on ITS declared closing day, so the
-    Monday review with the district managers opens a pack that was already made (owner 2026-11-16).
-
-    Registered as one `cron.schedule` line that calls this daily; a tenant whose closing weekday is
-    not today is skipped, which keeps the cadence in the tenant's config rather than in the schedule.
-    NEVER raises: one tenant's failure cannot stop another's pack.
-
-    THE GATE IS THE SWEEP GATE, not the review's admin gate. This route reads EVERY tenant under the
-    root client — there is no caller whose own org could scope it — so it is guarded exactly as every
-    other pg_cron entrypoint in the house is (`NOTIFY_RUN_SECRET`, `core.run_secret`). Without that,
-    an anonymous stranger could name another tenant in `org_id_filter`, read back its coverage and
-    make the server build every tenant's pack on demand."""
-    from datetime import datetime as _dtm, timezone as _tzc
-    if not verify_notify_secret(x_notify_secret):
-        raise HTTPException(403, "forbidden")
-    root = get_supabase()
-    try:
-        tenants = root.schema("storeops").table("tenants").select("org_id").execute().data or []
-    except Exception:
-        tenants = []
-    if org_id_filter:
-        tenants = [t for t in tenants if str(t.get("org_id")) == str(org_id_filter)]
-    results = []
-    for t in tenants:
-        oid = t.get("org_id")
-        if not oid:
-            continue
-        try:
-            cfg, _s = _weekly_review_config(root, oid)
-            if not cfg.get("weekly_run_enabled"):
-                results.append({"org_id": oid, "skipped": "the standing run is off"})
-                continue
-            try:
-                from app.modules.storeops.router import _biz_tz_for
-                today = _dtm.now(_tzc.utc).astimezone(_biz_tz_for(oid)).date()
-            except Exception:
-                today = _dtm.now(_tzc.utc).date()
-            if today.weekday() != int(cfg["week_ends_on"]):
-                results.append({"org_id": oid, "skipped": "not this tenant's closing day"})
-                continue
-            pack = await _weekly_review_pack(root, oid, "", today.isoformat(), cfg)
-            stored = False if dry_run else _weekly_review_store_run(root, oid, pack,
-                                                                    generated_by="weekly run")
-            # The coverage block whole, rather than its counts spelled out again here: the state
-            # words have ONE home (`weekly_review.MEASURED` / `NOT_MEASURED`) and a sweep's log is
-            # not a second place to keep them.
-            results.append({"org_id": oid, "week_ending": pack["week"]["week_ending"],
-                            "stored": stored, "coverage": pack["company"]["coverage"]})
-        except Exception as e:
-            results.append({"org_id": oid, "error": str(e)[:200]})
-    return {"ran": len(results), "dry_run": bool(dry_run), "results": results}
-
-
-# END WEEKLY PERFORMANCE REVIEW — nothing below this line is part of the Monday review pack.
 # `harness_weekly_review.py` slices this file from the review's own banner and used to read to EOF,
 # so the FIRST thing appended after it was audited as review code: three of that lock's checks went
 # red on the §COMMCALC-88 endpoint below, which reads no payroll and is not a review route at all. A
