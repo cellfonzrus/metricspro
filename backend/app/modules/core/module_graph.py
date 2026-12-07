@@ -1934,6 +1934,11 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/accessory_money_drilldown.py': ('_lineage',),
             'app/modules/commcalc/accessory_order_drilldown.py': ('_lin',),
             'app/modules/commcalc/activation_count_drilldown.py': ('_lineage',),
+            # §COMMCALC-105 — the arrivals board asks BOTH lineage facts about each landing: will
+            # any report read it (`reader_reach`) and where is it shown (`reader_surface`). It
+            # states no answer of its own, which is the point: a verdict copied here would be the
+            # second home of the fact that hid the defect.
+            'app/modules/commcalc/arrival_api.py': ('_lineage',),
             'app/modules/commcalc/auto_calc.py': ('_lineage',),
             'app/modules/commcalc/carrier_owed_drilldown.py': ('_lineage',),
             'app/modules/commcalc/carrier_pay_drilldown.py': ('_lineage',),
