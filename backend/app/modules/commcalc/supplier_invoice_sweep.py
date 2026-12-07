@@ -49,7 +49,7 @@ _LAND_COLS = ("org_id", "source_id", "supplier_key", "report_key", "invoice_numb
               "shipment_key", "counter_ref", "counter_key", "service", "service_key", "quantity",
               "weight", "amount", "source_line")
 
-# THE INVOICE ITSELF, as opposed to its lines (§COMMCALC-103). Owner 2026-12-07: *"and also for
+# THE INVOICE ITSELF, as opposed to its lines (§COMMCALC-101). Owner 2026-12-07: *"and also for
 # payment purposes"*. A statement states three money facts about ITSELF — what this period bills,
 # what earlier periods still owe, and the total it will take — and none of them is a line. Summing
 # the lines is not the same fact and must not be made to stand in for it: a line this reader could

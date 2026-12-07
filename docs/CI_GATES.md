@@ -29,11 +29,11 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `module-graph-guard.yml` | 2 | `pull_request`, `push`, `workflow_dispatch` |
 | `org-scope-guard.yml` | 19 | `pull_request`, `push`, `workflow_dispatch` |
 | `security.yml` | 18 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
-| `tests.yml` | 20 | `pull_request`, `push`, `workflow_dispatch` |
+| `tests.yml` | 21 | `pull_request`, `push`, `workflow_dispatch` |
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 703 gates
+## Gated — 706 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -74,6 +74,7 @@ the Runs on column is how you can tell.
 | `harness_approvals_engine.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_approvals_gate.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_approved_hours.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_archive_read.py` | `tests.yml` | An invoice we cannot read is not an empty invoice (lock) (`supplier-invoice-ingest-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_asset_b2b_inventory_value.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_asset_filter_options_aggregate.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_asset_market_filter.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -220,6 +221,7 @@ the Runs on column is how you can tell.
 | `harness_declared_report_capture.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_declared_sign_every_landing.py` | `carrier-vocab-guard.yml` | Store-takeover evaluation proof (DB-free, the real booking homes) (`store-takeover-eval-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_declared_tender_legs.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_delivered_report_door.py` | `tests.yml` | An invoice we cannot read is not an empty invoice (lock) (`supplier-invoice-ingest-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_demand_projection.py` | `carrier-vocab-guard.yml` | Demand-projection one-home lock (one answer to "how many will sell next") (`demand-projection-one-home`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_deposit_accountability.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_deposit_recon.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -656,6 +658,7 @@ the Runs on column is how you can tell.
 | `harness_subject_set_lock.py` | `security.yml` | A guard that goes blind fails CI (derived subject sets) (`subject-set`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_super_admin_toolbox.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_supplier_invoice_feed.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_supplier_invoice_statement.py` | `tests.yml` | An invoice we cannot read is not an empty invoice (lock) (`supplier-invoice-ingest-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_supply_favorites_moq.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_supply_ordering.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_supply_sweep_login.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |

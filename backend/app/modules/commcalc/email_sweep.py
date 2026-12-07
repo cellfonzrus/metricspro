@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from email.header import decode_header
 
 from app.core import body_limit as _bounds        # the one home for "how large may a payload be"
-from app.modules.commcalc import archive_read as _archive  # THE one home for "what is in this archive" (§COMMCALC-103)
+from app.modules.commcalc import archive_read as _archive  # THE one home for "what is in this archive" (§COMMCALC-101)
 from app.modules.commcalc.ftp_sweep import match_upload_type  # shared glob → upload_type logic
 from app.modules.commcalc import data_lineage_registry as _lineage  # replaces_whole_period (pure data)
 
@@ -229,7 +229,7 @@ def _sniff_csv(payload):
 def _is_zip_archive(fname, payload):
     """True when a part is a real archive we should unwrap — NOT an .xlsx (which is also a PK zip).
 
-    DEREFERENCED, never re-answered: `archive_read.looks_like_archive` (§COMMCALC-103). This sweep
+    DEREFERENCED, never re-answered: `archive_read.looks_like_archive` (§COMMCALC-101). This sweep
     used to decide it here, and that is where the fact that an archive can be PASSWORD-PROTECTED
     had nowhere to live.
     """
@@ -301,7 +301,7 @@ def _attachments(msg, *, archive_password=None, problems=None):
         disp = (leaf["disposition"] or "").lower()
 
         # (1) A real .zip → unwrap and yield the inner data files. A member that could NOT be
-        #     opened is REPORTED, never skipped into silence (§COMMCALC-103).
+        #     opened is REPORTED, never skipped into silence (§COMMCALC-101).
         if _is_zip_archive(fname, payload):
             _files, _probs = _unzip_data(payload, password=archive_password)
             if problems is not None:
@@ -453,7 +453,7 @@ def fetch_new_attachments(cfg, already, unrouted=None, superseded=None, problems
 
     `problems` (optional list): if provided, every one-sentence reason a member of an ARCHIVE
     attachment could not be opened is appended — a password that is not stored, a password that was
-    refused, a compression this server cannot read (§COMMCALC-103). The caller journals them, because
+    refused, a compression this server cannot read (§COMMCALC-101). The caller journals them, because
     the alternative is what this used to do: report an archive with nothing in it, every week.
 
     `superseded` (optional list): if provided, backlog collapse is ENABLED — see `_collapse_superseded`.

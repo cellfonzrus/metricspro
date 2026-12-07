@@ -679,6 +679,15 @@ FACTS: dict[str, dict] = {
             # the report editor (§COMMCALC-48) folds a capture's suggested filter in only where the row
             # has no filter meaning the same thing, and "the same thing" is this rule, not a second one
             'app/modules/commcalc/report_declaration.py': ('_rc',),
+            # §COMMCALC-101: the PDF reader asks the SAME question of a heading it has measured off a
+            # typeset page as every other feed asks of a header row, and it is a READER — the
+            # vocabulary it matches against is handed in by the feed, so no statement's words live
+            # here. A second matcher there would have made a heading match one way on a PDF and
+            # another way on a workbook of the same report.
+            'app/modules/commcalc/pdf_table.py': ('rc',),
+            # the invoice sweep normalizes a statement block through the same home its own feed
+            # module uses, rather than re-reading the headings it was handed
+            'app/modules/commcalc/supplier_invoice_sweep.py': ('rc',),
         },
     },
     # ── §COMMCALC-47 — where a click on the live screen lands ────────────────────────────────────
@@ -989,8 +998,12 @@ FACTS: dict[str, dict] = {
             # feed ends up dispatchable with no door (§12a.2a)
             'app/modules/commcalc/connector_registry.py': ('SUPPLIER_INVOICE_CONNECTOR',),
             # the dispatcher; the reconciliation that reads these rows is not built yet
-            # (§COMMCALC-38.8 states that plainly rather than implying it shipped)
-            'app/modules/commcalc/router.py': ('_SUPPLIER_INVOICE_CONNECTOR', 'sis'),
+            # (§COMMCALC-38.8 states that plainly rather than implying it shipped). `_supplier_invoice_sweep`
+            # joined 2026-12-07 (§COMMCALC-101): the DELIVERED-report registry names the module once,
+            # by its own CONNECTOR, so an invoice that arrives by email or by hand lands through the
+            # same ingest the pull uses instead of through a second door.
+            'app/modules/commcalc/router.py': ('_SUPPLIER_INVOICE_CONNECTOR', '_supplier_invoice_sweep',
+                                               'sis'),
         },
     },
     'pos_report_declared_metric': {

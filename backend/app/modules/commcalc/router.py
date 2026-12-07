@@ -41023,7 +41023,7 @@ def _report_name_glob(name):
     return "*" + "*".join(words) + "*"
 
 
-# WHICH CONNECTOR KINDS DECLARE REPORTS A DELIVERED FILE CAN LAND IN — the one home (§COMMCALC-103).
+# WHICH CONNECTOR KINDS DECLARE REPORTS A DELIVERED FILE CAN LAND IN — the one home (§COMMCALC-101).
 #
 # THE CLASS, found 2026-12-07. `_portal_report_routes` asked `data_source` for ONE processor, named
 # by one module's constant, so "a report declared on a source has a door the email and FTP sweeps
@@ -41037,10 +41037,20 @@ def _report_name_glob(name):
 # `_SOURCE_SCRAPERS` below, for the same reason. `harness_delivered_report_door.py` fails the build
 # if a module grows the `ingest_report` + `report_specs` + `CONNECTOR` contract and is not here or
 # excused in writing, so the third feed of this shape cannot repeat it.
+#: Said when a declared report has no ingest module behind it. Never a guess at which one it meant.
+_DELIVERY_NO_DOOR = ("This report is declared on a source whose kind has no ingest behind it, so the "
+                     "file was not landed. Nothing was guessed at.")
+
 _DELIVERY_INGESTS = {}
 _DELIVERY_INGESTS[_pos_report_sweep.CONNECTOR] = _pos_report_sweep
 from app.modules.commcalc import supplier_invoice_sweep as _supplier_invoice_sweep  # noqa: E402
 _DELIVERY_INGESTS[_supplier_invoice_sweep.CONNECTOR] = _supplier_invoice_sweep
+# THE SIBLING FOUND BY LOOKING FOR IT, not by a third feed arriving. The processor's per-store back
+# office supplies the very same contract, so its reports could already arrive as an email attachment
+# or a hand upload and had the same missing door. Registered rather than excused: an exemption is
+# where the next patchwork hides.
+from app.modules.commcalc import processor_backoffice_sweep as _processor_backoffice_sweep  # noqa: E402
+_DELIVERY_INGESTS[_processor_backoffice_sweep.CONNECTOR] = _processor_backoffice_sweep
 
 
 def _portal_report_routes(client, org_id):
@@ -41060,6 +41070,7 @@ def _portal_report_routes(client, org_id):
     A key DECLARED TWICE across two sources is refused rather than guessed (`None` for that key, and
     the sweep reports it): "which source does this attachment belong to" has no answer then, and
     landing it under whichever row came back first would attribute one store's figures to another."""
+    from app.modules.commcalc import portal_report_pull as _prp
     out, clashes = {}, set()
     try:
         rows = _ds_rows(client.schema("commcalc").table("data_source").select("*")
@@ -41075,7 +41086,10 @@ def _portal_report_routes(client, org_id):
         except Exception:
             continue
         for spec in specs:
-            key = _pos_report_sweep.spec_key(spec)
+            # THE one home for "which declared report is this" (`portal_report_pull.report_key`),
+            # asked directly rather than through one feed's alias — every adapter's `spec_key`
+            # dereferences it, so reaching for one of them here only hid which module answers.
+            key = _prp.report_key(spec)
             if not key:
                 continue
             if key in out and (out[key] or {}).get("src", {}).get("id") != src.get("id"):
@@ -41142,7 +41156,11 @@ def _deliver_to_portal_report(client, org_id, upload_type, payload, routes, *, f
                            "answer to which one this attachment belongs to. Rename one of them.")}
     # THE FEED'S OWN INGEST, named by the route rather than by this function — the delivery is a
     # transport question and WHICH ingest a declared report lands in is the feed's.
-    mod = route.get("mod") or _pos_report_sweep
+    mod = route.get("mod")
+    if mod is None:
+        # A route with no module is a registry that has lost its entry. Falling back to ONE of the
+        # modules would land an invoice through the POS-report parser and report success.
+        return {"delivered": False, "note": _DELIVERY_NO_DOOR}
     try:
         out = mod.ingest_report(client, org_id, route["src"],
                                 (route["src"] or {}).get("processor"), route["spec"],
@@ -52698,27 +52716,34 @@ async def upload_pos_report(file: UploadFile = File(...), source_id: str = Form(
     if not rows:
         raise HTTPException(404, "That data source was not found for this company.")
     src = rows[0]
-    if str(src.get("processor") or "") != _pos_report_sweep.CONNECTOR:
-        raise HTTPException(400, "That data source is not a back-office POS report login, so this "
-                                 "file has nothing to land under. Pick the POS report source.")
-    specs = _pos_report_sweep.report_specs(src.get("processor"), src_row=src) or []
-    want = _pos_report_sweep.spec_key(report_key) if report_key else ""
-    spec = next((s for s in specs if _pos_report_sweep.spec_key(s) == want), None) if want else None
+    # WHICH INGEST THIS SOURCE'S FILES GO THROUGH — the registry, not one module. Hard-wired to the
+    # POS-report connector, this door refused the owner's weekly carrier invoice outright: the only
+    # hand upload on the platform for a DELIVERED report worked for exactly one of the three feeds
+    # that answer the same contract. Same class as `_deliver_to_portal_report`, same registry.
+    mod = _DELIVERY_INGESTS.get((src.get("processor") or "").strip())
+    if mod is None:
+        raise HTTPException(400, "That data source is not a kind whose reports can be landed from a "
+                                 "file. It accepts: %s."
+                            % ", ".join(sorted(_DELIVERY_INGESTS)))
+    from app.modules.commcalc import portal_report_pull as _prp
+    specs = mod.report_specs(src.get("processor"), src_row=src) or []
+    want = _prp.report_key(report_key) if report_key else ""
+    spec = next((s for s in specs if _prp.report_key(s) == want), None) if want else None
     if spec is None:
         if want:
             raise HTTPException(400, "This source declares no report called %r. It declares: %s."
-                                % (report_key, ", ".join(_pos_report_sweep.spec_key(s) for s in specs)
+                                % (report_key, ", ".join(_prp.report_key(s) for s in specs)
                                    or "(none yet)"))
         if len(specs) != 1:
             raise HTTPException(400, "Say which of this source's declared reports this file is: %s."
-                                % (", ".join(_pos_report_sweep.spec_key(s) for s in specs)
+                                % (", ".join(_prp.report_key(s) for s in specs)
                                    or "(this source declares no reports yet)"))
         spec = specs[0]
     payload = await file.read()
     if not payload:
         raise HTTPException(400, "That file is empty.")
-    out = _pos_report_sweep.ingest_report(client, org_id, src, src.get("processor"), spec,
-                                          payload, filename=getattr(file, "filename", "") or "")
+    out = mod.ingest_report(client, org_id, src, src.get("processor"), spec,
+                            payload, filename=getattr(file, "filename", "") or "")
     out["source_id"] = source_id
     out["delivered_as"] = "upload"
     # WHERE THE DATA WENT (owner 2026-12-02: *"a link where the data is uploaded should be given to the
@@ -52726,7 +52751,10 @@ async def upload_pos_report(file: UploadFile = File(...), source_id: str = Form(
     # (landing_identity) over the table THIS ingest writes — read off the sweep module rather than
     # spelled here, so a table rename cannot leave the link pointing at nothing. The screens come back
     # as ScreenLink KEYS, exactly as `shows_in` does everywhere else; the href is the frontend's.
-    out["shows_in"] = _landing.shows_in_for_table(_pos_report_sweep.TABLE)
+    # Read off THE MODULE THAT LANDED IT, so a feed that writes somewhere else links there — and a
+    # feed that declares no single table says nothing rather than pointing at another feed's screens.
+    table = getattr(mod, "TABLE", "")
+    out["shows_in"] = _landing.shows_in_for_table(table) if table else []
     return out
 
 

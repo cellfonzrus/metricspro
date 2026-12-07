@@ -1,4 +1,4 @@
-"""Proof harness: AN ARCHIVE WE CANNOT OPEN IS NOT AN EMPTY ARCHIVE — one home (§COMMCALC-103).
+"""Proof harness: AN ARCHIVE WE CANNOT OPEN IS NOT AN EMPTY ARCHIVE — one home (§COMMCALC-101).
 
 WHY THIS EXISTS. Sanjot, 2026-12-07: *"i added a billing invoice as a email ingest from the ups
 billing which will come every week in a zip pdf file with a password"*. The mail sweep already

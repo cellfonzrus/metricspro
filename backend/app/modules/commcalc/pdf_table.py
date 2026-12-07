@@ -216,7 +216,9 @@ def _words(page):
     """One page's words with their horizontal extent, or [] when the page cannot be read."""
     try:
         return [{"text": w["text"], "x0": float(w["x0"]), "x1": float(w["x1"]),
-                 "top": float(w["top"])} for w in (page.extract_words() or [])]
+                 "top": float(w["top"]),
+                 "height": abs(float(w["bottom"]) - float(w["top"]))}
+                for w in (page.extract_words() or [])]
     except Exception:
         return []
 
@@ -239,6 +241,46 @@ def _text_lines(words, tol=2.0):
     return out
 
 
+#: A heading's words are one PHRASE when they sit less than one em apart, and separate COLUMNS when
+#: they sit further. One em is the typographic fact, not a tuning knob: a space is about a quarter of
+#: an em in a proportional face, and a typeset table pads its columns by much more than a whole one.
+#: Measured on a two-line heading here, the inside-a-phrase gaps are 2.5pt at 9pt type and the
+#: narrowest gap between two real columns is 27pt — a tenfold separation, so the line sits in the
+#: gulf rather than near either side.
+#:
+#: WHY IT HAD TO BE ASKED. "Tracking Number / Parent ID" is one column printed over two lines. The
+#: word extractor split it, the second line's fragments overlapped nothing on the first, and it
+#: became three columns — so `shipment_ref` bound to the left third of its own heading while every
+#: tracking number, placed by its centre, landed in the middle third under no field at all. The
+#: recon key read as ABSENT on a document that prints it on every line, and the only sign was the
+#: warning that says a recon cannot match shipment-for-shipment. A reader that drops the one column
+#: a reconciliation is about, while reporting success on the money, is the §19.19 class.
+#:
+#: THE COST, STATED: two genuinely separate columns whose headings are printed less than an em apart
+#: merge into one, and the field of the right-hand one is then unclaimed. That is visible — the
+#: label becomes a concatenation and `blocks`'s `exact` test refuses it as a money heading — whereas
+#: the failure this replaces was silent.
+_EM_PER_SPACE_RUN = 1.0
+
+
+def _heading_runs(line):
+    """One heading line's words joined into PHRASES: `[{text, x0, x1, top}]`, left to right.
+
+    Consecutive words closer than one em (taken from the words' own printed height, so the document
+    calibrates this rather than a page size or a font name) are one phrase. See `_EM_PER_SPACE_RUN`.
+    """
+    out = []
+    for w in sorted(line.get("words") or (), key=lambda z: z["x0"]):
+        em = max(float(w.get("height") or 0.0), 1.0) * _EM_PER_SPACE_RUN
+        if out and (w["x0"] - out[-1]["x1"]) < em:
+            out[-1]["x1"] = max(out[-1]["x1"], w["x1"])
+            out[-1]["text"] = out[-1]["text"] + " " + w["text"]
+            continue
+        out.append({"text": w["text"], "x0": w["x0"], "x1": w["x1"], "top": line["top"],
+                    "height": float(w.get("height") or 0.0)})
+    return out
+
+
 def _cluster_columns(lines):
     """Stacked heading lines → the columns they declare: `[{label, x0, x1}]`, left to right.
 
@@ -247,7 +289,7 @@ def _cluster_columns(lines):
     """
     groups = []
     for line in lines:
-        for w in line["words"]:
+        for w in _heading_runs(line):
             hit = None
             for g in groups:
                 if w["x0"] <= g["x1"] and w["x1"] >= g["x0"]:

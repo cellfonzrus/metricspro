@@ -72,7 +72,7 @@ COLUMN_SYNONYMS = {
     "weight": ("weight", "billed weight", "actual weight", "dim weight"),
     "amount": ("billed charge", "net charge", "net amount", "total charge", "charge", "amount",
                "line total", "extended amount", "billed amount", "total"),
-    # THE TWO HALVES OF A DISCOUNTED CHARGE, added 2026-12-07 (§COMMCALC-103). A statement that
+    # THE TWO HALVES OF A DISCOUNTED CHARGE, added 2026-12-07 (§COMMCALC-101). A statement that
     # negotiates rates prints THREE money columns — what the charge would list at, the credit, and
     # what we are actually billed — and `amount` must be the last of those: it is the money that
     # leaves the bank account, so it is the money a reconciliation and a payment are about.
@@ -265,7 +265,7 @@ def totals_by_invoice(rows):
     return out
 
 
-# ── A TYPESET STATEMENT, AS OPPOSED TO AN EXPORT (§COMMCALC-103) ──────────────────────────────────
+# ── A TYPESET STATEMENT, AS OPPOSED TO AN EXPORT (§COMMCALC-101) ──────────────────────────────────
 # Owner, 2026-12-07: *"i added a billing invoice as a email ingest from the ups billing which will
 # come every week in a zip pdf file with a password"*.
 #
