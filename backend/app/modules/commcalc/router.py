@@ -43155,20 +43155,23 @@ def _recon_window(date_from, date_to, days):
 
 
 def _recon_rows(client, table, date_col, org_id, lo, hi):
-    """One landing table's rows inside the window, org-scoped at the QUERY and paged — never a
-    `.limit()` that silently truncates a month."""
-    out, off, page = [], 0, 1000
-    while True:
-        try:
-            chunk = (client.schema("commcalc").table(table).select("*")
-                     .eq("org_id", org_id).gte(date_col, lo).lte(date_col, hi)
-                     .range(off, off + page - 1).execute().data) or []
-        except Exception:
-            return out
-        out += chunk
-        if len(chunk) < page:
-            return out
-        off += page
+    """One landing table's rows inside the window, org-scoped at the QUERY.
+
+    READ THROUGH THE ONE HOME (`core/feed_read.read_all`, index §CORE-05/§19.48). Two facts this
+    reader must not re-derive, because both have already been wrong here in ways that read as a
+    smaller feed rather than as a failure:
+
+    * a paged read with no ORDER BY is not a read of the data — `range()` over an unordered set
+      serves one row twice and another never (measured live: 137,374 rows, 88,294 distinct), and
+    * a page loop that swallows its own exception turns a failed read into a short answer.
+
+    `read_all` applies the stable key on every page and raises `IncompleteRead` instead, which is
+    what this report wants: a reconciliation computed from part of a month is worse than no
+    reconciliation, because both sides would read as gaps.
+    """
+    return _feed_read.read_all(
+        lambda: client.schema("commcalc").table(table).select("*")
+        .eq("org_id", org_id).gte(date_col, lo).lte(date_col, hi))
 
 
 def _recon_store(row):

@@ -219,6 +219,26 @@ ok("_line_map" in src, "and so is each source's own declared wording")
 ok(src.index("scope_keyset") < src.index("_recon_picked"),
    "the token's reach is applied BEFORE the picked filters, so a filter can never widen it")
 
+# §H2  THE WINDOW'S ROWS ARE READ THROUGH THE ONE HOME FOR "ALL OF THIS FEED".
+# A paged read with no ORDER BY is not a read of the data: `OFFSET`/`range()` over an unordered set
+# lets the backend serve one row in two pages and another in none (measured live 2026-10-14 on
+# `prospect_feed_row`: 137,374 rows, 88,294 distinct). `core/feed_read.read_all` is the one home
+# that applies the stable key on every page and RAISES rather than returning a scrambled or partial
+# feed. This report's reader must dereference it, not re-type the loop.
+from app.modules.core import feed_read as FR  # noqa: E402
+rsrc = inspect.getsource(CR._recon_rows)
+ok("_feed_read.read_all" in rsrc,
+   "the recon's row reader dereferences core/feed_read.read_all, the one home for a complete read")
+ok(".range(" not in rsrc,
+   "…and does not cut its own pages, so it cannot page an unordered set")
+import ast as _ast, textwrap as _tw  # noqa: E402
+ok(not [n for n in _ast.walk(_ast.parse(_tw.dedent(rsrc))) if isinstance(n, _ast.ExceptHandler)],
+   "…and catches nothing, so a failed read raises IncompleteRead instead of reading as a smaller "
+   "feed (the word 'exception' in prose must not satisfy this — it is the PARSED body that is "
+   "checked)")
+ok(CR._feed_read is FR,
+   "control: the name the reader dereferences IS the one home module, not a copy")
+
 print("\n== §Z  NEGATIVE CONTROLS ==")
 eq(sr.reconcile([], [], catalog=CATALOG, invoice_line_map={}, pos_line_map={})["rows"], [],
    "control: nothing in, nothing out — no row is manufactured")
