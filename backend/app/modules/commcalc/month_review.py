@@ -75,6 +75,77 @@ NOT_TRADING = "not_trading"
 ABSOLUTE_FLOOR = 0.10
 RELATIVE_FLOOR = 0.5
 
+#: ─── THE REQUEST BUDGET ──────────────────────────────────────────────────────────────────────────
+#: A READ WHOSE COST GROWS WITH THE TENANT HAS A BUDGET, and a read that cannot finish inside it is
+#: not a slow report, it is a broken one. Measured against production 2026-12-07, after the owner
+#: reported the pack blank for one tenant and working for another:
+#:
+#: | | the sales half | ONE month's P&L | the whole 4-month pack |
+#: |---|---|---|---|
+#: | LuxeLink (24 stores) | 4.3s | 15.8s | **67s** — answers |
+#: | Cellfonz R Us (30 stores) | 12.3s | 55.1s | **267s** — never answers |
+#:
+#: `backend/Dockerfile` runs gunicorn with `--timeout 120`, so a request still working after two
+#: minutes has its worker KILLED. Nothing was wrong with the figures (built with no time limit the
+#: pack returns all 30 stores with every month's profit and loss) and nothing was wrong with the
+#: gate: the report simply could not finish, and a killed worker cannot say so, so the screen fell
+#: through to "no store in this scope traded". One tenant's pack answered in 67 seconds and
+#: another's never answered, which is the owner's 2026-10-30 rule in its purest form — the feature
+#: was finished for exactly one company.
+#:
+#: So the pack spends what it MAY, says plainly which months it did not reach (through the same
+#: `Unreadable` absence it already uses for a statement it could not read — never a zero), and the
+#: screen asks for those months one at a time, each of which is comfortably inside the budget on
+#: every tenant measured. Both decisions live HERE, pure and clock-free: the caller measures the
+#: time, this module decides what may be spent. A budget in the router would be a policy in an I/O
+#: function, and the next report would copy the loop without it.
+PL_BUDGET_S = 90.0
+
+#: WHY A SLICE AND NOT THE WHOLE 120s: the pack still has to fold, serialise and travel after the
+#: last statement lands. A budget equal to the worker timeout just moves the kill to the response.
+#: Locked by a unit test, because a later edit raising this to 120 would restore the defect.
+
+#: The reason a month that the budget did not reach carries. It says the request ran out of room —
+#: NOT that anything is wrong with the books — because the remedy is to ask again for that month,
+#: and a reader sent to check an upload for this would be sent to the wrong place.
+BUDGET_SPENT = ("this month's profit and loss takes longer than one request may spend, so it was "
+                "not worked out on this run — ask for this month on its own")
+
+
+def pl_order(months, asked=""):
+    """WHICH months' P&L a request may compute, NEWEST FIRST. PURE.
+
+    Newest first because the newest month is the one somebody opened the report to see, so a budget
+    spent part-way through leaves the most useful column computed rather than the oldest one.
+
+    `asked` is a caller's CSV subset — how the screen fills the columns in, one request per month.
+    Blank means every month in the window. A month outside the window is never computed: the budget
+    belongs to the window being shown, and a figure nothing displays is spend with no reader.
+    """
+    window = [str(m).strip() for m in (months or []) if str(m).strip()]
+    wanted = {x.strip() for x in str(asked or "").split(",") if x.strip()}
+    picked = [m for m in window if (not wanted or m in wanted)]
+    return sorted(set(picked), reverse=True)
+
+
+def may_start_another(*, elapsed_s, last_cost_s, budget_s=PL_BUDGET_S):
+    """Is there room for ONE MORE statement? PURE — the caller owns the clock.
+
+    Judged on what the LAST statement actually cost, which is the only honest predictor available
+    and needs no per-tenant configuration. The FIRST is always allowed (`last_cost_s is None`):
+    nothing has been measured, so nothing can be predicted, and a tenant whose single month is
+    slower than the whole budget must still be served that month rather than handed a pack with no
+    profit and loss in it at all.
+    """
+    if last_cost_s is None:
+        return True
+    try:
+        spent = float(elapsed_s or 0.0) + float(last_cost_s or 0.0)
+        return spent <= float(budget_s)
+    except (TypeError, ValueError):
+        return False
+
+
 #: The metrics whose counts come from `line_class`, i.e. from the org's declared classification
 #: FIELDS. Everything else in `METRICS` is counted from a department vocabulary or read from the
 #: statement, and is therefore unaffected by a blank classification column.

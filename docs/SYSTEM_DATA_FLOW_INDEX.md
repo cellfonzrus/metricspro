@@ -8373,6 +8373,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | Cash-chain STUCK AT | the FIRST stage, in chain order, that is not done (NULL = fully accounted) | `deposit_accountability.stage_chain` → `GET /closing/accountability-chain` (§48) |
 | Store-days a closing is EXPECTED from | active store, in the viewer's keyset, passing the screen's store/market filters × every day in the range — a roster fact, NOT a staffing fact (§48.5) | `deposit_accountability.expected_store_codes` × `date_span` → `GET /closing/accountability-chain`, and `not_closed` on `GET /closing/pickups` |
 | **Deposit / hand-over vs expected (per envelope)** | what management received (`cash_pickup`/`billpay_pickup.deposit_amount`, NULL = not recorded, never 0) against the ENVELOPE's own `amount` snapshot on its mig-1039 basis — never a re-derived store-day drawer total, which included the bill-payment cash collected on the other screen and flagged 7 of 8 true hand-overs on 2026-12-05. $1.00 tolerance (`pickup_actual.DISPOSITION_TOLERANCE`) | `pickup_actual.disposition_expected` + `disposition_match` → `POST /closing/pickup/deposit` + billpay sibling → stored `declared_amount` / `deposit_matched` / `deposit_flagged`, read by the deposit-accountability board. An uncomparable basis is neither flagged nor matched. Moves no money (§48.9) |
+| **Cash actually collected (per envelope, per store-day)** | the figure the DM or management RECORDED taking, from the first door that holds one — count at pickup (`cash_pickup.actual_picked_amount`, mig 949) → management's count (`envelope_count.counted_amount`, mig 936) → the deposit record (`deposit_amount`, mig 089/942) → the declared envelope, which reports `measured: false`. Asking only the first door made 88 cash + 55 bill-pay rows read as uncounted and the declaration stand in (B-559 2026-11-24: 190.00 recorded, 210.00 reported) | `pickup_actual.collected_figures` / `collected_total` (+ `envelope_report.mgmt_counted_by_envelope` for management's door) → `GET /closing/pickups`, `/closing/billpay-pickups`, `GET /closing/tender-recon-3way` (`stores[].collected`, the 5th leg — the three declared legs are untouched), the deposit-accountability board and the management share. The difference against the declaration is basis-gated by `billpay_netting.count_comparable`; the short/over verdict still asks the pickup count alone. Moves no money, no migration (§48.10) |
 | Actual cash picked from envelope (variance vs declared, per pickup) | `cash_pickup`/`billpay_pickup.actual_picked_amount` (mig `949`; NULL = not recorded, never 0) vs the declared `amount` snapshot; short/over/match = `envelope_report.count_fields` (the mig-936 truth table, reused) | `pickup_actual.row_variance` → `GET /closing/pickups`/`/billpay-pickups` variance fields + accountability day chips; RELIEVES `_cash_position_core` (→ mig-938 BS store-cash) ONLY under `cash_pickup_config.pickup_actual_relieves_cash` (default false = declared, byte-identical; `pickup_actual.outflow_amount`) |
 | POS-beside-declared status (pickup pages) | store-day declared vs POS (X-report cash / processor bill pay — billpay declared base = `epay_on_cash`+`epay_on_credit` since mig `944`), $1 tolerance; honest `no_pos_data` gaps | `deposit_accountability.pos_next_to` ← `_pos_tenders_for_days`/`_pos_billpay_for_days` (`GET /closing/pickups`, `GET /closing/billpay-pickups`) |
 | Declared-vs-POS bill-pay mismatch (per store-day) | `daily_closing.epay_on_cash+epay_on_credit` vs the mig-939 processor feed | `billpay_pickup.billpay_pos_mismatch` (`GET /closing/cash-recon-management`) |
@@ -21825,6 +21826,74 @@ writer that had stopped comparing at all. Tests: `tests/unit/test_a_disposition_
 `tests/integration/test_a_handover_carries_the_corrected_amount.py` (13, four tenants' envelopes in
 one table, both siblings). Index §48.9.
 
+### 48.10 WHAT WAS COLLECTED ASKS EVERY DOOR, AND ONE HOME ANSWERS (owner 2026-12-07)
+
+Owner, verbatim: *"On the cash pick up screen for boost when Rajiv updates that he picked up 190
+instead of 210 the system still captures 210 and the 3 way recon reflects 210 where as the 3 way
+recon and all related reports should show the actual cash picked by the dm or the management, this
+is for 11/24 for 559 broadway store check and fix platform wide."*
+
+**DUPLICATE CHECK.** §48 already documents that ONE envelope carries THREE numbers from three
+people (the rep declares `daily_closing.t_cash`, the DM counts at pickup
+`cash_pickup.actual_picked_amount` mig 949, management counts `envelope_count.counted_amount`
+mig 936) and that the deposit step pairs `deposit_amount` with `declared_amount` (mig 089/942).
+Nothing was built that answers "how much was collected" — the four places that record it had no
+reader in common, which is the defect. `pickup_actual` is EXTENDED; no sibling module, no new
+table, no migration.
+
+**MEASURED IN PRODUCTION, 2026-12-07.** B-559 / 2026-11-24 / Radhika, house org: the rep declared
+`t_cash` **210.00**, `pos_tender_summary` agreed at **210.00**, the envelope snapshot was **41.97**
+on the `pos` basis, Rajiv's **190.00** was in `deposit_amount`, `actual_picked_amount` was NULL —
+and `GET /closing/tender-recon-3way` returned a cash leg of 210.00 with the 190.00 nowhere in the
+payload (verified by running the endpoint). Platform-wide: **88 of 2,783 `cash_pickup` rows** and
+**55 of 1,006 `billpay_pickup` rows** carry a deposit figure and no pickup count — $8,992.00
+recorded against $12,857.84 reported on the house org (86 rows, 2026-09-14 → 11-25) and $243.00
+against $833.00 on Luxelink (2 rows). `envelope_count` holds **1 row ever**, so management's door
+is wired for correctness rather than for volume.
+
+**THE CLASS.** `has_actual` asked `actual_picked_amount` alone and every reader asked `has_actual`,
+so a figure recorded at any other door read as ABSENCE and the declaration quietly stood in for it.
+The fix is not arithmetic; it is which field the readers ask for.
+
+**THE HOME.** `closing/pickup_actual.collected_figures(row, mgmt_counted=None)` →
+`{amount, source, measured, counted, mgmt_counted, deposited, declared, label, comparable}`, and
+`collected_total(rows, mgmt_by_key=, key_fn=)` →
+`{collected_total, measured_total, declared_total, measured_vs_declared, measured_rows,
+unmeasured_rows, incomparable_rows, by_source}`. The door ORDER is one declared value
+(`COLLECTED_MEASURED_SOURCES`: count at pickup → management's count → deposit record), the
+declaration is the last resort and `measured` is False in exactly that case.
+`envelope_report.mgmt_counted_by_envelope` / `mgmt_count_key` is the ONE index of management's
+counts at the envelope's grain (case-folded, or the join silently finds nothing — see
+`store-code-case-phantom-store`).
+
+**THREE JUDGEMENT CALLS, don't re-derive.** (1) The 3-way recon's first three legs are
+UNCHANGED: the drawer really did hold 210.00 and the X-report agreed, so rewriting the closing leg
+to 190.00 would turn a correct declaration into a false error. The recon gains a FIFTH leg,
+`stores[].collected`, additive like the mig-502 bank-deposit leg, with `sources_present.collected`.
+(2) The SHORT/OVER verdict still asks the pickup count alone (`has_actual` → `row_variance`): a
+deposit is not a count of the bag, the DM may keep change back, and 5 live `cash_pickup` rows carry
+both figures with different values. (3) `measured_vs_declared` is BASIS-GATED through
+`billpay_netting.count_comparable` — 190.00 − 41.97 is the bill-pay netting, not a shortage (the
+2026-10-10 gate, §48.9) — and a refused row is reported as `incomparable_rows`, never dropped.
+
+**READERS WIRED.** `GET /closing/pickups` (per envelope `collected_amount`/`_source`/`_measured`/
+`_label`, plus the `collected_*` totals, both reading the same management index so row and total
+cannot disagree), `GET /closing/billpay-pickups` (the sibling), `deposit_accountability`
+(per envelope + the day's `collected`), `pickup_actual.reported_figures`' `figure` (so the
+management share stops reporting the declaration), and the four count-only tiles now dereference
+`has_actual` instead of re-deriving it with their own `is not None`. SCREENS: the pickup page gains
+a "Collected (actual)" tile and two export columns with the door's wording declared once
+(`COLLECTED_DOOR`); the 3-way recon page shows the collected leg beside the three declared ones
+with `n/m recorded` and the not-comparable count.
+
+**NO MIGRATION, NO DATA WRITE** — every figure was already stored; nothing but the reading changed.
+
+**LOCK** `harness_cash_pickup.py` §15 (24 checks, mutation-tested: removing the basis gate and
+restoring one tile's own `is not None` each fail the build) + a module-graph caller edge.
+TESTS `tests/unit/test_what_was_collected_asks_every_door.py` (24) +
+`tests/integration/test_the_reports_show_what_was_actually_collected.py` (18 — four tenants, the
+owner's row, cross-tenant isolation both ways, and a tenant with no pickups reading absent).
+
 ## 49. THE CAMERAS WENT DARK AND NOTHING SAID SO — registering vision with the machinery that already existed (owner 2026-10-02)
 
 Owner: *"the cameras are not working live any more — set up a mechanism to check every day if they
@@ -27707,9 +27776,11 @@ status word rather than a blank that reads as nil.
 | COMMCALC-101 | commcalc |
 | COMMCALC-102 | commcalc |
 | COMMCALC-103 | commcalc |
-| COMMCALC-105 | **A deadline nobody gave us is not the same fact as one the portal did** | "we also need to create a Trade in module which will derive its data from the trade in portal … and download the unified report … update the employee dashboard with the required phones they need to send back as per teh due date or teh fololwig friday if tehre is no due date" — the money side of a trade-in has had a home since §COMMCALC-01 and the DEVICE side had none, so a handset a store physically owes somebody was a liability nothing in this platform could see. The owner's sentence contains two different facts wearing one date: the portal's own deadline, and the house cut-off filling in a blank. A surface handed only the date prints the second as the first, and a rep misses a real deadline they were never actually given. And the row with NEITHER date — no deadline derivable at all — is the one that must say so rather than be given today's Friday, because a list that looks complete is where the rows needing a human hide. |
+| COMMCALC-107 | **A deadline nobody gave us is not the same fact as one the portal did** | "we also need to create a Trade in module which will derive its data from the trade in portal … and download the unified report … update the employee dashboard with the required phones they need to send back as per teh due date or teh fololwig friday if tehre is no due date" — the money side of a trade-in has had a home since §COMMCALC-01 and the DEVICE side had none, so a handset a store physically owes somebody was a liability nothing in this platform could see. The owner's sentence contains two different facts wearing one date: the portal's own deadline, and the house cut-off filling in a blank. A surface handed only the date prints the second as the first, and a rep misses a real deadline they were never actually given. And the row with NEITHER date — no deadline derivable at all — is the one that must say so rather than be given today's Friday, because a list that looks complete is where the rows needing a human hide. |
 | COMMCALC-104 | commcalc |
 | COMMCALC-105 | commcalc |
+| COMMCALC-106 | commcalc |
+| COMMCALC-107 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -38066,6 +38137,9 @@ outcome; an unfiltered export is not.
 | which verbs a declaration may use | `prp.PARAM_KINDS` — a closed list | `apply_report_params` dispatches on it |
 | does this report run once per day | `prp.is_per_day` — **DERIVED** from the declaration (`{date}` appears in a value) | never a second switch beside the declaration that could disagree with it |
 | which days one per-day report covers | `prp.pull_days` — inclusive, oldest first, bounded by `MAX_WINDOW_DAYS` | the loop; a backwards or unreadable range is no days, never a crash |
+| why a parameter could not be set | `prp.failure_reason` — the first line of the browser's message, never the `Call log:` transcript, bounded to 140 chars | every failure string in the pull; PURE (§COMMCALC-105) |
+| setting a control that refuses the keyboard | `prp.set_control_value` + `prp._SET_VALUE_JS` — the widget's door, for a readonly calendar-backed box; `""` or the reason | reached ONLY after `fill` has failed and ONLY for the `fill` verb, so nothing can mask a selector that does not match (§COMMCALC-105) |
+| one declared parameter, set or refused | `prp._apply_one_param` | `apply_report_params` is a loop over it; the keyboard is always tried first |
 | one report over its days | `prp.pull_one_report` | returns ONE result dict whatever the number of days, so a per-day report and a window report read identically to every surface |
 
 RULE TWO holds throughout: no report name, menu word, selector or filter value appears in this
@@ -38084,7 +38158,9 @@ declares no parameters behaves byte-identically to before this section.
 ### COMMCALC-37.4 THE REFUSAL, AND WHAT IT SAYS
 
 `apply_report_params` returns the LABELS it could not set — the operator's own words for the filter,
-not a selector — and the loop skips that day's export and names them. A day covered is counted
+not a selector — **each with the browser's own one-line reason beside it, `Date (nothing on the page
+matches this selector)` (§COMMCALC-105: the label alone names three different fixes)** — and the loop
+skips that day's export and names them. A day covered is counted
 (`days_run`), so a report that managed nine of ten days reports the gap as a gap rather than as a
 smaller number. A Run that does not respond is its own message, because it is a different fix from a
 filter whose box has moved.
@@ -46636,6 +46712,75 @@ requires is adopted from RN 0.81 — it stays pinned so that it moves deliberate
 **Cross-refs:** §CORE-26.9 (the Android build button, whose first press found this) · §CORE-29.3b
 (the iOS floor this upgrade was supposed to delete, and does not) · §CORE-29.3c (the same class, one
 step in: a platform fact recorded nowhere) · §CORE-38 (what a bundle carries)
+
+### §CORE-29.8 EACH STORE'S ID IS PERMANENT, AND THE TWO DO NOT MATCH (2026-12-07)
+
+The first Android upload after the SDK 54 build was refused by the Play Console, in these words:
+
+> *"Your APK or Android App Bundle needs to have the package name playstore.metricspro.tech"*
+
+The bundle was built as `com.metricspro.app`. **A store record's id cannot be changed once set, on
+either store**, so neither value is ours to tidy. The owner was offered a fresh Play record carrying
+the matching id and **chose to keep the existing record**, so from 2026-12-07 the two stores know
+this app by different names, by decision:
+
+| | | |
+|---|---|---|
+| iOS | `com.metricspro.app` | App Store Connect record **6804841051** — Apple named it back to us itself in the error that found the wrong `ascAppId` (§CORE-26.8, harness R6.17) |
+| Android | `playstore.metricspro.tech` | the Play record, as Play itself named it at upload |
+
+#### §CORE-29.8.1 Why this needs a lock at all
+
+`playstore.metricspro.tech` **does not read like an app id.** It reads like a subdomain, beside the
+real `app.metricspro.tech` and `api.metricspro.tech` — which is almost certainly how the record came
+to carry it. So it looks exactly like a typo a later reader would helpfully correct, and correcting
+either value sends a binary to a store record that **refuses** it, twenty minutes after the build
+minutes are spent. R6.17 is the same failure from the owner's side: a submit profile that named the
+wrong record, found only when an unattended submit needed it.
+
+This is also the one case where *"make the two platforms agree"* is the **wrong** instinct. A lock
+that only forbade divergence would have forbidden the correct state.
+
+#### §CORE-29.8.2 DUPLICATE CHECK (the build gate)
+
+No new mechanism and no new file. `mobile/app.config.ts` already owned the pattern — `PERMISSION_COPY`
+(§CORE-29.3e) is the same shape: a fact two platform blocks need, declared once above them and
+dereferenced, because two literals means the one that gets edited is whichever a reader reaches
+first. The store ids join it as `STORE_APP_ID`. The pins join
+`harness_running_bundle_lock.py` as **§R12**, beside R6.17's `PINNED_ASC_APP_ID`, rather than
+arriving as a sibling harness.
+
+#### §CORE-29.8.3 What shipped
+
+* **`STORE_APP_ID` in `mobile/app.config.ts`** — `{ ios, android }`, with the Play sentence quoted
+  verbatim and the permanence stated, where somebody would reach to "fix" the mismatch. Both
+  platform blocks dereference it.
+* **VERIFIED against the evaluated config, not the source**: `npx expo config --type public` reports
+  `android.package = playstore.metricspro.tech` and `ios.bundleIdentifier = com.metricspro.app`.
+* **EAS mints a fresh Android upload keystore** for the new package, unprompted (`eas-cli` 18.2.0+,
+  §CORE-26.9). Nothing had been uploaded under the old package, so no key and no install is lost.
+
+#### §CORE-29.8.4 What the lock refuses
+
+**§R12**, 5 checks with negative controls, each re-run against its defect and seen to go red:
+
+| | |
+|---|---|
+| R12.1 | each store's id is declared in ONE place, not as two bare literals |
+| R12.2 | the iOS identifier is the one record 6804841051 accepts |
+| R12.3 | the Android package is the one the Play record demands — "not a value to correct, a value to match" |
+| R12.4 | the mismatch is **explained** where a reader would try to fix it, quoting what Play answered |
+| R12.5 | no platform block re-spells its own id beside the declaration |
+
+#### §CORE-29.8.5 Every tenant, and not money
+
+One binary for every tenant. No endpoint, no table, no migration, no money, no tenant data. The
+owner's own decision is what makes the divergence legitimate, and it is recorded here because the
+next reader will not have been in the room for it.
+
+**Cross-refs:** §CORE-29.7 (the SDK upgrade that produced the bundle this refused) · §CORE-26.8 /
+R6.17 (the same class on the Apple side: a store record's id, found wrong by an unattended submit) ·
+§CORE-29.3e (`PERMISSION_COPY`, the pattern this follows) · §CORE-26.9 (the Android delivery)
 
 ## §CORE-30. A RELATION'S SCHEMA IS ONE FACT WITH ONE HOME (owner report 2026-10-31)
 
@@ -62581,14 +62726,18 @@ comparability floors, the join of the two halves, the PDF payload) ·
 **Frontend:** `frontend/src/lib/month-review.ts` (pure: how a figure and an ABSENCE are spelled, and
 which drill key a cell asks for) ·
 `frontend/src/app/(platform)/commcalc/month-review/page.tsx` (the Management Overview surface)
-**Lock:** `backend/harness_month_review.py` — 121 checks (§I is the market bound), run by `month-review-pack-proof` in
+**Lock:** `backend/harness_month_review.py` — 146 checks (§I is the market bound, §J the request budget), run by `month-review-pack-proof` in
 `carrier-vocab-guard.yml` (NOT the dependency-free `carrier-vocab-guard` job: §G renders a real PDF
 through reportlab, so by §19.25b the proof lives where it can run) ·
 `backend/harness_drilldown_coverage.py` + `backend/harness_drilldown_pending.txt` (the route's state) ·
 `backend/tests/integration/test_month_review_endpoint.py` (the gate, cross-tenant isolation in the
 JSON *and* in the PDF bytes, the window, the filters) ·
 `backend/tests/integration/test_month_review_covered_bound.py` (a BOUNDED manager's market pick, on
-both tenants — §COMMCALC-103.4) · `frontend/src/lib/__tests__/month-review.test.ts`
+both tenants — §COMMCALC-103.4) ·
+`backend/tests/unit/test_month_review_request_budget.py` +
+`backend/tests/integration/test_month_review_request_budget_endpoint.py` +
+`frontend/src/lib/__tests__/month-review-budget.test.ts` (the request budget — §COMMCALC-103.7) ·
+`frontend/src/lib/__tests__/month-review.test.ts`
 **Migration:** none. Every fact this reads is already stored.
 
 ### COMMCALC-103.0 EVERY FIGURE THIS PACK PRINTS NAMES THE ROWS BEHIND IT (§CORE-17)
@@ -62744,6 +62893,76 @@ right but kept it *inline*, which is exactly how this report copied that gate wi
   in the export, with four months as the default window.
 - **The standard filters and the Send bar** (the report rule, 2026-10-30): the month, markets and
   stores all bind the READ on the server, and `ReportExportBar` carries Excel, PDF, Print and Send.
+
+### COMMCALC-103.7 A READ WHOSE COST GROWS WITH THE TENANT HAS A BUDGET (owner report 2026-12-07)
+
+Owner, verbatim: *"the month over momnth shows in cellfonz rus but does not give any data"*.
+
+**The defect, measured against production.** `statement_engine.profit_by_store` costs what the
+tenant's books cost, and this pack built one statement per month in a single request:
+
+| | the sales half | ONE month's P&L | the whole 4-month pack |
+|---|---|---|---|
+| LuxeLink (24 stores) | 4.3s | 15.8s | **67s** — answers |
+| Cellfonz R Us (30 stores) | 12.3s | 55.1s | **267s** — never answers |
+
+`backend/Dockerfile` runs gunicorn with `--timeout 120`, so a request still working after two
+minutes has its worker killed. The figures were right (built with no time limit the pack returns all
+30 stores with every month's profit and loss) and the gate was right; the read simply could not
+finish, and **a killed worker cannot say so**, so the screen fell through to its own
+"no store in this scope traded" copy. One tenant answered in 67 seconds and another never answered —
+the 2026-10-30 rule in its purest form: the feature was finished for exactly one company.
+
+**THE CLASS.** *A read whose cost grows with the tenant has a BUDGET, and a read that cannot finish
+inside it is not a slow report, it is a broken one.* The fix may not be a per-tenant exception, and
+it may not be "make the slow tenant's figures cheaper", because the figures are another module's
+producer and are correct. It is that the report **spends what one request may, says what it did not
+reach, and lets the rest be asked for separately.**
+
+**One home for both decisions, pure and clock-free** — `commcalc/month_review.py`. The caller
+measures the time; the module decides what may be spent, so the next report cannot copy the loop
+without the budget:
+
+| | |
+|---|---|
+| `PL_BUDGET_S = 90.0` | a SLICE of the worker's 120s, never the whole of it: the pack still has to fold, serialise and travel after the last statement lands, so a budget equal to the timeout just moves the kill to the response. §J3 of the lock fails the build if the Dockerfile's `--timeout` stops being larger than this |
+| `pl_order(months, asked)` | which months' P&L a request may compute, **newest first** — the month somebody opened the report to see. `asked` is a caller's CSV subset, and a month outside the window is never computed |
+| `may_start_another(elapsed_s, last_cost_s)` | is there room for one more statement, judged on what the LAST one actually cost — the only honest predictor available, and it needs no per-tenant configuration. The FIRST is always allowed: a tenant whose single month is slower than the whole budget must still be served that month |
+| `BUDGET_SPENT` | the reason an unreached month carries, through the pack's EXISTING `Unreadable` absence (§COMMCALC-103.3) — so it reads "ask for this month on its own" and **never as a store that earned nothing**. It says the REQUEST ran out of room, not that the books are wrong, because the remedy is to ask again |
+
+**THE STATEMENTS RUN IN THEIR OWN PASS.** The sales loop stays in WINDOW order, because
+`sales_metas` is positional and the drill-down reads it per period; the statements run in
+`pl_order`'s order. Folding the two together is how the first version of this fix spent a 30-store
+tenant's entire budget on **August** and served a blank November — caught on production, pinned as
+§J23/§J24, and the reason every month starts as not-reached before that pass rather than relying on
+a branch somebody can forget.
+
+**Three states, not two.** `pl_computed` and `pl_pending` are published on the pack so the screen
+asks for exactly the right months instead of inferring them from empty cells; a statement that
+RAISED is in neither, because asking again will not help and its cells carry the statement's own
+words. `with_pl=false` is kept apart from a spent budget too: "you did not ask for it" is not "we
+ran out of time", and a reader told the wrong one looks in the wrong place.
+
+**The screen fills the columns in.** `GET /commcalc/month-review` takes `pl_months`, and
+`frontend/src/lib/month-review.ts::mergePlMonth` folds each answer into the pack already on display:
+only that month's P&L fields move, a store the answer does not name keeps its pending reason rather
+than being blanked, and a patch whose own budget ran out is refused — a merge that blanked what it
+could not find would turn a slow month into a month of nothing. The requests are **sequential on
+purpose**: four at once would put four statements back on the same two workers and starve the till
+and the clock-ins. A notice names the months still being worked out, so a blank profit cell is never
+read as "no figure".
+
+**Measured after the fix, on production:** Cellfonz's first read answers in **71.9s** with
+**November** computed and August–October named as pending; each fill-in request costs 61–67s. Every
+request is inside the budget, on both tenants, and LuxeLink still gets all four months in one read
+(71.6s) — the budget costs a tenant nothing it could afford.
+
+**Still owed, and surfaced not assumed.** The PDF route takes `pl_months` too and prints the reason
+for a month it could not reach, because a document cannot be filled in month by month. A COMPLETE
+four-month PDF for a tenant this size needs either a longer worker timeout — which would hold half
+the API's capacity for four minutes, on a platform that also serves the till and the time clock — or
+a background build. Put to the owner 2026-12-07; **he chose the background build**, which is its own
+piece of work and is not in this change.
 
 ### COMMCALC-103.6 What the LIVE run found that no fixture had
 
@@ -62902,7 +63121,134 @@ Cross-references: §COMMCALC-102 (the reconciliation this rules on, and the inge
 §CORE-17.3i (an absence is never a zero) § §CORE-05 (the one paged read) § §19.18 (a registry whose
 callers do not dereference it is not a fix) § §CORE-01.5 (the section register).
 
-## §COMMCALC-105. A DEADLINE NOBODY GAVE US IS NOT THE SAME FACT AS ONE THE PORTAL DID — the devices a trade-in owes back (owner ask 2026-12-07)
+## §COMMCALC-105. AN UNSET FILTER THAT DOES NOT SAY WHY NAMES THREE FIXES AT ONCE, AND A READONLY DATE BOX IS NOT AN UNSETTABLE ONE (owner report 2026-12-07)
+
+**THE MEASUREMENT.** NY LOGISTICS' Team Portal pull, 2026-12-07 22:06:59 UTC, reached its report for
+the first time ever and reported: *"2026-11-30: could not set Date; 2026-12-01: could not set Date;
+…"*. The owner read the screen correctly — *"there is a button for go but the system does not click
+on it to pull the report"* — and the reason is the order `pull_one_report` runs in: set the declared
+filters, press Run, export. The filters failed, so the loop `continue`d and Run was never pressed.
+That refusal is RIGHT (§COMMCALC-37: a report exported without the filters it was asked for is the
+wrong report), so the defect is not the refusal; it is that the refusal said nothing anyone could act
+on.
+
+**THE CLASS — an absence reported without its reason (§CORE-17.3i).** `apply_report_params` caught
+the browser's exception and appended the step's LABEL alone. "The box is not on the page", "the box
+will not accept typed text" and "the dropdown has no such option" are three different fixes, and the
+sentence that reached the operator could not tell them apart. The exception carrying the difference
+was discarded one line after it was raised. Same shape as `run_report` reporting "no press needed"
+for "nothing declared", and as §COMMCALC-48.11's export error naming the wrong step.
+
+**AND THE CAUSE IT HID.** An ASP.NET ReportViewer date box is `readonly`: a calendar widget writes
+it and a human never types it. Playwright's `fill` refuses a readonly input, correctly — it will not
+pretend a human typed what a human could not — but the form still POSTs `value`, and the calendar's
+own click does exactly what setting `value` and firing `input`/`change` does. So a readonly box was
+never an unsettable filter; it was a filter reached through the widget's door instead of the
+keyboard's, and the pull had no door but the keyboard.
+
+**ONE HOME EACH, DEREFERENCED.**
+- `portal_report_pull.failure_reason(exc, limit=140)` — THE one-line reason a browser action failed:
+  the first line of the message, never the `Call log:` transcript that buries it, bounded because a
+  status string is read by a human. PURE.
+- `portal_report_pull.set_control_value(page, sel, val)` — the widget's door: `""` when the control
+  now holds the value, else the one-line reason it does not. `_SET_VALUE_JS` names a disabled control
+  rather than forcing it and VERIFIES the value stuck rather than assuming it did. Never raises.
+- `portal_report_pull._apply_one_param(page, step, …)` — one parameter: `""` or its reason.
+  `apply_report_params` is now a loop over it that returns `"<label> (<reason>)"` per failure, so
+  every caller of the pull gets the reason without asking for it.
+
+**THE RULE THIS MUST NOT BREAK, and the lock that holds it.** The keyboard is tried FIRST on every
+control, so a normal box is driven byte-identically to before and nothing here can mask a selector
+that does not match. The widget's door is reached only after `fill` has failed AND only for the
+value-setting verb `fill` — a dropdown, a tick box or a button that would not respond is a different
+fact, and forcing one is how a wrong report gets exported. `harness_portal_report_pull.py` §L (30
+checks, DB-free, already in `carrier-vocab-guard.yml`) counts the EXPORTS and the forced values
+rather than the error string, proves the shipped order keyboard-before-widget, proves one home each,
+and carries the two negative controls (the label-only failure, and a fallback applied to every verb).
+Measured RED against `origin/main`'s own function: it answers `['Date']`, with no reason and with a
+readonly box reported as unsettable.
+
+**SIBLINGS CHECKED.** `apply_report_params` and `set_control_value` have no second caller in the
+tree (`module_graph` only documents the order). `epay_sweep`'s `page.fill` calls are a SIGN-IN form —
+editable text boxes, and a failure there raises with its own wording rather than being swallowed —
+explicitly excused, not fixed. The known remaining gap in the same area is unchanged and still open:
+`download_report` presses ONE `export_selector`, while a ReportViewer export is a save icon that
+opens a menu and then a format item (two clicks), which needs a declared pair extending
+§COMMCALC-48.11's `CONTROL_FIELDS`.
+
+**NOT A MONEY OR SCHEMA CHANGE.** No migration, no money path touched.
+
+Cross-references: §COMMCALC-37 (the declared filters, and the refusal this keeps) § §COMMCALC-07
+(the one portal-pull loop this lives in) § §COMMCALC-101 (the live login that finally reached the
+report) § §COMMCALC-48.11 (`CONTROL_FIELDS`, and the two-click export still open) § §CORE-17.3i (an
+absence is never a zero) § §CORE-01.5 (the section register).
+
+## §COMMCALC-106. A LIVE VIEW THAT HAS LOST ITS SESSION IS NOT A LIVE VIEW, AND A REFUSED CLICK IS NOT A CLICK (owner report 2026-12-07)
+
+**THE OWNER'S WORDS.** *"when i click on sign in i have search for the right spot to hit the mouse for
+oth signin and also the captcah , how can it be made more insensitve and easy to log in"*. It reads as
+a hit-target complaint and it is not one. His aim was never the problem.
+
+**THE MEASUREMENT.** `core.access_log`, org `ba084e25`, 21:00–22:10 UTC, excluding the frame poll:
+
+| what | count |
+| --- | --- |
+| `POST …/live-login/input` → **400** | **132** |
+| `POST …/live-login/input` → 200 | 2 |
+| `POST …/live-login/start` → 200 | 4 (two pairs — the page fires it twice) |
+
+Every 400 falls before the 22:02:59 `live-login/start`; the only two 200s are the clicks right after
+it. The 400 is the backend's own sentence, *"No live session running — click 🔴 Live login to start
+one."* — his session had closed on `_POST_AUTH_IDLE_SECONDS` (15 minutes post-auth). He was clicking
+at a photograph.
+
+**THE COORDINATE MAPPING WAS NEVER WRONG, and must not be "fixed".** `normXY` divides by the `<img>`
+element's own `getBoundingClientRect`, the image is `maxWidth: '100%'` with automatic height and no
+`object-fit`, so the scaling is proportional, and the backend multiplies the 0..1 fractions by the
+live viewport (DPR-proof). Measured: nothing in that path can introduce an offset.
+
+**THE TWO SWALLOWS, which together make a dead session indistinguishable from a live one.**
+1. `sendInput`'s `catch { /* the frame poll shows the outcome */ }` — and the frame poll did not show
+   it. Nothing did. The same comment, verbatim, in `LiveVendorWindow.tsx`.
+2. **ONE VALUE, TWO FACTS.** `GET /live-login/frame` answers `{phase:'idle', shot:null}` when there is
+   no session, and both callers read that as *"the session has not started yet — keep the local
+   'starting' state, don't flash idle"*. That is one of its two meanings. The other is **ENDED**, and
+   read as the first, the last screenshot stays on screen, clickable, forever.
+
+**THE CLASS:** an absence reported without its reason (§CORE-17.3i) — the same shape as
+§COMMCALC-105's "could not set Date" and `run_report`'s "nothing declared = no press needed".
+
+**ONE HOME, DEREFERENCED — `frontend/src/lib/live-view.ts`.** Both facts had two copies, in
+`commcalc/email-imports/page.tsx` and `supply/LiveVendorWindow.tsx`, reading the same two endpoints
+with the same two swallows; fixing one would be the patchwork the 2026-09-20 directive forbids.
+- `liveViewVerdict(frameAnswer, seenFrame)` → `{state: 'starting'|'live'|'ended', drivable,
+  keepPolling, notice}`. **`seenFrame` is the fact that separates the two readings, and the page
+  already holds it** — no new state, no new request, no backend change. A view that has shown a
+  screen and is then told there is no session is looking at a session that ended: it stops polling,
+  stops accepting input, and shows `LIVE_ENDED_NOTICE`.
+- `inputRefusalNotice(e)` → the backend's OWN sentence (`detail` or `message`), first line only,
+  bounded to 200 characters, and **never empty** — silence is the defect.
+Both PURE, so `frontend/prove_live_view_session.mjs` imports them as they ship via `ts_import.mjs`
+(Node 22) rather than re-implementing them.
+
+**THE LOCK.** `prove_live_view_session.mjs` — 37 checks, new CI job `live-view-session-proof`. §A
+asserts the SAME answer read two ways, because a verdict that ignored `seenFrame` would pass every
+other check. §D reads BOTH callers' source: each must import the one home, call both functions, and
+**no longer contain its own `phase === 'idle'` test or the "frame poll shows it" promise** — a
+ratchet, so the private reading cannot come back. Measured RED against `origin/main`'s real caller
+files: **9 reds**, restored green.
+
+**NOT A MONEY OR SCHEMA CHANGE, AND NOTHING WAS MADE EASIER TO PASS.** No migration. Nothing here
+helps a human check be solved, and nothing makes the server-side browser look less like one — the
+refusal on both counts stands. This reports what the server already decided.
+
+Cross-references: §COMMCALC-24 (`require_session_host`, where `_SESSIONS` lives) § §COMMCALC-27 (the
+one ordered input chain) § §COMMCALC-28 (the frame poll's cadence) § §COMMCALC-31 (the activity line,
+the last time "nothing seems to be moving" was reported) § §COMMCALC-101 (the button that finally let
+him start a session) § §COMMCALC-105 (the sibling absence-without-its-reason, same day) § §CORE-17.3i
+§ §CORE-01.5 (the section register).
+
+## §COMMCALC-107. A DEADLINE NOBODY GAVE US IS NOT THE SAME FACT AS ONE THE PORTAL DID — the devices a trade-in owes back (owner ask 2026-12-07)
 
 Owner, verbatim: *"we also need to create a Trade in module which will derive its data from the trade
 in portal boost.assurantlogisctics.com and download the unified report, with our standard filters and
@@ -62924,7 +63270,7 @@ access tiers; collapsing the bound to `None` reddens 7 of them
 **Migrations:** **1149** (the landing table, the cut-off-weekday config column, the `report_pull_map`
 row) · **1150** (the connector registry door). Neither is money-touching and neither turns anything on.
 
-### COMMCALC-105.1 THE DUPLICATE CHECK, stated (build gate)
+### COMMCALC-107.1 THE DUPLICATE CHECK, stated (build gate)
 
 Searched before anything was built. **Nothing new was built for logging in, pulling, filtering,
 sending or scoping** — all five already had one home each, and what was missing was the device fact:
@@ -62942,7 +63288,7 @@ sending or scoping** — all five already had one home each, and what was missin
 | "which record says a trade-in happened" | `commcalc/trade_in_basis.py` (§COMMCALC-01) | **NOT TOUCHED.** That is the MONEY side (the till, declared). This is the DEVICE side, and the two are deliberately not joined — see 104.7 |
 | "what a supplier billed us" | `commcalc.supplier_invoice_line` (mig 1098) | **NOT REUSED**, and why is stated in mig 1149: a charge to reconcile against a sale is not a device to ship back |
 
-### COMMCALC-105.2 THE CLASS, not the instance
+### COMMCALC-107.2 THE CLASS, not the instance
 
 The instance is "we cannot see which phones to send back". Two classes sit behind it.
 
@@ -62960,7 +63306,7 @@ and bury the only rows a human has to deal with. It reads `undated` / `no_deadli
 (urgency is not what it needs), and it is COUNTED on the surface and in the mailed subtitle — the
 absence-is-not-a-zero rule (§CORE-17.3i) applied before the defect rather than after it.
 
-### COMMCALC-105.3 NOTHING DERIVED IS STORED
+### COMMCALC-107.3 NOTHING DERIVED IS STORED
 
 The table holds what the portal SAID: `due_date`, `trade_date`, `received_date`, `status`. The
 effective deadline is derived **on every read**, by the reader, through the one home. There is
@@ -62970,7 +63316,7 @@ landed, and a tenant changing its policy would need a hand backfill — the copi
 house has lost three times (§19.18). Because nothing is stored, a tenant changing its cut-off day
 restates every row's deadline at once.
 
-### COMMCALC-105.4 THE OWNER'S THREE TIERS ARE ONE EXISTING MECHANISM, and a role's NAME is never read
+### COMMCALC-107.4 THE OWNER'S THREE TIERS ARE ONE EXISTING MECHANISM, and a role's NAME is never read
 
 *"the dm will get the report for all stores under them and the regional manager will get the report
 for the entore company like the admins"*. `storeops.router.scope_keyset` → `caller_scope` →
@@ -62998,7 +63344,7 @@ bound to any store"* — two sentences, and only one of them is good news. The l
 truthiness test on that keyset, scanned over **code with comments and docstrings stripped** (an
 earlier draft of that very check matched the module's own docstring warning about the trap).
 
-### COMMCALC-105.5 WHAT THE INTEGRATION TESTS FOUND IN THIS CHANGE'S OWN FIRST CUT
+### COMMCALC-107.5 WHAT THE INTEGRATION TESTS FOUND IN THIS CHANGE'S OWN FIRST CUT
 
 **A windowed read silently dropped every undated device.** `read_rows` filtered `trade_date` with
 `gte`/`lte` in the query, and SQL comparison against NULL is never true — so a device whose trade date
@@ -63020,7 +63366,7 @@ same file can come as an email attachment or a hand upload, and for a portal beh
 can automate on a bad day that is the ONLY way in. Registered, not excused — and the harness's
 declared set is an EQUALITY, so the fourth module of this shape could not be quietly skipped.
 
-### COMMCALC-105.5b WHAT THE SECURITY PASS FOUND, AND WHAT IT CHANGED
+### COMMCALC-107.5b WHAT THE SECURITY PASS FOUND, AND WHAT IT CHANGED
 
 The bound, the org-scoping on every read, the delivery door's refusal to take a connector from a
 request, migration 1149's `service_role`-only grant and the ON CONFLICT / unique-index match all held
@@ -63074,7 +63420,7 @@ first time. §F now reads all three between sentinels, and knows **every** spell
 falsy" — `if not ks:` slipped past the first version of the check while doing exactly the forbidden
 thing.
 
-### COMMCALC-105.6 EVERY TENANT (owner rule 2026-10-30)
+### COMMCALC-107.6 EVERY TENANT (owner rule 2026-10-30)
 
 - The portal's column wording is the tenant's own declaration (`portal_calibration.column_synonyms`),
   merged **in front** of the house axes by `report_columns.merge_synonyms`, and `COLUMN_SYNONYMS` is
@@ -63090,7 +63436,7 @@ thing.
   `available: false` with a reason rather than an empty list, because *"nothing to send back"* and
   *"we could not look"* are different answers and only one of them is safe to act on.
 
-### COMMCALC-105.7 WHAT IS DELIBERATELY NOT HERE
+### COMMCALC-107.7 WHAT IS DELIBERATELY NOT HERE
 
 - **No money.** No P&L, GP, payout, commission or balance-sheet path reads `commcalc.trade_in_return`,
   and nothing in it books. The money a trade-in earns is §COMMCALC-01 (the till, declared) and the
@@ -63105,7 +63451,7 @@ thing.
   operator declares a portal and at least one report on a `commcalc.data_source` row — and it SAYS so
   (`setup_hint`) rather than pulling zero rows and looking healthy (§43).
 
-### COMMCALC-105.8 Cross-references
+### COMMCALC-107.8 Cross-references
 
 Same loop, other feeds: §COMMCALC-07 (the one pull loop and its adapter contract), §COMMCALC-38 (the
 column vocabulary), §COMMCALC-39 (`spec_key` and the capture), §COMMCALC-48 (the editable report

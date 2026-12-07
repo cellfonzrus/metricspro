@@ -676,7 +676,7 @@ export const NAV: NavGroup[] = [
     // about who may see it; the server span-scopes every row through the same get_flags filter.
     { href: '/watchdog', label: 'Management Watchdog', icon: '👀', module: 'commissions', scopes: ['all', 'market'] },
     { href: '/watchdog/void-register', label: 'Void & Return Register', icon: '↩️', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
-    // TRADE-IN RETURNS (owner ask 2026-12-07, index §COMMCALC-105) — the handsets a store still
+    // TRADE-IN RETURNS (owner ask 2026-12-07, index §COMMCALC-107) — the handsets a store still
     // owes back, by deadline. NOT admin-gated: the owner asked for the DM to get it for the stores
     // under them, so it is scoped ['all', 'market'] and the BACKEND bounds every row to whatever the
     // caller's own reach resolves to. A rep reaches the same fact through their own dashboard widget

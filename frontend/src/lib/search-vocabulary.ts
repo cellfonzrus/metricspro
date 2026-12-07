@@ -291,7 +291,7 @@ export const VOCABULARY: readonly VocabGroup[] = [
 export const UNMAPPED: Readonly<Record<string, string>> = {
   // 'trade in' LEFT this register on 2026-12-07, by the register's own rule — *an entry leaves it
   // when the platform gains the thing, not when someone finds a page that is roughly about it.* The
-  // platform gained the thing: Trade-In Returns (index §COMMCALC-105) records the devices taken in
+  // platform gained the thing: Trade-In Returns (index §COMMCALC-107) records the devices taken in
   // part-exchange that a store still owes the portal, and that is a page named for the question
   // rather than a near-miss. The old note's reasoning was right and is kept here for the next
   // person: Device History is about a device the store SOLD, so mapping to it would have answered a

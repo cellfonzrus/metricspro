@@ -35,7 +35,7 @@
 
 INSERT INTO commcalc.connector_registry (org_id, key, aliases, label, host, kind, applies_to_pos, applies_to_carrier,
   defined_by, sort_order, notes) VALUES
-  ('00000000-0000-0000-0000-000000000001', 'trade_in_return', '{}', 'Trade-in returns (device logistics portal)', NULL, 'portal', '{}', '{}', 'house', 170, 'A portal that publishes the traded-in handsets a store still has to send back, pulled so a rep sees the devices they owe and their deadline before it passes (index §COMMCALC-105). The address, the report list, the date filters and the column vocabulary are declared per tenant on its own login row. Device-side only: the money a trade-in earns is index §COMMCALC-01.')
+  ('00000000-0000-0000-0000-000000000001', 'trade_in_return', '{}', 'Trade-in returns (device logistics portal)', NULL, 'portal', '{}', '{}', 'house', 170, 'A portal that publishes the traded-in handsets a store still has to send back, pulled so a rep sees the devices they owe and their deadline before it passes (index §COMMCALC-107). The address, the report list, the date filters and the column vocabulary are declared per tenant on its own login row. Device-side only: the money a trade-in earns is index §COMMCALC-01.')
 -- DO NOTHING, not DO UPDATE, for the reason mig 1014's own seed states: a re-run must never overwrite
 -- a scope an operator has since narrowed or widened. Still idempotent — a second run inserts nothing.
 ON CONFLICT (org_id, key) DO NOTHING;

@@ -740,6 +740,10 @@ on:
       - "frontend/src/app/(platform)/storeops/page.tsx"
       - "frontend/src/app/(platform)/payroll/page.tsx"
       - "frontend/ts_import.mjs"
+      # §COMMCALC-106 — the live-view session one home and its two callers.
+      - "frontend/src/lib/live-view.ts"
+      - "frontend/prove_live_view_session.mjs"
+      - "frontend/src/components/supply/LiveVendorWindow.tsx"
       # index §CORE-51 / §STOREOPS-14 — the guided-workflow lock reads the shared home, the
       # Employee Setup flow and its endpoint surface, HR's stage-word home and HR's router
       - "backend/harness_guided_workflow.py"
@@ -1689,7 +1693,7 @@ on:
       # declaration, the router block, the page and the registrations, so a change to any of them
       # must run it.
       - "backend/harness_weekly_review.py"
-      # index §COMMCALC-105 — TRADE-IN RETURNS: the deadline is the portal's due date or the
+      # index §COMMCALC-107 — TRADE-IN RETURNS: the deadline is the portal's due date or the
       # following Friday, with the BASIS carried on every row and nothing derived ever stored; one
       # reader serves the report and the rep's dashboard; and the caller's store reach is the BOUND
       # the pick can only narrow. The lock reads the pure fold, the board, the adapter, the
@@ -2776,6 +2780,22 @@ jobs:
         working-directory: frontend
         run: node prove_landing_tiles.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
+  live-view-session-proof:
+    # §COMMCALC-106 — a live view that has LOST its session says so, and a refused input is reported.
+    # Measured: 132 of 134 of the owner's live-login clicks were answered 400 ("No live session
+    # running") and the screen said nothing, so he read it as his own aim. Drives the REAL
+    # `src/lib/live-view.ts` through `ts_import.mjs` (Node 22 type stripping), then reads BOTH callers'
+    # source so neither can go back to its own private reading of `{phase:'idle', shot:null}`.
+    name: Live-view session proof (a closed session says so; a refused input is never silent)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the live-view session proof (one answer, two facts, told apart by whether a frame was ever seen; both callers dereference the one home; negative controls)
+        working-directory: frontend
+        run: node prove_live_view_session.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
   nav-accent-proof:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)
     runs-on: ubuntu-latest
@@ -3095,7 +3115,7 @@ jobs:
       - name: "This month's focus (index §63): the due list is computed and clears itself, a blank spiff rate is never $0, the declaration and the pay config are reconciled in BOTH directions, every play carries the number behind it, and 'market manager or above' is dereferenced from core.scope rather than copied a fourth time"
         working-directory: backend
         run: python3 harness_month_focus.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: "Trade-in returns (index §COMMCALC-105): the deadline is the portal's date or the following Friday and the ROW says which, a device with neither is never given an invented one, nothing derived is stored so a policy change restates every row, one reader feeds both the report and the rep's dashboard, and the caller's own store reach is a bound the screen filter can only narrow"
+      - name: "Trade-in returns (index §COMMCALC-107): the deadline is the portal's date or the following Friday and the ROW says which, a device with neither is never given an invented one, nothing derived is stored so a policy change restates every row, one reader feeds both the report and the rep's dashboard, and the caller's own store reach is a bound the screen filter can only narrow"
         working-directory: backend
         run: python3 harness_trade_in_return.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
       # Runs HERE and not in the dependency-free job because §I reads the router's own source to prove
