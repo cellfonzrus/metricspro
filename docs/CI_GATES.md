@@ -18,7 +18,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 |---|---|---|
 | `access-probe-rotation.yml` | 1 | `schedule`, `workflow_dispatch` |
 | `branch-base-guard.yml` | 1 | `pull_request_target`, `workflow_dispatch` |
-| `carrier-vocab-guard.yml` | 62 | `pull_request`, `push`, `workflow_dispatch` |
+| `carrier-vocab-guard.yml` | 63 | `pull_request`, `push`, `workflow_dispatch` |
 | `data-qa-guard.yml` | 4 | `pull_request`, `push`, `workflow_dispatch` |
 | `deploy-reachability.yml` | 1 | `deployment_status`, `workflow_dispatch` |
 | `deploy-website.yml` | 1 | `push`, `workflow_dispatch` |
@@ -413,7 +413,7 @@ the Runs on column is how you can tell.
 | `harness_money_path_inputs_one_home.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_month_focus.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_month_leg_resolution.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_month_review.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_month_review.py` | `carrier-vocab-guard.yml` | Month Review pack — the comparability floors, and an absence is never a zero (DB-free, the real renderer) (`month-review-pack-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_month_trend_one_home.py` | `tests.yml` | One month-end projection, one outlier rule (lock) (`month-trend-one-home-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_mpc_confirm_creates.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_multi_handset_day.py` | `carrier-vocab-guard.yml` | Several handsets to one buyer lock (DB-free, the real detector) (`multi-handset-one-buyer-lock`) | `pull_request`, `push`, `workflow_dispatch` |
