@@ -430,8 +430,72 @@ def pull_days(d_from, d_to, limit=MAX_WINDOW_DAYS):
     return tuple(out)
 
 
+PARAM_TIMEOUT_MS = 20000
+
+
+def failure_reason(exc, limit=140):
+    """THE one-line reason a browser action failed, in ONE home. PURE.
+
+    A Playwright error is a paragraph: a first line that says what went wrong, then a `Call log:`
+    transcript of everything it waited for. Only the first line is the answer, and the rest buries it.
+
+    WHY THIS EXISTS. `apply_report_params` used to append the step's LABEL alone, so a pull that
+    could not set a filter reported `could not set Date` and threw the reason away — and "the box is
+    not on the page", "the box will not accept typed text" and "the dropdown has no such option" are
+    three different fixes wearing one sentence. Measured on NY LOGISTICS 2026-12-07: a pull reached
+    the report, could not set its one date box, and nobody could tell which of the three it was. The
+    class is §CORE-17.3i, absence reported without its reason.
+    """
+    text = str(exc or "").strip()
+    if not text:
+        return type(exc).__name__ if exc is not None else "no reason given"
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.lower().startswith("call log"):
+            return line[:limit]
+    return text[:limit]
+
+
+# Setting a control's value the way a WIDGET does, for the boxes that refuse to be typed into.
+#
+# WHY THIS EXISTS. A report date box backed by a calendar picker is `readonly`: the widget writes the
+# value, the operator never types it. Playwright's `fill` is right to refuse a readonly input — it is
+# protecting us from pretending a human typed something a human could not — but the form still POSTs
+# `value`, and a calendar's own click does exactly what this does. So a readonly box is not "a filter
+# we cannot set"; it is a filter set through the widget's door instead of the keyboard's.
+#
+# It is a FALLBACK, never the first move: `fill` is tried first on every control, so a normal box is
+# driven exactly as before and nothing here can mask a selector that does not match. And it answers
+# with a REASON rather than a boolean, so a box that cannot be set this way either still names why.
+_SET_VALUE_JS = r"""([sel, val]) => {
+  let el = null;
+  try { el = document.querySelector(sel); } catch (e) { return 'the selector is not valid CSS'; }
+  if (!el) return 'nothing on the page matches this selector';
+  if (el.disabled) return 'the control is disabled';
+  try { el.focus(); } catch (e) { /* a focus a page refuses is not the answer */ }
+  el.value = val;
+  el.dispatchEvent(new Event('input', {bubbles: true}));
+  el.dispatchEvent(new Event('change', {bubbles: true}));
+  try { el.blur(); } catch (e) { /* same */ }
+  return (String(el.value) === String(val))
+    ? '' : 'the control did not keep the value it was given';
+}"""
+
+
+def set_control_value(page, sel, val):
+    """Set one control's value through the page, as a calendar widget would. Returns "" when the
+    control now holds the value, else the one-line reason it does not. Never raises."""
+    try:
+        why = page.evaluate(_SET_VALUE_JS, [sel, "" if val is None else str(val)])
+    except Exception as e:                      # noqa: BLE001 — a page that will not answer IS the reason
+        return failure_reason(e)
+    return str(why or "")
+
+
 def apply_report_params(page, steps, day=None, d_from=None, d_to=None):
-    """Set every declared parameter on the report's page. Returns the labels that could NOT be set.
+    """Set every declared parameter on the report's page. Returns, for each parameter that could NOT
+    be set, the operator's own label for it AND the reason — `Date (nothing on the page matches this
+    selector)` — because the label alone names three different fixes.
 
     Never raises — a Playwright failure IS the "could not set" answer. The caller refuses to export
     when anything comes back, which is the whole point: the filters were asked for, so a report
@@ -439,22 +503,39 @@ def apply_report_params(page, steps, day=None, d_from=None, d_to=None):
     """
     failed = []
     for step in (steps or ()):
-        sel, kind = step["selector"], step["kind"]
-        val = resolve_param_value(step.get("value"), day, d_from, d_to)
-        try:
-            if kind == "fill":
-                page.fill(sel, "" if val is None else val, timeout=20000)
-            elif kind == "select":
-                page.select_option(sel, val, timeout=20000)
-            elif kind == "check":
-                page.check(sel, timeout=20000)
-            elif kind == "uncheck":
-                page.uncheck(sel, timeout=20000)
-            else:
-                page.click(sel, timeout=20000)
-        except Exception:
-            failed.append(step["label"])
+        why = _apply_one_param(page, step, day, d_from, d_to)
+        if why:
+            failed.append("%s (%s)" % (step["label"], why))
     return failed
+
+
+def _apply_one_param(page, step, day=None, d_from=None, d_to=None):
+    """One declared parameter: "" when it is set, else the one-line reason it is not. Never raises."""
+    sel, kind = step["selector"], step["kind"]
+    val = resolve_param_value(step.get("value"), day, d_from, d_to)
+    try:
+        if kind == "fill":
+            page.fill(sel, "" if val is None else val, timeout=PARAM_TIMEOUT_MS)
+        elif kind == "select":
+            page.select_option(sel, val, timeout=PARAM_TIMEOUT_MS)
+        elif kind == "check":
+            page.check(sel, timeout=PARAM_TIMEOUT_MS)
+        elif kind == "uncheck":
+            page.uncheck(sel, timeout=PARAM_TIMEOUT_MS)
+        else:
+            page.click(sel, timeout=PARAM_TIMEOUT_MS)
+        return ""
+    except Exception as e:                      # noqa: BLE001 — the failure is the answer, not an error
+        typed = failure_reason(e)
+    if kind != "fill":
+        return typed
+    # A readonly, calendar-backed box refuses the keyboard and accepts the widget's door. Only a
+    # value-setting verb gets this: a dropdown, a tick box or a button that would not respond is a
+    # different fact, and pretending otherwise is how a wrong report gets exported.
+    widget = set_control_value(page, sel, val)
+    if not widget:
+        return ""
+    return "%s; and %s" % (typed, widget)
 
 
 def run_report(page, src_row, report_key):

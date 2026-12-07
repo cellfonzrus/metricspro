@@ -740,6 +740,10 @@ on:
       - "frontend/src/app/(platform)/storeops/page.tsx"
       - "frontend/src/app/(platform)/payroll/page.tsx"
       - "frontend/ts_import.mjs"
+      # §COMMCALC-106 — the live-view session one home and its two callers.
+      - "frontend/src/lib/live-view.ts"
+      - "frontend/prove_live_view_session.mjs"
+      - "frontend/src/components/supply/LiveVendorWindow.tsx"
       # index §CORE-51 / §STOREOPS-14 — the guided-workflow lock reads the shared home, the
       # Employee Setup flow and its endpoint surface, HR's stage-word home and HR's router
       - "backend/harness_guided_workflow.py"
@@ -2762,6 +2766,22 @@ jobs:
       - name: Run the tiled-landing proof (a tile is never a dead card; hiding is per module and per user and a NEW module is shown by default; nothing but the caller's own gated items can reach a tile; no tile href in the whole real NAV is a permission pattern; the rail obeys pin, hover and a narrow viewport)
         working-directory: frontend
         run: node prove_landing_tiles.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  live-view-session-proof:
+    # §COMMCALC-106 — a live view that has LOST its session says so, and a refused input is reported.
+    # Measured: 132 of 134 of the owner's live-login clicks were answered 400 ("No live session
+    # running") and the screen said nothing, so he read it as his own aim. Drives the REAL
+    # `src/lib/live-view.ts` through `ts_import.mjs` (Node 22 type stripping), then reads BOTH callers'
+    # source so neither can go back to its own private reading of `{phase:'idle', shot:null}`.
+    name: Live-view session proof (a closed session says so; a refused input is never silent)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the live-view session proof (one answer, two facts, told apart by whether a frame was ever seen; both callers dereference the one home; negative controls)
+        working-directory: frontend
+        run: node prove_live_view_session.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   nav-accent-proof:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)
