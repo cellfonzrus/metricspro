@@ -330,6 +330,9 @@ DISPATCHED_KEYS = frozenset({
                            #   2026-11-10 — a processor's back office with ONE LOGIN PER STORE; door
                            #   (mig 1117) and dispatcher in the same PR)
     "total_access", "vidapay",      # the master-agent portal under both its names
+    "trade_in_return",     # = trade_in_return_sweep.CONNECTOR (§COMMCALC-104, registered 2026-12-07
+                           #   — which traded-in handsets a store still owes back; door (mig 1150)
+                           #   and dispatcher in the same PR, as this ratchet requires)
 })
 
 

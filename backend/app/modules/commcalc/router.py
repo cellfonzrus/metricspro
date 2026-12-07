@@ -43105,6 +43105,32 @@ from app.modules.commcalc.supplier_invoice_sweep import (  # noqa: E402
 _SOURCE_SCRAPERS[_SUPPLIER_INVOICE_CONNECTOR] = _supplier_invoice_scraper
 
 
+async def _trade_in_return_scraper(org_id, src_row):
+    """_SOURCE_SCRAPERS handler for a TRADE-IN RETURN portal (owner 2026-12-07): which traded-in
+    handsets a store still has to send back, and by when.
+
+    Owner's words: *"we need to create a headless login like we download teh commission from the
+    oweners portal"* — and that is literally what this is. Same durable-session posture as every
+    other portal here: a human satisfies the second factor ONCE on the live-login screencast, the
+    authenticated storage_state is persisted, and this scheduled pull rides it; a missing or rejected
+    session raises VidaPayAuthError, which run_data_source turns into an actionable
+    auth_status=needs_2fa prompt rather than a hard error. The portal's address, its report list, its
+    date filters and its column vocabulary are all declared on the source row, so a source nobody has
+    configured yet refuses with the feed's own setup words instead of pulling nothing and looking
+    healthy (index §COMMCALC-104)."""
+    from app.modules.commcalc import trade_in_return_sweep as tirs
+    from fastapi.concurrency import run_in_threadpool
+    return await run_in_threadpool(tirs.run_trade_in_return_sweep, sb(), org_id,
+                                   dict(src_row or {}))
+
+
+# The trade-in-return connector KIND is named ONCE, by its module — never re-spelled here, exactly
+# as the three connectors above are not (index §COMMCALC-104).
+from app.modules.commcalc.trade_in_return_sweep import (  # noqa: E402
+    CONNECTOR as _TRADE_IN_RETURN_CONNECTOR)
+_SOURCE_SCRAPERS[_TRADE_IN_RETURN_CONNECTOR] = _trade_in_return_scraper
+
+
 # ── the shipment reconciliation's readers (§COMMCALC-102) ─────────────────────────────────────────
 # Each one is a READ, and each defers the question it is not the home of: the window to
 # `notify.report_filters`, the market to `_store_market_resolver`, the declared catalog to
@@ -55949,6 +55975,121 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
         "viewer": viewer,
         "reasons": dict(_plan_prod.REASONS),
     }
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# TRADE-IN RETURNS — the devices a store still owes back (owner ask 2026-12-07, index §COMMCALC-104)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# Owner: *"update the employee dashboard with the required phones they need to send back as per teh due
+# date or teh fololwig friday if tehre is no due date, the dm will get the report for all stores under
+# them and the regional manager will get the report for the entore company like the admins"*.
+#
+# IT COMPOSES; IT DOES NOT RE-DERIVE (the duplicate-check gate):
+#   · the deadline is `trade_in_return_feed.return_due` — the ONE home for "due date, or the
+#     following Friday", with the basis travelling beside every date so a house guess is never
+#     printed as the portal's word;
+#   · the rows are `trade_in_return_board.outstanding` — the ONE reader, which the employee dashboard
+#     widget calls too. A second query here is what makes a rep's list and a DM's report disagree;
+#   · the caller's own reach is `storeops.router.scope_keyset`, as every other report here — and that
+#     is ALSO how the owner's three tiers are served without a line of new code: `caller_scope`
+#     resolves a rep to the store(s) they actually worked (evidence, §14w), a manager at market scope
+#     to the org-unit subtree they are ASSIGNED on `storeops.org_managers`, and a role whose
+#     people_visibility is company-wide to None, meaning unrestricted. A tier enum here would be a
+#     second answer to "which stores may this login see", which is the §COMMCALC-103.4 class;
+#   · the window is `date_window.resolve_window` through `_recon_window`, with its MAX_DAYS ceiling;
+#   · TODAY is the TENANT'S (`notify.report_filters.business_today`) — a deadline judged against this
+#     server's date reads tomorrow's overdue as today's at 8pm Eastern (§COMMCALC-53).
+#
+# A ROLE'S NAME IS NEVER READ. "Regional manager sees the whole company" is config: an admin gives
+# that role a company-wide people_visibility on /admin/roles. Branching on the word would be the
+# per-tenant code RULE TWO forbids, and this house has already measured that scope alone cannot tell
+# a DM from an RM — the ASSIGNMENT is what differs, which is exactly what `caller_scope` reads.
+
+
+def _trade_in_return_keyset(authorization, org_id):
+    """(keys, bounded) — the caller's reach, in the ONE spelling the board compares under.
+
+    `scope_keyset` answers in UPPER store keys (codes + addresses); the landed rows carry
+    `report_columns.norm` keys. The conversion is DERIVED from that one normalizer rather than a
+    second rule, because a bound that fails on capitalisation is not a bound (the same reason
+    `core/scope.bounded_markets` folds case).
+
+    `None` means unrestricted and only this function may produce it. An EMPTY set is a DENY and is
+    returned as an empty set — never as None, which is the falsy-empty-set leak that reads a bounded
+    login as an administrator.
+    """
+    from app.modules.storeops.router import scope_keyset
+    from app.modules.commcalc import trade_in_return_feed as _tirf
+    ks = scope_keyset(authorization, org_id)
+    if ks is None:
+        return None, False
+    return {_tirf.norm(k) for k in ks}, True
+
+
+@router.get("/trade-in-returns")
+def get_trade_in_returns(date_from: str = "", date_to: str = "", days: int = 0, state: str = "",
+                         store: str = "", market: str = "", include_done: bool = False,
+                         authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """WHICH TRADED-IN HANDSETS MUST STILL GO BACK, AND BY WHEN. READ-ONLY.
+
+    THE STANDARD FILTERS ARE HERE (`date_from`, `date_to`, `days`, `store`, `market`) and the Send bar
+    is the `trade_in_returns` entry in `notify/report_registry.REPORTS`, so §CORE-27 is satisfied by
+    the mechanism rather than by this page remembering to.
+
+    EVERY TENANT (owner rule 2026-10-30). Nothing here is one tenant's vocabulary: the portal's column
+    wording is the tenant's own declaration on its source row, the cut-off weekday is the tenant's own
+    config with a house POLICY default, and a tenant that has declared nothing gets an empty list that
+    SAYS it is not a measurement — never another tenant's words and never a bare zero.
+
+    A DEVICE WE CANNOT PLACE is reported in `unplaced` and reaches only the unrestricted read, because
+    a bounded caller cannot be told it is theirs. It is never dropped: somebody has to map the
+    spelling, and a liability nobody can see is the whole reason this report exists.
+    """
+    require_org(org_id)
+    from app.modules.commcalc import trade_in_return_board as _tirb
+    from app.modules.notify import report_filters as _rf
+    client = sb()
+    lo, hi, clamped = _recon_window(date_from, date_to, days)
+    keys, bounded = _trade_in_return_keyset(authorization, org_id)
+    picked = _recon_picked(client, org_id, store, market)
+    res = _tirb.outstanding(client, org_id, store_keys=keys,
+                            today=_rf.business_today().isoformat(),
+                            since=lo, until=hi,
+                            states=[s.strip() for s in state.split(",") if s.strip()] or None,
+                            include_done=include_done)
+    rows = res["rows"]
+    if picked is not None:
+        # THE PICK NARROWS THE BOUND AND CAN NEVER WIDEN IT — applied AFTER the server's keyset, in
+        # that order, for the §COMMCALC-103.4 reason. A row naming no store survives a pick only for
+        # an unrestricted reader; a bounded one has already lost it above.
+        rows = [r for r in rows
+                if (str(r.get("store_code") or "").strip().upper() in picked)
+                or (not str(r.get("store_code") or "").strip() and not bounded)]
+    res["rows"] = rows
+    res["total_shown"] = len(rows)
+    res["notes"] = []
+    if clamped:
+        res["notes"].append(_shipment_recon.WINDOW_CLAMPED_NOTE)
+    if not res.get("available"):
+        res["notes"].append(res.get("unavailable_reason") or "")
+    elif bounded and not rows and res.get("received"):
+        res["notes"].append("None of your stores has a device outstanding right now — %d have been "
+                            "received back. This is a measured empty list, not a missing feed."
+                            % res["received"])
+    if res.get("undated"):
+        res["notes"].append("%d device(s) carry neither a due date from the portal nor a trade-in "
+                            "date, so no deadline can be derived for them. They are listed last and "
+                            "read 'no deadline' rather than being given one."
+                            % res["undated"])
+    if res.get("unplaced"):
+        res["notes"].append("%d device(s) name a store spelling this company has not mapped, so they "
+                            "cannot be shown to the store that owes them. Map the spelling on the "
+                            "store setup screen." % res["unplaced"])
+    res["filters"] = {"date_from": lo, "date_to": hi, "days": days, "store": store,
+                      "market": market, "state": state, "include_done": include_done}
+    from app.modules.commcalc import trade_in_return_feed as _tirf2
+    res["states"] = list(_tirf2.DUE_STATES)
+    return res
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════

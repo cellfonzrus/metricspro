@@ -214,6 +214,7 @@ const REPORT_TREES: [string, string][] = [
   ['/commcalc/weekly-review', 'commissions'],
   ['/commcalc/month-review', 'commissions'],
   ['/commcalc/month-focus', 'commissions'],
+  ['/commcalc/trade-in-returns', 'commissions'],
   ['/commcalc/accessory-target-plan', 'commissions'],
   ['/commcalc/product-mix', 'commissions'],
   ['/commcalc/accessory-order-plan', 'commissions'],
@@ -613,6 +614,13 @@ export const NAV: NavGroup[] = [
     // GATE as the Weekly Performance Review, because it is the same kind of pack — per-store money
     // for management — so this href is in REVIEW_GATED too and invents no gate of its own.
     { href: '/commcalc/month-review', label: 'Month Review', icon: '📓', module: 'admin', tileOnly: true },
+    // TRADE-IN RETURNS (owner ask 2026-12-07, index §COMMCALC-104) — the handsets a store still owes
+    // back, by deadline. NOT admin-gated and NOT tileOnly: the owner asked for the DM to get it for
+    // the stores under them, so it is scoped ['all','market'] and the BACKEND bounds every row to
+    // whatever the caller's own reach resolves to. A rep reaches the same fact through their own
+    // dashboard widget rather than through this screen, which is why this href is not in the rep
+    // surface: the widget is already bounded to their store and needs no report page.
+    { href: '/commcalc/trade-in-returns', label: 'Trade-In Returns', icon: '📦', module: 'commissions', scopes: ['all', 'market'] },
     // THIS MONTH'S FOCUS (owner ask 2026-10-09, index §63) — what the month is about, which pay type
     // is driving its spiffs, which stores have a target, the temporary spiffs on the table, and the
     // weekly check-in. Scoped ['all','market'] because the owner asked for "market manager or above";
@@ -1542,6 +1550,7 @@ export const REPORT_DIRECTORY: [string, string][] = [
   ['/commcalc/weekly-review', 'comm'],
   ['/commcalc/month-review', 'comm'],
   ['/commcalc/month-focus', 'comm'],
+  ['/commcalc/trade-in-returns', 'assets'],
   ['/commcalc/accessory-target-plan', 'targets'],
   ['/commcalc/product-mix', 'sales'],
   ['/commcalc/accessory-order-plan', 'sales'],

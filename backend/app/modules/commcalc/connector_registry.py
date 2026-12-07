@@ -60,6 +60,7 @@ from app.modules.commcalc.pos_report_sweep import CONNECTOR as POS_REPORT_CONNEC
 from app.modules.supply.portal import SUPPLY_PROCESSOR as SUPPLY_CONNECTOR
 from app.modules.commcalc.supplier_invoice_sweep import CONNECTOR as SUPPLIER_INVOICE_CONNECTOR
 from app.modules.commcalc.processor_backoffice_sweep import CONNECTOR as PROCESSOR_BACKOFFICE_CONNECTOR
+from app.modules.commcalc.trade_in_return_sweep import CONNECTOR as TRADE_IN_RETURN_CONNECTOR
 
 HOUSE_ORG = _rk.HOUSE_ORG
 # THE SEED'S MIGRATIONS, in apply order. A LIST, not one file, and that is the point: a new house
@@ -69,7 +70,8 @@ HOUSE_ORG = _rk.HOUSE_ORG
 # appends; `MIGRATION` stays as the first for the callers that name it.
 MIGRATIONS = ("1014_connector_registry.sql", "1084_connector_registry_dispatchable_kinds.sql",
               "1099_connector_registry_supplier_invoice.sql",
-              "1117_connector_registry_processor_backoffice.sql")
+              "1117_connector_registry_processor_backoffice.sql",
+              "1150_connector_registry_trade_in_return.sql")
 MIGRATION = MIGRATIONS[0]
 TABLE = "connector_registry"
 CAP_PREFIX = "connector:"                    # ui_label_override scope 'cap' namespace (beside kind:/carrier:/pos:)
@@ -145,6 +147,13 @@ HOUSE_CONNECTORS = [
     # that works this way. Its door and its dispatcher ship in one PR, as the §I ratchet requires.
     _c(key=PROCESSOR_BACKOFFICE_CONNECTOR, label="Payment processor back office (per-store logins)", sort_order=160,
        notes="A payment processor's back office that issues ONE LOGIN PER STORE, pulled per store for the processor reconciliation (index §COMMCALC-59). The address, the report list, each report's filters and landing target, the login's own store and the date its history starts are declared per tenant on its own login row. Sibling of the company-wide owner-portal kind ('epay'), which is one login for the whole tenant and a different report family."),
+    # ── mig 1150 appends from here (owner ask 2026-12-07) ─────────────────────────────────────────
+    # The DEVICE side of a trade-in (index §COMMCALC-104): which handsets a store still owes back and
+    # by when. No host and ANY scope for the reasons stated above — a kind, not a vendor, and any
+    # tenant that takes trade-ins owes the devices back, which is the 2026-10-30 every-tenant rule
+    # applied at the scope rather than asserted in prose. Door and dispatcher in one PR (§I ratchet).
+    _c(key=TRADE_IN_RETURN_CONNECTOR, label="Trade-in returns (device logistics portal)", sort_order=170,
+       notes="A portal that publishes the traded-in handsets a store still has to send back, pulled so a rep sees the devices they owe and their deadline before it passes (index §COMMCALC-104). The address, the report list, the date filters and the column vocabulary are declared per tenant on its own login row. Device-side only: the money a trade-in earns is index §COMMCALC-01."),
 ]
 HOUSE_CONNECTOR_KEYS = [r["key"] for r in HOUSE_CONNECTORS]
 

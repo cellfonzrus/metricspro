@@ -138,6 +138,70 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
         </Card>
       )}
 
+      {/* ── PHONES TO SEND BACK (owner ask 2026-12-07, index §COMMCALC-104) ────────────────────
+          THE DEADLINE'S SOURCE IS ON EVERY ROW. "Due 11 Dec" that came from this company's own
+          Friday cut-off is not the same promise as "due 11 Dec" the portal actually made, and a rep
+          reading only the date cannot tell. The word beside it says which.
+
+          AN EMPTY LIST IS NOT THE SAME AS AN UNREADABLE ONE. The card renders when there is
+          anything to say — devices, or a reason there are none — so "nothing to send back" is never
+          what a missing feed or an unset home store looks like. A zero that means "we could not
+          look" is the one mistake this card must not make. */}
+      {on('trade_in_returns') && data?.trade_in_returns
+        && ((data.trade_in_returns.rows?.length > 0) || data.trade_in_returns.available === false) && (
+        <Card title="Send These Phones Back" icon="📦"
+          right={data.trade_in_returns.overdue > 0
+            ? <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-fg-b91c1c, #b91c1c)' }}>
+                {data.trade_in_returns.overdue} overdue
+              </span>
+            : undefined}>
+          {data.trade_in_returns.available === false ? (
+            <div style={{ fontSize: 12, color: 'var(--c-fg-b45309, #b45309)' }}>
+              {data.trade_in_returns.unavailable_reason
+                || 'This list could not be read just now, so it is not a measurement.'}
+            </div>
+          ) : <>
+            <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 8 }}>
+              Traded-in handsets your store still owes back. Ship the top one first — a device that
+              misses its deadline is charged back to the store.
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <tbody>
+                {(data.trade_in_returns.rows || []).slice(0, 12).map((p: any, i: number) => (
+                  <tr key={p.reference || p.imei || i}>
+                    <td style={cell}>{p.device_label || '—'}</td>
+                    <td style={{ ...cell, fontFamily: 'monospace', fontSize: 11 }}>{p.imei || p.reference || ''}</td>
+                    <td style={{ ...cell, textAlign: 'right', fontWeight: 600,
+                      color: p.due_state === 'overdue' ? 'var(--c-fg-b91c1c, #b91c1c)'
+                        : p.due_state === 'due_today' ? 'var(--c-fg-d97706)' : 'var(--text)' }}>
+                      {p.due_effective
+                        ? <>due {p.due_effective}<div style={{ fontSize: 10, fontWeight: 400, color: 'var(--text3)' }}>
+                            {p.due_declared ? 'the portal’s date' : 'our cut-off day'}
+                          </div></>
+                        : <>no deadline<div style={{ fontSize: 10, fontWeight: 400, color: 'var(--text3)' }}>
+                            nothing to derive it from
+                          </div></>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {(data.trade_in_returns.rows || []).length > 12 && (
+              <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 8 }}>
+                and {(data.trade_in_returns.rows || []).length - 12} more —{' '}
+                <a href="/commcalc/trade-in-returns" style={{ color: 'var(--accent,var(--c-fg-2563eb))' }}>see the full list</a>
+              </div>
+            )}
+            {data.trade_in_returns.undated > 0 && (
+              <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 8 }}>
+                {data.trade_in_returns.undated} of these carry no due date and no trade-in date, so no
+                deadline could be worked out for them. Ask your manager rather than guessing.
+              </div>
+            )}
+          </>}
+        </Card>
+      )}
+
       {coach && (
         <Card title="Coaching — what's costing you" icon="🎓">
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
