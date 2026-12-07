@@ -18,6 +18,14 @@ PURE: no I/O. The router resolves the caller's permissions and own names, then a
 
 GRANT_KEY = "closing_pick_any_employee"
 
+# WHAT A CALLER NOBODY COULD IDENTIFY IS TOLD (index §CORE-72). `may_pick_any({})` is True, because an
+# empty permissions dict means "a role with no scope recorded" to `is_market_or_wider` — right for a
+# role row, and wrong for "we resolved nobody". The router refuses an unresolved caller BEFORE asking
+# the rule (same posture as `_can_mgmt_review` since 2026-07-26) and says this. The sentence lives
+# here so the gate's two faces — the submit's refusal and a read's 403 — cannot word it differently.
+NO_CALLER_MESSAGE = ("We could not tell who is signed in, so this closing cannot be read or submitted "
+                     "under anybody's name. Sign in again.")
+
 # "DM and above" as scope tiers. DEREFERENCED, not copied: the tuple moved to `app.core.scope` on
 # 2026-10-09 when a fourth copy was about to be written for the month-focus declaration (index §62),
 # and this name stays as the re-export so every existing reader of it is byte-identical.

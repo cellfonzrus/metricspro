@@ -2651,6 +2651,12 @@ def closing_resume(store_code: str = None, employee_name: str = None, close_date
     if not (store_code and (employee_name or "").strip()):
         return {"state": _unfinished.NOT_STARTED, "resume": {}, "tries": 0}
     client = sb()
+    # WHOSE closing this is (index §CORE-72). The name arrives in the QUERY STRING, so without this
+    # the answer was "whoever you typed": the access probe read a colleague's state, and a colleague
+    # mid-correction would have handed back their typed accessory sale, counts, remarks and envelope
+    # photo. ONE answer, the submit's own (`_closer_gate` below asks the same `_closer_verdict`), so
+    # a district manager picking an employee on this screen still resumes that employee's entry.
+    _require_own_person(client, org_id, authorization, employee_name)
     # Matched on the RESOLVED store, not the raw code the form sent (index §29.12). The two tables
     # can spell one store differently, and filtering each on the SENT spelling makes the pair
     # disagree: the tries match and the closing does not, so a day that is CLOSED would be offered
@@ -6945,7 +6951,8 @@ def entry_quality_report(date_from: str = None, date_to: str = None,
 
 
 @router.get("/entry-quality/me")
-def entry_quality_me(employee_name: str = "", org_id: str = ORG_ID):
+def entry_quality_me(employee_name: str = "", authorization: str = Header(default=""),
+                     org_id: str = ORG_ID):
     """The rep-facing banner feed for the closing submit page: does THIS employee currently need
     the walkthrough (threshold consecutive incorrect days, streak ending within the last 3 days),
     with the org's guidance message + tour slug. NO dollar amounts — only that entries needed
@@ -6954,6 +6961,12 @@ def entry_quality_me(employee_name: str = "", org_id: str = ORG_ID):
     if not (employee_name or "").strip():
         raise HTTPException(400, "employee_name required")
     client = sb()
+    # WHOSE banner this is (index §CORE-72). `/me` was the ONE of the platform's 31 "me / my / mine"
+    # routes that did not even take `authorization`, so it could not ask: the access probe typed 11
+    # colleagues' names from the chat directory and this route answered about every one of them. The
+    # same one answer as the submit, so a manager on this screen still sees the picked employee's
+    # banner — which is what the screen is for on a manager's login.
+    _require_own_person(client, org_id, authorization, employee_name)
     cfg = _entry_quality_cfg(client, org_id)
     if not cfg["enabled"]:
         return {"needs_walkthrough": False, "enabled": False}
@@ -10789,15 +10802,30 @@ def _caller_perms(client, authorization: str) -> dict:
         return {}
 
 
-def _closer_gate(client, org_id: str, authorization: str, submitted_name):
-    """Which refusal code (if any) applies to a closing submitted under `submitted_name` by this
-    caller (closing/closer_pick, index §29.7). Own names = the login's full name + its employee
-    record's name. Returns None when the submit is permitted, else a closing/submit_refusal code —
-    it does NOT raise, so the refusal goes through the one audited raise site (`_refuse`)."""
+def _closer_verdict(client, org_id: str, authorization: str, person_name) -> tuple:
+    """★ THE ONE ANSWER to "may THIS caller act on the closing of the person named `person_name`" ★
+    → `(ok, message, names)`, where `names` is the caller's own folded names (empty = nobody on file).
+
+    Index §CORE-72, found by the access probe's run 342 (2026-12-07). The rule itself lives in
+    `closing/closer_pick.verdict` (pure, index §29.7, owner 2026-09-26) and is NOT restated here;
+    this resolves the two facts the rule needs — the caller's permissions and the caller's own names
+    — and is the ONE place that does, so the submit and the two person-keyed READS on the same screen
+    cannot answer the question differently. Both reads used to answer it from the query string alone.
+
+    ★ A CALLER NOBODY COULD IDENTIFY IS REFUSED, BEFORE the pure rule is asked. ★ `_caller_perms`
+    returns `{}` for a missing or unresolvable token, and `closer_pick.may_pick_any({})` is **True**
+    (`is_market_or_wider` defaults to company-wide for a role with no scope recorded, which is right
+    for a role row and wrong for "we found nobody"). `_can_mgmt_review` fixed exactly this trap on
+    2026-07-26 and wrote the reason in its docstring; this sibling gate still carried it. In
+    production the tenant middleware 401s an unresolvable token before any of these routes, so the
+    gate was being saved by another layer rather than answering — §CORE-71's class. The refusal is
+    made HERE, in the router, so `closer_pick.may_pick_any`'s contract and its `rbac.ts` mirror are
+    untouched and no screen loses a picker.
+    """
     from app.modules.closing import closer_pick
     perms = _caller_perms(client, authorization)
-    if closer_pick.may_pick_any(perms):
-        return
+    if not perms.get("__resolved"):
+        return False, closer_pick.NO_CALLER_MESSAGE, set()
     names = set()
     try:
         from app.modules.core.router import _uid_from_token
@@ -10812,13 +10840,38 @@ def _closer_gate(client, org_id: str, authorization: str, submitted_name):
             emp_name = rows[0].get("name") if rows else ""
         names = closer_pick.own_names((u or {}).get("full_name"), emp_name)
     except Exception as e:                                              # pragma: no cover - I/O guard
-        print(f"WARN closing _closer_gate name lookup failed: {e}")
-    ok, _why = closer_pick.verdict(perms, submitted_name, names)
+        print(f"WARN closing _closer_verdict name lookup failed: {e}")
+    ok, why = closer_pick.verdict(perms, person_name, names)
+    return ok, why, names
+
+
+def _closer_gate(client, org_id: str, authorization: str, submitted_name):
+    """Which refusal code (if any) applies to a closing submitted under `submitted_name` by this
+    caller (closing/closer_pick, index §29.7). Own names = the login's full name + its employee
+    record's name. Returns None when the submit is permitted, else a closing/submit_refusal code —
+    it does NOT raise, so the refusal goes through the one audited raise site (`_refuse`).
+
+    A DEREFERENCE of `_closer_verdict`, not a second resolver: the read side asks the same function,
+    so "whose person is this" has one answer on this screen (§CORE-72)."""
+    ok, _why, names = _closer_verdict(client, org_id, authorization, submitted_name)
     if ok:
         return None
     # Two distinct refusals, both declared in closing/submit_refusal: a caller with NO name on file
     # cannot submit under any name, which is an admin fix, not a "use your own name" instruction.
     return "closer_no_name" if not names else "closer_not_permitted"
+
+
+def _require_own_person(client, org_id: str, authorization: str, person_name):
+    """RAISE 403 unless this caller may read the closing of the person named `person_name`
+    (§CORE-72). The read-side face of `_closer_verdict` — same one answer as the submit's
+    `_closer_gate`, different consequence: a read is refused on the spot rather than recorded in the
+    submit-refusal trail, which exists for attempted submits and would be falsified by page loads.
+
+    The message is the RULE's own sentence, so a rep is told what to do rather than shown a bare
+    403, and it never names the person asked about."""
+    ok, why, _names = _closer_verdict(client, org_id, authorization, person_name)
+    if not ok:
+        raise HTTPException(403, why or "You can only see your own closing.")
 
 
 def _can_mgmt_review(perms: dict) -> bool:
