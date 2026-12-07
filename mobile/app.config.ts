@@ -46,6 +46,27 @@ const PERMISSION_COPY = {
     'MetricsPro lets you choose a receipt photo from your library to import it as a sale.',
 } as const
 
+// ── WHAT ID EACH STORE KNOWS THIS APP BY — ONE HOME, AND THEY DO NOT MATCH ──────────────────────
+// A store record's id is PERMANENT: neither store lets it change once set, so neither of these is
+// ours to tidy. They differ, and the reason is recorded here rather than left to look like a typo
+// somebody should fix — "fixing" either one sends a binary to a record that refuses it, after the
+// build minutes are spent (index §CORE-29.8).
+//
+//   · iOS — App Store Connect record 6804841051 was created with `com.metricspro.app`, and Apple
+//     named it back to us in the error that found the wrong ascAppId (see harness R6.17).
+//   · ANDROID — the Play Console record the owner created answers an upload with: "Your APK or
+//     Android App Bundle needs to have the package name playstore.metricspro.tech" (2026-12-07).
+//     It reads like a subdomain rather than an app id, beside the real app./api.metricspro.tech,
+//     and it is almost certainly how the record got made. The owner was offered a fresh record with
+//     the matching id and chose to keep this one, so the divergence is DECLARED, not inherited.
+//
+// Pinned by harness_running_bundle_lock.py §R12: both values, and the fact that there is one
+// declaration of each rather than a literal sitting in the platform block.
+const STORE_APP_ID = {
+  ios: 'com.metricspro.app',
+  android: 'playstore.metricspro.tech',
+} as const
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'MetricsPro',
@@ -77,7 +98,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // the copy that is ignored is also the copy that lies. One home: EAS.
   ios: {
     supportsTablet: true,
-    bundleIdentifier: 'com.metricspro.app',
+    bundleIdentifier: STORE_APP_ID.ios,
     // The app talks only to your own HTTPS backend + Supabase — keep ATS on (no arbitrary loads).
     infoPlist: {
       NSFaceIDUsageDescription: PERMISSION_COPY.faceId,
@@ -88,7 +109,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
   },
   android: {
-    package: 'com.metricspro.app',
+    package: STORE_APP_ID.android,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#0B1220',
