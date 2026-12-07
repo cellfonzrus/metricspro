@@ -128,6 +128,7 @@ the Runs on column is how you can tell.
 | `harness_carrier_device_money.py` | `carrier-vocab-guard.yml` | Brought device then upgrade on one number (DB-free, the real detector and the real wiring) (`byod-upgrade-same-number-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_carrier_dollar_class.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_carrier_engine_mode.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_carrier_lens_one_home.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_carrier_tenant_types.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_carrier_vocab_guard.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_carrier_vs_pay.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
