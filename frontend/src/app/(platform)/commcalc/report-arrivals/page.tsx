@@ -1,11 +1,11 @@
 'use client'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { api, getActiveOrg } from '@/lib/client'
 import { ExportColumn } from '@/lib/export'
 import ReportShell from '@/components/ReportShell'
 import StandardFilterBar from '@/components/StandardFilterBar'
-import { emptyStandardFilter, filterRows, sortStandard, type StandardFilterValue } from '@/lib/standard-filters'
+import { emptyStandardFilter, filterRows, sortStandard, type StandardFilterValue, type SortRow } from '@/lib/standard-filters'
 
 // REPORT ARRIVALS — "what came in, and can anybody see it" (index §COMMCALC-105).
 //
@@ -66,29 +66,32 @@ export default function ReportArrivalsPage() {
   const [door, setDoor] = useState('')
   const [onlyUnreadable, setOnlyUnreadable] = useState(false)
 
-  const load = useCallback(() => {
-    setLoading(true)
+  // THE READ. `loading` is turned on by whatever CHANGES the window — never inside the effect,
+  // where a synchronous setState cascades a second render before the request has even left.
+  useEffect(() => {
+    let live = true
     api(`/api/v1/commcalc/report-arrivals?days=${days}${orgParam()}`)
-      .then((d: any) => setData(d))
-      .catch((e: any) => setData({
+      .then((d: Payload) => { if (live) setData(d) })
+      .catch((e: unknown) => { if (live) setData({
         ok: false, days, rows: [], states: {}, state_labels: {}, destination_labels: {},
         unreadable: 0, unreadable_keys: [], declared_reports: 0, truncated: false,
-        problems: [{ read: 'report-arrivals', error: String(e?.message || e) }],
+        problems: [{ read: 'report-arrivals', error: String((e as Error)?.message || e) }],
         freshness_href: '/admin/import-health',
-      }))
-      .finally(() => setLoading(false))
+      }) })
+      .finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
   }, [days])
-  useEffect(() => { load() }, [load])
+  const changeDays = (n: number) => { setLoading(true); setDays(n) }
 
-  const all = data?.rows || []
+  const all = useMemo(() => data?.rows || [], [data])
   const doors = useMemo(
     () => [...new Map(all.map(r => [r.door, r.door_label])).entries()].sort((a, b) => a[1].localeCompare(b[1])),
     [all])
 
   const SORT_FIELDS = useMemo(() => ([
-    { field: 'When', label: 'When it arrived', kind: 'date' as const, get: (r: any) => (r as Row).at },
-    { field: 'Report', label: 'Report', kind: 'text' as const, get: (r: any) => (r as Row).report_label },
-    { field: 'Rows', label: 'Rows saved', kind: 'number' as const, get: (r: any) => (r as Row).rows_saved ?? 0 },
+    { field: 'When', label: 'When it arrived', kind: 'date' as const, get: (r: SortRow) => (r as unknown as Row).at },
+    { field: 'Report', label: 'Report', kind: 'text' as const, get: (r: SortRow) => (r as unknown as Row).report_label },
+    { field: 'Rows', label: 'Rows saved', kind: 'number' as const, get: (r: SortRow) => (r as unknown as Row).rows_saved ?? 0 },
   ]), [])
 
   const rows = useMemo(() => {
@@ -142,7 +145,7 @@ export default function ReportArrivalsPage() {
           <>
             <label style={{ fontSize: 12, color: 'var(--text2)', display: 'flex', alignItems: 'center', gap: 6 }}>
               Read the journal back
-              <select style={sel} value={days} onChange={e => setDays(Number(e.target.value))}>
+              <select style={sel} value={days} onChange={e => changeDays(Number(e.target.value))}>
                 {[2, 7, 14, 30, 60, 90].map(d => <option key={d} value={d}>{d} days</option>)}
               </select>
             </label>
@@ -172,7 +175,7 @@ export default function ReportArrivalsPage() {
           <b>{unreadableNow.length} arrival{unreadableNow.length === 1 ? '' : 's'} reached no report.</b>{' '}
           The file came in and the rows were stored, but nothing in the portal reads them yet
           {data.unreadable_keys.length ? ` (${data.unreadable_keys.join(', ')})` : ''}. Each row below
-          says what is missing — usually mapping the sheet's columns to a dataset on{' '}
+          says what is missing — usually mapping the sheet&apos;s columns to a dataset on{' '}
           <Link href="/commcalc/email-imports" style={{ color: 'var(--accent)' }}>Email Imports</Link>.
         </div>}
 

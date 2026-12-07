@@ -2041,7 +2041,27 @@ _all_routes = _flatten_routes(real_app.routes)
 # checked against each other's market names, store codes and a planted product word in the JSON AND
 # in the PDF's BYTES (`test_month_review_endpoint.py` §B) — a PDF being where a scope leak reaches
 # furthest, since nothing downstream reads inside one.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1891"))
+# 1891 -> 1892, 2026-12-07 (PR for §COMMCALC-105, the report-arrivals board). RE-VERIFIED THE HOUSE
+# WAY BEFORE RE-PINNING: `git fetch origin main` first, then
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly ONE added route and
+# none removed:
+#   GET /commcalc/report-arrivals    — what arrived, and whether anything can READ it
+# Gate: `_require_import_admin(authorization, org_id)` is the first statement of the handler, before
+# `require_org` — §COMMCALC-96's own gate (the right to change an import channel is the right to see
+# it), not a new one. Declared in `import_authority.SURFACE_MARKERS` so the authority lock sweeps it,
+# and asserted refused for a rep and for no token at all in
+# `tests/integration/test_report_arrivals_endpoint.py`.
+# Money: READ ONLY. It reads the two ingest JOURNALS and the report declarations; it writes nothing,
+# books nothing and triggers no recompute. It states no verdict of its own either — both come from
+# the pure `commcalc/report_arrival.py`, which refuses to answer without the lineage registry's
+# measured reach and this org's own binding answer.
+# Cross-tenant: exactly ONE read door (`_rows`), which carries `.eq("org_id", org_id)` on every
+# table, and the gate refuses an org the caller is not a member of. Three tenants are checked
+# against each other in the integration test — two of them sharing the report key `kpi_details`
+# with DIFFERENT binding answers, so a leaked binding turns an honest "nothing reads this" into a
+# tick — and `test_dropping_an_org_filter_is_caught` deletes each org filter in turn and requires a
+# visible failure.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1892"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
