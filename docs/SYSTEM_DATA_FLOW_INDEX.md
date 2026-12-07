@@ -61883,6 +61883,24 @@ management — and two gates answering one question is the duplicate defect wear
 - **The standard filters and the Send bar** (the report rule, 2026-10-30): the month, markets and
   stores all bind the READ on the server, and `ReportExportBar` carries Excel, PDF, Print and Send.
 
+### COMMCALC-102.6 What the LIVE run found that no fixture had
+
+Measured against production LuxeLink NY on 2026-12-07 — four months, 54 seconds, a real PDF
+rendered from the read. Three things came back that the DB-free harness could not have shown, and
+each is now pinned.
+
+| found | why no fixture showed it | where it lives now |
+|---|---|---|
+| **POS revenue and gross profit were missing entirely.** `sales_comparison.tally` carries money per CATEGORY and no whole-store figure, so the two numbers the delivered pack LED with were nowhere in the new one. | every harness fixture was built from the tally's own shape, so it could only contain what the tally contains | `METRICS` leads with `revenue` / `gross_profit`; `router._month_review_money` measures them off the rows it already read; `fold(money_by_month=…)` takes them as a REQUIRED-if-you-want-them argument, and a caller that measured none gets an absence rather than $0 on every store |
+| **The default window ended at the month in progress.** On 7 December the pack set seven days beside the whole of November and announced revenue **−83%**, net income −$84,814. Right arithmetic, false sentence. | no fixture reads the clock, and a hand-picked window is always a closed one | `month_review.default_period(today)` ends the window at the month that CLOSED; `coverage.partial_months` / `partial_note` name a month in progress when the caller asks for one anyway, on the screen and in the PDF |
+| **A live data finding: two store rows for one store.** `commcalc.store_mapping` carries "957 Pennsylvania Ave" (code 957) AND "957 Pennsylvania Avenue" (code LUX-NY-PENN), so the resolver — correctly — answers each spelling as itself and November's statement money SPLITS: $7,590.57 beside the sales and a further −$753.18 on a row with no sales at all. 902 Ave U splits the same way (−$726.90 / +$243.40). | a fixture declares its own mapping, so it never carries the tenant's duplicate | `coverage.books_only_stores` / `books_only_note` NAME the rows. **Nothing is merged**: two rows the tenant declared are two stores here, and guessing otherwise would silently restate a store's profit over a mapping question only the owner can settle (the §19 rule that a defect in live data is REPORTED, never coded around). Reported to the owner 2026-12-07 |
+
+**And a rendering defect of the general kind.** A reportlab header cell does not wrap, so a
+fifteen-column table overprinted its own headings (`Acc. units NovAccessory $ Nov`). Fixed where
+every pack table benefits — headers are wrapping right-aligned `Paragraph`s in `build_pack_pdf` —
+rather than by choosing a shorter word. The sale half is now TWO tables, split on the owner's own
+words for this pack, *"numbers and accessories"*.
+
 **See also:** §COMMCALC-76 (the Weekly Performance Review, whose gate and tier this reuses) §
 §COMMCALC-101 (the carrier lens one home this dereferences) § §ACCOUNT-03 (the one labour authority
 behind `profit_by_store`) § §CORE-66 (a month name with no year is refused, not respelled) §
