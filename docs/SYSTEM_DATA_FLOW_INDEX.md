@@ -509,7 +509,7 @@ disagain (owner directive 2026-07-16, 2026-07-25).
   default**, keyed off the org's `commcalc.carrier` rows (mig `038`, the onboarding "Carrier
   Selection" step) → auto-assign for a NEW tenant is LAZY (pick a carrier, labels follow; no setup
   hook; no carrier row / no preset = built-ins, byte-identical).
-  **THE CARRIER LENS A REPORT APPLIES IS THIS MODULE'S TOO (owner 2026-12-06, PR #829):**
+  **THE CARRIER LENS A REPORT APPLIES IS THIS MODULE'S TOO (owner 2026-12-06, PR #830):**
   `report_labels.active_carrier_lens(client, org_id, picked)` — the picked lens normalized, else
   this tenant's own `default_carrier`, else `''` (no lens applied; never a house `boost` the tenant
   did not choose), over the single org-scoped read `report_labels.carrier_rows` that
