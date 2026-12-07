@@ -40755,6 +40755,13 @@ def put_ftp_config(body: PutFtpConfigIn, org_id: str = ORG_ID, authorization: st
            "updated_at": _datetime.now(_timezone.utc).isoformat()}
     if (body.password or "").strip():
         row["password"] = body.password
+    # Only written when SUPPLIED and when the column exists, so the save works before and after the
+    # migration (the same tolerance posture as cleanup_mode below). Blank leaves the stored one
+    # alone, exactly like the mailbox password — a screen that re-saves a config it read back must
+    # not be able to erase a credential it was never shown.
+    if (body.archive_password or "").strip() and _table_has_column(
+            sb(), "email_sweep_config", "archive_password"):
+        row["archive_password"] = body.archive_password
     if body.enabled:
         row["next_run_at"] = _vip_next_run(row["frequency"], None, None, row["hour"], "America/New_York")
     sb().schema("commcalc").table("ftp_sweep_config").upsert(
@@ -41030,9 +41037,39 @@ def _report_name_glob(name):
     return "*" + "*".join(words) + "*"
 
 
+# WHICH CONNECTOR KINDS DECLARE REPORTS A DELIVERED FILE CAN LAND IN — the one home (§COMMCALC-102).
+#
+# THE CLASS, found 2026-12-07. `_portal_report_routes` asked `data_source` for ONE processor, named
+# by one module's constant, so "a report declared on a source has a door the email and FTP sweeps
+# can deliver through" was answered for the POS-report feed and for nothing else. The
+# supplier-invoice feed declares its reports through the SAME reader (`pos_report_sweep.report_specs`
+# — it dereferences it rather than re-parsing the column) and lands them through the same
+# `ingest_report` contract, and it still had no door: the owner's weekly invoice, which arrives by
+# EMAIL and cannot be pulled at all while its portal sits on a second factor, had nowhere to go.
+#
+# One registry, each module named once by its own CONNECTOR constant — the same posture as
+# `_SOURCE_SCRAPERS` below, for the same reason. `harness_delivered_report_door.py` fails the build
+# if a module grows the `ingest_report` + `report_specs` + `CONNECTOR` contract and is not here or
+# excused in writing, so the third feed of this shape cannot repeat it.
+#: Said when a declared report has no ingest module behind it. Never a guess at which one it meant.
+_DELIVERY_NO_DOOR = ("This report is declared on a source whose kind has no ingest behind it, so the "
+                     "file was not landed. Nothing was guessed at.")
+
+_DELIVERY_INGESTS = {}
+_DELIVERY_INGESTS[_pos_report_sweep.CONNECTOR] = _pos_report_sweep
+from app.modules.commcalc import supplier_invoice_sweep as _supplier_invoice_sweep  # noqa: E402
+_DELIVERY_INGESTS[_supplier_invoice_sweep.CONNECTOR] = _supplier_invoice_sweep
+# THE SIBLING FOUND BY LOOKING FOR IT, not by a third feed arriving. The processor's per-store back
+# office supplies the very same contract, so its reports could already arrive as an email attachment
+# or a hand upload and had the same missing door. Registered rather than excused: an exemption is
+# where the next patchwork hides.
+from app.modules.commcalc import processor_backoffice_sweep as _processor_backoffice_sweep  # noqa: E402
+_DELIVERY_INGESTS[_processor_backoffice_sweep.CONNECTOR] = _processor_backoffice_sweep
+
+
 def _portal_report_routes(client, org_id):
-    """`{report_key: {"src": <data_source row>, "spec": <declared report>}}` for every report
-    DECLARED on a back-office POS-report login of this org. Never raises.
+    """`{report_key: {"src": <data_source row>, "spec": <declared report>, "mod": <feed module>}}`
+    for every report DECLARED on a report-declaring login of this org. Never raises.
 
     WHY THIS EXISTS (owner 2026-12-03, *"the platform will fecth from the email"*). The mail and FTP
     sweeps could deliver a fetched file only to a BUILT-IN upload type or a registered custom sheet.
@@ -41047,19 +41084,26 @@ def _portal_report_routes(client, org_id):
     A key DECLARED TWICE across two sources is refused rather than guessed (`None` for that key, and
     the sweep reports it): "which source does this attachment belong to" has no answer then, and
     landing it under whichever row came back first would attribute one store's figures to another."""
+    from app.modules.commcalc import portal_report_pull as _prp
     out, clashes = {}, set()
     try:
         rows = _ds_rows(client.schema("commcalc").table("data_source").select("*")
-                        .eq("org_id", org_id).eq("processor", _pos_report_sweep.CONNECTOR))
+                        .eq("org_id", org_id).in_("processor", sorted(_DELIVERY_INGESTS)))
     except Exception:
         return {}
     for src in rows or []:
+        mod = _DELIVERY_INGESTS.get((src.get("processor") or "").strip())
+        if mod is None:
+            continue
         try:
-            specs = _pos_report_sweep.report_specs(src.get("processor"), src_row=src) or []
+            specs = mod.report_specs(src.get("processor"), src_row=src) or []
         except Exception:
             continue
         for spec in specs:
-            key = _pos_report_sweep.spec_key(spec)
+            # THE one home for "which declared report is this" (`portal_report_pull.report_key`),
+            # asked directly rather than through one feed's alias — every adapter's `spec_key`
+            # dereferences it, so reaching for one of them here only hid which module answers.
+            key = _prp.report_key(spec)
             if not key:
                 continue
             if key in out and (out[key] or {}).get("src", {}).get("id") != src.get("id"):
@@ -41067,7 +41111,7 @@ def _portal_report_routes(client, org_id):
                 out[key] = None
                 continue
             if key not in clashes:
-                out[key] = {"src": src, "spec": spec}
+                out[key] = {"src": src, "spec": spec, "mod": mod}
     return out
 
 
@@ -41124,10 +41168,17 @@ def _deliver_to_portal_report(client, org_id, upload_type, payload, routes, *, f
                 "terminal": False,
                 "detail": (f"Two sources declare a report called {upload_type!r}, so there is no "
                            "answer to which one this attachment belongs to. Rename one of them.")}
+    # THE FEED'S OWN INGEST, named by the route rather than by this function — the delivery is a
+    # transport question and WHICH ingest a declared report lands in is the feed's.
+    mod = route.get("mod")
+    if mod is None:
+        # A route with no module is a registry that has lost its entry. Falling back to ONE of the
+        # modules would land an invoice through the POS-report parser and report success.
+        return {"delivered": False, "note": _DELIVERY_NO_DOOR}
     try:
-        out = _pos_report_sweep.ingest_report(client, org_id, route["src"],
-                                             (route["src"] or {}).get("processor"), route["spec"],
-                                             payload, filename=filename or "")
+        out = mod.ingest_report(client, org_id, route["src"],
+                                (route["src"] or {}).get("processor"), route["spec"],
+                                payload, filename=filename or "")
     except Exception as e:
         return {"status": "error", "rows_saved": 0, "shrink": [], "skipped": None,
                 "terminal": False, "detail": str(e)[:300]}
@@ -41935,8 +41986,16 @@ def sales_promote_due(x_notify_secret: str = Header(default=""), period: str = N
 
 
 def _strip_pw(cfg):
+    """A mailbox config as an API may return it: every CREDENTIAL column removed, each replaced by
+    `has_<column>` so a screen can say whether one is stored without being told what it is.
+
+    DEREFERENCED FROM THE REGISTRY (`core/portal_secret`), never listed again here. It used to name
+    `password` by hand, and when a second credential column arrived (the archive password, 2026-12-07)
+    a hand-written list would have gone on returning it to the browser — sealed at rest and handed
+    out through the API, which is the two-controls-not-one lesson §CORE-03 is built on."""
     cfg = dict(cfg)
-    cfg['has_password'] = bool(cfg.pop('password', None))
+    for col in _psec.SECRET_COLUMNS.get('email_sweep_config', ('password',)):
+        cfg[f'has_{col}'] = bool(cfg.pop(col, None))
     return cfg
 
 
@@ -41981,6 +42040,9 @@ class PutEmailConfigIn(LaxModel):
     frequency: Any = None
     hour: Any = None
     password: Any = None
+    # The password of a password-protected ARCHIVE this mailbox receives (mig 1147). Sealed at rest
+    # by `portal_secret` and never returned by a read — only `has_archive_password`.
+    archive_password: Any = None
     cleanup_mode: Any = None   # 'off' (keep every email) | 'delete' (remove a report email once ingested)
     acknowledge_cross_org: Any = None
 
@@ -42024,6 +42086,13 @@ def put_email_config(body: PutEmailConfigIn, org_id: str = ORG_ID, authorization
            "updated_at": _datetime.now(_timezone.utc).isoformat()}
     if (body.password or "").strip():
         row["password"] = body.password
+    # Only written when SUPPLIED and when the column exists, so the save works before and after the
+    # migration (the same tolerance posture as cleanup_mode below). Blank leaves the stored one
+    # alone, exactly like the mailbox password — a screen that re-saves a config it read back must
+    # not be able to erase a credential it was never shown.
+    if (body.archive_password or "").strip() and _table_has_column(
+            sb(), "email_sweep_config", "archive_password"):
+        row["archive_password"] = body.archive_password
     # cleanup_mode (mig 928) — only write it when the column exists, so the save works before AND after the
     # migration is applied (same tolerance posture as carrier_id/trans_ts elsewhere).
     if body.cleanup_mode is not None and _table_has_column(sb(), "email_sweep_config", "cleanup_mode"):
@@ -43036,6 +43105,205 @@ from app.modules.commcalc.supplier_invoice_sweep import (  # noqa: E402
 _SOURCE_SCRAPERS[_SUPPLIER_INVOICE_CONNECTOR] = _supplier_invoice_scraper
 
 
+# ── the shipment reconciliation's readers (§COMMCALC-102) ─────────────────────────────────────────
+# Each one is a READ, and each defers the question it is not the home of: the window to
+# `notify.report_filters`, the market to `_store_market_resolver`, the declared catalog to
+# `pos_report_sweep._catalog`, the per-source wording to `pos_report_sweep._line_map`.
+from app.modules.commcalc import shipment_recon as _shipment_recon  # noqa: E402
+
+_RECON_DEFAULT_DAYS = 30     # the look-back when the caller names no window. A LOOK-BACK, not a
+                             # vocabulary: the permitted kind of house default (RULE TWO). The
+                             # CEILING is not here — it is `date_window.MAX_DAYS`, dereferenced.
+
+
+def _recon_window(date_from, date_to, days):
+    """(lo, hi, clamped) — the standard date / look-back filters as a real window.
+
+    IT DECIDES NOTHING ITSELF. The window is `commcalc/date_window.resolve_window` — the one home for
+    "which days is this surface measuring", with its inclusive ends, its validating `day()` (so a
+    malformed `?date_to=` is no bound rather than a bound made of junk) and its `MAX_DAYS` clamp. The
+    first draft of this function computed its own window with `date.fromisoformat` and had NO ceiling,
+    so `?date_from=1900-01-01` would have paged every invoice line and every sales row this company
+    has into memory. A look-back is a scan bound, not a preference; found in this change's own
+    security review.
+
+    TODAY is the TENANT's, from `notify.report_filters.business_today` — never this server's date,
+    which at 8pm Eastern is already tomorrow and would reconcile a day the store has not had.
+    """
+    from app.modules.commcalc import date_window as _dw
+    from app.modules.notify import report_filters as _rf
+    try:
+        back = int(days)
+    except (TypeError, ValueError):
+        back = 0
+    win = _dw.resolve_window(date_from, date_to,
+                             lookback_days=back if back > 0 else _RECON_DEFAULT_DAYS,
+                             today=_rf.business_today())
+    lo, hi = win["start"], win["end"]
+    # THE SCAN BOUND. `resolve_window` clamps the day COUNT it reports; it does not move the ends,
+    # and it is right not to — a window is the caller's. The ceiling a READER needs is a different
+    # thing, so it is applied here, from that module's own `MAX_DAYS` rather than a number of ours,
+    # and the narrowing is SAID (`WINDOW_CLAMPED_NOTE`) rather than done in silence.
+    from datetime import date as _date, timedelta as _delta
+    try:
+        first, last = _date.fromisoformat(lo), _date.fromisoformat(hi)
+    except ValueError:
+        return lo, hi, False
+    if (last - first).days + 1 > _dw.MAX_DAYS:
+        return (last - _delta(days=_dw.MAX_DAYS - 1)).isoformat(), hi, True
+    return lo, hi, False
+
+
+def _recon_rows(client, table, date_col, org_id, lo, hi):
+    """One landing table's rows inside the window, org-scoped at the QUERY and paged — never a
+    `.limit()` that silently truncates a month."""
+    out, off, page = [], 0, 1000
+    while True:
+        try:
+            chunk = (client.schema("commcalc").table(table).select("*")
+                     .eq("org_id", org_id).gte(date_col, lo).lte(date_col, hi)
+                     .range(off, off + page - 1).execute().data) or []
+        except Exception:
+            return out
+        out += chunk
+        if len(chunk) < page:
+            return out
+        off += page
+
+
+def _recon_store(row):
+    """A landing row's own store, whichever column its feed writes it in, or ''."""
+    for col in ("store_code", "store", "store_key", "center"):
+        v = str((row or {}).get(col) or "").strip()
+        if v:
+            return v
+    return ""
+
+
+def _recon_picked(client, org_id, store, market):
+    """The set of store spellings the picked filters allow, or None for "no store filter".
+
+    A MARKET is resolved through `_store_market_resolver` — the canonical union index — so this
+    report's market filter binds the same stores every other report's does (§19.3's 1115 Liberty Ave
+    class). A market nobody can resolve yields an EMPTY set rather than every store."""
+    picked = {s.strip() for s in str(store or "").split(",") if s.strip()}
+    wanted = {m.strip().lower() for m in str(market or "").split(",") if m.strip()}
+    if not picked and not wanted:
+        return None
+    if wanted:
+        resolve, _markets = _store_market_resolver(client, org_id)
+        try:
+            rows = (client.schema("storeops").table("stores").select("store_code")
+                    .eq("org_id", org_id).execute().data) or []
+        except Exception:
+            rows = []
+        for r in rows:
+            code = str(r.get("store_code") or "").strip()
+            if code and str(resolve(code) or "").strip().lower() in wanted:
+                picked.add(code)
+    return picked
+
+
+def _recon_line_map(client, org_id, connector):
+    """One connector's declared feed-line wording, assembled by the ONE home
+    (`pos_report_sweep._line_map`) over this org's source rows for that connector."""
+    out = {}
+    try:
+        # THROUGH `_ds_rows`, never a raw select: that is the reader which OPENS a source row's
+        # sealed columns (§CORE-03). A raw read here would hand the calibration over with the
+        # credentials still ciphertext, and `harness_portal_secret_lock.py` §E6 fails the build on
+        # one — it caught this line.
+        rows = _ds_rows(client.schema("commcalc").table("data_source").select("*")
+                        .eq("org_id", org_id).eq("processor", connector))
+    except Exception:
+        return out
+    for src in rows:
+        try:
+            specs = _pos_report_sweep.report_specs(connector, src_row=src) or []
+        except Exception:
+            specs = []
+        out.update(_pos_report_sweep._line_map(src, {}))
+        for spec in specs:
+            out.update(_pos_report_sweep._line_map(src, spec))
+    return out
+
+
+def _recon_invoices(client, org_id, lo, hi):
+    """The invoice HEADERS whose dates fall in the window — what a payment is made from, with the
+    supplier's own figures beside the measured sum and the crosscheck verdict as stored."""
+    try:
+        return (client.schema("commcalc").table(_supplier_invoice_sweep.INVOICE_TABLE).select("*")
+                .eq("org_id", org_id).gte("invoice_date", lo).lte("invoice_date", hi)
+                .order("invoice_date", desc=True).execute().data) or []
+    except Exception:
+        return []
+
+
+@router.get("/shipment-recon")
+def get_shipment_recon(date_from: str = "", date_to: str = "", store: str = "", market: str = "",
+                       days: int = 0,
+                       authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """THE SHIPMENT RECONCILIATION — what the carrier BILLED against what the till RANG. READ-ONLY.
+
+    Owner 2026-12-07: the weekly carrier invoice must be reviewable *"and also tied in to teh employee
+    commission bnased on the shipments for next day . 2day etc and also for payment purposes"*.
+
+    IT COMPOSES; IT DOES NOT RE-DERIVE (the duplicate-check gate):
+      · the verdicts are PURE in `commcalc/shipment_recon.py` (proof `harness_shipment_recon.py`);
+      · "WHICH DECLARED SERVICE IS THIS FEED LINE" is `pos_report_feed.match_metric` — the existing
+        one home with its own ladder — and the per-source wording comes from
+        `pos_report_sweep._line_map`, the one home for assembling `portal_calibration.line_map`.
+        Each side brings its own words (the invoice says *Next Day Air*, the till says *NDA*) and the
+        TENANT's declaration is what makes them one service;
+      · "WHAT DOES THIS COMPANY COUNT AT THE END OF A DAY" is `closing.router._metric_catalog`,
+        handed in as a REQUIRED argument. A company that has declared nothing identifies nothing and
+        the response says so — never a fall back to another tenant's words (owner 2026-10-30);
+      · the caller's own store reach is `scope_keyset` / `in_keyset`, as every other report here.
+
+    THE GRAIN IS A COUNT MATCH, AND THE RESPONSE SAYS SO. Measured live 2026-12-07: the invoice
+    carries a tracking number on every shipment line and the POS export carries none, so there is
+    nothing to join one package to one sale on. `notes` always opens with that sentence.
+
+    THE STANDARD FILTERS ARE HERE (`date_from`, `date_to`, `days`, `store`, `market`) and the Send bar
+    is the `shipment_recon` entry in `notify/report_registry.REPORTS`. A store or market filter
+    narrows only the lines that NAME a store; the carrier statement names none, and the response says
+    that rather than letting the filter read as "that store shipped nothing"."""
+    require_org(org_id)
+    client = sb()
+    lo, hi, clamped = _recon_window(date_from, date_to, days)
+
+    invoice_lines = _recon_rows(client, "supplier_invoice_line", "charge_date", org_id, lo, hi)
+    pos_lines = _recon_rows(client, "raw_sales", "trans_date", org_id, lo, hi)
+
+    # THE CALLER'S OWN REACH FIRST, then the picked filters — the same order as every report here, so
+    # a filter can never widen what the token allows.
+    from app.modules.storeops.router import scope_keyset, in_keyset
+    ks = scope_keyset(authorization, org_id)
+    if ks:
+        pos_lines = [r for r in pos_lines if in_keyset(ks, _recon_store(r))]
+        invoice_lines = [r for r in invoice_lines
+                         if not _recon_store(r) or in_keyset(ks, _recon_store(r))]
+    picked = _recon_picked(client, org_id, store, market)
+    if picked is not None:
+        invoice_lines = [r for r in invoice_lines
+                         if not _recon_store(r) or _recon_store(r) in picked]
+        pos_lines = [r for r in pos_lines if not _recon_store(r) or _recon_store(r) in picked]
+    store_blind = any(not _recon_store(r) for r in invoice_lines + pos_lines)
+
+    catalog = _pos_report_sweep._catalog(client, org_id)
+    out = _shipment_recon.reconcile(
+        invoice_lines, pos_lines, catalog=catalog,
+        invoice_line_map=_recon_line_map(client, org_id, _supplier_invoice_sweep.CONNECTOR),
+        pos_line_map=_recon_line_map(client, org_id, _pos_report_sweep.CONNECTOR),
+        store_blind=store_blind)
+    if clamped:
+        out["notes"].append(_shipment_recon.WINDOW_CLAMPED_NOTE)
+    out["filters"] = {"date_from": lo, "date_to": hi, "store": store, "market": market,
+                      "days": days}
+    out["invoices"] = _recon_invoices(client, org_id, lo, hi)
+    return out
+
+
 async def _processor_backoffice_scraper(org_id, src_row):
     """_SOURCE_SCRAPERS handler for a PAYMENT PROCESSOR'S PER-STORE BACK OFFICE (owner 2026-11-10):
     the processor issues one login per store, and every report it publishes is pulled per store for
@@ -43105,7 +43373,7 @@ def _strip_source_pw(row, policy_rows=None, scope_ctx=None):
         row["route_policy"] = None
     if scope_ctx is not None:
         row["connector_scope"] = _connector_scope(scope_ctx, row.get("processor"))
-    # MAY THIS ROW BE DRIVEN THROUGH THE LIVE LOGIN (§COMMCALC-101)? Computed here because this is the
+    # MAY THIS ROW BE DRIVEN THROUGH THE LIVE LOGIN (§COMMCALC-102)? Computed here because this is the
     # one place a data_source row reaches a surface, and DEREFERENCED from the registry's one home so
     # no page can re-derive it. The offer catalogue (`connector_scope.applies`) is deliberately not
     # the input: it answers what a tenant may ADD, and a row that already exists is already added —
@@ -52673,27 +52941,34 @@ async def upload_pos_report(file: UploadFile = File(...), source_id: str = Form(
     if not rows:
         raise HTTPException(404, "That data source was not found for this company.")
     src = rows[0]
-    if str(src.get("processor") or "") != _pos_report_sweep.CONNECTOR:
-        raise HTTPException(400, "That data source is not a back-office POS report login, so this "
-                                 "file has nothing to land under. Pick the POS report source.")
-    specs = _pos_report_sweep.report_specs(src.get("processor"), src_row=src) or []
-    want = _pos_report_sweep.spec_key(report_key) if report_key else ""
-    spec = next((s for s in specs if _pos_report_sweep.spec_key(s) == want), None) if want else None
+    # WHICH INGEST THIS SOURCE'S FILES GO THROUGH — the registry, not one module. Hard-wired to the
+    # POS-report connector, this door refused the owner's weekly carrier invoice outright: the only
+    # hand upload on the platform for a DELIVERED report worked for exactly one of the three feeds
+    # that answer the same contract. Same class as `_deliver_to_portal_report`, same registry.
+    mod = _DELIVERY_INGESTS.get((src.get("processor") or "").strip())
+    if mod is None:
+        raise HTTPException(400, "That data source is not a kind whose reports can be landed from a "
+                                 "file. It accepts: %s."
+                            % ", ".join(sorted(_DELIVERY_INGESTS)))
+    from app.modules.commcalc import portal_report_pull as _prp
+    specs = mod.report_specs(src.get("processor"), src_row=src) or []
+    want = _prp.report_key(report_key) if report_key else ""
+    spec = next((s for s in specs if _prp.report_key(s) == want), None) if want else None
     if spec is None:
         if want:
             raise HTTPException(400, "This source declares no report called %r. It declares: %s."
-                                % (report_key, ", ".join(_pos_report_sweep.spec_key(s) for s in specs)
+                                % (report_key, ", ".join(_prp.report_key(s) for s in specs)
                                    or "(none yet)"))
         if len(specs) != 1:
             raise HTTPException(400, "Say which of this source's declared reports this file is: %s."
-                                % (", ".join(_pos_report_sweep.spec_key(s) for s in specs)
+                                % (", ".join(_prp.report_key(s) for s in specs)
                                    or "(this source declares no reports yet)"))
         spec = specs[0]
     payload = await file.read()
     if not payload:
         raise HTTPException(400, "That file is empty.")
-    out = _pos_report_sweep.ingest_report(client, org_id, src, src.get("processor"), spec,
-                                          payload, filename=getattr(file, "filename", "") or "")
+    out = mod.ingest_report(client, org_id, src, src.get("processor"), spec,
+                            payload, filename=getattr(file, "filename", "") or "")
     out["source_id"] = source_id
     out["delivered_as"] = "upload"
     # WHERE THE DATA WENT (owner 2026-12-02: *"a link where the data is uploaded should be given to the
@@ -52701,7 +52976,10 @@ async def upload_pos_report(file: UploadFile = File(...), source_id: str = Form(
     # (landing_identity) over the table THIS ingest writes — read off the sweep module rather than
     # spelled here, so a table rename cannot leave the link pointing at nothing. The screens come back
     # as ScreenLink KEYS, exactly as `shows_in` does everywhere else; the href is the frontend's.
-    out["shows_in"] = _landing.shows_in_for_table(_pos_report_sweep.TABLE)
+    # Read off THE MODULE THAT LANDED IT, so a feed that writes somewhere else links there — and a
+    # feed that declares no single table says nothing rather than pointing at another feed's screens.
+    table = getattr(mod, "TABLE", "")
+    out["shows_in"] = _landing.shows_in_for_table(table) if table else []
     return out
 
 
@@ -55049,7 +55327,7 @@ async def get_weekly_review_deck(as_of: str = "", markets: Optional[List[str]] =
                              headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
-# ── THE MONTH REVIEW PACK (owner 2026-12-06, index §COMMCALC-102) ────────────────────────────────
+# ── THE MONTH REVIEW PACK (owner 2026-12-06, index §COMMCALC-103) ────────────────────────────────
 # *"i need this month over momnth pdf in the management dashboard as an on demand pdf in the same
 # format"* + *"also need the p&l for each store for teh last 4 months"*.
 #

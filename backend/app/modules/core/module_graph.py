@@ -382,11 +382,13 @@ FACTS: dict[str, dict] = {
         # existing caller of theirs reads the same code it always did.
         "callers": {
             'app/modules/commcalc/login_progressive.py': ('rc',),
+            'app/modules/commcalc/pdf_table.py': ('rc',),
             'app/modules/commcalc/portal_report_pull.py': ('norm',),
             'app/modules/commcalc/pos_report_feed.py': ('rc',),
             'app/modules/commcalc/processor_backoffice_sweep.py': ('rc',),
             'app/modules/commcalc/report_declaration.py': ('_rc',),
             'app/modules/commcalc/supplier_invoice_feed.py': ('rc',),
+            'app/modules/commcalc/supplier_invoice_sweep.py': ('rc',),
         },
     },
     # ── §COMMCALC-47 — where a click on the live screen lands ────────────────────────────────────
@@ -638,6 +640,7 @@ FACTS: dict[str, dict] = {
         "callers": {
             'app/modules/commcalc/b2b_sweep.py': ('_report_filters',),
             'app/modules/commcalc/epay_sweep.py': ('_report_filters',),
+            'app/modules/commcalc/router.py': ('_rf',),
             'app/modules/commcalc/vip_sweep.py': ('_report_filters',),
             'app/modules/notify/attention.py': ('report_filters',),
             'app/modules/notify/finance_reports.py': ('ReportConfigError',),
@@ -667,7 +670,7 @@ FACTS: dict[str, dict] = {
         "locks": ('harness_supplier_invoice_feed.py',),
         "callers": {
             'app/modules/commcalc/connector_registry.py': ('SUPPLIER_INVOICE_CONNECTOR',),
-            'app/modules/commcalc/router.py': ('_SUPPLIER_INVOICE_CONNECTOR', 'sis'),
+            'app/modules/commcalc/router.py': ('_SUPPLIER_INVOICE_CONNECTOR', '_supplier_invoice_sweep', 'sis'),
         },
     },
     'pos_report_declared_metric': {
@@ -691,6 +694,7 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/pos_report_sweep.py': ('feed',),
             'app/modules/commcalc/report_declaration.py': ('_feed',),
             'app/modules/commcalc/router.py': ('_prf',),
+            'app/modules/commcalc/shipment_recon.py': ('match_metric',),
         },
     },
     # ── §4a.4 (owner decision 2026-10-19) — which POS departments are DEVICE departments ────────

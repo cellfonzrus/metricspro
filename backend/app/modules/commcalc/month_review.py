@@ -686,7 +686,12 @@ def pdf_payload(pack, *, scope_label="", generated=""):
 def _filename(company, scope, latest):
     bits = [b for b in (company, scope, str(latest or "")) if b]
     raw = "_".join(bits)
-    out = "".join(c if (c.isalnum() or c in "-_") else "_" for c in raw)
+    # A SLUG, NOT AN IDENTITY: every character that is not alphanumeric is SUBSTITUTED, never
+    # dropped, so nothing is ever matched on the result — it names a file. Written in exactly the
+    # substituting shape `harness_payroll_hours_basis_lock.py` §E4/§E5b recognises, because a fold
+    # that DROPS characters would skip `account.store_identity.fold_accents`, the one home for
+    # folding a name that something is then joined on, and that lock exists to catch it.
+    out = "".join(c if c.isalnum() else "_" for c in raw)
     while "__" in out:
         out = out.replace("__", "_")
     return (out.strip("_") or "month_review") + "_month_over_month"

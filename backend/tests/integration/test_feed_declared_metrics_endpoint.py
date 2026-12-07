@@ -262,13 +262,26 @@ def test_a_source_belonging_to_another_tenant_is_not_found(wired, api_client):
     assert r.status_code == 404
 
 
-def test_a_source_that_is_not_a_pos_report_login_is_refused_with_the_reason(wired, api_client):
+def test_a_source_whose_kind_has_no_ingest_is_refused_with_the_reason(wired, api_client):
+    """UPDATED 2026-12-07 (§COMMCALC-102): this door was POS-report-ONLY, and the refusal said so.
+    It is now the DELIVERY REGISTRY's door — three connectors answer the same ingest contract and
+    all three may be landed from a file — so the sentence names the kinds it accepts, derived from
+    the registry rather than written out, and cannot go stale when a fourth feed is added.
+
+    The BEHAVIOUR under test is unchanged and is what matters: a source of a kind with no ingest
+    behind it is refused with 400 and told why, rather than having its file landed through some
+    other feed's parser."""
+    from app.modules.commcalc import router as _r
     wired.seed("commcalc.data_source",
                [{"org_id": HOUSE, "id": "src-other", "processor": "supply_vendor",
                  "label": "Vendor", "portal_reports": [], "portal_calibration": {}}])
     r = api_client.post(UPLOAD, data={"source_id": "src-other", "org_id": HOUSE},
                         files={"file": ("x.csv", _csv([["Category"], ["a"]]), "text/csv")})
-    assert r.status_code == 400 and "POS report" in r.text
+    assert r.status_code == 400
+    assert "not a kind whose reports can be landed from a file" in r.text
+    for kind in _r._DELIVERY_INGESTS:
+        assert kind in r.text, "the refusal names what it DOES accept, from the registry itself"
+    assert "supply_vendor" not in r.text
 
 
 # ═════ A MEASURE IN A COLUMN, AND A WORKBOOK ON THE WIRE (§COMMCALC-07.7) ════════════════════════

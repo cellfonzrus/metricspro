@@ -13,11 +13,11 @@ import imaplib
 import io
 import os
 import time
-import zipfile
 from datetime import datetime, timedelta, timezone
 from email.header import decode_header
 
 from app.core import body_limit as _bounds        # the one home for "how large may a payload be"
+from app.modules.commcalc import archive_read as _archive  # THE one home for "what is in this archive" (§COMMCALC-102)
 from app.modules.commcalc.ftp_sweep import match_upload_type  # shared glob → upload_type logic
 from app.modules.commcalc import data_lineage_registry as _lineage  # replaces_whole_period (pure data)
 
@@ -227,42 +227,30 @@ def _sniff_csv(payload):
 
 
 def _is_zip_archive(fname, payload):
-    """True when a part is a real .zip we should unwrap — NOT an .xlsx (which is also a PK zip)."""
-    fl = (fname or "").lower()
-    if fl.endswith((".xlsx", ".xlsm")):
-        return False
-    if fl.endswith(".zip"):
-        return True
-    if payload[:4] == b"PK\x03\x04" and not fl.endswith(_DATA_EXTS):
-        # Nameless PK container — a bare xlsx (has xl/ + [Content_Types].xml) or a real archive. Peek.
-        try:
-            with zipfile.ZipFile(io.BytesIO(payload)) as z:
-                names = z.namelist()
-            if any(n == "[Content_Types].xml" or n.startswith("xl/") for n in names):
-                return False
-            return True
-        except Exception:
-            return False
-    return False
+    """True when a part is a real archive we should unwrap — NOT an .xlsx (which is also a PK zip).
+
+    DEREFERENCED, never re-answered: `archive_read.looks_like_archive` (§COMMCALC-102). This sweep
+    used to decide it here, and that is where the fact that an archive can be PASSWORD-PROTECTED
+    had nowhere to live.
+    """
+    return _archive.looks_like_archive(payload, fname)
 
 
-def _unzip_data(payload):
-    """Yield (inner_filename, inner_bytes) for every ingestible data file inside a .zip attachment."""
-    out = []
+def _unzip_data(payload, *, password=None):
+    """Every ingestible data file inside an archive attachment, and the PROBLEMS that stopped the
+    rest coming out: `([(inner_filename, inner_bytes)], [sentence])`.
+
+    THE PROBLEMS ARE THE POINT. This function used to be `except Exception: continue`, so an
+    encrypted member, a refused password and an unsupported compression all read as an archive with
+    nothing in it — the weekly statement arriving forever and never landing, with nothing that reads
+    like a failure. The ceilings and the sentences are the one home's; `_DATA_EXTS` is THIS reader's
+    own vocabulary, so it is passed in rather than assumed there.
+    """
     try:
-        with zipfile.ZipFile(io.BytesIO(payload)) as z:
-            for n in z.namelist():
-                if n.endswith("/"):
-                    continue
-                base = n.split("/")[-1]
-                if base.lower().endswith(_DATA_EXTS):
-                    try:
-                        out.append((base, z.read(n)))
-                    except Exception:
-                        continue
-    except Exception:
-        pass
-    return out
+        out = _archive.read_members(payload, password=password, want=_DATA_EXTS)
+    except _archive.UnreadableArchive as e:
+        return [], [str(e)]
+    return out["files"], out["problems"]
 
 
 def _leaf_parts(msg):
@@ -287,11 +275,18 @@ def _leaf_parts(msg):
         }
 
 
-def _attachments(msg):
+def _attachments(msg, *, archive_password=None, problems=None):
     """Yield (filename, payload_bytes) for every ingestible attachment in a message.
 
+    `archive_password` is the mailbox's stored archive credential, handed in ALREADY OPENED by the
+    caller (`portal_secret`, index §CORE-03) — this module never reads it from the database and never
+    puts it in a sentence. `problems` (optional list) collects the one-sentence reasons a member of
+    an archive could NOT be opened, so the caller journals them against the message instead of
+    recording an archive with nothing in it. Omit it and nothing is lost but the diagnosis.
+
     Tolerant by design — this is where "the email is here but the file won't extract" gets fixed:
-      • real .zip attachments are unwrapped and each inner data file is yielded on its own;
+      • real .zip attachments are unwrapped and each inner data file is yielded on its own, with the
+        mailbox's archive password when the member is sealed;
       • a spreadsheet/CSV part with NO filename (inline / octet-stream) is recovered and given a
         synthesized name so the pattern rules + parser have something to work with;
       • any normally-named attachment flows through exactly as before (no regression to Boost).
@@ -305,9 +300,15 @@ def _attachments(msg):
         ctype = leaf["content_type"]
         disp = (leaf["disposition"] or "").lower()
 
-        # (1) A real .zip → unwrap and yield the inner data files.
+        # (1) A real .zip → unwrap and yield the inner data files. A member that could NOT be
+        #     opened is REPORTED, never skipped into silence (§COMMCALC-102).
         if _is_zip_archive(fname, payload):
-            for zn, zb in _unzip_data(payload):
+            _files, _probs = _unzip_data(payload, password=archive_password)
+            if problems is not None:
+                for _p in _probs:
+                    if _p not in problems:
+                        problems.append(_p)
+            for zn, zb in _files:
                 yield zn, zb
             continue
 
@@ -358,11 +359,16 @@ def list_messages(cfg, limit=50):
     try:
         for mid, msg in _iter_messages(M, cfg):
             atts = []
-            for fname, payload in _attachments(msg):
+            # The preview is the screen a person is LOOKING AT when they ask why nothing imported, so
+            # it is the first place an unopenable archive has to say so.
+            probs = []
+            for fname, payload in _attachments(msg, archive_password=cfg.get("archive_password"),
+                                               problems=probs):
                 atts.append({"name": fname, "size": len(payload or b""),
                              "matches": match_upload_type(fname, patterns)})
             out.append({"from": _decode(msg.get("From")), "subject": _decode(msg.get("Subject")),
                         "date": msg.get("Date") or "", "attachments": atts,
+                        "problems": probs,
                         "parts": _part_inventory(msg)})
             if len(out) >= limit:
                 break
@@ -435,7 +441,7 @@ def _collapse_superseded(entries, superseded):
     return passthrough + kept
 
 
-def fetch_new_attachments(cfg, already, unrouted=None, superseded=None):
+def fetch_new_attachments(cfg, already, unrouted=None, superseded=None, problems=None):
     """Download every attachment matching a configured pattern that isn't already processed.
     `already` is a set of (message_id, filename). Returns [{message_id, name, size, upload_type, bytes}].
 
@@ -444,6 +450,11 @@ def fetch_new_attachments(cfg, already, unrouted=None, superseded=None):
     the system didn't import it" signal — a report that was renamed at the source (e.g. b2b recreating a
     report as 'My Sales Transaction Details Legacy New') stops matching an old glob and would otherwise be
     dropped silently. The caller surfaces these as an alert + on the freshness banner instead.
+
+    `problems` (optional list): if provided, every one-sentence reason a member of an ARCHIVE
+    attachment could not be opened is appended — a password that is not stored, a password that was
+    refused, a compression this server cannot read (§COMMCALC-102). The caller journals them, because
+    the alternative is what this used to do: report an archive with nothing in it, every week.
 
     `superseded` (optional list): if provided, backlog collapse is ENABLED — see `_collapse_superseded`.
     Older copies of a whole-period-replacing report, which a newer copy in the same month would overwrite
@@ -458,7 +469,8 @@ def fetch_new_attachments(cfg, already, unrouted=None, superseded=None):
     try:
         for mid, msg in _iter_messages(M, cfg):
             _sent = _msg_sent_at(msg)
-            atts = list(_attachments(msg))
+            atts = list(_attachments(msg, archive_password=cfg.get("archive_password"),
+                                      problems=problems))
             # b2bsoft attaches BOTH an .xlsx (the good one) and a same-named .csv that ingests 0 rows and
             # errors on every hourly email — pure noise. When a .csv has a same-stem .xlsx/.xls sibling in
             # the SAME message, skip the .csv (the .xlsx wins). A .csv with no Excel sibling still ingests.

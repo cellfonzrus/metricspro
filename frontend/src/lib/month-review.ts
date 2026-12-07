@@ -1,4 +1,4 @@
-// MONTH REVIEW — the screen's and the file's own derivations (owner ask 2026-12-07, §COMMCALC-102).
+// MONTH REVIEW — the screen's and the file's own derivations (owner ask 2026-12-07, §COMMCALC-103).
 //
 // Owner, verbatim: *"i need this month over momnth pdf in the management dashboard as an on demand
 // pdf in the same format"* and *"also need the p&l for each store for teh last 4 months"*.

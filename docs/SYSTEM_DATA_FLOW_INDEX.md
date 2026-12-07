@@ -229,6 +229,7 @@ Primary code homes:
 | COMMCALC-99 | **A warning that names a setting must reach that setting — with every answer the fix can take** | *"why is this being show and what doies it mean, show a way to fix them along with this message otherwise it dpoes not mean anything, show the entire workflow and process to get these fixed"* (owner 2026-12-04, of the Executive-MTD metric-coverage banner). The silent-zero detector (§962, above) was right about the defect and useless about the remedy: it named ⚙ Metric definitions, and that panel could express exactly ONE of the two answers a gap has. (a) THE WORDS ARE WRONG — the measurement that answers it already existed (`line_class.suggest_metric_rules`: candidate words read out of the tenant's OWN values, each with the lines it would catch, and a preview of the whole proposal) and was reachable only through the onboarding wizard, which needs a FILE KEY. A recurring report may not be repairable only through a first-time door — the same class as §COMMCALC-98. (b) THIS TENANT HAS NO SUCH LINE — `exec_metric_config.applicable` (mig `963`) is literally that answer, and it had **no writer and no UI**: seeded by SQL for the house org, never wired, so the only answer reachable from the app was the one that could not help. A registry its callers cannot write is not a fix (§19.18, third occurrence). MEASURED LIVE 2026-12-04 on the tenant that reported it: **57,153 sales lines over 23 months, ONE department (`activations (price sheet)`), and not one line carrying a bill-payment or activation-fee word** in department, category or product name — a carrier price-sheet export, not a retail transaction feed. No token can be right there, so (b) was the honest answer and the unreachable one. **A carrier PRESET is explicitly NOT the fix**: a retail store on the same carrier does take bill payments, so a preset asserting otherwise would be one tenant's feed shape answering for every tenant (§COMMCALC-49.10) — the owner's own ruling, 2026-12-04: *"that shoudl not be hard coded but given the option to the user to disbale it from teh notifiatio itself"*. `exec_metric_defs.coverage_with_fixes` is now THE one home for "what can be done about this gap" (`fix.kind` = `tokens` / `declare_absent` / `disagreement`) and the banner DEREFERENCES it rather than counting a candidate list; the disagreement verdict refuses to offer a button when the detector and the suggester read "matched" differently, because a fix measured over a different slice answers a question nobody asked. The flag silences the BANNER only — `strip_sources` still never carries it, so a line that does arrive is counted and never hidden. Locked by `harness_metric_gap_fixable.py` (65 checks) + `tests/integration/test_metric_gap_is_fixable_endpoint.py` (15, four tenant shapes, two sharing a store code). **No migration** — 963 already added the column. |
 | COMMCALC-100 | **A scorecard is not a fact about everybody who has a pay row** | *"disregard ismail as he is teh dm he might not have sold anything but added the app"* (owner 2026-12-03), then the rule: *"Non selling manager is not assessed on kpi"* (2026-12-05). The 250% was REAL — a DM who signs customers up for the app at doors where he makes no activations of his own — and it moved no money (tier 0.50, 4 of 7 KPIs, $8.32; 4 is under the 5 the next tier needs). The defect was that **six surfaces answered a question nobody had declared**: "is this person assessed on the KPI scorecard" was whatever fell out of reading `rep_commissions`, decided privately by the failing-KPI report, the coaching card, the action plan, the HR KPI letters, the rep's own screen and the productivity standards. Two measured facts shaped the fix: the engine cannot tell who is a manager (all three manager roster rows carry no POS login, 14 of 60 carry one at all), and "manager" is not "non-selling" — the one *Store* Manager is November's biggest earner, so a title-based rule would have handed him a full tier worth $1,071 for that month. So the declaration is a flag on the person (`storeops.employees.kpi_assessed`, mig `1146`, default **true** — silence assesses everybody), bridged to a pay row only by the **declared** same-person chain and never by a fold or a containment test, with a declaration that reaches nobody REPORTED rather than guessed. **Reports only, pay unchanged** was the owner's own choice of three options costed for him, so no money path may read it and the lock fails the build if one starts to. |
 | COMMCALC-101 | **A login row that exists may be operated** | *"not able to initiate live login for the team portal to pull reports for ny logistics"* (owner 2026-12-07). He never started one: his two clicks went to the BLIND `/login/start` and there were zero calls to `/live-login/start`, because the 🔴 Live login button is drawn only for a connector the registry **offers** this tenant — and NY Logistics declares no POS and runs no carrier, so its offer catalogue is **empty** and all five of its existing logins lost the button, one of them stuck on `needs_2fa` with no other way to be handed a code. The blind path's own refusal then read *"Open the live login and pass the check once"*: an error naming a button the page had decided not to draw. THE CLASS: the offer catalogue governs what a tenant may **add**, never what it may **operate** on a row that is already there — and the backend act had never asked it, so the surface was refusing what the platform permits. One home `connector_registry.live_login_offered` (the connector's KIND, which every registry row carries whether or not it is offered — `applies` is never read, so no tenant's declaration can reach another's answer), attached per row by `_strip_source_pw` and dereferenced by the button; locks `harness_live_login_offer.py` (49) and `tests/integration/test_an_existing_login_keeps_its_live_login.py` (6). |
+| COMMCALC-102 | **An archive we cannot open is not an empty archive, and a statement is not an export** | *"i added a billing invoice as a email ingest from the ups billing which will come every week in a zip pdf file with a password"* (owner 2026-12-07). The mail sweep's unzipper read every member inside `try/except: continue` and knew nothing of a password, so an encrypted member, a refused password and an unreadable compression were all indistinguishable from an archive holding NOTHING — the weekly invoice would have arrived, matched its rule, landed zero files and left a stale feed behind a green sweep. And the PDF inside has **no ruling lines**, so the ruled table reader found zero tables in it. Two classes, two homes: `commcalc/archive_read.py` answers "what is in this archive" with three deliberately different sentences and every ceiling read from `body_limit` BEFORE a member is decompressed; `pdf_table.blocks` measures a statement's columns from the document's **own printed headings** (one em joins a heading phrase — without it every tracking number landed under no field at all while the money read correctly). The zip password is a **registered** credential (`portal_secret.SECRET_COLUMNS`, mig `1147`), so registration is what seals and strips it. A delivered report's ingest became a REGISTRY, and the third feed with the same contract was found by looking rather than by arriving. Measured on the real invoice: 223 lines, 104 shipments, and what was read ties to the cent against the total the document prints for itself. The reconciliation and the incentive tie-in are named NOT BUILT YET rather than implied. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -7404,6 +7405,11 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 ## 16. Cross-reference: by TABLE
 
+- `commcalc/shipment_recon.py` (2026-12-07, PURE, no migration) — THE one home for *"did the carrier bill what the store rang"*. `reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map, pos_line_map, store_blind)` answers at **day × declared service** and holds no vocabulary of its own: the catalog is REQUIRED (no house default behind it) and both sides are matched through `pos_report_feed.match_metric`, the same function object, so a service cannot mean one thing on the invoice and another on the till. THREE verdicts, not one mismatch: `match`, `billed_not_sold` (the carrier charged for more than was rung) and `sold_not_billed` (the till rang more than was charged for) — the two gaps mean and cost different things. A line nobody declared is listed with its money and its `basis`, never counted as zero; a metric this carrier does not bill is listed separately; `by_rep` counts the TILL's lines only, because the invoice names no employee and this report feeds a per-unit incentive, so an invented count would be somebody's pay. Five named sentences carry what the report cannot see (`GRAIN_NOTE`, `NO_INVOICE_NOTE`, `NO_POS_NOTE`, `UNDECLARED_NOTE`, `NOT_BILLED_NOTE`, `STORE_UNKNOWN_NOTE`). Read in ONE place, `router.get_shipment_recon`. Lock: `harness_shipment_recon.py` (§COMMCALC-102).
+- `commcalc.supplier_invoice` (mig `1148`) — THE invoice's own HEADER record, one row per (`org_id`, `source_id`, `invoice_number`), written by `supplier_invoice_sweep.store_invoice` and by nothing else. It holds the supplier's OWN figures AS WRITTEN (`charges_this_period`, `amount_outstanding`, `total_outstanding`, `incentive_savings`) **beside** the measured `lines_amount` and `lines_read`, with `crosscheck_ok` / `crosscheck_gap` saying whether the two agree — never one reconciled figure, because which of them is wrong is the whole question when they differ. The three money facts are separate columns: paying `total_outstanding` when `charges_this_period` was meant pays an old invoice twice. The lines stay in `commcalc.supplier_invoice_line` (mig `1098`), not duplicated here. `grant … to service_role` in the same file; the unique index mirrors the writer's `INVOICE_ON_CONFLICT` byte for byte (§COMMCALC-102).
+- `commcalc.email_sweep_config.archive_password` (mig `1147`, nullable TEXT) — the password that opens a password-protected attachment, for THIS source's mailbox. It is a credential because `core/portal_secret.SECRET_COLUMNS` says so, and that registration — not this column's existence — is what seals it on write, opens it for the sweep alone and strips it from every API read. `harness_portal_secret_lock.py` fails the build on a credential column that is not registered. Read in ONE place, `email_sweep.fetch_new_attachments` → `archive_read.read_members`, which is handed the password and never asks for it (§COMMCALC-102.4, §CORE-03).
+- `commcalc/archive_read.py` (2026-12-07, PURE, no migration) — THE one home for *"what is in this archive"*. `looks_like_archive` answers by MEMBERS (so a workbook, which is a zip, is not one), `members` reads the central DIRECTORY before anything is decompressed, and `read_members(contents, *, password=None, want=None)` returns `{"files", "problems"}` — three deliberately different sentences for *no password stored*, *stored password refused* and *AES, cannot open*, because they call for three different actions. Every ceiling is `app/core/body_limit`'s, checked from `ZipInfo.file_size` BEFORE any read, and the module declares no size number of its own. It replaced a `try/except: continue` in `email_sweep` under which an encrypted member, a refused password and an unreadable compression were all indistinguishable from an empty archive — a stale feed behind a green sweep. `email_sweep` holds no `zipfile` of its own and the lock fails the build if one returns (§COMMCALC-102.3).
+
 - `commcalc.plan_ratio_metric` (mig `1142`) — THE ratio metrics a commission plan may tier on: one row per (`org_id`, `metric_key`), declaring what a ratio IS (`numerator` / `denominator` / `scale`) and never what it pays. Per org with HOUSE-org defaults a tenant row overrides on the same key — the `report_pull_map` inheritance shape (mig `207`) — which is right here because a metric DEFINITION is a policy, not a tenant's own words. `numerator` and `denominator` may only name a quantity the engine can MEASURE, and that allowlist lives in exactly one place, `commcalc/plan_productivity.RATIO_NUMERATORS` / `RATIO_DENOMINATORS`; a row naming anything else is REFUSED by the normalizer and reported, never measured as zero. Two house rows are seeded (`boxes_per_100_hours`, `accessory_dollars_per_box`) and they pay nobody anything: a metric no `commission_tier` row refers to is never measured. Read in ONE place, `plan_productivity.load_metrics` → `normalise_metrics`. `service_role` grant in the same file (§COMMCALC-87), and its schema is registered in `core/relation_home.SCHEMA_OF` in the same change — §CORE-30's lock derives the list from the migrations, so a relation created without being named there is a reader with nowhere to look and fails the build (§COMMCALC-87).
 - `commcalc/plan_tier_targets.py` (2026-12-02, PURE, no migration) — THE rep-facing answer to *"what tier am I on and how many more boxes reach the next one"*, derived from the PLAN'S OWN `commission_tier` rows and holding **no threshold, rate, multiplier or band count of its own**. `ladder()` takes `tiers` positionally with no default, so a caller that has not been handed this plan's rows cannot produce a ladder; `standing()` chooses the band through `plan_productivity.select_tier` / `.select_next_tier` rather than comparing a threshold itself; `units_for_ratio` / `more_units_needed` translate a band into WHOLE boxes (ceiling, never rounding); `label_disagreements()` reports a band label that states no boundary of the band it sits on; `unmeasured_roster()` names, for a manager, the reps the ladder could not measure. Read in ONE place, `router.rep_tier_targets`. Lock: `harness_rep_tier_targets_lock.py` + checks e5–e7 of `harness_plan_ratio_tiers_lock.py` (§COMMCALC-88).
 - `commcalc/proportional_split.py` (2026-12-02, PURE, no migration) — THE one home for *"this person's share of their scope's goal"* and for *"do these parts add up"*. `share_of` / `shares_for_scope` answer with a BASIS drawn from `plan_productivity`'s own vocabulary (never a second set of words) and return `None` — never `0.0` — for a person the schedule holds no row for; `shares_for_scope` REPORTS `share_total` rather than assuming it is 1.0. `largest_remainder` is `accessory_order_plan._largest_remainder` MOVED here verbatim (that module now dereferences it) and `largest_remainder_cents` is its money sibling, so an apportioned goal foots to the cent. `apportion` foots to the MEASURED share of a goal and never absorbs an absent person's slice. Read by `router.get_target_calendar` and `accessory_order_plan`. Lock: `harness_employee_target_share.py` §L (§COMMCALC-89).
@@ -7707,6 +7713,9 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 ## 17. Cross-reference: by ENDPOINT (high-value)
 
+
+- `GET /commcalc/shipment-recon` — THE SHIPMENT RECONCILIATION: what the carrier BILLED against what the till RANG, at **day × declared service**, plus the invoices a payment is made from. **It is a COUNT match and the response says so in its own `notes`** — measured live 2026-12-07, the invoice carries a tracking number on every shipment line and the POS export carries none, so there is nothing to join one package to one sale on. Verdicts are PURE in `commcalc/shipment_recon.py`; "which declared service is this feed line" is `pos_report_feed.match_metric` (the existing one home and its ladder) over each SOURCE's own `portal_calibration.line_map`, so the invoice's *Next Day Air* and the till's *NDA* are one service because the tenant said so and not because this report decided. The declared catalog is `closing.router._metric_catalog`, handed in as a REQUIRED argument: a company that has declared nothing identifies nothing and is told so, never falling back to another tenant's words. **Which metrics this carrier bills at all** is the invoice source's own `line_map`, so a service the carrier never bills (printing) is LISTED rather than shown as a gap — it read as "10 sold, 0 billed, gap 10" before that. Each absence has its own sentence: no invoice landed, no till rows landed, a service nobody declared, a line that names no store. Standard filters `date_from` / `date_to` / `days` / `store` / `market`; the caller's own reach (`scope_keyset`) is applied BEFORE them so a filter can never widen it. Send bar: `notify/report_registry.REPORTS["shipment_recon"]`. Lock: `harness_shipment_recon.py` (67) (§COMMCALC-102).
+- `POST /commcalc/pos-report/upload` — land a DELIVERED report that arrived as a file, through the SAME ingest the pull uses. **Which ingest is the registry's answer, not one module's**: it looks the source's `processor` up in `router._DELIVERY_INGESTS` and refuses a kind that has no ingest by NAMING the kinds it accepts, derived from the registry so the sentence cannot go stale. Hard-wired to the POS-report connector, this door refused the owner's weekly carrier invoice outright — the only hand-upload door on the platform for a delivered report worked for exactly one of the three feeds that answer the same contract. `shows_in` is read off the module that actually landed the file, so a feed that writes elsewhere links there and a feed with no single table says nothing rather than pointing at another feed's screens. `org_id` is a QUERY parameter and must never become a `Form` field (§CORE-64). The name is kept for its existing callers; the door is no longer POS-only (§COMMCALC-102.7).
 
 - `POST /storeops/dropoff-label/read-batch` · `POST …/barcodes` — up to 25 label photos → every reference each one yields, each with its provenance; then the confirmed references → a printable code each and one audit row each. A decoded barcode is a FACT (Code 128 carries its own check symbol) and needs no declaration from the tenant; a reference read off the printed text is a SUGGESTION, always `confirm_required`, with its look-alike characters named. An unread photo is NAMED, never folded into a total. Singular siblings `…/read` and `…/barcode`; `GET …/barcode.svg` is the renderer alone; `GET …/scans` is org-scoped at the query, and is the one
 route here NOT granted to a confined employee — a rep rescues the package in front of them, reading
@@ -27606,6 +27615,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-100 | commcalc |
 | COMMCALC-101 | commcalc |
 | COMMCALC-102 | commcalc |
+| COMMCALC-103 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -38145,8 +38155,11 @@ still green with the new key declared.
 
 - **The reconciliation** — one row per shipment the supplier billed, the sale that should have collected
   for it, the rep who rang it, the time, the tender, and a verdict. It reads these rows and
-  `raw_sales_invoice` / `portal_metric_day`; it writes nothing here. Its matching grain depends on
-  whether the tenant's POS export carries the shipment reference, which the first real pull will show.
+  `raw_sales_invoice` / `portal_metric_day`; it writes nothing here. Its matching grain depended on
+  whether the tenant's POS export carries the shipment reference, *"which the first real pull will
+  show"* — **and it has now shown (2026-12-07): the invoice carries a tracking number on every
+  shipment line and the POS side carries none.** So the grain is **day × service**, a COUNT match and
+  not a package match, and the report must say so on its face (§COMMCALC-102.8).
 - **A calibration capture on the live login.** The fourteen reports the owner named each run behind a
   form, and since §COMMCALC-37 a report whose declared filters cannot be set is refused rather than
   exported — correctly. But the portal is ASP.NET WebForms, so a date box's real id is
@@ -61886,8 +61899,238 @@ exercised.
 email-imports controls) § §COMMCALC-11 (the human check whose refusal named the missing button) §
 §COMMCALC-96 (the gates on these same routes) § §19.18 (a registry whose callers do not dereference
 it is not a fix) § §CORE-49.10 (a tenant's own vocabulary is never a default).
+## §COMMCALC-102. AN ARCHIVE WE CANNOT OPEN IS NOT AN EMPTY ARCHIVE, AND A STATEMENT IS NOT AN EXPORT (owner 2026-12-07)
 
-## §COMMCALC-102. A MONTH-OVER-MONTH PACK IS A READ OF OTHER PEOPLE'S PRODUCERS, AND A MONTH NOBODY COULD MEASURE SAYS SO (owner ask 2026-12-07)
+Owner, 2026-12-07, of the NY LOGISTICS carrier billing feed: *"i added a billing invoice as a email
+ingest from the ups billing which will come every week in a zip pdf file with a password … create a
+way of reconciling these in the system so they can be reviewed and also tied in to teh employee
+commission bnased on the shipments for next day . 2day etc and also for payment purposes"*.
+
+This section is the **ingest and the stored record**. The reconciliation and the incentive tie-in are
+named in §COMMCALC-102.8 as NOT BUILT YET, so nobody reads this as the whole ask delivered.
+
+### §COMMCALC-102.1 THE TWO CLASSES, NAMED BEFORE FIXING
+
+| the instance that surfaced it | the class |
+| --- | --- |
+| the weekly invoice zip is password-protected and the mail sweep read it as holding no files | **a refusal nobody can read becomes a feed that is quietly stale** — "what is in this archive" had no home, and three different failures all came out as *nothing* |
+| the PDF inside has no ruling lines, so the ruled table reader found zero tables | **a statement is not an export** — "what is this PDF's table" had one answer, and it was the answer for a ruled grid |
+
+### §COMMCALC-102.2 WHAT `email_sweep` DID, EXACTLY
+
+`_unzip_data` opened the attachment with `zipfile`, looped its names, and read each one inside
+`try: out.append((base, z.read(n))) except Exception: continue`. So an **encrypted** member, a
+**refused password** and an **unsupported compression** were indistinguishable from an archive that
+genuinely held nothing. Nothing in that sequence reads as a failure: the message is journalled, the
+rule matched, zero files land, and the feed is stale forever with a green sweep behind it. The sweep
+also knew nothing of a password, because there was nowhere to put one.
+
+### §COMMCALC-102.3 THE ONE HOME — `commcalc/archive_read.py`
+
+| function | what it answers |
+| --- | --- |
+| `looks_like_archive(contents, filename="")` | is this an archive at all — by its MEMBERS, so a workbook (which is a zip) is not one |
+| `members(contents)` | `[{name, size, encrypted, aes}]`, read from the **central directory**, before any member is decompressed |
+| `read_members(contents, *, password=None, want=None)` | `{"files": [(name, bytes)], "problems": [sentence]}` |
+
+Three sentences, deliberately different, because they call for three different actions:
+`NEEDS_PASSWORD_HINT` (no password is stored for this source), `WRONG_PASSWORD_HINT` (the stored one
+was refused — check it against the sender's message) and `UNSUPPORTED_HINT` (AES; ask the sender for
+a standard password-protected zip). A single "could not open" sentence would have sent an operator to
+the wrong place two times out of three.
+
+**Every ceiling is `app/core/body_limit`'s** (§CORE-66): `_refuse_if_oversized` reads
+`ZipInfo.file_size` from the directory **before** `read`, so a declared-huge member is refused rather
+than expanded, and the module declares no size number of its own — `harness_payload_bounds.py` fails
+the build if one appears. The password is handed in, never read here, never logged, and never quoted
+back in a sentence.
+
+`email_sweep` now **dereferences** this module and holds no `zipfile` of its own. That is asserted,
+not just intended: `harness_archive_read.py` §G fails the build if `zipfile` reappears there, because
+a second opener is exactly where a password gets forgotten again.
+
+### §COMMCALC-102.4 THE PASSWORD IS A REGISTERED CREDENTIAL, NOT A COLUMN SOMEBODY SEALED
+
+`commcalc.email_sweep_config.archive_password` (mig `1147`) is added to
+**`core/portal_secret.SECRET_COLUMNS`** — the one home for *"which stored column holds a credential"*
+(§CORE-03). Registration is what seals it on write, opens it for the sweep alone, and strips it from
+every API read; `harness_portal_secret_lock.py` fails the build on a credential column that is not
+there. The router's own stripper now **derives** the columns it removes from that registry and emits
+`has_<col>` for each, rather than naming `password` itself — so the next credential column is
+stripped by the act of registering it.
+
+### §COMMCALC-102.5 A STATEMENT'S TABLE — `pdf_table.blocks`, MEASURED NOT GUESSED
+
+`pages()` reads **ruled** tables and is right to. `blocks()` is the second method in the same home —
+not a sibling module — for a page whose table is held together by typography:
+
+- columns are **clustered from the document's own printed headings**, by x-overlap, so a heading
+  printed over two lines is one column;
+- words on a heading line **less than one em apart are one phrase** (`_heading_runs`). One em is a
+  typographic fact, not a knob: measured here the inside-a-phrase gaps are 2.5pt at 9pt type and the
+  narrowest gap between two real columns is 27pt. Without this, `Tracking Number / Parent ID`
+  fragmented into three columns, `shipment_ref` bound to the left third, and **every tracking number
+  landed under no field at all** — the recon key reading as absent on a document that prints it on
+  every line, while the money read correctly;
+- a cell's **catchment is the midpoint** between adjacent headings and a word is placed by its own
+  **centre**, so a long service name that overruns its heading is not torn in half;
+- a heading must declare a **required field SET** before its block is a table (`min_score` alone
+  found 119 bogus headers), the **money** heading must match a synonym **exactly** (`exact`), and a
+  heading containing a money or date token is not a heading at all — that is what stops a sentence
+  about charges, a merged summary heading and a service called "Surcharge" from becoming tables.
+
+### §COMMCALC-102.6 WHAT A STATEMENT LINE MEANS — `supplier_invoice_feed`
+
+`header_facts` reads the facts a statement prints once for itself, **longest label first** (so
+`total amount outstanding` is never read as `amount outstanding` with the word total in front of it,
+which would make a statement owing nothing from earlier periods read as owing the whole bill again)
+and **first occurrence wins**. The three money facts are kept **apart** — `charges_this_period`,
+`amount_outstanding`, `total_outstanding` — because paying the wrong one either short-pays or pays an
+old invoice twice. A value is the **first** money-shaped token on its line, because a two-column
+summary puts two facts on one printed line and the last number on it belongs to the other one
+(measured: the bill's own total read as `$0.00`, so the crosscheck compared everything against
+nothing).
+
+`statement_tables` applies four rules, **in this order**:
+
+1. **a roll-up is not a charge** (`feed_shape.is_rollup_prefix` — a new question in the existing
+   home, prefix-only and therefore only ever asked of a charge DESCRIPTION, never of an identity
+   cell: a carrier named *Total Wireless* is not a roll-up);
+2. **a bare integer is not money** (`is_statement_money` — cents, or a currency sign. An address
+   line's postcode read as a charge of **$128,667,351** on a real invoice; `money_or_none("11229")`
+   is 11229.0 and is right to be);
+3. then, and only then, the **day and the shipment carry down** and `statement_day` resolves a
+   printed `12/01` against the **invoice's own year**, rolling **back** across a new year because a
+   January bill pays December's shipments;
+4. the document's facts are appended to every line, because a charge nobody can attribute to an
+   invoice cannot be paid or disputed.
+
+**That order was paid for.** Resolving the day first wrote `""` over the cell holding the word
+*Total*, the roll-up test then saw a blank row and passed it, and the invoice's own section totals
+were read as charges — **$8,449.94 read against a $2,253.77 bill**. A row is refused on what the
+document PRINTED, never on what the reader has done to it since.
+
+`crosscheck(rows, facts)` is **the one check that is not a judgement**: every rule above is a reading
+of a layout nobody has promised will not change, and the document states its own total from the
+supplier's system. `ok` is False when they differ by more than a cent, and **False when the document
+states no total at all** — a crosscheck that passes because it could not be performed is the
+§CORE-53 defect.
+
+### §COMMCALC-102.7 A DELIVERED REPORT'S INGEST IS A REGISTRY
+
+A declared portal report can arrive three ways: **pulled**, **emailed**, or **handed over as a
+file**. The pull has been adapter-driven since §COMMCALC-07; the other two doors each named
+`pos_report_sweep` directly. So the invoice — which arrives by email *because* its portal sits behind
+a second factor — had nowhere to land, and the hand-upload door refused it with a sentence about POS
+reports.
+
+`router._DELIVERY_INGESTS` is now one registry, each module entered under **its own `CONNECTOR`
+constant**, and the `data_source` read is filtered **by the registry** (`.in_("processor",
+sorted(_DELIVERY_INGESTS))`) so a new feed is one line rather than a second edit. A route with no
+module **refuses and says so** (`_DELIVERY_NO_DOOR`) instead of falling back to one of them, which
+would land an invoice through the POS-report parser and report success.
+
+**The sibling was found by looking for it, not by a third feed arriving**:
+`processor_backoffice_sweep` supplies the same contract and is registered too. There is no exemption
+ledger, because an exemption is where the next patchwork hides.
+`harness_delivered_report_door.py` (37) fails the build when a module grows the
+`CONNECTOR` + `report_specs` + `ingest_report` contract and no door can reach it.
+
+### §COMMCALC-102.8 WHAT IS STORED, AND WHAT IS NOT BUILT YET
+
+`commcalc.supplier_invoice` (mig `1148`) is the invoice's own **header** record — one row per
+(`org_id`, `source_id`, `invoice_number`), holding the supplier's **own figures as written**
+(`charges_this_period`, `amount_outstanding`, `total_outstanding`, `incentive_savings`) **beside** the
+measured `lines_amount`, with `crosscheck_ok` / `crosscheck_gap` saying whether they agree. The lines
+stay in `commcalc.supplier_invoice_line` (mig `1098`), unchanged and not duplicated.
+
+NOT BUILT YET, said plainly:
+
+- ~~**The reconciliation report.**~~ **BUILT in this change** — `GET /commcalc/shipment-recon`,
+  `commcalc/shipment_recon.py`, the Send bar entry and the standard filters. §COMMCALC-38.8 said its
+  grain depended on whether the POS export carries the shipment reference, *"which the first real pull
+  will show"*. It showed: the **invoice carries a tracking number on every shipment line and the POS
+  side carries none**, so the grain is **day × service**, a COUNT match, and `GRAIN_NOTE` says so on
+  the report's own face. What is NOT built is the verdict's consequence: it books nothing and pays
+  nothing.
+  **Measured live the day it was written** (NY LOGISTICS, 1 Nov – 7 Dec): the till side reads 98 lines
+  and 16 declared metrics; 11 lines matched two services; **87 lines neither side could identify, and
+  7 of them are `Ground Residential` — real shipments the tenant's `line_map` does not yet declare**.
+  No invoice has landed in production yet, so every row reads *sold, not billed*, and
+  `NO_INVOICE_NOTE` says exactly that rather than letting it read as a carrier that undercharged.
+- **The incentive and commission tie-in.** The rules exist (`incentive_rule` rows `next_day_shipment`
+  and `2nd_day_and_3rd_day_shipments`, store-scoped, `per_unit`). What does not exist is a ruling on
+  **which side is the authority** when the invoice and the POS disagree about how many next-day
+  shipments a day held — and that is a money question, so it is the owner's, asked rather than
+  assumed.
+- **The payment surface.** The figures a payment is made from are stored and kept apart; nothing pays
+  anything.
+- **The mailbox rule.** The source's stored filename rule has no wildcards, so the real attachment
+  name does not match it yet.
+
+### §COMMCALC-102.9 EVERY TENANT, AND THE SECURITY POSTURE
+
+No supplier's name, no tenant's words and no filename pattern appear in any module here: the
+archive password is a per-source stored secret, the column vocabulary is the feed's AXES overlaid by
+`portal_calibration.column_synonyms`, and the reports are `data_source.portal_reports`. A source that
+declares nothing lands nothing and **says** so. The ingest is org-scoped at every query, and the
+password is never returned by any API read.
+
+### §COMMCALC-102.9a THE SECURITY PASS, PERFORMED 2026-12-07 BEFORE ANY MERGE
+
+The 2026-10-30 rule requires a security pass before a feature goes live. **Verdict: PASS, with one
+finding of its own fixed and one pre-existing residual surfaced rather than carried quietly.**
+
+**Measured, not asserted:**
+- **Confined employees are refused at the middleware.** `rep_surface.api_allowed('/commcalc/shipment-recon', 'GET')`
+  is `False` — the path is declared on no rep surface, so default-deny answers it before the handler
+  runs. Checked for both the bare and the `/api/v1` form.
+- **Cross-tenant: org-scoped at every query** (`supplier_invoice_line`, `raw_sales`,
+  `supplier_invoice`, `data_source`, `storeops.stores`), and the declared catalog plus each source's
+  wording are fetched PER ORG. Three tenants in
+  `tests/integration/test_shipment_recon_endpoint.py`, including
+  `test_no_tenants_rows_reach_another_tenants_answer`.
+- **The caller's own reach is applied BEFORE the picked filters**, asserted in that ORDER by
+  `harness_shipment_recon.py` §H, so a filter can never widen what the token allows.
+- **No credential can reach a response.** Source rows are read through `_ds_rows`;
+  `harness_portal_secret_lock.py` §E6 **caught a raw `data_source` select in this very endpoint**
+  before it shipped, which is the lock working rather than a clean bill.
+
+**THE FINDING, found here and fixed here:** the window had **no scan ceiling**. The first draft
+computed its own ends with `date.fromisoformat`, so `?date_from=1900-01-01` would have paged every
+invoice line and every sales row the company holds into memory — a cost an ordinary admin could
+impose with one URL. The window is now `date_window.resolve_window` (one home, validating `day()`,
+inclusive ends) and the scan bound is that module's own `MAX_DAYS`, with the narrowing **said**
+(`WINDOW_CLAMPED_NOTE`) rather than applied in silence.
+
+**THE RESIDUAL, pre-existing and not introduced here:** commcalc module RBAC is enforced in the
+BROWSER only, so any signed-in non-confined member of the company can `curl` this report and read
+the invoice totals and the per-rep shipment counts — exactly as they can `curl`
+`/commcalc/email-sweep/config` today. Same class as the 2026-12-03 email-feed pass recorded; it is
+the owner's to rule on, and nothing here widens it.
+
+**What was NOT done, so nobody records this as complete:** `security_probe.py`'s three personas were
+not run against this surface, because it is not deployed. It enters the probe rotation once it is on
+`main` and should be probed on the next run.
+
+### §COMMCALC-102.10 LOCKED
+
+`harness_archive_read.py` (33, real zips built in-process, the encrypted fixture built with the `zip`
+CLI so no password is committed) § `harness_supplier_invoice_statement.py` (51, a real typeset PDF
+built by `reportlab`, reproducing every trap measured on the owner's own invoice, with each refusal
+removed in turn in §Z) § `harness_delivered_report_door.py` (37) §
+`harness_portal_secret_lock.py` (161) § `harness_payload_bounds.py` (48) §
+`harness_upload_container.py` (25). All three new harnesses are **wired into a workflow job** in the
+same change — a harness no workflow runs is a file, not a gate (§CORE-35).
+
+**See also:** §COMMCALC-38 (the supplier-invoice feed this extends) § §COMMCALC-07 (the one pull loop
+and the adapter contract) § §COMMCALC-07.9 (the upload door that already reads a PDF by its bytes) §
+§CORE-03 (the stored-credential registry) § §CORE-66 (every payload ceiling, and a period with no
+year) § §CORE-53 (a verdict that could not be reached is not a pass) § §19.18 (a registry whose
+callers do not dereference it is not a fix) § §ACCOUNT-08 (both identities held and the one that
+mattered was never asked).
+
+## §COMMCALC-103. A MONTH-OVER-MONTH PACK IS A READ OF OTHER PEOPLE'S PRODUCERS, AND A MONTH NOBODY COULD MEASURE SAYS SO (owner ask 2026-12-07)
 
 Owner, verbatim, of the LuxeLink NY pack delivered by hand on 2026-12-05: *"i need this month over
 momnth pdf in the management dashboard as an on demand pdf in the same format"*, then *"also need
@@ -61910,7 +62153,7 @@ through reportlab, so by §19.25b the proof lives where it can run) ·
 JSON *and* in the PDF bytes, the window, the filters) · `frontend/src/lib/__tests__/month-review.test.ts`
 **Migration:** none. Every fact this reads is already stored.
 
-### COMMCALC-102.0 EVERY FIGURE THIS PACK PRINTS NAMES THE ROWS BEHIND IT (§CORE-17)
+### COMMCALC-103.0 EVERY FIGURE THIS PACK PRINTS NAMES THE ROWS BEHIND IT (§CORE-17)
 
 The drill-down coverage gate refused this report the moment its route appeared — which is the gate
 working, and the owner's *"drilldown is needed for every report geenerated from any data which
@@ -61937,7 +62180,7 @@ any of them here would be the provenance claim nothing checked that §CORE-17.3j
 is a DIRECTION rather than a dead end: it names `/accounts/pl`, whose own drill explains those
 lines, and §H12 fails the build if it stops doing so.
 
-### COMMCALC-102.1 The duplicate check, stated
+### COMMCALC-103.1 The duplicate check, stated
 
 Nothing here derives a sale or a profit, because both already have an owner and a second derivation
 would drift from it (§19.18, and the build-gate duplicate rule). The pack **quotes**:
@@ -61954,7 +62197,7 @@ would drift from it (§19.18, and the build-gate duplicate rule). The pack **quo
 The endpoint reads, filters and joins; `month_review` folds; `notify/render` draws. That is the
 whole reason the pack can be trusted beside the screens it quotes.
 
-### COMMCALC-102.2 A month whose classification fields are mostly blank is NOT comparable, and that is MEASURED
+### COMMCALC-103.2 A month whose classification fields are mostly blank is NOT comparable, and that is MEASURED
 
 The hand-built NY pack found it: `contract_type` was blank on **94.6%** of October 2026's LuxeLink
 NY lines against 60.6% in November. An Activation count read off that month is not a lower count —
@@ -61978,7 +62221,7 @@ unreadable and the only one.
 A relative floor alone was the first version and it was wrong: it withheld all four months. That is
 recorded because a floor that refuses everything looks like rigour and is just a broken report.
 
-### COMMCALC-102.3 Three absences, each with its own words — and never a zero
+### COMMCALC-103.3 Three absences, each with its own words — and never a zero
 
 A pack of this shape has three different ways to have no figure, and collapsing them is the
 fake-zero class (§CORE-17.3i):
@@ -61998,7 +62241,7 @@ September's unreadable statement drew three zero bars: the exact lie the pack ex
 the one place a reader does not read a footnote. `None` now passes through as a gap in the series,
 and a harness check pins it.
 
-### COMMCALC-102.4 The gate is the Weekly Performance Review's, on purpose
+### COMMCALC-103.4 The gate is the Weekly Performance Review's, on purpose
 
 Both routes call `_require_weekly_review` (§COMMCALC-76.3): an administrator opens every market, a
 manager at market level or wider opens the company pack and the markets they are **assigned** to
@@ -62017,7 +62260,7 @@ management — and two gates answering one question is the duplicate defect wear
 - **The scope label is the filters' own**, never the pack's guess: a document claiming a wider scope
   than its figures is §CORE-53's leak, in print.
 
-### COMMCALC-102.5 What the owner asked for, and where it is
+### COMMCALC-103.5 What the owner asked for, and where it is
 
 - *"in the management dashboard"* — a tile in the **Management Overview** group
   (`/commcalc/month-review`), beside the Weekly Performance Review.
@@ -62031,7 +62274,7 @@ management — and two gates answering one question is the duplicate defect wear
 - **The standard filters and the Send bar** (the report rule, 2026-10-30): the month, markets and
   stores all bind the READ on the server, and `ReportExportBar` carries Excel, PDF, Print and Send.
 
-### COMMCALC-102.6 What the LIVE run found that no fixture had
+### COMMCALC-103.6 What the LIVE run found that no fixture had
 
 Measured against production LuxeLink NY on 2026-12-07 — four months, 54 seconds, a real PDF
 rendered from the read. Three things came back that the DB-free harness could not have shown, and

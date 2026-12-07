@@ -169,8 +169,12 @@ NOT_A_SHEET = {
         "reads a PDF's TEXT, not a table — it is already the PDF branch, not a door that misses one",
     "app/modules/hr/router.py::_do_onboard_upload":
         "stores an onboarding DOCUMENT (a signed form); nothing parses rows out of it",
-    "app/modules/commcalc/email_sweep.py::_is_zip_archive":
-        "asks whether an attachment is a ZIP container, which is a different question",
+    # `email_sweep._is_zip_archive` was here until 2026-12-07 and its row is DELETED rather than
+    # re-worded, which is what C5 asks for: the function no longer decides anything, it dereferences
+    # `archive_read.looks_like_archive` (§COMMCALC-102). That one home is NOT declared here because
+    # the walk does not see it as a door and a row the walk cannot find would fail C2 — it requires
+    # the PK SIGNATURE before it will call anything an archive, and reads the filename only to tell
+    # a workbook (which is also a PK container) from an archive to unwrap.
 }
 EXTENSION_ONLY: dict[str, str] = {
     "app/modules/commcalc/router.py::_upload_file_impl":

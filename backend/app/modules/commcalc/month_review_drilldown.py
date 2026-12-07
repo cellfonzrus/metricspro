@@ -1,4 +1,4 @@
-"""EVERY FIGURE THE MONTH REVIEW PRINTS NAMES THE ROWS BEHIND IT — index §CORE-17, §COMMCALC-102.
+"""EVERY FIGURE THE MONTH REVIEW PRINTS NAMES THE ROWS BEHIND IT — index §CORE-17, §COMMCALC-103.
 
 OWNER ASK 2026-10-24, verbatim (OWNER-QUOTE-BEGIN):
   "update in index thta drilldown is needed for every report geenerated from any data which comming
