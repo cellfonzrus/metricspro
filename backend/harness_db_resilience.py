@@ -2041,6 +2041,24 @@ _all_routes = _flatten_routes(real_app.routes)
 # checked against each other's market names, store codes and a planted product word in the JSON AND
 # in the PDF's BYTES (`test_month_review_endpoint.py` §B) — a PDF being where a scope leak reaches
 # furthest, since nothing downstream reads inside one.
+# 1891 -> 1893, 2026-12-07 (PR for §COMMCALC-103.8, the Month Review document built off the
+# request). RE-VERIFIED THE HOUSE WAY BEFORE RE-PINNING: `git fetch origin main` first, then
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly TWO added routes and
+# none removed:
+#   POST /commcalc/month-review/pdf/request  — queue the COMPLETE document (it cannot be built
+#                                              inside a request: 267s against gunicorn's 120s)
+#   GET  /commcalc/month-review/pdf/status   — where that build is up to, in words
+# Gate: the SAME `_require_weekly_review(authorization, org_id)` as the report itself, first
+# statement of both handlers after `require_org` — not a new gate. Both are asserted refused for a
+# rep, for a company-wide-but-not-admin login and for no token at all, in
+# `tests/integration/test_month_review_pdf_background.py` §A.
+# Money: none. The request door writes ONE queue row (org, window, scope, status) and no figure;
+# the status door is a read. Nothing in either touches a rate, a ledger, a payout or a recompute.
+# Cross-tenant: both org-scoped, and the job key is built from the EFFECTIVE scope (the
+# bound-and-pick intersection through `core/scope.bounded_markets`), so two managers of one tenant
+# cannot meet on a key. The stored document is re-checked against the asking caller's own bound on
+# download, because a key is not a capability — `test_month_review_pdf_background.py` §C.
+
 # 1891 -> 1892, 2026-12-07 (PR for §COMMCALC-107, the trade-in returns report). RE-VERIFIED rather
 # than relaxed, which is what this tripwire is for: the delta is exactly ONE and exactly
 # `GET /commcalc/trade-in-returns`, measured by diffing the leaf route list against this branch's
@@ -2052,7 +2070,11 @@ _all_routes = _flatten_routes(real_app.routes)
 # only narrow, and a token this org has no app_users row for is DENIED rather than read as an
 # administrator — four cross-tenant personas in both directions, in
 # `tests/integration/test_trade_in_returns_endpoint.py`, and all four go red without that gate.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1892"))
+# MERGED, and re-measured rather than added up: main reached 1893 (§COMMCALC-103.8 added two) and
+# this branch adds one, so the merged tree is 1894. Measured by importing app.main on the merged
+# tree, not by arithmetic on two pins — arithmetic is how a pin ends up right about a number and
+# wrong about the tree.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1894"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

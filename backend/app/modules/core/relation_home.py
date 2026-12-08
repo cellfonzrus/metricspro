@@ -189,6 +189,7 @@ SCHEMA_OF = {
     "metric_source_of_truth": "commcalc",
     "model_accessory_spec": "commcalc",
     "month_focus": "commcalc",
+    "month_review_pack_run": "commcalc",
     "mtd_commission_payout": "commcalc",
     "name_map": "commcalc",
     "onboarding_run": "commcalc",
