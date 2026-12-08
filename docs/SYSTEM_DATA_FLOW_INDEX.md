@@ -52786,6 +52786,91 @@ before trusting its silence toward a colleague. Not built.
 
 No migration. No schema or permission change.
 
+### §CORE-42.11 THE CONTROL GRADED A CONFINED EMPLOYEE AGAINST A CEILING NOBODY LIVES UNDER (2026-12-08)
+
+Found on the daily access pass, module **`commcalc`**, signed in as two real sales reps of a tenant
+whose administrator had switched screens off for their role. **40 findings on one module, 36 of them
+false** — and the false ones all accused the platform of a lockout it was not committing.
+
+**The class.** A grant in `app/core/rep_surface.py` is a **MAXIMUM, never a mandate** (§CORE-33.6).
+The live gate `tenant_middleware._rep_surface_refusal` asks the ceiling MINUS two subtractions that
+belong to the TENANT, not to the house:
+
+| the subtraction | where it is declared | read by the gate as |
+|---|---|---|
+| the ROLE's per-function switch | `roles.permissions["pages"]["<nav href>"] is False` (§CORE-33.6) | `_role_switches(org, role)` |
+| the TENANT's BUSINESS TYPE | `core.tenant_vertical.nav_hidden` (§CORE-33.7) | `_tenant_nav_hidden(org)` |
+
+`security_probe.expectation` asked `rep_surface.api_allowed(path, method)` and held **neither**, so
+it graded the deployed gate against a standard no tenant actually declares. Measured, production:
+
+```
+rep  GET /api/v1/commcalc/targets/{period}/summary   403   reported `locked_out`, medium
+```
+
+and the role row really does carry `pages["/commcalc/targets/my"] is False` — the owner set that
+switch himself on 2026-11-27, which is the incident §CORE-33.6 exists for. **A false finding in a
+security report is not a harmless cost: it trains the reader to skim, and a real lockout arrives in
+the same colour.** It arrived in the same run — see the last paragraph.
+
+**★ AND THE DIRECTION THAT MATTERS IS THE OTHER ONE ★** Because the expectation was `reach`, a
+**200** on a screen the tenant's admin had switched OFF was graded `ok`. The owner's own words —
+*"i disaables my targets from … sales reps but it still shows up"* — describe exactly that answer,
+and the control built to catch its recurrence could not see it. §CORE-33.6 fixed the gate; nothing
+measured the gate from outside. That half, not the 36 false lockouts, is why this is registered.
+
+**Same class, third time: §CORE-60, §CORE-61, now this.** A control that asks a SMALLER question
+than the gate it measures grades the gate against somebody else's answer key. §CORE-42.8's standing
+lesson, in its usual direction: *when a control reports a finding, suspect the control.*
+
+**The fix — the complete question, dereferenced, never copied.**
+`security_probe.confinement_from_me(me)` is the ONE home for "what does this employee's own tenant
+subtract from their surface", and both facts ride on the identity payload the probe already fetches
+after signing in: `permissions` is the same role row `_role_switches` reads, and
+`tenant.vertical.nav_hidden` the same list `_tenant_nav_hidden` reads. The matching rule stays in
+`rep_surface.api_allowed`; the probe spells no page, no vertical and no switch (RULE TWO).
+`expectation(persona, method, path, confinement=…)` and `plan_for_module(…, confinements=…)` carry
+it **per persona LABEL**, not per kind — two accounts in two tenants declare two different
+subtractions, and one tenant's switch must never decide another tenant's expectation.
+
+**NOTHING DECLARED MEANS NOTHING IDENTIFIED** (owner 2026-10-30). A confinement that could not be
+read is **not** an empty one: `confinement_from_me` returns `None`, the expectation becomes
+`EXPECT_NO_CONFINEMENT`, and every row of that account is reported `not_measured` with the seventh
+`WHY_REASONS` entry, `WHY_NO_CONFINEMENT` (§CORE-42.9). A house ceiling standing in for a tenant's
+own declaration is the banned pattern, and it was the defect. *This cost one run to learn twice:* the
+probe's 4 KB body cap truncated the identity payload, so the first run of the fix honestly reported
+every rep row as a gap. `fetch_confinement` reads in full and the plan rows carry neither fact.
+
+**The locks** (`harness_security_probe.py`, 264 → 273 checks). §C/D now proves: a role that switched
+nothing off is a DECLARED confinement; a rep with no confinement is a gap and its answer
+`not_measured`, never the ceiling; **a screen the tenant switched off is expected to REFUSE, so a
+200 there is graded `leak`** (asked of the declaration's own switchable surfaces, so no page literal
+can go stale); and ★ the wiring lock ★ — a spy on `api_allowed` asserts BOTH subtractions arrive, so
+a caller that stops dereferencing one cannot pass. ★ NO LOCKOUT ★ keeps its own check: a surface the
+switch left alone must still reach, and a 403 on it is still a finding.
+
+**Re-measured on production, same module, same accounts: 40 findings → 4.** The four are one path,
+reproduced by hand and reported below, not repaired.
+
+**REPORTED, NOT REPAIRED — `GET /api/v1/commcalc/setup-documents/gate` is admin-only on the wire
+while the declaration marks it UNIVERSAL ★ NO LOCKOUT ★.** It is listed in
+`rep_surface.UNIVERSAL_API_READ` as *"the setup confinement the shell asks about"*, where no switch
+can close it; its handler calls `import_health._gate`, which answers an ordinary employee
+`403 {"detail":"Import health is admin-only. Grant /admin/import-health to a role to share it."}` —
+a different gate, naming a different feature. The rep-surface middleware correctly stood down (the
+path is universal, so it never read the role at all), and **nothing compares a handler's own gate to
+the universal list**, which is the one list whose whole purpose is to be true. No employee is harmed
+today: `(platform)/layout.tsx` asks it only when `setupGateApplies(isCompanyAdmin, …)`, and a
+failure there fails open (*"unreadable → never trap anyone"*). So the two readings are a POLICY
+question for the owner, not an agent's to settle — either the handler should answer any signed-in
+caller (a boolean plus a pending-document list), or the grant should leave `UNIVERSAL_API_READ`,
+whose 18 entries make the middleware skip the role read entirely. Hand-swept the same run: of those
+18, the other two refusals (`/core/failures`, `/core/export-event`) are each the path's ADMIN READ
+being correctly refused while the universal purpose is its POST, which `any signed-in user` serves.
+
+No migration. No schema or permission change. **`cross_tenant` is STILL `skipped`** and
+`person_markers` still undeclared, so this run is `measured: False` like every one before it.
+
 ## §ACCOUNT-02. A FROZEN COPY OF A MEASUREMENT MUST NOT OUTRANK IT IN SILENCE (reported 2026-11-12)
 
 Owner, verbatim, after pressing **⚙️ Compute statements** on `/accounts`: *"in the accoutn module i

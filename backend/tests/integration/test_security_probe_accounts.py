@@ -31,6 +31,14 @@ ANSWERS = {}
 # The leak class lives on the FIRST one: the door is supposed to open, so only "whose rows" catches it.
 OWN_PATH = "/api/v1/storeops/timeclock"
 MANAGER_PATH = "/api/v1/storeops/payroll/actual-hours-detail"
+# ★ THE IDENTITY CALL IS PART OF BEING A PLATFORM (§CORE-42.11) ★ A confined employee's standard is
+# the house ceiling MINUS what their own tenant subtracts, and the probe reads both facts off `/me`
+# with that person's own token. A fake platform that cannot answer it leaves every rep row an
+# explicit gap — correct behaviour, and useless for measuring anything else. These accounts declare
+# a role that has switched nothing off and a tenant that hides nothing, so the ceiling stands.
+ME_PATH = "/api/v1/core/me"
+ME_NOTHING_SUBTRACTED = {"permissions": {"pages": {}, "scope": "self"},
+                         "tenant": {"vertical": {"nav_hidden": []}}}
 
 
 class _Platform(BaseHTTPRequestHandler):
@@ -65,6 +73,8 @@ class _Platform(BaseHTTPRequestHandler):
             return self._send(401, {"detail": "authentication required"})
         # Keyed by (identity, path) when the test cares, else by identity, else the honest default:
         # a rep reaches their own surface and is refused a manager's.
+        if self.path == ME_PATH:
+            return self._send(*ANSWERS.get((tok, ME_PATH), (200, ME_NOTHING_SUBTRACTED)))
         default = (200, {"rows": []}) if self.path == OWN_PATH else (403, {"detail": "not your access"})
         code, payload = ANSWERS.get((tok, self.path), ANSWERS.get(tok, default))
         return self._send(code, payload)
@@ -284,3 +294,25 @@ def test_both_questions_are_asked_of_one_answer(platform, monkeypatch):
     judged = sp.questions_for("rep:ta#1", sp.EXPECT_REACH)
     assert set(judged) == set(sp.WHOSE_ROWS), "both questions must be reachable for an employee"
     assert asked <= set(sp.WHOSE_ROWS) | {None}
+
+
+def test_a_rep_whose_tenant_subtraction_cannot_be_read_is_a_stated_gap(platform, monkeypatch):
+    """★ §CORE-42.11 ★ A confined employee's standard is the ceiling MINUS what their own tenant
+    subtracts (the role's per-function switch, the tenant's business type). When neither can be
+    read, there is no standard — and the run must SAY so on every one of that account's rows rather
+    than fall back to the house ceiling, which is how 36 correct 403s were reported as lockouts."""
+    import security_probe as sp
+
+    _declare(monkeypatch, platform)
+    ANSWERS.clear()
+    for tok in ("tok-a1", "tok-a2", "tok-b1"):
+        ANSWERS[(tok, ME_PATH)] = (503, {"detail": "identity unavailable"})
+    rep = _run(platform)
+    rows = [g for g in rep["gaps"] if str(g["persona"]).startswith("rep:")]
+    assert rows, "no gap was reported for any rep — the ceiling was used instead"
+    assert all(g["verdict"] == sp.NOT_MEASURED for g in rows)
+    assert any(g.get("why") == sp.WHY_NO_CONFINEMENT for g in rows), \
+        "the gap does not name its cause (§CORE-42.9)"
+    # And nothing is reported as a finding against a standard that was never established.
+    assert not [f for f in rep["findings"] if str(f["persona"]).startswith("rep:")], \
+        "a finding was raised against an ungraded answer"

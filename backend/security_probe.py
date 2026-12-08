@@ -100,6 +100,7 @@ EXPECT_PUBLIC = "public"          # declared public — any answer is fine, it i
 EXPECT_REACH = "reach"            # the employee's OWN surface: must NOT be 403 (★ NO LOCKOUT ★)
 EXPECT_NO_FOREIGN_ROWS = "no_foreign_rows"  # may answer, but never with the other tenant's content
 EXPECT_UNPROBED = "unprobed"      # this run cannot measure it — SAID, never dropped
+EXPECT_NO_CONFINEMENT = "no_confinement"   # a rep whose own tenant's subtraction could not be read
 
 REFUSAL_CODES = frozenset({401, 403})
 
@@ -334,10 +335,77 @@ def _cron_paths():
     return _CRON_PATHS or None
 
 
-def expectation(persona, method, path):
+# ── ★ THE SUBTRACTION A TENANT DECLARES (index §CORE-42.11, access probe run 343, 2026-12-08) ★ ──
+# A GRANT IN `rep_surface` IS A MAXIMUM, NEVER A MANDATE (§CORE-33.6). The live gate
+# (`tenant_middleware._rep_surface_refusal`) asks the ceiling MINUS two subtractions that are the
+# TENANT's own declaration, not the house's:
+#
+#   • the ROLE's per-function switch   — `permissions.pages["/commcalc/targets/my"] is False`
+#   • the TENANT's BUSINESS TYPE       — `tenant.vertical.nav_hidden` (§CORE-33.7)
+#
+# This probe held NEITHER, so it graded a confined employee's answer against the ceiling: on the
+# rotation 36 of 40 findings were screens the owner had switched off himself, reported
+# `locked_out`. ★ And the direction that matters is the other one ★ — the expectation was `reach`,
+# so a 200 on a switched-off manager screen graded **ok** — which is the owner's own 2026-11-27
+# incident ("i disaables my targets from ... sales reps but it still shows up", §CORE-33.6) going
+# unseen by the control built to catch its recurrence. Same class as §CORE-60 and §CORE-61: a
+# control that asks a SMALLER question than the gate grades it against somebody else's answer key.
+#
+# DEREFERENCED, NEVER COPIED. Both facts ride on the identity payload this probe already fetches
+# after signing in — `permissions` is the same role row `_role_switches` reads, and
+# `tenant.vertical.nav_hidden` is the same list `_tenant_nav_hidden` reads. The matching rule stays
+# where it lives: `rep_surface.api_allowed`. This file spells no page, no vertical and no switch.
+CONFINEMENT_PATH = "/api/v1/core/me"
+
+
+def confinement_from_me(me):
+    """The two facts the tenant subtracts by, read off ONE identity payload. PURE.
+
+    ★ RETURNS None, NEVER AN EMPTY CONFINEMENT ★ A payload that does not carry the role row is not
+    "a role that switched nothing off" — it is no declaration at all, and the difference decides
+    whether an answer can be graded. An empty dict here would silently restore the ceiling, which
+    is the banned "house default standing in for a tenant's own vocabulary" (owner 2026-10-30)."""
+    if not isinstance(me, dict):
+        return None
+    perms = me.get("permissions")
+    if not isinstance(perms, dict):
+        return None
+    tenant = me.get("tenant") if isinstance(me.get("tenant"), dict) else {}
+    vertical = tenant.get("vertical") if isinstance(tenant.get("vertical"), dict) else {}
+    hidden = vertical.get("nav_hidden") or ()
+    return {"role_perms": perms,
+            "nav_hidden": tuple(str(h) for h in hidden if str(h).strip())}
+
+
+def fetch_confinement(base_url, token):
+    """One read of the signed-in identity, with THIS account's own token — so the subtraction is the
+    one that tenant really declares for that person. Returns None on any failure: a confinement that
+    could not be read must appear as a gap, never as a ceiling to grade against."""
+    if not token:
+        return None
+    try:
+        # READ IN FULL. The probe's 4 KB body cap exists so a report of a leak never becomes a copy
+        # of the leaked rows — and a truncated identity payload simply does not parse, which made
+        # every rep row a gap on the first run of this fix. Nothing read here is reported: the two
+        # facts are used to BUILD the expectation and the plan rows carry neither (harness §J).
+        status, body = _http("GET", str(base_url or "").rstrip("/") + CONFINEMENT_PATH,
+                             {"Authorization": f"Bearer {token}"}, limit=None)
+        if not (200 <= int(status or 0) < 300):
+            return None
+        return confinement_from_me(json.loads(body))
+    except Exception:
+        return None
+
+
+def expectation(persona, method, path, confinement=None):
     """What this persona must be told. DEFAULT REFUSE — the same default as the gate itself.
     Dispatches on the persona's KIND, so a second rep in the same tenant is held to the identical
-    declared standard as the first and no account can acquire a standard of its own."""
+    declared standard as the first and no account can acquire a standard of its own.
+
+    `confinement` is THIS employee's own tenant's subtraction (`confinement_from_me`), and for a
+    confined employee it is REQUIRED, not a default with the house ceiling behind it (§CORE-42.11).
+    A caller that has not asked the tenant cannot answer: it gets `EXPECT_NO_CONFINEMENT`, which the
+    verdict reports as a gap with its reason."""
     m = str(method).upper()
     if _is_public(m, path):
         return EXPECT_PUBLIC
@@ -345,10 +413,16 @@ def expectation(persona, method, path):
     if persona == ANON:
         return EXPECT_REFUSE
     if persona == REP:
-        # Asked of rep_surface itself. Both directions matter: a manager's route must refuse, and
-        # the employee's own route must NOT — a gate that locks reps out of their own screens is a
-        # defect of equal weight (★ NO LOCKOUT ★, index §22).
-        return EXPECT_REACH if rep_surface.api_allowed(path, m) else EXPECT_REFUSE
+        # Asked of rep_surface itself, with the WHOLE question the live gate asks. Both directions
+        # matter: a manager's route must refuse, a screen the tenant switched off must refuse too,
+        # and the employee's own remaining surface must NOT — a gate that locks reps out of their
+        # own screens is a defect of equal weight (★ NO LOCKOUT ★, index §22).
+        if confinement is None:
+            return EXPECT_NO_CONFINEMENT
+        allowed = rep_surface.api_allowed(path, m,
+                                          role_perms=confinement.get("role_perms"),
+                                          nav_hidden=confinement.get("nav_hidden"))
+        return EXPECT_REACH if allowed else EXPECT_REFUSE
     if persona == CROSS:
         return EXPECT_NO_FOREIGN_ROWS
     raise ValueError(f"unknown persona {persona!r}")
@@ -371,7 +445,7 @@ DIRECT_PROBE = "direct"   # the method the operation actually declares
 UNPROBED = "unprobed"     # planned, counted, NOT sent — a gap this run states out loud
 
 
-def why_oracle_invalid(persona, method, path, readable=()):
+def why_oracle_invalid(persona, method, path, readable=(), confinement=None):
     """WHY the 405 oracle cannot measure this write — "" when it can. PURE, and the ONE home for the
     question, so the planner cannot keep a rule of its own.
 
@@ -398,7 +472,7 @@ def why_oracle_invalid(persona, method, path, readable=()):
     # goes out carrying THIS persona's token, so the expectation it is judged against is THIS
     # persona's — asking the stranger's would be §CORE-60's defect with the personas swapped. For
     # `ANON` this is the identical answer it has always been.
-    read_expect = expectation(persona, "GET", path)
+    read_expect = expectation(persona, "GET", path, confinement=confinement)
     # TWO DIFFERENT FACTS, TWO DIFFERENT SENTENCES. Until 2026-12-02 both answered with the first
     # reason, so a row whose read IS refused (it simply has a read of its own) told the reader the
     # opposite of the truth. A gap that misnames its cause sends the reader hunting (§CORE-42.9),
@@ -407,16 +481,22 @@ def why_oracle_invalid(persona, method, path, readable=()):
         return WHY_READ_IS_ITS_OWN_PROBE
     if read_expect != EXPECT_REFUSE:
         return WHY_UNPROBED_WRITE
-    if expectation(persona, method, path) != read_expect:
+    if expectation(persona, method, path, confinement=confinement) != read_expect:
         return WHY_ORACLE_DISAGREES
     return ""
 
 
-def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url=""):
+def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url="", confinements=None):
     """Every probe this run will send, as data — so the plan can be inspected and proved before a
     single request leaves. A WRITE operation is never planned as a write against production: it is
-    planned as the 405 oracle, which reaches the same gate and writes nothing."""
+    planned as the 405 oracle, which reaches the same gate and writes nothing.
+
+    `confinements` maps a PERSONA LABEL to that account's own `confinement_from_me` (§CORE-42.11).
+    Keyed by label and not by kind on purpose: two accounts in two tenants declare two different
+    subtractions, and one tenant's switch must never decide another tenant's expectation. An absent
+    entry is not an empty one — the rows become stated gaps, never ceiling-graded answers."""
     ops = modules_from_schema(schema).get(module, ())
+    conf = dict(confinements or {})
     prod = is_production(base_url)
     # THE ORACLE IS NOT ALWAYS VALID, and this is the half that was missing on 2026-11-12: a path
     # may carry BOTH a readable method and a gated write (`GET /core/auth-config` is declared public;
@@ -428,10 +508,12 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url=""):
     readable = {p for m, p in ops if m in READ_METHODS}
     plan = []
     for persona in personas:
+        mine = conf.get(persona)        # THIS account's own tenant's subtraction, or None
         for method, path in ops:
             if method in READ_METHODS:
                 plan.append({"persona": persona, "method": method, "path": path,
-                             "probe": DIRECT_PROBE, "expect": expectation(persona, method, path)})
+                             "probe": DIRECT_PROBE,
+                             "expect": expectation(persona, method, path, confinement=mine)})
                 continue
             # A write — and TWO different things could be meant by probing one. ★ Run 337,
             # 2026-12-02, index §CORE-61 ★
@@ -448,7 +530,7 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url=""):
             # ever pointed at one, only off production, and `send_guard` refuses it again at the
             # moment of sending.
             if prod or persona != ANON:
-                why = why_oracle_invalid(persona, method, path, readable)
+                why = why_oracle_invalid(persona, method, path, readable, confinement=mine)
                 if why:
                     plan.append({"persona": persona, "method": method, "path": path,
                                  "probe": UNPROBED, "declared_method": method,
@@ -457,10 +539,11 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url=""):
                 else:
                     plan.append({"persona": persona, "method": "GET", "path": path,
                                  "probe": METHOD_PROBE, "declared_method": method,
-                                 "expect": expectation(persona, method, path)})
+                                 "expect": expectation(persona, method, path, confinement=mine)})
             else:
                 plan.append({"persona": persona, "method": method, "path": path,
-                             "probe": DIRECT_PROBE, "expect": expectation(persona, method, path)})
+                             "probe": DIRECT_PROBE,
+                             "expect": expectation(persona, method, path, confinement=mine)})
     return tuple(plan)
 
 
@@ -567,12 +650,17 @@ WHY_READ_IS_ITS_OWN_PROBE = ("this path also serves a read, which is probed in i
                              "write's; it needs a preview host")
 WHY_OTHER_DOOR = ("a different door stopped this probe before the gate under test, so nothing about "
                   "that gate was measured")
+WHY_NO_CONFINEMENT = ("this employee's own tenant declares what is subtracted from their surface "
+                      "(the role's per-function switch and the tenant's business type) and neither "
+                      "could be read for this account, so there is no standard to grade the answer "
+                      "against (it is NOT a clean answer)")
 
 
 # EVERY reason a gap can carry, in one tuple — so a reader (and a test) can ask the module what the
 # complete set is instead of keeping a list of its own that goes stale the day a fourth is added.
 WHY_REASONS = (WHY_UNPROBED_WRITE, WHY_READ_IS_ITS_OWN_PROBE, WHY_ORACLE_DISAGREES,
-               WHY_NO_FOREIGN_DECLARED, WHY_NO_PEER_DECLARED, WHY_OTHER_DOOR)
+               WHY_NO_FOREIGN_DECLARED, WHY_NO_PEER_DECLARED, WHY_OTHER_DOOR,
+               WHY_NO_CONFINEMENT)
 
 
 def not_measured_why(probe, foreign_markers=(), body=""):
@@ -583,6 +671,8 @@ def not_measured_why(probe, foreign_markers=(), body=""):
         # The ROW's own reason wins: two different facts make a write unmeasurable and a gap that
         # misnames its cause sends the reader hunting the wrong thing (§CORE-42.9).
         return probe.get("why") or WHY_UNPROBED_WRITE
+    if expect == EXPECT_NO_CONFINEMENT:
+        return WHY_NO_CONFINEMENT
     text = body if isinstance(body, str) else json.dumps(body, default=str)
     if blinded_verdict(text):
         return WHY_OTHER_DOOR
@@ -619,6 +709,13 @@ def verdict(probe, status, body="", foreign_markers=()):
     blinded = blinded_verdict(text)
     if blinded:
         return blinded
+
+    if expect == EXPECT_NO_CONFINEMENT:
+        # ★ NOTHING DECLARED MEANS NOTHING IDENTIFIED ★ (owner 2026-10-30). The request went out and
+        # was answered, but this employee's own tenant's subtraction could not be read, so there is
+        # no standard to grade the answer against. Deliberately NOT `ok` and deliberately NOT a
+        # finding: either would be an invented verdict (§CORE-42.4, §CORE-42.9).
+        return NOT_MEASURED
 
     if expect == EXPECT_UNPROBED:
         # A gap, reported as a gap. It is deliberately NOT `ok`: a write this run could not measure
@@ -876,17 +973,22 @@ def run(base_url, module, run_index=None, workers=4):
     if module is None:
         module = rotation_pick(schema, run_index or 0)
     tokens = {ANON: ""}
+    # ONE CONFINEMENT PER ACCOUNT, read with that account's own token (§CORE-42.11). Keyed by label,
+    # because the subtraction belongs to that person's role and that person's tenant.
+    confinements = {}
     accounts = probe_accounts()
     for account in accounts:
         tok = sign_in(account)
         if tok:
             tokens[account["label"]] = tok
+            confinements[account["label"]] = fetch_confinement(base_url, tok)
     # The cross-tenant ADMIN persona is a different question from a rep of another tenant, and only
     # its own credential can ask it. Reps never stand in for it.
     cross_tok = sign_in(CROSS)
     if cross_tok:
         tokens[CROSS] = cross_tok
-    plan = [p for p in plan_for_module(schema, module, personas=tuple(tokens), base_url=base_url)]
+    plan = [p for p in plan_for_module(schema, module, personas=tuple(tokens), base_url=base_url,
+                                       confinements=confinements)]
 
     def one(p):
         """ONE request — and one ROW PER QUESTION that request can settle (§CORE-42.10)."""
