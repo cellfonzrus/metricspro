@@ -30,6 +30,7 @@ from app.modules.core import relation_home as _relation_home   # 2026-10-31 — 
 from app.modules.commcalc import pay_data_quality as _pdq   # 2026-10-06 — THE pay-feed balance: placed, or reported unplaced (index §19.48)
 from app.modules.commcalc import device_reimb_recon as _drr   # 2026-10-08 — ePay-paid vs distributor-claimed device reimbursement (index §19.52; pure)
 from app.modules.commcalc import carrier_device_money as _cdm   # THE device-financing dollars per device (index §COMMCALC-44)
+from app.modules.commcalc import report_arrival as _report_arrival   # 2026-12-07 — THE one home for what an ingest-journal row says happened, and whether anybody can read what arrived (index §COMMCALC-107; pure)
 from app.modules.commcalc import report_status   # 2026-11-10 — THE per-report sweep verdict writer (index §COMMCALC-68)
 from app.modules.commcalc import month_trend as _month_trend   # 2026-11-12 — THE "what is this month trending to" window, factor and verdict (index §COMMCALC-72)
 from app.modules.commcalc.calculator import calc_rep_commissions, parse_period, safe_float, classify_line
@@ -1020,7 +1021,7 @@ def _sweep_ingest_outcome(res, *, upload_type=None):
     #      made b2b's hourly re-send of the SAME file (e.g. Inventory Aging) re-fetch + re-refuse on every
     #      sweep forever, spamming the history with dozens of "will retry" rows. A duplicate is a property
     #      of the BYTES — retrying the identical attachment can only be refused again — so it is terminal.
-    if marker == 'duplicate_file':
+    if marker == _import_batches.DUPLICATE_MARKER:
         return _out('duplicate',
                     note or 'exact duplicate of an earlier import — nothing inserted',
                     True)
@@ -1534,7 +1535,10 @@ async def _upload_file_impl(
             diag = b2b_sweep.inventory_diagnostics(rows)
             ddiag = b2b_sweep.device_diagnostics(rows)
             found = ', '.join(str(c) for c in diag['columns'][:25]) or '(no columns — empty/misread file)'
-            note = (f"parsed 0 stores + 0 devices from {diag['n_rows']} row(s) — need either a STORE "
+            # THE MARKER IS DEREFERENCED, never typed twice (§COMMCALC-107): this sentence is read
+            # back by `report_arrival.classify` to tell a 0-row PARSE from a guard REFUSAL, and a
+            # writer and a reader of one sentence that each spell it eventually disagree.
+            note = (f"{_report_arrival.PARSE_SKIP_MARKER} stores + 0 devices from {diag['n_rows']} row(s) — need either a STORE "
                     f"column (Store / Store Name / Location / Site / Branch) + a VALUE column "
                     f"(Cost / Ext Cost / Total Value), OR a per-device IMEI/Serial + Cost column. "
                     f"Found columns: {found}."
@@ -17358,7 +17362,7 @@ def _calc_inputs(client, org_id, period):
     stores     = fetch('stores')
     
     # WHICH ROW GOVERNS THIS MONTH is `boost_terms.config_in_force`'s question, not this function's
-    # (index §COMMCALC-107). This used to read the ONE row for the exact period and fall to `{}` — so a
+    # (index §COMMCALC-108). This used to read the ONE row for the exact period and fall to `{}` — so a
     # month the tenant had not re-declared was PAID at the house code defaults: November 2026 paid
     # $9,420.00 of upgrade commission at $20/act against Cellfonz's declared $0. The rows are fetched
     # unfiltered above because the carry-forward needs the org's declaration history; the spelling
@@ -17412,7 +17416,7 @@ def _calc_inputs(client, org_id, period):
            # October (NULL) and November (no row) fell back to a denominator the portal stopped sending
            # in July 2026, blanking Carrier App % on every rep. The engine dereferences
            # `kpi_failing.basis_in_force` over these rows; the read is the same org-scoped
-           # `payout_config` read as `cfg_rows`, which since §COMMCALC-107 is itself unfiltered
+           # `payout_config` read as `cfg_rows`, which since §COMMCALC-108 is itself unfiltered
            # (the row-level carry-forward needs the same history), so this is the SAME list rather
            # than a second round trip for the same rows.
            'boostapp_basis_declarations': cfg_rows}
@@ -17437,7 +17441,7 @@ def _calc_inputs(client, org_id, period):
             "dlar_store": dlar_store, "catalog": catalog, "pay_cats": pay_cats, "cfg_rows": cfg_rows,
             "store_map": store_map, "name_map": name_map, "shifts": shifts, "employees": employees,
             "stores": stores, "cfg": cfg, "cat_map": cat_map, "valid": valid, "carrier_mode": carrier_mode,
-            # WHERE THE RATES CAME FROM (§COMMCALC-107) — exact row, inherited from an earlier month,
+            # WHERE THE RATES CAME FROM (§COMMCALC-108) — exact row, inherited from an earlier month,
             # or nothing declared. Carried alongside `cfg` so a status/audit surface can say which
             # month's declaration a run was paid on without asking the table a second time.
             "cfg_in_force": _cfg_in_force}
@@ -19057,7 +19061,7 @@ def get_kpi_failing(period: str, authorization: str = Header(default=""), org_id
     client = sb()
     from app.modules.commcalc import kpi_failing as _kpif
     kpi_defs = _kpi_defs(org_id)
-    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-107): the month's own
+    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-108): the month's own
     # row, else the latest earlier one this org declared. Reading only the exact month served the
     # house code defaults for any month nobody re-declared — the November 2026 defect.
     cfg = _bt.cfg_in_force(client, org_id, cperiod)
@@ -19669,7 +19673,7 @@ async def flags_key_health(period: str, authorization: str = Header(default=""),
 @router.get("/config/{period}")
 def get_config(period: str, org_id: str = "00000000-0000-0000-0000-000000000001"):
     """The payout terms IN FORCE for `period` — the month's own row, else the latest earlier one the
-    org declared, carried forward and LABELLED as inherited (index §COMMCALC-107).
+    org declared, carried forward and LABELLED as inherited (index §COMMCALC-108).
 
     This used to read the ONE row for the exact month and return `{}` when there was none, so a month
     nobody re-declared was served the house code DEFAULTS — which contradicted every month the tenant
@@ -19695,7 +19699,7 @@ def save_config(period: str, config: dict, org_id: str = "00000000-0000-0000-000
     # with `_pvariants(...).limit(1)`, so which rates the calculation used would come down to row
     # order. Canonicalised through the one home (index §19.47).
     #
-    # `get_config` now labels an INHERITED row (§COMMCALC-107), and the editor round-trips what it
+    # `get_config` now labels an INHERITED row (§COMMCALC-108), and the editor round-trips what it
     # loaded. Those labels are provenance, not columns: they are stripped here so a save stores the
     # rates the human saw and nothing else (an unknown column would 400 the upsert in any case).
     config = {k: v for k, v in (config or {}).items() if not str(k).startswith('_')}
@@ -22261,7 +22265,7 @@ def _boost_payout_structure_doc(client, org_id, carriers, tenant, period=""):
 
     Reads the SAME two things the pay engine reads for that period and nothing else: the
     `payout_config` row IN FORCE for it (`boost_terms.read_config_in_force` — the month's own row, else
-    the latest earlier declaration, §COMMCALC-107) and the
+    the latest earlier declaration, §COMMCALC-108) and the
     tenant's KPI definitions (`_kpi_defs`, the registry the engine scores against — so the document
     prints THIS tenant's metric labels, not the built-in seven's). `payout_structure.build_boost_doc`
     resolves both through `boost_terms`, the one home `calc_rep_commissions` itself now reads.
@@ -22273,7 +22277,7 @@ def _boost_payout_structure_doc(client, org_id, carriers, tenant, period=""):
     from app.modules.commcalc import payout_structure as _ps
 
     label = _boost_period_label(period)
-    # THE ROW THAT GOVERNS THIS MONTH (§COMMCALC-107), not the row stored under its name: a handout for
+    # THE ROW THAT GOVERNS THIS MONTH (§COMMCALC-108), not the row stored under its name: a handout for
     # a month nobody re-declared used to print the house code defaults — a rate the engine does not pay.
     _in_force = _bt.read_config_in_force(client, org_id, label)
     cfg = _in_force["config"]
@@ -22307,7 +22311,7 @@ def payout_terms_history(org_id: str = ORG_ID, limit: int = 24):
 
     EVERY ROW HERE IS A DECLARATION, and that is the whole list: a month that does not appear was never
     declared and is paid on the latest declaration BEFORE it (`boost_terms.config_in_force`, index
-    §COMMCALC-107) — not on the house defaults, as it was until 2026-12-08. `carry_forward` says so to
+    §COMMCALC-108) — not on the house defaults, as it was until 2026-12-08. `carry_forward` says so to
     the page so it never reads a gap as a rate reset.
     """
     require_org(org_id)
@@ -29068,7 +29072,7 @@ def _month_focus_targets(client, org_id, period):
 def _month_focus_live_spiffs(client, org_id, period):
     """The names on `payout_config.custom_spiffs` for this period — the MONEY side of the
     reconciliation. READ ONLY; this subsystem never writes the pay config."""
-    # THE GOVERNING ROW (§COMMCALC-107) — a month that inherited its rates inherited its spiffs with
+    # THE GOVERNING ROW (§COMMCALC-108) — a month that inherited its rates inherited its spiffs with
     # them, so the reconciliation compares against the spiffs the engine would actually pay.
     _cfg = _bt.cfg_in_force(client, org_id, period)
     out = []
@@ -33226,7 +33230,7 @@ def _targets_trending_by_code(client, org_id, period, today=None, open_days_by_c
 
 
 def _byod_pct_default(client, period, org_id=ORG_ID):
-    # THE GOVERNING ROW (§COMMCALC-107): a target declared in October still applies in November.
+    # THE GOVERNING ROW (§COMMCALC-108): a target declared in October still applies in November.
     try:
         _cfg = _bt.cfg_in_force(client, org_id, period)
         if _cfg.get('kpi_byod_target') is not None:
@@ -35914,7 +35918,7 @@ def rep_coaching(period: str, store: Optional[List[str]] = Query(default=None),
     client = sb()
     store_sel = {x.upper() for x in _as_filter_list(store)}
     market_sel = set(_as_filter_list(market))     # market compares EXACT, as it always has
-    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-107): the month's own
+    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-108): the month's own
     # row, else the latest earlier one this org declared. Reading only the exact month served the
     # house code defaults for any month nobody re-declared — the November 2026 defect.
     cfg = _bt.cfg_in_force(client, org_id, cperiod)
@@ -38922,7 +38926,7 @@ def _prod_kpi_by_rep(client, org_id, period, cmap):
     KPI = [('atu', 'kpi_atu', 'kpi_atu_target', 55.0), ('protect', 'kpi_protect', 'kpi_protect_target', 80.0),
            ('byod', 'kpi_byod', 'kpi_byod_target', 35.0), ('familyplan', 'kpi_familyplan', 'kpi_familyplan_target', 45.0),
            ('tmr3', 'kpi_tmr3', 'kpi_tmr3_target', 70.0), ('aal', 'kpi_aal', 'kpi_aal_target', 5.0)]
-    # THE GOVERNING ROW (§COMMCALC-107) — the same one the pay engine scored this month on.
+    # THE GOVERNING ROW (§COMMCALC-108) — the same one the pay engine scored this month on.
     cfg = _bt.cfg_in_force(client, org_id, period)
     tgt = {rk: (safe_float(cfg.get(tc)) if cfg.get(tc) is not None else dv) for (rk, sk, tc, dv) in KPI}
     out = {}
@@ -39688,7 +39692,7 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
     # ── Commission context: KPI targets + each rep's computed tier ($ at risk = the
     #    payout forfeited below tier 1.0 = subtotal × (1 − tier)). Empty/graceful if
     #    commissions haven't been run for the period yet.
-    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-107): the month's own
+    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-108): the month's own
     # row, else the latest earlier one this org declared. Reading only the exact month served the
     # house code defaults for any month nobody re-declared — the November 2026 defect.
     cfg = _bt.cfg_in_force(client, org_id, period)
@@ -42481,16 +42485,13 @@ def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14,
         except Exception:
             pass
     proc = q.execute().data or []
-    counts = {"ok": 0, "partial": 0, "refused": 0, "parse_skip": 0, "error": 0}
-    for p in proc:
-        st = (p.get("status") or "").lower()
-        if st == "ok":
-            counts["partial" if p.get("detail") else "ok"] += 1
-        elif st == "skipped":
-            # 'skipped' covers a price-guard refusal AND an Inventory-Aging 0-store parse — keep them distinct.
-            counts["parse_skip" if "parsed 0" in (p.get("detail") or "").lower() else "refused"] += 1
-        elif st == "error":
-            counts["error"] += 1
+    # WHAT A JOURNAL ROW MEANS IS ASKED, NOT RE-DERIVED (index §COMMCALC-107). This was an if/elif
+    # ladder here, the only copy — and it had no branch for two of the statuses the journal writes
+    # (`superseded`, `duplicate`), so a run whose every attachment was superseded tallied as nothing
+    # at all. `commcalc/report_arrival.tally` is the one home; the three branches that existed keep
+    # their exact wording, and a status nobody has classified now shows as `unknown` instead of
+    # vanishing. The arrivals board reads the same function, so the two can never disagree.
+    counts = _report_arrival.tally(proc)
 
     # Mailbox status + the cross-org misfile warning for the selected mailbox.
     cfg = _email_cfg(client, org_id, account.strip() or "default") or {}
@@ -42498,6 +42499,12 @@ def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14,
 
     return {"days": day_list, "window_days": days, "from": start.isoformat(), "to": today.isoformat(),
             "recent_counts": counts, "recent": proc[:20],
+            # THE WORDS AND THE ORDER COME WITH THE COUNTS (§COMMCALC-107). The screen used to carry
+            # its own list of five states and their labels, so the three the journal writes and that
+            # list omitted were invisible there however the tally counted them — a second copy of
+            # the same fact, one screen along. It renders what this names, and nothing else.
+            "recent_state_labels": dict(_report_arrival.LABELS),
+            "recent_state_order": list(_report_arrival.STATES),
             "mailbox": {"account": cfg.get("account") or account.strip() or "default",
                         "username": cfg.get("username"), "enabled": bool(cfg.get("enabled")),
                         "last_run_at": cfg.get("last_run_at"), "last_status": cfg.get("last_status"),
@@ -52673,7 +52680,7 @@ def get_daily_incentive(close_date: str, store_code: str = "", metric_source: st
     declared = _mc.declared(cat, row, lines)
     per_emp = _mc.by_employee(cat, lines)
     # WHEN THE CARRIER'S BILL AND THE TILL DISAGREE ABOUT A DAY'S SHIPMENTS, WHICH ONE PAYS is the
-    # org's own declaration, resolved in one home (§COMMCALC-104). It moves COUNTS and never money,
+    # org's own declaration, resolved in one home (§COMMCALC-107). It moves COUNTS and never money,
     # and it moves nothing at all for a tenant that has not declared it — which is every tenant
     # until an operator does. The engine below is untouched: it measures whatever counts it is given,
     # exactly as it does for the feed half above.
@@ -56335,3 +56342,12 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
 # must happen after this file is defined.
 from app.modules.commcalc.email_feed_api import router as _email_feed_router  # noqa: E402
 router.include_router(_email_feed_router)
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# THE ARRIVALS BOARD — "what reports arrived, and can anybody see them" (no migration, §COMMCALC-107)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# Mounted here for the same two reasons as the board above: main.py is shared and no agent edits it
+# (AGENT_CONTRACT §1), and that module asks THIS one for the import-channel gate and the custom-
+# capture sentinel, so the import must happen after this file is defined.
+from app.modules.commcalc.arrival_api import router as _arrival_router  # noqa: E402
+router.include_router(_arrival_router)

@@ -1,4 +1,4 @@
-"""HARNESS — WHICH `commcalc.payout_config` ROW GOVERNS A PERIOD (owner ask 2026-12-08, index §COMMCALC-107).
+"""HARNESS — WHICH `commcalc.payout_config` ROW GOVERNS A PERIOD (owner ask 2026-12-08, index §COMMCALC-108).
 
 THE REPORTED DEFECT, measured live 2026-12-08 via the data API. Owner: *"For Cellfonz rus the upgrade
 commission by default comes at $20 per upgrade we need that to be zero by default for all coming months

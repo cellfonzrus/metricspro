@@ -5,7 +5,7 @@ no staging Supabase). What this covers that the unit layer cannot: that the ENDP
 `boost_terms.read_config_in_force` at all. Until 2026-12-08 it read the ONE row stored under the
 month's name and answered `{}` for November 2026 — and the settings page then displayed its own copy
 of the house defaults, which is what made $20/upgrade look configured on a tenant that had declared
-$0 six months running (index §COMMCALC-107).
+$0 six months running (index §COMMCALC-108).
 
 Two tenant shapes, because a feature is for every tenant (owner directive 2026-10-30): one with a
 declaration history and one with no rows at all, and neither tenant's declaration may be reachable

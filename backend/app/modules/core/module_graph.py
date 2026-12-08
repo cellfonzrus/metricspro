@@ -1934,6 +1934,11 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/accessory_money_drilldown.py': ('_lineage',),
             'app/modules/commcalc/accessory_order_drilldown.py': ('_lin',),
             'app/modules/commcalc/activation_count_drilldown.py': ('_lineage',),
+            # §COMMCALC-107 — the arrivals board asks BOTH lineage facts about each landing: will
+            # any report read it (`reader_reach`) and where is it shown (`reader_surface`). It
+            # states no answer of its own, which is the point: a verdict copied here would be the
+            # second home of the fact that hid the defect.
+            'app/modules/commcalc/arrival_api.py': ('_lineage',),
             'app/modules/commcalc/auto_calc.py': ('_lineage',),
             'app/modules/commcalc/carrier_owed_drilldown.py': ('_lineage',),
             'app/modules/commcalc/carrier_pay_drilldown.py': ('_lineage',),
@@ -2100,7 +2105,7 @@ FACTS: dict[str, dict] = {
                     "OR BEFORE the period forward; a month earlier than every row keeps the "
                     "defaults, and an exact row always wins.",
         "homes": ('app/modules/commcalc/boost_terms.py',),
-        "index": ('6p', 'COMMCALC-107'),
+        "index": ('6p', 'COMMCALC-108'),
         "locks": ('harness_boost_terms_lock.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {

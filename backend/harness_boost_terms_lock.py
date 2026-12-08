@@ -259,7 +259,7 @@ ok("e4 the document endpoint resolves the paying engine",
    "a Boost tenant has no commission_plan rows; assuming the plan engine is what made this 400")
 
 
-section("g. WHICH ROW GOVERNS A PERIOD HAS ONE HOME (§COMMCALC-107)")
+section("g. WHICH ROW GOVERNS A PERIOD HAS ONE HOME (§COMMCALC-108)")
 # `payout_config` is keyed (org_id, period) and every caller used to read the ONE row for the month it
 # was asked about, falling back to `{}` → the DEFAULTS above. Cellfonz R Us declared upgrade_flat = 0
 # in six months of 2026 and had no November row, so November 2026 PAID $20/upgrade ($9,420.00 on 471
@@ -327,7 +327,7 @@ ok("g6 no module reads payout_config with its own period filter — every caller
    private_reads == [], "; ".join(sorted(set(private_reads))))
 
 
-section("h. ARMED — the §COMMCALC-107 scans must fire on a planted violation")
+section("h. ARMED — the §COMMCALC-108 scans must fire on a planted violation")
 _h_before = len(FAIL)
 _planted = ('cfg = (client.schema("commcalc").table("payout_config").select("*")\n'
             '       .eq("org_id", org_id).in_("period", _pvariants(period)).limit(1).execute())\n')
