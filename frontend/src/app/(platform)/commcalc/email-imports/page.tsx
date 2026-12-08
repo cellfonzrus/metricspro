@@ -659,9 +659,35 @@ export default function EmailImportsPage() {
     const warn = r?.warning || 'The portal has rate-limited us. Another attempt may extend the block.'
     return confirm(`⛔ ${warn}\n\n${r?.block_reason || ''}`.trim())
   }
+  // The only fields openTwoFa reads: the row's id (for the modal's own labels, via the spread) and
+  // the backend's derived answer. Typed narrowly so the decision cannot start reading auth_status.
+  type TwoFaRow = { id?: string; login_code?: { offered?: boolean; why?: string } } & Record<string, unknown>
+  // §COMMCALC-111 — THE one decision "may a 2FA code box be opened for this row?" Owner,
+  // 2026-12-08 03:33: "keeps asking for 2fa and whne i enter the authenticator code it does not tkae
+  // or move ahead". Measured: six POST /login/verify, all 400, against a row whose `pending_state`
+  // was NULL — so every code was answered "No login in progress" and discarded. His code was never
+  // wrong; the box belonged to a login attempt that did not exist.
+  //
+  // ONE VALUE, TWO FACTS. `auth_status = 'needs_2fa'` means "a human must sign in". It does NOT mean
+  // "a code box will work here" — that needs a PENDING attempt on the blind path, and a pull that
+  // discovers a dead session creates none. The backend now attaches the derived answer as
+  // `login_code` (it is the only one that can see `pending_state`, a stripped secret), and this is
+  // the ONLY place the box is opened, so no caller can go back to reading `needs_2fa` for it.
+  //
+  // `justStarted` is for the one honest exception: we have this instant called /login/start and the
+  // server answered needs_2fa, so the attempt exists even though the row in hand predates it.
+  function openTwoFa(row: TwoFaRow, hint: unknown, justStarted = false) {
+    if (justStarted || row?.login_code?.offered) { setTwoFa({ source: row, hint }); return }
+    setTwoFa(null); setCode('')
+    const why = row?.login_code?.why
+      || 'no sign-in is in progress on this login, so there is no code to submit'
+    setSrcMsg(`🔴 This login needs you to sign in on the LIVE login — ${why}. Press 🔴 Live login on `
+              + `this row; the portal asks for its second factor inside that window.`)
+  }
   async function runSource(s: any, confirmed = false) {
     setSrcMsg('⏳ Pulling…')
     let zero = false
+    let need2fa = false
     try {
       const q = confirmed ? '?confirm=true' : ''
       const r: any = await api(`/api/v1/commcalc/data-sources/${s.id}/run${q}`, { method: 'POST', body: '{}' })
@@ -671,11 +697,19 @@ export default function EmailImportsPage() {
         if (confirmBlocked(r)) return runSource(s, true)
         return
       }
-      if (r.needs_2fa) { setSrcMsg(`🔒 ${r.error}`); setTwoFa({ source: s, hint: null }) }
+      // §COMMCALC-111 — decided BELOW, against the row as it is AFTER the pull: a pull that found a
+      // dead session has started no attempt, so the box would have nothing to submit against.
+      if (r.needs_2fa) { setSrcMsg(`🔒 ${r.error}`); need2fa = true }
       else if (!r.ok) setSrcMsg(`⚠️ ${r.error}`)
       else { setSrcMsg(pullMsg(s, r)); zero = !(r?.delivered !== undefined ? r.delivered : Number(r?.rows_ingested || 0) > 0) }
     } catch (e: any) { setSrcMsg('❌ ' + (e?.message || e)) }
-    try { const r: any = await api('/api/v1/commcalc/data-sources'); setSources(r.sources || []) } catch { /* keep list */ }
+    let fresh = s
+    try {
+      const r: any = await api('/api/v1/commcalc/data-sources')
+      setSources(r.sources || [])
+      fresh = (r.sources || []).find((x: { id?: string }) => x.id === s.id) || s
+    } catch { /* keep list */ }
+    if (need2fa) openTwoFa(fresh, null)
     if (zero) openPullDiag(s)   // 0 rows ⇒ put the WHY on screen without making anyone hunt for it
   }
   // Operator escape hatch: lift a cooldown by hand (import-admin only). Deliberately worded as a last
@@ -714,7 +748,7 @@ export default function EmailImportsPage() {
         return
       }
       if (r.status === 'authenticated') { setSrcMsg('✅ ' + r.message); setTwoFa(null); setAuthBusy('') }
-      else if (r.status === 'needs_2fa') { setSrcMsg('📩 ' + r.message); setTwoFa({ source: s, hint: r.two_fa_hint }); setAuthBusy('') }
+      else if (r.status === 'needs_2fa') { setSrcMsg('📩 ' + r.message); openTwoFa(s, r.two_fa_hint, true); setAuthBusy('') }
       else { setSrcMsg('⏳ ' + (r.message || 'Logging in…')); pollLogin(s.id) }   // 'authenticating' → poll the row
     } catch (e: any) { setSrcMsg('❌ ' + (e?.message || e)); setTwoFa(null); setAuthBusy('') }
     try { const r: any = await api('/api/v1/commcalc/data-sources'); setSources(r.sources || []) } catch { /* keep */ }
@@ -727,7 +761,7 @@ export default function EmailImportsPage() {
       try { const r: any = await api('/api/v1/commcalc/data-sources'); setSources(r.sources || []); row = (r.sources || []).find((x: any) => x.id === id) } catch { continue }
       if (!row) continue
       const st = row.auth_status
-      if (st === 'needs_2fa') { setSrcMsg('📩 ' + (row.auth_message || 'Enter your 2FA code.')); setTwoFa({ source: row, hint: row.two_fa_hint }); setAuthBusy(''); return }
+      if (st === 'needs_2fa') { setSrcMsg('📩 ' + (row.auth_message || 'Enter your 2FA code.')); openTwoFa(row, row.two_fa_hint); setAuthBusy(''); return }
       if (st === 'authenticated') { setSrcMsg('✅ ' + (row.auth_message || 'Logged in — session saved.')); setTwoFa(null); setAuthBusy(''); return }
       if (st === 'error') { setSrcMsg('❌ ' + (row.auth_message || 'Login failed.')); setTwoFa(null); setAuthBusy(''); return }
     }
