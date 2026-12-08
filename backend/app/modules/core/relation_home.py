@@ -279,6 +279,7 @@ SCHEMA_OF = {
     "target_field_registry": "commcalc",
     "target_line": "commcalc",
     "targets": "commcalc",
+    "trade_in_return": "commcalc",
     "ui_label_override": "commcalc",
     "upload_log": "commcalc",
     "upload_trace": "commcalc",
