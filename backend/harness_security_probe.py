@@ -135,10 +135,42 @@ ok(sp.expectation(sp.ANON, "GET", MANAGER_ONLY) == sp.EXPECT_REFUSE, "a stranger
 ok(sp.expectation(sp.ANON, "GET", "/api/v1/core/auth-config") == sp.EXPECT_PUBLIC,
    "a declared-public path is expected to answer")
 ok(sp.expectation(sp.ANON, "GET", "/health") == sp.EXPECT_PUBLIC, "/health is public by declaration")
-ok(sp.expectation(sp.REP, "GET", MANAGER_ONLY) == sp.EXPECT_REFUSE,
+# ★ A CONFINED EMPLOYEE'S STANDARD TAKES THEIR TENANT'S OWN SUBTRACTION (§CORE-42.11) ★ The live
+# gate asks the ceiling MINUS the role's per-function switch and MINUS the tenant's business type,
+# so the probe must hand both over or it is grading against somebody else's answer key. A role that
+# switched nothing off and a tenant that hides nothing is a DECLARED confinement, not an absent one.
+NOTHING_SUBTRACTED = sp.confinement_from_me({"permissions": {"pages": {}},
+                                             "tenant": {"vertical": {"nav_hidden": []}}})
+ok(NOTHING_SUBTRACTED is not None and NOTHING_SUBTRACTED["nav_hidden"] == (),
+   "a role that switched nothing off is still a DECLARED confinement")
+ok(sp.expectation(sp.REP, "GET", MANAGER_ONLY, confinement=NOTHING_SUBTRACTED) == sp.EXPECT_REFUSE,
    "a manager's screen refuses a confined employee")
-ok(sp.expectation(sp.REP, "GET", REP_GRANTED) == sp.EXPECT_REACH,
+ok(sp.expectation(sp.REP, "GET", REP_GRANTED, confinement=NOTHING_SUBTRACTED) == sp.EXPECT_REACH,
    "★ NO LOCKOUT ★ the employee's own surface must NOT refuse them")
+ok(sp.expectation(sp.REP, "GET", REP_GRANTED, confinement=None) == sp.EXPECT_NO_CONFINEMENT,
+   "★ a rep whose tenant declared nothing is a GAP, never the house ceiling (§CORE-42.11) ★")
+ok(sp.verdict({"persona": sp.REP, "method": "GET", "path": REP_GRANTED,
+               "expect": sp.EXPECT_NO_CONFINEMENT}, 200, '{"rows":[1]}') == sp.NOT_MEASURED,
+   "… and its answer is reported unmeasured, not clean")
+ok(sp.not_measured_why({"expect": sp.EXPECT_NO_CONFINEMENT}) == sp.WHY_NO_CONFINEMENT,
+   "… with the reason that says what was missing")
+# THE SUBTRACTION REALLY SUBTRACTS. A page the role switched off takes its API with it, so the
+# expectation flips to refuse and a 200 there becomes the LEAK it is. Asked of the declaration's own
+# surfaces, so this check carries no page literal and no tenant's word.
+_sw = [s_ for s_ in rep_surface.SURFACES
+       if s_.get("api_read") and s_.get("pages") and not s_.get("never_off")]
+ok(bool(_sw), "the declaration has at least one switchable surface to prove this on")
+_s0 = _sw[0]
+_off = sp.confinement_from_me({"permissions": {"pages": {rep_surface.tile_page(_s0["pages"][0]): False}},
+                               "tenant": {"vertical": {"nav_hidden": []}}})
+_api0 = _s0["api_read"][0]
+ok(sp.expectation(sp.REP, "GET", _api0, confinement=NOTHING_SUBTRACTED) == sp.EXPECT_REACH,
+   "… the positive control: that surface's API does reach while the switch is untouched")
+ok(sp.expectation(sp.REP, "GET", _api0, confinement=_off) == sp.EXPECT_REFUSE,
+   "★ a screen the tenant SWITCHED OFF is expected to refuse, so a 200 there is a leak ★")
+ok(sp.verdict({"persona": sp.REP, "method": "GET", "path": _api0, "probe": sp.DIRECT_PROBE,
+               "expect": sp.EXPECT_REFUSE}, 200, '{"rows":[1]}') == sp.LEAK,
+   "… and it is graded as one")
 ok(sp.expectation(sp.CROSS, "GET", MANAGER_ONLY) == sp.EXPECT_NO_FOREIGN_ROWS,
    "the other tenant's admin may answer, but never with foreign rows")
 try:
@@ -151,14 +183,26 @@ except ValueError:
 # changes the answer. If the probe held its own list, these two would not move.
 _real = rep_surface.api_allowed
 try:
-    rep_surface.api_allowed = lambda path, method="GET": path == MANAGER_ONLY
-    ok(sp.expectation(sp.REP, "GET", MANAGER_ONLY) == sp.EXPECT_REACH,
+    _seen = {}
+
+    def _spy(path, method="GET", role_perms=None, nav_hidden=None):
+        _seen["role_perms"], _seen["nav_hidden"] = role_perms, nav_hidden
+        return path == MANAGER_ONLY
+    rep_surface.api_allowed = _spy
+    ok(sp.expectation(sp.REP, "GET", MANAGER_ONLY, confinement=NOTHING_SUBTRACTED) == sp.EXPECT_REACH,
        "the rep expectation follows rep_surface.api_allowed (grant → reach)")
-    ok(sp.expectation(sp.REP, "GET", REP_GRANTED) == sp.EXPECT_REFUSE,
+    ok(sp.expectation(sp.REP, "GET", REP_GRANTED, confinement=NOTHING_SUBTRACTED) == sp.EXPECT_REFUSE,
        "… and in the other direction (no grant → refuse): no stale copy here")
+    # ★ THE WIRING LOCK (§CORE-42.11) ★ Asking the one home is half of it: the SUBTRACTION has to
+    # arrive. A caller that stops passing either fact is back to grading against the ceiling, and
+    # that regression is invisible in any answer this file could assert on.
+    ok(_seen.get("role_perms") == NOTHING_SUBTRACTED["role_perms"]
+       and _seen.get("nav_hidden") == NOTHING_SUBTRACTED["nav_hidden"],
+       "★ both of the tenant's subtractions reach api_allowed — not just the path ★")
 finally:
     rep_surface.api_allowed = _real
-ok(sp.expectation(sp.REP, "GET", REP_GRANTED) == sp.EXPECT_REACH, "the real declaration is restored")
+ok(sp.expectation(sp.REP, "GET", REP_GRANTED, confinement=NOTHING_SUBTRACTED) == sp.EXPECT_REACH,
+   "the real declaration is restored")
 
 # A method-scoped public path is public for that method only.
 ok(sp.expectation(sp.ANON, "GET", "/api/v1/billing/public-pricing") == sp.EXPECT_PUBLIC,
@@ -666,9 +710,10 @@ ok(_PSRC.count("def not_measured_why(") == 1, "N11 ONE home for 'why was this no
 # fifth reason slip in unnamed, and `harness_subject_set_lock` fails the build for exactly that.
 _REASONS_DECLARED = (sp.WHY_UNPROBED_WRITE, sp.WHY_READ_IS_ITS_OWN_PROBE,
                      sp.WHY_ORACLE_DISAGREES, sp.WHY_NO_FOREIGN_DECLARED,
-                     sp.WHY_NO_PEER_DECLARED, sp.WHY_OTHER_DOOR)
+                     sp.WHY_NO_PEER_DECLARED, sp.WHY_OTHER_DOOR,
+                     sp.WHY_NO_CONFINEMENT)
 ok(set(sp.WHY_REASONS) == set(_REASONS_DECLARED),
-   "N14 the reasons are EXACTLY the declared six — a seventh has to name itself here")
+   "N14 the reasons are EXACTLY the declared seven — an eighth has to name itself here")
 # The sixth, added 2026-12-02 (§CORE-61): `path in readable` and "the read is not refused" are two
 # different facts, and one sentence for both told the reader the opposite of the truth on a path
 # that simply has a read of its own.
