@@ -510,6 +510,20 @@ check("F4 confidence literal unchanged (0.9)", "0.9)" in abody)
 check("F5 JSON envelope slicing unchanged",
       'text = text[text.find("{"): text.rfind("}") + 1]' in abody)
 
+def _agency_imports():
+    """Every module name `agency.py` imports, at module scope or lazily inside a function — the
+    durable form of "what does this module reach into" (G4). Defined here because G4 runs before
+    `_imports` below; both walk the same tree."""
+    out = set()
+    for n in ast.walk(TREE):
+        if isinstance(n, ast.Import):
+            out |= {a.name for a in n.names}
+        elif isinstance(n, ast.ImportFrom):
+            out.add(n.module or "")
+            out |= {f"{n.module}.{a.name}" for a in n.names}
+    return out
+
+
 print()
 print("=" * 78)
 print("G. Blast radius")
@@ -540,10 +554,22 @@ check("G1b no function removed or renamed vs origin/main",
 # condition has no durable form. What they were protecting is still covered: G1b (nothing removed),
 # G4, G6a (import surface), G6b (not money-touching) and sections A/B (nothing sync survives) all
 # assert against agency.py itself rather than against the branch.
-changed = subprocess.run(["git", "diff", "--name-only", "origin/main", "--"], cwd=REPO,
-                         capture_output=True, text=True).stdout.split()
-check("G4 whatif.py / custom_report.py untouched",
-      not any(f.endswith(("whatif.py", "custom_report.py")) for f in changed))
+#
+# ── G4, RETIRED 2026-12-08 for the SAME reason, and re-stated as the durable property ────────────
+# G4 was `git diff --name-only origin/main` with `not any(f.endswith(("whatif.py",
+# "custom_report.py")))` — the last branch-coordination assertion left in this file, and it fires on
+# ANY branch that edits a file whose basename happens to be `whatif.py`, anywhere in the tree, for
+# work this harness knows nothing about. It went red on `claude/payout-config-month-carry-forward`
+# (index §COMMCALC-107), whose change to `commcalc/whatif.py` rewires the payout-config read and does
+# not touch the agency OCR package at all. Same defect as G2/G3/G5/G7 above, wearing a basename.
+#
+# The DURABLE property it was reaching for is that the agency OCR path does not reach into the
+# what-if simulator or the custom-report builder — a fact about `agency.py`, not about a branch. That
+# is asserted below, against the module, where no unrelated change can move it: `agency.py` must not
+# import either module (and G6a's import-surface equality pins the whole set).
+check("G4 agency.py reaches into neither the what-if simulator nor the custom-report builder",
+      not any(m.endswith(("whatif", "custom_report")) or ".whatif." in m or ".custom_report." in m
+              for m in _agency_imports()))
 def _imports(tree):
     out = set()
     for n in ast.walk(tree):
