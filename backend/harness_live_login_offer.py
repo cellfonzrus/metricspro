@@ -43,6 +43,7 @@ WHAT FAILS THE BUILD
 """
 import ast
 import io
+import datetime as _dt
 import os
 import re
 import sys
@@ -59,6 +60,9 @@ BUTTON_PAGE = os.path.join(FE, "app", "(platform)", "commcalc", "email-imports",
 #: The field the backend attaches and every surface must read instead of deciding for itself.
 FIELD = "live_login"
 HOME = "live_login_offered"
+#: §COMMCALC-110's sibling — "may a 2FA code be submitted on this row RIGHT NOW?"
+CODE_FIELD = "login_code"
+CODE_HOME = "login_code_offered"
 
 P = F = 0
 
@@ -72,6 +76,14 @@ def check(label, ok, extra=""):
         F += 1
         print("  FAIL %s%s" % (label, ("  — " + extra) if extra else ""))
 
+
+
+def _always_offers(py_src, name, now):
+    """Run a REPLACEMENT predicate and report whether it wrongly offers the measured row. The control
+    has to execute, not be read: a lock that only greps cannot tell a wrong answer from a wrong name."""
+    ns = {}
+    exec(compile(py_src, "<control>", "exec"), ns)          # noqa: S102 — a literal in this file
+    return ns[name]({"auth_status": "needs_2fa"}, now=now, ttl_minutes=20)["offered"] is True
 
 def read(path):
     try:
@@ -290,6 +302,96 @@ def main():
     check("the comment stripper takes `//` lines before `/* */` blocks",
           "KEPT" in strip_ts_comments("// a /* page comment\nKEPT\n"),
           "a line comment opening a block swallowed real code")
+
+    print("\n§G — A CODE BOX NEEDS A LOGIN IN PROGRESS (§COMMCALC-110, the sibling of this one)")
+    # Owner, 2026-12-08 03:33: "keeps asking for 2fa and whne i enter the authenticator code it does
+    # not tkae or move ahead". Measured in core.access_log: SIX POST …/login/verify, ALL 400, against
+    # a row whose pending_state was NULL — the verify endpoint's own answer is "No login in progress
+    # — click Log in again to request a new code." His code was never wrong.
+    #
+    # ONE VALUE, TWO FACTS, for the third time this week. auth_status='needs_2fa' means "a human must
+    # sign in"; it does NOT mean "a code box will work here". The surface read the first as the second
+    # and offered the door that cannot open, while the pull's OWN message said to use the live login.
+    now = _dt.datetime(2026, 12, 8, 3, 33, tzinfo=_dt.timezone.utc)
+    pred = getattr(CR, CODE_HOME)
+
+    check("the row the owner actually had — needs_2fa, pending_state NULL — is REFUSED a code box",
+          pred({"auth_status": "needs_2fa"}, now=now, ttl_minutes=20)["offered"] is False)
+    check("…and the refusal names the door that CAN open",
+          "live login" in pred({}, now=now, ttl_minutes=20)["why"])
+    check("an empty-string pending_state is no attempt either (a cleared column, not a live one)",
+          pred({"pending_state": "   "}, now=now, ttl_minutes=20)["offered"] is False)
+    check("an attempt in flight within the window IS offered the box",
+          pred({"pending_state": "blob", "pending_started_at": "2026-12-08T03:30:00+00:00"},
+               now=now, ttl_minutes=20)["offered"] is True)
+    check("an attempt older than the window is refused, and says to start a new one",
+          pred({"pending_state": "blob", "pending_started_at": "2026-12-08T02:00:00+00:00"},
+               now=now, ttl_minutes=20)["offered"] is False)
+    check("…by that name", "expired" in
+          pred({"pending_state": "blob", "pending_started_at": "2026-12-08T02:00:00+00:00"},
+               now=now, ttl_minutes=20)["why"])
+    check("exactly at the window's edge is still offered (the endpoint refuses only PAST it)",
+          pred({"pending_state": "blob", "pending_started_at": "2026-12-08T03:13:00+00:00"},
+               now=now, ttl_minutes=20)["offered"] is True)
+    # It must AGREE with the endpoint that actually refuses, including on the odd shapes.
+    check("an attempt with NO start time is in progress — the verify endpoint skips its age check "
+          "when the row carries none, and two answers that disagree is the defect",
+          pred({"pending_state": "blob"}, now=now, ttl_minutes=20)["offered"] is True)
+    check("an unparseable start time is in progress too, for the same reason — never a crash",
+          pred({"pending_state": "blob", "pending_started_at": "not a date"},
+               now=now, ttl_minutes=20)["offered"] is True)
+    check("a naive timestamp is read as UTC rather than raising",
+          pred({"pending_state": "blob", "pending_started_at": "2026-12-08 03:30:00"},
+               now=now, ttl_minutes=20)["offered"] is True)
+    check("a row that is not a dict is refused, not an exception",
+          pred(None, now=now, ttl_minutes=20)["offered"] is False)
+    # CROSS-TENANT, by construction: it reads the ROW's own two fields and nothing else.
+    code = fn_code(read(REGISTRY), CODE_HOME)
+    for forbidden in ("org_id", "applies", "declaration", "visible_kinds", "connector_scope"):
+        check("the predicate never reads %r — it is a fact about one row, so no tenant's state can "
+              "reach another's answer" % forbidden, forbidden not in code)
+    check("…and it reads `pending_state`, which is the fact that was missing",
+          "pending_state" in code)
+    check("the window is HANDED IN, never copied — `ttl_minutes` is a required argument",
+          "ttl_minutes" in code and "20" not in code.replace("2026", ""))
+
+    print("\n§H — the §COMMCALC-110 surfaces dereference it")
+    router_src = read(ROUTER)
+    check("`_strip_source_pw` attaches it per row", "%s(" % CODE_HOME in router_src)
+    check("…as the `%s` field" % CODE_FIELD, 'row["%s"]' % CODE_FIELD in router_src)
+    check("…with the TTL read from its ONE home, not a literal",
+          "PENDING_TTL_MINUTES" in router_src.split(CODE_HOME)[1][:400])
+    # THE PLACEMENT IS THE FIX: pending_state is a _SOURCE_SECRETS member and is POPPED, so the fact
+    # is unreachable to every line below — which is exactly why the surface used to guess.
+    i_attach = router_src.find('row["%s"] = _connector_registry.%s' % (CODE_FIELD, CODE_HOME))
+    i_pop = router_src.find("for k in _SOURCE_SECRETS:")
+    check("it is computed ABOVE the secret pop — below it, `pending_state` is gone and the answer "
+          "would always be 'no attempt', which is the bug wearing the fix's name",
+          i_attach > 0 and i_pop > 0 and i_attach < i_pop,
+          "attach at %d, pop at %d" % (i_attach, i_pop))
+    page = strip_ts_comments(read(BUTTON_PAGE))
+    check("the page reads the attached answer", "%s?.offered" % CODE_FIELD in page
+          or "%s?." % CODE_FIELD in page)
+    # THE RATCHET: ONE place may open the box, so no caller can go back to reading needs_2fa for it.
+    check("exactly ONE site opens the code box", page.count("setTwoFa({") == 1,
+          "found %d" % page.count("setTwoFa({"))
+    opener = page.split("function openTwoFa")[1].split("setTwoFa({")[0] if "function openTwoFa" in page else ""
+    check("…and that site is the one decision, which reads the attached answer",
+          CODE_FIELD in opener)
+    check("…and decides on nothing else — never on auth_status, which is the value that meant two "
+          "things", "auth_status" not in opener)
+
+    print("\n§I — §COMMCALC-110 negative controls")
+    check("the pre-change opener — needs_2fa straight to a code box — would open it on the owner's "
+          "own row → RED",
+          (lambda row: row.get("auth_status") == "needs_2fa")({"auth_status": "needs_2fa"})
+          and pred({"auth_status": "needs_2fa"}, now=now, ttl_minutes=20)["offered"] is False)
+    fake = ('def %s(row, *, now, ttl_minutes):\n'
+            '    return {"offered": True, "why": "always"}\n' % CODE_HOME)
+    check("a predicate that always offers → RED on the measured row",
+          _always_offers(fake, CODE_HOME, now))
+    check("a page with two openers → RED",
+          'const a = setTwoFa({x:1}); const b = setTwoFa({y:2})'.count("setTwoFa({") != 1)
 
     print("\n%d passed, %d failed" % (P, F))
     if F:

@@ -43415,6 +43415,28 @@ def _strip_source_pw(row, policy_rows=None, scope_ctx=None):
     except Exception:
         row["has_totp"] = bool(row.get("totp_secret"))
     row["has_login_shot"] = bool(row.get("login_shot"))
+    # §COMMCALC-110 — MAY A 2FA CODE BE SUBMITTED ON THIS ROW RIGHT NOW? `auth_status = needs_2fa`
+    # means "a human must sign in", NOT "a code box will work here": the blind verify needs a
+    # PENDING attempt, and after a pull discovers a dead session there is none.
+    #
+    # IT IS COMPUTED HERE, ABOVE THE POP, FOR THE REASON THE DEFECT EXISTED: `pending_state` is a
+    # `_SOURCE_SECRETS` member and is removed on the next line, so the fact is unreachable to every
+    # line below and to the browser — which is why the surface had to guess from `needs_2fa` and
+    # guessed the door that cannot open. Same placement, and the same reason, as `has_totp` and
+    # `has_login_shot` above: a derived answer about a secret is derived while the secret is here.
+    # The TTL is READ from its one home (`vidapay_sweep.PENDING_TTL_MINUTES`, which the verify
+    # endpoint itself enforces), never copied. Measured: six 400s on /login/verify against a NULL
+    # pending_state, 2026-12-08 03:31-03:32 UTC.
+    try:
+        from app.modules.commcalc import vidapay_sweep as _vp_ttl
+        row["login_code"] = _connector_registry.login_code_offered(
+            row, now=datetime.now(timezone.utc), ttl_minutes=_vp_ttl.PENDING_TTL_MINUTES)
+    except Exception:
+        # Fail CLOSED, unlike the live-login button: offering a code box that cannot work IS the
+        # defect, and the live login is always the door that can open.
+        row["login_code"] = {"offered": False,
+                             "why": ("whether a sign-in is in progress could not be read — open the "
+                                     "live login and sign in there")}
     for k in _SOURCE_SECRETS:
         row.pop(k, None)
     # Not secret, but ~50–100KB of base64 — the list is polled every 3s during login, so the

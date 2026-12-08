@@ -27782,6 +27782,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-106 | commcalc |
 | COMMCALC-107 | commcalc |
 | COMMCALC-108 | commcalc |
+| COMMCALC-110 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -63654,3 +63655,73 @@ declaration), §COMMCALC-59 (the per-store back office). Same rules, other repor
 standard filters and the send bar), §CORE-17 (a reported figure names its rows), §COMMCALC-103.4 (the
 bound and the pick), §COMMCALC-53 (the tenant's day), §CORE-66 (a date we cannot read is refused, never
 respelled). The other half of a trade-in: §COMMCALC-01.
+
+## §COMMCALC-110. A CODE BOX NEEDS A LOGIN IN PROGRESS — "needs 2FA" is not "a code will work here" (owner report 2026-12-08)
+
+**THE OWNER'S WORDS, 03:33 UTC:** *"keeps asking for 2fa and whne i enter the authenticator code it
+does not tkae or move ahead"*.
+
+**THE MEASUREMENT.** `core.access_log`, org `ba084e25`, 03:31–03:32:
+
+| what | count |
+| --- | --- |
+| `POST …/login/verify` → **400** | **6** |
+| `POST …/live-login/start` | **0** |
+| `POST …/run` → 200 | 6 |
+
+And on the row: `pending_state` **NULL**, `pending_started_at` NULL. So every code he typed was met
+by `data_source_login_verify`'s own guard — *"No login in progress — click Log in again to request a
+new code."* **His authenticator code was never wrong.** The page had opened a code box for a login
+attempt that did not exist, three times, while the row's `auth_message` said, correctly: *"re-link
+this source on the live login (the portal will ask for its second factor once)."*
+
+**THE CLASS, for the third time in two days (§COMMCALC-101, §COMMCALC-106): ONE VALUE, TWO FACTS.**
+`auth_status = 'needs_2fa'` means *"a human must sign in"*. It does **not** mean *"a code box will
+work here"* — that needs a PENDING attempt on the BLIND path, and a pull that discovers a dead
+session starts none. Three call sites read the first as the second (`runSource`'s `needs_2fa` branch,
+`startLogin`'s, and `pollLogin`'s row read), and the surface offered the door that cannot open.
+
+**AND WHY THE PAGE COULD NOT TELL, which is the sharp part.** `pending_state` is a
+`router._SOURCE_SECRETS` member and is popped before a row reaches the browser — correctly, it is a
+session blob. The fact was *unreachable*, so the surface had no choice but to guess. A fix that
+exposed the blob would be worse than the defect; the fix is to attach the DERIVED answer, which is no
+new data about the row.
+
+**ONE HOME, DEREFERENCED.** `connector_registry.login_code_offered(row, *, now, ttl_minutes)` →
+`{offered, why}`. PURE — the clock and the window are handed in, so it is provable without either,
+and `ttl_minutes` is **read** from `vidapay_sweep.PENDING_TTL_MINUTES` (the window the verify
+endpoint itself enforces) rather than copied. It reads the row's own `pending_state` and
+`pending_started_at` and **nothing else** — no org, no declaration, no catalogue — which is what
+makes it cross-tenant safe by construction. It agrees with the endpoint on the odd shapes too: an
+attempt with no start time, or an unparseable one, is *in progress*, because the endpoint skips its
+own age check there, and two answers that disagree is the duplicate defect.
+
+**THE PLACEMENT IS THE FIX.** `_strip_source_pw` computes it **above** the `_SOURCE_SECRETS` pop —
+the same placement, and the same reason, as `has_totp` and `has_login_shot`. Below it the answer
+would always be "no attempt", which is the bug wearing the fix's name. It **fails closed**, unlike
+§COMMCALC-101's button: offering a code box that cannot work *is* the defect.
+
+**ONE OPENER, AND A RATCHET.** The page now has exactly ONE `setTwoFa({…})` site,
+`openTwoFa(row, hint, justStarted)`, which reads `row.login_code` and **never** `auth_status`. Its
+one honest exception is `justStarted`: we have this instant called `/login/start` and the server
+answered `needs_2fa`, so the attempt exists even though the row in hand predates it.
+
+**THE LOCK.** `harness_live_login_offer.py` §G/§H/§I — 29 new checks (78 total), DB-free, already run
+by `carrier-vocab-guard.yml`. It proves the predicate refuses the owner's exact row, proves the
+`attach < pop` ordering, pins the opener count at **one**, and forbids `auth_status` inside the
+opener. `tests/integration/test_a_code_box_needs_a_login_in_progress.py` — 8 tests, of which **7 are
+red on `origin/main`**; the eighth asserts the secret still never reaches the payload and is green
+both sides, which is the point of it. The surface checks were measured red against main's real files:
+3 openers instead of 1, no `login_code` attached, no decision function.
+
+**NOT A MONEY OR SCHEMA CHANGE.** No migration, no money path touched.
+
+**STILL TRUE AND UNFIXED, reported not hidden:** the saved portal session died well before its
+`session_expires_at`. That column is login + `SESSION_TTL_HOURS = 8`, **our assumption and not the
+portal's promise** — a 22:02 sign-in was already rejected by 03:31. The remedies are a stored
+`totp_secret` for unattended re-login, or moving the schedule's `hour` into the window after a
+sign-in; neither is built.
+
+Cross-references: §COMMCALC-101 (`live_login_offered`, the sibling this sits beside, and the same
+lock) § §COMMCALC-106 (the same class on the live view, the day before) § §COMMCALC-105 (the same
+class on a report filter) § §CORE-17.3i (an absence is never a zero) § §CORE-01.5 (the register).
