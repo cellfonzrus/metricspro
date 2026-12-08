@@ -643,7 +643,8 @@ def _bucket_labels():
 _GRAIN_WORDS = {"rep": "your own numbers", "store": "your store", None: "entered by your manager"}
 
 
-def build_boost_doc(cfg, kpi_defs, tenant_name="", period="", generated_at=None, engine_label=""):
+def build_boost_doc(cfg, kpi_defs, tenant_name="", period="", generated_at=None, engine_label="",
+                    declared_in=""):
     """The Boost KPI-tier engine's configuration as the payout-structure DOCUMENT MODEL. PURE — no I/O.
 
     `cfg`       : one `commcalc.payout_config` row for the period (dict; `{}` = the house defaults,
@@ -652,6 +653,10 @@ def build_boost_doc(cfg, kpi_defs, tenant_name="", period="", generated_at=None,
                   the built-in seven otherwise. The same tuple the pay engine scores against.
     `period`    : the period the config row is for ("October 2026"), printed so nobody reads a stale
                   handout as current.
+    `declared_in`: the period whose row these rates were actually DECLARED in (`boost_terms.
+                  config_in_force`'s answer). When it is not `period`, the document SAYS the rates were
+                  carried forward and from which month — an employee must never read an inherited rate
+                  as one declared for the month on the cover (§COMMCALC-109).
 
     Every number here is read through `boost_terms`, which the pay engine reads too. Nothing is
     recomputed and nothing is rounded for display beyond `money()` / `pct()`.
@@ -789,11 +794,20 @@ def build_boost_doc(cfg, kpi_defs, tenant_name="", period="", generated_at=None,
         plan["warnings"].insert(0, "No paying items are configured for this period. Anyone paid on "
                                    "these rates earns $0.00.")
 
+    _declared_in = _s(declared_in)
+    if _declared_in and _declared_in != (_s(period) or None):
+        footnotes.append(f"These rates were last changed in {_declared_in} and still apply. "
+                         f"Nothing was declared separately for {_s(period)}.")
+
     return {
         "title": "Incentive Payout Structure",
         "tenant": _s(tenant_name),
         "generated_at": when,
         "period": _s(period) or None,
+        # WHICH MONTH DECLARED THESE RATES (§COMMCALC-109). Equal to `period` for a month with its own
+        # row; an earlier month when they were carried forward; None when nothing was ever declared and
+        # the house defaults apply.
+        "terms_declared_in": _declared_in or None,
         "plans": [plan],
         "never_pays": [
             {"label": "Voided sales", "condition": "A sale marked void in the point-of-sale system",

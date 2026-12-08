@@ -60,7 +60,7 @@ BUTTON_PAGE = os.path.join(FE, "app", "(platform)", "commcalc", "email-imports",
 #: The field the backend attaches and every surface must read instead of deciding for itself.
 FIELD = "live_login"
 HOME = "live_login_offered"
-#: §COMMCALC-109's sibling — "may a 2FA code be submitted on this row RIGHT NOW?"
+#: §COMMCALC-110's sibling — "may a 2FA code be submitted on this row RIGHT NOW?"
 CODE_FIELD = "login_code"
 CODE_HOME = "login_code_offered"
 
@@ -303,7 +303,7 @@ def main():
           "KEPT" in strip_ts_comments("// a /* page comment\nKEPT\n"),
           "a line comment opening a block swallowed real code")
 
-    print("\n§G — A CODE BOX NEEDS A LOGIN IN PROGRESS (§COMMCALC-109, the sibling of this one)")
+    print("\n§G — A CODE BOX NEEDS A LOGIN IN PROGRESS (§COMMCALC-110, the sibling of this one)")
     # Owner, 2026-12-08 03:33: "keeps asking for 2fa and whne i enter the authenticator code it does
     # not tkae or move ahead". Measured in core.access_log: SIX POST …/login/verify, ALL 400, against
     # a row whose pending_state was NULL — the verify endpoint's own answer is "No login in progress
@@ -355,7 +355,7 @@ def main():
     check("the window is HANDED IN, never copied — `ttl_minutes` is a required argument",
           "ttl_minutes" in code and "20" not in code.replace("2026", ""))
 
-    print("\n§H — the §COMMCALC-109 surfaces dereference it")
+    print("\n§H — the §COMMCALC-110 surfaces dereference it")
     router_src = read(ROUTER)
     check("`_strip_source_pw` attaches it per row", "%s(" % CODE_HOME in router_src)
     check("…as the `%s` field" % CODE_FIELD, 'row["%s"]' % CODE_FIELD in router_src)
@@ -381,7 +381,7 @@ def main():
     check("…and decides on nothing else — never on auth_status, which is the value that meant two "
           "things", "auth_status" not in opener)
 
-    print("\n§I — §COMMCALC-109 negative controls")
+    print("\n§I — §COMMCALC-110 negative controls")
     check("the pre-change opener — needs_2fa straight to a code box — would open it on the owner's "
           "own row → RED",
           (lambda row: row.get("auth_status") == "needs_2fa")({"auth_status": "needs_2fa"})
