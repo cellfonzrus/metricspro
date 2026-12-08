@@ -30,6 +30,7 @@ from app.modules.core import relation_home as _relation_home   # 2026-10-31 — 
 from app.modules.commcalc import pay_data_quality as _pdq   # 2026-10-06 — THE pay-feed balance: placed, or reported unplaced (index §19.48)
 from app.modules.commcalc import device_reimb_recon as _drr   # 2026-10-08 — ePay-paid vs distributor-claimed device reimbursement (index §19.52; pure)
 from app.modules.commcalc import carrier_device_money as _cdm   # THE device-financing dollars per device (index §COMMCALC-44)
+from app.modules.commcalc import report_arrival as _report_arrival   # 2026-12-07 — THE one home for what an ingest-journal row says happened, and whether anybody can read what arrived (index §COMMCALC-107; pure)
 from app.modules.commcalc import report_status   # 2026-11-10 — THE per-report sweep verdict writer (index §COMMCALC-68)
 from app.modules.commcalc import month_trend as _month_trend   # 2026-11-12 — THE "what is this month trending to" window, factor and verdict (index §COMMCALC-72)
 from app.modules.commcalc.calculator import calc_rep_commissions, parse_period, safe_float, classify_line
@@ -1020,7 +1021,7 @@ def _sweep_ingest_outcome(res, *, upload_type=None):
     #      made b2b's hourly re-send of the SAME file (e.g. Inventory Aging) re-fetch + re-refuse on every
     #      sweep forever, spamming the history with dozens of "will retry" rows. A duplicate is a property
     #      of the BYTES — retrying the identical attachment can only be refused again — so it is terminal.
-    if marker == 'duplicate_file':
+    if marker == _import_batches.DUPLICATE_MARKER:
         return _out('duplicate',
                     note or 'exact duplicate of an earlier import — nothing inserted',
                     True)
@@ -1534,7 +1535,10 @@ async def _upload_file_impl(
             diag = b2b_sweep.inventory_diagnostics(rows)
             ddiag = b2b_sweep.device_diagnostics(rows)
             found = ', '.join(str(c) for c in diag['columns'][:25]) or '(no columns — empty/misread file)'
-            note = (f"parsed 0 stores + 0 devices from {diag['n_rows']} row(s) — need either a STORE "
+            # THE MARKER IS DEREFERENCED, never typed twice (§COMMCALC-107): this sentence is read
+            # back by `report_arrival.classify` to tell a 0-row PARSE from a guard REFUSAL, and a
+            # writer and a reader of one sentence that each spell it eventually disagree.
+            note = (f"{_report_arrival.PARSE_SKIP_MARKER} stores + 0 devices from {diag['n_rows']} row(s) — need either a STORE "
                     f"column (Store / Store Name / Location / Site / Branch) + a VALUE column "
                     f"(Cost / Ext Cost / Total Value), OR a per-device IMEI/Serial + Cost column. "
                     f"Found columns: {found}."
@@ -41066,7 +41070,7 @@ _DELIVERY_INGESTS[_supplier_invoice_sweep.CONNECTOR] = _supplier_invoice_sweep
 # where the next patchwork hides.
 from app.modules.commcalc import processor_backoffice_sweep as _processor_backoffice_sweep  # noqa: E402
 _DELIVERY_INGESTS[_processor_backoffice_sweep.CONNECTOR] = _processor_backoffice_sweep
-# THE FOURTH, registered in the same PR that created it (§COMMCALC-107). The trade-in return feed
+# THE FOURTH, registered in the same PR that created it (§COMMCALC-108). The trade-in return feed
 # supplies the same contract, so its unified report could already arrive as an email attachment or a
 # hand upload — and the portal it comes from is exactly the kind that sits behind a login nobody can
 # automate on a bad day, which is when a delivered file is the ONLY way in. Registering it here is
@@ -42457,16 +42461,13 @@ def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14,
         except Exception:
             pass
     proc = q.execute().data or []
-    counts = {"ok": 0, "partial": 0, "refused": 0, "parse_skip": 0, "error": 0}
-    for p in proc:
-        st = (p.get("status") or "").lower()
-        if st == "ok":
-            counts["partial" if p.get("detail") else "ok"] += 1
-        elif st == "skipped":
-            # 'skipped' covers a price-guard refusal AND an Inventory-Aging 0-store parse — keep them distinct.
-            counts["parse_skip" if "parsed 0" in (p.get("detail") or "").lower() else "refused"] += 1
-        elif st == "error":
-            counts["error"] += 1
+    # WHAT A JOURNAL ROW MEANS IS ASKED, NOT RE-DERIVED (index §COMMCALC-107). This was an if/elif
+    # ladder here, the only copy — and it had no branch for two of the statuses the journal writes
+    # (`superseded`, `duplicate`), so a run whose every attachment was superseded tallied as nothing
+    # at all. `commcalc/report_arrival.tally` is the one home; the three branches that existed keep
+    # their exact wording, and a status nobody has classified now shows as `unknown` instead of
+    # vanishing. The arrivals board reads the same function, so the two can never disagree.
+    counts = _report_arrival.tally(proc)
 
     # Mailbox status + the cross-org misfile warning for the selected mailbox.
     cfg = _email_cfg(client, org_id, account.strip() or "default") or {}
@@ -42474,6 +42475,12 @@ def email_ingest_health(org_id: str = ORG_ID, account: str = "", days: int = 14,
 
     return {"days": day_list, "window_days": days, "from": start.isoformat(), "to": today.isoformat(),
             "recent_counts": counts, "recent": proc[:20],
+            # THE WORDS AND THE ORDER COME WITH THE COUNTS (§COMMCALC-107). The screen used to carry
+            # its own list of five states and their labels, so the three the journal writes and that
+            # list omitted were invisible there however the tally counted them — a second copy of
+            # the same fact, one screen along. It renders what this names, and nothing else.
+            "recent_state_labels": dict(_report_arrival.LABELS),
+            "recent_state_order": list(_report_arrival.STATES),
             "mailbox": {"account": cfg.get("account") or account.strip() or "default",
                         "username": cfg.get("username"), "enabled": bool(cfg.get("enabled")),
                         "last_run_at": cfg.get("last_run_at"), "last_status": cfg.get("last_status"),
@@ -52675,7 +52682,7 @@ def get_daily_incentive(close_date: str, store_code: str = "", metric_source: st
     declared = _mc.declared(cat, row, lines)
     per_emp = _mc.by_employee(cat, lines)
     # WHEN THE CARRIER'S BILL AND THE TILL DISAGREE ABOUT A DAY'S SHIPMENTS, WHICH ONE PAYS is the
-    # org's own declaration, resolved in one home (§COMMCALC-104). It moves COUNTS and never money,
+    # org's own declaration, resolved in one home (§COMMCALC-107). It moves COUNTS and never money,
     # and it moves nothing at all for a tenant that has not declared it — which is every tenant
     # until an operator does. The engine below is untouched: it measures whatever counts it is given,
     # exactly as it does for the feed half above.
@@ -56329,7 +56336,7 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-# TRADE-IN RETURNS — the devices a store still owes back (owner ask 2026-12-07, index §COMMCALC-107)
+# TRADE-IN RETURNS — the devices a store still owes back (owner ask 2026-12-07, index §COMMCALC-108)
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 # Owner: *"update the employee dashboard with the required phones they need to send back as per teh due
 # date or teh fololwig friday if tehre is no due date, the dm will get the report for all stores under
@@ -56499,3 +56506,12 @@ def get_trade_in_returns(date_from: str = "", date_to: str = "", days: int = 0, 
 # must happen after this file is defined.
 from app.modules.commcalc.email_feed_api import router as _email_feed_router  # noqa: E402
 router.include_router(_email_feed_router)
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# THE ARRIVALS BOARD — "what reports arrived, and can anybody see them" (no migration, §COMMCALC-107)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# Mounted here for the same two reasons as the board above: main.py is shared and no agent edits it
+# (AGENT_CONTRACT §1), and that module asks THIS one for the import-channel gate and the custom-
+# capture sentinel, so the import must happen after this file is defined.
+from app.modules.commcalc.arrival_api import router as _arrival_router  # noqa: E402
+router.include_router(_arrival_router)

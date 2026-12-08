@@ -6,7 +6,7 @@ import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
 import { type ExportColumn } from '@/components/ReportExportBar'
 
-// TRADE-IN RETURNS — the handsets a store still owes back (owner ask 2026-12-07, index §COMMCALC-107).
+// TRADE-IN RETURNS — the handsets a store still owes back (owner ask 2026-12-07, index §COMMCALC-108).
 //
 // Owner: "update the employee dashboard with the required phones they need to send back as per teh due
 // date or teh fololwig friday if tehre is no due date, the dm will get the report for all stores under

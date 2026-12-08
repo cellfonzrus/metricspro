@@ -27776,11 +27776,12 @@ status word rather than a blank that reads as nil.
 | COMMCALC-101 | commcalc |
 | COMMCALC-102 | commcalc |
 | COMMCALC-103 | commcalc |
-| COMMCALC-107 | **A deadline nobody gave us is not the same fact as one the portal did** | "we also need to create a Trade in module which will derive its data from the trade in portal … and download the unified report … update the employee dashboard with the required phones they need to send back as per teh due date or teh fololwig friday if tehre is no due date" — the money side of a trade-in has had a home since §COMMCALC-01 and the DEVICE side had none, so a handset a store physically owes somebody was a liability nothing in this platform could see. The owner's sentence contains two different facts wearing one date: the portal's own deadline, and the house cut-off filling in a blank. A surface handed only the date prints the second as the first, and a rep misses a real deadline they were never actually given. And the row with NEITHER date — no deadline derivable at all — is the one that must say so rather than be given today's Friday, because a list that looks complete is where the rows needing a human hide. |
+| COMMCALC-108 | **A deadline nobody gave us is not the same fact as one the portal did** | "we also need to create a Trade in module which will derive its data from the trade in portal … and download the unified report … update the employee dashboard with the required phones they need to send back as per teh due date or teh fololwig friday if tehre is no due date" — the money side of a trade-in has had a home since §COMMCALC-01 and the DEVICE side had none, so a handset a store physically owes somebody was a liability nothing in this platform could see. The owner's sentence contains two different facts wearing one date: the portal's own deadline, and the house cut-off filling in a blank. A surface handed only the date prints the second as the first, and a rep misses a real deadline they were never actually given. And the row with NEITHER date — no deadline derivable at all — is the one that must say so rather than be given today's Friday, because a list that looks complete is where the rows needing a human hide. |
 | COMMCALC-104 | commcalc |
 | COMMCALC-105 | commcalc |
 | COMMCALC-106 | commcalc |
 | COMMCALC-107 | commcalc |
+| COMMCALC-108 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -63314,7 +63315,135 @@ the last time "nothing seems to be moving" was reported) § §COMMCALC-101 (the 
 him start a session) § §COMMCALC-105 (the sibling absence-without-its-reason, same day) § §CORE-17.3i
 § §CORE-01.5 (the section register).
 
-## §COMMCALC-107. A DEADLINE NOBODY GAVE US IS NOT THE SAME FACT AS ONE THE PORTAL DID — the devices a trade-in owes back (owner ask 2026-12-07)
+---
+
+## §COMMCALC-107. AN ARRIVAL IS NOT AN IMPORT UNTIL SOMETHING READS IT (owner ask 2026-12-07)
+
+Owner, verbatim: *"kpi reports are ingested in emails , how to see them in the portal , create a
+proper workflow ot see the new reports ingested and make them useful"*.
+
+**MEASURED IN PRODUCTION BEFORE A LINE WAS WRITTEN.** Four tenants have an inbox sweep enabled and
+three were landing files that morning. The KPI one — Vzone's single rule `*Employee*Analysis*` →
+report `kpi_details` — journalled `ok · 16 rows` at 7:07 AM ET and had done so every day since
+3 December (21 rows captured in all). **The rows were there. Nothing could read them.** They land as
+TEXT in `commcalc.raw_custom_import` under that report key, bound to no dataset, so no report, no
+dashboard and no scorecard reads one of them. Two other things the same measurement found and that
+are REPORTED, not coded around: Cellfonz R Us receives `My Employee Time Sheet.csv` on every run and
+it matches no import rule (`email_sweep_config.last_unrouted`), and NY LOGISTICS has an invoice rule
+whose mailbox has never completed a run (`last_run_at` null).
+
+**THE CLASS, NOT THE INSTANCE.** The instance is "the Vzone KPI report is invisible". The class is
+**a journal row is not an answer to "is this report usable"** — §19.19 ("a sweep's status is not a
+reliable record of what it did") one step further along the pipe. Three surfaces existed and all
+three were green, because each answers a different question:
+
+| surface | the question it answers | why it could not answer this one |
+|---|---|---|
+| `/admin/import-health` (§717) | is each feed this company EXPECTS overdue | its `deep_link` is where to FIX a channel; it has no notion of where figures are READ |
+| Email Imports' history | what did THIS mailbox do | per door, per file — and it is reached by picking a mailbox first |
+| the sweep's own status line | how did the last run go | a run that ingested 16 rows into a landing nobody reads is a successful run |
+
+**Module:** `backend/app/modules/commcalc/report_arrival.py` (PURE — the two verdicts: what a journal
+row says happened, and where the figures can be seen) ·
+`backend/app/modules/commcalc/arrival_api.py` (`GET /commcalc/report-arrivals` — the org-scoped
+reads, the gate, the HTTP shape) · `backend/app/modules/commcalc/data_lineage_registry.py`
+(`reader_surface` — the measured "where is this table shown", beside the `reader_reach` it belongs to)
+**Frontend:** `frontend/src/app/(platform)/commcalc/report-arrivals/page.tsx` (renders, never decides)
+**Lock:** `backend/harness_report_arrivals.py` — 52 checks, DB-free, run by `backend-tests` in
+`tests.yml` · `backend/harness_drilldown_pending.txt` (the route's state: `flat`) ·
+`backend/tests/unit/test_an_arrival_that_reaches_no_report_says_so.py` ·
+`backend/tests/integration/test_report_arrivals_endpoint.py` (three tenants, two sharing one report
+key, every org filter ARMED by deletion, and the gate proved to be asked)
+**Migration:** none. No new table, no new writer, nothing moved. Every fact this reads is stored.
+
+### COMMCALC-105.1 The duplicate check, stated (CLAUDE.md build gate)
+
+| what this needed | what already answered it | what was done |
+|---|---|---|
+| "this ingest happened, and this is what it did" | `commcalc/ingest_record` → `commcalc.upload_trace` (mig 202), the ONE journal every door writes (§COMMCALC-73) | READ. No second journal, and no new write path on any ingest |
+| "is a feed overdue / never arrived" | `core/import_health` (mig 717) | LINKED, never answered again. This board derives no freshness verdict of its own |
+| "will any report read what landed in this table" | `data_lineage_registry.reader_reach` | DEREFERENCED, and it is a REQUIRED argument — a caller that has not asked the registry cannot reach a verdict |
+| "is this sheet bound to a dataset" | the custom-binding sentinel in `commcalc.column_mapping` (migs 208/923), `router.CUSTOM_BINDING_SENTINEL` | DEREFERENCED from its one home; no second store, no new column |
+| "what does this journal status mean" | an if/elif ladder inside the per-mailbox health endpoint — the only copy, **and it had no branch for two of the statuses the journal writes** | MOVED to `report_arrival.classify` / `tally`; the router now dereferences it, and `superseded` / `duplicate` stop tallying as nothing |
+| "where are these figures displayed" | **nothing** | NEW, as `reader_surface`, in the registry that already owns who reads a table — narrow and measured, like `reader_reach`, because an invented link is worse than no link |
+
+### COMMCALC-105.2 The honest states, and the one a tick must never hide
+
+`destination` answers one of four, and the two that mean "nobody can read this yet" are kept apart
+rather than rounded into one word:
+
+- **`report`** — a report reads this landing. With a measured surface it carries the link; without
+  one it says so and offers none, rather than borrowing another report's address.
+- **`captured_only`** — the rows are captured as text and this organisation has bound the sheet to no
+  dataset. It still links to the capture viewer (the rows ARE readable there) and the advice names
+  the missing step. **This is the Vzone KPI state, and it is never a tick.**
+- **`no_reader`** — measured: nothing reads this landing. The sentence shown is the REGISTRY's own,
+  never re-worded here, because it is the one piece of advice that names which file to upload instead.
+- **`unmeasured`** — nobody has established where that table is shown. Reported as such, with no
+  link and no advice, which is the honest answer for most tables.
+
+### COMMCALC-105.3 Two refusals, because the wrong default is the one that hid the defect
+
+`destination` RAISES without the registry's `reach`, and RAISES without this organisation's own
+`capture_only` answer. Both are the 2026-10-30 rule in the place it matters: the verdict a caller
+would otherwise fall into is *"a report reads this"*, which is exactly what every green surface was
+already saying. A per-org declaration has no house default behind it, and the test that arms it
+deletes the org filter on the binding read and requires the house org's honest `captured_only` to
+turn into a tick — the leak worth arming for is a wrong answer that looks like a right one.
+
+### COMMCALC-105.4 Locked so it cannot un-wire
+
+`harness_report_arrivals.py` fails the BUILD on the two silent failure modes, both mutation-tested:
+
+- **§D** the classification ladder is GONE from `router.py` (`counts["parse_skip"` and the `parsed 0`
+  marker both absent) and the router dereferences `report_arrival.tally`. The 0-row marker itself is
+  spelled in ONE module and the lander that writes it dereferences `PARSE_SKIP_MARKER` — a writer and
+  a reader of one sentence that each spell it eventually disagree.
+- **§E** the board holds no surface map of its own and asks the registry for both facts.
+- **§F** the endpoint asks `_require_import_admin`, has exactly ONE read door (so no read can be
+  written inline with an org filter nothing holds in place), and `/report-arrivals` is a
+  `SURFACE_MARKER` in `commcalc/import_authority` — so the authority lock sweeps it and the gate
+  cannot come off quietly (§COMMCALC-96).
+- **§F6/F7** the page ships the standard filter bar and the send bar (§CORE-27).
+
+### COMMCALC-105.6 What the LIVE run found that no fixture had
+
+The real endpoint was run in-process against production for all four tenants before the PR was
+opened (read-only). It answered for every one of them — and it found a defect of the same class it
+was built to fix, one journal further along:
+
+| found | why no fixture showed it | where it lives now |
+|---|---|---|
+| **56 arrivals read `unknown`.** `commcalc.upload_trace` writes a `partial` status (a real ingest carrying a caveat) and `commcalc.email_processed` never does. The classifier was written against the mailbox journal's vocabulary, so the trace journal's own word fell off the end of the ladder. | every fixture was written from the same vocabulary as the code — the two journals' words had never been compared | `classify` takes `partial` as a status of its own, and `tally` reports both journals. Pinned by a parametrised regression naming the live count |
+| **A refused duplicate read "refused by a guard".** `upload_trace` keeps status `skipped` and carries the lander's own NAMED reason in its `skipped` column (`duplicate_file`, written by `core/import_batches.duplicate_response`) — which the sweep's outcome ladder already dereferenced and this reader did not. | the fixtures carried the sentence, not the marker | `row_state` reads the marker, and the marker is now spelled ONCE as `import_batches.DUPLICATE_MARKER`, dereferenced by both readers. Prose is not evidence: without the marker the same sentence is still only a guard refusal |
+
+**And what the run measured about the tenants** (14-day window, 2026-12-07): Cellfonz R Us 1,295
+arrivals with 351 reaching no report (`sales_trend`, `sales_tax_by_transaction`); LuxeLink 2,000
+(the board's own ceiling, stated on screen) with 1,344 reaching no report across six captured
+sheets; Vzone 16 with 11, including the KPI report this work started from; NY LOGISTICS 3, none of
+them through the mailbox its rule was added for. **Those captured-only counts are a REPORT, not a
+defect this PR fixes**: each is a sheet somebody declared and never mapped, and mapping one is a
+decision about a tenant's data, not a code change.
+
+### COMMCALC-105.5 Who may see it, and why it is gated like the mailbox screen
+
+The board prints the attachment NAMES a tenant's mailbox received and the reports they were filed
+as. §COMMCALC-96 settled that the right which answers *"may you change this import channel"* is the
+right that answers *"may you see it"*, so this reads on the same `import_health` settings area,
+fail-closed, and the integration suite makes the gate refuse and requires a 403. The residual noted
+there still applies and is not introduced here: commcalc module RBAC is enforced in the browser, so a
+signed-in member who holds that settings right can `curl` this board exactly as they can `curl` the
+mailbox config today.
+
+**See also:** §COMMCALC-07.8 (the setup flow — "how far is this report's setup"; this board asks the
+next question, "what arrived and can anybody see it") § §COMMCALC-73 (the one writer of the ingest
+journals this reads) § §19.19 (a sweep's status is not a record of what it did) § §CORE-27 (the
+standard filters and the send bar) § §CORE-17 (the drill-down ledger, where this route is `flat`) §
+§COMMCALC-96 (the import-channel gate and its surface declaration) § §COMMCALC-49.10 (a tenant's own
+declaration is a required argument, never a house default) § §30.13 (the measured-unread landing
+zones whose sentence this board shows).
+
+## §COMMCALC-108. A DEADLINE NOBODY GAVE US IS NOT THE SAME FACT AS ONE THE PORTAL DID — the devices a trade-in owes back (owner ask 2026-12-07)
 
 Owner, verbatim: *"we also need to create a Trade in module which will derive its data from the trade
 in portal boost.assurantlogisctics.com and download the unified report, with our standard filters and
@@ -63336,7 +63465,7 @@ access tiers; collapsing the bound to `None` reddens 7 of them
 **Migrations:** **1149** (the landing table, the cut-off-weekday config column, the `report_pull_map`
 row) · **1150** (the connector registry door). Neither is money-touching and neither turns anything on.
 
-### COMMCALC-107.1 THE DUPLICATE CHECK, stated (build gate)
+### COMMCALC-108.1 THE DUPLICATE CHECK, stated (build gate)
 
 Searched before anything was built. **Nothing new was built for logging in, pulling, filtering,
 sending or scoping** — all five already had one home each, and what was missing was the device fact:
@@ -63354,7 +63483,7 @@ sending or scoping** — all five already had one home each, and what was missin
 | "which record says a trade-in happened" | `commcalc/trade_in_basis.py` (§COMMCALC-01) | **NOT TOUCHED.** That is the MONEY side (the till, declared). This is the DEVICE side, and the two are deliberately not joined — see 104.7 |
 | "what a supplier billed us" | `commcalc.supplier_invoice_line` (mig 1098) | **NOT REUSED**, and why is stated in mig 1149: a charge to reconcile against a sale is not a device to ship back |
 
-### COMMCALC-107.2 THE CLASS, not the instance
+### COMMCALC-108.2 THE CLASS, not the instance
 
 The instance is "we cannot see which phones to send back". Two classes sit behind it.
 
@@ -63372,7 +63501,7 @@ and bury the only rows a human has to deal with. It reads `undated` / `no_deadli
 (urgency is not what it needs), and it is COUNTED on the surface and in the mailed subtitle — the
 absence-is-not-a-zero rule (§CORE-17.3i) applied before the defect rather than after it.
 
-### COMMCALC-107.3 NOTHING DERIVED IS STORED
+### COMMCALC-108.3 NOTHING DERIVED IS STORED
 
 The table holds what the portal SAID: `due_date`, `trade_date`, `received_date`, `status`. The
 effective deadline is derived **on every read**, by the reader, through the one home. There is
@@ -63382,7 +63511,7 @@ landed, and a tenant changing its policy would need a hand backfill — the copi
 house has lost three times (§19.18). Because nothing is stored, a tenant changing its cut-off day
 restates every row's deadline at once.
 
-### COMMCALC-107.4 THE OWNER'S THREE TIERS ARE ONE EXISTING MECHANISM, and a role's NAME is never read
+### COMMCALC-108.4 THE OWNER'S THREE TIERS ARE ONE EXISTING MECHANISM, and a role's NAME is never read
 
 *"the dm will get the report for all stores under them and the regional manager will get the report
 for the entore company like the admins"*. `storeops.router.scope_keyset` → `caller_scope` →
@@ -63410,7 +63539,7 @@ bound to any store"* — two sentences, and only one of them is good news. The l
 truthiness test on that keyset, scanned over **code with comments and docstrings stripped** (an
 earlier draft of that very check matched the module's own docstring warning about the trap).
 
-### COMMCALC-107.5 WHAT THE INTEGRATION TESTS FOUND IN THIS CHANGE'S OWN FIRST CUT
+### COMMCALC-108.5 WHAT THE INTEGRATION TESTS FOUND IN THIS CHANGE'S OWN FIRST CUT
 
 **A windowed read silently dropped every undated device.** `read_rows` filtered `trade_date` with
 `gte`/`lte` in the query, and SQL comparison against NULL is never true — so a device whose trade date
@@ -63432,7 +63561,7 @@ same file can come as an email attachment or a hand upload, and for a portal beh
 can automate on a bad day that is the ONLY way in. Registered, not excused — and the harness's
 declared set is an EQUALITY, so the fourth module of this shape could not be quietly skipped.
 
-### COMMCALC-107.5b WHAT THE SECURITY PASS FOUND, AND WHAT IT CHANGED
+### COMMCALC-108.5b WHAT THE SECURITY PASS FOUND, AND WHAT IT CHANGED
 
 The bound, the org-scoping on every read, the delivery door's refusal to take a connector from a
 request, migration 1149's `service_role`-only grant and the ON CONFLICT / unique-index match all held
@@ -63486,7 +63615,7 @@ first time. §F now reads all three between sentinels, and knows **every** spell
 falsy" — `if not ks:` slipped past the first version of the check while doing exactly the forbidden
 thing.
 
-### COMMCALC-107.6 EVERY TENANT (owner rule 2026-10-30)
+### COMMCALC-108.6 EVERY TENANT (owner rule 2026-10-30)
 
 - The portal's column wording is the tenant's own declaration (`portal_calibration.column_synonyms`),
   merged **in front** of the house axes by `report_columns.merge_synonyms`, and `COLUMN_SYNONYMS` is
@@ -63502,7 +63631,7 @@ thing.
   `available: false` with a reason rather than an empty list, because *"nothing to send back"* and
   *"we could not look"* are different answers and only one of them is safe to act on.
 
-### COMMCALC-107.7 WHAT IS DELIBERATELY NOT HERE
+### COMMCALC-108.7 WHAT IS DELIBERATELY NOT HERE
 
 - **No money.** No P&L, GP, payout, commission or balance-sheet path reads `commcalc.trade_in_return`,
   and nothing in it books. The money a trade-in earns is §COMMCALC-01 (the till, declared) and the
@@ -63517,7 +63646,7 @@ thing.
   operator declares a portal and at least one report on a `commcalc.data_source` row — and it SAYS so
   (`setup_hint`) rather than pulling zero rows and looking healthy (§43).
 
-### COMMCALC-107.8 Cross-references
+### COMMCALC-108.8 Cross-references
 
 Same loop, other feeds: §COMMCALC-07 (the one pull loop and its adapter contract), §COMMCALC-38 (the
 column vocabulary), §COMMCALC-39 (`spec_key` and the capture), §COMMCALC-48 (the editable report

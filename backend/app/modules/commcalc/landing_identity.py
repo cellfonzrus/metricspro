@@ -76,7 +76,7 @@ CONSUMERS = {
     # this show up" answered "no report reads this upload yet" for the only sales route a non-wireless
     # tenant has — and the hand-upload panel, which never asked, said only how many rows landed. Both
     # readers below were verified in the source on 2026-12-02; neither is aspirational.
-    # THE DEVICES A TRADE-IN PORTAL IS STILL OWED (mig 1149, §COMMCALC-107). Registered in the PR
+    # THE DEVICES A TRADE-IN PORTAL IS STILL OWED (mig 1149, §COMMCALC-108). Registered in the PR
     # that created the table, because `harness_landed_data_link.py` §E is an EQUALITY against the
     # declared feed set and its pending register may only SHRINK — so a new landing either answers
     # "where does this show up" or it fails the build. Answering is the right outcome here: this feed

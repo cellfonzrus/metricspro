@@ -1,4 +1,4 @@
-"""WHICH TRADED-IN PHONES MUST GO BACK, AND BY WHEN — the pure half (index §COMMCALC-107).
+"""WHICH TRADED-IN PHONES MUST GO BACK, AND BY WHEN — the pure half (index §COMMCALC-108).
 
 WHY THIS MODULE EXISTS. Owner, 2026-12-07, verbatim: *"we also need to create a Trade in module which
 will derive its data from the trade in portal … and download the unified report, with our standard

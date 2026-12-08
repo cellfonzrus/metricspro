@@ -2058,8 +2058,29 @@ _all_routes = _flatten_routes(real_app.routes)
 # bound-and-pick intersection through `core/scope.bounded_markets`), so two managers of one tenant
 # cannot meet on a key. The stored document is re-checked against the asking caller's own bound on
 # download, because a key is not a capability — `test_month_review_pdf_background.py` §C.
+# 1893 -> 1894, 2026-12-07 (PR for §COMMCALC-107, the report-arrivals board). RE-VERIFIED THE HOUSE
+# WAY BEFORE RE-PINNING: `git fetch origin main` first, then
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly ONE added route and
+# none removed:
+#   GET /commcalc/report-arrivals    — what arrived, and whether anything can READ it
+# Gate: `_require_import_admin(authorization, org_id)` is the first statement of the handler, before
+# `require_org` — §COMMCALC-96's own gate (the right to change an import channel is the right to see
+# it), not a new one. Declared in `import_authority.SURFACE_MARKERS` so the authority lock sweeps it,
+# and asserted refused for a rep and for no token at all in
+# `tests/integration/test_report_arrivals_endpoint.py`.
+# Money: READ ONLY. It reads the two ingest JOURNALS and the report declarations; it writes nothing,
+# books nothing and triggers no recompute. It states no verdict of its own either — both come from
+# the pure `commcalc/report_arrival.py`, which refuses to answer without the lineage registry's
+# measured reach and this org's own binding answer.
+# Cross-tenant: exactly ONE read door (`_rows`), which carries `.eq("org_id", org_id)` on every
+# table, and the gate refuses an org the caller is not a member of. Three tenants are checked
+# against each other in the integration test — two of them sharing the report key `kpi_details`
+# with DIFFERENT binding answers, so a leaked binding turns an honest "nothing reads this" into a
+# tick — and `test_dropping_an_org_filter_is_caught` deletes each org filter in turn and requires a
+# visible failure.
 
-# 1891 -> 1892, 2026-12-07 (PR for §COMMCALC-107, the trade-in returns report). RE-VERIFIED rather
+
+# 1891 -> 1892, 2026-12-07 (PR for §COMMCALC-108, the trade-in returns report). RE-VERIFIED rather
 # than relaxed, which is what this tripwire is for: the delta is exactly ONE and exactly
 # `GET /commcalc/trade-in-returns`, measured by diffing the leaf route list against this branch's
 # merge base. The dashboard widget adds no route — it is a key inside the existing
@@ -2074,7 +2095,9 @@ _all_routes = _flatten_routes(real_app.routes)
 # this branch adds one, so the merged tree is 1894. Measured by importing app.main on the merged
 # tree, not by arithmetic on two pins — arithmetic is how a pin ends up right about a number and
 # wrong about the tree.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1894"))
+# 1894 -> 1895 on merging #848, which added one. Measured on the merged tree by importing app.main,
+# not added up from two pins.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1895"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

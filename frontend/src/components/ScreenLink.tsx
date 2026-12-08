@@ -60,7 +60,7 @@ export type ScreenKey =
   // the per-DEVICE equipment reimbursement report (index §65, owner ask 2026-10-09)
   | 'device_line_reimbursement'
   | 'mdf_entitlement_coverage'
-  // the devices a store still owes a trade-in portal, by deadline (index §COMMCALC-107, owner ask
+  // the devices a store still owes a trade-in portal, by deadline (index §COMMCALC-108, owner ask
   // 2026-12-07). The landing's only reader, so it is what "where does this upload show up" answers.
   | 'trade_in_returns'
 

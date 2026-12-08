@@ -676,7 +676,7 @@ export const NAV: NavGroup[] = [
     // about who may see it; the server span-scopes every row through the same get_flags filter.
     { href: '/watchdog', label: 'Management Watchdog', icon: '👀', module: 'commissions', scopes: ['all', 'market'] },
     { href: '/watchdog/void-register', label: 'Void & Return Register', icon: '↩️', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
-    // TRADE-IN RETURNS (owner ask 2026-12-07, index §COMMCALC-107) — the handsets a store still
+    // TRADE-IN RETURNS (owner ask 2026-12-07, index §COMMCALC-108) — the handsets a store still
     // owes back, by deadline. NOT admin-gated: the owner asked for the DM to get it for the stores
     // under them, so it is scoped ['all', 'market'] and the BACKEND bounds every row to whatever the
     // caller's own reach resolves to. A rep reaches the same fact through their own dashboard widget
@@ -1275,6 +1275,11 @@ export const NAV: NavGroup[] = [
     // report got. `workflow` makes it a tile in THIS group (§CORE-58) and gives every step screen
     // Back and Next through the one workflow index (§CORE-54).
     { href: '/commcalc/email-feed-workflow', label: 'Emailed Report Workflow', icon: '🧭', module: 'commissions', scopes: ['all'], tileOnly: true, workflow: 'email_feed_setup', tile: 'Emailed Report Workflow', blurb: 'Seven steps to a report that arrives by email being measured every day \u2014 leave it half-done and pick up where you left off.' },
+    // THE READING OF WHAT THOSE FEEDS DELIVERED (§COMMCALC-107). The workflow row above asks
+    // "how far is this report's setup"; this one asks "what arrived, and can anybody see it" —
+    // the question that had no surface at all until a tenant's KPI report landed daily into a
+    // landing nothing reads and every health screen stayed green.
+    { href: '/commcalc/report-arrivals', label: 'Report Arrivals', icon: '📥', module: 'commissions', scopes: ['all'], tile: 'Report Arrivals', blurb: 'Every report that arrived — by email, FTP, portal pull or by hand — and whether anything in the portal reads it yet.' },
     { href: '/commcalc/integrations', label: 'Integrations', icon: '🧩', module: 'commissions', scopes: ['all'], tileOnly: true },
     { href: '/commcalc/connectors', label: 'Connectors', icon: '🔌', module: 'commissions', scopes: ['all'], tileOnly: true },
     { href: '/commcalc/onboarding', label: 'Onboarding Wizard', icon: '🚀', module: 'commissions', scopes: ['all'], tileOnly: true },
@@ -1641,6 +1646,11 @@ export const REPORT_DIRECTORY: [string, string][] = [
   // NOTE: do not name those config hrefs literally here — prove_import_health_nav.mjs asserts the
   // directory block does not CONTAIN that string, and a mention in a comment would trip it.
   ['/admin/fix-requests', 'admin'],
+  // WHAT ARRIVED, AND CAN ANYBODY READ IT (§COMMCALC-107). A report, not a config surface: it
+  // narrows with the standard bar, exports and sends like every other report, and states a
+  // measured verdict per row. The feed CONFIG screens stay out of the directory, as the note
+  // above says; this one is the reading of what those feeds delivered.
+  ['/commcalc/report-arrivals', 'admin'],
 ]
 const REPORT_CATEGORY_LABEL: Record<string, string> = Object.fromEntries(REPORT_CATEGORIES.map(c => [c.key, c.label]))
 
