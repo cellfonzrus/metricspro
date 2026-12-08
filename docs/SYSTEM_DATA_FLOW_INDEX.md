@@ -27782,7 +27782,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-106 | commcalc |
 | COMMCALC-107 | commcalc |
 | COMMCALC-108 | commcalc |
-| COMMCALC-110 | commcalc |
+| COMMCALC-109 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -63656,7 +63656,7 @@ standard filters and the send bar), §CORE-17 (a reported figure names its rows)
 bound and the pick), §COMMCALC-53 (the tenant's day), §CORE-66 (a date we cannot read is refused, never
 respelled). The other half of a trade-in: §COMMCALC-01.
 
-## §COMMCALC-110. A CODE BOX NEEDS A LOGIN IN PROGRESS — "needs 2FA" is not "a code will work here" (owner report 2026-12-08)
+## §COMMCALC-109. A CODE BOX NEEDS A LOGIN IN PROGRESS — "needs 2FA" is not "a code will work here" (owner report 2026-12-08)
 
 **THE OWNER'S WORDS, 03:33 UTC:** *"keeps asking for 2fa and whne i enter the authenticator code it
 does not tkae or move ahead"*.

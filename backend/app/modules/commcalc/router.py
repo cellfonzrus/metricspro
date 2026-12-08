@@ -43415,7 +43415,7 @@ def _strip_source_pw(row, policy_rows=None, scope_ctx=None):
     except Exception:
         row["has_totp"] = bool(row.get("totp_secret"))
     row["has_login_shot"] = bool(row.get("login_shot"))
-    # §COMMCALC-110 — MAY A 2FA CODE BE SUBMITTED ON THIS ROW RIGHT NOW? `auth_status = needs_2fa`
+    # §COMMCALC-109 — MAY A 2FA CODE BE SUBMITTED ON THIS ROW RIGHT NOW? `auth_status = needs_2fa`
     # means "a human must sign in", NOT "a code box will work here": the blind verify needs a
     # PENDING attempt, and after a pull discovers a dead session there is none.
     #

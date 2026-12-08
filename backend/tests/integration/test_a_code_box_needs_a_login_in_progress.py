@@ -1,5 +1,5 @@
 """Integration: a 2FA code box is only offered when a sign-in is actually in progress
-(index §COMMCALC-110, owner report 2026-12-08 03:33 UTC).
+(index §COMMCALC-109, owner report 2026-12-08 03:33 UTC).
 
 Owner: *"keeps asking for 2fa and whne i enter the authenticator code it does not tkae or move
 ahead"*. Read off production `core.access_log`: **six** `POST …/login/verify`, every one **400**,
