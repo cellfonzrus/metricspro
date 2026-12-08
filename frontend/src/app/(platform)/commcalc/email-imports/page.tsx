@@ -662,7 +662,7 @@ export default function EmailImportsPage() {
   // The only fields openTwoFa reads: the row's id (for the modal's own labels, via the spread) and
   // the backend's derived answer. Typed narrowly so the decision cannot start reading auth_status.
   type TwoFaRow = { id?: string; login_code?: { offered?: boolean; why?: string } } & Record<string, unknown>
-  // §COMMCALC-110 — THE one decision "may a 2FA code box be opened for this row?" Owner,
+  // §COMMCALC-111 — THE one decision "may a 2FA code box be opened for this row?" Owner,
   // 2026-12-08 03:33: "keeps asking for 2fa and whne i enter the authenticator code it does not tkae
   // or move ahead". Measured: six POST /login/verify, all 400, against a row whose `pending_state`
   // was NULL — so every code was answered "No login in progress" and discarded. His code was never
@@ -697,7 +697,7 @@ export default function EmailImportsPage() {
         if (confirmBlocked(r)) return runSource(s, true)
         return
       }
-      // §COMMCALC-110 — decided BELOW, against the row as it is AFTER the pull: a pull that found a
+      // §COMMCALC-111 — decided BELOW, against the row as it is AFTER the pull: a pull that found a
       // dead session has started no attempt, so the box would have nothing to submit against.
       if (r.needs_2fa) { setSrcMsg(`🔒 ${r.error}`); need2fa = true }
       else if (!r.ok) setSrcMsg(`⚠️ ${r.error}`)

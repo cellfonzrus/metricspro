@@ -426,6 +426,121 @@ def live_login_offered(sc, portal_url=None):
                     "to sign in at — add its address on this row first")}
 
 
+# ── WHICH CONNECTOR DOES A SAVED LOGIN ROW DISPATCH? (§COMMCALC-110, owner report 2026-12-08) ─────
+#
+# OWNER, verbatim, with the VidaPay sign-in URL pasted above it: *"should not be showing in cellfonz
+# rus as it is boost"*.
+#
+# MEASURED FIRST, on production. Not a VidaPay bug and not a gating bug: `scope_of(client, <Cellfonz>,
+# "vidapay")` already answers `applies False, miss "carrier"` — that tenant declares `boost` and the
+# house `vidapay` row is scoped to `total`. The card showed because the `connector_instances` row the
+# page renders carries `sweep_kind = "manual"`, the placeholder `POST /commcalc/connectors` defaults
+# to, and the list asked the registry about THAT. `manual` names no connector, so `scope` took the
+# "a tenant-defined connector is never withheld" branch and drew the card in full — 2FA badge, Run
+# now, report form.
+#
+# THE CLASS. **A ROW'S DISPATCH KIND IS NOT ITS IDENTITY.** `sweep_kind` answers "which puller runs
+# this when it is due", and for a hand-added login the honest answer to that is "none" — a different
+# fact from "this is not any connector we know". So EVERY saved login on the placeholder kind escaped
+# the POS / carrier scope it would otherwise be refused, whatever vendor's portal it pointed at. The
+# fact needed to identify it was already in the payload every caller held: each registry row carries
+# its own `host`, as DATA, from the mig-1014 seed.
+#
+# WHY THE ADDRESS AND NOT THE VENDOR NAME. `vendor_name` is free text a person typed (production holds
+# both "Vida Pay" and "Viday Pay" for the same portal), so matching on it would be a name fold
+# standing in for an identity — the class [[fold-key-as-authorization]] already forbids. The address is
+# the fact the platform would actually sign in at.
+#
+# NO DECLARATION IS READ HERE, and that is what makes it cross-tenant safe by construction (the
+# 2026-10-30 rule): identity is settled from the row and the registry before any declaration is
+# consulted, so one tenant's declaration cannot reach another tenant's answer. Dispatch is UNTOUCHED —
+# `router._sweep_registry()` still dispatches on `sweep_kind`, and a `manual` row still runs nothing.
+
+
+def registered_host(value):
+    """The comparable host of an address or a bare host — lower-cased, port dropped, `www.` dropped.
+    Returns "" for anything this cannot read, which matches nothing."""
+    s = str(value or "").strip()
+    if not s:
+        return ""
+    host = urlparse(s if "//" in s else "//" + s).netloc or ""
+    host = host.rsplit("@", 1)[-1].split(":", 1)[0].strip().lower().rstrip(".")
+    return host[4:] if host.startswith("www.") else host
+
+
+def host_is(registry_host, address):
+    """Does `address` sit on `registry_host` — the host itself, or any subdomain of it? PURE.
+
+    A registry row with NO host (a KIND rather than a vendor: a mailbox, an FTP drop, a back-office
+    portal whose address each tenant declares) matches nothing, which is why those rows cannot claim
+    a stranger's address. The suffix test carries its own dot, so `vidapaycrm.com.example.net` is not
+    `vidapaycrm.com` — a look-alike host is a different host."""
+    reg = registered_host(registry_host)
+    got = registered_host(address)
+    if not reg or not got:
+        return False
+    return got == reg or got.endswith("." + reg)
+
+
+def instance_address(instance):
+    """The web address a saved login row would be reached at — the one field that holds it."""
+    return _rk._s((instance or {}).get("portal_url") if isinstance(instance, dict) else "") or ""
+
+
+def instance_connector(rows, instance):
+    """THE one answer to "which REGISTERED connector is this saved login row's?" → a registry row, or
+    None when the registry knows of none. PURE; never raises.
+
+    In order, and the order is the point:
+      1. the row's DISPATCH KIND when the registry resolves it (key or alias) — the puller that will
+         actually run is the operative fact, and it wins over a disagreeing address;
+      2. else the row's OWN ADDRESS against the registry rows' `host` — the branch the placeholder
+         kind falls into, and the defect this function exists to end;
+      3. else None: a connector the registry does not know is the tenant's own and is never withheld
+         (the registry hides only what it knows).
+
+    No declaration, org, cap or posture is read."""
+    if not isinstance(instance, dict):
+        return None
+    row = resolve(rows, instance.get("sweep_kind"))
+    if row is not None:
+        return row
+    address = instance_address(instance)
+    if not address:
+        return None
+    for r in sorted(rows or [], key=lambda r: (r.get("sort_order") or 100, r.get("key") or "")):
+        if r.get("is_active") is not False and host_is(r.get("host"), address):
+            return r
+    return None
+
+
+def instance_slug(rows, instance):
+    """The slug to ask `scope` about for a saved login row — the registered connector it dispatches,
+    else its own kind as written (so an unregistered row keeps naming itself)."""
+    row = instance_connector(rows, instance)
+    if row is not None:
+        return row["key"]
+    return slug((instance or {}).get("sweep_kind") if isinstance(instance, dict) else "")
+
+
+def scope_for_instance(ctx, instance):
+    """`scope` for a SAVED LOGIN ROW — what every surface that renders one asks. The answer carries
+    `identified_by`: "kind" when the row's dispatch kind named the connector, "address" when the
+    row's own address did, None when the registry knows of neither. A missing / broken context is
+    INERT (applies True), as everywhere else here: a failed read must never hide a stored row."""
+    if not isinstance(ctx, dict) or not ctx.get("rows"):
+        out = scope_for(ctx, slug((instance or {}).get("sweep_kind") if isinstance(instance, dict) else ""))
+        return {**out, "identified_by": None}
+    rows = ctx["rows"]
+    row = instance_connector(rows, instance)
+    how = None
+    if row is not None:
+        how = "kind" if resolve(rows, (instance or {}).get("sweep_kind")) is not None else "address"
+    sc = scope(rows, ctx.get("declaration") or {}, instance_slug(rows, instance), ctx.get("caps"),
+               ctx.get("org_id"), ctx.get("posture"))
+    return {**sc, "identified_by": how}
+
+
 # ── payload ───────────────────────────────────────────────────────────────────────────────────────
 def payload(rows, ready, declaration, caps, org_id, pos=None, pos_declared=False, posture=None):
     """The GET /commcalc/connector-registry body — everything a connector surface needs, computed ONCE."""
