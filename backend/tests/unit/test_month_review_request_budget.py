@@ -119,6 +119,14 @@ class TestWhetherThereIsRoomForOneMore:
     def test_the_budget_can_be_narrowed_by_a_caller_but_not_widened_silently(self):
         assert mr.may_start_another(elapsed_s=30.0, last_cost_s=10.0, budget_s=20.0) is False
 
+    def test_NO_BUDGET_means_off_the_request_entirely(self):
+        """`budget_s=None` is the BACKGROUND build (§COMMCALC-103.8): nothing is waiting on an HTTP
+        response, so there is no worker to kill and every month is computed. It has to be an
+        explicit value — `float(None)` would raise, and a budget that raises refuses everything,
+        which would make the background build serve no profit and loss at all."""
+        assert mr.may_start_another(elapsed_s=10_000.0, last_cost_s=5_000.0,
+                                    budget_s=None) is True
+
 
 class TestTheMonthsItDidNotReachSayWhy:
     def _pack(self, profit_by_month):

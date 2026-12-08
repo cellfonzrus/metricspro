@@ -578,6 +578,31 @@ def _auto_calc_poller_startup():
 
 
 @app.on_event("startup")
+def _month_review_build_poller_startup():
+    """Start this process's MONTH REVIEW BUILD poller (owner choice 2026-12-07: *"Build it in the
+    background"*; index §COMMCALC-103.8).
+
+    `profit_by_store` costs ~2s a store, so a four-month Month Review pack is 267 seconds on a
+    30-store tenant and gunicorn abandons any request after 120. §COMMCALC-103.7 bounded the READ so
+    the SCREEN can fill its columns in one month at a time, but a DOCUMENT cannot be filled in month
+    by month — so `POST /commcalc/month-review/pdf/request` queues one row and this daemon thread
+    builds the pack with no request budget, because nothing is waiting on an HTTP response.
+
+    Exactly the shape of the auto-calculation poller above, and for the same reasons: started on
+    EVERY boot so a request queued before a deploy is picked up by the next process; the claim is one
+    conditional UPDATE so with several workers exactly one builds it; a job whose build DIED becomes
+    claimable again after `STALE_CLAIM_S` rather than wedging somebody's download for ever.
+    Best-effort — a failure to start logs and never blocks boot, and the download still serves the
+    live budgeted pack. MONTH_REVIEW_POLLER=0 disables it."""
+    try:
+        from app.modules.commcalc.month_review_build import start_poller
+        print(f"[month-review-build] {start_poller()}", flush=True)
+    except Exception as e:
+        print(f"WARN [month-review-build] not started (queued documents wait for the next boot): {e}",
+              flush=True)
+
+
+@app.on_event("startup")
 async def _usage_flusher_startup():
     """Start the per-module usage flusher (owner 2026-09-05, migs 974/975).
 
