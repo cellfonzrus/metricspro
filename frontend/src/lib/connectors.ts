@@ -43,6 +43,27 @@ export type ConnectorRow = {
 export type ConnectorScope = {
   applies: boolean; registered: boolean; key: string | null; label: string | null; host: string | null
   kind: string | null; why: string; miss?: 'pos' | 'carrier' | 'both' | 'override' | null; provenance?: string | null
+  /** How a SAVED LOGIN row was identified: its dispatch kind, its own address, or not at all. */
+  identified_by?: 'kind' | 'address' | null
+}
+
+/** A saved login row as a surface holds it: whatever else it carries, the backend attached the
+ *  registry's answer for the connector THE ROW dispatches (connector_registry.scope_for_instance). */
+export type ScopedInstance = { connector_scope?: ConnectorScope | null }
+
+/**
+ * May this SAVED LOGIN row take part in this tenant's automation? (§COMMCALC-110, owner 2026-12-08:
+ * *"should not be showing in cellfonz rus as it is boost"*.)
+ *
+ * READS the answer the backend attached to the row and decides nothing itself. A surface that
+ * re-derived this from the row's `sweep_kind` was asking about the DISPATCH KIND, and a hand-added
+ * login's kind is the placeholder `manual`, which names no connector — so every such row passed a
+ * carrier check it should have failed, whatever vendor's portal it pointed at. A row with no answer
+ * attached (an older backend, a failed read) is allowed: a lookup that fails never hides a row.
+ */
+export function instanceAllowed(instance: ScopedInstance | null | undefined): boolean {
+  const applies = instance?.connector_scope?.applies
+  return typeof applies === 'boolean' ? applies : true
 }
 export type ConnectorRegistryPayload = {
   registry_ready: boolean; migration: string
