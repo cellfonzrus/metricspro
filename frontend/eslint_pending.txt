@@ -449,7 +449,7 @@
 1	@typescript-eslint/no-unused-vars	src/app/(platform)/commcalc/productivity/page.tsx
 1	@typescript-eslint/no-unused-vars	src/app/(platform)/commcalc/recovery/page.tsx
 1	@typescript-eslint/no-unused-vars	src/app/(platform)/commcalc/rep-aliases/page.tsx
-4	@typescript-eslint/no-unused-vars	src/app/(platform)/commcalc/settings/page.tsx
+3	@typescript-eslint/no-unused-vars	src/app/(platform)/commcalc/settings/page.tsx
 1	@typescript-eslint/no-unused-vars	src/app/(platform)/commcalc/upload/page.tsx
 1	@typescript-eslint/no-unused-vars	src/app/(platform)/commcalc/vip/page.tsx
 1	@typescript-eslint/no-unused-vars	src/app/(platform)/crm/leads/[id]/page.tsx
