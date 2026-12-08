@@ -8,7 +8,8 @@ import DrillDownPanel from '@/components/DrillDownPanel'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
 import {
   ABSENT, changeText, drillFor, drillRefusal, mergePlMonth, monthHeading, monthReviewCell,
-  monthReviewSheets, storeRows, totalCell, type MonthReviewPack, type ScreenRow,
+  monthReviewSheets, pdfButtonLabel, pdfStep, storeRows, totalCell,
+  type MonthReviewPack, type PdfJobView, type ScreenRow,
 } from '@/lib/month-review'
 
 // MONTH REVIEW — every store, four months side by side, with each store's own profit and loss, and
@@ -232,15 +233,74 @@ export default function MonthReviewPage() {
   const filling = useMemo(
     () => (pack?.pl_pending || []).filter(m => !stuck.includes(m)), [pack?.pl_pending, stuck])
 
-  // THE PDF IS A FILE, so it is fetched as bytes and handed to the browser. `apiDownload` is the
-  // platform's one door onto a server-rendered file: the same auth, the same org scoping and the
-  // same dead-session handling as every other fetch on the page.
-  const downloadPdf = useCallback(() => {
-    setDownloading(true); setErr('')
-    apiDownload(`/api/v1/commcalc/month-review/pdf?${query()}${orgParam()}`)
+  // THE DOCUMENT IS BUILT OFF THE REQUEST (owner choice 2026-12-07: *"Build it in the background
+  // … it is prepared and then delivered"*). A COMPLETE four-month pack costs 267 seconds on the
+  // larger tenant and gunicorn kills any request at 120, so the press ASKS the server to build it,
+  // this screen waits, and the bytes are fetched once the server says ready. The fall-through is
+  // deliberate and is not a failure: where the queue is not on yet, the file downloads with the
+  // months one request can afford, exactly as it did before (§COMMCALC-103.7).
+  //
+  // `apiDownload` is the platform's one door onto a server-rendered file: the same auth, the same
+  // org scoping and the same dead-session handling as every other fetch on this page.
+  const [job, setJob] = useState<PdfJobView | null>(null)
+
+  const fetchPdf = useCallback(() => {
+    setDownloading(true)
+    return apiDownload(`/api/v1/commcalc/month-review/pdf?${query()}${orgParam()}`)
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)))
-      .finally(() => setDownloading(false))
+      .finally(() => { setDownloading(false); setJob(null) })
   }, [query])
+
+  // A build that is WAITING keeps the button busy; one that cannot be waited for (`retry` — the
+  // build failed, or it has gone past the point where the server would still be making it) gives
+  // the button back, because pressing it again is the whole remedy and the sentence says so.
+  const land = useCallback((view: PdfJobView | null) => {
+    setJob(view)
+    if (pdfStep(view) !== 'wait') setDownloading(false)
+  }, [])
+
+  const downloadPdf = useCallback(() => {
+    setDownloading(true); setErr(''); setJob(null)
+    void (async () => {
+      let view: PdfJobView | null = null
+      try {
+        view = await api(`/api/v1/commcalc/month-review/pdf/request?${query()}${orgParam()}`,
+                         { method: 'POST' })
+      } catch {
+        // The queue could not even be asked. The live document is still a document.
+        view = null
+      }
+      // WHAT TO DO NEXT IS THE LIBRARY'S CALL, not this component's, and it is derived from the
+      // SERVER'S own state — no second copy of "where is my document up to" to drift from it.
+      if (pdfStep(view) === 'live') { await fetchPdf(); return }
+      if (pdfStep(view) === 'download') { await fetchPdf(); return }
+      land(view)
+    })()
+  }, [query, fetchPdf, land])
+
+  // WAITING, as a timer rather than a held request: nothing is open on the server while a person
+  // waits, so a build that takes four minutes costs no worker. The screen asks again every 10
+  // seconds — the poller's own tick — and stops promising a document once the server itself would
+  // treat the build as dead (`pdfStep` → 'retry' past `PDF_WAIT_CEILING_S`).
+  const waiting = job !== null && pdfStep(job) === 'wait'
+  useEffect(() => {
+    if (!waiting) return
+    let live = true
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const view: PdfJobView = await api(
+            `/api/v1/commcalc/month-review/pdf/status?${query()}${orgParam()}`)
+          if (!live) return
+          if (pdfStep(view) === 'download') { setJob(null); void fetchPdf(); return }
+          land(view)
+        } catch {
+          if (live) { setJob(null); setDownloading(false) }
+        }
+      })()
+    }, 10_000)
+    return () => { live = false; clearTimeout(timer) }
+  }, [waiting, job, query, fetchPdf, land])
 
   const sheets = useMemo(() => monthReviewSheets(pack), [pack])
   const shown = useMemo(
@@ -290,7 +350,7 @@ export default function MonthReviewPage() {
             </button>
             {pack && !pack.error && (
               <button className="btn" onClick={downloadPdf} disabled={downloading}>
-                {downloading ? 'Building…' : '⬇ Download PDF'}
+                {pdfButtonLabel(job, downloading)}
               </button>
             )}
             {pack && !pack.error && (
@@ -327,6 +387,15 @@ export default function MonthReviewPage() {
           Working out the profit and loss for {filling.map(m => monthHeading(m)).join(', ')} &mdash;
           one month at a time, so the rest of the system stays quick. The figures appear as each
           month lands.
+        </div>
+      )}
+
+      {/* THE DOCUMENT BEING PREPARED, in the SERVER'S own words. A person who pressed Download
+          and saw nothing happen would press it again, which on this tenant is another four minutes
+          of a two-worker API — so the wait is visible, and so is a build that will not finish. */}
+      {job && !!job.sentence && (
+        <div className="card" style={{ ...card, marginTop: 14, color: 'var(--text2)' }}>
+          {job.sentence}
         </div>
       )}
 

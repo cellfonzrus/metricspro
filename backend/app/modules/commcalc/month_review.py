@@ -137,6 +137,12 @@ def may_start_another(*, elapsed_s, last_cost_s, budget_s=PL_BUDGET_S):
     slower than the whole budget must still be served that month rather than handed a pack with no
     profit and loss in it at all.
     """
+    if budget_s is None:
+        # OFF THE REQUEST (§COMMCALC-103.8, the background build). Nothing is waiting on an HTTP
+        # response, so there is no worker to kill and every month is computed. Explicit, because
+        # `float(None)` raises and a budget that raises refuses EVERYTHING — which would leave the
+        # background build with no profit and loss in it at all.
+        return True
     if last_cost_s is None:
         return True
     try:
