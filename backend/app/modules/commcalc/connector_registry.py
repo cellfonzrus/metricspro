@@ -49,6 +49,7 @@ row's `label` / `host` and spells nothing.
 NOT MONEY-TOUCHING. Nothing here reads or writes a rate, plan, payout or any calculation input; it
 decides which connectors a tenant is SHOWN. Sweep dispatch is untouched (mig 998 owns the route gate).
 """
+import datetime as _dt
 from urllib.parse import urlparse
 
 from app.modules.commcalc import report_kinds as _rk
@@ -333,6 +334,58 @@ LIVE_LOGIN_KINDS = ("portal",)
 """The connector kinds that are reached by SIGNING IN AT A WEB PAGE. A mailbox, an FTP drop and a
 Google service account have no sign-in page, so no live login can be offered for one — that is the
 only reason a row is refused the button, and it is a fact about the kind, never about the tenant."""
+
+
+def login_code_offered(row, *, now, ttl_minutes):
+    """Is there a sign-in ATTEMPT in flight that a 2FA code can be submitted against? → {offered, why}
+
+    PURE — `now` and `ttl_minutes` are handed in, so this is provable without a clock or a database,
+    and `ttl_minutes` is the ONE home for that window (`vidapay_sweep.PENDING_TTL_MINUTES`) read by
+    the caller rather than copied here.
+
+    WHY THIS EXISTS (owner, 2026-12-08 03:33): *"keeps asking for 2fa and whne i enter the
+    authenticator code it does not tkae or move ahead"*. Measured in `core.access_log`: SIX
+    `POST …/login/verify`, all **400**, and `pending_state` is NULL on the row — so every code he
+    typed was answered *"No login in progress — click Log in again to request a new code."* His code
+    was never wrong. The page had opened a code box for a login attempt that did not exist.
+
+    THE CLASS, for the third time this week (§COMMCALC-101, §COMMCALC-106): ONE VALUE, TWO FACTS.
+    `auth_status = 'needs_2fa'` means *"a human must sign in"*. It does NOT mean *"a code box will
+    work here"* — that needs a pending attempt on the blind path, and after a scheduled or manual
+    PULL discovers a dead session there is none. The two readings were the same `needs_2fa`, and the
+    surface picked the one that cannot complete, while the pull's own message said to use the live
+    login.
+
+    AND WHY THE PAGE COULD NOT TELL: `pending_state` is in `router._SOURCE_SECRETS`, popped before a
+    row reaches the browser — correctly, it is a session blob. So the fact was unreachable and the
+    surface had to guess. This attaches the DERIVED answer instead, which is no new data about the
+    row and nothing a browser did not already imply.
+    """
+    pending = row.get("pending_state") if isinstance(row, dict) else None
+    if not str(pending or "").strip():
+        return {"offered": False,
+                "why": ("no sign-in is in progress on this login, so there is no code to submit — "
+                        "open the live login and sign in there")}
+    started = (row or {}).get("pending_started_at")
+    if not str(started or "").strip():
+        # The verify endpoint skips its own age check when the row carries no start time, so this
+        # must agree with it: an attempt with no clock on it is in progress, not expired.
+        return {"offered": True, "why": "a sign-in is in progress and is waiting for its code"}
+    try:
+        began = _dt.datetime.fromisoformat(str(started).replace("Z", "+00:00"))
+    except Exception:
+        return {"offered": True, "why": "a sign-in is in progress and is waiting for its code"}
+    try:
+        if began.tzinfo is None:
+            began = began.replace(tzinfo=_dt.timezone.utc)
+        age_min = (now - began).total_seconds() / 60.0
+    except Exception:
+        return {"offered": True, "why": "a sign-in is in progress and is waiting for its code"}
+    if age_min > float(ttl_minutes):
+        return {"offered": False,
+                "why": ("the sign-in attempt this code belonged to has expired — start a new one "
+                        "rather than typing another code")}
+    return {"offered": True, "why": "a sign-in is in progress and is waiting for its code"}
 
 
 def live_login_offered(sc, portal_url=None):
