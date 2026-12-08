@@ -217,7 +217,12 @@ section('E. THE RATCHET — words that find nothing may only shrink')
 // The frozen baseline: every corpus word below found NOTHING on 2026-10-10 and is ALLOWED to keep
 // finding nothing, because the platform has no page that answers it (each one is in UNMAPPED with
 // its reason). A word that joins this list fails the build. Removing one is the only edit allowed.
-const FINDS_NOTHING_BASELINE = ['trade in']
+// EMPTY as of 2026-12-07, and emptying it is the one edit this ratchet allows. 'trade in' was its
+// only member and it now finds the Trade-In Returns report (index §COMMCALC-105) — the platform
+// gained the page, which is the only reason the register's own rule lets a word leave. A ratchet that
+// reaches zero is the ratchet having worked, so it stays here rather than being deleted: the next
+// everyday word that finds nothing must fail the build with nowhere to be excused to.
+const FINDS_NOTHING_BASELINE = []
 const EVERYDAY = [
   'headcount', 'wages', 'holiday', 'sick leave', 'rota', 'margin', 'turnover', 'refund', 'discount',
   'bonus', 'trade in', 'staff', 'stock', 'invoice', 'profit', 'revenue', 'clawback', 'void', 'tax',
@@ -232,8 +237,8 @@ ck('E1  no everyday word finds nothing beyond the frozen baseline',
 ck('E2  the baseline is not stale — every word in it still finds nothing',
    FINDS_NOTHING_BASELINE.every(q => !finds(q)),
    FINDS_NOTHING_BASELINE.filter(q => finds(q)))
-ck('E3  the baseline may only shrink (it is 1 word; raising it needs this number changed on purpose)',
-   FINDS_NOTHING_BASELINE.length <= 1, FINDS_NOTHING_BASELINE.length)
+ck('E3  the baseline may only shrink (it is now EMPTY; raising it needs this number changed on purpose)',
+   FINDS_NOTHING_BASELINE.length <= 0, FINDS_NOTHING_BASELINE.length)
 ck('E4  ARMED — the corpus is big enough to be evidence', EVERYDAY.length >= 40, EVERYDAY.length)
 ck('E5  ARMED — without the vocabulary the same corpus fails badly (so E1 is the vocabulary working)',
    await (async () => {
@@ -265,8 +270,17 @@ ck('G2  every UNMAPPED word carries a REASON, not a blank',
    Object.values(V.UNMAPPED).every(r => typeof r === 'string' && r.length > 25))
 ck('G3  no UNMAPPED word is also a vocabulary term (it cannot both map and not map)',
    Object.keys(V.UNMAPPED).every(w => !ALLTERMS.includes(w.toLowerCase())))
+// 'trade in' used to be the registered word here and left UNMAPPED on 2026-12-07, which is exactly
+// how a control anchored on one datum goes quietly vacuous. Anchored on the register's own FIRST key
+// instead, so it cannot be emptied by a word leaving, and ARMED below against the register being
+// empty — a reason-lookup proved over nothing proves nothing.
+const _firstUnmapped = Object.keys(V.UNMAPPED)[0]
 ck('G4  unmappedReason() answers for a registered word and not for others',
-   typeof V.unmappedReason('trade in') === 'string' && V.unmappedReason('wages') === undefined)
+   typeof _firstUnmapped === 'string'
+   && typeof V.unmappedReason(_firstUnmapped) === 'string'
+   && V.unmappedReason('wages') === undefined)
+ck('G4b ARMED — the register is not empty, so G4 is asked of something',
+   Object.keys(V.UNMAPPED).length > 0, Object.keys(V.UNMAPPED).length)
 // RULE TWO: behaviour is per-org config, and no carrier / tenant / product name belongs in code.
 // The names are read from the platform's OWN carrier vocabulary rather than typed here, so this
 // check cannot go stale against a tenant list it does not know about.

@@ -63,6 +63,7 @@ ADAPTER_MODULES = (
     "app.modules.commcalc.pos_report_sweep",          # the POS report of declared categories (mig 1078)
     "app.modules.commcalc.supplier_invoice_sweep",    # what a supplier billed us (§COMMCALC-36)
     "app.modules.commcalc.processor_backoffice_sweep",  # a processor's per-store back office (§COMMCALC-59)
+    "app.modules.commcalc.trade_in_return_sweep",     # the devices a trade-in owes back (§COMMCALC-108)
 )
 
 REQUIRED = ("connector_keys", "portal_descriptor", "report_specs", "ingest_report")

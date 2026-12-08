@@ -27776,10 +27776,12 @@ status word rather than a blank that reads as nil.
 | COMMCALC-101 | commcalc |
 | COMMCALC-102 | commcalc |
 | COMMCALC-103 | commcalc |
+| COMMCALC-108 | **A deadline nobody gave us is not the same fact as one the portal did** | "we also need to create a Trade in module which will derive its data from the trade in portal … and download the unified report … update the employee dashboard with the required phones they need to send back as per teh due date or teh fololwig friday if tehre is no due date" — the money side of a trade-in has had a home since §COMMCALC-01 and the DEVICE side had none, so a handset a store physically owes somebody was a liability nothing in this platform could see. The owner's sentence contains two different facts wearing one date: the portal's own deadline, and the house cut-off filling in a blank. A surface handed only the date prints the second as the first, and a rep misses a real deadline they were never actually given. And the row with NEITHER date — no deadline derivable at all — is the one that must say so rather than be given today's Friday, because a list that looks complete is where the rows needing a human hide. |
 | COMMCALC-104 | commcalc |
 | COMMCALC-105 | commcalc |
 | COMMCALC-106 | commcalc |
 | COMMCALC-107 | commcalc |
+| COMMCALC-108 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -63440,3 +63442,215 @@ standard filters and the send bar) § §CORE-17 (the drill-down ledger, where th
 §COMMCALC-96 (the import-channel gate and its surface declaration) § §COMMCALC-49.10 (a tenant's own
 declaration is a required argument, never a house default) § §30.13 (the measured-unread landing
 zones whose sentence this board shows).
+
+## §COMMCALC-108. A DEADLINE NOBODY GAVE US IS NOT THE SAME FACT AS ONE THE PORTAL DID — the devices a trade-in owes back (owner ask 2026-12-07)
+
+Owner, verbatim: *"we also need to create a Trade in module which will derive its data from the trade
+in portal boost.assurantlogisctics.com and download the unified report, with our standard filters and
+then update the employee dashboard with the required phones they need to send back as per teh due date
+or teh fololwig friday if tehre is no due date, the dm will get the report for all stores under them
+and the regional manager will get the report for the entore company like the admins, we need to create
+a headless login like we download teh commission from the oweners portal"*.
+
+**Module:** `backend/app/modules/commcalc/trade_in_return_feed.py` (PURE — the column axes, the parse,
+and **`return_due`**, the one home for the deadline) · `trade_in_return_board.py` (THE reader both
+surfaces go through) · `trade_in_return_sweep.py` (the fifth adapter of the one pull loop) ·
+`backend/app/modules/commcalc/router.py` (`GET /commcalc/trade-in-returns`) ·
+`backend/app/modules/core/router.py` (the `trade_in_returns` dashboard widget) ·
+`frontend/src/app/(platform)/commcalc/trade-in-returns/page.tsx`
+**Lock:** `backend/harness_trade_in_return.py` — 129 checks, DB-free and browser-free; three planted
+defects reddened it (6, 2 and 2 checks) and the fix returned it green
+**Tests:** `backend/tests/integration/test_trade_in_returns_endpoint.py` — 23, both tenants, all three
+access tiers; collapsing the bound to `None` reddens 7 of them
+**Migrations:** **1149** (the landing table, the cut-off-weekday config column, the `report_pull_map`
+row) · **1150** (the connector registry door). Neither is money-touching and neither turns anything on.
+
+### COMMCALC-108.1 THE DUPLICATE CHECK, stated (build gate)
+
+Searched before anything was built. **Nothing new was built for logging in, pulling, filtering,
+sending or scoping** — all five already had one home each, and what was missing was the device fact:
+
+| The question | Its existing one home | What this change did |
+|---|---|---|
+| "log into a portal headlessly and export a report" | `commcalc/portal_report_pull.py` (§COMMCALC-07) | **EXTENDED** by one entry in `ADAPTER_MODULES`. The owner's *"like we download the commission from the owners portal"* is literally that loop — no second scraper, login, 2FA, session store, cron, cooldown or failure vocabulary |
+| "which column of this export is which fact" | `commcalc/report_columns.py` (§COMMCALC-38) | **REUSED**: the feed declares its own axes and borrows the normalizer, header mapper, header scorer and money parser |
+| "which store is this" | `account/store_identity` via `coa.store_resolver` (§64) | **REUSED**, handed in |
+| "which stores may this login see" | `app/core/scope.visible_store_codes` via `storeops.router.scope_keyset` | **REUSED** — and it is what serves the owner's three tiers with no new code (104.4) |
+| "which days is this surface measuring" | `commcalc/date_window.resolve_window` | **REUSED** through `_recon_window`, with its `MAX_DAYS` ceiling |
+| "what day is it where this portal lives" | `notify/report_filters.business_today` (§COMMCALC-53) | **REUSED** |
+| "mail this report to somebody" | `notify/report_registry.REPORTS` + `lib/send-report` (§COMMCALC-19, §CORE-27) | **REUSED**: one registry entry |
+| "the standard filters" | `components/StandardFilterBar` + `ReportShell` (§CORE-27) | **REUSED** |
+| "which record says a trade-in happened" | `commcalc/trade_in_basis.py` (§COMMCALC-01) | **NOT TOUCHED.** That is the MONEY side (the till, declared). This is the DEVICE side, and the two are deliberately not joined — see 104.7 |
+| "what a supplier billed us" | `commcalc.supplier_invoice_line` (mig 1098) | **NOT REUSED**, and why is stated in mig 1149: a charge to reconcile against a sale is not a device to ship back |
+
+### COMMCALC-108.2 THE CLASS, not the instance
+
+The instance is "we cannot see which phones to send back". Two classes sit behind it.
+
+**(a) Two different facts were wearing one date.** The owner's own sentence contains both: *the due
+date*, and *the following Friday if there is none*. A surface handed only the resulting date cannot
+tell them apart — so a house-derived date prints exactly like a deadline the portal actually gave, and
+a rep ships (or does not ship) against a promise nobody made. So `return_due` returns a **PAIR**, the
+date and its **basis**, and the basis travels to the screen, into the mailed spreadsheet and onto the
+rep's own dashboard row. `DUE_BASES` is an **ALLOWLIST** and `DECLARED_BASES` answers "was this the
+portal's own word", which is §66's `component_is_evidence` rule in a third place.
+
+**(b) An absence was about to be given a plausible-looking value.** A row with no due date AND no
+trade date has no derivable deadline. Giving it this week's Friday would make the list look complete
+and bury the only rows a human has to deal with. It reads `undated` / `no_deadline`, it sorts **last**
+(urgency is not what it needs), and it is COUNTED on the surface and in the mailed subtitle — the
+absence-is-not-a-zero rule (§CORE-17.3i) applied before the defect rather than after it.
+
+### COMMCALC-108.3 NOTHING DERIVED IS STORED
+
+The table holds what the portal SAID: `due_date`, `trade_date`, `received_date`, `status`. The
+effective deadline is derived **on every read**, by the reader, through the one home. There is
+deliberately no `due_effective` column, and the lock fails the build if one appears in the lander's
+column list. A stored deadline would keep answering with the cut-off that was in force the day the row
+landed, and a tenant changing its policy would need a hand backfill — the copied-fact defect this
+house has lost three times (§19.18). Because nothing is stored, a tenant changing its cut-off day
+restates every row's deadline at once.
+
+### COMMCALC-108.4 THE OWNER'S THREE TIERS ARE ONE EXISTING MECHANISM, and a role's NAME is never read
+
+*"the dm will get the report for all stores under them and the regional manager will get the report
+for the entore company like the admins"*. `storeops.router.scope_keyset` → `caller_scope` →
+`core.scope.visible_store_codes` already answers exactly this:
+
+| the owner's words | what resolves it | what the caller gets |
+|---|---|---|
+| a rep | `people_visibility: self` — EVIDENCE (where they were scheduled or clocked in, §14x) | the store(s) they actually worked |
+| "the dm … all stores under them" | scope market/region + the explicit `storeops.org_managers` span (`org_span_for_manager`) | the org-unit subtree they are ASSIGNED |
+| "the regional manager … the entore company like the admins" | `people_visibility: all` on their role | unrestricted |
+
+**That last row is config, not code.** An admin gives the role company-wide people_visibility on
+/admin/roles. Branching on the word "regional manager" would be the per-tenant code RULE TWO forbids,
+and this house has already measured that **scope alone cannot tell a DM from an RM** — both sit at
+market scope and only the ASSIGNMENT differs, which is the thing `caller_scope` reads. A tier enum
+here would also have been a second answer to "which stores may this login see", the §COMMCALC-103.4
+class.
+
+**THE BOUND IS THE SERVER'S AND THE PICK IS THE CALLER'S**, in that order and never collapsed.
+`board_rows` takes `store_keys` as a REQUIRED keyword; `None` means unrestricted and only the server
+produces it; an **EMPTY SET IS A DENY** and is returned as an empty set, because an empty set is FALSY
+and reading it as "no filter was asked for" is precisely the leak §COMMCALC-103.4 was written for. The
+answer carries `bounded`, so a surface can tell *"none of yours is outstanding"* from *"you are not
+bound to any store"* — two sentences, and only one of them is good news. The lock fails the build on a
+truthiness test on that keyset, scanned over **code with comments and docstrings stripped** (an
+earlier draft of that very check matched the module's own docstring warning about the trap).
+
+### COMMCALC-108.5 WHAT THE INTEGRATION TESTS FOUND IN THIS CHANGE'S OWN FIRST CUT
+
+**A windowed read silently dropped every undated device.** `read_rows` filtered `trade_date` with
+`gte`/`lte` in the query, and SQL comparison against NULL is never true — so a device whose trade date
+the portal did not give vanished from any windowed read. Those are *exactly* the devices whose
+deadline cannot be derived: the rows that most need a human were the ones the filter removed, and the
+list looked complete. **The window is the FOLD's now** (`board.in_window`), where *"a row with no date
+is not a row OUTSIDE the window"* can be stated, tested and read. Pinned by §E2 of the lock and by the
+integration test that found it.
+
+General lesson, worth the sentence: **a date filter is a statement about rows that HAVE the date.**
+Applied to a nullable column it is also a silent `IS NOT NULL`, and the rows it removes are the ones
+whose missing date was the point.
+
+**A feed with no DELIVERY DOOR, found by the guard that exists for it.** The adapter was written,
+registered in the one pull loop and tested — and `harness_delivered_report_door.py` §A failed the
+build, because a module supplying the `ingest_report` + `report_specs` + `CONNECTOR` contract had no
+entry in `commcalc/router._DELIVERY_INGESTS`. The pull loop is only one way a report arrives: the
+same file can come as an email attachment or a hand upload, and for a portal behind a login nobody
+can automate on a bad day that is the ONLY way in. Registered, not excused — and the harness's
+declared set is an EQUALITY, so the fourth module of this shape could not be quietly skipped.
+
+### COMMCALC-108.5b WHAT THE SECURITY PASS FOUND, AND WHAT IT CHANGED
+
+The bound, the org-scoping on every read, the delivery door's refusal to take a connector from a
+request, migration 1149's `service_role`-only grant and the ON CONFLICT / unique-index match all held
+as built. Eight things did not, and six of them were this feature's own:
+
+- **The dashboard was a SECOND answer to "which stores may this login see."** It read
+  `employees.home_store` while the report beside it asked `core.scope`. Owner directive 2026-10-05
+  (§14x) already says a home store is not a visibility basis, and the two failure modes are not
+  symmetric: a rep borrowed to another store never sees the devices they took in *there* (narrow,
+  annoying), while a rep still pinned to a store they have **left keeps seeing that store's list**
+  (wide, and the one that matters). Now `core.scope.worked_store_codes` — evidence, and a set that is
+  never `None`. The lock sweeps for the pin's return, and an integration CONTROL blanks the pin and
+  asserts the answer does not move.
+- **A caller the company has no record of was read as its administrator.** `caller_scope` answers
+  `None` for FOUR different facts — enforcement off, no token, *a token with no `app_users` row in
+  this org*, and a genuinely company-wide role — and only the last means "may see everything". With
+  `MULTI_TENANT_ENFORCE` off, `org_id` is a plain query parameter, so another tenant's admin asking
+  for this org fell down the unprovisioned path and was served the **entire** device list with
+  `bounded: false`. The conflation is platform-wide and is REPORTED, not fixed here; this route now
+  refuses to be the door — a presented token that resolves to nobody here is denied with an empty
+  bounded answer, which costs a provisioned caller nothing. Four cross-tenant tests, both directions,
+  and all four go red when the gate is removed.
+- **A scheduled send was company-wide.** `build_payload` passes `authorization=""` on a scheduled
+  run, and `caller_scope("")` answers `None` = unrestricted: *a blank credential read as "no
+  restriction" instead of "no authority"*, which is the falsy-empty-set class one layer up. That is
+  the notify dispatch's to fix and is reported. What this entry can bound is the blast radius, so it
+  declares `role_scopes: ["region", "regional", "all"]` — the tiers the owner said may see the
+  company.
+- **A unique index over a nullable column cannot dedupe.** `source_id` was nullable, so an upsert
+  with a null source could never conflict and would have landed a fresh copy of every device on every
+  pull, silently. `not null` now — and note the harness compares ON CONFLICT to the index by column
+  NAME and could not have seen this.
+- **The store filter was case-sensitive and read one field.** It compared `.upper()` against an
+  un-normalized pick (this tenant has a live lowercase store code) and only ever looked at
+  `store_code`, so a row placed by `store_label` was dropped by every pick. Both sides now go through
+  `report_columns.norm`, on either field. A filter that silently returns nothing is read as "nothing
+  is outstanding".
+- **The page printed five zeros beside "we could not look."** The rep's card already suppressed its
+  figures; the manager's page did not.
+
+Two more were narrowed rather than fixed, and both are recorded because the reasoning is the asset:
+the rep's payload now carries only the fields their card draws (a widget a tenant switches off still
+ships its rows, so a colleague's name and a trade-in value had no business being in it), and the
+card's overflow link is gone — it pointed the exact rep it was written for at a report scoped to
+market-and-above.
+
+**The general lesson, and it is the §COMMCALC-103.4 lesson again:** the first cut's truthiness ban
+swept the READER only, and the two sites a future edit would spoil were the route's keyset helper and
+the dashboard's block. An inline correct answer with no lock over it is how that defect was copied the
+first time. §F now reads all three between sentinels, and knows **every** spelling of "the keyset is
+falsy" — `if not ks:` slipped past the first version of the check while doing exactly the forbidden
+thing.
+
+### COMMCALC-108.6 EVERY TENANT (owner rule 2026-10-30)
+
+- The portal's column wording is the tenant's own declaration (`portal_calibration.column_synonyms`),
+  merged **in front** of the house axes by `report_columns.merge_synonyms`, and `COLUMN_SYNONYMS` is
+  never mutated — so one tenant's words cannot accumulate into another tenant's read. The house table
+  names the AXES of a device return (which return, which handset, whose shelf, when taken in, when
+  due, when received) and no portal's headers.
+- The cut-off WEEKDAY is a **POLICY** with a house default (Friday) and a per-org override
+  (`accessory_config.trade_in_return_due_weekday`). The 2026-10-30 ban on house defaults is about a
+  tenant's own VOCABULARY; a shipping deadline is not a word a tenant uses for its own things. Three
+  integration tests hold that line: a tenant may declare its own weekday, a tenant that declared
+  nothing gets the house policy, and the house org's declaration never answers for another tenant.
+- Nothing declared means nothing identified, and the surface says so: an unreadable table answers
+  `available: false` with a reason rather than an empty list, because *"nothing to send back"* and
+  *"we could not look"* are different answers and only one of them is safe to act on.
+
+### COMMCALC-108.7 WHAT IS DELIBERATELY NOT HERE
+
+- **No money.** No P&L, GP, payout, commission or balance-sheet path reads `commcalc.trade_in_return`,
+  and nothing in it books. The money a trade-in earns is §COMMCALC-01 (the till, declared) and the
+  till-tender/P&L treatment of the trade-in payment types is separate work.
+- **No chargeback is computed.** A missed deadline is REPORTED. Turning it into a deduction is a
+  money-touching decision somebody has to make, and inventing it from this feed would be the
+  arithmetic nobody asked for.
+- **No device is taken off the list by inference.** Only a received date, a status in
+  `RECEIVED_STATUS`, or a cancellation does it. An unrecognised status leaves the device ON the list on
+  purpose: a phone wrongly shown costs a question, a phone wrongly hidden costs a chargeback.
+- **No portal is configured.** Like every other adapter, this one does nothing at all until an
+  operator declares a portal and at least one report on a `commcalc.data_source` row — and it SAYS so
+  (`setup_hint`) rather than pulling zero rows and looking healthy (§43).
+
+### COMMCALC-108.8 Cross-references
+
+Same loop, other feeds: §COMMCALC-07 (the one pull loop and its adapter contract), §COMMCALC-38 (the
+column vocabulary), §COMMCALC-39 (`spec_key` and the capture), §COMMCALC-48 (the editable report
+declaration), §COMMCALC-59 (the per-store back office). Same rules, other reports: §CORE-27 (the
+standard filters and the send bar), §CORE-17 (a reported figure names its rows), §COMMCALC-103.4 (the
+bound and the pick), §COMMCALC-53 (the tenant's day), §CORE-66 (a date we cannot read is refused, never
+respelled). The other half of a trade-in: §COMMCALC-01.

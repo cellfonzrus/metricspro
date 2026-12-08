@@ -267,6 +267,9 @@ export const ROUTES: RouteEntry[] = [
   { path: '/commcalc/targets/report-cards', aliases: ['report card', 'report cards', 'dm scorecard', 'manager scorecard', 'dm accountability', 'targets met'] },
   { path: '/commcalc/targets/settings' },
   { path: '/commcalc/tax-collected' },
+  // Aliases, not just the path: nobody searching for this types "trade-in returns". They type
+  // what the problem is — a phone that has to go back, and a date it has to go back by.
+  { path: '/commcalc/trade-in-returns', aliases: ['trade in', 'trade-in', 'send back', 'send phones back', 'phones to send back', 'return phone', 'returns due', 'overdue phone', 'trade in deadline'] },
   { path: '/commcalc/upload' },
   { path: '/commcalc/upload/wizard' },
   { path: '/commcalc/vendor-rebates' },

@@ -602,6 +602,12 @@ INGEST_TABLES_BY_MODULE = {
         # closing (commcalc.closing_metric_line, mig 1072) and never merged into it: merging them
         # would destroy the comparison the feed exists for.
         "portal_metric_day",
+        # Trade-in return portal (owner ask 2026-12-07, mig 1149). Which traded-in handsets a store
+        # still owes back, pulled by the shared portal loop (index §COMMCALC-105). It is the PORTAL's
+        # claim about a physical device, kept beside — never merged into — the till record that says a
+        # trade-in happened (§COMMCALC-01): merging them would destroy the ability to say which of the
+        # two we are reading, and only one of them is money. NO money path reads this table.
+        "trade_in_return",
         # Per-line vendor rebate/commission history (mig 1005), landed by the mapped ingest
         # (/commcalc/upload-mapped). A LANDING ZONE: earned_amount is what the carrier owes,
         # collected_amount what it has paid, and no P&L / GP / payout / balance-sheet path reads it
@@ -991,6 +997,11 @@ DATA_DATE_COLUMN_BY_TABLE = {
     # Day-keyed from the first row it ever lands: the report is about a business day, and the pull
     # deliberately ends YESTERDAY because a day that has not closed is a figure that still moves.
     "portal_metric_day": "business_date",
+    # Day-keyed on the day the device was TAKEN IN — which is the day the house cut-off counts
+    # forward from, and the only date every row of this feed can carry. Deliberately NOT the due
+    # date: that one is nullable (its absence is the owner's own case) and a feed dated by a column
+    # that is sometimes empty is a feed whose freshness cannot be measured.
+    "trade_in_return": "trade_date",
     "merchant_settlement_batch": None,
     "pos_builtin_daily_sales": None,
     "raw_sales_product": None,
@@ -1141,6 +1152,11 @@ NO_MONTH_COLUMN_REASONS = {
     "merchant_settlement_day": "one row per processor business day — `business_date` is its month fact",
     "portal_metric_day": ("one row per store-day-worker-category — `business_date` is its month fact; "
                           "a re-pull restates a day on the natural key, it never replaces a period"),
+    "trade_in_return": ("one row per device-return — `trade_date` is its month fact, and it is "
+                        "NULLABLE: a row the portal dated with neither a trade-in date nor a due "
+                        "date is reported as undated rather than filed under a month it was never "
+                        "told. A re-pull restates a return on its reference, it never replaces a "
+                        "period"),
     "merchant_settlement_batch": "one row per processor batch — dated by its own batch day",
     ASSET_LEDGER: "the distributor's unit ledger — `acquired_date` is the row's only month fact",
 }
@@ -1297,6 +1313,7 @@ FEED_LABEL_BY_TABLE = {
     EPAY_DAILY: "Settlement transactions",
     "merchant_settlement_day": "Card settlement by day",
     "portal_metric_day": "Portal report by category",
+    "trade_in_return": "Trade-in returns (devices to send back)",
     "merchant_settlement_batch": "Card settlement by batch",
     "raw_sales_product": "Sales by product",
     "raw_sales_invoice": "Sales by invoice",
