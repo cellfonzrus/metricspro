@@ -701,8 +701,12 @@ def _compute_day_boost(client, org_id, period, lines, cfg, smap, source_table):
         except Exception:
             return []
 
-    cfg_rows = _fetch("payout_config", period_filter=True)
-    pcfg = cfg_rows[0] if cfg_rows else {}
+    # WHICH ROW GOVERNS THIS MONTH is `boost_terms.config_in_force`'s question (index §COMMCALC-107).
+    # This read took the ONE row for the period, so a day in a month nobody had re-declared accrued at
+    # the house code defaults while the monthly run... did the same thing, wrongly, from the same
+    # defect — the ACCRUAL and the MONTH must agree, and they now agree through one home.
+    from app.modules.commcalc import boost_terms as _bt_accrual
+    pcfg = _bt_accrual.cfg_in_force(client, org_id, period)
     try:
         _acfg = _r._accessory_config(client, org_id)
         pcfg = {**pcfg,

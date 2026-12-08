@@ -137,9 +137,17 @@ GATHER = body_of(ROUTER, "_calc_inputs")
 ok("c1 _calc_inputs exists", bool(GATHER))
 ok("c2 it threads the declarations into cfg",
    "'boostapp_basis_declarations':" in GATHER)
+# Since §COMMCALC-107 (2026-12-08) the ROW-level read is unfiltered too — the payout-config
+# carry-forward needs the same declaration history this basis needs — so the declarations are the
+# SAME list (`cfg_rows`) rather than a second round trip for the same rows. Either spelling is
+# accepted, and what is CHECKED is the fact: the list handed over was read with NO period filter.
+UNFILTERED_READ = re.compile(r"cfg_rows\s*=\s*fetch\('payout_config'\)")
 ok("c3 the declarations read carries NO period filter — a period filter IS the defect restored",
-   re.search(r"'boostapp_basis_declarations':\s*fetch\('payout_config'\)", GATHER) is not None,
-   "the read must be fetch('payout_config') with no filter argument")
+   (re.search(r"'boostapp_basis_declarations':\s*fetch\('payout_config'\)", GATHER) is not None
+    or (re.search(r"'boostapp_basis_declarations':\s*cfg_rows", GATHER) is not None
+        and UNFILTERED_READ.search(GATHER) is not None)),
+   "the declarations must come from an UNFILTERED fetch('payout_config') — directly, or as the "
+   "same unfiltered cfg_rows the §COMMCALC-107 carry-forward reads")
 ok("c4 …and it goes through the same org-scoped reader as every other input (fetch), never a raw "
    "client call", "fetch('payout_config')" in GATHER
    and "table('payout_config')" not in GATHER)
@@ -218,10 +226,12 @@ def fires(label, cond):
 fires("the engine going back to the single-row read",
       "_kpi_failing.basis_in_force(" in FN.replace("_kpi_failing.basis_in_force(",
                                                    "_kpi_failing.resolve_boostapp_basis("))
+_SABOTAGED = GATHER.replace("fetch('payout_config')",
+                            "fetch('payout_config', {'period': _pvariants(period)})")
 fires("the gathering period-filtering the declarations",
-      re.search(r"'boostapp_basis_declarations':\s*fetch\('payout_config'\)",
-                GATHER.replace("fetch('payout_config')",
-                               "fetch('payout_config', {'period': _pvariants(period)})")) is not None)
+      (re.search(r"'boostapp_basis_declarations':\s*fetch\('payout_config'\)", _SABOTAGED) is not None
+       or (re.search(r"'boostapp_basis_declarations':\s*cfg_rows", _SABOTAGED) is not None
+           and UNFILTERED_READ.search(_SABOTAGED) is not None)))
 fires("the gathering dropping the declarations altogether",
       "'boostapp_basis_declarations':" in GATHER.replace("'boostapp_basis_declarations':", "'x':"))
 fires("a second module walking the rows itself",

@@ -37,8 +37,11 @@ targets are resolved against. The document builder and the pay engine both impor
 # ── THE DEFAULTS ──────────────────────────────────────────────────────────────────────────────────
 # What a key means when the tenant's `commcalc.payout_config` row does not carry it. These are the
 # engine's own literals, not a fresh opinion about what Boost pays. `frontend/.../commcalc/settings`
-# holds a display copy for its editor's empty state; `GET /commcalc/payout-terms/{period}` serves
-# THESE, so a surface that wants the real answer asks rather than guessing.
+# holds a display copy for its editor's empty state; `GET /commcalc/config/{period}` serves what is IN
+# FORCE (`config_in_force` below, with its provenance), so a surface that wants the real answer asks
+# rather than guessing. They are the fallback of LAST resort: since 2026-12-08 a month with no row of
+# its own inherits the latest EARLIER row the org declared, and only an org that has declared nothing
+# at all is paid on these.
 DEFAULTS = {
     "upgrade_flat": 20,
     "premium_flat": 5,
@@ -53,6 +56,31 @@ DEFAULTS = {
     "t75": 5,
     "t75pct": 0.75,
     "t50pct": 0.50,
+}
+
+
+# THE SAME DEFAULTS, KEYED BY THE `payout_config` COLUMN that stores each one. `DEFAULTS` above is
+# keyed by the RESOLVED term name the engine uses (`setup_rate`, `t100`); a surface that works in
+# stored-column space (the what-if simulator's rate template) needs the identical numbers under the
+# column names. Derived from `DEFAULTS`, never written out again, so the two cannot drift — a second
+# copy in column space is what `whatif._RATE_DEFAULTS` was until 2026-12-08.
+COLUMN_DEFAULTS = {
+    "upgrade_flat": DEFAULTS["upgrade_flat"],
+    "premium_flat": DEFAULTS["premium_flat"],
+    "byod_flat": DEFAULTS["byod_flat"],
+    "byod_extra_spiff": DEFAULTS["byod_extra"],
+    "trade_in_spiff": DEFAULTS["trade_in_spiff"],
+    "acima_spiff": DEFAULTS["acima_spiff"],
+    "acc_rate": DEFAULTS["acc_rate"],
+    "setup_fee_rate": DEFAULTS["setup_rate"],
+    "acc_target_pct": DEFAULTS["acc_target_pct"],
+    "tier_100_min_kpis": DEFAULTS["t100"],
+    "tier_75_min_kpis": DEFAULTS["t75"],
+    "tier_75_pct": DEFAULTS["t75pct"],
+    "tier_50_pct": DEFAULTS["t50pct"],
+    # Not a rate: the switch that turns the KPI ladder off. Stored as a boolean column, and OFF is
+    # the house posture (`resolve_terms` reads it with the same `bool(cfg.get(...), False)` rule).
+    "straight_line": False,
 }
 
 
@@ -119,3 +147,138 @@ def resolve_kpi_targets(cfg, kpi_defs):
         if _t:
             out[_k] = _t
     return out
+
+
+# ── WHICH ROW GOVERNS THIS MONTH — because a DECLARATION must not evaporate when a month turns over ──
+# MEASURED DEFECT, production, 2026-12-08 (owner report: *"For Cellfonz rus the upgrade commission by
+# default comes at $20 per upgrade we need that to be zero by default for all coming months going
+# forward and also for November"*). `payout_config` is keyed (org_id, period) and every caller read the
+# ONE row for the period it was asked about. Cellfonz R Us declared `upgrade_flat = 0` in April, June,
+# July, August, September AND October 2026 — and had no NOVEMBER row, because nobody re-declares a rate
+# that has not changed. `GET /config/November 2026` therefore returned `{}`, `resolve_terms({})` gave
+# the DEFAULTS above, and November was calculated at the house $20: $9,420.00 of upgrade commission on
+# 471 upgrade acts across 37 reps, where October's 655 acts paid $0.00. `trade_in_spiff` moved the same
+# way ($1,940.00 at 20 against $485.00 at the declared 5).
+#
+# THE CLASS, not the instance (CLAUDE.md 2026-09-20). "Which terms govern this month" had TWO answers —
+# the row for that exact month, or the house CODE LITERALS when none existed — and the second one
+# CONTRADICTS every month the tenant actually declared. Inserting a November row would copy October's
+# declaration into data (the role_home/landing anti-pattern, §CORE-56) and December would break
+# identically, every month, forever. A rate is a POLICY: it stands until it is changed. So the question
+# gets ONE home, here, and the answer is the LATEST DECLARATION AT OR BEFORE the period — the shape
+# `kpi_failing.basis_in_force` already uses for ONE COLUMN of this same table, generalised to the ROW.
+#
+# WHAT IS DELIBERATELY NOT CHANGED:
+#   · the DEFAULTS above stay the house policy for a tenant that has declared NOTHING (Luxelink, Vzone
+#     and NY LOGISTICS hold zero rows: their read is byte-identical to before this existed);
+#   · a month EARLIER than every declared row keeps the DEFAULTS, so no closed month is re-scored
+#     backwards by shipping this (the property the per-period row was added for);
+#   · an EXACT row always wins, so declaring a month still overrides what it would have inherited.
+#
+# PERIOD COMPARISON GOES THROUGH THE PERIOD ONE HOME (`account/_period`, index §19.47 / §CORE-66). This
+# module does not parse a month: ordering months with a private parser is how 'Sept 2026' and '2026-9'
+# became orphans elsewhere, and a month name with NO YEAR ('november') is REFUSED here rather than
+# ordered — `parse_period` answers (11, 0) for it, which would sort before every real month and quietly
+# hand back the DEFAULTS instead of saying the period is unusable.
+IN_FORCE_EXACT = "exact"            # the month declared its own row
+IN_FORCE_INHERITED = "inherited"    # carried forward from the latest earlier declaration
+IN_FORCE_NONE = "none"              # nothing declared at or before it → DEFAULTS
+IN_FORCE_REFUSED = "refused"        # a month name with no year — unusable, never ordered
+
+
+def _in_force_answer(basis, config, declared_in, period, refusal=""):
+    return {"basis": basis, "config": dict(config or {}), "declared_in": declared_in,
+            "period": period, "refusal": refusal}
+
+
+def config_in_force(rows, org_id, period):
+    """WHICH `commcalc.payout_config` row governs `period` for `org_id` → dict. PURE, never raises.
+
+    `rows` = payout_config rows (any order, any period spelling, ANY org — this filters). Returns::
+
+        {"basis":       IN_FORCE_EXACT | IN_FORCE_INHERITED | IN_FORCE_NONE | IN_FORCE_REFUSED,
+         "config":      the governing row as a COPY ({} when nothing governs → resolve_terms DEFAULTS),
+         "declared_in": the canonical period whose row it is ('October 2026'), or None,
+         "period":      the canonical spelling of the period asked about,
+         "refusal":     the sentence a surface refuses with (IN_FORCE_REFUSED only), else ''}
+
+    THE RULES, stated once so no caller re-decides them:
+
+      · `org_id` is REQUIRED and is matched on the row (owner directive 2026-10-30): a caller that has
+        not asked WHICH TENANT must not be able to answer, and a row carrying no `org_id` — or another
+        tenant's — can never become this tenant's rates.
+      · an EXACT row for the period wins. Where a month is stored under BOTH spellings, the CANONICAL
+        'Month YYYY' row wins deterministically regardless of row order (the rule `_calc_inputs` used
+        to apply privately).
+      · otherwise the row for the latest STRICTLY EARLIER period the org declared is carried forward,
+        and `declared_in` names it so no surface can show it as this month's own declaration.
+      · a row whose period cannot be read as a month can never win — neither exactly nor by carry.
+      · nothing at or before the period → `{}`, which `resolve_terms` reads as the house DEFAULTS. This
+        is byte-identical to what every caller got before this function existed.
+      · a month name with NO YEAR is REFUSED (§CORE-66) and carries the one home's own sentence.
+      · 'Q3' / '' / None are not month-periods at all: left alone, exactly as before (IN_FORCE_NONE).
+    """
+    from app.modules.account import _period as _pd
+
+    raw = "" if period is None else str(period).strip()
+    if _pd.period_shape(raw) == _pd.SHAPE_MONTH_NO_YEAR:
+        return _in_force_answer(IN_FORCE_REFUSED, {}, None, raw,
+                                _pd.incomplete_period_reason(raw))
+    asked = _pd.canonical_period(raw)
+    asked_m, asked_y = _pd.parse_period(raw)
+    if not (1 <= asked_m <= 12 and asked_y):
+        return _in_force_answer(IN_FORCE_NONE, {}, None, asked)
+    asked_key = asked_y * 100 + asked_m
+
+    exact, exact_canon_spelling = None, False
+    best, best_key, best_canon = None, None, None
+    for row in rows or ():
+        if not isinstance(row, dict):
+            continue
+        if str(row.get("org_id") or "") != str(org_id or "\0"):
+            continue
+        rp = str(row.get("period") or "").strip()
+        rm, ry = _pd.parse_period(rp)
+        if not (1 <= rm <= 12 and ry):
+            continue                      # a period this platform cannot place never governs a month
+        key = ry * 100 + rm
+        canon = _pd.canonical_period(rp)
+        if key == asked_key:
+            # Both spellings of one month may be stored. The canonical row wins, in either order.
+            if exact is None or (rp == canon and not exact_canon_spelling):
+                exact, exact_canon_spelling = row, (rp == canon)
+        elif key < asked_key and (best_key is None or key > best_key):
+            best, best_key, best_canon = row, key, canon
+    if exact is not None:
+        return _in_force_answer(IN_FORCE_EXACT, exact, asked, asked)
+    if best is not None:
+        return _in_force_answer(IN_FORCE_INHERITED, best, best_canon, asked)
+    return _in_force_answer(IN_FORCE_NONE, {}, None, asked)
+
+
+def read_config_in_force(client, org_id, period):
+    """THE ONE READ of "this org's governing payout_config row for this period" → `config_in_force`'s
+    answer. The only impure function here: the Supabase client is INJECTED (this module imports no DB
+    driver), so the proof harness drives it with a fake.
+
+    It fetches the org's rows WITHOUT a period filter on purpose — the carry-forward above needs the
+    org's declaration history, and a `.in_("period", …)` read of one month is precisely the private
+    answer this home replaces. Org-scoped IN THE QUERY (`.eq("org_id", …)`) as well as in the resolver.
+    A failing read degrades to "nothing declared", never raises: a config read has never been allowed
+    to 500 a pay page, and `{}` is the behaviour every caller already had on failure.
+    """
+    from app.modules.core import relation_home as _relation_home
+
+    try:
+        rows = (_relation_home.reader(client, "payout_config")
+                .eq("org_id", org_id).limit(500).execute().data) or []
+    except Exception:
+        rows = []
+    return config_in_force(rows, org_id, period)
+
+
+def cfg_in_force(client, org_id, period):
+    """Just the governing row (`read_config_in_force(...)["config"]`) — for the callers that need the
+    rates and not the provenance. A surface that SHOWS the terms to a human uses the full answer, so it
+    can say the row was inherited and from which month."""
+    return read_config_in_force(client, org_id, period)["config"]

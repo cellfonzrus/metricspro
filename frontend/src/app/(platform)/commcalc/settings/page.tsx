@@ -140,12 +140,26 @@ export default function SettingsPage() {
   const [structureMsg, setStructureMsg] = useState('')
   const [history, setHistory] = useState<any[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
+  // 'exact' | 'inherited' | 'none' — which month's declaration the rates on screen are, per the server.
+  const [inForce, setInForce] = useState('')
+  const [declaredIn, setDeclaredIn] = useState('')
 
   useEffect(() => {
     api(`/api/v1/commcalc/stores?org_id=${ORG_ID}`)
       .then(setStoreList).catch(console.error)
+    // WHERE THESE RATES CAME FROM (index §COMMCALC-107). The server answers with the row IN FORCE —
+    // this month's own declaration, else the latest earlier one, carried forward — plus `_in_force` /
+    // `_declared_in`. An inherited row is NEVER shown as if this month had declared it, and saving one
+    // back is an explicit act (the button says so), never a silent copy of another month's rates.
     api(`/api/v1/commcalc/config/${encodeURIComponent(period)}?org_id=${ORG_ID}`)
-      .then(data => { if (data && Object.keys(data).length > 0) setCfg({ ...DEFAULTS, ...data }) })
+      .then(data => {
+        if (!data) return
+        setInForce(String(data._in_force || ''))
+        setDeclaredIn(String(data._declared_in || ''))
+        const { _in_force, _declared_in, _period, ...row } = data
+        if (Object.keys(row).length > 0) setCfg({ ...DEFAULTS, ...row })
+        else setCfg(DEFAULTS)
+      })
       .catch(console.error)
       .finally(() => setLoading(false))
   }, [period])
@@ -348,11 +362,30 @@ export default function SettingsPage() {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {saved && <span style={{ color: 'var(--green)', fontSize: 13 }}>✅ Saved & recalculating…</span>}
             <button className="btn btn-primary" onClick={save} disabled={saving}>
-              {saving ? '...' : '💾 Save Settings'}
+              {saving ? '...' : (inForce === 'exact' ? '💾 Save Settings'
+                                 : `💾 Declare these rates for ${period}`)}
             </button>
           </div>
         )}
       </div>
+
+      {['rates','kpi','tier'].includes(activeTab) && inForce === 'inherited' && (
+        <div style={{ background: 'var(--c-bg-eff6ff)', border: '1px solid var(--c-bg-bfdbfe)', borderRadius: 10,
+                      padding: '10px 16px', marginBottom: 16, fontSize: 13 }}>
+          <strong>These rates were last changed in {declaredIn} and still apply.</strong>{' '}
+          Nothing has been declared separately for {period}, so {period} is paid on {declaredIn}&apos;s
+          rates — this is what the calculation uses. Change a figure and save to declare new rates for {period};
+          until then nothing is stored under {period}.
+        </div>
+      )}
+      {['rates','kpi','tier'].includes(activeTab) && inForce === 'none' && !loading && (
+        <div style={{ background: 'var(--c-bg-fefce8)', border: '1px solid var(--c-bg-fde047)', borderRadius: 10,
+                      padding: '10px 16px', marginBottom: 16, fontSize: 13, color: 'var(--c-fg-92400e)' }}>
+          <strong>No rates have ever been declared for this tenant.</strong> The figures below are the
+          platform defaults, which is what a payout for {period} would be calculated on. Save to declare
+          your own.
+        </div>
+      )}
 
       {/* Classification settings pointer — the accessory / box / bill-payment / contract-type definition
           lives in the Sales Report ⚙️ modal (kept there for easy access); it's permission-gated

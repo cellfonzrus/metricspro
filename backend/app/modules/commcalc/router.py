@@ -17350,20 +17350,21 @@ def _calc_inputs(client, org_id, period):
     dlar_store = fetch('raw_dlar_store', {'period': _pvariants(period)})
     catalog    = fetch('raw_catalog')
     pay_cats   = fetch('payment_categories')
-    cfg_rows   = fetch('payout_config', {'period': _pvariants(period)})
+    cfg_rows   = fetch('payout_config')
     store_map  = fetch('store_mapping')
     name_map   = fetch('name_map')
     shifts     = fetch('storeops_shifts') if False else []  # use storeops schema when migrated
     employees  = fetch('employees')
     stores     = fetch('stores')
     
-    # payout_config is now period-spelling tolerant (.in_ above), so a month could return rows under
-    # BOTH 'July 2026' and '2026-07'. cfg_rows[0] wins, but dedupe defensively: if both spellings have
-    # a row, prefer the one stored under the sweep-canonical 'Month YYYY' spelling (what May/June + the
-    # sweeps write) so the winner is deterministic regardless of row order.
-    _cfg_canon = _canon_period(period)
-    cfg = (next((r for r in cfg_rows if str(r.get('period', '')).strip() == _cfg_canon), None)
-           or (cfg_rows[0] if cfg_rows else {}))
+    # WHICH ROW GOVERNS THIS MONTH is `boost_terms.config_in_force`'s question, not this function's
+    # (index §COMMCALC-107). This used to read the ONE row for the exact period and fall to `{}` — so a
+    # month the tenant had not re-declared was PAID at the house code defaults: November 2026 paid
+    # $9,420.00 of upgrade commission at $20/act against Cellfonz's declared $0. The rows are fetched
+    # unfiltered above because the carry-forward needs the org's declaration history; the spelling
+    # dedupe (canonical row wins, deterministically, in either row order) moved into the home with it.
+    _cfg_in_force = _bt.config_in_force(cfg_rows, org_id, period)
+    cfg = _cfg_in_force['config']
     # Thread the configurable accessory classification (mig 092) into the money path so commission
     # accessory pay uses the same department/category rules as the reports (default 'Ondigo').
     _acfg = _accessory_config(client, org_id)
@@ -17411,8 +17412,10 @@ def _calc_inputs(client, org_id, period):
            # October (NULL) and November (no row) fell back to a denominator the portal stopped sending
            # in July 2026, blanking Carrier App % on every rep. The engine dereferences
            # `kpi_failing.basis_in_force` over these rows; the read is the same org-scoped
-           # `payout_config` read as `cfg_rows`, without the period filter.
-           'boostapp_basis_declarations': fetch('payout_config')}
+           # `payout_config` read as `cfg_rows`, which since §COMMCALC-107 is itself unfiltered
+           # (the row-level carry-forward needs the same history), so this is the SAME list rather
+           # than a second round trip for the same rows.
+           'boostapp_basis_declarations': cfg_rows}
 
     # Resolve payment categories
     cat_map = {r['description'].strip(): r['category'] for r in pay_cats if r.get('description')}
@@ -17433,7 +17436,11 @@ def _calc_inputs(client, org_id, period):
     return {"fetch": fetch, "sales": sales, "pay_detail": pay_detail, "mi_rows": mi_rows, "dlar_rep": dlar_rep,
             "dlar_store": dlar_store, "catalog": catalog, "pay_cats": pay_cats, "cfg_rows": cfg_rows,
             "store_map": store_map, "name_map": name_map, "shifts": shifts, "employees": employees,
-            "stores": stores, "cfg": cfg, "cat_map": cat_map, "valid": valid, "carrier_mode": carrier_mode}
+            "stores": stores, "cfg": cfg, "cat_map": cat_map, "valid": valid, "carrier_mode": carrier_mode,
+            # WHERE THE RATES CAME FROM (§COMMCALC-107) — exact row, inherited from an earlier month,
+            # or nothing declared. Carried alongside `cfg` so a status/audit surface can say which
+            # month's declaration a run was paid on without asking the table a second time.
+            "cfg_in_force": _cfg_in_force}
 
 
 def _calc_rep_rows(inp, period):
@@ -19050,9 +19057,10 @@ def get_kpi_failing(period: str, authorization: str = Header(default=""), org_id
     client = sb()
     from app.modules.commcalc import kpi_failing as _kpif
     kpi_defs = _kpi_defs(org_id)
-    cfg_rows = (client.schema('commcalc').table('payout_config').select('*')
-                .eq('org_id', org_id).in_('period', _pvariants(cperiod)).limit(1).execute().data) or []
-    cfg = cfg_rows[0] if cfg_rows else {}
+    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-107): the month's own
+    # row, else the latest earlier one this org declared. Reading only the exact month served the
+    # house code defaults for any month nobody re-declared — the November 2026 defect.
+    cfg = _bt.cfg_in_force(client, org_id, cperiod)
     # Same resolution as /coaching: config column value wins, else the metric's carrier default.
     targets = {k: (safe_float(cfg.get(col)) or (safe_float(dv) if dv is not None else 0.0))
                for (k, _l, col, dv) in kpi_defs}
@@ -19660,10 +19668,24 @@ async def flags_key_health(period: str, authorization: str = Header(default=""),
 
 @router.get("/config/{period}")
 def get_config(period: str, org_id: str = "00000000-0000-0000-0000-000000000001"):
-    client = sb()
-    r = client.schema('commcalc').table('payout_config').select('*').eq('org_id', org_id).in_('period', _pvariants(period)).limit(1).execute()
-    if r.data: return r.data[0]
-    return {}
+    """The payout terms IN FORCE for `period` — the month's own row, else the latest earlier one the
+    org declared, carried forward and LABELLED as inherited (index §COMMCALC-107).
+
+    This used to read the ONE row for the exact month and return `{}` when there was none, so a month
+    nobody re-declared was served the house code DEFAULTS — which contradicted every month the tenant
+    had declared (November 2026 paid $20/upgrade against Cellfonz's declared $0). The answer comes from
+    `boost_terms.config_in_force`, the same home the PAY ENGINE reads, so this page can never show a
+    rate the engine does not pay.
+
+    An inherited row is NEVER presented as the month's own: `_in_force` / `_declared_in` say where it
+    came from, and `PUT /config/{period}` strips those keys so the editor cannot silently store a copy
+    of another month's declaration.
+    """
+    answer = _bt.read_config_in_force(sb(), org_id, period)
+    if answer["basis"] == _bt.IN_FORCE_REFUSED:
+        raise HTTPException(400, answer["refusal"])
+    return {**answer["config"], "_in_force": answer["basis"],
+            "_declared_in": answer["declared_in"], "_period": answer["period"]}
 
 @router.put("/config/{period}")
 def save_config(period: str, config: dict, org_id: str = "00000000-0000-0000-0000-000000000001"):
@@ -19672,6 +19694,11 @@ def save_config(period: str, config: dict, org_id: str = "00000000-0000-0000-000
     # 'July 2026' already exists made a SECOND rate row for the same month — and `get_config` reads
     # with `_pvariants(...).limit(1)`, so which rates the calculation used would come down to row
     # order. Canonicalised through the one home (index §19.47).
+    #
+    # `get_config` now labels an INHERITED row (§COMMCALC-107), and the editor round-trips what it
+    # loaded. Those labels are provenance, not columns: they are stripped here so a save stores the
+    # rates the human saw and nothing else (an unknown column would 400 the upsert in any case).
+    config = {k: v for k, v in (config or {}).items() if not str(k).startswith('_')}
     config.update({'period': _canon_period(period), 'org_id': org_id})
     r = client.schema('commcalc').table('payout_config').upsert(config, on_conflict='org_id,period').execute()
     return r.data[0] if r.data else config
@@ -22233,24 +22260,23 @@ def _boost_payout_structure_doc(client, org_id, carriers, tenant, period=""):
     """The payout-structure document model for a tenant paid by the Boost KPI-tier engine.
 
     Reads the SAME two things the pay engine reads for that period and nothing else: the
-    `payout_config` row (`GET /config/{period}`'s query, spelling-agnostic via `_pvariants`) and the
+    `payout_config` row IN FORCE for it (`boost_terms.read_config_in_force` — the month's own row, else
+    the latest earlier declaration, §COMMCALC-107) and the
     tenant's KPI definitions (`_kpi_defs`, the registry the engine scores against — so the document
     prints THIS tenant's metric labels, not the built-in seven's). `payout_structure.build_boost_doc`
     resolves both through `boost_terms`, the one home `calc_rep_commissions` itself now reads.
 
-    A tenant with no row for the period still gets a correct document: `{}` resolves to the house
-    defaults, which ARE what that tenant would be paid.
+    A tenant with no row for the period still gets a correct document: it inherits the latest earlier
+    declaration, and the document SAYS which month that was; a tenant that has declared nothing at all
+    resolves `{}` to the house defaults, which ARE what that tenant would be paid.
     """
     from app.modules.commcalc import payout_structure as _ps
 
     label = _boost_period_label(period)
-    cfg = {}
-    try:
-        r = (client.schema("commcalc").table("payout_config").select("*")
-             .eq("org_id", org_id).in_("period", _pvariants(label)).limit(1).execute().data) or []
-        cfg = r[0] if r else {}
-    except Exception:
-        cfg = {}
+    # THE ROW THAT GOVERNS THIS MONTH (§COMMCALC-107), not the row stored under its name: a handout for
+    # a month nobody re-declared used to print the house code defaults — a rate the engine does not pay.
+    _in_force = _bt.read_config_in_force(client, org_id, label)
+    cfg = _in_force["config"]
     default_carrier = next((c for c in (carriers or []) if c.get("is_default")), None)
     try:
         defs = _kpi_defs(org_id, (default_carrier or {}).get("id"))
@@ -22259,7 +22285,8 @@ def _boost_payout_structure_doc(client, org_id, carriers, tenant, period=""):
     engine_label = ((default_carrier or {}).get("name")
                     or (default_carrier or {}).get("code") or "Boost")
     return _ps.build_boost_doc(cfg, defs, tenant_name=tenant, period=label,
-                               engine_label=engine_label)
+                               engine_label=engine_label,
+                               declared_in=_in_force["declared_in"] or "")
 
 
 # ── HOW THE RATES HAVE MOVED (owner directive 2026-10-05) ─────────────────────────────────────────
@@ -22277,6 +22304,11 @@ def payout_terms_history(org_id: str = ORG_ID, limit: int = 24):
     so the page can show movement without re-deriving the comparison in the browser — the comparison
     is over RESOLVED terms, so a period that only stopped storing a column is correctly shown as
     unchanged when its default matches.
+
+    EVERY ROW HERE IS A DECLARATION, and that is the whole list: a month that does not appear was never
+    declared and is paid on the latest declaration BEFORE it (`boost_terms.config_in_force`, index
+    §COMMCALC-107) — not on the house defaults, as it was until 2026-12-08. `carry_forward` says so to
+    the page so it never reads a gap as a rate reset.
     """
     require_org(org_id)
     from app.modules.commcalc import boost_terms as _bt
@@ -22307,7 +22339,11 @@ def payout_terms_history(org_id: str = ORG_ID, limit: int = 24):
                     "terms": terms, "changed": changed})
         prev = terms
     out.reverse()
-    return {"periods": out[:max(1, int(limit or 24))], "defaults": _bt.DEFAULTS, "ready": True}
+    return {"periods": out[:max(1, int(limit or 24))], "defaults": _bt.DEFAULTS, "ready": True,
+            "carry_forward": True,
+            "carry_forward_note": ("Each period above is a declaration. A month with no entry is paid "
+                                   "on the most recent declaration before it; the defaults apply only "
+                                   "to a tenant that has never declared any.")}
 
 
 @router.get("/commission-plans/payout-structure")
@@ -29032,13 +29068,11 @@ def _month_focus_targets(client, org_id, period):
 def _month_focus_live_spiffs(client, org_id, period):
     """The names on `payout_config.custom_spiffs` for this period — the MONEY side of the
     reconciliation. READ ONLY; this subsystem never writes the pay config."""
-    try:
-        rows = (client.schema("commcalc").table("payout_config").select("custom_spiffs")
-                .eq("org_id", org_id).in_("period", _pvariants(period)).limit(1).execute().data) or []
-    except Exception:
-        return []
+    # THE GOVERNING ROW (§COMMCALC-107) — a month that inherited its rates inherited its spiffs with
+    # them, so the reconciliation compares against the spiffs the engine would actually pay.
+    _cfg = _bt.cfg_in_force(client, org_id, period)
     out = []
-    for cs in ((rows[0].get("custom_spiffs") if rows else None) or []):
+    for cs in (_cfg.get("custom_spiffs") or []):
         if isinstance(cs, dict) and str(cs.get("name") or "").strip():
             out.append(str(cs["name"]).strip())
     return out
@@ -33192,11 +33226,11 @@ def _targets_trending_by_code(client, org_id, period, today=None, open_days_by_c
 
 
 def _byod_pct_default(client, period, org_id=ORG_ID):
+    # THE GOVERNING ROW (§COMMCALC-107): a target declared in October still applies in November.
     try:
-        r = (client.schema('commcalc').table('payout_config')
-             .select('kpi_byod_target').eq('org_id', org_id).in_('period', _pvariants(period)).limit(1).execute().data) or []
-        if r and r[0].get('kpi_byod_target') is not None:
-            return safe_float(r[0]['kpi_byod_target'])
+        _cfg = _bt.cfg_in_force(client, org_id, period)
+        if _cfg.get('kpi_byod_target') is not None:
+            return safe_float(_cfg['kpi_byod_target'])
     except Exception:
         pass
     return 35.0
@@ -35880,9 +35914,10 @@ def rep_coaching(period: str, store: Optional[List[str]] = Query(default=None),
     client = sb()
     store_sel = {x.upper() for x in _as_filter_list(store)}
     market_sel = set(_as_filter_list(market))     # market compares EXACT, as it always has
-    cfg_rows = (client.schema('commcalc').table('payout_config')
-                .select('*').eq('org_id', org_id).in_('period', _pvariants(cperiod)).limit(1).execute().data) or []
-    cfg = cfg_rows[0] if cfg_rows else {}
+    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-107): the month's own
+    # row, else the latest earlier one this org declared. Reading only the exact month served the
+    # house code defaults for any month nobody re-declared — the November 2026 defect.
+    cfg = _bt.cfg_in_force(client, org_id, cperiod)
     # ONE read of the KPI definitions for the whole request. This used to be re-read INSIDE the
     # per-rep loop below — an N+1 (one commcalc.carrier_kpi_metric round trip per rep) on a hot page,
     # and a latent unhandled 500: _kpi_defs falls back to ACTION_KPI_DEFS when its read fails, so a
@@ -38887,13 +38922,8 @@ def _prod_kpi_by_rep(client, org_id, period, cmap):
     KPI = [('atu', 'kpi_atu', 'kpi_atu_target', 55.0), ('protect', 'kpi_protect', 'kpi_protect_target', 80.0),
            ('byod', 'kpi_byod', 'kpi_byod_target', 35.0), ('familyplan', 'kpi_familyplan', 'kpi_familyplan_target', 45.0),
            ('tmr3', 'kpi_tmr3', 'kpi_tmr3_target', 70.0), ('aal', 'kpi_aal', 'kpi_aal_target', 5.0)]
-    cfg = {}
-    try:
-        c = (client.schema('commcalc').table('payout_config').select('*')
-             .eq('org_id', org_id).in_('period', _pvariants(period)).limit(1).execute().data) or []
-        cfg = c[0] if c else {}
-    except Exception:
-        cfg = {}
+    # THE GOVERNING ROW (§COMMCALC-107) — the same one the pay engine scored this month on.
+    cfg = _bt.cfg_in_force(client, org_id, period)
     tgt = {rk: (safe_float(cfg.get(tc)) if cfg.get(tc) is not None else dv) for (rk, sk, tc, dv) in KPI}
     out = {}
     try:
@@ -39658,9 +39688,10 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
     # ── Commission context: KPI targets + each rep's computed tier ($ at risk = the
     #    payout forfeited below tier 1.0 = subtotal × (1 − tier)). Empty/graceful if
     #    commissions haven't been run for the period yet.
-    cfg_rows = (client.schema('commcalc').table('payout_config')
-                .select('*').eq('org_id', org_id).in_('period', _pvariants(period)).limit(1).execute().data) or []
-    cfg = cfg_rows[0] if cfg_rows else {}
+    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-107): the month's own
+    # row, else the latest earlier one this org declared. Reading only the exact month served the
+    # house code defaults for any month nobody re-declared — the November 2026 defect.
+    cfg = _bt.cfg_in_force(client, org_id, period)
     # The same sibling as above — one home for the bar and for the two tier thresholds.
     kpi_targets = _bt.resolve_kpi_targets(cfg, _kpi_defs(org_id))
     _terms = _bt.resolve_terms(cfg)

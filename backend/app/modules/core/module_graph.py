@@ -2090,16 +2090,25 @@ FACTS: dict[str, dict] = {
         },
     },
     'boost_payout_terms': {
-        "question": "What does this tenant's Boost KPI-tier configuration actually pay, and what bar "
-                    "is each measure scored against?",
+        "question": "What does this tenant's Boost KPI-tier configuration actually pay, WHICH stored "
+                    "row governs a given month, and what bar is each measure scored against? "
+                    "`payout_config` is keyed (org_id, period) and a month a tenant has not "
+                    "re-declared has NO row, so reading the exact month alone paid the house code "
+                    "DEFAULTS over the tenant's own standing declaration — November 2026 paid "
+                    "$9,420.00 of upgrade commission at $20/act against Cellfonz R Us's declared "
+                    "$0, measured 2026-12-08. `config_in_force` carries the latest declaration AT "
+                    "OR BEFORE the period forward; a month earlier than every row keeps the "
+                    "defaults, and an exact row always wins.",
         "homes": ('app/modules/commcalc/boost_terms.py',),
-        "index": ('6p',),
+        "index": ('6p', 'COMMCALC-107'),
         "locks": ('harness_boost_terms_lock.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
             'app/modules/commcalc/calculator.py': ('_boost_terms',),
+            'app/modules/commcalc/payout_accrual.py': ('_bt_accrual',),
             'app/modules/commcalc/payout_structure.py': ('_bt',),
             'app/modules/commcalc/router.py': ('_bt',),
+            'app/modules/commcalc/whatif.py': ('_bt',),
         },
     },
     # ── §COMMCALC-37 (owner ask 2026-10-26) — a device's arrival on the shelf has ONE date ──────
@@ -2460,6 +2469,7 @@ FACTS: dict[str, dict] = {
             'app/modules/account/statement_engine.py': ('_period',),
             'app/modules/account/statement_filter.py': ('_per',),
             'app/modules/commcalc/auto_calc.py': ('_pd',),
+            'app/modules/commcalc/boost_terms.py': ('_pd',),
             'app/modules/commcalc/commission_ledger.py': ('_pd',),
             'app/modules/commcalc/discrepancy_appeals.py': ('_pd',),
             'app/modules/commcalc/labour_actuals.py': ('_pk',),
@@ -2518,6 +2528,7 @@ FACTS: dict[str, dict] = {
         "locks": ('harness_relation_home_lock.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
+            'app/modules/commcalc/boost_terms.py': ('_relation_home',),
             'app/modules/commcalc/payout_accrual.py': ('_relation_home',),
             'app/modules/commcalc/router.py': ('_relation_home',),
             'app/modules/core/geo_retention.py': ('_rel',),

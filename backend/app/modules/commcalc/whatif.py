@@ -240,24 +240,25 @@ def _whatif_source_config(client, org_id, carrier_id, carrier_mode):
 
 
 # ─── 1. Activation-mix employee-payout template ────────────────────────────────────────────────────
-_RATE_DEFAULTS = {
-    "premium_flat": 5, "byod_flat": 3, "byod_extra_spiff": 0, "upgrade_flat": 20,
-    "acc_rate": 0.10, "setup_fee_rate": 0.10, "trade_in_spiff": 20, "acima_spiff": 25,
-    "tier_100_min_kpis": 7, "tier_75_min_kpis": 5, "tier_75_pct": 0.75, "tier_50_pct": 0.50,
-    "straight_line": False,
-}
+# THE RATE KEYS THIS TEMPLATE OFFERS, and their house defaults — dereferenced from the ONE home
+# (`boost_terms.COLUMN_DEFAULTS`), never written out here. This dict used to be a second copy of the
+# engine's defaults in stored-column space, so a term the engine changed would have been simulated at
+# the old rate with nothing red (index §COMMCALC-107).
+def _rate_defaults():
+    from app.modules.commcalc import boost_terms as _bt
+    return {k: _bt.COLUMN_DEFAULTS[k] for k in (
+        "premium_flat", "byod_flat", "byod_extra_spiff", "upgrade_flat", "acc_rate",
+        "setup_fee_rate", "trade_in_spiff", "acima_spiff", "tier_100_min_kpis",
+        "tier_75_min_kpis", "tier_75_pct", "tier_50_pct", "straight_line")}
 
 
 def _rates(client, org_id, period):
-    row = {}
-    try:
-        r = (client.schema("commcalc").table("payout_config").select("*")
-             .eq("org_id", org_id).in_("period", _pvariants(period)).limit(1).execute().data) or []
-        if r:
-            row = r[0]
-    except Exception:
-        pass
-    return {k: (dv if row.get(k) is None else row.get(k)) for k, dv in _RATE_DEFAULTS.items()}
+    # WHICH ROW GOVERNS THIS MONTH is the one home's question (§COMMCALC-107): a what-if for a month
+    # nobody re-declared used to simulate at the house code defaults rather than at the rates the
+    # tenant last declared — the November 2026 defect, in the simulator.
+    from app.modules.commcalc import boost_terms as _bt
+    row = _bt.cfg_in_force(client, org_id, period)
+    return {k: (dv if row.get(k) is None else row.get(k)) for k, dv in _rate_defaults().items()}
 
 
 def _rep_key(r):
