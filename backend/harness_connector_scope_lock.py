@@ -237,7 +237,7 @@ BACKEND_RULES = [
      ['row["connector_scope"] = _connector_scope(scope_ctx, row.get("processor"))']),
     ("commcalc/router.py", "the data-source list, the merchant-portal health and the Connectors list ask the registry",
      ["_strip_source_pw(r, prows, sctx)",
-      # A SAVED LOGIN ROW is identified from the ROW, not from its dispatch kind (§COMMCALC-109,
+      # A SAVED LOGIN ROW is identified from the ROW, not from its dispatch kind (§COMMCALC-110,
       # owner 2026-12-08). The pinned string is the WRAPPER that takes the whole row: a call site
       # that goes back to `c.get('sweep_kind')` fails here and in
       # harness_connector_instance_identity.py §D.

@@ -296,7 +296,7 @@ def main():
               "else its own address against the registry's hosts), through "
               "`connector_registry.instance_connector` / `instance_slug` / `scope_for_instance`, by "
               "every surface. A placeholder dispatch kind is not an identity. See index "
-              "§COMMCALC-109.")
+              "§COMMCALC-110.")
         sys.exit(1)
     print("\nOK — a saved login is identified from its own row, the same way on every surface, for "
           "every tenant, with no declaration read while identifying it.")

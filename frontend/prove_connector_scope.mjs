@@ -60,7 +60,7 @@ const SEED_FILES = readdirSync(MIG_DIR)
 must(SEED_FILES.length >= 1, 'no connector-registry seed migration found')
 // A migration matching the name is not necessarily a SEED: 1138 only re-scopes an existing row, and
 // it has no INSERT at all — before 2026-12-08 this proof crashed on it rather than skipping it (and
-// nothing noticed, because no CI job runs this file; §COMMCALC-109). A file that does hold the seed's
+// nothing noticed, because no CI job runs this file; §COMMCALC-110). A file that does hold the seed's
 // INSERT is still never skipped: the backend lock pins every file in connector_registry.MIGRATIONS
 // against the pattern above, so a seed this cannot read fails the build there.
 const SEED_MARKER = 'sort_order, notes) VALUES'
@@ -123,7 +123,7 @@ ck("'checking' until the config has loaded", scopeState({ applies: false }, fals
 ck("'unknown' for an older backend / a failed read (never hides the surface)", scopeState(undefined, true) === 'unknown' && scopeState(null, true) === 'unknown' && scopeState({}, true) === 'unknown')
 ck("'not_defined' when the registry withholds it; 'defined' when it applies", scopeState({ applies: false, registered: true, key: 'b2bsoft', label: 'x', host: null, kind: 'portal', why: 'w', miss: 'pos' }, true) === 'not_defined' && scopeState({ applies: true, registered: false, key: 'rq', label: null, host: null, kind: null, why: '' }, true) === 'defined')
 
-console.log('\nD2. instanceAllowed — a SAVED LOGIN row reads the answer the backend attached to it (§COMMCALC-109)')
+console.log('\nD2. instanceAllowed — a SAVED LOGIN row reads the answer the backend attached to it (§COMMCALC-110)')
 // Owner 2026-12-08: *"should not be showing in cellfonz rus as it is boost"*. The Upload wizard asked
 // `connectors.allows(c.sweep_kind)` — the row's DISPATCH KIND — and a hand-added login's kind is the
 // placeholder `manual`, which names no connector, so a portal scoped to another carrier passed. The

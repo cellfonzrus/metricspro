@@ -230,7 +230,8 @@ Primary code homes:
 | COMMCALC-100 | **A scorecard is not a fact about everybody who has a pay row** | *"disregard ismail as he is teh dm he might not have sold anything but added the app"* (owner 2026-12-03), then the rule: *"Non selling manager is not assessed on kpi"* (2026-12-05). The 250% was REAL — a DM who signs customers up for the app at doors where he makes no activations of his own — and it moved no money (tier 0.50, 4 of 7 KPIs, $8.32; 4 is under the 5 the next tier needs). The defect was that **six surfaces answered a question nobody had declared**: "is this person assessed on the KPI scorecard" was whatever fell out of reading `rep_commissions`, decided privately by the failing-KPI report, the coaching card, the action plan, the HR KPI letters, the rep's own screen and the productivity standards. Two measured facts shaped the fix: the engine cannot tell who is a manager (all three manager roster rows carry no POS login, 14 of 60 carry one at all), and "manager" is not "non-selling" — the one *Store* Manager is November's biggest earner, so a title-based rule would have handed him a full tier worth $1,071 for that month. So the declaration is a flag on the person (`storeops.employees.kpi_assessed`, mig `1146`, default **true** — silence assesses everybody), bridged to a pay row only by the **declared** same-person chain and never by a fold or a containment test, with a declaration that reaches nobody REPORTED rather than guessed. **Reports only, pay unchanged** was the owner's own choice of three options costed for him, so no money path may read it and the lock fails the build if one starts to. |
 | COMMCALC-101 | **A login row that exists may be operated** | *"not able to initiate live login for the team portal to pull reports for ny logistics"* (owner 2026-12-07). He never started one: his two clicks went to the BLIND `/login/start` and there were zero calls to `/live-login/start`, because the 🔴 Live login button is drawn only for a connector the registry **offers** this tenant — and NY Logistics declares no POS and runs no carrier, so its offer catalogue is **empty** and all five of its existing logins lost the button, one of them stuck on `needs_2fa` with no other way to be handed a code. The blind path's own refusal then read *"Open the live login and pass the check once"*: an error naming a button the page had decided not to draw. THE CLASS: the offer catalogue governs what a tenant may **add**, never what it may **operate** on a row that is already there — and the backend act had never asked it, so the surface was refusing what the platform permits. One home `connector_registry.live_login_offered` (the connector's KIND, which every registry row carries whether or not it is offered — `applies` is never read, so no tenant's declaration can reach another's answer), attached per row by `_strip_source_pw` and dereferenced by the button; locks `harness_live_login_offer.py` (49) and `tests/integration/test_an_existing_login_keeps_its_live_login.py` (6). |
 | COMMCALC-102 | **An archive we cannot open is not an empty archive, and a statement is not an export** | *"i added a billing invoice as a email ingest from the ups billing which will come every week in a zip pdf file with a password"* (owner 2026-12-07). The mail sweep's unzipper read every member inside `try/except: continue` and knew nothing of a password, so an encrypted member, a refused password and an unreadable compression were all indistinguishable from an archive holding NOTHING — the weekly invoice would have arrived, matched its rule, landed zero files and left a stale feed behind a green sweep. And the PDF inside has **no ruling lines**, so the ruled table reader found zero tables in it. Two classes, two homes: `commcalc/archive_read.py` answers "what is in this archive" with three deliberately different sentences and every ceiling read from `body_limit` BEFORE a member is decompressed; `pdf_table.blocks` measures a statement's columns from the document's **own printed headings** (one em joins a heading phrase — without it every tracking number landed under no field at all while the money read correctly). The zip password is a **registered** credential (`portal_secret.SECRET_COLUMNS`, mig `1147`), so registration is what seals and strips it. A delivered report's ingest became a REGISTRY, and the third feed with the same contract was found by looking rather than by arriving. Measured on the real invoice: 223 lines, 104 shipments, and what was read ties to the cent against the total the document prints for itself. The reconciliation and the incentive tie-in are named NOT BUILT YET rather than implied. |
-| COMMCALC-109 | **A row's dispatch kind is not its identity** | *"should not be showing in cellfonz rus as it is boost"* (owner 2026-12-08), with a VidaPay sign-in URL pasted above it. Measured before anything was written: **not a VidaPay bug and not a gating bug** — `connector_registry.scope_of(client, <Cellfonz>, "vidapay")` already answers `applies False, miss "carrier"`, because that tenant declares `boost` and the house `vidapay` row is scoped to `total`. The card showed because the `connector_instances` row the page renders carries `sweep_kind = "manual"` — the placeholder `POST /commcalc/connectors` defaults to — and the list asked the registry about THAT (`_connector_scope(sctx, c.get('sweep_kind'))`). `manual` names no connector, so `scope` took its "a tenant-defined connector is never withheld" branch and drew the card in full: 2FA badge, Run now, report form. THE CLASS: `sweep_kind` answers *which puller runs this when it is due*, and for a hand-added login the honest answer is "none" — a different fact from *"this is not any connector we know"*. So **every** saved login on the placeholder kind escaped the POS / carrier scope it would otherwise be refused, whatever vendor's portal it pointed at, and the fact needed to identify it was already in the payload every caller held: each registry row carries its own `host`, as data, from the mig-1014 seed. One home `connector_registry.instance_connector` / `instance_slug` / `scope_for_instance` — the dispatch kind when it resolves (the dispatcher's own fact wins), else the row's OWN ADDRESS against the registry's hosts, with **no declaration, org, cap or posture read while identifying**, which is what makes it cross-tenant safe by construction. The address and not `vendor_name`, which is free text (production holds "Vida Pay" and "Viday Pay" for one portal) and would be a name fold standing in for an identity. THREE siblings fixed in the same change: the Connectors list, `tenant_readiness.integrations`, and the Upload wizard — which re-derived it in the BROWSER from `sweep_kind` and now reads `connector_scope` off the row through `lib/connectors.instanceAllowed`. DISPATCH IS UNTOUCHED (`_sweep_registry()` still dispatches on `sweep_kind`; a `manual` row still runs nothing), and a not-applicable row is still LISTED, collapsed to one line that says so (owner 2026-09-21) — identifying it correctly is what makes that sentence reachable. Locks `harness_connector_instance_identity.py` (45) and `tests/integration/test_a_saved_login_is_identified_by_its_own_address.py` (8). |
+| COMMCALC-109 | **A RATE IS A STANDING DECLARATION, AND A MONTH NOBODY RE-DECLARED IS NOT A MONTH WITH NO RATES** | *"For Cellfonz rus the upgrade commission by default comes at $20 per upgrade we need that to be zero by default for all coming months going forward and also for November"* (owner 2026-12-08). Measured live: `commcalc.payout_config` holds EIGHT rows in the whole database, all for org `…0001`, March→October 2026, with `upgrade_flat` **0** in six of them and `trade_in_spiff` 5 since June. There is no NOVEMBER row — nobody re-declares a rate that has not changed — so `GET /config/{period}` answered `{}`, `boost_terms.resolve_terms({})` gave the module's house literals, and November 2026 was PAID at $20/upgrade: **$9,420.00** of upgrade commission on 471 acts across 37 reps, where October's 655 acts paid $0.00 (`trade_in_comm` $1,940.00 against $485.00 at the declared $5; total payout $15,203.29 vs October's $9,829.72). THE CLASS: "which terms govern this month" had TWO answers — the row for that exact month, or house CODE LITERALS — and the second contradicted every month the tenant had declared. Inserting a November row would have copied October's declaration into data (§CORE-56) and December would have broken identically, forever. One home `boost_terms.config_in_force`: exact row › latest EARLIER declaration carried forward › `{}`, org-scoped, period comparison through `account/_period`, a month with no year REFUSED (§CORE-66). Twelve private readers rewired; a period-filtered read of the table now fails the build. A month earlier than every row keeps the defaults, so nothing is re-scored backwards, and an inherited row is LABELLED on every human surface rather than shown as the month's own. **No money was recomputed and no row was written** — November's recalculation is the owner's to approve. |
+| COMMCALC-110 | **A row's dispatch kind is not its identity** | *"should not be showing in cellfonz rus as it is boost"* (owner 2026-12-08), with a VidaPay sign-in URL pasted above it. Measured before anything was written: **not a VidaPay bug and not a gating bug** — `connector_registry.scope_of(client, <Cellfonz>, "vidapay")` already answers `applies False, miss "carrier"`, because that tenant declares `boost` and the house `vidapay` row is scoped to `total`. The card showed because the `connector_instances` row the page renders carries `sweep_kind = "manual"` — the placeholder `POST /commcalc/connectors` defaults to — and the list asked the registry about THAT (`_connector_scope(sctx, c.get('sweep_kind'))`). `manual` names no connector, so `scope` took its "a tenant-defined connector is never withheld" branch and drew the card in full: 2FA badge, Run now, report form. THE CLASS: `sweep_kind` answers *which puller runs this when it is due*, and for a hand-added login the honest answer is "none" — a different fact from *"this is not any connector we know"*. So **every** saved login on the placeholder kind escaped the POS / carrier scope it would otherwise be refused, whatever vendor's portal it pointed at, and the fact needed to identify it was already in the payload every caller held: each registry row carries its own `host`, as data, from the mig-1014 seed. One home `connector_registry.instance_connector` / `instance_slug` / `scope_for_instance` — the dispatch kind when it resolves (the dispatcher's own fact wins), else the row's OWN ADDRESS against the registry's hosts, with **no declaration, org, cap or posture read while identifying**, which is what makes it cross-tenant safe by construction. The address and not `vendor_name`, which is free text (production holds "Vida Pay" and "Viday Pay" for one portal) and would be a name fold standing in for an identity. THREE siblings fixed in the same change: the Connectors list, `tenant_readiness.integrations`, and the Upload wizard — which re-derived it in the BROWSER from `sweep_kind` and now reads `connector_scope` off the row through `lib/connectors.instanceAllowed`. DISPATCH IS UNTOUCHED (`_sweep_registry()` still dispatches on `sweep_kind`; a `manual` row still runs nothing), and a not-applicable row is still LISTED, collapsed to one line that says so (owner 2026-09-21) — identifying it correctly is what makes that sentence reachable. Locks `harness_connector_instance_identity.py` (45) and `tests/integration/test_a_saved_login_is_identified_by_its_own_address.py` (8). |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -2280,7 +2281,11 @@ trade-in, acima, custom spiffs, plus KPI-tier multiplier, plus installment add-o
   `upgrade_flat`(20), `trade_in_spiff`(20), `acima_spiff`(25), `acc_rate`(0.10), `setup_fee_rate`(0.10),
   KPI targets (`kpi_atu_target`…`kpi_aal_target`), tier thresholds (`tier_100_min_kpis`,`tier_75_min_kpis`,
   `tier_75_pct`,`tier_50_pct`), `custom_spiffs JSONB`. Endpoints `/config/{period}` `router.py:10467,10474`,
-  `/commission-settings` `10509,10517`.
+  `/commission-settings` `10509,10517`. **WHICH ROW GOVERNS A MONTH is `boost_terms.config_in_force`,
+  never the row stored under that month's name** (§COMMCALC-109, 2026-12-08): the month's own row, else
+  the latest EARLIER row the org declared, carried forward and labelled; the literals above apply only
+  to an org that has declared nothing at all. Reading the exact month alone paid November 2026 at
+  $20/upgrade against Cellfonz R Us's six declared months of $0.
 
 **Stored:** `commcalc.rep_commissions` (mig `002_commcalc.sql:118`). Columns:
 counts `premium_acts, byod_acts, upgrade_acts`;
@@ -3476,14 +3481,16 @@ who sells upgrades all month must be able to see that upgrades pay $0 this perio
 
 | What | Where |
 | --- | --- |
-| The terms + the bars (THE home) | `backend/app/modules/commcalc/boost_terms.py` — `resolve_terms`, `resolve_kpi_targets`, `DEFAULTS`. Pure: stdlib only, no DB, no reportlab |
+| The terms + the bars (THE home) | `backend/app/modules/commcalc/boost_terms.py` — `resolve_terms`, `resolve_kpi_targets`, `DEFAULTS`, `COLUMN_DEFAULTS`. Pure: stdlib only, no DB, no reportlab |
+| **WHICH ROW GOVERNS A MONTH (THE home, 2026-12-08)** | same module — `config_in_force(rows, org_id, period)` (pure: exact row › latest EARLIER declaration carried forward › `{}` ⇒ DEFAULTS; a month name with no year REFUSED through `account/_period.incomplete_period_reason`), `read_config_in_force(client, org_id, period)` (THE one org-scoped read — unfiltered by period on purpose, the carry needs the history), `cfg_in_force(...)` (the row alone) — §COMMCALC-109 |
 | The pay engine (caller) | `calculator.calc_rep_commissions` — `G = _boost_terms.resolve_terms(cfg)`, `KPI = _boost_terms.resolve_kpi_targets(cfg, _KPI_DEFS)` |
 | The document (caller) | `payout_structure.build_boost_doc` + `_boost_how_it_works` + `_bucket_labels` (wording DERIVED from `line_class.CLASS_LABELS`) |
 | The endpoints | `GET /commcalc/commission-plans/payout-structure` (engine-resolved; `?period=`), `GET /commcalc/payout-terms/history` — §17 |
 | The page | `commcalc/settings/page.tsx` → 📄 Employee Handout tab: module 1 = Create PDF, module 2 = How the commission has moved |
 | Module graph | fact `boost_payout_terms` (§50) |
 | Proof | `backend/harness_boost_terms.py` (119 checks: byte-identical replay of the retired expressions, end-to-end through the real engine, the document vs what the engine pays, the armed negative control) |
-| Lock | `backend/harness_boost_terms_lock.py` (19 checks; CI job *Boost payout terms*) — fails the build if the engine or the document stops dereferencing the home, a second copy appears under `backend/app`, the home stops being pure, or the handout grows rate history |
+| Proof (the carry-forward) | `backend/harness_payout_config_in_force.py` (86 checks, DB-free: the November 2026 defect reproduced over the eight live rows, byte-identical DEFAULTS for an org that declared nothing, an earlier month untouched, exact-wins under every spelling, cross-tenant isolation, the no-year refusal, the injected-client reader, two armed negative controls) |
+| Lock | `backend/harness_boost_terms_lock.py` (28 checks; CI job *Boost payout terms*) — fails the build if the engine or the document stops dereferencing the home, a second copy appears under `backend/app`, the home stops being pure, the handout grows rate history, **or any module under `backend/app` reads `payout_config` with a period filter of its own** (§g, armed in §h) |
 
 
 ### 6q. A BACKGROUND JOB IS RUNNING UNTIL THE SERVER SAYS IT IS NOT — one home for a job control (owner report 2026-10-06)
@@ -7571,7 +7578,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.raw_catalog` | upload `/product-mrc/import` region, catalog | GP, device COGS, installment MRC; the Accessory Cost Audit's Option A reads a per-item cost out of it (§CORE-17.3o names it per figure). Its name is `data_lineage_registry.PRODUCT_CATALOG` — added 2026-10-26, with the registry's own four literal copies re-keyed onto it in the same commit |
 | `commcalc.commission_rule` (mig `059`) | the Commission Plans setup screens; `commission_engine._load_plans` | the RATE a %-of-basis payout is computed at. §CORE-17.3o names it beside the sale relations on every Accessory Cost Audit figure, because the dollars and the rate are two reads and the figure needs both |
 | `commcalc.flag_rules` (mig `041`) | the Accessory Flags page's own threshold strip (`router._flag_rules`, degrading to house defaults when the row is absent) | the accessory max / min threshold and the DEFAULT CHARGEBACK amount. §CORE-17.3o names it as the origin of the Chargeback-exposure tile, because that figure is a setting applied to rows rather than a measurement of any sale — and a $0.00 exposure is indistinguishable from 'no default has been set', which is reported |
-| `commcalc.payout_config` | `/config/{period}` `10474`, `/commission-settings` `10517` | `calc_rep_commissions` (spiffs/tiers), installment base rates; **`kpi_boostapp_basis`** (mig `1029`, §19.31 — which basis the Ready App rate is measured on, per org PER PERIOD; NULL = the pre-ruling `feed_prepaid`) via `kpi_failing.resolve_boostapp_basis` |
+| `commcalc.payout_config` | `/config/{period}` `10474`, `/commission-settings` `10517` | `calc_rep_commissions` (spiffs/tiers), installment base rates; **`kpi_boostapp_basis`** (mig `1029`, §19.31 — which basis the Ready App rate is measured on, per org PER PERIOD; NULL = the pre-ruling `feed_prepaid`) via `kpi_failing.resolve_boostapp_basis`. **EVERY per-period read goes through `boost_terms.config_in_force` / `read_config_in_force` (§COMMCALC-109)** — the twelve readers (the pay engine's `_calc_inputs`, `GET /config/{period}`, the employee handout, the day accrual, the what-if simulator, `/kpi-failing`, the team view, `_prod_kpi_by_rep`, the month-focus action list and spiff reconciliation, `_byod_pct_default`) each had their own `.in_("period", _pvariants(…))` + `{}` fallback, which served the house code DEFAULTS for any month the tenant had not re-declared; a period-filtered read of this table now fails the build. The UPSERT in `save_config` still keys on the canonical period (§19.47) and strips the `_in_force` / `_declared_in` provenance keys so an inherited row is never silently stored as a copy |
 | `commcalc.dlar_sweep_config` | the admin sweep page via `router._dlar_cfg` (whole row) / `_dlar_public_cfg` (no password) | `_do_dlar_sweep` → `dlar_sweep.run_dlar_sweep`; **`reports`** (mig `1029`, §19.31 — which of `dlar_sweep.PORTAL_REPORTS` this org pulls; NULL = the default pair) via `dlar_sweep.resolve_report_set`. ⚠ `portal_pass` is the carrier portal password **in plaintext** — RLS-on/service_role-only, never browser-reachable, but it belongs in a secret store (§19.31 (9)) |
 | `commcalc.commission_org_config` | `/commission-settings` (incl. **`pl_commission_source`**, mig `1013` — its own statement, validated, READ BACK, refuses naming the migration when the column is absent), migrations (`209`,`306`,`308`,`309`,`314`,`934`,`939`,`992`,`996`,**`1013`**, **`1087` WRITTEN NOT APPLIED — `pl_ma_month_spiff_source_by_rung` (jsonb `{rung key: feed}`), PER-RUNG sourcing of the month-spiff money: the first month reported on the commission SHEET when EARNED while the trailing months stay on the daily CASH feed (owner decision 2026-10-16, option A "Earned first month"), because each rung is reported by only ONE of the two feeds — §COMMCALC-17. Default `'{}'` = every rung on the mig-314 scalar, byte-identical to today for every org; the one org that reported it gets `{"m1":"commission_sheet"}` in the same file. `ADD COLUMN IF NOT EXISTS` on this same table, coexists with every other `pl_*` column in any order**, **`1086` (`pl_carrier_comm_leg_split`, whether the commission line is shown as its first-month half plus an M2–M12 line or as one line carrying both, §COMMCALC-15; `ADD COLUMN IF NOT EXISTS` on this same table, coexists with every other `pl_*` column in any order, house answer TRUE, and the feature works before it is applied because a missing column reads the house answer and is REPORTED as missing**, **`1033` WRITTEN NOT APPLIED — `pl_mi_store_attribution`, the raw_mi residual's store grain, §7b; `ADD COLUMN IF NOT EXISTS` on this same table, coexists with 1013/1015 in any order**, **`1015` WRITTEN NOT APPLIED — `ma_leg_rate_schedule` + `ma_mrc_list_divisor`, §4a.2, surfaced for owner approval; both are `ADD COLUMN IF NOT EXISTS` on this same table and coexist with mig 1013's `pl_commission_source` (different columns, either order); zero blast radius until a row is written**) | THE per-org money-policy row (RULE TWO). Readers: `ma_store_pnl.load_config` (store attribution · month-spiff source/order types · MDF tokens · line labels · rebate presentation · device-margin presentation · **raw_mi residual store grain** `pl_mi_store_attribution`, mig 1033 — §7b, the twin of `pl_ma_store_attribution`; · **P&L commission source** `feeds`\|`ledger`\|`ledger_else_feeds`, mig 1013, resolved by `ledger_pnl.resolve_source` — the row read WHOLE through `core.column_tolerant.read_row`, §4b.1: ANY subset of columns; a pre-1013 DB reads `feeds` AND reports `config_columns_missing=['pl_commission_source']`) · `ma_store_pnl.load_unbooked_reasons` (`pl_ma_unbooked_reasons`, mig 994) · `residual_subs.load_ma_pnl_config` (`pl_merchant_discount_own_line`, `pl_ma_residual_order_types`) · `residual_subs.load_residual_report_config` (`residual_report_components`, mig 994) · `billpay_pl` (`pl_billpay_presentation`/`pl_billpay_settlement`) · the installment/plan engines (`installment_mrc_basis`, `plan_pay_gate`, `sales_source`) · `setup_fee_pay.load_pay_config` → `resolve_for_scope` (`setup_fee_pay`: `default` / `by_carrier` / `by_market` / `all_markets`, §6a). EVERY reader is org-scoped and ADAPTIVE — a missing column/row degrades to the code defaults, never raises — and since 2026-09-22 (§4b.1) NO reader selects a column block: each reads the row whole (`read_row`) and reports what is absent |
 | `commcalc.rep_commissions` | `_run_calculation`/`_apply_new_engines` `9183` | `/commissions/{period}` `10222`, GP report, commission-by-store, statements, MI (indirect) |
@@ -7821,7 +7828,8 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **Any path on the platform hostname in production** → 308 to `NEXT_PUBLIC_SITE_URL`, same path + query (only when that is set; previews / localhost untouched) | `frontend/site-routing.ts` `canonicalHostRedirects` via `next.config.ts` `redirects()` | §40.4 |
 | `GET /commcalc/commissions/{period}` · `/commissions-range` · `/commission-explain` · `/commission-statement` · `/commission-statements` · `/commission-drill` — `audience=employee|manager` (default manager, byte-identical); a self-scoped rep is ALWAYS employee and may ask only for their own rep (403 otherwise) | `router._payout_audience` → `payout_audience.resolve` + `employee_*` shapers | §6i |
 | **`GET /commcalc/commission-plans/payout-structure`** (`?fmt=pdf\|json&plan_id=&period=`) — THE employee-facing payout-structure document, **for WHICHEVER ENGINE PAYS THIS TENANT**. Read-only; computes no pay and writes nothing. `fmt=json` returns the SAME model the PDF renders, so a preview can never disagree with the download. `plan_id` = a per-team handout (plan engine); `period` = which `payout_config` row to describe (Boost engine; defaults to the current month) | `router.payout_structure_document` → `_resolve_carrier_mode` (THE same resolver the pay run uses) → **boost**: `_boost_payout_structure_doc` → `payout_structure.build_boost_doc` (terms + bars from `boost_terms`, metric labels from `_kpi_defs`) · **plan**: `commission_engine._load_plans` + `plan_pay_gate` → `payout_structure.build_doc`; both render through the one `payout_structure.render_pdf` / `filename_for` | §6p. Before 2026-10-05 this assumed the PLAN engine and 400'd for everyone else — a Boost tenant has ZERO `commission_plan` rows, so the one document the platform offered employees described nothing they are paid by. Proof `harness_boost_terms.py` (119) + `harness_payout_structure.py` (120); lock `harness_boost_terms_lock.py` (19). **2026-11-16 — THE SCHEDULE IS PART OF THE PLAN'S PAY:** the plan branch also reads `sale_installment_engine._load_schedules` (the ENGINE's own loader, never a second query) and hands it to `build_doc(schedules=, installment_lines=)`, which renders a “Paid over several months” section per schedule (§8). Before that, a plan whose activation rule is $0.00 at the sale and pays a three-month residual was telling its employees it paid NOTHING for an activation — measured live on LuxeLink's Chicago plan `1e53d090` (schedule “3MR Commission Payment”: 5% of MRC month 1, 0% month 2, 13% month 3). `payout_structure.trigger_covers` decides whether a $0 rule's sentence changes and is deliberately CONSERVATIVE (an unproven overlap keeps “earns no incentive”, because over-promising pay is the dangerous direction). A tenant with no schedule gets a byte-identical document; the Boost branch carries `installments: []` so there is one model and one renderer. Tests `tests/unit/test_payout_structure_installments.py` (19) + `tests/integration/test_payout_structure_installments_endpoint.py` (5, two tenants) |
-| **`GET /commcalc/payout-terms/history`** (`?limit=`) — HOW THE BOOST RATES HAVE MOVED: every stored period's RESOLVED terms, newest first, plus `changed` (the term keys differing from the period before it). Read-only | `router.payout_terms_history` → `boost_terms.resolve_terms` per period (so a period that merely stopped storing a column reads as unchanged when its default matches) | §6p — deliberately SEPARATE from the document above: rate history is a management view and never enters the employee handout (owner 2026-10-05) |
+| **`GET /commcalc/payout-terms/history`** (`?limit=`) — HOW THE BOOST RATES HAVE MOVED: every stored period's RESOLVED terms, newest first, plus `changed` (the term keys differing from the period before it). Read-only | `router.payout_terms_history` → `boost_terms.resolve_terms` per period (so a period that merely stopped storing a column reads as unchanged when its default matches) | §6p — deliberately SEPARATE from the document above: rate history is a management view and never enters the employee handout (owner 2026-10-05). Since 2026-12-08 it also answers `carry_forward` + `carry_forward_note`: every row listed is a DECLARATION, and a month absent from the list is paid on the latest declaration before it (§COMMCALC-109), so a gap is never read as a rate reset |
+| **`GET /commcalc/config/{period}`** — THE PAYOUT TERMS IN FORCE for a month: the month's own `payout_config` row, else the latest EARLIER row the org declared, plus `_in_force` (`exact`/`inherited`/`none`) and `_declared_in` (which month declared it). 400s on a month name with no year (§CORE-66) | `router.get_config` → `boost_terms.read_config_in_force` — the SAME home the pay engine reads, so the settings page can never show a rate the engine does not pay | §COMMCALC-109. Until 2026-12-08 it read only the exact month and answered `{}`, and the page then displayed its own DEFAULTS copy — which is what made November 2026 look configured at $20/upgrade when Cellfonz R Us had declared $0 six months running. **`PUT /commcalc/config/{period}`** strips the provenance keys, so loading an inherited month and saving it is an explicit declaration (the button reads *"Declare these rates for November 2026"*), never a silent copy |
 | `GET /commcalc/carrier-vs-pay/{period}` · `/discrepancy/{period}` · `/discrepancy/{period}/phantom` · `POST /discrepancy/run` · `GET /discrepancy-appeals` · `/commission-device` · `/commission-explain?view=carrier` — the CARRIER surfaces: 403 for every viewer without `carrier_commission_view` (reps and store managers alike), each by its REGISTERED key | `router._require_carrier_view(authorization, org_id, key)` → `_can_view_carrier_commission` → `payout_audience.carrier_view_allowed`; keys in `payout_audience.MANAGER_ONLY_SURFACES` | §6i / §6j / §6m |
 | `GET /commcalc/commission-explain` (no `view`) · `/commission-drill` · `/commissions/{period}` · `/commissions-range` · `/commission-statement(s)` — the Rep Incentive payloads: NO carrier field for ANY audience | `payout_audience.rep_incentive_explain` / `rep_incentive_drill` / `rep_incentive_row`; `_statement_doc(buckets=None)` | §6m |
 | `GET /commcalc/commission-statement?rep=&period_from=&period_to=&fmt=pdf\|csv\|json` — ONE employee over a month range (≤ 12): each month = that month's single statement, month totals + grand total. READ-ONLY; own-rep 403 for a rep | `router.commission_statement_document` → `_statement_doc` (per month) → `commission_statement.build_range` / `render_range_pdf` / `range_csv` | §6j |
@@ -27786,6 +27794,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-107 | commcalc |
 | COMMCALC-108 | commcalc |
 | COMMCALC-109 | commcalc |
+| COMMCALC-110 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -63659,7 +63668,128 @@ standard filters and the send bar), §CORE-17 (a reported figure names its rows)
 bound and the pick), §COMMCALC-53 (the tenant's day), §CORE-66 (a date we cannot read is refused, never
 respelled). The other half of a trade-in: §COMMCALC-01.
 
-## §COMMCALC-109. A ROW'S DISPATCH KIND IS NOT ITS IDENTITY — a saved login is identified from its own address (owner report 2026-12-08)
+---
+
+---
+
+## §COMMCALC-109. A RATE IS A STANDING DECLARATION, AND A MONTH NOBODY RE-DECLARED IS NOT A MONTH WITH NO RATES (owner report 2026-12-08)
+
+> Sanjot, 2026-12-08: *"For Cellfonz rus the upgrade commission by default comes at $20 per upgrade we
+> need that to be zero by default for all coming months going forward and also for November - change
+> and fix"*.
+
+### §COMMCALC-109.1 The instance, measured live
+
+`commcalc.payout_config` holds **eight rows in the whole database** (REST, 2026-12-08), all for org
+`00000000-0000-0000-0000-000000000001` (Cellfonz R Us): March→October 2026. Luxelink
+(`854f6d7b-…`), Vzone (`f4f1c16e-…`) and NY LOGISTICS (`ba084e25-…`) have **zero**.
+
+| What the tenant declared | What November was paid |
+| --- | --- |
+| `upgrade_flat` **0** in April, June, July, August, September and October 2026 (5 in May, 0 in March) | `upgrade_comm` **$9,420.00** — 471 upgrade acts × **$20**, across 37 reps |
+| `trade_in_spiff` **5** since June 2026 | `trade_in_comm` **$1,940.00** at $20; $485.00 at the declared $5 |
+| October's full row: `upgrade_flat` 0, `premium_flat` 5, `byod_flat` 3, `trade_in_spiff` 5, `acima_spiff` 25, `acc_rate` 0.1, `setup_fee_rate` 0.1, tiers 7/5/0.75/0.5 | October's 655 upgrade acts paid **$0.00**. November total payout $15,203.29 vs October's $9,829.72 |
+
+There is **no November 2026 row** — nobody re-declares a rate that has not changed. `router.get_config`
+answered `{}`, `boost_terms.resolve_terms({})` then yielded the module's DEFAULTS (`upgrade_flat` 20,
+`trade_in_spiff` 20), and the November run (`rep_commissions.created_at` 2026-12-07T11:13:52, 42 rows)
+was calculated on them. Luxelink and Vzone rows are PLAN mode (`plan_comm` filled, `upgrade_comm` 0.00
+on every row, every period), so the Boost flat engine's terms never reach their money — which is why
+this was only ever visible on the house org.
+
+### §COMMCALC-109.2 The class
+
+**"Which terms govern this month" had TWO answers** — the row for that exact month, or the house CODE
+LITERALS when none existed — and the second one *contradicted every month the tenant actually
+declared*. A rate is a POLICY, not a month's figure: it stands until it is changed. Re-declaring it
+every month is the patchwork treadmill, and the next month is blank again, silently.
+
+**Why no row was inserted.** A November row would copy October's declaration into DATA — the exact
+anti-pattern §CORE-56 records for `role_home` / the landing — and December would break identically, in
+the same way, forever. The fix is the MECHANISM.
+
+This is the SECOND time this table taught this lesson. §COMMCALC-86 fixed it for ONE COLUMN
+(`kpi_boostapp_basis`, `kpi_failing.basis_in_force` — the latest declaration at or before the period),
+and the row itself was left reading the exact month. The generalisation was the fix all along.
+
+### §COMMCALC-109.3 One home, dereferenced
+
+`backend/app/modules/commcalc/boost_terms.py`, beside `resolve_terms` because the two answer one
+question together (what do the terms say / which row's terms are they):
+
+| Name | Answers |
+| --- | --- |
+| `config_in_force(rows, org_id, period)` | **PURE.** `{"basis", "config", "declared_in", "period", "refusal"}`. Exact row for the period › the latest **strictly earlier** row the org declared › `{}` (⇒ `resolve_terms` DEFAULTS). `basis` is `exact` / `inherited` / `none` / `refused` |
+| `read_config_in_force(client, org_id, period)` | THE one read. Org-scoped in the QUERY *and* in the resolver; **unfiltered by period on purpose** — the carry-forward needs the org's declaration history, and a one-month `.in_("period", …)` read IS the private answer this replaces. Degrades to "nothing declared", never raises |
+| `cfg_in_force(client, org_id, period)` | the governing row alone, for callers that need the rates and not the provenance |
+| `COLUMN_DEFAULTS` | the same DEFAULTS keyed by the `payout_config` COLUMN that stores each — derived, never written out again (`whatif._RATE_DEFAULTS` was a second copy in column space) |
+
+**The rules, stated once.** `org_id` is a REQUIRED argument on all three (owner directive 2026-10-30:
+a caller that has not asked WHICH TENANT must not be able to answer), and a row carrying no `org_id`
+is claimed by nobody. Where a month is stored under BOTH spellings the canonical `Month YYYY` row wins
+deterministically in either row order (the rule `_calc_inputs` used to apply privately). A row whose
+period cannot be read as a month can never govern one. **Period comparison goes through the period one
+home** (`account/_period.parse_period` / `canonical_period` / `period_shape`), so `Sept 2026`, `2026-9`
+and `September 2026` are one month, and a **month name with no year is REFUSED** with §CORE-66's own
+sentence rather than ordered — `parse_period('november')` answers `(11, 0)`, which would sort before
+every real month and quietly hand back the DEFAULTS.
+
+**What is deliberately unchanged.** The DEFAULTS literals stay the house policy for a tenant that has
+declared nothing (Luxelink / Vzone / NY LOGISTICS read byte-identically to before). A month EARLIER
+than every declared row keeps them, so no closed month is re-scored backwards. An exact row always
+wins, so declaring a month still overrides what it would have inherited.
+
+### §COMMCALC-109.4 Every caller rewired, found by AST and text sweep — not from a list
+
+`_calc_inputs` (the PAY path — `cfg_rows` now fetched unfiltered and resolved through the home; the
+`boostapp_basis_declarations` read is the SAME list rather than a second round trip, and the run carries
+`cfg_in_force` as provenance) · `GET /config/{period}` · `_boost_payout_structure_doc` (the employee
+handout) · `payout_accrual._compute_day_boost` (the day accrual and the month now agree *through one
+home*) · `whatif._rates` · `/kpi-failing/{period}` · the team view's tier thresholds ·
+`_prod_kpi_by_rep` · the month-focus action list · `_month_focus_live_spiffs` (a month that inherited
+its rates inherited its spiffs) · `_byod_pct_default`. `save_config` (the WRITER) still keys the upsert
+on the canonical period (§19.47) and now strips the provenance keys.
+
+**Human surfaces SAY it was inherited.** `GET /config/{period}` answers `_in_force` + `_declared_in`;
+the settings page shows *"These rates were last changed in October 2026 and still apply"* and its save
+button reads *"Declare these rates for November 2026"*, so storing a copy is an explicit act; the
+employee handout footnotes it and carries `terms_declared_in`; `/payout-terms/history` answers
+`carry_forward`, so a gap in the list is never read as a rate reset.
+
+### §COMMCALC-109.5 The siblings, checked
+
+| Sibling | Verdict |
+| --- | --- |
+| `kpi_failing.basis_in_force` — the same table, one column | **Already right** (§COMMCALC-86) and kept: a NULL column is not a declaration, so it must look ACROSS rows rather than at the governing row alone. The two are complementary, not duplicates |
+| `commission_plan` / `payout_schedule` `effective_from`, `ma_overview.resolve_m_rates` | **Already the right design** — "the newest row whose `effective_from` is on or before the period" is this rule, effective-dated. This change brings `payout_config` into line with them |
+| `commcalc.commission_org_config`, `commcalc.account_config`, `commcalc.carrier_kpi_metric` | **Excused, not period-keyed**: one row per org (or per carrier/metric), so a declaration there cannot evaporate when a month turns over |
+| `commcalc.targets` | **Excused with reason**: period-keyed, but a target is a MONTH'S FIGURE (a store's goal), not a standing policy — and the settings page already offers an explicit seed from the prior period (`_prior_period`). Carrying it silently would INVENT goals nobody assigned (§COMMCALC-84 is its policy home) |
+| `expenses_effective.pick_carry_period` — store expenses | **Excused**: a carry-forward with its own distinct rules (manual rows carry, system-derived rows must not), already locked by `harness_expenses_carry_forward.py`. **REPORTED, not fixed here:** it carries a private `period_sort_key`, as does `device_history.period_sort_key` — two more copies of the period one home's arithmetic, outside this change's blast radius |
+
+### §COMMCALC-109.6 Proof and lock
+
+- `backend/harness_payout_config_in_force.py` (86 checks, DB-free, written RED first): the defect
+  reproduced over the eight live rows (November → `upgrade_flat` 0, `trade_in_spiff` 5, and 471 × 0 =
+  $0); byte-identical DEFAULTS for an org with zero rows; a month earlier than every row untouched;
+  exact-wins under every spelling `_pvariants` tolerates plus both stored spellings of one month;
+  cross-tenant isolation in both directions; the no-year refusal carrying the period home's own
+  sentence; the injected-client reader including its degradation; two armed negative controls.
+- `backend/harness_boost_terms_lock.py` §g/§h (now 28 checks): the home defines all three functions
+  with `org_id` REQUIRED, dereferences the period home, holds no private month table, and **no module
+  under `backend/app` reads `payout_config` with a period filter of its own** — armed against a planted
+  violation, so the scan cannot silently stop seeing them.
+- Module-graph fact `boost_payout_terms` widened, with `payout_accrual` and `whatif` as new callers.
+
+**No money was recomputed and no production row was written.** November 2026 still holds the
+$9,420.00 it was calculated with; re-running that month is the owner's to approve (§19.26 — ingest and
+compute are separate, and a recompute moves money).
+
+Cross-references: §COMMCALC-86 (the same table, one column, the precedent this generalises) § §6p (the
+Boost terms home and the employee handout) § §CORE-66 (a month name with no year is refused, never
+ordered) § §19.47 (the one stored spelling of a period) § §CORE-56 (why a declaration is not copied
+into data) § §COMMCALC-84 (a goal's policy, the reason `targets` is excused) § §19.18 (a registry whose
+callers do not dereference it is not a fix) § §CORE-01.5 (the section register).
+## §COMMCALC-110. A ROW'S DISPATCH KIND IS NOT ITS IDENTITY — a saved login is identified from its own address (owner report 2026-12-08)
 
 Owner, 03:25 UTC, with the VidaPay sign-in URL pasted above it, verbatim: *"should not be showing in
 cellfonz rus as it is boost"*.
@@ -63676,7 +63806,7 @@ cellfonz rus as it is boost"*.
 tenants, the owner's own row shape
 **Migrations:** **none.** The fact this needed was already in the mig-1014 seed.
 
-### §COMMCALC-109.1 WHAT WAS MEASURED FIRST (production, read-only, 2026-12-08)
+### §COMMCALC-110.1 WHAT WAS MEASURED FIRST (production, read-only, 2026-12-08)
 
 Before anything was written, because the report named a vendor and a tenant and the cause was neither:
 
@@ -63696,7 +63826,7 @@ Before anything was written, because the report named a vendor and a tenant and 
   placeholder kind — one per tenant, one of them wrong. The other `manual` rows point at hosts no
   registry row names (`app.yoobic.com`, `hub.iqmetrix.net`), which are genuinely tenant-defined.
 
-### §COMMCALC-109.2 THE CLASS, NAMED BEFORE FIXING
+### §COMMCALC-110.2 THE CLASS, NAMED BEFORE FIXING
 
 The Connectors list asked `_connector_scope(sctx, c.get('sweep_kind'))`. **`sweep_kind` answers
 "which puller runs this when it is due"**, and for a hand-added login the honest answer to that is
@@ -63709,7 +63839,7 @@ So **every** saved login on the placeholder kind escaped the POS / carrier scope
 refused, whatever vendor's portal it pointed at. One row on each of two tenants today; the mechanism,
 on every tenant and every vendor, is the defect.
 
-### §COMMCALC-109.3 THE ONE HOME
+### §COMMCALC-110.3 THE ONE HOME
 
 `connector_registry.instance_connector(rows, instance)` → the registry row this saved login dispatches,
 or None. In order, and the order is the point:
@@ -63740,7 +63870,7 @@ four opposed declarations and demanding one identity.
 **NO NEW READ.** Each registry row already carries its own `host`, as DATA, from the mig-1014 seed —
 the fact needed to identify such a row was already in the payload every caller held.
 
-### §COMMCALC-109.4 THE THREE SIBLINGS, fixed in the same change
+### §COMMCALC-110.4 THE THREE SIBLINGS, fixed in the same change
 
 CLAUDE.md: *"Every other path that answers the SAME question must be checked in the same PR."*
 
@@ -63764,7 +63894,7 @@ CLAUDE.md: *"Every other path that answers the SAME question must be checked in 
   line that says so, with nothing running and no status shown (owner 2026-09-21, §12a.2). Identifying
   it correctly is what makes that sentence reachable; only the operator deletes a row.
 
-### §COMMCALC-109.5 LOCKED
+### §COMMCALC-110.5 LOCKED
 
 `harness_connector_instance_identity.py` (45 checks, CI job `carrier-vocab-guard`) fails the build on:
 the predicate answering wrong on the truth table; the owner's row reading `applies True` on a Boost
@@ -63781,7 +63911,7 @@ INSERT. Nothing noticed because **no CI job runs that file**; it now skips a mig
 INSERT, and the backend lock still pins every file in `connector_registry.MIGRATIONS` against the
 pattern, so a seed the proof cannot read still fails the build.
 
-### §COMMCALC-109.6 WHAT THIS DOES NOT FIX
+### §COMMCALC-110.6 WHAT THIS DOES NOT FIX
 
 - **The stray row itself is DATA.** The mechanism stops it being offered; it does not delete it.
   Removed from Cellfonz R Us on the owner's instruction 2026-12-08, with the undo in

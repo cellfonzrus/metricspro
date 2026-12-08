@@ -22,6 +22,12 @@ FAILS THE BUILD WHEN:
   (d) the home stops being PURE — an import of a DB client, a network library or reportlab inside
       `boost_terms` makes it un-runnable from the proof harness, which is how a one-home quietly stops
       being checked;
+  (f) A CALLER ANSWERS "WHICH ROW GOVERNS THIS MONTH" ITSELF. `payout_config` is keyed (org_id, period)
+      and a month a tenant did not re-declare has NO row; reading only the exact month therefore paid
+      the house DEFAULTS over the tenant's own standing declaration (November 2026: $9,420.00 of
+      upgrade commission at $20 against Cellfonz's declared $0). `boost_terms.config_in_force` is the
+      one home for the carry-forward, and section g fails the build if any module under `backend/app`
+      reads `payout_config` with a period filter of its own;
   (e) the handout grows RATE HISTORY. The owner's directive is explicit — *"keep how the commission has
       moved as a second module on that page so the pdf is not the same, this pdf could also be used to
       share with employees"*. `build_boost_doc` must not read the history endpoint's shape, and the
@@ -32,6 +38,7 @@ Run: python3 harness_boost_terms_lock.py
 """
 import ast
 import os
+import re
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -250,6 +257,88 @@ ok("e4 the document endpoint resolves the paying engine",
                           for c in {n.func.id for n in ast.walk(pd)
                                     if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}),
    "a Boost tenant has no commission_plan rows; assuming the plan engine is what made this 400")
+
+
+section("g. WHICH ROW GOVERNS A PERIOD HAS ONE HOME (§COMMCALC-109)")
+# `payout_config` is keyed (org_id, period) and every caller used to read the ONE row for the month it
+# was asked about, falling back to `{}` → the DEFAULTS above. Cellfonz R Us declared upgrade_flat = 0
+# in six months of 2026 and had no November row, so November 2026 PAID $20/upgrade ($9,420.00 on 471
+# acts). The carry-forward is now `boost_terms.config_in_force`, and this section fails the build the
+# day a caller stops dereferencing it or a second private fallback appears.
+ok("g1 the home defines the resolver, the one read and the convenience read",
+   all(_func(home_tree, n) is not None
+       for n in ("config_in_force", "read_config_in_force", "cfg_in_force")),
+   "config_in_force / read_config_in_force / cfg_in_force must all live in the home")
+# org_id is a REQUIRED argument on both (owner directive 2026-10-30: a caller that has not asked the
+# tenant must not be able to answer).
+for _n in ("config_in_force", "read_config_in_force", "cfg_in_force"):
+    _fn = _func(home_tree, _n)
+    _args = [a.arg for a in (_fn.args.args if _fn else [])]
+    _ndef = len(_fn.args.defaults) if _fn else 1
+    ok(f"g2 {_n} takes org_id as a REQUIRED argument",
+       "org_id" in _args and (_args.index("org_id") < len(_args) - _ndef if _ndef else True),
+       f"args {_args}, {_ndef} with defaults")
+# The period comparison goes through the period ONE HOME — never a private month table here.
+_home_imports = sorted({n.module for n in ast.walk(home_tree)
+                        if isinstance(n, ast.ImportFrom) and n.module})
+ok("g3 the home dereferences the period one home (account/_period)",
+   any(m.endswith("app.modules.account") or "account" in m for m in _home_imports)
+   or "from app.modules.account import _period" in _src(HOME),
+   f"imports {_home_imports}")
+ok("g4 ...and carries no private month-name table",
+   not any(isinstance(n, ast.Assign)
+           and any(isinstance(t, ast.Name) and t.id in ("_MONTHS", "_MONTH_NAME", "_MONTH_LOOKUP")
+                   for t in n.targets)
+           for n in home_tree.body),
+   "ordering months with a private parser is how 'Sept 2026' became an orphan elsewhere")
+ok("g5 the refusal sentence is the period home's, not a second copy",
+   "incomplete_period_reason" in _src(HOME),
+   "a month name with no year must be refused with §CORE-66's own sentence")
+
+
+def _period_filtered_payout_config_reads(rel, src):
+    """Every statement that reads `payout_config` AND filters it by `period` — the private
+    'which row governs this month' answer this lock exists to prevent. Text scan over the statement
+    and the two lines after it, because the chain is written across lines. The UPSERT (the writer,
+    which must key on the period) is not a read and is excluded by name."""
+    lines = src.splitlines()
+    hits = []
+    for i, line in enumerate(lines):
+        if "payout_config" not in line or "envelope_payout_config" in line:
+            continue
+        window = "\n".join(lines[i:i + 4])
+        if "upsert(" in window or ".delete()" in window or ".insert(" in window:
+            continue
+        if re.search(r"""\.(?:in_|eq)\(\s*['"]period['"]""", window):
+            hits.append(f"{rel}:{i + 1}")
+    return hits
+
+
+private_reads = []
+for root, _dirs, files in os.walk(APP):
+    for f in files:
+        if not f.endswith(".py"):
+            continue
+        rel = os.path.relpath(os.path.join(root, f), APP)
+        if rel in (HOME_REL,):
+            continue
+        private_reads += _period_filtered_payout_config_reads(rel, _src(os.path.join(root, f)))
+ok("g6 no module reads payout_config with its own period filter — every caller dereferences the home",
+   private_reads == [], "; ".join(sorted(set(private_reads))))
+
+
+section("h. ARMED — the §COMMCALC-109 scans must fire on a planted violation")
+_h_before = len(FAIL)
+_planted = ('cfg = (client.schema("commcalc").table("payout_config").select("*")\n'
+            '       .eq("org_id", org_id).in_("period", _pvariants(period)).limit(1).execute())\n')
+ok("h-armed period-filtered-read detector",
+   _period_filtered_payout_config_reads("modules/x.py", _planted) == [], "planted read was not seen")
+_h_fired = len(FAIL) - _h_before
+if _h_fired == 1:
+    FAIL[:] = FAIL[:_h_before]
+    PASS.append("h1 the period-filtered-read detector fired on a planted violation (the scan is live)")
+else:
+    FAIL.append(f"h1 ARMING FAILED — {_h_fired}/1 planted violation was missed. Section g proves nothing.")
 
 
 section("f. ARMED — the scans must fire on a planted violation")

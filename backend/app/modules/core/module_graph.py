@@ -357,6 +357,7 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/report_declaration.py': ('_prp',),
             'app/modules/commcalc/router.py': ('_prp',),
             'app/modules/commcalc/supplier_invoice_sweep.py': ('prp',),
+            'app/modules/commcalc/trade_in_return_sweep.py': ('prp',),
         },
     },
     # ── §COMMCALC-38 (owner ask 2026-10-27) — reading an exported report's columns ───────────────
@@ -389,6 +390,7 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/report_declaration.py': ('_rc',),
             'app/modules/commcalc/supplier_invoice_feed.py': ('rc',),
             'app/modules/commcalc/supplier_invoice_sweep.py': ('rc',),
+            'app/modules/commcalc/trade_in_return_feed.py': ('rc',),
         },
     },
     # ── §COMMCALC-47 — where a click on the live screen lands ────────────────────────────────────
@@ -642,6 +644,7 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/epay_sweep.py': ('_report_filters',),
             'app/modules/commcalc/router.py': ('_rf',),
             'app/modules/commcalc/vip_sweep.py': ('_report_filters',),
+            'app/modules/core/router.py': ('_rf_tz',),
             'app/modules/notify/attention.py': ('report_filters',),
             'app/modules/notify/finance_reports.py': ('ReportConfigError',),
             'app/modules/notify/report_registry.py': ('ReportConfigError', '_business_today', '_resolve_billing_friday', '_validate_filters'),
@@ -2095,16 +2098,25 @@ FACTS: dict[str, dict] = {
         },
     },
     'boost_payout_terms': {
-        "question": "What does this tenant's Boost KPI-tier configuration actually pay, and what bar "
-                    "is each measure scored against?",
+        "question": "What does this tenant's Boost KPI-tier configuration actually pay, WHICH stored "
+                    "row governs a given month, and what bar is each measure scored against? "
+                    "`payout_config` is keyed (org_id, period) and a month a tenant has not "
+                    "re-declared has NO row, so reading the exact month alone paid the house code "
+                    "DEFAULTS over the tenant's own standing declaration — November 2026 paid "
+                    "$9,420.00 of upgrade commission at $20/act against Cellfonz R Us's declared "
+                    "$0, measured 2026-12-08. `config_in_force` carries the latest declaration AT "
+                    "OR BEFORE the period forward; a month earlier than every row keeps the "
+                    "defaults, and an exact row always wins.",
         "homes": ('app/modules/commcalc/boost_terms.py',),
-        "index": ('6p',),
+        "index": ('6p', 'COMMCALC-109'),
         "locks": ('harness_boost_terms_lock.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
             'app/modules/commcalc/calculator.py': ('_boost_terms',),
+            'app/modules/commcalc/payout_accrual.py': ('_bt_accrual',),
             'app/modules/commcalc/payout_structure.py': ('_bt',),
             'app/modules/commcalc/router.py': ('_bt',),
+            'app/modules/commcalc/whatif.py': ('_bt',),
         },
     },
     # ── §COMMCALC-37 (owner ask 2026-10-26) — a device's arrival on the shelf has ONE date ──────
@@ -2307,7 +2319,7 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/processor_ledger.py': ('_cscope',),
             'app/modules/commcalc/router.py': ('_core_scope', '_cscope', '_tso_omo', 'sanitize_market_label'),
             'app/modules/core/onboarding.py': ('_cscope',),
-            'app/modules/core/router.py': ('_cscope', '_omo', '_scope'),
+            'app/modules/core/router.py': ('_cscope', '_omo', '_scope', '_tir_scope'),
             'app/modules/payables/router.py': ('_cscope',),
             'app/modules/pos/router.py': ('_cscope', 'in_keyset'),
             'app/modules/storeops/clock_variance_api.py': ('_cscope',),
@@ -2465,6 +2477,7 @@ FACTS: dict[str, dict] = {
             'app/modules/account/statement_engine.py': ('_period',),
             'app/modules/account/statement_filter.py': ('_per',),
             'app/modules/commcalc/auto_calc.py': ('_pd',),
+            'app/modules/commcalc/boost_terms.py': ('_pd',),
             'app/modules/commcalc/commission_ledger.py': ('_pd',),
             'app/modules/commcalc/discrepancy_appeals.py': ('_pd',),
             'app/modules/commcalc/labour_actuals.py': ('_pk',),
@@ -2523,6 +2536,7 @@ FACTS: dict[str, dict] = {
         "locks": ('harness_relation_home_lock.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
+            'app/modules/commcalc/boost_terms.py': ('_relation_home',),
             'app/modules/commcalc/payout_accrual.py': ('_relation_home',),
             'app/modules/commcalc/router.py': ('_relation_home',),
             'app/modules/core/geo_retention.py': ('_rel',),
@@ -2541,6 +2555,7 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/carrier_device_money.py': ('_feed_read',),
             'app/modules/commcalc/installment_engine.py': ('_feed_read',),
             'app/modules/commcalc/router.py': ('_feed_read',),
+            'app/modules/commcalc/trade_in_return_board.py': ('fr',),
             'app/modules/payables/engine.py': ('_feed_read',),
             'app/modules/payables/unsold_inventory.py': ('_feed_read',),
             'app/modules/payables/vendor_invoice.py': ('_feed_read',),

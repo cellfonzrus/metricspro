@@ -122,7 +122,7 @@ def integrations(rows, declaration, caps, instances, posture=None, org_id=None):
     by_slug, loose = {}, []
     for inst in instances or []:
         # The connector this saved row DISPATCHES — its kind when that names one, else its own
-        # address (§COMMCALC-109). `CR.resolve(sweep_kind)` alone read every row on the placeholder
+        # address (§COMMCALC-110). `CR.resolve(sweep_kind)` alone read every row on the placeholder
         # kind as a connector the registry had never heard of, so a vendor portal the declaration
         # does not justify was listed here as one of the company's own integrations.
         row = CR.instance_connector(reg, inst)

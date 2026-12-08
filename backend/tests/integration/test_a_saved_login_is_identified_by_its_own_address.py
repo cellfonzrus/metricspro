@@ -1,5 +1,5 @@
 """Integration: a saved login's connector is identified from the ROW, so a vendor portal belonging
-to another carrier is not offered in full (index §COMMCALC-109, owner report 2026-12-08).
+to another carrier is not offered in full (index §COMMCALC-110, owner report 2026-12-08).
 
 Owner, 03:25 UTC, with the VidaPay sign-in URL pasted above it: *"should not be showing in cellfonz
 rus as it is boost"*.

@@ -157,7 +157,7 @@ export default function UploadWizardPage() {
   // declared POS / carrier contributes no step (its reports are gated per KIND by useReportKinds already —
   // the two gates AND together, the same posture as the Upload page's tiles).
   //
-  // THE ROW'S OWN ANSWER, not this page's (§COMMCALC-109, owner 2026-12-08). This filter used to ask
+  // THE ROW'S OWN ANSWER, not this page's (§COMMCALC-110, owner 2026-12-08). This filter used to ask
   // `connectors.allows(c.sweep_kind)` — the row's DISPATCH KIND — and a hand-added login's kind is the
   // placeholder `manual`, which names no connector, so a vendor portal belonging to another carrier
   // passed the check. `GET /commcalc/connectors` attaches `connector_scope` per row, computed from the

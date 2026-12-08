@@ -52,7 +52,7 @@ export type ConnectorScope = {
 export type ScopedInstance = { connector_scope?: ConnectorScope | null }
 
 /**
- * May this SAVED LOGIN row take part in this tenant's automation? (§COMMCALC-109, owner 2026-12-08:
+ * May this SAVED LOGIN row take part in this tenant's automation? (§COMMCALC-110, owner 2026-12-08:
  * *"should not be showing in cellfonz rus as it is boost"*.)
  *
  * READS the answer the backend attached to the row and decides nothing itself. A surface that

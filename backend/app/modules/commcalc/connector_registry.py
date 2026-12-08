@@ -373,7 +373,7 @@ def live_login_offered(sc, portal_url=None):
                     "to sign in at — add its address on this row first")}
 
 
-# ── WHICH CONNECTOR DOES A SAVED LOGIN ROW DISPATCH? (§COMMCALC-109, owner report 2026-12-08) ─────
+# ── WHICH CONNECTOR DOES A SAVED LOGIN ROW DISPATCH? (§COMMCALC-110, owner report 2026-12-08) ─────
 #
 # OWNER, verbatim, with the VidaPay sign-in URL pasted above it: *"should not be showing in cellfonz
 # rus as it is boost"*.
