@@ -156,7 +156,9 @@ export default function SettingsPage() {
         if (!data) return
         setInForce(String(data._in_force || ''))
         setDeclaredIn(String(data._declared_in || ''))
-        const { _in_force, _declared_in, _period, ...row } = data
+        // The provenance keys are prefixed with `_` and are not columns: dropped by name, so the
+        // editor can never round-trip one back into the upsert (the server strips them too).
+        const row = Object.fromEntries(Object.entries(data).filter(([k]) => !k.startsWith('_')))
         if (Object.keys(row).length > 0) setCfg({ ...DEFAULTS, ...row })
         else setCfg(DEFAULTS)
       })
