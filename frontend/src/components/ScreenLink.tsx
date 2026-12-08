@@ -60,6 +60,9 @@ export type ScreenKey =
   // the per-DEVICE equipment reimbursement report (index §65, owner ask 2026-10-09)
   | 'device_line_reimbursement'
   | 'mdf_entitlement_coverage'
+  // the devices a store still owes a trade-in portal, by deadline (index §COMMCALC-108, owner ask
+  // 2026-12-07). The landing's only reader, so it is what "where does this upload show up" answers.
+  | 'trade_in_returns'
 
 export type ScreenDest = {
   /** Where the reader is sent. May carry a #anchor; the gate uses the path half. */
@@ -77,6 +80,11 @@ export const SCREENS: Record<ScreenKey, ScreenDest> = {
     href: '/closing/cash-config', label: 'Cash Setup',
     blurb: 'Cash Setup: closing deadline + gate, the assigned closer per store, alert recipients, cash-aging',
     aliases: ['Cash Setup', 'Closing → Cash Setup'],
+  },
+  trade_in_returns: {
+    href: '/commcalc/trade-in-returns', label: 'Trade-In Returns',
+    blurb: 'Trade-In Returns: the handsets each store still owes the portal, soonest deadline first, and whether that deadline is the portal\u2019s own or our cut-off day',
+    aliases: ['Trade-In Returns', 'Trade In Returns', 'Flags & Compliance \u2192 Trade-In Returns'],
   },
   tender_setup: {
     href: '/closing/tender-config', label: 'Tender Setup',

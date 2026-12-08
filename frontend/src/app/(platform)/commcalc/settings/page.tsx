@@ -147,7 +147,7 @@ export default function SettingsPage() {
   useEffect(() => {
     api(`/api/v1/commcalc/stores?org_id=${ORG_ID}`)
       .then(setStoreList).catch(console.error)
-    // WHERE THESE RATES CAME FROM (index §COMMCALC-108). The server answers with the row IN FORCE —
+    // WHERE THESE RATES CAME FROM (index §COMMCALC-109). The server answers with the row IN FORCE —
     // this month's own declaration, else the latest earlier one, carried forward — plus `_in_force` /
     // `_declared_in`. An inherited row is NEVER shown as if this month had declared it, and saving one
     // back is an explicit act (the button says so), never a silent copy of another month's rates.

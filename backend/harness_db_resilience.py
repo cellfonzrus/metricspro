@@ -2078,7 +2078,26 @@ _all_routes = _flatten_routes(real_app.routes)
 # with DIFFERENT binding answers, so a leaked binding turns an honest "nothing reads this" into a
 # tick — and `test_dropping_an_org_filter_is_caught` deletes each org filter in turn and requires a
 # visible failure.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1894"))
+
+
+# 1891 -> 1892, 2026-12-07 (PR for §COMMCALC-108, the trade-in returns report). RE-VERIFIED rather
+# than relaxed, which is what this tripwire is for: the delta is exactly ONE and exactly
+# `GET /commcalc/trade-in-returns`, measured by diffing the leaf route list against this branch's
+# merge base. The dashboard widget adds no route — it is a key inside the existing
+# `/core/employee-dashboard` payload, which is the point of there being one reader.
+# Money: NONE. No P&L, GP, payout, commission or ledger path reads commcalc.trade_in_return and
+# nothing in it books; a missed deadline is REPORTED, never turned into a deduction.
+# Cross-tenant: every read is org-scoped, the caller's store reach is a BOUND the screen filter can
+# only narrow, and a token this org has no app_users row for is DENIED rather than read as an
+# administrator — four cross-tenant personas in both directions, in
+# `tests/integration/test_trade_in_returns_endpoint.py`, and all four go red without that gate.
+# MERGED, and re-measured rather than added up: main reached 1893 (§COMMCALC-103.8 added two) and
+# this branch adds one, so the merged tree is 1894. Measured by importing app.main on the merged
+# tree, not by arithmetic on two pins — arithmetic is how a pin ends up right about a number and
+# wrong about the tree.
+# 1894 -> 1895 on merging #848, which added one. Measured on the merged tree by importing app.main,
+# not added up from two pins.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1895"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

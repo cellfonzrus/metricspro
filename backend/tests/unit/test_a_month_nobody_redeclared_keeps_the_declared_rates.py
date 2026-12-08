@@ -1,4 +1,4 @@
-"""Unit: which `commcalc.payout_config` row governs a month (index §COMMCALC-108).
+"""Unit: which `commcalc.payout_config` row governs a month (index §COMMCALC-109).
 
 Cellfonz R Us declared `upgrade_flat = 0` in six months of 2026 and never re-declared it for
 November, which has no row at all. Reading only the exact month therefore PAID November at the house

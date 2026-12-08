@@ -76,6 +76,23 @@ CONSUMERS = {
     # this show up" answered "no report reads this upload yet" for the only sales route a non-wireless
     # tenant has — and the hand-upload panel, which never asked, said only how many rows landed. Both
     # readers below were verified in the source on 2026-12-02; neither is aspirational.
+    # THE DEVICES A TRADE-IN PORTAL IS STILL OWED (mig 1149, §COMMCALC-108). Registered in the PR
+    # that created the table, because `harness_landed_data_link.py` §E is an EQUALITY against the
+    # declared feed set and its pending register may only SHRINK — so a new landing either answers
+    # "where does this show up" or it fails the build. Answering is the right outcome here: this feed
+    # has exactly one screen and one card, both verified in the source, neither aspirational.
+    #
+    # The DASHBOARD CARD is deliberately not a second entry. ShowsIn sends a person somewhere, and the
+    # card is not a place you can be sent — it is already on the screen a rep lands on. A consumer
+    # entry for it would be a link to where the reader already is.
+    "trade_in_return": [
+        {"screen": "trade_in_returns", "label": "Trade-In Returns",
+         "needs": ["imei", "due_date", "trade_date", "store_code"], "gate": True,
+         "why": "a device is listed by its handset and placed by its store, and its deadline is the "
+                "portal's own due date or, when the portal gave none, the cut-off day after the "
+                "trade-in date — so a file carrying neither date lands rows that can never be given "
+                "a deadline, which is a landing nobody can act on"},
+    ],
     "portal_metric_day": [
         {"screen": "daily_incentive_day", "label": "What a Day Pays", "needs": ["metric_key", "metric_basis", "business_date"], "gate": True,
          "why": "a store-day's declared categories are read straight off these rows when the tenant's metric authority is the feed "

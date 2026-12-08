@@ -289,8 +289,14 @@ export const VOCABULARY: readonly VocabGroup[] = [
 // This is a REGISTER, not a to-do list. An entry leaves it when the platform gains the thing, not
 // when someone finds a page that is roughly about it.
 export const UNMAPPED: Readonly<Record<string, string>> = {
-  'trade in': 'No page records a device taken in part-exchange. Device History is the nearest and '
-            + 'is about a device the store SOLD, so mapping it would answer a different question.',
+  // 'trade in' LEFT this register on 2026-12-07, by the register's own rule — *an entry leaves it
+  // when the platform gains the thing, not when someone finds a page that is roughly about it.* The
+  // platform gained the thing: Trade-In Returns (index §COMMCALC-108) records the devices taken in
+  // part-exchange that a store still owes the portal, and that is a page named for the question
+  // rather than a near-miss. The old note's reasoning was right and is kept here for the next
+  // person: Device History is about a device the store SOLD, so mapping to it would have answered a
+  // different question. The MONEY side of a trade-in is still unmapped on purpose — it books through
+  // the till (§COMMCALC-01) and has no page of its own.
   'tip': 'Tips are not captured anywhere on this platform.',
   'mileage': 'No expense category for travel exists; Store Expenses is per-store, not per-journey.',
   'uniform': 'Not tracked. Supply Ordering is for consumables and fixtures.',

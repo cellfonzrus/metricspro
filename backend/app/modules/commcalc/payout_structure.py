@@ -656,7 +656,7 @@ def build_boost_doc(cfg, kpi_defs, tenant_name="", period="", generated_at=None,
     `declared_in`: the period whose row these rates were actually DECLARED in (`boost_terms.
                   config_in_force`'s answer). When it is not `period`, the document SAYS the rates were
                   carried forward and from which month — an employee must never read an inherited rate
-                  as one declared for the month on the cover (§COMMCALC-108).
+                  as one declared for the month on the cover (§COMMCALC-109).
 
     Every number here is read through `boost_terms`, which the pay engine reads too. Nothing is
     recomputed and nothing is rounded for display beyond `money()` / `pct()`.
@@ -804,7 +804,7 @@ def build_boost_doc(cfg, kpi_defs, tenant_name="", period="", generated_at=None,
         "tenant": _s(tenant_name),
         "generated_at": when,
         "period": _s(period) or None,
-        # WHICH MONTH DECLARED THESE RATES (§COMMCALC-108). Equal to `period` for a month with its own
+        # WHICH MONTH DECLARED THESE RATES (§COMMCALC-109). Equal to `period` for a month with its own
         # row; an earlier month when they were carried forward; None when nothing was ever declared and
         # the house defaults apply.
         "terms_declared_in": _declared_in or None,

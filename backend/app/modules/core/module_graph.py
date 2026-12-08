@@ -2105,7 +2105,7 @@ FACTS: dict[str, dict] = {
                     "OR BEFORE the period forward; a month earlier than every row keeps the "
                     "defaults, and an exact row always wins.",
         "homes": ('app/modules/commcalc/boost_terms.py',),
-        "index": ('6p', 'COMMCALC-108'),
+        "index": ('6p', 'COMMCALC-109'),
         "locks": ('harness_boost_terms_lock.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {

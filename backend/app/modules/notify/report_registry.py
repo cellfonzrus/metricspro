@@ -819,7 +819,80 @@ async def _shipment_recon(org_id, f, authorization=""):
             ]}
 
 
+async def _trade_in_returns(org_id, f, authorization=""):
+    """TRADE-IN RETURNS (owner 2026-12-07) — the handsets a store still owes back, soonest deadline
+    first, with the DEADLINE'S BASIS on every row.
+
+    THE BASIS IS A COLUMN, not a footnote. "The portal said 9 December" and "the portal said nothing,
+    so our Friday cut-off says the 11th" are two different facts, and a mailed file is read without
+    anybody to ask. A recipient shipping to a house-derived date believing it was the portal's is the
+    defect this column exists to prevent.
+
+    THE SUBTITLE CARRIES WHAT THIS CANNOT SEE, before anything it found — the §19.32 posture: a
+    feed that has not landed, the devices with no derivable deadline, and the ones whose store
+    spelling is unmapped. "0 outstanding" read without them is a clean bill of health nobody earned.
+    """
+    out = C.get_trade_in_returns(date_from=(f or {}).get("date_from") or "",
+                                 date_to=(f or {}).get("date_to") or "",
+                                 days=int((f or {}).get("days") or 0),
+                                 store=(f or {}).get("store") or "",
+                                 market=(f or {}).get("market") or "",
+                                 state=(f or {}).get("state") or "",
+                                 org_id=org_id, authorization=authorization)
+    rows = out.get("rows") or []
+    overdue = out.get("overdue") or 0
+    subtitle = ("%d device%s still to send back · %d overdue · %d received back · %d with no "
+                "derivable deadline · %d with an unmapped store"
+                % (len(rows), "" if len(rows) == 1 else "s", overdue, out.get("received") or 0,
+                   out.get("undated") or 0, out.get("unplaced") or 0))
+    if not out.get("available"):
+        subtitle = "NOT A MEASUREMENT — " + (out.get("unavailable_reason") or "") + " · " + subtitle
+    notes = [{"note": n} for n in (out.get("notes") or []) if n]
+    return {"title": "Trade-In Returns — devices to send back",
+            "subtitle": subtitle,
+            "filename": "trade-in-returns-%s" % date.today().isoformat(),
+            "sheets": [
+                {"name": "What this report could not see", "rows": notes,
+                 "columns": [{"header": "Read this first", "key": "note"}]},
+                {"name": "To send back", "rows": rows, "columns": [
+                    {"header": "Due", "key": "due_effective"},
+                    {"header": "Deadline from", "key": "due_basis"},
+                    {"header": "State", "key": "due_state"},
+                    {"header": "Days left", "key": "days_left", "align": "right"},
+                    {"header": "Store", "key": "store_code"},
+                    {"header": "Device", "key": "device_label"},
+                    {"header": "IMEI", "key": "imei"},
+                    {"header": "Reference", "key": "reference"},
+                    {"header": "Taken in by", "key": "employee_name"},
+                    {"header": "Traded", "key": "trade_date"},
+                    {"header": "Status", "key": "status"},
+                    {"header": "Tracking", "key": "tracking"},
+                    {"header": "Value", "key": "value", "money": True}]},
+            ]}
+
+
 REPORTS = {
+    "trade_in_returns": {
+        # Owner 2026-12-07: the employee dashboard and the manager report must show "the required
+        # phones they need to send back as per teh due date or teh fololwig friday if tehre is no due
+        # date". The standard filters are the report rule's (stores, markets, dates / look-back);
+        # `days` is the look-back, which is a POLICY and so may have a house default. `state` filters
+        # on the DERIVED deadline state, whose vocabulary is trade_in_return_feed.DUE_STATES — the
+        # report serves that list, so no recipient-facing copy of it exists here.
+        "label": "Trade-In Returns — devices to send back",
+        "filters": ["date_from", "date_to", "days", "store", "market", "state"],
+        "live_path": lambda f: "/commcalc/trade-in-returns" + _qs(
+            f, ["date_from", "date_to", "days", "store", "market", "state"]),
+        "build": _trade_in_returns, "wants_auth": True,
+        # WHO MAY RECEIVE THIS, resolved and not typed. The security pass measured that a SCHEDULED
+        # send passes `authorization=""`, and `caller_scope("")` finds no uid and answers None =
+        # UNRESTRICTED — the house posture for scheduled runs, and a blank credential read as "no
+        # restriction" rather than "no authority". That is the platform's to fix and is reported as
+        # such; what this entry can do is bound the BLAST RADIUS, so the company-wide pack reaches
+        # only the tiers the owner said may see the company: "the regional manager will get the
+        # report for the entore company like the admins". Same vocabulary and the same resolver as
+        # the fraud report below, which is why this is a declaration and not a recipient list.
+        "role_scopes": ["region", "regional", "all"]},
     "portout_fraud": {
         # Owner 2026-09-28: "a daily fraud report being sent to all market managers and above via
         # whats app and email - with a big red mark and open urgently". `role_scopes` is what makes

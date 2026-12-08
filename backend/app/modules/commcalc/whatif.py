@@ -243,7 +243,7 @@ def _whatif_source_config(client, org_id, carrier_id, carrier_mode):
 # THE RATE KEYS THIS TEMPLATE OFFERS, and their house defaults — dereferenced from the ONE home
 # (`boost_terms.COLUMN_DEFAULTS`), never written out here. This dict used to be a second copy of the
 # engine's defaults in stored-column space, so a term the engine changed would have been simulated at
-# the old rate with nothing red (index §COMMCALC-108).
+# the old rate with nothing red (index §COMMCALC-109).
 def _rate_defaults():
     from app.modules.commcalc import boost_terms as _bt
     return {k: _bt.COLUMN_DEFAULTS[k] for k in (
@@ -253,7 +253,7 @@ def _rate_defaults():
 
 
 def _rates(client, org_id, period):
-    # WHICH ROW GOVERNS THIS MONTH is the one home's question (§COMMCALC-108): a what-if for a month
+    # WHICH ROW GOVERNS THIS MONTH is the one home's question (§COMMCALC-109): a what-if for a month
     # nobody re-declared used to simulate at the house code defaults rather than at the rates the
     # tenant last declared — the November 2026 defect, in the simulator.
     from app.modules.commcalc import boost_terms as _bt

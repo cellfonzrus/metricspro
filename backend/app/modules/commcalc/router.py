@@ -17362,7 +17362,7 @@ def _calc_inputs(client, org_id, period):
     stores     = fetch('stores')
     
     # WHICH ROW GOVERNS THIS MONTH is `boost_terms.config_in_force`'s question, not this function's
-    # (index §COMMCALC-108). This used to read the ONE row for the exact period and fall to `{}` — so a
+    # (index §COMMCALC-109). This used to read the ONE row for the exact period and fall to `{}` — so a
     # month the tenant had not re-declared was PAID at the house code defaults: November 2026 paid
     # $9,420.00 of upgrade commission at $20/act against Cellfonz's declared $0. The rows are fetched
     # unfiltered above because the carry-forward needs the org's declaration history; the spelling
@@ -17416,7 +17416,7 @@ def _calc_inputs(client, org_id, period):
            # October (NULL) and November (no row) fell back to a denominator the portal stopped sending
            # in July 2026, blanking Carrier App % on every rep. The engine dereferences
            # `kpi_failing.basis_in_force` over these rows; the read is the same org-scoped
-           # `payout_config` read as `cfg_rows`, which since §COMMCALC-108 is itself unfiltered
+           # `payout_config` read as `cfg_rows`, which since §COMMCALC-109 is itself unfiltered
            # (the row-level carry-forward needs the same history), so this is the SAME list rather
            # than a second round trip for the same rows.
            'boostapp_basis_declarations': cfg_rows}
@@ -17441,7 +17441,7 @@ def _calc_inputs(client, org_id, period):
             "dlar_store": dlar_store, "catalog": catalog, "pay_cats": pay_cats, "cfg_rows": cfg_rows,
             "store_map": store_map, "name_map": name_map, "shifts": shifts, "employees": employees,
             "stores": stores, "cfg": cfg, "cat_map": cat_map, "valid": valid, "carrier_mode": carrier_mode,
-            # WHERE THE RATES CAME FROM (§COMMCALC-108) — exact row, inherited from an earlier month,
+            # WHERE THE RATES CAME FROM (§COMMCALC-109) — exact row, inherited from an earlier month,
             # or nothing declared. Carried alongside `cfg` so a status/audit surface can say which
             # month's declaration a run was paid on without asking the table a second time.
             "cfg_in_force": _cfg_in_force}
@@ -19061,7 +19061,7 @@ def get_kpi_failing(period: str, authorization: str = Header(default=""), org_id
     client = sb()
     from app.modules.commcalc import kpi_failing as _kpif
     kpi_defs = _kpi_defs(org_id)
-    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-108): the month's own
+    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-109): the month's own
     # row, else the latest earlier one this org declared. Reading only the exact month served the
     # house code defaults for any month nobody re-declared — the November 2026 defect.
     cfg = _bt.cfg_in_force(client, org_id, cperiod)
@@ -19673,7 +19673,7 @@ async def flags_key_health(period: str, authorization: str = Header(default=""),
 @router.get("/config/{period}")
 def get_config(period: str, org_id: str = "00000000-0000-0000-0000-000000000001"):
     """The payout terms IN FORCE for `period` — the month's own row, else the latest earlier one the
-    org declared, carried forward and LABELLED as inherited (index §COMMCALC-108).
+    org declared, carried forward and LABELLED as inherited (index §COMMCALC-109).
 
     This used to read the ONE row for the exact month and return `{}` when there was none, so a month
     nobody re-declared was served the house code DEFAULTS — which contradicted every month the tenant
@@ -19699,7 +19699,7 @@ def save_config(period: str, config: dict, org_id: str = "00000000-0000-0000-000
     # with `_pvariants(...).limit(1)`, so which rates the calculation used would come down to row
     # order. Canonicalised through the one home (index §19.47).
     #
-    # `get_config` now labels an INHERITED row (§COMMCALC-108), and the editor round-trips what it
+    # `get_config` now labels an INHERITED row (§COMMCALC-109), and the editor round-trips what it
     # loaded. Those labels are provenance, not columns: they are stripped here so a save stores the
     # rates the human saw and nothing else (an unknown column would 400 the upsert in any case).
     config = {k: v for k, v in (config or {}).items() if not str(k).startswith('_')}
@@ -22265,7 +22265,7 @@ def _boost_payout_structure_doc(client, org_id, carriers, tenant, period=""):
 
     Reads the SAME two things the pay engine reads for that period and nothing else: the
     `payout_config` row IN FORCE for it (`boost_terms.read_config_in_force` — the month's own row, else
-    the latest earlier declaration, §COMMCALC-108) and the
+    the latest earlier declaration, §COMMCALC-109) and the
     tenant's KPI definitions (`_kpi_defs`, the registry the engine scores against — so the document
     prints THIS tenant's metric labels, not the built-in seven's). `payout_structure.build_boost_doc`
     resolves both through `boost_terms`, the one home `calc_rep_commissions` itself now reads.
@@ -22277,7 +22277,7 @@ def _boost_payout_structure_doc(client, org_id, carriers, tenant, period=""):
     from app.modules.commcalc import payout_structure as _ps
 
     label = _boost_period_label(period)
-    # THE ROW THAT GOVERNS THIS MONTH (§COMMCALC-108), not the row stored under its name: a handout for
+    # THE ROW THAT GOVERNS THIS MONTH (§COMMCALC-109), not the row stored under its name: a handout for
     # a month nobody re-declared used to print the house code defaults — a rate the engine does not pay.
     _in_force = _bt.read_config_in_force(client, org_id, label)
     cfg = _in_force["config"]
@@ -22311,7 +22311,7 @@ def payout_terms_history(org_id: str = ORG_ID, limit: int = 24):
 
     EVERY ROW HERE IS A DECLARATION, and that is the whole list: a month that does not appear was never
     declared and is paid on the latest declaration BEFORE it (`boost_terms.config_in_force`, index
-    §COMMCALC-108) — not on the house defaults, as it was until 2026-12-08. `carry_forward` says so to
+    §COMMCALC-109) — not on the house defaults, as it was until 2026-12-08. `carry_forward` says so to
     the page so it never reads a gap as a rate reset.
     """
     require_org(org_id)
@@ -29072,7 +29072,7 @@ def _month_focus_targets(client, org_id, period):
 def _month_focus_live_spiffs(client, org_id, period):
     """The names on `payout_config.custom_spiffs` for this period — the MONEY side of the
     reconciliation. READ ONLY; this subsystem never writes the pay config."""
-    # THE GOVERNING ROW (§COMMCALC-108) — a month that inherited its rates inherited its spiffs with
+    # THE GOVERNING ROW (§COMMCALC-109) — a month that inherited its rates inherited its spiffs with
     # them, so the reconciliation compares against the spiffs the engine would actually pay.
     _cfg = _bt.cfg_in_force(client, org_id, period)
     out = []
@@ -33230,7 +33230,7 @@ def _targets_trending_by_code(client, org_id, period, today=None, open_days_by_c
 
 
 def _byod_pct_default(client, period, org_id=ORG_ID):
-    # THE GOVERNING ROW (§COMMCALC-108): a target declared in October still applies in November.
+    # THE GOVERNING ROW (§COMMCALC-109): a target declared in October still applies in November.
     try:
         _cfg = _bt.cfg_in_force(client, org_id, period)
         if _cfg.get('kpi_byod_target') is not None:
@@ -35918,7 +35918,7 @@ def rep_coaching(period: str, store: Optional[List[str]] = Query(default=None),
     client = sb()
     store_sel = {x.upper() for x in _as_filter_list(store)}
     market_sel = set(_as_filter_list(market))     # market compares EXACT, as it always has
-    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-108): the month's own
+    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-109): the month's own
     # row, else the latest earlier one this org declared. Reading only the exact month served the
     # house code defaults for any month nobody re-declared — the November 2026 defect.
     cfg = _bt.cfg_in_force(client, org_id, cperiod)
@@ -38926,7 +38926,7 @@ def _prod_kpi_by_rep(client, org_id, period, cmap):
     KPI = [('atu', 'kpi_atu', 'kpi_atu_target', 55.0), ('protect', 'kpi_protect', 'kpi_protect_target', 80.0),
            ('byod', 'kpi_byod', 'kpi_byod_target', 35.0), ('familyplan', 'kpi_familyplan', 'kpi_familyplan_target', 45.0),
            ('tmr3', 'kpi_tmr3', 'kpi_tmr3_target', 70.0), ('aal', 'kpi_aal', 'kpi_aal_target', 5.0)]
-    # THE GOVERNING ROW (§COMMCALC-108) — the same one the pay engine scored this month on.
+    # THE GOVERNING ROW (§COMMCALC-109) — the same one the pay engine scored this month on.
     cfg = _bt.cfg_in_force(client, org_id, period)
     tgt = {rk: (safe_float(cfg.get(tc)) if cfg.get(tc) is not None else dv) for (rk, sk, tc, dv) in KPI}
     out = {}
@@ -39692,7 +39692,7 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
     # ── Commission context: KPI targets + each rep's computed tier ($ at risk = the
     #    payout forfeited below tier 1.0 = subtotal × (1 − tier)). Empty/graceful if
     #    commissions haven't been run for the period yet.
-    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-108): the month's own
+    # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-109): the month's own
     # row, else the latest earlier one this org declared. Reading only the exact month served the
     # house code defaults for any month nobody re-declared — the November 2026 defect.
     cfg = _bt.cfg_in_force(client, org_id, period)
@@ -41101,6 +41101,13 @@ _DELIVERY_INGESTS[_supplier_invoice_sweep.CONNECTOR] = _supplier_invoice_sweep
 # where the next patchwork hides.
 from app.modules.commcalc import processor_backoffice_sweep as _processor_backoffice_sweep  # noqa: E402
 _DELIVERY_INGESTS[_processor_backoffice_sweep.CONNECTOR] = _processor_backoffice_sweep
+# THE FOURTH, registered in the same PR that created it (§COMMCALC-108). The trade-in return feed
+# supplies the same contract, so its unified report could already arrive as an email attachment or a
+# hand upload — and the portal it comes from is exactly the kind that sits behind a login nobody can
+# automate on a bad day, which is when a delivered file is the ONLY way in. Registering it here is
+# what makes that door exist; `harness_delivered_report_door.py` §A is what told me it did not.
+from app.modules.commcalc import trade_in_return_sweep as _trade_in_return_sweep  # noqa: E402
+_DELIVERY_INGESTS[_trade_in_return_sweep.CONNECTOR] = _trade_in_return_sweep
 
 
 def _portal_report_routes(client, org_id):
@@ -43142,6 +43149,32 @@ async def _supplier_invoice_scraper(org_id, src_row):
 from app.modules.commcalc.supplier_invoice_sweep import (  # noqa: E402
     CONNECTOR as _SUPPLIER_INVOICE_CONNECTOR)
 _SOURCE_SCRAPERS[_SUPPLIER_INVOICE_CONNECTOR] = _supplier_invoice_scraper
+
+
+async def _trade_in_return_scraper(org_id, src_row):
+    """_SOURCE_SCRAPERS handler for a TRADE-IN RETURN portal (owner 2026-12-07): which traded-in
+    handsets a store still has to send back, and by when.
+
+    Owner's words: *"we need to create a headless login like we download teh commission from the
+    oweners portal"* — and that is literally what this is. Same durable-session posture as every
+    other portal here: a human satisfies the second factor ONCE on the live-login screencast, the
+    authenticated storage_state is persisted, and this scheduled pull rides it; a missing or rejected
+    session raises VidaPayAuthError, which run_data_source turns into an actionable
+    auth_status=needs_2fa prompt rather than a hard error. The portal's address, its report list, its
+    date filters and its column vocabulary are all declared on the source row, so a source nobody has
+    configured yet refuses with the feed's own setup words instead of pulling nothing and looking
+    healthy (index §COMMCALC-105)."""
+    from app.modules.commcalc import trade_in_return_sweep as tirs
+    from fastapi.concurrency import run_in_threadpool
+    return await run_in_threadpool(tirs.run_trade_in_return_sweep, sb(), org_id,
+                                   dict(src_row or {}))
+
+
+# The trade-in-return connector KIND is named ONCE, by its module — never re-spelled here, exactly
+# as the three connectors above are not (index §COMMCALC-105).
+from app.modules.commcalc.trade_in_return_sweep import (  # noqa: E402
+    CONNECTOR as _TRADE_IN_RETURN_CONNECTOR)
+_SOURCE_SCRAPERS[_TRADE_IN_RETURN_CONNECTOR] = _trade_in_return_scraper
 
 
 # ── the shipment reconciliation's readers (§COMMCALC-102) ─────────────────────────────────────────
@@ -56331,6 +56364,168 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
         "viewer": viewer,
         "reasons": dict(_plan_prod.REASONS),
     }
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# TRADE-IN RETURNS — the devices a store still owes back (owner ask 2026-12-07, index §COMMCALC-108)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# Owner: *"update the employee dashboard with the required phones they need to send back as per teh due
+# date or teh fololwig friday if tehre is no due date, the dm will get the report for all stores under
+# them and the regional manager will get the report for the entore company like the admins"*.
+#
+# IT COMPOSES; IT DOES NOT RE-DERIVE (the duplicate-check gate):
+#   · the deadline is `trade_in_return_feed.return_due` — the ONE home for "due date, or the
+#     following Friday", with the basis travelling beside every date so a house guess is never
+#     printed as the portal's word;
+#   · the rows are `trade_in_return_board.outstanding` — the ONE reader, which the employee dashboard
+#     widget calls too. A second query here is what makes a rep's list and a DM's report disagree;
+#   · the caller's own reach is `storeops.router.scope_keyset`, as every other report here — and that
+#     is ALSO how the owner's three tiers are served without a line of new code: `caller_scope`
+#     resolves a rep to the store(s) they actually worked (evidence, §14w), a manager at market scope
+#     to the org-unit subtree they are ASSIGNED on `storeops.org_managers`, and a role whose
+#     people_visibility is company-wide to None, meaning unrestricted. A tier enum here would be a
+#     second answer to "which stores may this login see", which is the §COMMCALC-103.4 class;
+#   · the window is `date_window.resolve_window` through `_recon_window`, with its MAX_DAYS ceiling;
+#   · TODAY is the TENANT'S (`notify.report_filters.business_today`) — a deadline judged against this
+#     server's date reads tomorrow's overdue as today's at 8pm Eastern (§COMMCALC-53).
+#
+# A ROLE'S NAME IS NEVER READ. "Regional manager sees the whole company" is config: an admin gives
+# that role a company-wide people_visibility on /admin/roles. Branching on the word would be the
+# per-tenant code RULE TWO forbids, and this house has already measured that scope alone cannot tell
+# a DM from an RM — the ASSIGNMENT is what differs, which is exactly what `caller_scope` reads.
+
+
+def _trade_in_return_keyset(authorization, org_id):
+    """(keys, bounded) — the caller's reach, in the ONE spelling the board compares under.
+
+    `scope_keyset` answers in UPPER store keys (codes + addresses); the landed rows carry
+    `report_columns.norm` keys. The conversion is DERIVED from that one normalizer rather than a
+    second rule, because a bound that fails on capitalisation is not a bound (the same reason
+    `core/scope.bounded_markets` folds case).
+
+    `None` means unrestricted and only this function may produce it. An EMPTY set is a DENY and is
+    returned as an empty set — never as None, which is the falsy-empty-set leak that reads a bounded
+    login as an administrator.
+    """
+    from app.modules.storeops.router import scope_keyset
+    from app.modules.commcalc import trade_in_return_feed as _tirf
+    #
+    # A CALLER THIS ORG HAS NEVER HEARD OF IS NOT ITS ADMINISTRATOR.
+    #
+    # `caller_scope` answers None for FOUR different facts — enforcement off, no token, a token this
+    # org has no `app_users` row for, and a genuinely company-wide role — and only the last of them
+    # means "may see everything". The security pass on this PR measured the consequence: with
+    # MULTI_TENANT_ENFORCE off, `org_id` is a plain query parameter, so an admin of tenant B asking
+    # for tenant A's org_id has no row in A, falls down the `if not rows: return None` path, and is
+    # served tenant A's ENTIRE device list with `bounded: false`. That conflation is platform-wide and
+    # reported as such; what this route can do is refuse to be the door. A presented token that
+    # resolves to nobody HERE is denied, which costs a legitimately provisioned caller nothing,
+    # because they have the row.
+    #
+    # Deliberately narrow in the other direction: a BLANK header still takes the org-wide path, which
+    # is the house posture for a scheduled send, and its blast radius is bounded by the report
+    # registry's own `role_scopes` instead.
+    if str(authorization or "").strip():
+        try:
+            from app.modules.storeops.router import _rbac_enabled, sb as _so_sb
+            from app.modules.core.router import _uid_from_token
+            if _rbac_enabled(org_id):
+                _uid = _uid_from_token(authorization)
+                _known = bool(_uid) and bool(
+                    _so_sb().table("app_users").select("auth_id")
+                    .eq("org_id", org_id).eq("auth_id", _uid).limit(1).execute().data or [])
+                if not _known:
+                    # An EMPTY SET, which is a deny that says so — never None, and never a 403, because
+                    # "you are not a member of this company" is what an empty bounded answer means.
+                    return set(), True
+        except Exception as _e:                                      # pragma: no cover - I/O guard
+            # A membership check we could not run is not a membership we may assume.
+            print(f"WARN trade_in_return keyset membership check failed: {_e}")
+            return set(), True
+    ks = scope_keyset(authorization, org_id)
+    if ks is None:
+        return None, False
+    # A BLANK NORM IS DROPPED, and that is not tidiness. `_in_bound` compares
+    # `norm(store_key or store_code)`, so a `""` member of this set would match every row that names
+    # no store at all — handing a bounded caller precisely the unplaced rows the design says only an
+    # unrestricted reader may see. `widen_codes_to_keys` filters blanks today, so this cannot fire
+    # now; the comprehension makes it unable to fire ever, which is the difference between a bound
+    # that holds and a bound that happens to hold.
+    return {k for k in (_tirf.norm(k) for k in ks) if k}, True
+
+
+@router.get("/trade-in-returns")
+def get_trade_in_returns(date_from: str = "", date_to: str = "", days: int = 0, state: str = "",
+                         store: str = "", market: str = "", include_done: bool = False,
+                         authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """WHICH TRADED-IN HANDSETS MUST STILL GO BACK, AND BY WHEN. READ-ONLY.
+
+    THE STANDARD FILTERS ARE HERE (`date_from`, `date_to`, `days`, `store`, `market`) and the Send bar
+    is the `trade_in_returns` entry in `notify/report_registry.REPORTS`, so §CORE-27 is satisfied by
+    the mechanism rather than by this page remembering to.
+
+    EVERY TENANT (owner rule 2026-10-30). Nothing here is one tenant's vocabulary: the portal's column
+    wording is the tenant's own declaration on its source row, the cut-off weekday is the tenant's own
+    config with a house POLICY default, and a tenant that has declared nothing gets an empty list that
+    SAYS it is not a measurement — never another tenant's words and never a bare zero.
+
+    A DEVICE WE CANNOT PLACE is reported in `unplaced` and reaches only the unrestricted read, because
+    a bounded caller cannot be told it is theirs. It is never dropped: somebody has to map the
+    spelling, and a liability nobody can see is the whole reason this report exists.
+    """
+    require_org(org_id)
+    from app.modules.commcalc import trade_in_return_board as _tirb
+    from app.modules.commcalc import trade_in_return_feed as _tirf
+    from app.modules.notify import report_filters as _rf
+    client = sb()
+    lo, hi, clamped = _recon_window(date_from, date_to, days)
+    keys, bounded = _trade_in_return_keyset(authorization, org_id)
+    picked = _recon_picked(client, org_id, store, market)
+    res = _tirb.outstanding(client, org_id, store_keys=keys,
+                            today=_rf.business_today().isoformat(),
+                            since=lo, until=hi,
+                            states=[s.strip() for s in state.split(",") if s.strip()] or None,
+                            include_done=include_done)
+    rows = res["rows"]
+    if picked is not None:
+        # THE PICK NARROWS THE BOUND AND CAN NEVER WIDEN IT — applied AFTER the server's keyset, in
+        # that order, for the §COMMCALC-103.4 reason. A row naming no store survives a pick only for
+        # an unrestricted reader; a bounded one has already lost it above.
+        #
+        # COMPARED UNDER THE SAME NORMALIZER AS THE BOUND, and on EITHER store field. The first cut
+        # tested `.strip().upper()` against a pick `_recon_picked` returns un-normalized, so a
+        # mixed-case store (this tenant has a live lowercase one) answered a pick of its own name
+        # with an empty list; and a row placed only by `store_label` was dropped by every pick, even
+        # the one naming its store. A filter that silently returns nothing is read as "nothing is
+        # outstanding", which is the one thing this report must never say by accident.
+        _picked = {_tirf.norm(p) for p in picked} - {""}
+        rows = [r for r in rows
+                if (_tirf.norm(r.get("store_key") or r.get("store_code")) in _picked)
+                or (not _tirf.norm(r.get("store_key") or r.get("store_code")) and not bounded)]
+    res["rows"] = rows
+    res["total_shown"] = len(rows)
+    res["notes"] = []
+    if clamped:
+        res["notes"].append(_shipment_recon.WINDOW_CLAMPED_NOTE)
+    if not res.get("available"):
+        res["notes"].append(res.get("unavailable_reason") or "")
+    elif bounded and not rows and res.get("received"):
+        res["notes"].append("None of your stores has a device outstanding right now — %d have been "
+                            "received back. This is a measured empty list, not a missing feed."
+                            % res["received"])
+    if res.get("undated"):
+        res["notes"].append("%d device(s) carry neither a due date from the portal nor a trade-in "
+                            "date, so no deadline can be derived for them. They are listed last and "
+                            "read 'no deadline' rather than being given one."
+                            % res["undated"])
+    if res.get("unplaced"):
+        res["notes"].append("%d device(s) name a store spelling this company has not mapped, so they "
+                            "cannot be shown to the store that owes them. Map the spelling on the "
+                            "store setup screen." % res["unplaced"])
+    res["filters"] = {"date_from": lo, "date_to": hi, "days": days, "store": store,
+                      "market": market, "state": state, "include_done": include_done}
+    res["states"] = list(_tirf.DUE_STATES)
+    return res
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════

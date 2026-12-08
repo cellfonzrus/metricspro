@@ -560,7 +560,7 @@ check("G1b no function removed or renamed vs origin/main",
 # "custom_report.py")))` — the last branch-coordination assertion left in this file, and it fires on
 # ANY branch that edits a file whose basename happens to be `whatif.py`, anywhere in the tree, for
 # work this harness knows nothing about. It went red on `claude/payout-config-month-carry-forward`
-# (index §COMMCALC-108), whose change to `commcalc/whatif.py` rewires the payout-config read and does
+# (index §COMMCALC-109), whose change to `commcalc/whatif.py` rewires the payout-config read and does
 # not touch the agency OCR package at all. Same defect as G2/G3/G5/G7 above, wearing a basename.
 #
 # The DURABLE property it was reaching for is that the agency OCR path does not reach into the
