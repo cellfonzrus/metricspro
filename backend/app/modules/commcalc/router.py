@@ -43428,9 +43428,11 @@ def _strip_source_pw(row, policy_rows=None, scope_ctx=None):
     # endpoint itself enforces), never copied. Measured: six 400s on /login/verify against a NULL
     # pending_state, 2026-12-08 03:31-03:32 UTC.
     try:
-        from app.modules.commcalc import vidapay_sweep as _vp_ttl
+        # `vp` is this module's own already-declared binding for vidapay_sweep (module_graph pins
+        # the set, and a second alias for one module is a second name for one fact).
+        from app.modules.commcalc import vidapay_sweep as vp
         row["login_code"] = _connector_registry.login_code_offered(
-            row, now=datetime.now(timezone.utc), ttl_minutes=_vp_ttl.PENDING_TTL_MINUTES)
+            row, now=datetime.now(timezone.utc), ttl_minutes=vp.PENDING_TTL_MINUTES)
     except Exception:
         # Fail CLOSED, unlike the live-login button: offering a code box that cannot work IS the
         # defect, and the live login is always the door that can open.
