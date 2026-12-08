@@ -230,6 +230,7 @@ Primary code homes:
 | COMMCALC-100 | **A scorecard is not a fact about everybody who has a pay row** | *"disregard ismail as he is teh dm he might not have sold anything but added the app"* (owner 2026-12-03), then the rule: *"Non selling manager is not assessed on kpi"* (2026-12-05). The 250% was REAL — a DM who signs customers up for the app at doors where he makes no activations of his own — and it moved no money (tier 0.50, 4 of 7 KPIs, $8.32; 4 is under the 5 the next tier needs). The defect was that **six surfaces answered a question nobody had declared**: "is this person assessed on the KPI scorecard" was whatever fell out of reading `rep_commissions`, decided privately by the failing-KPI report, the coaching card, the action plan, the HR KPI letters, the rep's own screen and the productivity standards. Two measured facts shaped the fix: the engine cannot tell who is a manager (all three manager roster rows carry no POS login, 14 of 60 carry one at all), and "manager" is not "non-selling" — the one *Store* Manager is November's biggest earner, so a title-based rule would have handed him a full tier worth $1,071 for that month. So the declaration is a flag on the person (`storeops.employees.kpi_assessed`, mig `1146`, default **true** — silence assesses everybody), bridged to a pay row only by the **declared** same-person chain and never by a fold or a containment test, with a declaration that reaches nobody REPORTED rather than guessed. **Reports only, pay unchanged** was the owner's own choice of three options costed for him, so no money path may read it and the lock fails the build if one starts to. |
 | COMMCALC-101 | **A login row that exists may be operated** | *"not able to initiate live login for the team portal to pull reports for ny logistics"* (owner 2026-12-07). He never started one: his two clicks went to the BLIND `/login/start` and there were zero calls to `/live-login/start`, because the 🔴 Live login button is drawn only for a connector the registry **offers** this tenant — and NY Logistics declares no POS and runs no carrier, so its offer catalogue is **empty** and all five of its existing logins lost the button, one of them stuck on `needs_2fa` with no other way to be handed a code. The blind path's own refusal then read *"Open the live login and pass the check once"*: an error naming a button the page had decided not to draw. THE CLASS: the offer catalogue governs what a tenant may **add**, never what it may **operate** on a row that is already there — and the backend act had never asked it, so the surface was refusing what the platform permits. One home `connector_registry.live_login_offered` (the connector's KIND, which every registry row carries whether or not it is offered — `applies` is never read, so no tenant's declaration can reach another's answer), attached per row by `_strip_source_pw` and dereferenced by the button; locks `harness_live_login_offer.py` (49) and `tests/integration/test_an_existing_login_keeps_its_live_login.py` (6). |
 | COMMCALC-102 | **An archive we cannot open is not an empty archive, and a statement is not an export** | *"i added a billing invoice as a email ingest from the ups billing which will come every week in a zip pdf file with a password"* (owner 2026-12-07). The mail sweep's unzipper read every member inside `try/except: continue` and knew nothing of a password, so an encrypted member, a refused password and an unreadable compression were all indistinguishable from an archive holding NOTHING — the weekly invoice would have arrived, matched its rule, landed zero files and left a stale feed behind a green sweep. And the PDF inside has **no ruling lines**, so the ruled table reader found zero tables in it. Two classes, two homes: `commcalc/archive_read.py` answers "what is in this archive" with three deliberately different sentences and every ceiling read from `body_limit` BEFORE a member is decompressed; `pdf_table.blocks` measures a statement's columns from the document's **own printed headings** (one em joins a heading phrase — without it every tracking number landed under no field at all while the money read correctly). The zip password is a **registered** credential (`portal_secret.SECRET_COLUMNS`, mig `1147`), so registration is what seals and strips it. A delivered report's ingest became a REGISTRY, and the third feed with the same contract was found by looking rather than by arriving. Measured on the real invoice: 223 lines, 104 shipments, and what was read ties to the cent against the total the document prints for itself. The reconciliation and the incentive tie-in are named NOT BUILT YET rather than implied. |
+| COMMCALC-109 | **A row's dispatch kind is not its identity** | *"should not be showing in cellfonz rus as it is boost"* (owner 2026-12-08), with a VidaPay sign-in URL pasted above it. Measured before anything was written: **not a VidaPay bug and not a gating bug** — `connector_registry.scope_of(client, <Cellfonz>, "vidapay")` already answers `applies False, miss "carrier"`, because that tenant declares `boost` and the house `vidapay` row is scoped to `total`. The card showed because the `connector_instances` row the page renders carries `sweep_kind = "manual"` — the placeholder `POST /commcalc/connectors` defaults to — and the list asked the registry about THAT (`_connector_scope(sctx, c.get('sweep_kind'))`). `manual` names no connector, so `scope` took its "a tenant-defined connector is never withheld" branch and drew the card in full: 2FA badge, Run now, report form. THE CLASS: `sweep_kind` answers *which puller runs this when it is due*, and for a hand-added login the honest answer is "none" — a different fact from *"this is not any connector we know"*. So **every** saved login on the placeholder kind escaped the POS / carrier scope it would otherwise be refused, whatever vendor's portal it pointed at, and the fact needed to identify it was already in the payload every caller held: each registry row carries its own `host`, as data, from the mig-1014 seed. One home `connector_registry.instance_connector` / `instance_slug` / `scope_for_instance` — the dispatch kind when it resolves (the dispatcher's own fact wins), else the row's OWN ADDRESS against the registry's hosts, with **no declaration, org, cap or posture read while identifying**, which is what makes it cross-tenant safe by construction. The address and not `vendor_name`, which is free text (production holds "Vida Pay" and "Viday Pay" for one portal) and would be a name fold standing in for an identity. THREE siblings fixed in the same change: the Connectors list, `tenant_readiness.integrations`, and the Upload wizard — which re-derived it in the BROWSER from `sweep_kind` and now reads `connector_scope` off the row through `lib/connectors.instanceAllowed`. DISPATCH IS UNTOUCHED (`_sweep_registry()` still dispatches on `sweep_kind`; a `manual` row still runs nothing), and a not-applicable row is still LISTED, collapsed to one line that says so (owner 2026-09-21) — identifying it correctly is what makes that sentence reachable. Locks `harness_connector_instance_identity.py` (45) and `tests/integration/test_a_saved_login_is_identified_by_its_own_address.py` (8). |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -4787,6 +4788,7 @@ is a per-ROUTE policy on a slug that presumes the connector applies. REUSED, not
 | Visibility | **`report_kinds.visible_kinds` / `hidden_kinds` / `cap_override`, GENERALISED with a `cap_prefix` (default `kind:` — report kinds byte-identical) and `merge_rows` with a `normalise` kwarg; `carrier-scope.reportKindsVisible<T extends ScopedRow>(rows, decl, caps, capPrefix)` likewise** | `connector_registry.visible` / `hidden` = those functions with **`connector:`** (the super-admin cap override rides the SAME `ui_label_override` 'cap' scope — one more namespace); **`scope(rows, declaration, slug)`** → `{applies, registered, key, label, host, kind, why, miss: pos\|carrier\|both\|override, provenance}` (an UNREGISTERED slug is a tenant-defined connector and is never withheld); `resolve` (key or alias); `scope_context` (one org-scoped read `{org, house}` of rows + declaration + caps — handed DOWN to providers on the attention context, like `route_policy`); `scope_for` / `scope_of` |
 | The payload / hook | the report-kind hook's shape and honesty (nothing offered until loaded; a failed read hides nothing) | **`GET /commcalc/connector-registry`** → `connector_registry.payload` (`declaration`, `connectors` visible + provenance, `hidden` with why, `all_keys`, `caps`, `pos` term + declared, `neutral_line`, `registry_ready`); **`lib/connectors.ts::useConnectors`** — the ONE hook, the second and last permitted caller of `reportKindsVisible` (with `CONNECTOR_CAP_PREFIX`), `applies(slug)` → `checking \| unknown \| not_defined \| defined`, `allows`, `byKey` (alias-aware), `labelFor`, `withheld`; PURE `connectorFor`, `scopeState(connector_scope, loaded)`, `neutralConnectorLine`, `connectorNotApplicableCopy`, `withheldConnectorsSummary` |
 | ONE neutral line | the term from `usePosTerm` / `report_labels.pos_term` (#262) | `connector_registry.neutral_line(pos, pos_declared)` ≡ `neutralConnectorLine` (the lock extracts and compares the words): *"No reports-portal connection is defined for {pos} yet — when {pos} has a reports portal, it can be added under Connectors."*; undeclared → *"No POS is declared for this tenant yet, so no reports-portal connection is offered. Declare your POS in the Implementation wizard …"*. `not_applicable_copy` / `connectorNotApplicableCopy`: the POS miss → that line; a carrier / override miss → the registry's own reason |
+| **Which connector a SAVED LOGIN row dispatches** (§COMMCALC-109) | the registry row's own `host`, already in the mig-1014 seed — no new read | `connector_registry.instance_connector` / `instance_slug` / `scope_for_instance`: the row's **dispatch kind** when the registry resolves it, else the row's **own address** (`host_is` — the host or any subdomain of it; a registry row with no `host` is a KIND, not a vendor, and matches nothing), else None = tenant-defined and never withheld. `identified_by` says which answered. NO declaration / org / cap / posture is read while identifying, so no tenant's declaration reaches another's answer. `sweep_kind` alone let every hand-added login (kind `manual`, which names no connector) escape its POS / carrier scope — a VidaPay portal offered in full on a Boost tenant. Frontend twin `lib/connectors.instanceAllowed` reads the answer the row carries |
 | Copy dereferences the row | — | `b2b_sweep.login` / `fetch_inventory_aging` / `run_inventory_sweep(connector=)` → `not_implemented_message(row)`: *"The {label} ({host}) portal client is not implemented yet — provide the {label} login under Connectors so the Inventory Aging report flow can be captured."* (no row → *"This reports-portal client is not implemented yet …"*); `vidapay_sweep.begin_login_b2bsoft` / `complete_2fa_b2bsoft` / `run_b2bsoft_sweep` / `pull_b2bsoft_on_page` take `label=` (`_portal_label`, neutral `reports portal` without one); `router._connector_label` passes the registry label at every call site (scraper, `_do_portal_login`, verify, unattended, live pull); `import_audit._SWEEPS` lost its vendor label |
 
 **Every surface, by name (all read THE function; `harness_connector_scope_lock.py` pins each):**
@@ -8257,6 +8259,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **The month a commission statement FILE is for** (the multi-month upload — owner 2026-09-24) | the statement's own line dates (the layout's `column_mapping.period_source_field`, `trans_date` for the ledger layouts) | `ledger_batch.detect_period` → `onboarding_intake.period_proposal` (the month with the most dated lines; a tie / no dates → none, asked) → `commission_ledger.canonical_period`; a month typed on the preview → `ledger_batch.resolve_period` (the same canonicaliser). Stored by `_ledger_land_rows` in that one spelling. §30.17 |
 | **Who a sale's customer is** (every import: the sales rebuilt from the reports, the scanned PDF, the OCR photo) — and **what the customer paid per invoice** | `pos.activations.cell_number` (the customer's phone lines) + `pos.customers` name / phones / address + `pos.customer_aliases` (mig 1017); `pos.sales.receipt.payments` | ONE decision `pos/customer_identity.decide` (phone + name → a phone line within 730 days under another name, combined → the name alone → create; a placeholder never), ONE phone rule `customer_identity.norm_phone` (dereferences `crm.pipeline_core.normalize_phone`), ONE matcher `receipt_import.match_or_create`; paid = `customer_master.invoices_payload` (§30.16) |
 | **Which landed sources carry a tenant's PLAN NAMES, and which words mark a plan line (the POS wizard's "bring over"; owner 2026-09-22: "we have enough plans in the system to bring over but it does not give an option to bring over")** | ONE registry `core/plan_sources.HOUSE_SOURCES` (`product_mrc.plan_pattern`+`mrc` · `raw_mi.customer_plan`+`base_mrc` · `raw_sales.product_desc` by words over `category`/`product_desc`/`department` · `commission_ledger.product_name` by words over `product_name`/`order_type`/`category`) × the org's `pos.pos_settings['plan_sources']` (on/off + include/exclude words per source; house = the mig-074 pair) | `onboarding.resolve_service_plans` (the ONE resolver, preview AND apply) → `plan_sources.resolve_config` / `line_matches` / `fold_plan_lines` / `plan_rows` (provenance, no invented MRC — `mrc_next`); proposed by `plan_sources.suggest_source` (2.5a's engine: `line_class.distinct_values` / `candidate_words`, `BROAD_RATIO`); saved by `save_plan_sources` ← `PUT /core/onboarding/import-sources/…/config` → `pos/router.upsert_pos_setting`; empty state `plan_sources.empty_sentence`. Lock `harness_plan_sources_lock.py`; proof `harness_pos_onboarding.py` §P17 + `frontend/prove_plan_sources_card.mjs` (§23n.1) |
+| Which connector a SAVED LOGIN ROW is (`connector_instances` on the Connectors page, the per-company readiness board, the Upload wizard's connector steps) | the row's own `sweep_kind` **and** its own `portal_url`, against `commcalc.connector_registry.host` | `connector_registry.instance_connector` / `instance_slug` / `scope_for_instance` → `router._connector_scope_instance` attaches it per row on `GET /commcalc/connectors`; `tenant_readiness.integrations`; `lib/connectors.instanceAllowed`. A row's DISPATCH KIND is not its identity — §COMMCALC-109. Locked by `harness_connector_instance_identity.py` §D |
 | Which CONNECTORS apply to a tenant (every connector surface: the Inventory Values portal form, the auto-import tiles, the wizard's connector steps, the Connectors page, the processor-login picker, the per-vendor sweep pages, the health scan / lamp / attention providers) — and why each other one is withheld | `commcalc.connector_registry.applies_to_pos / applies_to_carrier / is_active` ∩ the SAME declaration + `ui_label_override` scope 'cap' `connector:<key>` | `connector_registry.scope` / `visible` (= `report_kinds.visible_kinds`, `connector:` namespace) ≡ `carrier-scope.reportKindsVisible(rows, decl, caps, 'connector:')` → `GET /commcalc/connector-registry` → `useConnectors`; `connector_scope` on the per-connector payloads; §12a.2. Not a list anywhere in a page (locked) |
 | Which report kinds a tenant is OFFERED (every upload surface) — and why each other kind is withheld | `commcalc.report_kind.applies_to_pos / applies_to_carrier / is_active / defined_by` ∩ the declaration (`ui_label_override` `report_term` `pos_system` term / `pos_profile.pos_key` + `commcalc.carrier.code`) + `ui_label_override` scope 'cap' `kind:<key>` | `report_kinds.visible_kinds` ≡ `carrier-scope.reportKindsVisible` → `GET /commcalc/report-kinds` → `useReportKinds`; §30.9. Not a list anywhere in a page (locked). Confidence of "this looks like your X" = `detect_report_kind` (fingerprint 1.0 > overlap 0.8–0.99 > signals 0.4–0.79) |
 | Which month-of-life LEG a carrier payment row states | `raw_ma_daily_tx.product_name` — a month TOKEN (`MONTH 4`, `M1`) or the ACTIVATION-COMMISSION form, which carries no token | **ONE home** `commission_ledger.month_leg_of`; `parse_payment_month` answers only the token question and is private to that module (CHECK 2b in `harness_ma_income_one_home_guard.py`). §4a.1 — reading the token alone hid 1,218 rows / $19,292.54 of M1 and read August's M1 as $2,300.40 against $6,049.96. Strictly additive; no payout moved (measured 0 orders) |
@@ -27782,6 +27785,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-106 | commcalc |
 | COMMCALC-107 | commcalc |
 | COMMCALC-108 | commcalc |
+| COMMCALC-109 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -63654,3 +63658,138 @@ declaration), §COMMCALC-59 (the per-store back office). Same rules, other repor
 standard filters and the send bar), §CORE-17 (a reported figure names its rows), §COMMCALC-103.4 (the
 bound and the pick), §COMMCALC-53 (the tenant's day), §CORE-66 (a date we cannot read is refused, never
 respelled). The other half of a trade-in: §COMMCALC-01.
+
+## §COMMCALC-109. A ROW'S DISPATCH KIND IS NOT ITS IDENTITY — a saved login is identified from its own address (owner report 2026-12-08)
+
+Owner, 03:25 UTC, with the VidaPay sign-in URL pasted above it, verbatim: *"should not be showing in
+cellfonz rus as it is boost"*.
+
+**Module:** `backend/app/modules/commcalc/connector_registry.py` (`registered_host`, `host_is`,
+`instance_address`, `instance_connector`, `instance_slug`, `scope_for_instance` — PURE) ·
+`backend/app/modules/commcalc/router.py` (`_connector_scope_instance`, attached per row by
+`GET /commcalc/connectors`) · `backend/app/modules/commcalc/tenant_readiness.py`
+(`integrations`) · `frontend/src/lib/connectors.ts` (`instanceAllowed`) ·
+`frontend/src/app/(platform)/commcalc/upload/wizard/page.tsx`
+**Lock:** `backend/harness_connector_instance_identity.py` — 45 checks, DB-free, stdlib only
+**Proof (frontend):** `frontend/prove_connector_scope.mjs` §D2, over the real transpiled `lib/connectors.ts`
+**Tests:** `backend/tests/integration/test_a_saved_login_is_identified_by_its_own_address.py` — 8, two
+tenants, the owner's own row shape
+**Migrations:** **none.** The fact this needed was already in the mig-1014 seed.
+
+### §COMMCALC-109.1 WHAT WAS MEASURED FIRST (production, read-only, 2026-12-08)
+
+Before anything was written, because the report named a vendor and a tenant and the cause was neither:
+
+- **The registry already answers correctly.** `connector_registry.scope_of(client, <Cellfonz R Us>,
+  "vidapay")` → `applies False, registered True, miss "carrier"`. Cellfonz R Us declares carrier
+  `boost` (`commcalc.carrier`), and the house `vidapay` row is `applies_to_carrier = ["total"]`.
+  Luxelink, which declares Total Wireless, gets `applies True` for the same key. **Not a gating bug
+  either:** all four tenants read `feature_gate_posture = 'inherit'` and no `connector:` cap row
+  denies it.
+- **The card is a stored row**, `commcalc.connector_instances`: `Vida Pay`, `sweep_kind = 'manual'`,
+  `portal_url` = the pasted `id.vidapaycrm.com` sign-in URL, `automatable true`, `enabled false`,
+  `login_username 'nova'`, created 2026-06-30. **It has never pulled and cannot**: `config_table` is
+  NULL, it has **zero** `report_definitions` rows, and `manual` is in no `_sweep_registry()` entry.
+  Luxelink's sibling row (`Viday Pay`, also `manual`) carries the three MA report definitions and is
+  legitimate there.
+- **11 instance rows exist across 3 tenants.** Two sit on a registered vendor's host under the
+  placeholder kind — one per tenant, one of them wrong. The other `manual` rows point at hosts no
+  registry row names (`app.yoobic.com`, `hub.iqmetrix.net`), which are genuinely tenant-defined.
+
+### §COMMCALC-109.2 THE CLASS, NAMED BEFORE FIXING
+
+The Connectors list asked `_connector_scope(sctx, c.get('sweep_kind'))`. **`sweep_kind` answers
+"which puller runs this when it is due"**, and for a hand-added login the honest answer to that is
+"none" — `manual` is the placeholder `POST /commcalc/connectors` defaults to. That is a **different
+fact** from "this is not any connector we know", which is how `scope` read it: an unregistered slug
+takes the deliberate "a tenant-defined connector is never withheld" branch, so the card rendered in
+full, with its 2FA badge, its ▶ Run now button and its + report form.
+
+So **every** saved login on the placeholder kind escaped the POS / carrier scope it would otherwise be
+refused, whatever vendor's portal it pointed at. One row on each of two tenants today; the mechanism,
+on every tenant and every vendor, is the defect.
+
+### §COMMCALC-109.3 THE ONE HOME
+
+`connector_registry.instance_connector(rows, instance)` → the registry row this saved login dispatches,
+or None. In order, and the order is the point:
+
+1. the row's **dispatch kind** when the registry resolves it (key or alias) — the puller that will
+   actually run is the operative fact, and it wins over a disagreeing address;
+2. else the row's **own address** against the registry rows' `host` — the branch the placeholder kind
+   falls into. `host_is` matches the host itself or any subdomain of it (the owner's row is on `id.*`),
+   carries its own dot so a look-alike (`vidapaycrm.com.example.net`) is a different host, and a
+   registry row with **no host** — a KIND rather than a vendor: a mailbox, an FTP drop, a back-office
+   portal whose address each tenant declares — matches nothing;
+3. else None: a connector the registry does not know stays the tenant's own and is never withheld.
+
+`instance_slug` is the slug to ask `scope` about; `scope_for_instance` is what a surface calls, and its
+answer carries **`identified_by`** (`"kind"` / `"address"` / `None`) so nothing is decided in silence.
+
+**THE ADDRESS AND NOT `vendor_name`**, which is free text a person typed — production holds both
+"Vida Pay" and "Viday Pay" for the same portal — so matching on it would be a name fold standing in
+for an identity (the class §CORE-33.5a already forbids). The address is the fact the platform would
+actually sign in at.
+
+**NO DECLARATION, ORG, CAP OR POSTURE IS READ WHILE IDENTIFYING**, which is what makes this
+cross-tenant safe by construction (the project's 2026-10-30 rule): identity is settled from the row
+and the registry before any declaration is consulted, so one tenant's declaration cannot reach
+another tenant's answer. The lock asserts it over the functions' executable text **and** by feeding
+four opposed declarations and demanding one identity.
+
+**NO NEW READ.** Each registry row already carries its own `host`, as DATA, from the mig-1014 seed —
+the fact needed to identify such a row was already in the payload every caller held.
+
+### §COMMCALC-109.4 THE THREE SIBLINGS, fixed in the same change
+
+CLAUDE.md: *"Every other path that answers the SAME question must be checked in the same PR."*
+
+| Surface | Asked | Now |
+|---|---|---|
+| `GET /commcalc/connectors` → the Connectors page | `_connector_scope(sctx, c.get('sweep_kind'))` | `_connector_scope_instance(sctx, c)` — the whole row |
+| `tenant_readiness.integrations` (the per-company board, §39.4) | `CR.resolve(reg, inst.get("sweep_kind"))`, so such a row was listed as one of the company's **own** integrations instead of reported as a connector the declaration does not justify | `CR.instance_connector(reg, inst)` |
+| the Upload wizard's connector steps | `connectors.allows(c.sweep_kind)` — re-derived **in the browser** | `instanceAllowed(c)`, reading the `connector_scope` the backend attached to that row |
+
+**Deliberately NOT changed**, each with its reason:
+
+- **Dispatch.** `router._sweep_registry()` still dispatches on `sweep_kind`, and a `manual` row still
+  runs nothing. This change decides what a tenant is SHOWN, never what runs.
+- **`POST /commcalc/connectors`.** The writer still stores whatever kind the picker offered; the row
+  is identified correctly whatever it stored, which is the design fix rather than a stricter door.
+- **`implementation_spine.upload_scope_map`.** It also keys on `sweep_kind`, but it answers a
+  different question — *which carrier owns this TILE*, keyed on the tile id the Upload page uses, from
+  the row's own `carrier_id` (NULL on every instance row measured). Changing its keys would move tile
+  scoping, not connector identity.
+- **Hiding the row.** A stored row whose connector does not apply is still LISTED, collapsed to one
+  line that says so, with nothing running and no status shown (owner 2026-09-21, §12a.2). Identifying
+  it correctly is what makes that sentence reachable; only the operator deletes a row.
+
+### §COMMCALC-109.5 LOCKED
+
+`harness_connector_instance_identity.py` (45 checks, CI job `carrier-vocab-guard`) fails the build on:
+the predicate answering wrong on the truth table; the owner's row reading `applies True` on a Boost
+tenant or `applies False` on a Total one; identification reading a declaration / org / cap / posture;
+**a caller that stops dereferencing the one home** (each of the three surfaces pinned, including that
+the wizard reaches `sweep_kind` nowhere in its code); a second copy of any of the five functions, or a
+host comparison written outside this registry; a vendor host spelled in the identifying code (RULE
+TWO); and seven negative controls over synthetic copies of the real text. `harness_connector_scope_lock.py`
+§E pins the Connectors call site as the wrapper, so a return to `c.get('sweep_kind')` reddens two locks.
+
+**One pre-existing break fixed in passing:** `prove_connector_scope.mjs` derived its seed files by name
+and **crashed** on mig `1138`, which matches that name but only re-scopes an existing row and has no
+INSERT. Nothing noticed because **no CI job runs that file**; it now skips a migration carrying no seed
+INSERT, and the backend lock still pins every file in `connector_registry.MIGRATIONS` against the
+pattern, so a seed the proof cannot read still fails the build.
+
+### §COMMCALC-109.6 WHAT THIS DOES NOT FIX
+
+- **The stray row itself is DATA.** The mechanism stops it being offered; it does not delete it.
+  Removed from Cellfonz R Us on the owner's instruction 2026-12-08, with the undo in
+  `/mnt/project-files/vidapay-cellfonz/`.
+- **`portal_metric_day` is still 0 rows on every org** (§COMMCALC-101) — identifying a connector is
+  not delivering a report.
+
+Same registry, other questions: §12a.2 (which connectors apply to a tenant), §12a.2a (a feed that can
+run must have a door), §COMMCALC-101 (a login row that exists may be OPERATED, whatever the offer
+catalogue shows — the sibling distinction, from the other side), §CORE-41 (the tenant gate), §39.4
+(the per-company readiness board).

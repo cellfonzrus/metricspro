@@ -121,7 +121,11 @@ def integrations(rows, declaration, caps, instances, posture=None, org_id=None):
     reg = list(rows or [])
     by_slug, loose = {}, []
     for inst in instances or []:
-        row = CR.resolve(reg, inst.get("sweep_kind"))
+        # The connector this saved row DISPATCHES — its kind when that names one, else its own
+        # address (§COMMCALC-109). `CR.resolve(sweep_kind)` alone read every row on the placeholder
+        # kind as a connector the registry had never heard of, so a vendor portal the declaration
+        # does not justify was listed here as one of the company's own integrations.
+        row = CR.instance_connector(reg, inst)
         if row:
             # A registered connector is ONE integration however many rows point at it; the first wins.
             by_slug.setdefault(row["key"], inst)

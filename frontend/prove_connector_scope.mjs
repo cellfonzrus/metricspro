@@ -42,8 +42,8 @@ const cs = await loadModule('src/lib/carrier-scope.ts', 'carrier-scope.mjs')
 const rk = await loadModule('src/lib/report-kinds.ts', 'report-kinds.mjs', { "from '@/lib/carrier-scope'": "from './carrier-scope.mjs'" })
 const cn = await loadModule('src/lib/connectors.ts', 'connectors.mjs', { "from '@/lib/carrier-scope'": "from './carrier-scope.mjs'", "from '@/lib/report-kinds'": "from './report-kinds.mjs'" })
 const { reportKindsVisible, kindCapOverride, posSquash } = cs
-const { connectorFor, scopeState, neutralConnectorLine, connectorNotApplicableCopy, withheldConnectorsSummary, CONNECTOR_CAP_PREFIX } = cn
-for (const [n, f] of Object.entries({ reportKindsVisible, kindCapOverride, connectorFor, scopeState, neutralConnectorLine, connectorNotApplicableCopy, withheldConnectorsSummary }))
+const { connectorFor, scopeState, neutralConnectorLine, connectorNotApplicableCopy, withheldConnectorsSummary, instanceAllowed, CONNECTOR_CAP_PREFIX } = cn
+for (const [n, f] of Object.entries({ reportKindsVisible, kindCapOverride, connectorFor, scopeState, neutralConnectorLine, connectorNotApplicableCopy, withheldConnectorsSummary, instanceAllowed }))
   must(typeof f === 'function', `${n} did not export a function`)
 must(CONNECTOR_CAP_PREFIX === 'connector:', 'the connector cap namespace')
 
@@ -58,9 +58,15 @@ const SEED_FILES = readdirSync(MIG_DIR)
   .filter(f => /^\d+_connector_registry.*\.sql$/.test(f))
   .sort((a, b) => Number(a.split('_')[0]) - Number(b.split('_')[0]))
 must(SEED_FILES.length >= 1, 'no connector-registry seed migration found')
-const body = SEED_FILES
-  .map(f => readFileSync(join(MIG_DIR, f), 'utf8').split('sort_order, notes) VALUES')[1].split('ON CONFLICT')[0])
-  .join('\n')
+// A migration matching the name is not necessarily a SEED: 1138 only re-scopes an existing row, and
+// it has no INSERT at all — before 2026-12-08 this proof crashed on it rather than skipping it (and
+// nothing noticed, because no CI job runs this file; §COMMCALC-109). A file that does hold the seed's
+// INSERT is still never skipped: the backend lock pins every file in connector_registry.MIGRATIONS
+// against the pattern above, so a seed this cannot read fails the build there.
+const SEED_MARKER = 'sort_order, notes) VALUES'
+const SEEDS = SEED_FILES.map(f => [f, readFileSync(join(MIG_DIR, f), 'utf8')]).filter(([, sql]) => sql.includes(SEED_MARKER))
+must(SEEDS.length >= 1, 'no connector-registry migration carries the seed INSERT')
+const body = SEEDS.map(([, sql]) => sql.split(SEED_MARKER)[1].split('ON CONFLICT')[0]).join('\n')
 const COLS = ['org_id', 'key', 'aliases', 'label', 'host', 'kind', 'applies_to_pos', 'applies_to_carrier', 'defined_by', 'sort_order', 'notes']
 const arr = s => typeof s === 'string' && s.startsWith('{') ? (s.slice(1, -1).match(/"((?:[^"\\]|\\.)*)"/g) || []).map(x => x.slice(1, -1)) : s
 const ROWS = []
@@ -116,6 +122,17 @@ console.log('\nD. scopeState — the applies?/loaded? step over ONE connector\'s
 ck("'checking' until the config has loaded", scopeState({ applies: false }, false) === 'checking')
 ck("'unknown' for an older backend / a failed read (never hides the surface)", scopeState(undefined, true) === 'unknown' && scopeState(null, true) === 'unknown' && scopeState({}, true) === 'unknown')
 ck("'not_defined' when the registry withholds it; 'defined' when it applies", scopeState({ applies: false, registered: true, key: 'b2bsoft', label: 'x', host: null, kind: 'portal', why: 'w', miss: 'pos' }, true) === 'not_defined' && scopeState({ applies: true, registered: false, key: 'rq', label: null, host: null, kind: null, why: '' }, true) === 'defined')
+
+console.log('\nD2. instanceAllowed — a SAVED LOGIN row reads the answer the backend attached to it (§COMMCALC-109)')
+// Owner 2026-12-08: *"should not be showing in cellfonz rus as it is boost"*. The Upload wizard asked
+// `connectors.allows(c.sweep_kind)` — the row's DISPATCH KIND — and a hand-added login's kind is the
+// placeholder `manual`, which names no connector, so a portal scoped to another carrier passed. The
+// row now carries `connector_scope`, computed from the ROW by connector_registry.scope_for_instance.
+ck('a row the registry withholds is not allowed', instanceAllowed({ connector_scope: { applies: false, registered: true, key: 'vidapay', label: 'x', host: null, kind: 'portal', why: 'w', miss: 'carrier', identified_by: 'address' } }) === false)
+ck('a row that applies is allowed', instanceAllowed({ connector_scope: { applies: true, registered: true, key: 'vidapay', label: 'x', host: null, kind: 'portal', why: '' } }) === true)
+ck('a row with NO answer attached is allowed (a failed read never hides a row)', instanceAllowed({}) === true && instanceAllowed({ connector_scope: null }) === true && instanceAllowed(null) === true && instanceAllowed(undefined) === true)
+ck('a non-boolean applies is not read as false', instanceAllowed({ connector_scope: { applies: undefined } }) === true)
+ck('it reads nothing else off the row — a sweep_kind cannot change its answer', instanceAllowed({ sweep_kind: 'manual', portal_url: 'https://id.vidapaycrm.com/', connector_scope: { applies: false, registered: true, key: 'vidapay', label: 'x', host: null, kind: 'portal', why: 'w' } }) === false && instanceAllowed({ sweep_kind: 'manual', portal_url: 'https://id.vidapaycrm.com/' }) === true)
 
 console.log('\nE. THE NEUTRAL LINE — the one sentence, with the term, never a vendor')
 const declared = neutralConnectorLine({ pos: 'RQ', posDeclared: true })

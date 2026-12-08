@@ -7,7 +7,7 @@ import { readUploadOutcome } from '../../_lib/uploadGuard'
 import { PERIOD_ROUTES, MODULE_ROUTES, ROUTE_NOTES, ROUTE_URL_OVERRIDE } from '../../_lib/uploadRoutes'
 import ShowsIn from '@/components/ShowsIn'
 import { useReportKinds } from '@/lib/report-kinds'
-import { useConnectors } from '@/lib/connectors'
+import { useConnectors, instanceAllowed, type ScopedInstance } from '@/lib/connectors'
 import type { ReportKindRow } from '@/lib/carrier-scope'
 import { SetupNotice } from '@/lib/setupNotice'
 
@@ -115,7 +115,7 @@ function stepForDoc(d: SetupDoc): Step | null {
 
 type Rec = { file_type: string; period: string | null; uploaded_at: string }
 type RegistryReport = { report_key: string; label?: string | null; source_name?: string | null; report_id?: string | number | null; upload_endpoint?: string | null; source_url?: string | null; auto?: boolean }
-type Connector = { vendor_name: string; label?: string | null; portal_url?: string | null; sweep_kind?: string | null; reports?: RegistryReport[] }
+type Connector = ScopedInstance & { vendor_name: string; label?: string | null; portal_url?: string | null; reports?: RegistryReport[] }
 
 export default function UploadWizardPage() {
   const { period } = usePeriod()
@@ -156,9 +156,15 @@ export default function UploadWizardPage() {
   // THE CONNECTOR REGISTRY (mig 1014): a connector instance whose connector does not apply to this tenant's
   // declared POS / carrier contributes no step (its reports are gated per KIND by useReportKinds already —
   // the two gates AND together, the same posture as the Upload page's tiles).
+  //
+  // THE ROW'S OWN ANSWER, not this page's (§COMMCALC-109, owner 2026-12-08). This filter used to ask
+  // `connectors.allows(c.sweep_kind)` — the row's DISPATCH KIND — and a hand-added login's kind is the
+  // placeholder `manual`, which names no connector, so a vendor portal belonging to another carrier
+  // passed the check. `GET /commcalc/connectors` attaches `connector_scope` per row, computed from the
+  // row itself by `connector_registry.scope_for_instance`; `instanceAllowed` reads that and nothing else.
   const connectors = useConnectors()
   const registrySteps = kinds.loaded && !kinds.error && connectors.loaded
-    ? stepsFromRegistry(conns.filter(c => connectors.allows(c.sweep_kind)), kinds.allows, kinds.labelFor) : []
+    ? stepsFromRegistry(conns.filter(instanceAllowed), kinds.allows, kinds.labelFor) : []
   const kindSteps = kinds.loaded && !kinds.error && registrySteps.length === 0 ? stepsFromKinds(kinds.forSurface('wizard')) : []
   const STEPS = registrySteps.length ? registrySteps : kindSteps
   const fromRegistry = registrySteps.length > 0

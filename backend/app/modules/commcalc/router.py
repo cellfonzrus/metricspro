@@ -12724,7 +12724,10 @@ def list_connectors(org_id: str = ORG_ID, carrier: str = ""):
     sctx = _connector_scope_ctx(client, org_id)
     return [{**c, 'status': _connector_status(client, org_id, c.get('config_table')),
              'creds': _connector_creds(client, org_id, c.get('config_table')),
-             'connector_scope': _connector_scope(sctx, c.get('sweep_kind')),
+             # WHICH CONNECTOR IS THIS SAVED ROW'S? Its dispatch kind, else its own address —
+             # `connector_registry.instance_connector` (§COMMCALC-109). Asking about `sweep_kind`
+             # alone let every row on the placeholder kind escape its POS / carrier scope.
+             'connector_scope': _connector_scope_instance(sctx, c),
              'reports': by_conn.get(c['id'], [])} for c in conns]
 
 
@@ -43597,6 +43600,20 @@ def _connector_scope(ctx, connector):
     except Exception:
         return {"applies": True, "registered": False, "key": connector, "label": None, "host": None,
                 "kind": None, "why": "scope unavailable", "provenance": None}
+
+
+def _connector_scope_instance(ctx, instance):
+    """`connector_scope` for a SAVED LOGIN ROW (`connector_instances`) — the registry's answer for
+    the connector the ROW dispatches, which is its kind when that names one and its own address when
+    it does not (§COMMCALC-109, owner 2026-12-08: a VidaPay portal on the placeholder kind was offered
+    in full to a tenant that declares another carrier). Dereferenced, never re-derived here."""
+    try:
+        return _connector_registry.scope_for_instance(ctx, instance)
+    except Exception:
+        return {"applies": True, "registered": False,
+                "key": str((instance or {}).get("sweep_kind") or "") or None, "label": None,
+                "host": None, "kind": None, "why": "scope unavailable", "provenance": None,
+                "identified_by": None}
 
 
 def _connector_label(client, org_id, connector):
