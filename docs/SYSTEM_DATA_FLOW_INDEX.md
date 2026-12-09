@@ -282,6 +282,7 @@ Primary code homes:
 | CORE-72 | **A person-keyed read must learn WHOSE person from the token, never from the request** | Found from OUTSIDE by the daily adversarial access probe (run 342, 2026-12-07, module `closing`) on a run its own verdict called clean — 255 probes, 0 findings — by asking the BLAST-RADIUS question after it. Measured as a real confined sales rep in NY LOGISTICS (the Manan shape), signed in with their own token: `GET /closing/resume` with a COLLEAGUE's name typed into the query string answered `200 {"state": "finished"}` for eleven colleague-days and `turned_away` for a twelfth, and `GET /closing/entry-quality/me` answered about all eleven names the chat directory hands a rep. Both filtered on the typed name; neither asked who held the token, and `/entry-quality/me` was the ONE of the platform's 31 `me / my / mine` routes that did not even take `authorization`. The rule already had ONE HOME and the SUBMIT on the same screen already dereferenced it (`closing/closer_pick.verdict`, §29.7): one mechanism, two reads, and neither asking. One answer now — `_closer_verdict`, asked by `_closer_gate` (write) and `_require_own_person` (reads) — plus the sibling defect it exposed: `may_pick_any({})` is True, so a caller nobody could identify was read as "may act under anybody's name". ★ NO LOCKOUT ★ — a rep still reads their own, a DM still reads the employee they picked. |
 | CORE-73 | **The owner's personal name is not how a declaration is attributed** | OWNER INSTRUCTION 2026-12-09, verbatim: *"don't use my name anywhere while declaring anything"*. Found in the LuxeLink incentive payout structure, whose `commission_plan.notes` opened "...plus <name>'s four rulings of 2026-11-30" and therefore printed a private individual's name into an EMPLOYEE-FACING document (the generated payout-structure PDF renders `plan.notes` verbatim). The same row was also STALE — 15/25 thresholds, "INACTIVE ON PURPOSE", and "does NOT implement the 50/0/50 split" — all three untrue by then, which is the second lesson: prose seeded into a data row is never revisited when the config it describes changes. Row rewritten and the plan renamed (it said "2027" while being effective 1 December 2026). 133 source and document files had the name attributing a directive, ask, ruling or report; all rewritten to "the owner". ★ FOUR KINDS OF OCCURRENCE ARE NOT ATTRIBUTIONS and are allowlisted WITH REASONS, because blanking them breaks something real: a SECURITY LOCK'S FORBIDDEN NEEDLE (three harnesses SEARCH for the name to prove no authorization path or money home holds a person literal — removing the needle removes the control and the lock passes vacuously), a LOGIN / auth_id (fixtures look the account up by it), FIXTURE DATA ABOUT A PERSON (a handover's `counted_by`), PII/XSS TEST INPUT (fed in to prove it comes out redacted or escaped), and the real contact mailbox on the legal terms page. Locked by `harness_owner_name_not_in_declarations.py`, whose allowlist must be non-stale (A3/A4) and whose negative control (A5) proves the sweep can go red. |
 | CORE-74 | **How many requests this platform may serve at once is ONE declared fact — and the reason it could not** | Owner 2026-12-08 19:25 ET, every screen on its loading state: *"Seems the system is down"*, then *"Does it slow down when people do the closing"*, then *"it should be optimized to 1000 stores atleast"*. It was NOT the closing load: the access log shows a clean 21-minute gap and 5-8 people either side, a tenth of the measured capacity, and Postgres never restarted (65 days uptime). `pg_stat_statements` showed 16 HOURS of query time in full-table scans, because `core/feed_read` pages EVERY feed with `ORDER BY id` and ZERO of the 17 tables it pages had an index ending in `id`; the worst, a lookup by IMEI with only `(org_id, period)` to work with, scans all 297,086 rows in 1,452 ms TO RETURN ZERO ROWS on three cores, 15,986 times. PostgREST serves the app through 31 connections, so FIVE people can occupy the pool, pin the CPU and make the edge return 522. And the ceiling that would have been raised in October was the literal `2` in a shell expansion in the Dockerfile, where no code could read it and no build could fail over it. What is the platform's capacity, where does that number live, which of its three terms has the headroom — and what fails the build the day a new feed lands without the index its reader asks for? |
+| CORE-75 | **A universal API grant is an OPERATION, never a path** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-09, module `core`, signed in as two real confined sales reps of a live tenant. `rep_surface.UNIVERSAL_API` — what ANY signed-in person's browser must reach whatever their role — was a tuple of PATHS fed to `_matches`, which is a SUBTREE match, and it was matched for EVERY METHOD. Two facts rode on one: WHICH path, and WHICH operation on it. Of the 39 operations the deployed route table serves inside these grants, 26 are the shell and EIGHT of the other 13 were granted anyway to every confined employee of every tenant: `PUT /api/v1/core/auth-config` (the PLATFORM-WIDE master login-enforcement switch, a global singleton), all six admin operations of the Failure Logs, and `GET /api/v1/core/export-event` (the super-admin register of who exported what). ★ NOTHING LEAKED, and that is the point: every one of those handlers holds its own gate, so the layer built to CONFINE was not the thing confining, and the next route mounted under one of those paths without a gate of its own would have been reachable with no control noticing. All four reachable 403s were reproduced by hand against production before anything was changed. Each grant now names its path, its METHODS and whether it reaches CHILDREN, and enumerates both the children it covers and the neighbours it deliberately refuses — so the day a route lands inside a grant, the build goes red until somebody rules on it. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -27993,6 +27994,7 @@ status word rather than a blank that reads as nil.
 | CORE-72 | core, closing |
 | CORE-73 | core, commcalc |
 | CORE-74 | core, commcalc |
+| CORE-75 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -64826,6 +64828,140 @@ database round trips — one `build_inputs_full` then per-scope assembly in memo
 WORKER for 55 s on Cellfonz rather than loading Postgres, and at 1,000 stores is ~35 minutes of CPU,
 which no worker count fixes. The remedy is the background build the owner chose on 2026-12-07
 (§COMMCALC-103.7), not capacity.
+
+## §CORE-75 A UNIVERSAL API GRANT IS AN OPERATION, NEVER A PATH (access probe 2026-12-09)
+
+**One home:** `backend/app/core/rep_surface.py` — `UNIVERSAL_OPS` (the declaration),
+`universal_for(path, method)` (the only matcher), `universal_neighbourhood(served)` (what the lock
+compares against the route table).
+**Locked by:** `backend/harness_rep_surface_lock.py` §6j (the declaration's shape and behaviour,
+stdlib-only) **plus `backend/harness_rep_surface.py` §G (the NEIGHBOURHOOD PIN, which needs the real
+app and so lives in the proof step of the same CI job)**. Disarming the matcher trips 3 lock checks,
+5 proof checks and 19 route-level tests; deleting the pin from the proof trips 2 lock checks.
+**Found by:** the daily adversarial access probe, §CORE-42, run of 2026-12-09, module `core`.
+
+### §CORE-75.1 What the probe measured, and what it was not
+
+403 probes across `anon` and two real confined NY LOGISTICS sales reps. **The anonymous stranger
+produced zero findings in 137 probes.** The reps produced 16, all `locked_out`, on four paths, each
+reproduced BY HAND with a real token before anything was reported:
+
+| request (as a confined sales rep) | answer |
+|---|---|
+| `GET /api/v1/core/export-event` | `403 {"detail":"super-admin only"}` |
+| `GET /api/v1/core/failures` | `403 {"detail":"Failure Logs are admin-only. Grant the /failures page to a role to share it."}` |
+| `GET /api/v1/core/failures/config` | `403 {"detail":"admin only"}` |
+| `GET /api/v1/core/failures/grouped` | `403 …admin-only…` |
+
+**NOT measured:** the `cross_tenant` persona is still `skipped` (no admin login of a second tenant in
+the environment — see §CORE-42), so `measured` is `false` for this run, and the colleague question
+inside one tenant could not be judged either because no second employee declares a person marker. A
+skipped persona is never a pass.
+
+### §CORE-75.2 The class: two facts riding on one
+
+`UNIVERSAL_API` and `UNIVERSAL_API_READ` were tuples of PATHS. `_matches` is a SUBTREE match
+(`p == pre or p.startswith(pre + "/")`), and `UNIVERSAL_API` was consulted for EVERY method. So a
+declaration meaning *"any signed-in person may file a browser error report"* actually granted every
+method on `/api/v1/core/failures` and every path beneath it, present and future.
+
+Measured against the deployed route table (`core.route_table.served_paths`, the one home for what this
+application serves): **39 operations in the grants' neighbourhoods, 26 of them the shell, 8 of the
+other 13 granted anyway.**
+
+| granted but never declared | what it is |
+|---|---|
+| `PUT /api/v1/core/auth-config` | the master login-enforcement switch. `storeops.app_config` is a GLOBAL singleton, so this is platform-wide, not per-tenant |
+| `GET /api/v1/core/failures` | the admin Failure Logs read |
+| `GET /api/v1/core/failures/grouped` | its grouped triage view |
+| `GET /api/v1/core/failures/config` | the face-match threshold and disabled categories |
+| `PUT /api/v1/core/failures/config` | writing them |
+| `POST /api/v1/core/failures/bulk-review` | marking failures reviewed |
+| `PATCH /api/v1/core/failures/{fid}` | resolving one |
+| `GET /api/v1/core/export-event` | the super-admin register of who exported what report, how many rows |
+
+**Nothing leaked, and that is why it needed fixing.** Every one of those eight handlers holds its own
+gate — `_require_super_admin`, or the `/failures` page permission — which is exactly how the eight
+403s above came about. The confinement layer answered *yes* and the handlers did the refusing. A gate
+that is not the thing doing the gating is one forgetful handler away from being a leak, and no control
+compared the two. Same shape as §CORE-60, §CORE-61 and §CORE-42.11: **a control that asks a smaller
+question than the thing it governs.**
+
+Two further facts the measurement settled:
+- `GET /api/v1/storeops/stores/geo-pins` was riding the `/storeops/stores` read subtree UNDECLARED. It
+  is legitimately universal (the punch screen's own geofence read, scoped to the tenant, and it
+  answered `{"stores":[]}` for the rep — no leak), so it is now declared rather than inherited.
+- Five writes under the read-only grants (`POST /storeops/stores`, `POST /storeops/stores/bulk`,
+  `PATCH /storeops/stores/{store_id}`, `PUT /storeops/stores/{store_code}/geo-pin`,
+  `PUT /core/tenant-settings`) were already refused, because that tuple was method-scoped. They are
+  now NAMED as refused, so the refusal is a declaration instead of a side effect of which tuple an
+  entry happened to sit in.
+
+### §CORE-75.3 The declaration, and why it is reach-neutral
+
+Each entry of `UNIVERSAL_OPS` names its `path`, its `methods`, whether it is a `subtree`, the children
+it `also` covers, and the operations in its neighbourhood that are `not_mine`. Exactly one grant is a
+subtree over every method — `/api/v1/core/me`, whose nine operations are all about the CALLER (own
+identity, own 2FA, own password, own phone).
+
+**Nobody loses a screen.** ★ NO LOCKOUT ★ was checked against what the browser actually calls:
+`frontend/src/lib/export.tsx` calls `/core/export-event` with `method: 'POST'` only;
+`frontend/src/app/portal/page.tsx` (the rep's own clock screen) calls `/core/failures` with
+`method: 'POST'` only; every other operation under those paths is called by
+`frontend/src/app/(platform)/failures/page.tsx`, the admin page a confined employee never has, and by
+the Roles admin for `PUT /core/auth-config`. So narrowing the grant to the two POSTs is a correction of
+an over-broad declaration, not a policy change, and it needs no permission ruling.
+
+### §CORE-75.4 The lock that stops it un-wiring
+
+`harness_rep_surface_lock.py` §6j:
+
+- **6j1** every grant declares explicit methods, and the old path tuples no longer exist, so no caller
+  can match a bare path again.
+- **6j2** `api_allowed` and `surface_for_api` both ask `universal_for`; neither carries its own match.
+- **6j3** ★ NO LOCKOUT ★ every operation the shell makes is still granted.
+- **6j4** the eight that rode the subtree are refused, along with
+  `GET /api/v1/core/failures/a-route-that-does-not-exist-yet` — a future child must not inherit a grant.
+- **6j5** an exclusion cannot go stale into a lie: nothing a grant lists as `not_mine` is granted.
+- **6j6** only a grant that says it reaches children does, and every declared child is really served.
+- **6j7 / 6j8** the neighbourhood pin exists in the proof, reads the real route table, and CI runs
+  the proof that holds it — and `universal_neighbourhood` has ONE home with one caller, so the pin
+  cannot be quietly deleted or duplicated.
+
+**`harness_rep_surface.py` §G — ★ THE NEIGHBOURHOOD PIN ★.** It lives here and not in the lock
+because the lock's CI step is **stdlib-only by design** (it runs before any dependency is installed,
+because an absent gate compiles and ships), while this question can only be asked of the real
+application:
+
+- **G0** the route table could be read at all (>1,000 operations), so the pin never passes by being
+  unable to ask.
+- **G1** ★ every operation served inside a universal grant is RULED ON — granted, or named in that
+  grant's `not_mine`. **This is the check that keeps the fix from un-wiring**: mount a route under
+  `/core/me`, `/core/failures`, `/storeops/stores` or any other grant and the build goes red until
+  somebody rules on it.
+- **G2** the neighbourhood is the one the fix measured (26 granted of 39 served).
+- **G3** an exclusion cannot go stale into a lie: every `not_mine` entry is really served and really
+  refused.
+- **G4** every child a subtree grant claims to cover is really served.
+- **G5** the eight the probe found open are refused and the shell is not (★ NO LOCKOUT ★).
+
+Disarming the matcher back to method-blind and subtree-wide trips **3** lock checks, **5** proof
+checks and **19** route-level tests. Deleting the pin trips **2** lock checks.
+
+### §CORE-75.5 Every tenant
+
+The declaration is house policy and names no tenant, carrier or product (RULE TWO), and
+`harness_rep_surface.py` §E re-proves that nothing executing in the file takes an `org_id` — one answer
+for every tenant by construction. The measurement was taken on NY LOGISTICS, whose vertical is
+`ups_store`; the grant is not conditional on either, so the eight operations were reachable for every
+confined employee of every tenant and are refused for all of them now.
+
+### §CORE-75.6 Still open, for the owner
+
+`GET /api/v1/commcalc/setup-documents/gate` (§CORE-42.11) remains the one universal grant whose
+handler refuses an ordinary employee — its handler calls `import_health._gate`. It is harmless today
+(the shell asks it only for company admins and fails open) and the choice is a policy one: widen the
+handler, or drop the grant. §6j7 now makes the shape of that mismatch visible, but it does not decide it.
 
 ## §CLOSING-04. A CLOSING ASKS A REP FOR A COUNT; IT MUST NEVER ASK FOR A READING (owner report 2026-12-09)
 

@@ -393,16 +393,63 @@ SURFACES = (
 # The identity/shell calls every page makes before it can render anything. Refusing one of these
 # would not confine a rep, it would lock them out, so they are declared apart from the surfaces and
 # are never conditional. ★ NO LOCKOUT ★ (index §22).
-UNIVERSAL_API = (
-    "/api/v1/core/me",                      # identity, 2FA, own password
-    "/api/v1/core/bootstrap",
-    "/api/v1/core/auth-config",
-    "/api/v1/core/my-tenants",
-    "/api/v1/core/pending-connections",
-    "/api/v1/core/connect-tenant",
-    "/api/v1/core/disable-and-switch",
-    "/api/v1/core/failures",                # the browser's own error report
-    "/api/v1/health",
+#
+# ★ A UNIVERSAL GRANT IS AN OPERATION, NEVER A PATH (OWNER DIRECTIVE 2026-12-09, §CORE-75) ★
+# Found by the daily access probe, module `core`, signed in as two real confined sales reps. This was
+# two tuples of PATHS fed to `_matches`, which is a SUBTREE match, and the write tuple was matched for
+# EVERY METHOD. Two facts rode on one — WHICH path, and WHICH operation on it — so the deployed route
+# table serves 39 operations inside these grants' neighbourhoods, 26 of them the shell, and EIGHT of
+# the other 13 were granted anyway:
+#
+#   PUT  /api/v1/core/auth-config     the PLATFORM-WIDE master login-enforcement switch
+#   GET  /api/v1/core/failures        the admin Failure Logs, and its grouped / config / review ops
+#   GET  /api/v1/core/export-event    the super-admin register of who exported what
+#
+# The gate built to confine an employee answered True for every one of them, for every confined
+# employee of every tenant. Nothing leaked, because each of those handlers holds its own gate — which
+# is the whole point: the layer that is supposed to be the confinement was not the thing confining,
+# and one forgetful handler under one of these paths would have been reachable with no control noticing.
+#
+# So each entry names its PATH, the METHODS it grants, and whether the grant reaches the path's
+# CHILDREN. A subtree grant enumerates the children it covers and the neighbours it deliberately does
+# NOT, so a route mounted under one tomorrow FAILS THE BUILD (harness_rep_surface_lock §6j) instead of
+# inheriting a grant nobody reviewed.
+ANY_METHOD = "*"
+
+
+def _universal(path, methods, subtree=False, also=(), not_mine=(), why=""):
+    """One universal grant. `also` are the child paths the subtree knowingly covers; `not_mine` are
+    the operations served in this neighbourhood that are NOT universal, as "METHOD /path"."""
+    return {"path": path, "methods": tuple(methods), "subtree": bool(subtree),
+            "also": tuple(also), "not_mine": tuple(not_mine), "why": why}
+
+
+UNIVERSAL_OPS = (
+    _universal("/api/v1/core/me", (ANY_METHOD,), subtree=True, also=(
+        "/api/v1/core/me/2fa", "/api/v1/core/me/2fa/settings", "/api/v1/core/me/2fa/start",
+        "/api/v1/core/me/2fa/verify", "/api/v1/core/me/password-changed", "/api/v1/core/me/phone",
+        "/api/v1/core/me/phone/verify", "/api/v1/core/me/set-password"),
+        why="their own identity, 2FA, password and phone. Every operation here is about the CALLER, "
+            "which is why this one grant is deliberately a subtree and every method"),
+    _universal("/api/v1/core/bootstrap", ("GET",),
+               why="the one post-sign-in call that replaces the login waterfall"),
+    _universal("/api/v1/core/auth-config", ("GET",),
+               not_mine=("PUT /api/v1/core/auth-config",),
+               why="the login screen's own config. ★ The PUT is the PLATFORM-WIDE master switch "
+                   "(storeops.app_config is a global singleton) and is super-admin only: granting it "
+                   "here let any confined employee of any tenant reach the call that turns login "
+                   "enforcement off for EVERYBODY"),
+    _universal("/api/v1/core/my-tenants", ("GET",), why="which tenants this person may switch to"),
+    _universal("/api/v1/core/pending-connections", ("GET",), why="an invitation waiting for them"),
+    _universal("/api/v1/core/connect-tenant", ("POST",), why="accepting one"),
+    _universal("/api/v1/core/disable-and-switch", ("POST",), why="leaving one"),
+    _universal("/api/v1/core/failures", ("POST",), not_mine=(
+        "GET /api/v1/core/failures", "GET /api/v1/core/failures/grouped",
+        "GET /api/v1/core/failures/config", "PUT /api/v1/core/failures/config",
+        "POST /api/v1/core/failures/bulk-review", "PATCH /api/v1/core/failures/{fid}"),
+        why="the browser's own error report, which every page may file. ★ The read, the grouped "
+            "triage, the config and the review are the ADMIN /failures page and are not the shell"),
+    _universal("/api/v1/health", ("GET",), why="the liveness probe"),
     # THE EXPORT GOVERNANCE LOG (Security Controls item 7). Saving a sheet as a PDF is an export, and
     # an export this platform does not record is the gap that control exists to close. `governExport`
     # fails OPEN, so without this grant the file still saves and simply goes UNLOGGED — the worst of
@@ -413,20 +460,67 @@ UNIVERSAL_API = (
     # edit of this tuple and nothing else" — so retiring the barcode-rescue tile would have made
     # every OTHER granted page's exports save unlogged, silently. Export governance is not one
     # surface's business: it belongs to every granted page that carries an Export button, which is
-    # what UNIVERSAL_API means. Raised by the security pass on PR #755; no viewer gains or loses
+    # what a universal grant means. Raised by the security pass on PR #755; no viewer gains or loses
     # reach, because `api_allowed` already unions every surface for every caller.
-    "/api/v1/core/export-event",
+    _universal("/api/v1/core/export-event", ("POST",),
+               not_mine=("GET /api/v1/core/export-event",),
+               why="FILING an export in the governance log. The GET is the super-admin register of "
+                   "who exported what, and is not the shell"),
+    # ── the read-only shell calls ────────────────────────────────────────────────────────────────
+    _universal("/api/v1/commcalc/nav-config", ("GET",), why="the menu itself"),
+    _universal("/api/v1/commcalc/setup-documents/gate", ("GET",),
+               why="the setup confinement the shell asks about"),
+    _universal("/api/v1/storeops/payroll/clock-gate", ("GET",),
+               why="the clock-variance confinement the shell asks about"),
+    _universal("/api/v1/core/tenant-settings", ("GET",),
+               not_mine=("PUT /api/v1/core/tenant-settings",),
+               why="the tenant's work-week / pay period. The PUT is the admin's to make"),
+    _universal("/api/v1/storeops/stores", ("GET",), subtree=True,
+               also=("/api/v1/storeops/stores/geo-pins",),
+               not_mine=("POST /api/v1/storeops/stores", "POST /api/v1/storeops/stores/bulk",
+                         "PATCH /api/v1/storeops/stores/{store_id}",
+                         "PUT /api/v1/storeops/stores/{store_code}/geo-pin"),
+               why="the store picker every surface above uses. `geo-pins` is the punch screen's own "
+                   "geofence read, scoped to the tenant — it was riding this subtree undeclared, and is "
+                   "declared now because the punch screen genuinely needs it"),
+    _universal("/api/v1/storeops/employees/visible", ("GET",),
+               why="already narrowed server-side to who they may see"),
+    _universal("/api/v1/storeops/org/my-span", ("GET",), why="their own span"),
+    _universal("/api/v1/storeops/org/my-team", ("GET",), why="their own team"),
 )
-UNIVERSAL_API_READ = (
-    "/api/v1/commcalc/nav-config",           # the menu itself
-    "/api/v1/commcalc/setup-documents/gate",  # the setup confinement the shell asks about
-    "/api/v1/storeops/payroll/clock-gate",    # the clock-variance confinement the shell asks about
-    "/api/v1/core/tenant-settings",           # the tenant's work-week / pay period
-    "/api/v1/storeops/stores",                # the store picker every surface above uses
-    "/api/v1/storeops/employees/visible",     # already narrowed server-side to who they may see
-    "/api/v1/storeops/org/my-span",
-    "/api/v1/storeops/org/my-team",
-)
+
+
+def universal_for(path, method="GET"):
+    """THE one home for "is this operation the shell every signed-in person must reach". Returns the
+    grant that admits it, or None. Asked by `api_allowed`, `surface_for_api` and the locks — nobody
+    carries their own match."""
+    p, m = _norm(path), (method or "GET").upper()
+    for o in UNIVERSAL_OPS:
+        base = _norm(o["path"])
+        if p != base and not (o["subtree"] and p.startswith(base + "/")):
+            continue
+        if ANY_METHOD in o["methods"] or m in o["methods"]:
+            return o
+        # HEAD / OPTIONS ride a declared GET: they are the same read, asked without a body.
+        if m in _READ_METHODS and "GET" in o["methods"]:
+            return o
+    return None
+
+
+def universal_neighbourhood(op_paths):
+    """Every operation the given route table serves inside a universal grant's path or subtree, as
+    ("METHOD /path", granted). The lock pins this so a NEW route under a grant cannot inherit it
+    silently; `op_paths` is an iterable of (method, path) from `core.route_table`."""
+    out = {}
+    for m, p in op_paths:
+        n = _norm(p)
+        for o in UNIVERSAL_OPS:
+            base = _norm(o["path"])
+            if n == base or n.startswith(base + "/"):
+                out[f"{(m or '').upper()} {n}"] = universal_for(n, m) is not None
+                break
+    return out
+
 
 # ── 3. THE LANDING ────────────────────────────────────────────────────────────────────────────────
 # The page a confined employee AND a store manager land on (owner: "when the sales reps or the store
@@ -659,9 +753,7 @@ def api_allowed(path, method="GET", role_perms=None, nav_hidden=None):
     m = (method or "GET").upper()
     if any(_api_except_matches(path, e) for e in api_exceptions()):
         return False
-    if _matches(path, UNIVERSAL_API):
-        return True
-    if m in _READ_METHODS and _matches(path, UNIVERSAL_API_READ):
+    if universal_for(path, m) is not None:
         return True
     for s in SURFACES:
         if surface_switched_off(s, role_perms, nav_hidden):
@@ -679,7 +771,7 @@ def surface_for_api(path, method="GET", role_perms=None, nav_hidden=None):
     m = (method or "GET").upper()
     if any(_api_except_matches(path, e) for e in api_exceptions()):
         return None
-    if _matches(path, UNIVERSAL_API) or (m in _READ_METHODS and _matches(path, UNIVERSAL_API_READ)):
+    if universal_for(path, m) is not None:
         return "universal"
     for s in SURFACES:
         if surface_switched_off(s, role_perms, nav_hidden):
