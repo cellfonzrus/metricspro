@@ -107,14 +107,21 @@ from typing import Dict, Optional, Tuple
 import httpx
 from fastapi import HTTPException
 
+from app.core import capacity as _capacity
+
 log = logging.getLogger("app.core.db_resilience")
 
 # ── env knobs (bootstrap-time infra, read like MULTI_TENANT_ENFORCE in tenant_middleware) ───────
 DEFAULT_HTTP2 = False               # see mechanics (2): h2 has no idle-socket probe in httpcore
 DEFAULT_KEEPALIVE_EXPIRY = 5.0      # httpx DEFAULT_LIMITS.keepalive_expiry today (pinned, not inherited)
-DEFAULT_MAX_CONNECTIONS = 100       # httpx DEFAULT_LIMITS.max_connections today
-DEFAULT_MAX_KEEPALIVE = 40          # anyio threadpool ceiling (httpx ships 20 — see docstring)
-DEFAULT_TIMEOUT = 120.0             # postgrest DEFAULT_POSTGREST_CLIENT_TIMEOUT today
+# DEREFERENCED from the ONE capacity home (§CORE-74) instead of spelled again here. The pool must
+# cover this worker's own thread count, because one thread holds one request's round trip; the
+# keepalive ceiling IS that thread count; and the client timeout is the worker timeout, so a round
+# trip can never outlive the worker waiting on it. `max(100, ...)` keeps the measured httpx default
+# as a floor, so this change cannot NARROW a pool that the 2026-10-28 load test found sufficient.
+DEFAULT_MAX_CONNECTIONS = max(100, _capacity.connections_needed())
+DEFAULT_MAX_KEEPALIVE = _capacity.THREADS_PER_WORKER
+DEFAULT_TIMEOUT = float(_capacity.WORKER_TIMEOUT_S)
 
 #: Transport exceptions that mean "the socket we were handed is dead" (see DELIBERATE LIMITS).
 RETRYABLE_EXCEPTIONS: Tuple[type, ...] = (

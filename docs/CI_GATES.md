@@ -629,6 +629,7 @@ the Runs on column is how you can tell.
 | `harness_security_probe.py` | `security.yml` | The attacker's pass is trustworthy (access probe) (`access-probe`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_self_lockout.py` | `org-scope-guard.yml` | A write may not lock out its own author (`self-lockout`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_service_role.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_serving_capacity.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_settings_audit.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_setup_documents.py` | `carrier-vocab-guard.yml` | Setup documents proof (DB-free, the real functions) (`setup-documents-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_setup_fee_market_scope.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |

@@ -1,12 +1,34 @@
 """System access log — one row per HTTP request (who · path · status · IP · GPS). Best-effort: it never
 blocks the request from proceeding and never fails it if the log write errors.
 
+WRITTEN IN BATCHES SINCE 2026-12-08 (§CORE-74.2). The 1,000-user load test of 2026-10-28 found that
+one insert per request made the audit write HALF of all the database traffic on a cheap endpoint
+(`/core/auth-config` = 1 real read + 1 audit write, ~176 extra inserts a second at 1,000 users) and
+recommended batching it the way `billing/usage_flush` already batches the module-usage counter. The
+request path now pays a LIST APPEND — no I/O, no await, no task to schedule — and one insert carries
+the whole interval.
+
+What the old shape got right and this keeps: the trail does not lose rows (the load test measured
+11,405 rows for 11,405 requests), and a failed write costs nothing because the rows go back in the
+buffer and the next tick retries them.
+
+What the old shape could not have known to handle: on the evening of 2026-12-08 the database stopped
+answering for over twenty minutes. A buffer with no ceiling grows for every request in such a
+window, so this one is BOUNDED and what it has to drop is COUNTED and reported — an audit trail that
+quietly loses rows is worse than one that admits a gap, because a gap nobody can see is a gap nobody
+investigates. The oldest rows go first, so the trail closest to whatever is being investigated is
+the part that survives.
+
 It sits OUTSIDE the tenant middleware (registered after it, so it wraps it): the tenant middleware
 resolves the actor and active org into context vars, then this reads them once the response is done.
 GPS comes from client-sent headers (x-geo-lat / x-geo-lng / x-geo-acc) attached by the frontend API
 client; when the browser hasn't granted location, GPS is simply null.
 """
 import asyncio
+import os
+import threading
+from collections import deque
+
 from app.core.database import get_supabase_admin
 from app.core import tenant_middleware as _tm
 from app.core import client_ip as _cip
@@ -18,18 +40,137 @@ _SKIP_PREFIXES = ("/health", "/favicon", "/static", "/_next", "/openapi", "/docs
 _BG_WRITES = set()
 
 
+def _env_int(name, default, floor=1):
+    try:
+        return max(floor, int(os.getenv(name) or default))
+    except (TypeError, ValueError):
+        return default
+
+
+#: How long an audit row may sit in memory before it is written. Declared SEPARATELY from (and much
+#: tighter than) `usage_flush.FLUSH_SECONDS`: billing may lose an interval of counters and under-bill,
+#: which is the right direction to be wrong, but this trail is what a forensic question gets asked of
+#: — so its exposure window to a hard crash is seconds, not half a minute.
+FLUSH_SECONDS = float(_env_int("ACCESS_LOG_FLUSH_SECONDS", 2, floor=1))
+
+#: Flush EARLY at this many rows rather than waiting for the tick, so a burst is written promptly
+#: instead of accumulating. Below `BUFFER_MAX_ROWS`, so flushing-early always happens before
+#: dropping starts: the ceiling is a safety net, not the buffering policy.
+FLUSH_MAX_ROWS = _env_int("ACCESS_LOG_FLUSH_MAX_ROWS", 200, floor=10)
+
+#: The ceiling. At ~1 KB a row this is a few megabytes per worker — the cost of surviving a database
+#: outage without an out-of-memory kill, which would lose the buffered rows anyway AND the worker.
+BUFFER_MAX_ROWS = _env_int("ACCESS_LOG_BUFFER_MAX_ROWS", 20_000, floor=1_000)
+
+
+class AuditBuffer:
+    """Audit rows waiting to be written. Thread-safe, bounded, order-preserving.
+
+    Thread-safe because every gunicorn worker runs requests on ~40 threads and all of them append
+    here. The lock is held for a `deque` operation and NOTHING ELSE — never across I/O — which is
+    the same discipline `billing/module_usage.UsageAccumulator` keeps and the reason a per-request
+    counter is safe to touch on the request path at all.
+    """
+
+    def __init__(self, max_rows=None):
+        self._rows = deque()
+        self._lock = threading.Lock()
+        self._dropped = 0
+        self._max = max_rows or BUFFER_MAX_ROWS
+
+    def add(self, row):
+        """Append one row. O(1), no I/O. Drops the OLDEST row when full, and counts it."""
+        with self._lock:
+            self._rows.append(row)
+            while len(self._rows) > self._max:
+                self._rows.popleft()
+                self._dropped += 1
+
+    def drain(self):
+        """Take every pending row, oldest first, leaving the buffer empty."""
+        with self._lock:
+            rows, self._rows = list(self._rows), deque()
+            return rows
+
+    def restore(self, rows):
+        """Put rows BACK at the FRONT after a failed write, so a database blip costs no audit row
+        and the trail stays chronological. Still bounded — a write that keeps failing while traffic
+        keeps arriving must not grow this without limit."""
+        with self._lock:
+            self._rows.extendleft(reversed(list(rows)))
+            while len(self._rows) > self._max:
+                self._rows.popleft()
+                self._dropped += 1
+
+    def size(self):
+        with self._lock:
+            return len(self._rows)
+
+    def dropped(self):
+        with self._lock:
+            return self._dropped
+
+    def reset_dropped(self):
+        with self._lock:
+            self._dropped = 0
+
+
+#: The ONE buffer for this worker process.
+BUFFER = AuditBuffer()
+
+
+def should_flush_now():
+    """Is the buffer full enough to write without waiting for the tick?"""
+    return BUFFER.size() >= FLUSH_MAX_ROWS
+
+
+def _write(rows):
+    get_supabase_admin().schema("core").table("access_log").insert(rows).execute()
+
+
+def flush_now(writer=None, on_dropped=None):
+    """Write one batch. BLOCKING (PostgREST) — always call via a worker thread.
+
+    Returns the number of rows written. NEVER raises: an audit write must never break a request,
+    and a flusher that can throw is a flusher that stops flushing.
+
+    `writer` is injected by the tests so the batching can be proved with no database at all.
+    """
+    rows = BUFFER.drain()
+    lost = BUFFER.dropped()
+    if lost:
+        BUFFER.reset_dropped()
+        try:
+            (on_dropped or _report_dropped)(lost)
+        except Exception:
+            pass
+    if not rows:
+        return 0
+    try:
+        (writer or _write)(rows)
+        return len(rows)
+    except Exception as e:
+        BUFFER.restore(rows)
+        try:
+            print("WARN [access-log] %d audit row(s) deferred to the next tick: %s"
+                  % (len(rows), str(e)[:200]), flush=True)
+        except Exception:
+            pass
+        return 0
+
+
+def _report_dropped(n):
+    """A dropped audit row is a GAP IN THE TRAIL and is said out loud, once per flush."""
+    print("WARN [access-log] audit buffer full — %d row(s) DROPPED and are not in core.access_log; "
+          "the database was unreachable or too slow for longer than the buffer holds" % n,
+          flush=True)
+
+
 def _num(v):
     try:
         return float(v)
     except (TypeError, ValueError):
         return None
-
-
-def _insert(row):
-    try:
-        get_supabase_admin().schema("core").table("access_log").insert(row).execute()
-    except Exception:
-        pass   # an audit write must never break a request
 
 
 class AccessLogMiddleware:
@@ -83,12 +224,19 @@ class AccessLogMiddleware:
                     "gps_lng": _num(headers.get("x-geo-lng")),
                     "gps_accuracy_m": _num(headers.get("x-geo-acc")),
                 }
-                # Fire-and-forget: the audit write must never hold the response on the request path.
-                # Detach it (to_thread, NOT awaited) so the response returns immediately; a strong ref
-                # keeps the task alive until the write finishes.
-                task = asyncio.ensure_future(asyncio.to_thread(_insert, row))
-                _BG_WRITES.add(task)
-                task.add_done_callback(_BG_WRITES.discard)
+                # BUFFERED, not written (§CORE-74.2). A list append: no I/O, no await, and no task
+                # to schedule, so the response path pays nothing at all for the audit trail. One
+                # insert then carries the whole interval instead of one insert per request, which on
+                # a cheap endpoint was half of its entire database traffic. The background flusher
+                # (`usage_flush._loop`, the platform's one off-request writer) drains it.
+                BUFFER.add(row)
+                # A burst is written promptly rather than waiting for the tick. Detached, never
+                # awaited, so even this costs the response nothing; a strong ref keeps the task
+                # alive until the write finishes.
+                if should_flush_now():
+                    task = asyncio.ensure_future(asyncio.to_thread(flush_now))
+                    _BG_WRITES.add(task)
+                    task.add_done_callback(_BG_WRITES.discard)
                 # ── per-MODULE usage counter (owner 2026-09-05, migs 974/975) ────────────────
                 # Hooked HERE because this is the one place that already has the resolved actor and
                 # the validated acting org for every request, and it is already off the response
