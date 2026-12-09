@@ -816,7 +816,16 @@ COA_SANCTIONED = (("build_inputs", "_account_config")
                   # §STOREOPS-10 / §ACCOUNT-05 (2026-11-16): the wage derivation left coa.py for the
                   # one home behind the Payroll Report. See the sanction's own comment in harnesslib
                   # for what every tenant's books read before and after; no resolver moved.
-                  + _hl.COA_LABOUR_COST_ONE_HOME_SANCTION)
+                  + _hl.COA_LABOUR_COST_ONE_HOME_SANCTION
+                  # §ACCOUNT-03.10 (2026-12-09): `opex_off_the_sheet` is the registry of operating
+                  # expense the books carry with NO expense-sheet row (distributor chargebacks, and
+                  # the commission ledger where an org books them there), read by `build_inputs` and
+                  # by the Gross Profit report so the two reports' expense totals are one figure.
+                  # Its only change since it landed is a rename of three LOCAL import aliases, made
+                  # so they are the binding names `module_graph` already records for this file.
+                  # NOTHING this report reads is involved: no resolver, no attribution, no device
+                  # line and no invoice header.
+                  + ("opex_off_the_sheet",))
 try:
     import harnesslib
     base = subprocess.run(["git", "merge-base", "HEAD", "origin/main"],
@@ -836,8 +845,8 @@ check("I7 every store/company RESOLVER and ATTRIBUTION function in coa.py is byt
       "branch point — this report cannot have moved WHICH store or WHICH company money books to, "
       "proven per function at git level rather than asserted",
       _moved == [], _moved)
-check("I7b …and the only functions that changed in coa.py at all are the two sanctioned by the "
-      "chargeback expense ruling; nothing else moved and nothing was removed",
+check("I7b …and the only functions that changed in coa.py at all are the SANCTIONED ones, each "
+      "named with its ruling above; nothing else moved and nothing was removed",
       _outside == [] and _removed == [], (_outside, _removed))
 
 # ══ §K — A VOIDED INVOICE IS NOT A PAYABLE ══════════════════════════════════════════════════════
