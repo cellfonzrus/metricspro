@@ -53629,6 +53629,45 @@ And three feeds are incomplete in different months — November's device cost is
 its reimbursement fell only $40k (§ACCOUNT-08, one month on), October's MI residual
 is a quarter of both neighbours — which is what moved November's net income, not the code.
 
+### §ACCOUNT-03.10 THE SAME EXPENSES, ON THE P&L'S BASIS — AND OPEX WITH NO SHEET ROW BEHIND IT
+
+Owner ruling 2026-12-09: *"The gross profit report should read the same way the other reports read
+to be on the same page"*. §ACCOUNT-03.9 put both reports on one labour vocabulary; what was left was
+**operating expense the books carry that NO expense sheet holds**, which the Gross Profit report's
+expense column — which IS the expense sheet — could not see.
+
+**IT IS NOT ONE PRODUCER, and that is the finding.** Measured read-only on production, September
+2026: Cellfonz R Us 3,161.02 of **DISTRIBUTOR** chargebacks (`distributor_chargebacks` over
+`vip_invoice_lines`); LuxeLink nothing; a third tenant 4,685.98 of chargebacks **and −1,290.25 of
+misc charges inside `store_opex`**, both from the **COMMISSION LEDGER** (`ledger_pnl`, and only
+under that org's `ledger` source). *A report cannot reconcile to the books by naming the producers
+it happens to know about.*
+
+**ONE HOME: `account/coa.opex_off_the_sheet(client, org_id, period)`** → `{pl_line_key: amount}`, a
+REGISTRY of those producers (`chargeback_expense_by_store` — the read `build_inputs` used to do
+inline — is one entry in it). `build_inputs` books the chargeback leg THROUGH it, and
+`commcalc/router._compute_gp` READS it and passes the total to `calc_gp_report` as
+`opex_off_the_sheet=`; the engine publishes `expenses_pl_basis` (= `exp_total` + `rep_pay` +
+`opex_off_the_sheet`), `expenses_pl_basis_terms`, a derived `expenses_pl_basis_note`, and the router
+publishes `opex_off_the_sheet_by_line` so the figure names the lines behind it (§CORE-17). **The
+long-standing columns are UNMOVED**: restating `exp_total` under a reader who has compared it month
+to month for a year would be a worse answer than a second figure.
+
+**IT IS A CHEAP READ ON PURPOSE.** `build_inputs` measures **47.9s** on the house org — twice the
+whole GP report — so the bridge must never be "run the P&L and subtract" (§COMMCALC-103.7's ceiling).
+The registry makes only the two small reads its producers need.
+
+**MEASURED, EVERY TENANT, both months:** Cellfonz Sep **$0.00**, LuxeLink Sep/Oct **$0.00**, third
+org Sep/Oct **$0.00**, Cellfonz Oct **+$0.52** — per-store cent rounding in this report's own
+columns, stated in the note rather than hidden.
+
+**LOCKED** by `harness_distributor_chargebacks.py` **§J** (71 checks, up from 55): the invoice feed
+is read under the chargeback config in EXACTLY the declared files (a declared set, never a count),
+the home dereferences the pure derivation and is coa's only caller of it, both reports read the
+registry, the GP path reads the feed nowhere, the ledger leg counts only under the `ledger` source
+and only its OPEX lines, and the registry never calls `build_inputs`. Tests:
+`backend/tests/integration/test_opex_off_the_sheet_one_home.py` (18, written first, 12 red).
+
 ## §ACCOUNT-04. IDENTITY IS NOT VISIBILITY — A CLOSED STORE KEEPS ITS NAME (owner ruling 2026-11-16)
 
 Owner, asked which `902 Ave U` mapping row was right: *"902 is closed for good , it set to

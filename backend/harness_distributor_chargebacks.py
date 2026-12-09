@@ -367,6 +367,98 @@ check("I7 every charge is booked in exactly one period, so the year sums to the 
           ALL, CFG, lambda r, m=m: r.get("period_year") == 2026
           and r.get("period_month") == m).get(ACCOUNT, 0.0) for m in range(1, 13)), 2) == B_TOTAL)
 
+# ── J · ONE HOME, TWO READERS (owner ruling 2026-12-09) ──────────────────────────────────────────
+# *"The gross profit report should read the same way the other reports read to be on the same page"*.
+# The P&L booked this money and the Gross Profit report — same tenant, same month, same question —
+# could not see it, because no expense sheet carries it. The READ now has one home,
+# `account/coa.chargeback_expense_by_store`, and both reports dereference it.
+#
+# WHAT THIS LOCKS, and why a count would not do: a second reader of `vip_invoice_lines` under the
+# chargeback config is the duplicate the index rules forbid, and it would drift the moment the
+# config shape changed. So the readers are DECLARED and compared whole — a file that stops reading
+# names itself here, and a new one fails.
+import os as _os
+import re as _re
+
+_HERE = _os.path.dirname(_os.path.abspath(__file__))
+_HOME = "app/modules/account/coa.py"
+#: The files allowed to read the invoice feed UNDER THE CHARGEBACK CONFIG, declared, not counted.
+_FEED_READERS = {_HOME}
+
+
+def _code_only(src):
+    src = _re.sub(r"(?m)^\s*#.*$", " ", src)
+    return _re.sub(r'"""(?:.|\n)*?"""', " ", src)
+
+
+_found = set()
+for _dp, _dirs, _files in _os.walk(_os.path.join(_HERE, "app")):
+    for _f in _files:
+        if not _f.endswith(".py"):
+            continue
+        _p = _os.path.join(_dp, _f)
+        try:
+            _body = _code_only(open(_p, encoding="utf-8", errors="ignore").read())
+        except Exception:
+            continue
+        if "vip_invoice_lines" in _body and "distributor_chargeback" in _body:
+            _found.add(_os.path.relpath(_p, _HERE).replace(_os.sep, "/"))
+
+check("J1 the invoice feed is read under the chargeback config in EXACTLY the declared files",
+      _found == _FEED_READERS, {"unexpected": sorted(_found - _FEED_READERS),
+                                "missing": sorted(_FEED_READERS - _found)})
+
+_COA = open(_os.path.join(_HERE, _HOME), encoding="utf-8").read()
+_COA_CODE = _code_only(_COA)
+check("J2 the home exists, takes a client and the periods, and answers per store key",
+      _re.search(r"def chargeback_expense_by_store\(client, org_id, period_keys", _COA) is not None)
+check("J3 it DEREFERENCES the pure derivation rather than re-deciding what is in scope",
+      "expense_in_period(" in _COA_CODE)
+check("J4 `build_inputs` books the chargeback line THROUGH the home, not inline",
+      _re.search(r"chargeback_expense_by_store\(client, org_id, period_keys", _COA_CODE) is not None)
+check("J5 the home is the ONLY place in coa that calls the pure derivation",
+      len(_re.findall(r"expense_in_period\(", _COA_CODE)) == 1)
+
+_GP = open(_os.path.join(_HERE, "app/modules/commcalc/router.py"), encoding="utf-8").read()
+_GP_BODY = _code_only(_GP.split("def _compute_gp(")[1].split("\ndef ")[0])
+check("J6 the GP report reads the REGISTRY, not one producer — one fact, one home, both reports",
+      "opex_off_the_sheet(" in _GP_BODY)
+check("J7 ...and reads the invoice feed for itself NOWHERE",
+      "vip_invoice_lines" not in _GP_BODY)
+check("J8 the GP report passes it to the engine as the BRIDGING term, named",
+      "opex_off_the_sheet=" in _GP_BODY)
+check("J8b the registry names EVERY producer of opex with no expense-sheet row — today the "
+      "distributor feed and the commission ledger (a third would fail this until named)",
+      _re.search(r"def opex_off_the_sheet\(client, org_id, period", _COA) is not None
+      and "chargeback_expense_by_store(client, org_id, period_keys, cfg)" in _COA_CODE
+      and "ledger_bookings(" in _COA_CODE)
+check("J8c the ledger leg is counted ONLY under the org's 'ledger' source, so a tenant on the "
+      "house default is not charged dollars its books never took",
+      "resolve_source(" in _COA_CODE.split("def opex_off_the_sheet(")[1].split("\ndef ")[0])
+check("J8d ...and only its OPEX lines reach the bridge (a revenue line would still look like "
+      "arithmetic and be wrong)",
+      'PL_SECTION.get(str(_line)) == "opex"' in _COA)
+check("J8e the registry does NOT run the whole P&L to get its answer — `build_inputs` measures "
+      "47.9s on the house org, twice the GP report itself",
+      "build_inputs(" not in _COA_CODE.split("def opex_off_the_sheet(")[1].split("\ndef ")[0])
+
+_GPR = _code_only(open(_os.path.join(_HERE, "app/modules/commcalc/gp_report.py"),
+                       encoding="utf-8").read())
+check("J9 the engine publishes the P&L-basis total, its three terms and a sentence",
+      all(k in _GPR for k in ("'expenses_pl_basis'", "'expenses_pl_basis_terms'",
+                              "'expenses_pl_basis_note'", "'opex_off_the_sheet'")))
+check("J10 the P&L-basis total is exp_total + rep_pay + the off-sheet opex, and nothing else",
+      _re.search(r"expenses_pl_basis'\]\s*=\s*round\(totals\['exp_total'\]\s*\+\s*"
+                 r"totals\['rep_pay'\]\s*\n?\s*\+\s*totals\['opex_off_the_sheet'\]", _GPR)
+      is not None)
+check("J11 the bridging term is an ARGUMENT, so the engine can never answer it alone "
+      "(the §COMMCALC-49.10 rule: a caller that has not asked cannot answer)",
+      "opex_off_the_sheet: float = 0.0" in _GPR)
+check("J12 the report says which LINES the term is made of, never only its total (§CORE-17)",
+      "opex_off_the_sheet_by_line" in _code_only(
+          open(_os.path.join(_HERE, "app/modules/commcalc/router.py"), encoding="utf-8").read()))
+
+
 print()
 print("=" * 78)
 print("RESULT: %d passed, %d failed" % (P, F))
