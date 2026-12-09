@@ -280,7 +280,7 @@ function ProductivityView({ data, period, hasFilter, clearFilters }: any) {
         </div>
       ))}
       {unmeasured.length > 0 && (
-        <div className="card" style={{ padding: '10px 12px', fontSize: 12, color: 'var(--text2)', borderLeft: '3px solid var(--amber, #f59e0b)' }}>
+        <div className="card" style={{ padding: '10px 12px', fontSize: 12, color: 'var(--text2)', borderLeft: '3px solid var(--amber)' }}>
           <b>{unmeasured.length} {unmeasured.length === 1 ? 'person' : 'people'} could not be measured on this basis</b>
           {' — '}{data?.hours_unmeasured_reason || ''}
           <div style={{ marginTop: 6, color: 'var(--text3)' }}>
