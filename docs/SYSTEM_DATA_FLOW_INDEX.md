@@ -233,6 +233,7 @@ Primary code homes:
 | COMMCALC-102 | **An archive we cannot open is not an empty archive, and a statement is not an export** | *"i added a billing invoice as a email ingest from the ups billing which will come every week in a zip pdf file with a password"* (owner 2026-12-07). The mail sweep's unzipper read every member inside `try/except: continue` and knew nothing of a password, so an encrypted member, a refused password and an unreadable compression were all indistinguishable from an archive holding NOTHING — the weekly invoice would have arrived, matched its rule, landed zero files and left a stale feed behind a green sweep. And the PDF inside has **no ruling lines**, so the ruled table reader found zero tables in it. Two classes, two homes: `commcalc/archive_read.py` answers "what is in this archive" with three deliberately different sentences and every ceiling read from `body_limit` BEFORE a member is decompressed; `pdf_table.blocks` measures a statement's columns from the document's **own printed headings** (one em joins a heading phrase — without it every tracking number landed under no field at all while the money read correctly). The zip password is a **registered** credential (`portal_secret.SECRET_COLUMNS`, mig `1147`), so registration is what seals and strips it. A delivered report's ingest became a REGISTRY, and the third feed with the same contract was found by looking rather than by arriving. Measured on the real invoice: 223 lines, 104 shipments, and what was read ties to the cent against the total the document prints for itself. The reconciliation and the incentive tie-in are named NOT BUILT YET rather than implied. |
 | COMMCALC-109 | **A RATE IS A STANDING DECLARATION, AND A MONTH NOBODY RE-DECLARED IS NOT A MONTH WITH NO RATES** | *"For Cellfonz rus the upgrade commission by default comes at $20 per upgrade we need that to be zero by default for all coming months going forward and also for November"* (owner 2026-12-08). Measured live: `commcalc.payout_config` holds EIGHT rows in the whole database, all for org `…0001`, March→October 2026, with `upgrade_flat` **0** in six of them and `trade_in_spiff` 5 since June. There is no NOVEMBER row — nobody re-declares a rate that has not changed — so `GET /config/{period}` answered `{}`, `boost_terms.resolve_terms({})` gave the module's house literals, and November 2026 was PAID at $20/upgrade: **$9,420.00** of upgrade commission on 471 acts across 37 reps, where October's 655 acts paid $0.00 (`trade_in_comm` $1,940.00 against $485.00 at the declared $5; total payout $15,203.29 vs October's $9,829.72). THE CLASS: "which terms govern this month" had TWO answers — the row for that exact month, or house CODE LITERALS — and the second contradicted every month the tenant had declared. Inserting a November row would have copied October's declaration into data (§CORE-56) and December would have broken identically, forever. One home `boost_terms.config_in_force`: exact row › latest EARLIER declaration carried forward › `{}`, org-scoped, period comparison through `account/_period`, a month with no year REFUSED (§CORE-66). Twelve private readers rewired; a period-filtered read of the table now fails the build. A month earlier than every row keeps the defaults, so nothing is re-scored backwards, and an inherited row is LABELLED on every human surface rather than shown as the month's own. **No money was recomputed and no row was written** — November's recalculation is the owner's to approve. |
 | COMMCALC-110 | **A row's dispatch kind is not its identity** | *"should not be showing in cellfonz rus as it is boost"* (owner 2026-12-08), with a VidaPay sign-in URL pasted above it. Measured before anything was written: **not a VidaPay bug and not a gating bug** — `connector_registry.scope_of(client, <Cellfonz>, "vidapay")` already answers `applies False, miss "carrier"`, because that tenant declares `boost` and the house `vidapay` row is scoped to `total`. The card showed because the `connector_instances` row the page renders carries `sweep_kind = "manual"` — the placeholder `POST /commcalc/connectors` defaults to — and the list asked the registry about THAT (`_connector_scope(sctx, c.get('sweep_kind'))`). `manual` names no connector, so `scope` took its "a tenant-defined connector is never withheld" branch and drew the card in full: 2FA badge, Run now, report form. THE CLASS: `sweep_kind` answers *which puller runs this when it is due*, and for a hand-added login the honest answer is "none" — a different fact from *"this is not any connector we know"*. So **every** saved login on the placeholder kind escaped the POS / carrier scope it would otherwise be refused, whatever vendor's portal it pointed at, and the fact needed to identify it was already in the payload every caller held: each registry row carries its own `host`, as data, from the mig-1014 seed. One home `connector_registry.instance_connector` / `instance_slug` / `scope_for_instance` — the dispatch kind when it resolves (the dispatcher's own fact wins), else the row's OWN ADDRESS against the registry's hosts, with **no declaration, org, cap or posture read while identifying**, which is what makes it cross-tenant safe by construction. The address and not `vendor_name`, which is free text (production holds "Vida Pay" and "Viday Pay" for one portal) and would be a name fold standing in for an identity. THREE siblings fixed in the same change: the Connectors list, `tenant_readiness.integrations`, and the Upload wizard — which re-derived it in the BROWSER from `sweep_kind` and now reads `connector_scope` off the row through `lib/connectors.instanceAllowed`. DISPATCH IS UNTOUCHED (`_sweep_registry()` still dispatches on `sweep_kind`; a `manual` row still runs nothing), and a not-applicable row is still LISTED, collapsed to one line that says so (owner 2026-09-21) — identifying it correctly is what makes that sentence reachable. Locks `harness_connector_instance_identity.py` (45) and `tests/integration/test_a_saved_login_is_identified_by_its_own_address.py` (8). |
+| COMMCALC-113 | **A declaration nobody measures against the feed is not a declaration** | *"we need to get how the phones ar currently being reportedon other companies before we don any change and build that into the mapping tool rather than hard code them"* (owner 2026-12-09). MEASURED FIRST, on all four tenants, read-only. "Is this line a phone / a box" matched each company's declared `accessory_config.box_departments` values against ONE HARD-WIRED ROW FIELD, the POS `department` column (mig 218). That is a house assumption about every company's FEED SHAPE and it is false: **Vzone's feed is a carrier price sheet, all 57,153 rows carry the single department value `Activations (Price Sheet)`, and its devices are named in a `>>`-delimited CATEGORY PATH.** Its declaration was a verbatim COPY of the house's three POS labels, so it matched ZERO rows and **3,805 real phone lines worth $3,854,265.89 read as "no phone sold", in silence.** The ONE DEVICE CLASSIFIER (§6n) already named every one of those lines correctly — phone / tablet / watch, and nothing for rate plans, financing rows and BYOD — so only the department gate threw the answer away before the classifier ever ran. A department list cannot express that company at all. **THE CLASS, and why `box_departments_declared` (§COMMCALC-49.10) could not catch it: Vzone HAD a declaration, so `basis == DECLARED` passed and every surface trusted it.** Presence of a mapping is not evidence it works, and zero is a plausible-looking answer. TWO FACTS NOW, both declared and both dereferenced: WHICH FIELD (`accessory_config.box_gate_field` / `box_gate_op`, mig `1154`, resolved in `router._accessory_config` beside the values, allowlisted by `device_vocabulary.GATE_FIELDS` / `GATE_OPS` and REFUSED rather than stored when undeclarable), and WHAT IT ACTUALLY MATCHES (`device_vocabulary.measure_fit`, rendered live on the Classification screen over `GET /commcalc/box-gate-fit`, so a dead mapping cannot be SAVED in silence; `matched is None` is UNMEASURABLE and not a fit of zero). The gate is one synthetic rule through the classifier's OWN matcher (`installment_category.line_matches`, extracted here) so there is no second field extractor; `is_box_department` is now ONE CASE of `is_box_line` and every existing box count is byte-identical. RULE TWO: the VALUES stay the company's own words with no default, the FIELD is a platform column name, which is why a house resolution is permitted for one and not the other. **NO FIGURE MOVES ON MERGE** — every column defaults to today's behaviour. Verified against all 57,153 live Vzone rows: 0 → **4,246** boxes (3,805 phones + 441 tablets) on the narrow declaration, which also avoids the §59.8 BYOD double-count that the broad `Cellular Equipment` declaration would trip (626 BYOD lines). Vzone's only plan has no per-box rate and no productivity multiplier, so **no pay moves**; the one plan whose pay does ride on boxes already declares correctly. Locks `harness_box_gate.py` (35, three negative controls proven), `tests/unit/test_a_box_declaration_names_its_own_field.py` (14) and `tests/integration/test_a_box_declaration_names_its_own_field_endpoint.py` (9). |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -27905,6 +27906,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-110 | commcalc |
 | COMMCALC-111 | commcalc |
 | COMMCALC-112 | commcalc |
+| COMMCALC-113 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -65146,3 +65148,131 @@ Cross-references: §COMMCALC-111 (a code box needs a login in progress — the s
 family of predicates) § §COMMCALC-101 (`live_login_offered`) § §COMMCALC-110 (a row's dispatch kind is
 not its identity) § §CORE-13/§19.18 (a registry whose callers do not dereference it is not a fix) §
 §CORE-17.3i (an absence is never a zero) § §CORE-01.5 (the section register).
+
+## §COMMCALC-113. A DECLARATION NOBODY MEASURES AGAINST THE FEED IS NOT A DECLARATION — which sale-line field carries a company's devices (owner direction 2026-12-09)
+
+Owner: *"we need to get how the phones ar currently being reportedon other companies before we don
+any change and build that into the mapping tool rather than hard code them"*.
+
+### §COMMCALC-113.1 WHAT WAS MEASURED FIRST (production, read-only, 2026-12-09)
+
+Measured before anything was written, by running the REAL predicates
+(`device_vocabulary.is_box_department`, `gp_report.device_department_test`) over each company's live
+department values. All four tenants, not the house org alone.
+
+| company | feed rows | declared box values | lines read as a phone | verdict |
+|---|---|---|---|---|
+| Cellfonz R Us | 151,589 `daily_sales_feed` | its own 3 POS labels | 6,366 | fits |
+| Luxelink Wireless LLC | 58,799 `daily_sales_feed` | the 3 + `BrandedHandset`, `Handset` | 7,718 | fits |
+| **Vzone** | **57,153 `raw_sales`** | **a COPY of the house's 3 labels** | **0** | **BROKEN** |
+| NY LOGISTICS | 98 `raw_sales` | none (no `accessory_config` row) | 0 | right by ACCIDENT |
+
+**This CORRECTS §COMMCALC-42.4's "blast radius is zero".** That assessment looked only at
+`daily_sales_feed`, which holds Cellfonz and Luxelink. `raw_sales` holds 57,153 Vzone rows (to
+2026-11-30) and 98 NY LOGISTICS rows, so the radius was never zero and Vzone was already wrong.
+
+**What is actually in Vzone's feed.** It is a Verizon PRICE SHEET, not a POS till export. Every row
+carries the single department value `Activations (Price Sheet)`; the structure is a `>>`-delimited
+category path:
+
+| what | lines | ext_price |
+|---|---|---|
+| Smartphones (`Cellular Equipment >> SmartPhones >> Apple/Android`) | 3,720 | $3,854,265.89 |
+| Basic phones (`Cellular Equipment >> Basic Phones`) | 85 | $10,586.00 |
+| Tablets (`Pull Through >> Tablets`) | 441 | $237,922.97 |
+| BYOD (`Customer Provided Device`) | 626 | $0.00 |
+| Wearables | 97 | $57,035.13 |
+| Not equipment (rate plans, rebates, kickers, fees) | 52,184 | $1,298,838.42 |
+
+**A DEPARTMENT LIST CANNOT EXPRESS THIS COMPANY AT ALL.** And the ONE DEVICE CLASSIFIER (§6n)
+already named every one of those lines correctly — phone, phone, tablet, phone, `watch`, and
+correctly nothing for the rate plans, the financing rows and BYOD. Only the department gate threw
+the answer away before the classifier ever ran.
+
+### §COMMCALC-113.2 THE CLASS, NAMED BEFORE FIXING
+
+**A declaration nobody measures against the feed is not a declaration.**
+
+§COMMCALC-49.10 added `box_departments_declared` so a pay path could tell *declared* from
+*inherited*. **It cannot catch this**, because Vzone HAS a declaration: `basis == DECLARED` passes
+and every surface trusts it. The declaration is simply WRONG — another company's words, matching
+nothing. Every surface asked *"is there a declaration?"*; none asked *"does it fit?"*. Presence of a
+mapping is not evidence that it works, and **zero is a plausible-looking answer**, which is why this
+hid. The instance is "a department list cannot describe a price sheet"; the class is "a declaration's
+fit is never measured".
+
+### §COMMCALC-113.3 THE TWO FACTS, BOTH DECLARED AND BOTH DEREFERENCED
+
+1. **WHICH FIELD** — `commcalc.accessory_config.box_gate_field` / `box_gate_op` (mig `1154`),
+   resolved in `router._accessory_config` BESIDE the values it already resolves, because the two are
+   ONE FACT and a caller that takes the values without the field is the defect. Allowlisted by
+   `device_vocabulary.GATE_FIELDS` / `GATE_OPS` and **REFUSED rather than stored** when undeclarable
+   — a typo'd field would silently match nothing, the same fake zero wearing a hat.
+2. **WHAT IT MATCHES** — `device_vocabulary.measure_fit(rows, values, field=, op=)`, served by
+   `GET /commcalc/box-gate-fit` and rendered live on the Classification screen as the operator
+   edits, so a mapping that fits nothing cannot be SAVED in silence. It reports `by_value`, so one
+   dead entry inside a working list is visible rather than hidden by the others, and the UNMATCHED
+   values actually present in the feed. **`matched is None` means UNMEASURABLE** (no rows in the
+   window) and is NOT a fit of zero — conflating those is the fake-zero class in miniature.
+
+**THE ONE HOMES.** `device_vocabulary.is_box_line(row, values, *, field, op)` is the gate;
+`is_box_department` is now ONE CASE of it and every existing box count is byte-identical.
+`declared_box_gate(client, org_id)` is the whole declaration in one read. The gate is **one synthetic
+rule through the classifier's OWN matcher** — `installment_category.line_matches`, extracted public
+here — so there is no second field extractor and the gate and the classifier can never disagree
+about what a field name means.
+
+**RULE TWO, and the line the 2026-10-30 directive draws.** The declared VALUES are the company's own
+words: required, no default, nothing declared means nothing identified. The FIELD and OPERATOR are
+the PLATFORM'S own closed vocabulary — row field names this repo defines — so an allowlist with a
+house resolution (`department` / `equals`) is the PERMITTED kind. The discipline is enforced on the
+primitive, which has NO defaults, and on the production caller by the lock.
+
+### §COMMCALC-113.4 WHAT MOVES, MEASURED ON LIVE DATA
+
+**No figure moves on merge.** Every column defaults to the behaviour already in force.
+
+Verified by running the real code over all 57,153 live Vzone rows:
+
+| declaration | boxes | note |
+|---|---|---|
+| today — house labels on `department` | **0** | matched 0 of 57,153 |
+| `SmartPhones`, `Basic Phones`, `Tablets` on `category` / `contains` | **4,246** | 3,805 phones + 441 tablets, **0 BYOD** |
+| `Cellular Equipment` on `category` / `contains` | 4,916 | pulls in 626 BYOD + 97 watches — **trips the §59.8 BYOD double-count** |
+
+The narrow declaration is therefore the recommended one, and the measured-fit screen is exactly what
+makes that difference visible to the operator before saving.
+
+**No pay moves.** `commcalc.plan_ratio_metric` declares `boxes_per_100_hours`, and the LuxeLink
+Performance Plan pays a multiplier off it (≥30 → 1.15x, ≥20 → 1.00x, below 20 → 0.75x) — but
+LuxeLink's declaration already fits and is untouched. Vzone's only plan ("Flat Comission") has no
+ratio tier and no per-box rate, so its 0 → 4,246 correction is REPORTING only: conversion, product
+mix, accessory-per-box and targets.
+
+### §COMMCALC-113.5 NY LOGISTICS IS RIGHT FOR THE WRONG REASON
+
+`vertical = 'ups_store'`. Its 98 lines are packaging and shipping — Packaging Material 28, Store
+Packing 25, Mailers 15, Print 9, UPS Domestic 8, Poly Merchandise Bags 6, **`Boxes over 20 inches`
+4**, Corporate Accounts 2, Specialty Paper 1. Zero phones is CORRECT, but it is reached by silently
+inheriting Cellfonz's words. Note its one department containing the word "box" is a SHIPPING carton:
+a keyword-based fix would mis-count it, which is why none is used.
+
+### §COMMCALC-113.6 THE LOCK
+
+`harness_box_gate.py` — 35 checks, DB-free. Fails the build when the field or operator becomes
+optional; when the allowlist disappears; when a department literal reappears as a matched VALUE in
+the home; when the gate names a row field as a literal fallback; when the resolver stops exposing
+the field or the pre-fallback declaration; when the house fallback gains a second copy in CODE (the
+absence check strips comments and docstrings first — §a-lock-that-reads-prose-is-not-a-lock); when
+the production caller stops passing the declared field; and when `measure_fit` becomes unreachable
+from an endpoint. Its §c1 is the REGRESSION — the old shape still reading zero on the real feed
+shape. **Three negative controls were run and each goes red**: defaulting the field (a2/a3),
+un-wiring the engine (f7), and reintroducing a department literal (f1).
+
+Cross-references: §6n (THE ONE DEVICE CLASSIFIER this dereferences) § §COMMCALC-49.10 (the values
+half of the declaration, and the directive that made them required) § §COMMCALC-42.4 (whose
+blast-radius assessment this corrects) § §4a.4 (`gp_report.device_department_test`, the GP/P&L
+reading of the same declaration) § §59.8 (the BYOD double-count the narrow declaration avoids) §
+§COMMCALC-87.11 (`box_classes`, which names which of the classifier's categories is a box) §
+§CORE-17.3i (an absence is never a zero) § §19.18 (a registry whose callers do not dereference it is
+not a fix) § §CORE-01.5 (the section register).

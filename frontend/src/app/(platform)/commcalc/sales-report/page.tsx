@@ -64,6 +64,30 @@ function normalizeCtMap(raw: Record<string, string>): Record<string, string> {
 const hasCI = (arr: string[], v: string) => arr.some(x => x.toLowerCase() === v.toLowerCase())
 const toggleCI = (arr: string[], v: string) => hasCI(arr, v) ? arr.filter(x => x.toLowerCase() !== v.toLowerCase()) : [...arr, v]
 
+// PLAIN LANGUAGE for the platform's own gate keys (§COMMCALC-114). The KEYS come from the server's
+// allowlist — never spelled here — so this map only supplies wording; an unmapped key renders as
+// itself rather than disappearing from the picker.
+const BOX_FIELD_LABELS: Record<string, string> = {
+  department: 'Department', category: 'Category', product_desc: 'Product description',
+  catalog_category: 'Catalog category', sku: 'SKU',
+}
+const BOX_OP_LABELS: Record<string, string> = {
+  equals: 'is exactly', contains: 'contains', word: 'contains the word', in: 'is one of',
+}
+
+// The measured-fit payload of GET /commcalc/box-gate-fit (§COMMCALC-113). `matched: null` means
+// UNMEASURABLE — no rows in the window — which is NOT a fit of zero, and the two must stay
+// distinguishable in the type as well as on the screen.
+type BoxFit = {
+  rows?: number
+  matched?: number | null
+  message?: string
+  by_value?: Record<string, number | null>
+  unmatched_examples?: { value: string; lines: number }[]
+  gate_refused?: string
+  error?: string
+}
+
 export default function SalesReportPage() {
   const { pos } = usePosTerm()   // the tenant's POS name in copy (lib/report-labels.ts)
   // Active-carrier lens: department/bill-payment help copy is neutralized (no carrier names) for a
@@ -102,6 +126,23 @@ export default function SalesReportPage() {
   const [ctMap, setCtMap] = useState<Record<string, string>>({})   // contract_type -> activation bucket (mig 213); keyed lowercased (f3)
   const [accCanEdit, setAccCanEdit] = useState(true)               // caller may edit Classification settings ('classification' perm)
   const [boxBuckets, setBoxBuckets] = useState<string[]>([])       // box_count_buckets (mig 231); UI toggles only 'byod', other members preserved
+  // §COMMCALC-114 — WHICH sale-line field the box values are matched on, and HOW. The platform's own
+  // allowlists arrive from the server (never spelled here), so the browser cannot offer a field the
+  // backend would refuse. `boxFit` is the MEASURED fit of the mapping being edited: a declaration's
+  // presence used to stand in for evidence it worked, and for one company it was a copy of another's
+  // words matching 0 of 57,153 rows while every screen reported 'declared'.
+  const [boxGate, setBoxGate] = useState<{ field: string; op: string }>({ field: 'department', op: 'equals' })
+  const [boxGateOpts, setBoxGateOpts] = useState<{ fields: string[]; ops: string[] }>({ fields: [], ops: [] })
+  const [boxFit, setBoxFit] = useState<BoxFit | null>(null)
+  const [boxFitBusy, setBoxFitBusy] = useState(false)
+  // The values offered to tick follow the CHOSEN FIELD. Offering department values while matching on
+  // the category path would hand the operator a list that cannot match — which is the shape of the
+  // original defect, just moved into the browser.
+  const boxGateValueOptions = useMemo<string[]>(() => {
+    if (boxGate.field === 'category') return (accFields.categories || []) as string[]
+    if (boxGate.field === 'product_desc') return (accFields.products || []) as string[]
+    return (accFields.departments || []) as string[]
+  }, [boxGate.field, accFields])
   const [catOn, setCatOn] = useState(false)                        // catalog-driven accessory classification (mig 231)
   const [gpOn, setGpOn] = useState(false)                          // GP-report adoption of these rules (mig 250)
   const [catCats, setCatCats] = useState<string[]>([])             // which catalog categories = accessory
@@ -159,6 +200,13 @@ export default function SalesReportPage() {
       setCtMap(normalizeCtMap(f.contract_type_map || {}))
       setAccCanEdit(f.can_edit !== false)
       setBoxBuckets(Array.isArray(f.box_count_buckets) ? f.box_count_buckets : [])
+      // WHICH FIELD this company's box values are matched on (§COMMCALC-114). A company whose
+      // devices are named in a '>>' category path cannot be described by a department list at all,
+      // and before this existed its box count read zero with nothing on screen to explain it.
+      setBoxGate({ field: String(cfg?.box_gate_field || 'department'),
+                   op: String(cfg?.box_gate_op || 'equals') })
+      setBoxGateOpts({ fields: Array.isArray(cfg?.box_gate_fields) ? cfg.box_gate_fields : [],
+                       ops: Array.isArray(cfg?.box_gate_ops) ? cfg.box_gate_ops : [] })
       setCatOn(!!f.catalog_classify_enabled)
       setGpOn(!!f.apply_to_gp)
       setCatCats(f.catalog_accessory_categories || [])
@@ -170,6 +218,21 @@ export default function SalesReportPage() {
       setFeeDescInput('')
     }).catch(e => setAccMsg('❌ ' + (e?.message || e)))
   }
+  // MEASURE THE FIT of the mapping as it stands in the editor, against this company's OWN rows
+  // (§COMMCALC-114). This is the check that was missing: every surface asked "is there a
+  // declaration?" and none asked "does it match anything?", so a company whose values were a copy
+  // of another company's POS labels reported `declared` and counted zero devices for weeks.
+  async function checkBoxFit() {
+    setBoxFitBusy(true); setBoxFit(null)
+    try {
+      const q = new URLSearchParams({ field: boxGate.field, op: boxGate.op, values: accSel.box.join(',') })
+      if (period) q.set('period', period)
+      setBoxFit(await api('/api/v1/commcalc/box-gate-fit?' + q.toString()))
+    } catch (e: unknown) {
+      setBoxFit({ error: e instanceof Error ? e.message : String(e) })
+    } finally { setBoxFitBusy(false) }
+  }
+
   async function saveAccCfg() {
     setAccMsg('Saving…')
     // fold any half-typed keyword in either box into its list before saving
@@ -181,6 +244,9 @@ export default function SalesReportPage() {
       await api('/api/v1/commcalc/accessory-config', { method: 'PUT', body: JSON.stringify({
         departments: accSel.d, categories: accSel.c, product_keywords: kws, acima_tenders: accSel.a,
         box_departments: accSel.box, setup_fee_keywords: setupKws, contract_type_map: ctMap,
+        // Sent only when the server offered the allowlist, so a pre-migration backend is never
+        // asked to store a column it does not have (§COMMCALC-114).
+        ...(boxGateOpts.fields.length ? { box_gate_field: boxGate.field, box_gate_op: boxGate.op } : {}),
         billpay_products: accSel.billpay,
         // Sent only when the server offered the vocabulary, so a pre-migration backend is never
         // asked to store a value it has no column for.
@@ -714,15 +780,71 @@ export default function SalesReportPage() {
                     the NON-Boost device departments too, or those device sales don't count as boxes. */}
                 <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
                   <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Box (device-unit) departments <span style={{ fontWeight: 400, color: 'var(--text3)' }}>(which Department values count as a device &ldquo;box&rdquo; — for productivity boxes/hr, stack ranking, review &amp; conversion. Default = the {showBoost ? 'Boost XP' : 'built-in device'} departments; a multi-carrier org must ALSO tick its other device departments.)</span></div>
+                  {/* WHICH FIELD these values are matched on (§COMMCALC-114). Offered only when the
+                      server sent its allowlist, so a pre-migration backend is never shown a control
+                      whose value it cannot store. The field matters because a company whose feed is
+                      a carrier price sheet carries ONE department value on every row and names its
+                      devices in a '>>' category path — a department list cannot describe it at all,
+                      and it read zero devices in silence until this control existed. */}
+                  {boxGateOpts.fields.length > 0 && (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+                      <span style={{ fontSize: 12, color: 'var(--text3)' }}>Match on</span>
+                      <select value={boxGate.field} disabled={!accCanEdit}
+                        onChange={e => { setBoxGate(g => ({ ...g, field: e.target.value })); setAccSel(s => ({ ...s, box: [] })); setBoxFit(null) }}
+                        style={{ fontSize: 13, padding: '3px 6px' }}>
+                        {boxGateOpts.fields.map(f => <option key={f} value={f}>{BOX_FIELD_LABELS[f] || f}</option>)}
+                      </select>
+                      <select value={boxGate.op} disabled={!accCanEdit}
+                        onChange={e => { setBoxGate(g => ({ ...g, op: e.target.value })); setBoxFit(null) }}
+                        style={{ fontSize: 13, padding: '3px 6px' }}>
+                        {boxGateOpts.ops.map(o => <option key={o} value={o}>{BOX_OP_LABELS[o] || o}</option>)}
+                      </select>
+                      <button type="button" onClick={checkBoxFit} disabled={boxFitBusy}
+                        style={{ fontSize: 12, padding: '3px 10px' }}>
+                        {boxFitBusy ? 'Checking…' : 'Check this against my sales'}
+                      </button>
+                    </div>
+                  )}
+                  {/* THE MEASURED FIT. Presence of a mapping is not evidence that it works, so the
+                      answer is shown in the editor BEFORE the save, with the values actually present
+                      in the feed when nothing matched. */}
+                  {boxFit && (
+                    <div style={{ fontSize: 12, marginBottom: 8, padding: '6px 8px', borderRadius: 6,
+                      border: '1px solid var(--border)',
+                      color: (boxFit.error || boxFit.matched === 0) ? 'var(--accent)' : 'var(--text2)' }}>
+                      {boxFit.error ? <>Could not check this: {boxFit.error}</> : <>
+                        <div>{boxFit.message}</div>
+                        {(boxFit.unmatched_examples || []).length > 0 && (
+                          <div style={{ marginTop: 4, color: 'var(--text3)' }}>
+                            Present in your feed instead: {(boxFit.unmatched_examples || [])
+                              .map(u => `${u.value} (${u.lines.toLocaleString()})`).join(' · ')}
+                          </div>
+                        )}
+                        {boxFit.gate_refused ? <div style={{ marginTop: 4 }}>{boxFit.gate_refused}</div> : null}
+                      </>}
+                    </div>
+                  )}
                   <div style={{ maxHeight: 200, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8, padding: 8 }}>
-                    {(accFields.departments || []).length === 0 ? <div style={{ fontSize: 12, color: 'var(--text3)' }}>no departments in this period</div> : (accFields.departments || []).map((v: string) => (
+                    {(boxGateValueOptions || []).length === 0 ? <div style={{ fontSize: 12, color: 'var(--text3)' }}>no {BOX_FIELD_LABELS[boxGate.field] || boxGate.field} values in this period</div> : (boxGateValueOptions || []).map((v: string) => (
                       <label key={v} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, padding: '2px 0' }}>
                         <input type="checkbox" checked={accSel.box.includes(v)}
-                          onChange={() => setAccSel(s => ({ ...s, box: toggle(s.box, v) }))} />
+                          onChange={() => { setAccSel(s => ({ ...s, box: toggle(s.box, v) })); setBoxFit(null) }} />
                         {v}
                       </label>
                     ))}
                   </div>
+                  {/* A 'contains' mapping is a SUBSTRING of a path, which is rarely a whole observed
+                      value, so the operator must be able to type one. Pick-don't-type stays the
+                      default above; this is the escape hatch the path shape requires. */}
+                  {boxGate.op !== 'equals' && (
+                    <div style={{ marginTop: 6 }}>
+                      <input placeholder="…or type the part of the value to match on, comma-separated"
+                        disabled={!accCanEdit}
+                        defaultValue={accSel.box.join(', ')}
+                        onBlur={e => { setAccSel(s => ({ ...s, box: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })); setBoxFit(null) }}
+                        style={{ width: '100%', fontSize: 13, padding: '4px 6px' }} />
+                    </div>
+                  )}
                 </div>
                 {/* BILL-PAYMENT items — which product/item values count as a bill payment (walk-in recharge)
                     for the Daily-Targets CONVERSION metric (boxes ÷ bill-payments). Pick from the OBSERVED

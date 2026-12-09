@@ -190,11 +190,24 @@ def _field_value(row, field, catalog_cat=""):
     return ""
 
 
-def _rule_hits(row, rule, catalog_cat=""):
-    """True if ONE rule matches ONE sale line. PURE."""
-    field = str(rule.get("match_field") or "product_desc").strip().lower()
-    op = str(rule.get("match_op") or "contains").strip().lower()
-    want = str(rule.get("match_value") or "").strip().lower()
+def line_matches(row, field, op, value, catalog_cat=""):
+    """THE ONE MATCHER: does ONE (field, op, value) triple match ONE sale line? PURE.
+
+    Extracted as a public name on 2026-12-09 (index §COMMCALC-113) so that the BOX GATE —
+    `device_vocabulary.is_box_line` — can be expressed as one synthetic rule evaluated by exactly
+    this matcher, over exactly this module's `_field_value` field vocabulary.
+
+    WHY THAT MATTERS RATHER THAN BEING TIDINESS. The gate used to read the `department` column
+    directly, which is a second, narrower field extractor living next to this one. A tenant whose
+    phones are identified by a `>>`-delimited CATEGORY PATH (measured live: 57,153 rows carrying one
+    department value, 3,805 real phone lines worth $3,854,265.89) could not be expressed by it at
+    all, and read as zero in silence. Two matchers answering "does this line match this declaration"
+    is the duplicate defect the index rules forbid; this is the one that already handles every field
+    a tenant may declare on, so the gate dereferences it instead of keeping a copy.
+    """
+    field = str(field or "product_desc").strip().lower()
+    op = str(op or "contains").strip().lower()
+    want = str(value or "").strip().lower()
     if not want:
         return False
     have = _field_value(row, field, catalog_cat)
@@ -207,6 +220,12 @@ def _rule_hits(row, rule, catalog_cat=""):
     if op == "in":
         return have in {p.strip() for p in want.split(",") if p.strip()}
     return want in have          # 'contains' — and the documented fall-through for anything else
+
+
+def _rule_hits(row, rule, catalog_cat=""):
+    """True if ONE rule matches ONE sale line. PURE. Dereferences `line_matches`, the one matcher."""
+    return line_matches(row, rule.get("match_field"), rule.get("match_op"),
+                        rule.get("match_value"), catalog_cat)
 
 
 def normalize_rules(rows):

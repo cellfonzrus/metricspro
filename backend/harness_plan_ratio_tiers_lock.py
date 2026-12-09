@@ -194,7 +194,15 @@ ok("c2d the signals the department gate consumed are declared, not scattered",
    "GATE_CONSUMED_FIELDS may not grow without a measurement: each entry is a signal the one "
    "classifier is deliberately not shown at line grain")
 ok("c3 …asking for the declaration WITH its basis, so an undeclared org is reported",
-   "_device_vocab.declared_device_departments_with_basis(" in _eng)
+   # EITHER accessor carries the basis. `declared_box_gate` SUPERSEDES the narrower one here from
+   # 2026-12-09 (§COMMCALC-113): it returns that same `(values, basis)` pair PLUS the sale-line
+   # FIELD the values are matched on, because taking the values without the field is how a
+   # price-sheet tenant's 3,805 phone lines read as zero. The EXPECTATION is unchanged — the engine
+   # must receive the basis and report an undeclared org — only the name that delivers it is wider.
+   ("_device_vocab.declared_device_departments_with_basis(" in _eng
+    or ("_device_vocab.declared_box_gate(" in _eng and '"basis"' in _eng)),
+   "the engine takes the box vocabulary without its basis, so an undeclared org would pay a "
+   "silent zero")
 ok("c4 …and reports it rather than paying a silent zero",
    "NOT_DECLARED_MESSAGE" in _eng and "box_vocabulary_undeclared" in _eng)
 # The dict is built by the UNCACHED resolver; `_accessory_config` is its memoizing wrapper.
