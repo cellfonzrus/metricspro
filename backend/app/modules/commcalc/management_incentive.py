@@ -30,6 +30,7 @@ SCOPE_RANK = {"employee": 4, "role": 3, "store": 2, "market": 1, "default": 0}
 
 
 from app.modules.core import person_identity as _person_identity
+from app.modules.commcalc import commission_engine as _ce
 
 
 def _canon(s):
@@ -47,17 +48,29 @@ def _canon_person(name):
     return _person_identity.person_key(name)
 
 
-def resolve_plan(plans, *, employee_name=None, role=None, store=None, market=None, store_keys=None):
-    """The best-matching active plan for a manager, by SCOPE_RANK then priority (highest wins). Returns
-    the plan dict or None. Mirrors commission_engine._resolve_plan_for so 'assign an employee to a plan'
-    behaves identically to commissions."""
+def resolve_plan(plans, *, employee_name=None, role=None, store=None, market=None, store_keys=None,
+                 as_of=None):
+    """The best-matching IN-FORCE plan for a manager, by SCOPE_RANK then priority (highest wins).
+    Returns the plan dict or None. Mirrors commission_engine._resolve_plan_for so 'assign an employee
+    to a plan' behaves identically to commissions.
+
+    `as_of` (index §COMMCALC-113) makes that mirror hold for the DATED question too. This loop asked
+    `is_active` alone, which on a tenant mid-cutover is the wrong question: a retired plan is left
+    ACTIVE on purpose so its accrued installments pay to term, so "switched on" does not mean "still
+    paying new work". The sibling defect on the rep side paid 16 of LuxeLink's 36 December reps under
+    a plan dated closed on 30 November. Asked through the SAME `commission_engine.plan_in_force` the
+    rep resolver reads, never a second copy of the rule.
+
+    `as_of=None` means no dated question was asked and only `is_active` applies — byte-identical to
+    every caller before this argument existed.
+    """
     rn = _canon_person(employee_name)
     rr = _canon(role)
     sv_store, sv_mkt = _canon(store), _canon(market)
     skeys = {_canon(k) for k in (store_keys or ()) if _canon(k)}
     best, best_key = None, (-1, -1)
     for p in plans:
-        if not p.get("is_active", True):
+        if not _ce.plan_in_force(p, as_of)[0]:
             continue
         for a in p.get("assignments", []):
             scope = _canon(a.get("scope")) or "default"

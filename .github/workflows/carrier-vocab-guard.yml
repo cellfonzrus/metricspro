@@ -1497,6 +1497,11 @@ on:
       # The rep-level target EXPORT (index COMMCALC-92) divides the same baselines between the same
       # people through the same share and footing homes, so a change to either must re-run its proof.
       - "backend/harness_rep_target_breakdown.py"
+      # Productivity per hour the person was SCHEDULED, their own target against what they
+      # achieved, and a rank of PEOPLE (index COMMCALC-114) reads the same hours, the same share
+      # and the same same-person fold, so a change to any of those homes must re-run its proof.
+      - "backend/harness_rep_productivity_rank.py"
+      - "backend/app/modules/commcalc/productivity.py"
       - "backend/app/modules/commcalc/plan_tier_targets.py"
       - "backend/app/modules/commcalc/proportional_split.py"
       - "backend/app/modules/commcalc/targets_engine.py"
@@ -2474,6 +2479,9 @@ jobs:
       - name: Run the rep target breakdown proof (every rep working a scope is shown beside the scope's OWN baseline, the rep column ADDS UP to it at store, market and company, a person the schedule forgot is NAMED rather than given a goal of zero, the declared unit vocabulary stays a REQUIRED argument, and neither the share nor the footing rule is recomputed - index COMMCALC-92)
         working-directory: backend
         run: python3 harness_rep_target_breakdown.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the rep productivity rank proof (output is divided by the hours the person was SCHEDULED or by the hours they PUNCHED and never a blend of the two, the basis stays a REQUIRED argument, an unpublished schedule is NAMED rather than printed as zero, every ranked figure declares how it folds, a rate is re-derived and never averaged, and PEOPLE are ranked rather than spellings - index COMMCALC-114)
+        working-directory: backend
+        run: python3 harness_rep_productivity_rank.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the declared-metric catalog lock (ONE home for what a business declares daily; no second copy of the vocabulary, no caller reaching past it - index 72)
         working-directory: backend
         run: python3 harness_metric_catalog_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -3317,6 +3325,27 @@ jobs:
         working-directory: backend
         shell: bash
         run: python3 harness_owner_name_not_in_declarations.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # THE PLAN-DATE LOCK (index §COMMCALC-113) enforces that a plan's end date binds EVERY path that
+  # picks a plan, not just the rep resolver. The owner-reported defect paid 16 of LuxeLink's 36
+  # December reps under a plan dated closed on 30 November, in the same run whose own `plan_window`
+  # block reported that plan as `governs: false` — three other selection paths asked `is_active`
+  # alone, which on a tenant that retires a plan correctly is reliably the wrong question.
+  #
+  # Stdlib only, so it needs no dependencies. Its own job because a red here means money is being
+  # paid under a retired plan, and that must be readable as itself in the checks list. §E are
+  # negative controls, including the pre-fix selection replayed, so §B cannot pass vacuously.
+  plan-dates-every-selection-path:
+    name: A plan's end date binds every path that picks a plan (index §COMMCALC-113)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Run the plan-date selection lock (the one homes, the reported defect replayed, source-text locks per caller, and negative controls that prove the sweep can go red)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_plan_dates_every_selection_path.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # THE MONTH REVIEW PACK PROOF (index §COMMCALC-103) proves the pure half — the window and its
   # part-finished-month default, the TWO comparability floors (absolute 0.10 AND half the window
