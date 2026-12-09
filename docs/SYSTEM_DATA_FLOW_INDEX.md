@@ -27996,6 +27996,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
+| ACCOUNT-09 | account |
 <!-- SECTION-REGISTER:END -->
 
 ### CORE-01.6 Modules no section documents yet
@@ -58936,6 +58937,90 @@ Related: §ACCOUNT-07 (the feed-depth sibling of this disclosure) · §4 / §4a 
 §42 / §42.7 (the device-cost basis whose absence this month exposed) · §19.49
 (`statement_crosscheck` — the arithmetic identities that HELD) · §19.18 (one fact, one home,
 dereferenced).
+
+## §ACCOUNT-09. ROUND ONCE, AT THE TOTAL (owner ruling 2026-12-09)
+
+Owner, on a decision card, option A **"Round once, at the total"** — asked after the last 2c between
+the Gross Profit report's expenses and the P&L's was traced to this and nothing else (§ACCOUNT-03.11
+closed the 54c before it). His reason, as recommended: **the ledger's own sum is the money**, and
+rounding each part first accumulates error. The consequence he was shown and accepted: **a line's
+store rows may not add up to the exact figure its total shows.**
+
+### §ACCOUNT-09.1 The mechanism, measured read-only on production
+
+`commcalc.rep_commissions.total_payout` carries **sub-cent tails on 26 of 28 stores** (Cellfonz R Us,
+October 2026; raw sum **9,829.7185**). One ledger then yields three different figures depending on
+where the rounding happens:
+
+| basis | figure |
+|---|---|
+| round the sum of the rows — the money | **9,829.72** |
+| sum of per-store ROUNDED cells | 9,829.71 |
+| what the statement published | 9,829.70 |
+
+`coa.add()` rounded **twice** on the way in — `round(amt, 2)` on each incoming row **and** again on
+each store cell — so 45 rows' worth of half-cent error reached the line. `engine._scoped` was already
+right: it rounds **once**, at the end. It was being handed cells that had already lost the cents.
+`coa.accrue_detail` rounded the same way, so a drill-down could fail to add back to the line it
+explains.
+
+**THE SHARPEST STATEMENT OF THE DEFECT** is not that the old rule ran a cent short. It is that its
+answer **depended on how the rows happened to arrive**: the same money booked as four rows or as five
+gave two different totals, so a feed that splits one store's commission across two rows one month and
+not the next moved the published figure with no change in the money.
+
+### §ACCOUNT-09.2 The class
+
+***Rounding is a presentation step, and a presentation step performed inside an accumulator is
+arithmetic.*** Reading and booking are therefore ONE PAIR OF FACTS and live in one place —
+`account/engine.book` beside `account/engine._scoped`. Anything that rounds on the way IN cannot be
+repaired by rounding correctly on the way OUT.
+
+A second, smaller finding of the same family: `if not round(amt, 2): return` discarded anything under
+half a cent. **A sub-cent amount is not a zero**; the falsy test is now on the amount itself.
+
+### §ACCOUNT-09.3 The fix
+
+`account/engine.book(line, store, amt, detail_label=, resolve_store=, accrue_detail=)` is the one way
+money enters a P&L line and accumulates **unrounded**; `coa.add` dereferences it (imported lazily,
+because `engine` imports `coa` at module scope). The store key is still canonicalised by the same
+resolver, so one physical store never splits across spellings. `coa.accrue_detail` accumulates
+unrounded at all three grains, which is also what makes its own identity
+`Σ detail_by_store + detail_company_wide == detail` hold to the cent. `engine._scoped` is unchanged.
+
+### §ACCOUNT-09.4 Measured live, every configured tenant, Sep/Oct/Nov 2026
+
+**All six Sep/Oct tenant-months now tie the Gross Profit report's expenses to the statement's
+operating expenses at $0.00** (§ACCOUNT-03.11 had left Cellfonz October at 2c).
+
+**28 line figures move, all by under $3, and they are these and no others:**
+
+| tenant · month | line | before | after |
+|---|---|---|---|
+| Cellfonz · Sep | accessory_cost | 18,528.00 | 18,526.74 |
+| Cellfonz · Oct | accessory_cost | 17,840.67 | 17,839.78 |
+| Cellfonz · Oct | rep_comm | 9,829.70 | 9,829.72 |
+| Cellfonz · Nov | accessory_cost | 15,709.75 | 15,708.93 |
+| Cellfonz · Nov | rep_comm | 9,133.30 | 9,133.29 |
+| LuxeLink · Sep | accessory_cost | 10,729.60 | 10,727.88 |
+| LuxeLink · Oct | accessory_cost | 10,443.90 | 10,441.76 |
+| LuxeLink · Nov | accessory_cost | 12,424.00 | 12,421.10 |
+
+with each month's COGS subtotal, gross profit and net income moving by the same amount. **The third
+configured org moves not one cent** (no sub-cent parts in its months). Largest single move: LuxeLink
+November, **$2.90**. Net income moves UP in every case, because rounding each row up had been
+overstating cost.
+
+### §ACCOUNT-09.5 Lock
+
+`backend/harness_round_once_at_the_total.py` **§M** (35 checks), wired into CI: the home accumulates
+unrounded and still canonicalises; a sub-cent amount is not a zero; the reader rounds once per scope;
+the drill-down adds back to its line; **no second accumulator** (`coa.add` dereferences the home and
+rounds nothing itself, asserted against the source); nothing moves where the money is whole cents;
+§M7 re-enacts the defect, including the same-money-two-answers shape, and proves each claim can go
+red. An absent home reports FAIL rather than raising. **Proven red against `origin/main`: 26 of 35.**
+Unit twin `backend/tests/unit/test_round_once_at_the_total.py` (20 tests, 9 red before the fix).
+
 
 ## §COMMCALC-87. A TIER THRESHOLD MAY BE A RATIO, AND A RATIO ANSWERS WITH ITS BASIS (owner ask 2026-11-17, mig `1142`)
 

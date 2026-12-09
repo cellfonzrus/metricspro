@@ -825,7 +825,19 @@ COA_SANCTIONED = (("build_inputs", "_account_config")
                   # so they are the binding names `module_graph` already records for this file.
                   # NOTHING this report reads is involved: no resolver, no attribution, no device
                   # line and no invoice header.
-                  + ("opex_off_the_sheet",))
+                  + ("opex_off_the_sheet",)
+                  # §ACCOUNT-09 (2026-12-09, OWNER RULING on a card, option A "Round once, at the
+                  # total"): `accrue_detail` and `build_inputs.add` stop rounding on the way IN and
+                  # book through `engine.book`, the one home where money enters a P&L line, which
+                  # accumulates UNROUNDED. Rounding each incoming row and then each store cell left
+                  # a line whose rows carry sub-cent parts a cent or two short, and made its total
+                  # depend on how the rows happened to be split. `engine._scoped`, which already
+                  # rounded ONCE where a line is READ, is byte-identical. Money moves — 28 line
+                  # figures across three tenants x three months, each by under $3.00, table in
+                  # §ACCOUNT-09.4 — and NOTHING this report reads is involved: no resolver, no
+                  # attribution, no device line and no invoice header. Locked by
+                  # harness_round_once_at_the_total.py §M.
+                  + ("accrue_detail", "build_inputs.add"))
 try:
     import harnesslib
     base = subprocess.run(["git", "merge-base", "HEAD", "origin/main"],

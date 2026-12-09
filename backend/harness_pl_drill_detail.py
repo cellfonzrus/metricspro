@@ -325,8 +325,17 @@ ok("G1 engine._scoped no longer discards a scope's detail",
    not re.search(r"detail\s*=\s*\{\}\s*#\s*detail is company-wide", ENGINE_SRC))
 ok("G2 engine._scoped reads the per-store drill grain",
    "detail_by_store" in ENGINE_SRC and "detail_company_wide" in ENGINE_SRC)
-ok("G3 coa.add accrues drill detail through the ONE accumulator",
-   "accrue_detail(L[key], s, detail_label, amt)" in COA_SRC)
+# G3 FOLLOWS THE MECHANISM TO ITS HOME (§ACCOUNT-09, 2026-12-09). `coa.add` no longer accrues the
+# drill dollar itself: it books through `engine.book`, the one way money enters a P&L line, and hands
+# it this very accumulator. The RULE is unchanged — one accumulation, both grains, the same dollar as
+# the line — so the check asks it of the place that now does it, rather than of a call shape that
+# moved. A check anchored on a call site answers "did this line of code survive", not "is the rule
+# kept"; §G3b is the rule.
+ok("G3 coa.add books through the ONE home, handing it this accumulator",
+   "_eng.book(" in COA_SRC and "accrue_detail=accrue_detail" in COA_SRC)
+ok("G3b …and that home accrues the drill dollar at the store grain it booked",
+   re.search(r"if detail_label and accrue_detail is not None:\s*\n\s*accrue_detail\(line, s, detail_label, amt\)",
+             ENGINE_SRC) is not None)
 ok("G4 build_inputs initialises BOTH drill grains on every spec line",
    '"detail_by_store": {}, "detail_company_wide": {}' in COA_SRC)
 # No SECOND derivation: nothing in backend/app may build a per-store drill dict of its own.
