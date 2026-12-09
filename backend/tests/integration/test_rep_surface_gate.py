@@ -672,3 +672,75 @@ def test_the_business_type_never_takes_the_shell_away(api_client, business_types
     rs = me.json()["permissions"]["rep_surface"]
     assert "password" in [t["key"] for t in rs["tiles"]]
     assert "clock" in [t["key"] for t in rs["tiles"]]
+
+
+# ── §CORE-75 · A UNIVERSAL GRANT IS AN OPERATION, NEVER A PATH ───────────────────────────────────
+# Found by the daily access probe on 2026-12-09 against production, as two real confined sales reps.
+# `UNIVERSAL_API` was a tuple of PATHS matched for EVERY method by a SUBTREE matcher, so the one grant
+# that exists so the browser can FILE an error report also opened the admin Failure Logs' read, its
+# grouped triage, its config (read AND write), its review, and — on the neighbouring grant — the
+# platform-wide master login-enforcement switch, to every confined employee of every tenant.
+#
+# The unit proof is `harness_rep_surface_lock.py` §6j. These pin that a REAL request through the REAL
+# middleware lands on that answer, in BOTH tenants, which is the half a declaration cannot prove: the
+# 403s the probe actually received came from each HANDLER's own gate, and the question here is whether
+# the CONFINEMENT refuses first.
+_OVER_GRANTED = [
+    ("PUT", "/api/v1/core/auth-config"),          # the PLATFORM-WIDE master login switch
+    ("GET", "/api/v1/core/failures"),             # the admin Failure Logs read
+    ("GET", "/api/v1/core/failures/grouped"),
+    ("GET", "/api/v1/core/failures/config"),
+    ("PUT", "/api/v1/core/failures/config"),
+    ("POST", "/api/v1/core/failures/bulk-review"),
+    ("PATCH", "/api/v1/core/failures/some-id"),
+    ("GET", "/api/v1/core/export-event"),         # the super-admin export register
+    # A child that does not exist yet: a route mounted here tomorrow must not inherit the grant.
+    ("GET", "/api/v1/core/failures/a-route-that-does-not-exist-yet"),
+]
+
+
+@pytest.mark.parametrize("who,org", [("repA", ORG_A), ("repB", ORG_B)])
+@pytest.mark.parametrize("method,path", _OVER_GRANTED)
+def test_a_confined_rep_is_refused_the_admin_operations_under_a_universal_grant(
+        api_client, gate, who, org, method, path):
+    """★ The confinement refuses, and it refuses FIRST — not the handler behind it.
+
+    The assertion is on `code == "not_your_access"`, NOT merely on 403, because a 403 from the
+    handler's own gate is indistinguishable from a 403 from the confinement — which is precisely the
+    defect. Every one of these answered 403 before the fix too, from the handler, which is why the
+    probe's finding read as a lockout and not as the open grant it was."""
+    r = api_client.request(method, f"{path}?org_id={org}", headers={"Authorization": HDR[who]},
+                           json={} if method in ("PUT", "POST", "PATCH") else None)
+    assert r.status_code == 403, f"{method} {path} answered {r.status_code}: {r.text}"
+    assert r.json().get("code") == "not_your_access", (
+        f"{method} {path} was refused by something other than the confinement: {r.text}")
+
+
+@pytest.mark.parametrize("who,org", [("repA", ORG_A), ("repB", ORG_B)])
+@pytest.mark.parametrize("method,path", [
+    ("POST", "/api/v1/core/failures"),            # the browser's own error report — the actual grant
+    ("POST", "/api/v1/core/export-event"),        # filing an export in the governance log
+    ("GET", "/api/v1/core/auth-config"),          # the login screen's own config
+    ("GET", "/api/v1/core/me"),                   # identity
+])
+def test_the_shell_a_confined_rep_really_needs_is_not_taken_away(
+        api_client, gate, who, org, method, path):
+    """★ NO LOCKOUT ★ — gating a read must never take a screen away from the people whose job it is.
+    Anything but 403 is fine here: these may 200, 400 or 422 on their bodies, and none of that is the
+    gate. A 403 would be the lockout."""
+    r = api_client.request(method, f"{path}?org_id={org}", headers={"Authorization": HDR[who]},
+                           json={} if method == "POST" else None)
+    assert r.status_code != 403, f"{method} {path} is the shell and was refused: {r.text}"
+
+
+def test_the_gate_refuses_before_the_handler_so_the_confinement_is_the_thing_confining(
+        api_client, gate):
+    """The defect's whole shape: the handlers were refusing and the gate was not. A refusal that
+    quotes the HANDLER's own wording would mean the request got past the confinement again."""
+    r = api_client.get(f"/api/v1/core/failures?org_id={ORG_A}",
+                       headers={"Authorization": HDR["repA"]})
+    assert r.status_code == 403
+    detail = str(r.json().get("detail", ""))
+    assert "admin-only" not in detail, (
+        "this is the Failure Logs handler's own gate answering, which means the confinement let the "
+        f"request through again: {detail}")

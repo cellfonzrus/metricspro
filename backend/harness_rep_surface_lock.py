@@ -233,7 +233,7 @@ print("\n4g the API carve-out")
 check("4g1 the declaration carves manager routes out of its granted prefixes",
       '"api_except"' in RS and "def api_exceptions" in RS)
 check("4g2 the carve-out is asked FIRST in api_allowed, before any grant can answer",
-      re.search(r"def api_allowed.*?api_except_matches.*?UNIVERSAL_API", RS, re.S) is not None)
+      re.search(r"def api_allowed.*?api_except_matches.*?universal_for\(", RS, re.S) is not None)
 check("4g3 …and in surface_for_api too, so a trace never names a surface the gate refuses",
       re.search(r"def surface_for_api.*?api_except_matches", RS, re.S) is not None)
 check("4g4 a member carve-out is STRICTLY below its collection — carving the approve must not "
@@ -524,10 +524,12 @@ check("6e7 closing one page of a surface leaves its siblings open — the time-o
       and not _rs.page_allowed("/storeops/timeoff", {"pages": {"/storeops/timeoff": False}})
       and _rs.api_allowed("/api/v1/storeops/shifts", "GET",
                           role_perms={"pages": {"/storeops/timeoff": False}}))
-check("6e8 the UNIVERSAL shell is never subtracted",
-      all(_rs.api_allowed(u, "GET", role_perms={"pages": {p: False for p in
-                                                          [_rs.tile_page(x) for x in _rs.pages()]}})
-          for u in _rs.UNIVERSAL_API))
+check("6e8 the UNIVERSAL shell is never subtracted — asked of each grant's OWN declared method, "
+      "never a bare GET, because a grant is an operation (§CORE-75)",
+      all(_rs.api_allowed(o["path"], _m, role_perms={"pages": {p: False for p in
+                                                               [_rs.tile_page(x) for x in _rs.pages()]}})
+          for o in _rs.UNIVERSAL_OPS
+          for _m in ([ "GET" ] if _rs.ANY_METHOD in o["methods"] else o["methods"])))
 check("6e9 /me hands the browser the role's own switches, with no second read",
       "role_perms=perms" in CORE)
 check("6e10 the API middleware asks the switch too — and only when a surface call makes it matter",
@@ -569,8 +571,9 @@ check("6f5 both subtractions are ONE answer every caller asks",
       and all(f"page_off(" in RS.split(f"def {fn}(")[1].split("\ndef ")[0]
               for fn in ("tiles", "pages", "surface_switched_off")))
 check("6f6 the shell is never subtracted by a business type",
-      all(_rs.api_allowed(u, "GET", nav_hidden=[_rs.tile_page(p) for p in _rs.pages()])
-          for u in _rs.UNIVERSAL_API))
+      all(_rs.api_allowed(o["path"], _m, nav_hidden=[_rs.tile_page(p) for p in _rs.pages()])
+          for o in _rs.UNIVERSAL_OPS
+          for _m in (["GET"] if _rs.ANY_METHOD in o["methods"] else o["methods"])))
 check("6f7 /me hands the tiles the SAME nav_hidden the nav gate reads, with no second read",
       "nav_hidden=_nav_hidden" in CORE and '("vertical") or {}).get("nav_hidden")' in CORE)
 check("6f8 the API gate asks it too, cached beside the role's switches",
@@ -609,6 +612,78 @@ check("6f11 a franchise rep keeps My commissions (owner decision 2026-11-28, mig
 ctl("6f can go red", _rs.page_allowed("/storeops/dropoff-barcode"))
 
 # ── 7. RULE TWO + EVERY TENANT ───────────────────────────────────────────────────────────────────
+# ── 6j. ★ A UNIVERSAL GRANT IS AN OPERATION, NEVER A PATH (§CORE-75) ★ ───────────────────────────
+# Found by the daily access probe on 2026-12-09, module `core`, signed in as two real confined sales
+# reps of a live tenant. `UNIVERSAL_API` was a tuple of PATHS matched for EVERY METHOD by `_matches`,
+# which is a SUBTREE match, so of the 39 operations the deployed route table serves inside these
+# grants, EIGHT were granted that nobody had declared universal — among them
+# `PUT /api/v1/core/auth-config`, the PLATFORM-WIDE master login-enforcement switch, and all six admin
+# operations of the Failure Logs.
+#
+# Nothing leaked: every one of those handlers holds its own gate, and all four 403s were reproduced by
+# hand. That is exactly why it needed fixing — the layer built to CONFINE was not the thing confining,
+# and the next route mounted under one of these paths without a gate of its own would have been
+# reachable by every confined employee of every tenant with no control noticing.
+#
+# These pin the shape of the declaration, the behaviour at each boundary, and — the part that makes it
+# a design fix rather than a repair — that the NEIGHBOURHOOD of every grant is fully ruled on, so a new
+# route cannot inherit a grant nobody reviewed.
+print("\n6j a universal grant is an operation, not a path")
+check("6j1 the declaration is OPERATIONS — every grant names its methods, and the old path tuples "
+      "are gone so no caller can match a bare path again",
+      all(isinstance(o, dict) and o.get("methods") for o in _rs.UNIVERSAL_OPS)
+      and not hasattr(_rs, "UNIVERSAL_API") and not hasattr(_rs, "UNIVERSAL_API_READ"))
+check("6j2 ONE home, dereferenced — both the gate and the trace ask universal_for and neither "
+      "carries its own match",
+      "def universal_for" in RS and RS.count("def universal_for") == 1
+      and all("universal_for(" in RS.split(f"def {fn}(")[1].split("\ndef ")[0]
+              for fn in ("api_allowed", "surface_for_api")))
+# ★ THE NINE. The left column is what the shell genuinely needs; the right is what rode the subtree.
+_SHELL_NEEDS = (("GET", "/api/v1/core/me"), ("POST", "/api/v1/core/me/set-password"),
+                ("GET", "/api/v1/core/auth-config"), ("POST", "/api/v1/core/failures"),
+                ("POST", "/api/v1/core/export-event"), ("GET", "/api/v1/storeops/stores"),
+                ("GET", "/api/v1/storeops/stores/geo-pins"))
+_RODE_ALONG = (("PUT", "/api/v1/core/auth-config"), ("GET", "/api/v1/core/failures"),
+               ("GET", "/api/v1/core/failures/grouped"), ("GET", "/api/v1/core/failures/config"),
+               ("PUT", "/api/v1/core/failures/config"),
+               ("POST", "/api/v1/core/failures/bulk-review"),
+               ("PATCH", "/api/v1/core/failures/{fid}"), ("GET", "/api/v1/core/export-event"),
+               ("GET", "/api/v1/core/failures/a-route-that-does-not-exist-yet"))
+check("6j3 ★ NO LOCKOUT ★ every operation the shell makes is still granted",
+      all(_rs.api_allowed(p, m) for m, p in _SHELL_NEEDS),
+      [f"{m} {p}" for m, p in _SHELL_NEEDS if not _rs.api_allowed(p, m)])
+check("6j4 ★ and the eight that rode the subtree are refused, along with a path that does not "
+      "exist yet, because a future child of a grant must not inherit it",
+      not any(_rs.api_allowed(p, m) for m, p in _RODE_ALONG),
+      [f"{m} {p}" for m, p in _RODE_ALONG if _rs.api_allowed(p, m)])
+check("6j5 an exclusion cannot go stale into a lie — nothing a grant lists as not its own is granted",
+      not any(_rs.api_allowed(nm.split(" ", 1)[1], nm.split(" ", 1)[0])
+              for o in _rs.UNIVERSAL_OPS for nm in o["not_mine"]))
+check("6j6 only a grant that says it reaches children does",
+      all(not o["also"] for o in _rs.UNIVERSAL_OPS if not o["subtree"])
+      and all(_rs.universal_for(c, "GET") is not None
+              for o in _rs.UNIVERSAL_OPS if o["subtree"] for c in o["also"]))
+# ★ THE NEIGHBOURHOOD PIN — asked of the REAL route table, which is why this is the check that keeps
+# the fix from un-wiring. Every operation served inside a grant's path or subtree is either granted or
+# named in that grant's `not_mine`. Mount a route under one and this goes red until somebody rules.
+try:
+    from app.main import app as _APP                                      # noqa: E402
+    from app.core import route_table as _RT                               # noqa: E402
+    _served = {(m, p) for m in ("GET", "POST", "PUT", "PATCH", "DELETE")
+               for p in _RT.served_paths(_APP, m)}
+    _hood = _rs.universal_neighbourhood(_served)
+    _declared = {nm for o in _rs.UNIVERSAL_OPS for nm in o["not_mine"]}
+    _unruled = sorted(k for k, granted in _hood.items() if not granted and k not in _declared)
+    check("6j7 ★ every operation the ROUTE TABLE serves inside a universal grant is ruled on — "
+          "granted, or named in that grant's not_mine", not _unruled, _unruled)
+    check("6j8 the neighbourhood is the one the fix measured — 26 granted of 39 served",
+          (sum(1 for v in _hood.values() if v), len(_hood)) == (26, 39),
+          (sum(1 for v in _hood.values() if v), len(_hood)))
+    ctl("6j7 can go red", ("GET", "/api/v1/core/failures") in _served)
+except Exception as _e:                      # pragma: no cover — never pass vacuously
+    check("6j7 the route table could be read at all (a neighbourhood nobody can enumerate is not "
+          "a locked one)", False, repr(_e))
+
 print("\n7. house policy, not a tenant's words")
 check("7a the declaration's executing lines name no tenant, carrier or product",
       not any(w in code_only(RS).lower() for w in ("cellfonz", "luxelink", "vzone", "boost")))

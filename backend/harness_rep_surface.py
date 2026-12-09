@@ -287,10 +287,12 @@ check("A23g ★ NO LOCKOUT ★ the password page cannot be switched off",
       RS.page_allowed("/account/password", {"pages": {"/account/password": False}})
       and RS.api_allowed("/api/v1/core/me", "POST",
                          role_perms={"pages": {"/account/password": False}}))
-check("A23h the shell is never subtracted, whatever is switched off",
-      all(RS.api_allowed(u, "GET", role_perms={"pages": {RS.tile_page(p): False
-                                                         for p in RS.pages()}})
-          for u in RS.UNIVERSAL_API))
+check("A23h the shell is never subtracted, whatever is switched off — asked of each grant's OWN "
+      "declared method (§CORE-75: a universal grant is an operation, not a path)",
+      all(RS.api_allowed(o["path"], m, role_perms={"pages": {RS.tile_page(p): False
+                                                             for p in RS.pages()}})
+          for o in RS.UNIVERSAL_OPS
+          for m in (["GET"] if RS.ANY_METHOD in o["methods"] else o["methods"])))
 check("A23i only a surface call makes the gate read the role at all",
       not RS.api_switchable("/api/v1/core/me", "GET")
       and not RS.api_switchable("/api/v1/storeops/payroll", "GET")
