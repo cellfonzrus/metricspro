@@ -3885,9 +3885,14 @@ def login_unattended(url, account_id, user, pw, imap_cfg=None, oob_rules=None, p
     _begin = begin_fn or begin_login
     _complete = complete_fn or complete_2fa
     started = (_now or _dt.now(_tz.utc))
-    if not str(totp_secret or "").strip() and not imap_cfg:
+    if not str(totp_secret or "").strip() and imap_cfg is None:
         # NEITHER source. Refused before the portal is touched: a headless login that cannot answer
         # the second factor only spends an attempt against the account's lockout counter.
+        #
+        # `is None` — "no mailbox was handed to me" — NOT a falsy test. A caller that passes a
+        # mailbox config has CHOSEN the mailbox path, and an empty one is its own problem to report
+        # from the read (harness_oob_code drives this function with `{}` and stubbed I/O). Reading
+        # `{}` as "no source" refuses a caller that named one, which is the opposite mistake.
         raise VidaPayLoginError(
             "No code source for an unattended sign-in: this login has neither a stored authenticator "
             "secret nor a mailbox to read an emailed code from.")

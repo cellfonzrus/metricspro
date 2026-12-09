@@ -463,6 +463,12 @@ def main():
           "totp_secret" in _lu)
     check("…and refuses when it is given NEITHER source rather than polling nothing",
           "neither" in _lu.lower() or "no code source" in _lu.lower())
+    # THE SHAPE OF "NEITHER", learned from harness_oob_code, which drives this function with an
+    # EMPTY mailbox dict and stubbed I/O: a falsy test refuses a caller that DID name the mailbox.
+    check("…and tells 'no mailbox handed to me' apart from 'an empty mailbox config'",
+          "imap_cfg is None" in _lu and "not imap_cfg" not in _lu)
+    check("…and refuses when it is given NEITHER source rather than polling nothing (2)",
+          "neither" in _lu.lower())
     check("…and never returns or logs the code itself",
           "current_code" in _lu and 'print(' not in _lu)
     # A WRITE-ONLY FIELD'S BLANK MEANS "KEEP", FOR EVERY SUCH FIELD ON THE ROW. The form cannot
