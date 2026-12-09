@@ -1288,8 +1288,8 @@ def opex_off_the_sheet(client, org_id, period, acct_cfg=None):
     Never raises: a producer it cannot read is left out and the caller's bridge is short by that
     producer, which is the behaviour `build_inputs` already had for each of them.
     """
-    from app.modules.account import _period as _per
-    period_keys = list(_per.period_keys(period))
+    from app.modules.account import _period
+    period_keys = list(_period.period_keys(period))
     cfg = (acct_cfg if acct_cfg is not None else _account_config(client, org_id)) or {}
     out = {}
 
@@ -1307,12 +1307,12 @@ def opex_off_the_sheet(client, org_id, period, acct_cfg=None):
     # house default. The source question has one home (`ledger_pnl.resolve_source`) and this reads it.
     try:
         from app.modules.account import ledger_pnl as _lp
-        from app.modules.account import ma_store_pnl as _msp2
-        from app.modules.commcalc import commission_ledger as _cl2
-        _mcfg = _msp2.load_config(client, org_id)
+        from app.modules.account import ma_store_pnl as _msp
+        from app.modules.commcalc import commission_ledger as _cl
+        _mcfg = _msp.load_config(client, org_id)
         _rows = _lp.load_ledger_rows(client, org_id, period_keys)
         if _lp.resolve_source((_mcfg or {}).get("commission_source"), bool(_rows)) == _lp.SOURCE_LEDGER:
-            _buckets, _ = _cl2.load_buckets_meta(client, org_id)
+            _buckets, _ = _cl.load_buckets_meta(client, org_id)
             for _line, _amt in (_lp.ledger_bookings(_rows, _buckets, PL_SECTION,
                                                     _mcfg)["by_line"] or {}).items():
                 if PL_SECTION.get(str(_line)) == "opex":
