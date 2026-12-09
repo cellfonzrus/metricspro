@@ -1,6 +1,6 @@
 -- 981_platform_notice_and_restore_drill.sql — two of the researched, missing operator controls
 --
--- OWNER DIRECTIVE 2026-09-05 (sanjot@): "…what other industry wide super admin controls are missing
+-- OWNER DIRECTIVE 2026-09-05: "…what other industry wide super admin controls are missing
 -- yet very import do a thorough research and add those also."
 --
 -- Of the researched gap list (see the PR comment and docs/SYSTEM_DATA_FLOW_INDEX.md §21), these two

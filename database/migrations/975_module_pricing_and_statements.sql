@@ -1,6 +1,6 @@
 -- 975_module_pricing_and_statements.sql — price per (plan x module) + the itemized tenant statement
 --
--- OWNER DIRECTIVE 2026-09-05 (sanjot@): "the billing engine should list all the modules and an option
+-- OWNER DIRECTIVE 2026-09-05: "the billing engine should list all the modules and an option
 -- to assign price against them, a drop down menu to assign what kind of plan could belong to like
 -- free, starter, premium etc so those items can be checked off from the multi user and assigned a
 -- price right next to it" + "have an itemized statement for the tenant for a clear visibility

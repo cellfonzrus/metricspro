@@ -120,6 +120,27 @@ already there and already right; only the code had its own copy. Index §COMMCAL
   the same review that checks org-scoping checks that no tenant's vocabulary or data can be reached
   from another tenant's request.
 
+## Never attribute a declaration to the owner by name (owner instruction 2026-12-09)
+
+Owner: *"don't use my name anywhere while declaring anything"*.
+
+Said of the LuxeLink incentive payout structure, whose `commission_plan.notes` opened "...plus
+<name>'s four rulings of 2026-11-30" — and that row is printed verbatim into the EMPLOYEE-FACING
+payout document.
+
+- **Write "the owner", or "OWNER DIRECTIVE <date>".** Same authority, names nobody. This applies to
+  comments, docstrings, migration headers, check labels, seeded strings and user-facing copy alike.
+- **Seeded prose that describes config goes stale silently.** The same row still claimed 15/25
+  thresholds, "INACTIVE ON PURPOSE" and "no 50/0/50 split" long after all three stopped being true.
+  Prefer deriving a description from the config; if you must store one, it is yours to update in the
+  same change that moves the config.
+- **Four kinds of occurrence are NOT attributions and must not be blanked** — a security lock's
+  forbidden needle, a login / `auth_id`, fixture data about a person, and PII/XSS test input. Three
+  harnesses SEARCH for the owner's name to prove no authorization path holds a person literal;
+  removing the needle removes the control and the lock then passes vacuously.
+- **Locked** by `harness_owner_name_not_in_declarations.py` (index §CORE-73), whose allowlist is
+  explicit, must be non-stale, and whose negative control proves the sweep can go red.
+
 ## House conventions (apply everywhere)
 
 - **RULE TWO — config, never code**: no carrier/tenant/product branch names in code; behavior is

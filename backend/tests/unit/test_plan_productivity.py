@@ -1,6 +1,6 @@
 """A COMMISSION BAND MAY BE CHOSEN BY A RATIO — and a rep nobody measured is never scored (mig 1142).
 
-THE ASK these lock (Sanjot, slide 12 of the LuxeLink Zoom deck, 17 Nov 2026): accessories paid at
+THE ASK these lock (slide 12 of the LuxeLink Zoom deck, 17 Nov 2026): accessories paid at
 8% / 12% / 16% on the REP'S OWN accessory dollars per box, and then a productivity multiplier of
 x0.75 / x1.00 / x1.15 on their own boxes per 100 SCHEDULED hours, applied to everything earned.
 

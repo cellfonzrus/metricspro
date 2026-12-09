@@ -1,6 +1,6 @@
 """THE ITEMIZED TENANT STATEMENT — monthly fee + per-module usage + AI usage, on ONE document.
 
-OWNER DIRECTIVE 2026-09-05 (sanjot@): *"…have an itemized statement for the tenant for a clear
+OWNER DIRECTIVE 2026-09-05: *"…have an itemized statement for the tenant for a clear
 visibility including their monthly fee, the billing right now is very high level… the billing engine
 should list all the modules and an option to assign price against them, a drop down menu to assign
 what kind of plan could belong to like free, starter, premium etc so those items can be checked off

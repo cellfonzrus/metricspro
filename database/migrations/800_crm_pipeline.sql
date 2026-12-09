@@ -1,6 +1,6 @@
 -- 800_crm_pipeline.sql — CRM: sales pipeline, follow-up engine, agencies, Customer 360
 --
--- OWNER DIRECTIVE 2026-08-12 (sanjot@): "a salesforce kind top of the line sales pipeline and follow
+-- OWNER DIRECTIVE 2026-08-12: "a salesforce kind top of the line sales pipeline and follow
 -- up system with reminders for employees to log in their leads, dispose them, assign them to other
 -- teammates and outside agencies" + "once you enter a phone number it should give you total access
 -- about that customer if they bought the phone from us, gated by permission who views".

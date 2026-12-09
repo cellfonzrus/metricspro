@@ -1,6 +1,6 @@
 """Integration: an hours-split incentive pool is weighted by closed punches, through the REAL app.
 
-Owner Sanjot, 2026-11-27 14:35 ET: *"let the daily cincentive as itonly affects ny logistics bee
+Owner, 2026-11-27 14:35 ET: *"let the daily cincentive as itonly affects ny logistics bee
 ffeceive going forward based on eh acual clock in, if te hours are udpated manuay then we cannot oay
 for thsose hours"*.
 

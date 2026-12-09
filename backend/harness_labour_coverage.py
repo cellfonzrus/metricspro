@@ -623,7 +623,7 @@ ok("G7 …and it accepts BOTH house period spellings via the ONE shared parser",
 # ══════════════════════════════════════════════════════════════════════════════════════════════
 # §J  ENTERED vs MEASURED — a frozen COPY of a measurement must not outrank it in silence.
 #
-# OWNER REPORT 2026-11-12 (Sanjot): *"in the accoutn module i diod the compute but the expenses are
+# OWNER REPORT 2026-11-12: *"in the accoutn module i diod the compute but the expenses are
 # not showing correctly , they shoudl include the salaries"*. LuxeLink October 2026 booked
 # $54,044.69 of salary against $105,109.69 measurable from the same month's hours and punches. The
 # Expenses sheet's "fill salaries" button had COPIED a payroll figure into an `Employee Salaries`
@@ -717,7 +717,7 @@ ok("J23 the report's note CARRIES the finding, so the banner cannot be silent ab
 # §K  ONE LABOUR AUTHORITY — the Gross Profit report and the P&L must answer "whose labour figure
 #     books this store-month?" with ONE function, or they disagree on screen.
 #
-# OWNER REPORT 2026-11-14 (Sanjot): *"check Gross profit report it shows different numbers, we have
+# OWNER REPORT 2026-11-14: *"check Gross profit report it shows different numbers, we have
 # spoken about this a lot of times if the source of data is the same why are th numbers different ,
 # this is conflicting and must be fixed in teh code itself"* — and, the same hour, the ruling that
 # settles which figure is right: *"the luxelink salary is updated everyweek by the Dms and that is

@@ -523,6 +523,44 @@ else:
     FAIL.append(f"I1 NEGATIVE CONTROL DID NOT FIRE — {armed_failed}/2 wrong answers were accepted. "
                 f"The assertions above prove nothing.")
 
+section("K. The \u201cIncluded in this plan but not paid\u201d SECTION is gone from the page")
+
+# OWNER INSTRUCTION 2026-12-09: *"remove the whole included in this plan but not paid"*. The employee
+# -facing document must not carry a section listing what the plan does NOT pay.
+#
+# ★ WHAT IS REMOVED IS THE RENDERING, NOT THE FACT. `build_doc` still computes `no_pay_items` — the
+# API and the Plans screen still disclose a $0 / tracking-only rule, and the "none of this plan's
+# items currently pay" warning still depends on it. Deleting the model to clear this section would
+# take the disclosure away from every surface, so K3 fails the build if anyone does.
+
+_NO_PAY_HEADING = "Included in this plan but not paid"
+
+_ps_src_j = open(os.path.join(_HERE, "app/modules/commcalc/payout_structure.py"),
+                 encoding="utf-8").read()
+check("K1 the section heading appears nowhere in the module",
+      _NO_PAY_HEADING in _ps_src_j, False)
+# NEGATIVE CONTROL for K1: the same search, for a heading that IS still rendered. If this does not
+# find it, K1's `False` proves nothing — a typo in the needle would pass it vacuously.
+check("K1b negative control — the same search DOES find a heading that is still rendered",
+      "What never earns incentive" in _ps_src_j, True)
+
+check("K3 the model still carries no_pay_items, so the disclosure survives on every other surface",
+      [i["what"] for i in doc["plans"][0]["no_pay_items"]], ["Upgrade"])
+
+if PDF_MODE != "run":
+    skip("K2 a plan with unpaid items renders no bigger than one without them", PDF_WHY)
+else:
+    import copy as _copy_j
+    _doc_with = doc                                  # plan_chi carries the $0 upgrade rule
+    assert _doc_with["plans"][0]["no_pay_items"], "fixture no longer has unpaid items"
+    _doc_without = _copy_j.deepcopy(doc)
+    for _pl in _doc_without["plans"]:
+        _pl["no_pay_items"] = []
+    # Behavioural, not textual: if the section still reached the page, the document carrying unpaid
+    # items would be LONGER than the identical document with them stripped.
+    check("K2 a plan with unpaid items renders no bigger than one without them",
+          len(ps.render_pdf(_doc_with)) == len(ps.render_pdf(_doc_without)), True)
+
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print(f"\n{'=' * 78}")
 for f in FAIL:

@@ -1,6 +1,6 @@
 """DOES MONEY WE COULD NOT CLASSIFY COUNT AS THE DAY'S REVENUE — the one home. PURE (no DB).
 
-THE OWNER'S ANSWER (Sanjot, 2026-11-17), choosing "Whole day's revenue counts" when asked how
+THE OWNER'S ANSWER (2026-11-17), choosing "Whole day's revenue counts" when asked how
 $22,653.31 of his October report's unclassified product lines should count toward the day: they
 count. And earlier, of his store's daily revenue gate: *"that is the total revenue for the day, which
 ever sales rep generates the most revenue he get his proportional share of commission"*.

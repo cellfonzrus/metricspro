@@ -1,6 +1,6 @@
 """A PDF'S BYTES BECOME A TABLE — one home (§COMMCALC-07.7).
 
-WHY THIS EXISTS. Sanjot, 2026-12-03: *"the email will come as a pdf"*. A back-office report emailed
+WHY THIS EXISTS. The owner, 2026-12-03: *"the email will come as a pdf"*. A back-office report emailed
 as a PDF is a perfectly ordinary feed — but the platform could only read a PDF table in ONE place,
 inside the carrier-statement preview endpoint (`router.carrier_comm_file_extract`), where it was
 written inline and **decided it was a PDF from the FILENAME**. So no feed, no sweep and no portal

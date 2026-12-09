@@ -1,7 +1,7 @@
 """Integration: a person the roster says is not assessed on KPIs leaves the KPI surfaces — and
 keeps their pay (index §COMMCALC-100).
 
-Owner Sanjot, 2026-12-03: *"disregard ismail as he is teh dm he might not have sold anything but
+Owner, 2026-12-03: *"disregard ismail as he is teh dm he might not have sold anything but
 added the app"*, then 2026-12-05: *"Non selling manager is not assessed on kpi"*, choosing
 **reports only, pay unchanged** of the three options offered.
 
@@ -141,7 +141,7 @@ def test_the_report_says_who_it_left_out(wired, api_client):
 
 def test_the_counts_and_the_per_metric_tallies_shrink_with_the_rows(wired, api_client):
     """A count that still includes a person the table no longer shows is the silent-partial defect:
-    the owner reads 3 reps failing and can find only 2."""
+    The owner reads 3 reps failing and can find only 2."""
     out = _get(api_client, KPIF, ORG_A)
     assert out["summary"]["reps_total"] == 2
     assert out["summary"]["reps_failing"] == 2

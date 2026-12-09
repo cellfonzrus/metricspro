@@ -36,7 +36,7 @@ import re
 # WHICH ADDRESSES THE APP'S OWN PAGES ARE SERVED AT — one home, because more than CORS asks.
 # A Google OAuth client has to register a redirect URI for EVERY one of these: Google compares the
 # address byte for byte, so a client created while sitting on one of them refuses a sign-in started
-# from the other, with a message that names neither (`redirect_uri_mismatch` — Sanjot, 2026-11-30,
+# from the other, with a message that names neither (`redirect_uri_mismatch` — the owner, 2026-11-30,
 # on app.metricspro.tech against a client registered for the vercel alias). The camera setup wizard
 # dereferences this list rather than keeping its own copy of "where does this app live"; see
 # vision/onboarding.redirect_uris and index §49.7.

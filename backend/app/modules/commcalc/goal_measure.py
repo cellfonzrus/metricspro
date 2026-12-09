@@ -2,7 +2,7 @@
 
 Migration 1144. PURE — rows in, dicts out, no DB, no network.
 
-OWNER ASK (Sanjot, 2026-12-03, verbatim): *"im not able to add a target for tablets as a goal in
+OWNER ASK (2026-12-03, verbatim): *"im not able to add a target for tablets as a goal in
 vzone , im sure that is not avaivle in other tenansta also , need to let the user decide what goals
 are tehre rather than have them hard coded, add a page to define goals also unless it is already
 there m, then make it visible in taregts and coaching page"*.

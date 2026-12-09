@@ -1,7 +1,7 @@
 -- 1144_goal_measure.sql
 -- A GOAL TYPE NAMES WHAT MEASURES IT — so a tenant's own goal is not one a rep has to type in.
 --
--- Owner ask 2026-12-03 (Sanjot, verbatim): "im not able to add a target for tablets as a goal in
+-- Owner ask 2026-12-03 (verbatim): "im not able to add a target for tablets as a goal in
 -- vzone , im sure that is not avaivle in other tenansta also , need to let the user decide what
 -- goals are tehre rather than have them hard coded, add a page to define goals also unless it is
 -- already there m, then make it visible in taregts and coaching page".

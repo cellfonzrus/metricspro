@@ -3283,6 +3283,30 @@ jobs:
         shell: bash
         run: python3 harness_payout_structure.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # THE OWNER-NAME LOCK (index §CORE-73) enforces OWNER DIRECTIVE 2026-12-09: the owner's personal
+  # name is never how a declaration is attributed. It is stdlib-only (no reportlab, no FastAPI, no
+  # database), but it gets its OWN job rather than a step inside `carrier-vocab-guard`, because that
+  # job's ~300 harnesses share one step whose `tail` can hide a verdict, and because a red here must
+  # be readable as itself: the thing it guards reaches an EMPLOYEE-FACING document, so the person
+  # reading CI needs to see which rule broke without opening a log.
+  #
+  # Its allowlist is explicit and must be non-stale (A3/A4), and FOUR kinds of occurrence are NOT
+  # attributions and must never be blanked — a security lock's forbidden needle, a login/`auth_id`,
+  # fixture data about a person, and PII/XSS test input. Three harnesses SEARCH for the name to prove
+  # no authorization path holds a person literal; remove the needle and the lock passes VACUOUSLY.
+  # A5 is the negative control that proves this sweep itself can go red.
+  owner-name-not-in-declarations:
+    name: A declaration is not attributed to the owner by name (index §CORE-73)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: The owner's personal name is not how a declaration is attributed (allowlist is explicit and non-stale; four occurrence kinds are exempt; negative control proves the sweep can go red)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_owner_name_not_in_declarations.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+
   # THE MONTH REVIEW PACK PROOF (index §COMMCALC-103) proves the pure half — the window and its
   # part-finished-month default, the TWO comparability floors (absolute 0.10 AND half the window
   # median, pinned against the LIVE LuxeLink NY ratios so that exactly October is refused), the

@@ -2,7 +2,7 @@ import Link from 'next/link'
 
 // WHERE A TENANT DEFINES ITS GOAL TYPES — one answer, mounted on every surface that shows goals.
 //
-// Owner ask 2026-12-03 (Sanjot): *"need to let the user decide what goals are tehre rather than have
+// Owner ask 2026-12-03: *"need to let the user decide what goals are tehre rather than have
 // them hard coded, add a page to define goals also unless it is already there m, then make it
 // visible in taregts and coaching page"*.
 //

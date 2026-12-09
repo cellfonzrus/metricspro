@@ -12,7 +12,7 @@
 -- months, double-counting three house corrections already rebuilt by hand as payroll_approval
 -- adjustments in October (E029 +18.49, E043 -10.97, E282 -273.56).
 --
--- OWNER DECISIONS 2026-11-12, Sanjot, in the order he made them:
+-- OWNER DECISIONS 2026-11-12, in the order he made them:
 --   · *"for ny logistics pick this mondays date"* -> NY LOGISTICS from 2026-11-09, the Monday of
 --     the week in which he asked.
 --   · Asked which date Luxelink should take, given that three corrections had just been typed there

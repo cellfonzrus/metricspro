@@ -1,5 +1,5 @@
 -- 1061_labour_vocabulary_mode.sql
--- Owner report 2026-10-07 (Sanjot): "the finance module is doubling the salaries, it is appearing in
+-- Owner report 2026-10-07: "the finance module is doubling the salaries, it is appearing in
 -- the store expenses and also in separate line as the wages/ hourly payroll".
 --
 -- THE PER-ORG OPT-OUT for the platform's own labour-row vocabulary.

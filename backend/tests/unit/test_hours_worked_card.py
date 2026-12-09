@@ -1,6 +1,6 @@
 """THE "HOURS WORKED" CARD SHOWS WHAT WAS CLOCKED, AND SAYS SO WHEN NOTHING WAS.
 
-Owner Sanjot, 2026-11-27, verbatim: *"it shows hours worked as the same as the hours scheduled, it
+Owner, 2026-11-27, verbatim: *"it shows hours worked as the same as the hours scheduled, it
 should show the atual hours worked"*.
 
 WHAT WAS WRONG. `GET /core/employee-dashboard` computed the rep's own "Hours Worked (this month)"
@@ -10,7 +10,7 @@ figure as, literally:
 
 `storeops.timelog` was never queried, and `shifts.actual_hours` carries a figure on 7 of 7,740 live
 rows (index §14y), so `actual == scheduled` on essentially every row for every tenant. The equality
-the owner reported is arithmetically guaranteed, not a coincidence of one month. It was the last
+The owner reported is arithmetically guaranteed, not a coincidence of one month. It was the last
 live single-line spelling of the `actual_hours or scheduled_hours` defect §14y fixed in six modules
 and §14y.1 in four more.
 

@@ -1374,7 +1374,7 @@ FACTS: dict[str, dict] = {
     # ── §76.4b (owner ruling 2026-11-27) — the day a store started clocking in ──────────────────
     'incentive_clock_floor': {
         "question": 'From WHICH DAY is this store\'s hours-split incentive pool weighted by closed '
-                    'clock punches rather than by the schedule? Owner Sanjot, 2026-11-27: *"let '
+                    'clock punches rather than by the schedule? Owner, 2026-11-27: *"let '
                     'the daily cincentive ... bee ffeceive going forward based on eh acual clock '
                     'in"*. The pool was weighted `actual_hours or scheduled_hours` over a column '
                     'carrying a figure on 7 of 7,740 live rows, so in practice THE SCHEDULE paid: a '

@@ -1,6 +1,6 @@
 """Camera setup wizard — the field kit.
 
-OWNER DIRECTIVE 2026-08-22 (sanjot@), verbatim: "This is very complex set up for any tenant to
+OWNER DIRECTIVE 2026-08-22, verbatim: "This is very complex set up for any tenant to
 follow , need t make it very easy for them to onboard their camera, if i was to do it agin i cannot
 - so we need a detailed wizard to set up the cameras with every minute details possible with links
 and storing the information as we go along so the user does not have to go back and forth like we

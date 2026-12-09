@@ -226,7 +226,7 @@ def test_a_refused_send_says_so_with_the_providers_reason():
 
 
 def test_an_accepted_mail_is_not_called_delivered_and_mentions_spam():
-    """The honest middle state, and the one Sanjot needed on 2026-11-25: we handed it over, the
+    """The honest middle state, and the one the owner needed on 2026-11-25: we handed it over, the
     provider took it, and nothing has confirmed it arrived."""
     state, msg = sr.delivery_verdict({"status": "sent", "delivery_status": None})
     assert state == "accepted"

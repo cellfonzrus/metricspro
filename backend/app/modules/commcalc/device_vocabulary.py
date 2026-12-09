@@ -102,7 +102,7 @@ def is_box_department(department, departments):
 
 
 # ── THE SECOND HALF OF THE SAME DECLARATION: which KIND of box a line is ──────────────────────────
-# OWNER RULING 2026-11-30 (Sanjot, verbatim): *"Home internet routers count as a line."* A router is
+# OWNER RULING 2026-11-30 (verbatim): *"Home internet routers count as a line."* A router is
 # therefore NOT a device box, and must not take the box rate.
 #
 # WHY A DEPARTMENT EXCLUSION CANNOT EXPRESS THAT — measured on LuxeLink's live October feed, which is

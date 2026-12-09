@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PROOF — when the carrier's bill and the till disagree about a day's shipments, which one pays.
 
-THE ORACLE IS THE OWNER'S OWN RULING (Sanjot, 2026-12-07). Asked which side wins when the weekly
+THE ORACLE IS THE OWNER'S OWN RULING (the owner, 2026-12-07). Asked which side wins when the weekly
 carrier invoice and the till disagree about a day's shipment count, he answered: *"invocie wins"*.
 It is what books and what pays.
 

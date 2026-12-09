@@ -1,6 +1,6 @@
 """PER-MODULE USAGE METERING — "it should bill each call on all modules, nothing is for free".
 
-OWNER DIRECTIVE 2026-09-05 (sanjot@): *"For the billing, it should bill each call on all modules,
+OWNER DIRECTIVE 2026-09-05: *"For the billing, it should bill each call on all modules,
 nothing is for free, and have an itemized statement for the tenant… the billing engine should list all
 the modules and an option to assign price against them, a drop down menu to assign what kind of plan
 could belong to like free, starter, premium etc"*.

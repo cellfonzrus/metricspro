@@ -1,6 +1,6 @@
 -- 982_ai_guard_remediation.sql — put the auto-remediation AI diagnosis behind the SHARED guard
 --
--- OWNER DIRECTIVE 2026-09-05 (sanjot@): the AI "must be protected from third party misuse of the ai
+-- OWNER DIRECTIVE 2026-09-05: the AI "must be protected from third party misuse of the ai
 -- api and only restricted to this module". Mig 972 built that guard for the control box and named
 -- `remediation/propose` as the next adopter; docs/SYSTEM_DATA_FLOW_INDEX.md §20 carries it as a
 -- declared gap ("currently org-param-gated only"). This closes it.

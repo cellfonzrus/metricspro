@@ -9,7 +9,7 @@ import { safeHref } from '@/lib/safe-url'   // deep_link is config-editable (cor
 // all aspects of the platform, showing red light or green light of the system and a daily check
 // required to make sure the system is working, the control box will have a link to those module and a
 // way to fix that problem connected with Claude code so that can be fixed, must protected from third
-// party misuse of the ai api and only restricted to this module" — sanjot@.
+// party misuse of the ai api and only restricted to this module" — the owner.
 //
 // The board COMPOSES the platform's existing health mechanisms (the ~44 registered attention
 // providers, merchant-portal session health, feed freshness) — it holds no second opinion about any

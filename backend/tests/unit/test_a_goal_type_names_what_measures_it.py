@@ -1,6 +1,6 @@
 """A GOAL TYPE NAMES WHAT MEASURES IT — and a goal nobody types in is still measured.
 
-OWNER ASK (Sanjot, 2026-12-03, verbatim): *"im not able to add a target for tablets as a goal in
+OWNER ASK (2026-12-03, verbatim): *"im not able to add a target for tablets as a goal in
 vzone , im sure that is not avaivle in other tenansta also , need to let the user decide what goals
 are tehre rather than have them hard coded"*.
 

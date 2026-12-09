@@ -1,6 +1,6 @@
 """CRM API — /api/v1/crm/*  (sales pipeline, follow-up engine, agencies, Customer 360).
 
-OWNER DIRECTIVE 2026-08-12 (sanjot@): a Salesforce-class sales pipeline + follow-up system with
+OWNER DIRECTIVE 2026-08-12: a Salesforce-class sales pipeline + follow-up system with
 reminders for employees to log their leads, dispose them, and assign them to teammates and to outside
 agencies; plus a phone-number lookup that returns everything known about a customer, permission-gated.
 

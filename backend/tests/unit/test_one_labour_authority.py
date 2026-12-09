@@ -1,6 +1,6 @@
 """Unit: ONE decision about whose labour figure books, dereferenced by every report.
 
-Owner report 2026-11-14 (Sanjot, verbatim): *"check Gross profit report it shows different numbers,
+Owner report 2026-11-14 (verbatim): *"check Gross profit report it shows different numbers,
 we have spoken about this a lot of times if the source of data is the same why are th numbers
 different , this is conflicting and must be fixed in teh code itself"* — and, the same hour, the
 ruling that settles which figure is right: *"the luxelink salary is updated everyweek by the Dms and

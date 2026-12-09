@@ -10,7 +10,7 @@ WHAT IT PROVES, and why each part is here rather than trusted:
      symbology carries and for the four RMAs read off the real drop-off labels.
   C. The modulo-103 check symbol matches a hand-computed known answer.
   D. **Widths measured off the actual label PHOTOGRAPHS decode to the RMA printed on that label.**
-     These are not synthetic: each row is one scanline of pixel run-lengths from a photo Sanjot took
+     These are not synthetic: each row is one scanline of pixel run-lengths from a photo the owner took
      in the store on 2026-11-18, including one label photographed upside down (its widths decode
      only when read right-to-left), and one whose bars drift so much that a single global module
      width fails — which is why the decoder re-derives the module width per symbol.

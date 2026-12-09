@@ -1268,7 +1268,7 @@ export const NAV: NavGroup[] = [
     // Front door: ONE page listing every connection/import surface with a carrier-neutral purpose, a live
     // status probe, and a 2-step wizard (owner 2026-08-27). The individual pages below stay reachable — this
     // hub deep-links to each — but this is where setup should start.
-    // GETTING ONE REPORT EMAILED IN AND MEASURED, as a flow (§COMMCALC-07.8). Sanjot, 2026-12-03:
+    // GETTING ONE REPORT EMAILED IN AND MEASURED, as a flow (§COMMCALC-07.8). The owner, 2026-12-03:
     // *"make these steps as a work flow … in the integrations and uploads … since there are a lot
     // of confusion in that module"*. The confusion is structural — this group is organised by
     // MECHANISM, so the six facts one report needs live on six screens and nothing says how far a

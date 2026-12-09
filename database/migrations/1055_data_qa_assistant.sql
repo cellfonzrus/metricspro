@@ -1,6 +1,6 @@
 -- 1055_data_qa_assistant.sql — THE IN-APP DATA ASSISTANT adopts the shared AI guard (purpose data_qa)
 --
--- OWNER DIRECTIVE 2026-10-05 (sanjot@): *"We need to create a self generated AI inside our platform
+-- OWNER DIRECTIVE 2026-10-05: *"We need to create a self generated AI inside our platform
 -- that is smart enough to answer any questions related to the data ingested into the system,
 -- perform calculations, create a pivot table or create graphs or answer a question like which was
 -- my best store and how much revenue did it make or who is best sales person or who is pulling me

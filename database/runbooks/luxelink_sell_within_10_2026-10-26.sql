@@ -1,7 +1,7 @@
 -- ════════════════════════════════════════════════════════════════════════════════════════════════
 -- RUN THIS ONCE, AS A SINGLE RUN, IN THE SUPABASE SQL EDITOR
 -- Luxelink: sell a phone within 10 days of receiving it in stock (was 12)
--- Prepared 2026-10-26 for Sanjot.
+-- Prepared 2026-10-26 for the owner.
 -- ════════════════════════════════════════════════════════════════════════════════════════════════
 --
 -- WHAT YOU ASKED FOR

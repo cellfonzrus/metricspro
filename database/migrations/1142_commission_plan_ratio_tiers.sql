@@ -1,7 +1,7 @@
 -- 1142_commission_plan_ratio_tiers.sql
 -- A TIER THRESHOLD MAY BE A RATIO, AND A RULE-SCOPED TIER MAY CARRY A PERCENTAGE.
 --
--- Owner ask (Sanjot, slide 12 of the LuxeLink Zoom deck, 17 Nov 2026): one commission plan for both
+-- Owner ask (slide 12 of the LuxeLink Zoom deck, 17 Nov 2026): one commission plan for both
 -- markets, paying "$8.00 a device box, $4.00 a BYOD line, $0.00 an upgrade, accessories at 8% below
 -- $60 a box / 12% from $60 to $89 / 16% at $90 and above — then a productivity multiplier of x0.75
 -- under 15, x1.00 from 15 to 24 and x1.15 at 25 and above boxes per 100 SCHEDULED hours, on
@@ -99,7 +99,7 @@ COMMENT ON COLUMN commcalc.commission_plan.tier_ratio_metric IS
   'a ratio are different policies and silently swapping them would pay the wrong reps.';
 
 -- ── 2b. WHICH CLASSES THIS PLAN CALLS A BOX (owner ruling 2026-11-30) ─────────────────────────────
--- Sanjot, verbatim: *"Home internet routers count as a line."* A router is therefore not a device box
+-- Owner, verbatim: *"Home internet routers count as a line."* A router is therefore not a device box
 -- and must not take the box rate.
 --
 -- WHY THERE IS NO DEPARTMENT OR CATEGORY TO EXCLUDE — measured on LuxeLink's live October feed:
@@ -131,7 +131,7 @@ COMMENT ON COLUMN commcalc.commission_plan.box_classes IS
   'the two can be set to agree and the run reports both.';
 
 -- ── 2c. WHEN THIS PLAN GOVERNS A SALE (owner ruling 2026-11-30) ───────────────────────────────────
--- Sanjot, verbatim: *"The old payments will still be paid out from the old engine, which means the
+-- Owner, verbatim: *"The old payments will still be paid out from the old engine, which means the
 -- system will parallelly generate their old commission to be paid out in the 3rd month."*
 --
 -- THE DEFECT THIS CLOSES, AND IT IS NOT ONLY ABOUT DEACTIVATION. `commission_engine._resolve_plan_for`

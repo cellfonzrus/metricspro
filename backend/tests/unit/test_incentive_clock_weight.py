@@ -1,6 +1,6 @@
 """AN INCENTIVE POOL IS SPLIT ON CLOSED PUNCHES, AND A HAND-EDITED DAY WEIGHS NOTHING.
 
-Owner Sanjot, 2026-11-27 14:35 ET, verbatim: *"let the daily cincentive as itonly affects ny
+Owner, 2026-11-27 14:35 ET, verbatim: *"let the daily cincentive as itonly affects ny
 logistics bee ffeceive going forward based on eh acual clock in, if te hours are udpated manuay then
 we cannot oay for thsose hours"*.
 
@@ -178,7 +178,7 @@ def test_a_tenant_with_no_closed_punch_gets_NO_floor_and_is_unmeasurable():
 
 def test_no_stored_floor_means_the_rule_is_NOT_in_effect_so_nothing_changes_on_apply():
     """★ THE SAFETY POSTURE. The stored floor is the switch. Absent ⇒ today's behaviour, so
-    deploying this code moves no money until Sanjot accepts a floor per store."""
+    deploying this code moves no money until the owner accepts a floor per store."""
     assert icf.in_effect(None, "2026-11-27") is False
     assert icf.in_effect({}, "2026-11-27") is False
     assert icf.in_effect({"effective_from": None}, "2026-11-27") is False

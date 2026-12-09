@@ -1,6 +1,6 @@
 """SUPER-ADMIN CONTROL BOX — the pure evaluator behind the platform's red/green board.
 
-OWNER DIRECTIVE 2026-09-05 (sanjot@): "a separate agent is needed to work on the super admin side
+OWNER DIRECTIVE 2026-09-05: "a separate agent is needed to work on the super admin side
 control box to monitor the functions of all aspects of the platform, showing red light or green light
 of the system and a daily check required to make sure the system is working, the control box will have
 a link to those module and a way to fix that problem connected with Claude code so that can be fixed,

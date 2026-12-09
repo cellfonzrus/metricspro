@@ -5,7 +5,7 @@ over in-memory shift rows. DB-FREE; runs in CI.
 
     python3 backend/harness_employee_target_share.py
 
-OWNER (Sanjot, 2026-12-02): *"we have to create the employe targets in teh system based on how many
+OWNER (the owner, 2026-12-02): *"we have to create the employe targets in teh system based on how many
 hours theya re schduled for a person with 30 hours cannot ahve the same target as the one with 100
 hours, the system was orriginally built around it and that is the USp for this platform."*
 

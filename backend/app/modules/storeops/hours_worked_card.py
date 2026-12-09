@@ -1,6 +1,6 @@
 """THE "HOURS WORKED" CARD — one fold, and it never calls the schedule a measurement.
 
-Owner Sanjot, 2026-11-27, verbatim: *"it shows hours worked as the same as the hours scheduled, it
+Owner, 2026-11-27, verbatim: *"it shows hours worked as the same as the hours scheduled, it
 should show the atual hours worked"*, then *"fix the card now across the paltform"*.
 
 WHAT WAS WRONG, and why it was guaranteed rather than unlucky. `GET /core/employee-dashboard` built

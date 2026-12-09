@@ -5,14 +5,14 @@ in-memory tier rows. DB-FREE: nothing here touches Supabase, so it runs in CI.
 
     python3 backend/harness_rep_tier_targets.py
 
-OWNER ASK (Sanjot, 2026-12-02): *"in teh system what the targets wil be based on tier 1 2 and 3 to
+OWNER ASK (2026-12-02): *"in teh system what the targets wil be based on tier 1 2 and 3 to
 make it easy for the reps to understand."*
 
 WHAT THIS HAS TO PROVE, and why each one is here rather than asserted in prose:
 
   §A  THE LADDER IS THE PLAN'S OWN ROWS. Move the thresholds in the rows and every target moves with
       them, with no code change — which is the whole claim. Measured live 2026-12-02: the LuxeLink
-      rows read 0 / 20 / 30 after Sanjot raised the bar from 15 / 25, so the ladder this surface
+      rows read 0 / 20 / 30 after the owner raised the bar from 15 / 25, so the ladder this surface
       shows must be 20 / 30 purely because the rows say so.
   §B  THE ASK IS IN BOXES, AND IT CEILS. 160 scheduled hours at 20 per 100 is 32 boxes, not 31.2 and
       not 31 — a rounded-down target is a target that does not pay.

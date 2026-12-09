@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PROOF — the declared-vs-captured reconciler, and the ONE derivation it reads the feed through.
 
-Owner ask 2026-10-29 (Sanjot): a rep is paid per Edge / per financing transaction, so what they
+Owner ask 2026-10-29: a rep is paid per Edge / per financing transaction, so what they
 declare at closing has to be checked against what our system captured.
 
 WHY A HARNESS AS WELL AS A PYTEST SUITE. The pytest suite proves the behaviour; this proves the

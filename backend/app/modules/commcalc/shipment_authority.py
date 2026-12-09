@@ -1,7 +1,7 @@
 """WHEN THE CARRIER'S BILL AND THE TILL DISAGREE ABOUT A DAY'S SHIPMENTS, WHICH ONE PAYS — the one
 home. PURE (no DB, no network, no clock).
 
-THE OWNER'S RULING (Sanjot, 2026-12-07). Asked which side wins when the weekly carrier invoice and
+THE OWNER'S RULING (the owner, 2026-12-07). Asked which side wins when the weekly carrier invoice and
 the till disagree about a day's shipment count, he answered: *"invocie wins"*. The carrier's bill is
 what books and what pays. This module is that ruling and nothing else; it is not a reconciliation
 (that is `shipment_recon`, which REPORTS the disagreement and names no winner) and it is not a payout

@@ -53196,7 +53196,7 @@ async def upload_pos_report(file: UploadFile = File(...), source_id: str = Form(
 def _incentive_hours_for_day(client, org_id, store_code, close_date, date_to=None):
     """`(hours_by_employee, roster, detail)` for a store-day — THE weights an hours-split pool uses.
 
-    OWNER RULING 2026-11-27 (Sanjot, verbatim): *"let the daily cincentive as itonly affects ny
+    OWNER RULING 2026-11-27 (verbatim): *"let the daily cincentive as itonly affects ny
     logistics bee ffeceive going forward based on eh acual clock in, if te hours are udpated manuay
     then we cannot oay for thsose hours"*.
 
@@ -53406,7 +53406,7 @@ def list_prospects(org_id: str = ORG_ID):
     # This used to decorate every row with its per-feed, per-month tally by SHIPPING EVERY FEED ROW
     # HERE AND COUNTING THEM — 202,865 rows / 203 round trips / ~59 s on the acting org, growing with
     # every upload, with `gunicorn --timeout 120` and two workers behind it. So the two-row answer
-    # the owner actually asked for ("which stores am I evaluating") was withheld for a minute, which
+    # The owner actually asked for ("which stores am I evaluating") was withheld for a minute, which
     # is why the list read as empty. The tally is a DECORATION and now loads beside the list, from
     # `/prospects/feed-tally`, which prefers the database's own grouping.
     # `feed_rows`/`periods` are deliberately NOT set to {} and [] here: an uncounted prospect must
@@ -56184,7 +56184,7 @@ def month_review_pdf(period: str = "", months: int = 4, stores: str = "", market
 
 
 # ── REP TIER TARGETS (§COMMCALC-88) — "what do I have to do to reach the next tier" ──────────────
-# Owner ask (Sanjot, 2026-12-02), verbatim: *"in teh system what the targets wil be based on tier
+# Owner ask (2026-12-02), verbatim: *"in teh system what the targets wil be based on tier
 # 1 2 and 3 to make it easy for the reps to understand."*
 #
 # THE DUPLICATE CHECK, STATED (CLAUDE.md build gate). Nothing here measures anything. The rep's own

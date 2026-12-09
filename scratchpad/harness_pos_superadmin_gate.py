@@ -24,7 +24,7 @@ VZ = "f4f1c16e-2acf-4221-854a-c29a605754a7"
 
 # Mirrors the REAL storeops.app_users rows measured live 2026-08-10 (see sbsql output in the report).
 APP_USERS = [
-    {"id": "u1", "org_id": HOUSE, "auth_id": "sanjot", "email": "sanjot@cellfonzrus.com",
+    {"id": "u1", "org_id": HOUSE, "auth_id": "sanjot", "email": "the owner's own account",
      "role": "admin", "super_admin": True, "employee_id": None},
     {"id": "u2", "org_id": HOUSE, "auth_id": "ss", "email": "ss@1313global.us",
      "role": "admin", "super_admin": False, "employee_id": "E039"},

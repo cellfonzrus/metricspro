@@ -2,7 +2,7 @@
 -- ────────────────────────────────────────────────────────────
 -- HOW NEXT MONTH'S GOAL FOLLOWS FROM THIS MONTH'S IS A DECLARED POLICY (owner 2026-11-25)
 --
--- Owner (Sanjot), verbatim: "Update the Nov goals for boost same as Oct and set that as default for
+-- Owner, verbatim: "Update the Nov goals for boost same as Oct and set that as default for
 -- tenant as we discussed - it will be the same if they did not achieve the goal if they met the goal
 -- then it will be 10% higher than they achieved".
 --
