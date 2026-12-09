@@ -282,6 +282,28 @@ ALLOWED_NEW = {
     #   it over _period.month_range in run_in_threadpool (`_run`) and books / writes nothing. Proven by
     #   backend/harness_pl_range.py; locked by backend/harness_pl_range_lock.py.
     AROUTER: {"device_purchases", "device_payable", "pl_single_month", "get_pl_range", "get_pl_range._run"},
+    #   account/coa.py +{chargeback_expense_by_store, opex_off_the_sheet, opex_off_the_sheet._bump}
+    #   (2026-12-09, index §ACCOUNT-03.10, OWNER RULING *"The gross profit report should read the
+    #   same way the other reports read to be on the same page"*). NOTHING NEW IS DERIVED and no
+    #   dollar moves: `chargeback_expense_by_store` is the READ `build_inputs` already performed
+    #   INLINE — the same config, the same `vip_invoice_lines` select, the same
+    #   `distributor_chargebacks.expense_in_period` call and the same `_norm_store` key — lifted out
+    #   whole so a second report can dereference it instead of growing its own copy.
+    #   `opex_off_the_sheet` is a READ-ONLY registry over it and `ledger_pnl.ledger_bookings`,
+    #   called by NO money path: its only caller is `commcalc/router._compute_gp`, which publishes a
+    #   comparison figure (`expenses_pl_basis`) and books nothing. `_bump` is its local accumulator.
+    #   WHY IT HAD TO EXIST: measured read-only on production, September 2026, the two reports'
+    #   expense totals differed by exactly the opex no expense sheet carries — Cellfonz 3,161.02 of
+    #   distributor chargebacks, a third tenant 4,685.98 of chargebacks AND -1,290.25 of misc
+    #   charges from the COMMISSION LEDGER (two producers, hence a registry). After it: five of six
+    #   tenant-months tie to $0.00 and the sixth to $0.52 of per-store cent rounding, stated.
+    #   `build_inputs` keeps its own name in EXPECTED_DELTA below for the four lines that now
+    #   dereference this instead of doing it inline; the chargeback dollars it books are
+    #   byte-identical, proven by test_opex_off_the_sheet_one_home.py's
+    #   `test_the_pl_still_books_exactly_what_it_booked_before`.
+    #   Locked by harness_distributor_chargebacks.py §J (71 checks).
+    f"{MOD}/account/coa.py": {"chargeback_expense_by_store", "opex_off_the_sheet",
+                              "opex_off_the_sheet._bump"},
 }
 
 for rel, allowed in EXPECTED_DELTA.items():
@@ -440,7 +462,19 @@ MONEY_MODULE_DELTA = {
                                # each kept their own copy — and engine's did not know `inputs` holds
                                # non-cell side entries. Pure extraction, no arithmetic; locked by
                                # harness_overhead_level_lines.py §6(f).
-                               "stores_in_inputs"}),
+                               "stores_in_inputs",
+                               # +`chargeback_expense_by_store`, `opex_off_the_sheet` and its local
+                               # `_bump` (2026-12-09, §ACCOUNT-03.10) — the full reasoning is beside
+                               # the same names in ALLOWED_NEW above. In short: the first is the READ
+                               # `build_inputs` already did INLINE, lifted out whole so the Gross
+                               # Profit report can dereference it instead of growing its own copy;
+                               # the second is a READ-ONLY registry over it and
+                               # `ledger_pnl.ledger_bookings` whose only caller publishes a
+                               # comparison figure and books nothing. The chargeback dollars
+                               # `build_inputs` books are byte-identical, proven by
+                               # tests/integration/test_opex_off_the_sheet_one_home.py.
+                               "chargeback_expense_by_store", "opex_off_the_sheet",
+                               "opex_off_the_sheet._bump"}),
     f"{MOD}/account/autocompute.py": (set(), set()),
 #   statement_filter.py {aggregate} (2026-12-03, index §ACCOUNT-08, owner report "teh p&l is
 #   showing sept as 295000 gross profit which is wrong") — THE FILTERED STATEMENT SAYS WHETHER ITS
