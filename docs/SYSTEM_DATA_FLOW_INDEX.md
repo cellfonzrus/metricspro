@@ -279,6 +279,7 @@ Primary code homes:
 | CORE-70 | **A gate cannot protect what is already world-readable — and the one that tried closed every public door on our own employee** | Found from OUTSIDE by the daily adversarial access probe (run 340, 2026-12-05, module `billing`), signed in as a real NY LOGISTICS sales rep. `GET /api/v1/billing/public-pricing` answered a stranger **200** and the employee **403 `not_your_access`**; so did `/health`, `/core/signup-status`, `/core/password-policy/public`, and the emailed one-use links an employee opens while signed in — their own HR onboarding, their own Form W-9, any notification download. **85 declared-public operations, 17 of them GETs.** `RepSurfaceMiddleware` is a THIRD, always-on gate over the same requests and it asked only `rep_surface.api_allowed`, the confined employee's own surface, never whether the platform had DECLARED the path public. The class is §CORE-48's exactly — "is this path public" has one home, `tenant_middleware.public_surface_allows`, and a second independent gate did not dereference it — and the refusal bought no protection at all, because every one of those paths is reachable with no credential whatsoever. Why the controls could not see it (every stand-down sweep on the platform asked the STRANGER's question and none asked the employee's), why the stand-down is exactly as wide as the declaration and no wider, and what fails the build if the gate stops asking. ★ NO LOCKOUT ★ |
 | CORE-71 | **A gate that cannot answer is not a gate** | Found from OUTSIDE by the daily adversarial access probe (run 341, 2026-12-06, module `chat`) on a run its own verdict called clean, by sweeping all **186 id-keyed GET operations** as a confined NY LOGISTICS rep with a value no id column can hold. 172 answered an honest `403`; **six answered a masked 500** — three chat paths, two helpdesk, one hr. The discriminator was Postgres' own cast: a uuid-shaped value reached the gate, anything else made PostgREST refuse the filter before `_require_channel_member` could put its question. Nothing leaked and nobody was let in — it fails closed — but a gate whose refusal depends on the store being reachable is NOT the gate the in-process harnesses prove, because every one of them passes a well-formed id. One home `core/stored_id.can_name_a_stored_row`, refusing the identifier's SHAPE before the store is asked, with the SAME refusal an unknown id gets so the status code is never an existence oracle. Seven chokepoints wired, four raw helpdesk filters and two raw hr reads folded into shared reads, and the lock found three siblings the production sweep could not reach. ★ NO LOCKOUT ★ |
 | CORE-72 | **A person-keyed read must learn WHOSE person from the token, never from the request** | Found from OUTSIDE by the daily adversarial access probe (run 342, 2026-12-07, module `closing`) on a run its own verdict called clean — 255 probes, 0 findings — by asking the BLAST-RADIUS question after it. Measured as a real confined sales rep in NY LOGISTICS (the Manan shape), signed in with their own token: `GET /closing/resume` with a COLLEAGUE's name typed into the query string answered `200 {"state": "finished"}` for eleven colleague-days and `turned_away` for a twelfth, and `GET /closing/entry-quality/me` answered about all eleven names the chat directory hands a rep. Both filtered on the typed name; neither asked who held the token, and `/entry-quality/me` was the ONE of the platform's 31 `me / my / mine` routes that did not even take `authorization`. The rule already had ONE HOME and the SUBMIT on the same screen already dereferenced it (`closing/closer_pick.verdict`, §29.7): one mechanism, two reads, and neither asking. One answer now — `_closer_verdict`, asked by `_closer_gate` (write) and `_require_own_person` (reads) — plus the sibling defect it exposed: `may_pick_any({})` is True, so a caller nobody could identify was read as "may act under anybody's name". ★ NO LOCKOUT ★ — a rep still reads their own, a DM still reads the employee they picked. |
+| CORE-73 | **How many requests this platform may serve at once is ONE declared fact — and the reason it could not** | Owner 2026-12-08 19:25 ET, every screen on its loading state: *"Seems the system is down"*, then *"Does it slow down when people do the closing"*, then *"it should be optimized to 1000 stores atleast"*. It was NOT the closing load: the access log shows a clean 21-minute gap and 5-8 people either side, a tenth of the measured capacity, and Postgres never restarted (65 days uptime). `pg_stat_statements` showed 16 HOURS of query time in full-table scans, because `core/feed_read` pages EVERY feed with `ORDER BY id` and ZERO of the 17 tables it pages had an index ending in `id`; the worst, a lookup by IMEI with only `(org_id, period)` to work with, scans all 297,086 rows in 1,452 ms TO RETURN ZERO ROWS on three cores, 15,986 times. PostgREST serves the app through 31 connections, so FIVE people can occupy the pool, pin the CPU and make the edge return 522. And the ceiling that would have been raised in October was the literal `2` in a shell expansion in the Dockerfile, where no code could read it and no build could fail over it. What is the platform's capacity, where does that number live, which of its three terms has the headroom — and what fails the build the day a new feed lands without the index its reader asks for? |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -27883,6 +27884,7 @@ status word rather than a blank that reads as nil.
 | CORE-70 | core |
 | CORE-71 | core, chat, helpdesk, hr |
 | CORE-72 | core, closing |
+| CORE-73 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -64078,3 +64080,220 @@ sign-in; neither is built.
 Cross-references: §COMMCALC-101 (`live_login_offered`, the sibling this sits beside, and the same
 lock) § §COMMCALC-106 (the same class on the live view, the day before) § §COMMCALC-105 (the same
 class on a report filter) § §CORE-17.3i (an absence is never a zero) § §CORE-01.5 (the register).
+
+
+## §CORE-73 HOW MANY REQUESTS THIS PLATFORM MAY SERVE AT ONCE IS ONE DECLARED FACT (owner 2026-12-08, PR #859)
+
+Owner, 19:25 ET, every screen on its loading state: *"Why is the system loading not showing
+anything"* → *"Seems the system is down"* → *"Does it slow down when people do the closing"* →
+*"If that is the case then we need to fix the lag right now we have only 50 stores, what will
+happend if one company with 100 stores comes on board"* → *"150 is just a number it should be
+optimized to 1000 stores atleast"*.
+
+### §CORE-73.0 · What was down, and the ladder that established it in two minutes
+
+Reusable, because the first three probes are each individually misleading:
+
+1. `GET api.metricspro.tech/health` — **no bytes after 40 s** (normally instant). The backend is hung.
+2. `GET <ref>.supabase.co/rest/v1/` with **no key** → a fast `401` in 0.28 s. **This proves nothing
+   about the database** — the edge answers it. Reading it as "Supabase is fine" is the trap.
+3. The same path **with** the service key → hangs, then **HTTP 522** at 90 s. 522 is the edge saying
+   *the origin did not answer*, so the project's own data plane is wedged.
+4. **The discriminator:** run a query against the organisation's OTHER Supabase project — it
+   answered instantly. So: this project only, not Supabase, not the container's network
+   (github.com answered in 0.09 s as a control).
+
+`get_project` reported **`ACTIVE_HEALTHY` throughout**. That field means *not paused*. It is **not**
+evidence that a database serves queries, and must never be quoted as such.
+
+### §CORE-73.1 · It was not the closing load — and ruling that out was the first job
+
+The owner's hypothesis was reasonable and wrong, and saying so required evidence rather than
+reassurance:
+
+| evidence | reading |
+|---|---|
+| `core.access_log`: a clean gap 00:21–00:42Z, nothing recorded | the outage window, 21 minutes |
+| 5–8 distinct people, 20–160 requests/minute either side | a TENTH of the measured capacity |
+| `pg_postmaster_start_time()` = 65 days | Postgres never crashed and never restarted |
+| 305 requests in the single minute at 00:42 | the backlog draining on recovery |
+
+So the platform fell over at a tenth of its capacity, which means capacity was not the constraint.
+
+### §CORE-73.2 · What it was: the shared feed reader's missing index, 16 hours of it
+
+`pg_stat_statements`, the same evening:
+
+| query | calls | total db time | mean | max |
+|---|---|---|---|---|
+| `raw_mi WHERE org,period ORDER BY id` | 315,105 | **30,776 s** | 98 ms | 17.4 s |
+| `raw_payment_detail WHERE org, imei=ANY()` | 15,986 | **23,416 s** | **1,465 ms** | 5.1 s |
+| `raw_payment_detail WHERE org,period ORDER BY id` | 57,152 | 7,030 s | 123 ms | 7.4 s |
+| `vip_invoice_devices WHERE org, serial=ANY()` | 17,657 | 4,524 s | 256 ms | 1.1 s |
+| `raw_mi WHERE org ORDER BY id` | 12,242 | 3,576 s | 292 ms | 2.4 s |
+| `asset_ledger WHERE org ORDER BY id` | 61,898 | 2,258 s | 36 ms | 6.8 s |
+| `core.access_log` INSERT, ONE ROW | **1,541,470** | 1,615 s | 1 ms | 5.6 s |
+
+Measured against live data:
+
+```
+explain analyze select imei,… from commcalc.raw_payment_detail
+ where org_id = <house> and imei = any (array[…3 imeis…]) limit 1000;
+
+Parallel Seq Scan on raw_payment_detail
+  Rows Removed by Filter: 99,029   (x3 workers = the whole 297,086-row table)
+Execution Time: 1452.950 ms        -- to return ZERO rows
+```
+
+**THE MECHANISM.** PostgREST serves the application through exactly **31 connections**
+(`application_name = 'PostgREST 14.5'` in `pg_stat_activity`, connected since Postgres started).
+Each of these scans holds one for 1.5 s while pinning three cores. A handful in flight occupies the
+pool and saturates the CPU; everything else queues behind them, Kong gives up, the edge returns
+522. **Five people can do this.** That is the whole reconciliation of "it looked like an overload"
+with "there was no load".
+
+**THE CLASS, not the instance.** `core/feed_read.read_all` pages **every** feed in the platform with
+`make_query().order("id").range(start, start+999)`. So every paged feed read asks for
+`WHERE org_id [, period] ORDER BY id` — and of the **17** tables it pages, **ZERO** had an index
+starting at `org_id` and ending at `id`. Postgres therefore sorted the whole filtered set on every
+page, and a deep `OFFSET` re-walked everything before it. Fixing only the table that surfaced that
+evening would have left the mechanism in place for the next feed.
+
+**Migration `1153_feed_read_index_coverage.sql`** — 15 indexes over the 10 tables where a scan costs
+something, every statement `CREATE INDEX CONCURRENTLY` so it applies while stores are closing, and
+the **6 it deliberately does not index are named with their row counts and the reason** (19 to 4,268
+rows: Postgres reads the whole table faster than it descends an index, and an index costs something
+on every insert forever). Two shapes: `(org_id, id)` for whole-feed pages, `(org_id, period, id)`
+only where `pg_stat_statements` proves a month-scoped ordered page. Plus two LOOKUP indexes for the
+columns the reader searches by and nothing indexed: `raw_payment_detail (org_id, imei)` and
+`vip_invoice_devices (org_id, serial)` — the latter a near-miss that read as covered, because the
+table **was** indexed on `(org_id, imei)` and the reader looks up by `serial`.
+
+### §CORE-73.3 · The ceiling was invisible, which is why October's fix never shipped
+
+```
+requests in flight = (gunicorn workers) x (threads per worker)
+```
+
+Every endpoint here is a blocking function by deliberate policy (`harness_nav_perf` — an
+`async def` doing blocking I/O stalls the whole event loop, which cost a SEV-1 on 2026-07-30), so
+FastAPI runs each on a thread from the per-worker pool and holds it for the request's entire chain
+of round trips. At the Dockerfile's `-w 2` that is **80 requests in flight for the whole product,
+every tenant together**.
+
+The 2026-10-28 1,000-user load test (`/mnt/project-files/load-test-2026-10-28/`) measured it:
+
+| concurrent users | req/s | slowest page | timed out |
+|---|---|---|---|
+| 100 | 62.1 | 5.1 s | 0 |
+| 200 | 53.8 (**down**) | 27.1 s | 0 |
+| 1,000 @ 2 workers | 26.5 | 46.8 s | **228** |
+| 1,000 @ 4 workers | 45.5 | 46.8 s | **0** |
+
+Throughput falling from 100 to 200 users is congestion collapse. Its recommendation #1 — raise the
+worker count, 1.6× throughput and every timeout gone, **no code change** — sat undone for six weeks,
+because the number lived as the literal `2` inside a shell expansion in `backend/Dockerfile`, where
+no code could read it, no test could assert on it and no build could fail over it. **A fact the
+platform's behaviour turns on, with no home, is a fact nobody owns.**
+
+**ONE HOME: `backend/app/core/capacity.py`.** Pure, standard library only, no I/O, no clock, imports
+nothing from the application. It declares `THREADS_PER_WORKER`, `DEFAULT_WORKERS`,
+`MEASURED_SAFE_WORKERS`, `WORKER_RSS_MB`, `RESERVED_MB`, `DEFAULT_MAX_CONNECTIONS`,
+`WORKER_TIMEOUT_S`, and answers `in_flight`, `max_rps`, `connections_needed`, `pool_is_sufficient`,
+`db_load_is_within`, `describe`, `default_workers`, `request_budget_s`, `gunicorn_flags`,
+`configure_thread_pool`, `resolved_workers`.
+
+Dereferenced four ways, with nothing keeping a copy:
+
+| caller | what it takes |
+|---|---|
+| `backend/Dockerfile` `CMD` | `$(python -m app.core.capacity)` for `-w` and `--timeout`; a `\|\| echo` fallback so a container ALWAYS boots |
+| `app/main.py` `_serving_capacity_startup` | `configure_thread_pool()`, then prints `[capacity] N workers x M threads = …` per worker |
+| `app/core/db_resilience` | `DEFAULT_MAX_CONNECTIONS` floor, `DEFAULT_MAX_KEEPALIVE`, `DEFAULT_TIMEOUT` |
+| `commcalc/month_review.PL_BUDGET_S` | `request_budget_s(share=0.75)` — was a literal `90.0` beside a comment naming `120` |
+
+**TWO INVARIANTS, AND THE MODEL ERROR THAT FOUND THEM.** The first version asserted the connection
+pool had to cover `workers x threads`, which made `default_workers` divide 100 by 40 and **cap every
+machine at two workers — the opposite of the fix.** Caught by the unit test, because the httpx pool
+is **per worker process**:
+
+* **inside a worker** — one connection per THREAD (40). The pool default of 100 is comfortably above
+  it, which is why the load test found the pool was never binding, and why the worker count trades
+  off against MEMORY and not against the pool.
+* **at the database** — `workers x threads` is how many requests can hit PostgREST at once. That
+  ceiling belongs to the instance, so it has **no default here**: an unknown ceiling returns `None`,
+  *unknown*, never *fine*. An absent measurement that reads as a pass is how a platform grows past a
+  limit nobody checked. Pass it as `SUPABASE_CONCURRENCY_CEILING`; measured here as the **31**
+  PostgREST connections.
+
+**THE DEFAULT IS NOW 4, NOT 9.** `2 x CPUs + 1` computes nine on the current container. Only **four**
+was ever measured. Raising concurrent database load ninefold, unasked, on the one component that had
+just stopped answering for reasons not root-caused, is exactly the change not to make
+automatically — so inference stops at `MEASURED_SAFE_WORKERS`, bounded further by memory
+(`~320 MB` a worker; an OOM kill is worse than a queue), and a `WEB_CONCURRENCY` past it is an
+operator's own deliberate call and is **never** overruled.
+
+### §CORE-73.4 · The audit write that doubled the traffic
+
+**1,541,470** single-row inserts into `core.access_log` — the load test's finding 4
+(*"on a cheap endpoint the audit write is half of all the database traffic"*), still unfixed. The
+request path now pays a **list append** — no I/O, no await, no task to schedule — and one insert
+carries the whole interval, drained by the **existing** off-request writer
+(`billing/usage_flush._loop`, extended rather than joined by a second background loop: two loops is
+two answers to *when does buffered work get written*).
+
+Three decisions worth not re-deriving:
+
+* **Its cadence is its own, and tighter than billing's** (`ACCESS_LOG_FLUSH_SECONDS`, 2 s, against
+  the counters' 30 s). Losing a half-minute of usage counters under-bills, which is the right
+  direction to be wrong; losing a half-minute of a forensic trail is not. The loop therefore wakes
+  on the **shortest** interval any buffer asks for and writes each buffer on its own.
+* **The buffer is BOUNDED** (`ACCESS_LOG_BUFFER_MAX_ROWS`, 20,000). On this very evening the
+  database was unreachable for 21 minutes, and an unbounded buffer grows for every request in such a
+  window until the worker is OOM-killed — which loses the buffered rows anyway, **and** the worker.
+* **What it drops is COUNTED and said out loud**, oldest first. An audit trail that quietly loses
+  rows is worse than one that admits a gap, because a gap nobody can see is a gap nobody
+  investigates; and when a gap is unavoidable, the rows worth keeping are the ones closest to
+  whatever is being investigated.
+
+A failed write **restores to the front** and the next tick retries it, so a database blip costs no
+audit row and the trail stays chronological.
+
+### §CORE-73.5 · Locks
+
+`backend/harness_serving_capacity.py` — **43 checks**, six sections:
+
+* **A** the equation and both invariants, including that an unknown database ceiling reads as
+  unknown, that a failing invariant NAMES the setting and the number, and that inference stops at
+  what was measured.
+* **B** the Dockerfile dereferences the home, spells **no** worker count or timeout of its own in
+  what it actually runs, and still always boots.
+* **C** `§C3` — **no module outside `capacity.py` may declare one of these numbers again.** A
+  module-level assignment of 2/4/40/120 to a name reading like capacity fails the build. This
+  platform has shipped the second-copy defect three times (§19.18).
+* **D/E** the audit trail is batched, bounded, loses nothing to a failed write, reports its drops,
+  and is drained by the one off-request writer on its own cadence.
+* **F** — **THE RATCHET.** `F1` pins the premise (`feed_read` still pages on `id`; if that changes
+  the index set is wrong and the build says so). `F5` derives its table list from
+  `data_lineage_registry.all_ingest_tables()` — the existing one home for *which tables receive a
+  feed*, never a hand-kept copy — and fails until **every** commcalc ingest table is either indexed
+  by 1153 or in the reasoned `_EXCUSED` map. `F6` fails if a table is in both lists, because then
+  the reason is stale and nobody would notice.
+
+TDD: 45 unit tests, red before the code —
+`tests/unit/test_how_many_requests_may_be_in_flight_has_one_home.py` (28) and
+`tests/unit/test_the_audit_trail_is_written_in_batches.py` (17).
+
+### §CORE-73.6 · What is NOT answered, stated rather than smoothed over
+
+**Why the origin stopped answering for those 21 minutes rather than merely slowing down.** There was
+no database access while it was down, so there is no `pg_stat_activity` from inside the window, and
+`customer/v1/privileged/metrics` 522'd with everything else. The scans above are a mechanism that
+makes a 522 possible; they are **not** established as the proven trigger. It recovered on its own at
+00:42Z with no restart.
+
+Also unresolved, and a different question: `profit_by_store`'s ~2 s/store is **Python CPU**, not
+database round trips — one `build_inputs_full` then per-scope assembly in memory. It starves a
+WORKER for 55 s on Cellfonz rather than loading Postgres, and at 1,000 stores is ~35 minutes of CPU,
+which no worker count fixes. The remedy is the background build the owner chose on 2026-12-07
+(§COMMCALC-103.7), not capacity.

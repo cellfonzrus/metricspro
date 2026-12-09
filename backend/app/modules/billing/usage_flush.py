@@ -1,6 +1,6 @@
 """THE PLATFORM'S OFF-REQUEST WRITER — turns in-memory buffers into database rows, off the request
 path. Three of them now: the per-module usage counters, the AI usage/audit rows, and since
-2026-12-08 the ACCESS LOG (§CORE-74.2).
+2026-12-08 the ACCESS LOG (§CORE-73.2).
 
 Owner directive 2026-09-05: *"it should bill each call on all modules"*. The counting itself is a dict
 increment in `module_usage.UsageAccumulator` (see that module's docstring for why a row-per-call was

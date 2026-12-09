@@ -1,4 +1,4 @@
-"""HARNESS — HOW MANY REQUESTS THIS PLATFORM MAY SERVE AT ONCE, AND WHY IT COULD NOT (§CORE-74).
+"""HARNESS — HOW MANY REQUESTS THIS PLATFORM MAY SERVE AT ONCE, AND WHY IT COULD NOT (§CORE-73).
 
 OWNER, 2026-12-08, with every screen stuck on its loading state: *"Does it slow down when people do
 the closing"*, then *"we need to fix the lag right now we have only 50 stores, what will happend if
@@ -12,15 +12,15 @@ each of them had already been found once and then quietly un-wired or left undon
      measured it, named it, and recommended raising the worker count — 1.6x throughput, all 228
      timeouts gone, no code change. SIX WEEKS LATER NOTHING HAD BEEN RAISED, because the number
      lived as the literal `2` in a shell expansion in `backend/Dockerfile`, where no code could read
-     it, no test could assert on it, and no build could fail over it. §CORE-74 gives it one home.
+     it, no test could assert on it, and no build could fail over it. §CORE-73 gives it one home.
   2. THE AUDIT WRITE DOUBLED THE TRAFFIC. The same test's finding 4: one insert per request, half of
      all database traffic on a cheap endpoint. Measured on production tonight: **1,541,470** single
-     row inserts into `core.access_log`. §CORE-74.2 batches them.
+     row inserts into `core.access_log`. §CORE-73.2 batches them.
   3. THE OUTAGE WAS NOT THE LOAD AT ALL, and this is the part a harness can protect. 5-8 people were
      online. What the database's own `pg_stat_statements` showed was 16 HOURS of query time spent on
      full-table scans, because of the ONE thing nobody had checked: `core/feed_read` pages EVERY
      feed with `ORDER BY id`, and of the tables it pages, **ZERO of 17** had an index ending in
-     `id`. §CORE-74.3 (migration 1153) adds them and this harness refuses to let a new feed land
+     `id`. §CORE-73.3 (migration 1153) adds them and this harness refuses to let a new feed land
      without the same question being answered.
 
 WHAT THIS HARNESS PROVES
@@ -324,7 +324,7 @@ check("E5 the interval is read from the audit module, so there is no second copy
 
 
 # ── F · the index the shared reader needs ────────────────────────────────────────────────────────
-print("\nF · every paged feed has the index its reader asks for (§CORE-74.3)")
+print("\nF · every paged feed has the index its reader asks for (§CORE-73.3)")
 
 _FR = _read("backend", "app", "modules", "core", "feed_read.py")
 _MIG = _read("database", "migrations", "1153_feed_read_index_coverage.sql")

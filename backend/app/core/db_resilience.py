@@ -114,7 +114,7 @@ log = logging.getLogger("app.core.db_resilience")
 # ── env knobs (bootstrap-time infra, read like MULTI_TENANT_ENFORCE in tenant_middleware) ───────
 DEFAULT_HTTP2 = False               # see mechanics (2): h2 has no idle-socket probe in httpcore
 DEFAULT_KEEPALIVE_EXPIRY = 5.0      # httpx DEFAULT_LIMITS.keepalive_expiry today (pinned, not inherited)
-# DEREFERENCED from the ONE capacity home (§CORE-74) instead of spelled again here. The pool must
+# DEREFERENCED from the ONE capacity home (§CORE-73) instead of spelled again here. The pool must
 # cover this worker's own thread count, because one thread holds one request's round trip; the
 # keepalive ceiling IS that thread count; and the client timeout is the worker timeout, so a round
 # trip can never outlive the worker waiting on it. `max(100, ...)` keeps the measured httpx default

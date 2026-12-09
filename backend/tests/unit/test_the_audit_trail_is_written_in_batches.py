@@ -1,4 +1,4 @@
-"""Unit: one audit row per request became one INSERT per request, which doubled the traffic (§CORE-74.2).
+"""Unit: one audit row per request became one INSERT per request, which doubled the traffic (§CORE-73.2).
 
 The 2026-10-28 load test's finding 4, verbatim: *"on a cheap endpoint the audit write is half of all
 the database traffic (`/core/auth-config` = 1 real read + 1 audit write). At 1,000 users that is

@@ -345,7 +345,7 @@ app.include_router(billing_usage_router, prefix="/api/v1")  # Billing: AI + per-
 def _serving_capacity_startup():
     """Widen this worker's blocking-endpoint thread pool, and SAY what capacity it is running.
 
-    §CORE-74, owner 2026-12-08. Every endpoint here is a blocking function by deliberate policy
+    §CORE-73, owner 2026-12-08. Every endpoint here is a blocking function by deliberate policy
     (`harness_nav_perf`), so FastAPI runs each on a thread from anyio's pool and holds it for the
     request's whole chain of Supabase round trips — which makes `workers x threads` the number of
     requests the whole platform can serve at once. That number was invisible: it lived as a literal
