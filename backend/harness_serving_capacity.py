@@ -333,12 +333,45 @@ check("F1 the shared reader still pages on `id` — the premise the whole index 
       "this changes, the indexes below are the wrong ones and this build must say so",
       'ORDER_KEY = "id"' in _FR and '.order(key).range(' in _FR)
 
+#: THE INDEX SET MIGRATION 1153 CREATES, DECLARED — not a count.
+#: A lower bound on a derived set goes blind the moment a member leaves: `>= 15` is satisfied by any
+#: fifteen, so dropping the IMEI index and adding a different one would pass. Declared this way, an
+#: index that disappears NAMES ITSELF (the subject-set lock, §CORE-42's family, caught exactly this
+#: in my own first version of this check).
+EXPECTED_INDEXES = {
+    # the two measured full-table scans
+    "ix_raw_payment_detail_org_imei",         # 1,465 ms x 15,986 calls — the outage's worst query
+    "ix_vip_invoice_devices_org_serial",      # indexed on imei, looked up by serial
+    # month-scoped ordered pages, proven in pg_stat_statements
+    "ix_raw_mi_org_period_page",              # 30,776 s — the heaviest query in the platform
+    "ix_raw_payment_detail_org_period_page",
+    # whole-feed ordered pages
+    "ix_raw_mi_org_id_page",
+    "ix_raw_payment_detail_org_id_page",
+    "ix_asset_ledger_org_id_page",
+    "ix_prospect_feed_row_org_id_page",
+    "ix_daily_sales_feed_org_id_page",
+    "ix_raw_sales_org_id_page",
+    "ix_flags_org_id_page",
+    "ix_raw_comp_report_org_id_page",
+    "ix_vip_invoice_devices_org_id_page",
+    "ix_commission_ledger_org_id_page",
+    "ix_raw_sales_invoice_org_id_page",
+}
+
 #  Statements only — a comment mentioning `create index` is prose, not a locking DDL.
 _stmts = [ln.strip() for ln in _MIG.splitlines()
           if ln.strip().lower().startswith("create index")]
-check("F2 migration 1153 exists, and EVERY index statement is CONCURRENTLY — a plain CREATE INDEX "
-      "takes a write lock on the table, which at 7pm means the closing screen stops accepting",
-      bool(_MIG) and len(_stmts) >= 15
+_declared = set(_re.findall(r"create index concurrently if not exists (\w+)", _MIG))
+
+check("F2 migration 1153 creates EXACTLY the declared index set — an index that goes missing names "
+      "itself instead of being absorbed by a count",
+      _declared == EXPECTED_INDEXES,
+      f"missing: {sorted(EXPECTED_INDEXES - _declared)}  unexpected: {sorted(_declared - EXPECTED_INDEXES)}")
+
+check("F2b and EVERY index statement is CONCURRENTLY — a plain CREATE INDEX takes a write lock on "
+      "the table, which at 7pm means the closing screen stops accepting",
+      bool(_stmts)
       and all(st.lower().startswith("create index concurrently if not exists") for st in _stmts),
       "; ".join(st[:60] for st in _stmts
                 if not st.lower().startswith("create index concurrently if not exists")))

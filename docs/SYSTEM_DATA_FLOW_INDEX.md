@@ -62171,7 +62171,7 @@ Owner, verbatim: *"In luxelink incentive payout structure it mentions <name> for
 use my name anywhere while declaring anything remove the whole included in this plan but not paid"*,
 and *"the incentive plan is effective Dec 1st not 2027 rename it"*.
 
-### §CORE-74.1 Where the name actually reached an employee
+### §CORE-73.1 Where the name actually reached an employee
 
 Not in code — in DATA. `commcalc.commission_plan.notes` for the LuxeLink plan opened *"Slide 12,
 Zoom deck 17 Nov 2026, plus <name>'s four rulings of 2026-11-30"* and later *"INACTIVE ON PURPOSE
@@ -62180,7 +62180,7 @@ employee-facing document, so a private individual's name was in the pay document
 the two hand-built PDFs in `/mnt/project-files/commission-structure/` contained it; the app-generated
 one did. **Check the DATA before the source when a document says something no file seems to say.**
 
-### §CORE-74.2 The second defect in the same row: seeded prose goes stale silently
+### §CORE-73.2 The second defect in the same row: seeded prose goes stale silently
 
 The same `notes` string also claimed the multiplier thresholds were 15/25 (moved to 20/30 on
 2026-12-02), that the plan was *"INACTIVE ON PURPOSE"* (switched on 2026-12-07) and that it *"does
@@ -62188,7 +62188,7 @@ NOT implement the 50/0/50 installment split"* (shipped 2026-12-03, mig 1143). Th
 false, all rendered to employees as current. Prose describing config, stored BESIDE that config
 rather than derived FROM it, is a second copy — the duplicate defect the index rules forbid, in text.
 
-### §CORE-74.3 The section that was removed, and the model that was not
+### §CORE-73.3 The section that was removed, and the model that was not
 
 `render_pdf` carried a **"Included in this plan but not paid"** section listing a plan's zero-rate and
 `qualifies=false` rules. The owner removed it. **`build_doc` still computes `no_pay_items`** — the API,
@@ -62197,7 +62197,7 @@ model to clear the section would take the disclosure off every surface, so
 `harness_payout_structure.py` §K3 fails the build if the model disappears, and §K2 proves behaviourally
 that a plan carrying unpaid items renders no larger than the same plan without them.
 
-### §CORE-74.4 What is allowlisted, and why each exception is load-bearing
+### §CORE-73.4 What is allowlisted, and why each exception is load-bearing
 
 `harness_owner_name_not_in_declarations.py` forbids the name tree-wide with five documented
 exceptions. The first is the one that matters:
@@ -62219,7 +62219,7 @@ A6 additionally forbids the attribution PHRASINGS (`<name>'s `, `(<name>,`, `(<n
 would still catch but a reviewer would not notice. A3/A4 fail the build on a stale allowlist entry,
 which is how such a list quietly becomes a blanket exemption.
 
-### §CORE-74.5 The sweep's own trap, measured
+### §CORE-73.5 The sweep's own trap, measured
 
 The first pass matched the bare handle with a `\b...@\b` word-boundary pattern, and `@` is not a
 word boundary, so every `<name>@cellfonzrus.com` became `the ownercellfonzrus.com` — including inside
@@ -62228,7 +62228,7 @@ email addresses FIRST, then bare handles.** The pass was reverted and redone rat
 hit-by-hit. A verbatim owner quote naming his own address now reads "the owner's own account" rather
 than a fabricated `owner@` mailbox: **never invent an address that does not exist, even inside a quote.**
 
-### §CORE-74.6 Where the lock runs
+### §CORE-73.6 Where the lock runs
 
 `carrier-vocab-guard.yml`, job **`owner-name-not-in-declarations`** ("A declaration is not attributed
 to the owner by name (index §CORE-73)"), on `pull_request`, `push` and `workflow_dispatch`. It is
