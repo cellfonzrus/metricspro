@@ -14823,13 +14823,16 @@ def _accessory_config_uncached(client, org_id):
     # its (copied) department declaration matched nothing and 3,805 phone lines read as zero.
     # REFUSED rather than trusted when it is not in the platform's allowlist, so a typo cannot
     # silently match nothing — which is the same fake-zero wearing a different hat.
-    from app.modules.commcalc.device_vocabulary import (
-        HOUSE_GATE_FIELD as _HGF, HOUSE_GATE_OP as _HGO, gate_is_declarable as _gate_ok)
-    _bgf = str((_ac.get("box_gate_field") or "")).strip().lower() or _HGF
-    _bgo = str((_ac.get("box_gate_op") or "")).strip().lower() or _HGO
-    _bg_ok, _bg_why = _gate_ok(_bgf, _bgo)
+    # Through the module-scope `_devvocab` alias this file already holds, rather than a local
+    # from-import: the gate's one home is the same module the device vocabulary already comes from,
+    # so a second import name would be a second way to reach one fact.
+    _bgf = (str((_ac.get("box_gate_field") or "")).strip().lower()
+            or _devvocab.HOUSE_GATE_FIELD)
+    _bgo = (str((_ac.get("box_gate_op") or "")).strip().lower()
+            or _devvocab.HOUSE_GATE_OP)
+    _bg_ok, _bg_why = _devvocab.gate_is_declarable(_bgf, _bgo)
     if not _bg_ok:
-        _bgf, _bgo = _HGF, _HGO
+        _bgf, _bgo = _devvocab.HOUSE_GATE_FIELD, _devvocab.HOUSE_GATE_OP
     # Device SET-UP FEE keywords (mig 217 — Package A field, surfaced here so the shared Classification-
     # settings UI can edit it; CONSUMPTION of it — _is_setup_fee / accessory-target folding — lives in
     # Package A). Fetched in its OWN defensive query; missing column/empty → the code default
