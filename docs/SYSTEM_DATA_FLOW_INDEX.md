@@ -62171,6 +62171,17 @@ email addresses FIRST, then bare handles.** The pass was reverted and redone rat
 hit-by-hit. A verbatim owner quote naming his own address now reads "the owner's own account" rather
 than a fabricated `owner@` mailbox: **never invent an address that does not exist, even inside a quote.**
 
+### §CORE-73.6 Where the lock runs
+
+`carrier-vocab-guard.yml`, job **`owner-name-not-in-declarations`** ("A declaration is not attributed
+to the owner by name (index §CORE-73)"), on `pull_request`, `push` and `workflow_dispatch`. It is
+stdlib-only and installs nothing, but it has its OWN job rather than a step inside the
+`carrier-vocab-guard` job, for two reasons: that job's ~300 harnesses share one step whose `tail` can
+hide a verdict (§19.25b), and what this lock guards reaches an EMPLOYEE-FACING document, so a red
+must be readable as itself in the checks list without opening a log. Registered in the derived gate
+index `docs/CI_GATES.md` (§CORE-35), which fails the build if this job is removed or renamed and the
+index is not regenerated.
+
 
 ## §COMMCALC-99. A WARNING THAT NAMES A SETTING MUST REACH THAT SETTING (owner 2026-12-04)
 
