@@ -1,6 +1,6 @@
 """Unit: a CLOSED store keeps its identity, so the months it was open cannot vanish.
 
-Owner ruling 2026-11-16 (Sanjot, verbatim): *"902 is closed for good , it set to inactive"*.
+Owner ruling 2026-11-16 (verbatim): *"902 is closed for good , it set to inactive"*.
 
 THE DEFECT THAT RULING EXPOSED, measured live on production the same day. `902 Ave U` is a LuxeLink
 store that shut. Its October 2026 shifts are still in the roster and its labour still measured at

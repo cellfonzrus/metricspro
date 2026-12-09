@@ -1,6 +1,6 @@
 """HARNESS — A TIER THRESHOLD THAT IS A RATIO, AND THE BOX VOCABULARY A TENANT DECLARES.
 
-OWNER ASK (Sanjot, slide 12 of the LuxeLink Zoom deck, 17 Nov 2026): one plan for both markets —
+OWNER ASK (slide 12 of the LuxeLink Zoom deck, 17 Nov 2026): one plan for both markets —
 "$8.00 a device box, $4.00 a BYOD line, $0.00 an upgrade, accessories at 8% below $60 a box / 12%
 from $60 to $89 / 16% at $90 and above — then a productivity multiplier of x0.75 under 15, x1.00
 from 15 to 24 and x1.15 at 25 and above boxes per 100 SCHEDULED hours, on everything earned above".
@@ -484,7 +484,7 @@ check("R9 two spellings the key refuses to merge stay UNMEASURED rather than gue
 
 section("S. WHICH PLAN GOVERNED THIS SALE — a question about the SALE'S DATE (owner ruling 2026-11-30)")
 
-# Sanjot: *"The old payments will still be paid out from the old engine, which means the system will
+# The owner: *"The old payments will still be paid out from the old engine, which means the system will
 # parallelly generate their old commission to be paid out in the 3rd month."*
 #
 # THE MEASURED DEFECT. `_resolve_plan_for` answers from TODAY's plan table, and the sale-triggered
@@ -496,7 +496,7 @@ section("S. WHICH PLAN GOVERNED THIS SALE — a question about the SALE'S DATE (
 _OLD = {"id": "plan-old", "name": "Total Employee Comp Chicago", "is_active": True,
         "effective_to": "2026-12-31",
         "assignments": [{"scope": "default", "scope_value": "", "priority": 0}]}
-_NEW = {"id": "plan-new", "name": "LuxeLink Performance Plan 2027", "is_active": True,
+_NEW = {"id": "plan-new", "name": "LuxeLink Performance Plan", "is_active": True,
         "effective_from": "2027-01-01",
         "assignments": [{"scope": "default", "scope_value": "", "priority": 0}]}
 _UNDATED = {"id": "plan-undated", "name": "Undated", "is_active": True,

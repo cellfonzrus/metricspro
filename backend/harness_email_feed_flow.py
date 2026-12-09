@@ -1,6 +1,6 @@
 """Proof harness: getting a report emailed in, as a flow somebody can leave halfway (§COMMCALC-07.8).
 
-WHY THIS EXISTS. Sanjot, 2026-12-03: *"give me the steps how i can do this myself in metrics pro …
+WHY THIS EXISTS. The owner, 2026-12-03: *"give me the steps how i can do this myself in metrics pro …
 then make these steps as a work flow in metrics pro in the integrations and uploads … since there
 are a lot of confusion in that module"*. The confusion is structural: the six facts a report needs
 before it is measured are each owned by a different screen, and NOTHING anywhere says how far a

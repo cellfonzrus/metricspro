@@ -154,8 +154,8 @@ def _sale(org, rep, tid):
 
 # ── (A) VZONE'S SHAPE — the roster bridge, declared, with no caller cooperation ───────────────────
 # Roster stores short names; the POS feed rings the full ones (the live pairs from the diagnosis):
-#   Shweta -> Shweta Singh,  SS -> Sanjot Singh,  Mailk -> Jona Sejat,  Anum Khokhar (no bridge)
-VZONE_PAIRS = [("Shweta Singh", "Shweta"), ("Sanjot Singh", "SS"), ("Jona Sejat", "Mailk")]
+#   Shweta -> Shweta Singh,  SS -> the owner Singh,  Mailk -> Jona Sejat,  Anum Khokhar (no bridge)
+VZONE_PAIRS = [("Shweta Singh", "Shweta"), ("the owner Singh", "SS"), ("Jona Sejat", "Mailk")]
 
 
 def vzone_tables():
@@ -167,7 +167,7 @@ def vzone_tables():
             _assign(VZONE, "Shweta"), _assign(VZONE, "SS"),
             _assign(VZONE, "Mailk"), _assign(VZONE, "Anum Khokhar")],
         ("commcalc", "raw_sales"): [
-            _sale(VZONE, "Shweta Singh", "T1"), _sale(VZONE, "Sanjot Singh", "T2"),
+            _sale(VZONE, "Shweta Singh", "T1"), _sale(VZONE, "the owner Singh", "T2"),
             _sale(VZONE, "Jona Sejat", "T3"), _sale(VZONE, "Anum Khokhar", "T4")],
         # Vzone's OWN declarations — the bridge, and sales_source 'legacy'
         ("commcalc", "name_map"): [{"org_id": VZONE, "epay_salesperson": pos, "storeops_name": ros}

@@ -1,7 +1,7 @@
 -- 900_vision_camera_analytics.sql — Vision: live Google Nest camera feeds, customer heat maps,
 -- and voice-transcript employee-behavior analytics.
 --
--- OWNER DIRECTIVE 2026-08-19 (sanjot@): "pull the camera feed from the Google home server in live
+-- OWNER DIRECTIVE 2026-08-19: "pull the camera feed from the Google home server in live
 -- mode and give analytics for the employee behavior use their voice transcript, use the heat map
 -- based on the customers in and out of the store."
 --

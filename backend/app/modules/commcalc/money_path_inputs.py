@@ -16,7 +16,7 @@ indistinguishable from a rep who earned $0.00. Measured live:
 
   * Vzone (`f4f1c16e…`), September 2025, plan "Flat Comission": `GET /commcalc/commission-plans/preview`
     shipped **reps=2 $880.00** where the configured plan pays **reps=4 $1,855.00** — Shweta Singh and
-    Sanjot Singh dropped, in every period checked (Sept 2025, Sept 2026, Oct 2026), because Vzone's
+    The owner Singh dropped, in every period checked (Sept 2025, Sept 2026, Oct 2026), because Vzone's
     roster stores short names (`Shweta`, `SS`, `Mailk`) and the POS feed rings the full ones.
   * Luxelink (`854f6d7b…`), August 2026: the same endpoint shipped **4,117 lines $2,248.69** against
     **11,047 lines $8,729.67** — understated by **$6,480.98** — because the tenant is configured

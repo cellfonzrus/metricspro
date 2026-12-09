@@ -1,6 +1,6 @@
 -- 850_referral.sql — Referral: QR-code customer referrals, activation-gated commission, anti-fraud
 --
--- OWNER DIRECTIVE 2026-08-13 (sanjot@): "A top-of-the-line referral system. Staff create a referral
+-- OWNER DIRECTIVE 2026-08-13: "A top-of-the-line referral system. Staff create a referral
 -- which produces a QR code sent to the REFERRING party. The referred customer comes back to the store,
 -- the QR is scanned, the sale gets done. Once the LINE IS ACTIVATED for the referred customer, an
 -- APPROVAL goes to the referring party that they have generated commission toward the referral, in a

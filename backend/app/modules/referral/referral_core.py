@@ -1,6 +1,6 @@
 """Referral core — the PURE logic behind the QR-referral system and its anti-fraud spine.
 
-OWNER DIRECTIVE 2026-08-13 (sanjot@): staff create a referral → a QR goes to the REFERRING party → the
+OWNER DIRECTIVE 2026-08-13: staff create a referral → a QR goes to the REFERRING party → the
 referred customer comes back, the QR is scanned, the sale is done → once the LINE IS ACTIVATED, an
 approval goes to the referrer that they earned commission (USER-DEFINED amount, USER-DEFINED payout
 date). "Must be FOOLPROOF so nobody can scam the system."

@@ -1,6 +1,6 @@
 """A DECLARED GOAL REACHES THE TARGET SCREENS, AND A MEASURED ONE IS NOT TYPED IN.
 
-OWNER REPORT (Sanjot, 2026-12-03, verbatim): *"im not able to add a target for tablets as a goal in
+OWNER REPORT (the owner, 2026-12-03, verbatim): *"im not able to add a target for tablets as a goal in
 vzone , im sure that is not avaivle in other tenansta also , need to let the user decide what goals
 are tehre rather than have them hard coded"*.
 

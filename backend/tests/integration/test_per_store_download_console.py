@@ -194,12 +194,12 @@ def test_an_allowed_caller_gets_the_password_and_the_view_is_recorded(api_client
     says who looked — written BEFORE the credential is returned."""
     monkeypatch.setattr("app.modules.commcalc.router._require_import_admin",
                         lambda *_a, **_k: None)
-    monkeypatch.setattr("app.modules.commcalc.router._caller_label", lambda *_a: "sanjot@example.com")
+    monkeypatch.setattr("app.modules.commcalc.router._caller_label", lambda *_a: "owner@example.com")
     out = api_client.post(REVEAL, params={"org_id": ORG_A}, json={}).json()
     assert out["ok"] is True and out["password"] == SECRET and out["audited"] is True
     audit = wired.rows("core.credential_reveal_audit")
     assert len(audit) == 1
-    assert audit[0]["revealed_to"] == "sanjot@example.com"
+    assert audit[0]["revealed_to"] == "owner@example.com"
     assert audit[0]["row_id"] == "src-a1" and audit[0]["column"] == "password"
     assert SECRET not in " ".join(str(v) for v in audit[0].values())
 

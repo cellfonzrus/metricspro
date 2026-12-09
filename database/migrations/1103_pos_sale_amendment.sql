@@ -1,7 +1,7 @@
 -- 1103_pos_sale_amendment.sql
 -- A RUNG SALE CAN BE EDITED IN PLACE, KEEPING ITS NUMBER, AND EVERY VERSION IS KEPT.
 --
--- Owner ask 2026-10-29 (Sanjot, verbatim): "im not able to edit the receipt ot add more tiems to teh
+-- Owner ask 2026-10-29 (verbatim): "im not able to edit the receipt ot add more tiems to teh
 -- same rec3ipt". Offered three ways — re-ring under a new number, ring a second sale, or edit in
 -- place keeping the number — he chose **edit in place, same number**, after being told plainly that
 -- it rewrites a tendered record.

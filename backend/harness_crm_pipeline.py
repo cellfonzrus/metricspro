@@ -1,6 +1,6 @@
 """Offline proof (no live DB, no network) for the CRM sales-pipeline package.
 
-OWNER DIRECTIVE 2026-08-12 (sanjot@): a Salesforce-class pipeline + follow-up system with reminders,
+OWNER DIRECTIVE 2026-08-12: a Salesforce-class pipeline + follow-up system with reminders,
 dispositions, and assignment to teammates and outside agencies; plus a permission-gated phone lookup
 that returns everything known about a customer.
 

@@ -1,7 +1,7 @@
 -- 980_platform_operator_console.sql — separate the PLATFORM OPERATOR persona from the tenant persona
 --
--- OWNER DIRECTIVE 2026-09-05 (sanjot@): "Need to separate the super admin access of
--- Sanjot@cellfonzrus.com from Cellfonz r us tenant, make a separate view for the super admin but the
+-- OWNER DIRECTIVE 2026-09-05: "Need to separate the super admin access of
+-- the owner's own account from Cellfonz r us tenant, make a separate view for the super admin but the
 -- option for the super admin to log in to any tenant from it is list of tenants dashboard an option
 -- to log in from there, Tennat billing dashboard will be another module on the super admin side,
 -- what other industry wide super admin controls are missing yet very import do a thorough research

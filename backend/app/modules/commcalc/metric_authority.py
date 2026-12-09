@@ -1,6 +1,6 @@
 """WHICH SOURCE ANSWERS "what did this store-day do" — the one home. PURE (no DB, no network).
 
-THE OWNER'S WORDS (Sanjot, 2026-11-17): *"daily numbers shouold come from the daily sales report i
+THE OWNER'S WORDS (the owner, 2026-11-17): *"daily numbers shouold come from the daily sales report i
 just uploaded"*, and *"let the feed be the authority till all reps are fully trained to enter daily
 data, keep teh switch closed but open later when needed"*.
 

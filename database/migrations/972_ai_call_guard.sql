@@ -1,6 +1,6 @@
 -- 972_ai_call_guard.sql — the SHARED guard for every outbound AI call: budget config + call audit
 --
--- OWNER DIRECTIVE 2026-09-05 (sanjot@), on the control box's fix path: the AI must be
+-- OWNER DIRECTIVE 2026-09-05, on the control box's fix path: the AI must be
 -- "protected from third party misuse of the ai api and only restricted to this module".
 --
 -- WHY THIS IS SHARED AND NOT CONTROL-BOX-SPECIFIC. The platform already makes outbound Anthropic

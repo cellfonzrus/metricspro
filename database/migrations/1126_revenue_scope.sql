@@ -1,7 +1,7 @@
 -- 1126_revenue_scope.sql
 -- DOES MONEY WE COULD NOT CLASSIFY COUNT AS A DAY'S REVENUE — declared per org.
 --
--- OWNER'S ANSWER (Sanjot, 2026-11-17), choosing "Whole day's revenue counts" when asked how
+-- OWNER'S ANSWER (2026-11-17), choosing "Whole day's revenue counts" when asked how
 -- $22,653.31 of his October sales report's unclassified product lines should count toward the day.
 -- And earlier, of his store's daily revenue gate: "that is the total revenue for the day, which ever
 -- sales rep generates the most revenue he get his proportional share of commission".

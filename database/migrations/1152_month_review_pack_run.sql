@@ -1,7 +1,7 @@
 -- 1152_month_review_pack_run.sql
 -- A PACK TOO EXPENSIVE TO BUILD INSIDE A REQUEST IS BUILT OFF IT, ONCE, AND READ BACK.
 --
--- OWNER'S CHOICE (Sanjot, 2026-12-07). Shown three ways to get a complete four-month Month Review
+-- OWNER'S CHOICE (the owner, 2026-12-07). Shown three ways to get a complete four-month Month Review
 -- PDF for a tenant whose books cost nearly a minute a month, he chose **"Build it in the
 -- background"**: *"You press Download, it is prepared and then delivered. Nothing is held up."*
 --

@@ -116,7 +116,7 @@ create table if not exists storeops.payroll_hours_basis_config (
   run_weekday                   integer not null default 2,   -- Wednesday
   variance_tolerance_hours      numeric not null default 0.25,
   -- ── OWNER RULING 2026-10-10: the clock report is a PAY SOURCE, not only a check ──────────────
-  -- Sanjot, verbatim: "if they are clocking out at earlier time from the elevate then it means they
+  -- Owner, verbatim: "if they are clocking out at earlier time from the elevate then it means they
   -- are spending time in store to make extra hours and they ahve no more work to do, use that as the
   -- time used to create payroll and mention on the report why you are doing so."
   --

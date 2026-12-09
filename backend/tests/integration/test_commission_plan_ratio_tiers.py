@@ -19,7 +19,7 @@ WHAT THIS COVERS THAT THE UNIT TESTS CANNOT
   · that the save path round-trips every tier column, because it is delete-then-insert over an
     explicit list and what it omits is WIPED.
 
-THE SLIDE THIS IMPLEMENTS (Sanjot, 17 Nov 2026): $8.00 a device box counted from the POS department,
+THE SLIDE THIS IMPLEMENTS (the owner, 17 Nov 2026): $8.00 a device box counted from the POS department,
 accessories at 8% / 12% / 16% on the rep's own accessory dollars per box, then x0.75 / x1.00 / x1.15
 on their own boxes per 100 scheduled hours.
 """
@@ -766,7 +766,7 @@ def _targets(api_client, *, org=LUXE, period=PERIOD, plan_id=PLAN_ID, rep=None):
 
 
 class TestRepTierTargets:
-    """Sanjot, 2026-12-02: *"in teh system what the targets wil be based on tier 1 2 and 3 to make
+    """the owner, 2026-12-02: *"in teh system what the targets wil be based on tier 1 2 and 3 to make
     it easy for the reps to understand."*"""
 
     def test_the_ladder_is_the_plans_own_tier_rows(self, wired, api_client):
@@ -779,7 +779,7 @@ class TestRepTierTargets:
 
     def test_moving_the_rows_moves_the_targets_with_no_code_change(self, wired, api_client):
         """The claim that makes this one home rather than a second copy: raise the thresholds in the
-        rows, exactly as Sanjot did on 2026-12-02, and every target moves."""
+        rows, exactly as the owner did on 2026-12-02, and every target moves."""
         _seed_draft(wired, boxes=30, hours=100.0)
         def _raise_bar(row):
             if row.get("rule_id") is None and row.get("min_ratio") in (15, 15.0):

@@ -1,6 +1,6 @@
 """Proof harness: AN ARCHIVE WE CANNOT OPEN IS NOT AN EMPTY ARCHIVE — one home (§COMMCALC-102).
 
-WHY THIS EXISTS. Sanjot, 2026-12-07: *"i added a billing invoice as a email ingest from the ups
+WHY THIS EXISTS. The owner, 2026-12-07: *"i added a billing invoice as a email ingest from the ups
 billing which will come every week in a zip pdf file with a password"*. The mail sweep already
 unwrapped `.zip` attachments — and its unwrapper knew nothing about a password, so it called
 `ZipFile.read`, caught the `RuntimeError`, and `continue`d. The weekly invoice would have arrived

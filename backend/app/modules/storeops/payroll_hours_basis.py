@@ -536,7 +536,7 @@ def corrections_apply(day, cfg):
 
 # ── AN INCENTIVE ASKS A NARROWER QUESTION THAN PAY (owner ruling 2026-11-27) ─────────────────────
 #
-# Owner Sanjot, verbatim: *"let the daily cincentive as itonly affects ny logistics bee ffeceive
+# Owner, verbatim: *"let the daily cincentive as itonly affects ny logistics bee ffeceive
 # going forward based on eh acual clock in, if te hours are udpated manuay then we cannot oay for
 # thsose hours"*.
 #

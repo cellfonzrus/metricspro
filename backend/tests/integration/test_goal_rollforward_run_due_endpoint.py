@@ -4,7 +4,7 @@ The DB-free proof (`backend/harness_goal_rollforward.py`) pins the rule and driv
 directly. This pins the half a direct call cannot see: that a REAL request through the REAL
 middleware stack reaches — and is refused at — the right places.
 
-Index §COMMCALC-84, migration 1131. Owner directive 2026-11-25 (Sanjot): "it will be the same if
+Index §COMMCALC-84, migration 1131. Owner directive 2026-11-25: "it will be the same if
 they did not achieve the goal if they met the goal then it will be 10% higher than they achieved",
 with auto-fill chosen for every tenant.
 

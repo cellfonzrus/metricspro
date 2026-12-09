@@ -1,6 +1,6 @@
 """Customer 360 — "type a phone number, see everything we know about this customer".
 
-OWNER DIRECTIVE 2026-08-12 (sanjot@): "once you enter a phone number it should give you total access
+OWNER DIRECTIVE 2026-08-12: "once you enter a phone number it should give you total access
 about that customer if they bought the phone from us, gated by permission who views".
 
 The data already exists, scattered across four modules that were each built for a different question:

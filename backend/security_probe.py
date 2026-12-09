@@ -184,7 +184,7 @@ def rotation_pick(schema, run_index):
 
 
 # ── 1b. THE ACCOUNTS — the ONE home for "who may this run sign in as" ────────────────────────────
-# Sanjot's 2026-11-23 directive: two sales reps from three tenants. That shape is DECLARED in the
+# The owner's 2026-11-23 directive: two sales reps from three tenants. That shape is DECLARED in the
 # environment, never in code, so a fourth tenant or a third rep needs no edit here (RULE TWO: no
 # tenant name, no count, no role literal below).
 #

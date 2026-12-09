@@ -1,6 +1,6 @@
 """Unit: an ENTERED salary figure is checked against the salary the platform MEASURES.
 
-Owner report 2026-11-12 (Sanjot, verbatim): *"in the accoutn module i diod the compute but the
+Owner report 2026-11-12 (verbatim): *"in the accoutn module i diod the compute but the
 expenses are not  showing correctly , they shoudl include the salaries"*.
 
 WHAT WAS ON SCREEN. LuxeLink's October 2026 P&L booked **$54,044.69** of salary against

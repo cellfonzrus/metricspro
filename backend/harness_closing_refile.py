@@ -28,7 +28,7 @@ Proves:
      blank destination, and the same store.
   C. PURE — what the move does: every FOLLOWS row re-keyed, every REVIEW row reported and left
      alone, every STAYS row named and untouched, and the destination's identity taken from the roster.
-  D. BEHAVIOURAL — the REAL endpoint on the REAL store-day: the move Sanjot asked for, its satellites
+  D. BEHAVIOURAL — the REAL endpoint on the REAL store-day: the move the owner asked for, its satellites
      following, the abort he actually hit reproduced verbatim, the dedup key recomposed at the
      destination's grain, and `dry_run` writing nothing at all.
   E. The permission gate — the same one as release; a DM cannot re-file.
@@ -179,7 +179,7 @@ _same = plan(dest="Nostrand")
 check("B3 moving a closing to the store it is already at is refused (not a silent no-op)",
       "same_store" in codes(plan(dest="nostrand")) and "same_store" in codes(_same))
 _taken = plan(destination_closings=[{"id": "r2", "employee_name": "someone else"}])
-check("B4 THE ABORT SANJOT HIT: another rep's closing at the destination store-day refuses the move",
+check("B4 THE ABORT THE OWNER HIT: another rep's closing at the destination store-day refuses the move",
       not _taken["ok"] and "destination_already_closed" in codes(_taken))
 check("B5 the refusal NAMES the day, the store and who holds it — a manager can act on it",
       all(w in _taken["refusals"][0]["message"] for w in ("Utica", "2026-10-10", "someone else")))

@@ -1,6 +1,6 @@
 -- 974_module_usage_metering.sql — per-module usage counters ("bill each call on all modules")
 --
--- OWNER DIRECTIVE 2026-09-05 (sanjot@): "it should bill each call on all modules, nothing is for
+-- OWNER DIRECTIVE 2026-09-05: "it should bill each call on all modules, nothing is for
 -- free, and have an itemized statement for the tenant for a clear visibility".
 --
 -- ══ THROUGHPUT — THE DECISION THIS MIGRATION IS SHAPED BY ═══════════════════════════════════════

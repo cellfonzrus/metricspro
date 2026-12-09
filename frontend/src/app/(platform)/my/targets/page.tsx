@@ -1,7 +1,7 @@
 'use client'
 // MY TARGETS — what tier I am on, and how many more boxes reach the next one (index §COMMCALC-88).
 //
-// OWNER (Sanjot, 2026-12-02): *"in teh system what the targets wil be based on tier 1 2 and 3 to
+// OWNER (the owner, 2026-12-02): *"in teh system what the targets wil be based on tier 1 2 and 3 to
 // make it easy for the reps to understand."*
 //
 // ★ NOT ONE THRESHOLD IS WRITTEN IN THIS FILE ★ Every band, rate, multiplier and box target comes

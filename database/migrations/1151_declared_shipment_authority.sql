@@ -2,7 +2,7 @@
 -- WHEN THE CARRIER'S BILL AND THE TILL DISAGREE ABOUT A DAY'S SHIPMENTS, WHICH ONE PAYS — declared
 -- per org.
 --
--- OWNER'S ANSWER (Sanjot, 2026-12-07), in his own words: *"invocie wins"*. Said of the weekly
+-- OWNER'S ANSWER (2026-12-07), in his own words: *"invocie wins"*. Said of the weekly
 -- carrier billing invoice he asked to have reconciled "and also tied in to teh employee commission
 -- bnased on the shipments for next day . 2day etc and also for payment purposes". The carrier's bill
 -- is what books and what pays.

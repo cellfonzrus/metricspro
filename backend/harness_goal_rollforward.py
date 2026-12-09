@@ -2,7 +2,7 @@
 
 Run: python3 backend/harness_goal_rollforward.py      (exit 0 = every proof holds)
 
-OWNER DIRECTIVE 2026-11-25 (Sanjot, verbatim): "Update the Nov goals for boost same as Oct and set
+OWNER DIRECTIVE 2026-11-25 (verbatim): "Update the Nov goals for boost same as Oct and set
 that as default for tenant as we discussed - it will be the same if they did not achieve the goal if
 they met the goal then it will be 10% higher than they achieved".
 

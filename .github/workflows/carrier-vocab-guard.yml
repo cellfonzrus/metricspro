@@ -3282,6 +3282,10 @@ jobs:
         working-directory: backend
         shell: bash
         run: python3 harness_payout_structure.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The owner's personal name is not how a declaration is attributed (allowlist is explicit; negative control proves the sweep can go red)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_owner_name_not_in_declarations.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # THE MONTH REVIEW PACK PROOF (index §COMMCALC-103) proves the pure half — the window and its
   # part-finished-month default, the TWO comparability floors (absolute 0.10 AND half the window
