@@ -1171,6 +1171,72 @@ check("15x. control — the anchors above are really present in the sources read
       and "collected" in _pu15 and "collected" in _3w15)
 
 
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# §16. A COLUMN NAMED FOR AN EVENT REPORTS WHAT WAS RECORDED AT THAT EVENT — AND A GAP NAMES THE
+#      SIDE IT IS MEASURED AGAINST (owner report 2026-12-08)
+#
+# "Check cash pick for 559! from 11/5 it shows collecting declared 25.94 vs declared — what does
+# that mean I don't see a figure of 25.94 on dm verify I see 25.94 under handed over under cash
+# deposit recon - what is going on"
+#
+# MEASURED (B-559 / 2026-11-05, house org): `amount` 25.94 (`amount_basis` 'pos'), `disposition`
+# 'handed_to_mgmt', `deposit_amount` 0.00 — the hand-over record said $0.00 and the column headed
+# "Handed over" showed $25.94. Two instances of one class:
+#   (1) the pickup screen's chip WORDED the comparison itself ("vs declared"), written when 'pos'
+#       was the only basis, so on the declared basis it named the side the figure already was;
+#   (2) the accountability board summed the DECLARED snapshot into every disposition state.
+# These checks fail the build if either copy comes back.
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+_bn16 = open("app/modules/closing/billpay_netting.py").read()
+_da16 = open("app/modules/closing/deposit_accountability.py").read()
+_rt16 = open("app/modules/closing/router.py").read()
+_pu16 = open("../frontend/src/app/(platform)/closing/pickup/page.tsx").read()
+_dr16 = open("../frontend/src/app/(platform)/closing/deposit-recon/page.tsx").read()
+
+check("16a. the gap's counterpart is worded in ONE home, keyed by the basis in force",
+      "def pos_gap_phrase(" in _bn16 and "GAP_COUNTERPART = {" in _bn16
+      and _bn16.count("GAP_COUNTERPART = ") == 1)
+check("16b. and that home refuses to word a gap that does not exist",
+      'if not res.get("pos_disagrees") or res.get("pos_gap") is None:' in _bn16)
+check("16c. `pos_gap` itself keeps its single definition — only the WORDS follow the basis",
+      _bn16.count('out["pos_gap"] = _r2(_declared_sum - pos)') == 1)
+check("16d. the pickup list SENDS the phrase",
+      'e["billpay_pos_gap_phrase"] = billpay_netting.pos_gap_phrase(_res)' in _rt16)
+check("16e. and the screen RENDERS it instead of wording the comparison itself",
+      "{fmt(Math.abs(e.billpay_pos_gap))} {e.billpay_pos_gap_phrase" in _pu16
+      and "Math.abs(e.billpay_pos_gap))} vs declared" not in _pu16)
+check("16f. each disposition state's collected total comes from the one home, per state",
+      all(k in _da16 for k in ("deposited_collected = _collected_total(",
+                               "handed_collected = _collected_total(",
+                               "undisposed_collected = _collected_total("))
+      and "state_rows[st].append(r)" in _da16)
+check("16g. the state rows are the ones that LEFT the store — an unpicked envelope is in none",
+      'state_rows = {k: [] for k in agg}' in _da16
+      and _da16.count("state_rows[st].append(r)") == 1
+      and 'if st != "unpicked":' in _da16)
+check("16h. the DECLARED totals are untouched beside them — the envelope really was declared to "
+      "hold that, and `picked_total` stays the declared movement figure",
+      '"handed_total": round(agg["handed_confirmed"] + agg["handed_unconfirmed"], 2)' in _da16
+      and '"picked_total": round(picked_total, 2)' in _da16)
+check("16i. a range where nobody recorded a figure reads as ABSENT, never as empty bags",
+      "def sum_collected_total(rows, key):" in _da16 and "return round(sum(vals), 2) if vals else None" in _da16)
+check("16j. the endpoint's own summary DEREFERENCES that fold rather than re-summing it",
+      '_da.sum_collected_total(out, "handed_collected")' in _rt16
+      and '_da.sum_collected_total(out, "deposited_collected")' in _rt16)
+check("16k. the board shows the recorded figure in both columns, through ONE renderer",
+      "recordedFigure(r.handed_collected, r.handed_total)" in _dr16
+      and "recordedFigure(r.deposited_collected, r.deposited_total)" in _dr16
+      and _dr16.count("function recordedFigure(") == 1)
+check("16l. and an uncounted figure is labelled, so a declaration never wears a measurement's "
+      "clothes",
+      "const measured = (b?.measured_rows || 0) > 0" in _dr16 and "· declared" in _dr16)
+check("16m. the GREEN rule is still about disposition, not about an amount",
+      "green = picked_n > 0 and unaccounted == 0" in _da16)
+check("16n. control — the anchors above are really present in the sources read",
+      len(_bn16) > 5000 and len(_da16) > 5000 and len(_rt16) > 100000
+      and len(_pu16) > 10000 and len(_dr16) > 10000)
+
+
 # ── Summary ──────────────────────────────────────────────────────────────────────────────────────
 print(f"\n{len(PASS)}/{len(PASS) + len(FAIL)} checks passed")
 if FAIL:
