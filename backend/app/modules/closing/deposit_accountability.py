@@ -108,6 +108,14 @@ def envelope_state(row):
 ACCOUNTED_STATES = ("deposited", "handed_confirmed")
 
 
+def sum_collected_total(rows, key):
+    """The sum of one collected-total block across the day rows, or None when no day had any such
+    envelope — absence, never a zero that would read as "nothing was in the bags"."""
+    vals = [(r.get(key) or {}).get("collected_total") for r in rows]
+    vals = [v for v in vals if v is not None]
+    return round(sum(vals), 2) if vals else None
+
+
 def day_accountability(pickup_rows):
     """PURE: pickup rows (cash_pickup ∪ billpay_pickup, each optionally tagged kind) → one
     accountability row per (store_code, day), sorted by (day, store). THE GREEN RULE (owner
@@ -147,6 +155,9 @@ def day_accountability(pickup_rows):
         # would be the defect; counting it as a match would hide it; so it is counted as itself and
         # REPORTED, which is the §72 posture for a figure that cannot be measured.
         pickup_not_comparable_rows = 0
+        # THE ROWS OF EACH DISPOSITION STATE, kept so the collected totals below can be asked of
+        # the ONE home per state rather than re-derived here (owner report 2026-12-08).
+        state_rows = {k: [] for k in agg}
         # The verdict is over the envelopes that were actually picked up — an unpicked envelope has
         # not been counted by anybody, and `day_variance` skips a row with no count regardless.
         _dv_day = _day_variance([r for r in rs if envelope_state(r) != "unpicked"])
@@ -165,6 +176,7 @@ def day_accountability(pickup_rows):
                 picked_n += 1
                 agg[st] += amt
                 counts[st] += 1
+                state_rows[st].append(r)
             if r.get("deposit_flagged"):
                 flagged += 1
             if st == "handed_confirmed":
@@ -225,6 +237,24 @@ def day_accountability(pickup_rows):
                 "mgmt_confirmed_by": r.get("mgmt_confirmed_by"),
                 "mgmt_confirmed_at": r.get("mgmt_confirmed_at"),
             })
+        # ── WHAT WAS ACTUALLY RECORDED AT EACH DOOR (owner report 2026-12-08) ───────────────────
+        # Owner, on B-559 / 2026-11-05: *"I don't see a figure of 25.94 on dm verify I see 25.94
+        # under handed over under cash deposit recon - what is going on"*.
+        #
+        # MEASURED: that envelope's declared snapshot is $25.94 and its hand-over record says
+        # $0.00 was handed over. The totals above are sums of `amount` — the DECLARATION — so a
+        # column headed "Handed over" was reporting the expectation, which is the same door defect
+        # §48.10 fixed for the pickup lists and the 3-way recon while this reader stayed behind.
+        #
+        # The declared totals are NOT rewritten: the envelope really was supposed to hold $25.94,
+        # `picked_total` is deliberately the declared movement figure, and the GREEN rule is about
+        # disposition, not amount. These are the RECORDED siblings, asked of
+        # `pickup_actual.collected_total` so the figure and its door come from the one home and
+        # this board can never disagree with the pickup screen about one envelope.
+        deposited_collected = _collected_total(state_rows["deposited"] + state_rows["missing_slip"])
+        handed_collected = _collected_total(state_rows["handed_confirmed"]
+                                            + state_rows["handed_unconfirmed"])
+        undisposed_collected = _collected_total(state_rows["undisposed"])
         unaccounted = counts["missing_slip"] + counts["handed_unconfirmed"] + counts["undisposed"]
         green = picked_n > 0 and unaccounted == 0
         # handed checkbox state (owner: "a check box ... for all the dates of which the cash has
@@ -238,6 +268,10 @@ def day_accountability(pickup_rows):
             "missing_slip_rows": counts["missing_slip"],
             "missing_slip_total": round(agg["missing_slip"], 2),
             "handed_total": round(agg["handed_confirmed"] + agg["handed_unconfirmed"], 2),
+            # THE RECORDED FIGURES, beside the declared ones above (never instead of them).
+            "deposited_collected": deposited_collected,
+            "handed_collected": handed_collected,
+            "undisposed_collected": undisposed_collected,
             "handed": handed_n > 0, "handed_rows": handed_n,
             "confirmed_rows": counts["handed_confirmed"],
             "unconfirmed_rows": counts["handed_unconfirmed"],
@@ -280,6 +314,10 @@ def day_accountability(pickup_rows):
         "picked_total": round(sum(r["picked_total"] for r in rows), 2),
         "deposited_total": round(sum(r["deposited_total"] for r in rows), 2),
         "handed_total": round(sum(r["handed_total"] for r in rows), 2),
+        # The recorded side of the same two doors. None over a range where nobody recorded one, so
+        # an untouched range reads as absence rather than as empty bags.
+        "deposited_collected_total": sum_collected_total(rows, "deposited_collected"),
+        "handed_collected_total": sum_collected_total(rows, "handed_collected"),
         # mig 949 — days with at least one short pickup (actual < declared at pickup time)
         "short_pickup_days": sum(1 for r in rows if r["pickup_short_rows"]),
     }

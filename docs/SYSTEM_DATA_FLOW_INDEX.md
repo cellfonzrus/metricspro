@@ -21905,6 +21905,61 @@ TESTS `tests/unit/test_what_was_collected_asks_every_door.py` (24) +
 `tests/integration/test_the_reports_show_what_was_actually_collected.py` (18 — four tenants, the
 owner's row, cross-tenant isolation both ways, and a tenant with no pickups reading absent).
 
+### 48.11 A COLUMN NAMED FOR AN EVENT REPORTS WHAT WAS RECORDED AT THAT EVENT (owner 2026-12-08)
+
+Owner, verbatim: *"Check cash pick for 559! from 11/5 it shows collecting declared 25.94 vs
+declared — what does that mean I don't see a figure of 25.94 on dm verify I see 25.94 under handed
+over under cash deposit recon - what is going on"*.
+
+**DUPLICATE CHECK.** §48.10 (above) is the one home for "what was collected"; §48.9b is the one
+home for the POS-versus-declared gap. Both were EXTENDED — no new module, no new table, no
+migration, and no second answer to either question.
+
+**MEASURED IN PRODUCTION** (`commcalc.cash_pickup` row `c111d360`, B-559 / 2026-11-05, Harsh Shah,
+house org): `amount` **25.94** on `amount_basis` 'pos', `declared_amount` 25.94, `disposition`
+'handed_to_mgmt', `deposit_amount` **0.00**, `actual_picked_amount` NULL, `deposit_flagged` true.
+Running the real `GET /closing/pickups` for that day returns `cash` **0.00** (drawer 221.00 less
+the rep's declared bill-pay 221.00), `billpay_pos_gap` **25.94**, `billpay_pos_disagrees` true. So
+the $25.94 is the *old POS-netted expectation* for that envelope, and $0.00 is what the hand-over
+record says was handed over. It appears nowhere on DM Verify because DM Verify shows the rep's
+declarations (221.00 / 221.00), neither of which is 25.94.
+
+**THE CLASS, one sentence: a figure that reports a disagreement must name the side it is measured
+against, and a column named for an EVENT must report what was recorded at that event.** Two
+instances:
+
+1. The pickup screen's chip WORDED the comparison itself — a hard-coded `vs declared`, written
+   when `pos` was the only source anybody used. The house org switched to `declared` on
+   2026-12-06 (§48.9b), so the chip named the side the figure already WAS and never named the POS
+   that actually disagreed. HOME: `billpay_netting.pos_gap_phrase(res)` + `GAP_COUNTERPART`, keyed
+   by the basis in force; `pos_gap` keeps its single definition (declared − POS) and only the
+   WORDS follow the basis. The router sends `billpay_pos_gap_phrase`; the screen renders it.
+2. `deposit_accountability.day_accountability` summed the envelope's DECLARED snapshot (`amount`)
+   into every disposition state, so "Deposited" and "Handed over" on Cash Deposit Recon reported
+   the expectation. The same shape runs through B-559's earlier days: 11/02 recorded $2.00 against
+   a $4.66 envelope, 11/03 $230.00 against $233.70, 11/04 $80.00 against $81.46. HOME: the board
+   now asks `pickup_actual.collected_total` once per state — `deposited_collected`,
+   `handed_collected`, `undisposed_collected` per store-day, and
+   `deposit_accountability.sum_collected_total` folds the visible rows for the endpoint's summary
+   (`deposited_collected_total` / `handed_collected_total`, None over a range where nobody recorded
+   one).
+
+**THREE JUDGEMENT CALLS, don't re-derive.** (1) The DECLARED totals are NOT rewritten and
+`picked_total` stays the declared movement figure — the envelope really was declared to hold
+$25.94, and the money posture lives solely in `_cash_position_core`'s knob. (2) The GREEN rule is
+untouched: green is about disposition and confirmation, never about an amount. (3) A stored `0.00`
+IS a measurement (`_recorded`) — 11/08 at the same store has `deposit_amount` NULL, which proves
+the form can leave it blank, so the 0.00 on 11/05 was positively entered.
+
+**NO MIGRATION, NO DATA WRITE.** Every figure was already stored; only the reading and the wording
+changed.
+
+**LOCK** `harness_cash_pickup.py` §16 (14 checks, mutation-tested: reverting the board or the
+screen fails 16f/16g/16i/16k/16l). TESTS
+`tests/unit/test_the_handover_column_reports_the_record.py` (15) +
+`tests/integration/test_the_handover_board_reports_the_record.py` (13 — four tenants, the owner's
+row, cross-tenant isolation both ways, and a tenant with no pickups reading absent).
+
 ## 49. THE CAMERAS WENT DARK AND NOTHING SAID SO — registering vision with the machinery that already existed (owner 2026-10-02)
 
 Owner: *"the cameras are not working live any more — set up a mechanism to check every day if they

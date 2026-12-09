@@ -343,6 +343,38 @@ export default function DepositReconPage() {
 // day "handed over" records the existing handed_to_mgmt disposition on each still-undisposed
 // picked-up envelope (the same POST /pickup/deposit machinery the pickup pages use — no second
 // write path); it is one-way here, like any disposition (undo stays a deliberate act).
+// ── A COLUMN NAMED FOR AN EVENT REPORTS WHAT WAS RECORDED AT THAT EVENT ───────────────────────
+// OWNER REPORT 2026-12-08 (B-559 / 2026-11-05): *"I don't see a figure of 25.94 on dm verify I see
+// 25.94 under handed over under cash deposit recon - what is going on"*. That envelope's DECLARED
+// snapshot is $25.94 and its hand-over record says $0.00 was handed over, so the column headed
+// "Handed over" was showing the expectation. The server now sends the recorded figure beside the
+// declared one, from the one home that asks every door a count can be recorded at
+// (`pickup_actual.collected_total`, index §48.10) — this screen only renders what it is given and
+// never picks a door itself.
+type CollectedBlock = {
+  collected_total: number | null; declared_total: number | null; measured_total: number | null
+  measured_rows: number; unmeasured_rows: number; incomparable_rows: number
+}
+
+// The recorded figure, with the declared one named beside it whenever the two differ, and the word
+// "declared" wherever nobody counted — so a figure nobody measured never wears a measurement's
+// clothes, which is the whole defect being fixed here.
+function recordedFigure(b: CollectedBlock | undefined, declared: number) {
+  const c = b?.collected_total
+  if (c == null) return <span>{fmt(declared)}</span>
+  const measured = (b?.measured_rows || 0) > 0
+  const gap = Math.abs(c - declared) >= 0.005
+  return <>
+    <span>{fmt(c)}</span>
+    {!measured
+      ? <span style={{ color: 'var(--text3)' }} title="Nobody counted this cash — this is the envelope's declared amount, not a measurement">{' '}· declared</span>
+      : <>
+          {gap ? <span style={{ color: 'var(--c-fg-b45309)' }} title={`The envelope was declared to hold ${fmt(declared)}; this is what was recorded as actually collected`}>{' '}· declared {fmt(declared)}</span> : null}
+          {(b?.unmeasured_rows || 0) > 0 ? <span style={{ color: 'var(--text3)' }} title="Some envelopes of this day were never counted, so their declared amount is included above">{' '}· {b?.unmeasured_rows} not counted</span> : null}
+        </>}
+  </>
+}
+
 // CASH SHORT BY DM (owner directive 2026-09-08: "if the cash is short then it should generate a
 // cash short report by DM"). Rendered on the accountability board rather than as a fourth screen:
 // the board's own payload already carries it (`by_dm`), folded server-side from the very rows below
@@ -706,7 +738,7 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
                     <td style={bcell}>{openedCell(r, k)}</td>
                     <td style={bcell}>
                       {r.deposited_rows
-                        ? <span>{fmt(r.deposited_total)}{r.missing_slip_rows
+                        ? <span>{recordedFigure(r.deposited_collected, r.deposited_total)}{r.missing_slip_rows
                             ? <span style={{ color: 'var(--c-fg-dc2626)', fontWeight: 600 }}> · ⚠ {r.missing_slip_rows} no slip</span>
                             : <span style={{ color: 'var(--c-fg-166534)' }}> · slips ✓</span>}
                             {r.flagged_rows ? <span style={{ color: 'var(--c-fg-b45309)' }}> · {r.flagged_rows} flagged</span> : null}</span>
@@ -719,7 +751,7 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
                                : 'No picked-up envelopes without a disposition'}>
                         <input type="checkbox" checked={!!r.handed} disabled={busy || r.handed || !undisposed.length}
                                onChange={() => setHandModal({ row: r, amounts: handoverPrefill(r) })} />
-                        {r.handed ? <span>{fmt(r.handed_total)}</span> : <span style={{ color: 'var(--text3)' }}>{undisposed.length ? 'mark handed' : '—'}</span>}
+                        {r.handed ? <span>{recordedFigure(r.handed_collected, r.handed_total)}</span> : <span style={{ color: 'var(--text3)' }}>{undisposed.length ? 'mark handed' : '—'}</span>}
                       </label>
                     </td>
                     <td style={bcell}>

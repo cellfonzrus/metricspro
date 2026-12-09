@@ -7617,6 +7617,11 @@ def closing_pickups(date: str = "", start: str = "", end: str = "", market: str 
             e["billpay_pos_disagrees"] = (bool(_res.get("pos_disagrees"))
                                           if _res.get("pos_gap") is not None else None)
             e["billpay_pos_gap"] = _res.get("pos_gap")
+            # WHICH SIDE the gap is measured against, worded ONCE in `billpay_netting`
+            # (owner report 2026-12-08: *"it shows collecting declared 25.94 vs declared"*). The
+            # screen renders this phrase; it does not word the comparison itself, which is how a
+            # chip written for the POS basis came to say "vs declared" on the declared basis.
+            e["billpay_pos_gap_phrase"] = billpay_netting.pos_gap_phrase(_res) if _net_on else None
             # What the service fee contributed to the POS basis, so a reader can see the correction
             # instead of a number that silently changed (owner ask 2026-10-03). None when the feed
             # has no store-day at all -- never a zero that reads as "there was no fee".
@@ -9808,6 +9813,11 @@ def deposit_accountability_board(date: str = "", start: str = "", end: str = "",
         "picked_total": round(sum(r["picked_total"] for r in out), 2),
         "deposited_total": round(sum(r["deposited_total"] for r in out), 2),
         "handed_total": round(sum(r["handed_total"] for r in out), 2),
+        # THE RECORDED SIDE of those two doors (owner report 2026-12-08), folded with the module's
+        # own helper rather than re-summed here — one definition, visible rows only, and None over
+        # a range where nobody recorded a figure.
+        "deposited_collected_total": _da.sum_collected_total(out, "deposited_collected"),
+        "handed_collected_total": _da.sum_collected_total(out, "handed_collected"),
         # mig 949 — short-pickup visibility (actual < declared at pickup time), visible rows only
         "short_pickup_days": sum(1 for r in out if r.get("pickup_short_rows")),
     }

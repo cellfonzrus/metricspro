@@ -283,6 +283,10 @@ export default function CashPickupPage() {
     billpay_note?: string | null
     billpay_pos_disagrees?: boolean | null
     billpay_pos_gap?: number | null
+    // WHICH SIDE the gap is measured against, worded by the server's one home. The screen must not
+    // word it itself: a chip written when 'pos' was the only basis said "vs declared" even on the
+    // declared basis, which is the 2026-12-08 report ("collecting declared 25.94 vs declared").
+    billpay_pos_gap_phrase?: string | null
     amount_basis?: { basis: string; recorded: boolean; label: string
                      in_force?: string; stale?: boolean; stale_note?: string } | null
   }
@@ -655,7 +659,7 @@ export default function CashPickupPage() {
                           {e.billpay_pos_disagrees && e.billpay_pos_gap ? (
                             <span style={{ display: 'block', fontSize: 10, fontWeight: 700, marginTop: 1, color: 'var(--c-fg-b45309)' }}
                                   title={e.billpay_note || undefined}>
-                              ±{fmt(Math.abs(e.billpay_pos_gap))} vs declared
+                              ±{fmt(Math.abs(e.billpay_pos_gap))} {e.billpay_pos_gap_phrase || 'vs the other figure'}
                             </span>
                           ) : null}
                         </>}
