@@ -663,26 +663,21 @@ check("6j6 only a grant that says it reaches children does",
       all(not o["also"] for o in _rs.UNIVERSAL_OPS if not o["subtree"])
       and all(_rs.universal_for(c, "GET") is not None
               for o in _rs.UNIVERSAL_OPS if o["subtree"] for c in o["also"]))
-# ★ THE NEIGHBOURHOOD PIN — asked of the REAL route table, which is why this is the check that keeps
-# the fix from un-wiring. Every operation served inside a grant's path or subtree is either granted or
-# named in that grant's `not_mine`. Mount a route under one and this goes red until somebody rules.
-try:
-    from app.main import app as _APP                                      # noqa: E402
-    from app.core import route_table as _RT                               # noqa: E402
-    _served = {(m, p) for m in ("GET", "POST", "PUT", "PATCH", "DELETE")
-               for p in _RT.served_paths(_APP, m)}
-    _hood = _rs.universal_neighbourhood(_served)
-    _declared = {nm for o in _rs.UNIVERSAL_OPS for nm in o["not_mine"]}
-    _unruled = sorted(k for k, granted in _hood.items() if not granted and k not in _declared)
-    check("6j7 ★ every operation the ROUTE TABLE serves inside a universal grant is ruled on — "
-          "granted, or named in that grant's not_mine", not _unruled, _unruled)
-    check("6j8 the neighbourhood is the one the fix measured — 26 granted of 39 served",
-          (sum(1 for v in _hood.values() if v), len(_hood)) == (26, 39),
-          (sum(1 for v in _hood.values() if v), len(_hood)))
-    ctl("6j7 can go red", ("GET", "/api/v1/core/failures") in _served)
-except Exception as _e:                      # pragma: no cover — never pass vacuously
-    check("6j7 the route table could be read at all (a neighbourhood nobody can enumerate is not "
-          "a locked one)", False, repr(_e))
+# ★ THE NEIGHBOURHOOD PIN lives in the PROOF, not here — this file is stdlib-only on purpose (its CI
+# step runs before any dependency is installed) and the pin must read the REAL route table, which
+# needs the app. These two make sure it cannot quietly go missing from there, or from CI.
+_PROOF = read("backend", "harness_rep_surface.py")
+_WF = read(".github", "workflows", "org-scope-guard.yml")
+check("6j7 the neighbourhood pin exists in the proof, reads the REAL route table, compares it with "
+      "the declaration's own answer — and CI runs the proof that holds it",
+      "universal_neighbourhood(" in _PROOF and "from app.main import app" in _PROOF
+      and "served_paths(" in _PROOF and "not_mine" in _PROOF
+      and "harness_rep_surface.py" in _WF)
+check("6j8 …and nothing else re-derives the neighbourhood: universal_neighbourhood has ONE home "
+      "and the proof is its only caller besides this pin's own assertion",
+      RS.count("def universal_neighbourhood") == 1
+      and _PROOF.count("universal_neighbourhood(") == 1)
+ctl("6j can go red", "def universal_for" in RS)
 
 print("\n7. house policy, not a tenant's words")
 check("7a the declaration's executing lines name no tenant, carrier or product",

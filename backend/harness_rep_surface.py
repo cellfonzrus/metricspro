@@ -648,6 +648,59 @@ check("D19 an in-process / tokenless caller is UNRESTRICTED, exactly as before (
       r is None, r)
 
 SR.role_is_self_scoped = _real_self
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\nG. ★ THE UNIVERSAL NEIGHBOURHOOD — asked of the REAL route table (§CORE-75) ★")
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# A universal grant used to be a PATH matched for EVERY METHOD by a SUBTREE matcher, so the route
+# table served operations inside these grants that nobody had declared universal — among them the
+# platform-wide master login-enforcement switch and the six admin operations of the Failure Logs.
+# Found by the access probe on 2026-12-09, as two real confined sales reps.
+#
+# THE DECLARATION cannot prove this on its own: the question is what the APPLICATION SERVES inside
+# each grant, and only the route table knows. So this is the check that keeps the fix from un-wiring
+# — mount a route under a grant and it goes red until somebody rules on it. It lives here, in the
+# proof, because the lock beside it is stdlib-only by design and this needs the app.
+from app.main import app as _APP                              # noqa: E402
+from app.core import route_table as _RT                       # noqa: E402
+
+_SERVED = {(m, p) for m in ("GET", "POST", "PUT", "PATCH", "DELETE")
+           for p in _RT.served_paths(_APP, m)}
+check("G0 the route table could be read at all — a neighbourhood nobody can enumerate is not a "
+      "locked one, so this never passes by being unable to ask",
+      len(_SERVED) > 1000, len(_SERVED))
+_HOOD = RS.universal_neighbourhood(_SERVED)
+_NOT_MINE = {nm for o in RS.UNIVERSAL_OPS for nm in o["not_mine"]}
+_UNRULED = sorted(k for k, granted in _HOOD.items() if not granted and k not in _NOT_MINE)
+check("G1 ★ every operation served inside a universal grant is RULED ON — granted, or named in that "
+      "grant's not_mine. A route mounted under a grant tomorrow fails this check, which is the "
+      "whole point of it",
+      not _UNRULED, _UNRULED)
+check("G2 the neighbourhood is the one the fix measured — 26 granted of 39 served",
+      (sum(1 for v in _HOOD.values() if v), len(_HOOD)) == (26, 39),
+      (sum(1 for v in _HOOD.values() if v), len(_HOOD)))
+check("G3 an exclusion cannot go stale into a lie — every not_mine entry is really served, and "
+      "really refused",
+      all(nm in _HOOD and _HOOD[nm] is False for nm in _NOT_MINE),
+      [nm for nm in _NOT_MINE if _HOOD.get(nm) is not False])
+check("G4 …and every child a subtree grant claims to cover is really served",
+      all(any(p == c for _m, p in _SERVED)
+          for o in RS.UNIVERSAL_OPS if o["subtree"] for c in o["also"]),
+      [c for o in RS.UNIVERSAL_OPS if o["subtree"] for c in o["also"]
+       if not any(p == c for _m, p in _SERVED)])
+check("G5 the eight operations the probe found open are refused, the shell is not (★ NO LOCKOUT ★)",
+      not any(RS.api_allowed(p, m) for m, p in (
+          ("PUT", "/api/v1/core/auth-config"), ("GET", "/api/v1/core/failures"),
+          ("GET", "/api/v1/core/failures/grouped"), ("GET", "/api/v1/core/failures/config"),
+          ("PUT", "/api/v1/core/failures/config"),
+          ("POST", "/api/v1/core/failures/bulk-review"),
+          ("PATCH", "/api/v1/core/failures/{fid}"), ("GET", "/api/v1/core/export-event")))
+      and all(RS.api_allowed(p, m) for m, p in (
+          ("POST", "/api/v1/core/failures"), ("POST", "/api/v1/core/export-event"),
+          ("GET", "/api/v1/core/auth-config"), ("GET", "/api/v1/core/me"),
+          ("POST", "/api/v1/core/me/set-password"),
+          ("GET", "/api/v1/storeops/stores/geo-pins"))))
+
 print("\n" + "=" * 100)
 print("%d passed, %d failed" % (P, F))
 sys.exit(1 if F else 0)

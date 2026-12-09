@@ -64834,8 +64834,10 @@ which no worker count fixes. The remedy is the background build the owner chose 
 **One home:** `backend/app/core/rep_surface.py` — `UNIVERSAL_OPS` (the declaration),
 `universal_for(path, method)` (the only matcher), `universal_neighbourhood(served)` (what the lock
 compares against the route table).
-**Locked by:** `backend/harness_rep_surface_lock.py` §6j (8 checks + a negative control; 3 trip when
-the fix is disarmed).
+**Locked by:** `backend/harness_rep_surface_lock.py` §6j (the declaration's shape and behaviour,
+stdlib-only) **plus `backend/harness_rep_surface.py` §G (the NEIGHBOURHOOD PIN, which needs the real
+app and so lives in the proof step of the same CI job)**. Disarming the matcher trips 3 lock checks,
+5 proof checks and 19 route-level tests; deleting the pin from the proof trips 2 lock checks.
 **Found by:** the daily adversarial access probe, §CORE-42, run of 2026-12-09, module `core`.
 
 ### §CORE-75.1 What the probe measured, and what it was not
@@ -64922,14 +64924,29 @@ an over-broad declaration, not a policy change, and it needs no permission rulin
   `GET /api/v1/core/failures/a-route-that-does-not-exist-yet` — a future child must not inherit a grant.
 - **6j5** an exclusion cannot go stale into a lie: nothing a grant lists as `not_mine` is granted.
 - **6j6** only a grant that says it reaches children does, and every declared child is really served.
-- **6j7** ★ **THE NEIGHBOURHOOD PIN** ★ every operation the REAL route table serves inside a grant's
-  path or subtree is either granted or named in that grant's `not_mine`. **This is the check that keeps
-  the fix from un-wiring**: mount a route under `/core/me`, `/core/failures`, `/storeops/stores` or any
-  other grant and the build goes red until somebody rules on it. Its `except` branch fails the check
-  rather than skipping it, so a route table that cannot be read is never a pass.
-- **6j8** the neighbourhood is the one the fix measured (26 granted of 39 served).
+- **6j7 / 6j8** the neighbourhood pin exists in the proof, reads the real route table, and CI runs
+  the proof that holds it — and `universal_neighbourhood` has ONE home with one caller, so the pin
+  cannot be quietly deleted or duplicated.
 
-Disarming the matcher back to method-blind, subtree-wide trips **3** checks (6j4, 6j5, 6j8).
+**`harness_rep_surface.py` §G — ★ THE NEIGHBOURHOOD PIN ★.** It lives here and not in the lock
+because the lock's CI step is **stdlib-only by design** (it runs before any dependency is installed,
+because an absent gate compiles and ships), while this question can only be asked of the real
+application:
+
+- **G0** the route table could be read at all (>1,000 operations), so the pin never passes by being
+  unable to ask.
+- **G1** ★ every operation served inside a universal grant is RULED ON — granted, or named in that
+  grant's `not_mine`. **This is the check that keeps the fix from un-wiring**: mount a route under
+  `/core/me`, `/core/failures`, `/storeops/stores` or any other grant and the build goes red until
+  somebody rules on it.
+- **G2** the neighbourhood is the one the fix measured (26 granted of 39 served).
+- **G3** an exclusion cannot go stale into a lie: every `not_mine` entry is really served and really
+  refused.
+- **G4** every child a subtree grant claims to cover is really served.
+- **G5** the eight the probe found open are refused and the shell is not (★ NO LOCKOUT ★).
+
+Disarming the matcher back to method-blind and subtree-wide trips **3** lock checks, **5** proof
+checks and **19** route-level tests. Deleting the pin trips **2** lock checks.
 
 ### §CORE-75.5 Every tenant
 
