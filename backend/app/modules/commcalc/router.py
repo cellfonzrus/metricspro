@@ -14811,7 +14811,7 @@ def _accessory_config_uncached(client, org_id):
     box_depts_declared = list(box_depts)
     if not box_depts:
         box_depts = list(_BOX_DEPTS)
-    # WHICH FIELD those values are matched on (mig 1154, §COMMCALC-113). The values above are the
+    # WHICH FIELD those values are matched on (mig 1154, §COMMCALC-115). The values above are the
     # org's own WORDS; this is the platform's own row FIELD NAME, which is why it may carry a house
     # resolution while the values may not (owner directive 2026-10-30 draws exactly that line). The
     # house gate is the POS `department` column matched exactly — what every org's declaration meant
@@ -14982,7 +14982,7 @@ def _accessory_config_uncached(client, org_id):
             # none. For the pay path; see the comment beside `box_depts_declared` above.
             "box_departments_declared": box_depts_declared,
             # Which sale-line field the values above are matched on, and how (mig 1154,
-            # §COMMCALC-113). Both halves of the declaration off the SAME read; `box_gate_refused`
+            # §COMMCALC-115). Both halves of the declaration off the SAME read; `box_gate_refused`
             # is non-empty when the stored gate was not declarable, so a surface can REPORT that
             # rather than quietly behaving as though the house gate were chosen.
             "box_gate_field": _bgf,
@@ -29474,7 +29474,7 @@ def _can_edit_classification(authorization, org_id):
 @router.get("/box-gate-fit")
 def get_box_gate_fit(period: str = "", org_id: str = ORG_ID,
                      field: str = "", op: str = "", values: str = ""):
-    """DOES THIS COMPANY'S BOX DECLARATION ACTUALLY FIT ITS OWN FEED? (index §COMMCALC-113)
+    """DOES THIS COMPANY'S BOX DECLARATION ACTUALLY FIT ITS OWN FEED? (index §COMMCALC-115)
 
     THE WHOLE POINT. Until 2026-12-09 every surface asked "has this company declared box values?"
     and none asked "do they match anything?". Measured live that day: one company's declaration was
@@ -29534,7 +29534,7 @@ def get_accessory_config(org_id: str = ORG_ID):
     return {"departments": c["departments_list"], "categories": c["categories_list"],
             "product_keywords": c["products_list"], "acima_tenders": c["acima_tenders_list"],
             "box_departments": c["box_departments_list"],
-            # BOTH HALVES OF THE BOX DECLARATION (mig 1154, §COMMCALC-113): the values above and the
+            # BOTH HALVES OF THE BOX DECLARATION (mig 1154, §COMMCALC-115): the values above and the
             # sale-line FIELD they are matched on. The screen needs the field to render the mapping
             # at all — a company whose devices are named in a `>>` category path cannot see why its
             # count is zero from a department list alone.
@@ -29574,8 +29574,8 @@ class PutAccessoryConfigIn(LaxModel):
     product_keywords: Any = None
     acima_tenders: Any = None
     box_departments: Any = None
-    box_gate_field: Any = None      # mig 1154 §COMMCALC-113 — which sale-line field, allowlisted
-    box_gate_op: Any = None         # mig 1154 §COMMCALC-113 — how it is matched, allowlisted
+    box_gate_field: Any = None      # mig 1154 §COMMCALC-115 — which sale-line field, allowlisted
+    box_gate_op: Any = None         # mig 1154 §COMMCALC-115 — how it is matched, allowlisted
     setup_fee_keywords: Any = None
     billpay_products: Any = None
     contract_type_map: Any = None
@@ -29624,7 +29624,7 @@ def put_accessory_config(body: PutAccessoryConfigIn, org_id: str = ORG_ID, autho
     # counting then falls back to the code default _BOX_DEPTS).
     row["box_departments"] = ([str(x).strip() for x in (body.box_departments or []) if str(x).strip()]
                               if "box_departments" in body.model_fields_set else cur["box_departments_list"])
-    # WHICH FIELD those values are matched on (mig 1154, §COMMCALC-113). REFUSED at the door when it
+    # WHICH FIELD those values are matched on (mig 1154, §COMMCALC-115). REFUSED at the door when it
     # is not in the platform's allowlist, with the reason, rather than stored and silently matching
     # nothing — a gate that fits nothing is the fake-zero this section exists to stop, and a 400 the
     # operator can read beats a zero they cannot.
@@ -29779,7 +29779,7 @@ def put_accessory_config(body: PutAccessoryConfigIn, org_id: str = ORG_ID, autho
     _new930 = _new313 + ["gp_acc_basis"]
     _new276 = _new930 + ["definition_drives_pay"]
     _new250 = _new276 + ["apply_to_gp"]
-    # mig 1154 (§COMMCALC-113) is the NEWEST, so it is dropped FIRST: before it is applied a save
+    # mig 1154 (§COMMCALC-115) is the NEWEST, so it is dropped FIRST: before it is applied a save
     # carrying the gate columns 500s, and the gate then resolves to the house `department`/`equals`
     # — exactly today's behaviour — so the Classification screen keeps saving either way.
     _new1154 = ["box_gate_field", "box_gate_op"]

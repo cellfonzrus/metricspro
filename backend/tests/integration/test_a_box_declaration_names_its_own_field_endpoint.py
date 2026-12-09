@@ -1,4 +1,4 @@
-"""Integration (§COMMCALC-113): the box declaration's FIELD travels through the real endpoints, and
+"""Integration (§COMMCALC-115): the box declaration's FIELD travels through the real endpoints, and
 the measured fit is reachable from the screen that edits the mapping.
 
 The unit proof pins the predicate and the fit arithmetic. What only the WIRING can prove, and a unit

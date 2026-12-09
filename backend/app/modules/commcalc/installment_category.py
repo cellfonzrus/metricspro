@@ -193,7 +193,7 @@ def _field_value(row, field, catalog_cat=""):
 def line_matches(row, field, op, value, catalog_cat=""):
     """THE ONE MATCHER: does ONE (field, op, value) triple match ONE sale line? PURE.
 
-    Extracted as a public name on 2026-12-09 (index §COMMCALC-113) so that the BOX GATE —
+    Extracted as a public name on 2026-12-09 (index §COMMCALC-115) so that the BOX GATE —
     `device_vocabulary.is_box_line` — can be expressed as one synthetic rule evaluated by exactly
     this matcher, over exactly this module's `_field_value` field vocabulary.
 

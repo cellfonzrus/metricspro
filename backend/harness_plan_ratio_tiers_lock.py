@@ -195,7 +195,7 @@ ok("c2d the signals the department gate consumed are declared, not scattered",
    "classifier is deliberately not shown at line grain")
 ok("c3 …asking for the declaration WITH its basis, so an undeclared org is reported",
    # EITHER accessor carries the basis. `declared_box_gate` SUPERSEDES the narrower one here from
-   # 2026-12-09 (§COMMCALC-113): it returns that same `(values, basis)` pair PLUS the sale-line
+   # 2026-12-09 (§COMMCALC-115): it returns that same `(values, basis)` pair PLUS the sale-line
    # FIELD the values are matched on, because taking the values without the field is how a
    # price-sheet tenant's 3,805 phone lines read as zero. The EXPECTATION is unchanged — the engine
    # must receive the basis and report an undeclared org — only the name that delivers it is wider.

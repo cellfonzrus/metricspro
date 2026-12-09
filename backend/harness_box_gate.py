@@ -1,5 +1,5 @@
 """PROOF + BUILD LOCK — WHICH SALE LINES ARE A BOX is a declaration with a FIELD, and the fit of
-that declaration is MEASURED, never assumed (index §COMMCALC-113).
+that declaration is MEASURED, never assumed (index §COMMCALC-115).
 
 THE DEFECT THIS EXISTS FOR, measured live on 2026-12-09. "Is this sale line a phone / a box" was
 answered by matching one declared list of values against ONE HARD-WIRED ROW FIELD, the POS

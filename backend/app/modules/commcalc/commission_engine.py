@@ -1718,7 +1718,7 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     _box_stamp = None
     if _uses_box_dept:
         # The WHOLE declaration: the org's own values AND the sale-line field they are matched on
-        # (mig 1154, §COMMCALC-113). Taking only the values is how a price-sheet org's 3,805 phone
+        # (mig 1154, §COMMCALC-115). Taking only the values is how a price-sheet org's 3,805 phone
         # lines read as zero — its devices are named in a `>>` category path and every one of its
         # rows carries the same department value, so the field is not a detail, it is half the fact.
         _box_gate = _device_vocab.declared_box_gate(client, org_id)

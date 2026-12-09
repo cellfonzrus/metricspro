@@ -82,7 +82,7 @@ def declared_device_departments_with_basis(client, org_id):
     return tuple(sorted(declared)), DECLARED
 
 
-# ── WHICH FIELD THE GATE READS — the second half of the declaration (index §COMMCALC-113) ────────
+# ── WHICH FIELD THE GATE READS — the second half of the declaration (index §COMMCALC-115) ────────
 # MEASURED LIVE 2026-12-09, and the reason this exists. `is_box_department` below asks the POS
 # `department` column, hard-wired. That is a house assumption about every tenant's FEED SHAPE, and
 # it is false for a tenant whose feed is a carrier price sheet rather than a POS till export:
@@ -238,7 +238,7 @@ def declared_box_gate(client, org_id):
     Both halves of one fact from ONE read: the values the org declared (`basis` DECLARED or
     NOT_DECLARED, as `declared_device_departments_with_basis` reports them, with NO house fallback)
     AND the sale-line field they are matched on. A caller that takes only the values is the defect
-    §COMMCALC-113 closed, so a pay path asks for this and passes `field` / `op` straight through to
+    §COMMCALC-115 closed, so a pay path asks for this and passes `field` / `op` straight through to
     `box_class_of`.
 
     `refused` is non-empty when the org's STORED gate was not declarable — the house gate is used so
@@ -352,7 +352,7 @@ def box_class_of(row, departments, rules, *, catalog_cat="", resolve=None,
     above: the first is the tenant's own vocabulary (§COMMCALC-49.10) and the second is the one
     classifier's rule set, which a caller must load per org rather than assume.
 
-    `field` / `op` say WHICH SALE-LINE FIELD the org's values are matched on (index §COMMCALC-113).
+    `field` / `op` say WHICH SALE-LINE FIELD the org's values are matched on (index §COMMCALC-115).
     They resolve to the house gate — the `department` column, matched exactly — which is what every
     department-shaped tenant means and keeps every existing box count byte-identical. Unlike the
     VALUES they are the platform's own field names rather than any tenant's words, which is why a

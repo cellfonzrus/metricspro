@@ -1,5 +1,5 @@
 """Unit: WHICH SALE-LINE FIELD a company's box declaration is matched on is part of the
-declaration, and the fit of that declaration is MEASURED (index §COMMCALC-113).
+declaration, and the fit of that declaration is MEASURED (index §COMMCALC-115).
 
 Measured live 2026-12-09, which is why this exists. "Is this line a phone" matched a company's
 declared values against ONE HARD-WIRED FIELD, the POS `department` column. For a company whose feed

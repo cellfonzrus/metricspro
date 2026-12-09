@@ -1,6 +1,6 @@
 -- 1154_box_gate_field.sql
 --
--- WHICH SALE-LINE FIELD CARRIES A COMPANY'S DEVICE SIGNAL (index §COMMCALC-113)
+-- WHICH SALE-LINE FIELD CARRIES A COMPANY'S DEVICE SIGNAL (index §COMMCALC-115)
 --
 -- WHY. "Is this sale line a phone / a box" has been answered since migration 218 by matching a
 -- company's declared `accessory_config.box_departments` values against ONE HARD-WIRED ROW FIELD:
@@ -67,12 +67,12 @@ alter table commcalc.accessory_config
     add column if not exists box_gate_op    text;
 
 comment on column commcalc.accessory_config.box_gate_field is
-    'Which sale-line field box_departments values are matched on (index §COMMCALC-113). NULL = the '
+    'Which sale-line field box_departments values are matched on (index §COMMCALC-115). NULL = the '
     'house gate, the POS department column. Allowlisted by device_vocabulary.GATE_FIELDS; a company '
     'whose devices are identified by a category path declares ''category'' here.';
 
 comment on column commcalc.accessory_config.box_gate_op is
-    'How box_departments values are matched on box_gate_field (index §COMMCALC-113). NULL = '
+    'How box_departments values are matched on box_gate_field (index §COMMCALC-115). NULL = '
     '''equals'', which is what every company''s declaration meant before this column existed. '
     'Allowlisted by device_vocabulary.GATE_OPS; a path-shaped field wants ''contains''.';
 
