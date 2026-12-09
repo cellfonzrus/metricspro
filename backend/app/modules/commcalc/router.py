@@ -56359,6 +56359,28 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
             _by_rep = [r for r in _by_rep if in_keyset(_ks, r.get("store"), r.get("store_address"))]
         viewer["stores"] = (None if _ks is None else len(_ks))
 
+    # ── THE STORED `tier` / `tier_source`, SO ONE ANSWER SERVES EVERY SURFACE (§COMMCALC-114) ────
+    # `plan_tier_targets.tier_display` needs these two columns to tell a KPI-tiered tenant (whose
+    # stored tier IS a score) from a plan tenant (whose stored 1.0 is a not-applicable). Read here,
+    # once, org-scoped, so the Rep Incentive table, the exports and the employee dashboard all read
+    # the SAME composed answer instead of each printing `round(tier * 100) + '%'` for themselves.
+    # A period with no calculated rows yet simply yields {} — `tier_display` then answers from the
+    # ladders alone, which is the right answer and not a blank.
+    _stored_tier = {}
+    try:
+        _sr = client.schema("commcalc").table("rep_commissions") \
+            .select("epay_salesperson,storeops_name,tier,tier_source") \
+            .eq("org_id", org_id).in_("period", _pvariants(period)).execute().data or []
+        for _row in _sr:
+            for _k in (_row.get("epay_salesperson"), _row.get("storeops_name")):
+                _kk = str(_k or "").strip().upper()
+                if _kk:
+                    _stored_tier[_kk] = _row
+    except Exception as _e:
+        # A missing column or an unreadable table must not take the targets page down with it: the
+        # ladders are the point of this endpoint and they do not depend on these two columns.
+        print(f"WARN rep-tier-targets stored tier unavailable: {type(_e).__name__}: {_e}")
+
     out_reps, ladders_by_plan, disagreements = [], {}, []
     for r in _by_rep:
         pid = str(r.get("plan_id") or "")
@@ -56409,6 +56431,9 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
             "rep": r.get("rep"), "store": r.get("store"), "market": r.get("market"),
             "plan_id": pid, "plan_name": r.get("plan_name"),
             "quantities": quantities, "standing": st,
+            # The ladder's own metric DEFINITION travels with the row so the display one-home can
+            # name the band in the tenant's own words. Read off the ladder, never re-derived.
+            "metric": pw.get("metric"),
             # THE OWNER'S ACTUAL QUESTION, in the unit the rep controls.
             "boxes_for_next_tier": _tier_targets.units_for_ratio(
                 (st.get("next") or {}).get("min_ratio"), quantities["scheduled_hours"],
@@ -56416,6 +56441,17 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
             "more_boxes_needed": _tier_targets.more_units_needed(
                 (st.get("next") or {}).get("min_ratio"), quantities["boxes"],
                 quantities["scheduled_hours"], scale=_scale) if st.get("next") and _scale else None,
+            # ★ AND THE SAME TWO FIGURES FOR THE **TOP** BAND (owner 2026-12-09) ★ — *"the employee
+            # dashboard shoudl show them how far they are from reaching teh top tier"*. Same two
+            # helpers, same refusals: no hours measured, or already on the top band, yields None
+            # rather than a target computed off hours nobody recorded or a distance of 0.
+            "boxes_for_top_tier": _tier_targets.units_for_ratio(
+                (st.get("top") or {}).get("min_ratio"), quantities["scheduled_hours"],
+                scale=_scale) if st.get("top") and _scale else None,
+            "more_boxes_to_top": _tier_targets.more_units_needed(
+                (st.get("top") or {}).get("min_ratio"), quantities["boxes"],
+                quantities["scheduled_hours"], scale=_scale)
+            if st.get("top") and _scale and not st.get("at_top") else None,
             "rule_standings": [],
         }
         for rl in lad["rule_ladders"]:
@@ -56426,6 +56462,7 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
             _den = quantities.get((_rm or {}).get("denominator"))
             row["rule_standings"].append({
                 "rule_id": rl["rule_id"], "rule": rl["rule"], "metric_key": rl["metric_key"],
+                "metric": rl.get("metric"),
                 "standing": _rst,
                 "target_for_next": _tier_targets.units_for_ratio(
                     (_rst.get("next") or {}).get("min_ratio"), _den, scale=_rsc)
@@ -56434,6 +56471,10 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
                     (_rst.get("next") or {}).get("min_ratio"),
                     quantities.get((_rm or {}).get("numerator")), _den, scale=_rsc)
                 if _rst.get("next") and _rsc else None})
+        # ★ THE ONE COMPOSED ANSWER, stamped here so no surface composes its own (§COMMCALC-114) ★
+        _sv = _stored_tier.get(str(r.get("rep") or "").strip().upper()) or {}
+        row["tier_display"] = _tier_targets.tier_display(
+            row, stored_tier=_sv.get("tier"), tier_source=_sv.get("tier_source"))
         out_reps.append(row)
 
     # THE MANAGER'S HALF (owner, 2026-12-02): 12 of 35 reps silently drawing x1.00 is a management

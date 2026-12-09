@@ -355,6 +355,39 @@ def select_next_tier(tiers, value, basis):
     return best, MEASURED
 
 
+def select_top_tier(tiers, value, basis):
+    """`(tier, reason_code)` — the HIGHEST declared band, i.e. the one there is nothing above. PURE.
+
+    The third sibling of `select_tier` / `select_next_tier`, added 2026-12-09 for the owner's ask
+    that a rep be shown *"how far they are from reaching teh top tier"*. It exists for the same
+    reason the other two do: a dashboard that found the highest threshold by its own comparison
+    would be a second answer to a question the pay path already answers, and the "top" a rep is
+    reaching for would eventually stop being the band that actually pays the most.
+
+    ★ IT DIFFERS FROM ITS SIBLINGS ON PURPOSE, and this is the whole point of the function ★
+    An UNMEASURED rep still gets the band, with their own basis as the reason code. *Which is the
+    highest band on my plan* is a fact about the PLAN and is answerable when *where am I* is not —
+    unlike `select_next_tier`, whose answer depends on a figure that does not exist. What such a rep
+    must not be given is a DISTANCE to it, and that refusal lives in `plan_tier_targets.standing`,
+    where every other "nothing is estimated in place of a measurement" refusal already lives.
+
+    Ordering of the rows decides nothing: the band with the greatest `min_ratio` wins, exactly as
+    `select_tier` picks the greatest one at or below the figure. A row carrying no `min_ratio` is not
+    a band at all (`ratio_rows`) and so can never be the top.
+    """
+    rows = ratio_rows(tiers)
+    if not rows:
+        return None, NO_RATIO_TIERS
+    best = None
+    for t in rows:
+        thr = _num_or_none(t.get("min_ratio"))
+        if best is None or thr > _num_or_none(best.get("min_ratio")):
+            best = t
+    if not basis_is_measured(basis) or value is None:
+        return best, basis
+    return best, MEASURED
+
+
 def _ladder_for(tiers, metric_key, *, rule_id=None):
     """The ratio rows of ONE ladder: the plan-wide ladder (`rule_id` None) or one rule's own.
 
