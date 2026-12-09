@@ -452,7 +452,15 @@ MONEY_MODULE_DELTA = {
                                # followed them is now one dereference of `storeops/labour_cost`.
                                "_wage_measurement", "wages_by_code",
                                "store_resolver", "store_code_to_address",
-                               "_squash_key", "_lead_num_key"},
+                               "_squash_key", "_lead_num_key",
+                               # `opex_off_the_sheet` 2026-12-09: ONE change, and it is a rename of
+                               # three LOCAL import aliases (`_per`/`_msp2`/`_cl2` ->
+                               # `_period`/`_msp`/`_cl`) so they are the binding names
+                               # `module_graph` already records for this file — its three facts hold
+                               # the NAMES, not just the modules, and main went red on two jobs
+                               # because a new function spelled them freshly. No statement, no
+                               # figure and no read changed.
+                               "opex_off_the_sheet"},
                               {"_lcov_mod", "build_inputs.add_comm",
                                "is_side_entry", "statement_lines",
                                "_wage_measurement", "wages_by_code",
