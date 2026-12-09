@@ -400,8 +400,61 @@ check("a total skips an unmeasured figure rather than adding a zero for it",
       PACK["totals"]["months"]["2026-08"]["phone"] == 60)
 check("the P&L total for an unreadable month is None",
       PACK["totals"]["months"]["2026-09"]["pl_net_income"] is None)
-check("the P&L total for a readable month adds the store rows",
-      PACK["totals"]["months"]["2026-11"]["pl_net_income"] == -1857.0)
+check("the P&L total for a readable month is the statement's OWN company figure",
+      PACK["totals"]["months"]["2026-11"]["pl_net_income"] == -56.0)
+check("a payload with NO company scope falls back to the sum of the rows, and SAYS it is a sum",
+      (lambda _p: _p["totals"]["months"]["2026-11"]["pl_net_income"] == -1857.0
+       and _p["coverage"]["profit"]["2026-11"]["company_total_is_a_sum"] is True)(
+          mr.fold(MONTHS, TALLY,
+                  {m: {"stores": v["stores"]} if not isinstance(v, mr.Unreadable) else v
+                   for m, v in PROFIT.items()},
+                  store_key_of=fold_key, field_coverage=COVERAGE, company_label="L")))
+
+# ── L · A TOTAL IS QUOTED FROM THE AUTHORITY THAT PRODUCED IT (owner ruling 2026-12-09) ──────────
+# Measured on production 2026-12-08: this pack's company net income read 195,378.59 for Cellfonz
+# November where `statement()` says 195,378.11, because the total row re-added figures the producer
+# had already rounded to the cent. The deeper half is that `profit_by_store` publishes a
+# `reconciliation` block BECAUSE the store rows need not sum to consolidated — the books hold P&L
+# lines placed at no store — so a sum silently drops them.
+_QUOTED = {m: {"stores": [{"store": "957 Pennsylvania Ave", "revenue": 100.004,
+                           "gross_profit": 100.004, "opex": 0.0, "net_income": 100.004},
+                          {"store": "902 Ave U", "revenue": 100.004,
+                           "gross_profit": 100.004, "opex": 0.0, "net_income": 100.004}],
+               "consolidated": {"scope": "consolidated", "revenue": 200.01, "gross_profit": 200.01,
+                                "opex": 40.0, "net_income": 160.01},
+               "reconciliation": {"reconciles": False, "unexplained": -40.0,
+                                  "why": ["1 P&L line(s) hold money the books place at NO store"]}}
+           for m in MONTHS}
+_qpack = mr.fold(MONTHS, TALLY, _QUOTED, store_key_of=fold_key, field_coverage=COVERAGE,
+                 company_label="Luxelink Wireless LLC")
+_qtot = _qpack["totals"]["months"]["2026-11"]
+check("L1 the company row is the STATEMENT's own figure, not the sum of its rounded parts",
+      _qtot["pl_net_income"] == 160.01 and _qtot["pl_revenue"] == 200.01)
+check("L2 ...including money the books place at NO store, which a sum would drop entirely",
+      _qtot["pl_opex"] == 40.0)
+check("L3 the STORE rows are untouched — each is still its own row in the statement",
+      sorted(r["months"]["2026-11"]["pl_net_income"] for r in _qpack["stores"]
+             if r["months"]["2026-11"]["pl_net_income"] is not None) == [100.0, 100.0])
+check("L4 the pack records that the company row was QUOTED",
+      _qpack["coverage"]["profit"]["2026-11"]["company_total_is_a_sum"] is False)
+check("L5 the producer's own verdict that the gap is unexplained is CARRIED, never dropped",
+      _qpack["coverage"]["profit"]["2026-11"]["company_total_reconciles"] is False
+      and _qpack["coverage"]["profit"]["2026-11"]["company_total_why"])
+check("L6 ...and said in words a manager can act on, naming the month",
+      "November" in _qpack["coverage"]["company_total_note"]
+      and "store rows" in _qpack["coverage"]["company_total_note"])
+check("L7 the DOCUMENT carries that caveat too, so the PDF cannot read tidier than the pack",
+      any("do not add up to the company row" in c
+          for c in mr._caveats(_qpack)))
+check("L8 a month that reconciles raises NO caveat (a warning about nothing teaches a reader to "
+      "skip the list)",
+      not mr.fold(MONTHS, TALLY,
+                  {m: {"stores": [{"store": "957 Pennsylvania Ave", "net_income": 10.0}],
+                       "consolidated": {"net_income": 10.0},
+                       "reconciliation": {"reconciles": True, "why": []}} for m in MONTHS},
+                  store_key_of=fold_key, company_label="X")["coverage"]["company_total_note"])
+check("L9 the SALE-feed totals are still sums — there is no company producer for them",
+      _qtot["phone"] == 56 + 22)
 check("the pack names its own window and company",
       PACK["months"] == MONTHS and PACK["latest"] == "2026-11"
       and PACK["previous"] == "2026-10" and PACK["company"] == "Luxelink Wireless LLC")
