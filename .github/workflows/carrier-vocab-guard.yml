@@ -2730,6 +2730,17 @@ jobs:
       - name: Run the closing-source lock (one registry, one read, one resolver, one writer, four dereferencing callers, house default unchanged — index §19.39)
         working-directory: backend
         run: python3 harness_closing_source_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # index §CLOSING-04 — A CLOSING ASKS A REP FOR A COUNT, NEVER FOR A READING (owner report
+      # 2026-12-09; store 559, 2026-11-09: $422.00 declared against $342.37 on the POS screen). The cash
+      # in the envelope is a COUNT only a human can make; "how much of it was rung as a bill payment" is a
+      # READING only the POS can make, and it has ONE home in the tenant's own declared classification
+      # (`commcalc.metric_recon.pos_billpay_cash` over `_billpay_sales_by_store_day`). This lock fails the
+      # build if the derived-closing sweep, the rep-facing prefill or `derive_row` stops dereferencing it,
+      # if `derive_row` writes a fabricated $0.00 bill-pay leg again, if the prefill widens into the tender
+      # figure the close gate protects, or if a second POS vocabulary appears. Stdlib-only, DB-free.
+      - name: Run the POS bill-pay reading lock (one home, three dereferencing callers, no tender figure in the rep-facing prefill, no second POS vocabulary — index §CLOSING-04)
+        working-directory: backend
+        run: python3 harness_closing_pos_billpay.py | tee -a "$GITHUB_STEP_SUMMARY"
       # index §19.42 — THE SERVICE FEE ON A BILL PAYMENT IS NOT AN ACTIVATION (owner report 2026-10-03).
       # "Which product_desc is the bill-payment service fee" has ONE home (commcalc/epay_fee_recon.py over
       # the per-org mig-1045 column) and the Sales Report's "could this have been an activation?" predicate

@@ -228,6 +228,15 @@ export default function ClosingSubmitForm({ defaultEmployeeName = '', onSubmitte
   // nothing is never carried (it would look blank yet still be submitted). DERIVED, not copied into state by an
   // effect: it applies while the rep has not touched the picker; clearing the picker keeps it clear.
   const [nameTouched, setNameTouched] = useState(false)
+  // The POS's own bill-pay cash reading, KEYED BY THE STORE-DAY IT IS ABOUT (the same shape as
+  // `coachFor` above). Keyed rather than cleared, so switching store or date can never show the
+  // previous store-day's figure while the new one is still in flight, and so the effect below never
+  // calls setState in its own body. `cash: null` = the declared home has not answered for that
+  // store-day — absence is not zero.
+  const [billpayFor, setBillpayFor] = useState<{ key: string; cash: number | null }>({ key: '', cash: null })
+  // Whether the rep has typed in the bill-pay cash box themselves. A prefill never replaces
+  // a person's own entry.
+  const [billpayTouched, setBillpayTouched] = useState(false)
   const prefillName = useMemo(() => {
     const want = (defaultEmployeeName || '').trim().toLowerCase()
     if (!want) return ''
@@ -413,6 +422,51 @@ export default function ClosingSubmitForm({ defaultEmployeeName = '', onSubmitte
     api(`/api/v1/closing/envelope-config${f.store_code ? `?store_code=${encodeURIComponent(f.store_code)}` : ''}`)
       .then((d: { effective?: { require_photo_if_cash?: boolean } } | null) => setEnvCfg(d?.effective || {})).catch(() => setEnvCfg({}))
   }, [f.store_code])
+  // ── THE BILL-PAY CASH READING IS NOT TYPED (owner report 2026-12-09) ──────────────────────────
+  //    Store 559, 2026-11-09: $422.00 declared against $342.37 on the POS screen, and every pickup
+  //    and deposit gap below it unreadable as a result.
+  //
+  //    The form asks the rep for two different KINDS of fact and used to treat them the same. The
+  //    cash in the envelope is a COUNT — only a human can make it. "How much of that cash was rung
+  //    as a bill payment" is a READING — only the POS can make it, so a rep typing it is copying a
+  //    screen or guessing. So the reading arrives from the server, dereferenced from the tenant's
+  //    OWN declared bill-pay classification (GET /closing/pos-billpay, index §29.14).
+  //
+  //    IT PRE-FILLS, IT DOES NOT LOCK. The rep can still correct it: a feed that has not landed
+  //    yet, or a figure they can see is wrong, must not be a wall. What it never does is replace
+  //    something the rep already typed — `billpayTouched` below — because overwriting a person's
+  //    own entry is how a form loses money silently.
+  //
+  //    ABSENCE IS NOT ZERO. `billpay_cash: null` means the declared home has not answered for this
+  //    store-day (at closing time the feed often has not landed), and then NOTHING is pre-filled
+  //    and the note says so. Pre-filling a $0.00 would be accepted without looking, which is worse
+  //    than asking.
+  //
+  //    THIS IS NOT A HOLE IN THE CLOSE GATE. The gate tells a rep only the DIRECTION of a cash
+  //    mismatch and never the amount, so a rep cannot back-fit a count to the POS. A reading has no
+  //    second opinion to back-fit, which is the whole reason retyping it is the defect — and the
+  //    endpoint is locked (harness_closing_pos_billpay.py §L) so it can never widen into the count.
+  const billpayKey = f.store_code && f.close_date ? `${f.store_code}|${f.close_date}` : ''
+  useEffect(() => {
+    if (!billpayKey) return
+    let dead = false
+    const [store, day] = billpayKey.split('|')
+    const qs = new URLSearchParams({ store_code: store, close_date: day })
+    api(`/api/v1/closing/pos-billpay?${qs.toString()}`)
+      .then((d: { billpay_cash?: number | null; basis?: string } | null) => {
+        if (dead) return
+        const cash = d && typeof d.billpay_cash === 'number' ? d.billpay_cash : null
+        setBillpayFor({ key: billpayKey, cash })
+        if (cash !== null && !billpayTouched) set({ epay_on_cash: cash.toFixed(2) })
+      })
+      .catch(() => { if (!dead) setBillpayFor({ key: billpayKey, cash: null }) })
+    return () => { dead = true }
+    // `billpayTouched` is deliberately NOT a dependency: a rep who has typed keeps their figure for
+    // the rest of the entry, and re-running this effect the moment they type would fight them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billpayKey])
+  const posBillpay = billpayKey && billpayFor.key === billpayKey ? billpayFor.cash : null
+
   // (The logged-in user's name prefill is DERIVED above — `employeeName` — rather than copied in here.)
 
   const loadRecent = useCallback(() => {
@@ -717,8 +771,17 @@ export default function ClosingSubmitForm({ defaultEmployeeName = '', onSubmitte
             say Bill Payments, already included above." */}
         {!closingHidden.has('bill_payments') && (<>
         <SectionLabel>Bill Payments, already included above (NOT added to the total)</SectionLabel>
+        {/* Say where the figure came from, or that it is not available — never leave the rep guessing
+            whether a filled box is the POS's answer or last entry's leftover. */}
+        {f.store_code && f.close_date && (
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>
+            {posBillpay !== null
+              ? `${procName} on Cash is filled in from the POS sales feed for this store and day (${fmt(posBillpay)}). Correct it if you can see it is wrong.`
+              : `The POS sales feed has nothing for this store and day yet, so ${procName} on Cash is yours to enter.`}
+          </div>
+        )}
         <Row>
-          <Field label={`${procName} on Cash $`}><input style={inp} inputMode="decimal" value={f.epay_on_cash} onChange={e => set({ epay_on_cash: e.target.value })} placeholder="0.00" /></Field>
+          <Field label={`${procName} on Cash $`}><input style={inp} inputMode="decimal" value={f.epay_on_cash} onChange={e => { setBillpayTouched(true); set({ epay_on_cash: e.target.value }) }} placeholder="0.00" /></Field>
           <Field label={`${procName} on Credit $`}><input style={inp} inputMode="decimal" value={f.epay_on_credit} onChange={e => set({ epay_on_credit: e.target.value })} placeholder="0.00" /></Field>
           <Field label={`${procName} on Financing / ${finName} $`}><input style={inp} inputMode="decimal" value={f.epay_on_acima} onChange={e => set({ epay_on_acima: e.target.value })} placeholder="0.00" /></Field>
         </Row>

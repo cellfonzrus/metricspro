@@ -2693,6 +2693,60 @@ def closing_resume(store_code: str = None, employee_name: str = None, close_date
             "last_try_at": last.get("created_at")}
 
 
+@router.get("/pos-billpay")
+def closing_pos_billpay(store_code: str = "", close_date: str = "",
+                        authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """WHAT THE POS SAYS this store-day's BILL-PAY CASH was — so the rep stops retyping a reading.
+
+    OWNER REPORT 2026-12-09 (store 559, 2026-11-09: $422 declared against $342.37 on the POS screen).
+    A closing asks the rep for two different KINDS of fact and the form treats them the same:
+
+      · `t_cash` is a COUNT. Only a human can make it, by counting the envelope.
+      · `epay_on_cash` is a READING of how much of that cash was rung as a bill payment. Only the
+        POS can make it. A rep typing it is copying a screen, or guessing.
+
+    This endpoint hands back the reading, and NOTHING ELSE. It is DEREFERENCED from the one home —
+    `_sales_billpay_for_days` over the tenant's OWN declared bill-pay classification, folded by
+    `commcalc.metric_recon.pos_billpay_cash` (which adds the customer service-fee cash leg) — so the
+    form, the derived closing and `/closing/epay-recon` cannot end up quoting three different figures.
+
+    WHAT THIS DELIBERATELY DOES NOT RETURN, and why the distinction is not a loophole in the close
+    gate. The gate tells a rep only the DIRECTION of a cash mismatch and never the amount, so a rep
+    cannot back-fit a count to the POS (`_REP_MISMATCH_RETRY`, `/closing/resume`'s docstring). That
+    protects a COUNT. There is nothing to back-fit here: a reading has no second opinion, which is
+    the whole reason retyping it is the defect. So this answers the bill-pay legs and never a tender
+    figure, a day total, an expected cash amount or a variance — `harness_closing_pos_billpay.py` §L
+    fails the build if a tender or variance key ever appears in this response.
+
+    ABSENCE IS NOT ZERO: `billpay_cash` is None when the declared home has nothing for this
+    store-day (the feed has not landed yet, which at closing time is ordinary), and the form then
+    asks the rep rather than pre-filling a $0.00 they would accept without looking.
+    """
+    require_org(org_id)
+    d = _date(close_date) or _biz_today_iso()
+    code = (store_code or "").strip()
+    if not code:
+        return {"store_code": None, "close_date": d, "basis": "none", "billpay_cash": None,
+                "source": "none"}
+    client = sb()
+    # A rep may only ask about a store inside their own span, exactly as every other store-scoped
+    # read in this module does (`scope_keyset` / `in_keyset`).
+    from app.modules.storeops.router import scope_keyset, in_keyset
+    ks = scope_keyset(authorization, org_id)
+    if ks is not None and not in_keyset(ks, code, None):
+        raise HTTPException(403, "that store is not in your span")
+    try:
+        slots, source, ckey = _sales_billpay_for_days(client, org_id, [d])
+        from app.modules.commcalc import metric_recon as _mr_bp
+        cash = _mr_bp.pos_billpay_cash(slots.get((ckey(code), d)))
+    except Exception:
+        cash, source = None, "none"
+    return {"store_code": code, "close_date": d,
+            "billpay_cash": cash,
+            "basis": ("feed" if cash is not None else "none"),
+            "source": source}
+
+
 @router.patch("/row/{row_id}")
 def update_row(row_id: str, updates: dict, org_id: str = ORG_ID):
     allowed = ("store_cash", "store_cc", "epay_cash", "epay_cc", "acc_sale", "other_account",
@@ -13016,6 +13070,22 @@ def _derive_closing_day(client, org_id: str, date: str, dry_run: bool = False) -
     day = _b2b_day(client, org_id, date)
     by_store = day.get("by_store") or {}
     counts = day.get("counts") or {}
+    # ── THE BILL-PAY (ePay) CASH LEG (owner report 2026-12-09) ───────────────────────────────────
+    #    `epay_on_cash` is a POS READING, not a count, and until today every derived row wrote it as
+    #    a literal 0.00 — so a derived store's ePay recon compared a declared zero against real bank
+    #    deposits. DEREFERENCED, never re-derived: `_sales_billpay_for_days` is the shared reader
+    #    over the tenant's OWN declared bill-pay classification, and `metric_recon.pos_billpay_cash`
+    #    is the one home that folds its cash leg together with the customer service-fee cash. A
+    #    store-day the home has nothing for stays None — absence is not zero, and `derive_row`
+    #    writes it as SQL NULL so the recon can tell the two apart.
+    _bp_slots, _bp_source, _bp_ckey = _sales_billpay_for_days(client, org_id, [date])
+    from app.modules.commcalc import metric_recon as _mr_bp
+
+    def _billpay_cash_for(code):
+        try:
+            return _mr_bp.pos_billpay_cash(_bp_slots.get((_bp_ckey(code), date)))
+        except Exception:
+            return None
     stores = (client.schema("storeops").table("stores").select("store_code,address,is_active")
               .eq("org_id", org_id).execute().data) or []
     codes = _da_src.expected_store_codes(stores)
@@ -13038,7 +13108,8 @@ def _derive_closing_day(client, org_id: str, date: str, dry_run: bool = False) -
     for code in plan["derive"]:
         body = _closing_src.derive_row(org_id, code, date, by_store.get(code), counts.get(code),
                                        {"store_address": addr.get(code),
-                                        "sfid": sfid_of.get(code) or None}, now_iso=now)
+                                        "sfid": sfid_of.get(code) or None}, now_iso=now,
+                                       billpay_cash=_billpay_cash_for(code))
         rows_here = existing.get(code) or []
         mine = [r for r in rows_here
                 if r.get("derived_at") or r.get("source") == _closing_src.DERIVED_ROW_SOURCE]
@@ -13061,6 +13132,9 @@ def _derive_closing_day(client, org_id: str, date: str, dry_run: bool = False) -
         wrote.append(code)
     return {"date": date, "org_id": org_id, "dry_run": bool(dry_run),
             "b2b_has_data": bool(day.get("has_data")),
+            # WHICH side answered the bill-pay leg, so a run that wrote NULLs says why rather than
+            # looking like a day with no bill payments anywhere.
+            "billpay_source": _bp_source,
             "derived_stores": len(plan["derive"]), "rep_entry_stores": len(plan["rep_submits"]),
             "wrote": wrote, "updated": updated, "unchanged": unchanged,
             "kept_manual": kept_manual, "skipped": plan["skipped"]}

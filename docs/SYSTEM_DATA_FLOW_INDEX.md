@@ -141,6 +141,7 @@ Primary code homes:
 | CORE-19 | **A test is a gate, or it is a file** | "We need to define all development we do to follow the following: unit testing, integration testing, test-driven development. What runs a test in this repo, what stops a test reaching the live database when there is no staging one, and what fails the build the day the framework quietly comes undone?" |
 | CORE-20 | **A request path is not evidence of which route it reached** | "Act as a security agent and find the vulnerability in the code. Which paths does the platform let through without a login, what declares that list, and what stops a route the list never meant to name from satisfying it?" |
 | CLOSING-02 | **A declared category names what in the sales feed should agree with it** | "Add a field in as no of edge for total and no of financicing in thr daily closing for all employees to declare along with the $amount of edge and acima as they get paid for each transcoding they do, this would then be checked with our system if our system is capturing the sales as declared by the sales rep." Which half of that already existed as config, what had no home at all, and what stops the next category from being checked against a number nobody measured? |
+| CLOSING-04 | **A closing asks a rep for a COUNT; it must never ask for a READING** | "The rep declared $422 of bill-pay cash and the POS screen said $342.37 — which of the two is a figure a human can make, who told the rep to type the other one, and why did a derived closing write that leg as a literal $0.00 for every store-day while the recon below it compared that zero against real bank deposits?" |
 | CLOSING-03 | **A closing form asks for what the TENANT declared, on the phone too** | "Make scheduling and hr with store vista and closing live in the app also" — the store's own daily closing existed only on the web; the phone had the DM's sign-off and nothing to sign off. Every field on that form is a tenant declaration with real money on it, so what stops a phone build from showing one tenant's tender names to another, or routing a per-person money figure into a store-level tally? |
 | STOREOPS-06 | **A sensitive answer has three states, and a blank box is not one of them** | "Make scheduling and hr with store vista and closing live in the app also" — a rep had no phone surface for their own HR record at all. The server deliberately never echoes a sensitive stored answer back, so on the phone a blank box means *we are not telling you*, not *unanswered*: who owns that distinction, and what stops a screen from nagging a rep about a form they already filled — or letting a required field through unfilled? |
 | CORE-21 | **An in-process cache keyed by something a client can mint is bounded by construction** | "Simulate a thousand users and see what breaks. What does the platform keep in each worker's memory while they are signed in, what decides when an entry leaves, and what fails the build the day a new cache ships without a bound?" |
@@ -27707,6 +27708,7 @@ status word rather than a blank that reads as nil.
 | CLOSING-01 | closing |
 | CLOSING-02 | closing |
 | CLOSING-03 | closing |
+| CLOSING-04 | closing |
 | 15.1 | notify |
 | 15.2 | notify |
 | 15.3 | notify |
@@ -64211,3 +64213,97 @@ sign-in; neither is built.
 Cross-references: §COMMCALC-101 (`live_login_offered`, the sibling this sits beside, and the same
 lock) § §COMMCALC-106 (the same class on the live view, the day before) § §COMMCALC-105 (the same
 class on a report filter) § §CORE-17.3i (an absence is never a zero) § §CORE-01.5 (the register).
+
+
+## §CLOSING-04. A CLOSING ASKS A REP FOR A COUNT; IT MUST NEVER ASK FOR A READING (owner report 2026-12-09)
+
+Reported while reconciling cash at store **559** for **2026-11-09**: the rep declared **$422.00** of
+bill-pay cash and the POS screen said **$342.37**, and every pickup and deposit gap below it was
+unreadable as a result. The owner's ask was to automate the daily closing with Power Automate.
+
+### CLOSING-04.1 THE CLASS, named rather than the instance
+
+A closing collects two different KINDS of fact and the form treated them identically:
+
+| field | what it is | who can answer it |
+| --- | --- | --- |
+| `t_cash` | the physical cash in the envelope | **only a human**, by counting |
+| `epay_on_cash` | how much of that cash was rung as a bill payment | **only the POS** |
+
+`epay_on_cash` is a **reading**, not a count. A rep has no independent way to know it — they are
+copying a screen or guessing — so the defect is not *how* the number is collected but *that it is
+asked for at all*. No automation of the typing fixes a retyped reading; removing the typing does.
+
+**This is why Power Automate on a store PC is the wrong tool for the closing itself.** The POS
+figures already reach the platform daily through the B2BSoft `daily_sales_feed`; a flow reading the
+X-report and posting it would be a SECOND path answering a question the platform already answers —
+the duplicate-path defect the house rules forbid — and it would serve only stores on one POS, which
+the 2026-10-30 all-tenants rule forbids. Power Automate's real place here is downstream of the ePay
+back office, which refuses automated clients at its edge by policy (see
+`epay-backoffice-no-unattended-pull`): a person downloads, and a standard-connector flow files and
+forwards the file. That part is documentation, not code.
+
+### CLOSING-04.2 THE DUPLICATE CHECK, and what it found
+
+| the question | what was already there | what this adds |
+| --- | --- | --- |
+| what is this store-day's POS bill-pay CASH | `commcalc.router._billpay_sales_by_store_day` over the tenant's OWN `exec_metric_config` bill_payment rules + `accessory_config.billpay_products` + the declared tender tokens, read through the shared `closing.router._sales_billpay_for_days`, folded by `commcalc.metric_recon.pos_billpay_cash` (which adds the customer service-fee cash leg) | **nothing — this is the one home, and the work is wiring two callers that were not asking it** |
+| the same question, a second time | `closing.router._epay_sales_by_store` — its OWN classification over hard-coded house literals `_EPAY_CATS` / `_EPAY_KWS`, on the other side of the sales pair, with no service-fee leg. Feeds `GET /closing/epay-recon` | **excused, not fixed, and the reason is stated**: its `acima` leg has no home in the declared split (cash / card / mixed / other carries no financing bucket), so rewiring it today would have to invent one. Named here so the next change finds it. §CLOSING-04.5 |
+| the rep's own figure | the three `epay_on_*` inputs on `ClosingSubmitForm.tsx`, blank, typed every day | the reading arrives pre-filled from the one home |
+| a derived store's figure | `closing_source.derive_row` wrote `"epay_on_cash": 0.0` for every store-day | the declared home's answer, and **NULL** where it has not answered |
+
+### CLOSING-04.3 What was wrong, exactly
+
+1. **A derived closing declared zero bill-pay cash.** `derive_row` wrote the three bill-pay legs as
+   a literal `0.0`, so for any store whose closing source is `b2b_derived` (§19.39) the ePay recon
+   compared a **declared zero** against real bank deposits, and a deposit matched against
+   `bill_payment_cash` (`_bank_deposit_declared`) was checked against zero. The feed the row is
+   derived from carries the answer; the writer never asked for it.
+2. **The rep was never shown the figure the server already held.** The close gate on the same submit
+   has `_b2b_day` in hand and tells the rep only the DIRECTION of a cash variance. That rule exists
+   to stop a rep back-fitting a COUNT, and it is correct — but it left the reading un-answered too.
+
+### CLOSING-04.4 What it does now
+
+- `closing_source.derive_row(..., billpay_cash=)` — **takes** the figure, never decides it.
+  `None` is written as SQL NULL: **absence is not zero**, the rule `pos_billpay_cash` already
+  states, so "the declared home has not answered for this store-day" and "this store-day took no
+  bill-pay cash" stay two different facts. `epay_on_credit` / `epay_on_acima` stay absent rather
+  than invented, because the declared split has no financing leg to read them from.
+- `changed_fields` now sees a stored `0.00` replaced by a true absence, or the sweep could never
+  repair the rows it had already written with the fabricated zero.
+- `_derive_closing_day` dereferences `_sales_billpay_for_days` → `pos_billpay_cash` per store-day,
+  and its result carries `billpay_source` so a run that wrote NULLs says why.
+- **`GET /closing/pos-billpay?store_code=&close_date=`** — rep-facing, store-span scoped
+  (`scope_keyset` / `in_keyset`), answering the bill-pay legs and NOTHING else: no tender figure, no
+  day total, no expected cash, no variance. `basis` is `feed` or `none`.
+- `ClosingSubmitForm.tsx` pre-fills `epay_on_cash` from it, says where the figure came from, and
+  **never replaces something the rep already typed**. Where the home has not answered, nothing is
+  pre-filled and the note says so — a pre-filled `$0.00` would be accepted without looking.
+
+### CLOSING-04.5 Seams, and what is deliberately left open
+
+- **`_epay_sales_by_store` is still the second copy**, with house POS literals in it. Excused above
+  with its reason. It is the next change in this area, and it needs a declared financing leg first.
+- **`_b2b_day` carries its own inline store resolver** (`store_mapping` address, then leading street
+  number) while `_addr_resolver` has five ordered steps including explicit `store_aliases` and the
+  storeops master. `_derive_closing_day` runs on `_b2b_day`, so the close gate and the derived
+  closing resolve stores *worse* than the recon report does — the open item recorded on 2026-10-03
+  for `B-2778` / `B-1598`. **Not touched here on purpose:** it changes which sales attribute to a
+  store for every tenant, which is the owner's call, not a side effect of this fix.
+- **No migration.** `daily_closing.epay_on_*` are nullable `numeric` since mig `106`.
+- **Money-touching:** derived rows will carry a real bill-pay figure where they carried `0.00`. The
+  derive sweep has never been put on a clock (§19.39, mig `1040` STEP 2 unapplied), so nothing moves
+  until somebody runs it.
+
+**PROOF:** `backend/harness_closing_source.py` §I (the bill-pay leg, absence vs zero, the cent
+rounding, `changed_fields` both ways). **LOCK:** `backend/harness_closing_pos_billpay.py`, 33
+checks — the fold, the three dereferencing callers, the forbidden-key sweep over the prefill's own
+body, "no second POS vocabulary", and a negative control for each. **INTEGRATION:**
+`backend/tests/integration/test_a_pos_reading_is_not_retyped.py`, 8 tests over the real router and
+the real declared classification, asserting both that each tenant's own words produce its own answer
+and that neither tenant's declaration reaches the other's read.
+
+Related: §19.39 (who produces a store's closing) § §29.13 (how many closings a store-day takes)
+§ §COMMCALC-49.10 (a tenant's vocabulary is a required argument) § §CORE-17.3i (an absence is never a
+zero) § §CORE-01.5 (the section register).
