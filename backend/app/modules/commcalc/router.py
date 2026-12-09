@@ -39095,11 +39095,18 @@ def _prod_gather(client, org_id, period, stores=None, markets=None, reps=None, t
         rp = str(r.get('salesperson') or '').strip()
         if rp and rp.lower() != 'admin':
             opt_reps.add(_canon(rp, cmap))
+    # WHAT ADDRESS EACH store_code GOES BY, kept from this one read: the SALES rows name a store by
+    # the string the POS printed and the SCHEDULE names it by its code, so folding the two needs both
+    # spellings of the same store (§13e). Read once here, used by `_sched_store_key` below.
+    roster_addr_by_code = {}
     try:
         # ACTIVE roster only (owner 2026-08-06) — see _exec_mtd. Store strings observed in the period's
         # own data are added above and are NOT filtered, so history stays reachable.
         for s in _storeops_roster(client, org_id, cols='store_code,address'):
             a = str(s.get('address') or '').strip()
+            _rc = str(s.get('store_code') or '').strip()
+            if _rc and a:
+                roster_addr_by_code.setdefault(_rc.upper(), a)
             if a:
                 opt_stores.add(a)
     except Exception:
@@ -39186,6 +39193,87 @@ def _prod_gather(client, org_id, period, stores=None, markets=None, reps=None, t
                                                'activations': 0, 'upgrades': 0, 'swaps': 0, 'txns': 0}
                 rep_store_map.setdefault(rep_key, set()).add(code)
 
+    # ══════════════════════════════════════════════════════════════════════════════════════════
+    # ★ THE SCHEDULE AS A DENOMINATOR ★ (§COMMCALC-113) — the platform's stated rule, which this
+    # report had never read. Scheduled hours per (store_code, rep_key), on the SAME canonical rep
+    # key the sales rows above are folded on (`_fetch_shifts` canonicalises through the same
+    # `_canon`/name_map), so the join cannot silently miss and read as a zero rate.
+    #
+    # NOT a second shift reader: the rows come from `_fetch_shifts` (the declared one) and the
+    # per-key sum from `plan_productivity.scheduled_hours_by_key` (the declared home for "this
+    # period's SCHEDULED hours per rep", §COMMCALC-87), told which canonical key to fold on.
+    #
+    # A store the schedule knows and the sales feed does not IS kept here, with zero output: a
+    # person who was scheduled and sold nothing is the single most important row on a productivity
+    # report, and the clocked path's `sales_codes` narrowing made them invisible rather than visible
+    # with no figure.
+    sched_by_key, per_rep_sched = {}, {}
+    try:
+        _sstart, _send, _t2 = _period_bounds(period, today or '')
+        _shift_rows = _fetch_shifts(client, _sstart, _send, org_id)
+    except Exception as e:
+        print(f"WARN productivity scheduled-hours read failed: {e}")
+        _shift_rows = []
+
+    def _sched_key(nm):
+        return _canon(nm, cmap).strip().upper()
+
+    def _sched_store_key(raw):
+        """THE SAME STORE, ONE KEY. A shift names its store by `store_code`; the sales rows name it
+        by whatever string the POS printed, and `resolve_code` answers with the RAW STRING when it
+        cannot map one (its own documented fallback). So a store the mapping does not cover would
+        appear TWICE on this report — once with the sales and once with the hours — and both halves
+        would read as a store with no counterpart. This asks the ROSTER what address that code goes
+        by and folds onto the key the sales side already produced; unresolvable either way, the code
+        is kept as its own key, which is visible rather than silently dropped (the clocked path
+        dropped such hours entirely)."""
+        _c = resolve_code(raw)
+        if _c and _c in sales_codes:
+            return _c
+        _addr = roster_addr_by_code.get(str(raw or '').strip().upper())
+        if _addr:
+            _alt = resolve_code(_addr)
+            if _alt and _alt in sales_codes:
+                return _alt
+        return _c
+
+    # WHAT THE SCHEDULE CALLS THIS PERSON. A rep the sales feed never named is known here only from
+    # their shifts, and the row must print their NAME — not the upper-cased join key, which is what
+    # the first draft of this block put on screen.
+    _sched_name_by_key = {}
+    _by_code = {}
+    for _sr in _shift_rows:
+        _c = _sched_store_key(str(_sr.get('store_code') or '').strip())
+        _nm = str(_sr.get('employee_name') or '').strip()
+        if _nm:
+            _sched_name_by_key.setdefault(_sched_key(_nm), _nm)
+        if not _c:
+            continue
+        _by_code.setdefault(_c, []).append(_sr)
+    for _c, _rows in _by_code.items():
+        if sel_codes is not None and _c not in sel_codes:
+            continue
+        if market_sel and maps['market_for_code'](_c).strip().lower() not in market_sel:
+            continue
+        for _rk, _h in _plan_prod.scheduled_hours_by_key(_rows, canon=_sched_key).items():
+            if not _rk:
+                continue
+            if rep_sel and _rk.strip().lower() not in rep_sel \
+                    and display_by_key.get(_rk, '').strip().lower() not in rep_sel:
+                continue
+            sched_by_key[(_c, _rk)] = sched_by_key.get((_c, _rk), 0.0) + _h
+            per_rep_sched[_rk] = per_rep_sched.get(_rk, 0.0) + _h
+            if (_c, _rk) not in store_reps:
+                store_label.setdefault(_c, maps['label_for_code'](_c) or _c)
+                market_by_code.setdefault(_c, maps['market_for_code'](_c))
+                display_by_key.setdefault(_rk, _sched_name_by_key.get(_rk) or _rk)
+                store_reps[(_c, _rk)] = {'store_label': store_label.get(_c, _c),
+                                         'market': market_by_code.get(_c, ''),
+                                         'rep_label': display_by_key.get(_rk), 'boxes': 0.0,
+                                         'acc_sales': 0.0, 'activations': 0, 'upgrades': 0,
+                                         'swaps': 0, 'txns': 0}
+                rep_store_map.setdefault(_rk, set()).add(_c)
+
     # ── store-metric sources (upkeep, targets attainment) → applied to each store's reps.
     upkeep_by_code, targets_by_code = {}, {}
     try:
@@ -39211,7 +39299,12 @@ def _prod_gather(client, org_id, period, stores=None, markets=None, reps=None, t
                 continue
             agg['acc_sales'] += c['acc_sales']; agg['activations'] += c['activations']
             agg['upgrades'] += c['upgrades']; agg['swaps'] += c['swaps']; agg['boxes'] += c['boxes']
-        hrs = per_rep_hours.get(rk, 0.0)
+        # UNKNOWN, NOT ZERO, on BOTH denominators: a rep the clock or the schedule holds no row
+        # for carries None, so the rate is refused and the person is NAMED rather than printed at
+        # 0.00 per hour (§COMMCALC-113; the §14y class — `hours_worked` was 0.0 for a person nobody
+        # clocked, which reads as "worked nothing" rather than "nobody recorded it").
+        hrs = per_rep_hours.get(rk)
+        shrs = per_rep_sched.get(rk)
         codes = sorted(rep_store_map.get(rk, set()))
         upk = [upkeep_ci[c.upper()] for c in codes if c.upper() in upkeep_ci]
         tga = [targets_ci[c.upper()] for c in codes if c.upper() in targets_ci]
@@ -39219,9 +39312,11 @@ def _prod_gather(client, org_id, period, stores=None, markets=None, reps=None, t
         vals = {
             'acc_sales': round(agg['acc_sales'], 2), 'activations': agg['activations'],
             'upgrades': agg['upgrades'], 'swaps': agg['swaps'], 'boxes': round(agg['boxes'], 2),
-            'hours_worked': round(hrs, 2),
-            'boxes_per_hour': (round(agg['boxes'] / hrs, 3) if hrs > 0 else None),
-            'acc_per_hour': (round(agg['acc_sales'] / hrs, 2) if hrs > 0 else None),
+            'hours_worked': (None if hrs is None else round(hrs, 2)),
+            # ★ PER HOUR THE PERSON WAS SCHEDULED ★ — the owner's own ask, 2026-12-09. The HOURS
+            # are set here; every RATE over them is derived by `_prod.derive_rates` below, which is
+            # the one implementation (this loop used to divide boxes by hours itself).
+            'scheduled_hours': (None if shrs is None else round(shrs, 2)),
             'store_upkeep': (round(sum(upk) / len(upk), 1) if upk else None),
             'targets_attainment': (round(sum(tga) / len(tga), 1) if tga else None),
             'kpi_attainment': kp.get('kpi_attainment'),
@@ -39231,11 +39326,122 @@ def _prod_gather(client, org_id, period, stores=None, markets=None, reps=None, t
             '_market': (market_by_code.get(codes[0], '') if codes else ''),
             '_stores': [store_label.get(c, c) for c in codes],
         }
-        per_rep_values[rk] = vals
+        # EVERY rate on this row, from this row's own parts, through the one implementation.
+        per_rep_values[rk] = _prod.derive_rates(vals)
 
-    return {'store_reps': store_reps, 'hours_by_key': hours_by_key, 'per_rep_values': per_rep_values,
+    return {'store_reps': store_reps, 'hours_by_key': hours_by_key,
+            # THE TWO DENOMINATORS, SIDE BY SIDE AND NEVER BLENDED. A caller picks one and says so.
+            'sched_by_key': sched_by_key, 'per_rep_sched': per_rep_sched,
+            'per_rep_values': per_rep_values,
             'filters': filters, 'applied': applied, 'store_label': store_label,
             'market_by_code': market_by_code, 'source_meta': meta}
+
+
+#: THE TWO HOURS MAPS, BY BASIS — so an endpoint picks a denominator by NAME and no call site can
+#: hand `compute_productivity` the wrong map while declaring the other basis (§COMMCALC-113).
+_PROD_HOURS_MAP = {_prod.HOURS_BASIS_SCHEDULED: 'sched_by_key', _prod.HOURS_BASIS_CLOCKED: 'hours_by_key'}
+
+
+def _prod_hours_for(g, hours_basis):
+    """The hours map for a declared basis. The basis is validated by its one home, so an unknown
+    one is refused here exactly as it is refused in the producer."""
+    return g[_PROD_HOURS_MAP[_prod.hours_basis_or_raise(hours_basis)]]
+
+
+async def _prod_person_targets(period, today, stores, markets, reps, authorization, org_id, cmap):
+    """EACH PERSON'S OWN TARGET AND WHAT THEY ACHIEVED, keyed on the same canonical rep key this
+    report folds on. {rep_key: {targets{}, achieved{}, scheduled_hours, basis, reason, stores[]}}.
+
+    ★ NOT A SECOND DERIVATION ★ (the duplicate-check gate). It AWAITS `get_targets_summary`, the one
+    endpoint that apportions a store's baseline between the people working it — through
+    `rep_target_breakdown` → `proportional_split` (§COMMCALC-89/92) — and reads the per-person goals
+    and achieved figures out of its payload. Nothing here apportions a goal, takes a share, decides
+    a unit or sums hours: a second copy of any of those would be two answers to "what is my target",
+    and this report prints them beside a rank, which is where a reader would notice.
+
+    The CATEGORIES are the TENANT'S OWN declared axis, carried through untouched — a category this
+    org has not declared cannot appear, because the block that produced it refuses to apportion one
+    (the 2026-10-30 directive).
+
+    Degrades to {} — a productivity rank must still render when the targets read fails, with the
+    target columns reading `not measured` rather than zero.
+    """
+    out = {}
+    try:
+        summ = await get_targets_summary(period=period, today=today or '', stores=stores,
+                                         markets=markets, reps=reps, authorization=authorization,
+                                         org_id=org_id)
+    except Exception as e:
+        print(f"WARN productivity person targets failed: {e}")
+        return out
+    for st in ((summ or {}).get('stores') or []):
+        label = str(st.get('address') or st.get('store_code') or '').strip()
+        block = st.get('rep_targets') or {}
+        for r in (block.get('reps') or []):
+            rk = _canon(r.get('rep'), cmap).strip().upper()
+            if not rk:
+                continue
+            cell = out.setdefault(rk, {'targets': {}, 'achieved': {}, 'scheduled_hours': None,
+                                       'basis': r.get('basis'), 'reason': r.get('reason'),
+                                       'stores': []})
+            if label and label not in cell['stores']:
+                cell['stores'].append(label)
+            for k, v in (r.get('targets') or {}).items():
+                if v is None:
+                    continue
+                cell['targets'][k] = safe_float(cell['targets'].get(k)) + safe_float(v)
+            _sh = r.get('scheduled_hours')
+            if _sh is not None:
+                cell['scheduled_hours'] = safe_float(cell['scheduled_hours']) + safe_float(_sh)
+            # A MEASURED basis anywhere wins: a person measured at one store and not at another has
+            # a target, and the store that could not measure them is reported by its own block.
+            if _prop_split.basis_is_measured(r.get("basis")):
+                cell['basis'] = r.get('basis')
+                cell['reason'] = r.get('reason')
+        for r in (st.get('reps') or []):
+            rk = _canon(r.get('rep'), cmap).strip().upper()
+            if not rk:
+                continue
+            cell = out.setdefault(rk, {'targets': {}, 'achieved': {}, 'scheduled_hours': None,
+                                       'basis': None, 'reason': None, 'stores': []})
+            if label and label not in cell['stores']:
+                cell['stores'].append(label)
+            for k in ('activations', 'upgrades', 'byod', 'accessories'):
+                if r.get(k) is None:
+                    continue
+                cell['achieved'][k] = safe_float(cell['achieved'].get(k)) + safe_float(r.get(k))
+    return out
+
+
+def _prod_merge_person_targets(per_rep_values, tgt_by_rep):
+    """Stamp each person's OWN goal and achieved figure onto the rows the ranker scores.
+
+    The two BUILT-IN axes get catalog sources, because `activations` and `accessories` are the
+    platform's own categories (`targets_engine.BUILTIN_UNITS`) and not one tenant's words; every
+    declared category travels on `person_targets` / `person_achieved` so a page can show the
+    tenant's whole axis without this report keeping a list of anybody's vocabulary.
+
+    ABSENT STAYS ABSENT: a person with no apportioned goal keeps None and is reported, never 0.
+    """
+    for rk, vals in (per_rep_values or {}).items():
+        cell = (tgt_by_rep or {}).get(rk) or {}
+        tg, ach = cell.get('targets') or {}, cell.get('achieved') or {}
+        vals['person_targets'] = tg
+        vals['person_achieved'] = ach
+        vals['person_target_basis'] = cell.get('basis')
+        vals['person_target_reason'] = cell.get('reason')
+        vals['person_target_activations'] = tg.get('activations')
+        vals['person_target_accessories'] = tg.get('accessories')
+        vals['person_achieved_activations'] = ach.get('activations')
+        vals['person_achieved_accessories'] = ach.get('accessories')
+        for _src, _n, _d in (('target_attainment_activations', 'person_achieved_activations',
+                              'person_target_activations'),
+                             ('target_attainment_accessories', 'person_achieved_accessories',
+                              'person_target_accessories')):
+            _num, _den = vals.get(_n), vals.get(_d)
+            vals[_src] = (None if (_num is None or _den is None or safe_float(_den) <= 0)
+                          else round(safe_float(_num) / safe_float(_den) * 100, 3))
+    return per_rep_values
 
 
 @router.get("/productivity/sources")
@@ -39359,17 +39565,40 @@ def reset_productivity_config(authorization: str = Header(default=""), org_id: s
 
 @router.get("/productivity/{period}")
 def get_productivity(period: str, org_id: str = ORG_ID, today: str = "",
+                     hours_basis: str = _prod.HOURS_BASIS_SCHEDULED, grain: str = "person",
                      stores: Optional[List[str]] = Query(default=None),
                      markets: Optional[List[str]] = Query(default=None),
                      reps: Optional[List[str]] = Query(default=None)):
     """FEATURE 1 — per-employee productivity (boxes/hr, accessory $/hr) vs the store's own baseline, grouped
-    by store with rep rows. Hours = StoreOps time-clock closed punches. Zero-hours reps are surfaced (never
-    divide by zero). RULE FIVE filters + RULE FOUR exports. DISPLAY-ONLY (no calc, no recompute)."""
+    by store with rep rows. Zero-hours reps are surfaced (never divide by zero). RULE FIVE filters +
+    RULE FOUR exports. DISPLAY-ONLY (no calc, no recompute).
+
+    ★ `hours_basis` NAMES THE DENOMINATOR ★ (§COMMCALC-113, owner 2026-12-09: *"per hour the employee
+    has been schduled"*). `scheduled` is the published schedule and the platform's own stated rule,
+    so it is the house default — a POLICY default, not one tenant's vocabulary. `clocked` is closed
+    time-clock punches, which is what this report read for its whole life and which answers one live
+    tenant with nothing at all (it has shifts and no punch rows). The basis reaches every row, every
+    total and the export, and the people it cannot measure are NAMED on `hours_unmeasured` rather
+    than rated at zero."""
     require_org(org_id)
     try:
-        g = _prod_gather(sb(), org_id, period, stores=stores, markets=markets, reps=reps, today=today)
-        res = _prod.compute_productivity(g['store_reps'], g['hours_by_key'])
+        basis = _prod.hours_basis_or_raise(hours_basis)
+        client = sb()
+        g = _prod_gather(client, org_id, period, stores=stores, markets=markets, reps=reps, today=today)
+        _cells, _hours = g['store_reps'], _prod_hours_for(g, basis)
+        if str(grain or 'person').strip().lower() != 'row':
+            # ONE ROW PER PERSON PER STORE. Two spellings of one name at one store printed as a
+            # colleague who sold nothing beside a colleague who sold everything — this is the grain
+            # where that is most misleading. The fold is the platform's own (§CORE-33.5b/§CORE-08.3)
+            # and is handed to the producer, which owns no matcher.
+            from app.modules.core import person_identity as _pi_identity
+            _keys = sorted({k for (_c, k) in _cells.keys()} | {k for (_c, k) in _hours.keys()})
+            _pmap = _pi_identity.people(_keys, _rep_canon_map(client, org_id))
+            _cells, _hours = _prod.fold_store_keys(_cells, _hours,
+                                                   lambda k: _pmap.get(str(k).upper()))
+        res = _prod.compute_productivity(_cells, _hours, hours_basis=basis)
         out = {"period": period, "org_id": org_id, **res,
+               "grain": ('row' if str(grain or 'person').strip().lower() == 'row' else 'person'),
                "filters": g['filters'], "applied": g['applied'], "source_meta": g['source_meta']}
         # WHERE EVERY FIGURE ON THIS REPORT CAME FROM (§CORE-17.3t). Attached LAST, over this
         # response alone, so a panel can only fold rows the caller is already being served. This
@@ -39383,6 +39612,7 @@ def get_productivity(period: str, org_id: str = ORG_ID, today: str = "",
         # payload the page renders as "no data" (never a crash / white screen).
         print(f"WARN productivity/{period} failed: {e}")
         return {"period": period, "org_id": org_id, "stores": [], "totals": {},
+                "hours_basis": str(hours_basis or ""), "hours_unmeasured": [],
                 "filters": {"stores": [], "markets": [], "reps": []}, "applied": {}, "error": str(e)[:200]}
 
 
@@ -39404,7 +39634,10 @@ def productivity_insights(period: str, store_code: str, metric: str = "acc", org
     out_by_name = {}
     try:
         g = _prod_gather(client, org_id, period, stores=[sc])
-        prod = _prod.compute_productivity(g["store_reps"], g["hours_by_key"])
+        # THE CLOCK, DECLARED: this lens asks what share of a rep's hours fell in the store's peak
+        # demand, which is a question about hours somebody was actually there for.
+        prod = _prod.compute_productivity(g["store_reps"], g["hours_by_key"],
+                                          hours_basis=_prod.HOURS_BASIS_CLOCKED)
         key = "acc_per_hr" if metric != "boxes" else "boxes_per_hr"
         for grp in (prod.get("stores") or []):
             if str(grp.get("store_code")) != sc:
@@ -39493,23 +39726,75 @@ def productivity_insights(period: str, store_code: str, metric: str = "acc", org
 
 
 @router.get("/productivity/rankings/{period}")
-def get_productivity_rankings(period: str, org_id: str = ORG_ID, today: str = "",
-                              stores: Optional[List[str]] = Query(default=None),
-                              markets: Optional[List[str]] = Query(default=None),
-                              reps: Optional[List[str]] = Query(default=None)):
-    """FEATURE 2 — weighted stack ranking over the registry's count_in_stack_ranker items. Per-metric
-    attainment is returned so a rep can see WHY their rank is what it is. RULE FIVE + RULE FOUR. NON-money."""
+async def get_productivity_rankings(period: str, org_id: str = ORG_ID, today: str = "",
+                                    grain: str = "person",
+                                    authorization: str = Header(default=""),
+                                    stores: Optional[List[str]] = Query(default=None),
+                                    markets: Optional[List[str]] = Query(default=None),
+                                    reps: Optional[List[str]] = Query(default=None)):
+    """FEATURE 2 — THE STACK RANKER. A weighted ranking over the registry's count_in_stack_ranker
+    items, with per-metric attainment so a rep can see WHY their rank is what it is. RULE FIVE +
+    RULE FOUR. NON-money, read-only.
+
+    ★ IT RANKS PEOPLE, NOT SPELLINGS ★ (§COMMCALC-113, the §COMMCALC-76.11 class). Rows arrive keyed
+    by one canonicalised spelling, so a person who worked under two spellings ranked twice and a
+    person at seven stores could be counted seven times — 84 such rows named 40 people on one live
+    company pack. `grain='person'` (the default) folds them through
+    `core/person_identity.people`, the platform's own same-person answer for a COUNT, and the row
+    says which spellings and stores it came from. `grain='row'` returns the old rep-spelling rows
+    for anyone who needs them, and SAYS which grain it answered on.
+
+    ★ AND IT CARRIES EACH PERSON'S OWN TARGET AGAINST WHAT THEY ACHIEVED ★ (owner 2026-12-09).
+    Apportioned by `proportional_split` through the Daily Targets summary — one derivation, not a
+    second copy — so a rep on 30 scheduled hours and a rep on 100 at one store no longer read the
+    same attainment, which is what the store-level figure pinned on both of them did.
+
+    A person their tenant has declared NOT assessed on the KPI scorecard (§COMMCALC-100) is carried
+    on `excused` rather than ranked: the owner's own ruling was reports-only, and a non-selling
+    manager at the bottom of a sales stack rank is a false reading of their job."""
     require_org(org_id)
     try:
         client = sb()
         g = _prod_gather(client, org_id, period, stores=stores, markets=markets, reps=reps, today=today)
         reg = _prod_registry(client, org_id)
-        res = _prod.compute_rankings(reg, g['per_rep_values'])
+        cmap = _rep_canon_map(client, org_id)
+        # EACH PERSON'S OWN GOAL AND WHAT THEY ACHIEVED — awaited from the ONE endpoint that
+        # apportions a store baseline between its people, never apportioned again here.
+        _tgt = await _prod_person_targets(period, today, stores, markets, reps, authorization,
+                                         org_id, cmap)
+        vals = _prod_merge_person_targets(g['per_rep_values'], _tgt)
+        folded, grain_used = {}, 'row'
+        if str(grain or 'person').strip().lower() != 'row':
+            from app.modules.core import person_identity as _pi_identity
+            # THE SAME-PERSON ANSWER A COUNT ASKS FOR, dereferenced — declared alias chains unioned
+            # with order-free spelling matches. This endpoint owns no matcher of its own, and the
+            # gates keep calling `declared_identities` instead (§CORE-33.5b).
+            _pmap = _pi_identity.people(list(vals.keys()), cmap)
+            vals, folded = _prod.fold_to_people(vals, lambda k: _pmap.get(str(k).upper()))
+            grain_used = 'person'
+        # THE DECLARATION, DEREFERENCED (§COMMCALC-100): assessed people are ranked, the excused are
+        # carried beside them with their figures and never scored into the field.
+        excused = []
+        try:
+            from app.modules.commcalc import kpi_assessment as _kas
+            _ex = _kpi_assessment(client, org_id, list(vals.keys())).get('exempt') or frozenset()
+            excused = sorted(k for k in vals if not _kas.is_assessed(k, _ex))
+            if excused:
+                vals = {k: v for k, v in vals.items() if k not in set(excused)}
+        except Exception as e:
+            print(f"WARN productivity rankings KPI assessment read skipped: {e}")
+        res = _prod.compute_rankings(reg, vals)
         return {"period": period, "org_id": org_id, **res,
+                "grain": grain_used, "people_count": len(res.get("rows") or []),
+                "folded_spellings": {k: v for k, v in folded.items() if len(v) > 1},
+                "excused": [{"rep_key": k, "rep": k} for k in excused],
+                "excused_reason": ("Declared not assessed on the KPI scorecard, so they are listed "
+                                   "with their figures and not ranked against the selling field."),
                 "filters": g['filters'], "applied": g['applied']}
     except Exception as e:
         print(f"WARN productivity/rankings/{period} failed: {e}")
-        return {"period": period, "org_id": org_id, "items": [], "rows": [],
+        return {"period": period, "org_id": org_id, "items": [], "rows": [], "grain": "",
+                "excused": [], "folded_spellings": {},
                 "filters": {"stores": [], "markets": [], "reps": []}, "applied": {}, "error": str(e)[:200]}
 
 
@@ -43472,7 +43757,7 @@ def _strip_source_pw(row, policy_rows=None, scope_ctx=None):
     except Exception:
         row["has_totp"] = bool(row.get("totp_secret"))
     row["has_login_shot"] = bool(row.get("login_shot"))
-    # §COMMCALC-111 — MAY A 2FA CODE BE SUBMITTED ON THIS ROW RIGHT NOW? `auth_status = needs_2fa`
+    # §COMMCALC-113 — MAY A 2FA CODE BE SUBMITTED ON THIS ROW RIGHT NOW? `auth_status = needs_2fa`
     # means "a human must sign in", NOT "a code box will work here": the blind verify needs a
     # PENDING attempt, and after a pull discovers a dead session there is none.
     #

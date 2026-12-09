@@ -26,12 +26,29 @@ import { GoogleRatingChips, ratingsText, useGoogleRatings } from '../_lib/google
 // divide are printed beside them and are the ones that open. The Stack Ranking and Performance
 // Review tabs carry only weighted-attainment SCORES, refused for the same reason.
 
+// The panel's second column is WHICHEVER RELATION ANSWERED for the hours, in that relation's own
+// words — the server stamps `schedule` on a scheduled row and `time clock` on a clocked one
+// (§COMMCALC-113). Reading only one of the two keys would print an em dash over a figure that is
+// there, which is how the old single-key column behaved the moment the basis became the schedule.
 const PROD_DRILL_COLUMNS: DrillExtraColumn[] = [
   { header: 'Hours', get: (r: DrillRow) => String(r.fields?.hours ?? '—'),
     sortValue: (r: DrillRow) => Number(r.fields?.hours ?? 0) },
-  { header: 'Time clock', get: (r: DrillRow) => String(r.fields?.['time clock'] ?? '—'),
-    sortValue: (r: DrillRow) => String(r.fields?.['time clock'] ?? '') },
+  { header: 'Recorded by', get: (r: DrillRow) => String(r.fields?.schedule ?? r.fields?.['time clock'] ?? '—'),
+    sortValue: (r: DrillRow) => String(r.fields?.schedule ?? r.fields?.['time clock'] ?? '') },
 ]
+
+// ★ WHICH HOURS THE RATES DIVIDED BY ★ (owner 2026-12-09: "per hour the employee has been
+// schduled"). The SCHEDULE is the platform's own rule — targets and the commission ladder are both
+// proportional to it — and it is the only basis that can answer for a tenant whose people clock in
+// a carrier back office rather than in this app. The CLOCK stays available and says so. The server
+// validates the value and states the basis it used on every row it returns; this is a label, never a
+// second opinion.
+type Basis = 'scheduled' | 'clocked'
+const BASIS_LABEL: Record<Basis, string> = { scheduled: 'Scheduled hours', clocked: 'Clocked hours' }
+const BASIS_NOTE: Record<Basis, string> = {
+  scheduled: 'Hours come from the published schedule — the same hours each person\u2019s target and commission tier are proportional to.',
+  clocked: 'Hours come from closed time-clock punches only. A tenant whose people clock elsewhere has none, and is told so rather than shown zero.',
+}
 // The panel key the server serves one store header's figure under. Spelled once on this side.
 const storeKey = (code: string, figure: string) => ['store', code, figure].join('.')
 
@@ -53,6 +70,20 @@ const n3 = (n: any) => (n == null ? '—' : Number(n).toFixed(3))
 const pct = (n: any) => (n == null ? '—' : `${Number(n).toFixed(1)}%`)
 const idx = (n: any) => (n == null ? '—' : `${Number(n).toFixed(2)}×`)
 
+//: The three blocks §COMMCALC-113 added to the payload, typed — `null` throughout where a figure
+//: was NOT MEASURED, which is the distinction every cell on this page has to keep.
+type Figure = number | null
+type Figures = Record<string, Figure>
+type UnmeasuredPerson = { rep: string; rep_key: string; store_code?: string; store_label?: string; reason?: string | null }
+type ExcusedPerson = { rep: string; rep_key: string }
+type RankFacts = {
+  values?: Figures
+  person_targets?: Figures
+  person_achieved?: Figures
+  target_basis?: string | null
+  target_reason?: string | null
+}
+
 type Tab = 'productivity' | 'ranking' | 'review' | 'config'
 
 export default function ProductivityPage() {
@@ -64,6 +95,7 @@ export default function ProductivityPage() {
   const [selStores, setSelStores] = useState<string[]>([])
   const [selMarkets, setSelMarkets] = useState<string[]>([])
   const [selReps, setSelReps] = useState<string[]>([])
+  const [basis, setBasis] = useState<Basis>('scheduled')
 
   const endpoint = tab === 'ranking' ? 'productivity/rankings' : tab === 'review' ? 'productivity/review' : 'productivity'
 
@@ -74,9 +106,10 @@ export default function ProductivityPage() {
     selStores.forEach((s) => qs.append('stores', s))
     selMarkets.forEach((s) => qs.append('markets', s))
     selReps.forEach((s) => qs.append('reps', s))
+    qs.append('hours_basis', basis)
     api(`/api/v1/commcalc/${endpoint}/${encodeURIComponent(period)}?${qs.toString()}${orgParam()}`)
       .then(setData).catch((e) => setErr(String(e?.message || e))).finally(() => setLoading(false))
-  }, [period, tab, endpoint, selStores, selMarkets, selReps])
+  }, [period, tab, endpoint, selStores, selMarkets, selReps, basis])
   useEffect(() => { load() }, [load])
 
   const opt = data?.filters || {}
@@ -116,7 +149,26 @@ export default function ProductivityPage() {
             {(opt.markets || []).length > 0 && <MultiSelect allLabel="All markets" width={140} value={selMarkets} options={opt.markets} onChange={setSelMarkets} />}
             {(opt.reps || []).length > 0 && <MultiSelect allLabel="All employees" width={150} value={selReps} options={opt.reps} onChange={setSelReps} searchable />}
             {hasFilter && <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={clearFilters}>Clear filters</button>}
+            {tab !== 'review' && (
+              <div style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+                {(['scheduled', 'clocked'] as Basis[]).map((b) => (
+                  <button key={b} onClick={() => setBasis(b)} title={BASIS_NOTE[b]}
+                    style={{ padding: '5px 11px', fontSize: 12, fontWeight: 600, border: 'none', cursor: 'pointer',
+                      background: basis === b ? 'var(--accent)' : 'transparent',
+                      color: basis === b ? 'var(--c-fg-ffffff)' : 'var(--text2)' }}>
+                    {BASIS_LABEL[b]}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
+          {/* The basis the SERVER says it used, not the one this page asked for — so a degraded
+              payload cannot be labelled as though it had answered. */}
+          {tab !== 'review' && data?.hours_basis && (
+            <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 10 }}>
+              Per <b>{BASIS_LABEL[(data.hours_basis as Basis)] || data.hours_basis}</b>. {BASIS_NOTE[(data.hours_basis as Basis)] || ''}
+            </div>
+          )}
 
           {loading ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
@@ -142,10 +194,13 @@ function ProductivityView({ data, period, hasFilter, clearFilters }: any) {
   // The shared offer gate with NO extra condition: the server folded both the figure and the panel
   // over the same rows, so a link is offered for exactly the figures it served a panel for.
   const prodDrill = useDrillTile(prodPanels)
+  const basis: Basis = (data?.hours_basis as Basis) || 'scheduled'
+  const hoursHead = basis === 'scheduled' ? 'Hours scheduled' : 'Hours clocked'
+  const unmeasured: UnmeasuredPerson[] = data?.hours_unmeasured || []
   if (stores.length === 0) {
     return <div className="card" style={{ textAlign: 'center', padding: 50, color: 'var(--text3)' }}>
       {hasFilter ? <>No sales/hours match the filter. <span style={{ color: 'var(--accent)', cursor: 'pointer' }} onClick={clearFilters}>Clear filters</span>.</>
-        : <>No sales for {period}. Hours come from StoreOps time-clock punches; sales from the shared aggregation.</>}
+        : <>No sales or hours for {period}. {BASIS_NOTE[basis]}</>}
     </div>
   }
   // Export: one flat sheet — store baseline rows + rep rows (what you see).
@@ -154,14 +209,16 @@ function ProductivityView({ data, period, hasFilter, clearFilters }: any) {
     flat.push({ scope: 'STORE', store: s.store_label, rep: '', boxes: s.store_boxes, acc: s.store_acc, hours: s.store_hours, bhr: s.store_boxes_per_hr, ahr: s.store_acc_per_hr, bidx: '', aidx: '' })
     for (const r of s.reps) flat.push({ scope: 'rep', store: s.store_label, rep: r.rep, boxes: r.boxes, acc: r.acc_sales, hours: r.hours, bhr: r.boxes_per_hr, ahr: r.acc_per_hr, bidx: r.boxes_index, aidx: r.acc_index })
   }
+  // RULE FOUR — the EXPORT names the basis in its own headers, because a spreadsheet leaves the
+  // screen and a column called "Hours/hr" with no basis is unreadable a week later.
   const cols: ExportColumn[] = [
     { header: 'Store', field: 'store', role: 'store', get: (r) => r.store },
     { header: 'Employee', field: 'rep', role: 'rep', get: (r) => r.rep },
     { header: 'Boxes', field: 'boxes', type: 'number', get: (r) => r.boxes },
     { header: 'Acc $', field: 'acc', money: true, get: (r) => r.acc },
-    { header: 'Hours', field: 'hours', type: 'number', get: (r) => r.hours },
-    { header: 'Boxes/hr', field: 'bhr', type: 'number', get: (r) => r.bhr },
-    { header: 'Acc $/hr', field: 'ahr', type: 'number', get: (r) => r.ahr },
+    { header: hoursHead, field: 'hours', type: 'number', get: (r) => r.hours },
+    { header: `Boxes / ${basis} hr`, field: 'bhr', type: 'number', get: (r) => r.bhr },
+    { header: `Acc $ / ${basis} hr`, field: 'ahr', type: 'number', get: (r) => r.ahr },
     { header: 'Boxes idx', field: 'bidx', type: 'number', get: (r) => r.bidx },
     { header: 'Acc idx', field: 'aidx', type: 'number', get: (r) => r.aidx },
   ]
@@ -192,13 +249,23 @@ function ProductivityView({ data, period, hasFilter, clearFilters }: any) {
           )}
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>
-              <th style={thL}>Employee</th><th style={th}>Boxes</th><th style={th}>Acc $</th><th style={th}>Hours</th>
+              <th style={thL}>Employee</th><th style={th}>Boxes</th><th style={th}>Acc $</th><th style={th}>{hoursHead}</th>
               <th style={th}>Boxes/hr</th><th style={th}>Acc $/hr</th><th style={th}>vs store (boxes)</th><th style={th}>vs store (acc)</th>
             </tr></thead>
             <tbody>
               {s.reps.map((r: any, i: number) => (
                 <tr key={i}>
-                  <td style={{ ...tdL, fontWeight: 600 }}>{r.rep}{r.no_hours && <span title="No time-clock punches this period" style={{ marginLeft: 6, fontSize: 10, color: 'var(--amber)' }}>⚠ no hours</span>}</td>
+                  <td style={{ ...tdL, fontWeight: 600 }}>{r.rep}
+                    {/* NOT MEASURED ≠ ZERO. A person the chosen basis holds no row for is flagged
+                        for what it is — nobody recorded their hours — and a person recorded at zero
+                        hours is not flagged at all, which the old `hours <= 0` badge could not tell
+                        apart (§COMMCALC-113). */}
+                    {r.hours_measured === false
+                      ? <span title={basis === 'scheduled' ? 'No shift published for this person at this store' : 'No closed time-clock punch for this person at this store'}
+                          style={{ marginLeft: 6, fontSize: 10, color: 'var(--amber)' }}>⚠ hours not recorded</span>
+                      : r.no_hours && <span title="Recorded, and the figure is zero" style={{ marginLeft: 6, fontSize: 10, color: 'var(--text3)' }}>0 hrs</span>}
+                    {(r.rep_spelling_count || 0) > 1 && <span title={`Folded from: ${(r.rep_spellings || []).join(', ')}`} style={{ marginLeft: 6, fontSize: 10, color: 'var(--text3)' }}>· {r.rep_spelling_count} spellings</span>}
+                  </td>
                   <td style={td}>{n2(r.boxes)}</td>
                   <td style={td}>{fmt(r.acc_sales)}</td>
                   <td style={td}>{n2(r.hours)}</td>
@@ -212,6 +279,17 @@ function ProductivityView({ data, period, hasFilter, clearFilters }: any) {
           </table>
         </div>
       ))}
+      {unmeasured.length > 0 && (
+        <div className="card" style={{ padding: '10px 12px', fontSize: 12, color: 'var(--text2)', borderLeft: '3px solid var(--amber, #f59e0b)' }}>
+          <b>{unmeasured.length} {unmeasured.length === 1 ? 'person' : 'people'} could not be measured on this basis</b>
+          {' — '}{data?.hours_unmeasured_reason || ''}
+          <div style={{ marginTop: 6, color: 'var(--text3)' }}>
+            {unmeasured.map((u: UnmeasuredPerson, i: number) => (
+              <span key={i}>{i ? ' · ' : ''}{u.rep}{u.store_label ? ` (${u.store_label})` : ''}</span>
+            ))}
+          </div>
+        </div>
+      )}
     </>
   )
 }
@@ -220,20 +298,48 @@ function ProductivityView({ data, period, hasFilter, clearFilters }: any) {
 function RankingView({ data, period }: any) {
   const rows: any[] = data?.rows || []
   const items: any[] = data?.items || []
+  const excused: ExcusedPerson[] = data?.excused || []
+  const folded: Record<string, string[]> = data?.folded_spellings || {}
+  // ★ THE THREE COLUMNS THE OWNER ASKED FOR, beside the rank ★ (2026-12-09): hours SCHEDULED,
+  // output per one of them, and this person's OWN target against what they achieved. Read off
+  // `values`, which carries every catalog source's own figure, so these print whether or not a
+  // ranking ITEM happens to be configured for each of them — a rank with no figures beside it
+  // cannot be argued with, which is the whole use of this screen in a one-to-one.
+  const v = (r: RankFacts, k: string) => (r?.values || {})[k]
+  const goal = (r: RankFacts, k: string) => (r?.person_targets || {})[k]
+  const got = (r: RankFacts, k: string) => (r?.person_achieved || {})[k]
   // Google store rating per employee (owner 2026-08-06) — ONE batched call for exactly the employees
   // the current filters left on screen, so the chips can never disagree with the table or the export.
   // Display-only; invisible until the Google Reviews endpoints are live (see _lib/googleRatings).
   const { ratingsFor, hasAny: hasGoogle } = useGoogleRatings(rows.map((r) => r.rep))
   if (rows.length === 0) return <div className="card" style={{ textAlign: 'center', padding: 50, color: 'var(--text3)' }}>No ranked employees for {period}. Enable ranking metrics under ⚙️ Config.</div>
   const flat = rows.map((r) => {
-    const o: any = { rank: r.rank, rep: r.rep, score: r.score, google: ratingsText(ratingsFor(r.rep)) }
+    const o: any = {
+      rank: r.rank, rep: r.rep, score: r.score, google: ratingsText(ratingsFor(r.rep)),
+      stores: (r.stores || []).join(' / '),
+      sched: v(r, 'scheduled_hours'), bsh: v(r, 'boxes_per_sched_hour'), ash: v(r, 'acc_per_sched_hour'),
+      tgt_act: goal(r, 'activations'), got_act: got(r, 'activations'),
+      att_act: v(r, 'target_attainment_activations'),
+      tgt_acc: goal(r, 'accessories'), got_acc: got(r, 'accessories'),
+      att_acc: v(r, 'target_attainment_accessories'),
+    }
     for (const b of (r.breakdown || [])) o[b.item_key] = b.attainment
     return o
   })
   const cols: ExportColumn[] = [
     { header: 'Rank', field: 'rank', type: 'number', get: (r) => r.rank },
     { header: 'Employee', field: 'rep', role: 'rep', get: (r) => r.rep },
+    { header: 'Stores', field: 'stores', role: 'store', get: (r) => r.stores },
     { header: 'Score', field: 'score', type: 'number', get: (r) => r.score },
+    { header: 'Hours scheduled', field: 'sched', type: 'number', get: (r) => r.sched },
+    { header: 'Boxes / scheduled hr', field: 'bsh', type: 'number', get: (r) => r.bsh },
+    { header: 'Acc $ / scheduled hr', field: 'ash', type: 'number', get: (r) => r.ash },
+    { header: 'Activation target', field: 'tgt_act', type: 'number', get: (r) => r.tgt_act },
+    { header: 'Activations achieved', field: 'got_act', type: 'number', get: (r) => r.got_act },
+    { header: 'Activation target %', field: 'att_act', type: 'number', get: (r) => r.att_act },
+    { header: 'Accessory target', field: 'tgt_acc', money: true, get: (r) => r.tgt_acc },
+    { header: 'Accessories achieved', field: 'got_acc', money: true, get: (r) => r.got_acc },
+    { header: 'Accessory target %', field: 'att_acc', type: 'number', get: (r) => r.att_acc },
     // RULE FOUR — the rating exports with everything else, and only when it actually has data.
     ...(hasGoogle ? [{ header: 'Google rating', field: 'google', get: (r: any) => r.google } as ExportColumn] : []),
     ...items.map((it) => ({ header: `${it.label} %`, field: it.item_key, type: 'number' as const, get: (r: any) => r[it.item_key] })),
@@ -241,13 +347,20 @@ function RankingView({ data, period }: any) {
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ fontSize: 12, color: 'var(--text2)' }}>Weighted attainment (Σ attainment×weight ÷ Σ weight). Metrics with no absolute standard rank <b>relative</b> to the field. Per-metric % shown so a rep can see why.</div>
+        <div style={{ fontSize: 12, color: 'var(--text2)' }}>
+          Weighted attainment (Σ attainment×weight ÷ Σ weight). Metrics with no absolute standard rank <b>relative</b> to the field. Per-metric % shown so a rep can see why.
+          {data?.grain === 'person' && <> <b>{rows.length} {rows.length === 1 ? 'person' : 'people'}</b> ranked — one row each, however many stores they worked or spellings their name was filed under.</>}
+        </div>
         <ReportExportBar title={`Stack Ranking ${period}`} filename={`stack_ranking_${String(period).replace(/\s+/g, '_')}`} columns={cols} rows={flat} />
       </div>
       <div className="card table-wrapper" style={{ padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
             <th style={th}>#</th><th style={thL}>Employee</th><th style={th}>Score</th>
+            <th style={th} title="Published scheduled hours — the hours this person\u2019s target and tier are proportional to">Hrs sched</th>
+            <th style={th}>Boxes/sched hr</th>
+            <th style={th} title="This person\u2019s OWN share of their store\u2019s goal, not the store figure">Activations: target → got</th>
+            <th style={th}>Acc $: target → got</th>
             {hasGoogle && <th style={thL} title="Google rating vs target, per store this employee works at">Google</th>}
             {items.map((it) => <th key={it.item_key} style={th} title={`weight ${it.weight}`}>{it.label}</th>)}
           </tr></thead>
@@ -255,8 +368,27 @@ function RankingView({ data, period }: any) {
             {rows.map((r, i) => (
               <tr key={i}>
                 <td style={{ ...td, fontWeight: 700 }}>{r.rank}</td>
-                <td style={{ ...tdL, fontWeight: 600 }}>{r.rep}{r.market && <span style={{ color: 'var(--text3)', fontWeight: 400, fontSize: 11 }}> · {r.market}</span>}</td>
+                <td style={{ ...tdL, fontWeight: 600 }}>{r.rep}{r.market && <span style={{ color: 'var(--text3)', fontWeight: 400, fontSize: 11 }}> · {r.market}</span>}
+                  {(r.spellings || []).length > 1 && <span title={`Folded from: ${(r.spellings || []).join(', ')}`} style={{ color: 'var(--text3)', fontWeight: 400, fontSize: 10 }}> · {r.spellings.length} spellings</span>}
+                  {(r.stores || []).length > 1 && <span title={(r.stores || []).join(', ')} style={{ color: 'var(--text3)', fontWeight: 400, fontSize: 10 }}> · {r.stores.length} stores</span>}
+                </td>
                 <td style={{ ...td, fontWeight: 700 }}>{r.score == null ? '—' : r.score.toFixed(1)}</td>
+                {/* NOT MEASURED ≠ ZERO, in every one of these cells: a person whose shifts were never
+                    published gets no figure and the REASON, never a goal of zero or a rate of zero. */}
+                <td style={td} title={v(r, 'scheduled_hours') == null ? (r.target_reason || 'No shift published for this person') : ''}>
+                  {v(r, 'scheduled_hours') == null ? 'not recorded' : n2(v(r, 'scheduled_hours'))}
+                </td>
+                <td style={td}>{n3(v(r, 'boxes_per_sched_hour'))}</td>
+                <td style={td} title={r.target_reason || ''}>
+                  {goal(r, 'activations') == null
+                    ? <span style={{ color: 'var(--text3)' }}>no target</span>
+                    : <>{n2(goal(r, 'activations'))} → <b>{n2(got(r, 'activations') ?? 0)}</b> <span style={{ color: v(r, 'target_attainment_activations') == null ? 'var(--text3)' : Number(v(r, 'target_attainment_activations')) >= 100 ? 'var(--green)' : 'var(--red)' }}>({pct(v(r, 'target_attainment_activations'))})</span></>}
+                </td>
+                <td style={td} title={r.target_reason || ''}>
+                  {goal(r, 'accessories') == null
+                    ? <span style={{ color: 'var(--text3)' }}>no target</span>
+                    : <>{fmt(goal(r, 'accessories') ?? 0)} → <b>{fmt(got(r, 'accessories') ?? 0)}</b> <span style={{ color: v(r, 'target_attainment_accessories') == null ? 'var(--text3)' : Number(v(r, 'target_attainment_accessories')) >= 100 ? 'var(--green)' : 'var(--red)' }}>({pct(v(r, 'target_attainment_accessories'))})</span></>}
+                </td>
                 {hasGoogle && <td style={tdL}><GoogleRatingChips list={ratingsFor(r.rep)} compact /></td>}
                 {items.map((it) => {
                   const b = (r.breakdown || []).find((x: any) => x.item_key === it.item_key)
@@ -268,6 +400,19 @@ function RankingView({ data, period }: any) {
           </tbody>
         </table>
       </div>
+      {excused.length > 0 && (
+        <div className="card" style={{ marginTop: 10, padding: '10px 12px', fontSize: 12, color: 'var(--text2)' }}>
+          <b>Not ranked:</b> {excused.map((e: ExcusedPerson) => e.rep).join(' · ')}
+          <div style={{ color: 'var(--text3)', marginTop: 4 }}>{data?.excused_reason || ''}</div>
+        </div>
+      )}
+      {Object.keys(folded).length > 0 && (
+        <div style={{ fontSize: 11.5, color: 'var(--text3)', marginTop: 8 }}>
+          One row per person: {Object.entries(folded).map(([k, sp], i) => (
+            <span key={k}>{i ? ' · ' : ''}{(sp || []).join(' = ')}</span>
+          ))}
+        </div>
+      )}
     </>
   )
 }

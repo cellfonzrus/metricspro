@@ -22,6 +22,7 @@ Parts:
   H  COMMISSION BYTE-IDENTITY (tie-in inertness): commission_engine.preview is byte-identical with the
      productivity tables present+populated vs absent; + structural inertness (no calc engine imports it).
 """
+import asyncio as _asyncio
 import sys, os, json
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -162,7 +163,7 @@ store_reps = {
                      "boxes": 1, "acc_sales": 30, "activations": 0, "upgrades": 0, "swaps": 0, "txns": 2},
 }
 hours = {("S1", "JANE"): 15.0, ("S1", "KEN"): 4.0, ("S2", "JOHN"): 8.0}   # MARY has NO punch
-pr = P.compute_productivity(store_reps, hours)
+pr = P.compute_productivity(store_reps, hours, hours_basis=P.HOURS_BASIS_CLOCKED)
 s1 = next(s for s in pr["stores"] if s["store_code"] == "S1")
 check("E1 store S1 hours = 15+4+0 = 19", approx(s1["store_hours"], 19.0))
 check("E2 store S1 boxes = 3", approx(s1["store_boxes"], 3.0))
@@ -178,7 +179,7 @@ check("E8 hours-only rep Ken present with 0 output, rate 0.0", kenr["boxes"] == 
 check("E9 totals boxes/acc/hours", approx(pr["totals"]["boxes"], 4) and approx(pr["totals"]["hours"], 27))
 # a store with sales but zero hours → baseline None, not a crash
 pr0 = P.compute_productivity({("SX", "AL"): {"store_label": "X", "rep_label": "Al", "boxes": 5, "acc_sales": 9}},
-                             {})
+                             {}, hours_basis=P.HOURS_BASIS_CLOCKED)
 check("E10 store with zero hours → baseline None (no crash)",
       pr0["stores"][0]["store_boxes_per_hr"] is None and pr0["stores"][0]["reps"][0]["no_hours"] is True)
 
@@ -445,7 +446,14 @@ check("G16 store filter restricts to S2 only",
       [s["store_code"] for s in prodF["stores"]] == ["S2"])
 
 # rankings + review endpoints
-rkA = router.get_productivity_rankings(PERIOD, org_id="A", stores=None, markets=None, reps=None)
+
+def _run(c):
+    """The rankings endpoint is async since §COMMCALC-113: it awaits the ONE place a store goal is
+    apportioned between its people rather than apportioning it a second time."""
+    return _asyncio.run(c)
+
+
+rkA = _run(router.get_productivity_rankings(PERIOD, org_id="A", stores=None, markets=None, reps=None))
 check("G17 rankings ranked, Jane present, deterministic ranks",
       rkA["rows"][0]["rank"] == 1 and any(r["rep_key"] == "JANE" for r in rkA["rows"]))
 rvA = router.get_productivity_review(PERIOD, org_id="A", stores=None, markets=None, reps=None)

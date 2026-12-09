@@ -299,7 +299,10 @@ PROD_HOURS = {("S1", "ANA"): 40.0, ("S1", "CAI"): 16.0, ("S2", "DOV"): 22.5}
 PROD_META = {"primary": lineage.LIVE_SALES_FEED, "primary_rows": 880,
              "other": lineage.MONTHLY_SALES, "other_rows": 120, "filled_rows": 14}
 
-_pres = prod.compute_productivity(PROD_CELLS, PROD_HOURS)
+# THE BASIS IS DECLARED (§COMMCALC-113). This batch's panels are about the TIME CLOCK, so the
+# clocked basis is what is driven here; §B14 drives the SCHEDULED one and asserts the panel follows
+# it rather than naming the clock over a figure read out of the schedule.
+_pres = prod.compute_productivity(PROD_CELLS, PROD_HOURS, hours_basis=prod.HOURS_BASIS_CLOCKED)
 PP = {"period": "2026-09", "org_id": "org", **_pres, "source_meta": PROD_META,
       "filters": {}, "applied": {}}
 PD = dd.productivity_drilldowns(PP)
@@ -341,6 +344,32 @@ check("B9 the hours panel carries the STOREOPS schema explicitly, because that r
       "live where the rest of this family's do",
       all(o["schema"] == dd.SCHEMA_STOREOPS
           for r in PD["hours"]["rows"] for o in r["origins"] if o["table"]))
+# ── B14 THE PANEL FOLLOWS THE DECLARED BASIS (§COMMCALC-113) ────────────────────────────────────
+_sres = prod.compute_productivity(PROD_CELLS, {("S1", "ANA"): 50.0, ("S1", "CAI"): 20.0,
+                                               ("S2", "DOV"): 25.0},
+                                  hours_basis=prod.HOURS_BASIS_SCHEDULED)
+_SPP = {"period": "2026-09", "org_id": "org", **_sres, "source_meta": PROD_META,
+        "filters": {}, "applied": {}}
+_SPD = dd.productivity_drilldowns(_SPP)
+check("B14 an hours figure read out of the SCHEDULE names the schedule, never the time clock",
+      [s["table"] for s in _SPD["hours"]["sources"]] == [lineage.SCHEDULE]
+      and lineage.TIME_CLOCK not in [s["table"] for s in _SPD["hours"]["sources"]],
+      str([s["table"] for s in _SPD["hours"]["sources"]]))
+check("B15 …and the row says the shift was published, not that a punch was recorded",
+      any("schedule" in r["fields"] for r in _SPD["hours"]["rows"])
+      and not any("time clock" in r["fields"] for r in _SPD["hours"]["rows"]),
+      str(_SPD["hours"]["rows"][0]["fields"]))
+_sben = [r for r in _SPD["hours"]["rows"] if r["label"] == "Ben"]
+check("B16 …and a person the SCHEDULE holds no row for is unmeasured for THAT reason, in a "
+      "sentence about a shift rather than one about a punch",
+      len(_sben) == 1 and _sben[0]["amount"] is None and _sben[0]["measured"] is False
+      and _sben[0]["reason"] == prod.NOT_MEASURED_NO_PERSON_HOURS
+      and _sben[0]["sources"] == []
+      and "shift" in (_sben[0]["reason_label"] or "")
+      and _sben[0]["reason"] != dd.REASON_NO_PUNCHES, str(_sben))
+check("B17 the clocked panel is unchanged by any of it",
+      [s["table"] for s in PD["hours"]["sources"]] == [lineage.TIME_CLOCK])
+
 _ben = [r for r in PD["hours"]["rows"] if r["label"] == "Ben"]
 check("B10 ABSENCE IS NEVER ZERO — the employee with sales and NO PUNCH is shown WITHOUT a figure, "
       "names NO relation, is NOT counted and says why in the one vocabulary's words",
