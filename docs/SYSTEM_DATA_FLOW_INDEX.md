@@ -233,7 +233,7 @@ Primary code homes:
 | COMMCALC-102 | **An archive we cannot open is not an empty archive, and a statement is not an export** | *"i added a billing invoice as a email ingest from the ups billing which will come every week in a zip pdf file with a password"* (owner 2026-12-07). The mail sweep's unzipper read every member inside `try/except: continue` and knew nothing of a password, so an encrypted member, a refused password and an unreadable compression were all indistinguishable from an archive holding NOTHING — the weekly invoice would have arrived, matched its rule, landed zero files and left a stale feed behind a green sweep. And the PDF inside has **no ruling lines**, so the ruled table reader found zero tables in it. Two classes, two homes: `commcalc/archive_read.py` answers "what is in this archive" with three deliberately different sentences and every ceiling read from `body_limit` BEFORE a member is decompressed; `pdf_table.blocks` measures a statement's columns from the document's **own printed headings** (one em joins a heading phrase — without it every tracking number landed under no field at all while the money read correctly). The zip password is a **registered** credential (`portal_secret.SECRET_COLUMNS`, mig `1147`), so registration is what seals and strips it. A delivered report's ingest became a REGISTRY, and the third feed with the same contract was found by looking rather than by arriving. Measured on the real invoice: 223 lines, 104 shipments, and what was read ties to the cent against the total the document prints for itself. The reconciliation and the incentive tie-in are named NOT BUILT YET rather than implied. |
 | COMMCALC-109 | **A RATE IS A STANDING DECLARATION, AND A MONTH NOBODY RE-DECLARED IS NOT A MONTH WITH NO RATES** | *"For Cellfonz rus the upgrade commission by default comes at $20 per upgrade we need that to be zero by default for all coming months going forward and also for November"* (owner 2026-12-08). Measured live: `commcalc.payout_config` holds EIGHT rows in the whole database, all for org `…0001`, March→October 2026, with `upgrade_flat` **0** in six of them and `trade_in_spiff` 5 since June. There is no NOVEMBER row — nobody re-declares a rate that has not changed — so `GET /config/{period}` answered `{}`, `boost_terms.resolve_terms({})` gave the module's house literals, and November 2026 was PAID at $20/upgrade: **$9,420.00** of upgrade commission on 471 acts across 37 reps, where October's 655 acts paid $0.00 (`trade_in_comm` $1,940.00 against $485.00 at the declared $5; total payout $15,203.29 vs October's $9,829.72). THE CLASS: "which terms govern this month" had TWO answers — the row for that exact month, or house CODE LITERALS — and the second contradicted every month the tenant had declared. Inserting a November row would have copied October's declaration into data (§CORE-56) and December would have broken identically, forever. One home `boost_terms.config_in_force`: exact row › latest EARLIER declaration carried forward › `{}`, org-scoped, period comparison through `account/_period`, a month with no year REFUSED (§CORE-66). Twelve private readers rewired; a period-filtered read of the table now fails the build. A month earlier than every row keeps the defaults, so nothing is re-scored backwards, and an inherited row is LABELLED on every human surface rather than shown as the month's own. **No money was recomputed and no row was written** — November's recalculation is the owner's to approve. |
 | COMMCALC-110 | **A row's dispatch kind is not its identity** | *"should not be showing in cellfonz rus as it is boost"* (owner 2026-12-08), with a VidaPay sign-in URL pasted above it. Measured before anything was written: **not a VidaPay bug and not a gating bug** — `connector_registry.scope_of(client, <Cellfonz>, "vidapay")` already answers `applies False, miss "carrier"`, because that tenant declares `boost` and the house `vidapay` row is scoped to `total`. The card showed because the `connector_instances` row the page renders carries `sweep_kind = "manual"` — the placeholder `POST /commcalc/connectors` defaults to — and the list asked the registry about THAT (`_connector_scope(sctx, c.get('sweep_kind'))`). `manual` names no connector, so `scope` took its "a tenant-defined connector is never withheld" branch and drew the card in full: 2FA badge, Run now, report form. THE CLASS: `sweep_kind` answers *which puller runs this when it is due*, and for a hand-added login the honest answer is "none" — a different fact from *"this is not any connector we know"*. So **every** saved login on the placeholder kind escaped the POS / carrier scope it would otherwise be refused, whatever vendor's portal it pointed at, and the fact needed to identify it was already in the payload every caller held: each registry row carries its own `host`, as data, from the mig-1014 seed. One home `connector_registry.instance_connector` / `instance_slug` / `scope_for_instance` — the dispatch kind when it resolves (the dispatcher's own fact wins), else the row's OWN ADDRESS against the registry's hosts, with **no declaration, org, cap or posture read while identifying**, which is what makes it cross-tenant safe by construction. The address and not `vendor_name`, which is free text (production holds "Vida Pay" and "Viday Pay" for one portal) and would be a name fold standing in for an identity. THREE siblings fixed in the same change: the Connectors list, `tenant_readiness.integrations`, and the Upload wizard — which re-derived it in the BROWSER from `sweep_kind` and now reads `connector_scope` off the row through `lib/connectors.instanceAllowed`. DISPATCH IS UNTOUCHED (`_sweep_registry()` still dispatches on `sweep_kind`; a `manual` row still runs nothing), and a not-applicable row is still LISTED, collapsed to one line that says so (owner 2026-09-21) — identifying it correctly is what makes that sentence reachable. Locks `harness_connector_instance_identity.py` (45) and `tests/integration/test_a_saved_login_is_identified_by_its_own_address.py` (8). |
-| COMMCALC-113 | **★ PRODUCTIVITY IS MEASURED PER HOUR THE PERSON WAS SCHEDULED, AGAINST THEIR OWN TARGET, AND PEOPLE ARE RANKED — NOT SPELLINGS ★** | *"i need a productivity report per hour the employee has been schduled and their assigned targets vs what they have achieved and a stack ranker for all companies"* (owner 2026-12-09). The report EXISTED — `/commcalc/productivity`, three tabs, output per hour and a weighted stack ranking since §10 — and three things about it were wrong, each measured on live November 2026 data before a line was written. (1) **ITS DENOMINATOR WAS THE CLOCK.** Punch hours against published scheduled hours, tenant by tenant: 4,921.3 / 5,519.2, 3,650.9 / 4,058.0, 356.0 / 543.0 and **0.0 / 17.0** — one tenant publishes shifts and holds NOT ONE punch row, so this report answered that whole tenant with a plausible blank instead of saying it could not measure anybody. The 2026-10-30 directive's own class, and the platform's STATED rule is the schedule: §COMMCALC-89's targets and §COMMCALC-87's commission tier are both proportional to it. So `hours_basis` is a REQUIRED keyword argument, it reaches every row, every total, the export headers and the drill-down's provenance, and the two bases are never blended. (2) **THE TARGET IT SHOWED A PERSON WAS THEIR STORE'S**, from `_prod_targets_by_code`, pinned onto every rep of that store — so a rep on 30 scheduled hours and a rep on 100 at ONE store read identically, which is precisely what the hours-proportional USP exists to prevent. The per-person goal already had a home and had simply never reached this report: the rankings endpoint now AWAITS `GET /targets/{period}/summary`, the one place a store baseline is divided between its people (`rep_target_breakdown` → `proportional_split`), and apportions nothing of its own. (3) **IT RANKED SPELLINGS.** Rows were keyed by one canonicalised spelling, so a person at seven stores or under two spellings ranked more than once — the §COMMCALC-76.11 class, where 84 rows named 40 people. `fold_to_people` / `fold_store_keys` take the fold as a REQUIRED argument and the router hands over `core/person_identity.people`; this layer owns no matcher. A RATE IS RE-DERIVED FROM THE SUMMED PARTS, never averaged, through one implementation (`derive_rates`) the rep row and the person row both pass through — averaging per-store rates weights a four-hour Saturday like a 160-hour month. Throughout, NOT MEASURED ≠ ZERO: an absent hours row is `None` and its person is NAMED on `hours_unmeasured`, a person with no apportioned goal gets no attainment rather than 0%, and a MEASURED zero-hour row is told apart from both — which the old `hours <= 0` flag could not do, because it read an absent key as 0.0. Defaults in CODE, so a tenant that has seeded nothing still sees all of it. Locks `harness_rep_productivity_rank.py` (79), `tests/unit/test_productivity_per_scheduled_hour.py` (11), `tests/integration/test_productivity_per_scheduled_hour_endpoint.py` (31, every assertion over THREE tenants including the no-punch one). No migration, no money path touched. |
+| COMMCALC-114 | **★ PRODUCTIVITY IS MEASURED PER HOUR THE PERSON WAS SCHEDULED, AGAINST THEIR OWN TARGET, AND PEOPLE ARE RANKED — NOT SPELLINGS ★** | *"i need a productivity report per hour the employee has been schduled and their assigned targets vs what they have achieved and a stack ranker for all companies"* (owner 2026-12-09). The report EXISTED — `/commcalc/productivity`, three tabs, output per hour and a weighted stack ranking since §10 — and three things about it were wrong, each measured on live November 2026 data before a line was written. (1) **ITS DENOMINATOR WAS THE CLOCK.** Punch hours against published scheduled hours, tenant by tenant: 4,921.3 / 5,519.2, 3,650.9 / 4,058.0, 356.0 / 543.0 and **0.0 / 17.0** — one tenant publishes shifts and holds NOT ONE punch row, so this report answered that whole tenant with a plausible blank instead of saying it could not measure anybody. The 2026-10-30 directive's own class, and the platform's STATED rule is the schedule: §COMMCALC-89's targets and §COMMCALC-87's commission tier are both proportional to it. So `hours_basis` is a REQUIRED keyword argument, it reaches every row, every total, the export headers and the drill-down's provenance, and the two bases are never blended. (2) **THE TARGET IT SHOWED A PERSON WAS THEIR STORE'S**, from `_prod_targets_by_code`, pinned onto every rep of that store — so a rep on 30 scheduled hours and a rep on 100 at ONE store read identically, which is precisely what the hours-proportional USP exists to prevent. The per-person goal already had a home and had simply never reached this report: the rankings endpoint now AWAITS `GET /targets/{period}/summary`, the one place a store baseline is divided between its people (`rep_target_breakdown` → `proportional_split`), and apportions nothing of its own. (3) **IT RANKED SPELLINGS.** Rows were keyed by one canonicalised spelling, so a person at seven stores or under two spellings ranked more than once — the §COMMCALC-76.11 class, where 84 rows named 40 people. `fold_to_people` / `fold_store_keys` take the fold as a REQUIRED argument and the router hands over `core/person_identity.people`; this layer owns no matcher. A RATE IS RE-DERIVED FROM THE SUMMED PARTS, never averaged, through one implementation (`derive_rates`) the rep row and the person row both pass through — averaging per-store rates weights a four-hour Saturday like a 160-hour month. Throughout, NOT MEASURED ≠ ZERO: an absent hours row is `None` and its person is NAMED on `hours_unmeasured`, a person with no apportioned goal gets no attainment rather than 0%, and a MEASURED zero-hour row is told apart from both — which the old `hours <= 0` flag could not do, because it read an absent key as 0.0. Defaults in CODE, so a tenant that has seeded nothing still sees all of it. Locks `harness_rep_productivity_rank.py` (79), `tests/unit/test_productivity_per_scheduled_hour.py` (11), `tests/integration/test_productivity_per_scheduled_hour_endpoint.py` (31, every assertion over THREE tenants including the no-punch one). No migration, no money path touched. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -27907,6 +27907,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-111 | commcalc |
 | COMMCALC-112 | commcalc |
 | COMMCALC-113 | commcalc |
+| COMMCALC-114 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -65150,12 +65151,113 @@ not its identity) § §CORE-13/§19.18 (a registry whose callers do not derefere
 §CORE-17.3i (an absence is never a zero) § §CORE-01.5 (the section register).
 
 
-## §COMMCALC-113. PRODUCTIVITY PER HOUR THE PERSON WAS SCHEDULED, THEIR OWN TARGET AGAINST WHAT THEY ACHIEVED, AND A RANK OF PEOPLE (owner 2026-12-09)
+## §COMMCALC-113. A PLAN'S END DATE BINDS EVERY PATH THAT PICKS A PLAN (owner 2026-12-09)
+
+Owner, verbatim: *"Rep Incentive Report still shows teh employees o teh old plan , where can i see
+that the plan has been assigned , it is not seen in teh inceniotve plans"*.
+
+### §COMMCALC-113.1 What was measured
+
+LuxeLink's cutover (§COMMCALC-87.10, applied 2026-12-07) dated the two old rep plans to
+`effective_to = 2026-11-30` and switched `LuxeLink Performance Plan` on from `2026-12-01`. It was
+verified by running `_resolve_plan_for` against live data: all 36 December reps resolved to the NEW
+plan. The owner pressed Calculate on 2026-12-09 at 20:08 UTC and **16 of the 36 reps were paid under
+the old `NY / Luxelink Comp` plan anyway** — 19 on the new plan, 1 on `Total Comp DM`, $4,205.15
+stored for December.
+
+The same run REPORTED the contradiction in its own output: `plan_window.dated_plans` carried
+`{"plan_name": "NY / Luxelink Comp", "governs": false, "reason": "plan no longer governs sales after
+its effective_to date"}`. **A run that says a plan does not govern, and pays it, is the signature of
+two paths answering one question.**
+
+### §COMMCALC-113.2 THE CLASS, named before fixing
+
+> **"Which plan pays this rep for this period" was answered in FOUR places, and only ONE had been
+> taught that a plan has dates.** The others ask `is_active` alone.
+
+And `is_active` is not merely half the question here — on a tenant that retires a plan *correctly* it
+is reliably the WRONG half. Ruling 4 of 2026-11-30 requires a retired plan to stay **switched on** so
+its accrued 3MR installments pay to term; dating it is precisely how it stops taking NEW work. So the
+better a tenant follows the house procedure, the more certainly these paths mispay.
+
+| # | path | asked the date? |
+|---|---|---|
+| 1 | `commission_engine._resolve_plan_for` | YES — correct throughout |
+| 2 | the EXEC-MTD basis override in `router._resolve_plan_by_rep` | no — **this paid the 16 reps** |
+| 3 | `router._exec_mtd_breakdown_for_rep` (the commission-explain drill) | no |
+| 4 | `management_incentive.resolve_plan` ("Mirrors `_resolve_plan_for`") | no, and had no `as_of` to pass |
+
+Path 2 is not an additive layer: it **DROPS** the rules-based entry for its reps and writes its own,
+so a plan it picks wrongly replaces the correct answer rather than adding to it. Path 3's docstring
+promised the drill "can never disagree with the paid total", which stopped being true the moment any
+plan carried a date.
+
+### §COMMCALC-113.3 AND THE DERIVATION ITSELF WAS NOT SHAREABLE
+
+The root cause sits one level below the four paths. `as_of` was computed **inside `preview` as a
+local** (`_as_of`), from the period string. A second path could not dereference it even having been
+taught to want it — the "registry written, callers un-wired" shape §19.18 names, in reverse: there
+was no registry to wire to. Two facts therefore get one home each:
+
+- **`commission_engine.period_as_of(period)`** → `(as_of, first_day, last_day)`. The ONE derivation.
+  `as_of` is `None` unless the period text carries BOTH the year and the month's NAME — `"2026-12"`
+  parses to a month but names none, and an unbounded period must restore the pre-mig-1142 resolution
+  rather than have a date guessed for it (§CORE-66).
+- **`commission_engine.plan_in_force(plan, as_of)`** → `(bool, reason)`. "Switched on" AND "inside
+  its window", together, never separately.
+- **`commission_engine.plans_on_basis(plans, basis, as_of)`** → the plans paying on that basis for
+  that period. One home for the question paths 2 and 3 both ask.
+
+`sale_as_of` held a FOURTH copy of the month-name derivation as its no-date-on-the-line fallback; it
+now dereferences `period_as_of` too. Exactly one occurrence of `_cal.month_name[` remains in the
+engine, and the lock asserts it is the one inside `period_as_of` — **not zero, because the one home
+has to do the work.**
+
+### §COMMCALC-113.4 What it moves
+
+December 2026 re-resolves to **35 reps on `LuxeLink Performance Plan` + 1 on `Total Comp DM`, 0 on
+any retired plan**, and the rules-resolved total falls from **$3,061.15 to $2,078.48** (December was
+nine days old when measured): the override had been paying 16 NY reps more than the new plan does.
+**November (18 Chicago / 15 NY / 1 DM) and October (24 / 10 / 1) are unchanged** — the retired plans
+still pay the months they really governed, which is the control that matters as much as the fix.
+
+No migration. No money moves until the owner presses Calculate again; the stored December rows from
+20:08 are the pre-fix figures and are superseded by that run, not by this PR.
+
+### §COMMCALC-113.5 The owner's second question, which has a different answer
+
+*"where can i see that the plan has been assigned, it is not seen in teh inceniotve plans"* — the
+assignment is real and working, and invisible on the screen he was looking at. `GET
+/commission-plans/roster`, the bulk plan-assignment surface, filters `.eq("scope", "employee")`, so
+it can only ever show per-PERSON assignments. The new plan carries a single `scope='default'` row,
+chosen deliberately (§COMMCALC-87.10): the sales feed's `market` column is EMPTY on all 36 December
+reps and 12 rep names do not match the roster, so an employee- or market-scope assignment would have
+missed people, while `default` matches unconditionally. **A correct assignment that no screen lists
+is a reporting gap, not a pay defect** — recorded here because the next person to look will ask the
+same question.
+
+### §COMMCALC-113.6 Locked
+
+`backend/harness_plan_dates_every_selection_path.py` (DB-free, stdlib only) — the one homes exist,
+the reported defect replayed as §B, the manager path as §C, source-text locks per caller as §D, and
+§E negative controls including the pre-fix selection replayed to prove §B can go red. Verified able
+to redden by planting a date-blind `plan_in_force` (5 checks fired across all three paths).
+Plus `tests/unit/test_plan_dates_bind_every_selection_path.py` (22 cases, including the cross-tenant
+and RULE TWO controls) and `tests/integration/test_plan_dates_bind_exec_mtd_override.py` (the real
+`_resolve_plan_by_rep` over the database double — the predicate was never wrong, so only an
+integration test reaches this defect).
+
+Cross-references: §COMMCALC-87.10 (the dated resolution and the cutover this exposed) § §CORE-66 (a
+month name with no year is not a period) § §COMMCALC-112 (the sibling family of predicates) §
+§19.18 (a registry whose callers do not dereference it is not a fix) § §CORE-01.5 (the section
+register).
+
+## §COMMCALC-114. PRODUCTIVITY PER HOUR THE PERSON WAS SCHEDULED, THEIR OWN TARGET AGAINST WHAT THEY ACHIEVED, AND A RANK OF PEOPLE (owner 2026-12-09)
 
 Owner, verbatim: *"i need a productivity report per hour the employee has been schduled and their
 assigned targets vs what they have achieved and a stack ranker for all companies"*.
 
-### §COMMCALC-113.1 The duplicate check, and why this is an EXTENSION
+### §COMMCALC-114.1 The duplicate check, and why this is an EXTENSION
 
 `/commcalc/productivity` already served three tabs — **Productivity** (output per hour),
 **Stack Ranking** (weighted, ranked, explainable) and **Performance Review** — off ONE pure compute
@@ -65174,7 +65276,7 @@ was checked and reused, rather than re-derived:
 | Is this person assessed on the scorecard | `commcalc/kpi_assessment` (§COMMCALC-100) — reports only, no money path |
 | Export, Send, filters | `ReportExportBar` (RULE FOUR, §3c) and the page's existing server-side store / market / employee pickers (RULE FIVE) |
 
-### §COMMCALC-113.2 What was measured first
+### §COMMCALC-114.2 What was measured first
 
 Live, read-only, 2026-12-09, November 2026, per tenant — published scheduled hours against closed
 punch hours:
@@ -65192,7 +65294,7 @@ a gap: a tenant whose people clock in a carrier back office never writes this pl
 figure it would have shown is a zero per hour — the shape of "nothing declared means nothing
 identified, and the surface says so" with the surface saying nothing.
 
-### §COMMCALC-113.3 The three classes, and the fix for each
+### §COMMCALC-114.3 The three classes, and the fix for each
 
 **(1) A RATE WHOSE DENOMINATOR IS UNNAMED CANNOT BE READ.** `hours_basis` is a keyword-only argument
 of `productivity.compute_productivity` with **no default** (`hours_basis_or_raise` refuses anything
@@ -65215,7 +65317,7 @@ folded. `SOURCE_FOLD` declares, for EVERY catalog source, how it folds — `sum`
 `("rate", numerator, denominator, scale, dp)` — and a source with no rule is REFUSED rather than
 silently dropped.
 
-### §COMMCALC-113.4 Not measured is never zero, in five places
+### §COMMCALC-114.4 Not measured is never zero, in five places
 
 - an hours key the basis does not hold → `hours: null`, no rate, no index, `hours_reason`, and the
   person NAMED on `hours_unmeasured` with the sentence that says what to do about it;
@@ -65228,7 +65330,7 @@ silently dropped.
 - a person their tenant declared NOT assessed (§COMMCALC-100) → carried on `excused` with the reason,
   never ranked at the bottom of a selling field.
 
-### §COMMCALC-113.5 The sibling that had to move with it
+### §COMMCALC-114.5 The sibling that had to move with it
 
 `performance_coaching_drilldown`'s hours panel named **the time clock** in a literal and printed
 *"no punch recorded"*, because the producer had only ever divided by punches. Over a scheduled figure
@@ -65243,7 +65345,7 @@ A second class surfaced while testing and is fixed in `_sched_store_key`: a shif
 the RAW STRING when it cannot map one, so a store the mapping does not cover appeared TWICE — once
 with the sales and once with the hours. The roster's own address for that code folds the two.
 
-### §COMMCALC-113.6 Locked
+### §COMMCALC-114.6 Locked
 
 `harness_rep_productivity_rank.py` (79 checks, DB-free, with an armed negative control): the basis
 cannot acquire a default (asserted off the AST), every catalog source has a fold rule, no same-person
@@ -65255,7 +65357,7 @@ vocabulary and store goal, one of them the no-punch shape — asserting both tha
 shape produces its answer and that no tenant's people, stores, hours, goals or filter options can be
 reached from another's request.
 
-### §COMMCALC-113.7 What this does NOT do
+### §COMMCALC-114.7 What this does NOT do
 
 No migration. No money path reads any of it (`harness_kpi_assessment_lock` §C still fails the build
 if one starts to). The box-department house default inside `_sales_cell_agg`

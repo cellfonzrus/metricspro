@@ -28,7 +28,7 @@ import { GoogleRatingChips, ratingsText, useGoogleRatings } from '../_lib/google
 
 // The panel's second column is WHICHEVER RELATION ANSWERED for the hours, in that relation's own
 // words — the server stamps `schedule` on a scheduled row and `time clock` on a clocked one
-// (§COMMCALC-113). Reading only one of the two keys would print an em dash over a figure that is
+// (§COMMCALC-114). Reading only one of the two keys would print an em dash over a figure that is
 // there, which is how the old single-key column behaved the moment the basis became the schedule.
 const PROD_DRILL_COLUMNS: DrillExtraColumn[] = [
   { header: 'Hours', get: (r: DrillRow) => String(r.fields?.hours ?? '—'),
@@ -70,7 +70,7 @@ const n3 = (n: any) => (n == null ? '—' : Number(n).toFixed(3))
 const pct = (n: any) => (n == null ? '—' : `${Number(n).toFixed(1)}%`)
 const idx = (n: any) => (n == null ? '—' : `${Number(n).toFixed(2)}×`)
 
-//: The three blocks §COMMCALC-113 added to the payload, typed — `null` throughout where a figure
+//: The three blocks §COMMCALC-114 added to the payload, typed — `null` throughout where a figure
 //: was NOT MEASURED, which is the distinction every cell on this page has to keep.
 type Figure = number | null
 type Figures = Record<string, Figure>
@@ -259,7 +259,7 @@ function ProductivityView({ data, period, hasFilter, clearFilters }: any) {
                     {/* NOT MEASURED ≠ ZERO. A person the chosen basis holds no row for is flagged
                         for what it is — nobody recorded their hours — and a person recorded at zero
                         hours is not flagged at all, which the old `hours <= 0` badge could not tell
-                        apart (§COMMCALC-113). */}
+                        apart (§COMMCALC-114). */}
                     {r.hours_measured === false
                       ? <span title={basis === 'scheduled' ? 'No shift published for this person at this store' : 'No closed time-clock punch for this person at this store'}
                           style={{ marginLeft: 6, fontSize: 10, color: 'var(--amber)' }}>⚠ hours not recorded</span>

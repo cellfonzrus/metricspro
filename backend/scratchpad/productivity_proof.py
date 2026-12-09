@@ -448,7 +448,7 @@ check("G16 store filter restricts to S2 only",
 # rankings + review endpoints
 
 def _run(c):
-    """The rankings endpoint is async since §COMMCALC-113: it awaits the ONE place a store goal is
+    """The rankings endpoint is async since §COMMCALC-114: it awaits the ONE place a store goal is
     apportioned between its people rather than apportioning it a second time."""
     return _asyncio.run(c)
 

@@ -198,7 +198,7 @@ UNMEASURED_REASONS = {
     "no_time_clock_punches": "no closed time-clock punch was recorded for this person at this "
                              "store, so there are no hours to divide their output by — the blank "
                              "is a missing punch, never a person who worked no hours",
-    # …and its SCHEDULED sibling (§COMMCALC-113). The productivity report now divides by the
+    # …and its SCHEDULED sibling (§COMMCALC-114). The productivity report now divides by the
     # published schedule by default, so the absence it meets is a shift nobody published rather than
     # a punch nobody made, and the two must not print the same sentence. The KEY is
     # `proportional_split`'s own, because "this person has no row on the schedule" is one fact across

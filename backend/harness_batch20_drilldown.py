@@ -299,7 +299,7 @@ PROD_HOURS = {("S1", "ANA"): 40.0, ("S1", "CAI"): 16.0, ("S2", "DOV"): 22.5}
 PROD_META = {"primary": lineage.LIVE_SALES_FEED, "primary_rows": 880,
              "other": lineage.MONTHLY_SALES, "other_rows": 120, "filled_rows": 14}
 
-# THE BASIS IS DECLARED (§COMMCALC-113). This batch's panels are about the TIME CLOCK, so the
+# THE BASIS IS DECLARED (§COMMCALC-114). This batch's panels are about the TIME CLOCK, so the
 # clocked basis is what is driven here; §B14 drives the SCHEDULED one and asserts the panel follows
 # it rather than naming the clock over a figure read out of the schedule.
 _pres = prod.compute_productivity(PROD_CELLS, PROD_HOURS, hours_basis=prod.HOURS_BASIS_CLOCKED)
@@ -344,7 +344,7 @@ check("B9 the hours panel carries the STOREOPS schema explicitly, because that r
       "live where the rest of this family's do",
       all(o["schema"] == dd.SCHEMA_STOREOPS
           for r in PD["hours"]["rows"] for o in r["origins"] if o["table"]))
-# ── B14 THE PANEL FOLLOWS THE DECLARED BASIS (§COMMCALC-113) ────────────────────────────────────
+# ── B14 THE PANEL FOLLOWS THE DECLARED BASIS (§COMMCALC-114) ────────────────────────────────────
 _sres = prod.compute_productivity(PROD_CELLS, {("S1", "ANA"): 50.0, ("S1", "CAI"): 20.0,
                                                ("S2", "DOV"): 25.0},
                                   hours_basis=prod.HOURS_BASIS_SCHEDULED)

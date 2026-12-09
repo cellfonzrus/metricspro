@@ -63,7 +63,7 @@ SOURCE_CATALOG = {
     "kpi_familyplan": {"label": "Family Plan %", "value_type": "percent", "grain": "rep", "default_standard": 45.0, "desc": "rep_commissions.kpi_values.familyplan"},
     "kpi_tmr3":       {"label": "3MR %", "value_type": "percent", "grain": "rep", "default_standard": 70.0, "desc": "rep_commissions.kpi_values.tmr3"},
     "kpi_aal":        {"label": "AAL %", "value_type": "percent", "grain": "rep", "default_standard": 5.0, "desc": "rep_commissions.kpi_values.aal"},
-    # ★ THE SCHEDULE AS THE DENOMINATOR ★ (§COMMCALC-113) — the platform's stated rule. Read from
+    # ★ THE SCHEDULE AS THE DENOMINATOR ★ (§COMMCALC-114) — the platform's stated rule. Read from
     # storeops.shifts.scheduled_hours through targets_engine's own scope-hours home, never from a
     # second shift reader, and NEVER blended with the clock: a tenant whose people clock in the
     # carrier back office has structurally no punches (one live tenant: 17 scheduled hours, 0 punches).
@@ -76,7 +76,7 @@ SOURCE_CATALOG = {
     "acc_per_sched_hour": {"label": "Accessory $ / scheduled hour", "value_type": "dollar", "grain": "rep",
                            "default_standard": 25.0,
                            "desc": "Accessory $ \u00f7 hours SCHEDULED (the published schedule)."},
-    # ★ THIS PERSON'S OWN TARGET, AGAINST WHAT THEY ACHIEVED ★ (§COMMCALC-113). The goal is the
+    # ★ THIS PERSON'S OWN TARGET, AGAINST WHAT THEY ACHIEVED ★ (§COMMCALC-114). The goal is the
     # store's baseline apportioned by the share of its scheduled hours this person holds, computed
     # by `proportional_split` through `rep_target_breakdown` and handed in — a 30-hour rep and a
     # 100-hour rep at one store no longer read identically, which is what `targets_attainment`
@@ -133,7 +133,7 @@ DEFAULT_ITEMS = [
     _item("kpi_achieved", "KPI achieved", "kpi_attainment", 100.0, "percent", 1.0, False, True, 70),
     _item("accessory_sales", "Accessory sales (review)", "acc_sales", 1000.0, "dollar", 1.0, False, True, 80),
     _item("store_upkeep", "Store upkeep", "store_upkeep", 90.0, "percent", 1.0, False, True, 90),
-    # ★ THE OWNER'S OWN ASK, 2026-12-09 ★ (§COMMCALC-113): productivity per hour the person was
+    # ★ THE OWNER'S OWN ASK, 2026-12-09 ★ (§COMMCALC-114): productivity per hour the person was
     # SCHEDULED, and their OWN target against what they achieved. Defaults in CODE, so a tenant that
     # has seeded nothing still sees them — the 2026-10-30 rule's "every feature for every tenant",
     # and the report_pull posture this registry already uses. Hidden or re-weighted by an org row
@@ -330,7 +330,7 @@ def compute_productivity(store_reps, hours_by_key, *, hours_basis):
     market}}. `hours_by_key` = {(store_code, rep_canon): hours}. Returns per-store groups with rep rows,
     each rep's boxes/hr & acc$/hr AND an index vs the STORE's own baseline (store output ÷ store hours).
 
-    ★ `hours_basis` IS REQUIRED and is one of `HOURS_BASES` ★ (§COMMCALC-113). It says WHICH hours
+    ★ `hours_basis` IS REQUIRED and is one of `HOURS_BASES` ★ (§COMMCALC-114). It says WHICH hours
     the rates divided by, and it reaches every row and the totals, because a rate whose denominator
     is unnamed cannot be read: on live November data the clock and the schedule differ by a third of
     the hours on one tenant and the clock has no rows at all on another.
@@ -435,7 +435,7 @@ def perf_kpi_value(kpi_key, review_score, review_breakdown):
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-# THE HOURS A PERSON WAS SCHEDULED, THEIR OWN TARGET, AND A RANK OF PEOPLE (§COMMCALC-113)
+# THE HOURS A PERSON WAS SCHEDULED, THEIR OWN TARGET, AND A RANK OF PEOPLE (§COMMCALC-114)
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 # OWNER, 2026-12-09, verbatim: *"i need a productivity report per hour the employee has been
 # schduled and their assigned targets vs what they have achieved and a stack ranker for all

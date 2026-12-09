@@ -205,8 +205,27 @@ _banned = ("luxelink", "boost", "cricket", "total wireless", "vidapay", "chicago
            '"ny"', "'ny'", "854f6d7b")
 eq("F1 no tenant / carrier / market / org-id literal in its executable lines",
    [w for w in _banned if w in _body], [])
-ok("F2 the ONLY plan attribute it branches on is commission_basis",
-   "commission_basis" in _body and "org_id ==" not in _body)
+# F2 FOLLOWS THE DEREFERENCE (index §COMMCALC-113). The basis question moved to its one home,
+# `commission_engine.plans_on_basis`, so this function no longer spells `commission_basis` itself —
+# it asks, and the home answers. Asserting the LITERAL here would now be asserting that the duplicate
+# came back. So the check walks to wherever the question is actually asked and proves the SAME fact
+# there, which is strictly stronger than the string it replaces: before, a body could name
+# `commission_basis` in any context at all and pass.
+_asks_home = "plans_on_basis(" in _body
+ok("F2 the basis question is asked through the one home, which the engine answers from the plan's "
+   "own `commission_basis` — or, if asked inline, from that field and nothing else",
+   (_asks_home or "commission_basis" in _body) and "org_id ==" not in _body)
+if _asks_home:
+    _eng_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                 "app/modules/commcalc/commission_engine.py"), encoding="utf-8").read()
+    _pob = _eng_src[_eng_src.index("def plans_on_basis("):]
+    _pob = _pob[:_pob.index("\ndef ", 1)] if "\ndef " in _pob[1:] else _pob
+    ok("F2b …and that home branches on `commission_basis` and on NO tenant, market or carrier name "
+       "— RULE TWO travels with the fact, it does not stay at the old address",
+       "commission_basis" in _pob and not [w for w in _banned if w in _pob.lower()])
+    ok("F2c …and it asks the DATED question too, so a retired plan cannot be selected for a later "
+       "period (the defect this replaced: 16 of 36 December reps paid on a plan dated closed)",
+       "plan_in_force(" in _pob)
 
 print("\n" + "=" * 78)
 print(f"{N[0]} checks, {len(FAILS)} failed" + ("" if not FAILS else f"  -> {FAILS}"))

@@ -249,7 +249,7 @@ from app.modules.commcalc import kpi_failing as _kpif
 from app.modules.commcalc import payout_slice_evidence as _pse
 # THE HOURS BASIS VOCABULARY, dereferenced from the PRODUCER whose rows this family
 # explains: a second copy of the two words would let a panel name a relation the figure
-# did not come from (§COMMCALC-113).
+# did not come from (§COMMCALC-114).
 from app.modules.commcalc import productivity as _prod_basis
 from app.modules.commcalc import processor_money_drilldown as _pmd
 from app.modules.core import report_drilldown as report_drilldown
@@ -280,7 +280,7 @@ sales_union_tables = _pmd.sales_union_tables
 TIME_CLOCK = _lineage.TIME_CLOCK
 
 #: THE PUBLISHED SCHEDULE — named here for the first time because the productivity report now
-#: divides by it (§COMMCALC-113), and a panel must name the relation its own figure was read from.
+#: divides by it (§COMMCALC-114), and a panel must name the relation its own figure was read from.
 SCHEDULE = _lineage.SCHEDULE
 
 
@@ -543,7 +543,7 @@ def _prod_label(r):
     return _label_of("rep", "rep_key")(r)
 
 
-#: WHICH RELATION ANSWERED FOR AN HOUR, BY THE BASIS THE PRODUCER DECLARED (§COMMCALC-113). The
+#: WHICH RELATION ANSWERED FOR AN HOUR, BY THE BASIS THE PRODUCER DECLARED (§COMMCALC-114). The
 #: hours panel used to name the time clock on every row, in a literal, because the producer only ever
 #: divided by punches. It now divides by the SCHEDULE by default, so a panel naming the clock would
 #: be a provenance claim about a table the figure was not read from — the §19.18 half-fix exactly.

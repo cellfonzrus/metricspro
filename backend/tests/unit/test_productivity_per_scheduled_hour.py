@@ -1,4 +1,4 @@
-"""Unit: the pure productivity layer — the hours BASIS, the people fold, and the rates (§COMMCALC-113).
+"""Unit: the pure productivity layer — the hours BASIS, the people fold, and the rates (§COMMCALC-114).
 
 OWNER, 2026-12-09: *"i need a productivity report per hour the employee has been schduled and their
 assigned targets vs what they have achieved and a stack ranker for all companies"*.
