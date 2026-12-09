@@ -25715,6 +25715,18 @@ def _compute_gp(client, org_id, period, market=""):
         print(f'WARN gp store roster unavailable, closure falls back to the mapping flag: {_sre}')
         _gp_store_active = {}
 
+    # THE OPEX THE BOOKS CARRY THAT NO EXPENSE SHEET HOLDS, read from its one home. Measured live
+    # 2026-12-09: Cellfonz 3,161.02 of distributor chargebacks, LuxeLink nothing, the third org
+    # 4,685.98 of chargebacks and -1,290.25 of misc charges from the COMMISSION LEDGER — two
+    # producers, which is why the home is a registry and this is one read of it.
+    _gp_off_sheet, _gp_off_sheet_by_line = 0.0, {}
+    try:
+        from app.modules.account import coa as _gp_coa
+        _gp_off_sheet_by_line = _gp_coa.opex_off_the_sheet(client, org_id, period) or {}
+        _gp_off_sheet = round(sum(float(v or 0) for v in _gp_off_sheet_by_line.values()), 2)
+    except Exception as _cbe:                                      # pragma: no cover - I/O guard
+        print(f'WARN gp off-sheet opex unavailable, the P&L-basis total omits it: {_cbe}')
+
     result = calc_gp_report(sales, pay_detail, mi_rows, rep_comms, expenses, catalog, store_map, period,
                             comp_rows=comp_rows, gp_category_map=gp_cat_map,
                             item_gp_map=gp_item_map, gp_categories=gp_cats,
@@ -25730,8 +25742,22 @@ def _compute_gp(client, org_id, period, market=""):
                             # "is this a device department" is one question with one home and the
                             # P&L reads the same declaration whatever this report's mode is.
                             box_departments=_gp_box_depts,
-                            store_active_by_code=_gp_store_active)
+                            store_active_by_code=_gp_store_active,
+                            # ── THE CHARGEBACK EXPENSE, FROM ITS ONE HOME ──────────────────────
+                            # (owner ruling 2026-12-09: *"The gross profit report should read the
+                            # same way the other reports read to be on the same page"*.)
+                            # The P&L books distributor chargebacks as operating expense and NO
+                            # expense sheet carries them, so this report could not see them and a
+                            # reader comparing the two found a gap that was exactly this line
+                            # (Cellfonz R Us: Sep 3,161.02, Oct 2,040.32, and nothing else once
+                            # §ACCOUNT-03.9 put both reports on one labour vocabulary). This is a
+                            # READ of `coa.opex_off_the_sheet`, the registry of those producers —
+                            # never a second derivation here.
+                            opex_off_the_sheet=_gp_off_sheet)
     result['expenses_carried_from'] = _exp_carried_from
+    # WHICH LINES the bridging term is made of, so a reader can see it broken out and not just
+    # totalled (§CORE-17: every figure names the rows behind it).
+    result['opex_off_the_sheet_by_line'] = dict(_gp_off_sheet_by_line)
     # WHOSE LABOUR FIGURE BOOKED, said out loud: the stores whose approved payroll row suppressed
     # their measured hours, and the dollars that were therefore NOT added a second time.
     result['labour_measured_fill'] = _gp_fill

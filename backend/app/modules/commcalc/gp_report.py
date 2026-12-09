@@ -316,6 +316,7 @@ def calc_gp_report(
     carrier_class_config: dict = None,
     box_departments=None,
     store_active_by_code: dict = None,
+    opex_off_the_sheet: float = 0.0,
 ) -> dict:
     """
     Returns store_rows (by store) and rep_rows (by rep).
@@ -1085,6 +1086,45 @@ def calc_gp_report(
         'net_profit': sum(r['net_profit'] for r in store_rows),
         'net_excl_mdf': sum(r['net_excl_mdf'] for r in store_rows),
     }
+    # ── THE SAME EXPENSES, ON THE P&L'S BASIS (owner ruling 2026-12-09) ─────────────────────────
+    # *"The gross profit report should read the same way the other reports read to be on the same
+    # page"*, said of the gap between this report's expenses and the P&L's.
+    #
+    # THE THREE DIFFERENCES, measured on production and now all accounted for:
+    #   · the labour vocabulary — FIXED at the source, §ACCOUNT-03.9 (both reports read one home);
+    #   · rep pay — this report has always shown it in its OWN column, the P&L books it in
+    #     operating expenses. Presentation, not arithmetic: `net_profit` subtracts it either way;
+    #   · OPEX WITH NO SHEET ROW BEHIND IT — distributor chargebacks on one tenant, commission-
+    #     ledger chargebacks and misc charges on another. This report's expense column IS the
+    #     expense sheet, so it could not see any of it. `opex_off_the_sheet` is that figure,
+    #     injected from its one home (`account/coa.opex_off_the_sheet`), which is a REGISTRY of the
+    #     producers rather than one more chargeback read — a report cannot reconcile to the books by
+    #     naming the producers it happens to know about.
+    #
+    # The long-standing columns are UNMOVED — restating `exp_total` under a reader who has compared
+    # it month to month for a year would be a worse answer than a second figure. This is the ONE
+    # number that is the P&L's operating expenses, with its own terms published beside it so a
+    # reader can take it apart.
+    totals['opex_off_the_sheet'] = round(safe_float(opex_off_the_sheet), 2)
+    totals['expenses_pl_basis'] = round(totals['exp_total'] + totals['rep_pay']
+                                        + totals['opex_off_the_sheet'], 2)
+    totals['expenses_pl_basis_terms'] = {'store_expense_sheet': round(totals['exp_total'], 2),
+                                         'rep_pay': round(totals['rep_pay'], 2),
+                                         'opex_off_the_sheet': totals['opex_off_the_sheet']}
+    # DERIVED WORDS, never typed: the sentence names only the terms this month actually has, so it
+    # cannot describe a bridge the figures do not carry.
+    _pl_parts = ["the store expense sheet"]
+    if totals['rep_pay']:
+        _pl_parts.append("rep pay (its own column here, operating expense on the P&L)")
+    if totals['opex_off_the_sheet']:
+        _pl_parts.append("operating expense the books carry with no expense-sheet row behind it "
+                         "(chargebacks, and misc charges where the commission ledger books them)")
+    totals['expenses_pl_basis_note'] = (
+        "Expenses on the profit-and-loss statement's own basis: "
+        + ", ".join(_pl_parts)
+        + ". The columns beside it are unchanged, so this figure is the one to compare with the "
+          "P&L's operating expenses. It is built from this report's per-store figures, so it can "
+          "differ from the statement by a few cents where a store-level figure was rounded.")
     for _p in ('comm', 'comp_comm', 'mi', 'atu'):
         for _k in _legs.public_keys(_p):
             totals[_k] = round(sum(r.get(_k, 0.0) for r in store_rows), 2)

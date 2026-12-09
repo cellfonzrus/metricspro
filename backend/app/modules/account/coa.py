@@ -1261,6 +1261,101 @@ def statement_lines(inputs):
     return {k: v for k, v in (inputs or {}).items() if not is_side_entry(k)}
 
 
+def opex_off_the_sheet(client, org_id, period, acct_cfg=None):
+    """THE ONE HOME for "what OPERATING EXPENSE do the books carry that NO expense sheet holds",
+    `{p_and_l_line_key: amount}` for one period. Empty when every opex dollar is on a sheet.
+
+    WHY IT EXISTS (owner ruling 2026-12-09, *"The gross profit report should read the same way the
+    other reports read to be on the same page"*). The Gross Profit report's expense column IS the
+    expense sheet (`expenses_effective.effective_expense_rows`, the same rows `build_inputs` books),
+    so once both reports read one labour vocabulary (§ACCOUNT-03.9) the only difference left was
+    opex with no sheet row behind it. Measured on production, September 2026:
+
+      · Cellfonz R Us — 3,161.02 of DISTRIBUTOR chargebacks. Gap closed to $0.00.
+      · LuxeLink      — nothing off the sheet. Gap was already $0.00.
+      · third org     — 4,685.98 of chargebacks and −1,290.25 of misc charges, both from the
+                        COMMISSION LEDGER: a second producer, and the reason this is a registry
+                        rather than one more chargeback read.
+
+    *A report cannot reconcile to the books by naming the producers it happens to know about.* So the
+    answer lives here, every caller reads it, and `harness_distributor_chargebacks.py` §J fails the
+    build if a new producer books opex without being named here.
+
+    IT IS A CHEAP READ ON PURPOSE. `build_inputs` measures 47.9s on the house org — more than twice
+    the whole Gross Profit report — so this must never be "run the P&L and subtract". It makes only
+    the two small reads its producers need and does the rest in the pure modules that own them.
+
+    Never raises: a producer it cannot read is left out and the caller's bridge is short by that
+    producer, which is the behaviour `build_inputs` already had for each of them.
+    """
+    from app.modules.account import _period as _per
+    period_keys = list(_per.period_keys(period))
+    cfg = (acct_cfg if acct_cfg is not None else _account_config(client, org_id)) or {}
+    out = {}
+
+    def _bump(line, amt):
+        amt = round(safe_float(amt), 2)
+        if amt:
+            out[line] = round(out.get(line, 0.0) + amt, 2)
+
+    # PRODUCER 1 — distributor chargebacks (per-org config, empty house default).
+    for _amt in chargeback_expense_by_store(client, org_id, period_keys, cfg).values():
+        _bump("chargebacks", _amt)
+
+    # PRODUCER 2 — the commission ledger, and ONLY under the org's 'ledger' source: under 'feeds'
+    # these dollars never book, so counting them would overstate the bridge for every tenant on the
+    # house default. The source question has one home (`ledger_pnl.resolve_source`) and this reads it.
+    try:
+        from app.modules.account import ledger_pnl as _lp
+        from app.modules.account import ma_store_pnl as _msp2
+        from app.modules.commcalc import commission_ledger as _cl2
+        _mcfg = _msp2.load_config(client, org_id)
+        _rows = _lp.load_ledger_rows(client, org_id, period_keys)
+        if _lp.resolve_source((_mcfg or {}).get("commission_source"), bool(_rows)) == _lp.SOURCE_LEDGER:
+            _buckets, _ = _cl2.load_buckets_meta(client, org_id)
+            for _line, _amt in (_lp.ledger_bookings(_rows, _buckets, PL_SECTION,
+                                                    _mcfg)["by_line"] or {}).items():
+                if PL_SECTION.get(str(_line)) == "opex":
+                    _bump(str(_line), _amt)
+    except Exception as e:                                         # pragma: no cover - I/O guard
+        _warn("opex_off_the_sheet: the commission-ledger leg could not be read", e)
+    return out
+
+
+def chargeback_expense_by_store(client, org_id, period_keys, acct_cfg=None):
+    """THE ONE HOME for "what distributor-chargeback OPERATING EXPENSE does this org carry in these
+    periods, and at which store key" — `{store_key: amount}`, empty when the tenant has not opted in.
+
+    WHY IT IS A FUNCTION AND NOT FOUR LINES INSIDE `build_inputs`. This money is on no expense sheet:
+    it is derived from the distributor invoice feed. So the P&L carried it and the Gross Profit
+    report — same tenant, same month, same question — did not, and a reader comparing the two found
+    a gap that was exactly this line (Cellfonz R Us: September 3,161.02, October 2,040.32, and
+    nothing else once §ACCOUNT-03.9 put both reports on one labour vocabulary).
+
+    *A fact every report needs lives in ONE place and the reports READ it* (§19.18). The pure
+    derivation already had one home (`distributor_chargebacks.expense_in_period`, which owns the
+    location-AND-name scope and the two legs); what had no home was the READ — the config, the feed
+    and the store-key spelling. This is it.
+
+    RULE TWO: the location and name vocabularies are per-org config with an EMPTY house default, so
+    no tenant books a cent until its owner opts in, and the same words on another tenant's feed book
+    nothing. An unreadable feed books nothing and raises nothing — a report that cannot read the
+    invoice feed is a report with no chargeback line, never a 500.
+    """
+    try:
+        cfg = (acct_cfg if acct_cfg is not None else _account_config(client, org_id)) or {}
+        dc_cfg = cfg.get("distributor_chargeback_config")
+        if not dc_cfg or str(dc_cfg.get("booking") or "off").strip().lower() != "expense":
+            return {}
+        from app.modules.account import distributor_chargebacks as _dc
+        rows = _fetch_all(client, "vip_invoice_lines", "location,name,total,period",
+                          {"org_id": org_id, "period": list(period_keys or [])})
+        return {_norm_store(loc): amt
+                for loc, amt in _dc.expense_in_period(rows, dc_cfg, lambda _r: True).items()}
+    except Exception:
+        return {}
+
+
 def build_inputs(client, org_id, period):
     """Aggregate every chart-of-accounts line for `period`. Returns a dict:
        { line_key: {"by_store": {store: amt}, "company_wide": amt, "detail": {label: amt}} }
@@ -2068,17 +2163,14 @@ def build_inputs(client, org_id, period):
     # The vocabulary is per-org config with an EMPTY house default (RULE TWO), so no tenant books a
     # cent until it opts in, and the derivation is pure and proven in
     # backend/harness_distributor_chargebacks.py.
-    try:
-        _dc_cfg = acct_cfg.get("distributor_chargeback_config")
-        if _dc_cfg and str(_dc_cfg.get("booking") or "off").strip().lower() == "expense":
-            from app.modules.account import distributor_chargebacks as _dc
-            _dc_rows = _fetch_all(client, "vip_invoice_lines", "location,name,total,period",
-                                  {"org_id": org_id, "period": period_keys})
-            for _loc, _amt in _dc.expense_in_period(_dc_rows, _dc_cfg, lambda _r: True).items():
-                add("chargebacks", _norm_store(_loc), _amt,
-                    detail_label="Distributor chargeback")
-    except Exception:
-        pass
+    #
+    # ONE HOME, TWO READERS (owner ruling 2026-12-09, *"the gross profit report should read the same
+    # way the other reports read"*): the read below used to live here inline, and the Gross Profit
+    # report — which shows the same tenant the same month's expenses — could not see it, because no
+    # expense sheet carries this money. `chargeback_expense_by_store` is that read, named, and both
+    # callers dereference it. §ACCOUNT-03.10.
+    for _loc_key, _amt in chargeback_expense_by_store(client, org_id, period_keys, acct_cfg).items():
+        add("chargebacks", _loc_key, _amt, detail_label="Distributor chargeback")
 
     # store_expenses — operating expenses (opex), drill by expense_name; key by store_code→address.
     # source_key (mig 206) SPLITS the system lines OUT of generic opex so each producer's cost is
