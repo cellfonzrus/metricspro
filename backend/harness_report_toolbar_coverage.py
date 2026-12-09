@@ -128,6 +128,38 @@ def _src(route):
     return _strip_comments(open(p, encoding="utf-8").read()) if os.path.exists(p) else ""
 
 
+def _last_code_line(raw):
+    """The last substantial line of a source file — long enough to be distinctive, and not a line
+    comment (a comment is removed by design, so it would prove nothing)."""
+    for ln in reversed(raw.rstrip().splitlines()):
+        t = ln.strip()
+        if len(t) >= 20 and not t.startswith("//"):
+            return t
+    return ""
+
+
+def _tail_survives(route):
+    """F2's invariant, asserted DIRECTLY: the stripper must not TRUNCATE a page at an
+    `accept="image/*"` string. Two conjuncts, both of which the old regex-only stripper broke — it
+    paired that string's `/*` with the next doc comment's `*/`, so the literal came out dangling as
+    `accept="image` AND everything between was eaten.
+
+    WHY THIS IS NO LONGER A BYTE RATIO (2026-12-09). It was written as
+    `len(stripped) > 0.7 * len(raw)`, which measures comment DENSITY, not truncation. The cash
+    pickup page documents four owner reports inline and reached 0.699, so a stripper doing exactly
+    its job was reported as a defect in it. The ratio was also WEAKER than it looked: a file could
+    stay above 0.7 with its whole tail swallowed. This asks the question itself."""
+    p = _page(route)
+    if not os.path.exists(p):
+        return False
+    raw = open(p, encoding="utf-8").read()
+    if 'accept="image/*"' not in raw:
+        return False      # the pin names pages that really carry it; one that stops is a stale pin
+    s = _src(route)
+    tail = _last_code_line(raw)
+    return 'accept="image/*"' in s and bool(tail) and tail in s
+
+
 def _renders(src, names):
     """THE ELEMENT, NOT THE IDENTIFIER. `"ReportExportBar" in src` is satisfied by the IMPORT ALONE,
     so a page whose render was deleted while its import stayed would pass — the un-wiring hole every
@@ -241,8 +273,7 @@ check("F1 a `/*` inside a STRING does not open a comment — `accept=\"image/*\"
       and _renders(_strip_comments(_IMG), FILTER_PROVIDERS) == "StandardFilterBar")
 check("F2 …and the four pages that really carry `accept=\"image/*\"` are read whole, not truncated "
       "at it — the measured defect, pinned to the files themselves",
-      all(len(_src(r)) > 0.7 * len(open(_page(r), encoding="utf-8").read())
-          for r in ("/closing/pickup", "/closing/billpay-pickup")))
+      all(_tail_survives(r) for r in ("/closing/pickup", "/closing/billpay-pickup")))
 check("F3 CONTROL — a line comment is still not code (the 2026-10-30 lesson, still locked)",
       _renders(_strip_comments("// <ReportShell> would do\nconst a = 1\n"), SEND_PROVIDERS) is None)
 check("F4 CONTROL — nor is a block comment",

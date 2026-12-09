@@ -9770,6 +9770,15 @@ def _accountability_pickup_rows(client, org_id, start, end):
     return rows
 
 
+def _envelope_parts_key(store_code, close_date, employee_name):
+    """ONE key for "which envelope is this" across the pickup list and the accountability board.
+    Case-folded, because store codes are compared without case-folding elsewhere in this schema and
+    a second spelling has already made a phantom store here once."""
+    return (str(store_code or "").strip().casefold(),
+            str(close_date or "")[:10],
+            str(employee_name or "").strip().casefold())
+
+
 @router.get("/deposit-accountability")
 def deposit_accountability_board(date: str = "", start: str = "", end: str = "",
                                  stores: str = "", markets: str = "", market: str = "",
@@ -9838,6 +9847,49 @@ def deposit_accountability_board(date: str = "", start: str = "", end: str = "",
     if employee_set:
         prows = [p for p in prows
                  if (str((p or {}).get("employee_name") or "").strip().casefold()) in employee_set]
+    # ── WHERE AN EXPECTED FIGURE COMES FROM (owner report 2026-12-09) ──────────────────────────
+    # Owner, on B-559 / 2026-11-09: *"the system should show where the discrepancy is coming from
+    # not just 79.63 short , the details of cash should be listed below where it is store cash or
+    # epay cash"*.
+    #
+    # The parts of an envelope's expected figure — the whole drawer, the bill-pay cash netted out
+    # and on which basis, the store cash left to collect — are derived in exactly ONE place: the
+    # pickup list, which resolves the closing's declared total (`envelope_report`), nets the
+    # approved expenses and withdrawals (`envelope`), fetches the POS bill-pay figure and applies
+    # `billpay_netting.net_store_day`. Re-deriving that chain here would be the sibling derivation
+    # the index rules forbid, and the two screens would then be free to disagree about one
+    # envelope — which is the very complaint. So this board CALLS that derivation and carries its
+    # parts onto the pickup rows; `deposit_accountability.expected_breakdown` only folds them.
+    #
+    # FAILS SOFT: if that call cannot answer, every envelope's parts are absent and the board
+    # renders exactly as it did before — a traceability panel must never take the board down.
+    _parts_by_env = {}
+    try:
+        _pu_payload = closing_pickups(
+            start=start, end=end, market=(markets or market or None),
+            stores=stores, employees=employees, authorization=authorization, org_id=org_id)
+        for _e in (_pu_payload or {}).get("envelopes", []) or []:
+            _parts_by_env[_envelope_parts_key(_e.get("store_code"), _e.get("close_date"),
+                                              _e.get("employee_name"))] = {
+                # Named for what each figure IS, not for the key it arrives under.
+                "total_cash": _e.get("cash_gross"),
+                "billpay_cash": _e.get("cash_billpay_used"),
+                "billpay_basis": _e.get("cash_sales_basis"),
+                "store_cash": _e.get("cash_sales"),
+                "envelope_expected": _e.get("cash"),
+                "note": _e.get("billpay_note"),
+                "pos_gap": _e.get("billpay_pos_gap"),
+                "pos_gap_phrase": _e.get("billpay_pos_gap_phrase"),
+                "pos_cash": _e.get("pos_cash"),
+                "pos_status": _e.get("pos_status"),
+            }
+    except Exception as _e_parts:
+        print(f"WARN deposit-accountability expected parts unavailable: {_e_parts}")
+    for _p in prows:
+        _k = _envelope_parts_key((_p or {}).get("store_code"), (_p or {}).get("close_date"),
+                                 (_p or {}).get("employee_name"))
+        if _k in _parts_by_env:
+            _p["expected_parts"] = _parts_by_env[_k]
     rows, summary = _da.day_accountability(prows)
     out = []
     for r in rows:

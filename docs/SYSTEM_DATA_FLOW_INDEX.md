@@ -21962,6 +21962,54 @@ screen fails 16f/16g/16i/16k/16l). TESTS
 `tests/integration/test_the_handover_board_reports_the_record.py` (13 — four tenants, the owner's
 row, cross-tenant isolation both ways, and a tenant with no pickups reading absent).
 
+### 48.12 A DIFFERENCE MUST BE TRACEABLE TO ITS PARTS (owner 2026-12-09)
+
+Owner, verbatim: *"Check the cash deposit reconciliation for 11/09 for 559 I just entered 1256 from
+Rajiv's login as the cash picked up thr system still shows 1335.63 , 2 issues why is it not saving
+the amount entered as what was picked up and second the system should show where the discrepancy is
+coming from not just 79.63 short , the details of cash should be listed below where it is store cash
+or epay cash"*.
+
+**THE FIRST ASK WAS NOT A SAVE BUG.** MEASURED: `commcalc.cash_pickup` row `b234875d`
+(B-559 / 2026-11-09, house org) holds `amount` 1335.63 and `actual_picked_amount` **1256.0**,
+`envelope_opened` true, `picked_up_by` 'Rajiv'. The count saved. The board's **Picked up** column
+reported the declared envelope — §48.11's defect, one column over — and it now renders
+`recordedFigure(r.collected, r.picked_total)`, the same one renderer as the two disposition columns.
+
+**THE SECOND ASK NEEDED THE PARTS.** An envelope's expected figure is the whole declared drawer,
+less the bill-pay (ePay) cash taken out of it on whichever basis, leaving the store cash to
+collect. Those parts are derived in exactly ONE place — `GET /closing/pickups`, which resolves the
+declared drawer (`envelope_report.declared_total_cash`), nets the approved expenses and withdrawals
+(`envelope`), fetches the POS bill-pay figure and applies `billpay_netting.net_store_day`.
+
+**DUPLICATE CHECK — and the judgement call.** Re-deriving that chain inside
+`/closing/deposit-accountability` would be a sibling derivation of four one-homes at once, and the
+two screens would then be free to disagree about one envelope, which is the complaint itself. So
+the board **calls** `closing_pickups` for its own range and filters, keys the result with
+`router._envelope_parts_key` (store, day, employee — case-folded, because a second spelling has
+made a phantom store in this schema before) and hands each pickup row an `expected_parts` block.
+It FAILS SOFT: if that call cannot answer, the parts are absent and the board renders exactly as
+before. The cost is one extra internal derivation per board request, which is the price of the two
+screens being unable to disagree.
+
+**HOME for the fold:** `deposit_accountability.expected_breakdown(rows)` (pure) → `total_cash`,
+`billpay_cash`, `store_cash`, `bases`, `envelopes`, `missing_parts`, over the envelopes that LEFT
+the store. `EXPECTED_PARTS` declares what is folded. **An absent part stays absent** — "no bill-pay
+figure" and "$0.00 of bill-pay cash" are different statements, and the screen says *not recorded*.
+
+**SCREEN.** Each store-day on Cash Deposit Recon expands to a per-rep table: total cash declared,
+ePay (bill-pay) cash with the basis named (*from the POS* / *as declared* / *none declared*), store
+cash expected, DM counted, difference — plus the server's own sentence where there is one. A
+not-comparable row says so instead of showing a shortage.
+
+**NO MIGRATION, NO DATA WRITE.**
+
+**LOCK** `harness_cash_pickup.py` §17 (13 checks, mutation-tested: reverting the board, the router
+or the screen fails 17a–17l) — 196/196. TESTS
+`tests/unit/test_where_the_shortage_comes_from.py` (10) +
+`tests/integration/test_the_board_shows_where_the_cash_came_from.py` (12 — four tenants, the
+owner's row, the board and the pickup list asserted equal part-by-part, cross-tenant isolation).
+
 ## 49. THE CAMERAS WENT DARK AND NOTHING SAID SO — registering vision with the machinery that already existed (owner 2026-10-02)
 
 Owner: *"the cameras are not working live any more — set up a mechanism to check every day if they
