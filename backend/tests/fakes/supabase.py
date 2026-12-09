@@ -50,6 +50,13 @@ class FakeResponse:
 _MISSING = object()
 
 
+class _FakeRequest:
+    """The one piece of a postgrest builder's request a caller here introspects: its query string."""
+
+    def __init__(self) -> None:
+        self.params: Dict[str, str] = {}
+
+
 class _Query:
     """One request builder. Filters accumulate; `.execute()` applies them to the seeded rows."""
 
@@ -68,6 +75,7 @@ class _Query:
         self._on_conflict = [c.strip() for c in (on_conflict or "").split(",") if c.strip()]
         self._filters: List[tuple] = []
         self._order: Optional[tuple] = None
+        self.request = _FakeRequest()
         self._limit: Optional[int] = None
         self._range: Optional[tuple] = None
         self._single = False
@@ -150,7 +158,16 @@ class _Query:
 
     # ── shaping ──────────────────────────────────────────────────────────────────────────────
     def order(self, col: str, desc: bool = False, **_kw) -> "_Query":
-        self._order = (col, desc); return self
+        self._order = (col, desc)
+        # THE QUERY STRING, because a caller may READ it. `core/feed_read` asks the builder whether
+        # it already carries an order before it decides to page by cursor (`request.params['order']`
+        # on postgrest 2.34.0), so a double that cannot answer sends every test down the offset
+        # path and the shape production really uses goes untested — the §CORE-71 lesson that a
+        # fixture which cannot occur in production hides the defect that can.
+        prev = self.request.params.get("order")
+        term = f"{col}.{'desc' if desc else 'asc'}"
+        self.request.params["order"] = f"{prev},{term}" if prev else term
+        return self
 
     def limit(self, n: int) -> "_Query":
         self._limit = n; return self
