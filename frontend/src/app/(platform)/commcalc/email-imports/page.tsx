@@ -1588,6 +1588,23 @@ export default function EmailImportsPage() {
                 <input style={{ width: '100%', padding: '7px 9px', borderRadius: 7, border: '1px solid var(--border)', fontSize: 13, marginTop: 4 }} value={srcDraft.username || ''} onChange={e => setSrcDraft({ ...srcDraft, username: e.target.value })} /></label>
               <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)' }}>Password{srcDraft.id ? ' (blank = keep saved)' : ''}<br />
                 <input type="password" style={{ width: '100%', padding: '7px 9px', borderRadius: 7, border: '1px solid var(--border)', fontSize: 13, marginTop: 4 }} value={srcDraft.password || ''} onChange={e => setSrcDraft({ ...srcDraft, password: e.target.value })} /></label>
+              {/* §COMMCALC-112 — the authenticator secret this login signs in with when nobody is at
+                  the keyboard. WRITE-ONLY: the API accepts it and strips it from every read, so this
+                  field is blank on an edit and the chip beside the label is all the page ever learns
+                  about it. Only ever paste a secret for an account YOU enrolled in an authenticator
+                  app — it is the same shared secret your own app holds. */}
+              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)' }}>
+                Authenticator secret{srcDraft.id ? ' (blank = keep saved)' : ''}{' '}
+                {srcDraft.has_totp && (srcDraft.totp_valid
+                  ? <span style={{ color: 'var(--c-fg-16794a)' }}>✓ saved</span>
+                  : <span style={{ color: 'var(--c-fg-b91c1c)' }}>⚠ saved but unusable</span>)}
+                <br />
+                <input type="password" autoComplete="new-password" style={{ width: '100%', padding: '7px 9px', borderRadius: 7, border: '1px solid var(--border)', fontSize: 13, marginTop: 4 }} placeholder="only if this portal account uses an authenticator app" value={srcDraft.totp_secret || ''} onChange={e => setSrcDraft({ ...srcDraft, totp_secret: e.target.value })} />
+                <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text3)', marginTop: 2 }}>
+                  {srcDraft.has_totp && !srcDraft.totp_valid
+                    ? 'The saved secret cannot be read as base32 (letters A–Z, digits 2–7) — paste it again from the portal.'
+                    : 'Paste the setup key the portal showed beside its QR code (an otpauth:// link works too). With it saved, a scheduled pull can get past 2FA on its own instead of waiting for you.'}
+                </span></label>
               <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)' }}>Egress proxy (optional)<br />
                 <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                   <input style={{ flex: 1, padding: '7px 9px', borderRadius: 7, border: '1px solid var(--border)', fontSize: 13 }} placeholder="http://user:pass@host:port" value={srcDraft.proxy_url || ''} onChange={e => setSrcDraft({ ...srcDraft, proxy_url: e.target.value })} />
@@ -1620,6 +1637,10 @@ export default function EmailImportsPage() {
                 title="When a scheduled pull finds the session expired, log in headlessly and read the 2-factor code from the ingestion mailbox configured above — no human needed. Anyone able to read that mailbox can then complete this login, which is why this is per-login and off by default.">
                 <input type="checkbox" checked={!!srcDraft.oob_enabled} onChange={e => setSrcDraft({ ...srcDraft, oob_enabled: e.target.checked })} />
                 🤖 Unattended login — read the 2FA code from the ingestion mailbox</label>
+              <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4 }}>
+                Only needed when the portal <b>e-mails</b> its code. If you saved an authenticator
+                secret above, that is used instead and nothing here has to be filled in.
+              </div>
               {!!srcDraft.oob_enabled && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
                   <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)' }}>Code mail — sender contains<br />

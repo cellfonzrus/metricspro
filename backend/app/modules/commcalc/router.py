@@ -16,6 +16,7 @@ from app.core.service_role import (require_browser_service,   # SERVICE_ROLE=api
                                     browser_service_url as _browser_service_url,
                                     BrowserWorkProxy)          # scheduled browser work → the sweeps worker
 from app.core.schemas import LaxModel
+from pydantic import create_model as _pyd_create_model
 from pydantic import Field as _Field
 from app.core import import_batches as _import_batches   # DDIA Phase 1 idempotency guard
 from app.core import column_tolerant as _ct    # 2026-09-22 — ANY-SUBSET column reads, the one reading rule (index §4b.1)
@@ -44081,32 +44082,20 @@ def per_store_downloads(connector: str = "", date_from: str = "", date_to: str =
             "note": "" if logins else _NO_LOGIN_NOTE}
 
 
-class SaveDataSourceIn(LaxModel):
-    id: Any = None
-    distributor_id: Any = None
-    carrier_id: Any = None
-    processor: Any = None
-    label: Any = None
-    portal_url: Any = None
-    username: Any = None
-    account_id: Any = None
-    password: Any = None
-    proxy_url: Any = None
-    enabled: Any = None
-    frequency: Any = None
-    hour: Any = None
-    notes: Any = None
-    months_back: Any = None
-    auto_pull_after_login: Any = None
-    oob_enabled: Any = None
-    oob_from_contains: Any = None
-    oob_subject_contains: Any = None
-    oob_code_regex: Any = None
-    oob_code_length: Any = None
-    oob_max_age_seconds: Any = None
-    store_code: Any = None
-    history_from: Any = None
-    history_chunk_days: Any = None
+#: THE SETTINGS FORM'S BODY IS DERIVED FROM `_SOURCE_FIELDS`, NOT TYPED OUT BESIDE IT
+#: (§COMMCALC-112). "What are a login's settings" had TWO answers — this request model and the
+#: writer's field list — and they disagreed: `totp_secret` has been in `_SOURCE_FIELDS` since
+#: mig 955 and was absent HERE, so the only endpoint the settings form posts to dropped it from
+#: `model_fields_set` and the authenticator secret could never be saved by anyone. The feature was
+#: unreachable, not broken. `LaxModel` ignores unknown keys, which is exactly why the drift was
+#: silent. Deriving the model closes the class: a column added to the writer's list is accepted by
+#: the door in the same change, and `harness_live_login_offer.py` §K fails the build if a second
+#: hand-typed list of these fields appears.
+SaveDataSourceIn = _pyd_create_model(
+    "SaveDataSourceIn", __base__=LaxModel,
+    **{_f: (Any, None) for _f in ("id",) + tuple(_SOURCE_FIELDS)})
+SaveDataSourceIn.__doc__ = ("One login's settings, as the form posts them. Every field is optional: "
+                            "an omitted write-only credential KEEPS the stored one.")
 
 
 def _save_source_row(client, org_id, row, sid=None):
@@ -44122,8 +44111,26 @@ def _save_source_row(client, org_id, row, sid=None):
     for k in ("distributor_id", "carrier_id"):
         if k in row and not (row[k] or "").strip():
             row[k] = None
-    if "password" in row and not (row.get("password") or "").strip():
-        row.pop("password")   # blank password on the form = keep the saved one
+    # A WRITE-ONLY FIELD'S BLANK MEANS "KEEP" — FOR EVERY SUCH FIELD, NOT JUST THE PASSWORD
+    # (§COMMCALC-112). The form cannot show a saved credential, so it renders BLANK on an edit, and
+    # a blank that overwrites deletes the very thing the operator came to keep. This row now carries
+    # TWO write-only credentials (the portal password and the authenticator secret), so the rule is
+    # read off `_SOURCE_SECRETS` — the one home for "this column never leaves the backend" — instead
+    # of being spelled once per column. The two session blobs are in that set too and are never
+    # posted by a form at all, so dropping an empty one is right for them as well.
+    for _wo in _SOURCE_SECRETS:
+        if _wo in row and not str(row.get(_wo) or "").strip():
+            row.pop(_wo)
+    # A PASTED AUTHENTICATOR SECRET IS CANONICALISED BY ITS OWN HOME, OR REFUSED HERE. An operator
+    # copies it as the portal prints it — spaced, lowercase, sometimes a whole otpauth:// link — and
+    # a value that cannot be read is worth a 400 now rather than a failed sign-in at 6 AM. The error
+    # never quotes the secret (portal_totp.TotpError is written to be operator-safe).
+    if str(row.get("totp_secret") or "").strip():
+        from app.modules.commcalc import portal_totp as _totp_norm
+        try:
+            row["totp_secret"] = _totp_norm.normalize_secret(row["totp_secret"])
+        except _totp_norm.TotpError as e:
+            raise HTTPException(400, "That authenticator secret cannot be used: %s" % e)
     # Unattended-2FA numbers (mig 307): a cleared form field arrives as ""/None — store NULL (length)
     # or the migration's default (max age) instead of tripping the DB check constraint with a 500.
     if "oob_code_length" in row:
@@ -45211,6 +45218,27 @@ async def _data_sources_pull_worker(rows, org_id):
             "skipped_route_disabled": len([x for x in skipped if x.get("skipped") == "route_disabled"])}
 
 
+def _unattended_mailbox(client, org_id):
+    """THE INGESTION MAILBOX an emailed 2FA code would be read from, or None (§COMMCALC-112).
+
+    Multi-mailbox tenants (mig 075): the 'default' account, else the first one with a host — the
+    portal mails ONE address, and that is the inbox the attachment sweep already reads. A per-login
+    mailbox pick would be a future oob_account column.
+
+    Lifted out of `_unattended_relogin` so "does this organisation have a mailbox at all" is one
+    answer that `connector_registry.unattended_code_source` can be HANDED, rather than a tenant fact
+    discovered halfway down the step that needs it."""
+    cfg = _email_cfg(client, org_id)
+    if not cfg:
+        for acct in _email_accounts(client, org_id):
+            if (acct.get("imap_host") or "").strip():
+                cfg = acct
+                break
+    if not cfg or not (cfg.get("imap_host") or "").strip():
+        return None
+    return cfg
+
+
 def _unattended_relogin(client, s, org_id):
     """The CHROMIUM AUTO-LOGIN step (mig 307): when a pull hits an expired portal session and the
     operator has turned `oob_enabled` on for this login, log in headlessly and read the 2FA code the
@@ -45229,27 +45257,23 @@ def _unattended_relogin(client, s, org_id):
     the interactive path — a login into a WAF block is the most reliable way to extend the block."""
     from app.modules.commcalc import vidapay_sweep as vp
     from app.modules.commcalc import oob_code as _oob
-    if not s.get("oob_enabled"):
-        return {"attempted": False, "ok": False, "message": ""}
     proc = (s.get("processor") or "").strip().lower()
     if proc not in _SOURCE_SCRAPERS:
         return {"attempted": False, "ok": False, "message": ""}
+    # WHICH SOURCE ANSWERS THE SECOND FACTOR? One home (§COMMCALC-112): this login's own
+    # authenticator secret, or the code the portal e-mails into the tenant's ingestion mailbox. The
+    # gate used to be `oob_enabled` alone — a flag that names the MAILBOX — so a login holding a
+    # perfectly good authenticator secret was refused an unattended sign-in outright.
+    imap_cfg = _unattended_mailbox(client, org_id)
+    pick = _connector_registry.unattended_code_source(s, has_mailbox=bool(imap_cfg))
+    if not pick.get("source"):
+        # Silent when nothing was ever asked for; actionable when the operator DID ask and something
+        # is missing. `oob_enabled` with no mailbox is the second kind, and says so.
+        return {"attempted": False, "ok": False,
+                "message": pick.get("why", "") if s.get("oob_enabled") or s.get("totp_secret") else ""}
     if not (s.get("password") and (s.get("username") or s.get("account_id"))):
         return {"attempted": False, "ok": False,
                 "message": "Unattended login is on, but this login has no stored credentials."}
-    # The code lands in the tenant's configured sweep mailbox. Multi-mailbox tenants (mig 075): the
-    # 'default' account, else the first configured one — the portal mails ONE address, and that is the
-    # inbox the sweep already reads. A per-login mailbox pick would be a future oob_account column.
-    imap_cfg = _email_cfg(client, org_id)
-    if not imap_cfg:
-        for acct in _email_accounts(client, org_id):
-            if (acct.get("imap_host") or "").strip():
-                imap_cfg = acct
-                break
-    if not imap_cfg or not (imap_cfg.get("imap_host") or "").strip():
-        return {"attempted": False, "ok": False,
-                "message": "Unattended login is on, but no ingestion mailbox is configured "
-                           "(Data Imports → Email imports) — there is nowhere to read the code from."}
     cool = _source_cooldown(client, s["id"], org_id, row=s)
     if cool.get("blocked"):
         # NEVER a fresh headless login during an active portal block — that's the one thing the
@@ -45262,7 +45286,10 @@ def _unattended_relogin(client, s, org_id):
     try:
         res = vp.login_unattended(
             s.get("portal_url"), s.get("account_id"), s.get("username"), s.get("password"),
-            imap_cfg, _oob.rules_from_source(s), proxy_url=s.get("proxy_url"),
+            imap_cfg if pick["source"] == "mailbox" else None,
+            _oob.rules_from_source(s) if pick["source"] == "mailbox" else None,
+            totp_secret=s.get("totp_secret") if pick["source"] == "authenticator" else None,
+            proxy_url=s.get("proxy_url"),
             begin_fn=_functools.partial(vp.begin_login_b2bsoft if is_b2b else vp.begin_login,
                                         label=_lab),
             complete_fn=_functools.partial(vp.complete_2fa_b2bsoft if is_b2b else vp.complete_2fa,
@@ -45280,7 +45307,10 @@ def _unattended_relogin(client, s, org_id):
                 "message": f"Unattended login ended in state '{(res or {}).get('status')}'."}
     _source_stamp(client, s["id"], org_id,
                   {"auth_status": "authenticated",
-                   "auth_message": "Signed in unattended (2FA code read from the mailbox). Session saved.",
+                   "auth_message": ("Signed in unattended (authenticator code). Session saved."
+                                    if pick["source"] == "authenticator" else
+                                    "Signed in unattended (2FA code read from the mailbox). "
+                                    "Session saved."),
                    "session_state": res.get("storage_state"), "pending_state": None,
                    "pending_started_at": None,
                    "session_expires_at": (now + timedelta(hours=vp.SESSION_TTL_HOURS)).isoformat()},
