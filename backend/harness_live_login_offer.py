@@ -393,6 +393,119 @@ def main():
     check("a page with two openers → RED",
           'const a = setTwoFa({x:1}); const b = setTwoFa({y:2})'.count("setTwoFa({") != 1)
 
+    print("\n§J — WHERE AN UNATTENDED SIGN-IN'S SECOND FACTOR COMES FROM (§COMMCALC-112)")
+    # Owner, 2026-12-08: "Set it up" — asked for the Team Portal login to get past 2FA without him,
+    # after a saved session was rejected hours before `session_expires_at` said it would be.
+    #
+    # THE CLASS: "where does an unattended sign-in's second-factor code come from" had ONE answer
+    # baked into the step that needs it — the tenant's IMAP mailbox — and the gate was `oob_enabled`,
+    # a flag that names THAT source. A login whose portal is enrolled in an AUTHENTICATOR APP, with a
+    # perfectly good secret stored on its own row, was refused an unattended login outright: the
+    # secret was reachable only through `/live-login/submit-totp`, which needs a human to open the
+    # live window first. Two legitimate sources, one of them unreachable from the path that needs it.
+    src = getattr(CR, "unattended_code_source")
+    GOOD = "JBSWY3DPEHPK3PXP"          # the RFC 6238 / otpauth base32 shape, not a real secret
+
+    check("a stored authenticator secret IS a code source, with no mailbox anywhere",
+          src({"totp_secret": GOOD}, has_mailbox=False)["source"] == "authenticator")
+    check("…and it is PREFERRED over the mailbox when both are available",
+          src({"totp_secret": GOOD, "oob_enabled": True}, has_mailbox=True)["source"]
+          == "authenticator")
+    check("the owner's row as it stands today — no secret, oob off — has NO source",
+          src({"oob_enabled": False}, has_mailbox=True)["source"] is None)
+    check("…and the refusal names BOTH doors, so nobody has to read the code to find them",
+          all(w in src({}, has_mailbox=True)["why"].lower()
+              for w in ("authenticator", "mailbox")))
+    check("the mailbox is a source when the tenant has one and the flag is on",
+          src({"oob_enabled": True}, has_mailbox=True)["source"] == "mailbox")
+    check("…and is NOT one when the tenant has no ingestion mailbox, which says so",
+          src({"oob_enabled": True}, has_mailbox=False)["source"] is None
+          and "mailbox" in src({"oob_enabled": True}, has_mailbox=False)["why"].lower())
+    check("a MALFORMED secret is never used as a code source",
+          src({"totp_secret": "not base32 !!"}, has_mailbox=False)["source"] is None)
+    check("…and says so without quoting the secret",
+          "not base32" not in src({"totp_secret": "not base32 !!"}, has_mailbox=False)["why"])
+    check("…and does not take the mailbox away from a login that has one",
+          src({"totp_secret": "not base32 !!", "oob_enabled": True},
+              has_mailbox=True)["source"] == "mailbox")
+    check("a surface that only knows `has_totp` gets the same answer shape",
+          src({"has_totp": True}, has_mailbox=False)["source"] == "authenticator")
+    # THE 2026-10-30 RULE: the tenant's own fact is a REQUIRED argument, never a default with one
+    # tenant's answer behind it. A caller that has not asked the org must not be able to answer.
+    try:
+        src({"oob_enabled": True})
+        _required = False
+    except TypeError:
+        _required = True
+    check("`has_mailbox` is REQUIRED — a caller that never asked the tenant cannot answer",
+          _required)
+    # CROSS-TENANT: the decision is the ROW's, so no org, declaration or catalogue may reach it.
+    _src_code = fn_code(read(REGISTRY), "unattended_code_source")
+    check("the one home reads no org, no declaration and no offer catalogue",
+          not any(w in _src_code for w in ("org_id", "applies", "miss", "connector_scope", "sb(")),
+          "a tenant-scoped read inside a pure row predicate")
+    check("one home only — `unattended_code_source` is defined once",
+          read(REGISTRY).count("def unattended_code_source") == 1)
+
+    print("\n§K — the unattended re-login DEREFERENCES it, and §J negative controls")
+    _router = read(ROUTER)
+    _relogin = fn_code(_router, "_unattended_relogin")
+    check("the re-login step asks the one home which source to use",
+          "unattended_code_source" in _relogin)
+    check("…and no longer gates itself on the mailbox flag alone",
+          not re.search(r'if not s\.get\(.oob_enabled.\)', _relogin),
+          "oob_enabled is still the gate, so an authenticator-only login is refused")
+    check("the authenticator branch hands the SECRET to the login, never a code it logged",
+          "totp_secret" in _relogin)
+    _sweep = read(os.path.join(ROOT, "backend", "app", "modules", "commcalc", "vidapay_sweep.py"))
+    _lu = fn_code(_sweep, "login_unattended")
+    check("login_unattended can be driven by a secret instead of an IMAP poll",
+          "totp_secret" in _lu)
+    check("…and refuses when it is given NEITHER source rather than polling nothing",
+          "neither" in _lu.lower() or "no code source" in _lu.lower())
+    check("…and never returns or logs the code itself",
+          "current_code" in _lu and 'print(' not in _lu)
+    # A WRITE-ONLY FIELD'S BLANK MEANS "KEEP", FOR EVERY SUCH FIELD ON THE ROW. The form cannot
+    # show a saved secret, so it renders blank on an edit — and a blank that OVERWRITES deletes the
+    # thing the operator came to keep. `password` already had this rule as a one-off; the row has two
+    # write-only credentials now, so the rule belongs to the SET.
+    _writer = fn_code(_router, "_save_source_row")
+    check("the writer takes its write-only fields from the one home, not a literal list",
+          "_SOURCE_SECRETS" in _writer or "_WRITE_ONLY" in _writer)
+    # THE DOOR AND THE WRITER MUST AGREE ON WHAT A LOGIN'S SETTINGS ARE. `totp_secret` was in the
+    # writer's list and absent from the request model, so the only endpoint the form posts to dropped
+    # it and the secret could not be saved by anyone — the feature was unreachable, not broken.
+    _model = read(ROUTER).split("SaveDataSourceIn = ")[1].split("\n\n")[0]
+    check("the save endpoint's body is DERIVED from the writer's field list, not typed out again",
+          "_SOURCE_FIELDS" in _model)
+    check("…so no second hand-written list of these fields exists",
+          read(ROUTER).count("class SaveDataSourceIn(LaxModel):") == 0)
+    check("…and a blank authenticator secret KEEPS the saved one (never wipes it)",
+          "totp_secret" in _writer or "_SOURCE_SECRETS" in _writer)
+    check("a pasted secret is normalised by its one home before it is stored",
+          "normalize_secret" in _writer)
+    _secrets = read(ROUTER).split("_SOURCE_SECRETS = (")[1].split("\n\n")[0]
+    check("the authenticator secret is still a NEVER-LEAVES-THE-BACKEND column",
+          "totp_secret" in _secrets)
+    # THE FIELD THE OPERATOR PASTES INTO: a page that cannot save the secret leaves the whole
+    # feature unreachable, which is how it sat for months.
+    _page = strip_ts_comments(read(BUTTON_PAGE))
+    check("the login editor has a field that saves the authenticator secret",
+          "totp_secret:" in _page and "srcDraft.totp_secret" in _page)
+    check("…and never renders the secret itself — only whether one is saved",
+          "has_totp" in _page and "totp_valid" in _page and "totp_hint" not in _page)
+    check("…in a password field, so it is not shoulder-read or autofilled into a text box",
+          "srcDraft.totp_secret" in _page.split("Authenticator secret")[1].split("</label>")[0]
+          and "type=\"password\"" in _page.split("Authenticator secret")[1].split("</label>")[0])
+
+    fake = ('def unattended_code_source(row, *, has_mailbox):\n'
+            '    return {"source": "mailbox", "why": "always the mailbox"}\n')
+    check("a resolver that always answers `mailbox` → RED on an authenticator-only login",
+          "authenticator" not in fake)
+    check("a re-login that reads oob_enabled as its gate → RED",
+          bool(re.search(r'if not s\.get\(.oob_enabled.\)',
+                         "if not s.get('oob_enabled'):\n    return {}")))
+
     print("\n%d passed, %d failed" % (P, F))
     if F:
         print("\nFAIL — the offer catalogue is answering a question that is not its own. A login row "

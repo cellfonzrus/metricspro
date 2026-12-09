@@ -388,6 +388,72 @@ def login_code_offered(row, *, now, ttl_minutes):
     return {"offered": True, "why": "a sign-in is in progress and is waiting for its code"}
 
 
+def unattended_code_source(row, *, has_mailbox):
+    """WHERE DOES AN UNATTENDED SIGN-IN'S SECOND-FACTOR CODE COME FROM? → {source, why}
+
+    `source` is "authenticator" (this login's own stored TOTP secret), "mailbox" (the code the portal
+    e-mails, read out of the tenant's ingestion mailbox) or None. `why` is a sentence for an operator.
+
+    THE CLASS THIS CLOSES (§COMMCALC-112, owner 2026-12-08 "Set it up"). The step that re-signs in
+    without a human had ONE answer baked into it — the IMAP mailbox — and its gate was `oob_enabled`,
+    a flag that names THAT source. So a portal account enrolled in an AUTHENTICATOR APP, with a
+    usable secret already stored on its own row, was refused an unattended login outright: the secret
+    was reachable only through `/live-login/submit-totp`, which needs a human to open the live window
+    first. Two legitimate sources for one fact, and the one that needs nobody was unreachable.
+
+    THE AUTHENTICATOR IS PREFERRED where both exist: it is derived on the spot from a secret we were
+    given, so it needs no mailbox, no network round trip and no polling window, and it cannot pick up
+    a code the portal has already retired.
+
+    NOT A 2FA BYPASS — see portal_totp's module docstring, which is the scope note for all of this.
+    An SMS or e-mail code dispatched to a human is never read by this platform except out of the
+    tenant's OWN mailbox, which they configured for exactly that, and no captcha is ever answered.
+
+    PURE: reads the row and `has_mailbox` only. `has_mailbox` is the tenant's own fact and is a
+    REQUIRED argument — a caller that has not asked the org must not be able to answer (the
+    2026-10-30 rule). Fails CLOSED: anything it cannot read is "no source", said out loud.
+    """
+    row = row if isinstance(row, dict) else {}
+    secret_known = "totp_secret" in row
+    secret = str(row.get("totp_secret") or "").strip()
+    bad_secret = ""
+    if secret:
+        try:
+            from app.modules.commcalc import portal_totp as _totp
+            _totp.normalize_secret(secret)
+            return {"source": "authenticator",
+                    "why": "this login's own authenticator secret answers the second factor"}
+        except Exception as e:
+            # NEVER quotes the secret — portal_totp.TotpError is written to be operator-safe.
+            bad_secret = str(e) or "the stored authenticator secret cannot be read"
+    elif not secret_known and row.get("has_totp"):
+        # A SURFACE only ever sees `has_totp`: the secret itself is stripped before a row leaves the
+        # API (router._SOURCE_SECRETS), so shape cannot be re-checked here. "Configured" is the most
+        # that side can know, and it is the same answer the server reaches with the secret in hand.
+        return {"source": "authenticator",
+                "why": "this login's own authenticator secret answers the second factor"}
+
+    if row.get("oob_enabled"):
+        if has_mailbox:
+            why = "the portal e-mails its code, and the tenant's ingestion mailbox is where it is read"
+            if bad_secret:
+                why = ("%s So the code is read from the tenant's ingestion mailbox instead." %
+                       bad_secret.rstrip() if bad_secret.rstrip().endswith(".")
+                       else "%s. So the code is read from the tenant's ingestion mailbox instead."
+                       % bad_secret.rstrip())
+            return {"source": "mailbox", "why": why}
+        return {"source": None,
+                "why": ("unattended login is on for this login, but this organisation has no "
+                        "ingestion mailbox configured (Data Imports \u2192 Email imports), so there "
+                        "is nowhere to read the code from")}
+    if bad_secret:
+        return {"source": None, "why": bad_secret}
+    return {"source": None,
+            "why": ("this login has no unattended second factor: save its authenticator secret, or "
+                    "turn on reading the code from the ingestion mailbox")}
+
+
+
 def live_login_offered(sc, portal_url=None):
     """THE one answer to "may this EXISTING login row be driven through the watchable live login?".
 

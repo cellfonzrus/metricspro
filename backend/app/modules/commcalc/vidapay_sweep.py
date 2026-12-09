@@ -3852,11 +3852,22 @@ def run_b2bsoft_sweep(client, org_id, url, session_state, source_id=None, carrie
 # that code straight back into complete_2fa. Orchestration only — no new browser work, no new credential
 # (oob_code reads the mailbox already configured for the daily attachment sweep).
 
-def login_unattended(url, account_id, user, pw, imap_cfg, oob_rules=None, proxy_url=None,
+def login_unattended(url, account_id, user, pw, imap_cfg=None, oob_rules=None, proxy_url=None,
                      poll_seconds=10, timeout_seconds=180, _now=None,
-                     begin_fn=None, complete_fn=None):
-    """begin_login → wait for the emailed 2FA code → complete_2fa. Returns what complete_2fa returns (or
-    what begin_login returned when the portal did not challenge at all).
+                     begin_fn=None, complete_fn=None, totp_secret=None):
+    """begin_login → get the 2FA code from THIS LOGIN'S OWN SOURCE → complete_2fa. Returns what
+    complete_2fa returns (or what begin_login returned when the portal did not challenge at all).
+
+    TWO CODE SOURCES, AND THE CALLER HAS ALREADY CHOSEN (§COMMCALC-112). Pass `totp_secret` when the
+    portal account is enrolled in an authenticator app and we hold the same shared secret its own app
+    holds: the code is then derived here and the mailbox is never touched — no IMAP, no polling
+    window, and no chance of submitting a code the portal has already retired. Otherwise pass
+    `imap_cfg` + `oob_rules` and the emailed code is read out of the tenant's own mailbox, exactly as
+    before. `connector_registry.unattended_code_source` is the one home that decides which; this
+    function only does what it was handed, and REFUSES when it was handed NEITHER.
+
+    The secret never leaves this call and the derived code is never returned or logged — see
+    portal_totp, which is also the scope note for why deriving it is not a 2FA bypass.
 
     `begin_fn` / `complete_fn` select the driver pair — default the VidaPay/T-CETRA pair; the router
     passes begin_login_b2bsoft/complete_2fa_b2bsoft for a b2bsoft source, exactly the same dispatch its
@@ -3874,12 +3885,27 @@ def login_unattended(url, account_id, user, pw, imap_cfg, oob_rules=None, proxy_
     _begin = begin_fn or begin_login
     _complete = complete_fn or complete_2fa
     started = (_now or _dt.now(_tz.utc))
+    if not str(totp_secret or "").strip() and not imap_cfg:
+        # NEITHER source. Refused before the portal is touched: a headless login that cannot answer
+        # the second factor only spends an attempt against the account's lockout counter.
+        raise VidaPayLoginError(
+            "No code source for an unattended sign-in: this login has neither a stored authenticator "
+            "secret nor a mailbox to read an emailed code from.")
     res = _begin(url, account_id, user, pw, proxy_url=proxy_url)
     if (res or {}).get("status") == "authenticated":
         return res                              # portal trusted this device; no second factor needed
     if (res or {}).get("status") != "needs_2fa":
         raise VidaPayLoginError(f"Unexpected login state '{(res or {}).get('status')}' — cannot continue "
                                 "unattended.")
+
+    if str(totp_secret or "").strip():
+        # THE AUTHENTICATOR BRANCH — the code is derived from the secret we were given, which is
+        # exactly what the owner's own authenticator app does with it. `current_code` rolls into the
+        # next window when the present one is nearly over, so the portal never receives a code that
+        # expires mid-verification (a wrong code costs an attempt against a lockout counter).
+        from app.modules.commcalc import portal_totp as _totp
+        cur = _totp.current_code(totp_secret)
+        return _complete(url, res, cur["code"], proxy_url=proxy_url)
 
     rules = dict(oob_rules or {})
     rules["not_before"] = started               # a code from before this login is never acceptable

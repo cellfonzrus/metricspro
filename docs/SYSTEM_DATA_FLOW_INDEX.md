@@ -27903,6 +27903,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-109 | commcalc |
 | COMMCALC-110 | commcalc |
 | COMMCALC-111 | commcalc |
+| COMMCALC-112 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -64573,3 +64574,94 @@ and that neither tenant's declaration reaches the other's read.
 Related: §19.39 (who produces a store's closing) § §29.13 (how many closings a store-day takes)
 § §COMMCALC-49.10 (a tenant's vocabulary is a required argument) § §CORE-17.3i (an absence is never a
 zero) § §CORE-01.5 (the section register).
+
+---
+
+## §COMMCALC-112. AN UNATTENDED SIGN-IN'S SECOND FACTOR HAS TWO LEGITIMATE SOURCES, AND THE ONE THAT NEEDS NOBODY WAS UNREACHABLE (owner 2026-12-09)
+
+**THE OWNER'S WORDS, 2026-12-09 03:34 UTC:** *"Set it up"* — of the offer made the night before, after
+his Team Portal session was rejected at 03:31 though `session_expires_at` said 06:03: store the
+authenticator secret for this login so a scheduled pull can get past 2FA without him at 10 PM.
+
+### §COMMCALC-112.1 What was measured first
+
+`commcalc.data_source` row `c0a46f73…` (NY LOGISTICS' Team Portal, processor `pos_report`):
+`auth_status = needs_2fa`, `consecutive_failures = 14`, `last_pull_at` still 2026-12-07 22:06, no
+`totp_secret`, `oob_enabled = false`, and `commcalc.portal_metric_day` **0 rows on every org, ever**.
+The pull has never got past the sign-in, so §COMMCALC-105's date-box fix has never actually run.
+
+### §COMMCALC-112.2 The class
+
+**"Where does an unattended sign-in's second-factor code come from" had ONE answer baked into the
+step that needs it** — the tenant's IMAP mailbox — **and its gate was `oob_enabled`, a flag that
+names THAT source.** So a portal account enrolled in an authenticator app, holding a perfectly good
+secret on its own row, was refused an unattended sign-in outright: the secret was reachable only
+through `POST /live-login/submit-totp`, which needs a human to open the live window first. Two
+legitimate sources for one fact, and the only one that needs nobody was unreachable from the path
+that needs it.
+
+**AND IT WAS UNREACHABLE FROM THE OTHER END TOO — the sharper half.** `totp_secret` has been in
+`router._SOURCE_FIELDS` since mig 955, and `SaveDataSourceIn` — the body of `PUT /data-sources`, the
+only endpoint the settings form posts to — **never declared it**. `LaxModel` ignores unknown keys, so
+the field left `model_fields_set` in silence and **no operator, on any tenant, could ever save an
+authenticator secret**. There was no screen field either. The feature was not broken; it was
+unreachable, and had been for months. "What are a login's settings" had TWO answers that disagreed.
+
+### §COMMCALC-112.3 One home each, dereferenced
+
+- `connector_registry.unattended_code_source(row, *, has_mailbox)` → `{source, why}`, where `source`
+  is `"authenticator"`, `"mailbox"` or `None`. PURE — the row and that one tenant fact, nothing else;
+  no org, no declaration, no offer catalogue (asserted). **The authenticator is PREFERRED** where
+  both exist: derived on the spot, so no mailbox, no network round trip, no polling window, and no
+  chance of submitting a code the portal has already retired. **`has_mailbox` is a REQUIRED keyword**
+  — a caller that has not asked the org must not be able to answer (the 2026-10-30 rule). Fails
+  CLOSED, and a MALFORMED secret never becomes a source, says why without quoting itself, and does
+  not take the mailbox away from a login that has one.
+- `router._unattended_mailbox(client, org_id)` → the ingestion mailbox or None, lifted out of the
+  step so "has this organisation a mailbox at all" is one answer that can be HANDED to the predicate
+  rather than discovered halfway down it.
+- `vidapay_sweep.login_unattended(..., totp_secret=None)` — one of the two sources, chosen by the
+  caller: a secret means the code is derived here and the mailbox is never touched; otherwise the
+  emailed code is read exactly as before. **Given NEITHER it refuses before the portal is touched**,
+  because a headless login that cannot answer the challenge only spends an attempt against the
+  account's lockout counter.
+- `SaveDataSourceIn` is now **DERIVED from `_SOURCE_FIELDS`** (`pydantic.create_model`), so a column
+  added to the writer's list is accepted by the door in the same change.
+- `_save_source_row`'s **"blank means keep" rule is now read off `_SOURCE_SECRETS`**, the one home for
+  "this column never leaves the backend", instead of being spelled once for `password`. The form
+  cannot show a saved credential, so it posts BLANK on an edit — and a blank that overwrites deletes
+  the thing the operator came to keep. A pasted secret is canonicalised by `portal_totp.normalize_secret`
+  (spaced, lowercase and `otpauth://` all accepted) or REFUSED at the save with a reason, in front of
+  the operator, rather than at 6 AM inside a pull.
+
+### §COMMCALC-112.4 Not a 2FA bypass
+
+`portal_totp`'s module docstring is the scope note and is unchanged: deriving a code from a secret the
+owner gave us is exactly what their own authenticator app does with it, and the portal still demands a
+second factor and still receives a correct one. **No SMS or e-mail code is ever read except out of the
+tenant's own configured mailbox, no captcha is ever answered, and nothing here makes a human check
+easier to pass.** The secret stays a `_SOURCE_SECRETS` column — sealed by `core.portal_secret`, never
+returned, never logged — and the page learns only `has_totp` + `totp_valid`.
+
+### §COMMCALC-112.5 Locked
+
+`harness_live_login_offer.py` §J/§K, 29 new checks (108 total): the truth table including the owner's
+own row, `has_mailbox` being required, the predicate reading no tenant-scoped anything, the re-login
+dereferencing it and no longer gating on `oob_enabled`, the derived request model, the write-only
+blank rule, the page's field being a password input that renders no secret, and negative controls
+(a resolver that always answers `mailbox`; a re-login gated on the mailbox flag). Integration:
+`tests/integration/test_an_unattended_signin_has_a_code_source.py`, 10 tests over two tenants.
+
+### §COMMCALC-112.6 What this does NOT do
+
+No migration (mig 955's column already exists) and no money path. It does not make the saved SESSION
+live longer — `SESSION_TTL_HOURS = 8` is still OUR ASSUMPTION rather than the portal's promise, and it
+has now been wrong twice; this removes the need for the assumption to be right by making the re-login
+free. The schedule's `hour = 6` (6 AM America/New_York) is untouched. Whether the Team Portal account
+is enrolled in an authenticator app at all is the owner's to confirm: with no secret saved and
+`oob_enabled` off, the answer is "no unattended source", said out loud.
+
+Cross-references: §COMMCALC-111 (a code box needs a login in progress — the sibling, and the same
+family of predicates) § §COMMCALC-101 (`live_login_offered`) § §COMMCALC-110 (a row's dispatch kind is
+not its identity) § §CORE-13/§19.18 (a registry whose callers do not dereference it is not a fix) §
+§CORE-17.3i (an absence is never a zero) § §CORE-01.5 (the section register).
