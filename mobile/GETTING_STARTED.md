@@ -131,10 +131,12 @@ iPhones don't sideload freely, so use Apple's **TestFlight**:
 
 1. Enroll in the **Apple Developer Program** ($99/yr).
 2. In **App Store Connect**, create the app (name **MetricsPro**, bundle id
-   **`com.metricspro.app`**). On **Google Play** the same app is
-   **`playstore.metricspro.tech`** — the two stores deliberately disagree, and neither id can
-   be changed once a record carries it. Both are declared once, as `STORE_APP_ID` in
-   `app.config.ts`; see index §CORE-29.8 before "fixing" either.
+   **`com.metricspro.app`**). On **Google Play** the app uses that same id. It is declared once, as
+   `STORE_APP_ID` in `app.config.ts`, and it is not editable: a store record's id is permanent once
+   a binary has been accepted under it, so changing this value means creating a NEW store record,
+   not editing a line. It already moved once — the first Play record had been created as
+   `playstore.metricspro.tech` and was abandoned on 2026-12-09 — so read index §CORE-29.8 before
+   touching it.
 3. Fill your Apple details into `eas.json` → `submit.production.ios` (Apple ID, App Store Connect app
    id, Team id).
 4. Build and upload:
