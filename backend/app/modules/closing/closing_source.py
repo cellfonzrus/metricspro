@@ -205,7 +205,7 @@ def derivable(b2b_store) -> tuple:
 
 
 def derive_row(org_id, store_code, close_date, b2b_store, b2b_counts=None, store_meta=None,
-               now_iso=None) -> dict:
+               now_iso=None, billpay_cash=None) -> dict:
     """PURE: the `commcalc.daily_closing` body for one derived store-day.
 
     The tender columns mirror exactly what the REP path writes for the same money
@@ -221,6 +221,24 @@ def derive_row(org_id, store_code, close_date, b2b_store, b2b_counts=None, store
         put a fabricated person on the envelope report and the entry-quality coaching.
       · `attempts` / `auto_accepted` / `mgmt_flag` are untouched — the 3-try close gate exists to
         reconcile a human's count against the feed, and there is no human count here.
+
+    THE BILL-PAY (ePay) CASH LEG — `billpay_cash` (owner report 2026-12-09). `epay_on_cash` is not a
+    count; it is a POS READING of how much of the drawer's cash was rung as a bill payment, and the
+    only thing that can answer it is the tenant's OWN declared bill-pay classification. The caller
+    hands that answer in, dereferenced from the one home
+    (`commcalc.router._billpay_sales_by_store_day` folded by `commcalc.metric_recon.pos_billpay_cash`,
+    which adds the customer service-fee cash leg) — this module never asks a POS word of its own,
+    because a word of its own would be one tenant's vocabulary standing in for every tenant's.
+
+    ABSENCE IS NOT ZERO, the same rule `pos_billpay_cash` states. Until 2026-12-09 this function
+    wrote the three bill-pay legs as a literal `0.0` for every store-day, so on a derived store
+    `GET /closing/epay-recon` compared a declared zero against real bank deposits and a deposit
+    matched against `bill_payment_cash` was checked against zero. `None` is now written as SQL NULL:
+    "the declared home has not answered for this store-day" and "this store-day took no bill-pay
+    cash" are two different facts, and every recon downstream has to be able to tell them apart.
+    `epay_on_credit` / `epay_on_acima` have NO home yet — the declared tender split this home carries
+    is cash/card/mixed/other, with no financing leg — so they stay absent rather than being invented
+    from a bucket they are not.
     """
     s = b2b_store or {}
     counts = b2b_counts or {}
@@ -246,7 +264,8 @@ def derive_row(org_id, store_code, close_date, b2b_store, b2b_counts=None, store
         "store_cash": cash, "epay_cash": 0.0,
         "store_cc": card, "epay_cc": 0.0,
         "other_account": 0.0,
-        "epay_on_cash": 0.0, "epay_on_credit": 0.0, "epay_on_acima": 0.0,
+        "epay_on_cash": (None if billpay_cash is None else round(float(billpay_cash), 2)),
+        "epay_on_credit": None, "epay_on_acima": None,
         "upgrade_count": int(counts.get("upgrades") or 0),
         "new_line_count": int(counts.get("activations") or 0),
         "postpaid_count": 0,
@@ -268,6 +287,13 @@ def changed_fields(existing, derived) -> list:
                  "derived_at", "employee_name"):
             continue
         old = (existing or {}).get(k)
+        # ABSENCE vs ZERO is a real change (owner report 2026-12-09). The money compare below reads
+        # both None and 0.0 as 0.0, so without this the sweep could never replace a bill-pay leg it
+        # had already written as a fabricated 0.00 with the true "the declared home has not
+        # answered" — the rows carrying the defect would stay as they are for ever.
+        if (old is None) != (v is None):
+            out.append(k)
+            continue
         if isinstance(v, float) or isinstance(old, float):
             try:
                 if round(float(old or 0.0), 2) != round(float(v or 0.0), 2):

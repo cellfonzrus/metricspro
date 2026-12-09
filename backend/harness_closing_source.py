@@ -18,6 +18,9 @@ Proves, stdlib-only and DB-free:
      from the shared activation classifier's output; no fabricated employee; the feed's unclassified
      'other' bucket is RECORDED, not folded into a tender it is not.
   F. changed_fields: an unchanged feed re-run is a no-op; a moved dollar or count is detected.
+  I. the bill-pay (ePay) cash leg: a derived row carries the DECLARED home's figure
+     (`commcalc.metric_recon.pos_billpay_cash`), and a store-day that home has nothing for is NULL
+     rather than a fabricated $0.00.
   G. plan_day: the whole day's decision — derive / skip-with-reason / leave to the reps — and the
      invariant that every store lands in exactly one bucket.
 
@@ -188,6 +191,58 @@ check("resolve answers for EVERY code a multi-store write covered",
       all(cs.resolve([{"store_code": c, "source": cs.SOURCE_B2B_DERIVED}
                       for c in cs.normalize_store_codes(["B-1", "b-1", "B-2"])], c)
           == cs.SOURCE_B2B_DERIVED for c in ["B-1", "B-2"]))
+
+# ── I. THE BILL-PAY (ePay) CASH LEG — a derived row must not fabricate a zero ─────────────────────
+# OWNER REPORT 2026-12-09 (store 559, 2026-11-09: $422 declared vs $342.37 on the POS screen).
+# `epay_on_cash` is NOT a count — it is a POS READING of how much of the drawer's cash was rung as a
+# bill payment. A human retyping a reading is where the disagreement comes from. The derived path
+# used to write the three bill-pay legs as a LITERAL 0.0 for every store-day, so on a derived store
+# the ePay recon compared a declared zero against real bank deposits, and a bank deposit matched
+# against `bill_payment_cash` was checked against zero.
+#
+# THE ONE HOME for this figure already exists and is the tenant's OWN declaration:
+# `commcalc.router._billpay_sales_by_store_day` (exec_metric_config bill_payment rules +
+# accessory_config.billpay_products + the declared tender tokens) folded by
+# `commcalc.metric_recon.pos_billpay_cash`, which adds the customer service-fee cash leg. This
+# module DEREFERENCES that answer and never re-derives it from a POS word of its own.
+#
+# ABSENCE IS NOT ZERO, the rule `pos_billpay_cash` already states: a store-day the declared home has
+# nothing for carries None (SQL NULL), never 0.00 — "the feed has not answered" and "the store took
+# no bill-pay cash" are two different facts and the recon must be able to tell them apart.
+print("\nI. the bill-pay cash leg of a derived row")
+_STORE = {"cash": 100.0, "card": 50.0, "other": 0.0, "acc_gross": 10.0}
+
+_row_feed = cs.derive_row("org", "B-1", "2026-11-09", _STORE, billpay_cash=342.37)
+check("a derived row carries the declared home's bill-pay cash, not a zero",
+      _row_feed.get("epay_on_cash") == 342.37, f"got {_row_feed.get('epay_on_cash')!r}")
+
+_row_none = cs.derive_row("org", "B-1", "2026-11-09", _STORE, billpay_cash=None)
+check("a store-day the declared home has nothing for is NULL, never 0.00 (absence is not zero)",
+      _row_none.get("epay_on_cash") is None, f"got {_row_none.get('epay_on_cash')!r}")
+
+check("a store-day the home answered with no bill-pay cash IS a zero, honestly",
+      cs.derive_row("org", "B-1", "2026-11-09", _STORE, billpay_cash=0.0).get("epay_on_cash") == 0.0)
+
+check("the bill-pay cash is a SUBSET of the declared cash, never added to it",
+      _row_feed.get("t_cash") == 100.0 and _row_feed.get("store_cash") == 100.0)
+
+check("the legs this feed cannot answer stay absent rather than inventing a split",
+      _row_none.get("epay_on_credit") is None and _row_none.get("epay_on_acima") is None)
+
+check("a bill-pay figure is rounded to the cent like every other money column",
+      cs.derive_row("org", "B-1", "2026-11-09", _STORE,
+                    billpay_cash=342.3749).get("epay_on_cash") == 342.37)
+
+# changed_fields must be able to see a zero become an absence, or the sweep can never repair the
+# rows it already wrote with a fabricated 0.00.
+check("changed_fields sees a stored 0.00 replaced by a true absence",
+      "epay_on_cash" in cs.changed_fields({"epay_on_cash": 0.0}, {"epay_on_cash": None}))
+check("changed_fields sees a stored absence replaced by a figure",
+      "epay_on_cash" in cs.changed_fields({"epay_on_cash": None}, {"epay_on_cash": 342.37}))
+check("changed_fields still reports NO change when both sides are absent",
+      cs.changed_fields({"epay_on_cash": None}, {"epay_on_cash": None}) == [])
+check("changed_fields still reports NO change for an unchanged figure",
+      cs.changed_fields({"epay_on_cash": 342.37}, {"epay_on_cash": 342.37}) == [])
 
 print()
 if FAILS:
