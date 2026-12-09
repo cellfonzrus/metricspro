@@ -9,6 +9,9 @@ import ReportShell from '@/components/ReportShell'
 import { MarketStorePicker, type StoreOpt } from '../_lib/MarketStorePicker'
 import { WorkflowNext } from '@/components/WorkflowNext'
 import { buildStoreMarket } from '@/lib/store-market'
+// RULE TWO — the bill-pay processor's NAME is the tenant's own word, never spelled in code
+// (`useReportLabels().term`, mig 953; the same call cash-recon-management already makes).
+import { useReportLabels } from '@/lib/report-labels'
 
 // Cash Deposit Reconciliation (OWNER DIRECTIVE 2026-08-05) — cross-checks cash COLLECTED (Daily
 // Closing + POS X-Report) against cash DEPOSITED (commcalc.bank_deposit), per tenant-defined category,
@@ -498,6 +501,10 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
   const [openEnv, setOpenEnv] = useState<any>(null)   // the envelope being opened and counted
   const [handModal, setHandModal] = useState<any>(null)   // the day whose envelopes are being handed over
   const [openDay, setOpenDay] = useState<Record<string, boolean>>({})   // days showing their cash breakdown
+  // THE TENANT'S OWN WORD for the bill-pay processor (the house org calls it ePay). Neutral noun
+  // behind it, so a tenant that has declared nothing still reads sensibly.
+  const { term } = useReportLabels()
+  const procName = term('processor', 'Bill-pay')
 
   const mKey = markets.join(','), sKey = stores.join(',')
   const load = useCallback(() => {
@@ -645,7 +652,7 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
   // OWNER REPORT 2026-12-09: *"the system should show where the discrepancy is coming from not just
   // 79.63 short , the details of cash should be listed below where it is store cash or epay cash"*.
   // A single difference is not traceable, so the parts are listed: the whole declared drawer, the
-  // bill-pay (ePay) cash taken out of it and on WHICH basis, the store cash that leaves, and what
+  // bill-pay cash taken out of it and on WHICH basis, the store cash that leaves, and what
   // the DM actually counted. Every figure arrives from the server's own derivation — the same one
   // the pickup screen shows — so this panel and that screen cannot disagree.
   function cashBreakdown(r: BoardDay) {
@@ -661,7 +668,7 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
         </div>
         <table style={{ borderCollapse: 'collapse' }}>
           <thead><tr style={{ color: 'var(--text2)' }}>
-            {['Rep', 'Total cash declared', 'ePay (bill-pay) cash', 'Store cash expected', 'DM counted', 'Difference'].map((h, i) =>
+            {['Rep', 'Total cash declared', `${procName} cash`, 'Store cash expected', 'DM counted', 'Difference'].map((h, i) =>
               <th key={i} style={{ textAlign: 'left', padding: '3px 12px 3px 0', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>)}
           </tr></thead>
           <tbody>

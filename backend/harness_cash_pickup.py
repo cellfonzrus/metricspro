@@ -1281,8 +1281,11 @@ check("17g. the envelope key is ONE home and case-folded (a second spelling has 
 check("17h. and it FAILS SOFT — a traceability panel must never take the board down",
       "WARN deposit-accountability expected parts unavailable" in _rt17)
 check("17i. the screen lists the three parts the owner named, per rep",
-      all(t in _dr17 for t in ("Total cash declared", "ePay (bill-pay) cash",
-                               "Store cash expected", "DM counted")))
+      all(t in _dr17 for t in ("Total cash declared", "${procName} cash",
+                               "Store cash expected", "DM counted"))
+      # RULE TWO: the processor's name is the TENANT's word, read through the one home — never
+      # spelled here. The house org's is "ePay", which is exactly why it may not be a literal.
+      and "term('processor', 'Bill-pay')" in _dr17)
 check("17j. a part nobody recorded reads as 'not recorded', never as a zero",
       "not recorded" in _dr17 and "v === null || v === undefined" in _dr17)
 check("17k. and it names WHICH basis the bill-pay figure came from",
