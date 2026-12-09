@@ -354,10 +354,19 @@ check("r12 an UNKNOWN future token defaults to store_opex (never raises, never l
       coa.route_expense_line("some_future_producer")[0] == "store_opex")
 check("r13 manual/default fallback label is the historical 'Expense'",
       coa.route_expense_line(None)[1] == "Expense")
+# THE SET IS NO LONGER SPELLED HERE (§ACCOUNT-03.11, 2026-12-09): `_WAGES_AUTHORITATIVE_KEYS` was a
+# second copy of `labour_coverage.AUTHORITATIVE_PAYROLL_KEYS`, and the Gross Profit report answering
+# the same question from the other copy is what put the two reports a dollar apart. coa now
+# DEREFERENCES it through `_wages_authoritative_keys()`. These two checks ask the same question of
+# the same authority, through the accessor — and `getattr` with a reporting default so a home that
+# moves again FAILS here instead of raising: a traceback says the subject is broken without saying
+# which claim failed.
+_wak = getattr(coa, "_wages_authoritative_keys", None)
+_WAK = set(_wak()) if callable(_wak) else {"<no accessor: the one home is not dereferenced>"}
 check("r14 'additional_payroll' is NOT in the wages-authoritative set (the fallback guard)",
-      "additional_payroll" not in coa._WAGES_AUTHORITATIVE_KEYS, coa._WAGES_AUTHORITATIVE_KEYS)
-check("r15 only payroll_gross is wages-authoritative",
-      coa._WAGES_AUTHORITATIVE_KEYS == {"payroll_gross"}, coa._WAGES_AUTHORITATIVE_KEYS)
+      "additional_payroll" not in _WAK, _WAK)
+check("r15 only payroll_gross is wages-authoritative, and coa reads it from the ONE home",
+      _WAK == {"payroll_gross"}, _WAK)
 check("r16 no closing_expense route can reach a payroll line",
       all(coa.route_expense_line("closing_expense:" + c)[0] == "store_opex"
           for c in ("salary", "commission", "Payroll", "cat-1")))

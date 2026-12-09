@@ -34,6 +34,10 @@ import logging
 from datetime import date, timedelta
 
 from app.modules.commcalc.calculator import safe_float
+# THE ONE WAY MONEY ENTERS A P&L LINE (§ACCOUNT-09, owner ruling "Round once, at the total").
+# A pure module, imported at module scope on purpose: it pulls in nothing this file does not
+# already pull in, so every DB-free proof harness that imports `coa` keeps working.
+from app.modules.account import pl_booking as _plb
 from app.modules.commcalc import carrier_map
 from app.modules.commcalc import epay_fee_recon as _epay_fee
 from app.modules.account import _period
@@ -1228,12 +1232,18 @@ def accrue_detail(line, store_key, label, amt):
     gains it."""
     if not label or not amt:
         return
-    line["detail"][label] = round(line["detail"].get(label, 0.0) + amt, 2)
+    # UNROUNDED, for the reason the ruling of 2026-12-09 gives (option A, "Round once, at the
+    # total"): an accumulator that rounds is doing arithmetic, not presentation. `engine._scoped`
+    # rounds every detail figure once, where it is read — and the identity above
+    # (Σ detail_by_store + detail_company_wide == detail) only holds to the cent if every grain
+    # carries the same unrounded dollar. Rounding here is also what made a drill-down fail to add
+    # back to the line it explains.
+    line["detail"][label] = safe_float(line["detail"].get(label, 0.0)) + amt
     if store_key:
         bucket = line.setdefault("detail_by_store", {}).setdefault(store_key, {})
     else:
         bucket = line.setdefault("detail_company_wide", {})
-    bucket[label] = round(bucket.get(label, 0.0) + amt, 2)
+    bucket[label] = safe_float(bucket.get(label, 0.0)) + amt
 
 
 def _lcov_mod():
@@ -1452,18 +1462,19 @@ def build_inputs(client, org_id, period):
         # empty "contra-COGS" line next to the positive rebate line the owner asked for.
         L["device_rebate"]["suppress_zero"] = True
 
+    # THE BOOKING HOME, bound once. Imported LAZILY: `account/engine` imports this module at module
+    # scope, so a module-scope import back would cycle — the same reason every account→commcalc
+    # import in this file is inside a call.
     def add(key, store, amt, detail_label=None):
-        amt = round(safe_float(amt), 2)
-        if not amt:
-            return
-        # canonicalize the store key so one physical store never splits across spellings
-        s = resolve_store(store) if store else None
-        if s:
-            L[key]["by_store"][s] = round(L[key]["by_store"].get(s, 0.0) + amt, 2)
-        else:
-            L[key]["company_wide"] = round(L[key]["company_wide"] + amt, 2)
-        if detail_label:
-            accrue_detail(L[key], s, detail_label, amt)
+        # DEREFERENCED, and it accumulates UNROUNDED (owner ruling 2026-12-09, option A on a card:
+        # *"Round once, at the total"*). This used to round TWICE on the way in — the incoming row
+        # and again the store cell — so 45 rows of sub-cent commission reached the line a cent light
+        # and the statement published 9,829.70 where the ledger's own sum is 9,829.72.
+        # `engine._scoped` rounds every figure once, where it is READ; booking and reading are one
+        # pair of facts and now live in one place. The store key is still canonicalised, by the same
+        # resolver, so one physical store never splits across spellings.
+        _plb.book(L[key], store, amt, detail_label=detail_label,
+                  resolve_store=resolve_store, accrue_detail=accrue_detail)
 
     # ── THE P&L COMMISSION SOURCE (owner 2026-09-21, mig 1013) ──────────────────────────────────
     # "p&l is not showing the commission received, it shows in the commission ledger but not

@@ -27,6 +27,14 @@ def _round(x):
     return round(safe_float(x), 2)
 
 
+# THE ONE WAY MONEY ENTERS A P&L LINE is `pl_booking.book` — the other half of `_scoped` below,
+# which rounds ONCE where a line is READ (§ACCOUNT-09). It lives in its own module and not here
+# because `coa` books through it and `coa` must stay importable with nothing but the pure
+# calculator installed: every DB-free proof harness imports it, and this module reaches
+# `app.core.config` for the AI client. *A layering rule is not a style preference — a lower layer
+# that imports an upper one takes the upper one's whole dependency set with it.*
+
+
 # ── scope resolution ────────────────────────────────────────────────────────────────────────
 def _scoped(line, stores_in_scope, include_company_wide):
     """Return (amount, detail-dict) for a line under a scope.
