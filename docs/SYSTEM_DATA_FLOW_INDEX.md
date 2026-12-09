@@ -53580,6 +53580,55 @@ store-code fold) · §4e (the labour vocabulary, coverage states and `allocated_
 fact, one home, dereferenced) · §19.50 (tri-state verdicts) · §14y (the evidence interlock that
 refuses) · §COMMCALC-23 (a carried month never inherits labour) · §COMMCALC-49.10 (every feature for
 every tenant) · §COMMCALC-18 (the per-store expense fold) · §CORE-34/35 (the gate index).
+### §ACCOUNT-03.9 THE SECOND READER — THE GP REPORT READ THE RAW COLUMN (owner ruling 2026-12-09)
+
+Owner, of the Month Review PDF: *"the expenses on p&l are not the same on gross profit module, check
+all the numbers as the source has to be the same for all"*, then the ruling that settles it:
+*"Expenses carry over month over month and the payroll should be at actual so there is no need to
+renter the expenses. The gross profit report should read the same way the other reports read to be on
+the same page"*.
+
+**MEASURED READ-ONLY ON PRODUCTION (Cellfonz R Us).** GP `exp_total` + rep pay against the P&L's
+operating expenses: **September −$13,069.64**, October +$2,040.84 (exactly the P&L's own chargeback
+line, a presentation difference), November +$0.49. September was a real disagreement: the P&L books
+$126,585.35 of wages, the GP module $86,085.35.
+
+**THE CAUSE.** `commcalc/router._compute_gp` SELECTED `account_config.payroll_expense_names` and
+`.labour_commission_expense_names` straight out of the table. The P&L reads the same two columns
+through `coa._account_config`, which puts them through `labour_vocabulary.resolve` (§COMMCALC-71) —
+whose whole job is that **an EMPTY column means the HOUSE names**. Every tenant's columns are empty,
+so the P&L suppressed the typed `Employee Commission` rows against the `rep_commissions` ledger (the
+2026-09-08 ruling) and the GP report did not: **$16,446.01 of the same labour booked twice in one
+month**, while the report's own banner read `not_configured` — the question never put rather than
+answered no. (16,446.01 − 215.35 kept at a store with no rep pay − 3,161.02 of chargebacks =
+13,069.64, to the cent.)
+
+**THE CLASS.** *A fact has one home only if every caller DEREFERENCES it; a caller that re-reads the
+home's own raw INPUT has made a second copy without quoting a single word of it.* §19.18 at one
+remove, and the reason §G4 of the existing lock could not see it: G4 forbids a second literal LIST
+of the row names, and a raw column read spells no name at all.
+
+**THE FIX.** `_compute_gp` takes both halves off `_gp_vocab` — the resolved answer it ALREADY
+carried (`_labour_actuals_code_keyed` → `coa` → the one home) and had always booked the SALARY half
+by. Nothing new was built; a second reader was deleted.
+
+**THE LOCK.** `harness_labour_vocabulary.py` **§H** (128 checks, up from 116) sweeps `backend/app`
+and fails the build if any file outside `account/coa.py` (the one applier) or `account/router.py`
+(the settings writer) spells either raw column in CODE rather than prose; the allowlist must be
+non-stale (H2), the sweep non-vacuous (H3), the instance pinned by name (H4), and H5 is a negative
+control proving the predicate can go red. Verified red against `origin/main`'s own `_compute_gp`.
+Tests: `backend/tests/integration/test_gp_reads_the_resolved_labour_vocabulary.py` (12, written
+first, 10 red before the fix) — two tenants, neither configured, asserting the suppression is ACTIVE,
+the dollars leave `exp_total`, the verdict is no longer `not_configured`, the GP names equal the
+resolved names, and one tenant's vocabulary never reaches the other's read.
+
+**ALSO REPORTED, NEVER CODED AROUND:** `commcalc.store_expenses` holds NO rows for October or
+November 2026 on this tenant (periods present: March–September), which is why both months carry
+September's sheet. The owner's ruling above says that carry-over IS the intended behaviour.
+And three feeds are incomplete in different months — November's device cost is ~$200k short while
+its reimbursement fell only $40k (§ACCOUNT-08, one month on), October's MI residual
+is a quarter of both neighbours — which is what moved November's net income, not the code.
+
 ## §ACCOUNT-04. IDENTITY IS NOT VISIBILITY — A CLOSED STORE KEEPS ITS NAME (owner ruling 2026-11-16)
 
 Owner, asked which `902 Ave U` mapping row was right: *"902 is closed for good , it set to
@@ -63064,6 +63113,35 @@ both tenants — §COMMCALC-103.4) ·
 **Migration:** `1152_month_review_pack_run.sql` — `commcalc.month_review_pack_run`, the queue for
 §COMMCALC-103.8 (one row per (org, document), storing the PACK and never the bytes). Everything the
 pack itself READS was already stored.
+
+### COMMCALC-103.9 A TOTAL IS QUOTED FROM THE AUTHORITY THAT PRODUCED IT (owner ruling 2026-12-09)
+
+Owner, of the first delivered PDF: *"but the numbers dont seem to be right"*, then *"the source has
+to be the same for all and the corresponding reports should also reflect the same numbers no matter
+how we look at them"*.
+
+**MEASURED on production 2026-12-08, Cellfonz R Us November 2026:** the pack's company net income
+read **195,378.59** where `statement_engine.statement()` — the books — says **195,378.11**. The total
+row was `sum(per-store figure)`, each part already rounded to the cent.
+
+**THE CLASS: a total is QUOTED from the authority that produced it, never re-derived by summing the
+parts it was decomposed into** (§19.18 again, one grain up). Forty-eight cents is the small half.
+The large half is that `profit_by_store` publishes a `reconciliation` block PRECISELY because the
+store rows need not sum to consolidated — the books hold P&L lines placed at NO store, and journal
+entries kept above store grain — so a sum silently DROPS them and a report can show a company
+earning more than its own P&L says.
+
+**THE FIX.** `month_review._company_pl` reads the month's `consolidated` scope (which IS
+`statement(...)['pl']` for the company) and `_total_cell` QUOTES it for the four P&L metrics. The
+SALE-feed metrics stay sums: there is no company-level producer for them, so a sum of the store
+tallies IS the company tally. An older payload with no consolidated scope still falls back to the
+sum and the pack SAYS the figure is a sum (`coverage.profit[m].company_total_is_a_sum`). The
+producer's own verdict is carried, never dropped: `company_total_reconciles` / `company_total_why`,
+and `coverage.company_total_note` says in words which month's store rows do not add up — a caveat
+that reaches the PDF's method page, so the document cannot read tidier than the pack.
+
+Locked by `harness_month_review.py` **§L** (190 checks, up from 180) and
+`backend/tests/unit/test_month_review_quotes_the_statement_total.py` (12, written first, 9 red).
 
 ### COMMCALC-103.0 EVERY FIGURE THIS PACK PRINTS NAMES THE ROWS BEHIND IT (§CORE-17)
 

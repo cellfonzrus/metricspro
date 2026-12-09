@@ -415,6 +415,49 @@ def _profit_index(profit_month, store_key_of):
     return out, None
 
 
+def _company_pl(profit_month):
+    """A month's COMPANY P&L figures as the statement itself published them, plus its own
+    reconciliation — or (None, …) when there is no consolidated scope to quote.
+
+    THE CLASS (owner ruling 2026-12-09, *"the source has to be the same for all"*): **a total is
+    QUOTED from the authority that produced it, never re-derived by summing the parts it was
+    decomposed into.** Measured on production 2026-12-08: this pack's company net income read
+    195,378.59 for Cellfonz November where `statement()` says 195,378.11, because the total row was
+    `sum(per-store figure)` and each part had already been rounded to the cent.
+
+    Forty-eight cents is the small half. The large half is that `profit_by_store` publishes a
+    `reconciliation` block precisely BECAUSE the store rows need not sum to consolidated: the books
+    hold P&L lines placed at NO store, and journal entries kept above store grain. Summing the rows
+    silently DROPS those, so a report can show a company earning more than its own P&L says.
+    """
+    if isinstance(profit_month, Unreadable) or not profit_month:
+        return None, None, []
+    cons = (profit_month or {}).get("consolidated")
+    if not isinstance(cons, dict) or not cons:
+        return None, None, []          # an older payload: the caller falls back to the sum, and says so
+    rec = (profit_month or {}).get("reconciliation") or {}
+    cells = {k: _round(_num(cons.get(field))) for k, field in PL_FIELD_OF.items()}
+    reconciles = rec.get("reconciles")
+    return cells, (None if reconciles is None else bool(reconciles)), [str(w) for w in (rec.get("why") or [])]
+
+
+def _company_total_note(profit_cov, months):
+    """One sentence for the months whose store rows do NOT add up to the company figure, or nothing.
+
+    The pack does not hide the difference and does not quietly repair it either: the company row is
+    the books' own total, the store rows are the books' own rows, and where the producer says the
+    gap is unexplained a reader is told which month to look at."""
+    bad = [m for m in (months or []) if (profit_cov.get(m) or {}).get("company_total_reconciles") is False]
+    if not bad:
+        return ""
+    names = ", ".join(month_label(m) for m in bad)
+    many = len(bad) > 1
+    return (f"In {names} the store rows do not add up to the company row, and the books do not "
+            f"explain the whole difference. The company figure is the one the profit and loss "
+            f"statement itself publishes, so read it as the month's answer and treat "
+            f"{'those store breakdowns' if many else 'that store breakdown'} as incomplete.")
+
+
 def fold(months, tally_by_month, profit_by_month, *, store_key_of,
          field_coverage=None, device_vocabulary=None, company_label="",
          money_by_month=None, partial_months=None, label_of=None, market_of=None):
@@ -443,12 +486,18 @@ def fold(months, tally_by_month, profit_by_month, *, store_key_of,
     classification = _coverage_cells(months, field_coverage)
     vocabulary = _vocabulary_cell(device_vocabulary)
 
-    profit_idx, profit_cov = {}, {}
+    profit_idx, profit_cov, company_pl = {}, {}, {}
     for m in months:
         idx, reason = _profit_index(profit_by_month.get(m), fold_key)
         profit_idx[m] = idx
+        cells, reconciles, why = _company_pl(profit_by_month.get(m))
+        company_pl[m] = cells
         profit_cov[m] = {"measured": idx is not None, "reason": reason,
-                         "stores": len(idx or {})}
+                         "stores": len(idx or {}),
+                         # the company row: QUOTED from the statement, or (older payload) a sum
+                         "company_total_is_a_sum": cells is None,
+                         "company_total_reconciles": reconciles,
+                         "company_total_why": why}
 
     # ── the caller's money, folded onto the SAME key, so two spellings of one store add up once ──
     money_idx = None
@@ -531,7 +580,7 @@ def fold(months, tally_by_month, profit_by_month, *, store_key_of,
 
     stores.sort(key=lambda r: (str(r.get("market") or "~"), str(r.get("label") or "")))
 
-    totals_months = {m: _total_cell(stores, m) for m in months}
+    totals_months = {m: _total_cell(stores, m, company_pl.get(m)) for m in months}
     books_only = _books_only(stores, months)
     _partial = [m for m in months if m in set(partial_months or ())]
     return {
@@ -550,7 +599,8 @@ def fold(months, tally_by_month, profit_by_month, *, store_key_of,
                      "books_only_stores": books_only,
                      "books_only_note": _books_only_note(books_only),
                      "partial_months": _partial,
-                     "partial_note": _partial_note(_partial)},
+                     "partial_note": _partial_note(_partial),
+                     "company_total_note": _company_total_note(profit_cov, months)},
     }
 
 
@@ -623,12 +673,21 @@ def _change(by_month, months):
     return out
 
 
-def _total_cell(stores, month):
+def _total_cell(stores, month, company_pl=None):
     """A month's totals: the sum of the figures that WERE measured. A None contributes nothing and
     does not make the total zero — but a metric NO store measured stays None, because adding
-    nothing is not the same as measuring nothing."""
+    nothing is not the same as measuring nothing.
+
+    `company_pl` is the month's COMPANY figures as the statement published them (`_company_pl`).
+    Where it is given, the P&L metrics are QUOTED from it instead of summed — see `_company_pl` for
+    why that is a correctness fix and not a rounding tidy-up. The SALE-feed metrics are still sums:
+    there is no company-level producer for them, so a sum of the store tallies IS the company
+    tally."""
     out = {}
     for k in METRIC_KEYS:
+        if company_pl is not None and k in PL_FIELD_OF:
+            out[k] = company_pl.get(k)
+            continue
         vals = [_num((r["months"].get(month) or {}).get(k)) for r in stores]
         vals = [v for v in vals if v is not None]
         out[k] = _round(sum(vals)) if vals else None
@@ -1036,6 +1095,9 @@ def _caveats(pack):
         out.append("**A month in this window has not finished.** " + cov["partial_note"])
     if cov.get("books_only_note"):
         out.append("**A store here has books and no sales.** " + cov["books_only_note"])
+    if cov.get("company_total_note"):
+        out.append("**The store rows do not add up to the company row.** "
+                   + cov["company_total_note"])
     out.append("**A dash is never a zero.** Every blank cell in this pack is a figure nobody "
                "measured — a store that was not open, a statement that could not be read, or a "
                "count whose field the upload left empty. A measured zero prints as a zero.")

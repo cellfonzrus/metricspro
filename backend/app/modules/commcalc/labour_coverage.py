@@ -53,8 +53,13 @@ result gets byte-identical numbers.
     DISPLAY-ONLY: acting on it changes nothing.
   • The SUPPRESSION half (`suppression_plan` and the two reader helpers below) is NOT display-only.
     It is a routing DECISION its callers act on, so a configured org's `store_opex` / `exp_total`
-    genuinely move. It still computes no dollar — it only says which existing rows stop booking —
-    and it is inert for every org whose `labour_commission_expense_names` is the house default.
+    genuinely move. It still computes no dollar — it only says which existing rows stop booking.
+    It is inert only when its caller hands it NO names. Since 2026-10-07 an org that has configured
+    nothing resolves the HOUSE vocabulary (`labour_vocabulary.resolve`, §COMMCALC-71), so the
+    suppression is ACTIVE on such an org, not inert — the opposite of what this file said until
+    2026-12-09. Callers must take their names from that one home, never off the raw
+    `account_config` column, which is what let the GP report and the P&L disagree for three months
+    (§ACCOUNT-03.9, locked by `harness_labour_vocabulary.py` §H).
 
 RULE TWO: no tenant, carrier or account name appears in this file. The payroll/commission expense
 vocabularies are handed in by the caller from per-org config
@@ -863,9 +868,12 @@ def suppression_state(expense, rep_pay, tolerance=0.005):
 def suppression_plan(exp_rows, rep_pay_by_key, commission_names, key_of=None, tolerance=0.005):
     """PURE: which commission-named expense rows stop booking, and what books in their place.
 
-    `commission_names` empty/None ⇒ `{'active': False}` with no suppressed keys, so EVERY org's
-    books are byte-identical until its owner sets `account_config.labour_commission_expense_names`
-    (RULE TWO — the house default is `'{}'` and no tenant or expense-name literal appears here).
+    `commission_names` empty/None ⇒ `{'active': False}` with no suppressed keys: this function is
+    inert when handed nothing, and privileges no expense name of its own (RULE TWO — no tenant or
+    expense-name literal appears here). That is NOT the same as "inert for an unconfigured org":
+    since 2026-10-07 `labour_vocabulary.resolve` answers an empty `account_config` column with the
+    HOUSE names, so an org that configured nothing arrives here WITH names. Callers get them from
+    that one home; reading the column raw is what the GP report did wrong until 2026-12-09.
 
     Returns (JSON-safe, so a reader can hand it straight to its payload):
       {'names': [lowercased configured names], 'active': bool,

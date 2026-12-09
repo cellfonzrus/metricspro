@@ -25659,27 +25659,23 @@ def _compute_gp(client, org_id, period, market=""):
         _acc_basis = 'sales'
     if _acc_basis not in ('sales', 'gp'):
         _acc_basis = 'sales'
-    # Per-org payroll + commission expense vocabularies (mig 621 K2 / mig 994). Read BEFORE the
-    # report because `labour_commission_expense_names` now decides which expense rows book at all
-    # (owner 2026-09-08: rep commission books from rep_commissions, so the expense-side copy is the
-    # duplicate). SEPARATE defensive selects, the same pattern `coa._account_config` uses: the
-    # mig-994 column does not exist on a database where that migration has not run, and a combined
-    # select would fail as a whole — leaving the payroll vocabulary EMPTY and flipping every
-    # correctly-entered store into a false "not measured" banner. A noisy wrong warning is worse
-    # than none; an unreadable commission vocabulary means NO suppression, i.e. today's figures.
-    _lc_names, _lc_comm = [], []
-    try:
-        _r = (sc.table('account_config').select('payroll_expense_names')
-              .eq('org_id', org_id).limit(1).execute().data) or []
-        _lc_names = (_r[0].get('payroll_expense_names') if _r else None) or []
-    except Exception:
-        pass
-    try:
-        _r = (sc.table('account_config').select('labour_commission_expense_names')
-              .eq('org_id', org_id).limit(1).execute().data) or []
-        _lc_comm = (_r[0].get('labour_commission_expense_names') if _r else None) or []
-    except Exception:
-        pass   # pre-994: no vocabulary ⇒ no double-book claim and no suppression, exactly as before
+    # ── THE LABOUR VOCABULARY IS READ FROM ITS ONE HOME, NEVER OFF THE COLUMN ────────────────────
+    # (owner ruling 2026-12-09: *"The gross profit report should read the same way the other reports
+    # read to be on the same page"*.)
+    #
+    # THE DEFECT THIS REPLACES, measured on production (Cellfonz R Us, September 2026): these two
+    # names were SELECTED STRAIGHT OUT OF `account_config`, while `coa._account_config` — what the
+    # P&L reads — puts the same columns through `labour_vocabulary.resolve`, whose whole job is that
+    # an EMPTY column means the HOUSE names. Every tenant's columns are empty, so the P&L suppressed
+    # the typed `Employee Commission` rows in favour of the `rep_commissions` ledger (the owner's
+    # 2026-09-08 ruling) and this report did not: $16,446.01 of the same labour booked twice in one
+    # month, and the banner said `not_configured` — the question never put rather than answered no.
+    #
+    # `_gp_vocab` above IS that resolved answer (`_labour_actuals_code_keyed` → `coa` → the one
+    # home), and the SALARY half of this report has always booked by it. The commission half now
+    # does too, so one fact has one home for both halves and both reports. §ACCOUNT-03.9.
+    _lc_names = list((_gp_vocab or {}).get('payroll_names') or [])
+    _lc_comm = list((_gp_vocab or {}).get('commission_names') or [])
     # The store-spelling canonicalizer the MA side is already put through
     # (`ma_store_pnl.canonical_store_index` -> `coa.store_resolver`). Passing THE SAME one to the GP
     # engine is what lets a processor account's store and a sales-feed store meet on one spelling:
