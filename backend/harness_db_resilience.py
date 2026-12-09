@@ -2097,7 +2097,22 @@ _all_routes = _flatten_routes(real_app.routes)
 # wrong about the tree.
 # 1894 -> 1895 on merging #848, which added one. Measured on the merged tree by importing app.main,
 # not added up from two pins.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1895"))
+# 1895 -> 1896 on PR #860 (index §CLOSING-04). The delta is exactly ONE endpoint and nothing was
+# removed, measured with THIS file's own `_flatten_routes` against a worktree of origin/main rather
+# than by arithmetic on two pins:
+#     + GET /closing/pos-billpay
+# WHAT THE POS SAYS this store-day's bill-pay CASH was, so the rep stops retyping a POS reading
+# (`epay_on_cash` is a reading, not a count — only the POS can answer it). READ-ONLY, and it
+# DERIVES NOTHING: it dereferences `commcalc.metric_recon.pos_billpay_cash` over the shared
+# `closing.router._sales_billpay_for_days`, which is the tenant's own declared bill-pay
+# classification. Money: NONE. It writes nothing and books nothing; the figure it returns is already
+# what `/closing/epay-recon` and the bank-deposit basis read, and it is INFORMATIONAL on the closing
+# (a subset of `t_cash`, never added to a total).
+# Cross-tenant: org-scoped, and the caller's store reach is enforced with the module's own
+# `scope_keyset` / `in_keyset` — a store outside the caller's span is 403, not read. Both tenants'
+# shapes and both leak directions are asserted in
+# `tests/integration/test_a_pos_reading_is_not_retyped.py`.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1896"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
