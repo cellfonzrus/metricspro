@@ -619,8 +619,14 @@ ok("H1 NO backend caller outside the home, the applier and the settings writer r
 ok("H2 the allowlist is NOT stale — every file on it still spells a raw column",
    all(p in _raw_readers for p in RAW_ALLOWED),
    sorted(os.path.relpath(p, HERE) for p in RAW_ALLOWED if p not in _raw_readers))
-ok("H3 the sweep is not vacuous — it finds the two files that SHOULD spell the column",
-   len(_raw_readers) >= 2)
+# H3 DECLARED, NOT COUNTED. A bare lower bound on a derived set (`len(...) >= 2`) is the form
+# §CORE-10 forbids and `harness_subject_set_lock.py` fails the build over: a subject that LEAVES the
+# derived set takes its own assertions with it in silence, and the count still passes. So the set is
+# declared and compared whole — a file that stops reading the column names itself here.
+ok("H3 the readers are EXACTLY the two declared files — neither more nor fewer",
+   set(_raw_readers) == RAW_ALLOWED,
+   {"unexpected": sorted(os.path.relpath(x, HERE) for x in set(_raw_readers) - RAW_ALLOWED),
+    "missing": sorted(os.path.relpath(x, HERE) for x in RAW_ALLOWED - set(_raw_readers))})
 
 # H4 THE INSTANCE: the GP report's own producer. Named separately from the sweep because this is the
 # function the owner reported, and a future refactor that moves it into a new file must stay fixed.
