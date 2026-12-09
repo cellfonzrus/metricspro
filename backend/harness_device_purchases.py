@@ -349,7 +349,16 @@ COA_SANCTIONED = (("build_inputs", "_account_config")
                   # §STOREOPS-10 / §ACCOUNT-05 (2026-11-16): the wage derivation left coa.py for the
                   # one home behind the Payroll Report. See the sanction's own comment in harnesslib
                   # for what every tenant's books read before and after; no resolver moved.
-                  + harnesslib.COA_LABOUR_COST_ONE_HOME_SANCTION)
+                  + harnesslib.COA_LABOUR_COST_ONE_HOME_SANCTION
+                  # §ACCOUNT-03.10 (2026-12-09): `opex_off_the_sheet` is the registry of operating
+                  # expense the books carry with NO expense-sheet row (distributor chargebacks, and
+                  # the commission ledger where an org books them there), so the P&L and the Gross
+                  # Profit report read ONE figure instead of each knowing its own producers. It is
+                  # new in that change; its only movement since is a rename of three LOCAL import
+                  # aliases, made so they are the binding names `module_graph` records for this file.
+                  # NOTHING this report reads is involved: no store or company resolver, no
+                  # attribution, no device line and no invoice header.
+                  + ("opex_off_the_sheet",))
 _coa_base = _git("show", "%s:%s" % (base or "HEAD", coa_path)).stdout
 _coa_now = open(os.path.join(HERE, "app/modules/account/coa.py"), encoding="utf-8").read()
 if _coa_base.strip():
@@ -359,8 +368,8 @@ if _coa_base.strip():
           "company_assignment, store_company_map and their key helpers. WHICH store or WHICH "
           "company money books to cannot have changed",
           _moved == [], _moved)
-    check("B2b …and the ONLY functions that changed at all are the two sanctioned by the chargeback "
-          "expense ruling (build_inputs, _account_config). Anything else moving fails here",
+    check("B2b …and the ONLY functions that changed at all are the SANCTIONED ones, each named with "
+          "its own ruling above. Anything else moving fails here",
           _outside == [], _outside)
     check("B2c …and nothing was removed from coa.py",
           _removed == [], _removed)
