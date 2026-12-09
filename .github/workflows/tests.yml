@@ -550,6 +550,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_service_role.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_serving_capacity
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_serving_capacity.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_settings_audit
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

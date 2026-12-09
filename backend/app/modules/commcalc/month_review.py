@@ -54,6 +54,10 @@ tenant DECLARED its device departments or not, and a tenant that declared none i
 surface rather than counted against another tenant's POS labels.
 """
 
+# The ONE home for how long a request may run (§CORE-74). Pure, stdlib-only, imports nothing
+# from this application, so this module stays the DB-free, FastAPI-free, clock-free file it says it is.
+from app.core import capacity as _capacity
+
 #: A month whose figures are missing because the store was not trading in it.
 NOT_TRADING = "not_trading"
 
@@ -99,7 +103,11 @@ RELATIVE_FLOOR = 0.5
 #: every tenant measured. Both decisions live HERE, pure and clock-free: the caller measures the
 #: time, this module decides what may be spent. A budget in the router would be a policy in an I/O
 #: function, and the next report would copy the loop without it.
-PL_BUDGET_S = 90.0
+#: DEREFERENCED, never copied (§CORE-74): the worker timeout this is a slice of lives in
+#: `core.capacity`, so raising one without the other is now impossible rather than discouraged.
+#: Until 2026-12-08 this was the literal 90.0 beside a comment naming 120, and the only thing
+#: holding the two together was a harness regex over the Dockerfile.
+PL_BUDGET_S = _capacity.request_budget_s(share=0.75)
 
 #: WHY A SLICE AND NOT THE WHOLE 120s: the pack still has to fold, serialise and travel after the
 #: last statement lands. A budget equal to the worker timeout just moves the kill to the response.
