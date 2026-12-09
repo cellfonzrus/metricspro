@@ -1,4 +1,6 @@
-"""THE USAGE FLUSHER — turns in-memory per-module counters into database rows, off the request path.
+"""THE PLATFORM'S OFF-REQUEST WRITER — turns in-memory buffers into database rows, off the request
+path. Three of them now: the per-module usage counters, the AI usage/audit rows, and since
+2026-12-08 the ACCESS LOG (§CORE-74.2).
 
 Owner directive 2026-09-05: *"it should bill each call on all modules"*. The counting itself is a dict
 increment in `module_usage.UsageAccumulator` (see that module's docstring for why a row-per-call was
@@ -87,19 +89,76 @@ def flush_ai_now():
         return 0
 
 
+def flush_access_log_now():
+    """Drain the ACCESS LOG buffer (`core/access_log`). BLOCKING — worker thread only.
+    Returns rows written. Never raises.
+
+    Here rather than in a loop of its own because this module is already THE off-request writer and
+    a second background loop would be a second answer to "when does buffered work get written".
+    Its cadence is the audit trail's own (seconds, not the counters' half-minute) — see
+    `access_log.FLUSH_SECONDS` for why a security trail's exposure window is not billing's."""
+    try:
+        from app.core import access_log
+        return access_log.flush_now()
+    except Exception as e:
+        try:
+            print("WARN [usage-flush] access-log flush failed: %s" % str(e)[:200], flush=True)
+        except Exception:
+            pass
+        return 0
+
+
+def _access_log_interval():
+    """The audit trail's own interval, read from its module so there is no second copy."""
+    try:
+        from app.core import access_log
+        return float(access_log.FLUSH_SECONDS)
+    except Exception:
+        return 2.0
+
+
+def _access_log_pending():
+    try:
+        from app.core import access_log
+        return access_log.BUFFER.size()
+    except Exception:
+        return 0
+
+
+def tick_seconds():
+    """How often the loop wakes: the SHORTEST interval any buffer asks for.
+
+    The loop used to sleep for the counters' 30s, which would have left an audit row sitting in
+    memory for up to half a minute. It now wakes on the audit trail's cadence and writes each buffer
+    on that buffer's OWN interval, so adding a third buffer with a tighter deadline cannot silently
+    slow the others down or be silently slowed down BY them.
+    """
+    return max(0.5, min(FLUSH_SECONDS, _access_log_interval()))
+
+
 async def _loop():
+    tick = tick_seconds()
+    since_usage = 0.0
     while True:
         try:
-            await asyncio.sleep(FLUSH_SECONDS)
-            if ACCUMULATOR.size():
-                await asyncio.to_thread(flush_now)
-            if _ai_pending():
-                await asyncio.to_thread(flush_ai_now)
+            await asyncio.sleep(tick)
+            since_usage += tick
+            # The audit trail, every tick — it is the buffer with the tightest deadline.
+            if _access_log_pending():
+                await asyncio.to_thread(flush_access_log_now)
+            # The counters, on their own (much longer) interval.
+            if since_usage >= FLUSH_SECONDS:
+                since_usage = 0.0
+                if ACCUMULATOR.size():
+                    await asyncio.to_thread(flush_now)
+                if _ai_pending():
+                    await asyncio.to_thread(flush_ai_now)
         except asyncio.CancelledError:
             break
         except Exception:
             # The flusher must outlive any single failure — a billing counter that stops counting
-            # because of one bad tick is worse than a late one.
+            # because of one bad tick is worse than a late one, and an audit trail that stops
+            # draining because of one bad tick is a gap nobody asked for.
             pass
 
 
@@ -118,7 +177,8 @@ def start():
         return "already running"
     try:
         _TASK = asyncio.ensure_future(_loop())
-        return "flushing every %ss" % int(FLUSH_SECONDS)
+        return ("waking every %ss — access log on %ss, usage counters on %ss"
+                % (tick_seconds(), _access_log_interval(), int(FLUSH_SECONDS)))
     except Exception as e:
         return "not started: %s" % str(e)[:120]
 
@@ -130,7 +190,7 @@ async def stop():
     if _TASK is not None:
         _TASK.cancel()
         _TASK = None
-    for fn in (flush_now, flush_ai_now):
+    for fn in (flush_now, flush_ai_now, flush_access_log_now):
         try:
             await asyncio.to_thread(fn)
         except Exception:

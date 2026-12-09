@@ -342,6 +342,38 @@ app.include_router(billing_usage_router, prefix="/api/v1")  # Billing: AI + per-
 # Security posture check (Spec §2/§5): log the enforcement posture and warn on missing secrets /
 # break-glass states at boot. Best-effort; STARTUP_STRICT=1 makes prod findings fail the boot.
 @app.on_event("startup")
+def _serving_capacity_startup():
+    """Widen this worker's blocking-endpoint thread pool, and SAY what capacity it is running.
+
+    §CORE-74, owner 2026-12-08. Every endpoint here is a blocking function by deliberate policy
+    (`harness_nav_perf`), so FastAPI runs each on a thread from anyio's pool and holds it for the
+    request's whole chain of Supabase round trips — which makes `workers x threads` the number of
+    requests the whole platform can serve at once. That number was invisible: it lived as a literal
+    in a shell string in the Dockerfile, so nothing could read it and no deploy ever said what it
+    was. Both halves are fixed here — the pool is set FROM the one home, and the shape is printed
+    once per worker so a slow evening can be diagnosed from the logs instead of guessed at.
+    """
+    try:
+        from app.core import capacity
+        from app.core.db_resilience import pool_limits
+        threads = capacity.configure_thread_pool()
+        shape = capacity.describe(
+            workers=capacity.resolved_workers(),
+            threads=threads or capacity.THREADS_PER_WORKER,
+            connections=pool_limits().max_connections,
+            db_ceiling=os.getenv("SUPABASE_CONCURRENCY_CEILING"),
+        )
+        print("[capacity] %d workers x %d threads = %d requests in flight, %ds worker timeout, "
+              "%d connections per worker" % (shape["workers"], shape["threads_per_worker"],
+                                             shape["in_flight"], shape["worker_timeout_s"],
+                                             shape["connections_per_worker"]), flush=True)
+        if shape["remedy"]:
+            print("WARN [capacity] %s" % shape["remedy"], flush=True)
+    except Exception as e:
+        print("WARN [capacity] not configured: %s" % str(e)[:200], flush=True)
+
+
+@app.on_event("startup")
 def _security_posture_startup():
     try:
         from app.core.security_posture import check_and_log
