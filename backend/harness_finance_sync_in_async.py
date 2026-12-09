@@ -302,8 +302,16 @@ ALLOWED_NEW = {
     #   byte-identical, proven by test_opex_off_the_sheet_one_home.py's
     #   `test_the_pl_still_books_exactly_what_it_booked_before`.
     #   Locked by harness_distributor_chargebacks.py §J (71 checks).
+    #   +{_wages_authoritative_keys} (2026-12-09, index §ACCOUNT-03.11, OWNER *"Make it exact ,
+    #   again if the source is same , the report and how the data is processed cannot be different
+    #   for 2 different reports"*). It DERIVES NOTHING and READS NOTHING: it returns
+    #   `labour_coverage.AUTHORITATIVE_PAYROLL_KEYS`, which is where the set `_WAGES_AUTHORITATIVE_KEYS`
+    #   used to be spelled a second time — beside the decision that reads it. The constant it
+    #   replaces held the identical single key, so `has_payroll_gross` is unmoved on every tenant;
+    #   what changes is that the Gross Profit report can no longer answer the same question from
+    #   different evidence. Locked by harness_no_store_expense.py §K8 (K8f pins the single home).
     f"{MOD}/account/coa.py": {"chargeback_expense_by_store", "opex_off_the_sheet",
-                              "opex_off_the_sheet._bump"},
+                              "opex_off_the_sheet._bump", "_wages_authoritative_keys"},
 }
 
 for rel, allowed in EXPECTED_DELTA.items():
@@ -481,8 +489,17 @@ MONEY_MODULE_DELTA = {
                                # comparison figure and books nothing. The chargeback dollars
                                # `build_inputs` books are byte-identical, proven by
                                # tests/integration/test_opex_off_the_sheet_one_home.py.
+                               # `_wages_authoritative_keys` 2026-12-09 (§ACCOUNT-03.11): the
+                               # DEREFERENCE of the set `_WAGES_AUTHORITATIVE_KEYS` used to spell
+                               # here, now named once beside the decision that reads it. Same single
+                               # key, so no tenant's `has_payroll_gross` and no booked dollar moves.
+                               # `build_inputs` changes with it: the company-wide labour cell's
+                               # book-or-report rule is now DEREFERENCED from
+                               # `labour_coverage.unattributed_booking` instead of restated inline,
+                               # which is what stopped the Gross Profit report deciding it
+                               # differently. Measured on production: no booked figure moves.
                                "chargeback_expense_by_store", "opex_off_the_sheet",
-                               "opex_off_the_sheet._bump"}),
+                               "opex_off_the_sheet._bump", "_wages_authoritative_keys"}),
     f"{MOD}/account/autocompute.py": (set(), set()),
 #   statement_filter.py {aggregate} (2026-12-03, index §ACCOUNT-08, owner report "teh p&l is
 #   showing sept as 295000 gross profit which is wrong") — THE FILTERED STATEMENT SAYS WHETHER ITS

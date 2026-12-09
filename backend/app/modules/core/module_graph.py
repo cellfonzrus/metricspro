@@ -2633,6 +2633,10 @@ FACTS: dict[str, dict] = {
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
             'app/modules/account/coa.py': ('effective_expense_rows',),
+            # §ACCOUNT-03.11 (2026-12-09): the Gross Profit engine READS this home's per-store fold
+            # instead of the inline loop it kept, whose `if code:` dropped every dollar the books
+            # place at no store — $0.54 of Cellfonz R Us October payroll, in silence.
+            'app/modules/commcalc/gp_report.py': ('_expfx',),
             'app/modules/commcalc/labour_coverage.py': ('period_sort_key',),
             'app/modules/commcalc/prospect_eval.py': ('period_sort_key',),
             'app/modules/commcalc/router.py': ('_expfx', 'effective_series'),

@@ -277,6 +277,7 @@ def as_expense_rows(actual, resolved, booked_rows, *, halves=None, store_col="st
     # measured cells can both be folded into. Its answer REPLACES the salary cells here, so this
     # function cannot book a dollar the decision refused, and `key_as` then relabels every surviving
     # cell into the sheet's code space exactly as it does for the commission half.
+    from app.modules.commcalc import labour_coverage as _lcov
     _plan = salary_fill_plan(act, resolved, booked_rows, key_as=key_as, key_canon=key_canon,
                              grain=grain)
     # Pay attributable to NO store is held out of the per-store decision by `measured_fill` and
@@ -284,7 +285,13 @@ def as_expense_rows(actual, resolved, booked_rows, *, halves=None, store_col="st
     # always used — only where nothing was suppressed, so it cannot be a dollar already inside an
     # entered figure. Dropping it instead would be a silent loss of real cost (§19.49).
     _sal_cells = dict(_plan["fill"] or {})
-    if not _plan["suppressed"]:
+    # WHETHER IT BOOKS IS NOT DECIDED HERE (owner 2026-12-09, §ACCOUNT-03.11). This used to book the
+    # cell whenever `measured_fill` had suppressed nothing, while the P&L booked it only where no
+    # entered payroll figure existed for the period — two conditions for one dollar, so the two
+    # reports were bound to disagree on some month, and did. The decision has ONE home now and both
+    # readers DEREFERENCE it; `entered_rows`/`payroll_names` are the evidence it needs, and they are
+    # the very rows and vocabulary this function was already handed.
+    if _lcov.unattributed_booking(_plan, booked_rows, (resolved or {}).get("payroll_names"))["books"]:
         _sal_cells.update(_plan["unattributed"] or {})
     out = []
     for h in use:
