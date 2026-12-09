@@ -774,7 +774,7 @@ export default function ClosingSubmitForm({ defaultEmployeeName = '', onSubmitte
         {/* Say where the figure came from, or that it is not available — never leave the rep guessing
             whether a filled box is the POS's answer or last entry's leftover. */}
         {f.store_code && f.close_date && (
-          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text2)', margin: '-4px 0 8px' }}>
             {posBillpay !== null
               ? `${procName} on Cash is filled in from the POS sales feed for this store and day (${fmt(posBillpay)}). Correct it if you can see it is wrong.`
               : `The POS sales feed has nothing for this store and day yet, so ${procName} on Cash is yours to enter.`}
