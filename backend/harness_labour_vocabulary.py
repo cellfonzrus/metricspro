@@ -568,6 +568,88 @@ ok("G6d the modes it allows are exactly the ones the code understands",
 ok("G6e the migration drops nothing and deletes nothing",
    not re.search(r"(?i)\b(drop table|delete from|truncate|update )", mig.split("-- REVERT:")[0]))
 
+print("\n── H. the lock: NO caller reads the raw vocabulary COLUMN (owner ruling 2026-12-09) ──")
+# THE CLASS §G4 COULD NOT SEE. G4 forbids a second literal LIST of the row names. It cannot see a
+# caller that reads the COLUMN the one home exists to resolve — `account_config.payroll_expense_names`
+# / `.labour_commission_expense_names` — because such a caller spells no name at all. That is exactly
+# how the GP report diverged from the P&L for three months: both read the same two columns, but only
+# `coa._account_config` put them through `labour_vocabulary.resolve`, and an EMPTY column means the
+# HOUSE names. On Cellfonz R Us (every column empty) the P&L suppressed $16,446.01 of September's
+# typed commission rows against the `rep_commissions` ledger and the GP report booked them as well.
+#
+# *A fact has one home only if every caller DEREFERENCES it; a caller that re-reads the home's own
+# raw INPUT has made a second copy without quoting a single word of it.*
+RAW_COLUMNS = ("payroll_expense_names", "labour_commission_expense_names")
+# The three files allowed to spell the raw column, and why:
+#   account/coa.py     — the one APPLIER: the only reader, and it resolves what it reads.
+#   account/router.py  — the settings WRITER: the screen that stores the tenant's choice, and its
+#                        read-back of what was stored. A write has nothing to resolve.
+# `commcalc/labour_vocabulary.py` is deliberately NOT here: the home is PURE and takes the two lists
+# as ARGUMENTS, so it never names the column either (§G5d).
+RAW_ALLOWED = {os.path.normpath(os.path.join(HERE, "app/modules/account/coa.py")),
+               os.path.normpath(os.path.join(HERE, "app/modules/account/router.py"))}
+
+
+def _raw_column_readers():
+    """Every backend file whose CODE (not its prose) spells one of the raw vocabulary columns.
+
+    The resolved keys `payroll_expense_names_list` / `labour_commission_expense_names_list` are the
+    published ANSWER and are not flagged — hence the negative look-ahead on `_list`."""
+    found = {}
+    for dirpath, _dirs, files in os.walk(os.path.join(HERE, "app")):
+        for f in files:
+            if not f.endswith(".py"):
+                continue
+            path = os.path.normpath(os.path.join(dirpath, f))
+            try:
+                body = code_only(open(path, encoding="utf-8", errors="ignore").read())
+            except Exception:
+                continue
+            hits = sorted({c for c in RAW_COLUMNS
+                           if re.search(r"\b%s\b(?!_list)" % c, body)})
+            if hits:
+                found[path] = hits
+    return found
+
+
+_raw_readers = _raw_column_readers()
+ok("H1 NO backend caller outside the home, the applier and the settings writer reads the raw column",
+   not set(_raw_readers) - RAW_ALLOWED,
+   sorted(os.path.relpath(p, HERE) for p in set(_raw_readers) - RAW_ALLOWED))
+ok("H2 the allowlist is NOT stale — every file on it still spells a raw column",
+   all(p in _raw_readers for p in RAW_ALLOWED),
+   sorted(os.path.relpath(p, HERE) for p in RAW_ALLOWED if p not in _raw_readers))
+ok("H3 the sweep is not vacuous — it finds the two files that SHOULD spell the column",
+   len(_raw_readers) >= 2)
+
+# H4 THE INSTANCE: the GP report's own producer. Named separately from the sweep because this is the
+# function the owner reported, and a future refactor that moves it into a new file must stay fixed.
+_gp_body = CC_ROUTER_SRC.split("def _compute_gp(")[1].split("\ndef ")[0]
+_gp_code = code_only(_gp_body)
+ok("H4a _compute_gp selects NEITHER raw vocabulary column",
+   not any(re.search(r"\b%s\b(?!_list)" % c, _gp_code) for c in RAW_COLUMNS))
+ok("H4b …and reads BOTH halves of the vocabulary off the RESOLVED answer instead",
+   "get('payroll_names')" in _gp_code and "get('commission_names')" in _gp_code)
+ok("H4c …which is the one the P&L reads (resolved by coa, carried by _labour_actuals_code_keyed)",
+   "_labour_actuals_code_keyed(" in _gp_code)
+ok("H4d the commission vocabulary it resolved is the one it SUPPRESSES on",
+   re.search(r"commission_suppression_names\s*=\s*_lc_comm", _gp_code) is not None)
+ok("H4e the payroll vocabulary it resolved is the one the double-book check measures",
+   "_lc_names" in _gp_code)
+
+# H5 NEGATIVE CONTROL — the sweep's predicate must be able to go RED, or H1 proves nothing.
+_control_bad = "rows = sc.table('account_config').select('payroll_expense_names').execute()"
+_control_good = "rows = cfg['payroll_expense_names_list']"
+ok("H5a the predicate REJECTS a raw column read (re-enacting the defect)",
+   any(re.search(r"\b%s\b(?!_list)" % c, code_only(_control_bad)) for c in RAW_COLUMNS))
+ok("H5b …and ACCEPTS the published resolved key",
+   not any(re.search(r"\b%s\b(?!_list)" % c, code_only(_control_good)) for c in RAW_COLUMNS))
+ok("H5c …and is not defeated or satisfied by PROSE (a docstring mentioning the column is fine)",
+   not any(re.search(r"\b%s\b(?!_list)" % c,
+                     code_only('"""reads account_config.payroll_expense_names."""'))
+           for c in RAW_COLUMNS))
+
+
 print()
 print(f"harness_labour_vocabulary: {PASS} passed, {FAIL} failed")
 if FAIL:
