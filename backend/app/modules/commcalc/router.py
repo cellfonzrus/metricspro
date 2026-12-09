@@ -39406,7 +39406,15 @@ async def _prod_person_targets(period, today, stores, markets, reps, authorizati
                                        'basis': None, 'reason': None, 'stores': []})
             if label and label not in cell['stores']:
                 cell['stores'].append(label)
-            for k in ('activations', 'upgrades', 'byod', 'accessories'):
+            # THE AXIS IS THE TENANT'S, ASKED NEVER TYPED. This block used to spell the four
+            # built-in categories, which (a) re-declared the axis `targets_engine` owns — a second
+            # copy, which harness_target_axis_lock A9 fails the build for — and (b) contradicted
+            # this function's own docstring: a fifth category the org DECLARED would have carried a
+            # goal from the block above and no achieved figure here, printing attainment against a
+            # number nobody could reach. The store block's `categories` IS that declaration, so a
+            # category this org has not declared cannot appear, and nothing declared leaves the
+            # achieved figure ABSENT rather than zero (the 2026-10-30 directive).
+            for k in ((st.get('categories') or {}).keys()):
                 if r.get(k) is None:
                     continue
                 cell['achieved'][k] = safe_float(cell['achieved'].get(k)) + safe_float(r.get(k))
