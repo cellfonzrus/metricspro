@@ -58,8 +58,43 @@ because a scrambled feed is indistinguishable from a correct one downstream.
 NO DB AND NO NETWORK IN THIS MODULE. The caller hands in a factory that returns a fresh query
 builder, so a proof harness drives the same loop over a fake table.
 
+A PAGE CARRIES ON FROM THE LAST ROW — IT DOES NOT COUNT FROM THE START AGAIN (owner 2026-12-09).
+
+`OFFSET n` asks the database to produce n rows and throw them away, so reading a whole feed in pages
+costs the SQUARE of its size and no index can fix that: the cost is in the shape of the question.
+Measured live 2026-12-09 on `commcalc.raw_mi`, with migration 1153's `(org_id, period, id)` index in
+place and one tenant's November holding 46,099 rows:
+
+| page | request | plan | time |
+|---|---|---|---|
+| 2 | `order by id offset 1000` | Index Scan, no sort | **5.8 ms** |
+| 41 | `order by id offset 40000` | Bitmap scan + external merge Sort ON DISK, 41,000 rows read to return 1,000 | **77 ms** |
+
+So the index fixed the early pages and the late ones still pay for every row before them. The ONE
+home therefore remembers the last row's key and asks for the rows AFTER it — `where id > :last order
+by id limit 1000` — which is a fresh index seek, the same cost on page 1,000 as on page 1, and reads
+each row exactly once.
+
+WHEN IT CANNOT, IT PAGES BY OFFSET AS BEFORE, and that is not a silent degrade: both shapes return
+the same rows in the same order, so the only thing at stake is the speed. Carrying a cursor is
+correct ONLY when the key is unique and is the only thing the rows are ordered by, and three real
+shapes here break that:
+
+  · **a narrow `select`** — most call sites name four columns, so the rows do not carry `id` at all
+    and there is nothing to carry on from. `table_reader` adds the key to its own select so every
+    read that goes through it keeps the fast path;
+  · **the caller's own order** — it wins at the database, so `id > last` is not "the next page".
+    Detected from the DATA (a page that is not ascending by the key cannot have been cut on it)
+    rather than from a promise the caller might stop keeping;
+  · **a key that is not unique** — a tie at the page boundary SKIPS every row sharing it, which is
+    wrong rather than slow. Only `ORDER_KEY` is declared unique here; any other `order=` pages by
+    offset.
+
+The switch is one-way and costs nothing: both shapes read the same total order, so after N rows in
+cursor mode `range(N, …)` is exactly the next window.
+
 Proof: `backend/harness_feed_read_lock.py` — the lock this docstring has named since 2026-10-06 and
-which did not exist until 2026-10-14.
+which did not exist until 2026-10-14. §E is the keyset half.
 """
 from __future__ import annotations
 
@@ -89,6 +124,59 @@ class IncompleteRead(RuntimeError):
 ORDER_KEY = "id"
 
 
+def may_carry_on(key: str) -> bool:
+    """Whether pages may be cut by carrying on from the last value of `key`.
+
+    Only `ORDER_KEY` qualifies. A cursor skips every row that shares the boundary value, so a key
+    that can have TIES turns a slow read into a wrong one — and uniqueness is a fact about the
+    table, which this module knows for exactly one column (see `ORDER_KEY`). Anything else pages by
+    offset, which is slower and always right.
+    """
+    return str(key or "").strip() == ORDER_KEY
+
+
+def cuts_its_own_order(q) -> bool | None:
+    """Whether the caller's builder ALREADY carries an order: True / False / `None` for cannot tell.
+
+    A caller's own order wins at the database, so `key > last` is then not "the next page" — and
+    this is a fact about the REQUEST, which is why it is read from the request rather than guessed
+    from the rows that come back. `postgrest`'s builder keeps its query string on `request.params`
+    (verified against the installed 2.34.0: `.order('period')` puts `order='period.asc'` there).
+    Anything this cannot read answers `None`, and `None` pages by offset — the slow answer, never
+    the wrong one.
+    """
+    try:
+        return bool(q.request.params.get("order"))
+    except Exception:  # noqa: BLE001 - a builder shaped otherwise is simply not introspectable
+        return None
+
+
+def cursor_of(chunk, key: str):
+    """`(ok, value)` — the value to carry on from after this page, or `ok=False` when these rows
+    cannot be a cursor.
+
+    Read from the DATA, so it holds whatever the caller does: rows that do not carry the key (a
+    narrow `select`), a key that is null on any row, a page that is not ascending by the key (so it
+    was cut on some other order the caller asked for first), or values that cannot be compared at
+    all. Each of those means the next page is NOT `key > this value`.
+    """
+    if not chunk:
+        return (False, None)
+    try:
+        vals = [r.get(key) for r in chunk]
+    except AttributeError:            # not dict-shaped rows
+        return (False, None)
+    if any(v is None for v in vals):
+        return (False, None)
+    try:
+        for i in range(len(vals) - 1):
+            if vals[i + 1] < vals[i]:
+                return (False, None)
+    except TypeError:                 # mixed types: no order to carry on from
+        return (False, None)
+    return (True, vals[-1])
+
+
 def read_all(make_query, page: int = PAGE, order: str = ORDER_KEY):
     """Every row `make_query()` matches, as one list, oldest page first.
 
@@ -100,6 +188,10 @@ def read_all(make_query, page: int = PAGE, order: str = ORDER_KEY):
     duplicate and vanish — see the module docstring for the live measurement. Passing a falsy
     `order` is refused: there is no such thing as a correct unordered paged read.
 
+    Pages are cut by carrying on from the last row's key (`key > that value`) where that is sound,
+    and by offset where it is not — see the module docstring for which shapes cannot carry a cursor
+    and why the two answers are the same rows either way.
+
     Raises `IncompleteRead` rather than returning a partial list, so no caller can mistake a failed
     read for an empty feed, or a scrambled one for the feed.
     """
@@ -110,10 +202,22 @@ def read_all(make_query, page: int = PAGE, order: str = ORDER_KEY):
             "a paged read needs a stable order key — paging an unordered set serves some rows "
             "twice and others never (see this module's docstring); pass order='<column>'")
     out: list = []
-    start = 0
+    carry_on = may_carry_on(key)      # cut the pages on the key itself where that is sound
+    cursor = None
     for _ in range(MAX_PAGES):
+        start = len(out)              # the rows already read ARE the offset: the total order is the
+                                      # same in both shapes, so switching mid-read loses nothing
         try:
-            resp = make_query().order(key).range(start, start + page - 1).execute()
+            q = make_query()
+            if carry_on and cursor is None and cuts_its_own_order(q) is not False:
+                carry_on = False      # the caller orders by its own column first, or the builder
+                                      # cannot say: either way `key > last` is not the next page
+            if carry_on:
+                if cursor is not None:
+                    q = q.gt(key, cursor)
+                resp = q.order(key).limit(page).execute()
+            else:
+                resp = q.order(key).range(start, start + page - 1).execute()
         except Exception as e:  # noqa: BLE001 - re-raised as IncompleteRead, never swallowed
             raise IncompleteRead(
                 f"paged read failed at offset {start} after {len(out)} rows, ordered by "
@@ -123,7 +227,12 @@ def read_all(make_query, page: int = PAGE, order: str = ORDER_KEY):
         out.extend(chunk)
         if len(chunk) < page:
             return out
-        start += page
+        if carry_on:
+            ok, cursor = cursor_of(chunk, key)
+            # Not a cursor after all (a narrow select, the caller's own order, a null key). Finish
+            # by offset from the rows already in hand — correct, just slower. ONE-WAY: a read never
+            # goes back to the cursor, so a feed is never paged two ways at once.
+            carry_on = ok
     raise IncompleteRead(
         f"paged read exceeded {MAX_PAGES} pages ({len(out)} rows) — refusing to return a partial feed")
 
@@ -135,9 +244,22 @@ def table_reader(client, schema: str, table: str, select: str = "*"):
     Kept here so a caller never has to re-type the schema/table/select triple beside its own copy of
     the page loop.
     """
+    cols = with_key(select)
     def _factory(apply=None):
         def _make():
-            q = client.schema(schema).table(table).select(select)
+            q = client.schema(schema).table(table).select(cols)
             return apply(q) if apply else q
         return _make
     return _factory
+
+
+def with_key(select: str, key: str = ORDER_KEY) -> str:
+    """A select list that names the key, so the rows can carry a cursor (see the module docstring).
+
+    `*` already names it. A narrow list gains it, once, at the end — adding a column to a select
+    adds a field to the rows and takes nothing away, so no caller reads less than it asked for.
+    """
+    cols = str(select or "*").strip()
+    if cols in ("", "*") or key in [c.strip() for c in cols.split(",")]:
+        return cols or "*"
+    return f"{cols},{key}"

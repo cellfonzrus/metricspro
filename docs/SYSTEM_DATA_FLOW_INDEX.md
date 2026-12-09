@@ -31834,7 +31834,8 @@ blind conversion of a money path is how a quiet read becomes a quiet booking.
 
 ### CORE-05.5 PROOF
 
-`harness_feed_read_lock.py` — **19 passed / 0 failed**, DB-free. The one home is driven over a fake
+`harness_feed_read_lock.py` — **34 passed / 0 failed**, DB-free (19 when written; §E added 14 on
+2026-12-09, see §CORE-05.6). The one home is driven over a fake
 backend that models PostgREST: ordered, it serves a sorted slice; unordered, a differently permuted one
 per page — the live failure, deterministically. **§A2 is armed**: replayed against the pre-fix loop the
 same fixture returns 2,500 rows holding only 2,426 distinct, 74 duplicate copies and 74 rows never
@@ -31847,6 +31848,51 @@ is gone and its three evidence reads are still org-scoped.
 Same class: §19.48 (a read with a literal ceiling), §19.18 (a mechanism written and its callers left
 unwired), §19.46 (a row's month is a property of the row), §COMMCALC-03.9 (an upload that reported
 success and answered nothing).
+
+### CORE-05.6 A PAGE CARRIES ON FROM THE LAST ROW — it does not count from the start again (owner 2026-12-09)
+
+**THE INSTANCE.** The 2026-12-08 outage (§CORE-74) left `OFFSET` paging looking fixed: migration 1153
+put `(org_id, period, id)` on `raw_mi`, and page 2 of one tenant's November — 46,099 rows — went from
+a 98 ms average to **5.8 ms**, an Index Scan with no sort. Page **41** of the same month still cost
+**77 ms**: a bitmap scan plus an **external merge Sort on DISK**, producing 41,000 rows to return
+1,000.
+
+**THE CLASS.** *`OFFSET n` asks the database to produce n rows and throw them away, so reading a feed
+in pages costs the SQUARE of its size — and no index can fix it, because the cost is in the shape of
+the question.* At the owner's 1,000 stores a month of one feed is pages in the thousands, each one
+dearer than the last.
+
+**THE FIX, in the one home only.** `core/feed_read.read_all` remembers the last row's key and asks for
+the rows after it — `where id > :last order by id limit 1000` — a fresh index seek per page: the same
+cost on page 1,000 as on page 1, each row read exactly once. No call site changed, and there is no new
+parameter to pass or forget.
+
+**WHEN IT CANNOT, IT PAGES BY OFFSET AS BEFORE, and that is not a silent degrade:** both shapes return
+the same rows in the same order, so only the speed is at stake. A cursor is correct only when the key
+is unique and is the one thing the rows are ordered by, and four real shapes here break that:
+
+| shape | why a cursor would be WRONG | how it is detected |
+|---|---|---|
+| a narrow `select` (most call sites name four columns) | the rows do not carry the key, so there is nothing to carry on from | the rows, per page (`cursor_of`) |
+| the caller's own order | it wins at the database, so `key > last` is not "the next page" | the REQUEST, before the first page (`cuts_its_own_order` reads `request.params['order']`) |
+| a key that can tie (`order=` anything but `ORDER_KEY`) | a tie at the page boundary SKIPS every row sharing it | `may_carry_on` — only the declared unique key qualifies |
+| a null key | `key > x` is NULL for that row, so it is dropped from every later page | the rows, per page |
+
+`table_reader` adds the key to its own select (`with_key`), so every read through it keeps the fast
+path; adding a column takes nothing away from a caller. The switch is ONE-WAY — a read that has fallen
+back never returns to the cursor — so a feed is never paged two ways at once, and because both shapes
+walk the same total order, `range(N, …)` after N rows in cursor mode is exactly the next window.
+
+**PROOF.** `harness_feed_read_lock.py` §E (14 checks) and
+`tests/unit/test_a_page_carries_on_from_the_last_row.py` (20) +
+`tests/integration/test_a_deep_feed_is_read_in_cursor_pages.py` (8). §E1 counts the rows the backend
+had to PRODUCE — 50,000 for a 50-page feed, where an offset would have produced 1,275,000 — and E4–E7
+prove each fallback shape still returns the whole feed. The fakes model the real builder's query
+string, because a fake that cannot answer the question the module asks would prove a shape production
+does not use (the §CORE-71 lesson).
+
+Same class: §CORE-74.2 (the indexes, which fixed the early pages and not the shape), §CORE-05.1 (a
+paged read with no total order).
 
 ## §CORE-06. A TILE IS A MENU ENTRY, SO IT ANSWERS THE MENU'S QUESTION (owner report 2026-10-14)
 

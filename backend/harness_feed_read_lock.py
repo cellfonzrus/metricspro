@@ -48,6 +48,20 @@ WHAT THIS PROVES
     docstring already warned that "with no ORDER BY, WHICH rows vanished was arbitrary from one call
     to the next" and it paged without one anyway. It dereferences the one home now.
 
+ E. A PAGE CARRIES ON FROM THE LAST ROW (owner 2026-12-09). `OFFSET n` asks the database to produce
+    n rows and throw them away, so a whole-feed read costs the SQUARE of its size and no index can
+    fix the shape of the question. Measured live with migration 1153's index in place, on one
+    tenant's 46,099-row November `raw_mi`: page 2 is an Index Scan at 5.8 ms, page 41 is a bitmap
+    scan plus an external merge Sort ON DISK at 77 ms, producing 41,000 rows to return 1,000.
+
+    §E proves the cursor (`key > last`) reads each row ONCE over a 50-page feed, and proves the four
+    shapes that CANNOT carry one — a narrow select, a key that may tie, a null key, a builder whose
+    order cannot be read — still return the whole feed, by offset, in the same order. That fallback
+    is not a silent degrade: both shapes answer with the same rows, so only the speed is at stake.
+    Each decision has its negative control, and the fake models the real builder's query string
+    (`request.params`) because a fake that cannot answer the question the module asks would prove
+    the shape production does not use.
+
 DB-free, no I/O, no network.
 """
 import ast
@@ -86,17 +100,48 @@ class FakeResp:
         self.data = data
 
 
+class FakeRequest:
+    """The ONE piece of a postgrest builder the module introspects: its query string. Verified
+    against the installed 2.34.0 — `.order('period')` puts `order='period.asc'` on
+    `request.params`, and a second `.order` appends to it. A fake without this sends every check
+    down the offset path, which would prove the shape production does NOT use."""
+
+    def __init__(self):
+        self.params = {}
+
+
 class FakeQuery:
     """Models a postgrest builder: `.order()` APPENDS (verified against the installed library's
     `base_request_builder.order`, which concatenates onto any existing order), `.range()` sets the
-    window, `.execute()` serves it."""
+    window, `.gt()` filters, `.limit()` takes a prefix, `.execute()` serves it."""
 
     def __init__(self, table, log):
         self.t, self.log, self.orders, self.win = table, log, [], None
+        self.after, self.lim = None, None
+        self.request = FakeRequest()
+
+    def _params(self):
+        req = getattr(self, "request", None)
+        return getattr(req, "params", {}) if req is not None else {}
 
     def order(self, column, desc=False):
         self.orders.append(column)
+        prev = self._params().get("order")
+        term = f"{column}.{'desc' if desc else 'asc'}"
+        self._params()["order"] = f"{prev},{term}" if prev else term
         self.log.append(("order", column))
+        return self
+
+    def gt(self, column, value):
+        self.after = (column, value)
+        self._params()[column] = f"gt.{value}"
+        self.log.append(("gt", column, value))
+        return self
+
+    def limit(self, size):
+        self.lim = size
+        self._params()["limit"] = str(size)
+        self.log.append(("limit", size))
         return self
 
     def range(self, a, b):
@@ -105,10 +150,13 @@ class FakeQuery:
         return self
 
     def execute(self):
-        if self.t.raise_at is not None and self.win and self.win[0] == self.t.raise_at:
+        at = self.t.raise_at
+        if at is not None and ((self.win and self.win[0] == at)
+                               or (self.after and self.t.served >= at)):
             raise RuntimeError("backend said no")
-        rows = self.t.serve(self.orders, self.win)
+        rows = self.t.serve(self.orders, self.win, after=self.after, limit=self.lim)
         self.t.pages += 1
+        self.t.served += len(rows)
         return FakeResp(rows)
 
 
@@ -116,10 +164,17 @@ class FakeTable:
     def __init__(self, rows, stable=True, raise_at=None):
         self.rows, self.stable, self.raise_at = list(rows), stable, raise_at
         self.pages, self.log = 0, []
+        #: rows the backend had to PRODUCE, which is what an OFFSET charges for and a cursor does
+        #: not — the whole point of §E.
+        self.produced = 0
+        self.served = 0
 
     def _ordered(self, orders):
         if orders:
-            return sorted(self.rows, key=lambda r: tuple(r.get(c) for c in orders))
+            # NULLs LAST on an ascending order, as Postgres does, and never an error.
+            def _k(r):
+                return tuple((1, "") if r.get(c) is None else (0, r.get(c)) for c in orders)
+            return sorted(self.rows, key=_k)
         if self.stable:
             return list(self.rows)
         # UNORDERED: a different permutation for every page the caller asks for.
@@ -127,10 +182,22 @@ class FakeTable:
         k = (self.pages * 37 + 11) % max(1, n)
         return self.rows[k:] + self.rows[:k]
 
-    def serve(self, orders, win):
+    def serve(self, orders, win, after=None, limit=None):
         body = self._ordered(orders)
-        a, b = win if win else (0, len(body) - 1)
-        return body[a:b + 1]
+        if after:
+            col, val = after
+            # `col > value` is NULL for a null column, so Postgres excludes that row. The fake must
+            # too, or it hides the one shape a cursor cannot see.
+            body = [r for r in body if r.get(col) is not None and r.get(col) > val]
+        if win:
+            a, b = win
+            self.produced += b + 1              # an OFFSET produces and discards everything before
+            return body[a:b + 1]
+        if limit is not None:
+            self.produced += min(limit, len(body))
+            return body[:limit]
+        self.produced += len(body)
+        return body
 
     def factory(self):
         return lambda: FakeQuery(self, self.log)
@@ -162,9 +229,10 @@ check("A3 a feed that is an exact multiple of the page size terminates on an emp
 
 t4 = FakeTable(rows_of(1200))
 FR.read_all(t4.factory(), page=1000)
+_windows = [i for i, c in enumerate(t4.log) if c[0] in ("range", "limit")]
 check("A4 the order is applied BEFORE the window on every page, never after",
-      all(t4.log[i][0] == "order" and t4.log[i + 1][0] == "range" for i in range(0, len(t4.log), 2))
-      and len(t4.log) == 4)
+      bool(_windows) and all(any(c[0] == "order" for c in t4.log[:i]) for i in _windows),
+      t4.log)
 
 
 class PreOrdered(FakeTable):
@@ -173,10 +241,14 @@ class PreOrdered(FakeTable):
 
 
 t5 = PreOrdered(rows_of(1100))
-FR.read_all(t5.factory(), page=1000)
+_got5 = FR.read_all(t5.factory(), page=1000)
 check("A5 a caller's own order is KEPT and the key appended after it, so its sort survives and "
       "becomes total",
       [x[1] for x in t5.log if x[0] == "order"][:2] == ["period", FR.ORDER_KEY])
+check("A5b …and such a read pages by OFFSET, because the caller's order wins at the database so "
+      "`key > last` is not the next page — every row still arrives exactly once",
+      len(_got5) == 1100 and len({r["id"] for r in _got5}) == 1100
+      and [c for c in t5.log if c[0] == "range"] and not [c for c in t5.log if c[0] == "gt"])
 
 try:
     FR.read_all(FakeTable(rows_of(10)).factory(), order="")
@@ -197,12 +269,16 @@ check("A8 an empty feed is an empty list, not an error", FR.read_all(FakeTable([
 
 print("\n══ B. IT CANNOT UN-WIRE ═══════════════════════════════════════════════════════════════════")
 
-check("B1 exactly one `.range(` in the one home, and an `.order(` on the same chain",
-      SRC.count(".range(") == 1 and ".order(key).range(" in SRC)
+check("B1 one window call of each shape in the one home, each with an `.order(` on its chain",
+      SRC.count(".range(") == 1 and ".order(key).range(" in SRC
+      and SRC.count(".order(key).limit(page)") == 1 and SRC.count(".gt(key, cursor)") == 1)
 check("B2 the key is a named constant, not spelled at the call site",
       'ORDER_KEY = "id"' in SRC and "order: str = ORDER_KEY" in SRC)
-check("B3 §19.48 still holds — no row ceiling and no `limit=` in the one home",
-      "limit" not in SRC.split("def read_all")[1].split("def ")[0]
+_READ_ALL_SRC = SRC.split("def read_all")[1].split("\ndef ")[0]
+check("B3 §19.48 still holds — the only `limit` is the PAGE SIZE, and no caller can pass a ceiling",
+      "limit=" not in _READ_ALL_SRC                       # no row-ceiling parameter, ever
+      and _READ_ALL_SRC.count(".limit(") == 1              # one window call…
+      and ".limit(page)" in _READ_ALL_SRC                  # …and it is the page size, not a literal
       and "MAX_PAGES" in SRC)
 check("B4 the live measurement is recorded where the next reader will see it",
       "88,294" in SRC and "49,080" in SRC)
@@ -288,11 +364,136 @@ check("D2 …it dereferences the one home instead",
 check("D3 …and all three appeal evidence reads are still org-scoped",
       REC.count("org_id=org_id") == 3)
 
+print("\n══ E. A PAGE CARRIES ON FROM THE LAST ROW ═════════════════════════════════════════════════")
+# Measured live 2026-12-09 with migration 1153's (org_id, period, id) index in place, one tenant's
+# November raw_mi = 46,099 rows: page 2 (`offset 1000`) is an Index Scan at 5.8 ms; page 41
+# (`offset 40000`) is a bitmap scan plus an external merge Sort ON DISK at 77 ms, producing 41,000
+# rows to return 1,000. `OFFSET n` charges for n rows by definition, so the fix is the cursor.
+
+deep = FakeTable(rows_of(50_000))
+got = FR.read_all(deep.factory(), page=1000)
+check("E1 a 50-page feed reads each row ONCE (an offset would produce 1,275,000 to serve 50,000)",
+      len(got) == 50_000 and deep.produced == 50_000, f"{deep.produced} rows produced")
+check("E2 …and every row arrives exactly once, in key order",
+      [r["id"] for r in got] == list(range(50_000)))
+
+t_cur = FakeTable(rows_of(2500))
+FR.read_all(t_cur.factory(), page=1000)
+check("E3 the second page asks for the rows AFTER the first page's last key, with no window",
+      ("gt", FR.ORDER_KEY, 999) in t_cur.log and not [c for c in t_cur.log if c[0] == "range"],
+      t_cur.log[:6])
+
+# ── the shapes a cursor CANNOT cut. Each must still return the whole feed, by offset. ───────────
+narrow = FakeTable([{"amount": i} for i in range(2500)])
+got = FR.read_all(narrow.factory(), page=1000)
+check("E4 rows that do not carry the key (a narrow `select`) page by offset, whole",
+      len(got) == 2500 and [c for c in narrow.log if c[0] == "range"])
+
+ties = FakeTable([{"period": "2026-%02d" % (1 + i % 9), "v": i} for i in range(2500)])
+got = FR.read_all(ties.factory(), page=1000, order="period")
+check("E5 a key that is not the declared unique one pages by offset — a tie at the boundary would "
+      "SKIP every row sharing it, which is wrong rather than slow",
+      len(got) == 2500 and not [c for c in ties.log if c[0] == "gt"])
+
+
+class NullsFirst(FakeTable):
+    def _ordered(self, orders):
+        if not orders:
+            return list(self.rows)
+        return sorted(self.rows, key=lambda r: (0, 0) if r.get(orders[0]) is None
+                      else (1, r[orders[0]]))
+
+
+_nrows = rows_of(2500)
+_nrows[10]["id"] = None
+nulls = NullsFirst(_nrows)
+got = FR.read_all(nulls.factory(), page=1000)
+check("E6 a null key seen in a page ends the cursor — `key > x` is NULL for it, so a cursor would "
+      "drop that row from every later page",
+      len(got) == 2500 and [c for c in nulls.log if c[0] == "range"])
+
+
+class Opaque(FakeQuery):
+    def __init__(self, table, log):
+        super().__init__(table, log)
+        del self.request
+
+
+class OpaqueTable(FakeTable):
+    def factory(self):
+        return lambda: Opaque(self, self.log)
+
+
+op = OpaqueTable(rows_of(2500))
+got = FR.read_all(op.factory(), page=1000)
+check("E7 a builder that cannot say what it orders by gets the SLOW shape, not the benefit of the "
+      "doubt",
+      len(got) == 2500 and [c for c in op.log if c[0] == "range"]
+      and not [c for c in op.log if c[0] == "gt"])
+
+check("E8 the fallback returns the same rows as the cursor would, in the same order",
+      [r["v"] for r in FR.read_all(FakeTable(rows_of(2500)).factory(), page=1000)]
+      == [r["v"] for r in FR.read_all(OpaqueTable(rows_of(2500)).factory(), page=1000)])
+
+# ── the three decisions, each with its negative control ─────────────────────────────────────────
+check("E9 only the declared key may carry a cursor",
+      FR.may_carry_on(FR.ORDER_KEY) is True and FR.may_carry_on("period") is False
+      and FR.may_carry_on("") is False)
+check("E10 `cursor_of` reads the DATA: ascending and complete yields the last value; a null, a "
+      "descent, mixed types, no key and an empty page all refuse",
+      FR.cursor_of([{"id": 1}, {"id": 7}], "id") == (True, 7)
+      and FR.cursor_of([{"id": 1}, {"id": None}], "id")[0] is False
+      and FR.cursor_of([{"id": 7}, {"id": 1}], "id")[0] is False
+      and FR.cursor_of([{"id": 1}, {"id": "x"}], "id")[0] is False
+      and FR.cursor_of([{"amount": 1}], "id")[0] is False
+      and FR.cursor_of([], "id")[0] is False)
+_q_plain = FakeQuery(FakeTable([]), [])
+_q_ordered = FakeQuery(FakeTable([]), []).order("period")
+check("E11 `cuts_its_own_order` reads the REQUEST, and anything it cannot read answers None (which "
+      "pages by offset)",
+      FR.cuts_its_own_order(_q_plain) is False
+      and FR.cuts_its_own_order(_q_ordered) is True
+      and FR.cuts_its_own_order(object()) is None)
+
+check("E12 `table_reader` names the key in its own select, once, and leaves `*` alone",
+      FR.with_key("imei,amount") == "imei,amount," + FR.ORDER_KEY
+      and FR.with_key("*") == "*" and FR.with_key("") == "*"
+      and FR.with_key("imei,id") == "imei,id"
+      and FR.with_key("id") == "id")
+
+
+class SelectSpy:
+    """A client stand-in that records the select list `table_reader` really asks for."""
+
+    def __init__(self):
+        self.selects = []
+
+    def schema(self, _s):
+        return self
+
+    def table(self, _t):
+        return self
+
+    def select(self, cols):
+        self.selects.append(cols)
+        return self
+
+
+_spy = SelectSpy()
+FR.table_reader(_spy, "commcalc", "raw_payment_detail", "imei,amount")()()
+check("E13 …and that is what reaches the client, so a narrow read keeps the fast path",
+      _spy.selects == ["imei,amount," + FR.ORDER_KEY], _spy.selects)
+
+check("E14 the one-way switch is in the source: a read that has fallen back never returns to the "
+      "cursor, so a feed is never paged two ways at once",
+      "carry_on = ok" in SRC and SRC.count("carry_on = False") == 1)
+
 print("\n" + "=" * 98)
 print(f"{len(PASS)} passed / {len(FAIL)} failed")
 if FAIL:
     for f in FAIL:
         print("  FAILED: " + f)
     sys.exit(1)
-print("A paged read is a read of the data: one stable key, every row once, and the loops that still "
-      f"page without one are counted ({PINNED_UNORDERED}), not assumed away.")
+print("A paged read is a read of the data: one stable key, every row once, the pages cut by carrying "
+      "on from the last row where that is sound and by offset where it is not, and the loops that "
+      f"still page without any order are counted ({PINNED_UNORDERED}), not assumed away.")
