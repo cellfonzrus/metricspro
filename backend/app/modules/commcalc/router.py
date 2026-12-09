@@ -16992,9 +16992,15 @@ def _resolve_plan_by_rep(client, org_id, period, only_rep=None, notices=None):
     # with the saved record.
     try:
         _pall, _prdy = commission_engine._load_plans(client, org_id)
-        _mtd_plans = ([p for p in (_pall or [])
-                       if str(p.get("commission_basis") or "rules").strip().lower() == "exec_mtd"
-                       and p.get("is_active", True)] if _prdy else [])
+        # A PLAN'S END DATE BINDS THIS PATH TOO (owner-reported 2026-12-09, index §COMMCALC-113).
+        # This selection asked `is_active` alone, and an owner who retires a plan correctly LEAVES IT
+        # ACTIVE so its accrued installments pay to term — so on exactly the tenants that do a cutover
+        # properly, `is_active` was reliably the wrong question. The override then DROPPED the
+        # rules-based entry and wrote the retired plan's figure over the correct one, which is how a
+        # run could REPORT `plan_window.governs: false` for a plan it had just paid: 16 of LuxeLink's
+        # 36 December reps. The dated question now comes from the SAME two homes the resolver reads.
+        _mtd_plans = (commission_engine.plans_on_basis(
+            _pall or [], "exec_mtd", commission_engine.period_as_of(period)[0]) if _prdy else [])
         if _mtd_plans:
             _mtd_by_plan = []
             for _mp in _mtd_plans:
@@ -30190,9 +30196,12 @@ def _exec_mtd_breakdown_for_rep(client, org_id, period, rep):
     plans, ready = commission_engine._load_plans(client, org_id)
     if not ready:
         return None
-    mtd_plans = [p for p in plans
-                 if str(p.get("commission_basis") or "rules").strip().lower() == "exec_mtd"
-                 and p.get("is_active", True)]
+    # THE SAME DATED QUESTION THE MONEY PATH ASKS (index §COMMCALC-113). This docstring promises the
+    # drill can never disagree with the paid total; selecting by `is_active` alone broke that promise
+    # the moment a plan was dated closed, and would have gone on explaining a rep's December pay
+    # under a plan that no longer pays it.
+    mtd_plans = commission_engine.plans_on_basis(
+        plans, "exec_mtd", commission_engine.period_as_of(period)[0])
     if not mtd_plans:
         return None
     target = commission_engine._canon_person(rep)
@@ -44105,7 +44114,7 @@ def per_store_downloads(connector: str = "", date_from: str = "", date_to: str =
 
 
 #: THE SETTINGS FORM'S BODY IS DERIVED FROM `_SOURCE_FIELDS`, NOT TYPED OUT BESIDE IT
-#: (§COMMCALC-112). "What are a login's settings" had TWO answers — this request model and the
+#: (§COMMCALC-113). "What are a login's settings" had TWO answers — this request model and the
 #: writer's field list — and they disagreed: `totp_secret` has been in `_SOURCE_FIELDS` since
 #: mig 955 and was absent HERE, so the only endpoint the settings form posts to dropped it from
 #: `model_fields_set` and the authenticator secret could never be saved by anyone. The feature was
@@ -44134,7 +44143,7 @@ def _save_source_row(client, org_id, row, sid=None):
         if k in row and not (row[k] or "").strip():
             row[k] = None
     # A WRITE-ONLY FIELD'S BLANK MEANS "KEEP" — FOR EVERY SUCH FIELD, NOT JUST THE PASSWORD
-    # (§COMMCALC-112). The form cannot show a saved credential, so it renders BLANK on an edit, and
+    # (§COMMCALC-113). The form cannot show a saved credential, so it renders BLANK on an edit, and
     # a blank that overwrites deletes the very thing the operator came to keep. This row now carries
     # TWO write-only credentials (the portal password and the authenticator secret), so the rule is
     # read off `_SOURCE_SECRETS` — the one home for "this column never leaves the backend" — instead
@@ -45241,7 +45250,7 @@ async def _data_sources_pull_worker(rows, org_id):
 
 
 def _unattended_mailbox(client, org_id):
-    """THE INGESTION MAILBOX an emailed 2FA code would be read from, or None (§COMMCALC-112).
+    """THE INGESTION MAILBOX an emailed 2FA code would be read from, or None (§COMMCALC-113).
 
     Multi-mailbox tenants (mig 075): the 'default' account, else the first one with a host — the
     portal mails ONE address, and that is the inbox the attachment sweep already reads. A per-login
@@ -45282,7 +45291,7 @@ def _unattended_relogin(client, s, org_id):
     proc = (s.get("processor") or "").strip().lower()
     if proc not in _SOURCE_SCRAPERS:
         return {"attempted": False, "ok": False, "message": ""}
-    # WHICH SOURCE ANSWERS THE SECOND FACTOR? One home (§COMMCALC-112): this login's own
+    # WHICH SOURCE ANSWERS THE SECOND FACTOR? One home (§COMMCALC-113): this login's own
     # authenticator secret, or the code the portal e-mails into the tenant's ingestion mailbox. The
     # gate used to be `oob_enabled` alone — a flag that names the MAILBOX — so a login holding a
     # perfectly good authenticator secret was refused an unattended sign-in outright.

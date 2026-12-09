@@ -253,6 +253,73 @@ def plan_governs_date(plan, as_of):
     return True, None
 
 
+def period_as_of(period):
+    """THE ONE derivation of "which day does this period ask its dated questions as at".
+
+    Returns `(as_of_iso_or_None, first_day_or_None, last_day_or_None)`.
+
+    A rep pays under ONE plan for a period, so the dated question is asked ONCE, with the period's
+    LAST day: a plan an owner dated to start in this month DOES take effect in this month, which is
+    what typing that date means.
+
+    `as_of` is None — the period is UNDATED — unless the period text carries BOTH the year and the
+    month's name. That is deliberate and load-bearing: `"2026-12"` parses to a month but NAMES none,
+    and a period that cannot be bounded must restore the pre-mig-1142 resolution byte-for-byte rather
+    than have a date guessed for it (see `period-month-no-year-refused`, index §CORE-66).
+
+    THIS LIVED AS A LOCAL (`_as_of`) INSIDE `preview`, which is why two other paths that pick a plan
+    could not ask the same question even once they wanted to — the owner-reported defect of
+    2026-12-09, index §COMMCALC-113. It is a module-level function so that every such path
+    dereferences it instead of carrying a second copy.
+    """
+    try:
+        import calendar as _cal
+        import datetime as _dt
+        from app.modules.commcalc.calculator import parse_period as _pp
+        pv = _pp(period)
+        if str(pv["year"]) in str(period or "") and \
+                _cal.month_name[pv["month"]][:3].lower() in str(period or "").lower():
+            lo = _dt.date(pv["year"], pv["month"], 1)
+            hi = _dt.date(pv["year"], pv["month"], _cal.monthrange(pv["year"], pv["month"])[1])
+            return hi.isoformat(), lo, hi
+    except Exception:
+        pass
+    return None, None, None
+
+
+def plan_in_force(plan, as_of):
+    """Is this plan available to pay at all on `as_of`? `(True, None)` or `(False, reason)`. PURE.
+
+    "Switched on" AND "inside its window" is ONE question, and asking only the first half is the
+    owner-reported defect of 2026-12-09 (index §COMMCALC-113). It hides especially well here because
+    a retired plan is deliberately LEFT ACTIVE so its accrued installments pay to term (ruling 4,
+    2026-11-30) — so on a tenant that has done a cutover properly, `is_active` is not merely an
+    incomplete question, it is reliably the WRONG one.
+
+    `as_of=None` means the caller is not asking a dated question and only `is_active` applies, which
+    is byte-identically what every caller did before mig 1142.
+    """
+    if not plan.get("is_active", True):
+        return False, PLAN_MISS_INACTIVE
+    return plan_governs_date(plan, as_of)
+
+
+def plans_on_basis(plans, basis, as_of):
+    """The plans paying on `basis` ('rules', 'exec_mtd', …) and in force at `as_of`. PURE.
+
+    One home for "which plans pay on this basis for this period", because the EXEC-MTD override is
+    a plan-selection path exactly as much as the resolver is: it DROPS the rules-based entry for its
+    reps and writes its own, so a plan it picks wrongly does not merely add a figure, it replaces the
+    correct one. `commission_basis` unset means `rules` — the house default for every plan.
+
+    RULE TWO: `basis` is a plan's own config value; no carrier, tenant or market name appears here.
+    """
+    want = str(basis or "rules").strip().lower()
+    return [p for p in (plans or [])
+            if str(p.get("commission_basis") or "rules").strip().lower() == want
+            and plan_in_force(p, as_of)[0]]
+
+
 def _as_date(v):
     """A `datetime.date` from a date, a datetime or an ISO-ish string; None when it is not one. PURE."""
     import datetime as _dt
@@ -286,21 +353,13 @@ def sale_as_of(line, sale_period):
     d = _as_date(line.get("trans_date") or line.get("trans_ts"))
     if d is not None:
         return d.isoformat()
-    try:
-        from app.modules.commcalc.calculator import parse_period as _pp
-        pv = _pp(sale_period)
-        # `parse_period` DEFAULTS rather than raising on an unrecognised string (it answers January of
-        # the current year for 'nonsense'), and a defaulted date here would resolve a sale through
-        # whichever plan happened to govern January. So the parse must be CORROBORATED by the string
-        # itself: no matching year AND month name in the text, no date from it, and the caller falls
-        # back to the undated question rather than to a confident wrong answer.
-        txt = str(sale_period or "").lower()
-        if str(pv["year"]) not in txt or _cal.month_name[pv["month"]][:3].lower() not in txt:
-            return None
-        return _dt.date(pv["year"], pv["month"],
-                        _cal.monthrange(pv["year"], pv["month"])[1]).isoformat()
-    except Exception:
-        return None
+    # NO DATE ON THE LINE → the period's own last day, from THE ONE derivation (index §COMMCALC-113).
+    # `period_as_of` carries the corroboration this fallback has always needed: `parse_period`
+    # DEFAULTS rather than raising on an unrecognised string (it answers January of the current year
+    # for 'nonsense'), and a defaulted date here would resolve a sale through whichever plan happened
+    # to govern January. It answers None for a period it cannot bound, so the caller falls back to the
+    # undated question rather than to a confident wrong answer.
+    return period_as_of(sale_period)[0]
 
 
 def _resolve_plan_for(rep_name, store, market, plans, rep_role=None, explain=False, store_keys=None,
@@ -2189,20 +2248,9 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     # pay one rep under two plans for one month, so a cutover dated mid-month is a configuration the
     # owner has to see: `plan_window_warnings` names each such plan and the day it moves, and the
     # figures say which plan they were produced under.
-    _as_of, _p_lo, _p_hi = None, None, None
-    try:
-        import calendar as _cal
-        import datetime as _dt2
-        from app.modules.commcalc.calculator import parse_period as _pp2
-        _pv2 = _pp2(period)
-        if str(_pv2["year"]) in str(period or "") and \
-                _cal.month_name[_pv2["month"]][:3].lower() in str(period or "").lower():
-            _p_lo = _dt2.date(_pv2["year"], _pv2["month"], 1)
-            _p_hi = _dt2.date(_pv2["year"], _pv2["month"],
-                              _cal.monthrange(_pv2["year"], _pv2["month"])[1])
-            _as_of = _p_hi.isoformat()
-    except Exception:
-        _as_of = None
+    # ONE HOME, DEREFERENCED (index §COMMCALC-113). This derivation used to live here as a local,
+    # which is why the exec-MTD override and the manager path could not ask the same dated question.
+    _as_of, _p_lo, _p_hi = period_as_of(period)
     _plan_window_warnings = []
     if _p_lo is not None:
         for _p in plans:

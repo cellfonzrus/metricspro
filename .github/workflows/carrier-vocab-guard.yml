@@ -3318,6 +3318,27 @@ jobs:
         shell: bash
         run: python3 harness_owner_name_not_in_declarations.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # THE PLAN-DATE LOCK (index §COMMCALC-113) enforces that a plan's end date binds EVERY path that
+  # picks a plan, not just the rep resolver. The owner-reported defect paid 16 of LuxeLink's 36
+  # December reps under a plan dated closed on 30 November, in the same run whose own `plan_window`
+  # block reported that plan as `governs: false` — three other selection paths asked `is_active`
+  # alone, which on a tenant that retires a plan correctly is reliably the wrong question.
+  #
+  # Stdlib only, so it needs no dependencies. Its own job because a red here means money is being
+  # paid under a retired plan, and that must be readable as itself in the checks list. §E are
+  # negative controls, including the pre-fix selection replayed, so §B cannot pass vacuously.
+  plan-dates-every-selection-path:
+    name: A plan's end date binds every path that picks a plan (index §COMMCALC-113)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Run the plan-date selection lock (the one homes, the reported defect replayed, source-text locks per caller, and negative controls that prove the sweep can go red)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_plan_dates_every_selection_path.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
+
   # THE MONTH REVIEW PACK PROOF (index §COMMCALC-103) proves the pure half — the window and its
   # part-finished-month default, the TWO comparability floors (absolute 0.10 AND half the window
   # median, pinned against the LIVE LuxeLink NY ratios so that exactly October is refused), the

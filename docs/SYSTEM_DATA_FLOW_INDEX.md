@@ -27905,6 +27905,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-110 | commcalc |
 | COMMCALC-111 | commcalc |
 | COMMCALC-112 | commcalc |
+| COMMCALC-113 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -65146,3 +65147,105 @@ Cross-references: §COMMCALC-111 (a code box needs a login in progress — the s
 family of predicates) § §COMMCALC-101 (`live_login_offered`) § §COMMCALC-110 (a row's dispatch kind is
 not its identity) § §CORE-13/§19.18 (a registry whose callers do not dereference it is not a fix) §
 §CORE-17.3i (an absence is never a zero) § §CORE-01.5 (the section register).
+
+
+## §COMMCALC-113. A PLAN'S END DATE BINDS EVERY PATH THAT PICKS A PLAN (owner 2026-12-09)
+
+Owner, verbatim: *"Rep Incentive Report still shows teh employees o teh old plan , where can i see
+that the plan has been assigned , it is not seen in teh inceniotve plans"*.
+
+### §COMMCALC-113.1 What was measured
+
+LuxeLink's cutover (§COMMCALC-87.10, applied 2026-12-07) dated the two old rep plans to
+`effective_to = 2026-11-30` and switched `LuxeLink Performance Plan` on from `2026-12-01`. It was
+verified by running `_resolve_plan_for` against live data: all 36 December reps resolved to the NEW
+plan. The owner pressed Calculate on 2026-12-09 at 20:08 UTC and **16 of the 36 reps were paid under
+the old `NY / Luxelink Comp` plan anyway** — 19 on the new plan, 1 on `Total Comp DM`, $4,205.15
+stored for December.
+
+The same run REPORTED the contradiction in its own output: `plan_window.dated_plans` carried
+`{"plan_name": "NY / Luxelink Comp", "governs": false, "reason": "plan no longer governs sales after
+its effective_to date"}`. **A run that says a plan does not govern, and pays it, is the signature of
+two paths answering one question.**
+
+### §COMMCALC-113.2 THE CLASS, named before fixing
+
+> **"Which plan pays this rep for this period" was answered in FOUR places, and only ONE had been
+> taught that a plan has dates.** The others ask `is_active` alone.
+
+And `is_active` is not merely half the question here — on a tenant that retires a plan *correctly* it
+is reliably the WRONG half. Ruling 4 of 2026-11-30 requires a retired plan to stay **switched on** so
+its accrued 3MR installments pay to term; dating it is precisely how it stops taking NEW work. So the
+better a tenant follows the house procedure, the more certainly these paths mispay.
+
+| # | path | asked the date? |
+|---|---|---|
+| 1 | `commission_engine._resolve_plan_for` | YES — correct throughout |
+| 2 | the EXEC-MTD basis override in `router._resolve_plan_by_rep` | no — **this paid the 16 reps** |
+| 3 | `router._exec_mtd_breakdown_for_rep` (the commission-explain drill) | no |
+| 4 | `management_incentive.resolve_plan` ("Mirrors `_resolve_plan_for`") | no, and had no `as_of` to pass |
+
+Path 2 is not an additive layer: it **DROPS** the rules-based entry for its reps and writes its own,
+so a plan it picks wrongly replaces the correct answer rather than adding to it. Path 3's docstring
+promised the drill "can never disagree with the paid total", which stopped being true the moment any
+plan carried a date.
+
+### §COMMCALC-113.3 AND THE DERIVATION ITSELF WAS NOT SHAREABLE
+
+The root cause sits one level below the four paths. `as_of` was computed **inside `preview` as a
+local** (`_as_of`), from the period string. A second path could not dereference it even having been
+taught to want it — the "registry written, callers un-wired" shape §19.18 names, in reverse: there
+was no registry to wire to. Two facts therefore get one home each:
+
+- **`commission_engine.period_as_of(period)`** → `(as_of, first_day, last_day)`. The ONE derivation.
+  `as_of` is `None` unless the period text carries BOTH the year and the month's NAME — `"2026-12"`
+  parses to a month but names none, and an unbounded period must restore the pre-mig-1142 resolution
+  rather than have a date guessed for it (§CORE-66).
+- **`commission_engine.plan_in_force(plan, as_of)`** → `(bool, reason)`. "Switched on" AND "inside
+  its window", together, never separately.
+- **`commission_engine.plans_on_basis(plans, basis, as_of)`** → the plans paying on that basis for
+  that period. One home for the question paths 2 and 3 both ask.
+
+`sale_as_of` held a FOURTH copy of the month-name derivation as its no-date-on-the-line fallback; it
+now dereferences `period_as_of` too. Exactly one occurrence of `_cal.month_name[` remains in the
+engine, and the lock asserts it is the one inside `period_as_of` — **not zero, because the one home
+has to do the work.**
+
+### §COMMCALC-113.4 What it moves
+
+December 2026 re-resolves to **35 reps on `LuxeLink Performance Plan` + 1 on `Total Comp DM`, 0 on
+any retired plan**, and the rules-resolved total falls from **$3,061.15 to $2,078.48** (December was
+nine days old when measured): the override had been paying 16 NY reps more than the new plan does.
+**November (18 Chicago / 15 NY / 1 DM) and October (24 / 10 / 1) are unchanged** — the retired plans
+still pay the months they really governed, which is the control that matters as much as the fix.
+
+No migration. No money moves until the owner presses Calculate again; the stored December rows from
+20:08 are the pre-fix figures and are superseded by that run, not by this PR.
+
+### §COMMCALC-113.5 The owner's second question, which has a different answer
+
+*"where can i see that the plan has been assigned, it is not seen in teh inceniotve plans"* — the
+assignment is real and working, and invisible on the screen he was looking at. `GET
+/commission-plans/roster`, the bulk plan-assignment surface, filters `.eq("scope", "employee")`, so
+it can only ever show per-PERSON assignments. The new plan carries a single `scope='default'` row,
+chosen deliberately (§COMMCALC-87.10): the sales feed's `market` column is EMPTY on all 36 December
+reps and 12 rep names do not match the roster, so an employee- or market-scope assignment would have
+missed people, while `default` matches unconditionally. **A correct assignment that no screen lists
+is a reporting gap, not a pay defect** — recorded here because the next person to look will ask the
+same question.
+
+### §COMMCALC-113.6 Locked
+
+`backend/harness_plan_dates_every_selection_path.py` (DB-free, stdlib only) — the one homes exist,
+the reported defect replayed as §B, the manager path as §C, source-text locks per caller as §D, and
+§E negative controls including the pre-fix selection replayed to prove §B can go red. Verified able
+to redden by planting a date-blind `plan_in_force` (5 checks fired across all three paths).
+Plus `tests/unit/test_plan_dates_bind_every_selection_path.py` (22 cases, including the cross-tenant
+and RULE TWO controls) and `tests/integration/test_plan_dates_bind_exec_mtd_override.py` (the real
+`_resolve_plan_by_rep` over the database double — the predicate was never wrong, so only an
+integration test reaches this defect).
+
+Cross-references: §COMMCALC-87.10 (the dated resolution and the cutover this exposed) § §CORE-66 (a
+month name with no year is not a period) § §COMMCALC-112 (the sibling family of predicates) §
+§19.18 (a registry whose callers do not dereference it is not a fix) § §CORE-01.5 (the section
+register).
