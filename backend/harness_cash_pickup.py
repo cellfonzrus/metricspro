@@ -1237,6 +1237,62 @@ check("16n. control — the anchors above are really present in the sources read
       and len(_pu16) > 10000 and len(_dr16) > 10000)
 
 
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# §17. A DIFFERENCE MUST BE TRACEABLE TO ITS PARTS, AND THE PARTS HAVE ONE DERIVATION
+#      (owner report 2026-12-09)
+#
+# "Check the cash deposit reconciliation for 11/09 for 559 I just entered 1256 from Rajiv's login as
+# the cash picked up thr system still shows 1335.63 , 2 issues why is it not saving the amount
+# entered as what was picked up and second the system should show where the discrepancy is coming
+# from not just 79.63 short , the details of cash should be listed below where it is store cash or
+# epay cash"
+#
+# MEASURED: `cash_pickup` row b234875d (B-559 / 2026-11-09) holds `actual_picked_amount` 1256.0 —
+# the count SAVED, and the board's "Picked up" column was reporting the declared envelope (§48.11,
+# one column over). The second ask needs the PARTS of the expected figure, which are derived in
+# exactly one place: the pickup list, through `billpay_netting.net_store_day`. These checks fail the
+# build if the board starts deriving them itself, or if an absent part becomes a zero.
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+_da17 = open("app/modules/closing/deposit_accountability.py").read()
+_rt17 = open("app/modules/closing/router.py").read()
+_dr17 = open("../frontend/src/app/(platform)/closing/deposit-recon/page.tsx").read()
+
+check("17a. the fold has one home and the parts it folds are a declared value",
+      "def expected_breakdown(rows):" in _da17 and "EXPECTED_PARTS = (" in _da17
+      and _da17.count("EXPECTED_PARTS = ") == 1)
+check("17b. an absent part is ABSENT, never a zero — 'no bill-pay figure' is not '$0.00'",
+      "sums = {k: None for k in EXPECTED_PARTS}" in _da17
+      and ("if v is None:" + chr(10) + " " * 16 + "continue") in _da17)
+check("17c. and the fold says how many envelopes it could NOT explain",
+      '"missing_parts": missing' in _da17)
+check("17d. the day's breakdown covers only the envelopes that LEFT the store",
+      ('"expected_breakdown": expected_breakdown(' in _da17
+       and '[r for r in rs if envelope_state(r) != "unpicked"])' in _da17))
+check("17e. each envelope carries the parts it was GIVEN and never invents them",
+      '"expected_parts": (r.get("expected_parts")' in _da17
+      and 'if isinstance(r.get("expected_parts"), dict) else None)' in _da17)
+check("17f. the board READS the pickup list's derivation instead of re-deriving the envelope",
+      "_pu_payload = closing_pickups(" in _rt17
+      and _rt17.count("billpay_netting.net_store_day(") == 1)
+check("17g. the envelope key is ONE home and case-folded (a second spelling has made a phantom "
+      "store here before)",
+      "def _envelope_parts_key(" in _rt17 and _rt17.count("def _envelope_parts_key(") == 1
+      and _rt17.count("_envelope_parts_key(") >= 3 and ".strip().casefold()" in _rt17)
+check("17h. and it FAILS SOFT — a traceability panel must never take the board down",
+      "WARN deposit-accountability expected parts unavailable" in _rt17)
+check("17i. the screen lists the three parts the owner named, per rep",
+      all(t in _dr17 for t in ("Total cash declared", "ePay (bill-pay) cash",
+                               "Store cash expected", "DM counted")))
+check("17j. a part nobody recorded reads as 'not recorded', never as a zero",
+      "not recorded" in _dr17 and "v === null || v === undefined" in _dr17)
+check("17k. and it names WHICH basis the bill-pay figure came from",
+      "from the POS" in _dr17 and "as declared" in _dr17 and "none declared" in _dr17)
+check("17l. the Picked up column reports what the DM recorded, through the same one renderer",
+      "recordedFigure(r.collected, r.picked_total)" in _dr17)
+check("17m. control — the anchors above are really present in the sources read",
+      len(_da17) > 5000 and len(_rt17) > 100000 and len(_dr17) > 10000)
+
+
 # ── Summary ──────────────────────────────────────────────────────────────────────────────────────
 print(f"\n{len(PASS)}/{len(PASS) + len(FAIL)} checks passed")
 if FAIL:

@@ -351,6 +351,27 @@ export default function DepositReconPage() {
 // declared one, from the one home that asks every door a count can be recorded at
 // (`pickup_actual.collected_total`, index §48.10) — this screen only renders what it is given and
 // never picks a door itself.
+// WHERE AN EXPECTED FIGURE COMES FROM, as the server sends it (owner report 2026-12-09). Named for
+// what each figure IS. Every part is optional: an absent part means nobody recorded it, which is a
+// different statement from $0.00, and the panel below says "not recorded" rather than a zero.
+type ExpectedParts = {
+  total_cash?: number | null; billpay_cash?: number | null; billpay_basis?: string | null
+  store_cash?: number | null; envelope_expected?: number | null; note?: string | null
+}
+type ExpectedTotals = {
+  total_cash?: number | null; billpay_cash?: number | null; store_cash?: number | null
+  bases?: Record<string, number>; envelopes?: number; missing_parts?: number
+}
+type BoardEnvelope = {
+  employee_name?: string | null; kind?: string; state?: string
+  actual_picked_amount?: number | null; pickup_variance?: number | null
+  pickup_variance_reason?: string | null; expected_parts?: ExpectedParts | null
+}
+type BoardDay = {
+  expected_breakdown?: ExpectedTotals; envelopes?: BoardEnvelope[]
+  collected?: CollectedBlock; pickup_day_variance?: number | null; pickup_day_reason?: string | null
+}
+
 type CollectedBlock = {
   collected_total: number | null; declared_total: number | null; measured_total: number | null
   measured_rows: number; unmeasured_rows: number; incomparable_rows: number
@@ -476,6 +497,7 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
   const [msg, setMsg] = useState('')
   const [openEnv, setOpenEnv] = useState<any>(null)   // the envelope being opened and counted
   const [handModal, setHandModal] = useState<any>(null)   // the day whose envelopes are being handed over
+  const [openDay, setOpenDay] = useState<Record<string, boolean>>({})   // days showing their cash breakdown
 
   const mKey = markets.join(','), sKey = stores.join(',')
   const load = useCallback(() => {
@@ -619,6 +641,70 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
     )
   }
 
+  // ── WHERE THE DAY'S EXPECTED CASH COMES FROM ─────────────────────────────────────────────────
+  // OWNER REPORT 2026-12-09: *"the system should show where the discrepancy is coming from not just
+  // 79.63 short , the details of cash should be listed below where it is store cash or epay cash"*.
+  // A single difference is not traceable, so the parts are listed: the whole declared drawer, the
+  // bill-pay (ePay) cash taken out of it and on WHICH basis, the store cash that leaves, and what
+  // the DM actually counted. Every figure arrives from the server's own derivation — the same one
+  // the pickup screen shows — so this panel and that screen cannot disagree.
+  function cashBreakdown(r: BoardDay) {
+    const b: ExpectedTotals = r.expected_breakdown || {}
+    const envs: BoardEnvelope[] = (r.envelopes || []).filter(e => e.state !== 'unpicked')
+    const money = (v: number | null | undefined) => (v === null || v === undefined
+      ? <span style={{ color: 'var(--text3)' }}>not recorded</span> : fmt(v))
+    return (
+      <div style={{ fontSize: 12 }}>
+        <div style={{ fontWeight: 600, marginBottom: 6 }}>
+          Where this day&apos;s expected cash comes from
+          {b.missing_parts ? <span style={{ color: 'var(--text3)', fontWeight: 400 }}> · {b.missing_parts} envelope{b.missing_parts === 1 ? '' : 's'} could not be broken down</span> : null}
+        </div>
+        <table style={{ borderCollapse: 'collapse' }}>
+          <thead><tr style={{ color: 'var(--text2)' }}>
+            {['Rep', 'Total cash declared', 'ePay (bill-pay) cash', 'Store cash expected', 'DM counted', 'Difference'].map((h, i) =>
+              <th key={i} style={{ textAlign: 'left', padding: '3px 12px 3px 0', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>)}
+          </tr></thead>
+          <tbody>
+            {envs.map((e, i) => {
+              const p = e.expected_parts || null
+              return (
+                <tr key={i}>
+                  <td style={{ padding: '3px 12px 3px 0', whiteSpace: 'nowrap' }}>{e.employee_name || '—'}{e.kind === 'billpay' ? <span style={{ color: 'var(--text3)' }}> · bill-pay</span> : null}</td>
+                  <td style={{ padding: '3px 12px 3px 0' }}>{p ? money(p.total_cash) : <span style={{ color: 'var(--text3)' }}>—</span>}</td>
+                  <td style={{ padding: '3px 12px 3px 0' }}>
+                    {p ? <>{money(p.billpay_cash)}{p.billpay_basis ? <span style={{ color: 'var(--text3)' }}> · {p.billpay_basis === 'pos' ? 'from the POS' : p.billpay_basis === 'declared' ? 'as declared' : 'none declared'}</span> : null}</> : <span style={{ color: 'var(--text3)' }}>—</span>}
+                  </td>
+                  <td style={{ padding: '3px 12px 3px 0', fontWeight: 600 }}>{p ? money(p.store_cash) : <span style={{ color: 'var(--text3)' }}>—</span>}</td>
+                  <td style={{ padding: '3px 12px 3px 0' }}>{e.actual_picked_amount === null || e.actual_picked_amount === undefined
+                    ? <span style={{ color: 'var(--text3)' }}>not counted</span> : fmt(e.actual_picked_amount)}</td>
+                  <td style={{ padding: '3px 12px 3px 0' }}>
+                    {e.pickup_variance === null || e.pickup_variance === undefined
+                      ? <span style={{ color: 'var(--text3)' }} title={e.pickup_variance_reason || 'Nothing to compare'}>{e.pickup_variance_reason ? 'not comparable' : '—'}</span>
+                      : <span style={{ color: e.pickup_variance < 0 ? 'var(--c-fg-dc2626)' : 'var(--c-fg-166534)', fontWeight: 600 }}>{e.pickup_variance > 0 ? '+' : ''}{fmt(e.pickup_variance)}</span>}
+                  </td>
+                </tr>
+              )
+            })}
+            {envs.length > 1 ? (
+              <tr style={{ fontWeight: 700, borderTop: '1px solid var(--border)' }}>
+                <td style={{ padding: '3px 12px 3px 0' }}>Day</td>
+                <td style={{ padding: '3px 12px 3px 0' }}>{money(b.total_cash)}</td>
+                <td style={{ padding: '3px 12px 3px 0' }}>{money(b.billpay_cash)}</td>
+                <td style={{ padding: '3px 12px 3px 0' }}>{money(b.store_cash)}</td>
+                <td style={{ padding: '3px 12px 3px 0' }}>{money(r.collected?.measured_total)}</td>
+                <td style={{ padding: '3px 12px 3px 0' }}>{r.pickup_day_variance === null || r.pickup_day_variance === undefined
+                  ? <span style={{ color: 'var(--text3)', fontWeight: 400 }} title={r.pickup_day_reason || ''}>—</span> : fmt(r.pickup_day_variance)}</td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+        {envs.map((e, i) => e.expected_parts?.note
+          ? <div key={i} style={{ marginTop: 6, color: 'var(--text2)' }}>{e.employee_name ? `${e.employee_name}: ` : ''}{e.expected_parts.note}</div>
+          : null)}
+      </div>
+    )
+  }
+
   // SEALED IS NOT SHORT, AND IT IS NOT COUNTED EITHER. An envelope with no recorded count is
   // reported as uncounted — never as a zero, never as a shortage — which is the same posture the
   // by-DM report and the pickup list already take. The button is the ONLY thing new here: it lets
@@ -727,10 +813,27 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
                 const k = rowKey(r); const busy = busyKey === k
                 const undisposed = (r.envelopes || []).filter((e: any) => e.state === 'undisposed')
                 return (
-                  <tr key={k} style={{ background: r.green ? 'rgba(5,150,105,0.10)' : undefined }}>
-                    <td style={{ ...bcell, color: 'var(--text3)', whiteSpace: 'nowrap' }}>{r.green ? '🟢 ' : ''}{r.day}</td>
+                  <Fragment key={k}>
+                  <tr style={{ background: r.green ? 'rgba(5,150,105,0.10)' : undefined }}>
+                    {/* WHERE THE CASH CAME FROM, one click away (owner report 2026-12-09: "the
+                        system should show where the discrepancy is coming from not just 79.63
+                        short, the details of cash should be listed below where it is store cash or
+                        epay cash"). */}
+                    <td style={{ ...bcell, color: 'var(--text3)', whiteSpace: 'nowrap' }}>
+                      <button onClick={() => setOpenDay(m => ({ ...m, [k]: !m[k] }))}
+                              title="Show where this day's expected cash comes from"
+                              style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, marginRight: 4, color: 'var(--text2)' }}>
+                        {openDay[k] ? '▾' : '▸'}
+                      </button>
+                      {r.green ? '🟢 ' : ''}{r.day}
+                    </td>
                     <td style={bcell}>{r.store_name || r.store_code}{r.market ? <span style={{ color: 'var(--text3)' }}> · {r.market}</span> : null}</td>
-                    <td style={{ ...bcell, fontWeight: 600 }}>{fmt(r.picked_total)} <span style={{ color: 'var(--text3)', fontWeight: 400 }}>({r.picked_envelopes})</span>{pickupVarianceChip(r)}</td>
+                    {/* PICKED UP = WHAT THE DM RECORDED PICKING UP (owner report 2026-12-09: "I
+                        just entered 1256 from Rajiv's login as the cash picked up thr system still
+                        shows 1335.63"). His count HAD saved; this column was reporting the declared
+                        envelope. Same renderer as the two disposition columns, so one rule decides
+                        what a figure means on this board. */}
+                    <td style={{ ...bcell, fontWeight: 600 }}>{recordedFigure(r.collected, r.picked_total)} <span style={{ color: 'var(--text3)', fontWeight: 400 }}>({r.picked_envelopes})</span>{pickupVarianceChip(r)}</td>
                     {/* OPEN A SEALED ENVELOPE HERE (owner 2026-10-10). An envelope collected sealed
                         reaches this board with no count at all, and until now the only place that
                         could record one was the pickup screen at confirm time. Each sealed envelope
@@ -769,6 +872,8 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
                     </td>
                     <td style={bcell}>{dayStatus(r)}</td>
                   </tr>
+                  {openDay[k] && <tr><td colSpan={8} style={{ padding: '2px 10px 12px 34px', background: 'var(--surface2)' }}>{cashBreakdown(r)}</td></tr>}
+                  </Fragment>
                 )
               })}
             </tbody>

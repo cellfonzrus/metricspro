@@ -108,6 +108,47 @@ def envelope_state(row):
 ACCOUNTED_STATES = ("deposited", "handed_confirmed")
 
 
+# ── WHERE AN EXPECTED FIGURE COMES FROM (owner report 2026-12-09) ──────────────────────────────
+# Owner, on B-559 / 2026-11-09: *"the system should show where the discrepancy is coming from not
+# just 79.63 short , the details of cash should be listed below where it is store cash or epay
+# cash"*.
+#
+# An envelope's expected figure has PARTS: the whole declared drawer, the bill-pay (ePay) cash
+# taken out of it and on which basis, and the store cash that is left to collect. Those parts are
+# derived in exactly ONE place — `GET /closing/pickups`, through
+# `billpay_netting.net_store_day` — and re-deriving them here would be the sibling derivation the
+# index rules forbid (it would also need the closing rows, the expense lines and the withdrawals,
+# each with its own one home). So the endpoint READS that derivation and hands each pickup row its
+# own `expected_parts` block; this module only FOLDS what it was given, and says plainly how many
+# envelopes it could not explain.
+#: The parts folded per store-day. A part absent from a block is absent from the fold — never a
+#: zero, because "no bill-pay figure" and "$0.00 of bill-pay cash" are different statements.
+EXPECTED_PARTS = ("total_cash", "billpay_cash", "store_cash")
+
+
+def expected_breakdown(rows):
+    """PURE: the parts of a store-day's expected cash, folded over the envelopes that carry them →
+    {total_cash, billpay_cash, store_cash, bases, envelopes, missing_parts}. Every total is None
+    where no envelope carried that part."""
+    sums = {k: None for k in EXPECTED_PARTS}
+    bases, n, missing = {}, 0, 0
+    for r in rows or []:
+        parts = (r or {}).get("expected_parts")
+        if not isinstance(parts, dict):
+            missing += 1
+            continue
+        n += 1
+        b = parts.get("billpay_basis")
+        if b:
+            bases[b] = bases.get(b, 0) + 1
+        for k in EXPECTED_PARTS:
+            v = parts.get(k)
+            if v is None:
+                continue
+            sums[k] = round((sums[k] or 0.0) + _f(v), 2)
+    return {**sums, "bases": bases, "envelopes": n, "missing_parts": missing}
+
+
 def sum_collected_total(rows, key):
     """The sum of one collected-total block across the day rows, or None when no day had any such
     envelope — absence, never a zero that would read as "nothing was in the bags"."""
@@ -222,6 +263,12 @@ def day_accountability(pickup_rows):
                 # the board already holds the row the trail is about, and re-walking the pickup
                 # tables to key a history is the sibling read the index rules forbid.
                 "pickup_row_id": r.get("id"),
+                # WHERE THIS ENVELOPE'S EXPECTED FIGURE COMES FROM (owner report 2026-12-09) —
+                # the parts as the pickup list derived them, carried rather than re-derived. None
+                # where the pickup list has no envelope for this row, which is honest: the parts
+                # are not knowable from a pickup row alone.
+                "expected_parts": (r.get("expected_parts")
+                                   if isinstance(r.get("expected_parts"), dict) else None),
                 "pickup_variance": vf["variance"] if vf else None,
                 "pickup_variance_status": vf["status"] if vf else None,
                 # WHICH CASH the expected figure counted, and — when it cannot be scored — the one
@@ -295,6 +342,10 @@ def day_accountability(pickup_rows):
             # management actually recorded taking, over the envelopes that left the store, with the
             # door each figure came in by (owner report 2026-12-07). Additive: nothing above moved.
             "collected": _collected_total([r for r in rs if envelope_state(r) != "unpicked"]),
+            # THE PARTS OF THE DAY'S EXPECTED CASH, so a difference is traceable instead of being
+            # one number (owner report 2026-12-09). Folded over the envelopes that LEFT the store.
+            "expected_breakdown": expected_breakdown(
+                [r for r in rs if envelope_state(r) != "unpicked"]),
             # THE DAY'S VERDICT, from the ONE home for it (§CLOSING-01). Fails closed: a day with any
             # refused envelope has NO verdict rather than the comparable rows' subtotal wearing the
             # whole day's clothes. Dereferenced rather than re-derived, so this board and the
