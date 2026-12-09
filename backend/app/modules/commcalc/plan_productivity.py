@@ -1,6 +1,6 @@
 """A TIER THRESHOLD THAT IS A RATIO — and a ratio that answers WITH ITS BASIS (index §COMMCALC-87).
 
-OWNER ASK (Sanjot, slide 12 of the LuxeLink Zoom deck, 17 Nov 2026), one plan for both markets:
+OWNER ASK (slide 12 of the LuxeLink Zoom deck, 17 Nov 2026), one plan for both markets:
 *"$8.00 a device box, $4.00 a BYOD line, $0.00 an upgrade, accessories at 8% below $60 a box / 12%
 from $60 to $89 / 16% at $90 and above — then a productivity multiplier of x0.75 under 15, x1.00 from
 15 to 24 and x1.15 at 25 and above boxes per 100 SCHEDULED hours, on everything earned above."*

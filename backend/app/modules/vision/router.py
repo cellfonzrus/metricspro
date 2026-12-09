@@ -1,6 +1,6 @@
 """Vision API — /api/v1/vision/*  (live Nest camera feeds, customer heat maps, behavior coaching).
 
-OWNER DIRECTIVE 2026-08-19 (sanjot@): "pull the camera feed from the Google home server in live mode
+OWNER DIRECTIVE 2026-08-19: "pull the camera feed from the Google home server in live mode
 and give analytics for the employee behavior use their voice transcript, use the heat map based on
 the customers in and out of the store."
 

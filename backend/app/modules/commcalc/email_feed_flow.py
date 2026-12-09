@@ -1,6 +1,6 @@
 """GETTING A REPORT EMAILED IN AND MEASURED, AS A FLOW SOMEBODY CAN LEAVE HALFWAY (§COMMCALC-07.8).
 
-Sanjot, 2026-12-03, verbatim: *"daily sales and kpi will be measured for vzone from the attached
+The owner, 2026-12-03, verbatim: *"daily sales and kpi will be measured for vzone from the attached
 reprort … will be sent to email and the platform will fecth from the email, give me the steps how i
 can do this myself in metrics pro rather than youy setting it for me , - then make these steps as a
 work flow in metrics pro in the integrations and uploads unless it is already there since there are

@@ -1,6 +1,6 @@
 """WORK WEEK — the ONE home for "which seven days is a week here, and which days is this store open".
 
-OWNER 2026-11-26 (Sanjot), verbatim: *"Work week for all companies starts on a Monday and the nds kn
+OWNER 2026-11-26, verbatim: *"Work week for all companies starts on a Monday and the nds kn
 a Sunday , luxelink Chicago stores start on Thursday and end on Wednesday , luxelink ny stores are
 Monday to Sunday"* and *"All store open 7 days a week"*.
 

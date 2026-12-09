@@ -4,7 +4,7 @@ callers as source. No live database, no network, no framework import.
 
 Run: `cd backend && python3 harness_work_week.py`
 
-WHAT WAS ASKED FOR (owner 2026-11-26, Sanjot, verbatim): *"Work week for all companies starts on a
+WHAT WAS ASKED FOR (owner 2026-11-26, the owner, verbatim): *"Work week for all companies starts on a
 Monday and the nds kn a Sunday , luxelink Chicago stores start on Thursday and end on Wednesday ,
 luxelink ny stores are Monday to Sunday"* and *"All store open 7 days a week"*.
 

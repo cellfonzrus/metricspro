@@ -1,7 +1,7 @@
 """PLATFORM OPERATOR CONSOLE — the PURE decision layer (stdlib only, no I/O, no fastapi).
 
-OWNER DIRECTIVE 2026-09-05 (sanjot@):
-    "Need to separate the super admin access of Sanjot@cellfonzrus.com from Cellfonz r us tenant,
+OWNER DIRECTIVE 2026-09-05:
+    "Need to separate the super admin access of the owner's own account from Cellfonz r us tenant,
      make a separate view for the super admin but the option for the super admin to log in to any
      tenant from it is list of tenants dashboard an option to log in from there, Tennat billing
      dashboard will be another module on the super admin side, what other industry wide super admin
@@ -102,7 +102,7 @@ from app.modules.core.control_box import redact, worst_lamp  # noqa: F401  (re-e
 # ── Capabilities ────────────────────────────────────────────────────────────────────────────────
 # One flat, stable vocabulary. A capability names a CONSOLE ABILITY, never a tenant or a person
 # (RULE TWO). Adding one here and to a role below is the whole change; no branch anywhere says
-# "if cellfonz" or "if sanjot@".
+# "if cellfonz" or "if <a person>".
 CAP_TENANT_READ = "tenant.read"           # see the tenant directory
 CAP_TENANT_ENTER = "tenant.enter"         # open an audited entry session into a tenant
 CAP_TENANT_LIFECYCLE = "tenant.lifecycle"  # provision / suspend / offboard (PROPOSED surfaces)

@@ -1,6 +1,6 @@
 """A LIVE SESSION THAT CANNOT ACT MUST SAY WHICH OF THE REASONS APPLIES.
 
-Sanjot, 2026-11-26 03:29 UTC, minutes after a sign-in the row recorded as `authenticated` with the
+The owner, 2026-11-26 03:29 UTC, minutes after a sign-in the row recorded as `authenticated` with the
 session good for another five hours: *"finally logged in again but when i hit read report it shows
 cannot read as not loggedin"*. Then, one minute later: *"seems like the live login is logging in and
 out of the portal, i don't want to get shut down."*
@@ -13,7 +13,7 @@ locked.
 THE DEFECT. `can_calibrate()` and `can_pull()` each fold THREE different facts into one boolean — the
 session has passed sign-in, the worker thread is still alive, and the function is configured — and then
 two routers, having only the boolean, spell a sentence that GUESSES which one it was. Both guessed
-"not signed in". For Sanjot the true reason was the third: he had signed in, and the live window had
+"not signed in". For the owner the true reason was the third: he had signed in, and the live window had
 since closed. `signed_in()` reads the CURRENT phase, so a session that authenticated and was later
 cancelled reads exactly like one that never got in at all.
 
@@ -61,7 +61,7 @@ def test_a_session_that_never_signed_in_says_so():
     assert ll.act_blocker(sess, "calibrate") == "not_signed_in"
 
 
-def test_the_defect_sanjot_hit_a_closed_window_is_not_a_failed_sign_in():
+def test_the_defect_the_owner_hit_a_closed_window_is_not_a_failed_sign_in():
     """THE REGRESSION. Signed in, then the live window closed. The old boolean collapsed this into
     the same False as 'never signed in', and he was told to sign in again."""
     closed = _Sess(phase="cancelled", ever=True, alive=False)
@@ -157,7 +157,7 @@ def test_the_real_session_latches_having_signed_in():
 
 
 def test_the_real_session_that_signed_in_and_closed_reports_the_closed_window():
-    """Sanjot's session, reproduced end to end on the real object: authenticated, then cancelled by
+    """the owner's session, reproduced end to end on the real object: authenticated, then cancelled by
     the post-login inactivity timeout, with no worker thread. It must not read as a failed sign-in."""
     sess = _real_session()
     sess._set(phase="authenticated")

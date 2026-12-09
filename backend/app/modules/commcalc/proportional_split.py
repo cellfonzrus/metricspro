@@ -1,6 +1,6 @@
 """A TARGET IS PROPORTIONAL TO THE HOURS THE PERSON IS SCHEDULED — and the parts FOOT (§COMMCALC-89).
 
-OWNER (Sanjot, 2026-12-02), verbatim: *"we have to create the employe targets in teh system based on
+OWNER (the owner, 2026-12-02), verbatim: *"we have to create the employe targets in teh system based on
 how many hours theya re schduled for a person with 30 hours cannot ahve the same target as the one
 with 100 hours, the system was orriginally built around it and that is the USp for this platform and
 we need ot keep it that way."*

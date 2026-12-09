@@ -4,7 +4,7 @@
 all aspects of the platform, showing red light or green light of the system and a daily check required
 to make sure the system is working, the control box will have a link to those module and a way to fix
 that problem connected with Claude code so that can be fixed, must protected from third party misuse
-of the ai api and only restricted to this module" — sanjot@, 2026-09-05.
+of the ai api and only restricted to this module" — the owner, 2026-09-05.
 
 THIS FILE HOLDS NO JUDGEMENT ABOUT ANY SUBSYSTEM. Two layers, deliberately separated:
 

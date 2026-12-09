@@ -1,6 +1,6 @@
 """Employee activity — the decisions, as pure functions, with the uncertainty kept visible.
 
-OWNER DIRECTIVE 2026-08-22 (sanjot@): "build the busy hours view, then the employee behavior,
+OWNER DIRECTIVE 2026-08-22: "build the busy hours view, then the employee behavior,
 sitting, yawning, not doing anything walking, talking to the customer etc whatever we can pull
 from google."
 

@@ -152,7 +152,7 @@ ck("the settings page redirect is the other",
 ck("no redirect URI has a trailing slash", all(not u.endswith("/") for u in uris))
 
 # ── EVERY ADDRESS THIS APP IS SERVED AT, not only the one in the address bar ────────────────────
-# THE DEFECT (2026-11-30, Sanjot): Google refused the camera sign-in on app.metricspro.tech against
+# THE DEFECT (2026-11-30, the owner): Google refused the camera sign-in on app.metricspro.tech against
 # a client registered from the vercel alias — "register the redirect URI", naming neither host. The
 # list was built from the browser's origin alone, which is right for whoever creates the client and
 # wrong for everybody who arrives later on the other host.

@@ -1,7 +1,7 @@
 """System access log — one row per HTTP request (who · path · status · IP · GPS). Best-effort: it never
 blocks the request from proceeding and never fails it if the log write errors.
 
-WRITTEN IN BATCHES SINCE 2026-12-08 (§CORE-73.2). The 1,000-user load test of 2026-10-28 found that
+WRITTEN IN BATCHES SINCE 2026-12-08 (§CORE-74.2). The 1,000-user load test of 2026-10-28 found that
 one insert per request made the audit write HALF of all the database traffic on a cheap endpoint
 (`/core/auth-config` = 1 real read + 1 audit write, ~176 extra inserts a second at 1,000 users) and
 recommended batching it the way `billing/usage_flush` already batches the module-usage counter. The
@@ -224,7 +224,7 @@ class AccessLogMiddleware:
                     "gps_lng": _num(headers.get("x-geo-lng")),
                     "gps_accuracy_m": _num(headers.get("x-geo-acc")),
                 }
-                # BUFFERED, not written (§CORE-73.2). A list append: no I/O, no await, and no task
+                # BUFFERED, not written (§CORE-74.2). A list append: no I/O, no await, and no task
                 # to schedule, so the response path pays nothing at all for the audit trail. One
                 # insert then carries the whole interval instead of one insert per request, which on
                 # a cheap endpoint was half of its entire database traffic. The background flusher

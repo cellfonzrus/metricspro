@@ -2,7 +2,7 @@
 -- ────────────────────────────────────────────────────────────
 -- A WORK WEEK BELONGS TO A MARKET, AND WHICH DAYS A STORE OPENS IS DECLARABLE (owner 2026-11-26)
 --
--- Owner (Sanjot), verbatim: *"Work week for all companies starts on a Monday and the nds kn a Sunday ,
+-- Owner, verbatim: *"Work week for all companies starts on a Monday and the nds kn a Sunday ,
 -- luxelink Chicago stores start on Thursday and end on Wednesday , luxelink ny stores are Monday to
 -- Sunday"* and *"All store open 7 days a week"*.
 --

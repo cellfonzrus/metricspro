@@ -1,6 +1,6 @@
 """THE ENDPOINTS for "getting a report emailed in and measured", as a guided flow (§COMMCALC-07.8).
 
-Sanjot, 2026-12-03: *"give me the steps how i can do this myself in metrics pro rather than youy
+The owner, 2026-12-03: *"give me the steps how i can do this myself in metrics pro rather than youy
 setting it for me , - then make these steps as a work flow in metrics pro in the integrations and
 uploads unless it is already there since there are a lot of confusion in that module"*.
 

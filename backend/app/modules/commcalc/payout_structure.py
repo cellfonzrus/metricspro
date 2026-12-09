@@ -1046,11 +1046,11 @@ def render_pdf(doc):
             for w in ins["warnings"]:
                 story.append(Paragraph(esc(w), st_warn))
 
-        if plan["no_pay_items"]:
-            story.append(Paragraph("Included in this plan but not paid", st_h3))
-            for it in plan["no_pay_items"]:
-                story.append(Paragraph(f"<b>{esc(it['what'])}</b> — {esc(it['condition'])}. "
-                                       f"{esc(it['why'])}", st_cap))
+        # OWNER INSTRUCTION 2026-12-09: the employee-facing document does not carry a section
+        # listing what the plan does NOT pay. `plan["no_pay_items"]` is still BUILT — the API, the
+        # Plans screen and the "none of this plan's items currently pay" warning all read it, and
+        # `harness_payout_structure.py` §K3 fails the build if the model is deleted to clear this
+        # section. Only the page stopped printing it.
 
         if plan["notes"]:
             story.append(Paragraph(esc(plan["notes"]), st_cap))

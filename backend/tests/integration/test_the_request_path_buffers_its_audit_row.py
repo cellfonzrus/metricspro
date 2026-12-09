@@ -1,6 +1,6 @@
 """Integration: a request writes its audit row to a BUFFER, and one insert carries the batch.
 
-§CORE-73.2. What a unit test cannot cover is the thing that was actually wrong: whether the REQUEST
+§CORE-74.2. What a unit test cannot cover is the thing that was actually wrong: whether the REQUEST
 PATH reaches the buffer. The 2026-10-28 load test measured 1 audit insert per request and
 recommended batching; the batching could be written perfectly and left un-wired in the middleware,
 and the only visible difference would be a number in `pg_stat_statements` that nobody was watching.

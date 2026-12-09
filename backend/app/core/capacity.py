@@ -1,4 +1,4 @@
-"""THE ONE HOME for "how many requests may this platform serve at once" (§CORE-73).
+"""THE ONE HOME for "how many requests may this platform serve at once" (§CORE-74).
 
 OWNER, 2026-12-08, with every screen sitting on its loading state: *"Does it slow down when people
 do the closing"* — then, told that the ceiling was about a hundred concurrent users: *"If that is

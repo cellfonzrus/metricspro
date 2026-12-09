@@ -1,6 +1,6 @@
 """WHAT TIER AM I ON, AND HOW MANY MORE BOXES TO THE NEXT ONE (index §COMMCALC-88).
 
-OWNER ASK (Sanjot, 2026-12-02), verbatim: *"in teh system what the targets wil be based on tier
+OWNER ASK (2026-12-02), verbatim: *"in teh system what the targets wil be based on tier
 1 2 and 3 to make it easy for the reps to understand."*
 
 A rep cannot act on a multiplier they are told about after the month closes. This module answers

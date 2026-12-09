@@ -1,6 +1,6 @@
 """Marketing API — /api/v1/marketing/*  (Phase 1: outside-store event management).
 
-OWNER DIRECTIVE 2026-09-06 (sanjot@): an event management module for outside-store events, GPS
+OWNER DIRECTIVE 2026-09-06: an event management module for outside-store events, GPS
 enabled — theme, location/venue, goals, a user-created checklist, planned creative links, times
 (including separately what time employees have to get there), the outside party, planned employees,
 a backup employee, how everyone is getting there, who is picking up whom, and giveaways. "Again none

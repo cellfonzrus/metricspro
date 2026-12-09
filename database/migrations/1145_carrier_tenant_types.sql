@@ -1,7 +1,7 @@
 -- 1145_carrier_tenant_types.sql
 -- A CARRIER IS A KIND OF TENANT YOU CAN DECIDE ABOUT — modules and pages, not only reports (§CORE-69).
 --
--- Owner ask 2026-12-04 (Sanjot, verbatim): "in teh super admin when setting up teh tenants
+-- Owner ask 2026-12-04 (verbatim): "in teh super admin when setting up teh tenants
 -- individually for the specifica carrier, we should have perminssions liekwe set up 2 categories as
 -- wireless and ups it shoudl also have verizon , boost cricket, total and whatever the user adds to
 -- allow them the reports or uploads they need or even reporting , make it like we did for roles /

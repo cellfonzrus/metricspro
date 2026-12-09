@@ -1,7 +1,7 @@
 """PER-TENANT AI USAGE + CHARGEABLE PRICE — the pure math behind "what did this tenant's AI cost,
 and what do we bill them for it".
 
-OWNER DIRECTIVE 2026-09-05 (sanjot@): *"For every tenant ai usage counter needs to be built and a cost
+OWNER DIRECTIVE 2026-09-05: *"For every tenant ai usage counter needs to be built and a cost
 assigned at the super admin level, the cost for the tenant will be cost of the super admin / platform
 per token paid plus % or flat margin assigned by the super admin"*.
 

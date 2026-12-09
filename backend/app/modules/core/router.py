@@ -5544,7 +5544,7 @@ def employee_dashboard(employee_id: str = "", period: str = "",
                        .gte("shift_date", today.isoformat())
                        .lte("shift_date", (today + _td(days=7)).isoformat())
                        .order("shift_date").execute().data or [])
-    # ── "HOURS WORKED" IS WHAT A CLOCK MEASURED (owner Sanjot 2026-11-27, index §14y) ───────────
+    # ── "HOURS WORKED" IS WHAT A CLOCK MEASURED (owner the owner 2026-11-27, index §14y) ───────────
     #
     # Owner, verbatim: *"it shows hours worked as the same as the hours scheduled, it should show the
     # atual hours worked"*, then *"fix the card now across the paltform"*.

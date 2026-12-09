@@ -1,6 +1,6 @@
 """EVERY REP WORKING A SCOPE, BESIDE THE SCOPE'S OWN BASELINE GOAL (§COMMCALC-92).
 
-OWNER (Sanjot, 2026-12-03), verbatim: *"under daily targets, when the targets are exported for the
+OWNER (the owner, 2026-12-03), verbatim: *"under daily targets, when the targets are exported for the
 store level there should be an option to export the target for all reps working in the market or
 company or the store to dsiaplay with the store or the company targets whichever is the baseline,
 make this as apriorotytuy"*.

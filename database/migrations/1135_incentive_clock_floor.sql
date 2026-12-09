@@ -6,7 +6,7 @@
 -- applying". This table is the SWITCH for a change in who gets paid what out of a fixed incentive
 -- pool, so it is the most money-touching DDL in the repo's recent history. Apply it deliberately.
 --
--- Owner Sanjot, 2026-11-27 14:35 ET, verbatim:
+-- Owner, 2026-11-27 14:35 ET, verbatim:
 --   "let the daily cincentive as itonly affects ny logistics bee ffeceive going forward based on eh
 --    acual clock in, if te hours are udpated manuay then we cannot oay for thsose hours"
 --

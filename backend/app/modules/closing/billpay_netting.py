@@ -230,6 +230,33 @@ def net_store_day(rows, pos_billpay_cash=None, enabled=True, source=NET_SOURCE_D
     return out
 
 
+# ── WHICH SIDE IS THE GAP MEASURED AGAINST? ────────────────────────────────────────────────────
+# OWNER REPORT 2026-12-08 (B-559 / 2026-11-05): *"it shows collecting declared 25.94 vs declared —
+# what does that mean"*. The chip on the pickup screen worded the comparison ITSELF, with a
+# hard-coded "vs declared", written when 'pos' was the only source anybody used. The house org now
+# nets the rep's DECLARED figure (2026-12-06), so the figure on screen IS the declaration and the
+# chip was naming the side it already was — the POS, which is what actually disagreed, was never
+# named at all.
+#
+# THE CLASS: a figure that reports a disagreement must name the OTHER side, and which side that is
+# follows from the basis in force. That is one fact, so it has one home here rather than a copy in
+# every surface that draws the chip. `pos_gap` itself keeps its single definition
+# (declared − POS) — only the WORDS change with the basis.
+GAP_COUNTERPART = {"pos": "declared", "declared": "POS"}
+
+
+def pos_gap_phrase(res):
+    """The short phrase naming the side `pos_gap` is measured AGAINST — 'vs declared' on the POS
+    basis, 'vs POS' on the declared basis. None when there is no gap to word (netting off, no POS
+    figure for the store-day, or the two sides agree), so a surface shows nothing rather than a
+    sentence about a disagreement that does not exist."""
+    res = res or {}
+    if not res.get("pos_disagrees") or res.get("pos_gap") is None:
+        return None
+    other = GAP_COUNTERPART.get(res.get("basis"))
+    return f"vs {other}" if other else None
+
+
 def envelope_note(res, row_key):
     """One plain sentence for the DM about ONE envelope, or None when nothing needs saying."""
     row = (res or {}).get("rows", {}).get(row_key)

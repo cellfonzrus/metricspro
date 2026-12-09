@@ -1,6 +1,6 @@
 -- 983_ai_guard_lease_extraction.sql — ONE AI DOOR: the lease / insurance extraction adopts the guard
 --
--- OWNER DIRECTIVE 2026-09-05 (sanjot@): the AI "must be protected from third party misuse of the ai
+-- OWNER DIRECTIVE 2026-09-05: the AI "must be protected from third party misuse of the ai
 -- api". Mig 972 built the shared guard; `backend/app/modules/storeops/doc_intel_ai.py`'s own header
 -- then wrote down what adopting it would require: *"Converging the two needs the guard to grow a
 -- purpose whose authorization check is the lease gate rather than super-admin — a small, deliberate

@@ -1,6 +1,6 @@
 -- 910 · Vision — employee activity: posture, movement, company, and floor coverage
 --
--- OWNER DIRECTIVE 2026-08-22 (sanjot@), verbatim: "build the busy hours view , then the employee
+-- OWNER DIRECTIVE 2026-08-22, verbatim: "build the busy hours view , then the employee
 -- behavior , sitting , yawning, not doing anything walking , talking to the customer etc whatever
 -- we can pull from google". Asked which of three builds, the owner chose "everything on the list"
 -- after being shown the accuracy, cost and Illinois/New York arguments against the face-state half.

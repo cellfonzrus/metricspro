@@ -1,6 +1,6 @@
 -- 1153_feed_read_index_coverage.sql
 --
--- THE INDEXES THE PLATFORM'S OWN FEED READER NEEDS (index §CORE-73.3)
+-- THE INDEXES THE PLATFORM'S OWN FEED READER NEEDS (index §CORE-74.3)
 --
 -- WHY. On 2026-12-08 at 19:21 ET every screen in the product sat on its loading state for 21
 -- minutes. The owner asked whether closing time was the cause. It was not: the access log shows
@@ -43,7 +43,7 @@
 -- sorted the whole filtered set on every page, and a deep `OFFSET` re-walked everything before it.
 -- Fixing only the table that happened to surface tonight would leave the mechanism in place for
 -- the next feed, which is the patchwork the house rules forbid. So the index set below is derived
--- from the READER's access pattern, and §CORE-73.3's harness fails the build when a new landing
+-- from the READER's access pattern, and §CORE-74.3's harness fails the build when a new landing
 -- table joins the registry without one.
 --
 -- SAFE TO RUN WHILE THE SYSTEM IS LIVE. Every statement is `CREATE INDEX CONCURRENTLY`, which takes
@@ -182,7 +182,7 @@ create index concurrently if not exists ix_raw_sales_invoice_org_id_page
 --   payment_categories        154 rows / 128 kB
 --   carrier_category_map       19 rows /  64 kB
 --
--- If any of them grows past ~10,000 rows the answer changes. §CORE-73.3's harness carries that
+-- If any of them grows past ~10,000 rows the answer changes. §CORE-74.3's harness carries that
 -- threshold and names the table, so the day one of them grows the build says so instead of
 -- somebody re-measuring this by hand after the next outage.
 

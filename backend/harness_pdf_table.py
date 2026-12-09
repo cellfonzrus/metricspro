@@ -1,6 +1,6 @@
 """Proof harness: a PDF's bytes become a table — one home, by signature (§COMMCALC-07.7).
 
-WHY THIS EXISTS. Sanjot, 2026-12-03: *"the email will come as a pdf"*. A back-office report emailed
+WHY THIS EXISTS. The owner, 2026-12-03: *"the email will come as a pdf"*. A back-office report emailed
 as a PDF is an ordinary feed, but the platform could read a PDF table in exactly ONE place — inline
 inside the carrier-statement preview endpoint, keyed on the FILENAME. So no feed could read one, and
 the reader that could was keyed on a label a mail client may have rewritten.

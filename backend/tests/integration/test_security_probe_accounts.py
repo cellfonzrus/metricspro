@@ -1,6 +1,6 @@
 """Integration: the attacker's pass signs in as TWO reps in EACH of several tenants, over HTTP.
 
-SANJOT (2026-11-23): *"You need to get 2 test accounts as sales reps from 3 different tenants"*.
+THE OWNER (2026-11-23): *"You need to get 2 test accounts as sales reps from 3 different tenants"*.
 
 `harness_security_probe.py` proves the probe's pure half against a fake route table. It cannot prove
 the half that matters once real accounts exist: that `run()` actually signs each one in, labels each

@@ -13,7 +13,7 @@ screen, both of which look exactly like a rep who earned nothing:
 
   · Vzone (`f4f1c16e…`), September 2025, plan "Flat Comission": shipped **reps=2 $880.00** where the
     configured plan pays **reps=4 $1,855.00**. Vzone's roster stores short names (`Shweta`, `SS`,
-    `Mailk`) while the POS feed rings the full ones (`Shweta Singh`, `Sanjot Singh`, `Jona Sejat`),
+    `Mailk`) while the POS feed rings the full ones (`Shweta Singh`, `the owner Singh`, `Jona Sejat`),
     so an employee-scope assignment pinned under the ROSTER name attached to NO plan and the rep was
     silently skipped. Reproduced in Sept 2025, Sept 2026 and Oct 2026.
   · Luxelink (`854f6d7b…`), August 2026: shipped **4,117 lines $2,248.69** against **11,047 lines
@@ -44,7 +44,7 @@ LUXE_PLAN = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 
 #: Vzone's live roster/POS pairs (production, 2026-12-04). The roster name is what the plan's
 #: employee-scope assignment is pinned under; the POS feed rings the other one.
-VZONE_PAIRS = [("Shweta Singh", "Shweta"), ("Sanjot Singh", "SS"), ("Jona Sejat", "Mailk")]
+VZONE_PAIRS = [("Shweta Singh", "Shweta"), ("the owner Singh", "SS"), ("Jona Sejat", "Mailk")]
 #: and the one rep whose two spellings already agree — the control that needs no bridge.
 VZONE_EXACT = "Anum Khokhar"
 

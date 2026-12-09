@@ -1,6 +1,6 @@
 -- 970_system_control_box.sql — super-admin CONTROL BOX: check registry, run history, daily-check state
 --
--- OWNER DIRECTIVE 2026-09-05 (sanjot@): "a separate agent is needed to work on the super admin side
+-- OWNER DIRECTIVE 2026-09-05: "a separate agent is needed to work on the super admin side
 -- control box to monitor the functions of all aspects of the platform, showing red light or green
 -- light of the system and a daily check required to make sure the system is working, the control box
 -- will have a link to those module and a way to fix that problem connected with Claude code".

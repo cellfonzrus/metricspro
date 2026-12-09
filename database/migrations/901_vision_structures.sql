@@ -1,6 +1,6 @@
 -- 901_vision_structures.sql — Vision: map Google Home "structures" (homes) to companies.
 --
--- OWNER DIRECTIVE 2026-08-20 (sanjot@): "I have 4 different homes set up for the Google home app so
+-- OWNER DIRECTIVE 2026-08-20: "I have 4 different homes set up for the Google home app so
 -- it should ask which one to connect to which company as a rule."
 --
 -- THE PROBLEM THIS CLOSES, WHICH IS AN ISOLATION BUG AND NOT A CONVENIENCE

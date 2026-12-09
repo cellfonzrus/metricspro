@@ -1,6 +1,6 @@
 """Integration: the P&L's salary line says when its figure is a STALE COPY of the measurement.
 
-Owner report 2026-11-12 (Sanjot): *"in the accoutn module i diod the compute but the expenses are
+Owner report 2026-11-12: *"in the accoutn module i diod the compute but the expenses are
 not  showing correctly , they shoudl include the salaries"*. LuxeLink's October 2026 statement
 booked $54,044.69 of salary against $105,109.69 the platform could measure from the same month's
 hours — the Expenses sheet had COPIED a payroll figure into an `Employee Salaries` row per store,

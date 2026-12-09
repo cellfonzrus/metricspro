@@ -125,7 +125,7 @@ idempotent; re-runnable.
    | `https://metricspro-five.vercel.app` | `https://metricspro-five.vercel.app/vision/onboarding` · `https://metricspro-five.vercel.app/vision/settings` |
 
    **Registering only the host you happen to be on is the commonest failure here**, and the one
-   Sanjot hit on 2026-11-30: a client created from the vercel alias refuses a sign-in started on
+   The owner hit on 2026-11-30: a client created from the vercel alias refuses a sign-in started on
    `app.metricspro.tech` with *"this app doesn't comply with Google's OAuth 2.0 policy … register
    the redirect URI"*, which names neither host. Google compares the URI byte for byte — no
    trailing slash, `https` not `http`. The hosts are declared ONCE in

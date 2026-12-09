@@ -1,4 +1,4 @@
-"""Unit: "how many requests may this platform serve at once" is ONE declared fact (§CORE-73).
+"""Unit: "how many requests may this platform serve at once" is ONE declared fact (§CORE-74).
 
 Written 2026-12-08, the evening the owner reported every screen sitting on its loading state and
 asked *"Does it slow down when people do the closing"* and then *"it should be optimized to 1000

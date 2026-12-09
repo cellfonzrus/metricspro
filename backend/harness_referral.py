@@ -1,6 +1,6 @@
 """Offline proof (no live DB, no network) for the Referral package.
 
-OWNER DIRECTIVE 2026-08-13 (sanjot@): staff create a referral → a QR goes to the referring party → the
+OWNER DIRECTIVE 2026-08-13: staff create a referral → a QR goes to the referring party → the
 referred customer comes back, the QR is scanned, the sale is done → once the LINE IS ACTIVATED, an
 approval (USER-DEFINED amount + payout date) goes to the referrer. "Must be FOOLPROOF so nobody can
 scam the system."

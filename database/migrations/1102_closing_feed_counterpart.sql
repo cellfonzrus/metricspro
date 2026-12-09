@@ -1,7 +1,7 @@
 -- 1102_closing_feed_counterpart.sql
 -- A DECLARED CATEGORY CAN NAME WHAT IN THE SALES FEED SHOULD AGREE WITH IT.
 --
--- Owner ask 2026-10-29 (Sanjot, verbatim): "Add a field in as no of edge for total and no of
+-- Owner ask 2026-10-29 (verbatim): "Add a field in as no of edge for total and no of
 -- financicing in thr daily closing for all employees to declare along with the $amount of edge and
 -- acima as they get paid for each transcoding they do, this would then be checked with our system
 -- if our system is capturing the sales as declared by the sales rep".

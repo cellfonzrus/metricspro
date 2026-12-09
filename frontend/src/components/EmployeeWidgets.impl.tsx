@@ -391,7 +391,7 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
       )}
 
       {/* ── HOURS WORKED — WHAT A CLOCK MEASURED, AND IT SAYS SO WHEN NOTHING DID ──────────────
-          Owner Sanjot, 2026-11-27: *"it shows hours worked as the same as the hours scheduled, it
+          Owner, 2026-11-27: *"it shows hours worked as the same as the hours scheduled, it
           should show the atual hours worked"*, then *"fix the card now across the paltform"*.
 
           WHAT WAS HERE: `Actual` rendered `hours.actual_hours`, which the server computed as

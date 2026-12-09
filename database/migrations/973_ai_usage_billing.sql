@@ -1,6 +1,6 @@
 -- 973_ai_usage_billing.sql — per-tenant AI usage BILLING: margin config + closed-period snapshots
 --
--- OWNER DIRECTIVE 2026-09-05 (sanjot@): "For every tenant ai usage counter needs to be built and a
+-- OWNER DIRECTIVE 2026-09-05: "For every tenant ai usage counter needs to be built and a
 -- cost assigned at the super admin level, the cost for the tenant will be cost of the super admin /
 -- platform per token paid plus % or flat margin assigned by the super admin".
 --

@@ -15,7 +15,7 @@ COPY . .
 EXPOSE 8000
 # Gunicorn with uvicorn workers so the API isn't a single event-loop process under punch-time load.
 #
-# THE WORKER COUNT AND THE TIMEOUT ARE NOT SPELLED HERE (§CORE-73, owner 2026-12-08). They come from
+# THE WORKER COUNT AND THE TIMEOUT ARE NOT SPELLED HERE (§CORE-74, owner 2026-12-08). They come from
 # `app/core/capacity.py`, the one home for "how many requests may this platform serve at once", which
 # honours WEB_CONCURRENCY when an operator sets it and otherwise computes a default from the
 # container's OWN cgroup cpu/memory limits. The literal `-w 2` that used to live on this line was the

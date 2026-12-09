@@ -198,7 +198,7 @@ export function subsFromItemTiles(items: NavItem[]): NavSub[] {
 }
 
 // ── A GUIDED WORKFLOW IS ITS OWN TILE, IN THE GROUP ITS ROW DECLARES (index §CORE-58) ────────────
-// Owner Sanjot, 2026-11-30: *"make schduling and payroll workflos as a separate tiles under
+// Owner, 2026-11-30: *"make schduling and payroll workflos as a separate tiles under
 // schdueling and payroll & hr respectively"*.
 //
 // THE CLASS, not the instance. The instance is "the payroll-run board is a card inside the Workforce

@@ -145,7 +145,7 @@ KIND_REASONS = {
 MONDAY, TUESDAY, WEDNESDAY = 0, 1, 2
 
 DEFAULT_CONFIG = {
-    # The whole feature, off. Sanjot turns each half on when he is ready.
+    # The whole feature, off. the owner turns each half on when he is ready.
     "clock_feed_enabled": False,
     "variance_ask_enabled": False,
     "login_gate_enabled": False,
@@ -734,7 +734,7 @@ def gate_decision(*, weekday, role, login, blocking_count, cfg, business_date=No
     Returns `{alert, gated, allowed_paths, reason, weekday_plan}`:
 
       `alert`   True as soon as there is anything uncorrected for their stores, on ANY weekday —
-                the owner's *"notified as an alert as soon as they log in"*.
+                The owner's *"notified as an alert as soon as they log in"*.
       `gated`   True only from the gate weekday, only while something is still blocking, only for a
                 role this org gates, and only when the login gate is switched on. A gated session
                 signs in normally and is confined to `allowed_paths`; it is not logged out and it is

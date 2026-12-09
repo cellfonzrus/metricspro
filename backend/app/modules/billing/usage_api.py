@@ -1,6 +1,6 @@
 """BILLING — usage, pricing and the itemized statement (super-admin operator surface).
 
-Owner directives 2026-09-05 (sanjot@):
+Owner directives 2026-09-05:
   · "For every tenant ai usage counter needs to be built and a cost assigned at the super admin
      level, the cost for the tenant will be cost of the super admin / platform per token paid plus %
      or flat margin assigned by the super admin"

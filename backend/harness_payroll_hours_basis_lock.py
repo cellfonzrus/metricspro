@@ -163,7 +163,7 @@ for p in ALL:
         _hits.append(f"{os.path.relpath(p, _HERE)}: {m.group(0)[:70]}")
 ok("A1 no module under app/ falls back from one hours column to the other", not _hits, _hits)
 # ── A2 WAS A FALSE ASSURANCE, AND IT IS WHY THIS AXIS WAS GREEN FOR SEVEN WEEKS ─────────────────
-# Owner Sanjot, 2026-11-27: *"it shows hours worked as the same as the hours scheduled"*. The
+# Owner, 2026-11-27: *"it shows hours worked as the same as the hours scheduled"*. The
 # employee dashboard was still computing
 #
 #     ah = sum((float(s.get("actual_hours") or 0) or float(s.get("scheduled_hours") or 0)) ...)
@@ -246,7 +246,7 @@ ok("A1b-excused every named excuse still exists, so a stale name cannot hide a n
 #
 # ★ ONE KNOWN-RED ENTRY, DELIBERATELY NAMED ★ — `commcalc/router.py` still carries exactly this
 # shape, and it WEIGHTS A REAL MONEY SPLIT (`daily_incentive.split_pool(basis="hours")`), so a rep
-# scheduled 9h who punched 4h draws a 9/Σ share of the incentive pool. Owner Sanjot approved fixing
+# scheduled 9h who punched 4h draws a 9/Σ share of the incentive pool. Owner the owner approved fixing
 # it on 2026-11-27 (*"daily incetive must be done from the tehy da they astrted clocking in"*) with
 # a DERIVED per-org/per-store floor; that needs a migration and a per-rep before/after against live
 # money, so it ships on its own branch rather than riding the honest card. The register NAMES it so

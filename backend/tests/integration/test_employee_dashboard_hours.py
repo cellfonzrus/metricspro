@@ -1,6 +1,6 @@
 """Integration: a rep's own "Hours Worked" card, through the REAL app (index §14y, §CORE-33.3).
 
-Owner Sanjot, 2026-11-27: *"it shows hours worked as the same as the hours scheduled, it should show
+Owner, 2026-11-27: *"it shows hours worked as the same as the hours scheduled, it should show
 the atual hours worked"*, then *"fix the card now across the paltform"*.
 
 Real routing, real middleware, the real endpoint body — over the in-memory database double, with
