@@ -198,10 +198,12 @@ def describe(*, workers, threads=THREADS_PER_WORKER, connections=DEFAULT_MAX_CON
     slots = in_flight(workers=w, threads=t)
     pool_ok = pool_is_sufficient(threads=t, connections=conns)
     db_ok = db_load_is_within(workers=w, threads=t, db_ceiling=db_ceiling)
+    # A remedy names the SETTING to change and no vendor: §19.36 fails the build on the word
+    # "Supabase" in a backend string the setup boundary would not recognise as a hint.
     remedies = []
     if not pool_ok:
         remedies.append(
-            "each worker may run %d requests at once but its Supabase pool carries %d — raise "
+            "each worker may run %d requests at once but its database pool carries %d — raise "
             "SUPABASE_MAX_CONNECTIONS to %d, or the extra threads only move the queue"
             % (t, conns, connections_needed(threads=t)))
     if db_ok is False:
