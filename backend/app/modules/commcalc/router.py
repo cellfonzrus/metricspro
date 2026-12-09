@@ -44125,7 +44125,7 @@ def _save_source_row(client, org_id, row, sid=None):
     # copies it as the portal prints it — spaced, lowercase, sometimes a whole otpauth:// link — and
     # a value that cannot be read is worth a 400 now rather than a failed sign-in at 6 AM. The error
     # never quotes the secret (portal_totp.TotpError is written to be operator-safe).
-    if (row.get("totp_secret") or "").strip():
+    if str(row.get("totp_secret") or "").strip():
         from app.modules.commcalc import portal_totp as _totp_norm
         try:
             row["totp_secret"] = _totp_norm.normalize_secret(row["totp_secret"])
