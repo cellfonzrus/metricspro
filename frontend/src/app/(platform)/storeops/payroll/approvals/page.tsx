@@ -54,6 +54,24 @@ type Row = {
   held?: boolean; payable?: boolean
 }
 type Payer = { id: string; name: string; kind: string; email?: string | null; is_default?: boolean }
+// WHO IS BEING PAID — the SERVER's answer, never re-derived here (index §STOREOPS-18).
+//
+// OWNER REPORT 2026-12-09: *"the payroll report for teh pdf to be downloaded shoudl only be for eth
+// people whoia re checked off as to be paid ,, the report comes for all people whoa re int eh
+// system"*. The export bar used to be handed every row of the pay period as its `rows`, while
+// the dispatch request sent no selection at all, so the document printed everyone and the email sent
+// nobody. Both now read THIS: `POST /storeops/payroll/approvals/dispatch-set`, which is
+// `payroll_dispatch_set.build` over the same rows, the ticked selection, and the resolved payer. The
+// page computes no population of its own: a second copy of the rule is what let the two disagree.
+type Excluded = { employee_id: string; name: string; store: string; reason: string; why: string }
+type DSet = {
+  ready?: boolean; note?: string
+  selection_mode?: 'checked' | 'all_payable'
+  included?: Row[]; included_count?: number; included_empty?: boolean
+  groups?: { to: string; label: string; employees: number; hours: number; pay: number | null }[]
+  excluded?: Excluded[]; excluded_counts?: Record<string, number>
+  summary?: string
+}
 // What a reviewer has typed but not yet submitted: an hours correction and/or an adjustment, each
 // with its own reason. Both reasons are required by the server when the number actually moves.
 type Edit = { hours: string; reason: string; adj: string; adjReason: string }
@@ -113,6 +131,13 @@ export default function PayrollApprovalsPage() {
   const [busy, setBusy] = useState(false)
   const [chip, setChip] = useState('all')
   const [sel, setSel] = useState<Record<string, boolean>>({})
+  // The server's population answer for what is on screen right now, plus the honest "we could not
+  // ask" state. When it is unavailable the export is DISABLED rather than falling back to every row
+  // — exporting the wrong population silently is the defect being fixed, and a blocked export says
+  // so out loud.
+  const [dset, setDset] = useState<DSet | null>(null)
+  const [dsetErr, setDsetErr] = useState('')
+  const [dsetBusy, setDsetBusy] = useState(false)
   const [edits, setEdits] = useState<Record<string, Edit>>({})
 
   // One updater for all four fields, so adding the adjustment pair cannot drop the hours pair on
@@ -181,6 +206,45 @@ export default function PayrollApprovalsPage() {
   const dirty = useMemo(() => buildPreview(rows, edits, null), [rows, edits])
   const editedCount = dirty.lines.length
   const allShown = shown.length > 0 && shown.every(r => sel[r.employee_id])
+
+  // ── ASK THE SERVER WHO IS BEING PAID ────────────────────────────────────────────────────────────
+  // Debounced, because ticking three boxes must not be three round trips. The REQUEST carries the
+  // page's own facts — the ticked ids, the ids the chip has left on screen, and the standard filter
+  // bar's values — because the server must answer over exactly the rows being looked at; it is not
+  // allowed to guess any of them (`payroll_dispatch_set` takes them as required arguments).
+  const selKey = selIds.slice().sort().join(',')
+  const visKey = shown.map(r => r.employee_id).join(',')
+  const canAsk = !!period && ready
+  useEffect(() => {
+    let cancelled = false
+    // Every state write happens in a callback, never in the effect body: a synchronous write here
+    // cascades a render on every keystroke of the filter bar (react-hooks/set-state-in-effect).
+    const t = setTimeout(() => {
+      if (!canAsk || !period) { setDset(null); setDsetErr(''); return }
+      setDsetBusy(true)
+      api('/api/v1/storeops/payroll/approvals/dispatch-set', {
+        method: 'POST',
+        body: JSON.stringify({
+          period_start: period.start, period_end: period.end,
+          employee_ids: selKey ? selKey.split(',') : [],
+          visible_ids: visKey ? visKey.split(',') : [],
+          store_code: f.stores.join(','), market: f.markets.join(','), person: f.reps.join(','),
+        }),
+      }).then((d: DSet | null) => {
+        if (cancelled) return
+        setDset(d || null); setDsetErr(d?.ready === false ? (d?.note || '') : '')
+      }).catch((e: unknown) => {
+        if (cancelled) return
+        setDset(null)
+        setDsetErr((e instanceof Error && e.message)
+          || 'Could not work out who is being paid — the export is held back rather than printing the wrong people.')
+      }).finally(() => { if (!cancelled) setDsetBusy(false) })
+    }, 350)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [canAsk, period, selKey, visKey, f.stores, f.markets, f.reps])
+
+  const payingRows = dset?.included || []
+  const excluded = dset?.excluded || []
 
   async function post(path: string, body: any, okMsg: (d: any) => string, clearIds?: string[]) {
     if (!period) return
@@ -280,14 +344,21 @@ export default function PayrollApprovalsPage() {
     try {
       const d = await api('/api/v1/storeops/payroll/approvals/dispatch', {
         method: 'POST',
-        body: JSON.stringify({ period_start: period.start, period_end: period.end, dry_run: dry }),
+        // THE TICKED ROWS GO WITH THE REQUEST. This used to send no selection at all, so HR's ticks
+        // were discarded and the server fell back to the whole approved period (owner 2026-12-09).
+        body: JSON.stringify({ period_start: period.start, period_end: period.end,
+                               employee_ids: selIds, dry_run: dry }),
       })
+      // THE SERVER'S OWN SENTENCE, never a count dressed up as an outcome. "Sent 0 employee(s) to 0
+      // payer(s)" is what this screen said while nothing had ever been emailed on any tenant.
       if (dry) {
-        const lines = (d.would_send || []).map((x: any) => `${x.label} (${x.to}): ${x.employees} employee(s), ${money(x.pay)}`)
-        setMsg(lines.length ? `Would send — ${lines.join(' · ')}` : 'Nothing to send.')
+        const lines = (d.would_send || []).map((x: any) => `${x.label} (${x.to}): ${x.employees} employee(s)${x.pay == null ? '' : `, ${money(x.pay)}`}`)
+        setMsg(lines.length ? `Would send — ${lines.join(' · ')}` : (d.summary || 'Nothing to send.'))
       } else {
         const ok = (d.sent || []).reduce((a: number, x: any) => a + x.employees, 0)
-        setMsg(`Sent ${ok} employee(s) to ${(d.sent || []).length} payer(s).`)
+        setMsg(ok
+          ? `Sent ${ok} employee(s) to ${(d.sent || []).length} payer(s). ${d.summary || ''}`.trim()
+          : (d.summary || 'Nothing was sent.'))
       }
       const bad = [...(d.unroutable || []).map((x: any) => `${x.name}: ${x.why}`),
                    ...(d.failed || []).map((x: any) => `${x.to}: ${x.error}`)]
@@ -325,6 +396,15 @@ export default function PayrollApprovalsPage() {
     { header: 'Held', field: 'held', get: (r: Row) => (r.held ? 'HELD — not approved' : '') },
     { header: 'Override reason', field: 'override_reason', get: (r: Row) => r.override_reason || '' },
     { header: 'Sent to', field: 'dispatch_to', get: (r: Row) => r.dispatch_to || '' },
+  ]
+
+  // The second sheet of every exported document: who was left out, and why — in the SERVER's words
+  // (`payroll_dispatch_set.REASON_WORDS`), so the paper and the screen cannot explain it differently.
+  const exclCols: ExportColumn[] = [
+    { header: 'Employee', field: 'name', role: 'rep', get: (r: Excluded) => r.name || r.employee_id },
+    { header: 'Employee ID', field: 'employee_id', get: (r: Excluded) => r.employee_id },
+    { header: 'Store', field: 'store', role: 'store', get: (r: Excluded) => r.store || '' },
+    { header: 'Not included because', field: 'why', get: (r: Excluded) => r.why },
   ]
 
   const chips: [string, string, number][] = [
@@ -409,11 +489,27 @@ export default function PayrollApprovalsPage() {
         <button style={{ ...btn, fontSize: 12, padding: '4px 11px' }} disabled={refreshing || busy}
           title="Re-read the rows on screen. Your filters, selection and unsaved figures are kept."
           onClick={() => load()}>{refreshing ? '⟳ Refreshing…' : '⟳ Refresh'}</button>
-        <ReportExportBar title="Payroll — Hours Approval"
-          subtitle={period
-            ? `Pay period ${period.start} to ${period.end}${cycle?.payday ? ` · payable ${cycle.payday}` : ''}`
-            : undefined}
-          columns={cols} rows={shown} />
+        {/* THE DOCUMENT IS THE PAYROLL POPULATION, NOT THE BOARD (owner 2026-12-09). This used to be
+            handed every row of the period, so the downloaded PDF listed everybody in the system
+            while the email to the payer went to the approved few. Both now print the server's one
+            answer, and the document NAMES whoever it left out and why, on its own second sheet. */}
+        {dsetErr
+          ? <span style={{ fontSize: 12, color: 'var(--c-fg-991b1b)', fontWeight: 600 }}
+                  title={dsetErr}>Export held back — who is being paid could not be worked out</span>
+          : <ReportExportBar title="Payroll — Being paid this period"
+              subtitle={period
+                ? `Pay period ${period.start} to ${period.end}${cycle?.payday ? ` · payable ${cycle.payday}` : ''}`
+                  + (dset?.summary ? ` · ${dset.summary}` : '')
+                : dset?.summary}
+              sheets={[
+                { name: 'Being paid', columns: cols, rows: payingRows,
+                  heading: 'Payroll — being paid this pay period',
+                  subheading: dset?.summary || '' },
+                { name: 'Not included', columns: exclCols, rows: excluded,
+                  heading: 'Not included in this payroll, and why',
+                  subheading: 'Every row of the pay period that is NOT in the list above, with the reason.',
+                  pageBreakBefore: true },
+              ]} />}
       </div>
 
       <div style={{ ...card, padding: 0, marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -446,6 +542,27 @@ export default function PayrollApprovalsPage() {
           <button style={{ ...btnP, opacity: busy ? 0.5 : 1 }} disabled={busy} onClick={() => {
             if (window.confirm('Send each payer the employees they pay? Only fully-approved (or overridden) rows go.')) dispatch(false)
           }}>📤 Send to payers</button>
+        </div>
+        {/* THE POPULATION, SAID OUT LOUD, so nobody has to guess what Send or Download will cover.
+            Owner 2026-12-09: the ticks and the thing that got paid were two different facts. This is
+            the server's own sentence about the rows on screen right now (index §STOREOPS-18). */}
+        <div style={{ padding: '0 14px 10px', fontSize: 12.5, color: 'var(--text2)', width: '100%' }}>
+          <b>Who gets paid:</b>{' '}
+          {selIds.length
+            ? `the ${selIds.length} row(s) ticked above`
+            : 'nothing is ticked, so every approved row of this pay period'}
+          {' — '}
+          {dsetErr
+            ? <span style={{ color: 'var(--c-fg-991b1b)', fontWeight: 600 }}>{dsetErr}</span>
+            : dsetBusy && !dset
+              ? 'working it out…'
+              : <span>{dset?.summary || '—'}</span>}
+          {!dsetErr && !!excluded.length && (
+            <span style={{ color: 'var(--text3)' }}>
+              {' '}The downloaded PDF/Excel carries the same list, plus a second sheet naming all{' '}
+              {excluded.length} row(s) it leaves out.
+            </span>
+          )}
         </div>
       </div>
 

@@ -482,6 +482,7 @@ the Runs on column is how you can tell.
 | `harness_payout_structure.py` | `carrier-vocab-guard.yml` | Boost payout terms — one home for the rates, and the employee PDF prints them (DB-free) (`boost-payout-terms`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payroll_approval_save.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payroll_data_flow.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_payroll_dispatch_set.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payroll_employer_cost.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payroll_expenses.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_payroll_expenses_router_integration.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |

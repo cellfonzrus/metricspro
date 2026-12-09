@@ -260,6 +260,7 @@ Primary code homes:
 | STOREOPS-15 | **Scheduling a store-week is a flow somebody can leave halfway, and the week is the tenant's own** | "...and then simlar workflow for scheduling", said of the daily-closing workflow a new person can start and come back to. What are the steps for ONE store in ONE week, where does somebody pick up, what does "the week" mean for a tenant that does not start it on a Monday, and how is a day with nobody on it reported when nothing in the platform declares which days a store opens? |
 | STOREOPS-16 | **Running a pay period is a flow somebody can leave halfway, and the gate it shows is the run's own** | "...and simlar workflow for runnign the payroll with paying attention to details". What are the checks for ONE store in ONE pay period, where does somebody pick up, how does a surface show "ready" without ever disagreeing with the run's own refusal, and what can it honestly say about a run whose record is kept by month rather than by pay period? |
 | STOREOPS-17 | **A work week belongs to a market, and which days a store opens is declarable** | "Work week for all companies starts on a Monday and the nds kn a Sunday , luxelink Chicago stores start on Thursday and end on Wednesday , luxelink ny stores are Monday to Sunday" and "All store open 7 days a week". Which seven days is THIS STORE's week when its tenant has one answer and its markets need two, which days is it expected to be covered, and how does a board holding more than one week avoid implying one? |
+| STOREOPS-18 | **What the person ticks on the payroll board is what gets paid** | "Payroll report to payroll company is not getting transmitted thru email ... also the payroll report for teh pdf to be downloaded shoudl only be for eth people whoia re checked off as to be paid ,, the report comes for all people whoa re int eh system" — two unrelated facts each answered "who is being paid in this period" and they disagreed: the tick boxes (which the export bar and the send request both IGNORED) and the DM+HR approval state (which the send REQUIRED and the export never mentioned). So the downloaded document printed everybody, the email sent nobody on any tenant ever, and the screen narrated the refusal as "Sent 0 employee(s)". Who decides the population, what makes the PDF and the email the same one, and what does a surface say when nobody can be paid? |
 | CORE-51 | **"How far through is this flow, and where do I pick it up" has one home** | Three flows were asked for in one sentence (employee setup, scheduling, running payroll). Answering the rail, the lamps, the resume and the progress count once per flow is three homes for one question, and the third copy drifts. Who owns a step's status, what makes a missing answer a refusal rather than a silent "not started", and what fails the build when a fourth copy appears? |
 | CORE-52 | **A derivation that answers five for a 1,558-path app has not found the routes** | The in-process control built so that a declared-public link can never be locked out again was sweeping FIVE paths — the docs pages and `/health` — of the 21 declared-public GETs the app really serves, and its own non-vacuity guard was satisfied by `/health`. Two failures at once, neither with a symptom. Who owns "what paths does this app serve", why does the prefix-stripped answer read as a confident "not declared", and what fails the build when a control's derivation goes vacuous? |
 | CORE-53 | **"Did the door open" and "whose rows came out" are two questions, and the second one can be unaskable** | The probe's cross-tenant read refused to judge a body when no marker named another tenant's content; the rep's OWN surface fell through to `ok` on the same input, though the function's docstring promises an empty marker set is never read as clean. One branch honoured the rule and the other did not — with no symptom, because it only bites when exactly ONE tenant is declared, which is the state the platform enters the moment the first tenant's test accounts exist. What makes an answer judgeable at all, and why is that asked per-branch rather than up front? |
@@ -8029,6 +8030,8 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `POST /notify/send`, `POST /notify/run-due` → report keys `storeops_payroll` / `storeops_hours_approval` / `storeops_payroll_tax` / `storeops_payroll_expenses` / `storeops_attendance` / `storeops_lateness` (W3 scheduled workforce reports) | `notify/router.py` `_dispatch` → `report_registry.build_payload` → `notify/workforce_reports.py` builders | §14 W3 |
 | `GET /storeops/payroll-raw` (payroll-tax page inputs; mig-434 pay gate, FAIL-CLOSED 403 — ALL-money feed, §19.12 closed 2026-09-01; route `payroll_raw_route`, shared `payroll_raw()` stays ungated for pre-gated in-process callers) | `storeops/router.py` (`payroll_raw_route`) | §14 W3 |
 | `GET /storeops/payroll-expenses/{period}`, `GET /storeops/payroll/approvals`, `GET /storeops/timeclock/attendance-exceptions`, `GET /storeops/accountability` | `storeops/router.py:7703` / `payroll_approval.py:469` / `storeops/router.py:4294` / `:4318` | §14 W3 |
+| `POST /storeops/payroll/approvals/dispatch-set` — WHO IS BEING PAID for this pay period, and every row it leaves out with the reason, SENDING AND WRITING NOTHING. What the board's PDF / Excel / Print / email-a-report bar exports, so the downloadable document and the statement the payroll company receives are one population from one source. Manager-readable (an export is not an admin action); rows come back through `list_approvals`, so org scoping, span scoping and the pay-visibility gate apply exactly as on screen | `storeops/payroll_approval.py::dispatch_set` → `_dispatch_set` → `storeops/payroll_dispatch_set.build` | §STOREOPS-18 |
+| `POST /storeops/payroll/approvals/dispatch` (admin/HR only) — emails each payer THEIR people. Now dereferences the same one home: the ticked `employee_ids` are passed through, an empty population returns `nothing_sent` with its reasons in words instead of a send it did not make, and the subject names a PAY PERIOD rather than a week | `storeops/payroll_approval.py::dispatch` → `storeops/payroll_dispatch_set.build` → `notify/channels/email_resend.send_email` (purpose `payroll_disbursement`) | §STOREOPS-18 |
 | `GET /storeops/payroll-expenses/{period}` + `POST /storeops/payroll-expenses/run/{period}` — salary→expenses keys `gross_label`/`gross_cells`/`gross_stores`/`gross_withheld`/`gross_unbound`/`gross_totals` (the `payroll_gross` system line; three-state hours, canonical store fold, withhold-don't-zero) | `storeops/router.py` `_salary_expense_gather` → `storeops/salary_expense.py`; money from `get_payroll_by_store` (never recomputed) | §14s |
 | `GET/PUT /storeops/store-lease`, `PUT /storeops/store-lease/tenant-defaults`, `POST /storeops/store-lease/doc`, `GET /storeops/store-lease/doc-url` + `/doc-view` (ALL gated fail-closed by `store_lease.can_see_lease` — mig 946 lease/landlord/ACH/insurance + document versions) | `storeops/router.py` (`get_store_lease`/`put_store_lease`/`put_lease_tenant_defaults`/`upload_store_lease_doc`/`store_lease_doc_url`/`store_lease_doc_view`) | §14 mig 946 |
 | `GET/POST/PUT/DELETE /storeops/insurance-policies`, `PUT /storeops/insurance-policies/stores`, `POST /storeops/insurance-policies/doc` (one policy, many stores — ALL gated `can_see_lease`) | `storeops/router.py` (`list_insurance_policies`/`create_insurance_policy`/`update_insurance_policy`/`delete_insurance_policy`/`set_insurance_policy_stores`/`upload_insurance_policy_doc`) | §14 migs 964-967 |
@@ -8467,6 +8470,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | DM visit quota attainment | `storeops.dm_visit_assignment` + `storeops.store_visits` vs `storeops.tenants.dm_visit_quota_per_day` | `storevisit/visit_plan.quota_status` — required / assigned / completed / shortfall per (DM × day); a store logged twice is ONE visit, and a visit to an unassigned store still counts (§47.17) |
 | store visit priority score | the Daily Targets store summary + `commcalc.kpi_actual`, through `targets_engine.attainment_fraction` | `storevisit/visit_plan.rank_stores` — Σ weight × deficit over the tenant's `dm_visit_priority_rule` rows; a store with no target scores NEITHER 0% nor 100% and sorts last (§47.17) |
 | target attainment % | `commcalc.targets` vs the period's actuals | `targets_engine.attainment_pct` — **THE one formula**, dereferenced by `aggregate_stores` (the area roll-up) and by the DM visit plan; no target returns `None`, never 0% or 100% |
+| **Who is being PAID out of this pay period, and why not the rest?** | the board's own rows for the period, the EXPLICIT tick-box selection, and the resolved payer for each row — three facts the caller must bring; nothing is defaulted on its behalf | `storeops/payroll_dispatch_set.build` — **THE one home**, pure and DB-free. The ticked rows when anything is ticked, every payable row when nothing is (`selection_mode` says which); every other row NAMED with a reason (`not_on_screen` / `not_selected` / `not_payable` / `unroutable` / `not_on_board`) and the words a human reads. An empty population is a first-class answer with its reasons — never a quiet zero and never a send that did not happen. Dereferenced by `POST /storeops/payroll/approvals/dispatch` (the email to the payroll company) and `POST /storeops/payroll/approvals/dispatch-set` (the board's PDF / Excel / Print / email export). Lock: `harness_payroll_dispatch_set.py` (§STOREOPS-18) |
 
 ## 19. Known gaps & inert config
 
@@ -27978,6 +27982,7 @@ status word rather than a blank that reads as nil.
 | STOREOPS-15 | storeops, core, notify |
 | STOREOPS-16 | storeops, core |
 | STOREOPS-17 | storeops, core, notify |
+| STOREOPS-18 | storeops, notify |
 | CORE-56 | core |
 | CORE-57 | core, supply |
 | CORE-58 | core, storeops |
@@ -57386,6 +57391,118 @@ store is in) § §13e (a second spelling is a phantom entity) § §CORE-39 (the 
 scheduling board shows while the week start is undeclared) § mig 085 (the tenant column this widens).
 
 ---
+
+## §STOREOPS-18. WHAT THE PERSON TICKS ON THE PAYROLL BOARD IS WHAT GETS PAID (owner report 2026-12-09)
+
+Owner, verbatim: *"Payroll report to payroll company is not getting transmitted thru email for ny
+logirtiocs, also the payroll report for teh pdf to be downloaded shoudl only be for eth people whoia
+re checked off as to be paid ,, the report comes for all people whoa re int eh system, fix asap"*.
+
+**Module:** `backend/app/modules/storeops/payroll_dispatch_set.py` (`build`, `summary`,
+`selection_mode`, `REASON_WORDS` — the one home) · `backend/app/modules/storeops/payroll_approval.py`
+(`dispatch_set`, `_dispatch_set`, `_routing_for`, `dispatch`, `_statement_html`) ·
+`backend/app/modules/notify/channels/email_resend.py` (the send site, unchanged)
+**Surface:** `frontend/src/app/(platform)/storeops/payroll/approvals/page.tsx`
+**Lock:** `backend/harness_payroll_dispatch_set.py` — 75 checks, DB-free, run by `carrier-vocab-guard.yml`
+**Tests:** `backend/tests/unit/test_who_is_paid_is_what_was_ticked.py` (23) ·
+`backend/tests/integration/test_payroll_dispatch_set_endpoint.py` (18, four tenant shapes)
+**Migration:** none. Every fact this needs is already stored.
+
+### STOREOPS-18.1 THE CLASS — two facts answering one question
+
+**What the person CHECKS OFF on the payroll board was not the thing that got paid.** Two unrelated
+facts each answered *"who is being paid in this pay period"*, and they disagreed:
+
+| | the tick boxes | the DM+HR approval state |
+|---|---|---|
+| the PDF / Excel / Print / email export | **IGNORED** — the bar was handed every row of the period | **IGNORED** — a held row printed like any other |
+| the email to the payroll company | **IGNORED** — the request carried no `employee_ids` at all | **REQUIRED** — only fully-approved or overridden rows were grouped |
+
+So the downloadable document printed everybody in the system, the email sent nobody, and neither
+population was the one that had been ticked. Three answers to one question is the duplicate defect
+the index rules already forbid; here two of the three were wrong in opposite directions.
+
+**And a refusal was narrated as a send.** When nothing could be sent the server already knew why — it
+returned `held` and `unroutable` — and the screen threw both away to print
+`Sent ${ok} employee(s) to ${n} payer(s)` with `ok = 0`. Same class as §NOTIFY-02 and §19.36: a missed
+gate is not a zero, and a population nobody measured is not a population.
+
+### STOREOPS-18.2 Measured on production before the fix (read-only, 2026-12-09)
+
+| what was asked | what the live data said |
+|---|---|
+| has this endpoint ever sent anything? | `notify.send_log` holds **no** row with `report_key='payroll_disbursement'` for **any** org, ever. `email_resend.send_email` records every attempt there, so the send had never been *attempted* on any tenant since it shipped |
+| has any row ever been dispatched? | `storeops.payroll_approval.dispatch_status` is `'none'` on **every row of every org** |
+| the reporting tenant | exactly **ONE** approval row ever: one employee, one fortnight, `dm_status='pending'`, `hr_status='pending'`, adjustment −16 h. **Zero rows payable**, so the group loop had no body to run — while its board lists **11 active employees and 86 punches**, which is the "report comes for all people" that was being downloaded |
+| was routing the problem there? | **No.** That tenant has a default payer (kind `accounting`, with an email). Two other tenants do too |
+| is routing the problem anywhere? | **Yes, for a whole tenant:** one live tenant has **two payers and NEITHER is flagged default**, so every one of its rows resolves to nobody. Reported as silence before this change |
+| is there a scheduled payroll email? | No `notify.report_config` / `notify.subscriptions` row exists for any payroll report key on any org. HR pressing **Send to payers** is the ONLY route to the payroll company |
+
+**So this was never one tenant's defect.** The tenant that reported it is where it was noticed; the
+mechanism was dead on all four.
+
+### STOREOPS-18.3 THE FIX — one home, dereferenced by both surfaces
+
+`payroll_dispatch_set.build(rows, *, selection, visible, routing)` is the ONE answer to "who is being
+paid, and for every excluded row, why". It is pure, stdlib-only and DB-free, so it is provable without
+a database, and it decides over the rows it is handed — it reads nothing and therefore can leak
+nothing.
+
+- **The three facts are REQUIRED keyword arguments with no defaults.** A caller that has not asked the
+  board who was ticked **cannot answer**. This is the house rule from the 2026-10-30 directive applied
+  to a selection rather than a vocabulary: a default that stands in for the caller's own facts is how
+  one population silently became another.
+- **Selection semantics, stated on screen so nobody guesses:** the ticked rows when anything is
+  ticked; otherwise every payable row of the period. `selection_mode` publishes which one is in force,
+  and the board prints it above the Send button.
+- **An excluded row is NAMED, never dropped** — `not_on_screen`, `not_selected`, `not_payable`,
+  `unroutable`, `not_on_board` — each with the words a human reads (`REASON_WORDS`, one home for those
+  too, so the PDF, the screen banner, the emailed statement and the API answer cannot explain the same
+  exclusion differently). The first gate a row fails is the reason reported, because that is the first
+  thing the reviewer would have to change.
+- **An empty population is a first-class answer** carrying its reasons in words. `dispatch` returns
+  `nothing_sent: true` with `summary` and never attempts a send; it does not 400, because a 400 loses
+  the reasons behind a red banner.
+- **I/O stays outside the decision.** `payroll_approval._routing_for` resolves the payer per row
+  (explicit override → the store's default → the org default, then the recipient) and hands
+  `{employee_id: {email, label, why}}` in. A row that resolves to nobody carries the reason, so the
+  no-default-payer tenant is TOLD what to go and set instead of being answered with a quiet zero.
+- **One population, two documents.** `POST /storeops/payroll/approvals/dispatch-set` answers the same
+  question for the board's export bar (manager-readable; an export is not an admin action), and the
+  exported document carries a SECOND SHEET naming every row it left out and why. The emailed statement
+  carries the same `summary` sentence in its header, so the payroll company can see whether the list is
+  the whole approved population or read why it is not.
+- **Both rows and gates come through `list_approvals`**, so org scoping, span scoping and the
+  pay-visibility gate apply exactly as they do on screen. Withheld pay reports `None`, never a
+  measured-looking `$0.00` (§CORE-17 "withhold, don't zero").
+- **A fortnight is not a week.** The statement's subject now names the pay period, the same correction
+  the board's own heading already carried.
+
+### STOREOPS-18.4 THE LOCK — it cannot un-wire, and a second copy fails the build
+
+`harness_payroll_dispatch_set.py` fails the build when:
+
+| | |
+|---|---|
+| A | the pure rule stops being the rule (selection semantics, named exclusions, precedence, the required-argument contract) |
+| B | the regression returns: the exported population equals the board's row count, or an impossible send reports a send |
+| C | a tenant shape stops getting its own answer, or one tenant's ticked id pulls another's row in |
+| D | `dispatch` stops passing the selection through, attempts a send with an empty population, or blends two payers into one statement |
+| E | the dispatch body partitions the rows again (`r["payable"]`, `_payer_recipient`), the page is handed the whole board again, the send drops the ticks, the screen prints a count as an outcome, a second copy of any reason word appears anywhere in the tree, or the one home stops being pure |
+| Z | **negative controls** — each lock is planted with the PRE-FIX shape and must go red |
+
+### STOREOPS-18.5 What it does NOT fix, said plainly
+
+**Hours still have to be approved.** The reporting tenant's payroll will reach its payer the moment
+its rows are DM-approved and then HR-approved — not before, and nothing here lowers that bar: it is
+the owner's own 2026-08-10 chain. What changed is that the board now SAYS so, in words, instead of
+reporting a send that never happened. A tenant whose period is unapproved reads *"Nobody is being paid
+from this pay period — N not approved yet"*, with the N rows named.
+
+Cross-ref §STOREOPS-01 (the board this sits on, and its save path) · §14 W3 (the scheduled workforce
+reports, which have no payroll-disbursement subscription) · §NOTIFY-02 (a send's record is not a
+reliable account of what it did) · §3c / RULE FOUR (the shared export bar) · §CORE-01.5 (the section
+register).
 
 ## §CORE-52. WHAT PATHS THIS APP SERVES HAS ONE HOME, AND A CONTROL STATES ITS OWN FLOOR (measured 2026-11-26)
 
