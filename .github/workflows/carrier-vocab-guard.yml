@@ -3339,6 +3339,26 @@ jobs:
         shell: bash
         run: python3 harness_plan_dates_every_selection_path.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # A STORED 1.0 IS A NOT-APPLICABLE, NOT A SCORE (index §COMMCALC-114). Its OWN job rather than a
+  # step inside another: this rule guards what a rep is TOLD about their own pay on nine surfaces,
+  # and a shared step's `tail` can hide a verdict. Two harnesses — the proof that the three answers
+  # are right, and the lock that `tier * 100` cannot come back to the browser.
+  rep-tier-display-lock:
+    name: A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-114)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Run the tier-display proof (select_top_tier, the distance to the top band, and the three answers — a KPI tenant's real score, a plan tenant's bands, and a plan with no bands saying so)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_rep_tier_display.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the tier-display lock (the one homes are ASKED, the router STAMPS the block, the cross-language sentences agree, and `tier * 100` lives in lib/tierDisplay.ts alone)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_rep_tier_display_lock.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
+
   # THE MONTH REVIEW PACK PROOF (index §COMMCALC-103) proves the pure half — the window and its
   # part-finished-month default, the TWO comparability floors (absolute 0.10 AND half the window
   # median, pinned against the LIVE LuxeLink NY ratios so that exactly October is refused), the

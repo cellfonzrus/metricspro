@@ -181,3 +181,18 @@ def test_every_band_message_comes_from_plan_productivity(prod_ladder, acc_ladder
     d = TT.tier_display(plan_row(prod_ladder, acc_ladder), stored_tier=1.0, tier_source="plan")
     allowed = set(PP.REASONS.values()) | {TT.NO_LADDER_MESSAGE}
     assert all(b["message"] in allowed for b in d["bands"])
+
+
+def test_the_share_of_the_way_to_the_top_is_served_not_computed_by_a_surface(prod_ladder):
+    """A progress bar is what a rep-facing surface is most tempted to work out for itself, and the
+    moment two surfaces do it they disagree about what "nearly there" means."""
+    assert TT.standing(prod_ladder, measured(24.0))["to_top_pct"] == 0.8
+    assert TT.standing(prod_ladder, measured(31.0))["to_top_pct"] == 1.0
+    assert TT.standing(prod_ladder, measured(900.0))["to_top_pct"] == 1.0, "never over 1"
+    assert TT.standing(prod_ladder, unmeasured())["to_top_pct"] is None
+    assert TT.standing([], measured(24.0))["to_top_pct"] is None
+
+
+def test_a_single_band_ladder_has_nothing_to_climb():
+    lad = TT.ladder([band(0, mult=1.0)], metric_key="boxes_per_100_hours")
+    assert TT.standing(lad, measured(4.0))["to_top_pct"] == 1.0, "not a 0/0, and not 0%"

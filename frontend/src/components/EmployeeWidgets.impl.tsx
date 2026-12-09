@@ -14,6 +14,7 @@ import {
 import { targetState } from '@/lib/target-state'
 import { useTargetAxis } from '@/lib/target-axis'
 import ScreenLink from '@/components/ScreenLink'
+import { kpiTierPct, tierBadge, tierBands, topTierBarPct } from '@/lib/tierDisplay'
 
 // Shared employee widget grid — rendered by BOTH the admin /employee dashboard (pick-anyone) and the
 // self-service kiosk /portal (scoped to the signed-in employee). Pure presentation: the caller fetches
@@ -110,7 +111,8 @@ type ReturnRow = {
   due_declared?: boolean
 }
 
-export default function EmployeeWidgets({ data, coach, repTargets }: { data: any; coach: any; repTargets: any }) {
+export default function EmployeeWidgets({ data, coach, repTargets, tierStanding }:
+  { data: any; coach: any; repTargets: any; tierStanding?: any }) {
   // The tenant's target axis for this period, so "My Targets" shows every category the rep is
   // actually measured on rather than the four sales ones.
   const { cats: targetCats } = useTargetAxis(String(data?.period || ''))
@@ -120,8 +122,19 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
 
   // commission trend (oldest→newest, last 8 periods)
   const trend = (data?.commission_tracking || []).slice(-8).map((r: any) => ({
-    name: shortPeriod(r.period), payout: Number(r.total_payout || 0), tier: Math.round((r.tier || 0) * 100),
+    // `tier` here is a KPI SCORE or nothing at all — `kpiTierPct` returns null for a plan
+    // tenant's 1.0 not-applicable rather than 100 (§COMMCALC-114).
+    name: shortPeriod(r.period), payout: Number(r.total_payout || 0), tier: kpiTierPct(r),
   }))
+  // ★ WHICH BANDS I AM ON, AND HOW FAR TO THE TOP (owner 2026-12-09, §COMMCALC-114) ★
+  // `tierStanding` is this rep's own row from GET /rep-tier-targets/{period}, which self-scopes to
+  // the caller. Every band number, payout, distance and bar width below is READ off it; this file
+  // computes none of them. With no row served, `tierBadge` answers from the stored provenance alone
+  // and gives a dash rather than the 100% the owner was shown.
+  const myTier = tierBadge(tierStanding?.tier_display, c)
+  const myBands = tierBands(tierStanding?.tier_display)
+  const reportCardPct = kpiTierPct({ tier: data?.report_card?.tier, tier_source: c?.tier_source })
+
   // kpi bars
   const kpiData = KPIS.map(d => {
     const v = (c?.kpi_values || data?.report_card?.kpi_values || {})[d.k]
@@ -237,8 +250,14 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
         </Card>
       )}
 
+      {/* ★ THE BADGE THE OWNER SAW READING "tier 100%" (2026-12-09, §COMMCALC-114) ★ It now
+          carries the rep's real bands when the server composed them, the KPI score when that is
+          what the stored tier is, and a dash — with the server's own sentence on hover — when
+          there is no score to show. Never "100%" for a plan tenant. */}
       {on('commission') && (
-        <Card title="Incentive Earned" icon="💰" right={c ? <span className="badge" style={{ fontSize: 11 }}>tier {Math.round((c.tier || 0) * 100)}%</span> : null}>
+        <Card title="Incentive Earned" icon="💰" right={c
+          ? <span className="badge" style={{ fontSize: 11 }} title={myTier.title}>{myTier.text}</span>
+          : null}>
           {c ? (
             <>
               <div style={{ textAlign: 'center', marginBottom: 12 }}>
@@ -283,7 +302,7 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
                   </tr>
                   <tr>
                     <td style={{ padding: '4px 4px', color: 'var(--text2)' }}>× Tier{c.tier_source ? ` (${c.tier_source})` : ''}</td>
-                    <td style={{ padding: '4px 4px', textAlign: 'right' }}>{Math.round((c.tier || 0) * 100)}%</td>
+                    <td style={{ padding: '4px 4px', textAlign: 'right' }} title={myTier.title}>{myTier.text}</td>
                   </tr>
                   {Number(c.chargeback_deduction || 0) > 0 && (
                     <tr><td style={{ padding: '4px 4px', color: 'var(--c-fg-b42318)' }}>− Chargebacks</td><td style={{ padding: '4px 4px', textAlign: 'right', color: 'var(--c-fg-b42318)' }}>−{fmt(c.chargeback_deduction)}</td></tr>
@@ -316,8 +335,61 @@ export default function EmployeeWidgets({ data, coach, repTargets }: { data: any
         </Card>
       )}
 
+      {/* ══ HOW FAR AM I FROM THE TOP TIER (owner 2026-12-09, §COMMCALC-114) ══════════════════
+          *"the employee dashboard shoudl show them how far they are from reaching teh top tier"*.
+          Every figure here is served: the band number and its denominator, what the band pays, the
+          distance to the top band and the bar's own width (`to_top_pct`). A progress bar is the one
+          thing a rep-facing surface is most tempted to work out for itself, and the moment two
+          surfaces do it they disagree about what "nearly there" means — so it has one home, beside
+          the band it is a share of. A rep the ladder could not measure is told the reason and given
+          NO distance: nothing is estimated in place of a measurement (§COMMCALC-87.4). */}
+      {myBands.length > 0 && (
+        <Card title="Your tiers" icon="🪜" right={<span className="badge" style={{ fontSize: 11 }}>{myTier.text}</span>}>
+          <div style={{ display: 'grid', gap: 14 }}>
+            {myBands.map(b => (
+              <div key={b.what}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>{b.what}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text3)' }}>
+                    {b.tier !== null ? `Tier ${b.tier} of ${b.of}` : 'not measured'}
+                  </span>
+                </div>
+                {b.measured && b.tier !== null ? (
+                  <>
+                    <div style={{ background: 'var(--surface2)', borderRadius: 4, height: 8, overflow: 'hidden', margin: '6px 0 4px' }}>
+                      <div style={{
+                        background: b.at_top ? 'var(--c-fg-16a34a)' : 'var(--accent)', height: '100%',
+                        borderRadius: 4, width: `${topTierBarPct(b) ?? 0}%`, transition: 'width 0.5s',
+                      }} />
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text2)' }}>
+                      {b.at_top
+                        ? <>🏆 You are on the top tier{b.label ? <> — {b.label}</> : null}.</>
+                        : <>
+                            {b.to_top_ratio} more to the top tier
+                            {b.top ? <> (tier {b.top.tier} of {b.of})</> : null}
+                            {b.metric_label ? <>, measured in {b.metric_label.toLowerCase()}</> : null}.
+                            {b.to_next_ratio !== null && b.next
+                              ? <> Next tier {b.next.tier} is {b.to_next_ratio} away.</>
+                              : null}
+                          </>}
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 4 }}>{b.message}</div>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* THE KPI REPORT CARD. Its tier is a SCORE on a KPI-tiered tenant and a not-applicable
+          everywhere else, so the badge falls back to the KPI count rather than to 100%. */}
       {on('report_card') && (
-        <Card title="Report Card" icon="🏅" right={<span className="badge" style={{ fontSize: 11 }}>{Math.round((data.report_card.tier || 0) * 100)}% tier</span>}>
+        <Card title="Report Card" icon="🏅" right={<span className="badge" style={{ fontSize: 11 }}>
+          {reportCardPct !== null ? `${reportCardPct}% tier`
+            : `${data.report_card.kpis_met ?? '—'}/${data.report_card.total_kpis ?? '—'} KPIs`}</span>}>
           <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 12 }}>
             <Stat label="KPIs Met" value={`${data.report_card.kpis_met ?? '—'}/${data.report_card.total_kpis ?? '—'}`} />
             <Stat label="Incentive" value={fmt(data.report_card.commission_earned || 0)} />

@@ -18,7 +18,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 |---|---|---|
 | `access-probe-rotation.yml` | 1 | `schedule`, `workflow_dispatch` |
 | `branch-base-guard.yml` | 1 | `pull_request_target`, `workflow_dispatch` |
-| `carrier-vocab-guard.yml` | 66 | `pull_request`, `push`, `workflow_dispatch` |
+| `carrier-vocab-guard.yml` | 67 | `pull_request`, `push`, `workflow_dispatch` |
 | `data-qa-guard.yml` | 4 | `pull_request`, `push`, `workflow_dispatch` |
 | `deploy-reachability.yml` | 1 | `deployment_status`, `workflow_dispatch` |
 | `deploy-website.yml` | 1 | `push`, `workflow_dispatch` |
@@ -33,7 +33,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 721 gates
+## Gated — 723 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -580,6 +580,8 @@ the Runs on column is how you can tell.
 | `harness_rep_surface.py` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rep_surface_lock.py` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rep_target_breakdown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_rep_tier_display.py` | `carrier-vocab-guard.yml` | A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-114) (`rep-tier-display-lock`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_rep_tier_display_lock.py` | `carrier-vocab-guard.yml` | A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-114) (`rep-tier-display-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rep_tier_targets.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rep_tier_targets_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_report_arrivals.py` | `tests.yml` | A report's landing is declared once and applied everywhere (lock) (`report-landing-lock`) | `pull_request`, `push`, `workflow_dispatch` |

@@ -136,8 +136,23 @@ _storeops_names = {n.strip() for line in _imp for n in line.split(",") if n.stri
 ok("b3b the only storeops names the endpoint imports are the two ACCESS ones — a span is not a "
    "measurement, and nothing else may ride in on that import",
    _storeops_names <= _STOREOPS_OK, ", ".join(sorted(_storeops_names - _STOREOPS_OK)))
-ok("b3c …and the endpoint reaches storeops ONLY through that import, never a table of its own",
-   ENDPOINT.count("storeops") == len(_imp), f"{ENDPOINT.count('storeops')} mentions, {len(_imp)} import(s)")
+# ★ WALKED TO THE NEW ADDRESS, NOT RELAXED (2026-12-09, §COMMCALC-114) ★
+# This was a BARE SUBSTRING COUNT, and it tripped the moment the endpoint read the stored
+# `storeops_name` COLUMN off a commcalc table — which is not a storeops read at all. That is the
+# same proxy weakness this harness already records a few lines above, in the same shape. The repair
+# is to name the two real ways to reach that module and forbid both outside the declared import,
+# which is STRICTLY STRONGER than the count it replaces: a `schema("storeops")` read used to be
+# caught only by a total that any new column name could unbalance in either direction, so the old
+# check could equally have been satisfied by adding a column while sneaking a table read in.
+_SO_SCHEMA = re.findall(r"""schema\(\s*["']storeops["']\s*\)""", ENDPOINT)
+_SO_MODULE = re.findall(r"app\.modules\.storeops", ENDPOINT)
+# every bare `storeops…` token that is NOT the commcalc column `storeops_name`
+_SO_TOKENS = [m.group(0) for m in re.finditer(r"storeops(?!_name\b)\w*", ENDPOINT)]
+ok("b3c …and the endpoint reaches storeops ONLY through that import — no schema read, and no "
+   "other mention of the module than the import itself",
+   not _SO_SCHEMA and len(_SO_MODULE) == len(_imp) and len(_SO_TOKENS) == len(_SO_MODULE),
+   f"schema reads={_SO_SCHEMA}, module refs={len(_SO_MODULE)}, "
+   f"import(s)={len(_imp)}, bare tokens={_SO_TOKENS}")
 ok("b4 the target module itself touches no sales or schedule table",
    not any(t in TGT for t in ("daily_sales_feed", "raw_sales", "shifts", "accessory_config")))
 ok("b5 the hours table is derived from the reps the run measured, not from a literal list",

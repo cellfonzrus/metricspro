@@ -8,7 +8,7 @@
 // the same default export with the same props.
 import dynamic from 'next/dynamic'
 
-export type EmployeeWidgetsProps = { data: any; coach: any; repTargets: any }
+export type EmployeeWidgetsProps = { data: any; coach: any; repTargets: any; tierStanding?: any }
 
 const EmployeeWidgets = dynamic<EmployeeWidgetsProps>(() => import('./EmployeeWidgets.impl'), {
   ssr: false,

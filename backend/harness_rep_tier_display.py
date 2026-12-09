@@ -125,6 +125,19 @@ ok("B7 a one-band ladder makes that band BOTH current and top, with no next",
                                                        metric_key="boxes_per_100_hours"),
                                              measured(4.0))))
 
+ok("B8 ★ the share of the way to the top band is SERVED, so no progress bar is computed twice "
+   "and ends up disagreeing with itself",
+   TT.standing(PROD_LADDER, measured(24.0))["to_top_pct"] == 0.8
+   and TT.standing(PROD_LADDER, measured(31.0))["to_top_pct"] == 1.0
+   and TT.standing(PROD_LADDER, unmeasured())["to_top_pct"] is None
+   and TT.standing([], measured(24.0))["to_top_pct"] is None)
+ok("B9 a single-band ladder has nothing to climb, so a measured rep is ALL the way there — not a "
+   "division by zero and not 0%",
+   TT.standing(TT.ladder([band(0, mult=1.0)], metric_key="boxes_per_100_hours"),
+               measured(4.0))["to_top_pct"] == 1.0)
+ok("B10 the share never exceeds 1 for a rep far above the top band",
+   TT.standing(PROD_LADDER, measured(900.0))["to_top_pct"] == 1.0)
+
 print("\n§C  tier_display — THE THREE ANSWERS, and the 100% that must never come back")
 PLAN_ROW = {"rep": "A", "plan_name": "LuxeLink Performance Plan",
             "standing": TT.standing(PROD_LADDER, measured(24.0)),
@@ -179,7 +192,8 @@ ok("C11 and that rep is still told how many bands there are to aim at",
 _at = TT.tier_display({"standing": TT.standing(PROD_LADDER, measured(31.0)),
                        "rule_standings": []}, stored_tier=1.0, tier_source="plan")
 ok("C12 a rep on the top band is told they are there, rather than shown a target of 0",
-   _at["bands"][0]["at_top"] is True and _at["bands"][0]["to_top_ratio"] is None)
+   _at["bands"][0]["at_top"] is True and _at["bands"][0]["to_top_ratio"] is None
+   and _at["bands"][0]["to_top_pct"] == 1.0)
 
 print("\n§D  the words live HERE, so nine surfaces cannot each invent their own")
 ok("D1 every reason a band carries is one of plan_productivity's own, verbatim",

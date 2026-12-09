@@ -77,6 +77,8 @@ export default function PortalPage() {
   const [dashErr, setDashErr] = useState('')
   const [coach, setCoach] = useState<any>(null)
   const [repTargets, setRepTargets] = useState<any>(null)
+  // this rep's own row from /rep-tier-targets (§COMMCALC-114)
+  const [tierStanding, setTierStanding] = useState<any>(null)
 
   // tabs + manager span (the "My Team" tab only shows if this employee manages an org unit)
   const [tab, setTab] = useState<'dashboard' | 'closing' | 'team' | 'reports' | 'helpdesk' | 'onboarding'>('dashboard')
@@ -373,7 +375,7 @@ export default function PortalPage() {
   // load their widgets (scoped to the signed-in employee)
   useEffect(() => {
     if (!empId) { setDash(null); setDashErr(''); return }
-    setCoach(null); setRepTargets(null); setDashErr('')
+    setCoach(null); setRepTargets(null); setTierStanding(null); setDashErr('')
     api(`/api/v1/core/employee-dashboard?org_id=${ORG_ID}&employee_id=${encodeURIComponent(empId)}`)
       .then((d: any) => {
         setDash(d)
@@ -382,6 +384,12 @@ export default function PortalPage() {
           .then((c: any) => setCoach((c?.reps || [])[0] || null)).catch(() => {})
         if (nm && per && store) api(`/api/v1/commcalc/targets/${encodeURIComponent(per)}/calendar?scope=rep&store_code=${encodeURIComponent(store)}&rep=${encodeURIComponent(nm)}&today=${localToday()}`)
           .then(setRepTargets).catch(() => {})
+        // ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-114) ★ The endpoint
+        // self-scopes: a confined employee is answered with THEIR OWN row whatever `rep` asks for,
+        // so the name below only narrows a manager's read. A failure leaves the badge as a dash with
+        // the server's own sentence — never the 100% the owner was shown.
+        if (nm && per) api(`/api/v1/commcalc/rep-tier-targets/${encodeURIComponent(per)}?org_id=${ORG_ID}&rep=${encodeURIComponent(nm)}`)
+          .then((t: any) => setTierStanding((t?.reps || [])[0] || null)).catch(() => setTierStanding(null))
       }).catch((e: any) => { setDash(null); setDashErr(e?.message || 'Could not load your dashboard.') })
   }, [empId])
 
@@ -568,7 +576,7 @@ export default function PortalPage() {
 
   async function logout() {
     closeCamera()
-    setStatus(null); setRegistered(null); setDash(null); setCoach(null); setRepTargets(null)
+    setStatus(null); setRegistered(null); setDash(null); setCoach(null); setRepTargets(null); setTierStanding(null)
     setMsg(''); setEmail(''); setPassword(''); initedRef.current = false
     await signOut()
   }
@@ -864,7 +872,7 @@ export default function PortalPage() {
 
       {tab === 'dashboard' && (dash
         ? <>
-            <EmployeeWidgets data={dash} coach={coach} repTargets={repTargets} />
+            <EmployeeWidgets data={dash} coach={coach} repTargets={repTargets} tierStanding={tierStanding} />
             <MyChargebacks token={token} />
           </>
         : dashErr

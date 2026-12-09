@@ -31,6 +31,9 @@ export type CommissionRow = {
   storeops_name?: string
   store?: string
   tier?: number
+  // Carried so a reader of this type can see the column exists; this module NEVER prints it. What
+  // goes in the Tier cell is handed in as `tierTextByRep` (§COMMCALC-114).
+  tier_source?: string | null
   kpis_met?: number
   total_kpis?: number
   premium_acts?: number; byod_acts?: number; upgrade_acts?: number
@@ -84,6 +87,11 @@ export type CommissionExportInput = {
    *  the export stays WYSIWYG; absent ⇒ every payload is byte-identical to before this field existed.
    *  Carries NO money and is never summed. */
   ratingByRep?: Record<string, string>
+  /** OPTIONAL, display-only (owner 2026-12-09, §COMMCALC-114): repLabel(row) → what goes in that
+   *  rep's Tier cell, composed on the server and read through `lib/tierDisplay`. Absent ⇒ a dash,
+   *  NEVER the stored `tier`: a plan tenant's 1.0 is a not-applicable and printing it as 100% is
+   *  the defect this field exists to close. Carries no money and is never summed. */
+  tierTextByRep?: Record<string, string>
   /** OPTIONAL (owner 2026-09-25): which multi-month rows the rep's card shows — the page injects THE
    *  predicate (`multimonthRows` over the org's multi-month status, _lib/multimonthOffer.ts) so the export
    *  lists exactly the rows on screen. Absent ⇒ the pre-2026-09-25 rule (the $0 row always offered). */
@@ -110,12 +118,25 @@ function ratingCol(ratingByRep?: Record<string, string>): ExportColumn[] {
   return [{ header: 'Google rating', get: (r: CommissionRow) => ratingByRep[repLabel(r)] || '' }]
 }
 
-function breakdownCols(hasInstallment: boolean, ratingByRep?: Record<string, string>): ExportColumn[] {
+/** What goes in a Tier cell: the text the caller was served, or a dash. NO fallback to `r.tier`. */
+function tierTextOf(r: CommissionRow, tierTextByRep?: Record<string, string>): string {
+  return tierTextByRep?.[repLabel(r)] || '\u2014'
+}
+
+function breakdownCols(hasInstallment: boolean, ratingByRep?: Record<string, string>,
+                       tierTextByRep?: Record<string, string>): ExportColumn[] {
   return [
     { header: 'Rep', get: (r: CommissionRow) => repLabel(r) },
     { header: 'Salesperson', get: (r: CommissionRow) => r.epay_salesperson },
     { header: 'Store', get: (r: CommissionRow) => r.store },
-    { header: 'Tier', get: (r: CommissionRow) => `${Math.round((r.tier || 0) * 100)}%`, align: 'right' },
+    // ★ THE TIER CELL IS HANDED IN, NEVER COMPUTED HERE (owner 2026-12-09, §COMMCALC-114) ★
+    // This cell used to read `Math.round((r.tier || 0) * 100)%`, which printed a PLAN tenant's
+    // stored 1.0 — the identity element of a multiplication the plan engine never performs — as a
+    // full 100% score. Which bands a rep is really on is composed once on the server
+    // (`plan_tier_targets.tier_display`) and read once in the browser (`lib/tierDisplay`); this
+    // module stays dependency-free and prints what it was given, or a dash when it was given
+    // nothing. It must never fall back to the stored number.
+    { header: 'Tier', get: (r: CommissionRow) => tierTextOf(r, tierTextByRep), align: 'right' },
     { header: 'KPIs', get: (r: CommissionRow) => `${r.kpis_met}/${r.total_kpis}`, align: 'right' },
     { header: 'PA', get: (r: CommissionRow) => r.premium_acts, align: 'right' },
     { header: 'BA', get: (r: CommissionRow) => r.byod_acts, align: 'right' },
@@ -157,7 +178,7 @@ export function repChargebacks(r: CommissionRow, chargebacks: ChargebackItem[]) 
 /** The single-rep commission statement. Every sheet is built from `r` alone — no other row is
  *  reachable from here, which is the property the proof harness asserts. */
 function individualSheets(r: CommissionRow, i: CommissionExportInput): ExportPayload['sheets'] {
-  const { isBoost, cfg, period, chargebacks } = i
+  const { isBoost, cfg, period, chargebacks, tierTextByRep } = i
   const rating = i.ratingByRep?.[repLabel(r)] || ''
   const cb = repChargebacks(r, chargebacks)
   const sheets: ExportPayload['sheets'] = []
@@ -173,9 +194,11 @@ function individualSheets(r: CommissionRow, i: CommissionExportInput): ExportPay
       ...(rating ? [{ k: 'Google store rating', v: rating }] : []),
       { k: 'Period', v: period },
       ...(isBoost
-        ? [{ k: 'Tier multiplier', v: `${Math.round((r.tier || 0) * 100)}%` },
+        ? [{ k: 'Tier multiplier', v: tierTextOf(r, tierTextByRep) },
            { k: 'KPIs met', v: `${r.kpis_met}/${r.total_kpis}` }]
-        : [{ k: 'Incentive Plan', v: r.plan_name || '— none assigned —' }]),
+        : [{ k: 'Incentive Plan', v: r.plan_name || '— none assigned —' },
+           // The plan tenant's own answer, in the same place the Boost tenant reads its tier.
+           { k: 'Tier', v: tierTextOf(r, tierTextByRep) }]),
       { k: 'Subtotal (pre-tier)', v: fmt(r.subtotal) },
       { k: 'Total payout', v: fmt(r.total_payout) },
       { k: 'Chargebacks deducted', v: fmt(-cb.deducted) },
@@ -203,7 +226,7 @@ function individualSheets(r: CommissionRow, i: CommissionExportInput): ExportPay
       item: 'ACIMA Lease SPIFF', count: `${Math.round((r.acima_comm || 0) / (cfg.acima_spiff || 25))} txns`,
       rate: `${fmt(cfg.acima_spiff || 25)} each`, amount: r.acima_comm })
     rows.push({ item: 'Subtotal', count: '', rate: '', amount: r.subtotal })
-    rows.push({ item: `× ${Math.round((r.tier || 0) * 100)}% Tier — Total Payout`, count: '', rate: '', amount: r.total_payout })
+    rows.push({ item: `× ${tierTextOf(r, tierTextByRep)} Tier — Total Payout`, count: '', rate: '', amount: r.total_payout })
     sheets.push({ name: 'Line Items', columns: li, rows })
   } else {
     // plan-mode (non-Boost): pay comes from the assigned Commission Plan + the two installment engines
@@ -266,7 +289,8 @@ export function buildCommissionExport(i: CommissionExportInput): ExportPayload {
     filename: `commissions-${isComp ? 'by-line-' : ''}${slug(i.period)}${active ? '-filtered' : ''}`,
     sheets: [{
       name: isComp ? 'Compensation by Line' : 'Rep Payouts',
-      columns: isComp ? compensationCols(i.ratingByRep) : breakdownCols(i.hasInstallment, i.ratingByRep),
+      columns: isComp ? compensationCols(i.ratingByRep)
+        : breakdownCols(i.hasInstallment, i.ratingByRep, i.tierTextByRep),
       rows: i.filtered,
     }],
   }

@@ -27906,6 +27906,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-111 | commcalc |
 | COMMCALC-112 | commcalc |
 | COMMCALC-113 | commcalc |
+| COMMCALC-114 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -65249,3 +65250,146 @@ Cross-references: §COMMCALC-87.10 (the dated resolution and the cutover this ex
 month name with no year is not a period) § §COMMCALC-112 (the sibling family of predicates) §
 §19.18 (a registry whose callers do not dereference it is not a fix) § §CORE-01.5 (the section
 register).
+
+
+## §COMMCALC-114. A STORED 1.0 IS A NOT-APPLICABLE, NOT A SCORE — a rep is shown WHICH BANDS they are on (owner 2026-12-09)
+
+OWNER, verbatim: *"teh rep commision is showing 100% as thier tier on luxelink it shoudl show whioch
+accessory tier they fall under and which activatiomn tier they fall under till todays date, based on
+this the what will i make shoudl also change given the new commission structure, and the employee
+dashboard shoudl show them how far they are from reaching teh top tier"*.
+
+### §COMMCALC-114.1 What was measured first
+
+`commcalc/calculator.py` writes, for every rep of a plan tenant, `tier: 1.0` and
+`tier_source: 'plan'` — under its own comment *"A PLAN TENANT IS NOT KPI-TIERED — `tier` stays 1.0
+and the plan engine sets the money"*. So the 1.0 is the identity element of a multiplication the
+plan engine never performs: the platform's way of saying *this question does not apply here*.
+
+Measured live on org `854f6d7b-…` before anything was written: **every** LuxeLink `rep_commissions`
+row carries `tier 1.0 / tier_source 'plan'`, while the house org's carry `tier 0.5` or `0.75` with
+`tier_source 'dlar'` — a real KPI score. The same column therefore means two different things, and
+nothing on the surfaces that printed it asked which.
+
+### §COMMCALC-114.2 THE CLASS: a not-applicable rendered with the formatter of a score
+
+**Fourteen `tier * 100` sites across eleven frontend files**, all of the shape
+`Math.round((r.tier || 0) * 100) + '%'`. Not one of them consulted `tier_source`, which was in the
+payload the whole time. A LuxeLink rep therefore read "tier 100%" on their own dashboard, in their
+exported statement and in the emailed report, while their REAL standing — which of the plan's
+productivity bands and which of its accessory bands they were in — was already measured by the pay
+path and shown on exactly one page nobody sends them to (§COMMCALC-88).
+
+Two things make this class hide rather than announce itself:
+
+* **100% is a plausible-looking answer.** A blank would have been reported in a week. "Full marks"
+  reads as good news, so it was read as good news for a month.
+* **The default made it look deliberate.** `(r.tier || 0)` and, in the tier-distribution fold,
+  `(r.tier || 0.5)` — a house KPI value standing in for a missing one, which is the per-tenant
+  default RULE TWO bans, written as defensive code.
+
+### §COMMCALC-114.3 Three one-homes, no new sibling derivation
+
+The duplicate check found exactly ONE existing answer to *"which band is this rep on"* —
+`plan_productivity`'s selectors, read through `plan_tier_targets` (§COMMCALC-88) — and this change
+EXTENDS it. No threshold, band count, multiplier or percentage is written in any new line.
+
+* **`plan_productivity.select_top_tier(tiers, value, basis)`** — the third sibling of `select_tier`
+  / `select_next_tier`. Nothing could name the HIGHEST band before, so *"how far am I from the
+  top"* had no home and any dashboard answering it would have compared thresholds itself. **It
+  differs from its siblings on purpose: an UNMEASURED rep still gets the band**, because the highest
+  band is a fact about the PLAN and is answerable when *where am I* is not. The refusal to give such
+  a rep a DISTANCE stays in `plan_tier_targets`, where every other "nothing is estimated in place of
+  a measurement" refusal already lives.
+* **`plan_tier_targets.standing()`** now carries `top`, `at_top`, `to_top_ratio`, `to_top_pct` and
+  `of`. `to_top_ratio` is `None` both for an unmeasured rep and for one already at the top — **not
+  `0.0`**, which reads as a target they have yet to hit. `of` ships so that "tier 2" is never shown
+  without its "of 3". `to_top_pct` is the progress bar's own width, served because a bar is the one
+  thing a rep-facing surface is most tempted to work out for itself, and two surfaces doing it
+  disagree about what "nearly there" means.
+* **`plan_tier_targets.tier_display(rep_row, *, stored_tier, tier_source)`** — THE one answer to
+  "what tier is this rep on", in words, with **three kinds** because there are three cases and no
+  surface may decide which it is in:
+  | kind | when | what it says |
+  |---|---|---|
+  | `kpi` | `tier_source` names a scoring engine (`dlar`) | the percentage the stored tier really is |
+  | `bands` | a plan tenant with ratio ladders | one numbered band per ladder, with the figure behind it, what it pays and the distance to the top |
+  | `no_ladder` | a plan tenant whose plan declares no bands | **says so** — never a borrowed ladder, never 0% (owner directive 2026-10-30) |
+
+  An **absent** `tier_source` yields no percentage either: unknown provenance is not a licence to
+  print the stored number. Every sentence a band carries is one of `plan_productivity.REASONS`,
+  verbatim, so nine surfaces cannot each compose their own explanation of a pay decision.
+
+### §COMMCALC-114.4 What is served, and what it costs
+
+`GET /commcalc/rep-tier-targets/{period}` stamps `tier_display` on every rep row, and serves
+`boxes_for_top_tier` / `more_boxes_to_top` beside the existing `boxes_for_next_tier` /
+`more_boxes_needed`. The stored `tier` / `tier_source` are read ONCE per period, org-scoped; a
+failure to read them logs a WARN and leaves the ladders working rather than taking the page down.
+
+**Measured live.** December 2026, org `854f6d7b-…`: 36 reps, 2 plans, 5.0s — 35 reps report their
+two real bands (`Boxes 1/3 · Accessories 3/3`) and 1 reports no bands (the DM, whose plan declares
+none). November 2026: all 34 report "No bands", because the retired plans carry no ratio rows — the
+honest answer, and the control that matters as much as the fix. Cellular Services (the house org)
+has no plan rows at all for the period, so the endpoint serves it nothing and its KPI percentage
+reaches its surfaces unchanged, which is what should happen.
+
+### §COMMCALC-114.5 The browser reads the answer; it does not compose one
+
+`frontend/src/lib/tierDisplay.ts` is the ONE frontend home. It holds no threshold, no band number
+and no comparison. The only `tier * 100` in it is inside `kpiTierPct`, which **refuses first**
+(`if (isPlanTier(row)) return null`) — so the percentage is reachable only for the tenant it is
+correct for. `isPlanTier` is the single predicate a surface may ask, and the `'plan'` literal and
+the `NOT_A_SCORE_MESSAGE` sentence are asserted byte-identical to the server's, because a
+cross-language copy that drifts is this very defect one language over.
+
+Wired in the same change:
+
+| surface | before | now |
+|---|---|---|
+| Rep Incentive Report table | `100%`, or the bare word "Plan" | the served badge, e.g. `Boxes 1/3 · Accessories 3/3` |
+| its tier-distribution panel | prose saying KPI tiers do not apply | a real band distribution, folded from served band numbers, with the unmeasured counted SEPARATELY (not into band 1) |
+| its drill-down `Tier` column | the stored number | the shared reader's refusal |
+| `/commcalc/reports` badge, hero tile and line-items | `100%` | the served badge; the KPI tile falls back to a dash, never to 100 |
+| the exports (XLSX / CSV / PDF) | `× 100% Tier` | handed the words; `commissionExport.ts` stays dependency-free and refuses with a dash rather than reading `r.tier` |
+| employee dashboard "Incentive Earned" | `tier 100%` | the served badge, with the server's sentence on hover |
+| employee dashboard — NEW "Your tiers" card | nothing | one row per ladder: band of total, what it pays, the distance to the TOP band and a served progress bar |
+| `/my/targets` | the NEXT band only | the next band AND the top band, with the distance, the box target and the bar |
+
+### §COMMCALC-114.6 Locked, and what is EXCUSED rather than fixed
+
+`backend/harness_rep_tier_display_lock.py`, its own CI job `rep-tier-display-lock`. It asserts the
+one homes exist and are ASKED, that the router really STAMPS the block (a registry whose callers do
+not dereference it is not a fix — §19.18, for the fifth time in this repo), that the cross-language
+literals agree, and above all that **`tier * 100` appears under `frontend/src` only in
+`lib/tierDisplay.ts`**. Proved able to go red by planting all three violations.
+
+**EXPLICITLY EXCUSED, with the reason, in the lock's own `EXCUSED` map:** five KPI-ATTAINMENT
+surfaces — `components/VisitCoachingPanel.tsx`, `commcalc/coaching/page.tsx`,
+`commcalc/kpi/page.tsx`, `commcalc/targets/action-plan/page.tsx` and `lib/action-plan-tiles.ts`.
+Their whole subject is *how many KPIs did this rep meet*, their payloads do **not** carry
+`tier_source` today, and refusing the percentage there without that column would blank the
+KPI-tiered tenant those screens exist for — a worse outage than the wrong 100% it would close. The
+follow-up is one line each: serve `tier_source` on `/coaching` (its `cr` is already the
+`rep_commissions` row), on the KPI screens and on the action-plan payloads, then move them behind
+`kpiTierPct` and delete their entries. **The lock fails if an entry goes stale**, so an excuse
+cannot outlive the code it excuses.
+
+### §COMMCALC-114.7 What this does NOT do
+
+No migration. No stored figure changes. Nothing moves money: `tier` is still written as 1.0 and the
+plan engine still sets the pay. This changes only what a reader is TOLD that column means. The
+owner's third ask — *"the what will i make shoudl also change given the new commission structure"* —
+is the pay simulator and the what-if screen, and is not in this change.
+
+Proofs: `backend/harness_rep_tier_display.py` (39 DB-free checks with negative controls),
+`backend/harness_rep_tier_display_lock.py`, `backend/tests/unit/test_rep_tier_display.py` (23),
+`backend/tests/integration/test_rep_tier_display_endpoint.py` (10, both tenants, non-vacuous
+cross-tenant control).
+
+Cross-references: §COMMCALC-88 (the ladder, the label-disagreement report and the unmeasured roster
+this extends) § §COMMCALC-87.4 (a rep whose hours cannot be measured gets no fabricated target) §
+§COMMCALC-87.11 (which of their sales count as a box) § §COMMCALC-113 (a plan's end date binds every
+selection path — the change that made December resolve correctly in the first place) § §CORE-73 (the
+owner's name never appears in a declaration) § §19.18 (a registry whose callers do not dereference
+it) § §CORE-01.5 (the section register).

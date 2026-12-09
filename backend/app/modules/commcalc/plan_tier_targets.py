@@ -131,7 +131,11 @@ def ladder_metric(ladder_rows, metrics):
 
 # ── WHERE THIS REP STANDS, AND WHAT THE NEXT BAND COSTS ───────────────────────────────────────────
 def standing(ladder_rows, measurement):
-    """`{basis, value, tier, current, next, to_next_ratio, top, at_top, to_top_ratio, message}`. PURE.
+    """`{basis, value, tier, current, next, to_next_ratio, top, at_top,
+    to_top_ratio, to_top_pct, of, message}`. PURE. `of` is how many bands the ladder has, so
+    "tier 2" is never shown without its "of 3" — a band number without its denominator is the same
+    half-fact as a KPI score of "0". `to_top_pct` is the share of the way to the top band, served so
+    that no rep-facing progress bar is computed twice and disagrees with itself.
 
     ★ `top` / `at_top` / `to_top_ratio` ANSWER THE OWNER'S 2026-12-09 ASK ★ — *"the employee
     dashboard shoudl show them how far they are from reaching teh top tier"*. `top` is
@@ -153,7 +157,7 @@ def standing(ladder_rows, measurement):
     if not rows:
         return {"basis": NO_LADDER, "value": None, "tier": None, "current": None, "next": None,
                 "to_next_ratio": None, "top": None, "at_top": None, "to_top_ratio": None,
-                "of": 0, "message": NO_LADDER_MESSAGE}
+                "to_top_pct": None, "of": 0, "message": NO_LADDER_MESSAGE}
     m = measurement or {}
     basis, value = m.get("basis"), m.get("value")
     top, _twhy = PP.select_top_tier(rows, value, basis)
@@ -164,7 +168,8 @@ def standing(ladder_rows, measurement):
                 "next": rows[0], "to_next_ratio": None,
                 # …and so is the LAST one. `at_top` stays None rather than False: we do not know
                 # whether they are on it, and False would be an assertion we cannot make.
-                "top": top, "at_top": None, "to_top_ratio": None, "of": len(rows),
+                "top": top, "at_top": None, "to_top_ratio": None, "to_top_pct": None,
+                "of": len(rows),
                 "message": (m.get("reason") or NOT_MEASURED_MESSAGE)}
     # ★ THE BAND IS CHOSEN BY THE PAY PATH'S OWN SELECTOR, NEVER BY A COMPARISON HERE ★
     # `select_tier` is the function that decides which band a figure lands in for PAY, and
@@ -181,7 +186,8 @@ def standing(ladder_rows, measurement):
                 "next": rows[0],
                 "to_next_ratio": _round_up_gap(rows[0].get("min_ratio"), value),
                 "top": top, "at_top": False,
-                "to_top_ratio": _round_up_gap((top or {}).get("min_ratio"), value), "of": len(rows),
+                "to_top_ratio": _round_up_gap((top or {}).get("min_ratio"), value),
+                "to_top_pct": _top_share(top, value), "of": len(rows),
                 "message": PP.REASONS[PP.BELOW_LOWEST_TIER]}
     _at_top = bool(top) and cur.get("tier") == top.get("tier")
     return {"basis": PP.MEASURED, "value": value, "tier": cur.get("tier"), "current": cur,
@@ -191,8 +197,25 @@ def standing(ladder_rows, measurement):
             # NOT 0.0 for a rep already there: a distance of zero reads as a target they have yet to
             # hit. They have no distance to the top, which is a different fact and is spelled None.
             "to_top_ratio": (None if _at_top else _round_up_gap((top or {}).get("min_ratio"), value)),
+            "to_top_pct": (1.0 if _at_top else _top_share(top, value)),
             "of": len(rows),
             "message": PP.REASONS[PP.MEASURED]}
+
+
+def _top_share(top, value):
+    """How far along to the TOP band, 0..1, or None when it cannot be said. PURE.
+
+    A progress bar is the one thing a rep-facing surface is most tempted to work out for itself, and
+    the moment two surfaces do it they disagree about what "nearly there" means. It lives here, with
+    the band it is a share of. A single-band ladder has a top threshold of 0 and nothing to climb, so
+    a measured rep on it is simply ALL the way there — not a division by zero, and not 0%.
+    """
+    thr, val = _num((top or {}).get("min_ratio")), _num(value)
+    if thr is None or val is None:
+        return None
+    if thr <= 0:
+        return 1.0
+    return round(min(1.0, max(0.0, val / thr)), 4)
 
 
 def _round_up_gap(threshold, value):
@@ -428,6 +451,7 @@ def _band_display(what, st, *, kind, metric_label=None):
         "top": (top or None),
         "at_top": st.get("at_top"),
         "to_top_ratio": st.get("to_top_ratio"),
+        "to_top_pct": st.get("to_top_pct"),
         "message": st.get("message"),
     }
 
