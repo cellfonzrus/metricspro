@@ -310,12 +310,12 @@ ALLOWED_NEW = {
     #   replaces held the identical single key, so `has_payroll_gross` is unmoved on every tenant;
     #   what changes is that the Gross Profit report can no longer answer the same question from
     #   different evidence. Locked by harness_no_store_expense.py §K8 (K8f pins the single home).
-    #   +{accrue_detail, build_inputs.add} and account/engine.py +{book} (2026-12-09, index
+    #   +{accrue_detail, build_inputs.add} and the NEW module account/pl_booking.py (2026-12-09, index
     #   §ACCOUNT-09, OWNER RULING on a card, option A *"Round once, at the total"*). THIS ONE MOVES
     #   MONEY, by design and with the owner's answer in hand: `coa.add` rounded TWICE on the way in
     #   (each incoming row, then each store cell) so a line whose rows carry sub-cent parts reached
     #   the statement a cent or two short — and the old rule's total even depended on how the rows
-    #   happened to be split. `engine.book` is now the one way money enters a P&L line and it
+    #   happened to be split. `pl_booking.book` is now the one way money enters a P&L line and it
     #   accumulates UNROUNDED; `engine._scoped`, which already rounded ONCE where a line is READ, is
     #   byte-identical. `accrue_detail` stops rounding for the same reason, which is also what makes
     #   its own identity (Σ detail_by_store + detail_company_wide == detail) hold to the cent.
@@ -325,7 +325,6 @@ ALLOWED_NEW = {
     #   harness_round_once_at_the_total.py §M (35 checks), proven red against main at 26 of 35.
     f"{MOD}/account/coa.py": {"chargeback_expense_by_store", "opex_off_the_sheet",
                               "opex_off_the_sheet._bump", "_wages_authoritative_keys"},
-    f"{MOD}/account/engine.py": {"book"},
 }
 
 for rel, allowed in EXPECTED_DELTA.items():
@@ -491,7 +490,7 @@ MONEY_MODULE_DELTA = {
                                # cell), so a line whose rows carry sub-cent parts reached the
                                # statement a cent or two short and its total even depended on how
                                # the rows happened to be split. `add` now delegates to
-                               # `engine.book`, the ONE home, which accumulates UNROUNDED;
+                               # `pl_booking.book`, the ONE home, which accumulates UNROUNDED;
                                # `accrue_detail` stops rounding for the same reason, which is what
                                # makes its own identity (sum of detail_by_store +
                                # detail_company_wide == detail) hold to the cent. `engine._scoped`,
@@ -534,7 +533,7 @@ MONEY_MODULE_DELTA = {
                                # differently. Measured on production: no booked figure moves.
                                # `accrue_detail` + `build_inputs.add` 2026-12-09 (§ACCOUNT-09,
                                # owner ruling "Round once, at the total"): both stop rounding on the
-                               # way IN and book through `engine.book`, the one home. Money DOES
+                               # way IN and book through `pl_booking.book`, the one home. Money DOES
                                # move — 28 line figures across 3 tenants x 3 months, each by under
                                # $3.00, table in §ACCOUNT-09.4 — and that is the ruling, not a
                                # side effect. Locked by harness_round_once_at_the_total.py §M.

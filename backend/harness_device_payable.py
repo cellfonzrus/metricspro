@@ -828,7 +828,7 @@ COA_SANCTIONED = (("build_inputs", "_account_config")
                   + ("opex_off_the_sheet",)
                   # §ACCOUNT-09 (2026-12-09, OWNER RULING on a card, option A "Round once, at the
                   # total"): `accrue_detail` and `build_inputs.add` stop rounding on the way IN and
-                  # book through `engine.book`, the one home where money enters a P&L line, which
+                  # book through `pl_booking.book`, the one home where money enters a P&L line, which
                   # accumulates UNROUNDED. Rounding each incoming row and then each store cell left
                   # a line whose rows carry sub-cent parts a cent or two short, and made its total
                   # depend on how the rows happened to be split. `engine._scoped`, which already

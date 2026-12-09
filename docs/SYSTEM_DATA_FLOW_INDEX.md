@@ -58973,17 +58973,26 @@ not the next moved the published figure with no change in the money.
 
 ***Rounding is a presentation step, and a presentation step performed inside an accumulator is
 arithmetic.*** Reading and booking are therefore ONE PAIR OF FACTS and live in one place —
-`account/engine.book` beside `account/engine._scoped`. Anything that rounds on the way IN cannot be
-repaired by rounding correctly on the way OUT.
+`account/pl_booking.book` paired with `account/engine._scoped`. Anything that rounds on the way IN
+cannot be repaired by rounding correctly on the way OUT.
+
+**And a second class, which CI taught and no test here could:** the booking half was first written
+INSIDE `engine.py`, beside `_scoped`, and reached from `coa.build_inputs` by a lazy import. Every
+test and every lock passed; `harness_ma_tx_pnl` — a DB-free proof that had never needed the web
+stack — died on `ModuleNotFoundError: pydantic_settings`, because `engine` imports
+`app.core.config`. ***A lower layer that imports an upper one takes the upper one's whole dependency
+set with it, and a lazy import only moves when that bill arrives.*** The home is now its own pure
+module below both.
 
 A second, smaller finding of the same family: `if not round(amt, 2): return` discarded anything under
 half a cent. **A sub-cent amount is not a zero**; the falsy test is now on the amount itself.
 
 ### §ACCOUNT-09.3 The fix
 
-`account/engine.book(line, store, amt, detail_label=, resolve_store=, accrue_detail=)` is the one way
-money enters a P&L line and accumulates **unrounded**; `coa.add` dereferences it (imported lazily,
-because `engine` imports `coa` at module scope). The store key is still canonicalised by the same
+`account/pl_booking.book(line, store, amt, detail_label=, resolve_store=, accrue_detail=)` is the one
+way money enters a P&L line and accumulates **unrounded**; `coa.add` dereferences it at module
+scope. The module is pure — it imports `safe_float` and nothing else — so `coa` stays importable
+with no web stack installed, which is what every DB-free proof harness in the repo depends on. The store key is still canonicalised by the same
 resolver, so one physical store never splits across spellings. `coa.accrue_detail` accumulates
 unrounded at all three grains, which is also what makes its own identity
 `Σ detail_by_store + detail_company_wide == detail` hold to the cent. `engine._scoped` is unchanged.
@@ -59020,6 +59029,12 @@ rounds nothing itself, asserted against the source); nothing moves where the mon
 §M7 re-enacts the defect, including the same-money-two-answers shape, and proves each claim can go
 red. An absent home reports FAIL rather than raising. **Proven red against `origin/main`: 26 of 35.**
 Unit twin `backend/tests/unit/test_round_once_at_the_total.py` (20 tests, 9 red before the fix).
+
+**NEW MODULE REGISTERED:** `backend/app/modules/account/pl_booking.py` — one public function,
+`book(line, store, amt, detail_label=, resolve_store=, accrue_detail=)`. Pure: it imports
+`safe_float` and nothing else, holds no client and reads no table. Its one caller is
+`account/coa.build_inputs.add`. `harness_device_purchases.py` §B3 lists it as a new account module;
+`harness_finance_sync_in_async.py` sanctions the two coa functions that changed with it.
 
 
 ## §COMMCALC-87. A TIER THRESHOLD MAY BE A RATIO, AND A RATIO ANSWERS WITH ITS BASIS (owner ask 2026-11-17, mig `1142`)

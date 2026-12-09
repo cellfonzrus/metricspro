@@ -34,6 +34,10 @@ import logging
 from datetime import date, timedelta
 
 from app.modules.commcalc.calculator import safe_float
+# THE ONE WAY MONEY ENTERS A P&L LINE (§ACCOUNT-09, owner ruling "Round once, at the total").
+# A pure module, imported at module scope on purpose: it pulls in nothing this file does not
+# already pull in, so every DB-free proof harness that imports `coa` keeps working.
+from app.modules.account import pl_booking as _plb
 from app.modules.commcalc import carrier_map
 from app.modules.commcalc import epay_fee_recon as _epay_fee
 from app.modules.account import _period
@@ -1461,8 +1465,6 @@ def build_inputs(client, org_id, period):
     # THE BOOKING HOME, bound once. Imported LAZILY: `account/engine` imports this module at module
     # scope, so a module-scope import back would cycle — the same reason every account→commcalc
     # import in this file is inside a call.
-    from app.modules.account import engine as _eng
-
     def add(key, store, amt, detail_label=None):
         # DEREFERENCED, and it accumulates UNROUNDED (owner ruling 2026-12-09, option A on a card:
         # *"Round once, at the total"*). This used to round TWICE on the way in — the incoming row
@@ -1471,7 +1473,7 @@ def build_inputs(client, org_id, period):
         # `engine._scoped` rounds every figure once, where it is READ; booking and reading are one
         # pair of facts and now live in one place. The store key is still canonicalised, by the same
         # resolver, so one physical store never splits across spellings.
-        _eng.book(L[key], store, amt, detail_label=detail_label,
+        _plb.book(L[key], store, amt, detail_label=detail_label,
                   resolve_store=resolve_store, accrue_detail=accrue_detail)
 
     # ── THE P&L COMMISSION SOURCE (owner 2026-09-21, mig 1013) ──────────────────────────────────

@@ -361,7 +361,7 @@ COA_SANCTIONED = (("build_inputs", "_account_config")
                   + ("opex_off_the_sheet",)
                   # §ACCOUNT-09 (2026-12-09, OWNER RULING on a card, option A "Round once, at the
                   # total"): `accrue_detail` and `build_inputs.add` stop rounding on the way IN and
-                  # book through `engine.book`, the one home where money enters a P&L line, which
+                  # book through `pl_booking.book`, the one home where money enters a P&L line, which
                   # accumulates UNROUNDED. Rounding each incoming row and then each store cell left
                   # a line whose rows carry sub-cent parts a cent or two short, and made its total
                   # depend on how the rows happened to be split. `engine._scoped`, which already
@@ -426,6 +426,14 @@ check("B3 …and the only account-module file this work touches at all, besides 
                     # BOOKING function byte-identical). coa.py's change is inside the sanctioned
                     # build_inputs (B2a-B2c). Proven by backend/harness_pl_commission_source.py.
                     "backend/app/modules/account/engine.py",
+                    # NEW MODULE 2026-12-09 (§ACCOUNT-09, owner ruling "Round once, at the total"):
+                    # pl_booking.py is the one way money enters a P&L line, moved OUT of engine.py
+                    # and below it so `coa` can book through it with nothing but the pure
+                    # calculator installed — a lazy import of engine from coa pulled
+                    # `app.core.config` into every DB-free proof harness and broke one. It is an
+                    # ADDITION; engine.py's own change is the removal of that function and a
+                    # comment pointing at the new home. Nothing this report reads is involved.
+                    "backend/app/modules/account/pl_booking.py",
                     "backend/app/modules/account/ledger_pnl.py",
                     # RE-BASELINED 2026-09-22 (index §4b.1 — a config reader tolerates ANY subset of
                     # its columns; owner defect: the ledger chosen on the panel, `feeds` read by the

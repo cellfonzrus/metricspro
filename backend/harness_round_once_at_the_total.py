@@ -22,7 +22,7 @@ explains.
 
 ***ROUNDING IS A PRESENTATION STEP, AND A PRESENTATION STEP PERFORMED INSIDE AN ACCUMULATOR IS
 ARITHMETIC.*** Reading and booking are therefore ONE PAIR OF FACTS and live in one place
-(`engine.book` / `engine._scoped`): anything that rounds on the way IN cannot be repaired by
+(`pl_booking.book` / `engine._scoped`): anything that rounds on the way IN cannot be repaired by
 rounding correctly on the way OUT.
 
 WHAT THIS FILE HOLDS
@@ -71,6 +71,11 @@ class _Dead:
 _harness_dbfree.install(_Dead())
 
 from app.modules.account import engine as eng                                   # noqa: E402
+# THE BOOKING HOME IS NOT IN `engine`, and CI is why: a lazy import of `engine` from inside
+# `coa.build_inputs` pulled `app.core.config` into every DB-free proof harness that imports `coa`,
+# and `harness_ma_tx_pnl` died on `pydantic_settings`. The pair of facts is still one pair; the
+# booking half lives one layer DOWN, where `coa` can reach it with nothing installed.
+from app.modules.account import pl_booking as plb                                # noqa: E402
 from app.modules.account.coa import accrue_detail                               # noqa: E402
 
 # ── THE FIXTURE: four stores whose commission carries sub-cent tails, chosen because the two bases
@@ -91,11 +96,11 @@ def _blank():
             "detail_by_store": {}, "detail_company_wide": {}}
 
 
-# AN ABSENT HOME IS A VERDICT, NOT A TRACEBACK. Against an engine with no `book` (origin/main's own,
+# AN ABSENT HOME IS A VERDICT, NOT A TRACEBACK. Against a tree with no `book` (origin/main's own,
 # before this ruling) every claim below must report FAIL and say which one failed — a traceback tells
 # a reader the subject is broken without telling them that. So the home is probed once and the
 # stand-in returns an EMPTY line, which is the value that fails every claim rather than passing any.
-_BOOK = getattr(eng, "book", None)
+_BOOK = getattr(plb, "book", None)
 _HAS_BOOK = callable(_BOOK)
 
 
@@ -111,6 +116,8 @@ def _booked(rows, resolve=None, label=None):
 
 COA_SRC = open(os.path.join(HERE, "app/modules/account/coa.py"), encoding="utf-8").read()
 ENG_SRC = open(os.path.join(HERE, "app/modules/account/engine.py"), encoding="utf-8").read()
+PLB_SRC = (open(os.path.join(HERE, "app/modules/account/pl_booking.py"), encoding="utf-8").read()
+           if os.path.exists(os.path.join(HERE, "app/modules/account/pl_booking.py")) else "")
 
 section("§M0  THE PREMISE — the two bases really do disagree on this fixture")
 check("M0a the money and the sum-of-rounded differ by a cent, so every claim below has teeth",
@@ -172,7 +179,7 @@ check("M4d a scope's detail is rounded once, where it is read",
 
 section("§M5  NO SECOND ACCUMULATOR")
 check("M5a `coa.add` DEREFERENCES the home",
-      "_eng.book(" in COA_SRC)
+      "_plb.book(" in COA_SRC)
 check("M5b …and no longer rounds the incoming amount",
       not re.search(r"def add\(key, store, amt[^)]*\):\s*\n\s*amt = round\(", COA_SRC))
 check("M5c …nor accumulates a store cell itself",
@@ -181,11 +188,14 @@ check("M5d …nor the company-wide cell",
       not re.search(r'L\[key\]\["company_wide"\] = round\(', COA_SRC))
 check("M5e `accrue_detail` rounds no grain on the way in",
       not re.search(r'line\["detail"\]\[label\] = round\(', COA_SRC))
-# The body of `book` alone — from its `def` to the next top-level `def` — with its docstring
-# removed, because the docstring NAMES the rounding it exists to describe.
-if "def book(" in ENG_SRC:
-    _bk = ENG_SRC[ENG_SRC.index("def book("):]
-    _bk = _bk[:_bk.index("\ndef ", 1)]
+# The body of `book` alone — from its `def` to the next top-level `def`, or to the end of the file
+# when it is the last one — with its docstring removed, because the docstring NAMES the rounding it
+# exists to describe. A `.index()` here would RAISE the day `book` became the last function in its
+# module, which is a traceback in place of a verdict; `book` IS the last one now.
+if "def book(" in PLB_SRC:
+    _bk = PLB_SRC[PLB_SRC.index("def book("):]
+    _nxt = _bk.find("\ndef ", 1)
+    _bk = _bk if _nxt < 0 else _bk[:_nxt]
     _bk_code = re.sub(r'"""(?:.|\n)*?"""', "", _bk, count=1)
 else:
     _bk_code = "round("        # no home at all: the claim fails, it does not raise

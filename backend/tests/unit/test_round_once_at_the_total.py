@@ -26,6 +26,9 @@ is arithmetic.* Round at the boundary where a figure is shown, never on the way 
 import pytest
 
 from app.modules.account import engine as eng
+# The booking home sits one layer BELOW `engine`, because `coa` books through it and `coa` must
+# stay importable with nothing but the pure calculator installed (§ACCOUNT-09).
+from app.modules.account import pl_booking as plb
 
 
 # The live shape, in the small: four stores whose commission carries sub-cent tails, chosen because
@@ -122,7 +125,7 @@ SPLIT_ROWS = [("S-1", 97.9863), ("S-1", 97.9864), ("S-2", 72.5889),
 def _booked(rows, resolve=None):
     line = _line({})
     for store, amt in rows:
-        eng.book(line, store, amt, resolve_store=resolve)
+        plb.book(line, store, amt, resolve_store=resolve)
     return line
 
 
@@ -147,8 +150,8 @@ class TestMoneyAccumulatesUnrounded:
 
     def test_money_with_no_store_accumulates_unrounded_too(self):
         line = _line({})
-        eng.book(line, None, 0.1275)
-        eng.book(line, None, 0.1275)
+        plb.book(line, None, 0.1275)
+        plb.book(line, None, 0.1275)
         amt, _ = eng._scoped(line, None, True)
         assert amt == pytest.approx(round(0.2550, 2))
 
@@ -173,7 +176,7 @@ class TestMoneyAccumulatesUnrounded:
         argument is passed."""
         from app.modules.account.coa import accrue_detail
         line = _line({})
-        eng.book(line, "S-1", 195.9727, detail_label="Commission",
+        plb.book(line, "S-1", 195.9727, detail_label="Commission",
                  accrue_detail=accrue_detail)
         assert round(line["detail"]["Commission"], 4) == pytest.approx(195.9727)
         assert round(line["detail_by_store"]["S-1"]["Commission"], 4) == pytest.approx(195.9727)
@@ -184,6 +187,6 @@ class TestMoneyAccumulatesUnrounded:
         from app.modules.account.coa import accrue_detail
         line = _line({})
         for store, amt in ROWS:
-            eng.book(line, store, amt, detail_label="Commission",
+            plb.book(line, store, amt, detail_label="Commission",
                      accrue_detail=accrue_detail)
         assert round(line["detail"]["Commission"], 2) == pytest.approx(EXACT)
