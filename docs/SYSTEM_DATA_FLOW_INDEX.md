@@ -46837,33 +46837,37 @@ requires is adopted from RN 0.81 — it stays pinned so that it moves deliberate
 (the iOS floor this upgrade was supposed to delete, and does not) · §CORE-29.3c (the same class, one
 step in: a platform fact recorded nowhere) · §CORE-38 (what a bundle carries)
 
-### §CORE-29.8 EACH STORE'S ID IS PERMANENT, AND THE TWO DO NOT MATCH (2026-12-07)
+### §CORE-29.8 A STORE RECORD'S ID IS PERMANENT, AND HAS ONE HOME (2026-12-07, revised 2026-12-09)
 
 The first Android upload after the SDK 54 build was refused by the Play Console, in these words:
 
 > *"Your APK or Android App Bundle needs to have the package name playstore.metricspro.tech"*
 
-The bundle was built as `com.metricspro.app`. **A store record's id cannot be changed once set, on
-either store**, so neither value is ours to tidy. The owner was offered a fresh Play record carrying
-the matching id and **chose to keep the existing record**, so from 2026-12-07 the two stores know
-this app by different names, by decision:
+The bundle was built as `com.metricspro.app`. **A store record's id cannot be changed once the
+record exists, on either store**, so the two are made to agree by changing the CONFIG. On 2026-12-07
+the owner chose to keep that Play record, and this file briefly carried its id.
+
+**On 2026-12-09 that record was abandoned and the id moved back** — see §CORE-29.8.6, which is the
+part of this section a later reader needs. The end state:
 
 | | | |
 |---|---|---|
 | iOS | `com.metricspro.app` | App Store Connect record **6804841051** — Apple named it back to us itself in the error that found the wrong `ascAppId` (§CORE-26.8, harness R6.17) |
-| Android | `playstore.metricspro.tech` | the Play record, as Play itself named it at upload |
+| Android | `com.metricspro.app` | the FRESH Play record, created 2026-12-09, which binds to the keystore EAS holds |
 
 #### §CORE-29.8.1 Why this needs a lock at all
 
-`playstore.metricspro.tech` **does not read like an app id.** It reads like a subdomain, beside the
-real `app.metricspro.tech` and `api.metricspro.tech` — which is almost certainly how the record came
-to carry it. So it looks exactly like a typo a later reader would helpfully correct, and correcting
-either value sends a binary to a store record that **refuses** it, twenty minutes after the build
-minutes are spent. R6.17 is the same failure from the owner's side: a submit profile that named the
-wrong record, found only when an unattended submit needed it.
+The id is now **bound on both stores**, which is exactly when it stops being editable: a changed
+value sends a binary to a store record that **refuses** it, twenty minutes after the build minutes
+are spent. R6.17 is the same failure from the owner's side — a submit profile that named the wrong
+record, found only when an unattended submit needed it.
 
-This is also the one case where *"make the two platforms agree"* is the **wrong** instinct. A lock
-that only forbade divergence would have forbidden the correct state.
+`playstore.metricspro.tech` is why the lock exists in this shape. It **does not read like an app
+id**; it reads like a subdomain, beside the real `app.metricspro.tech` and `api.metricspro.tech`,
+which is almost certainly how that record came to carry it. For two days it was nevertheless the
+correct value, and a lock that merely forbade the two platforms from disagreeing would have forbidden
+the correct state. So §R12 pins **each platform's id against the record it ships to**, independently,
+and that is still how it is written now that the two agree again.
 
 #### §CORE-29.8.2 DUPLICATE CHECK (the build gate)
 
@@ -46876,11 +46880,11 @@ arriving as a sibling harness.
 
 #### §CORE-29.8.3 What shipped
 
-* **`STORE_APP_ID` in `mobile/app.config.ts`** — `{ ios, android }`, with the Play sentence quoted
-  verbatim and the permanence stated, where somebody would reach to "fix" the mismatch. Both
-  platform blocks dereference it.
+* **`STORE_APP_ID` in `mobile/app.config.ts`** — `{ ios, android }`, with the permanence stated and
+  the 2026-12-07/09 history kept, where somebody would reach to edit the id. Both platform blocks
+  dereference it.
 * **VERIFIED against the evaluated config, not the source**: `npx expo config --type public` reports
-  `android.package = playstore.metricspro.tech` and `ios.bundleIdentifier = com.metricspro.app`.
+  `ios.bundleIdentifier` and `android.package` both `com.metricspro.app` (2026-12-09).
 * **EAS mints a fresh Android upload keystore** for the new package, unprompted (`eas-cli` 18.2.0+,
   §CORE-26.9). Nothing had been uploaded under the old package, so no key and no install is lost.
 
@@ -46892,15 +46896,41 @@ arriving as a sibling harness.
 |---|---|
 | R12.1 | each store's id is declared in ONE place, not as two bare literals |
 | R12.2 | the iOS identifier is the one record 6804841051 accepts |
-| R12.3 | the Android package is the one the Play record demands — "not a value to correct, a value to match" |
-| R12.4 | the mismatch is **explained** where a reader would try to fix it, quoting what Play answered |
+| R12.3 | the Android package is the one the Play record was created with — "a value to match, never to tidy" |
+| R12.4 | the permanence **and the history that proves it** are stated beside the declaration |
 | R12.5 | no platform block re-spells its own id beside the declaration |
 
 #### §CORE-29.8.5 Every tenant, and not money
 
-One binary for every tenant. No endpoint, no table, no migration, no money, no tenant data. The
-owner's own decision is what makes the divergence legitimate, and it is recorded here because the
-next reader will not have been in the room for it.
+One binary for every tenant. No endpoint, no table, no migration, no money, no tenant data.
+
+#### §CORE-29.8.6 THE FIRST PLAY RECORD HELD A KEY NOBODY HERE HAS (2026-12-09)
+
+The renamed bundle was then refused a second time, on a different ground:
+
+> *"Your Android App Bundle is signed with the wrong key … expected to be signed with the certificate
+> with fingerprint SHA1: `96:4A:8E:E7:DD:E5:21:80:60:21:09:A4:4C:1F:34:4B:CF:AB:C4:78` but the
+> certificate used to sign the App Bundle you uploaded has fingerprint SHA1:
+> `73:49:F0:D8:BF:8A:68:FC:E6:BC:D1:94:49:B7:45:7A:FB:1C:0C:B7`"*
+
+`73:49…` is the EAS-held upload keystore (Build Credentials `i-8GDxfj4P`, §CORE-26.9). **`96:4A…` is
+held by neither the owner nor EAS.**
+
+**The fact that settles it: Play learns an upload certificate only from a bundle it has already
+accepted.** So that record was not merely configured with a foreign key — it had already taken a
+bundle signed by one, and no rebuild of ours could ever satisfy it. The only repairs are an upload-key
+reset (owner-only, ~48h, uploads blocked throughout) or a different record.
+
+The owner was given both and **chose a fresh Play record**, created with `com.metricspro.app`, which
+binds to the key we do hold and matches iOS again. The cost is redoing that record's *"Set up your
+app"* forms; nothing was lost, because nothing had been released.
+
+**The class, not the instance.** Two distinct permanent bindings hang off one store record — its
+**package name** and its **upload certificate** — and only the first is visible in our own config.
+The second cannot be read, chosen or repaired from here at all, which is why "rename to match the
+record" was the right move on 2026-12-07 and the wrong move once the key was known. A store record
+that refuses a bundle on its KEY is a record to replace, not a config to edit; §R12 pins the id and
+deliberately says nothing about the certificate, because there is nothing here that could be true.
 
 **Cross-refs:** §CORE-29.7 (the SDK upgrade that produced the bundle this refused) · §CORE-26.8 /
 R6.17 (the same class on the Apple side: a store record's id, found wrong by an unattended submit) ·

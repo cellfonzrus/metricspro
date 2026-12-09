@@ -822,22 +822,26 @@ check("R11.3 every mobile workflow runs a Node the EAS CLI still supports",
 control("R11.3", sorted(["mobile-x.yml"]) == [])
 
 
-# ── R12 · EACH STORE'S ID IS PERMANENT, DECLARED ONCE, AND THEY DO NOT MATCH ───────────────────────
+# ── R12 · EACH STORE'S ID IS PERMANENT, AND DECLARED ONCE ──────────────────────────────────────────
 #
 # 2026-12-07: the Play Console refused the first upload — "Your APK or Android App Bundle needs to
 # have the package name playstore.metricspro.tech" — against a bundle built as `com.metricspro.app`.
-# A store record's id cannot be changed once set, on either store, so NEITHER of these is ours to
-# tidy. The owner was offered a fresh Play record carrying the matching id and chose to keep the
-# existing one, so the divergence is DECLARED rather than inherited (index §CORE-29.8).
+# A store record's id cannot be changed once the record exists, on either store, so the record and
+# the config have to be made to agree by changing the CONFIG. This file briefly pinned that Play
+# record's id for exactly that reason.
 #
-# WHY IT NEEDS A LOCK AT ALL. `playstore.metricspro.tech` does not read like an app id — it reads
-# like a subdomain, beside the real `app.`/`api.metricspro.tech` — so it looks exactly like a typo a
-# later reader would helpfully correct. Correcting either value sends a binary to a store record
-# that refuses it, twenty minutes after the build minutes are spent, and R6.17 already shows what
-# that failure looks like from the owner's side. An id that two platforms disagree about is also the
-# one case where "make them the same" is the WRONG instinct.
-PINNED_IOS_BUNDLE_ID = "com.metricspro.app"            # App Store Connect record 6804841051
-PINNED_ANDROID_PACKAGE = "playstore.metricspro.tech"   # the Play record, as Play itself named it
+# 2026-12-09: that same record then refused the matching bundle on its SIGNING key — it already
+# held an upload certificate (SHA1 96:4A:8E…) that neither the owner nor EAS holds, and Play learns
+# a certificate only from a bundle it has already accepted, so no rebuild could ever satisfy it.
+# The owner chose a FRESH Play record, created as `com.metricspro.app`, which binds to the keystore
+# EAS does hold. Both stores now know this app by one id (index §CORE-29.8).
+#
+# WHY IT STILL NEEDS A LOCK. The id is now bound on both stores, which is precisely when it stops
+# being editable: a changed id sends a binary to a record that refuses it, twenty minutes after the
+# build minutes are spent, and R6.17 already shows what that failure looks like from the owner's
+# side. The id having MOVED once, under pressure, is the reason to pin where it landed.
+PINNED_IOS_BUNDLE_ID = "com.metricspro.app"     # App Store Connect record 6804841051
+PINNED_ANDROID_PACKAGE = "com.metricspro.app"   # the fresh Play record, created 2026-12-09
 
 _ids = dict(re.findall(r"(ios|android):\s*'([A-Za-z0-9_.]+)'",
                        re.search(r"const STORE_APP_ID = \{(.*?)\} as const", config_src, re.S).group(1)
@@ -859,22 +863,26 @@ control("R12.2", {"ios": "tech.metricspro.app"}.get("ios") == PINNED_IOS_BUNDLE_
 
 check("R12.3 the Android package is the one the Play record accepts",
       _ids.get("android") == PINNED_ANDROID_PACKAGE,
-      f"STORE_APP_ID.android is {_ids.get('android')!r} but the Play record demands "
-      f"{PINNED_ANDROID_PACKAGE!r}, in those words, at upload. A package name is permanent for a "
-      "listing: this is not a value to correct, it is a value to match.")
-control("R12.3", {"android": "com.metricspro.app"}.get("android") == PINNED_ANDROID_PACKAGE)
+      f"STORE_APP_ID.android is {_ids.get('android')!r} but the Play record this app ships to was "
+      f"created as {PINNED_ANDROID_PACKAGE!r}. A package name is permanent for a listing, and the "
+      "refusal only arrives after the build minutes are spent: this is a value to match, never to "
+      "tidy. Changing it needs a NEW Play record, which is the owner's decision, not a code edit.")
+control("R12.3", {"android": "playstore.metricspro.tech"}.get("android") == PINNED_ANDROID_PACKAGE)
 
-# The reason has to sit where somebody would reach to "fix" the mismatch, or the next reader sees
-# only two ids that disagree.
-check("R12.4 the mismatch is explained where a reader would try to fix it",
-      "needs to have the package name" in config_src and "PERMANENT" in config_src,
-      "mobile/app.config.ts carries two deliberately different store ids and does not say why. "
-      "Quote what Play actually answered, and say that a store id cannot be changed once set.")
-control("R12.4", "needs to have the package name" in "const STORE_APP_ID = { ios: 'a', android: 'b' }")
+# The reason has to sit where somebody would reach to edit the id, or the next reader sees only a
+# string that looks like a detail. Two facts have to survive: that it cannot change once bound, and
+# WHY it already changed twice — otherwise the next refusal gets diagnosed from scratch.
+check("R12.4 the id's permanence, and the history that proves it, are stated beside it",
+      "PERMANENT" in config_src and "upload certificate" in config_src,
+      "mobile/app.config.ts must say, beside STORE_APP_ID, that a store record's id is permanent "
+      "once a binary has been accepted under it, and must keep the 2026-12-07/09 history: the "
+      "first Play record demanded another id AND already held an upload certificate nobody here "
+      "has, which is why it was abandoned rather than matched.")
+control("R12.4", "PERMANENT" in "const STORE_APP_ID = { ios: 'a', android: 'b' }")
 
 # And no bare copy may come back beside the declaration.
-_bare = [v for v in (PINNED_IOS_BUNDLE_ID, PINNED_ANDROID_PACKAGE)
-         if re.search(r"(bundleIdentifier|package):\s*'" + re.escape(v) + r"'", config_src)]
+_bare = sorted({v for v in (PINNED_IOS_BUNDLE_ID, PINNED_ANDROID_PACKAGE)
+                if re.search(r"(bundleIdentifier|package):\s*'" + re.escape(v) + r"'", config_src)})
 check("R12.5 no platform block re-spells its own id", _bare == [],
       f"these ids are written straight into a platform block as well as declared: {_bare}. "
       "One home, dereferenced — a second copy is the next divergence.")

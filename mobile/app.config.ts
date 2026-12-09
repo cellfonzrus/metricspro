@@ -46,25 +46,30 @@ const PERMISSION_COPY = {
     'MetricsPro lets you choose a receipt photo from your library to import it as a sale.',
 } as const
 
-// ── WHAT ID EACH STORE KNOWS THIS APP BY — ONE HOME, AND THEY DO NOT MATCH ──────────────────────
-// A store record's id is PERMANENT: neither store lets it change once set, so neither of these is
-// ours to tidy. They differ, and the reason is recorded here rather than left to look like a typo
-// somebody should fix — "fixing" either one sends a binary to a record that refuses it, after the
-// build minutes are spent (index §CORE-29.8).
+// ── WHAT ID EACH STORE KNOWS THIS APP BY — ONE HOME ────────────────────────────────────────────
+// A store record's id is PERMANENT: neither store lets it change once the record exists, so this
+// value is never ours to tidy once a binary has been accepted under it. That is why it is declared
+// here, once, rather than typed into each platform block where it reads like a detail somebody
+// could correct — "correcting" it sends a binary to a record that refuses it, after the build
+// minutes are spent (index §CORE-29.8).
 //
-//   · iOS — App Store Connect record 6804841051 was created with `com.metricspro.app`, and Apple
-//     named it back to us in the error that found the wrong ascAppId (see harness R6.17).
-//   · ANDROID — the Play Console record the owner created answers an upload with: "Your APK or
-//     Android App Bundle needs to have the package name playstore.metricspro.tech" (2026-12-07).
-//     It reads like a subdomain rather than an app id, beside the real app./api.metricspro.tech,
-//     and it is almost certainly how the record got made. The owner was offered a fresh record with
-//     the matching id and chose to keep this one, so the divergence is DECLARED, not inherited.
+// BOTH stores know this app by `com.metricspro.app`:
+//   · iOS — App Store Connect record 6804841051 was created with it, and Apple named it back to us
+//     in the error that found the wrong ascAppId (see harness R6.17).
+//   · ANDROID — the owner's FIRST Play record had been created as `playstore.metricspro.tech` (a
+//     typed subdomain, beside the real app./api.metricspro.tech), and this file briefly carried
+//     that id to match it. That record also already held an upload certificate nobody here has, so
+//     it refused our bundle on the SIGNING key as well — a thing no rebuild can repair, because
+//     Play learns a certificate only from a bundle it has already accepted. On 2026-12-09 the
+//     owner chose a FRESH Play record instead, created with `com.metricspro.app`, which binds to
+//     the EAS-held keystore we do have. The id moved and moved back; the lesson that it cannot
+//     move again, now that it is bound, is the part worth keeping.
 //
-// Pinned by harness_running_bundle_lock.py §R12: both values, and the fact that there is one
-// declaration of each rather than a literal sitting in the platform block.
+// Pinned by harness_running_bundle_lock.py §R12: the value, and the fact that there is one
+// declaration of it rather than a literal sitting in each platform block.
 const STORE_APP_ID = {
   ios: 'com.metricspro.app',
-  android: 'playstore.metricspro.tech',
+  android: 'com.metricspro.app',
 } as const
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
