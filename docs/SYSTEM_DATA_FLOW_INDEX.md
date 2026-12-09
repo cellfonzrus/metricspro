@@ -53673,6 +53673,58 @@ and only its OPEX lines, and the registry never calls `build_inputs`. Tests:
 Owner, asked which `902 Ave U` mapping row was right: *"902 is closed for good , it set to
 inactive"*. The answer settled the question and exposed a larger defect behind it.
 
+### §ACCOUNT-03.11 AN EXPENSE THE BOOKS PLACE AT NO STORE IS STILL AN EXPENSE
+
+Owner 2026-12-09, of the last 52c between the Gross Profit report's expenses and the P&L's:
+*"Make it exact , again if the source is same , the report and how the data is processed cannot be
+different for 2 different reports , there has to be a different formula or way being used ,
+investigate and fix platform wide"*.
+
+**THE DEFECT, measured read-only on production (Cellfonz R Us, October 2026).** The month's payroll
+holds **$0.54 attributable to no store** — somebody on the payroll with no home store — and
+`commcalc/labour_coverage.measured_fill` reports it as `unattributed` precisely so that no reader
+loses it. `commcalc/labour_actuals.as_expense_rows` emits it as a row with a BLANK `store_code`, and
+`account/coa.build_inputs` books it company-wide. The Gross Profit report's expense fold was an
+INLINE loop whose `if code:` skipped it, so the money reached no bucket, no total and no note: the
+report read 310,514.76 where the statement read 310,515.30, and the gap had no name.
+
+**THE CLASS, and it is not a rounding question.** *A sum of per-store parts silently drops whatever
+the books place at no part* — the same class as §COMMCALC-103.9, where the Month Review's company
+total was re-derived by summing per-store rows and lost the P&L lines the books place at no store.
+
+**THE DUPLICATE-FOLD CLASS BEHIND IT.** `commcalc/expenses_effective.totals_by_store` is the ONE
+home for "what did this store spend that month", and has always kept a row with no store under `''`
+— "the money is visible on a row of its own instead of vanishing". Every other reader (the expenses
+trend, the Sales Comparison, the takeover evaluation) dereferences it. The Gross Profit report held
+the last private copy of that fold, and the private copy was the one that lost money.
+
+**THE FIX.** `commcalc/gp_report.calc_gp_report` dereferences the home
+(`_expfx.totals_by_store(expenses)`) and publishes, beside the unmoved columns:
+`exp_no_store` (the figure), `exp_no_store_by_line` (the expense names it sits under, so a reader
+can ask for the mapping or roster row that would place it), and the term `no_store_expense` inside
+`expenses_pl_basis` / `expenses_pl_basis_terms`, named in the derived note. **`exp_total` is
+UNMOVED** — it is defined as the sum of the store rows, and money attributable to no store has no
+column there to sit in; folding it in would be a per-store sum containing a non-per-store dollar.
+
+**AND THE FIGURE NOW REACHES THE SCREEN.** `expenses_pl_basis` landed in §ACCOUNT-03.10 but was
+published only on the payload, so the owner comparing the two reports still had nothing exact to
+compare. The Gross Profit page renders it with its terms and note, **QUOTED** from the server's own
+totals — the page's tiles are deliberately its own fold of the rows on screen (that is what makes
+them answer the filter), and re-deriving this figure there would reintroduce the loss it repairs.
+
+**LOCK:** `backend/harness_no_store_expense.py` **§K** (30 checks) — the one home still keeps the
+no-store row; no private fold or `if code:` skip is left in the engine; the files that fold the
+expense sheet per store are a DECLARED SET compared by EQUALITY (never a size bound, §CORE-10) and
+keyed on the CALL rather than the bare name, since `labour_actuals.totals_by_store` and three
+`*_totals_by_store_day` cash folds share the name and answer other questions; the labour fold next
+door is pinned for the same class; §K7 re-enacts the defect and proves each claim can go red.
+**Proven red against origin/main's own engine: 12 of 30 fail there.** Unit twin:
+`backend/tests/unit/test_no_store_expense_is_not_dropped.py` (17 tests, 9 red before the fix).
+
+**MEASURED LIVE AFTER THE FIX:** see the tie-out table in §ACCOUNT-03.10, now exact on every
+configured org and month, Cellfonz R Us October included.
+
+
 ### §ACCOUNT-04.1 THE DEFECT, measured live
 
 `account/store_identity.store_identity_index` — THE home for "which store is this string?" (§64) —

@@ -1481,6 +1481,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_distributor_chargebacks.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_no_store_expense
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_no_store_expense.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_exec_mtd_date_range
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

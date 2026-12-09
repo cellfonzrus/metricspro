@@ -1180,7 +1180,14 @@ _DEFAULT_EXPENSE_ROUTE = ("store_opex", "Expense")
 # shifts×rate wages fallback. 'additional_payroll' must NEVER be added here: it is an excess ON TOP
 # of the clock-in gross, so treating it as authoritative would DELETE the wages line for any tenant
 # that pays a cash advance but does not push a payroll_gross line. (Double-count guard, EEP.)
-_WAGES_AUTHORITATIVE_KEYS = {"payroll_gross"}
+#: WHICH source keys mean "a producer sent this period's exact payroll gross" — DEREFERENCED from
+#: the one home beside the decision that reads them (`commcalc/labour_coverage`), never spelled
+#: again here. It was a second copy of one fact, and the Gross Profit report answering the same
+#: question from different evidence is exactly what §ACCOUNT-03.11 exists to end.
+def _wages_authoritative_keys():
+    return _lcov_mod().AUTHORITATIVE_PAYROLL_KEYS
+
+
 
 
 def route_expense_line(source_key):
@@ -2366,7 +2373,7 @@ def build_inputs(client, org_id, period):
                 add("wages", sa, r.get("amount"),
                     detail_label=((r.get("expense_name") or "").strip() or None) if not sk else None)
                 # ONLY an authoritative exact-gross key suppresses the shifts×rate fallback.
-                if sk in _WAGES_AUTHORITATIVE_KEYS:
+                if sk in _wages_authoritative_keys():
                     has_payroll_gross = True
             else:
                 # Drill label = the row's own expense_name (the tenant's category name for a closing
@@ -2423,15 +2430,23 @@ def build_inputs(client, org_id, period):
         # never holds it, and the rule it books under is unchanged: booked only where NO entered
         # payroll figure exists anywhere this period — otherwise it cannot be shown to be absent from
         # the entered store figures, and it is REPORTED on the note (`_est_skipped_cw`) instead.
+        # THE DECISION IS DEREFERENCED, NOT RESTATED (owner 2026-12-09, §ACCOUNT-03.11). The rule
+        # below is unchanged for this statement — the shared home takes the conservative union of
+        # what the two readers were each reaching for, and `has_payroll_gross` is the fact this loop
+        # has already derived, handed over rather than re-derived. What changed is that the Gross
+        # Profit report now reads the SAME answer instead of asking a different question
+        # (`suppressed` rather than "is there an entered payroll figure"), which is how $0.54 of
+        # Cellfonz R Us September payroll booked there and rightly not here.
+        _cw_decision = _lcov_mod().unattributed_booking(
+            _fill_plan, exp_rows, payroll_names, entered_payroll=has_payroll_gross)
         _cw = _fill_plan["unattributed_amount"]
         for st, amt in (_fill_plan["fill"] or {}).items():
             add("wages", st, amt)
             if has_payroll_gross:
                 _est_added[st] = amt        # this line MIXES entered payroll with an estimate
-        if has_payroll_gross:
-            _est_skipped_cw = _cw
-        elif _cw:
-            add("wages", None, _cw)
+        _est_skipped_cw = _cw_decision["withheld"]
+        if _cw_decision["books"]:
+            add("wages", None, _cw_decision["booked"])
     if has_payroll_gross:
         # Only relabel when the line actually carries money. Under ruling K2's default presentation the
         # authoritative salaries stay on `store_opex`, so `wages` is legitimately $0.00 — calling an

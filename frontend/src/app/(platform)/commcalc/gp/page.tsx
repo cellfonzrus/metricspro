@@ -42,6 +42,24 @@ const GP_DRILL_COLUMNS: DrillExtraColumn[] = [
 ]
 
 const r2 = (n: number) => Math.round((n || 0) * 100) / 100
+// THE TERMS OF THE P&L-BASIS EXPENSE FIGURE, in reader's words. The KEYS are the server's and are
+// never respelled; a term the server adds in future renders under its own key rather than being
+// dropped, so this map can go stale without losing a figure.
+// The three fields the server publishes beside the long-standing columns, so the panel below reads
+// them without widening this page's typing. OPTIONAL by design: a tenant or month whose payload
+// predates them renders no panel rather than a zero.
+interface PlBasisTotals {
+  expenses_pl_basis?: number
+  expenses_pl_basis_terms?: Record<string, number>
+  expenses_pl_basis_note?: string
+}
+
+const PL_BASIS_TERM_LABELS: Record<string, string> = {
+  store_expense_sheet: 'store expense sheet',
+  rep_pay: 'rep pay',
+  opex_off_the_sheet: 'opex with no sheet row',
+  no_store_expense: 'expense at no store',
+}
 const shortPeriod = (p: string) => {
   const m = String(p || '').match(/^([A-Za-z]+)\s+(\d{4})$/)
   return m ? `${m[1].slice(0, 3)} '${m[2].slice(2)}` : p
@@ -323,6 +341,18 @@ export default function GPReportPage() {
     return agreesToTheCent(gpNarrowed[k], n) ? Number(gpNarrowed[k]?.figure?.amount ?? n) : n
   }
   const gpDrill = useDrillTile(gpNarrowed, (k, p) => agreesToTheCent(p, totals[k] || 0))
+  // QUOTED FROM THE SERVER'S OWN TOTALS, not from `totals` above (this page's fold of the filtered
+  // rows). `expenses_pl_basis` is the figure meant to equal the statement's operating expenses, so
+  // re-deriving it here would reintroduce the very loss it exists to repair.
+  // Typed rather than `any`: the frontend ratchet pins this file's explicit-`any` count, and a new
+  // one here would be debt added by a change whose whole subject is a figure being exact.
+  const srvTotals: Partial<PlBasisTotals> = (data?.totals || {}) as Partial<PlBasisTotals>
+  const plBasis: number | null = typeof srvTotals.expenses_pl_basis === 'number'
+    ? srvTotals.expenses_pl_basis : null
+  const plTerms: [string, number][] = Object.entries(srvTotals.expenses_pl_basis_terms || {})
+    .filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] !== 0)
+  const plNote: string = typeof srvTotals.expenses_pl_basis_note === 'string'
+    ? srvTotals.expenses_pl_basis_note : ''
   // Per-source leg decomposition of the CURRENTLY FILTERED rows. `total` is each source's own existing
   // column, unchanged; `ok` is the identity the owner asked to be able to trust — the parts must add
   // back to it. It is recomputed here from the rows on screen (not taken from the server) precisely so
@@ -558,6 +588,38 @@ export default function GPReportPage() {
         })}
       </div>
       {gpDrill.panel && <DrillDownPanel panel={gpDrill.panel} extraColumns={GP_DRILL_COLUMNS} />}
+      {/* ── THE SAME EXPENSES, ON THE P&L'S BASIS (owner 2026-12-09 "Make it exact") ─────────────
+          The tiles above are this page's own fold of the rows ON SCREEN, which is what makes them
+          answer the filter. That fold cannot hold a dollar that belongs to no store, and the Store
+          Expenses tile is the expense SHEET, so neither can be compared with the statement.
+          The server publishes the figure that can be, with every term it is made of, and it is
+          QUOTED here — never re-derived by summing the parts, which is how the per-store columns
+          lose the lines the books place at no store in the first place. Company-wide and
+          unfiltered, and it says so, because the server's totals are not re-folded after scoping. */}
+      {plBasis != null && (
+        <div className="card" style={{ marginBottom: 20, padding: 14 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 10 }}>
+            <span style={{ fontSize: 13, color: 'var(--text3)' }}>
+              Expenses on the P&amp;L&apos;s basis (company-wide, unfiltered)
+            </span>
+            <strong style={{ fontSize: 18, color: 'var(--red)' }}>{fmt(plBasis)}</strong>
+          </div>
+          {plTerms.length > 0 && (
+            <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 6 }}>
+              {plTerms.map(([k, v], i) => (
+                <span key={k}>
+                  {i > 0 ? ' + ' : ''}{PL_BASIS_TERM_LABELS[k] || k} {fmt(v)}
+                </span>
+              ))}
+            </div>
+          )}
+          {plNote && (
+            <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 6, lineHeight: 1.45 }}>
+              {plNote}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* GP bucket transparency (owner 2026-07-24: "'Other' does not detail any information"). Shows the
           departments currently landing in the 'Other' bucket — how many lines + $ — with a link to map

@@ -32,6 +32,10 @@ from app.modules.commcalc import labour_coverage as _lcov
 # it used to hold a private `street_num()` leading-token join, which dropped every carrier dollar
 # whose leading token no store row happened to lead with.
 from app.modules.account import store_identity as _sid
+# THE one home for "what did this store spend that month", given the rows the carry-forward
+# rule already chose (§COMMCALC-18). PURE, so this file stays the DB-free calculator it has
+# always been — the I/O half of that module (`effective_expense_rows`) is the caller's.
+from app.modules.commcalc import expenses_effective as _expfx
 
 DEVICE_DEPTS = {'Android - XP', 'IPHONE - XP', 'TABLET - XP'}
 ONDIGO_DEPT = 'Ondigo'
@@ -635,11 +639,33 @@ def calc_gp_report(
             rep_pay_by_store[num] = rep_pay_by_store.get(num, 0) + safe_float(r.get('total_payout'))
 
     # ── Expenses by store_code ────────────────────────────────────
-    exp_by_code: dict[str, float] = {}
+    # THE ONE HOME FOR THIS FOLD, DEREFERENCED (owner 2026-12-09: *"the report and how the data is
+    # processed cannot be different for 2 different reports"*). This was an inline loop whose own
+    # `if code:` SKIPPED any row the books place at no store — and the month's unattributable pay
+    # arrives on exactly such a row, because `labour_coverage.measured_fill` reports it as
+    # `unattributed` so that no reader loses it. Live Cellfonz R Us October 2026: $0.54 of payroll
+    # belonging to no store, booked company-wide by the P&L and dropped in silence here, which is
+    # the whole of the last gap between this report's expenses and the statement's.
+    #
+    # `expenses_effective.totals_by_store` has always kept that row under `''` — "the money is
+    # visible on a row of its own instead of vanishing" — and every other reader of the expense
+    # sheet (the expenses trend, the Sales Comparison, the takeover evaluation) already reads it.
+    # This report held the last private copy of the fold, and the private copy was the one that
+    # lost money. A fact every caller needs has one home and is READ (§19.18).
+    exp_by_code: dict[str, float] = _expfx.totals_by_store(expenses)
+    # WHAT BELONGS TO NO STORE, and under which expense names. Published below rather than folded
+    # into any store's column: a per-store sum cannot honestly hold money that is attributable to
+    # no store, and the fix for an unattributable dollar is a mapping or roster row, never code —
+    # so the names are carried with the figure, because a reader cannot ask for that row without
+    # knowing what the money is.
+    exp_no_store = round(exp_by_code.get('', 0.0), 2)
+    exp_no_store_by_line: dict[str, float] = {}
     for e in expenses:
-        code = str(e.get('store_code') or '').strip()
-        if code:
-            exp_by_code[code] = exp_by_code.get(code, 0) + safe_float(e.get('amount'))
+        if str(e.get('store_code') or '').strip():
+            continue
+        _ln = str(e.get('expense_name') or '').strip() or 'Unnamed expense'
+        exp_no_store_by_line[_ln] = round(exp_no_store_by_line.get(_ln, 0.0)
+                                          + safe_float(e.get('amount')), 2)
 
     # ── Sales grouped by store ────────────────────────────────────
     by_store: dict[str, list] = {}
@@ -1106,11 +1132,19 @@ def calc_gp_report(
     # number that is the P&L's operating expenses, with its own terms published beside it so a
     # reader can take it apart.
     totals['opex_off_the_sheet'] = round(safe_float(opex_off_the_sheet), 2)
+    #   · EXPENSE THE BOOKS PLACE AT NO STORE — the FOURTH difference, and the last (owner
+    #     2026-12-09 *"Make it exact"*). `exp_total` is defined as the sum of the store rows, so a
+    #     dollar attributable to no store has no column there to sit in; the P&L books it
+    #     company-wide. It is the $0.54 of Cellfonz R Us October payroll with no home store.
+    totals['exp_no_store'] = exp_no_store
+    totals['exp_no_store_by_line'] = exp_no_store_by_line
     totals['expenses_pl_basis'] = round(totals['exp_total'] + totals['rep_pay']
-                                        + totals['opex_off_the_sheet'], 2)
+                                        + totals['opex_off_the_sheet']
+                                        + totals['exp_no_store'], 2)
     totals['expenses_pl_basis_terms'] = {'store_expense_sheet': round(totals['exp_total'], 2),
                                          'rep_pay': round(totals['rep_pay'], 2),
-                                         'opex_off_the_sheet': totals['opex_off_the_sheet']}
+                                         'opex_off_the_sheet': totals['opex_off_the_sheet'],
+                                         'no_store_expense': totals['exp_no_store']}
     # DERIVED WORDS, never typed: the sentence names only the terms this month actually has, so it
     # cannot describe a bridge the figures do not carry.
     _pl_parts = ["the store expense sheet"]
@@ -1119,6 +1153,12 @@ def calc_gp_report(
     if totals['opex_off_the_sheet']:
         _pl_parts.append("operating expense the books carry with no expense-sheet row behind it "
                          "(chargebacks, and misc charges where the commission ledger books them)")
+    if totals['exp_no_store']:
+        _pl_parts.append(
+            "expense the books place at no store, which the per-store columns cannot hold ("
+            + ", ".join(f"{_n} ${_v:,.2f}" for _n, _v
+                        in sorted(exp_no_store_by_line.items()))
+            + ")")
     totals['expenses_pl_basis_note'] = (
         "Expenses on the profit-and-loss statement's own basis: "
         + ", ".join(_pl_parts)

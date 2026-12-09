@@ -637,6 +637,92 @@ def measured_fill(entered_rows, measured_by_key, payroll_names,
             "note": note}
 
 
+#: THE source keys that mean "a producer sent this period's exact payroll gross". Named ONCE, here,
+#: beside the decision that reads them — `account/coa` dereferences this set rather than keeping its
+#: own copy, so the two readers cannot disagree about what counts as authoritative.
+AUTHORITATIVE_PAYROLL_KEYS = frozenset({"payroll_gross"})
+
+
+def entered_payroll_exists(entered_rows, payroll_names):
+    """PURE: does a REAL payroll figure already exist on this period's expense sheet?
+
+    True when either shape is present:
+      · a MANUAL row (no `source_key`) whose `expense_name` is in the tenant's payroll vocabulary
+        and which carries an amount — money keyed by hand. A $0.00 placeholder is NOT one; a
+        NEGATIVE row (a correction) is, because money was keyed either way;
+      · a row a PRODUCER sent under `AUTHORITATIVE_PAYROLL_KEYS` — one exact gross.
+
+    Both shapes come off the SAME `store_expenses` columns (`source_key`, `expense_name`, `amount`),
+    which is why this can be pure: every reader of the expense sheet already holds the evidence and
+    none of them needs a second read to answer it.
+    """
+    names = {str(n).strip().lower() for n in _names(payroll_names)}
+    for r in (entered_rows or []):
+        sk = str((r or {}).get("source_key") or "").strip()
+        if sk in AUTHORITATIVE_PAYROLL_KEYS:
+            return True
+        ename = str((r or {}).get("expense_name") or "").strip()
+        if names and not sk and ename and ename.lower() in names and _f((r or {}).get("amount")):
+            return True
+    return False
+
+
+def unattributed_booking(plan, entered_rows=None, payroll_names=None, *, entered_payroll=None):
+    """THE one decision: does labour attributable to NO STORE book, or is it reported?
+
+    OWNER 2026-12-09, of the last cents between the Gross Profit report's expenses and the P&L's:
+    *"the report and how the data is processed cannot be different for 2 different reports , there
+    has to be a different formula or way being used , investigate and fix platform wide"*.
+
+    WHY IT EXISTS. This question had TWO answers, and they were not even asking the same thing.
+    `account/coa.build_inputs` booked the company-wide cell only where NO entered payroll figure
+    existed anywhere this period (`has_payroll_gross`), and withheld it otherwise — a dollar that
+    cannot be shown to be absent from the entered figures must not be booked on top of them.
+    `labour_actuals.as_expense_rows` booked it whenever `measured_fill` had SUPPRESSED nothing,
+    which is a different fact: suppression is about per-store measurements giving way to per-store
+    approved rows, and it is silent about an exact gross that covers the whole tenant. So the two
+    readers were bound to disagree on some month, and did. Live Cellfonz R Us 2026: $0.54 of payroll
+    attributable to no store — booked by the Gross Profit path in SEPTEMBER, where the sheet holds a
+    real payroll figure and the P&L rightly withheld it.
+
+    THE RULE, which is the conservative union of what both readers were reaching for: the cell books
+    only where there is nothing it could already be inside — neither an entered payroll figure for
+    the period, nor any store's measurement suppressed by one. Otherwise it is REPORTED, with its
+    amount and its reason, and never silently dropped (§19.49: a real cost that vanishes is worse
+    than one that is visible and withheld).
+
+    `entered_payroll` lets a caller hand over the fact it has already derived (the P&L computes it
+    while booking); otherwise it is derived here from the rows, through `entered_payroll_exists`.
+
+    Returns {'books', 'amount', 'booked', 'withheld', 'why'}. `amount` is the cell itself, `booked`
+    and `withheld` are that amount split by the decision, so a caller can publish either without
+    recomputing the rule.
+    """
+    amount = round(_f((plan or {}).get("unattributed_amount") or 0.0), 2)
+    suppressed = bool((plan or {}).get("suppressed"))
+    if entered_payroll is None:
+        entered_payroll = entered_payroll_exists(entered_rows, payroll_names)
+    entered_payroll = bool(entered_payroll)
+    books = bool(amount) and not entered_payroll and not suppressed
+    if not amount:
+        why = "No labour this period is attributable to no store."
+    elif books:
+        why = ("Labour attributable to no store books company-wide: this period has no entered "
+               "payroll figure it could already be inside, and no store's measurement was "
+               "superseded by one.")
+    else:
+        _because = ("this period already holds an entered payroll figure"
+                    if entered_payroll else
+                    "an entered payroll figure superseded at least one store's measurement")
+        why = (f"${amount:,.2f} of labour is attributable to no store and is NOT booked, because "
+               f"{_because}, so it cannot be shown to be absent from the figures already counted. "
+               f"It is reported here rather than dropped.")
+    return {"books": books, "amount": amount,
+            "booked": amount if books else 0.0,
+            "withheld": 0.0 if books else amount,
+            "entered_payroll": entered_payroll, "suppressed_any": suppressed, "why": why}
+
+
 def commission_expense_by_key(exp_rows, commission_names, key_of=None):
     """PURE: {key: Σ commission-named expense dollars}. The ONE accumulator both the collision
     DETECTOR and the suppression PLAN read, so the dollars they talk about can never disagree.
