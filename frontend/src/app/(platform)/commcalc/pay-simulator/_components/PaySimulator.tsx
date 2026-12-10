@@ -343,9 +343,13 @@ export default function PaySimulator({ period, compact = false }: { period: stri
     <div>
       {picker}
       <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 10 }}>
-        Plan: <b>{ctx.plan?.name || '—'}</b>
+        {/* THE PLAN IS DATED (owner 2026-12-09, §COMMCALC-113). This read "Plan: X", and the
+            server picked X with no date at all — so through LuxeLink's cutover it quoted 24 of 36
+            December reps a plan retired on 30 November. Naming the month makes the answer's scope
+            visible to the rep reading it. */}
+        Plan for {ctx.period}: <b>{ctx.plan?.name || '—'}</b>
         {ctx.impersonated && ctx.rep ? <> · <b>{ctx.rep}</b></> : null}
-        {ctx.store ? <> · {ctx.store}</> : null} · {ctx.period}
+        {ctx.store ? <> · {ctx.store}</> : null}
         {' '}· projection only, nothing is saved
       </div>
       {/* Say WHERE the opening numbers came from. A simulator that silently pre-fills is

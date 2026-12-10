@@ -320,6 +320,38 @@ def plans_on_basis(plans, basis, as_of):
             and plan_in_force(p, as_of)[0]]
 
 
+def resolve_plan_for_period(rep_name, store, market, plans, period, **kw):
+    """WHICH PLAN GOVERNS THIS REP FOR THIS PERIOD — the one home for every path that SHOWS it.
+
+    Same return as `_resolve_plan_for` (the plan, or the `explain=True` structure): this is that
+    resolver, asked the dated question, and it ranks nothing of its own.
+
+    WHY IT TAKES THE PERIOD AND NOT A DAY. `_resolve_plan_for` has accepted `as_of` since
+    index §COMMCALC-113, and the paths that PAY were taught to pass it. The paths that SHOW were
+    not, and on 2026-12-10 five of them still picked a plan with no date at all — including the Pay
+    Simulator, which answers an employee the question *"what will I make"* in dollars. Measured on
+    LuxeLink December 2026, it quoted 24 of 36 reps a plan the owner had retired on 30 November.
+
+    A plan selection made for showing is a plan selection. And on the simulator it is not even a
+    second opinion: that path hands `preview(plan_id=...)`, which becomes `forced_plan` and makes
+    the engine's own dated resolution unreachable — so its pick is the only authority there is.
+
+    Threading `as_of=period_as_of(period)[0]` through five call sites would have left five chances
+    to forget, and five copies of the derivation. So the home takes the PERIOD, derives the day
+    itself through the one derivation, and **refuses an `as_of` outright**: a caller holding a day is
+    a caller holding the copy this exists to remove.
+
+    An undated period (one that names no month — see `period_as_of`) yields `as_of=None`, which is
+    byte-identically the pre-mig-1142 answer rather than a guessed day (index §CORE-66).
+    """
+    if "as_of" in kw:
+        raise TypeError(
+            "resolve_plan_for_period derives as_of from `period` — pass the period, not a day. "
+            "A caller holding its own as_of is the second copy this one home removes.")
+    return _resolve_plan_for(rep_name, store, market, plans,
+                            as_of=period_as_of(period)[0], **kw)
+
+
 def _as_date(v):
     """A `datetime.date` from a date, a datetime or an ISO-ish string; None when it is not one. PURE."""
     import datetime as _dt
@@ -1329,7 +1361,8 @@ def _apply_rule_overrides(plans, overrides):
     return out
 
 
-def _unassigned_diagnosis(rep_name, store, market, rep_role, roster, plans, trace, hints, store_res):
+def _unassigned_diagnosis(rep_name, store, market, rep_role, roster, plans, trace, hints,
+                          store_res, as_of=None):
     """Why THIS seller has no plan attached, in terms an operator can act on. PURE + money-free.
 
     Answers, in order: (1) is the NAME bridge to the storeops roster intact (and if not, who did the
@@ -1409,7 +1442,10 @@ def _unassigned_diagnosis(rep_name, store, market, rep_role, roster, plans, trac
 
     near = []
     for p in (plans or []):
-        if not p.get("is_active", True):
+        # IN FORCE, not merely switched on (index §COMMCALC-113). A retired plan is left ACTIVE on
+        # purpose so its accrued installments pay to term, so naming one here would hand a manager a
+        # "near miss" they must NOT act on — the assignment they would go and fix is the right one.
+        if not plan_in_force(p, as_of)[0]:
             continue
         for a in (p.get("assignments") or []):
             if (a.get("scope") or "").strip().lower() != "employee":
@@ -1434,7 +1470,7 @@ def _unassigned_diagnosis(rep_name, store, market, rep_role, roster, plans, trac
         if (am and am != market) or ak:
             try:
                 r2 = _resolve_plan_for(rep_name, store, am, plans, rep_role=rep_role, explain=True,
-                                       store_keys=ak)
+                                       store_keys=ak, as_of=as_of)
                 w = (r2 or {}).get("winner")
             except Exception:
                 w = None
@@ -2376,7 +2412,8 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
                     _unmatched_excluded_lines += len(e["lines"])
                 else:
                     _row["diagnosis"] = _unassigned_diagnosis(
-                        e["name"], store, market, rep_role, _roster, plans, _trace, _hints, _store_res)
+                        e["name"], store, market, rep_role, _roster, plans, _trace, _hints,
+                        _store_res, as_of=_as_of)
                     unassigned.append(_row)
                     if _unmatched_rows is not None:
                         for _r in e["lines"]:

@@ -24642,7 +24642,8 @@ def commission_plan_roster(org_id: str = ORG_ID, include_inactive: bool = True):
 
 
 @router.get("/commission-plans/assignment-audit")
-def commission_plan_assignment_audit(org_id: str = ORG_ID, include_inactive: bool = True):
+def commission_plan_assignment_audit(org_id: str = ORG_ID, include_inactive: bool = True,
+                                    period: str = ""):
     """READ-ONLY audit: for EVERY roster employee, which commission plan they resolve to and WHY —
     flagging the dangerous by-name pin that silently overrides a rep's store/market plan.
 
@@ -24667,14 +24668,30 @@ def commission_plan_assignment_audit(org_id: str = ORG_ID, include_inactive: boo
     differ — the by-name pin itself is store/market-independent, so the by_name_override finding stands
     regardless.)
 
+    ★ THE ANSWER IS DATED, AND IT SAYS WHICH DAY IT ASKED ABOUT (owner 2026-12-09, index
+    §COMMCALC-113 extended 2026-12-10). ★ This screen is where the owner looks to see which plan a
+    rep is on, and it asked `is_active` alone — so through a cutover it kept reporting the retired
+    plan, which is the complaint that opened §COMMCALC-113 in the first place. `period` defaults to
+    the CURRENT month (the month an admin opening this screen is asking about); a period that names
+    no month is undated and restores the pre-dated answer exactly. `period` and `as_of` are returned
+    so the screen can state the day — a date-dependent answer that does not show its date is the
+    next version of this defect.
+
     Org-scoped, read-only, never writes. Degrades to {ready:false} when migration 059 is unapplied."""
     require_org(org_id)
     client = sb()
+    # THIS MONTH, in the one spelling this router already uses for "the current period". A period
+    # arriving as "2026-12" (what a browser's month input produces) is RESPELLED through the one
+    # canonicaliser before the dated question is asked — `period_as_of` deliberately refuses a period
+    # that names no month (index §CORE-66), and respelling here is what keeps that refusal about
+    # STORED periods rather than about a picker's wire format.
+    _period = _canon_period((period or "").strip() or _ftp_current_period())
+    _as_of = commission_engine.period_as_of(_period)[0]
     plans, ready = commission_engine._load_plans(client, org_id)
     if not ready:
         return {"ready": False,
                 "note": "Run migration 059_commission_plans.sql to enable the assignment audit.",
-                "employees": [], "counts": {}}
+                "employees": [], "counts": {}, "period": _period, "as_of": _as_of}
     # roster (same source the picker / _read_employee_roles uses), with home_store per person
     try:
         q = (client.schema("storeops").table("employees")
@@ -24699,8 +24716,8 @@ def commission_plan_assignment_audit(org_id: str = ORG_ID, include_inactive: boo
         # EXACT expression preview() uses to map a store string to a market.
         market = (store_market.get(low) or store_market.get(first, "")) if low else ""
         rep_role = role_by_rep.get(commission_engine._canon_person(name))
-        resolution = commission_engine._resolve_plan_for(
-            name, store, market, plans, rep_role=rep_role, explain=True)
+        resolution = commission_engine.resolve_plan_for_period(
+            name, store, market, plans, _period, rep_role=rep_role, explain=True)
         winner = resolution.get("winner")
         considered = resolution.get("considered") or []
         flags = commission_engine.audit_flags(winner, considered, rep_market=market,
@@ -24736,7 +24753,10 @@ def commission_plan_assignment_audit(org_id: str = ORG_ID, include_inactive: boo
         return 3
     employees.sort(key=lambda r: (_rank(r), str(r.get("employee") or "").lower()))
     return {"ready": True, "employees": employees, "counts": counts,
-            "markets": known_markets}
+            "markets": known_markets,
+            # THE DAY THIS ANSWER WAS ASKED ABOUT. Served so the screen can state it: a dated answer
+            # that hides its date is the next version of the defect it fixes.
+            "period": _period, "as_of": _as_of}
 
 
 class BulkAssignCommissionPlanIn(LaxModel):

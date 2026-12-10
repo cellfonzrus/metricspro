@@ -201,7 +201,8 @@ def run_two_bases():
         sim = _sim(client, inputs)
         got = _money((sim.get("result") or {}).get("total_payout"))
         # PARITY: the same lines through preview() directly must produce the identical number.
-        plan, _ready, _r = ps._resolve_my_plan(FakeClient(tables()), ORG, REP, STORE, "NY")
+        plan, _ready, _r = ps._resolve_my_plan(FakeClient(tables()), ORG, REP, STORE, "NY",
+                                               period=PERIOD)
         lines, mrc, _a, _w = ps.build_lines(FakeClient(tables()), ORG, plan, REP, STORE, PERIOD, inputs)
         pv = ce.preview(FakeClient(tables()), ORG, PERIOD, plan_id=PLAN, only_rep=REP,
                         sales_override=lines, mrc_override=mrc)
@@ -217,7 +218,7 @@ def run_two_bases():
 def run_multimonth():
     print("── D. MULTI-MONTH CHAIN (3MR: M1 5%, M2 flat $0, M3 13% of MRC) ────────────────")
     client = FakeClient(tables(with_schedule=True))
-    plan, _ready, _r = ps._resolve_my_plan(client, ORG, REP, STORE, "NY")
+    plan, _ready, _r = ps._resolve_my_plan(client, ORG, REP, STORE, "NY", period=PERIOD)
     levers = ps.build_multimonth_levers(client, ORG, plan)
     if not levers:
         print("  FAIL — no multi-month lever was built from the schedule")

@@ -412,8 +412,31 @@ def employee_roster(client, org_id, limit=2000):
 
 
 # ── which plan pays me ─────────────────────────────────────────────────────────────────────────────
-def _resolve_my_plan(client, org_id, rep_name, store, market):
-    """(plan|None, plans_ready, reason). The SAME resolver + precedence the live payout uses."""
+def _resolve_my_plan(client, org_id, rep_name, store, market, *, period):
+    """(plan|None, plans_ready, reason). The SAME resolver, precedence AND PERIOD the live payout uses.
+
+    ★ `period` IS REQUIRED, KEYWORD-ONLY, AND HAS NO DEFAULT (owner 2026-12-09: *"based on this the
+    what will i make shoudl also change given the new commission structure"*). ★
+
+    THE DEFECT THIS SIGNATURE PREVENTS. This asked `is_active` and no date. A retired plan is
+    deliberately LEFT ACTIVE so its accrued installments pay to term (ruling 4, 2026-11-30), so
+    `is_active` alone is not half the question here — it is reliably the wrong one. Measured live on
+    LuxeLink December 2026 against the paying path (`router._resolve_plan_by_rep`): 24 of 36 reps
+    were quoted a plan dated closed on 30 November, and in November 11 reps were quoted a plan that
+    did not start until 1 December. One rep, ten units on each of three levers: **$300.00 under
+    "Total Employee Comp Chicago"**, on levers the governing plan does not pay on, with no warning.
+
+    AND NOTHING DOWNSTREAM COULD CORRECT IT: `simulate` hands `preview(plan_id=...)`, which becomes
+    `forced_plan` and makes the engine's own dated resolution unreachable for that run. On this path
+    the pick made here is the only authority there is — which is why a default would be dangerous
+    rather than merely untidy, and why the period is keyword-only: a positional would let a caller
+    slide the store or market into it unnoticed.
+
+    THE REFUSAL IS NAMED, NOT GENERIC. When a rep matches nothing for the period but DOES match an
+    out-of-window plan, saying "no plan is assigned to you" is false and unactionable. The reason
+    names the plan whose window has closed, so a manager reads a cutover that has not finished
+    instead of an assignment that was never made.
+    """
     from app.modules.commcalc import commission_engine as ce
     plans, ready = ce._load_plans(client, org_id)
     if not ready:
@@ -427,8 +450,22 @@ def _resolve_my_plan(client, org_id, rep_name, store, market):
         role = ce._read_employee_roles(client, org_id).get(ce._canon_person(rep_name))
     except Exception:
         role = None
-    plan = ce._resolve_plan_for(rep_name, store, market, active, rep_role=role)
+    plan = ce.resolve_plan_for_period(rep_name, store, market, active, period, rep_role=role)
     if not plan:
+        # WHY, in the rep's own terms. The undated answer is asked ONLY to tell a closed window
+        # apart from a missing assignment; it is never returned, and never priced.
+        # `as_of=None` is written OUT, not omitted: the sweep in
+        # `harness_plan_dates_every_selection_path` §H requires every caller to name the day it is
+        # asking about, so "undated on purpose" is a declaration rather than a silence.
+        stale = ce._resolve_plan_for(rep_name, store, market, active, rep_role=role, as_of=None)
+        if stale:
+            _to = str(stale.get("effective_to") or "")[:10]
+            return None, True, (
+                f"'{stale.get('name')}' is the plan assigned to you, but it "
+                + (f"stopped taking new sales after {_to}" if _to else "is outside its dates")
+                + f", so it cannot be used to project {period}. No plan that is in force for "
+                  f"{period} is assigned to you yet — ask your manager to assign you to the "
+                  f"current Commission Plan.")
         return None, True, ("No commission plan is assigned to you yet (employee → role → store → "
                             "market → default all missed), so there is nothing to simulate. Ask your "
                             "manager to assign you to a Commission Plan.")
@@ -1054,7 +1091,8 @@ def simulate(client, org_id, period, rep_name, store, market, inputs):
     for the exact call chain. This function's own arithmetic is limited to picking the caller's row
     out of `by_rep`."""
     from app.modules.commcalc import commission_engine as ce
-    plan, ready, reason = _resolve_my_plan(client, org_id, rep_name, store, market)
+    plan, ready, reason = _resolve_my_plan(client, org_id, rep_name, store, market,
+                                           period=_canon_period(period))
     if plan is None:
         return {"ok": False, "ready": ready, "reason": reason, "plan": None,
                 "result": None, "levers": [], "tier": None}
@@ -1176,7 +1214,8 @@ def context(client, authorization, period, requested_rep="", requested_org=""):
                 "reason": ("Your login isn't linked to an employee record in this tenant — pick an "
                            "employee above to model their pay plan."),
                 "plan": None, "levers": [], "tier": None}
-    plan, ready, reason = _resolve_my_plan(client, org_id, me["rep_name"], me["store"], me["market"])
+    plan, ready, reason = _resolve_my_plan(client, org_id, me["rep_name"], me["store"],
+                                           me["market"], period=_canon_period(period))
     if plan is None:
         return {**base, "ok": False, "ready": ready, "reason": reason, "plan": None,
                 "levers": [], "tier": None}

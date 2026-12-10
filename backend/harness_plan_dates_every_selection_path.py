@@ -208,6 +208,144 @@ if callable(getattr(ce, "plans_on_basis", None)):
     check("E4 a plan starting mid-period IS in force at the period's last day",
           ce.plan_in_force({**NEW, "effective_from": "2026-12-15"}, _dec)[0], True)
 
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# THE SECOND HALF OF THE SAME CLASS, owner 2026-12-09:
+#   *"based on this the what will i make shoudl also change given the new commission structure"*
+#
+# §A–E above fixed the paths that PAY. They left the paths that SHOW, and a plan selection made for
+# showing is a plan selection: the Pay Simulator ("what will I make") answers an employee in dollars.
+# MEASURED LIVE on LuxeLink December 2026 before a line was written — 36 reps resolved through the
+# paying path (`router._resolve_plan_by_rep`) and through the simulator's own `_resolve_my_plan`:
+#
+#     December 2026   agree 12 / 36   —   24 reps quoted a plan RETIRED ON 30 NOVEMBER
+#     November 2026   agree 22 / 34   —   11 reps quoted a plan that did not START until 1 December
+#
+# so it is wrong in BOTH directions: the simulator asked no date at all. One rep measured end to end
+# (ANTUNEZ, DIANA, Diversey / Chicago, December 2026, 10 units on each of three levers) was quoted
+# **$300.00 under "Total Employee Comp Chicago"**, with levers (`edge`, `vhi1`, `twp`, `upgrade`) the
+# new plan does not pay on at all, and NO warning.
+#
+# ★ AND THE ENGINE COULD NOT CORRECT IT. `simulate` hands `preview(plan_id=plan["id"])`, which
+#   becomes `forced_plan` and makes `_resolve_plan_for` unreachable for that run. So on this path the
+#   dateless pick is not merely a second opinion — it is the ONLY authority. ★
+#
+# THE REMAINING PATHS, swept by AST rather than by eye (§H), were FIVE:
+#   1  `pay_simulator._resolve_my_plan`        — "what will I make". The owner's instance.
+#   2  `plan_impact._rep_context`              — the pay-warning / blast-radius preview.
+#   3  `commission_drilldown._no_plan_narration` — the drill-down's "why no plan" narration.
+#   4  `router.commission_plan_assignment_audit` — the "who is on which plan" audit screen.
+#   5  `commission_engine._unassigned_diagnosis` — the near-miss list and the alias attach preview.
+#
+# ONE HOME, not five threadings of the same derivation: `resolve_plan_for_period(..., period)` takes
+# the PERIOD and derives the day itself, so a caller cannot hold a second copy of the derivation and
+# cannot forget it. It REFUSES an `as_of` keyword outright — a caller with a day in hand is a caller
+# carrying the copy this fixes.
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\n== F. the period one home — a caller passes the PERIOD, never a derived day ==")
+check("F1 `resolve_plan_for_period` exists — the one home for 'which plan governs this rep in this "
+      "period', so a SHOWING path cannot re-derive the day",
+      callable(getattr(ce, "resolve_plan_for_period", None)))
+if callable(getattr(ce, "resolve_plan_for_period", None)):
+    check("F2 THE OWNER'S INSTANCE — in December the retired market-scope plan is NOT the answer",
+          (ce.resolve_plan_for_period("ANTUNEZ, DIANA", "", "Chicago", PLANS,
+                                      "December 2026") or {}).get("name"),
+          "LuxeLink Performance Plan")
+    check("F3 CONTROL — in November it IS, so this dates the question rather than preferring the "
+          "newest plan",
+          (ce.resolve_plan_for_period("ANTUNEZ, DIANA", "", "Chicago", PLANS,
+                                      "November 2026") or {}).get("name"),
+          "Total Employee Comp Chicago")
+    check("F4 CONTROL — a period that names no month is UNDATED, and the pre-mig-1142 answer is "
+          "restored byte-for-byte rather than a day being guessed (index §CORE-66)",
+          (ce.resolve_plan_for_period("ANTUNEZ, DIANA", "", "Chicago", PLANS, "2026-12") or {}).get("name"),
+          "Total Employee Comp Chicago")
+    check("F5 it IS the dated resolver and not a second ranking loop — identical to passing the day",
+          (ce.resolve_plan_for_period("ANTUNEZ, DIANA", "", "Chicago", PLANS, "December 2026") or {}).get("name"),
+          (ce._resolve_plan_for("ANTUNEZ, DIANA", "", "Chicago", PLANS,
+                                as_of=ce.period_as_of("December 2026")[0]) or {}).get("name"))
+    check("F6 `explain=True` still reaches the real matcher through the one home — the audit and the "
+          "drill-down need the nearest-miss list, so the home must not narrow the answer",
+          bool((ce.resolve_plan_for_period("ANTUNEZ, DIANA", "", "Chicago", PLANS, "December 2026",
+                                           explain=True) or {}).get("considered") is not None))
+    _refused = False
+    try:
+        ce.resolve_plan_for_period("X", "", "", PLANS, "December 2026", as_of="2026-11-30")
+    except TypeError:
+        _refused = True
+    check("F7 it REFUSES an `as_of` — a caller holding a day is a caller holding the second copy",
+          _refused)
+
+import inspect as _inspect  # noqa: E402
+
+print("\n== G. every path that SHOWS a plan asks the dated question ==")
+from app.modules.commcalc import pay_simulator as ps  # noqa: E402
+from app.modules.commcalc import plan_impact as pi  # noqa: E402
+check("G1 the Pay Simulator's resolver takes the period — the owner's reported instance",
+      "period" in getattr(ps._resolve_my_plan, "__code__").co_varnames)
+check("G2 …and REQUIRES it, keyword-only and with no default. An optional period is how this "
+      "defect comes back: a caller that forgets it gets the dateless answer, in dollars",
+      [(_p.kind.name, _p.default is _inspect.Parameter.empty)
+       for _n, _p in _inspect.signature(ps._resolve_my_plan).parameters.items()
+       if _n == "period"],
+      [("KEYWORD_ONLY", True)])
+check("G3 the plan-impact preview takes the period too",
+      "period" in getattr(pi._rep_context, "__code__").co_varnames)
+check("G4 the near-miss / alias diagnosis takes the day it is already standing in — `preview` has "
+      "it, so the narration must not answer undated while the payout answers dated",
+      "as_of" in getattr(ce._unassigned_diagnosis, "__code__").co_varnames)
+
+print("\n== H. THE SWEEP — no path picks a plan without a date, and nothing may be added that does ==")
+import ast as _ast  # noqa: E402
+
+_APP = os.path.join(HERE, "app")
+_DATELESS: list = []
+_SEEN = 0
+for _root, _dirs, _files in os.walk(_APP):
+    _dirs[:] = [d for d in _dirs if d != "__pycache__"]
+    for _fn in sorted(_files):
+        if not _fn.endswith(".py"):
+            continue
+        _path = os.path.join(_root, _fn)
+        try:
+            _tree = _ast.parse(open(_path, encoding="utf-8").read())
+        except Exception:
+            continue
+        for _node in _ast.walk(_tree):
+            if not isinstance(_node, _ast.Call):
+                continue
+            _f = _node.func
+            _nm = _f.attr if isinstance(_f, _ast.Attribute) else getattr(_f, "id", None)
+            if _nm != "_resolve_plan_for":
+                continue
+            _SEEN += 1
+            if "as_of" not in [k.arg for k in _node.keywords]:
+                _DATELESS.append(f"{os.path.relpath(_path, HERE)}:{_node.lineno}")
+
+check("H1 every `_resolve_plan_for` call in the app NAMES `as_of` — an AST sweep, not a text "
+      "search, so a call split over lines or renamed through an alias cannot slip past. Writing "
+      "`as_of=None` out is allowed and is the point: a deliberately undated question becomes a "
+      "declaration instead of a silence, and silence is what hid this for a month. There were FIVE "
+      "silent calls on 2026-12-10 and they are listed in the header above",
+      _DATELESS, [])
+check("H2 …and the sweep actually found calls to judge. A sweep that matched nothing would pass "
+      "vacuously, which is how a lock stops being a lock",
+      _SEEN >= 8)
+_ONEHOME = 0
+for _root, _dirs, _files in os.walk(_APP):
+    _dirs[:] = [d for d in _dirs if d != "__pycache__"]
+    for _fn in sorted(_files):
+        if _fn.endswith(".py"):
+            _ONEHOME += open(os.path.join(_root, _fn), encoding="utf-8").read().count(
+                "resolve_plan_for_period(")
+check("H3 the one home is DEREFERENCED by the showing paths, not merely written — the "
+      "'registry with no callers' shape CLAUDE.md §19.18 names. Its definition plus at least four "
+      "call sites",
+      _ONEHOME >= 5)
+check("H4 CONTROL — the sweep can see a dateless call. Planted here as an AST node rather than "
+      "trusted to be catchable",
+      [k.arg for k in _ast.parse("f._resolve_plan_for(a, b, c, d, rep_role=r)"
+                                 ).body[0].value.keywords], ["rep_role"])
+
 print("\n" + "=" * 78)
 print(f"  {'FAILED: ' + str(len(_FAIL)) if _FAIL else 'OK'} — a plan's end date binds every path that picks a plan")
 print("=" * 78)
