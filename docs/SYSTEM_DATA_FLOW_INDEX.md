@@ -26971,7 +26971,7 @@ job. ***A VOCABULARY THE OWNER CANNOT SPELL IS A RULING HE CANNOT MAKE.*** Exact
 `commcalc/clawback.py`'s recorded defect, where the ENGINE tested for a category the table could
 never hold, so that bucket was always $0 — same hole, opposite side.
 
-**MIGRATION `1154_payment_category_spiff.sql`, WRITTEN NOT APPLIED** (surfaced for owner approval,
+**MIGRATION `1155_payment_category_spiff.sql`, WRITTEN NOT APPLIED** (surfaced for owner approval,
 2026-12-10): adds `Spiff` and nothing else; additive, idempotent, carries its REVERT, creates no
 relation so needs no grant. **NO CODE SHIPS WITH IT, deliberately** — `calculator.py`'s per-category
 chain reads only the four credited names, so `Spiff` falls through and pays no rep with no change at
@@ -26991,7 +26991,7 @@ category credits NO rep** (the ask itself), I6 that word still places money in a
 migration is present and additive. ***THE STORABLE SET IS READ FROM THE LATEST MIGRATION TO DEFINE
 THE CHECK, NOT THE FIRST*** — reading `002` alone would answer "four words" forever, however many
 later migrations widened it: *a schema question answered from the migration that happens to create
-the table is answered from before every migration that changed it.* Proven red: with 1154 removed,
+the table is answered from before every migration that changed it.* Proven red: with 1155 removed,
 I5 and I7 fail and the file reads 81/2.
 
 **THE RUNBOOK LESSON, recorded because it cost the owner a failed run.** The file handed to him named

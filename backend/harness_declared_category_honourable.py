@@ -683,9 +683,9 @@ ok("I7 the migration that widens the vocabulary is present, additive (it keeps a
     and all(w in m for w in ("Commission", "Re-imbursement", "MDF", "Chargeback"))
     and "REVERT" in m)(
        (lambda: (src(os.path.join("..", "database", "migrations",
-                                  "1154_payment_category_spiff.sql"))
+                                  "1155_payment_category_spiff.sql"))
                  if os.path.exists(os.path.join(HERE, "..", "database", "migrations",
-                                                "1154_payment_category_spiff.sql")) else None))()))
+                                                "1155_payment_category_spiff.sql")) else None))()))
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
 print(f"\n{'=' * 78}")

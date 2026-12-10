@@ -1,4 +1,4 @@
--- 1154: allow "Spiff" as a declarable pay category.
+-- 1155: allow "Spiff" as a declarable pay category.
 --
 -- OWNER DIRECTIVE 2026-12-07, of the BLU TAB One MDO types, and again
 -- OWNER DIRECTIVE 2026-12-10, of the two BYOD SPIFF types: these are spiffs,
@@ -58,5 +58,5 @@ begin
     add constraint payment_categories_category_check
     check (category in ('Commission','Re-imbursement','MDF','Chargeback','Spiff'));
 exception when others then
-  raise notice 'Skipped 1154 (payment_categories category check): %', sqlerrm;
+  raise notice 'Skipped 1155 (payment_categories category check): %', sqlerrm;
 end $$;
