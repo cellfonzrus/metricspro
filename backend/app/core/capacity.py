@@ -219,6 +219,7 @@ def describe(*, workers, threads=THREADS_PER_WORKER, connections=DEFAULT_MAX_CON
         "db_concurrency": slots,
         "db_ceiling": _int_or_none(db_ceiling),
         "worker_timeout_s": WORKER_TIMEOUT_S,
+        "round_trip_timeout_s": round_trip_timeout_s("interactive"),
         "sufficient": pool_ok,
         "db_within_ceiling": db_ok,
         "remedy": " · ".join(remedies),
@@ -269,6 +270,55 @@ def request_budget_s(*, share):
             "0 and 1 (got %r) — a budget equal to the timeout just moves the kill to the response"
             % (WORKER_TIMEOUT_S, share))
     return round(WORKER_TIMEOUT_S * s, 3)
+
+
+#: WHICH KINDS OF WORK may ask for a round-trip budget. There is no third kind and no default: a
+#: caller that has not said which it is doing must not be able to get an answer (§CORE-49.10's rule,
+#: at the transport).
+ROUND_TRIP_KINDS = ("interactive", "background")
+
+#: THE SLICE OF THE WORKER TIMEOUT one INTERACTIVE database round trip may wait.
+#:
+#: 0.2 of 120s = 24s, chosen so that the worst case — a GET that times out and is replayed once by
+#: `db_resilience.RetryOnDisconnectTransport` — is 48s and still leaves the request half its life to
+#: answer. The slowest round trip ever MEASURED on this platform is 17.4s (`raw_mi` before the
+#: §CORE-74 indexes; 5.8ms after), so 24s is above every real query and far below the 120s that let
+#: a wedged database hold a connection until the worker was killed.
+ROUND_TRIP_SHARE = 0.2
+
+
+def round_trip_timeout_s(kind):
+    """How long ONE database round trip of this KIND may wait. PURE.
+
+    `interactive` is a slice of `WORKER_TIMEOUT_S`, so it can never equal it: a wait as long as the
+    waiter's own life is not a timeout, it is just a slower way to be killed. `background` is the
+    full worker timeout — a declared job off the request keeps exactly today's behaviour, which is
+    why this change can only ever TIGHTEN a path and never loosen one.
+
+    An undeclared kind RAISES. A default here would be the defect it exists to prevent: every
+    caller that forgot to say what it was doing would silently get the long wait back.
+    """
+    k = str(kind).strip() if kind is not None else ""
+    if k not in ROUND_TRIP_KINDS:
+        raise ValueError(
+            "a database round trip must declare its kind, one of %s (got %r) — there is no "
+            "default, because a default here is how the 120s wait came back"
+            % (", ".join(ROUND_TRIP_KINDS), kind))
+    if k == "background":
+        return float(WORKER_TIMEOUT_S)
+    return request_budget_s(share=ROUND_TRIP_SHARE)
+
+
+def attempts_fit_in_worker(kind, *, attempts):
+    """Do `attempts` round trips of this kind fit inside the worker's life? PURE.
+
+    The retry wrapper may replay a GET once, so the honest worst case is TWO waits. If two did not
+    fit, the retry would be what killed the worker — the bug in another dress.
+    """
+    n = _int_or_none(attempts)
+    if n is None:
+        raise ValueError("attempts must be a positive int (got %r)" % (attempts,))
+    return round_trip_timeout_s(kind) * n < WORKER_TIMEOUT_S
 
 
 def gunicorn_flags(*, workers):

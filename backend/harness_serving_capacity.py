@@ -20,7 +20,7 @@ each of them had already been found once and then quietly un-wired or left undon
      online. What the database's own `pg_stat_statements` showed was 16 HOURS of query time spent on
      full-table scans, because of the ONE thing nobody had checked: `core/feed_read` pages EVERY
      feed with `ORDER BY id`, and of the tables it pages, **ZERO of 17** had an index ending in
-     `id`. §CORE-74.3 (migration 1153) adds them and this harness refuses to let a new feed land
+     `id`. §CORE-74.7 (migration 1153) adds them and this harness refuses to let a new feed land
      without the same question being answered.
 
 WHAT THIS HARNESS PROVES
@@ -236,9 +236,16 @@ check("C1 the month-review budget IS the declared slice, not a second 90.0 that 
                                                 "month_review.py"))
 
 _DBR = _read("backend", "app", "core", "db_resilience.py")
+# RE-POINTED 2026-12-09 (§CORE-74.7), not relaxed. The client timeout WAS `_capacity.WORKER_TIMEOUT_S`
+# — the same number as the gunicorn `--timeout`, so a round trip could never give up before the
+# worker was killed. It now dereferences `round_trip_timeout_s`, which is itself a derived SLICE of
+# that same one home. A fact that moved is re-pointed, never deleted (§CORE-10).
 check("C2 the connection pool and the client timeout dereference the home too, so the pool can "
-      "never be narrower than the threads it has to carry",
-      "_capacity.THREADS_PER_WORKER" in _DBR and "_capacity.WORKER_TIMEOUT_S" in _DBR)
+      "never be narrower than the threads it has to carry and a round trip can never outlive "
+      "the worker waiting on it",
+      "_capacity.THREADS_PER_WORKER" in _DBR
+      and '_capacity.round_trip_timeout_s("interactive")' in _DBR
+      and capacity.round_trip_timeout_s("interactive") < capacity.WORKER_TIMEOUT_S)
 
 #  A literal search over the WHOLE backend would drown in coincidences (`120` is a page size, a
 #  pixel, a minute). This looks only where a SECOND DECLARATION would live: a module-level
@@ -324,7 +331,7 @@ check("E5 the interval is read from the audit module, so there is no second copy
 
 
 # ── F · the index the shared reader needs ────────────────────────────────────────────────────────
-print("\nF · every paged feed has the index its reader asks for (§CORE-74.3)")
+print("\nF · every paged feed has the index its reader asks for (§CORE-74.7)")
 
 _FR = _read("backend", "app", "modules", "core", "feed_read.py")
 _MIG = _read("database", "migrations", "1153_feed_read_index_coverage.sql")

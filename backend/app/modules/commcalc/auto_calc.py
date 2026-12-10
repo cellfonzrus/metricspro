@@ -818,9 +818,17 @@ def start_poller(client_factory=None):
 
 
 def _poll_loop(client_factory):
+    from app.core.db_resilience import long_running   # late: this module stays import-light
     while True:
         try:
-            run_due(client_factory())
+            # NOBODY IS WATCHING A SCREEN HERE and no gunicorn worker is counting down, so these
+            # round trips may wait the long budget rather than the interactive one (§CORE-74.7).
+            # Declared in the THREAD, because a ContextVar is deliberately not inherited from
+            # whoever started it. The `/run-due` endpoint that calls `run_due` on a REQUEST does
+            # not declare it, and keeps the interactive budget — which is correct: a worker is
+            # counting down there.
+            with long_running("auto-calc poller tick"):
+                run_due(client_factory())
         except Exception as e:                          # a poller that dies silently is the defect; log and go on
             print(f"WARN auto-calc poller tick failed: {e}")
         time.sleep(POLL_SECONDS)

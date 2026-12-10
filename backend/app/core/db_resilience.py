@@ -99,6 +99,8 @@ DELIBERATE LIMITS
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
 import os
 import threading
@@ -121,7 +123,12 @@ DEFAULT_KEEPALIVE_EXPIRY = 5.0      # httpx DEFAULT_LIMITS.keepalive_expiry toda
 # as a floor, so this change cannot NARROW a pool that the 2026-10-28 load test found sufficient.
 DEFAULT_MAX_CONNECTIONS = max(100, _capacity.connections_needed())
 DEFAULT_MAX_KEEPALIVE = _capacity.THREADS_PER_WORKER
-DEFAULT_TIMEOUT = float(_capacity.WORKER_TIMEOUT_S)
+#: WHAT ONE ROUND TRIP MAY WAIT. Until 2026-12-09 this was the WORKER timeout itself, which meant
+#: the round trip could never give up first: the worker was killed instead, silently, while the
+#: request held one of PostgREST's 31 connections for two full minutes (§CORE-74.7). It is now the
+#: INTERACTIVE slice, declared in the one capacity home. A declared background job still gets the
+#: full worker timeout — see `long_running` below — so nothing off the request is tightened.
+DEFAULT_TIMEOUT = _capacity.round_trip_timeout_s("interactive")
 
 #: Transport exceptions that mean "the socket we were handed is dead" (see DELIBERATE LIMITS).
 RETRYABLE_EXCEPTIONS: Tuple[type, ...] = (
@@ -180,11 +187,25 @@ class DatabaseUnavailable(HTTPException):
     swallow it exactly as they swallow today's error.
     """
 
-    def __init__(self, method: str, path: str, original: BaseException, *, retried: bool) -> None:
+    def __init__(self, method: str, path: str, original: BaseException, *, retried: bool,
+                 budget_s: Optional[float] = None) -> None:
         self.method = method
         self.path = path
         self.original = original
         self.retried = retried
+        self.budget_s = budget_s
+        if budget_s is not None:
+            # THE ROUND TRIP SPENT ITS WHOLE BUDGET. Said plainly, with the number, because the
+            # alternative this replaces was a killed worker and an empty screen (§CORE-74.7). A
+            # write is never replayed and its outcome is genuinely unknown, so say that too.
+            safe = "Nothing was changed" if method.upper() in IDEMPOTENT_METHODS else (
+                "This write was NOT retried automatically because it may already have been applied")
+            msg = (
+                f"The database did not answer {method} {path} within {int(budget_s)} seconds, so "
+                f"the request gave up and released the connection. {safe} — please retry."
+            )
+            super().__init__(status_code=503, detail=msg, headers={"Retry-After": "1"})
+            return
         if retried:
             msg = (
                 f"Database connection was lost while reading ({method} {path}); the automatic "
@@ -199,6 +220,53 @@ class DatabaseUnavailable(HTTPException):
         super().__init__(status_code=503, detail=msg, headers={"Retry-After": "1"})
 
 
+# ── WHICH KIND OF WORK IS THIS ROUND TRIP? ────────────────────────────────────────────
+#: A request is INTERACTIVE unless something says otherwise, because somebody is waiting for it.
+#: A `ContextVar` rather than a thread-local: it is per task AND per thread, and a thread started
+#: inside a declaration does NOT inherit it, which is the safe direction — a poller must ask for
+#: the long budget itself rather than be handed it by whoever happened to start it.
+_ROUND_TRIP_KIND: contextvars.ContextVar = contextvars.ContextVar(
+    "db_round_trip_kind", default="interactive")
+
+
+def round_trip_kind() -> str:
+    """The kind of work the current context is doing. Never guesses; never raises."""
+    return _ROUND_TRIP_KIND.get()
+
+
+@contextlib.contextmanager
+def long_running(reason: str):
+    """Declare that the round trips inside are a job OFF THE REQUEST, and may wait the long budget.
+
+    For the two daemon pollers and the pack builder they drive: nobody is watching a screen, no
+    gunicorn worker is counting down, and a build that legitimately takes minutes must not be cut
+    short by a budget written for a till. Everything else keeps the interactive budget.
+
+    The reason is logged once at debug level so an operator reading a long wait can see who asked
+    for it, and is otherwise unused: this declares a BUDGET, not a policy.
+    """
+    log.debug("db_resilience: long-running round trips declared (%s)", reason)
+    token = _ROUND_TRIP_KIND.set("background")
+    try:
+        yield
+    finally:
+        _ROUND_TRIP_KIND.reset(token)
+
+
+def round_trip_timeout(kind: Optional[str] = None) -> float:
+    """The budget in seconds for this kind of round trip, honouring the env escape hatch.
+
+    The one home decides; this adds only `SUPABASE_HTTP_TIMEOUT`, which remains what it has always
+    been — a diagnostic override of the INTERACTIVE budget. It deliberately does not narrow the
+    background budget, so turning the knob down to chase a hang cannot cut a pack build in half.
+    """
+    k = round_trip_kind() if kind is None else kind
+    declared = _capacity.round_trip_timeout_s(k)
+    if str(k).strip() == "background":
+        return declared
+    return _env_float("SUPABASE_HTTP_TIMEOUT", declared)
+
+
 # ── process-wide counters (ops visibility; also what the proof harness asserts on) ──────────────
 _stats_lock = threading.Lock()
 _STATS: Dict[str, int] = {
@@ -207,6 +275,7 @@ _STATS: Dict[str, int] = {
     "read_recovered": 0,    # …and the replay succeeded (a would-have-been 500, invisible to users)
     "read_retry_failed": 0,  # …and the replay ALSO failed → 503
     "write_not_retried": 0,  # non-idempotent verb hit a dead socket → 503, never replayed
+    "timed_out": 0,         # the round trip spent its whole budget → 503 naming the budget
 }
 
 
@@ -249,8 +318,25 @@ class RetryOnDisconnectTransport(httpx.BaseTransport):
         # `request.url.path` deliberately excludes the query string: filters carry org_id / emails
         # and this string ends up in an error surfaced to a user and in the logs.
         path = request.url.path
+        # THE STAMP. httpx puts the CLIENT's timeout in `extensions["timeout"]` when it builds the
+        # request, and the transport layer is the last place it can still be changed — which is why
+        # the budget is applied here and not at 150 call sites. Every round trip carries the budget
+        # of the kind of work the current context declared.
+        budget = round_trip_timeout()
+        request.extensions["timeout"] = {
+            "connect": budget, "read": budget, "write": budget, "pool": budget}
         try:
             return self._inner.handle_request(request)
+        except httpx.TimeoutException as exc:
+            # NEVER REPLAYED, for either verb: a timeout can mean the server is STILL working, so a
+            # replay doubles the load in the exact window where the pool is already starved.
+            _bump("timed_out")
+            log.error(
+                "db_resilience: %s %s spent its whole %.1fs %s budget (%s) — gave up, "
+                "connection released",
+                method, path, budget, round_trip_kind(), type(exc).__name__,
+            )
+            raise DatabaseUnavailable(method, path, exc, retried=False, budget_s=budget) from exc
         except RETRYABLE_EXCEPTIONS as exc:
             if method not in IDEMPOTENT_METHODS:
                 # A disconnect on a write may have committed server-side. Never replay it.
@@ -295,9 +381,11 @@ def http2_enabled() -> bool:
 
 
 def pool_timeout() -> httpx.Timeout:
-    # One value for connect/read/write/pool — exactly what postgrest's `Client(timeout=120)` does
-    # today. Kept identical so a slow-but-successful query cannot start failing because of us.
-    return httpx.Timeout(_env_float("SUPABASE_HTTP_TIMEOUT", DEFAULT_TIMEOUT))
+    """One value for connect/read/write/pool — the client's DEFAULT, which is the interactive
+    budget. The transport re-stamps every request from the context (`long_running`), so this is
+    what a round trip gets when nothing has declared itself, i.e. a screen somebody is waiting on.
+    """
+    return httpx.Timeout(round_trip_timeout("interactive"))
 
 
 def resilience_enabled() -> bool:
