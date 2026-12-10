@@ -32,7 +32,7 @@ export type CommissionRow = {
   store?: string
   tier?: number
   // Carried so a reader of this type can see the column exists; this module NEVER prints it. What
-  // goes in the Tier cell is handed in as `tierTextByRep` (§COMMCALC-114).
+  // goes in the Tier cell is handed in as `tierTextByRep` (§COMMCALC-116).
   tier_source?: string | null
   kpis_met?: number
   total_kpis?: number
@@ -87,7 +87,7 @@ export type CommissionExportInput = {
    *  the export stays WYSIWYG; absent ⇒ every payload is byte-identical to before this field existed.
    *  Carries NO money and is never summed. */
   ratingByRep?: Record<string, string>
-  /** OPTIONAL, display-only (owner 2026-12-09, §COMMCALC-114): repLabel(row) → what goes in that
+  /** OPTIONAL, display-only (owner 2026-12-09, §COMMCALC-116): repLabel(row) → what goes in that
    *  rep's Tier cell, composed on the server and read through `lib/tierDisplay`. Absent ⇒ a dash,
    *  NEVER the stored `tier`: a plan tenant's 1.0 is a not-applicable and printing it as 100% is
    *  the defect this field exists to close. Carries no money and is never summed. */
@@ -129,7 +129,7 @@ function breakdownCols(hasInstallment: boolean, ratingByRep?: Record<string, str
     { header: 'Rep', get: (r: CommissionRow) => repLabel(r) },
     { header: 'Salesperson', get: (r: CommissionRow) => r.epay_salesperson },
     { header: 'Store', get: (r: CommissionRow) => r.store },
-    // ★ THE TIER CELL IS HANDED IN, NEVER COMPUTED HERE (owner 2026-12-09, §COMMCALC-114) ★
+    // ★ THE TIER CELL IS HANDED IN, NEVER COMPUTED HERE (owner 2026-12-09, §COMMCALC-116) ★
     // This cell used to read `Math.round((r.tier || 0) * 100)%`, which printed a PLAN tenant's
     // stored 1.0 — the identity element of a multiplication the plan engine never performs — as a
     // full 100% score. Which bands a rep is really on is composed once on the server

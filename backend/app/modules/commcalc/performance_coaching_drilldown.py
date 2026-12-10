@@ -247,6 +247,10 @@ from app.modules.commcalc import carrier_pay_drilldown as _cpd
 from app.modules.commcalc import data_lineage_registry as _lineage
 from app.modules.commcalc import kpi_failing as _kpif
 from app.modules.commcalc import payout_slice_evidence as _pse
+# THE HOURS BASIS VOCABULARY, dereferenced from the PRODUCER whose rows this family
+# explains: a second copy of the two words would let a panel name a relation the figure
+# did not come from (§COMMCALC-114).
+from app.modules.commcalc import productivity as _prod_basis
 from app.modules.commcalc import processor_money_drilldown as _pmd
 from app.modules.core import report_drilldown as report_drilldown
 
@@ -274,6 +278,11 @@ sales_union_tables = _pmd.sales_union_tables
 #: THE TIME CLOCK. A registry NAME constant as of this batch, with its one pre-existing literal copy
 #: re-keyed in the same commit — the half of a design fix that usually gets left out (§19.18).
 TIME_CLOCK = _lineage.TIME_CLOCK
+
+#: THE PUBLISHED SCHEDULE — named here for the first time because the productivity report now
+#: divides by it (§COMMCALC-114), and a panel must name the relation its own figure was read from.
+SCHEDULE = _lineage.SCHEDULE
+
 
 #: THE RECORDED PENALTY LEDGER — the ops chargebacks applied to a person's commission.
 OPS_CHARGEBACK = _lineage.OPS_CHARGEBACK
@@ -335,11 +344,13 @@ _PROD_SALES_NOTE = _PROD_ROW_NOTE + (
     "available to show.")
 
 _PROD_HOURS_NOTE = _PROD_ROW_NOTE + (
-    " Hours are closed time-clock punches and nothing else — never a scheduled shift, which records "
-    "an intention rather than an hour somebody worked. An employee with no punch at all is shown "
-    "here WITHOUT a figure and is not counted, because output per hour over a person nobody clocked "
-    "is not a low rate, it is an unanswerable question. The report cannot tell that from a genuine "
-    "zero-hour punch, and says so rather than inventing the difference.")
+    " Hours are whichever basis the report was asked for, and every row names it: the PUBLISHED "
+    "SCHEDULE, which is the basis the platform's targets and commission ladder are proportional to, "
+    "or CLOSED TIME-CLOCK PUNCHES, which is an hour somebody was measured to be there for. They are "
+    "never blended, and no row is read out of the relation it did not come from. An employee the "
+    "chosen basis holds no row for is shown here WITHOUT a figure and is not counted, because output "
+    "per hour over a person nobody recorded is not a low rate, it is an unanswerable question — and "
+    "that is now told apart from a genuine zero, which the old flag could not do.")
 
 _COACH_ROW_NOTE = (
     "One row per employee the commission run produced, exactly as the table below lists them. The "
@@ -532,29 +543,57 @@ def _prod_label(r):
     return _label_of("rep", "rep_key")(r)
 
 
+#: WHICH RELATION ANSWERED FOR AN HOUR, BY THE BASIS THE PRODUCER DECLARED (§COMMCALC-114). The
+#: hours panel used to name the time clock on every row, in a literal, because the producer only ever
+#: divided by punches. It now divides by the SCHEDULE by default, so a panel naming the clock would
+#: be a provenance claim about a table the figure was not read from — the §19.18 half-fix exactly.
+#: The basis travels on the row; this maps it, and an unknown basis names NO table rather than
+#: guessing one.
+PROD_HOURS_TABLE = {_prod_basis.HOURS_BASIS_CLOCKED: TIME_CLOCK,
+                    _prod_basis.HOURS_BASIS_SCHEDULED: SCHEDULE}
+#: …and the word a reader sees, per basis. "no punch recorded" over a scheduled figure would tell a
+#: manager to go and look at the time clock for an hour nobody read out of it.
+PROD_HOURS_FIELD = {_prod_basis.HOURS_BASIS_CLOCKED: ("time clock", "punched", "no punch recorded"),
+                    _prod_basis.HOURS_BASIS_SCHEDULED: ("schedule", "shift published",
+                                                        "no shift published")}
+#: WHY a row in this panel carries no hour, per basis — the clocked word is this file's own, the
+#: scheduled one is `proportional_split`'s, which is where "this person has no shift" already lives.
+PROD_HOURS_REASON = {_prod_basis.HOURS_BASIS_CLOCKED: REASON_NO_PUNCHES,
+                     _prod_basis.HOURS_BASIS_SCHEDULED: _prod_basis.NOT_MEASURED_NO_PERSON_HOURS}
+
+
+def _prod_basis_of(r):
+    """PURE: the basis the PRODUCER stamped on this row. A row with none is treated as the clock, so
+    a payload built before this change reads exactly as it did."""
+    b = str((r or {}).get("hours_basis") or _prod_basis.HOURS_BASIS_CLOCKED)
+    return b if b in _prod_basis.HOURS_BASES else _prod_basis.HOURS_BASIS_CLOCKED
+
+
 def _prod_fields(r):
-    """PURE: what else a reader needs beside one employee's figure on this row."""
+    """PURE: what else a reader needs beside one employee's figure on this row — including whether
+    the relation that answers for their hours HELD a row for them, in that relation's own words."""
     r = r or {}
+    label, held, absent = PROD_HOURS_FIELD[_prod_basis_of(r)]
     return {"store": r.get("store_label") or r.get("store_code") or None,
             "hours": r.get("hours"),
-            "time clock": ("no punch recorded" if r.get("no_hours") else "punched")}
+            label: (absent if r.get("no_hours") else held)}
 
 
 def _prod_hours(r):
-    """PURE: the hours, and NO figure at all on an employee the time clock never answered for — the
-    producer's own `no_hours` flag, read rather than re-derived from the number beside it."""
+    """PURE: the hours, and NO figure at all on an employee the declared basis never answered for —
+    the producer's own `no_hours` flag, read rather than re-derived from the number beside it."""
     r = r or {}
     return None if r.get("no_hours") else r.get("hours")
 
 
 def _prod_hours_reason(r):
-    return REASON_NO_PUNCHES if (r or {}).get("no_hours") else None
+    return PROD_HOURS_REASON[_prod_basis_of(r)] if (r or {}).get("no_hours") else None
 
 
 def _prod_hours_tables(r):
-    """PURE: the time clock on a row it answered for, and NO table on one it did not — the zero shown
-    for such a row was read out of nothing."""
-    return () if (r or {}).get("no_hours") else (TIME_CLOCK,)
+    """PURE: the relation the DECLARED basis was read from on a row it answered for, and NO table on
+    one it did not — the zero shown for such a row was read out of nothing."""
+    return () if (r or {}).get("no_hours") else (PROD_HOURS_TABLE[_prod_basis_of(r)],)
 
 
 def productivity_catalogue(sales_tables):

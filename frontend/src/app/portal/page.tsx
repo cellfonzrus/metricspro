@@ -77,7 +77,7 @@ export default function PortalPage() {
   const [dashErr, setDashErr] = useState('')
   const [coach, setCoach] = useState<any>(null)
   const [repTargets, setRepTargets] = useState<any>(null)
-  // this rep's own row from /rep-tier-targets (§COMMCALC-114)
+  // this rep's own row from /rep-tier-targets (§COMMCALC-116)
   const [tierStanding, setTierStanding] = useState<any>(null)
 
   // tabs + manager span (the "My Team" tab only shows if this employee manages an org unit)
@@ -384,7 +384,7 @@ export default function PortalPage() {
           .then((c: any) => setCoach((c?.reps || [])[0] || null)).catch(() => {})
         if (nm && per && store) api(`/api/v1/commcalc/targets/${encodeURIComponent(per)}/calendar?scope=rep&store_code=${encodeURIComponent(store)}&rep=${encodeURIComponent(nm)}&today=${localToday()}`)
           .then(setRepTargets).catch(() => {})
-        // ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-114) ★ The endpoint
+        // ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-116) ★ The endpoint
         // self-scopes: a confined employee is answered with THEIR OWN row whatever `rep` asks for,
         // so the name below only narrows a manager's read. A failure leaves the badge as a dash with
         // the server's own sentence — never the 100% the owner was shown.

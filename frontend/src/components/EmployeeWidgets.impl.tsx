@@ -123,10 +123,10 @@ export default function EmployeeWidgets({ data, coach, repTargets, tierStanding 
   // commission trend (oldest→newest, last 8 periods)
   const trend = (data?.commission_tracking || []).slice(-8).map((r: any) => ({
     // `tier` here is a KPI SCORE or nothing at all — `kpiTierPct` returns null for a plan
-    // tenant's 1.0 not-applicable rather than 100 (§COMMCALC-114).
+    // tenant's 1.0 not-applicable rather than 100 (§COMMCALC-116).
     name: shortPeriod(r.period), payout: Number(r.total_payout || 0), tier: kpiTierPct(r),
   }))
-  // ★ WHICH BANDS I AM ON, AND HOW FAR TO THE TOP (owner 2026-12-09, §COMMCALC-114) ★
+  // ★ WHICH BANDS I AM ON, AND HOW FAR TO THE TOP (owner 2026-12-09, §COMMCALC-116) ★
   // `tierStanding` is this rep's own row from GET /rep-tier-targets/{period}, which self-scopes to
   // the caller. Every band number, payout, distance and bar width below is READ off it; this file
   // computes none of them. With no row served, `tierBadge` answers from the stored provenance alone
@@ -250,7 +250,7 @@ export default function EmployeeWidgets({ data, coach, repTargets, tierStanding 
         </Card>
       )}
 
-      {/* ★ THE BADGE THE OWNER SAW READING "tier 100%" (2026-12-09, §COMMCALC-114) ★ It now
+      {/* ★ THE BADGE THE OWNER SAW READING "tier 100%" (2026-12-09, §COMMCALC-116) ★ It now
           carries the rep's real bands when the server composed them, the KPI score when that is
           what the stored tier is, and a dash — with the server's own sentence on hover — when
           there is no score to show. Never "100%" for a plan tenant. */}
@@ -335,7 +335,7 @@ export default function EmployeeWidgets({ data, coach, repTargets, tierStanding 
         </Card>
       )}
 
-      {/* ══ HOW FAR AM I FROM THE TOP TIER (owner 2026-12-09, §COMMCALC-114) ══════════════════
+      {/* ══ HOW FAR AM I FROM THE TOP TIER (owner 2026-12-09, §COMMCALC-116) ══════════════════
           *"the employee dashboard shoudl show them how far they are from reaching teh top tier"*.
           Every figure here is served: the band number and its denominator, what the band pays, the
           distance to the top band and the bar's own width (`to_top_pct`). A progress bar is the one

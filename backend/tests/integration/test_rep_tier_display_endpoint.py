@@ -1,4 +1,4 @@
-"""Integration: the REAL /rep-tier-targets endpoint serves the composed tier answer (§COMMCALC-114).
+"""Integration: the REAL /rep-tier-targets endpoint serves the composed tier answer (§COMMCALC-116).
 
 OWNER 2026-12-09: *"teh rep commision is showing 100% as thier tier on luxelink it shoudl show
 whioch accessory tier they fall under and which activatiomn tier they fall under till todays date

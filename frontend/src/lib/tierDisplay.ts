@@ -1,4 +1,4 @@
-// WHAT TIER AM I ON — THE SERVED ANSWER, READ (index §COMMCALC-114).
+// WHAT TIER AM I ON — THE SERVED ANSWER, READ (index §COMMCALC-116).
 //
 // OWNER 2026-12-09: *"teh rep commision is showing 100% as thier tier on luxelink it shoudl show
 // whioch accessory tier they fall under and which activatiomn tier they fall under"*.

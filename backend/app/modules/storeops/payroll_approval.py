@@ -39,6 +39,10 @@ from app.core.database import get_supabase
 from app.core.schemas import LaxModel
 from app.modules.storeops import pay_visibility as _payvis
 from app.modules.storeops import work_week as _ww   # the ONE home for "which seven days" (§STOREOPS-17)
+# the ONE home for "who is being paid in this period, and why not the rest" (§STOREOPS-18). Both the
+# email to the payer and the board's downloadable document dereference it, so they cannot describe
+# two different populations.
+from app.modules.storeops import payroll_dispatch_set as _dset
 from app.modules.core import tenant_identity  # one home for the tenant's name (§POS-02)
 
 router = APIRouter()
@@ -98,6 +102,22 @@ class PayrollDispatchIn(LaxModel):
     period_end: Any = None
     employee_ids: Any = None
     dry_run: Any = None
+
+
+class PayrollDispatchSetIn(LaxModel):
+    """Who is being paid, asked WITHOUT sending anything (the board's export reads this).
+
+    `employee_ids` is the SELECTION — the rows ticked on the board. `visible_ids` is what the view
+    was narrowed to by a chip. `store_code` / `market` / `person` are the standard filter bar's own
+    parameters, passed through so the set is taken over exactly the rows the screen is showing.
+    """
+    period_start: Any = None
+    period_end: Any = None
+    employee_ids: Any = None
+    visible_ids: Any = None
+    store_code: Any = None
+    market: Any = None
+    person: Any = None
 
 _STAGES = ("dm", "hr")
 # `save` (owner report 2026-10-26: *"there is a lag in saving and updating the hours ... i had to
@@ -1168,9 +1188,95 @@ def set_store_payers(body: SetStorePayersIn, authorization: str = Header(default
 
 
 # ── dispatch: hand each payer their own list ──────────────────────────────────────────────────────
-def _statement_html(tenant_name, payer_label, s, e, rows, total_hours, total_pay):
+def _routing_for(org_id, rows):
+    """`{employee_id: {"email", "label", "why"}}` — where each row's payroll would actually be sent.
+
+    Payer resolution is I/O; deciding who is being paid is not. So the I/O happens HERE and the
+    DECISION happens in `payroll_dispatch_set.build`, which is pure and provable without a database.
+    A row that resolves to nobody carries the reason in `why` rather than being left out — a tenant
+    with no default payer (measured: one live tenant has two payers and neither is the default) must
+    be TOLD, never answered with a quiet zero.
+    """
+    payers = _payers(org_id)
+    payers_by_id = {p["id"]: p for p in payers}
+    store_map = _store_payer_map(org_id)
+    default_payer = next((p for p in payers if p.get("is_default")), None)
+    memo: dict = {}
+    out: dict = {}
+    for r in rows:
+        eid = str(r.get("employee_id") or "").strip()
+        if not eid:
+            continue
+        store = r.get("store") or ""
+        key = (r.get("payer_id") or "", store)
+        if key not in memo:
+            payer, _from = _resolve_payer(r.get("payer_id"), store, store_map,
+                                          payers_by_id, default_payer)
+            email, label = _payer_recipient(org_id, payer, store)
+            why = None
+            if not email:
+                why = ("no payer is configured for this store, and this company has no default payer"
+                       " — set one under “Who pays”" if not payer
+                       else f"{label or payer.get('name')} has no email address"
+                            " (or no district manager resolves for this store)")
+            memo[key] = {"email": email, "label": label, "why": why}
+        out[eid] = memo[key]
+    return out
+
+
+def _dispatch_set(org_id, s, e, authorization, selection, visible=None,
+                  store_code="", market="", person=""):
+    """THE one answer, for every caller: the board's rows for the period, partitioned.
+
+    `selection` is passed through verbatim — this helper never invents one. Returns
+    `(listing, set)`; `listing` is None when hours approval is not installed for the tenant.
+    """
+    listing = list_approvals(start=s.isoformat(), end=e.isoformat(), store_code=store_code or "",
+                             market=market or "", employee_id=person or "",
+                             authorization=authorization, org_id=org_id)
+    if not listing.get("ready"):
+        return listing, None
+    rows = listing.get("rows") or []
+    return listing, _dset.build(rows, selection=selection, visible=visible,
+                                routing=_routing_for(org_id, rows))
+
+
+@router.post("/payroll/approvals/dispatch-set")
+def dispatch_set(body: PayrollDispatchSetIn, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """Who would be paid for this period, and why not the rest — sending NOTHING and writing nothing.
+
+    This is what the board's PDF / Excel / Print / email-a-report bar exports, so the downloadable
+    document and the statement the payer receives are the same population from the same source
+    (§STOREOPS-18). It is readable by any manager who may see the board — the export is not an admin
+    action — and the rows come back through `list_approvals`, so org scoping, span scoping and the
+    pay-visibility gate all apply exactly as they do on screen.
+    """
+    from app.modules.storeops.router import _require_manager
+    _require_manager(authorization, org_id)
+    s, e = _resolve_period(org_id, body.period_start, body.period_end)
+    listing, dset = _dispatch_set(
+        org_id, s, e, authorization,
+        selection=body.employee_ids, visible=body.visible_ids,
+        store_code=str(body.store_code or ""), market=str(body.market or ""),
+        person=str(body.person or ""))
+    if dset is None:
+        return {"ready": False, "period_start": s.isoformat(), "period_end": e.isoformat(),
+                "note": listing.get("note") or "payroll approvals not installed",
+                "included": [], "excluded": [], "included_empty": True,
+                "summary": "Hours approval is not switched on for this company."}
+    return {"ready": True, "period_start": s.isoformat(), "period_end": e.isoformat(),
+            "can_see_pay_rates": listing.get("can_see_pay_rates"), **dset}
+
+
+def _statement_html(tenant_name, payer_label, s, e, rows, total_hours, total_pay,
+                    population_note=""):
     """The payout statement one payer receives. Deliberately plain: a table someone can act on, with
-    every corrected or overridden line called out rather than quietly blended in."""
+    every corrected or overridden line called out rather than quietly blended in.
+
+    `population_note` is `payroll_dispatch_set.summary` — the SAME sentence the board's downloadable
+    document carries, so the payroll company can see that this list is the whole approved population
+    or read why it is not (§STOREOPS-18). A statement that does not say what it covers invites the
+    reader to assume it covers everybody."""
     tr = []
     for r in rows:
         flags = []
@@ -1191,6 +1297,7 @@ def _statement_html(tenant_name, payer_label, s, e, rows, total_hours, total_pay
   <div style="color:#475569;font-size:13px;margin-bottom:14px">
     Week of <b>{s}</b> to <b>{e}</b> · for <b>{payer_label}</b><br>
     Hours below were approved by the district manager and then by HR.
+    {f"<br>{population_note}" if population_note else ""}
   </div>
   <table style="border-collapse:collapse;font-size:13px;min-width:520px">
     <thead><tr style="background:#f1f5f9">
@@ -1222,56 +1329,61 @@ async def dispatch(body: PayrollDispatchIn, authorization: str = Header(default=
     if not _is_admin(authorization, org_id, who):
         raise HTTPException(403, "only an admin or HR lead can send payroll to the payers")
     s, e = _resolve_period(org_id, body.period_start, body.period_end)
-    listing = list_approvals(start=s.isoformat(), end=e.isoformat(),
-                             authorization=authorization, org_id=org_id)
-    if not listing.get("ready"):
+    # THE SELECTION IS PASSED THROUGH, NEVER RE-DERIVED (owner report 2026-12-09). This endpoint used
+    # to answer "who is being paid" from the approval state alone while the board's export answered
+    # it from every row of the period, and the screen sent no selection at all — three answers to one
+    # question. There is now one: payroll_dispatch_set.build (§STOREOPS-18).
+    listing, dset = _dispatch_set(org_id, s, e, authorization, selection=body.employee_ids)
+    if dset is None:
         raise HTTPException(400, listing.get("note") or "payroll approvals not installed")
-    only = {str(i).strip() for i in (body.employee_ids or []) if str(i).strip()}
-    rows = [r for r in listing["rows"] if (not only or r["employee_id"] in only)]
-    held = [r for r in rows if not r["payable"]]
-    payable = [r for r in rows if r["payable"]]
+    groups = dset["groups"]
+    # Kept under their original names so an older client still reads them, but DERIVED from the one
+    # answer rather than computed a second time.
+    held = [x for x in dset["excluded"] if x["reason"] == _dset.NOT_PAYABLE]
+    unroutable = [x for x in dset["excluded"] if x["reason"] == _dset.UNROUTABLE]
+    not_selected = [x for x in dset["excluded"] if x["reason"] == _dset.NOT_SELECTED]
 
     try:
         tname = tenant_identity.display_name(sb(), org_id) or "your company"
     except Exception:
         tname = "your company"
 
-    # group by the RESOLVED recipient, not by payer id: two stores routed to "their own DM" are two
-    # different people and must not be blended into one statement.
-    groups = {}
-    unroutable = []
-    payers_by_id = {p["id"]: p for p in _payers(org_id)}
-    store_map = _store_payer_map(org_id)
-    default_payer = next((p for p in _payers(org_id) if p.get("is_default")), None)
-    for r in payable:
-        payer, _from = _resolve_payer(r.get("payer_id"), r.get("store"), store_map,
-                                      payers_by_id, default_payer)
-        email, label = _payer_recipient(org_id, payer, r.get("store"))
-        if not email:
-            unroutable.append({**r, "why": ("no payer configured for this store — set a default payer"
-                                            if not payer else f"{label or payer.get('name')} has no email / no DM resolved")})
-            continue
-        groups.setdefault(email, {"label": label or email, "rows": []})["rows"].append(r)
+    # A SEND THAT CANNOT HAPPEN SAYS SO, IN WORDS, BEFORE IT PRETENDS TO. The screen used to render
+    # "Sent 0 employee(s) to 0 payer(s)" over this exact state, which is how a tenant whose rows were
+    # all unapproved believed its payroll had gone to the payroll company for weeks.
+    common = {"period_start": s.isoformat(), "period_end": e.isoformat(),
+              "selection_mode": dset["selection_mode"], "included_count": dset["included_count"],
+              "included_empty": dset["included_empty"], "summary": dset["summary"],
+              "excluded": dset["excluded"], "excluded_counts": dset["excluded_counts"],
+              "held": held, "unroutable": unroutable, "not_selected": not_selected}
 
     if body.dry_run:
-        return {"period_start": s.isoformat(), "period_end": e.isoformat(), "dry_run": True,
-                "would_send": [{"to": k, "label": v["label"], "employees": len(v["rows"]),
-                                "pay": round(sum(x["pay_effective"] or 0 for x in v["rows"]), 2)}
-                               for k, v in groups.items()],
-                "held": held, "unroutable": unroutable}
+        return {**common, "dry_run": True,
+                "would_send": [{"to": g["to"], "label": g["label"], "employees": g["employees"],
+                                "pay": g["pay"]} for g in groups]}
+
+    if dset["included_empty"]:
+        # Not an exception: the caller asked a legitimate question and this is the honest answer to
+        # it, with every reason attached. A 400 here would lose the reasons behind a red banner.
+        return {**common, "sent": [], "failed": [], "nothing_sent": True}
 
     from app.modules.notify.channels.email_resend import send_email, is_configured
     if not is_configured():
         raise HTTPException(400, "Email sending isn't set up yet — cannot send statements. Contact support to switch it on.")
 
     sent, failed = [], []
-    for email, g in groups.items():
-        th = round(sum(x["hours_effective"] or 0 for x in g["rows"]), 2)
-        tp = round(sum(x["pay_effective"] or 0 for x in g["rows"]), 2)
-        html = _statement_html(tname, g["label"], s.isoformat(), e.isoformat(), g["rows"], th, tp)
+    for g in groups:
+        email = g["to"]
+        th = g["hours"]
+        tp = g["pay"] if g["pay"] is not None else 0.0
+        html = _statement_html(tname, g["label"], s.isoformat(), e.isoformat(), g["rows"], th, tp,
+                               population_note=dset["summary"])
         try:
-            await send_email(email, f"Payroll to disburse — {tname} — week of {s.isoformat()}", html,
-                             org_id=org_id, purpose="payroll_disbursement")
+            # Never "week of": a biweekly tenant's pay period is a fortnight, and calling it a week is
+            # the same defect the board's own heading already had fixed.
+            await send_email(email,
+                             f"Payroll to disburse — {tname} — pay period {s.isoformat()} to {e.isoformat()}",
+                             html, org_id=org_id, purpose="payroll_disbursement")
             stamp = {"dispatch_status": "sent", "dispatched_at": _now(),
                      "dispatch_to": email, "dispatch_error": None}
             sent.append({"to": email, "employees": len(g["rows"]), "pay": tp})
@@ -1286,8 +1398,7 @@ async def dispatch(body: PayrollDispatchIn, authorization: str = Header(default=
                      **stamp}, on_conflict="org_id,period_start,period_end,employee_id").execute()
             except Exception:
                 pass
-    return {"period_start": s.isoformat(), "period_end": e.isoformat(),
-            "sent": sent, "failed": failed, "held": held, "unroutable": unroutable}
+    return {**common, "sent": sent, "failed": failed, "nothing_sent": False}
 
 
 # ── Monday morning: tell each DM their week is waiting ────────────────────────────────────────────

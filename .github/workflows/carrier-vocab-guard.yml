@@ -1497,6 +1497,11 @@ on:
       # The rep-level target EXPORT (index COMMCALC-92) divides the same baselines between the same
       # people through the same share and footing homes, so a change to either must re-run its proof.
       - "backend/harness_rep_target_breakdown.py"
+      # Productivity per hour the person was SCHEDULED, their own target against what they
+      # achieved, and a rank of PEOPLE (index COMMCALC-114) reads the same hours, the same share
+      # and the same same-person fold, so a change to any of those homes must re-run its proof.
+      - "backend/harness_rep_productivity_rank.py"
+      - "backend/app/modules/commcalc/productivity.py"
       - "backend/app/modules/commcalc/plan_tier_targets.py"
       - "backend/app/modules/commcalc/proportional_split.py"
       - "backend/app/modules/commcalc/targets_engine.py"
@@ -1515,6 +1520,12 @@ on:
       - "backend/harness_payroll_approval_save.py"
       - "backend/app/modules/storeops/payroll_approval.py"
       - "frontend/prove_hours_approval_preview.mjs"
+      # index §STOREOPS-18 — what the person ticks on the payroll board is what gets paid. The lock
+      # names itself, the one home it pins, the endpoint that dereferences it, and the board whose
+      # export and Send button both read it: a change to any of them must re-run it.
+      - "backend/harness_payroll_dispatch_set.py"
+      - "backend/app/modules/storeops/payroll_dispatch_set.py"
+      - "frontend/src/app/(platform)/storeops/payroll/approvals/page.tsx"
       # index §CORE-23 — ONE component decides how a date is picked. The guard names itself (same
       # §13e reason as above) plus its register, the one home, and the two SHARED shells whose
       # From/To pair every range-filtered report renders: a change to any of them must re-run it.
@@ -2474,6 +2485,9 @@ jobs:
       - name: Run the rep target breakdown proof (every rep working a scope is shown beside the scope's OWN baseline, the rep column ADDS UP to it at store, market and company, a person the schedule forgot is NAMED rather than given a goal of zero, the declared unit vocabulary stays a REQUIRED argument, and neither the share nor the footing rule is recomputed - index COMMCALC-92)
         working-directory: backend
         run: python3 harness_rep_target_breakdown.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the rep productivity rank proof (output is divided by the hours the person was SCHEDULED or by the hours they PUNCHED and never a blend of the two, the basis stays a REQUIRED argument, an unpublished schedule is NAMED rather than printed as zero, every ranked figure declares how it folds, a rate is re-derived and never averaged, and PEOPLE are ranked rather than spellings - index COMMCALC-114)
+        working-directory: backend
+        run: python3 harness_rep_productivity_rank.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the declared-metric catalog lock (ONE home for what a business declares daily; no second copy of the vocabulary, no caller reaching past it - index 72)
         working-directory: backend
         run: python3 harness_metric_catalog_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -3262,6 +3276,13 @@ jobs:
       - name: Run the hours-approval save proof (a typed figure saves without signing anything, a correction can be taken back, an HR approval survives a DM save, the person filter matches a NAME, and the corrections the figure does not contain move no money)
         working-directory: backend
         run: python3 harness_payroll_approval_save.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      # §STOREOPS-18, beside §STOREOPS-01 on purpose: both are about the same board, and this one
+      # drives the REAL `dispatch` endpoint over the in-memory client, so it imports
+      # app/modules/storeops/payroll_approval.py and fastapi with it. In a job that installs nothing
+      # the step would die with ModuleNotFoundError before check one.
+      - name: Run the payroll dispatch-set proof + lock (what is ticked is what is paid; the PDF and the email are ONE population; a send that cannot happen says so instead of reporting a send; four tenant shapes; no second copy of the rule — index §STOREOPS-18)
+        working-directory: backend
+        run: python3 harness_payroll_dispatch_set.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the DM-Verify parity proof (the real /closing/summary over the in-memory client — filters, range mode, the era-aware ePay breakdown, and the named cash figures in both column eras — owner 2026-07-28 / 2026-10-02, index §47.9)
         working-directory: backend
         shell: bash
@@ -3339,12 +3360,12 @@ jobs:
         shell: bash
         run: python3 harness_plan_dates_every_selection_path.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # A STORED 1.0 IS A NOT-APPLICABLE, NOT A SCORE (index §COMMCALC-114). Its OWN job rather than a
+  # A STORED 1.0 IS A NOT-APPLICABLE, NOT A SCORE (index §COMMCALC-116). Its OWN job rather than a
   # step inside another: this rule guards what a rep is TOLD about their own pay on nine surfaces,
   # and a shared step's `tail` can hide a verdict. Two harnesses — the proof that the three answers
   # are right, and the lock that `tier * 100` cannot come back to the browser.
   rep-tier-display-lock:
-    name: A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-114)
+    name: A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-116)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

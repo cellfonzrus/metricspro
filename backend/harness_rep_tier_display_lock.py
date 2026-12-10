@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """LOCK: `tier * 100` has ONE home, and every surface dereferences the served answer.
 
-Guards §COMMCALC-114. The design fix is only a design fix while it cannot un-wire, and this class of
+Guards §COMMCALC-116. The design fix is only a design fix while it cannot un-wire, and this class of
 defect un-wires by the easiest edit there is: somebody needs a tier in a cell and types
 `Math.round((r.tier || 0) * 100) + '%'` again. Nine surfaces had done exactly that.
 
@@ -119,7 +119,7 @@ print("\n§C  ★ `tier * 100` has exactly one home in the browser ★")
 #: Each of these is a KPI-ATTAINMENT surface: its whole subject is "how many KPIs did this rep
 #: meet", its payload does NOT carry `tier_source` today, and refusing the percentage there without
 #: that column would blank the KPI-tiered tenant those screens exist for — a worse outage than the
-#: wrong 100% it would close. The follow-up is named in the index (§COMMCALC-114.6): serve
+#: wrong 100% it would close. The follow-up is named in the index (§COMMCALC-116.6): serve
 #: `tier_source` on /coaching, the KPI screens and the action-plan payloads, then move these behind
 #: `kpiTierPct` and delete their entries here. A5/A6-style staleness checks below mean an entry
 #: cannot outlive its code.
@@ -215,4 +215,4 @@ if FAILED:
     for f in FAILED:
         print("  - " + f)
     sys.exit(1)
-print("ALL CHECKS PASSED (rep tier display lock, index §COMMCALC-114)")
+print("ALL CHECKS PASSED (rep tier display lock, index §COMMCALC-116)")

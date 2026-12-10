@@ -174,7 +174,7 @@ export default function ReportsPage() {
   const [linking, setLinking] = useState(false)
   // §CORE-17.3v — the rows behind each figure, served beside the bare-list commissions read.
   const [drill, setDrill] = useState<Record<string, DrillPanel>>({})
-  // WHICH BANDS EACH REP IS ON (§COMMCALC-114), keyed by the feed's own spelling. Its own request,
+  // WHICH BANDS EACH REP IS ON (§COMMCALC-116), keyed by the feed's own spelling. Its own request,
   // like the drill panels: a failure costs the Tier cell its words and never the report.
   const [tierByRep, setTierByRep] = useState<Record<string, TierDisplay>>({})
 
@@ -372,7 +372,7 @@ export default function ReportsPage() {
   // Show the Installment column only when a rep actually has multi-month / Total-carrier pay (keeps the
   // Boost view unchanged). residual_installment_comm + carrier_statement_comm are already inside Payout.
   // repLabel(row) → the Tier cell's words, built exactly as ratingByRep is and from the SAME served
-  // block the screen shows, so the export is WYSIWYG here too (§COMMCALC-114).
+  // block the screen shows, so the export is WYSIWYG here too (§COMMCALC-116).
   const tierTextByRep = useMemo(() => {
     const out: Record<string, string> = {}
     const add = (r?: Rep) => {
@@ -650,7 +650,7 @@ export default function ReportsPage() {
     return out
   }, [explainMm])
 
-  // ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-114) ★ This badge printed
+  // ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-116) ★ This badge printed
   // `Math.round((tier || 0) * 100)%` for every tenant, so a plan tenant's stored 1.0 — the identity
   // element of a multiplication the plan engine never performs — read as a full 100% score. It now
   // takes the ROW and asks the shared reader, which answers with the rep's real bands when the
