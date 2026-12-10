@@ -8033,6 +8033,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /storeops/payroll-raw` (payroll-tax page inputs; mig-434 pay gate, FAIL-CLOSED 403 — ALL-money feed, §19.12 closed 2026-09-01; route `payroll_raw_route`, shared `payroll_raw()` stays ungated for pre-gated in-process callers) | `storeops/router.py` (`payroll_raw_route`) | §14 W3 |
 | `GET /storeops/payroll-expenses/{period}`, `GET /storeops/payroll/approvals`, `GET /storeops/timeclock/attendance-exceptions`, `GET /storeops/accountability` | `storeops/router.py:7703` / `payroll_approval.py:469` / `storeops/router.py:4294` / `:4318` | §14 W3 |
 | `POST /storeops/payroll/approvals/dispatch-set` — WHO IS BEING PAID for this pay period, and every row it leaves out with the reason, SENDING AND WRITING NOTHING. What the board's PDF / Excel / Print / email-a-report bar exports, so the downloadable document and the statement the payroll company receives are one population from one source. Manager-readable (an export is not an admin action); rows come back through `list_approvals`, so org scoping, span scoping and the pay-visibility gate apply exactly as on screen | `storeops/payroll_approval.py::dispatch_set` → `_dispatch_set` → `storeops/payroll_dispatch_set.build` | §STOREOPS-18 |
+| `POST /storeops/payroll/approvals/preview` (admin/HR only) — READ THE DOCUMENT BEFORE IT IS SENT: every statement pressing Send would post, in full, with its recipient and subject line. Emails nothing, writes nothing. Gated exactly as the send it previews, because the document carries every person's hours and pay | `storeops/payroll_approval.py::preview` → `statement_for` → `_statement_html` | §STOREOPS-18.6 |
 | `POST /storeops/payroll/approvals/dispatch` (admin/HR only) — emails each payer THEIR people. Now dereferences the same one home: the ticked `employee_ids` are passed through, an empty population returns `nothing_sent` with its reasons in words instead of a send it did not make, and the subject names a PAY PERIOD rather than a week | `storeops/payroll_approval.py::dispatch` → `storeops/payroll_dispatch_set.build` → `notify/channels/email_resend.send_email` (purpose `payroll_disbursement`) | §STOREOPS-18 |
 | `GET /storeops/payroll-expenses/{period}` + `POST /storeops/payroll-expenses/run/{period}` — salary→expenses keys `gross_label`/`gross_cells`/`gross_stores`/`gross_withheld`/`gross_unbound`/`gross_totals` (the `payroll_gross` system line; three-state hours, canonical store fold, withhold-don't-zero) | `storeops/router.py` `_salary_expense_gather` → `storeops/salary_expense.py`; money from `get_payroll_by_store` (never recomputed) | §14s |
 | `GET/PUT /storeops/store-lease`, `PUT /storeops/store-lease/tenant-defaults`, `POST /storeops/store-lease/doc`, `GET /storeops/store-lease/doc-url` + `/doc-view` (ALL gated fail-closed by `store_lease.can_see_lease` — mig 946 lease/landlord/ACH/insurance + document versions) | `storeops/router.py` (`get_store_lease`/`put_store_lease`/`put_lease_tenant_defaults`/`upload_store_lease_doc`/`store_lease_doc_url`/`store_lease_doc_view`) | §14 mig 946 |
@@ -8472,6 +8473,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | DM visit quota attainment | `storeops.dm_visit_assignment` + `storeops.store_visits` vs `storeops.tenants.dm_visit_quota_per_day` | `storevisit/visit_plan.quota_status` — required / assigned / completed / shortfall per (DM × day); a store logged twice is ONE visit, and a visit to an unassigned store still counts (§47.17) |
 | store visit priority score | the Daily Targets store summary + `commcalc.kpi_actual`, through `targets_engine.attainment_fraction` | `storevisit/visit_plan.rank_stores` — Σ weight × deficit over the tenant's `dm_visit_priority_rule` rows; a store with no target scores NEITHER 0% nor 100% and sorts last (§47.17) |
 | target attainment % | `commcalc.targets` vs the period's actuals | `targets_engine.attainment_pct` — **THE one formula**, dereferenced by `aggregate_stores` (the area roll-up) and by the DM visit plan; no target returns `None`, never 0% or 100% |
+| **What exactly will the payroll company receive?** | the payer group the one home produced, the tenant's own display name, the pay period and the population sentence | `storeops/payroll_approval.statement_for` — **THE one producer** of the finished message (`to` / `label` / `subject` / `html` / `employees` / `hours` / `pay`). Dereferenced by BOTH doors: `POST .../preview` (read it, send nothing) and `POST .../dispatch` (send it), so what a person read is byte-for-byte what goes. `_statement_html` is not a public door. A withheld pay figure drops the column rather than printing a zero. Lock: `harness_payroll_dispatch_set.py` (§STOREOPS-18.6) |
 | **Who is being PAID out of this pay period, and why not the rest?** | the board's own rows for the period, the EXPLICIT tick-box selection, and the resolved payer for each row — three facts the caller must bring; nothing is defaulted on its behalf | `storeops/payroll_dispatch_set.build` — **THE one home**, pure and DB-free. The ticked rows when anything is ticked, every payable row when nothing is (`selection_mode` says which); every other row NAMED with a reason (`not_on_screen` / `not_selected` / `not_payable` / `unroutable` / `not_on_board`) and the words a human reads. An empty population is a first-class answer with its reasons — never a quiet zero and never a send that did not happen. Dereferenced by `POST /storeops/payroll/approvals/dispatch` (the email to the payroll company) and `POST /storeops/payroll/approvals/dispatch-set` (the board's PDF / Excel / Print / email export). Lock: `harness_payroll_dispatch_set.py` (§STOREOPS-18) |
 
 ## 19. Known gaps & inert config
@@ -57660,6 +57662,46 @@ its rows are DM-approved and then HR-approved — not before, and nothing here l
 the owner's own 2026-08-10 chain. What changed is that the board now SAYS so, in words, instead of
 reporting a send that never happened. A tenant whose period is unapproved reads *"Nobody is being paid
 from this pay period — N not approved yet"*, with the N rows named.
+
+### STOREOPS-18.6 THE DOCUMENT IS READ BEFORE IT IS SENT (owner report 2026-12-10)
+
+Owner: *"i shoudl eb able to see teh content of what is being snt nefore sending"*.
+
+**The class: the only way to find out what the document said was to send it.** "Preview send"
+described the SEND — recipient, head count, total — while the document itself was rendered one line
+BELOW the `await send_email(...)` that posted it. So the body existed only inside the side effect:
+inspecting it meant producing it. A screen that renders its own copy of the message is the same
+defect wearing a hat, because two templates drift and the one a person approved stops being the one
+that went.
+
+**THE ONE PRODUCER.** `payroll_approval.statement_for(tenant_name, group, s, e, population_note)`
+returns the WHOLE message — `to`, `label`, `subject`, `html`, `employees`, `hours`, `pay` — and is
+the only thing either door may call. `_statement_html` is no longer a public door; `statement_subject`
+is reached through the producer, so the subject line and the body cannot disagree about the period.
+`show_pay` is derived from whether the pay gate left a figure: a withheld total DROPS the money
+column rather than printing `$0.00`, because a fabricated zero on a payroll statement is worse than
+no column.
+
+| Door | What it does | Gate |
+| --- | --- | --- |
+| `POST /storeops/payroll/approvals/preview` | returns every statement pressing Send would post, in full. Emails nothing, writes nothing. `employee_ids` is the ticked selection, passed through verbatim, so the preview answers for the rows on screen | `_is_admin` — the SAME gate as the send, deliberately: the document carries every person's hours and pay, so the authority to read it is the authority to post it. A manager who may see the board but not the money gets `/dispatch-set`, whose rows the pay gate has already stripped |
+| `POST /storeops/payroll/approvals/dispatch` | sends exactly what the preview returned — same call, same arguments | `_is_admin` |
+
+The board shows it in a dialog (`👁 Preview email`), one tab per payer, rendered in a sandboxed
+`srcDoc` iframe so the statement's markup is its own document rather than this page's interpretation
+of it. **Send sits inside that dialog**, so the thing approved is the thing read. The heading also
+stopped calling a fortnight a week: two live tenants are BIWEEKLY, and "Pay period" is true of every
+cycle the platform supports.
+
+**Locks** (`harness_payroll_dispatch_set.py`, 92 checks, each with a negative control): one producer
+exists and neither door renders or subjects for itself; the preview holds no `send_email` / `insert` /
+`update` / `upsert`; the preview carries the send's gate; `statement_renderers()` sweeps the WHOLE
+tree (backend + frontend) for the statement's own wording and must come back empty; `Week of <b>`
+cannot reappear; the board must still offer the preview. Tests:
+`tests/unit/test_the_document_is_read_before_it_is_sent.py` (11) and the preview half of
+`tests/integration/test_payroll_dispatch_set_endpoint.py` (28 total), including
+**`test_what_was_previewed_is_byte_for_byte_what_is_sent`** — the preview's `html` and the posted
+email's `html` asserted equal, which is the whole claim in one line.
 
 Cross-ref §STOREOPS-01 (the board this sits on, and its save path) · §14 W3 (the scheduled workforce
 reports, which have no payroll-disbursement subscription) · §NOTIFY-02 (a send's record is not a

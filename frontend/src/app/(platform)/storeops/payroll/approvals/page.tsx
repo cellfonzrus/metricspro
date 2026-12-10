@@ -64,6 +64,18 @@ type Payer = { id: string; name: string; kind: string; email?: string | null; is
 // `payroll_dispatch_set.build` over the same rows, the ticked selection, and the resolved payer. The
 // page computes no population of its own: a second copy of the rule is what let the two disagree.
 type Excluded = { employee_id: string; name: string; store: string; reason: string; why: string }
+// READ IT BEFORE YOU SEND IT (owner 2026-12-10: *"i shoudl eb able to see teh content of what is
+// being snt nefore sending"*). `Doc` is the WHOLE message the payroll company receives — recipient,
+// subject line and body — produced by the one producer the send itself dereferences
+// (`payroll_approval.statement_for`, index §STOREOPS-18.6). This screen renders it and composes
+// nothing: a second template is how what a person READ stops being what was SENT.
+type Doc = { to: string; label: string; subject: string; html: string
+             employees: number; hours: number; pay: number | null }
+// Named for the thing itself: `Preview` is already the hours-change confirmation on this page.
+type StatementPreview = {
+  ready?: boolean; note?: string; documents?: Doc[]; nothing_to_send?: boolean
+  summary?: string; included_count?: number; excluded?: Excluded[]
+}
 type DSet = {
   ready?: boolean; note?: string
   selection_mode?: 'checked' | 'all_payable'
@@ -139,6 +151,11 @@ export default function PayrollApprovalsPage() {
   const [dsetErr, setDsetErr] = useState('')
   const [dsetBusy, setDsetBusy] = useState(false)
   const [edits, setEdits] = useState<Record<string, Edit>>({})
+  // The statements as the payroll company will receive them. Null until asked for; the server sends
+  // nothing and writes nothing to produce them.
+  const [preview, setPreview] = useState<StatementPreview | null>(null)
+  const [previewBusy, setPreviewBusy] = useState(false)
+  const [docIdx, setDocIdx] = useState(0)
 
   // One updater for all four fields, so adding the adjustment pair cannot drop the hours pair on
   // the floor the way two independent setEdits calls would.
@@ -336,6 +353,25 @@ export default function PayrollApprovalsPage() {
     const reason = window.prompt('These hours are not fully approved. Why are you paying them anyway?\n(recorded against your account)') || ''
     if (!reason.trim()) return
     post('approvals/override', { employee_ids: selIds, reason }, d => `Override recorded for ${d.updated}.`)
+  }
+
+  // READ BEFORE SEND. Asks the server for the finished documents and shows them verbatim. It is a
+  // read: nothing is emailed and nothing is recorded, so it is safe to press at any time.
+  async function openPreview() {
+    if (!period) return
+    setPreviewBusy(true); setErr(''); setMsg('')
+    try {
+      const d = await api('/api/v1/storeops/payroll/approvals/preview', {
+        method: 'POST',
+        body: JSON.stringify({ period_start: period.start, period_end: period.end,
+                               employee_ids: selIds, visible_ids: shown.map(r => r.employee_id),
+                               store_code: f.stores?.[0] || '', market: f.markets?.[0] || '',
+                               person: f.reps?.[0] || '' }),
+      })
+      setDocIdx(0)
+      setPreview(d)
+    } catch (e: unknown) { setErr((e as Error)?.message || 'Could not read the statements') }
+    setPreviewBusy(false)
   }
 
   async function dispatch(dry: boolean) {
@@ -538,6 +574,13 @@ export default function PayrollApprovalsPage() {
               disabled={!selIds.length || busy} onClick={override}>⚠ Pay without approval</button>
           )}
           <div style={{ width: 1, height: 22, background: 'var(--border)' }} />
+          {isAdmin && (
+            <button style={{ ...btn, opacity: busy || previewBusy ? 0.5 : 1 }}
+              disabled={busy || previewBusy} onClick={openPreview}
+              title="Read the exact email each payroll company will receive. Sends nothing.">
+              {previewBusy ? 'Reading…' : '👁 Preview email'}
+            </button>
+          )}
           <button style={{ ...btn, opacity: busy ? 0.5 : 1 }} disabled={busy} onClick={() => dispatch(true)}>Preview send</button>
           <button style={{ ...btnP, opacity: busy ? 0.5 : 1 }} disabled={busy} onClick={() => {
             if (window.confirm('Send each payer the employees they pay? Only fully-approved (or overridden) rows go.')) dispatch(false)
@@ -850,6 +893,87 @@ export default function PayrollApprovalsPage() {
                 onClick={confirmPending}>
                 {pending.action === 'approve' ? '✓ Save and approve' : '💾 Save these hours'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* THE DOCUMENT, BEFORE IT GOES (owner 2026-12-10, §STOREOPS-18.6). Every statement pressing
+          Send would post, with its recipient and subject line, rendered in an isolated frame so what
+          is on screen is the message's own markup rather than this page's interpretation of it. The
+          Send button sits in this dialog, so the thing approved is the thing read. */}
+      {preview && (
+        <div role="dialog" aria-modal="true" aria-label="The payroll statement before it is sent"
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.55)', zIndex: 60,
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          onClick={() => setPreview(null)}>
+          <div style={{ ...card, maxWidth: 900, width: '100%', maxHeight: '90vh', overflow: 'auto' }}
+            onClick={ev => ev.stopPropagation()}>
+            <h2 style={{ fontSize: 17, fontWeight: 700, margin: '0 0 4px' }}>
+              What will be sent to the payroll company
+            </h2>
+            <p style={{ color: 'var(--text2)', fontSize: 13, margin: '0 0 12px' }}>
+              {preview.summary || ''} Nothing has been sent or recorded by opening this.
+            </p>
+
+            {!preview.documents?.length ? (
+              <div style={{ ...card, background: 'var(--c-bg-fef2f2)', borderColor: 'var(--c-bg-fca5a5)',
+                color: 'var(--c-fg-991b1b)', fontSize: 13 }}>
+                <b>There is no statement to send.</b>
+                <div style={{ marginTop: 6 }}>{preview.note || preview.summary || ''}</div>
+                {!!preview.excluded?.length && (
+                  <div style={{ marginTop: 6 }}>
+                    {preview.excluded.length} row(s) are left out — the table behind this dialog says why
+                    for each one, and the downloaded document carries the same list.
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                {preview.documents.length > 1 && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                    {preview.documents.map((d, i) => (
+                      <button key={d.to + i} onClick={() => setDocIdx(i)}
+                        style={{ ...btn, ...(i === docIdx ? { borderColor: 'var(--accent)', fontWeight: 700 } : {}) }}>
+                        {d.label} ({d.employees})
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {(() => {
+                  const d = preview.documents![Math.min(docIdx, preview.documents!.length - 1)]
+                  return (
+                    <>
+                      <div style={{ ...card, background: 'var(--surface2)', fontSize: 13, marginBottom: 10 }}>
+                        <div><b>To:</b> {d.to}</div>
+                        <div><b>Subject:</b> {d.subject}</div>
+                        <div style={{ color: 'var(--text2)', marginTop: 4 }}>
+                          {d.employees} employee(s) · {d.hours.toFixed(2)} hours
+                          {d.pay == null ? '' : ` · ${money(d.pay)}`}
+                        </div>
+                      </div>
+                      {/* srcDoc, not dangerouslySetInnerHTML: the statement is rendered in its own
+                          document, so its markup cannot reach this page's DOM or its styles. */}
+                      <iframe title={`Statement for ${d.label}`} srcDoc={d.html} sandbox=""
+                        // No background here: the statement declares its own canvas, so the frame
+                        // shows exactly what the recipient will see rather than this theme's colours.
+                        style={{ width: '100%', height: '46vh', border: '1px solid var(--border)',
+                          borderRadius: 8 }} />
+                    </>
+                  )
+                })()}
+              </>
+            )}
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+              <button style={btn} onClick={() => setPreview(null)}>Close</button>
+              <button style={{ ...btnP, opacity: preview.documents?.length && !busy ? 1 : 0.5 }}
+                disabled={!preview.documents?.length || busy}
+                onClick={() => {
+                  if (window.confirm('Send each payroll company the statement you just read?')) {
+                    setPreview(null); dispatch(false)
+                  }
+                }}>📤 Send this now</button>
             </div>
           </div>
         </div>
