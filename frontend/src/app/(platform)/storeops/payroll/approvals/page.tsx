@@ -955,8 +955,10 @@ export default function PayrollApprovalsPage() {
                       {/* srcDoc, not dangerouslySetInnerHTML: the statement is rendered in its own
                           document, so its markup cannot reach this page's DOM or its styles. */}
                       <iframe title={`Statement for ${d.label}`} srcDoc={d.html} sandbox=""
+                        // No background here: the statement declares its own canvas, so the frame
+                        // shows exactly what the recipient will see rather than this theme's colours.
                         style={{ width: '100%', height: '46vh', border: '1px solid var(--border)',
-                          borderRadius: 8, background: '#fff' }} />
+                          borderRadius: 8 }} />
                     </>
                   )
                 })()}

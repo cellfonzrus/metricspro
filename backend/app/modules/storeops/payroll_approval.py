@@ -1352,8 +1352,11 @@ def _statement_html(tenant_name, payer_label, s, e, rows, total_hours, total_pay
     # heading called a fortnight a week while the subject line beside it said "pay period". "Pay
     # period" is true of every cycle this platform supports — weekly, biweekly, semi-monthly — so it
     # is the one wording that cannot be wrong, and it now matches the subject word for word.
+    # THE DOCUMENT DECLARES ITS OWN CANVAS. The text colour is dark, so an email client (or the
+    # board's preview frame) that supplies a dark background would render this unreadable. A
+    # statement must not depend on where it is opened: it states both halves of its own contrast.
     return f"""
-<div style="font-family:system-ui,-apple-system,sans-serif;color:#0f172a">
+<div style="font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#ffffff;padding:4px">
   <h2 style="margin:0 0 4px;font-size:18px">Payroll to disburse — {tenant_name}</h2>
   <div style="color:#475569;font-size:13px;margin-bottom:14px">
     Pay period <b>{s}</b> to <b>{e}</b> · for <b>{payer_label}</b><br>
