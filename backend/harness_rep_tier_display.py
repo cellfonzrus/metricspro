@@ -31,7 +31,7 @@ sibling, and it differs from the other two on purpose: it returns the band even 
 rep, because *what is the highest band on my plan* is answerable when *where am I* is not.
 
 DB-FREE. Every band in this file is hand-built; no threshold here comes from any tenant.
-Lock: `backend/harness_rep_tier_display_lock.py`. Index §COMMCALC-116.
+Lock: `backend/harness_rep_tier_display_lock.py`. Index §COMMCALC-115.
 """
 import sys
 
@@ -224,4 +224,4 @@ if FAILED:
     for f in FAILED:
         print("  - " + f)
     sys.exit(1)
-print("ALL CHECKS PASSED (rep tier display, index §COMMCALC-116)")
+print("ALL CHECKS PASSED (rep tier display, index §COMMCALC-115)")

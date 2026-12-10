@@ -27912,7 +27912,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-112 | commcalc |
 | COMMCALC-113 | commcalc |
 | COMMCALC-114 | commcalc |
-| COMMCALC-116 | commcalc |
+| COMMCALC-115 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -65491,14 +65491,14 @@ productivity report) § §CORE-17.3t (the drill-down programme) § §CORE-17.3i 
 zero) § §14y (which hours, and on what basis) § §COMMCALC-49.10 (a tenant's vocabulary is never a
 house default) § §CORE-01.5 (the section register).
 
-## §COMMCALC-116. A STORED 1.0 IS A NOT-APPLICABLE, NOT A SCORE — a rep is shown WHICH BANDS they are on (owner 2026-12-09)
+## §COMMCALC-115. A STORED 1.0 IS A NOT-APPLICABLE, NOT A SCORE — a rep is shown WHICH BANDS they are on (owner 2026-12-09)
 
 OWNER, verbatim: *"teh rep commision is showing 100% as thier tier on luxelink it shoudl show whioch
 accessory tier they fall under and which activatiomn tier they fall under till todays date, based on
 this the what will i make shoudl also change given the new commission structure, and the employee
 dashboard shoudl show them how far they are from reaching teh top tier"*.
 
-### §COMMCALC-116.1 What was measured first
+### §COMMCALC-115.1 What was measured first
 
 `commcalc/calculator.py` writes, for every rep of a plan tenant, `tier: 1.0` and
 `tier_source: 'plan'` — under its own comment *"A PLAN TENANT IS NOT KPI-TIERED — `tier` stays 1.0
@@ -65510,7 +65510,7 @@ row carries `tier 1.0 / tier_source 'plan'`, while the house org's carry `tier 0
 `tier_source 'dlar'` — a real KPI score. The same column therefore means two different things, and
 nothing on the surfaces that printed it asked which.
 
-### §COMMCALC-116.2 THE CLASS: a not-applicable rendered with the formatter of a score
+### §COMMCALC-115.2 THE CLASS: a not-applicable rendered with the formatter of a score
 
 **Fourteen `tier * 100` sites across eleven frontend files**, all of the shape
 `Math.round((r.tier || 0) * 100) + '%'`. Not one of them consulted `tier_source`, which was in the
@@ -65527,7 +65527,7 @@ Two things make this class hide rather than announce itself:
   `(r.tier || 0.5)` — a house KPI value standing in for a missing one, which is the per-tenant
   default RULE TWO bans, written as defensive code.
 
-### §COMMCALC-116.3 Three one-homes, no new sibling derivation
+### §COMMCALC-115.3 Three one-homes, no new sibling derivation
 
 The duplicate check found exactly ONE existing answer to *"which band is this rep on"* —
 `plan_productivity`'s selectors, read through `plan_tier_targets` (§COMMCALC-88) — and this change
@@ -65559,7 +65559,7 @@ EXTENDS it. No threshold, band count, multiplier or percentage is written in any
   print the stored number. Every sentence a band carries is one of `plan_productivity.REASONS`,
   verbatim, so nine surfaces cannot each compose their own explanation of a pay decision.
 
-### §COMMCALC-116.4 What is served, and what it costs
+### §COMMCALC-115.4 What is served, and what it costs
 
 `GET /commcalc/rep-tier-targets/{period}` stamps `tier_display` on every rep row, and serves
 `boxes_for_top_tier` / `more_boxes_to_top` beside the existing `boxes_for_next_tier` /
@@ -65573,7 +65573,7 @@ honest answer, and the control that matters as much as the fix. Cellular Service
 has no plan rows at all for the period, so the endpoint serves it nothing and its KPI percentage
 reaches its surfaces unchanged, which is what should happen.
 
-### §COMMCALC-116.5 The browser reads the answer; it does not compose one
+### §COMMCALC-115.5 The browser reads the answer; it does not compose one
 
 `frontend/src/lib/tierDisplay.ts` is the ONE frontend home. It holds no threshold, no band number
 and no comparison. The only `tier * 100` in it is inside `kpiTierPct`, which **refuses first**
@@ -65595,7 +65595,7 @@ Wired in the same change:
 | employee dashboard — NEW "Your tiers" card | nothing | one row per ladder: band of total, what it pays, the distance to the TOP band and a served progress bar |
 | `/my/targets` | the NEXT band only | the next band AND the top band, with the distance, the box target and the bar |
 
-### §COMMCALC-116.6 Locked, and what is EXCUSED rather than fixed
+### §COMMCALC-115.6 Locked, and what is EXCUSED rather than fixed
 
 `backend/harness_rep_tier_display_lock.py`, its own CI job `rep-tier-display-lock`. It asserts the
 one homes exist and are ASKED, that the router really STAMPS the block (a registry whose callers do
@@ -65614,7 +65614,7 @@ follow-up is one line each: serve `tier_source` on `/coaching` (its `cr` is alre
 `kpiTierPct` and delete their entries. **The lock fails if an entry goes stale**, so an excuse
 cannot outlive the code it excuses.
 
-### §COMMCALC-116.7 What this does NOT do
+### §COMMCALC-115.7 What this does NOT do
 
 No migration. No stored figure changes. Nothing moves money: `tier` is still written as 1.0 and the
 plan engine still sets the pay. This changes only what a reader is TOLD that column means. The

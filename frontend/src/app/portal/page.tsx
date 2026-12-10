@@ -14,6 +14,7 @@ import PortalOnboarding from '@/components/PortalOnboarding'
 import MyChargebacks from '@/components/MyChargebacks'
 import ScreenLink from '@/components/ScreenLink'
 import { punchLocation } from '@/lib/punchLocation'
+import type { RepTierStanding } from '@/lib/tierDisplay'
 
 // Employee kiosk (Part B / B4 + B2): mobile-first, standalone (no platform chrome). Now GUARDED by a
 // real login — an employee signs in with their email + password, so a punch is locked to the
@@ -77,8 +78,8 @@ export default function PortalPage() {
   const [dashErr, setDashErr] = useState('')
   const [coach, setCoach] = useState<any>(null)
   const [repTargets, setRepTargets] = useState<any>(null)
-  // this rep's own row from /rep-tier-targets (§COMMCALC-116)
-  const [tierStanding, setTierStanding] = useState<any>(null)
+  // this rep's own row from /rep-tier-targets (§COMMCALC-115)
+  const [tierStanding, setTierStanding] = useState<RepTierStanding | null>(null)
 
   // tabs + manager span (the "My Team" tab only shows if this employee manages an org unit)
   const [tab, setTab] = useState<'dashboard' | 'closing' | 'team' | 'reports' | 'helpdesk' | 'onboarding'>('dashboard')
@@ -384,12 +385,13 @@ export default function PortalPage() {
           .then((c: any) => setCoach((c?.reps || [])[0] || null)).catch(() => {})
         if (nm && per && store) api(`/api/v1/commcalc/targets/${encodeURIComponent(per)}/calendar?scope=rep&store_code=${encodeURIComponent(store)}&rep=${encodeURIComponent(nm)}&today=${localToday()}`)
           .then(setRepTargets).catch(() => {})
-        // ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-116) ★ The endpoint
+        // ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-115) ★ The endpoint
         // self-scopes: a confined employee is answered with THEIR OWN row whatever `rep` asks for,
         // so the name below only narrows a manager's read. A failure leaves the badge as a dash with
         // the server's own sentence — never the 100% the owner was shown.
         if (nm && per) api(`/api/v1/commcalc/rep-tier-targets/${encodeURIComponent(per)}?org_id=${ORG_ID}&rep=${encodeURIComponent(nm)}`)
-          .then((t: any) => setTierStanding((t?.reps || [])[0] || null)).catch(() => setTierStanding(null))
+          .then((t: { reps?: RepTierStanding[] }) => setTierStanding((t?.reps || [])[0] || null))
+          .catch(() => setTierStanding(null))
       }).catch((e: any) => { setDash(null); setDashErr(e?.message || 'Could not load your dashboard.') })
   }, [empId])
 

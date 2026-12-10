@@ -582,8 +582,8 @@ the Runs on column is how you can tell.
 | `harness_rep_surface.py` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rep_surface_lock.py` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rep_target_breakdown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_rep_tier_display.py` | `carrier-vocab-guard.yml` | A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-116) (`rep-tier-display-lock`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_rep_tier_display_lock.py` | `carrier-vocab-guard.yml` | A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-116) (`rep-tier-display-lock`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_rep_tier_display.py` | `carrier-vocab-guard.yml` | A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-115) (`rep-tier-display-lock`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_rep_tier_display_lock.py` | `carrier-vocab-guard.yml` | A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-115) (`rep-tier-display-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rep_tier_targets.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rep_tier_targets_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_report_arrivals.py` | `tests.yml` | A report's landing is declared once and applied everywhere (lock) (`report-landing-lock`) | `pull_request`, `push`, `workflow_dispatch` |

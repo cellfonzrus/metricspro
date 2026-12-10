@@ -8,6 +8,7 @@ import PortalReports from '@/components/PortalReports'
 import MyChargebacks from '@/components/MyChargebacks'
 import GoogleReviewsCard from '@/components/GoogleReviewsCard'
 import PaySimulatorWidget from '../commcalc/pay-simulator/_components/PaySimulatorWidget'
+import type { RepTierStanding } from '@/lib/tierDisplay'
 
 const sel: React.CSSProperties = { padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 14, background: 'var(--surface)' }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -27,8 +28,8 @@ export default function EmployeeDashboardPage() {
   const [data, setData] = useState<any>(null)
   const [coach, setCoach] = useState<any>(null)
   const [repTargets, setRepTargets] = useState<any>(null)
-  // this rep's own row from /rep-tier-targets (§COMMCALC-116)
-  const [tierStanding, setTierStanding] = useState<any>(null)
+  // this rep's own row from /rep-tier-targets (§COMMCALC-115)
+  const [tierStanding, setTierStanding] = useState<RepTierStanding | null>(null)
   const [loading, setLoading] = useState(false)
   const periods = recentPeriods(14)
 
@@ -57,12 +58,13 @@ export default function EmployeeDashboardPage() {
           .then((c: any) => setCoach((c?.reps || [])[0] || null)).catch(() => {})
         if (nm && per && store) api(`/api/v1/commcalc/targets/${encodeURIComponent(per)}/calendar?scope=rep&store_code=${encodeURIComponent(store)}&rep=${encodeURIComponent(nm)}&today=${localToday()}`)
           .then(setRepTargets).catch(() => {})
-        // ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-116) ★ The endpoint
+        // ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-115) ★ The endpoint
         // self-scopes: a confined employee is answered with THEIR OWN row whatever `rep` asks for,
         // so the name below only narrows a manager's read. A failure leaves the badge as a dash with
         // the server's own sentence — never the 100% the owner was shown.
         if (nm && per) api(`/api/v1/commcalc/rep-tier-targets/${encodeURIComponent(per)}?org_id=${ORG_ID}&rep=${encodeURIComponent(nm)}`)
-          .then((t: any) => setTierStanding((t?.reps || [])[0] || null)).catch(() => setTierStanding(null))
+          .then((t: { reps?: RepTierStanding[] }) => setTierStanding((t?.reps || [])[0] || null))
+          .catch(() => setTierStanding(null))
       }).catch(console.error).finally(() => setLoading(false))
   }, [eid, period])
 

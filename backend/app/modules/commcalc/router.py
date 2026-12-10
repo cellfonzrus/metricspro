@@ -56652,7 +56652,7 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
             _by_rep = [r for r in _by_rep if in_keyset(_ks, r.get("store"), r.get("store_address"))]
         viewer["stores"] = (None if _ks is None else len(_ks))
 
-    # ── THE STORED `tier` / `tier_source`, SO ONE ANSWER SERVES EVERY SURFACE (§COMMCALC-116) ────
+    # ── THE STORED `tier` / `tier_source`, SO ONE ANSWER SERVES EVERY SURFACE (§COMMCALC-115) ────
     # `plan_tier_targets.tier_display` needs these two columns to tell a KPI-tiered tenant (whose
     # stored tier IS a score) from a plan tenant (whose stored 1.0 is a not-applicable). Read here,
     # once, org-scoped, so the Rep Incentive table, the exports and the employee dashboard all read
@@ -56764,7 +56764,7 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
                     (_rst.get("next") or {}).get("min_ratio"),
                     quantities.get((_rm or {}).get("numerator")), _den, scale=_rsc)
                 if _rst.get("next") and _rsc else None})
-        # ★ THE ONE COMPOSED ANSWER, stamped here so no surface composes its own (§COMMCALC-116) ★
+        # ★ THE ONE COMPOSED ANSWER, stamped here so no surface composes its own (§COMMCALC-115) ★
         _sv = _stored_tier.get(str(r.get("rep") or "").strip().upper()) or {}
         row["tier_display"] = _tier_targets.tier_display(
             row, stored_tier=_sv.get("tier"), tier_source=_sv.get("tier_source"))

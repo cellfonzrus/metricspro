@@ -136,7 +136,7 @@ _storeops_names = {n.strip() for line in _imp for n in line.split(",") if n.stri
 ok("b3b the only storeops names the endpoint imports are the two ACCESS ones — a span is not a "
    "measurement, and nothing else may ride in on that import",
    _storeops_names <= _STOREOPS_OK, ", ".join(sorted(_storeops_names - _STOREOPS_OK)))
-# ★ WALKED TO THE NEW ADDRESS, NOT RELAXED (2026-12-09, §COMMCALC-116) ★
+# ★ WALKED TO THE NEW ADDRESS, NOT RELAXED (2026-12-09, §COMMCALC-115) ★
 # This was a BARE SUBSTRING COUNT, and it tripped the moment the endpoint read the stored
 # `storeops_name` COLUMN off a commcalc table — which is not a storeops read at all. That is the
 # same proxy weakness this harness already records a few lines above, in the same shape. The repair

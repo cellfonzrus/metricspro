@@ -1,4 +1,4 @@
-// WHAT TIER AM I ON — THE SERVED ANSWER, READ (index §COMMCALC-116).
+// WHAT TIER AM I ON — THE SERVED ANSWER, READ (index §COMMCALC-115).
 //
 // OWNER 2026-12-09: *"teh rep commision is showing 100% as thier tier on luxelink it shoudl show
 // whioch accessory tier they fall under and which activatiomn tier they fall under"*.
@@ -66,6 +66,15 @@ export type TierDisplay = {
   tier_source: string | null
   message: string | null
   plan_name?: string | null
+}
+
+/** One rep's row from GET /commcalc/rep-tier-targets/{period} — only the parts a surface reads.
+ *  Declared here so the dashboards can carry it without an `any`: the eslint ratchet only turns one
+ *  way, and a new `any` in a wired file is a finding this change is not entitled to add. */
+export type RepTierStanding = {
+  rep?: string | null
+  tier_display?: TierDisplay | null
+  standing?: { top?: unknown; at_top?: boolean | null } | null
 }
 
 /** A stored `rep_commissions` row, as every Rep Incentive surface already receives it. */
