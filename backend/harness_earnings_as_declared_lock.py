@@ -121,8 +121,24 @@ check("C1 every frontend file that touches `as_declared` either IS the one compo
       ["app/(platform)/commcalc/commission-explain/page.tsx",
        "app/(platform)/commcalc/reports/page.tsx"])
 _tbl = strip_ts_comments(read(TABLE, FE))
-check("C2 ★ the component does NOT SORT. The order is the plan's; a browser sort is how the engine's "
-      "ranking would come back", "sort(" in _tbl, False)
+# ★ C2 WAS "the file contains no `sort(`", and the table-sort ratchet reddened it: a report table with
+# a clickable header is a platform-wide OWNER DIRECTIVE (2026-08-10), so the old shape of this check was
+# asserting that this table stay keyboard-hostile. The rule it was really protecting is that NO ORDERING
+# RULE LIVES HERE and the plan's own order is the DEFAULT. So the check walks to the new address and gets
+# stronger: no page-local comparator, no direction state, the shared home dereferenced, its `initial`
+# left null, and the arithmetic rows drawn OUTSIDE the sorted rows.
+check("C2a ★ no ORDERING RULE lives in the component — no comparator and no asc/desc state of its "
+      "own. A second answer to 'what order are these rows in' is the duplicate this forbids",
+      [n for n in (".sort(", "localeCompare", "'asc'", '"asc"') if n in _tbl], [])
+check("C2b ★ it DEREFERENCES the one comparison home, and leaves `initial` null — so the order the "
+      "rep is handed is the plan's own, and the third click returns to it",
+      "useTableSort" in _tbl and "SortableTh" in _tbl
+      and "useTableSort(ad?.items || [], cellOf)" in _tbl, True)
+check("C2c ★ only the DECLARED ITEM rows are sorted. The multiplier, the fee and the total are "
+      "rendered after the sort, so a click can never shuffle arithmetic into the middle",
+      "{sorted.map(" in _tbl
+      and _tbl.index("{sorted.map(") < _tbl.index("Tier multiplier")
+      and _tbl.index("Tier multiplier") < _tbl.index("Plan incentive for this period"), True)
 check("C3 it re-prices nothing: no rate arithmetic over the served amounts",
       bool(re.search(r"(rate|pct|amount)\s*[*/]\s*", _tbl)), False)
 check("C4 it re-describes nothing: the rate / condition / frequency strings are printed as served",
@@ -163,8 +179,16 @@ check("E3 an undeclared earned rule is reported, so money with no declaration ca
       '"undeclared"' in _ead and "undeclared.append" in _ead, True)
 
 print("\n== F. negative controls — every check above planted with its own defect ==")
-check("F1 C2 can see a sort — planted here rather than trusted to be catchable",
-      "sort(" in strip_ts_comments("const x = rows.sort((a,b)=>b.amount-a.amount)"))
+check("F1 C2a can see a page-local comparator — planted here rather than trusted to be catchable",
+      [n for n in (".sort(", "localeCompare", "'asc'", '"asc"')
+       if n in strip_ts_comments("const x = rows.sort((a,b)=>b.amount-a.amount)")] != [])
+check("F1b …and C2a can see the hand-rolled direction state the ratchet forbids",
+      [n for n in (".sort(", "localeCompare", "'asc'", '"asc"')
+       if n in strip_ts_comments("const [d, sd] = useState<'asc' | 'desc'>('asc')")] != [])
+check("F1c …and C2c can see a totals row dragged INSIDE the sorted rows",
+      not ("{sorted.map(" in "<tr>Tier multiplier</tr>{sorted.map(x)}"
+           and "<tr>Tier multiplier</tr>{sorted.map(x)}".index("{sorted.map(")
+               < "<tr>Tier multiplier</tr>{sorted.map(x)}".index("Tier multiplier")))
 check("F2 C3 can see re-pricing", bool(re.search(r"(rate|pct|amount)\s*[*/]\s*",
                                                  "const v = rate * units")))
 check("F3 E1 can see the pre-fix filter",

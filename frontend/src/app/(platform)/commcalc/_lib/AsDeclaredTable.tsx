@@ -11,9 +11,19 @@
 // own. Nothing here sorts, prices, scales or re-labels: a browser that re-derived any of that would
 // be a second copy of the plan document, free to drift from the page the rep was handed.
 //
+// ★ ORDER. The plan's own order is the DEFAULT, and it is what the rep is handed. The header cells
+// are still clickable, because OWNER DIRECTIVE 2026-08-10 ("sort function by clicking on the header
+// for all reports") is platform-wide and this is a report table. The sort goes through the ONE
+// comparison home `useTableSort`, whose `initial` is null — "the order the report already produced"
+// — and whose third click returns to it, so a rep can look at their biggest line and get the
+// declaration back without a reload. No comparator, no direction state and no ordering rule lives
+// in this file; only the DECLARED item rows move, and the multiplier, fee and total rows are drawn
+// after the sort so arithmetic can never be shuffled into the middle of the table.
+//
 // Shared by the Rep Incentive Report drill-down and the commission-explain page so both read the
 // one served answer, and the PDF statement prints the same layout from the same block.
 import type { CSSProperties } from 'react'
+import SortableTh, { useTableSort } from '@/components/SortableTh'
 
 export type AsDeclaredItem = {
   rule_id: string | null
@@ -54,8 +64,24 @@ const th: CSSProperties = {
 }
 const td: CSSProperties = { padding: '5px 8px', verticalAlign: 'top' }
 
+// The cell a header sorts on, read off the SERVED row. It computes nothing: `amount` and `units` are
+// the engine's own figures and the rest are the declaration's own strings, so a sort can reorder the
+// rows but can never change what any of them says.
+function cellOf(i: AsDeclaredItem, field: string) {
+  if (field === 'what') return i.what
+  if (field === 'condition') return i.condition
+  if (field === 'rate') return i.pays ? i.rate : null
+  if (field === 'frequency') return i.frequency
+  if (field === 'units') return i.units || null
+  if (field === 'amount') return i.amount
+  return null
+}
+
 export default function AsDeclaredTable({ ad, title = 'Your plan, line by line' }:
   { ad?: AsDeclared | null; title?: string }) {
+  // `cellOf` is module scope, so it is already the stable reader the hook asks for — wrapping it in
+  // a useCallback would be a second, per-render identity for a function that never changes.
+  const { sorted, sort, toggle } = useTableSort(ad?.items || [], cellOf)
   if (!ad || !(ad.items || []).length) return null
   const t = ad.totals || ({} as AsDeclared['totals'])
   const mult = t.tier_multiplier
@@ -67,19 +93,20 @@ export default function AsDeclaredTable({ ad, title = 'Your plan, line by line' 
         <b style={{ color: 'var(--text)' }}>{title}</b>
         {ad.plan_name ? <> &middot; {ad.plan_name}</> : null}
         {' '}&middot; every item the plan declares, in the plan&rsquo;s own order
+        {sort ? <> &middot; <i>sorted by {sort.field}; click that header twice more for the plan&rsquo;s order</i></> : null}
       </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, minWidth: 520 }}>
           <thead><tr>
-            <th style={th}>Item</th>
-            <th style={th}>What qualified it</th>
-            <th style={{ ...th, textAlign: 'right' }}>Rate</th>
-            <th style={th}>How often</th>
-            <th style={{ ...th, textAlign: 'right' }}>Yours</th>
-            <th style={{ ...th, textAlign: 'right' }}>Amount</th>
+            <SortableTh field="what" sort={sort} onSort={toggle} style={th}>Item</SortableTh>
+            <SortableTh field="condition" sort={sort} onSort={toggle} style={th}>What qualified it</SortableTh>
+            <SortableTh field="rate" sort={sort} onSort={toggle} style={{ ...th, textAlign: 'right' }}>Rate</SortableTh>
+            <SortableTh field="frequency" sort={sort} onSort={toggle} style={th}>How often</SortableTh>
+            <SortableTh field="units" sort={sort} onSort={toggle} style={{ ...th, textAlign: 'right' }}>Yours</SortableTh>
+            <SortableTh field="amount" sort={sort} onSort={toggle} style={{ ...th, textAlign: 'right' }}>Amount</SortableTh>
           </tr></thead>
           <tbody>
-            {ad.items.map((i, n) => (
+            {sorted.map((i, n) => (
               <tr key={i.rule_id || n} style={{ borderTop: '1px solid var(--border)',
                                                 opacity: i.earned ? 1 : 0.62 }}>
                 <td style={{ ...td, fontWeight: i.earned ? 600 : 400 }}>{i.what || '—'}</td>
