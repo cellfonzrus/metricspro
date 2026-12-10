@@ -209,7 +209,7 @@ the Runs on column is how you can tell.
 | `harness_customer_master_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_daily_incentive.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_dashboard_shortover_fields.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_data_api_grant_guard.py` | `security.yml` | A new table is granted by the migration that creates it (Data API) (`data-api-grants`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
+| `harness_data_api_grant_guard.py` | `security.yml` | A new table is granted by the migration that creates it, and never to the public key (Data API) (`data-api-grants`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_data_lineage_guard.py` | `lineage-guard.yml` | Data-lineage registry ↔ seed ↔ code (`lineage-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_data_qa_catalog.py` | `data-qa-guard.yml` | Data assistant — routes resolve, and the design lock (`data-qa-routes`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_data_qa_compute.py` | `data-qa-guard.yml` | Data assistant — semantic layer, arithmetic, design lock (`data-qa-guard`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -775,6 +775,7 @@ the Runs on column is how you can tell.
 | `npm:typecheck` | `carrier-vocab-guard.yml` | Frontend type check (tsc --noEmit over the whole frontend) (`frontend-typecheck`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `push`, `workflow_dispatch` |
+| `pytest` | `security.yml` | A new table is granted by the migration that creates it, and never to the public key (Data API) (`data-api-grants`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `pytest` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `pytest:integration` | `tests.yml` | Backend integration tests (`backend-integration`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest:unit` | `tests.yml` | Backend unit tests (`backend-unit`) | `pull_request`, `push`, `workflow_dispatch` |

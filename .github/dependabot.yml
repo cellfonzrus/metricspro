@@ -1,0 +1,62 @@
+# Dependabot — somebody has to notice a vulnerable package, and nobody was (security audit 2026-12-10).
+#
+# WHAT WAS ALREADY HERE, so this does not duplicate it: `.github/workflows/security.yml` runs
+# `pip-audit`, `npm audit` and `trufflehog` on every PR, and `harness_frontend_dep_floor.py` fails the
+# build if an advisory we have already paid to fix is re-opened by a revert or a bad lockfile merge.
+#
+# WHAT WAS MISSING: all of that REPORTS. None of it proposes the upgrade, so an advisory published on a
+# quiet week is a line in a job summary nobody opens — which is exactly how four critical Next.js
+# advisories sat on every PR for weeks (see the dep-floor harness header). Dependabot opens the PR; the
+# existing gates then decide whether it may merge.
+#
+# GitHub Actions is included deliberately: a compromised or outdated action runs with this repository's
+# token, and `security.yml` scans application dependencies only.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels: ["dependencies", "security"]
+    commit-message:
+      prefix: "deps(backend)"
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels: ["dependencies", "security"]
+    commit-message:
+      prefix: "deps(frontend)"
+    # A major bump here is a framework migration, not a patch: those stay the owner's decision and
+    # are taken deliberately, not merged from an automated PR.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "npm"
+    directory: "/mobile"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels: ["dependencies", "security", "mobile"]
+    commit-message:
+      prefix: "deps(mobile)"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels: ["dependencies", "security", "ci"]
+    commit-message:
+      prefix: "deps(ci)"

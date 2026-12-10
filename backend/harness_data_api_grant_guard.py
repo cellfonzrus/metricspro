@@ -217,6 +217,132 @@ def violations(files):
     return out
 
 
+# ── F · THE PUBLIC WEB ROLES MAY NOT BE GRANTED ANYTHING (security audit 2026-12-10) ────────────
+#
+# WHAT WENT WRONG, STATED AS A CLASS. Migration 722 (2026-08-05) revoked `anon` / `authenticated`
+# across the app schemas and set ALTER DEFAULT PRIVILEGES so a future table would not inherit them.
+# It was a one-shot repair of live state, and nothing failed the build when the NEXT migration wrote
+# `grant ... to anon, authenticated` again — 108 files do, the youngest numbered 998. Measured
+# against production on 2026-12-10, THIRTY application tables were still readable and writable with
+# the publishable key that ships inside the browser bundle: commission payouts, cash envelope
+# counts, clock punches, salary expense configuration, connector registries. Proved by reading rows
+# over PostgREST with that key and no login.
+#
+# The repair for the live rows is migration 1156. THIS is the part that stops it coming back: one
+# fact — "the public web roles reach nothing in this database" — with a build that goes red when a
+# migration disagrees.
+#
+# `anon` is the role behind the publishable key; `authenticated` is any signed-in Supabase user,
+# which on this platform is every employee of every tenant with no org scoping whatsoever. The
+# backend reaches every relation as `service_role` (app/core/database.py) and the browser never
+# issues a PostgREST data call (no `.from(` / `.rpc(` / `postgres_changes` anywhere in frontend/src
+# or mobile/src), so neither role needs a single privilege.
+#
+# A GRANT and a permissive POLICY are one question, not two: a policy `TO anon USING (true)` is what
+# makes the grant live, so both are refused here.
+PUBLIC_WEB_ROLES = ("anon", "authenticated")
+
+#: The migrations that ALREADY name a public web role, pinned by name on 2026-12-10. A RATCHET: a
+#: file not on this list may not name one (that is the gate), and a file ON the list that has
+#: stopped naming one is reported so the pin can never go stale and silently cover a new file.
+#: Migration history is immutable here, so these stay; migration 1156 is what makes them inert, and
+#: re-running any of them without 1156 after it would re-open the door this records.
+ANON_GRANT_LEGACY = frozenset({
+    "001_core.sql", "002_commcalc.sql", "003_storeops.sql", "004_module_template.sql",
+    "006_targets.sql", "008_vip_invoices.sql", "009_asset_selling_price.sql", "010_notify.sql",
+    "013_conversion.sql", "014_vip_paygo.sql", "016_rep_aliases.sql",
+    "018_store_borrowings.sql", "019_b2b_inventory.sql", "021_account_module.sql",
+    "023_store_aliases.sql", "026_inventory_value.sql", "027_store_visits.sql",
+    "028_visit_action.sql", "029_daily_closing.sql", "032_mi_atu_by_period_rpc.sql",
+    "033_closing_sweep.sql", "034_cash_pickup.sql", "036_chargeback_review.sql",
+    "038_carrier_category_map.sql", "039_connector_model.sql", "040_shift_templates.sql",
+    "041_item_mapping_accessory_flags.sql", "042_column_mapping.sql",
+    "043_device_model_registry.sql", "044_report_recipients.sql", "045_timeclock.sql",
+    "046_ftp_sweep.sql", "047_sales_feed_recon.sql", "048_daily_sales_feed_actuals.sql",
+    "049_email_sweep.sql", "050_org_hierarchy.sql", "052_portal_reports.sql",
+    "053_helpdesk.sql", "055_tenants.sql", "064_billing.sql", "086_shift_extension.sql",
+    "087_hours_budget.sql", "089_cash_management.sql", "090_platform_billing.sql",
+    "1014_connector_registry.sql", "101_residual_per_sub_rpc.sql", "102_gp_snapshot.sql",
+    "1071_cash_count_revision.sql", "1072_declared_metric_catalog.sql",
+    "1073_payroll_clocked_hours_basis.sql", "1078_portal_metric_day.sql",
+    "108_asset_investigation.sql", "110_closing_mgmt_review.sql",
+    "111_closing_tender_config.sql", "112_failure_log.sql",
+    "200_commission_b2bsoft_pos_profile.sql", "202_commission_upload_trace.sql",
+    "204_commission_sales_selfheal_execcfg.sql", "205_commission_expense_apply_config.sql",
+    "208_commission_accessory_config.sql", "212_commission_manual_report_mapping.sql",
+    "216_commission_inventory_aging_device.sql", "230_commission_catalog_total_variant.sql",
+    "232_commission_plan_tier_and_gate_lookup.sql", "240_commission_plan_field_options.sql",
+    "297_commission_plan_activation_source.sql", "298_commission_plan_exec_mtd_basis.sql",
+    "299_mtd_commission_payout.sql", "300_asset_ledger_staging_swap.sql",
+    "301_asset_purchase_orders.sql", "302_asset_market_gap_rpc.sql",
+    "304_asset_charges_summary_rpc.sql", "305_store_manager_map.sql",
+    "310_asset_oninv_3way_recon_rpc.sql", "403_pto_accrual.sql",
+    "404_payroll_tax_and_expenses.sql", "405_storeops_payroll_gross_ledger.sql",
+    "407_payroll_month_rpc.sql", "408_hr_letters.sql", "411_storeops_google_reviews_config.sql",
+    "412_storeops_google_reviews_data.sql", "413_storeops_action_plan.sql",
+    "432_storeops_timeclock_permission.sql", "435_storeops_salary_expense_three_state.sql",
+    "501_closing_count_field_registry.sql", "502_closing_dupe_release_deposit_ocr.sql",
+    "503_storevisit_accessory_order_link.sql", "504_ops_chargebacks.sql",
+    "611_finance_account_config.sql", "700_core_module_catalog.sql", "701_core_job_run.sql",
+    "707_core_account_link_invite.sql", "710_core_auth_otp.sql", "711_core_auth_2fa.sql",
+    "715_tech_support.sql", "716_core_failure_triage.sql", "717_core_import_feed.sql",
+    "852_commcalc_management_incentive_plan.sql", "908_pricing_and_trial.sql",
+    "913_payroll_zero_hour_shift_no_suppress.sql", "914_payroll_punch_driven_pay.sql",
+    "915_storeops_pending_clockin.sql", "924_data_lineage.sql", "935_dm_verification_audit.sql",
+    "936_envelope_count.sql", "937_closing_entry_quality.sql", "942_billpay_pickup.sql",
+    "998_connector_route_policy.sql",
+})
+
+_GRANT_STMT = re.compile(r"\bgrant\b[^;]*?;", re.I | re.S)
+_POLICY_STMT = re.compile(r"\bcreate\s+policy\b[^;]*?;", re.I | re.S)
+
+
+def names_public_role(sql: str):
+    """The public web roles this migration GRANTs to or writes a POLICY for. [] when it names none.
+
+    Only what comes after the statement's `TO` counts: `revoke ... from anon` is the repair, and a
+    relation called `anon_grant_snapshot` is a table name, not a role.
+    """
+    body = code(sql)
+    found = set()
+    for m in _GRANT_STMT.finditer(body):
+        parts = re.split(r"\bto\b", m.group(0), flags=re.I)
+        if len(parts) > 1:
+            for role in PUBLIC_WEB_ROLES:
+                if re.search(rf"\b{role}\b", parts[-1], re.I):
+                    found.add(role)
+    for m in _POLICY_STMT.finditer(body):
+        parts = re.split(r"\bto\b", m.group(0), flags=re.I)
+        if len(parts) > 1:
+            for role in PUBLIC_WEB_ROLES:
+                if re.search(rf"\b{role}\b", parts[-1], re.I):
+                    found.add(role)
+    return sorted(found)
+
+
+def public_role_violations(files):
+    """files: {name: sql} -> [plain sentences]; [] means no migration opens a public door."""
+    out = []
+    for name in sorted(files):
+        roles = names_public_role(files[name])
+        if roles and name not in ANON_GRANT_LEGACY:
+            out.append(
+                f"{name}: grants `{', '.join(roles)}` — the role(s) behind the key that ships in "
+                f"the browser bundle. Nothing in this app authenticates as them (the backend is "
+                f"`{REQUIRED_ROLE}`; no browser code makes a PostgREST data call), so this opens "
+                f"the table to anyone on the internet. Grant `{REQUIRED_ROLE}` and nothing else."
+            )
+    return out
+
+
+def stale_public_role_pins(files):
+    """A pinned legacy file that no longer names a public role — the ratchet, re-pin it."""
+    return [f"{name}: pinned in ANON_GRANT_LEGACY but it no longer grants a public web role — "
+            f"remove it from the pin so the list stays an honest inventory."
+            for name in sorted(ANON_GRANT_LEGACY)
+            if name in files and not names_public_role(files[name])]
+
+
 def read_migrations():
     return {f: open(os.path.join(MIGRATIONS, f), encoding="utf-8", errors="replace").read()
             for f in os.listdir(MIGRATIONS) if f.endswith(".sql")}
@@ -281,6 +407,31 @@ def controls():
                              )[0][1].endswith("))"),
        "Z15: the expression is read to its MATCHING paren, not the first one")
 
+    # F's controls — the public-web-role lock, each planted with its own defect.
+    ok(public_role_violations({"9999_x.sql": "grant select on core.widget to anon;"}),
+       "Z17: a new migration granting `anon` passes the gate")
+    ok(public_role_violations({"9999_x.sql": "grant all on all tables in schema core to "
+                                             "authenticated;"}),
+       "Z18: a schema-wide grant to `authenticated` passes the gate")
+    ok(public_role_violations({"9999_x.sql": "create policy open_all on core.widget for all "
+                                             "to anon, authenticated using (true);"}),
+       "Z19: a permissive policy for the public roles passes the gate")
+    ok(not public_role_violations({"9999_x.sql": "grant select on core.widget to service_role;"}),
+       "Z20: a service_role grant — the only one this app needs — is reported")
+    ok(not public_role_violations({"9999_x.sql": "revoke all on all tables in schema core "
+                                                 "from anon, authenticated;"}),
+       "Z21: the REVOKE that repairs this is reported as a violation")
+    ok(not public_role_violations({"9999_x.sql": "-- grant select on core.widget to anon;"}),
+       "Z22: a grant inside a `--` comment is treated as real SQL")
+    ok(not public_role_violations({"9999_x.sql": "create table core.anon_grant_snapshot (id uuid);"
+                                                 "\ngrant all on core.anon_grant_snapshot "
+                                                 "to service_role;"}),
+       "Z23: a TABLE whose name contains the word anon is read as a role")
+    ok(not public_role_violations({sorted(ANON_GRANT_LEGACY)[0]: "grant select on core.w to anon;"}),
+       "Z24: a pinned legacy migration is reported")
+    ok(stale_public_role_pins({sorted(ANON_GRANT_LEGACY)[0]: "select 1;"}),
+       "Z25: a pin that has gone stale is reported")
+
 
 def main():
     files = read_migrations()
@@ -316,6 +467,16 @@ def main():
     for v in bad:
         ok(False, v)
     ok(not bad, f"{len(bad)} migration(s) create a Data API relation without granting it")
+
+    # F — no migration may hand a privilege to the key that ships in the browser bundle.
+    doors = public_role_violations(files)
+    for v in doors:
+        ok(False, v)
+    ok(not doors, f"{len(doors)} migration(s) grant a public web role")
+    stale_pins = stale_public_role_pins(files)
+    for v in stale_pins:
+        ok(False, v)
+    ok(not stale_pins, f"{len(stale_pins)} stale pin(s) in ANON_GRANT_LEGACY")
 
     controls()
 

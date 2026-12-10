@@ -142,7 +142,7 @@ jobs:
     # `public` on 2026-10-30, and this backend reaches EVERY table through PostgREST — so an
     # ungranted relation is invisible to the application, not just to the browser. A migration
     # newer than the gate's cutoff must grant what it creates to service_role, in the same file.
-    name: A new table is granted by the migration that creates it (Data API)
+    name: A new table is granted by the migration that creates it, and never to the public key (Data API)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -150,6 +150,9 @@ jobs:
         with: { python-version: "3.11" }
       - name: harness_data_api_grant_guard
         run: python backend/harness_data_api_grant_guard.py
+      - run: pip install pytest
+      - name: the public-web-role regression (index §CORE-76)
+        run: cd backend && python -m pytest tests/unit/test_public_web_role_lock.py -q
 
   public-allowlist:
     # Enforcing (security review 2026-10-28). The public allowlist used to treat ANY path ending in

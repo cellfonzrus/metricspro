@@ -286,6 +286,7 @@ Primary code homes:
 | CORE-73 | **The owner's personal name is not how a declaration is attributed** | OWNER INSTRUCTION 2026-12-09, verbatim: *"don't use my name anywhere while declaring anything"*. Found in the LuxeLink incentive payout structure, whose `commission_plan.notes` opened "...plus <name>'s four rulings of 2026-11-30" and therefore printed a private individual's name into an EMPLOYEE-FACING document (the generated payout-structure PDF renders `plan.notes` verbatim). The same row was also STALE — 15/25 thresholds, "INACTIVE ON PURPOSE", and "does NOT implement the 50/0/50 split" — all three untrue by then, which is the second lesson: prose seeded into a data row is never revisited when the config it describes changes. Row rewritten and the plan renamed (it said "2027" while being effective 1 December 2026). 133 source and document files had the name attributing a directive, ask, ruling or report; all rewritten to "the owner". ★ FOUR KINDS OF OCCURRENCE ARE NOT ATTRIBUTIONS and are allowlisted WITH REASONS, because blanking them breaks something real: a SECURITY LOCK'S FORBIDDEN NEEDLE (three harnesses SEARCH for the name to prove no authorization path or money home holds a person literal — removing the needle removes the control and the lock passes vacuously), a LOGIN / auth_id (fixtures look the account up by it), FIXTURE DATA ABOUT A PERSON (a handover's `counted_by`), PII/XSS TEST INPUT (fed in to prove it comes out redacted or escaped), and the real contact mailbox on the legal terms page. Locked by `harness_owner_name_not_in_declarations.py`, whose allowlist must be non-stale (A3/A4) and whose negative control (A5) proves the sweep can go red. |
 | CORE-74 | **How many requests this platform may serve at once is ONE declared fact — and the reason it could not** | Owner 2026-12-08 19:25 ET, every screen on its loading state: *"Seems the system is down"*, then *"Does it slow down when people do the closing"*, then *"it should be optimized to 1000 stores atleast"*. It was NOT the closing load: the access log shows a clean 21-minute gap and 5-8 people either side, a tenth of the measured capacity, and Postgres never restarted (65 days uptime). `pg_stat_statements` showed 16 HOURS of query time in full-table scans, because `core/feed_read` pages EVERY feed with `ORDER BY id` and ZERO of the 17 tables it pages had an index ending in `id`; the worst, a lookup by IMEI with only `(org_id, period)` to work with, scans all 297,086 rows in 1,452 ms TO RETURN ZERO ROWS on three cores, 15,986 times. PostgREST serves the app through 31 connections, so FIVE people can occupy the pool, pin the CPU and make the edge return 522. And the ceiling that would have been raised in October was the literal `2` in a shell expansion in the Dockerfile, where no code could read it and no build could fail over it. What is the platform's capacity, where does that number live, which of its three terms has the headroom — and what fails the build the day a new feed lands without the index its reader asks for? |
 | CORE-75 | **A universal API grant is an OPERATION, never a path** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-09, module `core`, signed in as two real confined sales reps of a live tenant. `rep_surface.UNIVERSAL_API` — what ANY signed-in person's browser must reach whatever their role — was a tuple of PATHS fed to `_matches`, which is a SUBTREE match, and it was matched for EVERY METHOD. Two facts rode on one: WHICH path, and WHICH operation on it. Of the 39 operations the deployed route table serves inside these grants, 26 are the shell and EIGHT of the other 13 were granted anyway to every confined employee of every tenant: `PUT /api/v1/core/auth-config` (the PLATFORM-WIDE master login-enforcement switch, a global singleton), all six admin operations of the Failure Logs, and `GET /api/v1/core/export-event` (the super-admin register of who exported what). ★ NOTHING LEAKED, and that is the point: every one of those handlers holds its own gate, so the layer built to CONFINE was not the thing confining, and the next route mounted under one of those paths without a gate of its own would have been reachable with no control noticing. All four reachable 403s were reproduced by hand against production before anything was changed. Each grant now names its path, its METHODS and whether it reaches CHILDREN, and enumerates both the children it covers and the neighbours it deliberately refuses — so the day a route lands inside a grant, the build goes red until somebody rules on it. |
+| CORE-76 | **The key that ships in the browser bundle is granted nothing — and a one-shot repair is not a fix** | Found by the 19-item app-security pass of 2026-12-10, and MEASURED rather than reasoned about: with the publishable Supabase key that ships inside the frontend bundle and **no login at all**, PostgREST answered `storeops.salary_expense_config`, `commcalc.mtd_commission_payout` (rows carrying more than one tenant's `org_id`) and `commcalc.envelope_count` with real rows — **30 application tables**, readable AND writable by anyone on the internet, around the tenant middleware, the RBAC scope, the 2FA gate and the access log. Each carried `grant … to anon, authenticated` plus the Supabase-quickstart policy `open_all … USING (true) WITH CHECK (true)`. **THE CLASS:** migration 722 (2026-08-05) had already revoked both roles across the app schemas and set ALTER DEFAULT PRIVILEGES against future tables. It repaired LIVE STATE once, and **nothing failed the build when the next migration wrote the grant again** — 108 migration files do, the youngest numbered 998, and an explicit grant overrides the default-privilege defence. So the repair is two halves and only the second one is a fix: migration **1156** revokes what is live, snapshots every grant and policy it removes with the statement that restores it, and **RAISES rather than commit** if one privilege survives; `harness_data_api_grant_guard.py` **§F** fails the build the day a migration names `anon` or `authenticated` again, with the 108 historical files pinned by NAME in a ratchet that is reported stale if one stops granting. Safe because nothing authenticates as those roles: the backend is `service_role`, there is no `.from(` / `.rpc(` / `postgres_changes` in `frontend/src` or `mobile/src`, and the publishable key is used for sign-in alone. Regression: `backend/tests/unit/test_public_web_role_lock.py` (17). Also landed with this pass: `.github/dependabot.yml` (item 15 — the scanners REPORTED and nothing proposed the upgrade) and `docs/SECURITY_CHECKLIST.md`, the 19-item status page. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -28163,6 +28164,7 @@ status word rather than a blank that reads as nil.
 | CORE-73 | core, commcalc |
 | CORE-74 | core, commcalc |
 | CORE-75 | core |
+| CORE-76 | core, commcalc, storeops |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -66186,3 +66188,109 @@ Cross-references: §6j (the payout structure document this reads) § §COMMCALC-
 multiplier line shows) § §COMMCALC-113.7 (which plan's declaration applies, and as at when) §
 §19.18 (a registry whose callers do not dereference it is not a fix) § §CORE-01.5 (the section
 register).
+
+---
+
+## §CORE-76 THE KEY THAT SHIPS IN THE BROWSER BUNDLE IS GRANTED NOTHING (security pass 2026-12-10)
+
+**One home:** `database/migrations/1156_public_web_role_lockdown.sql` (the live repair, with its own
+snapshot and its own refusal) and `backend/harness_data_api_grant_guard.py` **§F** (the declaration
+`PUBLIC_WEB_ROLES`, the pinned legacy set `ANON_GRANT_LEGACY`, and the two derivations
+`names_public_role` / `public_role_violations`).
+**Locked by:** `harness_data_api_grant_guard.py` §F (CI job *A new table is granted by the migration
+that creates it, and never to the public key (Data API)*), with the regression in
+`backend/tests/unit/test_public_web_role_lock.py` (17 tests) run in the same job.
+**Found by:** the 19-item app-security pass of 2026-12-10, requested by the owner.
+
+### §CORE-76.1 What was measured
+
+Not reasoned about — read. With the publishable Supabase key that ships inside the frontend bundle,
+and **no login of any kind**, PostgREST answered:
+
+| request (anonymous, publishable key only) | answer |
+|---|---|
+| `GET /rest/v1/salary_expense_config` (`Accept-Profile: storeops`) | **206**, real rows |
+| `GET /rest/v1/mtd_commission_payout` (`Accept-Profile: commcalc`) | **206**, real rows, carrying more than one tenant's `org_id` |
+| `GET /rest/v1/envelope_count` (`Accept-Profile: commcalc`) | **200**, real rows |
+| `GET /rest/v1/raw_clock_punch` (`Accept-Profile: storeops`) | **200** (the table is empty today) |
+
+**30 application tables** in `commcalc` and `storeops` carried `grant … to anon, authenticated`, 29
+of them also carrying the Supabase-quickstart policy `open_all … USING (true) WITH CHECK (true)`.
+Grant plus permissive policy is select/insert/update/delete, for every tenant, with no login —
+around the tenant middleware, the RBAC scope, the 2FA gate, the impersonation journal and the access
+log. The exposure was first reported on 2026-10-28 (74 relations then) and had never been closed,
+because closing it is a database change and those wait for the owner.
+
+### §CORE-76.2 The class: a one-shot repair is not a fix
+
+`722_core_security_anon_lockdown.sql` (2026-08-05) had ALREADY done exactly the right thing: revoke
+both roles across the app schemas, drop `open_all`, and set `ALTER DEFAULT PRIVILEGES` so a table
+created tomorrow would not inherit a public grant. It repaired **live state**, once.
+
+What it could not do is fail a build. **108 migration files write `grant … to anon, authenticated`
+or a policy `TO anon`**, the youngest numbered 998, and an explicit grant overrides the
+default-privilege defence. So the door reopened one migration at a time, and the fact that one
+migration had closed it was invisible to every later author. This is §19.18's shape in a schema
+rather than in code: *writing the registry without wiring the callers to it is not a fix*.
+
+### §CORE-76.3 The two halves
+
+**Half one — the live rows.** Migration **1156**: snapshots every grant and every policy it is about
+to remove into `core.public_web_role_snapshot_1156`, each row carrying the exact `restore_sql` that
+puts it back; revokes tables, sequences and functions from both roles in the six schemas this
+repository creates in; re-grants `service_role`; re-asserts the default privileges; drops the
+policies written for those roles; and then **RAISES rather than commit** if one public privilege
+survives. A migration that reports success while the door is open is how this came back the first
+time. Supabase's own schemas (`auth`, `storage`, `realtime`, `extensions`) are untouched, and
+schema-level `usage` is deliberately left alone — an unverified extra is how a security fix becomes
+an outage, and with no object privilege, usage reaches nothing.
+
+**Half two — the build.** §F of the grant guard refuses any migration that names `anon` or
+`authenticated` after a `TO`, in a `GRANT` or in a `CREATE POLICY`. The 108 historical files are
+pinned **by name**, never by a cutoff number, and a pinned file that stops granting is reported, so
+the pin cannot go stale and quietly cover a file written tomorrow. Negative controls prove the
+check can go red (Z17–Z25), including the two shapes that must NOT trip it: the `REVOKE` that
+performs the repair, and a relation whose own name contains the word.
+
+### §CORE-76.4 Why revoking is safe
+
+Re-measured on 2026-12-10, and worth re-measuring before the migration runs:
+
+1. `app/core/database.py` builds one PostgREST client per schema with the **service key**; the app
+   never authenticates as `anon` or `authenticated`.
+2. No `.from(`, `.rpc(` or `.schema(` data call exists anywhere in `frontend/src` or `mobile/src` —
+   the publishable key is used for sign-in alone, which needs no table privilege.
+3. There is no `postgres_changes` realtime subscription anywhere; every subscription is BROADCAST or
+   PRESENCE, and those need no table privilege. This is the fact most likely to change — re-grep it.
+
+### §CORE-76.5 Every tenant
+
+The exposure was never tenant-specific and neither is the repair: a grant is a property of the
+relation, so one revoke closes it for Cellfonz R Us, LuxeLink, Vzone, NY LOGISTICS and every tenant
+onboarded after it. Nothing here reads a tenant's vocabulary or a tenant's declaration, so the
+2026-10-30 rule's "measured against each tenant's own declarations" has nothing to bite on — the
+cross-tenant assertion that matters is the one the measurement already made: a single anonymous read
+returned rows carrying more than one `org_id`, and after the migration it returns `42501 permission
+denied` for every one of them.
+
+### §CORE-76.6 The rest of the pass, and what is still open
+
+The 19-item status page is `docs/SECURITY_CHECKLIST.md`. Sixteen items were already **Done** and are
+recorded there with their evidence. Two gaps were closed by this change (item 1 above, item 15 —
+`.github/dependabot.yml`: `security.yml` already *reported* vulnerable packages and nothing
+*proposed* the upgrade). Still open, each for the owner:
+
+- **Item 1 — the migration has to be RUN.** Code merging does not move the schema.
+- **Item 11 — CAPTCHA.** No CAPTCHA on sign-up / forgot-password / sign-in; per-IP rate limits, soft
+  lockout and anti-enumeration stand in its place today. Needs a provider account.
+- **Item 10 — `/docs`, `/redoc`, `/openapi.json` are open.** Already reported by the access probe as
+  `PUBLIC_RECON`; closing it is its own job because the probe derives its route table from that
+  schema (`security_probe.operations_from_schema`).
+- **Item 18 — the CSP is Report-Only** on purpose (inline styles and Next's hydration scripts).
+- **Item 2 / 14 — the route-authority debt**, 358 blind writes and 470 blind reads, already a
+  shrinking ratchet in `app/core/route_authority_coverage.py` (§CORE-57).
+
+Cross-references: §CORE-13 (the Data API grant gate this extends, rather than siblings) §
+§CORE-19.6 (the 2026-10-28 report that first measured it) § §CORE-42 (the daily adversarial access
+probe) § §CORE-52 (the route table one home) § §CORE-59 (cron/webhook secrets) § §19.18 (a registry
+whose callers do not dereference it is not a fix) § §CORE-01.5 (the section register).
