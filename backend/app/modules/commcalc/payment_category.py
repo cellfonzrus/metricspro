@@ -53,6 +53,14 @@ def _fold(value):
     return " ".join(str(value or "").split()).lower()
 
 
+# THE PUBLIC NAME for the same one rule, so a caller that must GROUP BY payment type does not fold
+# the key its own way. §58.8 added the first such caller: the Gross Profit report lists the payment
+# types its columns could not place, and keying that list on the raw spelling listed one type twice
+# (`'Zz Mystery'` and `' zz mystery '`) and told the owner he had two declaration gaps where he had
+# one. A report that counts the holes must count them in the same key space the lookup uses.
+fold_key = _fold
+
+
 def load_map(client, org_id):
     """The org's declared payment-type → category map, folded by `_fold`. IO.
 

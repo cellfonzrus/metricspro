@@ -269,6 +269,30 @@ _UNPLACED_WHY = ('no store matched this spelling — the org has no store addres
                  'resolves it, and an ambiguous street number is never guessed onto a store. Add it '
                  'on the Store-Matching screen (one alias row) and this money joins its store.')
 
+def _unplaced_reason(entry, map_was_handed_over):
+    """WHY one payment type's money reached no column, in the owner's words.
+
+    THREE FACTS, NOT TWO. Undeclared and declared-but-unplaceable were separated from the start,
+    because conflating them accuses the owner of not declaring what he did. A third was found by
+    review: when the caller hands over NO declaration map this engine reads the category off the
+    row itself, and it cannot then tell an undeclared type from a row that simply arrived without a
+    category. The engine says so about the feed as a whole (`pay_class_coverage.unavailable`) and
+    the note withholds the cause — so stating "this org has not declared this payment type" per
+    type contradicted, in the same payload, the sentence admitting it could not know. *A reason is
+    a claim; an engine that has published its own ignorance may not then make the claim anyway.*
+    """
+    cat = entry.get('declared_category')
+    if not map_was_handed_over:
+        if cat:
+            return ('the feed carried the category %r for this type, which no money column can hold'
+                    % cat)
+        return ('no declaration map was handed to this report, and these rows carried no category '
+                'of their own — whether the org declared this type cannot be stated from here')
+    if not cat:
+        return 'this org has not declared this payment type'
+    return 'declared as %r, which no money column can hold' % cat
+
+
 def _leg_ladder_add(ladder, prefix, leg_month, amt):
     """Tally one dollar amount into the month-of-life LADDER (M1, M2, M3 … / 'unknown') for a source.
 
@@ -560,17 +584,26 @@ def calc_gp_report(
     # so this engine states no classification of its own.
     pay_by_num: dict[str, dict] = {}
     _pay_col_seen: dict[str, str] = {}
+    _pay_unplaced: dict[str, dict] = {}
+    _ma_unplaced = [0.0]
+    # A ROW SKIPPED BEFORE ANY COLUMN IS CHOSEN. It is in no column, no total and no type listed in
+    # the caveat, so counting it here is the only way it is ever reported (§58.5).
+    _pay_rows_no_store = [0, 0.0]
     for r in pay_detail:
         num = _skey(r.get('business_address', ''))
-        if not num: continue
+        if not num:
+            _pay_rows_no_store[0] += 1
+            _pay_rows_no_store[1] += safe_float(r.get('amount'))
+            continue
         if num not in pay_by_num:
             pay_by_num[num] = {k: 0 for k in _cdc.GP_COLUMNS}
             pay_by_num[num].update(comm_legs=_legs.empty_split(), comm_ladder={})
         # The org's DECLARED category for this payment type, read through §57's one home when the
         # caller handed the map over, else from the category the caller already attached to the row
         # (the legacy row shape — same folding rule either way, because both go through §58 below).
+        _ptype = r.get('payment_type')
         if pay_category_map is not None:
-            cat = _pc.category_of(pay_category_map, r.get('payment_type'))
+            cat = _pc.category_of(pay_category_map, _ptype)
         else:
             cat = str(r.get('category') or '').strip() or None
         amt = safe_float(r.get('amount'))
@@ -578,6 +611,29 @@ def calc_gp_report(
         if col is None:
             col = _pay_col_seen[cat or ''] = _cdc.gp_column_of_declared_category(cat, _cc_cfg)
         pay_by_num[num][col] += amt
+        # UNPLACED MONEY, COUNTED WHERE IT WAS DECIDED. The caveat on `net_profit` has to be built
+        # from the very decision that put the dollar in a column, not from a second pass over the
+        # feed: measured live on 2026-12-10, a second pass said LuxeLink had ZERO undeclared types
+        # while $7,649.96 sat in the unclassified column, because the two were not even looking at
+        # the same producer. `declared_category` travels with the amount so the reason can be stated
+        # per type: not declared at all, or declared as something no money column can hold.
+        if col == _cdc.GP_UNCLASSIFIED_COLUMN:
+            # KEYED IN THE SAME SPACE THE LOOKUP USES (§57 `payment_category.fold_key`), never on
+            # the raw spelling. The carrier ships one type in several spellings in a single month,
+            # and keying on the raw string listed `'Zz Mystery'` and `' zz mystery '` as two
+            # entries — telling the owner he had two declaration gaps where he had one. A report
+            # that counts the holes must count them in the key space the declaration is read in.
+            # The DISPLAY spelling is the first one seen, so the owner can find the row in the feed.
+            _u = _pay_unplaced.setdefault(_pc.fold_key(_ptype), {
+                'payment_type': str(_ptype or ''), 'amount': 0.0, 'rows': 0,
+                'declared_category': cat, 'declared_consistently': True})
+            _u['amount'] += amt
+            _u['rows'] += 1
+            # A CATEGORY CAPTURED FROM THE FIRST ROW IS NOT THE TYPE'S CATEGORY. On the legacy row
+            # shape the category travels per ROW, so two rows of one type can disagree; reporting
+            # the first one would state a declaration 20.00 of the money never carried.
+            if _u['declared_category'] != cat:
+                _u['declared_consistently'] = False
         if col == _cdc.GP_COMMISSION_COLUMN:
             # LEG SPLIT (decomposition only): the ePay payment type names its own month-of-life
             # ("New Activation Bounty - Month 3"). Every Commission dollar lands in exactly one of
@@ -828,6 +884,11 @@ def calc_gp_report(
             mi_amt     += _ma_cell.get('mi', 0.0)
             atu_amt    += _ma_cell.get('atu', 0.0)
             unmapped   += _ma_cell.get('unmapped', 0.0)
+            # THE SECOND PRODUCER of the unclassified column, and the reason the caveat is
+            # decomposed rather than blamed on the payment feed: a VidaPay/MA revenue line this
+            # report has no column for lands here too, and `ma_income['filed']` is where those are
+            # named. On one tenant it is the WHOLE of the column.
+            _ma_unplaced[0] += safe_float(_ma_cell.get('unmapped', 0.0))
             comm_legs = dict(comm_legs)
             comm_legs[_legs.M1]       = round(comm_legs.get(_legs.M1, 0.0) + _ma_cell.get('m1', 0.0), 2)
             comm_legs[_legs.TRAILING] = round(comm_legs.get(_legs.TRAILING, 0.0) + _ma_cell.get('trailing', 0.0), 2)
@@ -1020,6 +1081,13 @@ def calc_gp_report(
         _c, _mi2 = safe_float(_cell.get('comm')), safe_float(_cell.get('mi'))
         _a, _md = safe_float(_cell.get('atu')), safe_float(_cell.get('mdf'))
         _um = safe_float(_cell.get('unmapped'))
+        # THE SAME SECOND PRODUCER, on the cells no sales-feed store row claimed — the company-wide
+        # processor bucket and any canonical store the sales feed has no row for. These `unmapped`
+        # dollars ARE counted in `totals['unmapped']` through the row appended just below, so
+        # leaving them out of the decomposition made the producer read 0.00 on exactly the tenant
+        # whose whole unclassified column comes from here. Found by review, not by measurement:
+        # every tenant I measured happened to have its MA cells matched to a store row.
+        _ma_unplaced[0] += _um
         store_rows.append({
             'store': _mk or '(Company-wide — no store on the processor account)',
             'store_code': '', 'market': '',
@@ -1069,6 +1137,50 @@ def calc_gp_report(
     # pure accounting, called on the very rows this engine bucketed, so it can never describe a
     # different classification from the one the columns show.
     _cc_coverage = _cdc.tally(comp_rows or [], carrier_declarations, carrier_rules, _cc_cfg)
+    # THE SAME ACCOUNTING FOR THE PAY FEED, WHICH IS THE ONE THAT MOVES PROFIT (owner report
+    # 2026-12-09, index §58.8). `tally` already takes the feed's own keys, so this is the one home's
+    # pure accounting called a second time on a second feed — not a second counter.
+    #
+    # WHY IT HAD TO EXIST. The pay side rules on the org's DECLARATION ALONE — no twin inference, no
+    # keyword ladder — because its columns are terms of `total_rev` and nothing may re-file cash
+    # without the owner's word (§58.5, and that ruling stands). The unstated half was what happens
+    # when a declaration goes STALE: the carrier re-spells every promotion type each quarter, the
+    # org declared every quarter through 2026 Q2 and then stopped, and the unclassified column —
+    # WHICH `total_rev` COUNTS — swallowed the difference in silence. Measured read-only on
+    # production, house org October 2026: $357,042.78 of the feed's $480,351.96, 74%, undeclared,
+    # and this report published +$340,102.98 of company profit for a month the books record as a
+    # $28,441.74 loss. Six weeks, four surfaces, nobody told.
+    #
+    # ***A FIGURE THAT RESTS ON AN UNANSWERED QUESTION MUST SAY SO, IN THE SAME BREATH AS ITSELF.***
+    # The ruling was right and the silence was the defect. `undeclared` names every type with its
+    # dollars, and `inferred` names the earlier-period twin each one LOOKS like — which hands the
+    # owner the declaration list instead of asking him to find it, without any of it touching a
+    # column. Declaring remains his word; this only makes the gap impossible to miss.
+    #
+    # FED THE MAP THE COLUMNS ACTUALLY USED, and nothing else. The leg above reads
+    # `pay_category_map`; `carrier_declarations` is the same read in the live wiring but it is a
+    # SEPARATE argument, and a caller may hand over one without the other. My first draft tallied
+    # `carrier_declarations` while the columns had been bucketed from `pay_category_map`, and the
+    # harness's own declared-feed control caught it at once: 500.00 sitting in the unclassified
+    # column while the coverage block reported zero undeclared types, with the note confidently
+    # blaming a declaration gap that did not exist.
+    # ***A CAVEAT THAT READS A DIFFERENT INPUT FROM THE FIGURE IT QUALIFIES IS NOT A CAVEAT, IT IS
+    # A SECOND OPINION.*** Where the caller hands over no map, the leg is not classifying by
+    # declaration at all (it takes the category already on the row), so the coverage says it cannot
+    # describe this feed rather than reporting a clean one.
+    if pay_category_map is not None:
+        _pay_coverage = _cdc.tally(pay_detail or [], pay_category_map, carrier_rules, _cc_cfg,
+                                   amount_key='amount', type_key='payment_type')
+    else:
+        _pay_coverage = {
+            'total': round(sum(safe_float(r.get('amount')) for r in (pay_detail or [])), 2),
+            'by_component': [], 'by_basis': [], 'undeclared': [], 'inferred': [],
+            'reclassified_vs_keyword': [], 'declared_total': None, 'undeclared_total': None,
+            'balances': None, 'config_columns_missing': [], 'config_migrations_missing': [],
+            'unavailable': ("the caller passed no payment-category map, so this feed was bucketed "
+                            "from the category already on each row and the org's declaration "
+                            "coverage cannot be stated for it"),
+        }
 
     store_rows.sort(key=lambda x: x['net_profit'], reverse=True)
     rep_rows.sort(key=lambda x: x['acc_gp'], reverse=True)
@@ -1112,6 +1224,109 @@ def calc_gp_report(
         'net_profit': sum(r['net_profit'] for r in store_rows),
         'net_excl_mdf': sum(r['net_excl_mdf'] for r in store_rows),
     }
+    # WHAT `net_profit` RESTS ON. `unmapped` is a term of `total_rev` (every revenue line the org's
+    # map does not place lands there and is counted), so the undeclared dollars ARE the overstatement
+    # — not an estimate of it, the figure itself. Quoted from the column the rows were bucketed into,
+    # never re-derived from the coverage block, so the caveat can never describe a classification the
+    # columns do not show.
+    totals['net_profit_rests_on_unclassified'] = round(safe_float(totals.get('unmapped')), 2)
+    # DECOMPOSED BY PRODUCER, because the column has two and only one of them is about
+    # declarations. Both entries are ADDENDS of the money this engine decided it could not place;
+    # the reconciliation against what a store row actually carries is published SEPARATELY below,
+    # because mixing addends with views of the same money in one dict prints the figure twice.
+    _pay_unplaced_total = round(sum(v['amount'] for v in _pay_unplaced.values()), 2)
+    _ma_unplaced_total = round(_ma_unplaced[0], 2)
+    totals['net_profit_unclassified_by_producer'] = {
+        'pay_detail': _pay_unplaced_total,
+        'ma_carrier_income': _ma_unplaced_total,
+    }
+    # THE RECONCILIATION, as its own fact. `decided` is what the two producers above add to;
+    # `on_a_store_row` is what the published figure carries. A difference in EITHER direction is a
+    # fact worth reading, and the first draft asserted it could only be positive — on a tenant whose
+    # MA money was missing from the decomposition it published −7,649.96 and told the owner that
+    # much money was missing. A reconciliation that can only be read one way is not a
+    # reconciliation; it is an assumption with a subtraction in front of it.
+    totals['net_profit_unclassified_reconciliation'] = {
+        'decided_by_this_engine': round(_pay_unplaced_total + _ma_unplaced_total, 2),
+        'on_a_store_row': totals['net_profit_rests_on_unclassified'],
+        'difference': round(_pay_unplaced_total + _ma_unplaced_total
+                            - totals['net_profit_rests_on_unclassified'], 2),
+    }
+    # THE ROWS THAT NEVER REACHED A DECISION, which is a THIRD fact and not a producer: a pay row
+    # whose feed carried no store address is skipped before any column is chosen, so it is in no
+    # column, in no figure above, and in no type listed below. Reported rather than absorbed.
+    totals['pay_rows_with_no_store'] = {
+        'rows': _pay_rows_no_store[0],
+        'amount': round(_pay_rows_no_store[1], 2),
+    }
+    totals['pay_unplaced_types'] = sorted(
+        (dict(_e, reason=_unplaced_reason(_e, pay_category_map is not None))
+         # The reason reads the SAME entry that is published, so it can never describe a category
+         # the payload does not show: where rows of one type disagreed, the category is None here
+         # and the reason says the declaration cannot be stated, rather than naming the first one.
+         for _e in ({'payment_type': v['payment_type'], 'amount': round(v['amount'], 2),
+                     'rows': v['rows'],
+                     'declared_category': (v['declared_category']
+                                           if v['declared_consistently'] else None)}
+                    for v in _pay_unplaced.values())), key=lambda v: -abs(v['amount']))
+    totals['net_profit_basis'] = (
+        "total_rev - rep_pay - exp_total - net_phone_cost, over the lines a store carries. This is "
+        "NOT net income as the books state it: it carries no device cost, no distributor fees and "
+        "no operating expense the sheet does not hold. The books' own figure is "
+        "account.statement_engine.profit_by_store.")
+    # GATED ON WHETHER ANYTHING WENT UNPLACED, never on the netted dollar total. Two undeclared
+    # types of +10,000.00 and −10,000.00 net to zero, and the first draft then printed "the org's
+    # declaration covers every carrier payment type on the feed" directly above a table naming both
+    # of them. *A net of zero is not the absence of a hole; it is two holes facing each other.*
+    _anything_unplaced = bool(totals['net_profit_rests_on_unclassified'] or _pay_unplaced
+                              or _ma_unplaced_total)
+    if _anything_unplaced:
+        # The note explains the figure only as far as the coverage can support it. Where the
+        # coverage is unavailable the dollars are still reported — what is withheld is the CAUSE,
+        # because this engine cannot tell an undeclared type from a row that arrived without one.
+        # SIGN-AWARE: an undeclared clawback is money that makes the figure UNDERSTATED, and saying
+        # "overstated by −500.00" of it is two errors that happen to cancel for the reader.
+        _un = totals['net_profit_rests_on_unclassified']
+        _bits = ["%0.2f of revenue reached this figure in no money column, and every one of those "
+                 "dollars is counted in Total Rev and therefore in Net Profit with no cost against "
+                 "it, so the figure is %s by %0.2f."
+                 % (_un, "understated" if _un < 0 else "overstated", abs(_un))]
+        if _pay_unplaced_total or _pay_unplaced:
+            _bits.append("%0.2f of it is carrier payments in %d payment type(s) this org's "
+                         "declaration does not place — `pay_unplaced_types` names each one with the "
+                         "reason, and `pay_class_coverage.inferred` names the earlier-period type it "
+                         "looks like, which is the declaration that would place it."
+                         % (_pay_unplaced_total, len(_pay_unplaced)))
+        if _ma_unplaced_total:
+            _bits.append("%0.2f of it is VidaPay/MA carrier income on a revenue line this report has "
+                         "no column for; `ma_income['filed']` names those lines. That half is not "
+                         "about the payment-type declaration at all."
+                         % _ma_unplaced_total)
+        _diff = totals['net_profit_unclassified_reconciliation']['difference']
+        if abs(_diff) >= 0.01:
+            _bits.append("The two producers add to %0.2f, which is %0.2f %s what the store rows "
+                         "carry — `net_profit_unclassified_reconciliation` states that difference "
+                         "rather than absorbing it."
+                         % (totals['net_profit_unclassified_reconciliation']['decided_by_this_engine'],
+                            abs(_diff), "more than" if _diff > 0 else "less than"))
+        if _pay_coverage.get('unavailable'):
+            _bits.append("The declaration coverage for the payment feed could not be stated: %s."
+                         % _pay_coverage['unavailable'])
+    else:
+        _bits = ["Every dollar that reached this figure was placed in a money column: the org's "
+                 "declaration covers every carrier payment type on the feed, and no VidaPay/MA "
+                 "revenue line fell outside this report's columns. No unclassified dollar is "
+                 "counted here."]
+    # OUTSIDE BOTH BRANCHES, because a row that never reached a decision is not unclassified money
+    # and is not an all-clear either. Said only in the all-clear branch it would be missing from
+    # the month that needs it most; said only in the caveat branch, the sentence "every dollar was
+    # placed in a money column" would be printed over money that reached no column at all.
+    if _pay_rows_no_store[0]:
+        _bits.append("Separately, %0.2f over %d pay row(s) reached no decision at all because the "
+                     "feed carried no store for them (§58.5) — that money is in no column and in "
+                     "none of the figures above."
+                     % (round(_pay_rows_no_store[1], 2), _pay_rows_no_store[0]))
+    totals['net_profit_note'] = " ".join(_bits)
     # ── THE SAME EXPENSES, ON THE P&L'S BASIS (owner ruling 2026-12-09) ─────────────────────────
     # *"The gross profit report should read the same way the other reports read to be on the same
     # page"*, said of the gap between this report's expenses and the P&L's.
@@ -1363,6 +1578,8 @@ def calc_gp_report(
             # inference or on an undeclared type can therefore say so, instead of presenting a guess
             # with the same confidence as the org's own declaration.
             'carrier_class_coverage': _cc_coverage,
+            # The pay feed's own coverage (§58.8) — the feed whose columns move profit.
+            'pay_class_coverage': _pay_coverage,
             'bucket_composition': bucket_composition, 'unmapped_departments': unmapped_departments,
             'bucket_composition_excluded': excluded,
             'bucket_composition_basis': 'countable sale lines (voided / Return / unattributed excluded — '
