@@ -490,7 +490,81 @@ LOCKS = {
     "the one home is pure: no DB, no network, no app imports":
         lambda: not re.search(r"^\s*(from|import)\s+(app|fastapi|httpx|requests)", src(MOD_REL),
                               re.M),
+
+    # ── §STOREOPS-18.6: the document is READ before it is sent, and it is the SAME document ──────
+    # Owner 2026-12-10: *"i shoudl eb able to see teh content of what is being snt nefore sending"*.
+    # The renderer used to be reachable only from inside the send loop, so the artefact a person is
+    # accountable for could not be inspected without producing the side effect. One producer now
+    # returns the whole message and BOTH doors dereference it; these fail the build if a second
+    # template appears or either door starts rendering for itself.
+    "there is ONE producer of the finished statement":
+        lambda: "def statement_for(" in API,
+    "the preview endpoint exists, so the document can be read without sending it":
+        lambda: '@router.post("/payroll/approvals/preview")' in API,
+    "the preview DEREFERENCES the one producer rather than rendering its own":
+        lambda: "statement_for(" in api_preview_body()
+                and "_statement_html(" not in api_preview_body(),
+    "the SEND dereferences the same producer":
+        lambda: "statement_for(" in api_dispatch_body()
+                and "_statement_html(" not in api_dispatch_body(),
+    "…and neither door assembles its own subject line":
+        lambda: all("Payroll to disburse —" not in b
+                    for b in (api_preview_body(), api_dispatch_body())),
+    "the preview posts nothing and writes nothing":
+        lambda: not any(t in api_preview_body()
+                        for t in ("send_email", ".upsert(", ".insert(", ".update(")),
+    "reading the statements rides the SEND's gate, because the document carries pay":
+        lambda: "_is_admin(" in api_preview_body(),
+    "the renderer is the ONLY place a statement is built, anywhere in the tree":
+        lambda: statement_renderers() == [],
+    "a fortnight is never called a week":
+        lambda: "Week of <b>" not in API and "Pay period <b>" in API,
+    "a withheld pay figure drops the column instead of printing 0.00":
+        lambda: "show_pay" in API,
+    "the screen offers the preview before the send":
+        lambda: "/storeops/payroll/approvals/preview" in PAGE,
 }
+
+
+def api_preview_body() -> str:
+    i = API.index('@router.post("/payroll/approvals/preview")')
+    j = API.index("def _statement_html(", i)
+    return API[i:j]
+
+
+def statement_renderers() -> list[str]:
+    """Every file that builds a payout statement for itself instead of calling the one producer.
+
+    ALLOWED: the module that owns the renderer, this lock, the tests that assert on the wording,
+    and the index that documents it. Anything else is the second template that drifts.
+    """
+    needles = ("Payroll to disburse —", "Hours below were approved by the district manager")
+    allowed = {API_REL, "harness_payroll_dispatch_set.py",
+               "tests/unit/test_the_document_is_read_before_it_is_sent.py",
+               "tests/integration/test_payroll_dispatch_set_endpoint.py",
+               "../docs/SYSTEM_DATA_FLOW_INDEX.md"}
+    out = []
+    for base in (".", "../frontend/src"):
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = [d for d in dirnames
+                           if d not in {".git", "node_modules", "__pycache__", ".next", "venv"}]
+            for fn in filenames:
+                if not fn.endswith((".py", ".ts", ".tsx")):
+                    continue
+                full = os.path.join(dirpath, fn)
+                rel = os.path.relpath(full, ".")
+                # The lock's own paths are REPO-relative ("backend/app/...") while this walk starts
+                # in backend/, so compare by suffix in BOTH directions — a one-way endswith let the
+                # renderer's own home read as a second copy.
+                if rel in allowed or any(rel.endswith(a) or a.endswith(rel) for a in allowed):
+                    continue
+                try:
+                    body = open(full, encoding="utf-8").read()
+                except OSError:
+                    continue
+                if any(n in body for n in needles):
+                    out.append(rel)
+    return out
 
 
 def second_copies() -> list[str]:
@@ -551,6 +625,38 @@ CONTROLS = [
     ("the narration lock catches a count printed as an outcome again",
      "a refusal is never narrated as a send: the screen prints the server's sentence",
      None, re.sub(r"ok\s*\?\s*`Sent ", "`Sent ", PAGE)),
+    # §STOREOPS-18.6 — a lock on "the document you read is the document that goes" is worth nothing
+    # unless it reddens when a second template, a silent preview or an ungated read comes back.
+    ("the one-producer lock catches the producer being deleted",
+     "there is ONE producer of the finished statement",
+     API.replace("def statement_for(", "def _statement_for_disabled("), None),
+    ("the preview-dereference lock catches a preview that renders its own copy",
+     "the preview DEREFERENCES the one producer rather than rendering its own",
+     API.replace("docs = [statement_for(",
+                 "docs = [_statement_html(tname, g[\"label\"], s.isoformat(), e.isoformat(),\n"
+                 "                            g[\"rows\"], g[\"hours\"], g[\"pay\"]) or statement_for("),
+     None),
+    ("the send-dereference lock catches a send that goes back to its own template",
+     "the SEND dereferences the same producer",
+     API.replace("msg = statement_for(", "msg = {} or _statement_html("), None),
+    ("the read-only lock catches a preview that sends or writes",
+     "the preview posts nothing and writes nothing",
+     API.replace('    base = {"period_start": s.isoformat()',
+                 '    await send_email(body.period_start, "x", "x")\n'
+                 '    base = {"period_start": s.isoformat()'),
+     None),
+    ("the gate lock catches a preview opened to anyone who may see the board",
+     "reading the statements rides the SEND's gate, because the document carries pay",
+     API.replace('if not _is_admin(authorization, org_id, who):\n'
+                 '        raise HTTPException(403, "only an admin or HR lead can read the payroll statements")',
+                 "pass  # anyone who may see the board may read the statements"),
+     None),
+    ("the fortnight lock catches the heading calling a two-week period a week",
+     "a fortnight is never called a week",
+     API.replace("Pay period <b>{s}</b>", "Week of <b>{s}</b>"), None),
+    ("the screen lock catches the preview button being taken off the board",
+     "the screen offers the preview before the send",
+     None, PAGE.replace("/api/v1/storeops/payroll/approvals/preview", "/api/v1/nope")),
 ]
 for label, lock_name, api_bad, page_bad in CONTROLS:
     API = api_bad if api_bad is not None else _real_api

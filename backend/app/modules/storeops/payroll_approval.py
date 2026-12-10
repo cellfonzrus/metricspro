@@ -1268,15 +1268,70 @@ def dispatch_set(body: PayrollDispatchSetIn, authorization: str = Header(default
             "can_see_pay_rates": listing.get("can_see_pay_rates"), **dset}
 
 
+@router.post("/payroll/approvals/preview")
+def preview(body: PayrollDispatchSetIn, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """READ THE DOCUMENT BEFORE IT IS SENT — every statement that pressing Send would post, in full,
+    sending nothing and writing nothing (§STOREOPS-18.6, owner report 2026-12-10).
+
+    Returns one entry per payer with the recipient, the subject and the FULL body, produced by
+    `statement_for` — the same call `dispatch` makes — so this is not a rendering OF the email, it is
+    the email. `employee_ids` is the ticked selection and is passed through verbatim, so the preview
+    answers for the rows on screen rather than for some other population.
+
+    GATED AS THE SEND IS, deliberately: the document carries every person's hours and pay, so the
+    authority to read it is the authority to post it. A manager who may see the board but not the
+    money gets the export (`/dispatch-set`), whose rows the pay gate has already stripped.
+    """
+    from app.modules.storeops.router import _require_manager
+    who = _require_manager(authorization, org_id) or {}
+    if not _is_admin(authorization, org_id, who):
+        raise HTTPException(403, "only an admin or HR lead can read the payroll statements")
+    s, e = _resolve_period(org_id, body.period_start, body.period_end)
+    listing, dset = _dispatch_set(
+        org_id, s, e, authorization,
+        selection=body.employee_ids, visible=body.visible_ids,
+        store_code=str(body.store_code or ""), market=str(body.market or ""),
+        person=str(body.person or ""))
+    base = {"period_start": s.isoformat(), "period_end": e.isoformat()}
+    if dset is None:
+        return {**base, "ready": False, "documents": [], "nothing_to_send": True,
+                "note": listing.get("note") or "payroll approvals not installed",
+                "summary": "Hours approval is not switched on for this company.",
+                "excluded": [], "excluded_counts": {}}
+    try:
+        tname = tenant_identity.display_name(sb(), org_id) or ""
+    except Exception:
+        tname = ""
+    # A DOCUMENT FOR NOBODY IS NOT RENDERED EMPTY — the reason IS the answer, and the screen shows
+    # the summary instead of an empty table somebody could mistake for a finished statement.
+    docs = [statement_for(tname, g, s.isoformat(), e.isoformat(), population_note=dset["summary"])
+            for g in dset["groups"]]
+    return {**base, "ready": True, "documents": docs,
+            "nothing_to_send": dset["included_empty"],
+            "selection_mode": dset["selection_mode"],
+            "included_count": dset["included_count"],
+            "summary": dset["summary"],
+            "excluded": dset["excluded"], "excluded_counts": dset["excluded_counts"],
+            "can_see_pay_rates": listing.get("can_see_pay_rates")}
+
+
 def _statement_html(tenant_name, payer_label, s, e, rows, total_hours, total_pay,
-                    population_note=""):
+                    population_note="", show_pay=True):
     """The payout statement one payer receives. Deliberately plain: a table someone can act on, with
     every corrected or overridden line called out rather than quietly blended in.
+
+    NOT A PUBLIC DOOR. Reach it through `statement_for`, which is the one producer of the finished
+    message and the only thing both the send and the preview may call (§STOREOPS-18.6). Rendering
+    from anywhere else is how the document a person READ stops being the document that was SENT.
 
     `population_note` is `payroll_dispatch_set.summary` — the SAME sentence the board's downloadable
     document carries, so the payroll company can see that this list is the whole approved population
     or read why it is not (§STOREOPS-18). A statement that does not say what it covers invites the
-    reader to assume it covers everybody."""
+    reader to assume it covers everybody.
+
+    `show_pay` false DROPS the money column outright rather than printing it as 0.00: a figure the
+    pay gate withheld is ABSENT, and a $0.00 payroll statement is a worse lie than a shorter table
+    (the same reason `_strip_pay` deletes those keys instead of zeroing them)."""
     tr = []
     for r in rows:
         flags = []
@@ -1285,17 +1340,23 @@ def _statement_html(tenant_name, payer_label, s, e, rows, total_hours, total_pay
         if r.get("override_reason"):
             flags.append(f"PAID WITHOUT FULL APPROVAL — {r['override_reason']}")
         note = (f"<div style='font-size:11px;color:#b45309'>{' · '.join(flags)}</div>" if flags else "")
+        pay_cell = (f"<td style='padding:6px 10px;border-bottom:1px solid #e5e7eb;text-align:right'>"
+                    f"${r.get('pay_effective') or 0:,.2f}</td>") if show_pay else ""
         tr.append(
             f"<tr><td style='padding:6px 10px;border-bottom:1px solid #e5e7eb'>{r.get('name') or r['employee_id']}"
             f"{note}</td>"
             f"<td style='padding:6px 10px;border-bottom:1px solid #e5e7eb'>{r.get('store') or ''}</td>"
             f"<td style='padding:6px 10px;border-bottom:1px solid #e5e7eb;text-align:right'>{r.get('hours_effective') or 0}</td>"
-            f"<td style='padding:6px 10px;border-bottom:1px solid #e5e7eb;text-align:right'>${r.get('pay_effective') or 0:,.2f}</td></tr>")
+            f"{pay_cell}</tr>")
+    # NEVER "Week of" (owner-visible defect, 2026-12-10): two live tenants are BIWEEKLY, so the
+    # heading called a fortnight a week while the subject line beside it said "pay period". "Pay
+    # period" is true of every cycle this platform supports — weekly, biweekly, semi-monthly — so it
+    # is the one wording that cannot be wrong, and it now matches the subject word for word.
     return f"""
 <div style="font-family:system-ui,-apple-system,sans-serif;color:#0f172a">
   <h2 style="margin:0 0 4px;font-size:18px">Payroll to disburse — {tenant_name}</h2>
   <div style="color:#475569;font-size:13px;margin-bottom:14px">
-    Week of <b>{s}</b> to <b>{e}</b> · for <b>{payer_label}</b><br>
+    Pay period <b>{s}</b> to <b>{e}</b> · for <b>{payer_label}</b><br>
     Hours below were approved by the district manager and then by HR.
     {f"<br>{population_note}" if population_note else ""}
   </div>
@@ -1304,16 +1365,60 @@ def _statement_html(tenant_name, payer_label, s, e, rows, total_hours, total_pay
       <th style="padding:6px 10px;text-align:left">Employee</th>
       <th style="padding:6px 10px;text-align:left">Store</th>
       <th style="padding:6px 10px;text-align:right">Hours</th>
-      <th style="padding:6px 10px;text-align:right">Pay</th>
+      {'<th style="padding:6px 10px;text-align:right">Pay</th>' if show_pay else ''}
     </tr></thead>
     <tbody>{''.join(tr)}</tbody>
     <tfoot><tr style="font-weight:700">
       <td style="padding:8px 10px" colspan="2">{len(rows)} employee(s)</td>
       <td style="padding:8px 10px;text-align:right">{total_hours}</td>
-      <td style="padding:8px 10px;text-align:right">${total_pay:,.2f}</td>
+      {f'<td style="padding:8px 10px;text-align:right">${total_pay:,.2f}</td>' if show_pay else ''}
     </tr></tfoot>
   </table>
 </div>"""
+
+
+#: The subject line of the statement. ONE home, because the subject and the heading are two halves of
+#: the same claim about what period was paid, and they drifted once already.
+def statement_subject(tenant_name, s, e):
+    return f"Payroll to disburse — {tenant_name} — pay period {s} to {e}"
+
+
+def statement_for(tenant_name, group, s, e, population_note=""):
+    """THE ONE PRODUCER of the finished statement for one payer: recipient, subject and body together.
+
+    OWNER REPORT 2026-12-10, verbatim: *"i shoudl eb able to see teh content of what is being snt
+    nefore sending"*.
+
+    THE CLASS, not the instance: **the only way to find out what the document said was to send it.**
+    "Preview send" described the SEND — recipient, head count, total — while the DOCUMENT existed
+    only inside the send loop, rendered one line below the `await send_email(...)` that posted it. So
+    the one artefact a person is accountable for was the one thing no surface could show, and
+    inspecting it meant producing the side effect.
+
+    A second template for the preview would GUARANTEE drift — the thing read and the thing sent
+    would be two renderings of one intent, and the house has paid for that shape repeatedly. So
+    there is one producer, it returns the WHOLE message, and both `dispatch` (which posts it) and
+    `preview` (which does not) dereference it. What a person reads is byte-for-byte what is sent, by
+    construction rather than by diligence.
+
+    `group` is one entry of `payroll_dispatch_set.build(...)["groups"]` — already the resolved
+    recipient and that recipient's OWN rows, so this function chooses no population and can leak
+    none. A group whose `pay` is None is a caller the pay gate withheld money from; the money column
+    is then DROPPED, never rendered as 0.00.
+    """
+    pay = group.get("pay")
+    show_pay = pay is not None
+    return {
+        "to": group["to"],
+        "label": group.get("label") or group["to"],
+        "subject": statement_subject(tenant_name, s, e),
+        "html": _statement_html(tenant_name, group.get("label") or group["to"], s, e,
+                                group["rows"], group["hours"], pay if show_pay else 0.0,
+                                population_note=population_note, show_pay=show_pay),
+        "employees": group.get("employees", len(group["rows"])),
+        "hours": group["hours"],
+        "pay": pay,
+    }
 
 
 @router.post("/payroll/approvals/dispatch")
@@ -1373,17 +1478,16 @@ async def dispatch(body: PayrollDispatchIn, authorization: str = Header(default=
 
     sent, failed = [], []
     for g in groups:
-        email = g["to"]
-        th = g["hours"]
-        tp = g["pay"] if g["pay"] is not None else 0.0
-        html = _statement_html(tname, g["label"], s.isoformat(), e.isoformat(), g["rows"], th, tp,
-                               population_note=dset["summary"])
+        # THE SAME PRODUCER THE PREVIEW READS (§STOREOPS-18.6). This loop renders nothing of its own,
+        # so the document the person approved on screen and the document that leaves here cannot be
+        # two different things.
+        msg = statement_for(tname, g, s.isoformat(), e.isoformat(),
+                            population_note=dset["summary"])
+        email = msg["to"]
+        tp = msg["pay"] if msg["pay"] is not None else 0.0
         try:
-            # Never "week of": a biweekly tenant's pay period is a fortnight, and calling it a week is
-            # the same defect the board's own heading already had fixed.
-            await send_email(email,
-                             f"Payroll to disburse — {tname} — pay period {s.isoformat()} to {e.isoformat()}",
-                             html, org_id=org_id, purpose="payroll_disbursement")
+            await send_email(email, msg["subject"], msg["html"],
+                             org_id=org_id, purpose="payroll_disbursement")
             stamp = {"dispatch_status": "sent", "dispatched_at": _now(),
                      "dispatch_to": email, "dispatch_error": None}
             sent.append({"to": email, "employees": len(g["rows"]), "pay": tp})

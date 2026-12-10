@@ -314,3 +314,96 @@ def test_only_an_admin_may_actually_send(wired, api_client):
 def test_an_unsigned_caller_cannot_ask_who_is_being_paid(wired, api_client):
     r = api_client.post(f"{SET}?org_id={ORG_A}", json={"period_start": LO, "period_end": HI})
     assert r.status_code in (401, 403), r.text
+
+
+# ── READ IT BEFORE YOU SEND IT (§STOREOPS-18.6, owner report 2026-12-10) ─────────────────────────
+# *"i shoudl eb able to see teh content of what is being snt nefore sending"*. Until this, the only
+# way to learn what the document said was to send it: the body was rendered one line below the
+# `await send_email(...)` that posted it. These prove the preview IS the email — same producer, same
+# bytes — and that reading it posts nothing.
+PREVIEW = "/api/v1/storeops/payroll/approvals/preview"
+
+
+def _preview(client, who, org, expect=200, **body):
+    r = client.post(f"{PREVIEW}?org_id={org}", headers={"Authorization": HDR[who]},
+                    json={"period_start": LO, "period_end": HI, **body})
+    assert r.status_code == expect, r.text
+    return r.json()
+
+
+def test_the_preview_returns_the_whole_document_and_sends_nothing(wired, api_client):
+    got = _preview(api_client, "admin_a", ORG_A, employee_ids=[])
+    assert got["ready"] is True and got["nothing_to_send"] is False
+    assert len(got["documents"]) == 1
+    doc = got["documents"][0]
+    assert doc["to"] and doc["subject"] and doc["html"]
+    assert "Ada" in doc["html"]
+    assert SENT == []                                  # nothing left the building
+
+
+def test_the_preview_writes_nothing_either(wired, api_client):
+    before = [dict(r) for r in wired.rows("storeops.payroll_approval")]
+    _preview(api_client, "admin_a", ORG_A, employee_ids=[])
+    assert [dict(r) for r in wired.rows("storeops.payroll_approval")] == before
+
+
+def test_what_was_previewed_is_byte_for_byte_what_is_sent(wired, api_client):
+    """THE REGRESSION, and the whole point: a preview that is not the same bytes is a second
+    template, which drifts."""
+    shown = _preview(api_client, "admin_a", ORG_A, employee_ids=["A1"])["documents"][0]
+    _send_now(api_client, "admin_a", ORG_A, employee_ids=["A1"])
+    assert len(SENT) == 1
+    assert SENT[0]["to"] == shown["to"]
+    assert SENT[0]["subject"] == shown["subject"]
+    assert SENT[0]["html"] == shown["html"]
+
+
+def test_the_previewed_document_follows_the_ticks(wired, api_client):
+    one = _preview(api_client, "admin_a", ORG_A, employee_ids=["A1"])["documents"][0]
+    allp = _preview(api_client, "admin_a", ORG_A, employee_ids=[])["documents"][0]
+    assert one["employees"] == 1
+    assert one["html"] != allp["html"] or one["employees"] == allp["employees"]
+
+
+def test_the_body_names_a_pay_period_not_a_week(wired, api_client):
+    """The subject was fixed on 2026-12-09; the HEADING still said "Week of" over a fortnight, and
+    two live tenants are biweekly."""
+    doc = _preview(api_client, "admin_a", ORG_A, employee_ids=[])["documents"][0]
+    assert "week of" not in doc["html"].lower()
+    assert "pay period" in doc["html"].lower()
+    assert doc["subject"].count(LO) == 1 and LO in doc["html"]
+
+
+def test_nothing_approved_previews_no_document_and_says_why(wired, api_client):
+    got = _preview(api_client, "admin_b", ORG_B, employee_ids=[])
+    assert got["nothing_to_send"] is True
+    assert got["documents"] == []
+    assert got["summary"]
+    assert SENT == []
+
+
+def test_an_unroutable_tenant_previews_nothing_and_names_the_reason(wired, api_client):
+    got = _preview(api_client, "admin_c", ORG_C, employee_ids=[])
+    assert got["documents"] == [] and got["nothing_to_send"] is True
+    assert [x["reason"] for x in got["excluded"]] == ["unroutable"]
+
+
+# ── the gate: reading the document is the authority to post it ───────────────────────────────────
+def test_a_manager_who_may_not_send_may_not_read_the_statements_either(wired, api_client):
+    """The document carries every person's pay, so it rides the SEND's gate, not the export's. The
+    district manager keeps the export (`/dispatch-set`), whose rows the pay gate has stripped."""
+    _preview(api_client, "dm_a", ORG_A, expect=403, employee_ids=[])
+    _set(api_client, "dm_a", ORG_A, employee_ids=[])       # still allowed, still pay-stripped
+
+
+def test_an_unsigned_caller_cannot_read_the_statements(wired, api_client):
+    r = api_client.post(f"{PREVIEW}?org_id={ORG_A}", json={"period_start": LO, "period_end": HI})
+    assert r.status_code in (401, 403)
+
+
+# ── ★ cross-tenant ───────────────────────────────────────────────────────────────────────────────
+def test_a_previewed_document_carries_only_its_own_tenants_people(wired, api_client):
+    a = _preview(api_client, "admin_a", ORG_A, employee_ids=[])["documents"][0]
+    assert "Ada" in a["html"]
+    for foreign in ("Hajra", "Vee Zee", "Dee Em"):
+        assert foreign not in a["html"]
