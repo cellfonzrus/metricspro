@@ -5,7 +5,7 @@ whioch accessory tier they fall under and which activatiomn tier they fall under
 ... and the employee dashboard shoudl show them how far they are from reaching teh top tier"*.
 
 Every threshold here is invented in this file. No tenant's ladder appears, so these tests prove the
-mechanism and would keep passing if LuxeLink re-banded tomorrow. Index §COMMCALC-115.
+mechanism and would keep passing if LuxeLink re-banded tomorrow. Index §COMMCALC-116.
 """
 import pytest
 

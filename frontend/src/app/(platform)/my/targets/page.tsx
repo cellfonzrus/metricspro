@@ -29,7 +29,7 @@ type Band = {
 type Standing = {
   basis: string; value: number | null; tier: number | null
   current: Band | null; next: Band | null; to_next_ratio: number | null; message: string
-  // ★ THE TOP BAND AND THE DISTANCE TO IT (owner 2026-12-09, §COMMCALC-115) ★ All four are SERVED:
+  // ★ THE TOP BAND AND THE DISTANCE TO IT (owner 2026-12-09, §COMMCALC-116) ★ All four are SERVED:
   // `to_top_pct` is the bar's own width, so a progress bar is never computed twice and never ends up
   // disagreeing with itself. `at_top` is null for a rep the ladder could not measure — not false,
   // which would assert something nobody knows.
@@ -348,7 +348,7 @@ export default function MyTargetsPage() {
                   {mine.standing.current ? pays(mine.standing.current) : '—'}.
                 </p>
               )}
-              {/* ★ HOW FAR TO THE **TOP** TIER (owner 2026-12-09, §COMMCALC-115) ★ The panel above
+              {/* ★ HOW FAR TO THE **TOP** TIER (owner 2026-12-09, §COMMCALC-116) ★ The panel above
                   has always named the NEXT band; nothing could name the LAST one, so a rep three
                   bands down could not see what they were climbing towards. The band, the distance,
                   the box target and the bar's width are all served by

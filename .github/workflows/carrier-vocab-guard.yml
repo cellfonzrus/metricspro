@@ -1488,6 +1488,10 @@ on:
       # column, and the return-token home the ratchet counts copies against.
       - "backend/harness_plan_ratio_tiers.py"
       - "backend/harness_plan_ratio_tiers_lock.py"
+      # OWNER DIRECTIVE 2026-12-09 (index COMMCALC-115) - a box declaration names its own FIELD, and
+      # the fit of that declaration against the tenant's own feed is MEASURED, never assumed. The lock
+      # names the gate home, the one matcher it dereferences, the config resolver and the pay path.
+      - "backend/harness_box_gate.py"
       # The rep-facing tier target (index COMMCALC-88) and the hours-proportional employee target
       # (index COMMCALC-89) read the SAME tier rows and the SAME scheduled hours the pay path does,
       # so a change to any of those homes must re-run their proofs too.
@@ -2473,6 +2477,9 @@ jobs:
       - name: Run the ratio-tier lock (the department declaration stays a REQUIRED argument, no department or rate literal comes back, every mig-059/273/1142 tier column stays round-tripped through the one save path, the measuring bases stay an allowlist, the hours join stays on token_key, and the return-token copy count may only SHRINK - index COMMCALC-87)
         working-directory: backend
         run: python3 harness_plan_ratio_tiers_lock.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the box-gate lock (a box declaration names WHICH FIELD carries the signal, field and operator stay required keyword arguments with no house words behind them, the gate stays ONE synthetic rule through the one device matcher, an unmeasurable fit stays distinct from a fit of zero, and no tenant's vocabulary reaches another tenant's read - index COMMCALC-115)
+        working-directory: backend
+        run: python3 harness_box_gate.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the rep tier-target proof (the ladder is the plan's OWN tier rows, the box ask CEILS, a tenant with no bands gets no borrowed ladder, a rep whose hours cannot be measured gets no fabricated target, and both 2026-12 rep PDFs tie out - index COMMCALC-88)
         working-directory: backend
         run: python3 harness_rep_tier_targets.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -3360,12 +3367,12 @@ jobs:
         shell: bash
         run: python3 harness_plan_dates_every_selection_path.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # A STORED 1.0 IS A NOT-APPLICABLE, NOT A SCORE (index §COMMCALC-115). Its OWN job rather than a
+  # A STORED 1.0 IS A NOT-APPLICABLE, NOT A SCORE (index §COMMCALC-116). Its OWN job rather than a
   # step inside another: this rule guards what a rep is TOLD about their own pay on nine surfaces,
   # and a shared step's `tail` can hide a verdict. Two harnesses — the proof that the three answers
   # are right, and the lock that `tier * 100` cannot come back to the browser.
   rep-tier-display-lock:
-    name: A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-115)
+    name: A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-116)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

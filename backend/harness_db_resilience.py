@@ -2127,7 +2127,27 @@ _all_routes = _flatten_routes(real_app.routes)
 # decision module itself performs no read and holds no org literal. Both leak directions and all
 # four live tenant shapes are asserted in `tests/integration/test_payroll_dispatch_set_endpoint.py`
 # and `tests/unit/test_who_is_paid_is_what_was_ticked.py`.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1897"))
+# 1896 -> 1897 on PR #873 (index §COMMCALC-115). The delta is exactly ONE endpoint and nothing was
+# removed, measured with a two-dot `git diff origin/main HEAD` over `backend/app/` rather than by
+# arithmetic on two pins:
+#     + GET /commcalc/box-gate-fit
+# DOES THIS COMPANY'S BOX DECLARATION ACTUALLY FIT ITS OWN FEED. Measured live on 2026-12-09: one
+# company's declared box values were a verbatim copy of another company's POS labels and matched
+# ZERO of its 57,153 rows, so real phone lines read as "no phone sold" while `basis` reported
+# `declared`. This endpoint answers the second question nobody was asking, and the mapping screen
+# renders it as the operator types, so a dead mapping cannot be SAVED in silence.
+# Money: NONE. It is READ-ONLY, writes nothing and books nothing; it only counts what the existing
+# classifier already matches. An unmeasurable fit (no rows) stays distinct from a fit of zero.
+# Cross-tenant: org-scoped, and it returns strictly LESS of the feed than the eight sibling
+# endpoints already reading `_sales_rows_union` on the same posture — counts plus at most eight
+# field values, never rows. Both leak directions are asserted in
+# `tests/unit/test_a_box_declaration_names_its_own_field.py` and
+# `tests/integration/test_a_box_declaration_names_its_own_field_endpoint.py`.
+# 1897 -> 1898 ON THIS MERGE. Both sides above bumped 1896 -> 1897 independently, so the MERGED
+# tree carries BOTH endpoints. The pin is MEASURED on the merged tree by importing app.main with
+# this file's own `_flatten_routes` — not 1897 + 1 — because arithmetic on two pins is exactly how
+# a pin ends up right about a number and wrong about the tree.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1898"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
