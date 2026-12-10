@@ -26958,6 +26958,50 @@ Module-graph fact: `carrier_dollar_component` — the same fact (one dollar, one
 **Section number:** `68` was skipped deliberately — an in-flight change in this repo had already
 claimed it (MDF entitlement-month coverage, with migration `1068`) when this section was written.
 
+### 69.7 THE OWNER MUST BE ABLE TO SPELL A RULING — the other direction of §69 (owner report 2026-12-10)
+
+**THE SIBLING §69 DID NOT CHECK.** §69.2 proves the platform can EXPRESS every category the pay
+engine can place. Nothing proved the REVERSE: that a category the OWNER needs can be STORED at all.
+`commcalc.payment_categories.category` has carried a CHECK since migration `002` allowing exactly
+`Commission` / `Re-imbursement` / `MDF` / `Chargeback` — **the same four `calculator.py` credits to a
+rep.** So no word meant *"classified, and nobody earns on it"*, and the owner's ruling of 2026-12-07
+(spiffs pay no rep, §58.8) could not be written down. **Found when he ran the §58.8 declaration SQL
+and production refused it** on `payment_categories_category_check`, which is the constraint doing its
+job. ***A VOCABULARY THE OWNER CANNOT SPELL IS A RULING HE CANNOT MAKE.*** Exact mirror of
+`commcalc/clawback.py`'s recorded defect, where the ENGINE tested for a category the table could
+never hold, so that bucket was always $0 — same hole, opposite side.
+
+**MIGRATION `1155_payment_category_spiff.sql`, WRITTEN NOT APPLIED** (surfaced for owner approval,
+2026-12-10): adds `Spiff` and nothing else; additive, idempotent, carries its REVERT, creates no
+relation so needs no grant. **NO CODE SHIPS WITH IT, deliberately** — `calculator.py`'s per-category
+chain reads only the four credited names, so `Spiff` falls through and pays no rep with no change at
+all, and `gp_column_of_declared_category('Spiff')` already answers `comm`, so declaring it stops the
+dollar being counted as unclassified revenue rather than merely renaming the hole. **No money moves
+on any tenant by the migration alone:** it widens what MAY be declared and declares nothing.
+
+**SURFACED, NOT CODED AROUND:** `pay_data_quality` will report `Spiff` dollars as
+`unhandled_category` — *"categorised but still goes nowhere"*, which is true and, under this ruling,
+INTENDED. That report cannot yet tell *no bucket by mistake* from *no rep by design*, so it will read
+as a defect where it is a decision. A separate ask, not worth holding the declaration for.
+
+**THE LOCK:** `harness_declared_category_honourable.py` **§I** (7 checks, 84 in the file) — extended,
+not a sibling, because this is the other direction of the same question. I3 every CREDITED category
+is storable (the clawback hole), I4 `PLACEABLE_CATEGORIES` ⊆ storable, **I5 at least one storable
+category credits NO rep** (the ask itself), I6 that word still places money in a GP column, I7 the
+migration is present and additive. ***THE STORABLE SET IS READ FROM THE LATEST MIGRATION TO DEFINE
+THE CHECK, NOT THE FIRST*** — reading `002` alone would answer "four words" forever, however many
+later migrations widened it: *a schema question answered from the migration that happens to create
+the table is answered from before every migration that changed it.* Proven red: with 1155 removed,
+I5 and I7 fail and the file reads 81/2.
+
+**THE RUNBOOK LESSON, recorded because it cost the owner a failed run.** The file handed to him named
+a category the table forbids, and the allowed set was never a guess — *it is written in the migration
+that creates the table, so a row that cannot be stored is checkable before anybody pastes anything.*
+The 13 storable rows carry the WHOLE of §58.8's profit correction (Oct GP net profit
+340,102.98 → −10,757.30); the four SPIFF-family rows move **no profit at all**, because both
+`unmapped` and `comm` are terms of `total_rev` — they decide only which column already-counted money
+appears in. So the correction never waited on the migration.
+
 ---
 
 ## 70. WHICH STORE CARRIES A HANDSET'S COST — the ledger stocks it, the carrier pays whoever sold it (owner directive 2026-10-10)
