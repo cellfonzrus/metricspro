@@ -18,7 +18,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 |---|---|---|
 | `access-probe-rotation.yml` | 1 | `schedule`, `workflow_dispatch` |
 | `branch-base-guard.yml` | 1 | `pull_request_target`, `workflow_dispatch` |
-| `carrier-vocab-guard.yml` | 67 | `pull_request`, `push`, `workflow_dispatch` |
+| `carrier-vocab-guard.yml` | 68 | `pull_request`, `push`, `workflow_dispatch` |
 | `data-qa-guard.yml` | 4 | `pull_request`, `push`, `workflow_dispatch` |
 | `deploy-reachability.yml` | 1 | `deployment_status`, `workflow_dispatch` |
 | `deploy-website.yml` | 1 | `push`, `workflow_dispatch` |
@@ -33,7 +33,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 726 gates
+## Gated — 728 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -253,6 +253,8 @@ the Runs on column is how you can tell.
 | `harness_drill_narrow_fixtures.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_drilldown_coverage.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_dropoff_label.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_earnings_as_declared.py` | `carrier-vocab-guard.yml` | A rep's earnings are laid out exactly as the plan declares them (index §COMMCALC-117) (`earnings-as-declared`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_earnings_as_declared_lock.py` | `carrier-vocab-guard.yml` | A rep's earnings are laid out exactly as the plan declares them (index §COMMCALC-117) (`earnings-as-declared`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_eep_retail_ops.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_email_feed_flow.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_email_send_record.py` | `carrier-vocab-guard.yml` | Every email is recorded and its delivery is visible (DB-free, the real module) (`email-send-record-proof`) | `pull_request`, `push`, `workflow_dispatch` |

@@ -281,6 +281,14 @@ def build_statement(explain, buckets=None, tenant_name="", rep_name="", period="
             "bucket_total": money(bucket_total),
             "has_buckets": has_buckets,
         },
+        # ★ THE SAME MONEY, LAID OUT AS THE PLAN DECLARES IT (owner 2026-12-09, §COMMCALC-117) ★
+        # `earned` above is the MACHINE-READABLE money list — rows that paid, the shape the range CSV
+        # and the five-bucket rollup consume, and it keeps that meaning. This block is the same
+        # figures in the DECLARATION'S order and words, including the declared items this rep earned
+        # nothing on, which `earned` cannot carry without ceasing to mean "earned". Produced once by
+        # `earnings_as_declared` on the drill-down, so this page and the Rep Incentive Report screen
+        # print one layout rather than two readings of one plan.
+        "as_declared": (pc.get("as_declared") or None),
         "earned": earned,
         "held": held,
         "audience": audience,
@@ -469,13 +477,51 @@ def _render_docs(docs, range_summary=None):
             rows = [[Paragraph("Item", st_head), Paragraph("What qualified it", st_head),
                      Paragraph("Rate", st_head_r), Paragraph("How often", st_head),
                      Paragraph("Amount", st_head_r)]]
-            for it in earned:
+            # ★ THE PLAN'S OWN ORDER, NOT THE ENGINE'S (owner 2026-12-09, §COMMCALC-117) ★ Where the
+            # drill-down carried the declaration layout, every DECLARED item is printed — in the
+            # order the handout lists them, and including the ones this rep earned nothing on, so the
+            # two pages can be read side by side and "I sold none of that" stops looking like "that
+            # is not in my plan". The multi-month rows follow, as they always have. With no plan
+            # there is no declaration, and the money list below is the whole story.
+            _ad = doc.get("as_declared") or {}
+            _decl_items = _ad.get("items") or []
+            if _decl_items:
+                _src = [{"what": i.get("what"), "condition": i.get("condition") or "",
+                         "rate": (i.get("rate") or i.get("why") or ""),
+                         "frequency": i.get("frequency") or "",
+                         "amount": money(_f(i.get("amount"))), "units": i.get("units"),
+                         "faded": not i.get("earned")}
+                        for i in _decl_items]
+                _src += [{**i, "faded": False} for i in earned
+                         if i.get("source") == "installment"]
+                for _u in (_ad.get("undeclared") or []):
+                    _src.append({"what": _u.get("what"), "condition": _u.get("why") or "",
+                                 "rate": "", "frequency": "", "units": _u.get("units"),
+                                 "amount": money(_f(_u.get("amount"))), "faded": False})
+            else:
+                _src = [{**i, "faded": False} for i in earned]
+            for it in _src:
                 cond = esc(it["condition"])
                 if it.get("units"):
                     cond += f"<br/><font size=7 color='#6b7280'>{it['units']} qualifying item(s)</font>"
-                rows.append([Paragraph(esc(it["what"]), st_cell_b), Paragraph(cond, st_cell),
+                elif it.get("faded"):
+                    # SAID, not left blank: a declared item with no activity is the answer, and the
+                    # rep must be able to tell it from an item their plan does not have at all.
+                    cond += "<br/><font size=7 color='#6b7280'>none this period</font>"
+                _lbl = st_cell if it.get("faded") else st_cell_b
+                rows.append([Paragraph(esc(it["what"]), _lbl), Paragraph(cond, st_cell),
                              Paragraph(esc(it["rate"]), st_cell_r), Paragraph(esc(it["frequency"]), st_cell),
                              Paragraph(esc(it["amount"]), st_cell_r)])
+            # THE TIER MULTIPLIER AS ITS OWN LINE, so the rep reads "subtotal x tier =" instead of a
+            # product with no factors. Printed only where the engine actually resolved one.
+            _tot = (_ad.get("totals") or {})
+            _mult = _tot.get("tier_multiplier")
+            if _decl_items and _mult is not None and _f(_mult) != 1.0:
+                rows.append([Paragraph("Tier multiplier", st_cell),
+                             Paragraph(f"applies to {esc(money(_f(_tot.get('tiered'))))} of the above",
+                                       st_cell),
+                             Paragraph(f"&#215; {_f(_mult):g}", st_cell_r), Paragraph("", st_cell),
+                             Paragraph(esc(money(_f(_tot.get("tiered_scaled")))), st_cell_r)])
             rows.append([Paragraph("Total earned", st_cell_b), "", "", "",
                          Paragraph(esc(summary.get("total_payout")), st_cell_r)])
             n = len(rows) - 1
