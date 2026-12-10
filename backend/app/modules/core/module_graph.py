@@ -2200,7 +2200,12 @@ FACTS: dict[str, dict] = {
         # edges were verified by RUNNING the guard afterwards.
         "callers": {
             'app/modules/commcalc/commission_engine.py': ('_inst_category',),
-            'app/modules/commcalc/device_vocabulary.py': ('resolve',),
+            # `line_matches` joins `resolve` from 2026-12-09 (§COMMCALC-115): the BOX GATE is
+            # expressed as one synthetic rule evaluated by THIS module's matcher, so the gate and
+            # the classifier share one field vocabulary instead of the gate keeping a second,
+            # narrower field extractor of its own (which is what could not describe a price-sheet
+            # tenant's category path, and read its 3,805 phone lines as zero).
+            'app/modules/commcalc/device_vocabulary.py': ('line_matches', 'resolve'),
             'app/modules/commcalc/goal_measure.py': ('_icat',),
             'app/modules/commcalc/installment_category_payout.py': ('icat',),
             'app/modules/commcalc/line_class.py': ('_icat',),

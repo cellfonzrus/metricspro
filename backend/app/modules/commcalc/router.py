@@ -14811,6 +14811,28 @@ def _accessory_config_uncached(client, org_id):
     box_depts_declared = list(box_depts)
     if not box_depts:
         box_depts = list(_BOX_DEPTS)
+    # WHICH FIELD those values are matched on (mig 1154, §COMMCALC-115). The values above are the
+    # org's own WORDS; this is the platform's own row FIELD NAME, which is why it may carry a house
+    # resolution while the values may not (owner directive 2026-10-30 draws exactly that line). The
+    # house gate is the POS `department` column matched exactly — what every org's declaration meant
+    # before this column existed — so no org's box count moves until one declares otherwise.
+    #
+    # IT IS RESOLVED HERE, beside the values, because the two are ONE FACT: a caller that reads the
+    # values without the field is the defect this closed. Live 2026-12-09 a price-sheet org carried
+    # all 57,153 rows under ONE department value with its devices named in a `>>` category path, so
+    # its (copied) department declaration matched nothing and 3,805 phone lines read as zero.
+    # REFUSED rather than trusted when it is not in the platform's allowlist, so a typo cannot
+    # silently match nothing — which is the same fake-zero wearing a different hat.
+    # Through the module-scope `_devvocab` alias this file already holds, rather than a local
+    # from-import: the gate's one home is the same module the device vocabulary already comes from,
+    # so a second import name would be a second way to reach one fact.
+    _bgf = (str((_ac.get("box_gate_field") or "")).strip().lower()
+            or _devvocab.HOUSE_GATE_FIELD)
+    _bgo = (str((_ac.get("box_gate_op") or "")).strip().lower()
+            or _devvocab.HOUSE_GATE_OP)
+    _bg_ok, _bg_why = _devvocab.gate_is_declarable(_bgf, _bgo)
+    if not _bg_ok:
+        _bgf, _bgo = _devvocab.HOUSE_GATE_FIELD, _devvocab.HOUSE_GATE_OP
     # Device SET-UP FEE keywords (mig 217 — Package A field, surfaced here so the shared Classification-
     # settings UI can edit it; CONSUMPTION of it — _is_setup_fee / accessory-target folding — lives in
     # Package A). Fetched in its OWN defensive query; missing column/empty → the code default
@@ -14962,6 +14984,13 @@ def _accessory_config_uncached(client, org_id):
             # The org's OWN declaration, with NO house fallback applied — empty when it declared
             # none. For the pay path; see the comment beside `box_depts_declared` above.
             "box_departments_declared": box_depts_declared,
+            # Which sale-line field the values above are matched on, and how (mig 1154,
+            # §COMMCALC-115). Both halves of the declaration off the SAME read; `box_gate_refused`
+            # is non-empty when the stored gate was not declarable, so a surface can REPORT that
+            # rather than quietly behaving as though the house gate were chosen.
+            "box_gate_field": _bgf,
+            "box_gate_op": _bgo,
+            "box_gate_refused": ("" if _bg_ok else _bg_why),
             "setup_fee_products": {k.strip().lower() for k in setup_kws},
             "setup_fee_keywords_list": setup_kws,
             "billpay_products": {p.strip().lower() for p in billpay_products},
@@ -29451,6 +29480,61 @@ def _can_edit_classification(authorization, org_id):
     return bool(_can_edit_setting(caller, 'classification'))
 
 
+@router.get("/box-gate-fit")
+def get_box_gate_fit(period: str = "", org_id: str = ORG_ID,
+                     field: str = "", op: str = "", values: str = ""):
+    """DOES THIS COMPANY'S BOX DECLARATION ACTUALLY FIT ITS OWN FEED? (index §COMMCALC-115)
+
+    THE WHOLE POINT. Until 2026-12-09 every surface asked "has this company declared box values?"
+    and none asked "do they match anything?". Measured live that day: one company's declaration was
+    a verbatim COPY of another company's three POS labels and matched ZERO of its 57,153 rows, so
+    3,805 real phone lines worth $3,854,265.89 read as "no phone sold" while `basis` reported
+    `declared` and every screen trusted it. **A declaration nobody measures against the feed is not
+    a declaration**, and zero is a plausible-looking answer, which is why nobody saw it for weeks.
+
+    So this endpoint answers the second question, over the company's OWN rows, through the canonical
+    display source (`_sales_rows_union` — the same union every sales screen reads, so the fit cannot
+    be measured against a feed the reports do not use). The Classification screen renders it live as
+    the operator edits, which is what stops a dead mapping being SAVED in silence.
+
+    `field` / `op` / `values` are optional and let the screen preview a mapping BEFORE saving it;
+    omitted, the company's stored declaration is measured. Read-only: it writes nothing, and it is
+    the same org-scoped read posture as the rest of this module.
+    """
+    client = sb()
+    cfg = _accessory_config(client, org_id) or {}
+    gate = _devvocab.declared_box_gate(client, org_id)
+    # A PREVIEW is the operator's un-saved edit; the stored declaration is the default. Refused the
+    # same way the save path refuses, so the screen cannot preview something it could not store.
+    _f = str(field or "").strip().lower() or gate["field"]
+    _o = str(op or "").strip().lower() or gate["op"]
+    _good, _why = _devvocab.gate_is_declarable(_f, _o)
+    if not _good:
+        raise HTTPException(status_code=400, detail=_why)
+    if str(values or "").strip():
+        _vals = [v.strip() for v in str(values).split(",") if v.strip()]
+    else:
+        # The DECLARATION, not the fallback-applied display key: measuring the house labels for a
+        # company that declared none would report a fit that company never chose (§COMMCALC-49.10).
+        _vals = list(cfg.get("box_departments_declared") or ())
+    # `_month_year`, not `parse_period`: a month name with NO YEAR parses to (month, 0) and is not a
+    # storable period (§CORE-66), so an unusable value must fall back to this month rather than read
+    # as January of year zero and measure the fit against nothing.
+    _pm, _py = _month_year(period) if period else (0, 0)
+    _per = period if (_pm and _py) else _datetime.now().strftime("%B %Y")
+    try:
+        rows = _sales_rows_union(client, org_id, _per)
+        rows = rows[0] if isinstance(rows, tuple) else rows
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not read the sales feed: {str(e)[:200]}")
+    fit = _devvocab.measure_fit(rows or [], _vals, field=_f, op=_o)
+    fit.update({"period": _per, "field": _f, "op": _o, "values": _vals,
+                "basis": gate["basis"], "gate_refused": gate["refused"],
+                "stored_field": gate["field"], "stored_op": gate["op"],
+                "fields": list(_devvocab.GATE_FIELDS), "ops": list(_devvocab.GATE_OPS)})
+    return fit
+
+
 @router.get("/accessory-config")
 def get_accessory_config(org_id: str = ORG_ID):
     """The configured accessory dept/category/product-keyword lists + the ACIMA-lease tender(s) + the
@@ -29459,6 +29543,15 @@ def get_accessory_config(org_id: str = ORG_ID):
     return {"departments": c["departments_list"], "categories": c["categories_list"],
             "product_keywords": c["products_list"], "acima_tenders": c["acima_tenders_list"],
             "box_departments": c["box_departments_list"],
+            # BOTH HALVES OF THE BOX DECLARATION (mig 1154, §COMMCALC-115): the values above and the
+            # sale-line FIELD they are matched on. The screen needs the field to render the mapping
+            # at all — a company whose devices are named in a `>>` category path cannot see why its
+            # count is zero from a department list alone.
+            "box_gate_field": c["box_gate_field"],
+            "box_gate_op": c["box_gate_op"],
+            "box_gate_refused": c["box_gate_refused"],
+            "box_gate_fields": list(_devvocab.GATE_FIELDS),
+            "box_gate_ops": list(_devvocab.GATE_OPS),
             "setup_fee_keywords": c["setup_fee_keywords_list"],
             "billpay_products": c["billpay_products_list"],
             "contract_type_map": c["contract_type_map_raw"],
@@ -29490,6 +29583,8 @@ class PutAccessoryConfigIn(LaxModel):
     product_keywords: Any = None
     acima_tenders: Any = None
     box_departments: Any = None
+    box_gate_field: Any = None      # mig 1154 §COMMCALC-115 — which sale-line field, allowlisted
+    box_gate_op: Any = None         # mig 1154 §COMMCALC-115 — how it is matched, allowlisted
     setup_fee_keywords: Any = None
     billpay_products: Any = None
     contract_type_map: Any = None
@@ -29538,6 +29633,19 @@ def put_accessory_config(body: PutAccessoryConfigIn, org_id: str = ORG_ID, autho
     # counting then falls back to the code default _BOX_DEPTS).
     row["box_departments"] = ([str(x).strip() for x in (body.box_departments or []) if str(x).strip()]
                               if "box_departments" in body.model_fields_set else cur["box_departments_list"])
+    # WHICH FIELD those values are matched on (mig 1154, §COMMCALC-115). REFUSED at the door when it
+    # is not in the platform's allowlist, with the reason, rather than stored and silently matching
+    # nothing — a gate that fits nothing is the fake-zero this section exists to stop, and a 400 the
+    # operator can read beats a zero they cannot.
+    if "box_gate_field" in body.model_fields_set or "box_gate_op" in body.model_fields_set:
+        _nf = (str(body.box_gate_field or "").strip().lower()
+               or cur.get("box_gate_field") or _devvocab.HOUSE_GATE_FIELD)
+        _no = (str(body.box_gate_op or "").strip().lower()
+               or cur.get("box_gate_op") or _devvocab.HOUSE_GATE_OP)
+        _good, _why = _devvocab.gate_is_declarable(_nf, _no)
+        if not _good:
+            raise HTTPException(status_code=400, detail=_why)
+        row["box_gate_field"], row["box_gate_op"] = _nf, _no
     # Device SET-UP FEE keywords (mig 217, pkg A field — editable from the shared Classification-settings UI).
     row["setup_fee_keywords"] = ([str(x).strip() for x in (body.setup_fee_keywords or []) if str(x).strip()]
                                  if "setup_fee_keywords" in body.model_fields_set else cur["setup_fee_keywords_list"])
@@ -29680,9 +29788,13 @@ def put_accessory_config(body: PutAccessoryConfigIn, org_id: str = ORG_ID, autho
     _new930 = _new313 + ["gp_acc_basis"]
     _new276 = _new930 + ["definition_drives_pay"]
     _new250 = _new276 + ["apply_to_gp"]
-    _new231 = _new250 + ["box_count_buckets", "catalog_classify_enabled", "catalog_accessory_categories"]
+    # mig 1154 (§COMMCALC-115) is the NEWEST, so it is dropped FIRST: before it is applied a save
+    # carrying the gate columns 500s, and the gate then resolves to the house `department`/`equals`
+    # — exactly today's behaviour — so the Classification screen keeps saving either way.
+    _new1154 = ["box_gate_field", "box_gate_op"]
+    _new231 = _new1154 + _new250 + ["box_count_buckets", "catalog_classify_enabled", "catalog_accessory_categories"]
     _drop_final = _new231 + ["activation_rules", "billpay_products", "contract_type_map", "setup_fee_keywords", "box_departments"]
-    for _drop in ([], _new1046, _new1045, _new313, _new930, _new276, _new250, _new231, _new231 + ["activation_rules"], _new231 + ["activation_rules", "billpay_products"],
+    for _drop in ([], _new1154, _new1154 + _new1046, _new1045, _new313, _new930, _new276, _new250, _new231, _new231 + ["activation_rules"], _new231 + ["activation_rules", "billpay_products"],
                   _new231 + ["activation_rules", "billpay_products", "contract_type_map"],
                   _new231 + ["activation_rules", "billpay_products", "contract_type_map", "setup_fee_keywords"], _drop_final):
         attempt = dict(row)

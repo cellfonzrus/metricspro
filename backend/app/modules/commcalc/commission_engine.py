@@ -1776,7 +1776,12 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
     _box_vocab, _box_basis = (), _device_vocab.NOT_DECLARED
     _box_stamp = None
     if _uses_box_dept:
-        _box_vocab, _box_basis = _device_vocab.declared_device_departments_with_basis(client, org_id)
+        # The WHOLE declaration: the org's own values AND the sale-line field they are matched on
+        # (mig 1154, §COMMCALC-115). Taking only the values is how a price-sheet org's 3,805 phone
+        # lines read as zero — its devices are named in a `>>` category path and every one of its
+        # rows carries the same department value, so the field is not a detail, it is half the fact.
+        _box_gate = _device_vocab.declared_box_gate(client, org_id)
+        _box_vocab, _box_basis = _box_gate["values"], _box_gate["basis"]
         # The org's OWN category rules plus the built-in tail — the same loader the installment engine
         # uses, so a tenant that has taught the platform what its routers are called has taught it
         # once (`_cat_rules_failed` keeps a read failure visible instead of classifying as if the
@@ -1788,13 +1793,18 @@ def preview(client, org_id, period, plan_id=None, detail=False, only_rep=None, c
             _cat_rules, _cat_rules_failed = (), str(_ce)
         _box_stamp = {"lines": 0, "in_box_department": 0, "basis": _box_basis,
                       "departments": list(_box_vocab), "by_class": {},
+                      # WHICH field those values were matched on, reported so a surface showing a
+                      # zero can say what was looked for and where, rather than only "none found".
+                      "gate_field": _box_gate["field"], "gate_op": _box_gate["op"],
+                      "gate_refused": _box_gate["refused"],
                       "category_rules": len(_cat_rules or ()),
                       "category_rules_error": _cat_rules_failed,
                       "message": (None if _box_basis == _device_vocab.DECLARED
                                   else _device_vocab.NOT_DECLARED_MESSAGE)}
         for r in valid:
             _box_stamp["lines"] += 1
-            _bc = _device_vocab.box_class_of(r, _box_vocab, _cat_rules)
+            _bc = _device_vocab.box_class_of(r, _box_vocab, _cat_rules,
+                                             field=_box_gate["field"], op=_box_gate["op"])
             if _bc != _device_vocab.NOT_A_BOX_DEPARTMENT:
                 _box_stamp["in_box_department"] += 1
                 _box_stamp["by_class"][_bc] = _box_stamp["by_class"].get(_bc, 0) + 1
