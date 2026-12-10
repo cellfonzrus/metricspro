@@ -66236,7 +66236,7 @@ rather than in code: *writing the registry without wiring the callers to it is n
 ### §CORE-76.3 The two halves
 
 **Half one — the live rows.** Migration **1156**: snapshots every grant and every policy it is about
-to remove into `core.public_web_role_snapshot_1156`, each row carrying the exact `restore_sql` that
+to remove into `core.public_web_role_snapshot`, each row carrying the exact `restore_sql` that
 puts it back; revokes tables, sequences and functions from both roles in the six schemas this
 repository creates in; re-grants `service_role`; re-asserts the default privileges; drops the
 policies written for those roles; and then **RAISES rather than commit** if one public privilege

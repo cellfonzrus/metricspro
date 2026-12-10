@@ -34,7 +34,7 @@ most rows is in `docs/SECURITY_CONTROLS_SPEC.md` (the full control matrix) and `
 
 1. **Run migration 1156 (do this first).** Open the Supabase SQL editor, paste
    `database/migrations/1156_public_web_role_lockdown.sql`, run it. It snapshots everything it
-   removes into `core.public_web_role_snapshot_1156` first, and refuses to commit if any public
+   removes into `core.public_web_role_snapshot` first, and refuses to commit if any public
    privilege survives — so it either closes the hole completely or changes nothing. Then run the
    VERIFY query at the bottom of the file; it should return zero rows. Nothing in the app uses those
    roles, so nothing should change on screen.

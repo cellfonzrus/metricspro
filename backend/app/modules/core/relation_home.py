@@ -152,6 +152,9 @@ SCHEMA_OF = {
     "goal_rollforward_policy": "commcalc",
     "gp_category_map": "commcalc",
     "gp_snapshot": "commcalc",
+    # The §CORE-76 lockdown's undo record: every anon/authenticated grant and policy
+    # migration 1156 removed, with the statement that restores it.
+    "public_web_role_snapshot": "core",
     "incentive_clock_floor": "commcalc",
     "incentive_rule": "commcalc",
     "incentive_rule_assignment": "commcalc",

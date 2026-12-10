@@ -37,16 +37,16 @@
 --
 -- After running, reload PostgREST's schema cache:   NOTIFY pgrst, 'reload schema';
 --
--- REVERT: the snapshot table core.public_web_role_snapshot_1156 holds every grant and permissive
+-- REVERT: the snapshot table core.public_web_role_snapshot holds every grant and permissive
 -- policy this file removed, one row each, with the exact statement that restores it in
 -- `restore_sql`. To put a single one back:
---     select restore_sql from core.public_web_role_snapshot_1156 where relation = 'commcalc.x';
+--     select restore_sql from core.public_web_role_snapshot where relation = 'commcalc.x';
 -- then run that statement. There is no reason to restore all of them; if the application breaks,
 -- restore the one relation named in the error and report it.
 -- ============================================================================================
 
 -- ── 0 · the snapshot, so nothing is removed without a record of what it was ────────────────────
-create table if not exists core.public_web_role_snapshot_1156 (
+create table if not exists core.public_web_role_snapshot (
   id            uuid primary key default gen_random_uuid(),
   taken_at      timestamptz not null default now(),
   kind          text not null,          -- 'grant' | 'policy'
@@ -55,7 +55,7 @@ create table if not exists core.public_web_role_snapshot_1156 (
   detail        text,                   -- privilege type, or the policy name
   restore_sql   text not null
 );
-grant select, insert, update, delete on core.public_web_role_snapshot_1156 to service_role;
+grant select, insert, update, delete on core.public_web_role_snapshot to service_role;
 
 do $$
 declare
@@ -64,7 +64,7 @@ declare
   left_over int;
 begin
   -- ── 1 · record every table privilege the public web roles hold in OUR schemas ───────────────
-  insert into core.public_web_role_snapshot_1156 (kind, relation, role_name, detail, restore_sql)
+  insert into core.public_web_role_snapshot (kind, relation, role_name, detail, restore_sql)
   select 'grant',
          g.table_schema || '.' || g.table_name,
          g.grantee,
@@ -75,7 +75,7 @@ begin
      and g.table_schema = any (app_schemas);
 
   -- ── 2 · record every policy written FOR those roles, with the statement that restores it ────
-  insert into core.public_web_role_snapshot_1156 (kind, relation, role_name, detail, restore_sql)
+  insert into core.public_web_role_snapshot (kind, relation, role_name, detail, restore_sql)
   select 'policy',
          n.nspname || '.' || c.relname,
          rol.rolname,
