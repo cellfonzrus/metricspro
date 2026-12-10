@@ -50,6 +50,7 @@ SECTIONS
   §E  gross-profit arithmetic is untouched by the reclassification
   §F  THE UN-WIRING LOCK — no private classifier anywhere, and the callers keep dereferencing
   §G  the module graph and the index know about it
+  §H  THE SILENCE LOCK (§58.8) — an undeclared dollar counted as margin must say so
 """
 import ast
 import os
@@ -430,6 +431,138 @@ ok("G6 the index records the measured restatement, so the figure is not only in 
    "418,922.21" in INDEX and "538,879.26" in INDEX)
 ok("G7 the index states that gross profit itself does not move",
    re.search(r"gross profit.{0,400}(does not move|unchanged)", INDEX, re.S | re.I) is not None)
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+section("H. THE SILENCE LOCK — an undeclared dollar counted as margin must say so (§58.8)")
+
+# WHY §B AND §E5 WERE NOT ENOUGH, which is the lesson. They pin the RULING: the pay side rules on
+# the org's declaration alone, because its columns are terms of `total_rev` and nothing may re-file
+# cash without the owner's word. That ruling is right and §H does not touch it. What no check asked
+# was what happens when the declaration goes STALE. The carrier re-spells every promotion type each
+# quarter; the org declared every quarter through 2026 Q2 and then stopped; and the unclassified
+# column, WHICH `total_rev` COUNTS, swallowed the difference without a word. Measured read-only on
+# production, house org October 2026: $357,042.78 of the feed's $480,351.96 — 74% — undeclared, and
+# the report published +$340,102.98 of company profit for a month the books record as a $28,441.74
+# loss (owner report 2026-12-09, *"the p&l , gross profit , account module numbers are totally
+# differnt ... if the data is the same all across why are the results different"*).
+#
+# ***A CHECK THAT PINS A RULE DOES NOT PIN WHAT HAPPENS WHEN THE RULE'S INPUT STOPS ARRIVING.***
+UNDEC = "2026 Q4 Promo PIC Offer"       # genuinely undeclared in DECL, and a twin of its Q3 row
+h = run(pay_detail=[pay(UNDEC, 26527.46)], pay_category_map=DECL)
+_ht = h["totals"]
+_hc = h.get("pay_class_coverage") or {}
+ok("H1 the ruling still holds: an undeclared type stays in the unclassified column",
+   tot(h, cdc.GP_UNCLASSIFIED_COLUMN) == 26527.46, tot(h, cdc.GP_UNCLASSIFIED_COLUMN))
+ok("H2 …and that column is a term of net_profit, which is WHY the silence cost money",
+   tot(h, "net_profit") == 26527.46, tot(h, "net_profit"))
+ok("H3 the overstatement is PUBLISHED as a figure, not left to be noticed",
+   round(float(_ht.get("net_profit_rests_on_unclassified") or -1), 2) == 26527.46,
+   _ht.get("net_profit_rests_on_unclassified"))
+ok("H4 …quoted from the column the rows were bucketed into, never re-derived from the coverage "
+   "block, so the caveat cannot describe a classification the columns do not show",
+   round(float(_ht.get("net_profit_rests_on_unclassified") or -1), 2)
+   == tot(h, cdc.GP_UNCLASSIFIED_COLUMN))
+ok("H5 the note names the amount and how many types it is spread over",
+   "26527.46" in str(_ht.get("net_profit_note") or "")
+   and "1 payment type" in str(_ht.get("net_profit_note") or ""), _ht.get("net_profit_note"))
+# THE SECOND PRODUCER, found only by measuring every tenant (2026-12-10). The unclassified column is
+# fed by the payment feed AND by VidaPay/MA carrier income. On LuxeLink's October the WHOLE $7,649.96
+# was the second one while the payment feed had nothing undeclared — so the first version of this
+# note confidently blamed a declaration gap that did not exist, on the tenant that did not have one.
+# ***A CAVEAT MUST NAME THE PRODUCER, NOT THE PRODUCER THE AUTHOR HAD IN MIND.***
+_hp = _ht.get("net_profit_unclassified_by_producer") or {}
+ok("H5b the figure is decomposed by producer, and the two halves add to what it carries",
+   _hp.get("pay_detail") == 26527.46 and _hp.get("ma_carrier_income") == 0.00
+   and _hp.get("on_a_store_row") == 26527.46, _hp)
+ok("H5c every unplaced payment type carries its OWN reason — undeclared and declared-but-unplaceable "
+   "are two facts, and conflating them accuses the owner of not declaring what he did",
+   [(t["payment_type"], t["reason"]) for t in (_ht.get("pay_unplaced_types") or ())]
+   == [(UNDEC, "this org has not declared this payment type")],
+   _ht.get("pay_unplaced_types"))
+ok("H6 the basis says this figure is NOT net income, which is what the owner compared it with",
+   "NOT net income" in str(_ht.get("net_profit_basis") or "")
+   and "profit_by_store" in str(_ht.get("net_profit_basis") or ""))
+ok("H7 the pay feed gets the SAME coverage accounting the comp feed has — `tally`, one home, "
+   "called on the rows this engine bucketed",
+   "_cdc.tally(pay_detail" in GP and "amount_key='amount'" in GP
+   and "type_key='payment_type'" in GP)
+ok("H8 every undeclared type is named with its dollars",
+   [(u["payment_type"], u["amount"]) for u in (_hc.get("undeclared") or ())]
+   == [(UNDEC, 26527.46)], _hc.get("undeclared"))
+ok("H9 …and the earlier-period type each one LOOKS like is named, so the owner is handed the "
+   "declaration list instead of being asked to find it",
+   [(i["payment_type"], (i["twin_of"] or (None, None))[1]) for i in (_hc.get("inferred") or ())]
+   == [(UNDEC, "Re-imbursement")], _hc.get("inferred"))
+ok("H10 naming the twin moves NO column — the dollars stay unclassified until the owner declares",
+   tot(h, cdc.gp_column_of_declared_category("Re-imbursement", CFG)) == 0.00)
+ok("H11 the coverage balances, so no row escaped a branch", _hc.get("balances") is True)
+
+# ABSENCE IS REPORTED, NEVER LEFT BLANK: a reader must be able to tell "nothing undeclared" from
+# "nobody asked". The second is what the last six weeks looked like.
+hd = run(pay_detail=[pay("2026 Q3 Promo PIC Offer", 500.00)], pay_category_map=DECL)
+_h12 = hd["totals"].get("net_profit_rests_on_unclassified")
+ok("H12 a fully declared feed SAYS it is fully declared rather than going quiet",
+   _h12 is not None and round(float(_h12), 2) == 0.00
+   and "declaration covers every carrier payment type"
+   in str(hd["totals"].get("net_profit_note") or ""),
+   (_h12, hd["totals"].get("net_profit_note")))
+# `or -1` would read a true 0.00 as absent — the falsy trap this file has been bitten by before.
+_h13 = run(pay_detail=[], pay_category_map=DECL)["totals"].get("net_profit_rests_on_unclassified")
+ok("H13 an EMPTY feed reports 0.00 and is not confused with a feed nobody measured",
+   _h13 is not None and round(float(_h13), 2) == 0.00, _h13)
+# AND the other half of that distinction, which is what the last six weeks looked like: a caller
+# that hands over no declaration map gets the dollars AND an explicit refusal to name the cause.
+_hu = run(pay_detail=[pay(UNDEC, 500.00)])
+ok("H13b a feed bucketed without a declaration map still reports the dollars, and says it cannot "
+   "state WHY they are unplaced rather than reporting zero undeclared types",
+   round(float(_hu["totals"].get("net_profit_rests_on_unclassified") or -1), 2) == 500.00
+   and (_hu.get("pay_class_coverage") or {}).get("unavailable")
+   and "coverage for the payment feed could not be stated"
+   in str(_hu["totals"].get("net_profit_note") or ""),
+   (_hu["totals"].get("net_profit_rests_on_unclassified"),
+    _hu["totals"].get("net_profit_note")))
+
+# NEGATIVE CONTROL: the lock must be able to go red. If the caveat were hard-coded rather than
+# measured, this would still read 26527.46.
+h2 = run(pay_detail=[pay(UNDEC, 26527.46), pay("Zzz Nothing Declares This", 1000.00)],
+         pay_category_map=DECL)
+ok("H14 NEGATIVE CONTROL — a second undeclared type moves the published figure and the count",
+   round(float(h2["totals"].get("net_profit_rests_on_unclassified") or -1), 2) == 27527.46
+   and "2 payment type" in str(h2["totals"].get("net_profit_note") or ""),
+   (h2["totals"].get("net_profit_rests_on_unclassified"), h2["totals"].get("net_profit_note")))
+ok("H15 the index documents §58.8 with the measured figure, so it is not only in a PR",
+   "58.8" in INDEX and "357,042.78" in INDEX)
+
+# ── H16-H19  ON THE SCREEN, NOT ONLY IN THE PAYLOAD ─────────────────────────────────────────────
+# §ACCOUNT-03.10 published `expenses_pl_basis` on the payload and NOTHING RENDERED IT, so the owner
+# comparing two reports still had nothing exact to look at, and §ACCOUNT-03.11 had to deliver the
+# same figure a second time. *A figure that exists only in the payload has not been delivered.* The
+# figure this section is about is a CAVEAT on a number already on screen, so payload-only would be
+# worse than useless: the number would keep being read as margin. These four checks are the delivery.
+GP_PAGE = open(os.path.join(HERE, "..", "frontend", "src", "app", "(platform)",
+                            "commcalc", "gp", "page.tsx"),
+               encoding="utf-8", errors="replace").read()
+section("§H (screen)  the caveat reaches the reader")
+
+_PUBLISHED = ("net_profit_rests_on_unclassified", "net_profit_unclassified_by_producer",
+              "pay_unplaced_types", "net_profit_note", "net_profit_basis")
+_missing = [k for k in _PUBLISHED if k not in GP_PAGE]
+ok("H16 every total this section publishes is READ by the Gross Profit page — a key the page stops "
+   "reading is a figure that has silently stopped being delivered",
+   not _missing, _missing)
+# DECLARED-SET EQUALITY, not a count: §CORE-10 forbids a bare lower bound on a derived set, because a
+# subject that leaves the set takes its own assertions with it and the count still passes.
+_pub_in_gp = set(re.findall(r"totals\['(net_profit_[a-z_]+|pay_unplaced_types)'\]", GP))
+ok("H17 the page's list is not stale: gp_report publishes exactly the keys H16 pins, so a NEW "
+   "total cannot be added to the payload without this check naming it",
+   _pub_in_gp == set(_PUBLISHED), (sorted(_pub_in_gp), sorted(_PUBLISHED)))
+ok("H18 the page QUOTES the server's fold rather than re-deriving it — the caveat and the figure it "
+   "qualifies must come from one fold, or the page can print a reason for dollars it did not count",
+   "net_profit_rests_on_unclassified === 'number'" in GP_PAGE
+   and not re.search(r"(?:reduce|sum)\([^)]*unplaced", GP_PAGE))
+ok("H19 the page renders the basis sentence, which is the half of the owner's question no arithmetic "
+   "answers: this column is not net income and names the producer that states it",
+   "npBasis" in GP_PAGE and "profit_by_store" in GP)
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
 print(f"\n{'=' * 78}")

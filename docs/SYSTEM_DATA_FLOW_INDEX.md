@@ -23871,6 +23871,82 @@ handing over all four inputs and must read `payment_categories` only through §5
 component→column map must exist in exactly ONE module, and the engine must perform no read of its
 own · **§G** the module graph and this section.
 
+### 58.8 A FIGURE THAT RESTS ON UNDECLARED MONEY SAYS SO (owner report 2026-12-09)
+
+Owner, of the per-store net profit on three surfaces: *"The p&l , gross profit , account module
+numbers are totally differnt when we check the net profit for tehse stores, back to the same
+argument, if the data is the same all across why are the results different in different reports,
+check and fix , involve a senior developer if you can find an answer"*.
+
+**MEASURED READ-ONLY, house org October 2026, all three surfaces, 29 stores. THERE WERE NOT THREE
+ANSWERS, THERE WERE TWO.** The P&L read −$28,441.74 of company net income; the Account dashboard's
+stored snapshots agreed with it **to within 3c on every store**; the Gross Profit report read
+**+$340,102.98**. One store, `1 S 60th street`: $6,568.73 on the P&L, $36,898.77 on the GP report.
+
+**THE CAUSE WAS A DECLARATION THAT EXPIRED, AND NOTHING FAILED WHEN IT DID.** The carrier re-spells
+every promotion type each quarter (`2026 Q4 Promo PIC Offer`). The org declared every quarter from
+2024 Q3 through **2026 Q2** and then stopped: **14 types, $357,042.78 of October's $480,351.96 —
+74% — undeclared**, landing in the unclassified column, *which `total_rev` counts* (§1427: "any
+other revenue line → `unmapped` (counted in Total Rev)"). Six weeks, four surfaces, nobody told.
+
+**§58.5's RULING STANDS AND IS NOT WHAT CHANGED.** The pay side rules on the org's declaration
+ALONE — no twin inference, no keyword ladder — because its columns are terms of `total_rev` and
+nothing may re-file cash without the owner's word. That is right, and `classify`'s inference is
+offered to the owner as a choice rather than taken. ***WHAT NO CHECK ASKED WAS WHAT HAPPENS WHEN
+THE RULE'S INPUT STOPS ARRIVING.*** §B and §E5 pin the rule; neither could see the staleness.
+
+**THE FIX IS THE SILENCE, NOT THE RULE.** `calc_gp_report` publishes, from the column the rows were
+bucketed into and never re-derived: `totals.net_profit_rests_on_unclassified` (the overstatement
+itself, not an estimate of it — remove the dollars and the figure moves by exactly that), a
+`net_profit_note` naming the amount and how many types carry it, a `net_profit_basis` saying in
+words that this figure is **NOT net income** and pointing at
+`account.statement_engine.profit_by_store`, and `pay_class_coverage` — `carrier_dollar_class.tally`
+called a second time on the pay feed with that feed's own keys, so it is the one home's accounting
+rather than a second counter. Its `undeclared` names every type with its dollars and `inferred`
+names the earlier-period type each one LOOKS like, which hands the owner the declaration list
+instead of asking him to find it. **No column moves.**
+
+**A CAVEAT THAT READS A DIFFERENT INPUT FROM THE FIGURE IT QUALIFIES IS NOT A CAVEAT, IT IS A
+SECOND OPINION.** The first draft tallied `carrier_declarations` while the columns had been bucketed
+from `pay_category_map` — separate arguments, the same read in the live wiring but not necessarily
+in a caller's hands. §H's declared-feed control caught it immediately: $500.00 in the unclassified
+column while the coverage reported zero undeclared types and the note blamed a gap that did not
+exist. The coverage now reads the map the columns used, and where a caller passes none it reports
+`unavailable` with the reason and the note withholds the CAUSE while still reporting the dollars.
+
+**WHY THE TWO REPORTS STILL DIFFER, DECOMPOSED TO THE CENT.** With the 14 types declared, six GP
+totals equal the P&L's exactly — `comm` = `carrier_comm` 99,749.19, `reimb` = `vip_reimb`
+353,602.77, `mi` 34,766.13, `atu` 15,640.75, `mdf` 27,000.00, `rep_pay` = `rep_comm` 9,829.72 — and
+GP's company figure reads −10,757.30 against the P&L's −28,442.30. The remaining **$17,685.00** is
+five terms the P&L carries and this report does not: device money net **+20,476.32** (rev 67,559.37
+− cost 441,638.46 + reimb 353,602.77), accessory basis **−9,353.73**, distributor fees **+3,290.70**,
+chargebacks **+2,040.32**, the no-store payroll cell **+0.54**. ***THE GP REPORT HAS NO DEVICE COST
+AT ALL*** — `net_phone_cost = phone_sales + reimb` makes device money margin-neutral, so a real
+−$20,476.32 month is invisible to it. The two therefore cannot be equal, which is why
+`net_profit_basis` names the producer of the figure that IS net income.
+
+**ON THE SCREEN, NOT ONLY IN THE PAYLOAD.** §ACCOUNT-03.10 published `expenses_pl_basis` on the
+payload and nothing rendered it, so §ACCOUNT-03.11 had to deliver the same figure a second time:
+*a figure that exists only in the payload has not been delivered*. Here payload-only would be worse
+than useless, because the figure is a CAVEAT on a number already on the screen — the number would
+go on being read as margin. `frontend/src/app/(platform)/commcalc/gp/page.tsx` renders a panel that
+QUOTES all five totals from `data.totals`, never re-derived from the rows on screen (re-folding
+would answer the FILTER's question and could disagree with the note printed beside it), names each
+unplaced payment type with its dollars, its row count and its own reason, and prints the basis
+sentence. Typed with `NetProfitBasis` / `PayUnplacedType`, never `any` — this page's
+explicit-`any` count is pinned at 34 by `frontend/eslint_pending.txt` and stays there.
+
+**THE LOCK:** `harness_gp_carrier_class_dereference.py` **§H** (20 checks) — extended, not a
+sibling. H1–H2 the ruling still holds and the column is still a term of `net_profit`; H3–H6 the
+figure, its provenance, its note and its basis; H7 the pay feed uses `tally`; H8–H10 the types and
+twins are named and no column moves; H11 the coverage balances; H12–H13b absence is REPORTED —
+"nothing undeclared", "an empty feed" and "no map was handed over" are three facts, and the last is
+what the six weeks looked like; H14 a negative control; H15 the index; **H16–H19 the DELIVERY** —
+every published key is read by the page (H16, red against main), the pinned list cannot go stale
+because it is compared as a declared SET against what `gp_report` publishes rather than as a count
+(H17, §CORE-10), the page quotes rather than re-derives (H18) and the basis sentence renders (H19).
+Unit twin `backend/tests/unit/test_gp_pay_leg_one_classifier.py` (19 tests, 8 red before the fix).
+
 **STILL NOT FIXED, DELIBERATELY** (each is a money path that moves a payout or a booked statement,
 so each is its own surfaced change — not a side effect of this one):
 
