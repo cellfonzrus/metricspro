@@ -105,9 +105,11 @@ class TestTheFigureSaysWhatItRestsOn:
     ABSENT = {"net_profit_rests_on_unclassified": None, "net_profit_note": "<not published>",
               "net_profit_basis": "<not published>", "pay_unplaced_types": [],
               "net_profit_unclassified_by_producer": {"pay_detail": None,
-                                                      "ma_carrier_income": None,
-                                                      "on_a_store_row": None,
-                                                      "not_on_any_store_row": None}}
+                                                      "ma_carrier_income": None},
+              "net_profit_unclassified_reconciliation": {"decided_by_this_engine": None,
+                                                         "on_a_store_row": None,
+                                                         "difference": None},
+              "pay_rows_with_no_store": {"rows": None, "amount": None}}
     NO_COV = {"undeclared": [], "inferred": [], "undeclared_total": None, "balances": None}
 
     def _totals(self, rows, declarations=None):
@@ -155,7 +157,13 @@ class TestTheFigureSaysWhatItRestsOn:
         by = self._totals(self.ROW)["net_profit_unclassified_by_producer"]
         assert by["pay_detail"] == 26527.46
         assert by["ma_carrier_income"] == 0.00
-        assert by["on_a_store_row"] == 26527.46
+        # ADDENDS ONLY. A dict that also held two views of the same money printed the headline
+        # figure a second time in its own breakdown, as if it were another source.
+        assert set(by) == {"pay_detail", "ma_carrier_income"}
+        rec = self._totals(self.ROW)["net_profit_unclassified_reconciliation"]
+        assert rec["decided_by_this_engine"] == 26527.46
+        assert rec["on_a_store_row"] == 26527.46
+        assert rec["difference"] == 0.00
 
     def test_each_unplaced_type_carries_its_own_reason(self):
         types = self._totals(self.ROW)["pay_unplaced_types"]
@@ -211,6 +219,135 @@ class TestTheFigureSaysWhatItRestsOn:
     def test_the_coverage_balances(self):
         """`tally`'s own arithmetic proof, asserted here so a row cannot escape a branch."""
         assert self._cov(self.ROW)["balances"] is True
+
+
+class TestWhatTheSeniorReviewFound:
+    """SEVEN FAULTS IN MY OWN FIX, found by an independent review of it and not by my measurements
+    — every tenant I measured happened to miss each of them. Each is pinned here, because a review
+    finding that is fixed without a test is a fix that can be undone by the next change."""
+
+    def _run(self, rows=None, declarations=None, **kw):
+        return gp_report.calc_gp_report(
+            sales=[], pay_detail=rows or [], mi_rows=[], rep_commissions=[], expenses=[],
+            catalog=[],
+            store_mapping=[{"store_address": "1 S 60th street", "store_code": "B-60TH",
+                            "is_active": True}],
+            period="October 2026",
+            pay_category_map=(dict(declarations) if declarations is not None else dict(DECL)),
+            carrier_declarations=(dict(declarations) if declarations is not None else dict(DECL)),
+            carrier_rules=None, carrier_class_config=CFG, **kw)
+
+    def _t(self, **kw):
+        return self._run(**kw).get("totals") or {}
+
+    def test_an_ma_cell_no_store_row_claimed_still_names_its_producer(self):
+        """FINDING 1, the worst of them. The VidaPay/MA accumulation lived inside the branch that
+        matches an MA cell to a SALES-feed store row, so the company-wide processor bucket — and
+        any canonical store the sales feed has no row for — was counted in the headline figure and
+        in NO producer. That is precisely the tenant shape the fix was written for: the whole
+        column from MA income, and the decomposition answering zero on both halves."""
+        t = self._t(ma_income={"by_store": {"": {"unmapped": 7649.96}}})
+        assert t["net_profit_rests_on_unclassified"] == 7649.96
+        assert t["net_profit_unclassified_by_producer"]["ma_carrier_income"] == 7649.96
+        assert t["net_profit_unclassified_by_producer"]["pay_detail"] == 0.00
+        assert "VidaPay/MA carrier income" in t["net_profit_note"]
+        assert t["net_profit_unclassified_reconciliation"]["difference"] == 0.00
+
+    def test_the_reconciliation_can_be_read_in_either_direction(self):
+        """FINDING 2. The old field could only ever be <= 0, and on finding 1's shape it published
+        -7,649.96 and told the owner that much money was missing. A reconciliation that can only be
+        read one way is an assumption with a subtraction in front of it."""
+        t = self._t(ma_income={"by_store": {"": {"unmapped": 7649.96}}})
+        rec = t["net_profit_unclassified_reconciliation"]
+        assert rec["decided_by_this_engine"] == rec["on_a_store_row"]
+        assert "-" not in t["net_profit_note"].split("overstated")[0]
+
+    def test_two_undeclared_types_that_net_to_zero_do_not_read_as_all_clear(self):
+        """FINDING 3, the §58.8 silence coming back through the gate. Gating the caveat on the
+        NETTED dollar total printed 'the org's declaration covers every carrier payment type' in
+        the same payload that named two types nothing places. A net of zero is not the absence of a
+        hole; it is two holes facing each other."""
+        rows = [{"business_address": "1 S 60th street", "payment_type": "2026 Q4 Promo Upgrade",
+                 "amount": 10000.0},
+                {"business_address": "1 S 60th street", "payment_type": "2026 Q4 Promo PIC Offer",
+                 "amount": -10000.0}]
+        t = self._t(rows=rows)
+        assert t["net_profit_rests_on_unclassified"] == 0.00
+        assert len(t["pay_unplaced_types"]) == 2
+        assert "declaration covers every carrier payment type" not in t["net_profit_note"]
+        assert "2 payment type" in t["net_profit_note"]
+
+    def test_an_undeclared_clawback_understates_the_figure_and_the_note_says_so(self):
+        """FINDING 4. An undeclared NEGATIVE type makes net profit too LOW, and 'overstated by
+        -500.00' is two errors that cancel only for the reader."""
+        rows = [{"business_address": "1 S 60th street", "payment_type": "2026 Q4 Promo Clawback",
+                 "amount": -500.0}]
+        t = self._t(rows=rows)
+        assert t["net_profit_rests_on_unclassified"] == -500.00
+        assert "understated by 500.00" in t["net_profit_note"]
+        assert "overstated" not in t["net_profit_note"]
+
+    def test_with_no_declaration_map_the_reason_does_not_claim_a_cause(self):
+        """FINDING 5. Where no map is handed over the engine reads the category off the row and
+        says, in the same payload, that it cannot tell an undeclared type from a row that arrived
+        without one — and then the per-type reason asserted the org had declared nothing. An engine
+        that has published its own ignorance may not then make the claim anyway."""
+        out = gp_report.calc_gp_report(
+            sales=[], pay_detail=[{"business_address": "1 S 60th street",
+                                   "payment_type": "Whatever", "amount": 10.0}],
+            mi_rows=[], rep_commissions=[], expenses=[], catalog=[],
+            store_mapping=[{"store_address": "1 S 60th street", "store_code": "B-60TH",
+                            "is_active": True}],
+            period="October 2026", carrier_declarations=dict(DECL),
+            carrier_rules=None, carrier_class_config=CFG)
+        t = out["totals"]
+        assert t["pay_unplaced_types"][0]["reason"].startswith("no declaration map was handed")
+        assert "has not declared" not in t["pay_unplaced_types"][0]["reason"]
+        assert (out.get("pay_class_coverage") or {}).get("unavailable")
+
+    def test_one_type_in_two_spellings_is_one_declaration_gap(self):
+        """FINDING 6. Keying the list on the raw spelling listed `'Zz Mystery'` and `' zz mystery '`
+        as two entries and told the owner he had two gaps where he had one. The count a report
+        shows must be counted in the key space the declaration is read in (§57 `fold_key`)."""
+        rows = [{"business_address": "1 S 60th street", "payment_type": "Zz Mystery",
+                 "amount": 10.0},
+                {"business_address": "1 S 60th street", "payment_type": "  zz mystery  ",
+                 "amount": 20.0}]
+        t = self._t(rows=rows)
+        assert len(t["pay_unplaced_types"]) == 1
+        assert t["pay_unplaced_types"][0]["amount"] == 30.00
+        assert t["pay_unplaced_types"][0]["rows"] == 2
+        assert t["pay_unplaced_types"][0]["payment_type"] == "Zz Mystery"
+        assert "1 payment type" in t["net_profit_note"]
+
+    def test_rows_of_one_type_that_disagree_do_not_report_the_first_category(self):
+        """FINDING 7. On the legacy row shape the category travels per ROW, so `setdefault` from
+        the first row stated a declaration 20.00 of the money never carried."""
+        out = gp_report.calc_gp_report(
+            sales=[], pay_detail=[{"business_address": "1 S 60th street", "payment_type": "Dup",
+                                   "amount": 10.0, "category": "Weird"},
+                                  {"business_address": "1 S 60th street", "payment_type": "Dup",
+                                   "amount": 20.0}],
+            mi_rows=[], rep_commissions=[], expenses=[], catalog=[],
+            store_mapping=[{"store_address": "1 S 60th street", "store_code": "B-60TH",
+                            "is_active": True}],
+            period="October 2026", carrier_declarations=dict(DECL),
+            carrier_rules=None, carrier_class_config=CFG)
+        e = out["totals"]["pay_unplaced_types"][0]
+        assert e["amount"] == 30.00 and e["rows"] == 2
+        assert e["declared_category"] is None
+        assert "Weird" not in e["reason"]
+
+    def test_a_pay_row_with_no_store_is_reported_not_absorbed(self):
+        """The money that reaches no DECISION at all, which is a third fact and not a producer: it
+        is in no column, in no figure and in no type listed. It used to be silently dropped, and
+        the field built to surface it could never see it."""
+        rows = [{"business_address": "", "payment_type": "2026 Q4 Promo Upgrade", "amount": 99.0}]
+        t = self._t(rows=rows)
+        assert t["pay_rows_with_no_store"] == {"rows": 1, "amount": 99.00}
+        assert t["net_profit_rests_on_unclassified"] == 0.00
+        assert "reached no decision at all" in t["net_profit_note"]
+        assert "placed in a money column" in t["net_profit_note"]
 
 
 class TestGrossProfitArithmeticIsUnchanged:

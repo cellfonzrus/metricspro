@@ -7855,7 +7855,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /commcalc/pl-commission-source` (mig `1013`, §4b — READ-ONLY: `value`, `ready` + `not_ready_note`, `config_columns_missing` / `config_migrations_missing` (§4b.1 — the same reader the P&L uses), `options` in layman words, `suggestion` = `ledger_pnl.suggest_source` over `evidence` = `ledger_pnl.load_source_evidence` (which feed tables hold rows, ledger lines per period), `pl_link` (the P&L lines the buckets book to), `shows_in`) | `router.get_pl_commission_source` → `ledger_pnl.load_source_meta` / `load_source_evidence` / `suggest_source`, `router._ledger_pl_link`, `landing_identity.shows_in(…, pl_link)` | `components/PlCommissionSourcePanel.tsx` (on `/commcalc/commission-ledger` and the intake 3.9 card); the ONE writer is `PUT /commcalc/commission-settings {pl_commission_source}` |
 | `PUT /commcalc/commission-settings` **`pl_commission_source`** (mig `1013`) — 💰 which source books the P&L commission lines: validated against `ma_store_pnl.COMMISSION_SOURCES`, written in its own statement, READ BACK through `ledger_pnl.load_source_meta`; an unknown word → 400, a missing column → 400 naming `1013_pl_commission_source.sql` (never a silent non-save) | `router.put_commission_settings`; `_commission_org_config` returns it | takes effect on the next `/account/compute`; the P&L line's `commission_source` shows both sources' figures |
 | `GET /gp/{period}` — **every money source is joined to its store through the ONE store-identity home** (owner directive 2026-10-09, *"chase trhew street number matching"*): the engine's private `street_num()` leading-token join is GONE, so a carrier address the roster spells differently (`116-36` vs `11636`) or a relocated store's feed spelling no longer drops its money out of the report. Live house Jul–Oct 2026 this moves **+$106,400.37** of revenue onto the stores that earned it (+$178.75 of rep pay in Oct) and no company total; unresolvable money rides on an explicit `store_unplaced` row with its reason, and the payload carries a `store_identity` evidence block (resolver, `stores_resolved`, `unplaced*`, `ambiguous_identities`) | `router._compute_gp` (now builds `coa.store_resolver` ALWAYS — it was gated `if ma_income`, i.e. ePay-less orgs only) → `gp_report.calc_gp_report` via `account/store_identity.store_key` / `store_identity_index` | §64 — lock `harness_store_identity_lock.py`, proof `harness_gp_store_identity.py` |
-| `GET /gp/{period}` — **the carrier COLUMNS classify through §58's one home** (owner report 2026-10-08, *"gross profit is still showing the old data m teh source of information should be the same"*): `comp_comm` / `comp_reimb` / `comp_mdf` and the new `comp_chb` / `comp_unmapped` are the org's own declaration, the same ruling the P&L books on — August 2026 restates Comp Comm 522,190.14 → 118,415.35 and Comp Rebate 802.50 → 404,577.29 on the same rows (the feed classifies 120,799.55 / 418,922.21 — the difference is the pre-existing store join, §58.5); `carrier_class_coverage` (by component, by basis, undeclared named per type, `balances`) rides on the payload. GROSS PROFIT ITSELF DOES NOT MOVE: the comp columns are not terms of `total_rev` or `net_profit` | `router._compute_gp` (resolves `payment_category.load_map` + `carrier_dollar_class.load_config` / `load_declarations` + `carrier_map.load_rules`) → `gp_report.calc_gp_report` → `carrier_dollar_class.gp_column_of_classification` (§66 — the WHOLE classification, `basis` included: a component reached on a fallback basis never overrides the org's own declared category, which is what put $260,500.00 of one declared category in `comp_reimb` on this feed and `mdf` on the pay feed, Mar–Sep 2026) | §58.7 + §66 — locks `harness_gp_carrier_class_dereference.py`, `harness_component_basis_evidence.py` |
+| `GET /gp/{period}` — **the carrier COLUMNS classify through §58's one home** (owner report 2026-10-08, *"gross profit is still showing the old data m teh source of information should be the same"*): `comp_comm` / `comp_reimb` / `comp_mdf` and the new `comp_chb` / `comp_unmapped` are the org's own declaration, the same ruling the P&L books on — August 2026 restates Comp Comm 522,190.14 → 118,415.35 and Comp Rebate 802.50 → 404,577.29 on the same rows (the feed classifies 120,799.55 / 418,922.21 — the difference is the pre-existing store join, §58.5); `carrier_class_coverage` (by component, by basis, undeclared named per type, `balances`) rides on the payload. GROSS PROFIT ITSELF DOES NOT MOVE: the comp columns are not terms of `total_rev` or `net_profit`. **§58.8 adds the CAVEAT ON `net_profit`** — `pay_class_coverage` (the same `tally`, over the PAY feed, read off the map the columns used) plus seven `totals` keys: `net_profit_rests_on_unclassified` (the unplaced dollars the figure counts, quoted from the column the rows were bucketed into), `net_profit_unclassified_by_producer` (the two ADDENDS — the pay feed and VidaPay/MA income), `net_profit_unclassified_reconciliation` (those two against what the store rows carry, readable in either direction), `pay_rows_with_no_store` (money that reached no decision at all), `pay_unplaced_types` (each type with its dollars, rows and its OWN reason), `net_profit_note` and `net_profit_basis` (which says in words that this column is NOT net income and names `profit_by_store`). Rendered on the GP page, never re-derived there | `router._compute_gp` (resolves `payment_category.load_map` + `carrier_dollar_class.load_config` / `load_declarations` + `carrier_map.load_rules`) → `gp_report.calc_gp_report` → `carrier_dollar_class.gp_column_of_classification` (§66 — the WHOLE classification, `basis` included: a component reached on a fallback basis never overrides the org's own declared category, which is what put $260,500.00 of one declared category in `comp_reimb` on this feed and `mdf` on the pay feed, Mar–Sep 2026) | §58.7 + §66 — locks `harness_gp_carrier_class_dereference.py`, `harness_component_basis_evidence.py` |
 | `GET /commcalc/commission-leg-trend` / `GET /commcalc/commission-received-breakout` — **the store index and the row keys are canonical store identity, not a street-number token** (§64). `_leg_store_index` used to be keyed by the leading token "the SAME street-number join gp_report uses" and inherited exactly that loss, so the store/market filter could not select those rows. Both now dereference `account/store_identity`; the primary read, mig 274's `commission_leg_label_rollup`, is superseded by **mig `1066`** so SQL no longer decides identity — and the resolver places a bare token too, so merged-without-applied still works | `router._leg_store_index` (returns `resolve`) + `_store_identity.store_key` on every row | §64 |
 | `GET /commcalc/carrier-category-options` — serves `components` (the canonical component vocabulary) alongside `categories` and `subtypes`, so the Carrier Mapping screen has ONE source for the kinds of money it offers instead of an array of its own. ADDITIVE; an existing caller that ignores the key is unaffected | `router.carrier_category_options` → `carrier_map.COMPONENTS` | §69 |
 | `GET /commcalc/device-line-reimbursement` — **unchanged output, on a re-founded fact** (§69): "which components ARE the device-financing side" was inferred from "everything this org routed off the generic commission line", which held only while exactly one component was routed. It now asks the home. Measured: identical today, and it is what keeps $91,000.00 a month of per-store lump sums OUT of a per-device report once a second component is routed | `router._device_line_reimb_run` → `carrier_dollar_class.device_reimb_components` | §69 |
@@ -23936,16 +23936,52 @@ unplaced payment type with its dollars, its row count and its own reason, and pr
 sentence. Typed with `NetProfitBasis` / `PayUnplacedType`, never `any` — this page's
 explicit-`any` count is pinned at 34 by `frontend/eslint_pending.txt` and stays there.
 
-**THE LOCK:** `harness_gp_carrier_class_dereference.py` **§H** (20 checks) — extended, not a
-sibling. H1–H2 the ruling still holds and the column is still a term of `net_profit`; H3–H6 the
+**WHAT AN INDEPENDENT REVIEW FOUND IN THIS FIX, and why the measurement could not.** Seven faults,
+every one of them invisible to a live measurement on three tenants because each tenant happened to
+miss each one — *measuring every tenant proves a fix works on the shapes those tenants have, not
+that it is right.* (1) The VidaPay/MA accumulation sat inside the branch that matches an MA cell to
+a SALES-feed store row, so the company-wide processor bucket reached the headline figure and NO
+producer — the decomposition answered 0.00 on both halves for exactly the tenant shape it was
+written for. (2) `not_on_any_store_row` was structurally ≤ 0 and, on that shape, published
+−$7,649.96 and told the owner that much money was missing: *a reconciliation that can only be read
+one way is an assumption with a subtraction in front of it.* It is now
+`net_profit_unclassified_reconciliation`, readable both ways, and the producers dict holds ADDENDS
+ONLY (a dict mixing addends with views of the same money printed the headline figure a second time
+in its own breakdown). (3) The caveat was gated on the NETTED total, so two undeclared types of
++10,000 and −10,000 printed "the declaration covers every carrier payment type" in the same payload
+that named both: *a net of zero is not the absence of a hole; it is two holes facing each other.*
+(4) The prose assumed a positive figure, so an undeclared clawback read "overstated by −500.00".
+(5) The per-type `reason` asserted "this org has not declared this type" on the no-map path, where
+the same payload admits it cannot tell an undeclared type from a row that arrived without one:
+*an engine that has published its own ignorance may not then make the claim anyway.* (6) The list
+was keyed on the RAW spelling while the lookup folds, so one type in two spellings read as two
+declaration gaps — now keyed through the public `payment_category.fold_key` (§57's own rule, given
+a public name rather than a tenth copy). (7) `declared_category` came off the first row by
+`setdefault`, mislabelling a type whose rows disagree. Also found: money that reaches NO decision
+(a pay row whose feed carried no store) is a third fact, now `pay_rows_with_no_store`, reported in
+BOTH branches of the note — said only in the all-clear branch it would be missing from the month
+that needs it, and said only in the caveat branch the all-clear would be printed over money that
+reached no column at all.
+
+**RE-MEASURED LIVE after the review, read-only, 3 tenants × Oct/Nov 2026: `net_profit` unmoved
+everywhere** (house Oct still 340,102.98) and the decomposition honest on every shape — house
+Oct 357,042.78 over 14 types / Nov 318,068.50 over 10, all pay-feed; LuxeLink Oct 7,649.96 / Nov
+25,239.80, all VidaPay/MA with ZERO undeclared types; third org 0.00 both months, saying so.
+
+**THE LOCK:** `harness_gp_carrier_class_dereference.py` **§H** (24 checks, 91 in the file) —
+extended, not a sibling. H1–H2 the ruling still holds and the column is still a term of `net_profit`; H3–H6 the
 figure, its provenance, its note and its basis; H7 the pay feed uses `tally`; H8–H10 the types and
 twins are named and no column moves; H11 the coverage balances; H12–H13b absence is REPORTED —
 "nothing undeclared", "an empty feed" and "no map was handed over" are three facts, and the last is
 what the six weeks looked like; H14 a negative control; H15 the index; **H16–H19 the DELIVERY** —
 every published key is read by the page (H16, red against main), the pinned list cannot go stale
 because it is compared as a declared SET against what `gp_report` publishes rather than as a count
-(H17, §CORE-10), the page quotes rather than re-derives (H18) and the basis sentence renders (H19).
-Unit twin `backend/tests/unit/test_gp_pay_leg_one_classifier.py` (19 tests, 8 red before the fix).
+(H17, §CORE-10), the page quotes rather than re-derives (H18) and the basis sentence renders (H19);
+**H20–H23 the review's three CLASSES** — the unmatched MA cell, the net-to-zero all-clear, the
+sign-aware prose and the folded key (H21 asserts its own premise, because the first fixture's second
+type was declared and the check would have passed for the wrong reason). Unit twin
+`backend/tests/unit/test_gp_pay_leg_one_classifier.py` (27 tests, 8 red before the fix), including
+one per review finding.
 
 **STILL NOT FIXED, DELIBERATELY** (each is a money path that moves a payout or a booked statement,
 so each is its own surfaced change — not a side effect of this one):

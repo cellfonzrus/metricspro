@@ -471,9 +471,14 @@ ok("H5 the note names the amount and how many types it is spread over",
 # note confidently blamed a declaration gap that did not exist, on the tenant that did not have one.
 # ***A CAVEAT MUST NAME THE PRODUCER, NOT THE PRODUCER THE AUTHOR HAD IN MIND.***
 _hp = _ht.get("net_profit_unclassified_by_producer") or {}
-ok("H5b the figure is decomposed by producer, and the two halves add to what it carries",
+_hr = _ht.get("net_profit_unclassified_reconciliation") or {}
+ok("H5b the figure is decomposed by producer, and the two ADDENDS add to what it carries — the "
+   "dict holds producers only, because one that also held views of the same money printed the "
+   "headline figure a second time in its own breakdown",
    _hp.get("pay_detail") == 26527.46 and _hp.get("ma_carrier_income") == 0.00
-   and _hp.get("on_a_store_row") == 26527.46, _hp)
+   and set(_hp) == {"pay_detail", "ma_carrier_income"}
+   and _hr.get("decided_by_this_engine") == 26527.46
+   and _hr.get("on_a_store_row") == 26527.46 and _hr.get("difference") == 0.00, (_hp, _hr))
 ok("H5c every unplaced payment type carries its OWN reason — undeclared and declared-but-unplaceable "
    "are two facts, and conflating them accuses the owner of not declaring what he did",
    [(t["payment_type"], t["reason"]) for t in (_ht.get("pay_unplaced_types") or ())]
@@ -545,6 +550,7 @@ GP_PAGE = open(os.path.join(HERE, "..", "frontend", "src", "app", "(platform)",
 section("§H (screen)  the caveat reaches the reader")
 
 _PUBLISHED = ("net_profit_rests_on_unclassified", "net_profit_unclassified_by_producer",
+              "net_profit_unclassified_reconciliation", "pay_rows_with_no_store",
               "pay_unplaced_types", "net_profit_note", "net_profit_basis")
 _missing = [k for k in _PUBLISHED if k not in GP_PAGE]
 ok("H16 every total this section publishes is READ by the Gross Profit page — a key the page stops "
@@ -552,7 +558,8 @@ ok("H16 every total this section publishes is READ by the Gross Profit page — 
    not _missing, _missing)
 # DECLARED-SET EQUALITY, not a count: §CORE-10 forbids a bare lower bound on a derived set, because a
 # subject that leaves the set takes its own assertions with it and the count still passes.
-_pub_in_gp = set(re.findall(r"totals\['(net_profit_[a-z_]+|pay_unplaced_types)'\]", GP))
+_pub_in_gp = set(re.findall(
+    r"totals\['(net_profit_[a-z_]+|pay_unplaced_types|pay_rows_with_no_store)'\]", GP))
 ok("H17 the page's list is not stale: gp_report publishes exactly the keys H16 pins, so a NEW "
    "total cannot be added to the payload without this check naming it",
    _pub_in_gp == set(_PUBLISHED), (sorted(_pub_in_gp), sorted(_PUBLISHED)))
@@ -560,6 +567,54 @@ ok("H18 the page QUOTES the server's fold rather than re-deriving it — the cav
    "qualifies must come from one fold, or the page can print a reason for dollars it did not count",
    "net_profit_rests_on_unclassified === 'number'" in GP_PAGE
    and not re.search(r"(?:reduce|sum)\([^)]*unplaced", GP_PAGE))
+# ── H20-H23  WHAT AN INDEPENDENT REVIEW FOUND IN THIS FIX ───────────────────────────────────────
+# Seven faults, none of which my own live measurement on three tenants could see, because every
+# tenant I measured happened to miss each one. The three that are CLASSES rather than instances are
+# locked here; the other four are pinned in the unit twin.
+section("§H (review)  the faults the measurement could not see")
+
+_h20 = run(pay_detail=[], ma_income={"by_store": {"": {"unmapped": 7649.96}}})
+ok("H20 an MA cell no SALES-feed store row claimed still names its producer — the accumulation that "
+   "lived inside the matched branch answered 0.00 on both halves for exactly the tenant shape whose "
+   "whole unclassified column is MA income",
+   round(float(_h20["totals"].get("net_profit_rests_on_unclassified") or -1), 2) == 7649.96
+   and (_h20["totals"].get("net_profit_unclassified_by_producer") or {}).get("ma_carrier_income")
+   == 7649.96
+   and (_h20["totals"].get("net_profit_unclassified_reconciliation") or {}).get("difference") == 0.00,
+   (_h20["totals"].get("net_profit_unclassified_by_producer"),
+    _h20["totals"].get("net_profit_unclassified_reconciliation")))
+
+# BOTH types must be genuinely undeclared or this check passes for the wrong reason, so the premise
+# is asserted before the claim — the twin fixture used first was declared and got placed.
+_H21_B = "Zz Nothing Declares This Either"
+assert cdc.declared_category(DECL, UNDEC) is None
+assert cdc.declared_category(DECL, _H21_B) is None
+_h21 = run(pay_detail=[pay(UNDEC, 10000.00), pay(_H21_B, -10000.00)], pay_category_map=DECL)
+ok("H21 two undeclared types that NET TO ZERO do not read as an all-clear — gating the caveat on the "
+   "netted total printed \"the declaration covers every carrier payment type\" in the same payload "
+   "that named two types nothing places. A net of zero is two holes facing each other.",
+   len(_h21["totals"].get("pay_unplaced_types") or ()) == 2
+   and "declaration covers every carrier payment type"
+   not in str(_h21["totals"].get("net_profit_note") or "")
+   and "2 payment type" in str(_h21["totals"].get("net_profit_note") or ""),
+   _h21["totals"].get("net_profit_note"))
+
+_h22 = run(pay_detail=[pay(UNDEC, -500.00)], pay_category_map=DECL)
+ok("H22 an undeclared CLAWBACK understates the figure and the note says understated — \"overstated "
+   "by -500.00\" is two errors that cancel only for the reader",
+   "understated by 500.00" in str(_h22["totals"].get("net_profit_note") or "")
+   and "overstated" not in str(_h22["totals"].get("net_profit_note") or ""),
+   _h22["totals"].get("net_profit_note"))
+
+ok("H23 the list of unplaced types is keyed in the SAME space the declaration is read in (§57 "
+   "`payment_category.fold_key`), so one type in two spellings is one declaration gap and not two",
+   # TOKENS, not a literal substring: `code_only` joins tokens with newlines, so the spelling of
+   # the call in the source is not the spelling in the scanned text. Matching on the raw file would
+   # also match the comment that EXPLAINS the fold, which is how a lock goes green on prose.
+   re.search(r"_pc\s*\.\s*fold_key\s*\(\s*_ptype\s*\)", GP_CODE)
+   and re.search(r"\bfold_key\s*=\s*_fold\b",
+                 code_only(src("app/modules/commcalc/payment_category.py"))))
+
 ok("H19 the page renders the basis sentence, which is the half of the owner's question no arithmetic "
    "answers: this column is not net income and names the producer that states it",
    "npBasis" in GP_PAGE and "profit_by_store" in GP)

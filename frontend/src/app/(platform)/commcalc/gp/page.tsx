@@ -63,9 +63,16 @@ interface PlBasisTotals {
 interface NetProfitBasis {
   net_profit_rests_on_unclassified?: number
   net_profit_unclassified_by_producer?: Record<string, number>
+  net_profit_unclassified_reconciliation?: NpReconciliation
+  pay_rows_with_no_store?: { rows?: number; amount?: number }
   pay_unplaced_types?: PayUnplacedType[]
   net_profit_basis?: string
   net_profit_note?: string
+}
+interface NpReconciliation {
+  decided_by_this_engine?: number
+  on_a_store_row?: number
+  difference?: number
 }
 interface PayUnplacedType {
   payment_type: string
@@ -76,12 +83,12 @@ interface PayUnplacedType {
 }
 
 // The producers, in reader's words. KEYS are the server's and are never respelled, so a producer it
-// adds later renders under its own key instead of vanishing.
+// adds later renders under its own key instead of vanishing. These are ADDENDS and nothing else:
+// the first draft of this map also held two VIEWS of the same money, so the headline figure was
+// printed a second time in the breakdown beneath it, as if it were another source.
 const NP_PRODUCER_LABELS: Record<string, string> = {
   pay_detail: 'carrier payment feed',
   ma_carrier_income: 'VidaPay / master-agent income',
-  on_a_store_row: 'in this figure (on a store row)',
-  not_on_any_store_row: 'on no store row, so in no column at all',
 }
 
 const PL_BASIS_TERM_LABELS: Record<string, string> = {
@@ -393,7 +400,17 @@ export default function GPReportPage() {
     .filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] !== 0)
   const npUnplaced: PayUnplacedType[] = Array.isArray(npSrv.pay_unplaced_types)
     ? npSrv.pay_unplaced_types : []
+  const npRecon: NpReconciliation = npSrv.net_profit_unclassified_reconciliation || {}
+  // Shown only when the two producers do NOT add up to what the store rows carry, because a
+  // reconciliation that always holds is noise on the screen and the one that does not is the fact.
+  const npReconDiff: number = typeof npRecon.difference === 'number' ? npRecon.difference : 0
+  const npNoStore = npSrv.pay_rows_with_no_store || {}
   const npNote: string = typeof npSrv.net_profit_note === 'string' ? npSrv.net_profit_note : ''
+  // ANYTHING UNPLACED, never the netted dollar total. Two undeclared types of +10,000 and -10,000
+  // net to zero, and gating the headline on the total put "every dollar was placed" directly above
+  // a table naming both of them. A net of zero is not the absence of a hole.
+  const npHasHole: boolean = (npUnclassified || 0) !== 0 || npUnplaced.length > 0
+    || npProducers.length > 0
   const npBasis: string = typeof npSrv.net_profit_basis === 'string' ? npSrv.net_profit_basis : ''
   // Per-source leg decomposition of the CURRENTLY FILTERED rows. `total` is each source's own existing
   // column, unchanged; `ok` is the identity the owner asked to be able to trust — the parts must add
@@ -674,26 +691,48 @@ export default function GPReportPage() {
       {npBasis !== '' && (
         <div className="card" style={{
           marginBottom: 20, padding: 14,
-          border: npUnclassified ? '1px solid var(--c-bg-fde047)' : '1px solid var(--border)',
-          background: npUnclassified ? 'var(--c-bg-fffbeb)' : undefined,
+          border: npHasHole ? '1px solid var(--c-bg-fde047)' : '1px solid var(--border)',
+          background: npHasHole ? 'var(--c-bg-fffbeb)' : undefined,
         }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 10 }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: npUnclassified ? 'var(--c-fg-92400e)' : 'var(--text3)' }}>
-              {npUnclassified
+            <span style={{ fontSize: 13, fontWeight: 700, color: npHasHole ? 'var(--c-fg-92400e)' : 'var(--text3)' }}>
+              {npHasHole
                 ? 'Net Profit rests on revenue nothing classified'
                 : 'Net Profit: every dollar was placed in a money column'}
             </span>
             {npUnclassified != null && npUnclassified !== 0 && (
-              <strong style={{ fontSize: 18, color: 'var(--red)' }}>{fmt(npUnclassified)}</strong>
+              <>
+                <strong style={{ fontSize: 18, color: 'var(--red)' }}>{fmt(npUnclassified)}</strong>
+                {/* SIGN-AWARE: an undeclared clawback type is money that makes the figure TOO LOW,
+                    and "overstated by -500.00" is two errors that cancel only for the reader. */}
+                <span style={{ fontSize: 12, color: 'var(--text3)' }}>
+                  so Net Profit is {npUnclassified < 0 ? 'understated' : 'overstated'} by{' '}
+                  {fmt(Math.abs(npUnclassified))}
+                </span>
+              </>
             )}
           </div>
           {npProducers.length > 0 && (
             <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 6 }}>
               {npProducers.map(([k, v], i) => (
                 <span key={k}>
-                  {i > 0 ? ' · ' : ''}{NP_PRODUCER_LABELS[k] || k} {fmt(v)}
+                  {i > 0 ? ' + ' : ''}{NP_PRODUCER_LABELS[k] || k} {fmt(v)}
                 </span>
               ))}
+            </div>
+          )}
+          {Math.abs(npReconDiff) >= 0.01 && (
+            <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 6 }}>
+              Those add to {fmt(npRecon.decided_by_this_engine || 0)}, which is{' '}
+              {fmt(Math.abs(npReconDiff))} {npReconDiff > 0 ? 'more than' : 'less than'} the store
+              rows carry — stated rather than absorbed.
+            </div>
+          )}
+          {(npNoStore.rows || 0) > 0 && (
+            <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 6 }}>
+              A further {fmt(npNoStore.amount || 0)} over {npNoStore.rows} pay row(s) reached no
+              column at all, because the feed carried no store for them. That money is in none of
+              the figures above.
             </div>
           )}
           {npUnplaced.length > 0 && (
