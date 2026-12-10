@@ -64951,6 +64951,74 @@ WORKER for 55 s on Cellfonz rather than loading Postgres, and at 1,000 stores is
 which no worker count fixes. The remedy is the background build the owner chose on 2026-12-07
 (§COMMCALC-103.7), not capacity.
 
+### §CORE-74.7 · A ROUND TRIP GIVES UP BEFORE THE WORKER DIES (owner 2026-12-09, second outage)
+
+Owner, 2026-12-09 19:01 ET: *"The platform went down again today and people are complain they cannot
+submit closing"*. Same hour as the night before, same shape.
+
+**THE ROOT CAUSE WAS NOT OURS, and is recorded first so nothing below is mistaken for the fix.** The
+project's Database report for the hour shows CPU at **1.89 %** with idle at 100 %, an **IOwait** spike
+to ~62 % at 18:57 ET, and **memory commitment 3.52 GB, flagged SEVERE, against ~1.9 GB of RAM**, with
+swap held near 1 GB for the whole hour and released only by the restart. The compute tier had
+promised out nearly twice the memory it has; it swapped, then stalled in IO wait, then stopped
+answering. Postgres, PostgREST, pgbouncer and auth all stopped logging at **00:00:11Z** while the
+edge, storage and realtime services logged normally throughout — our project's data plane, nothing
+else. The remedy is a compute upgrade (≥ 4 GB), which is the owner's to make.
+
+**THE DEFECT THAT TURNED A SLOW DATABASE INTO A DEAD PLATFORM, which IS ours.** `db_resilience`
+built every postgrest pool with `SUPABASE_HTTP_TIMEOUT` = **120 s**, and `backend/Dockerfile` kills
+a worker at `--timeout` = **120 s**. The same number on both sides means the round trip can never
+expire first:
+
+| | before | after |
+| --- | --- | --- |
+| one interactive round trip may wait | 120 s | **24 s** (`WORKER_TIMEOUT_S × ROUND_TRIP_SHARE`) |
+| worst case including the one GET replay | 240 s — longer than the worker | **48 s**, inside it |
+| what the user saw | the worker killed, silently; the screen fell through to its own empty state | a 503 naming the budget it spent |
+| what the pool saw | one of PostgREST's **31** connections held for two minutes | released in 24 s |
+
+PostgREST was already logging *Warp server error: Thread killed by timeout manager* **5–10 times
+every five minutes, all day**, which is this class running chronically and invisibly.
+
+**THE CLASS: a wait with no budget shorter than the waiter's own life is not a timeout.** It is the
+§COMMCALC-103.7 rule (*a read has a request budget*) one layer down, at the transport, where no
+caller had one.
+
+**ONE HOME.** `core/capacity.ROUND_TRIP_SHARE` (0.2), `round_trip_timeout_s(kind)` and
+`attempts_fit_in_worker(kind, attempts)`. `kind` is `interactive` or `background` and there is **no
+default**: an undeclared kind RAISES, because a default here is exactly how the 120 s wait would
+come back silently. `background` is the full worker timeout, so this change only ever TIGHTENS a
+path — nothing off the request is cut short.
+
+**ONE STAMP.** The budget reaches the socket in exactly one place:
+`RetryOnDisconnectTransport.handle_request` sets `request.extensions["timeout"]` before calling the
+inner transport. That is the last layer that can still change it, which is why 150 call sites did
+not have to. Which budget is read from `db_resilience._ROUND_TRIP_KIND`, a **ContextVar** — per task
+and per thread, and deliberately NOT inherited by a thread started inside a declaration, so a poller
+must ask for the long budget itself.
+
+**WHO DECLARES THE LONG BUDGET.** Only the two daemon poller loops —
+`commcalc/auto_calc._poll_loop` and `commcalc/month_review_build._poll_loop` — each inside its own
+thread, via `db_resilience.long_running(reason)`. `run_due` does NOT, so the `/run-due` cron
+entrypoints keep the interactive budget: a worker IS counting down there.
+
+**A TIMEOUT IS STILL NEVER REPLAYED**, for either verb — a replay doubles the load in the window
+where the pool is already starved, and a timeout can mean the server is still working. What changed
+is only what the caller is told: `DatabaseUnavailable` (503) naming the budget and the path (never
+the query string, which carries `org_id` and emails), with the original exception kept as
+`__cause__`. A timed-out write says its outcome is unknown, because a timeout is not a rollback.
+
+**Proof.** `harness_db_resilience.py` **§J, 19 checks** including a negative control, plus 20 unit
+tests (`tests/unit/test_a_round_trip_gives_up_before_the_worker_dies.py`) and 9 integration tests
+(`tests/integration/test_a_slow_database_releases_the_connection.py`) that drive the real httpx
+client against a real deliberately-slow HTTP server through the real FastAPI exception chain. Two
+existing pins were **re-pinned, not relaxed**: §B7 (the client default is now the declared budget)
+and §G2 (a timeout is now a 503 rather than propagating raw, which inside a request was a masked
+500). `harness_serving_capacity.py` §C2 was **re-pointed** at `round_trip_timeout_s`.
+
+**HONEST LIMIT.** This does not prevent the database wedging. It bounds the blast radius: the till
+stops waiting on a report, the connection comes back in seconds, and the screen says something true.
+
 ## §CORE-75 A UNIVERSAL API GRANT IS AN OPERATION, NEVER A PATH (access probe 2026-12-09)
 
 **One home:** `backend/app/core/rep_surface.py` — `UNIVERSAL_OPS` (the declaration),

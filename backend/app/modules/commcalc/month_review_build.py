@@ -406,9 +406,16 @@ def start_poller(client_factory=None, builder=None):
 
 
 def _poll_loop(client_factory, builder):
+    from app.core.db_resilience import long_running   # late: this module imports no router
     while True:
         try:
-            run_due(client_factory(), builder)
+            # A PACK BUILD IS 267 SECONDS OF LEGITIMATE WORK off the request, so its round trips
+            # may wait the long budget rather than the interactive one (§CORE-74.7). Declared
+            # inside the THREAD, because a ContextVar is deliberately not inherited. `run_due`
+            # itself does NOT declare it, so the `/run-due` cron entrypoint keeps the interactive
+            # budget — a worker is counting down there.
+            with long_running("month-review build poller tick"):
+                run_due(client_factory(), builder)
         except Exception as e:      # a poller that dies silently is the defect; log and go on
             print(f"WARN month-review build poller tick failed: {e}")
         time.sleep(POLL_SECONDS)

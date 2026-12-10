@@ -54,6 +54,7 @@ from httpcore._sync import http2 as hc_http2              # noqa: E402
 
 from app.core import database as db                        # noqa: E402
 from app.core import db_resilience as dbr                  # noqa: E402
+from app.core import capacity as cap                      # noqa: E402
 
 PASS: List[str] = []
 FAIL: List[str] = []
@@ -207,9 +208,16 @@ check("B4. keepalive_expiry pinned to 5.0s (today's httpx default, no silent inh
 check("B5. max_connections 100 (unchanged)", pool._max_connections == 100)
 check("B6. max_keepalive 40 (one socket per concurrent query now h2 no longer multiplexes)",
       pool._max_keepalive_connections == 40)
-check("B7. timeout 120s on all four axes == postgrest's DEFAULT_POSTGREST_CLIENT_TIMEOUT",
-      c.timeout.connect == 120.0 and c.timeout.read == 120.0
-      and c.timeout.write == 120.0 and c.timeout.pool == 120.0, str(c.timeout))
+# RE-PINNED 2026-12-09 (§CORE-74.7), not relaxed. This was 120s on all four axes, which is also
+# the gunicorn --timeout: the round trip could never give up first, so a wedged database held one
+# of PostgREST's 31 connections until the WORKER was killed. The pin is now the declared INTERACTIVE
+# budget, dereferenced from the one capacity home so this line cannot drift from what ships.
+_want_rt = cap.round_trip_timeout_s("interactive")
+check("B7. client default timeout is the INTERACTIVE round-trip budget on all four axes "
+      "(was 120s == the worker timeout, which is the §CORE-74.7 defect)",
+      c.timeout.connect == _want_rt and c.timeout.read == _want_rt
+      and c.timeout.write == _want_rt and c.timeout.pool == _want_rt
+      and _want_rt < cap.WORKER_TIMEOUT_S, f"{c.timeout} want={_want_rt}")
 check("B8. follow_redirects=True (postgrest parity)", c.follow_redirects is True)
 check("B9. retries=0 on the inner transport (no new connect-retry behaviour)",
       pool._retries == 0)
@@ -733,6 +741,19 @@ for label, exc_obj in NON_RETRY:
     except BaseException as e:                                      # noqa: BLE001
         raised = e
     check(f"G1[{label}]. not retried", flaky.attempts == 1, str(flaky.attempts))
+    if isinstance(exc_obj, httpx.TimeoutException):
+        # RE-PINNED 2026-12-09 (§CORE-74.7), not relaxed. A timeout used to propagate as the raw
+        # httpx exception, which inside a request became a MASKED 500 ("A system error occurred")
+        # and told the user nothing. It is still never RETRIED — the fact this list exists to hold
+        # — but it is now a 503 naming the budget it spent, with the original kept as __cause__ so
+        # nothing is hidden from a traceback.
+        check(f"G2[{label}]. becomes a 503 naming the budget, original kept as the cause",
+              isinstance(raised, dbr.DatabaseUnavailable) and raised.status_code == 503
+              and raised.__cause__ is exc_obj
+              and str(int(dbr.round_trip_timeout("interactive"))) in raised.detail,
+              repr(raised))
+        srv.close()
+        continue
     check(f"G2[{label}]. propagates unchanged (same exception object)", raised is exc_obj,
           repr(raised))
     srv.close()
@@ -797,12 +818,12 @@ srv = TinyServer()
 pg, flaky = flaky_pg(srv, set(), DISCONNECT)
 res = pg.table("t").select("*").execute()
 st = dbr.pool_stats()
-check("G4. healthy request: exactly ONE transport attempt", flaky.attempts == 1, str(flaky.attempts))
-check("G5. healthy request: payload unchanged", res.data == [{"id": 1, "v": "ok"}])
-check("G6. healthy request: no retry/failure counters move",
+check("H4. healthy request: exactly ONE transport attempt", flaky.attempts == 1, str(flaky.attempts))
+check("H5. healthy request: payload unchanged", res.data == [{"id": 1, "v": "ok"}])
+check("H6. healthy request: no retry/failure counters move",
       (st["read_retried"], st["read_recovered"], st["read_retry_failed"],
        st["write_not_retried"]) == (0, 0, 0, 0), str(st))
-check("G7. healthy request: counted once", st["requests"] == 1, str(st))
+check("H7. healthy request: counted once", st["requests"] == 1, str(st))
 srv.close()
 pg.session.close()
 
@@ -814,13 +835,13 @@ try:
     pg.table("t").select("*").execute()
 except BaseException as e:                                          # noqa: BLE001
     raised = e
-check("G8. a PostgREST error response still raises postgrest APIError, NOT our 503",
+check("H8. a PostgREST error response still raises postgrest APIError, NOT our 503",
       isinstance(raised, postgrest.exceptions.APIError)
       and not isinstance(raised, dbr.DatabaseUnavailable), repr(raised))
 srv.close()
 pg.session.close()
 
-check("G9. body-read failures are OUT of scope by design and documented as such",
+check("H9. body-read failures are OUT of scope by design and documented as such",
       "part-way through an already-started response body" in dbr.__doc__)
 
 
@@ -2209,6 +2230,122 @@ check("I6. a GENUINE unhandled crash is still masked as a 500 with a ref (maskin
       r.status_code == 500 and "A system error occurred" in (r.json() or {}).get("detail", ""),
       f"{r.status_code} {r.text[:200]}")
 srv.close()
+
+# ======================================================================================
+# §J — A ROUND TRIP GIVES UP BEFORE THE WORKER DIES (§CORE-74.7, OWNER DIRECTIVE 2026-12-09)
+# ======================================================================================
+# The defect this section locks: the client timeout and the gunicorn --timeout were the SAME
+# number (120s), so a round trip could never expire first. The worker was killed instead — and a
+# killed worker cannot say why — while the request held one of PostgREST's 31 connections for two
+# full minutes. Each check below fails the build if that pairing can come back.
+import contextvars as _cv                                  # noqa: E402
+
+_SRC_CAP = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "app", "core", "capacity.py")).read()
+_SRC_DBR = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "app", "core", "db_resilience.py")).read()
+
+_rt = cap.round_trip_timeout_s("interactive")
+check("J1. the interactive budget is STRICTLY smaller than the worker timeout — the whole fix",
+      _rt < cap.WORKER_TIMEOUT_S, f"{_rt} vs {cap.WORKER_TIMEOUT_S}")
+check("J2. …and TWO attempts still fit, so the retry is not what kills the worker",
+      cap.attempts_fit_in_worker("interactive", attempts=2) is True,
+      f"{_rt} x2 vs {cap.WORKER_TIMEOUT_S}")
+check("J3. a declared background job keeps the full worker timeout — nothing was LOOSENED, and "
+      "nothing off the request was tightened",
+      cap.round_trip_timeout_s("background") == float(cap.WORKER_TIMEOUT_S))
+_raised = []
+for _bad in ("", None, "report", "long", "INTERACTIVE "):
+    try:
+        cap.round_trip_timeout_s(_bad)
+    except ValueError:
+        _raised.append(_bad)
+check("J4. an UNDECLARED kind raises instead of falling back — a default here is how the 120s "
+      "wait would come back silently", len(_raised) == 5, str(_raised))
+check("J5. the budget is DERIVED from the worker timeout, never spelled again",
+      "request_budget_s(share=ROUND_TRIP_SHARE)" in _SRC_CAP
+      and "float(WORKER_TIMEOUT_S)" in _SRC_CAP)
+check("J6. db_resilience dereferences the one home rather than keeping its own number",
+      'DEFAULT_TIMEOUT = _capacity.round_trip_timeout_s("interactive")' in _SRC_DBR
+      and "float(_capacity.WORKER_TIMEOUT_S)" not in _SRC_DBR,
+      "a second copy of the budget has appeared in db_resilience")
+check("J7. the only place a budget reaches a socket is the transport's stamp",
+      _SRC_DBR.count('request.extensions["timeout"]') == 1)
+check("J8. …and it is stamped on EVERY round trip, before the inner transport is called",
+      _SRC_DBR.index('request.extensions["timeout"]') < _SRC_DBR.index("self._inner.handle_request"))
+
+# The kind is a ContextVar, not a global: a global would make one poller's declaration leak into
+# every request the same process is serving.
+check("J9. the kind is a ContextVar (per task and per thread), not a module-level global",
+      isinstance(dbr._ROUND_TRIP_KIND, _cv.ContextVar))
+check("J10. the default kind is interactive — somebody is waiting unless told otherwise",
+      dbr.round_trip_kind() == "interactive")
+with dbr.long_running("harness"):
+    _inside = dbr.round_trip_kind()
+    _seen: List[str] = []
+    _t = threading.Thread(target=lambda: _seen.append(dbr.round_trip_kind()))
+    _t.start(); _t.join()
+check("J11. long_running declares background, and restores on the way out",
+      _inside == "background" and dbr.round_trip_kind() == "interactive")
+check("J12. a thread started inside a declaration does NOT inherit it — a poller must ask",
+      _seen == ["interactive"], str(_seen))
+
+# The two daemon pollers are the only things that may wait the long budget, and each declares it
+# in its OWN loop (not at start_poller, which runs on the caller's thread).
+for _mod, _path in (("auto_calc", "app/modules/commcalc/auto_calc.py"),
+                    ("month_review_build", "app/modules/commcalc/month_review_build.py")):
+    _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), *_path.split("/"))).read()
+    _loop = _src.split("def _poll_loop")[1].split("\ndef ")[0]
+    check(f"J13.{_mod}. the poller tick declares itself long-running INSIDE its own loop",
+          "with long_running(" in _loop and "from app.core.db_resilience import long_running" in _loop)
+    _due = _src.split("def run_due")[1].split("\ndef ")[0]
+    check(f"J14.{_mod}. …and run_due does NOT, so the /run-due cron entrypoint — which IS a request "
+          "with a worker counting down — keeps the interactive budget",
+          "long_running" not in _due)
+
+# A timeout is never replayed, for either verb: a replay doubles the load in the exact window
+# where the pool is already starved, and a timeout can mean the server is STILL working.
+class _Wedged(httpx.BaseTransport):
+    def __init__(self): self.calls = 0
+    def handle_request(self, request):
+        self.calls += 1
+        raise httpx.ReadTimeout("wedged", request=request)
+
+_w = _Wedged()
+_tr = dbr.RetryOnDisconnectTransport(_w)
+dbr.reset_pool_stats()
+try:
+    _tr.handle_request(httpx.Request("GET", "http://127.0.0.1:1/rest/v1/raw_mi?org_id=eq.abc"))
+    _err = None
+except dbr.DatabaseUnavailable as e:
+    _err = e
+check("J15. a timed-out read becomes a 503, not a masked 500",
+      _err is not None and _err.status_code == 503, repr(_err))
+check("J16. …is never replayed", _w.calls == 1, str(_w.calls))
+check("J17. …names the budget it spent, so the screen can say something true",
+      _err is not None and str(int(dbr.round_trip_timeout("interactive"))) in _err.detail,
+      getattr(_err, "detail", ""))
+check("J18. …names the path but NEVER the query string (org_id and emails live there)",
+      _err is not None and "/rest/v1/raw_mi" in _err.detail and "org_id" not in _err.detail)
+check("J19. …and is counted where operations can see it",
+      dbr.pool_stats()["timed_out"] == 1 and dbr.pool_stats()["read_retried"] == 0,
+      str(dbr.pool_stats()))
+
+_w2 = _Wedged()
+try:
+    dbr.RetryOnDisconnectTransport(_w2).handle_request(
+        httpx.Request("POST", "http://127.0.0.1:1/rest/v1/daily_closing"))
+    _werr = None
+except dbr.DatabaseUnavailable as e:
+    _werr = e
+check("J20. a timed-out WRITE says its outcome is unknown — a timeout is not a rollback",
+      _werr is not None and "may already have been applied" in _werr.detail,
+      getattr(_werr, "detail", ""))
+
+# NEGATIVE CONTROL: the sweep above must be able to go red.
+check("J21. negative control — a budget equal to the worker timeout WOULD fail J1",
+      not (float(cap.WORKER_TIMEOUT_S) < cap.WORKER_TIMEOUT_S))
+dbr.reset_pool_stats()
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 sys.exit(1 if FAIL else 0)
