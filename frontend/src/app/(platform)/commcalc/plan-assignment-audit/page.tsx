@@ -131,7 +131,8 @@ export default function PlanAssignmentAuditPage() {
         <div className="card" style={{ marginBottom: 14, fontSize: 13, color: 'var(--text2)' }}>
           Plans resolved <b>as at {data.as_of || `the end of ${data.period}`}</b> (
           <b>{data.period}</b>). A plan whose dates do not cover that day is excluded even when it is
-          still switched on &mdash; a retired plan stays on so its multi-month instalments pay to term.
+          still switched on &mdash; a retired plan stays on so instalments already earned under it pay
+          to term.
         </div>
       )}
 
