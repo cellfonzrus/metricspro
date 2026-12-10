@@ -8,6 +8,7 @@ import type { ExportColumn } from '@/lib/export'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, filterRows, optionsFromRows, type StandardFilterValue } from '@/lib/standard-filters'
 import PlanLineBreakdown from '../_lib/PlanLineBreakdown'
+import AsDeclaredTable, { type AsDeclared } from '../_lib/AsDeclaredTable'
 import { toPlanLine } from '../_lib/planLines'
 import { multimonthOffered, useMultimonthStatus } from '../_lib/multimonth'
 import { servedAudience, servedCarrierView } from '../_lib/payoutAudience'
@@ -338,6 +339,10 @@ export default function CommissionExplainPage() {
                   assigning={assigning} linking={linking}
                   onAttach={attachPlan} onLink={linkAlias} />
               )}
+              {/* YOUR EARNINGS AS THE PLAN DECLARES THEM (owner 2026-12-09, §COMMCALC-117) — the
+                  SAME served block, through the SAME component, as the Rep Incentive Report
+                  drill-down. Two surfaces, one layout, composed once on the server. */}
+              <AsDeclaredTable ad={pc?.as_declared as AsDeclared | null} />
               <AssignmentTrace considered={pc?.considered} />
               <DataQualityBanner dq={pc?.data_quality} />
               <PayGateBanner rows={planRows} />

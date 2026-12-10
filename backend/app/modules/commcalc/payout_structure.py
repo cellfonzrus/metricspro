@@ -503,17 +503,23 @@ def build_doc(plans, tenant_name="", gate_cfg=None, exclusions=None, generated_a
             qualifies = bool(r.get("qualifies", True))
             if note and note not in footnotes:
                 footnotes.append(note)
+            # ★ `rule_id` — WHICH RULE THIS SENTENCE DESCRIBES (2026-12-10, index §COMMCALC-117) ★
+            # Carried so a rep's earnings can be laid out AGAINST this declaration, joined on the
+            # rule's identity rather than on its label: two rules may share a label, and a renamed
+            # rule must keep its money. Display is unaffected — no renderer reads it.
             if not qualifies:
-                no_pay_items.append({"what": what, "condition": cond,
+                no_pay_items.append({"rule_id": _s(r.get("id")), "what": what, "condition": cond,
                                      "why": "Tracked for reporting only — does not pay."})
             elif zero:
                 # `_rule` rides along only until the installment pass below, which needs the matcher
                 # to decide whether this rule's pay arrives later. It is removed before the model is
                 # returned, so the document contract is unchanged.
-                no_pay_items.append({"what": what, "condition": cond, "_rule": r,
+                no_pay_items.append({"rule_id": _s(r.get("id")), "what": what, "condition": cond,
+                                     "_rule": r,
                                      "why": "Currently set to zero — earns no incentive."})
             else:
-                pay_items.append({"what": what, "condition": cond, "rate": rate, "frequency": freq,
+                pay_items.append({"rule_id": _s(r.get("id")), "what": what, "condition": cond,
+                                  "rate": rate, "frequency": freq,
                                   "scope": scope, "tiered": bool(r.get("tiered"))})
 
         installments = describe_installments(schedules, installment_lines, p.get("id"))

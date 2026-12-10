@@ -28027,6 +28027,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-114 | commcalc |
 | COMMCALC-115 | commcalc |
 | COMMCALC-116 | commcalc |
+| COMMCALC-117 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -66024,3 +66025,120 @@ this extends) § §COMMCALC-87.4 (a rep whose hours cannot be measured gets no f
 selection path — the change that made December resolve correctly in the first place) § §CORE-73 (the
 owner's name never appears in a declaration) § §19.18 (a registry whose callers do not dereference
 it) § §CORE-01.5 (the section register).
+
+
+## §COMMCALC-117. A REP'S EARNINGS ARE LAID OUT EXACTLY AS THE PLAN DECLARES THEM — line by line (owner 2026-12-09)
+
+Owner, verbatim: *"Rep Incentive Report does not clearly give how much comm a sales rep has enerned
+based on the pdf we geenrated, make it simple exactly as we declared the commission it should be
+displayed the same way"*.
+
+### §COMMCALC-117.1 The duplicate check, and why this is an EXTENSION
+
+Searched the index for an existing answer to "what did this rep earn, itemised". There are exactly
+two mechanisms and this change adds neither a third: **`payout_structure.build_doc`** (§6j) already
+turns a plan's configuration into the document an employee is handed — one item per rule, in the
+plan's own order, with its condition, rate and frequency in settled English — and
+**`commission_statement`** already narrates one rep's earnings using those very helpers. The only
+thing missing between them was a JOIN, and the join is this section. No rate, condition, frequency or
+threshold sentence is written in any new line; no money is computed anywhere in it.
+
+### §COMMCALC-117.2 THE CLASS: the page was a list of WHAT PAID, not a reading of the DECLARATION
+
+`commission_statement._plan_line_items` did three things, none of them arithmetically wrong, and
+together they made the owner's question unanswerable:
+
+1. **`if payout <= 0: continue`** — every declared item the rep earned nothing on VANISHED. *"I sold
+   none of that"* and *"that is not in my plan"* became the same blank.
+2. it listed what remained in **the ENGINE's order, which is payout DESCENDING** — so item 1 of the
+   handout could be anywhere on the statement, and the two pages could not be read side by side.
+3. the declared items that are **tracked but do not pay** — which the handout prints in a section of
+   its own — never appeared at all.
+
+Every figure was right. The LAYOUT belonged to the engine rather than to the declaration, and a
+layout is what the owner was asking about.
+
+### §COMMCALC-117.3 One home, and the three rules it enforces
+
+**`commcalc/earnings_as_declared.lay_out(declared_plan, rule_rows, *, tier_multiplier, setup_fee,
+engine_total)`** — PURE, stdlib only.
+
+| rule | why |
+|---|---|
+| **the words are the declaration's, COPIED** | it calls none of `payout_structure`'s `describe_*` helpers. One string, printed on both pages, so a rate cannot read one way on the handout and another on the statement |
+| **the numbers are the engine's, joined on `rule_id`** | never on the label — two rules may share one, and a renamed rule must keep its money. `build_doc` now carries the id for exactly this, on pay items and no-pay items alike |
+| **the order is the declaration's** | nothing in the module, the endpoint or the browser sorts by amount |
+
+**★ NOTHING IS DROPPED IN EITHER DIRECTION.** A declared item with no activity is present at zero,
+and `measured` tells a measured zero apart from an item the engine never reported on. An EARNED rule
+the declaration does not describe is reported as `undeclared` — money with no declaration is the one
+defect this join can discover that neither side could see alone, and it counts toward the
+reconciliation so a plan paying outside its own declaration cannot appear to tie.
+
+**AND IT RECONCILES OUT LOUD.** The engine pays `base + tiered × multiplier` (+ a set-up fee), so the
+layout carries both subtotals, the multiplier **as its own line** rather than as an invisible factor,
+and `ties` / `discrepancy`. Handed no engine total, `ties` is **None, never True**: a check nobody ran
+is not a check that passed. Handed one that disagrees, the page SAYS SO with the difference — a
+statement that cannot be checked is worse than one that admits a gap.
+
+### §COMMCALC-117.4 One producer, three consumers
+
+Composed once in **`commission_drilldown.explain_rep`**, on the one read every per-rep surface already
+goes through, and attached as `plan_component.as_declared`. It is isolated and graceful: any failure
+leaves the drill-down's existing shape untouched, because a presentation block must never be able to
+cost a rep their breakdown. The declaration it joins against is `build_doc(plans, plan_id=…)` for
+THAT rep's own plan, so there is one set of strings rather than two descriptions of one rule.
+
+Read by: the **Rep Incentive Report** drill-down, the **commission-explain** page (both through the
+one shared component `commcalc/_lib/AsDeclaredTable.tsx`), and the **PDF statement**, whose
+"What you earned" table is drawn from the block where it is present.
+
+**`doc["earned"]` KEEPS ITS MEANING** — the rows that earned, which is what the range CSV and the
+five-bucket rollup consume. The declaration layout was added BESIDE it, not substituted for it:
+redefining "earned" to include zeros would have broken two consumers to fix a third, and
+`harness_commission_statement` §B2 rightly pins that meaning.
+
+### §COMMCALC-117.5 Measured live
+
+LuxeLink org `854f6d7b-…`, December 2026, read-only, through the real drill-down:
+
+| rep | declared items shown | earned | plan total | ties |
+|---|---|---|---|---|
+| one rep | 6 (5 paying + 1 zero-rate) | 1 | $26.00 | yes, to the cent |
+| another | 6 | 1 | $149.40 (= $199.20 × 0.75 tier) | yes, to the cent |
+
+**Four of six items were invisible before this change** — Device box, Home internet, BYOD and Tablet
+all read "none this period" now, where previously the rep saw a single accessory line and no way to
+tell what else their plan pays for. The tier multiplier is its own row, so $199.20 × 0.75 = $149.40
+is readable rather than a total that does not match the items above it. The real PDF was rendered and
+its text extracted (3 pages, 10,270 characters — a term known to be present was asserted before any
+absence was trusted): every declared item, the "none this period" notes and the Tier multiplier line
+are all in it.
+
+### §COMMCALC-117.6 Locked
+
+`backend/harness_earnings_as_declared.py` (32 DB-free checks: the order, the words, the ids, nothing
+dropped either way, the reconciliation, and purity measured on the PARSE TREE so prose in a docstring
+can neither satisfy nor break it) and `backend/harness_earnings_as_declared_lock.py` (the declaration
+carries the join key; EXACTLY ONE producer; the browser may not sort, re-price or re-describe;
+`AsDeclaredTable.tsx` is the only frontend file allowed to touch the block; the layout may not filter
+by amount — while `_plan_line_items` KEEPS its own filter, which §E1c asserts). Both proved able to
+redden by planting a browser sort (§C2 fired) and by dropping `rule_id` from the declaration (the
+lock's §A1 and 19 of the proof's checks fired). CI job `earnings-as-declared`.
+
+Plus `tests/unit/test_earnings_as_declared.py` (22) and
+`tests/integration/test_earnings_as_declared_endpoint.py` (12, driving the REAL `explain_rep` over the
+database double, both tenants, **4 confirmed to fail without the fix**).
+
+### §COMMCALC-117.7 What this does NOT do
+
+**No migration. No figure moves.** Nothing here writes, recalculates or prices; every dollar is the
+engine's own, re-stated. The line detail below the new table stays, because it answers a different
+question — WHICH SALES, not WHICH DECLARED ITEMS. An exec-MTD rep keeps their own per-category table
+(that basis pays from Executive MTD, not from the plan's rules, so there is no rule declaration to
+lay out). A rep with no plan gets no block rather than an empty one.
+
+Cross-references: §6j (the payout structure document this reads) § §COMMCALC-116 (the tier the
+multiplier line shows) § §COMMCALC-113.7 (which plan's declaration applies, and as at when) §
+§19.18 (a registry whose callers do not dereference it is not a fix) § §CORE-01.5 (the section
+register).

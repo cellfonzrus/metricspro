@@ -3387,6 +3387,25 @@ jobs:
         shell: bash
         run: python3 harness_rep_tier_display_lock.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # A REP'S EARNINGS ARE LAID OUT EXACTLY AS THE PLAN DECLARES THEM (index §COMMCALC-117). Its OWN
+  # job rather than a step in another: a shared step's `tail` can hide a verdict, and the rule that
+  # an employee-facing page prints the plan's own words must be readable as itself in the checks list.
+  earnings-as-declared:
+    name: A rep's earnings are laid out exactly as the plan declares them (index §COMMCALC-117)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Run the layout proof (the declaration's order and words, the join on rule identity, a declared item that earned nothing present at zero, an earned rule with no declaration reported, and the reconciliation stated out loud)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_earnings_as_declared.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the layout lock (the declaration carries the join key, there is exactly ONE producer, the browser neither sorts nor re-prices nor re-describes, and nothing filters the declared items by amount)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_earnings_as_declared_lock.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
+
   # THE MONTH REVIEW PACK PROOF (index §COMMCALC-103) proves the pure half — the window and its
   # part-finished-month default, the TWO comparability floors (absolute 0.10 AND half the window
   # median, pinned against the LIVE LuxeLink NY ratios so that exactly October is refused), the

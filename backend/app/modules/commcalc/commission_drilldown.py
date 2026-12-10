@@ -326,6 +326,43 @@ def _sale_line_index(client, org_id, periods, ce):
 
 
 # ── main: per-rep explanation ─────────────────────────────────────────────────────────────────────
+def _as_declared(client, org_id, period, pc):
+    """This rep's figures laid out in the DECLARATION'S order and words, or None. READ-ONLY.
+
+    The declaration is `payout_structure.build_doc` over THIS rep's own plan — the same pure builder
+    that renders the handout, asked for one plan (`plan_id=`), so the statement and the handout print
+    one set of strings rather than two descriptions of one rule. The join and the reconciliation live
+    in `earnings_as_declared`; nothing is described or priced here.
+
+    Returns None when the rep has no plan (there is no declaration to lay anything out against),
+    which keeps the key absent rather than empty for a rep this cannot answer for.
+    """
+    from app.modules.commcalc import commission_engine as ce
+    from app.modules.commcalc import earnings_as_declared as _ead
+    from app.modules.commcalc import payout_structure as _ps
+    from app.modules.commcalc import plan_pay_gate as _pg
+
+    plan_id = (pc or {}).get("plan_id")
+    if not plan_id:
+        return None
+    plans, ready = ce._load_plans(client, org_id)
+    if not ready or not plans:
+        return None
+    try:
+        gate_cfg = _pg.load_gate_config(client, org_id)
+    except Exception:
+        gate_cfg = None          # the code defaults ARE the house rule (mig 260), so this is honest
+    doc = _ps.build_doc(plans, gate_cfg=gate_cfg, plan_id=plan_id)
+    declared = next((p for p in (doc.get("plans") or []) if str(p.get("id")) == str(plan_id)), None)
+    if declared is None:
+        return None
+    return _ead.lay_out(
+        declared, pc.get("rules"),
+        tier_multiplier=pc.get("tier_multiplier"),
+        setup_fee=safe_float(pc.get("setup_fee_comm")),
+        engine_total=pc.get("total_payout"))
+
+
 def explain_rep(client, org_id, period, rep, carrier_mode="plan", identity_map=None):
     """Full 'how was this commission calculated' for ONE rep + period. READ-ONLY.
 
@@ -366,6 +403,16 @@ def explain_rep(client, org_id, period, rep, carrier_mode="plan", identity_map=N
             "store": plan_row.get("store"), "market": plan_row.get("market"), "has_sale_lines": True,
         }
         out["plan_component"] = _annotate_plan_component(out["plan_component"], _dq_cfg)
+        # ★ THE REP'S EARNINGS LAID OUT AS THE PLAN DECLARES THEM (owner 2026-12-09, §COMMCALC-117) ★
+        # Attached HERE, on the one drill-down every per-rep surface already reads, so the screen and
+        # the PDF statement cannot disagree about the layout: one producer, two consumers. Isolated
+        # and graceful — any failure leaves today's shape (no `as_declared` key) untouched, because a
+        # presentation block must never be able to cost a rep their breakdown.
+        try:
+            out["plan_component"]["as_declared"] = _as_declared(
+                client, org_id, period, out["plan_component"])
+        except Exception as _ade:
+            out["note"] = (out.get("note") or "") + f" (as_declared unavailable: {_ade})"
         # PLAN ATTACHED BUT $0 — per-rule 'why' diagnosis. When the plan pays $0 (or EVERY rule matched
         # zero lines), attach the engine's own coverage plan_warnings for this plan + a per-0-match-rule
         # field distribution over this rep's lines. Isolated + graceful: any failure leaves today's shape

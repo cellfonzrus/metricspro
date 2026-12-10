@@ -16,6 +16,7 @@ import {
 import { SortableTh } from '@/components/SortableTh'
 import { RANGE_SORT_FIELDS, REP_SORT_FIELDS } from '../_lib/repIncentiveSort'
 import PlanLineBreakdown from '../_lib/PlanLineBreakdown'
+import AsDeclaredTable, { type AsDeclared } from '../_lib/AsDeclaredTable'
 import { toPlanLine } from '../_lib/planLines'
 import { monthBlocks, monthInput, RANGE_MAX_MONTHS, spanMonths, type RangeRow } from '../_lib/repIncentiveRange'
 import { multimonthOffered, multimonthRows, useMultimonthStatus } from '../_lib/multimonth'
@@ -1468,6 +1469,18 @@ export default function ReportsPage() {
                             </table>
                           </div>
                         </div>
+                      )}
+
+                      {/* YOUR EARNINGS AS THE PLAN DECLARES THEM (owner 2026-12-09, §COMMCALC-117).
+                          The owner's own words: the report "does not clearly give how much comm a
+                          sales rep has earned based on the pdf we generated ... it should be displayed
+                          the same way". This is that layout, served already composed by the one home —
+                          every declared item in the plan's own order, including the ones this rep
+                          earned nothing on. The line detail below STAYS: it answers a different
+                          question (WHICH SALES), and this one answers the owner's (WHICH DECLARED
+                          ITEMS, and how much). */}
+                      {!explainMtd && (
+                        <AsDeclaredTable ad={explainPc?.as_declared as AsDeclared | null} />
                       )}
 
                       {(!explainMtd && explainOk.zero_explanation?.length > 0) && (
