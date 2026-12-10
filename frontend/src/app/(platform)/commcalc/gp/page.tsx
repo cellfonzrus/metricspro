@@ -757,11 +757,14 @@ export default function GPReportPage() {
                   ))}
                 </tbody>
               </table>
+              {/* NO DATABASE NAME IN RENDERED COPY (§19.38 — the infra-names lock caught the
+                  first draft naming the table here). The reader needs to know WHERE the answer
+                  is given, which is the payment-category declaration, not what it is stored in. */}
               <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 5 }}>
-                A payment type is placed by this org&apos;s own declaration row
-                (<code>commcalc.payment_categories</code>). The carrier respells these names each
-                quarter, so a declaration made once goes stale silently — which is why they are
-                listed here with their dollars rather than only counted.
+                A payment type is placed by this company&apos;s own payment-category declaration.
+                The carrier respells these names each quarter, so a declaration made once goes
+                stale silently — which is why they are listed here with their dollars rather than
+                only counted.
               </div>
             </div>
           )}
