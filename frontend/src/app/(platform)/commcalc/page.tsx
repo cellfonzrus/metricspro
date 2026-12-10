@@ -10,6 +10,7 @@ import DrillDownPanel, {
   DrillTileLinks, useDrillTile, type DrillExtraColumn, type DrillPanel, type DrillRow,
 } from '@/components/DrillDownPanel'
 import { GoogleRatingChips, useGoogleRatings } from './_lib/googleRatings'
+import { bandDistribution, kpiTierPct, tierBadge, type StoredTierRow, type TierDisplay } from '@/lib/tierDisplay'
 import { twoPaneColumns, useNarrowViewport } from '@/lib/viewport'
 
 // WHERE EACH OF THESE TILES CAME FROM (index §CORE-17.3v). The server serves a panel per figure it
@@ -34,7 +35,11 @@ import { twoPaneColumns, useNarrowViewport } from '@/lib/viewport'
 const DASH_DRILL_COLUMNS: DrillExtraColumn[] = [
   { header: 'Store', get: (r: DrillRow) => String(r.fields?.store ?? '—'),
     sortValue: (r: DrillRow) => String(r.fields?.store ?? '') },
-  { header: 'Tier', get: (r: DrillRow) => String(r.fields?.tier ?? '—'),
+  // THE BASIS THE PAY WAS SCALED ON, not a stored not-applicable (§COMMCALC-116). A plan tenant's
+  // `tier` is 1.0 — the identity element of a multiplication the plan engine never performs — so
+  // printing it here read as a full score. The panel's rows carry no tier_display of their own, so
+  // the shared reader answers from `tier_source` alone and gives a dash rather than "100%".
+  { header: 'Tier', get: (r: DrillRow) => tierBadge(null, r.fields as StoredTierRow).text,
     sortValue: (r: DrillRow) => Number(r.fields?.tier ?? 0) },
   { header: 'Payout', get: (r: DrillRow) => String(r.fields?.payout ?? '—'),
     sortValue: (r: DrillRow) => Number(r.fields?.payout ?? 0) },
@@ -44,6 +49,9 @@ interface RepRow {
   epay_salesperson: string
   store: string
   tier: number
+  // READ ONLY TO BE REFUSED: `tier_source` is what tells a KPI-tiered tenant's real score from a
+  // plan tenant's 1.0 not-applicable, and `lib/tierDisplay` owns that one predicate (§COMMCALC-116).
+  tier_source?: string | null
   kpis_met: number
   total_payout: number
   subtotal: number
@@ -101,6 +109,10 @@ export default function CommCalcDashboard() {
   // elapsed-ms figure on purpose: reading the clock during render makes the render impure, and the
   // only thing the control needs to know is whether we have stopped following the run.
   const [overdue, setOverdue] = useState(false)
+  // EACH REP'S REAL BANDS, keyed by the feed's own spelling of their name (§COMMCALC-116). Its own
+  // request, like the drill panels beside it: the commissions read is a bare list with nowhere to
+  // hang it, and a failure here costs the badges and never the report.
+  const [tierByRep, setTierByRep] = useState<Record<string, TierDisplay>>({})
 
   useEffect(() => {
     // A new month is a different job: forget our press so the new period's real status is shown.
@@ -132,14 +144,22 @@ export default function CommCalcDashboard() {
     setLoading(true)
     try {
       const enc = encodeURIComponent(period)
-      const [comms, status, dd] = await Promise.all([
+      const [comms, status, dd, tt] = await Promise.all([
         api(`/api/v1/commcalc/commissions/${enc}?org_id=${ORG_ID}`),
         api(`/api/v1/commcalc/calc-status/${enc}?org_id=${ORG_ID}`),
         // The rows behind the tiles (§CORE-17.3v). Its own request because the commissions read is
         // a bare list; a failure here costs the drill links and never the report.
         api(`/api/v1/commcalc/commissions/${enc}/drilldown?org_id=${ORG_ID}`).catch(() => null),
+        // WHICH BANDS EACH REP IS ACTUALLY ON (§COMMCALC-116). Composed on the server by
+        // `plan_tier_targets.tier_display` from the same selectors the pay path bands on — this page
+        // reads it and computes no band, threshold or distance of its own.
+        api(`/api/v1/commcalc/rep-tier-targets/${enc}?org_id=${ORG_ID}`).catch(() => null),
       ])
       setReps(comms || [])
+      setTierByRep(Object.fromEntries(
+        ((tt?.reps || []) as { rep?: string; tier_display?: TierDisplay }[])
+          .filter(r => r.rep && r.tier_display)
+          .map(r => [String(r.rep).trim().toUpperCase(), r.tier_display as TierDisplay])))
       setDrill((dd?.drilldown || {}) as Record<string, DrillPanel>)
       // ONE rule for reconciling our press with the server's word (job-run.settleStatus): a read
       // that is not strictly later than the press may not contradict it.
@@ -171,6 +191,14 @@ export default function CommCalcDashboard() {
 
   // Google store rating chips for the Top Earners list (owner 2026-08-06) — ONE batched call for the
   // ten rows shown, display-only, and completely invisible until the Google Reviews endpoints exist.
+  // THE ONE lookup, and the ONE place a colour is chosen. `tierBadge` decides WHAT is said; the
+  // colour is purely cosmetic and is never allowed to imply a band this page worked out itself.
+  const tierOf = (r: RepRow) =>
+    tierBadge(tierByRep[String(r.epay_salesperson || '').trim().toUpperCase()], r)
+  const badgeClass = (kind: string, r: RepRow) =>
+    kind === 'kpi' ? (r.tier >= 1 ? 'badge-green' : r.tier >= 0.75 ? 'badge-amber' : 'badge-red')
+      : kind === 'bands' ? 'badge-green' : ''
+
   const topReps = reps.slice(0, 10)
   const { ratingsFor: googleFor } = useGoogleRatings(
     topReps.map(r => (r as any).storeops_name || r.epay_salesperson))
@@ -188,11 +216,18 @@ export default function CommCalcDashboard() {
   const totalPayout = reps.reduce((s, r) => s + (r.total_payout || 0), 0)
   const totalActs   = reps.reduce((s, r) => s + (r.premium_acts || 0) + (r.byod_acts || 0), 0)
   const totalUpgrades = reps.reduce((s, r) => s + (r.upgrade_acts || 0), 0)
+  // THE KPI FOLD, and it now REFUSES a row that has no score (§COMMCALC-116). `kpiTierPct`
+  // returns null for a plan tenant's 1.0 not-applicable, so such a row is no longer counted as
+  // full marks in a chart about KPI attainment. The `* 100` lives in `lib/tierDisplay` alone.
   const tierCounts = { 100: 0, 75: 0, 50: 0 } as Record<number, number>
   reps.forEach(r => {
-    const t = Math.round((r.tier || 0.5) * 100)
+    const t = kpiTierPct(r)
+    if (t === null) return
     tierCounts[t] = (tierCounts[t] || 0) + 1
   })
+  // AND THE PLAN TENANT'S OWN DISTRIBUTION, folded from the SERVED band numbers — the panel beside
+  // this one used to be prose, because nothing on this page knew which bands existed.
+  const bandDist = bandDistribution(Object.values(tierByRep))
 
   // THE SERVER'S FOLD, printed as served. The shared offer gate carries NO extra condition here:
   // this page applies no filter, so a tile and its panel are the same population by construction.
@@ -372,11 +407,42 @@ export default function CommCalcDashboard() {
       {/* Tier Distribution + Top Reps */}
       <div style={{ display: 'grid', gridTemplateColumns: twoPaneColumns(280, narrow, 'start'), gap: 16, marginBottom: 24 }}>
         <div className="card">
-          <div style={{ fontWeight: 600, marginBottom: 16 }}>{isBoost ? 'Tier Distribution' : 'Payout Basis'}</div>
-          {!isBoost && (
+          <div style={{ fontWeight: 600, marginBottom: 16 }}>{isBoost ? 'Tier Distribution' : 'Band Distribution'}</div>
+          {/* ★ THE PLAN TENANT'S OWN BANDS (owner 2026-12-09, §COMMCALC-116) ★ This panel used to be
+              prose saying only that KPI tiers do not apply — true, and useless. Every band number
+              below is READ off the served block; the only arithmetic is the count and the bar width. */}
+          {!isBoost && bandDist.map(l => (
+            <div key={l.what} style={{ marginBottom: 14 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)', marginBottom: 6 }}>{l.what}</div>
+              {Array.from({ length: l.of }, (_, i) => i + 1).map(t => (
+                <div key={t} style={{ marginBottom: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>Tier {t} of {l.of}</span>
+                    <span style={{ fontSize: 13, color: 'var(--text2)' }}>{l.counts[String(t)] || 0} reps</span>
+                  </div>
+                  <div style={{ background: 'var(--surface2)', borderRadius: 4, height: 8, overflow: 'hidden' }}>
+                    <div style={{
+                      background: 'var(--accent)', height: '100%', borderRadius: 4,
+                      width: reps.length > 0 ? `${((l.counts[String(t)] || 0) / reps.length) * 100}%` : '0%',
+                      transition: 'width 0.5s',
+                    }} />
+                  </div>
+                </div>
+              ))}
+              {/* NOT folded into tier 1: an unmeasured rep is not on the bottom band, and a chart
+                  that put them there would hide the data gap (§COMMCALC-87.4). */}
+              {l.unmeasured > 0 && (
+                <div style={{ fontSize: 12, color: 'var(--text3)' }}>
+                  {l.unmeasured} rep{l.unmeasured === 1 ? '' : 's'} could not be measured against this
+                  ladder, so no band applies and their pay was not scaled.
+                </div>
+              )}
+            </div>
+          ))}
+          {!isBoost && !bandDist.length && (
             <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.6 }}>
-              Reps on this carrier are paid from their assigned <b>Incentive Plan</b> — the built‑in KPI‑tier
-              multiplier does not apply. Manage pay under{' '}
+              No performance bands are configured on these reps&rsquo; commission plans, so nothing is
+              being re-rated. Manage pay under{' '}
               <a href="/commcalc/payout-plans" style={{ color: 'var(--accent)' }}>Incentive Payout Plans</a>.
             </div>
           )}
@@ -412,7 +478,7 @@ export default function CommCalcDashboard() {
                   <tr>
                     <th>Rep</th>
                     <th>Store</th>
-                    <th>{isBoost ? 'Tier' : 'Basis'}</th>
+                    <th>Tier</th>
                     <th>PA</th>
                     <th>BA</th>
                     <th>UA</th>
@@ -431,14 +497,15 @@ export default function CommCalcDashboard() {
                       <td style={{ color: 'var(--text3)', fontSize: 12 }}>
                         {r.store?.substring(0, 25)}{r.store?.length > 25 ? '…' : ''}
                       </td>
-                      <td>
-                        {isBoost ? (
-                          <span className={`badge ${r.tier >= 1 ? 'badge-green' : r.tier >= 0.75 ? 'badge-amber' : 'badge-red'}`}>
-                            {Math.round((r.tier || 0) * 100)}%
-                          </span>
-                        ) : (
-                          <span className="badge" style={{ background: 'var(--surface2)', color: 'var(--text2)' }}>Plan</span>
-                        )}
+                      {/* ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-116) ★ The cell
+                          used to read "100%" for a KPI tenant and the bare word "Plan" for every
+                          other — which told a plan tenant's rep nothing at all. Both answers now
+                          come from the ONE served block through `lib/tierDisplay`; this file holds
+                          no threshold, no band number and no `tier * 100`. */}
+                      <td title={tierOf(r).title}>
+                        <span className={`badge ${badgeClass(tierOf(r).kind, r)}`}>
+                          {tierOf(r).text}
+                        </span>
                       </td>
                       <td>{r.premium_acts || 0}</td>
                       <td>{r.byod_acts || 0}</td>

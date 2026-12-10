@@ -131,7 +131,19 @@ def ladder_metric(ladder_rows, metrics):
 
 # ── WHERE THIS REP STANDS, AND WHAT THE NEXT BAND COSTS ───────────────────────────────────────────
 def standing(ladder_rows, measurement):
-    """`{basis, value, tier, current, next, to_next_ratio, message}` for ONE rep. PURE.
+    """`{basis, value, tier, current, next, to_next_ratio, top, at_top,
+    to_top_ratio, to_top_pct, of, message}`. PURE. `of` is how many bands the ladder has, so
+    "tier 2" is never shown without its "of 3" — a band number without its denominator is the same
+    half-fact as a KPI score of "0". `to_top_pct` is the share of the way to the top band, served so
+    that no rep-facing progress bar is computed twice and disagrees with itself.
+
+    ★ `top` / `at_top` / `to_top_ratio` ANSWER THE OWNER'S 2026-12-09 ASK ★ — *"the employee
+    dashboard shoudl show them how far they are from reaching teh top tier"*. `top` is
+    `plan_productivity.select_top_tier`'s band, never a comparison written here; `at_top` is True
+    only for a rep the pay path's own selector put ON that band, and `to_top_ratio` is None whenever
+    there is nothing honest to put there — for an unmeasured rep (no figure to measure a distance
+    from) and for a rep already at the top (whose distance is not 0, it does not exist). `top` itself
+    IS given to an unmeasured rep, because the highest band is a fact about the plan.
 
     `measurement` is a `plan_productivity.measure()` result — passed in whole, so the BASIS this
     surface shows is the same object the pay path banded on and cannot drift from it.
@@ -144,14 +156,20 @@ def standing(ladder_rows, measurement):
     rows = list(ladder_rows or ())
     if not rows:
         return {"basis": NO_LADDER, "value": None, "tier": None, "current": None, "next": None,
-                "to_next_ratio": None, "message": NO_LADDER_MESSAGE}
+                "to_next_ratio": None, "top": None, "at_top": None, "to_top_ratio": None,
+                "to_top_pct": None, "of": 0, "message": NO_LADDER_MESSAGE}
     m = measurement or {}
     basis, value = m.get("basis"), m.get("value")
+    top, _twhy = PP.select_top_tier(rows, value, basis)
     if not PP.basis_is_measured(basis) or value is None:
         return {"basis": basis, "value": None, "tier": None, "current": None,
                 # The FIRST band is still named, because "what would I have to reach" is answerable
                 # even when "where am I" is not, and a rep with a data gap still deserves the target.
                 "next": rows[0], "to_next_ratio": None,
+                # …and so is the LAST one. `at_top` stays None rather than False: we do not know
+                # whether they are on it, and False would be an assertion we cannot make.
+                "top": top, "at_top": None, "to_top_ratio": None, "to_top_pct": None,
+                "of": len(rows),
                 "message": (m.get("reason") or NOT_MEASURED_MESSAGE)}
     # ★ THE BAND IS CHOSEN BY THE PAY PATH'S OWN SELECTOR, NEVER BY A COMPARISON HERE ★
     # `select_tier` is the function that decides which band a figure lands in for PAY, and
@@ -167,11 +185,37 @@ def standing(ladder_rows, measurement):
         return {"basis": PP.BELOW_LOWEST_TIER, "value": value, "tier": None, "current": None,
                 "next": rows[0],
                 "to_next_ratio": _round_up_gap(rows[0].get("min_ratio"), value),
+                "top": top, "at_top": False,
+                "to_top_ratio": _round_up_gap((top or {}).get("min_ratio"), value),
+                "to_top_pct": _top_share(top, value), "of": len(rows),
                 "message": PP.REASONS[PP.BELOW_LOWEST_TIER]}
+    _at_top = bool(top) and cur.get("tier") == top.get("tier")
     return {"basis": PP.MEASURED, "value": value, "tier": cur.get("tier"), "current": cur,
             "next": nxt,
             "to_next_ratio": (_round_up_gap(nxt.get("min_ratio"), value) if nxt else None),
+            "top": top, "at_top": _at_top,
+            # NOT 0.0 for a rep already there: a distance of zero reads as a target they have yet to
+            # hit. They have no distance to the top, which is a different fact and is spelled None.
+            "to_top_ratio": (None if _at_top else _round_up_gap((top or {}).get("min_ratio"), value)),
+            "to_top_pct": (1.0 if _at_top else _top_share(top, value)),
+            "of": len(rows),
             "message": PP.REASONS[PP.MEASURED]}
+
+
+def _top_share(top, value):
+    """How far along to the TOP band, 0..1, or None when it cannot be said. PURE.
+
+    A progress bar is the one thing a rep-facing surface is most tempted to work out for itself, and
+    the moment two surfaces do it they disagree about what "nearly there" means. It lives here, with
+    the band it is a share of. A single-band ladder has a top threshold of 0 and nothing to climb, so
+    a measured rep on it is simply ALL the way there — not a division by zero, and not 0%.
+    """
+    thr, val = _num((top or {}).get("min_ratio")), _num(value)
+    if thr is None or val is None:
+        return None
+    if thr <= 0:
+        return 1.0
+    return round(min(1.0, max(0.0, val / thr)), 4)
 
 
 def _round_up_gap(threshold, value):
@@ -355,3 +399,134 @@ def unmeasured_roster(rep_standings):
                         f"{len(rows)} of {total} reps could not be measured against this plan's "
                         f"performance bands, so their pay was not scaled and they were neither "
                         f"rewarded nor penalised by it. Each is named with the reason.")}
+
+
+# ── WHAT TIER AM I ON, IN WORDS — THE ONE HOME FOR THE ANSWER NINE SURFACES WERE GUESSING ────────
+#: The THREE answers, because there are three cases and no surface may decide which it is in.
+DISPLAY_BANDS = "bands"          # a plan tenant with ratio ladders: one band per ladder
+DISPLAY_KPI = "kpi"              # a KPI-tiered tenant: the stored `tier` IS a score, shown as one
+DISPLAY_NO_LADDER = "no_ladder"  # a plan tenant with no ladders: SAID SO, never a number
+
+#: The `tier_source` a PLAN-mode `rep_commissions` row carries. Spelled once, and deliberately the
+#: same literal `payout_slice_evidence.PLAN_MODE_TIER_SOURCE` already uses for the same fact.
+PLAN_TIER_SOURCE = "plan"
+
+#: Said when the plan tenant's stored `tier` is asked to stand in for a score it never was.
+NOT_A_SCORE_MESSAGE = (
+    "This commission plan does not score reps out of a total, so there is no percentage to show. "
+    "The bands below are what the plan actually pays on.")
+
+NO_BANDS_BADGE = "No bands"
+
+
+def _first_word(text, fallback):
+    w = str(text or "").strip().split()
+    return w[0] if w else fallback
+
+
+def _band_display(what, st, *, kind, metric_label=None):
+    """ONE ladder's standing, in words. PURE. Every sentence here comes from `plan_productivity`."""
+    cur = st.get("current") or {}
+    nxt = st.get("next") or {}
+    top = st.get("top") or {}
+    measured = PP.basis_is_measured(st.get("basis"))
+    pays_with = PAYS_WITH[kind]
+    return {
+        "what": what,
+        "short": _first_word(what, "Productivity"),
+        "metric_label": metric_label,
+        "kind": kind,
+        "basis": st.get("basis"),
+        "measured": bool(measured),
+        # `tier` is None for a rep the ladder could not measure AND for a measured rep under every
+        # band — two different facts, told apart by `basis`, never by a 0 in this field.
+        "tier": st.get("tier"),
+        "of": st.get("of") or None,
+        "label": (cur.get("label") if measured else None),
+        "pays_with": pays_with,
+        "pays": (cur.get(pays_with) if measured else None),
+        "value": st.get("value"),
+        "next": (nxt or None),
+        "to_next_ratio": st.get("to_next_ratio"),
+        "top": (top or None),
+        "at_top": st.get("at_top"),
+        "to_top_ratio": st.get("to_top_ratio"),
+        "to_top_pct": st.get("to_top_pct"),
+        "message": st.get("message"),
+    }
+
+
+def tier_display(rep_row, *, stored_tier=None, tier_source=None):
+    """THE answer to "what tier is this rep on", for every surface that shows one. PURE.
+
+    OWNER ASK (2026-12-09): *"teh rep commision is showing 100% as thier tier on luxelink it shoudl
+    show whioch accessory tier they fall under and which activatiomn tier they fall under"*.
+
+    ★ WHY THIS IS A SHARED ANSWER AND NOT NINE REPAIRED STRINGS ★
+    `calculator.py` writes `tier: 1.0, tier_source: 'plan'` for a PLAN tenant, under its own comment
+    "A PLAN TENANT IS NOT KPI-TIERED". That 1.0 is the identity element of a multiplication the plan
+    engine never performs — the platform saying *this question does not apply here*. Nine surfaces
+    printed it as `round(tier * 100) + '%'`, so a LuxeLink rep read "tier 100%" where there was no
+    score at all, while their REAL standing sat measured on one page nobody sends them to. A surface
+    cannot be trusted to tell the three cases apart, so it does not get to: it reads `kind`.
+
+    `rep_row` is a `router.rep_tier_targets` rep row — `standing` plus `rule_standings`, each of them
+    a `standing()` result. Nothing is re-measured here and no threshold is compared: every band
+    number, payout and distance already came out of `plan_productivity`'s own selectors.
+
+    `stored_tier` / `tier_source` are the `rep_commissions` columns. A `tier_source` that is absent,
+    or that is this module's `PLAN_TIER_SOURCE`, NEVER yields a percentage — unknown provenance is
+    not a licence to print the stored number.
+    """
+    row = rep_row or {}
+    pw = dict(row.get("standing") or {})
+    rules = list(row.get("rule_standings") or ())
+    bands = []
+    if pw.get("basis") != NO_LADDER:
+        bands.append(_band_display(
+            str((row.get("metric") or {}).get("label") or "Productivity"),
+            pw, kind=PLAN_WIDE, metric_label=(row.get("metric") or {}).get("label")))
+    for rs in rules:
+        st = dict((rs or {}).get("standing") or {})
+        if st.get("basis") == NO_LADDER:
+            continue
+        bands.append(_band_display(str(rs.get("rule") or "Rule"), st, kind=RULE_SCOPED,
+                                   metric_label=(rs.get("metric") or {}).get("label")))
+
+    is_plan = (not tier_source) or str(tier_source).strip().lower() == PLAN_TIER_SOURCE
+    if not is_plan:
+        # ★ A KPI-TIERED TENANT KEEPS THE PERCENTAGE IT ALWAYS HAD ★ The stored tier IS a score
+        # there (`tier_source` 'dlar' — scored off the carrier's own KPI rows), so taking it away
+        # would be this fix breaking the tenant it was never about. Every feature is for every
+        # tenant, and so is every repair.
+        _pct = PP._f(stored_tier, None)
+        _txt = (f"{round(_pct * 100)}%" if _pct is not None else "—")
+        return {"kind": DISPLAY_KPI, "badge": _txt,
+                "headline": f"KPI tier {_txt}.", "bands": bands,
+                "stored_tier": _pct, "tier_source": tier_source,
+                "message": None, "plan_name": row.get("plan_name")}
+
+    if not bands:
+        return {"kind": DISPLAY_NO_LADDER, "badge": NO_BANDS_BADGE,
+                "headline": NO_LADDER_MESSAGE, "bands": [],
+                "stored_tier": PP._f(stored_tier, None), "tier_source": tier_source,
+                "message": NO_LADDER_MESSAGE, "plan_name": row.get("plan_name")}
+
+    badge = " · ".join(
+        f"{b['short']} {b['tier'] if b['tier'] is not None else '—'}/{b['of'] or '—'}"
+        for b in bands)
+    parts = []
+    for b in bands:
+        if b["measured"] and b["tier"] is not None:
+            _v = b["value"]
+            parts.append(f"{b['what']} tier {b['tier']} of {b['of']}"
+                         + (f" at {round(float(_v), 2):g}" if _v is not None else "")
+                         + (" — the top band" if b["at_top"] else
+                            (f", {round(float(b['to_top_ratio']), 2):g} from the top band "
+                             f"({(b.get('top') or {}).get('tier')} of {b['of']})"
+                             if b.get("to_top_ratio") is not None else "")))
+        else:
+            parts.append(f"{b['what']}: not measured — {b['message']}")
+    return {"kind": DISPLAY_BANDS, "badge": badge, "headline": " ".join(p.rstrip(".") + "." for p in parts),
+            "bands": bands, "stored_tier": PP._f(stored_tier, None), "tier_source": tier_source,
+            "message": NOT_A_SCORE_MESSAGE, "plan_name": row.get("plan_name")}

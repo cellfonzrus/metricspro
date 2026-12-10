@@ -5,6 +5,7 @@ import { usePeriod } from '@/lib/period-context'
 import { SendReportButton } from '@/lib/send-report'
 import { ExportButtons, type ExportPayload } from '@/lib/export'
 import { buildCommissionExport, payloadToCsv, repLabel, type CommissionExportInput, type CommissionTab } from '../_lib/commissionExport'
+import { kpiTierPct, tierBadge, type TierDisplay } from '@/lib/tierDisplay'
 import { useAuth } from '@/lib/auth-context'
 import { carrierMode, payoutRefused } from '@/lib/rbac'
 import StandardFilterBar from '@/components/StandardFilterBar'
@@ -173,6 +174,9 @@ export default function ReportsPage() {
   const [linking, setLinking] = useState(false)
   // §CORE-17.3v — the rows behind each figure, served beside the bare-list commissions read.
   const [drill, setDrill] = useState<Record<string, DrillPanel>>({})
+  // WHICH BANDS EACH REP IS ON (§COMMCALC-116), keyed by the feed's own spelling. Its own request,
+  // like the drill panels: a failure costs the Tier cell its words and never the report.
+  const [tierByRep, setTierByRep] = useState<Record<string, TierDisplay>>({})
 
   useEffect(() => {
     api(`/api/v1/commcalc/commissions/${encodeURIComponent(period)}?org_id=${ORG_ID}`)
@@ -185,6 +189,12 @@ export default function ReportsPage() {
     // bare list; a failure here costs the drill links and never the report.
     api(`/api/v1/commcalc/commissions/${encodeURIComponent(period)}/drilldown?org_id=${ORG_ID}`)
       .then(d => setDrill((d?.drilldown || {}) as Record<string, DrillPanel>)).catch(() => setDrill({}))
+    api(`/api/v1/commcalc/rep-tier-targets/${encodeURIComponent(period)}?org_id=${ORG_ID}`)
+      .then(d => setTierByRep(Object.fromEntries(
+        ((d?.reps || []) as { rep?: string; tier_display?: TierDisplay }[])
+          .filter(r => r.rep && r.tier_display)
+          .map(r => [String(r.rep).trim().toUpperCase(), r.tier_display as TierDisplay]))))
+      .catch(() => setTierByRep({}))
   }, [period])
 
   // Incentive plans available to attach (pick-don't-type). Fetched once; drives the dropdown shown when
@@ -361,6 +371,19 @@ export default function ReportsPage() {
   }, [filtered, currentRep, hasGoogle, googleFor])
   // Show the Installment column only when a rep actually has multi-month / Total-carrier pay (keeps the
   // Boost view unchanged). residual_installment_comm + carrier_statement_comm are already inside Payout.
+  // repLabel(row) → the Tier cell's words, built exactly as ratingByRep is and from the SAME served
+  // block the screen shows, so the export is WYSIWYG here too (§COMMCALC-116).
+  const tierTextByRep = useMemo(() => {
+    const out: Record<string, string> = {}
+    const add = (r?: Rep) => {
+      if (!r) return
+      const label = r.storeops_name || r.epay_salesperson
+      out[label] = tierBadge(tierByRep[String(r.epay_salesperson || '').trim().toUpperCase()], r).text
+    }
+    filtered.forEach(add)
+    add(currentRep)
+    return Object.keys(out).length ? out : undefined
+  }, [filtered, currentRep, tierByRep])
   const instOf = (r: Rep) => (r.residual_installment_comm || 0) + (r.carrier_statement_comm || 0)
   const hasInstallment = filtered.some(r => instOf(r) !== 0)
 
@@ -390,7 +413,7 @@ export default function ReportsPage() {
   // READ-PATH ONLY — no rate, tier, plan rule or stored payout is touched.
   const exportInput = (): CommissionExportInput => ({
     tab: tab as CommissionTab, period, isBoost, reps, filtered, currentRep: currentRep || null,
-    filt, cfg, chargebacks, hasInstallment, ratingByRep,
+    filt, cfg, chargebacks, hasInstallment, ratingByRep, tierTextByRep,
     multimonthRowsFor: (s: number, r: number) => multimonthRows(mmStatus, s, r),
   })
   // the MONTH RANGE tab exports what it shows: one row per rep per month + each month's subtotal + the total
@@ -627,10 +650,18 @@ export default function ReportsPage() {
     return out
   }, [explainMm])
 
-  function TierBadge({ tier }: { tier: number }) {
-    const pct = Math.round((tier || 0) * 100)
-    const cls = pct >= 100 ? 'badge-green' : pct >= 75 ? 'badge-amber' : 'badge-red'
-    return <span className={`badge ${cls}`}>{pct}%</span>
+  // ★ WHICH BANDS THIS REP IS ON (owner 2026-12-09, §COMMCALC-116) ★ This badge printed
+  // `Math.round((tier || 0) * 100)%` for every tenant, so a plan tenant's stored 1.0 — the identity
+  // element of a multiplication the plan engine never performs — read as a full 100% score. It now
+  // takes the ROW and asks the shared reader, which answers with the rep's real bands when the
+  // server composed them, the KPI score when that is what the stored tier is, and a dash otherwise.
+  // The colour is cosmetic and is only applied where there IS a score to colour.
+  function TierBadge({ r }: { r: Rep }) {
+    const b = tierBadge(tierByRep[String(r.epay_salesperson || '').trim().toUpperCase()], r)
+    const pct = kpiTierPct(r)
+    const cls = b.kind !== 'kpi' ? (b.kind === 'bands' ? 'badge-green' : '')
+      : pct !== null && pct >= 100 ? 'badge-green' : pct !== null && pct >= 75 ? 'badge-amber' : 'badge-red'
+    return <span className={`badge ${cls}`} title={b.title}>{b.text}</span>
   }
 
   return (
@@ -759,7 +790,7 @@ export default function ReportsPage() {
                         style={{ fontSize: 11, textDecoration: 'none' }}>🔬</a>}
                     </td>
                     <td style={{ color: 'var(--text3)', fontSize: 12 }}>{r.store?.substring(0, 25)}</td>
-                    <td><TierBadge tier={r.tier} /></td>
+                    <td><TierBadge r={r} /></td>
                     <td style={{ fontSize: 12 }}>{r.kpis_met}/{r.total_kpis}</td>
                     <td>{r.premium_acts}</td>
                     <td>{r.byod_acts}</td>
@@ -853,7 +884,7 @@ export default function ReportsPage() {
                   <div className="card" style={{ textAlign: 'center' }}>
                     <div style={{ fontSize: 28, fontWeight: 700 }}>
                       <span style={{ color: currentRep.tier >= 1 ? 'var(--c-fg-16a34a)' : currentRep.tier >= 0.75 ? 'var(--c-fg-d97706)' : 'var(--c-fg-dc2626)' }}>
-                        {Math.round((currentRep.tier || 0) * 100)}%
+                        {kpiTierPct(currentRep) !== null ? `${kpiTierPct(currentRep)}%` : '—'}
                       </span>
                     </div>
                     <div style={{ color: 'var(--text2)', fontSize: 12 }}>Tier Multiplier · {currentRep.kpis_met}/{currentRep.total_kpis} KPIs</div>
@@ -999,7 +1030,7 @@ export default function ReportsPage() {
                       <td style={{ textAlign: 'right' }}>{fmt(currentRep.subtotal)}</td>
                     </tr>
                     <tr style={{ fontWeight: 700 }}>
-                      <td colSpan={3}>× {Math.round((currentRep.tier || 0) * 100)}% Tier</td>
+                      <td colSpan={3}>× {tierBadge(tierByRep[String(currentRep.epay_salesperson || '').trim().toUpperCase()], currentRep).text} Tier</td>
                       <td style={{ textAlign: 'right', color: 'var(--accent)' }}>{fmt(currentRep.total_payout)}</td>
                     </tr>
                   </tbody>

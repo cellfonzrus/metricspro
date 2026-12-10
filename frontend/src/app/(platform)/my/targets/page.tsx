@@ -29,6 +29,13 @@ type Band = {
 type Standing = {
   basis: string; value: number | null; tier: number | null
   current: Band | null; next: Band | null; to_next_ratio: number | null; message: string
+  // ★ THE TOP BAND AND THE DISTANCE TO IT (owner 2026-12-09, §COMMCALC-116) ★ All four are SERVED:
+  // `to_top_pct` is the bar's own width, so a progress bar is never computed twice and never ends up
+  // disagreeing with itself. `at_top` is null for a rep the ladder could not measure — not false,
+  // which would assert something nobody knows.
+  of?: number
+  top?: Band | null; at_top?: boolean | null
+  to_top_ratio?: number | null; to_top_pct?: number | null
 }
 type RuleStanding = {
   rule_id: string; rule: string | null; metric_key: string | null
@@ -44,6 +51,8 @@ type RepRow = {
   standing: Standing
   boxes_for_next_tier: number | null
   more_boxes_needed: number | null
+  boxes_for_top_tier?: number | null
+  more_boxes_to_top?: number | null
   rule_standings: RuleStanding[]
 }
 type Ladder = {
@@ -338,6 +347,38 @@ export default function MyTargetsPage() {
                   You are on the top tier. Everything you earn this month goes up by{' '}
                   {mine.standing.current ? pays(mine.standing.current) : '—'}.
                 </p>
+              )}
+              {/* ★ HOW FAR TO THE **TOP** TIER (owner 2026-12-09, §COMMCALC-116) ★ The panel above
+                  has always named the NEXT band; nothing could name the LAST one, so a rep three
+                  bands down could not see what they were climbing towards. The band, the distance,
+                  the box target and the bar's width are all served by
+                  `plan_tier_targets.standing` — this page compares no threshold of its own. */}
+              {!!mine.standing.top && mine.standing.at_top === false && (
+                <div style={{ marginTop: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 5 }}>
+                    <span>
+                      Top tier is <strong>tier {mine.standing.top.tier} of {mine.standing.of ?? '—'}</strong>
+                      {' '}({pays(mine.standing.top)})
+                    </span>
+                    <span style={{ color: 'var(--text2)' }}>
+                      {mine.more_boxes_to_top != null
+                        ? `${mine.more_boxes_to_top} more ${mine.more_boxes_to_top === 1 ? 'box' : 'boxes'}`
+                        : `${mine.standing.to_top_ratio} to go`}
+                    </span>
+                  </div>
+                  <div style={{ background: 'var(--surface2)', borderRadius: 4, height: 10, overflow: 'hidden' }}>
+                    <div style={{
+                      background: 'var(--accent)', height: '100%', borderRadius: 4,
+                      width: `${Math.round((mine.standing.to_top_pct ?? 0) * 1000) / 10}%`,
+                      transition: 'width 0.5s',
+                    }} />
+                  </div>
+                  {mine.boxes_for_top_tier != null && (
+                    <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 4 }}>
+                      That is {mine.boxes_for_top_tier} boxes in total on your scheduled hours this month.
+                    </div>
+                  )}
+                </div>
               )}
             </>
           ) : (
