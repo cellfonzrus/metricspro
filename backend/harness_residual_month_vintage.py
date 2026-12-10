@@ -39,16 +39,27 @@ WHAT THIS SECTION LOCKS, and why each check exists rather than being obvious:
   §J15-J17 ON THE SCREEN. A figure that exists only in the payload has not been delivered.
   §J18     the negative control — the sweep can go red.
 """
-import io
 import os
 import re
 import sys
-import tokenize
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from app.modules.commcalc import dlar_sweep as ds          # noqa: E402
+# THE ONE HOME for "the code of a Python source, without its comments and strings" (§CORE-32,
+# `harnesslib.py_code_only`). A private tokenize loop here was BLIND TO f-STRINGS — PEP 701 made an
+# f-string stop being one STRING token, so on 3.12+ its fragments survive as code while CI's 3.11
+# strips them, and `harness_py_string_reader_lock` fails the build for exactly that. A lock must read
+# CODE and not the prose that explains the defect, and every file here quotes the rule it broke.
+import harnesslib as _hl  # noqa: E402
+
+code_only = _hl.py_code_only
+
+# `dlar_sweep` is DELIBERATELY NOT IMPORTED. It pulls in `requests` and BeautifulSoup — which is the
+# very reason the vintage family was carved out of it — so importing it here would make this lock
+# need a dependency install, and `harness_ci_pipefail_lock` fails the build for exactly that. The
+# claims about that module (§J5, §J6) are SOURCE-TEXT claims and are stronger read than executed: a
+# passing `dlar_sweep.rows_vintage(...)` call proves the name resolves, not that there is one home.
 from app.modules.commcalc import gp_report                 # noqa: E402
 
 # A LOCK MUST FAIL, NOT RAISE. An ImportError tells a reader the subject is broken without telling
@@ -76,20 +87,6 @@ def section(t):
 
 def src(rel):
     return open(os.path.join(HERE, rel), encoding="utf-8", errors="replace").read()
-
-
-def code_only(text):
-    """`text` with comments and string literals removed, so a lock reads CODE and not the prose that
-    EXPLAINS the defect. Every file here quotes the rule it used to break."""
-    out = []
-    try:
-        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
-            if tok.type in (tokenize.COMMENT, tokenize.STRING):
-                continue
-            out.append(tok.string)
-    except Exception:
-        return text
-    return "\n".join(out)
 
 
 try:
