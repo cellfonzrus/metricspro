@@ -66,13 +66,19 @@ export default function PlanAssignmentAuditPage() {
   const [filt, setFilt] = useState<StandardFilterValue>(emptyStandardFilter())
   const [onlyFlagged, setOnlyFlagged] = useState(false)
 
+  // ★ THE ANSWER IS DATED, SO THE REQUEST CARRIES THE MONTH (owner 2026-12-09, §COMMCALC-113) ★
+  // This screen asked `is_active` alone, so all through a cutover it kept naming the RETIRED plan as
+  // a rep's plan — which is the complaint that opened §COMMCALC-113. The server dates the question
+  // and respells the picker's `YYYY-MM` itself; blank = this month.
   const load = useCallback(() => {
     setBusy(true); setErr('')
-    api(`/api/v1/commcalc/commission-plans/assignment-audit?org_id=${ORG_ID}`)
+    const per = (filt.period || '').trim()
+    api(`/api/v1/commcalc/commission-plans/assignment-audit?org_id=${ORG_ID}`
+      + (per ? `&period=${encodeURIComponent(per)}` : ''))
       .then(setData)
       .catch(e => setErr(String(e?.message || e)))
       .finally(() => setBusy(false))
-  }, [])
+  }, [filt.period])
 
   useEffect(() => { load() }, [load])
 
@@ -104,8 +110,8 @@ export default function PlanAssignmentAuditPage() {
 
       <div className="card" style={{ marginBottom: 14 }}>
         <StandardFilterBar
-          value={filt} onChange={setFilt} periodMode="none"
-          show={{ period: false, stores: true, markets: true, reps: true }}
+          value={filt} onChange={setFilt} periodMode="month"
+          show={{ period: true, stores: true, markets: true, reps: true }}
           storeOptions={opts.stores} marketOptions={opts.markets} repOptions={opts.reps}
           right={
             <>
@@ -118,6 +124,16 @@ export default function PlanAssignmentAuditPage() {
           }
         />
       </div>
+
+      {/* WHICH DAY THIS ANSWER WAS ASKED ABOUT. A dated answer that hides its date is the next
+          version of the defect above: the reader cannot tell a cutover from a mis-assignment. */}
+      {data?.period && (
+        <div className="card" style={{ marginBottom: 14, fontSize: 13, color: 'var(--text2)' }}>
+          Plans resolved <b>as at {data.as_of || `the end of ${data.period}`}</b> (
+          <b>{data.period}</b>). A plan whose dates do not cover that day is excluded even when it is
+          still switched on &mdash; a retired plan stays on so its multi-month instalments pay to term.
+        </div>
+      )}
 
       {err && <div className="card" style={{ borderLeft: '4px solid var(--red)', marginBottom: 14, fontSize: 13 }}>{err}</div>}
       {data && !data.ready && (

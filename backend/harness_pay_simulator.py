@@ -156,7 +156,10 @@ def run_parity():
     ok = True
     for name, rules, tiers, extra, inputs, expected in SCENARIOS:
         client = FakeClient(_plan_tables(rules, tiers, extra))
-        plan, ready, reason = ps._resolve_my_plan(client, ORG, REP, STORE, "NY")
+        # `period` is REQUIRED since 2026-12-10 (index §COMMCALC-113.7): this resolver picks the
+        # plan a projection is PRICED from, and it asked no date — so through a cutover it quoted
+        # the retired plan. The harness passes the same period it then simulates.
+        plan, ready, reason = ps._resolve_my_plan(client, ORG, REP, STORE, "NY", period=PERIOD)
         assert plan is not None, f"{name}: no plan resolved ({reason})"
 
         # 1. the simulator's own answer (the thing the endpoint returns)

@@ -26,7 +26,7 @@ so a number here cannot drift from what a recalculation would produce.
 from app.modules.commcalc.calculator import safe_float
 from app.modules.commcalc import commission_engine
 from app.modules.commcalc.commission_engine import (
-    _load_plans, _read_sales, _resolve_plan_for, _read_store_market, _read_employee_roles,
+    _load_plans, _read_sales, resolve_plan_for_period, _read_store_market, _read_employee_roles,
     _canon_person, _rule_matches, _activation_buckets,
 )
 from app.modules.commcalc.gp_report import is_voided as _is_voided
@@ -91,9 +91,14 @@ def _multimonth_hit(row, scheds):
     return None
 
 
-def _rep_context(client, org_id, rows, plans):
-    """({rep_upper -> plan}, {rep_upper -> store}) using the SAME assignment precedence the money path
-    uses (employee > role > store > market > default)."""
+def _rep_context(client, org_id, rows, plans, period):
+    """({rep_upper -> plan}, {rep_upper -> store}) using the SAME assignment precedence AND THE SAME
+    PERIOD the money path uses (employee > role > store > market > default, as at the period's day).
+
+    `period` is REQUIRED. This preview tells an admin which plan each rep is on before a rule change
+    is applied, so a dateless pick here reports the blast radius of the WRONG plan — and on a tenant
+    mid-cutover that is precisely the plan being retired. One home: `resolve_plan_for_period`
+    (index §COMMCALC-113, extended 2026-12-10)."""
     store_market = _read_store_market(client, org_id)
     role_by_rep = _read_employee_roles(client, org_id)
     by_rep_store, plan_by_rep = {}, {}
@@ -106,8 +111,8 @@ def _rep_context(client, org_id, rows, plans):
             by_rep_store[k] = (rep, str(r.get("store", "") or "").strip())
     for k, (rep, store) in by_rep_store.items():
         market = store_market.get(store.lower()) or store_market.get(store.split(" ")[0].lower(), "")
-        plan_by_rep[k] = _resolve_plan_for(rep, store, market, plans,
-                                           rep_role=role_by_rep.get(_canon_person(rep)))
+        plan_by_rep[k] = resolve_plan_for_period(rep, store, market, plans, period,
+                                                 rep_role=role_by_rep.get(_canon_person(rep)))
     return plan_by_rep, {k: v[1] for k, v in by_rep_store.items()}
 
 
@@ -343,7 +348,7 @@ def pay_warnings(client, org_id, period, max_groups=MAX_WARN_GROUPS):
     rows = _valid_sales(client, org_id, period)
     if not rows:
         return []
-    plan_by_rep, store_by_rep = _rep_context(client, org_id, rows, plans)
+    plan_by_rep, store_by_rep = _rep_context(client, org_id, rows, plans, period)
     sched_by_plan = _load_sale_schedules(client, org_id)
 
     # The activation bucket comes from the tenant's OWN classification config (mig 213 + 224) — the same

@@ -110,3 +110,65 @@ class TestMultiTenant:
                                                         for a in p["assignments"]]} for p in PLANS]
         as_of = ce.period_as_of("December 2026")[0]
         assert ce.plans_on_basis(renamed, "exec_mtd", as_of) == []
+
+
+class TestTheShowingPathsAskTheSameQuestion:
+    """THE SECOND HALF OF THE SAME CLASS (owner 2026-12-09: *"based on this the what will i make
+    shoudl also change given the new commission structure"*).
+
+    The paths above PAY. Five more only SHOW — and a plan selection made for showing is a plan
+    selection: the Pay Simulator answers an employee *"what will I make"* in dollars. Measured live
+    on LuxeLink December 2026 before anything was written, the simulator quoted 24 of 36 reps a plan
+    retired on 30 November; in November it quoted 11 reps a plan that did not start until 1 December.
+
+    `resolve_plan_for_period` is the one home: a caller passes the PERIOD, never a derived day.
+    """
+
+    def test_the_owners_instance_december_is_the_new_plan(self):
+        plan = ce.resolve_plan_for_period("KELLIE, MARK", "", "NY", PLANS, "December 2026")
+        assert plan["name"] == "LuxeLink Performance Plan"
+
+    def test_november_is_still_the_old_plan(self):
+        """The control. This dates the question; it does not prefer the newest plan."""
+        plan = ce.resolve_plan_for_period("KELLIE, MARK", "", "NY", PLANS, "November 2026")
+        assert plan["name"] == "NY / Luxelink Comp"
+
+    def test_it_is_the_dated_resolver_and_not_a_second_ranking_loop(self):
+        for period in ("December 2026", "November 2026", "October 2026", "2026-12", ""):
+            assert ce.resolve_plan_for_period("KELLIE, MARK", "", "NY", PLANS, period) == \
+                ce._resolve_plan_for("KELLIE, MARK", "", "NY", PLANS,
+                                     as_of=ce.period_as_of(period)[0])
+
+    def test_a_period_that_names_no_month_is_undated_not_guessed(self):
+        """Index §CORE-66: '2026-12' parses to a month but NAMES none, and a period that cannot be
+        bounded restores the pre-dated answer rather than having a day invented for it."""
+        plan = ce.resolve_plan_for_period("KELLIE, MARK", "", "NY", PLANS, "2026-12")
+        assert plan["name"] == "NY / Luxelink Comp"
+
+    def test_explain_still_reaches_the_real_matcher_through_the_one_home(self):
+        """The audit screen and the drill-down need the nearest-miss list, so the home must not
+        narrow what the resolver returns."""
+        res = ce.resolve_plan_for_period("KELLIE, MARK", "", "NY", PLANS, "December 2026",
+                                         explain=True)
+        assert res["considered"] is not None
+        assert (res["winner"] or {})["plan_name"] == "LuxeLink Performance Plan"
+
+    def test_it_refuses_a_caller_that_brings_its_own_day(self):
+        """A caller holding an `as_of` is a caller holding the second copy of the derivation — the
+        exact shape that let five paths drift. The home refuses rather than silently preferring one.
+        """
+        with pytest.raises(TypeError):
+            ce.resolve_plan_for_period("KELLIE, MARK", "", "NY", PLANS, "December 2026",
+                                       as_of="2026-11-30")
+
+    def test_the_near_miss_diagnosis_takes_the_day_it_is_standing_in(self):
+        """`preview` already has the day. A near-miss list that names a RETIRED plan hands a manager
+        an assignment to 'fix' that is already correct."""
+        assert "as_of" in ce._unassigned_diagnosis.__code__.co_varnames
+
+    def test_a_tenant_that_has_dated_nothing_is_unchanged_on_the_showing_paths(self):
+        """Every tenant (owner directive 2026-10-30)."""
+        undated = [_plan("House A", scope="market", value="NY"), _plan("House B", scope="default")]
+        for period in ("December 2026", "November 2026", "2026-12", ""):
+            assert ce.resolve_plan_for_period("ANY, ONE", "", "NY", undated, period)["name"] == \
+                "House A"

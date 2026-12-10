@@ -65435,6 +65435,89 @@ and RULE TWO controls) and `tests/integration/test_plan_dates_bind_exec_mtd_over
 `_resolve_plan_by_rep` over the database double — the predicate was never wrong, so only an
 integration test reaches this defect).
 
+### §COMMCALC-113.7 THE SECOND HALF OF THE SAME CLASS — the paths that SHOW (owner 2026-12-09, shipped 2026-12-10)
+
+Owner, verbatim, in the message that also asked for the tier bands (§COMMCALC-116): *"based on this
+the what will i make shoudl also change given the new commission structure"*.
+
+§113.1–.6 fixed the four paths that PAY. They left the paths that only SHOW, and **a plan selection
+made for showing is a plan selection**: the Pay Simulator answers an employee *"what will I make"*
+in dollars, and the assignment audit is the screen the owner opens to ask which plan a rep is on —
+the very question §113 was raised about.
+
+**WHAT WAS MEASURED FIRST (live, read-only, LuxeLink org `854f6d7b-…`, 2026-12-10).** Every rep
+resolved twice: through the paying path (`router._resolve_plan_by_rep`) and through the simulator's
+own `pay_simulator._resolve_my_plan`.
+
+| period | agreed | the disagreement |
+|---|---|---|
+| December 2026 | **12 / 36** | 24 reps quoted a plan **retired on 30 November** |
+| November 2026 | 22 / 34 | 11 reps quoted a plan that **did not start until 1 December** |
+
+Wrong in BOTH directions, because no date was asked at all — not a bias toward the old plan, an
+absence of the question. One rep end to end (Diversey / Chicago, December 2026, ten units on each of
+three levers): **$300.00 under "Total Employee Comp Chicago"**, on levers (`edge`, `vhi1`, `twp`,
+`upgrade`) the governing plan does not pay on, and **no warning**.
+
+**★ AND THE ENGINE COULD NOT CORRECT IT.** `pay_simulator.simulate` hands
+`commission_engine.preview(plan_id=plan["id"])`, which becomes `forced_plan` and makes
+`_resolve_plan_for` unreachable for that run. On this path the dateless pick is not a second
+opinion — it is the only authority there is. That is why the fix is in the SIGNATURE, not in a
+downstream guard.
+
+**THE FIVE PATHS, found by AST sweep rather than by eye** (a text search for `_resolve_plan_for`
+cannot tell a call that passes `as_of` from one that does not, and the house had both):
+
+| path | what it shows | fixed by |
+|---|---|---|
+| `pay_simulator._resolve_my_plan` | *"what will I make"*, in dollars | required keyword-only `period` |
+| `router.commission_plan_assignment_audit` | the who-is-on-which-plan screen | new `period` param, defaults to this month |
+| `plan_impact._rep_context` | the pay-warning / blast-radius preview | required `period` |
+| `commission_drilldown._no_plan_narration` | why a rep was paid nothing | the period it already held |
+| `commission_engine._unassigned_diagnosis` | the near-miss list and the alias attach preview | `as_of`, threaded from `preview` |
+
+**ONE HOME, NOT FIVE THREADINGS.** `commission_engine.resolve_plan_for_period(rep, store, market,
+plans, period, **kw)` takes the PERIOD and derives the day itself through `period_as_of`. Threading
+`as_of=period_as_of(period)[0]` through five call sites would have left five chances to forget and
+five copies of the derivation — the §19.18 shape. It **refuses an `as_of` keyword outright**: a
+caller holding a day is a caller holding the copy this removes. An undated period still yields
+`as_of=None` and the pre-mig-1142 answer byte-for-byte (§CORE-66).
+
+**THE REFUSAL IS NAMED, NOT GENERIC.** When every plan a rep matches is out of window, *"no plan is
+assigned to you"* is false and unactionable. The simulator now asks the undated question **once, for
+the message only, never for a price**, and says which plan is assigned and when it stopped taking
+new sales — so a manager reads an unfinished cutover instead of a missing assignment.
+
+**THE SURFACES STATE THE DAY.** The audit endpoint serves `period` + `as_of` and the screen prints
+*"Plans resolved as at 2026-12-31 (December 2026)"* with a month picker; the simulator's header reads
+*"Plan for December 2026: …"*. A dated answer that hides its date is the next version of this defect,
+because the reader cannot tell a cutover from a mis-assignment. The picker's `2026-12` is respelled
+through the router's one canonicaliser before the dated question is asked — `period_as_of` refuses a
+period that names no month on purpose, and that refusal is about STORED periods, not a wire format.
+
+**MEASURED AGAIN WITH THE FIX: December 2026 agrees 36 / 36.** November and October still disagree
+for 12 and 8 reps, and **that is a different, pre-existing defect which this change makes visible
+instead of papering over**: the simulator maps a rep to a market through their roster `home_store`,
+while the payout keys market off each SALE ROW's store string (the caveat the audit endpoint's own
+docstring has carried for months). For those reps the retired plan's MARKET-scope assignment does
+not match, so only the default-scope new plan does, and for a past month that plan is correctly out
+of window — the simulator now REFUSES and says so, where before it quoted the new plan's dollars for
+October. Naming it here rather than widening this change; it is one input, in one place.
+
+**NO FIGURE MOVES.** Nothing on these five paths writes, recalculates or prices. The pay engine,
+the installment engine and both resolvers that pay are untouched.
+
+**Locked** by extending `harness_plan_dates_every_selection_path.py` (same class, same CI job
+`plan-dates-every-selection-path`, no sibling harness): §F the period one home and its refusal, §G
+each showing path's signature, §H an **AST sweep over `backend/app`** requiring every
+`_resolve_plan_for` call to NAME `as_of` — writing `as_of=None` out is allowed and is the point, so
+a deliberately undated question is a declaration rather than a silence, and silence is what hid this.
+§H2 refuses to pass on an empty sweep. Proved able to redden by planting a dateless call
+(§H1 + §H3 fired) and an optional `period` (§G2 fired). Plus 8 cases in
+`tests/unit/test_plan_dates_bind_every_selection_path.py` and
+`tests/integration/test_plan_dates_bind_showing_paths_endpoint.py` (13 cases over the REAL simulator
+resolver and the REAL audit endpoint, both tenants, with 4 confirmed to fail without the fix).
+
 Cross-references: §COMMCALC-87.10 (the dated resolution and the cutover this exposed) § §CORE-66 (a
 month name with no year is not a period) § §COMMCALC-112 (the sibling family of predicates) §
 §19.18 (a registry whose callers do not dereference it is not a fix) § §CORE-01.5 (the section

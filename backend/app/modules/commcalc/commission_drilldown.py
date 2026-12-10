@@ -562,8 +562,12 @@ def _no_plan_narration(client, org_id, period, rep, ce, identity_map=None):
         pass
     market = store_market.get(store.lower()) or store_market.get(store.split(" ")[0].lower(), "")
     rep_role = role_by_rep.get(_canon_person(rep))
-    res = ce._resolve_plan_for(rep, store, market, plans, rep_role=rep_role, explain=True,
-                              identity_map=identity_map)
+    # THE SAME PERIOD THE PAYOUT ASKED ABOUT (one home `resolve_plan_for_period`, index
+    # §COMMCALC-113 extended 2026-12-10). This narration explains to an admin why a rep was paid
+    # nothing; answering it undated made it narrate a RETIRED plan as the rep's plan, so the
+    # explanation contradicted the very run it was explaining.
+    res = ce.resolve_plan_for_period(rep, store, market, plans, period, rep_role=rep_role,
+                                    explain=True, identity_map=identity_map)
     return {"plan_name": (res.get("winner") or {}).get("plan_name"), "plan_id": None,
             "assignment": res.get("winner"), "considered": res.get("considered"), "rules": [],
             # explicit zeros/1.0 so the UI's "Subtotal … × tier … =" clause never renders blank
