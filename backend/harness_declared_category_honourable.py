@@ -618,6 +618,75 @@ ok("H16 the TOC row exists (a bare TOC cell carries no section mark, which is ho
    "passes missed it)",
    re.search(r"^\|\s*69\s*\|", INDEX, re.M) is not None)
 
+section("I. THE OWNER MUST BE ABLE TO SPELL A RULING (§69.2, owner report 2026-12-10)")
+# THE SIBLING OF SECTION B, FOUND THE HARD WAY. B proves the platform can EXPRESS every category the
+# pay engine can place. Nothing proved the reverse direction: that a category the OWNER needs to
+# declare can be STORED at all. `commcalc.payment_categories.category` has carried a CHECK since
+# migration 002 allowing exactly the four words the pay engine credits to a rep — so there was no
+# word meaning "classified, and no rep earns on it", and the owner's own ruling of 2026-12-07
+# (spiffs pay no rep) could not be written down. Production refused his first attempt to apply it.
+#     *A VOCABULARY THE OWNER CANNOT SPELL IS A RULING HE CANNOT MAKE.*
+# Exact mirror of `clawback.py`'s recorded defect, where the ENGINE tested for a category the table
+# could never hold, so the bucket was always $0.
+# THE STORABLE SET IS THE LATEST MIGRATION THAT DEFINES THE CHECK, NOT THE FIRST. Reading only
+# `002_commcalc.sql` would answer "four words" forever, however many later migrations widened it —
+# *a schema question answered from the migration that happens to create the table is answered from
+# before every migration that changed it.* So every migration is scanned and the highest-numbered
+# definition wins, which is the order the database applied them in.
+_MIGDIR = os.path.join(HERE, "..", "database", "migrations")
+_CHECK_RE = re.compile(r"check \(category in \(([^)]*)\)\)", re.I)
+_defs = []
+for _fn in sorted(os.listdir(_MIGDIR) if os.path.isdir(_MIGDIR) else []):
+    _n = re.match(r"^(\d+)", _fn)
+    if not (_n and _fn.endswith(".sql")):
+        continue
+    _txt = src(os.path.join("..", "database", "migrations", _fn))
+    if "payment_categories" not in _txt:
+        continue
+    for _m in _CHECK_RE.finditer(_txt):
+        # Skip the REVERT block's own copy: it states how to go BACK, not what is stored now.
+        if "REVERT" in _txt[:_m.start()].rsplit("\n\n", 1)[-1]:
+            continue
+        _defs.append((int(_n.group(1)), _fn, _m.group(1)))
+ok("I1 the CHECK that decides what a tenant may declare is findable in the migrations, so the rest "
+   "of this section is not vacuous",
+   bool(_defs), [(n, f) for n, f, _ in _defs])
+STORABLE = ({x.strip().strip("'") for x in _defs[-1][2].split(",")} if _defs else set())
+ok("I2 …and it is read as a declared SET from the LATEST migration to define it, never counted and "
+   "never from the first — a size bound here would pass while the one word that matters was "
+   "missing (§CORE-10)",
+   bool(STORABLE) and all(w.isprintable() for w in STORABLE),
+   (_defs[-1][1] if _defs else None, sorted(STORABLE)))
+# THE TWO SETS, compared in BOTH directions. Each direction is a different defect.
+CREDITED = set(re.findall(r"cat == '([^']+)'", src("app/modules/commcalc/calculator.py")))
+ok("I3 every category the pay engine CREDITS to a rep can be stored — else the engine tests for a "
+   "word nobody can declare and that bucket is silently always $0 (the clawback defect)",
+   CREDITED and CREDITED <= STORABLE, (sorted(CREDITED - STORABLE), sorted(STORABLE)))
+ok("I4 PLACEABLE_CATEGORIES and the table agree, so 'the platform can place it' and 'the tenant can "
+   "say it' are not two different answers",
+   set(pdq.PLACEABLE_CATEGORIES) <= STORABLE,
+   sorted(set(pdq.PLACEABLE_CATEGORIES) - STORABLE))
+# THE ASK ITSELF: a word that classifies money and pays nobody. Without one, every option a person
+# can choose moves staff pay, so "classify it but do not pay on it" is unsayable.
+NO_REP = STORABLE - CREDITED
+ok("I5 at least one storable category credits NO rep, so a ruling that money is classified and "
+   "earns nobody anything can actually be written down (OWNER DIRECTIVE 2026-12-07 / 2026-12-10)",
+   bool(NO_REP), ("storable", sorted(STORABLE), "credited", sorted(CREDITED)))
+for _w in sorted(NO_REP):
+    ok(f"I6 …and `{_w}` still PLACES the money in a Gross Profit column, so declaring it stops the "
+       f"dollar being counted as unclassified revenue rather than merely renaming the hole",
+       cdc.gp_column_of_declared_category(_w, PRE) != cdc.GP_UNCLASSIFIED_COLUMN,
+       cdc.gp_column_of_declared_category(_w, PRE))
+ok("I7 the migration that widens the vocabulary is present, additive (it keeps all four old words) "
+   "and carries its REVERT",
+   (lambda m: m is not None
+    and all(w in m for w in ("Commission", "Re-imbursement", "MDF", "Chargeback"))
+    and "REVERT" in m)(
+       (lambda: (src(os.path.join("..", "database", "migrations",
+                                  "1154_payment_category_spiff.sql"))
+                 if os.path.exists(os.path.join(HERE, "..", "database", "migrations",
+                                                "1154_payment_category_spiff.sql")) else None))()))
+
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
 print(f"\n{'=' * 78}")
 print(f"  {PASS} passed, {FAIL} failed")
