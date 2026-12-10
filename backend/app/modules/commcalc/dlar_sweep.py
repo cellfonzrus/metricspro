@@ -388,6 +388,19 @@ REP_FIELDS = (
     ("platinum_pts_5plus",    COUNT, "platinum_sales"),
     ("boost_ready_bounty",    COUNT, "boost_ready_bounty"),
     ("tablet_ga",             COUNT, "tablet_activations"),
+    # TRADE-INS AT EMPLOYEE GRAIN (owner 2026-12-10, index §COMMCALC-118). The portal has been
+    # sending these three on every run and no declaration read them, so `field_arrival` listed them
+    # under `unconsumed` — which is where their spellings come from, measured, not guessed. They are
+    # a FUNNEL (offered → received → reimbursed), not a split, so each is stored as it arrives and
+    # nothing is derived at ingest (§19.28: a rate baked into a raw_* column goes silently wrong the
+    # month its denominator stops arriving). Our column takes the source's own spelling.
+    #
+    # REPORTED, NEVER PAID ON. `trade_ins_reimbursed` is the CARRIER's reimbursement record, and the
+    # owner's 2026-10-12 ruling is that a trade-in spiff counts the TILL — `commcalc.trade_in_basis`
+    # is that one home and this is not a second answer to its question.
+    ("trade_ins",             COUNT, "trade_ins"),
+    ("trade_ins_received",    COUNT, "trade_ins_received"),
+    ("trade_ins_reimbursed",  COUNT, "trade_ins_reimbursed"),
 )
 
 # A derived column is declared with the SOURCE fields it is derived FROM, so the arrival check covers

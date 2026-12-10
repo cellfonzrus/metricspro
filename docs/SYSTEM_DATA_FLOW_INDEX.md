@@ -28073,6 +28073,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-115 | commcalc |
 | COMMCALC-116 | commcalc |
 | COMMCALC-117 | commcalc |
+| COMMCALC-118 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -66294,3 +66295,96 @@ Cross-references: §CORE-13 (the Data API grant gate this extends, rather than s
 §CORE-19.6 (the 2026-10-28 report that first measured it) § §CORE-42 (the daily adversarial access
 probe) § §CORE-52 (the route table one home) § §CORE-59 (cron/webhook secrets) § §19.18 (a registry
 whose callers do not dereference it is not a fix) § §CORE-01.5 (the section register).
+
+## §COMMCALC-118. THE EMPLOYEE GRAIN GOT NO CATALOG, SO THREE COLUMNS THE CARRIER SENDS EVERY DAY REACHED NOBODY (owner 2026-12-10)
+
+Owner, verbatim: *"the carrierdlar https://boostelevatego.com/reports/advocate also has 3 more
+columns for teh trade in , it shoudl be addded as another metric and teh report puled along with
+other for employee level data"*.
+
+### §COMMCALC-118.1 What was measured, not guessed
+
+The three columns are named in the feed's own diagnostic, not inferred from the store report's
+spellings. `portal_cell.field_arrival` (§COMMCALC-16) records every field the portal sends that no
+declaration reads, and `core.job_run.detail.evidence.fields.advocate.unconsumed` has listed the same
+22 fields on every run — the last six through **2026-12-10 18:31 UTC**, 34 advocate rows each. Among
+them:
+
+    trade_ins · trade_ins_received · trade_ins_reimbursed
+
+Exactly the three the owner counted. They are a FUNNEL (offered → received → reimbursed), not a split
+like the store report's `value` / `upgrade_value` pair, so each is stored as it arrives.
+
+For magnitude, the STORE grain's own trade-in block (migration 1118) is landing: **November 2026, 95
+trade-ins over 913 gross adds; 1–10 December, 46 over 350.** The EMPLOYEE grain had no trade-in column
+at all, so the per-person figures had nowhere to land.
+
+### §COMMCALC-118.2 THE CLASS: a one home given to one grain is not given to the question
+
+§COMMCALC-60 named the defect — "which DLAR column is which metric" had four homes and the last of
+them decided what a person could see — and fixed it **for the store table**. The general fact,
+though, is about a QUESTION, not a table, and the question is asked of two tables. The advocate table
+never got the home, with the result that `dlar_sweep.REP_FIELDS` **had no reader outside the sweep at
+all**: a column could be declared, land in the table and reach no surface, which is precisely the
+shape §COMMCALC-60 was written to stop. The three trade-in columns are not the defect; they are what
+the defect was hiding.
+
+So the fix is not a third list. `dlar_metric_catalog.catalog(grain=…)` answers for either table, and
+a second module would have been the sibling derivation the index rules forbid.
+
+### §COMMCALC-118.3 Why the labels are per grain, and why that is not a second copy
+
+`atu` is a RATE on `raw_dlar_store` and a COUNT of ATU activations on `raw_dlar_rep`. "What does this
+column mean" is therefore a fact about a column **on a table**, and two tables are two facts rather
+than one fact written twice. Each grain's label map is checked against its own field map, so a column
+declared in the sweep and left unnamed is still a build failure.
+
+The Ready App numerator is excluded from the rep catalog by **dereference**: it is read from
+`kpi_failing.REP_DERIVED_RATES`, never listed here, which keeps RULE TWO (the source's own word for
+it is not spelled in the catalog module) and stops the bare numerator being offered beside the rate
+it feeds — two numbers for one fact, the smaller of which looks like a shortfall.
+
+### §COMMCALC-118.4 Reported, never paid on
+
+The owner asked for a REPORT, and `commcalc.trade_in_basis` already answers "which record does a
+trade-in spiff count" — the owner's 2026-10-12 ruling is **the till**, not the carrier's
+reimbursement record. A pay path reading `trade_ins_reimbursed` would be a second answer to a settled
+question, so §K of `harness_dlar_metric_catalog.py` fails the build on it. The word `trade_ins` is
+ALREADY a correct pay-row key (the POS count the spiff pays on), so the two carrier-only spellings are
+banned by name and the shared one is locked to its one home: the paid count must be assigned from
+`trade_in_basis.count_for_pay(`, nowhere else.
+
+Whether a trade-in figure becomes a SCORED KPI is a separate owner declaration, deliberately not
+taken here: it would turn every rep's "x of 7" into "x of 8" and the tier thresholds are counts of
+KPIs met, so it moves money.
+
+### §COMMCALC-118.5 The two new readers, and how a restricted caller is scoped
+
+`GET /commcalc/dlar-rep/{period}` and `GET /commcalc/dlar-rep-catalog` mirror the store pair and
+dereference the same home at `GRAIN_REP`. The trade-in columns arrive by hand-applied migration
+**1157**, so each optional column is PROBED (`core.column_tolerant`, §4b.1) — an unapplied migration
+names the figure and its reason instead of 400-ing the whole read.
+
+Scoping could not be `in_keyset(ks, row['store'])` the way the store grain does it: the advocate
+report **lost its door-identity block in July 2026** and `store` / `door_address` / `door_name` are
+non-blank on 0 of 47 live rows (measured 2026-11-29), so that test reads every row as out of scope and
+a restricted manager would see an empty report — a month that looks like nobody sold anything. The one
+populated link is the pay snapshot, so a rep is placed through their own `rep_commissions` row, bridged
+by the DECLARED alias chain (`_rep_canon_map` → `money_path_inputs.rep_canon_map`, §COMMCALC-90.8) and
+never by a fuzzy name match. A rep who reaches no pay row is dropped for a restricted caller and
+**counted in a sentence**, because "I cannot place this person" must not read as "this person is yours".
+
+### §COMMCALC-118.6 What this does not fix
+
+The advocate figures sit in their own table on the KPI Metrics rep view rather than joined onto the
+commission rows, because the roster spells the market manager `Ismail` while his sales arrive as
+`Ismail Khan` (§COMMCALC-100) and a name match that looks right puts one person's figures under
+another's name. Joining them wants the alias links, not a looser matcher. The advocate report's own
+missing door block (§19.28) is still unfixed and still reported, not worked around.
+
+Cross-references: §COMMCALC-60 (the store-grain one home this EXTENDS rather than siblings) §
+§COMMCALC-16 (the field-arrival diagnostic that named the three columns) § §COMMCALC-66 (the trade-in
+basis ruling: the till, not the statement) § §COMMCALC-86 (the derived Ready App rate whose numerator
+is excluded) § §COMMCALC-90.8 (the one home of the rep-name bridge) § §COMMCALC-100 (why a name match
+is refused) § §19.28 (the advocate report's lost door identity) § §4b.1 (probe an optional column) §
+§CORE-01.5 (the section register).

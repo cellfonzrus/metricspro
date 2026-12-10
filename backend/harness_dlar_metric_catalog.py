@@ -35,6 +35,15 @@ WHAT THIS FAILS THE BUILD ON
  I. RULE TWO — a carrier, tenant or product name appearing in the catalog module;
  J. an optional column being read without the per-column probe (§4b.1), which would 400 the whole
     read on an unapplied migration and show a person nothing at all.
+ K. THE EMPLOYEE GRAIN (owner 2026-12-10, index §COMMCALC-118) — the same question, asked of the
+    advocate table, failing the build on: a `REP_FIELDS` column the catalog cannot name; the store
+    grain's answers leaking into the rep grain or the reverse; the two new router readers carrying
+    their own column literal or stopping their probe; and — the one that matters most — ANY MONEY
+    PATH reading the trade-in columns. The owner's ask was for a REPORT. `commcalc.trade_in_basis`
+    is the one home of "which record a trade-in spiff counts" and the 2026-10-12 ruling is that it
+    is the till, so a pay path reading the carrier's reimbursement count would be a second answer to
+    a question that is already settled. The word `trade_ins` is ALREADY a correct pay-row key, so
+    the two carrier-only spellings are banned by name and the shared one is locked to its one home.
 """
 import os
 import pathlib
@@ -203,6 +212,139 @@ check("J9 and NOT under the key the shipped defect used (armed negative control)
       and all("unavailable_reason" not in m for m in _unapplied))
 check("J7 and a pre-existing column is never reported unavailable",
       all(m["available"] for m in _unapplied if not m["optional"]))
+
+
+# ── K. THE EMPLOYEE (ADVOCATE) GRAIN — §COMMCALC-118 ────────────────────────────────────────
+print("\n\u2500\u2500 K. the employee grain: one home, two grains, and no money path "
+      "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500")
+
+_rep = cat.catalog(cat.GRAIN_REP)
+_store = cat.catalog(cat.GRAIN_STORE)
+
+check("K1 the rep grain is declared and is not the store grain's answer",
+      cat.GRAIN_REP in cat.GRAINS and cat.GRAIN_DEFAULT == cat.GRAIN_STORE
+      and {m["key"] for m in _rep} != {m["key"] for m in _store})
+
+# A. one grain later: a column the sweep declares that nothing can name is the defect this whole
+# module exists to stop, and it does not stop being that defect at a finer grain.
+_rep_unnamed = [m["key"] for m in _rep if not m["label"] or not m["group"]]
+check("K2 every measurable REP_FIELDS column has a label and a group", not _rep_unnamed,
+      _rep_unnamed)
+check("K3 every rep group is one of the declared GROUPS",
+      all(m["group"] in cat.GROUPS for m in _rep))
+
+# THE THREE COLUMNS THE OWNER ASKED FOR, BY NAME. Measured in
+# core.job_run.detail.evidence.fields.advocate.unconsumed on every run through 2026-12-10 18:31 UTC.
+_TRADE_INS = ("trade_ins", "trade_ins_received", "trade_ins_reimbursed")
+_rep_keys = {m["key"] for m in _rep}
+check("K4 the three advocate trade-in columns the portal sends are declared and catalogued",
+      all(t in _rep_keys for t in _TRADE_INS),
+      [t for t in _TRADE_INS if t not in _rep_keys])
+check("K5 and they are grouped as trade-ins, so a surface groups them together",
+      all(m["group"] == "trade_ins" for m in _rep if m["key"] in _TRADE_INS))
+check("K6 and they are OPTIONAL — probed, because migration 1157 is hand-applied",
+      all(t in cat.optional_columns(cat.GRAIN_REP) for t in _TRADE_INS))
+check("K7 nothing already in the table was called optional (it would be probed for no reason)",
+      set(cat.optional_columns(cat.GRAIN_REP)) == set(_TRADE_INS),
+      cat.optional_columns(cat.GRAIN_REP))
+
+# The scored set is READ from the pay engine at this grain too, never restated.
+_rep_scored = {m["key"]: m["scored"] for m in _rep if m["scored"]}
+_expect_scored = {c: k for k, cols in kf.REP_DLAR_COLUMNS.items() for c in cols if c in _rep_keys}
+check("K8 the rep scored set is kf.REP_DLAR_COLUMNS, not a copy", _rep_scored == _expect_scored,
+      (_rep_scored, _expect_scored))
+check("K9 no trade-in column is scored (the owner asked for a report, not a KPI)",
+      not any(m["scored"] for m in _rep if m["key"] in _TRADE_INS))
+
+# The grains must not answer each other's question — the §COMMCALC-49.10 class (one shape's answer
+# standing in for another's). `atu` is the live example: a RATE on the store table, a COUNT on the
+# advocate table.
+_sk = {m["key"]: m["kind"] for m in _store}
+_rk = {m["key"]: m["kind"] for m in _rep}
+_shared = set(_sk) & set(_rk)
+check("K10 a column shared by both grains keeps each grain's OWN kind",
+      any(_sk[c] != _rk[c] for c in _shared) or not _shared,
+      {c: (_sk[c], _rk[c]) for c in _shared if _sk[c] != _rk[c]})
+check("K11 the store grain's catalog is byte-for-byte what it was before the rep grain existed",
+      cat.select_columns() == cat.REQUIRED_COLUMNS + cat.OPTIONAL_COLUMNS
+      and cat.catalog() == cat.catalog(cat.GRAIN_STORE))
+
+# the derived-rate numerator is excluded by DEREFERENCE, not by a literal (RULE TWO, section I)
+check("K12 the derived-rate numerator is read from kpi_failing, not listed here",
+      cat.DERIVED_INPUT_COLUMNS
+      == tuple(n for n, _b in kf.REP_DERIVED_RATES.values())
+      and all(c not in _rep_keys for c in cat.DERIVED_INPUT_COLUMNS))
+
+# ── the two router readers: dereference, probe, and no literal ──────────────────────────────
+_ROUTER = pathlib.Path(__file__).parent / "app" / "modules" / "commcalc" / "router.py"
+_src = _ROUTER.read_text(encoding="utf-8")
+
+
+def _body(name):
+    """The source of one def, from its line to the next top-level def/decorator. Text, not AST,
+    because what is being checked IS the text a future edit would change."""
+    m = re.search(r"^def %s\(|^@router\.[a-z]+\([^\n]*\)\ndef %s\(" % (name, name),
+                  _src, re.M)
+    if not m:
+        return ""
+    # START AT THE `def`, NOT AT ITS DECORATOR. Starting at `@router.get(...)` makes the very next
+    # line a top-level `def` and the body comes back 33 characters long — which read as a PASS on
+    # "exists" and a fail on everything else, i.e. the lock measuring nothing while looking armed.
+    start = _src.index("def %s(" % name, m.start())
+    rest = _src[start:]
+    nxt = re.search(r"\n(?=@router\.|def )", rest[1:])
+    return rest[:nxt.start() + 1] if nxt else rest
+
+
+for _fn in ("get_dlar_rep_kpis", "get_dlar_rep_catalog"):
+    _b = _body(_fn)
+    check("K13 %s exists" % _fn, bool(_b))
+    check("K14 %s dereferences the catalog at the REP grain" % _fn,
+          "dlar_metric_catalog" in _b and "GRAIN_REP" in _b)
+    check("K15 %s probes each optional column before the one real select (\u00a74b.1)" % _fn,
+          "present_columns(" in _b)
+    check("K16 %s is org-scoped" % _fn, "require_org(org_id)" in _b and "eq('org_id', org_id)" in _b)
+    # the literal this whole module exists to stop, at the new grain
+    check("K17 %s carries no hand-written column list" % _fn,
+          not re.search(r"select\(['\"][a-z_]+,[a-z_,]+['\"]\)", _b))
+
+# ── NO MONEY PATH READS THE TRADE-IN COLUMNS ────────────────────────────────────────────────
+# The sharpest end of the owner's ask. "Reported" and "paid" are different questions and the second
+# one is already answered elsewhere; this is the check that keeps them apart when somebody later
+# reaches for the nearest number.
+# `trade_ins` ALONE IS AMBIGUOUS AND THAT AMBIGUITY IS THE RISK. `calculator.py` already carries a
+# pay-row key spelled `trade_ins` — the POS count the spiff is paid on — so a name ban on that word
+# would fail on correct code and, worse, teach the next person to rename the right thing. The two
+# spellings that exist ONLY on the advocate report are banned outright; the shared one is locked to
+# its one home instead, below.
+_CARRIER_ONLY = ("trade_ins_received", "trade_ins_reimbursed")
+_MONEY = ("calculator.py", "commission_engine.py", "payout_audience.py")
+_mod_dir = pathlib.Path(__file__).parent / "app" / "modules" / "commcalc"
+for _m in _MONEY:
+    _f = _mod_dir / _m
+    if not _f.exists():
+        check("K18 %s exists to be checked" % _m, False)
+        continue
+    _t = _f.read_text(encoding="utf-8")
+    _hits = [t for t in _CARRIER_ONLY if t in _t]
+    check("K18 %s reads no carrier-only advocate trade-in column" % _m, not _hits, _hits)
+
+# armed negative control: the check above must actually be able to fail
+check("K19 \u2026and that check would catch one (armed negative control)",
+      bool([t for t in _CARRIER_ONLY if t in "x = row['trade_ins_reimbursed']"]))
+
+# THE RULING ITSELF, LOCKED. Owner 2026-10-12, decision card, option "Point of sale": the trade-in
+# spiff counts trade-ins as recorded AT THE TILL. `commcalc.trade_in_basis` is that one home. So the
+# number the engine pays on must come FROM that home — not from whichever trade-in figure is nearest
+# once the carrier's three columns are sitting on the same row.
+_calc = (_mod_dir / "calculator.py").read_text(encoding="utf-8")
+_paid = re.findall(r"rep\[['\"]trade_ins['\"]\]\s*(?:,[^=\n]*)?=\s*([^\n]*)", _calc)
+check("K20 the PAID trade-in count is assigned from the trade_in_basis home, nowhere else",
+      bool(_paid) and all("count_for_pay(" in a for a in _paid), _paid)
+check("K21 \u2026and a carrier column assigned there would be caught (armed negative control)",
+      not all("count_for_pay(" in a for a in
+              re.findall(r"rep\[['\"]trade_ins['\"]\]\s*(?:,[^=\n]*)?=\s*([^\n]*)",
+                         "rep['trade_ins'] = dr.get('trade_ins_reimbursed')")))
 
 print("\n%d passed, %d failed" % (P, F))
 if F:
