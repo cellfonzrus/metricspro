@@ -2112,6 +2112,21 @@ _all_routes = _flatten_routes(real_app.routes)
 # `scope_keyset` / `in_keyset` — a store outside the caller's span is 403, not read. Both tenants'
 # shapes and both leak directions are asserted in
 # `tests/integration/test_a_pos_reading_is_not_retyped.py`.
+# 1896 -> 1897 on index §STOREOPS-18. The delta is exactly ONE endpoint and nothing was removed,
+# measured with THIS file's own `_flatten_routes` by importing app.main on a tree cut from
+# origin/main, not by arithmetic on two pins:
+#     + POST /storeops/payroll/approvals/dispatch-set
+# WHO IS BEING PAID in this pay period, and for every other row of it, why not — the ONE answer that
+# both the board's downloadable document and the statement emailed to the payroll company read, so
+# the two cannot describe different populations. READ-ONLY and WRITES NOTHING: it is POST only
+# because the question carries the ticked selection and the ids on screen, which are a body and not
+# a URL. Money: NONE. It books nothing and sends nothing; it rearranges rows
+# `GET /storeops/payroll/approvals` has already produced.
+# Cross-tenant: the rows come back THROUGH `list_approvals`, so the org scoping, the DM/admin span
+# scoping and the pay-visibility gate are the board's own, unchanged and not re-implemented; the
+# decision module itself performs no read and holds no org literal. Both leak directions and all
+# four live tenant shapes are asserted in `tests/integration/test_payroll_dispatch_set_endpoint.py`
+# and `tests/unit/test_who_is_paid_is_what_was_ticked.py`.
 # 1896 -> 1897 on PR #873 (index §COMMCALC-115). The delta is exactly ONE endpoint and nothing was
 # removed, measured with a two-dot `git diff origin/main HEAD` over `backend/app/` rather than by
 # arithmetic on two pins:
@@ -2128,7 +2143,11 @@ _all_routes = _flatten_routes(real_app.routes)
 # field values, never rows. Both leak directions are asserted in
 # `tests/unit/test_a_box_declaration_names_its_own_field.py` and
 # `tests/integration/test_a_box_declaration_names_its_own_field_endpoint.py`.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1897"))
+# 1897 -> 1898 ON THIS MERGE. Both sides above bumped 1896 -> 1897 independently, so the MERGED
+# tree carries BOTH endpoints. The pin is MEASURED on the merged tree by importing app.main with
+# this file's own `_flatten_routes` — not 1897 + 1 — because arithmetic on two pins is exactly how
+# a pin ends up right about a number and wrong about the tree.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1898"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
