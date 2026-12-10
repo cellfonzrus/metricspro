@@ -23,6 +23,8 @@ from datetime import datetime, timezone
 
 # THE one home of "which columns must carry a value" (index §19.18 arrival/content, §19.28 completeness).
 from app.modules.commcalc import data_lineage_registry as _lineage
+# The PURE vintage leaf (§19.28b) — "as of when was this month-to-date slice true".
+from app.modules.commcalc import feed_vintage as _fv
 # THE one home of "what does a source cell mean, and did the source send it at all" (index §COMMCALC-16).
 # Both readings below delegate: a count and a rate obey ONE rule about absence, in one place, so the
 # next shape change cannot land on a reading that was never taught it (owner report 2026-10-16).
@@ -494,89 +496,17 @@ def _period_from_import(import_date):
         return f"{_calendar.month_name[now.month]} {now.year}", now.month, now.year
 
 
-def as_of_date(import_date):
-    """'08/24/2026' → '2026-08-24' (an ISO date string), or None when the portal sent no date. PURE."""
-    s = str(import_date or "").strip()
-    try:
-        m, d, y = s.split("/")
-        return "%04d-%02d-%02d" % (int(y), int(m), int(d))
-    except Exception:
-        return None
-
-
-def vintage(period, as_of):
-    """AS OF WHEN WAS THIS TRUE — the fact this feed used to throw away (owner defect 2026-09-26).
-
-    → `{"as_of", "period_last_day", "complete", "days_short"}`; `complete` is None when the as-of date
-    is unknown or unparseable (absent, never assumed). PURE, stdlib only.
-
-    WHY IT EXISTS. Both DLAR reports are MONTH-TO-DATE for the portal's current period, and the sweep
-    only ever files the period it is currently serving — so once a month rolls over, that month's slice
-    is frozen at whatever day the last pull of it happened to be, forever. Measured live, house org:
-    `raw_dlar_store` August 2026 was written 2026-09-02 (final) while `raw_dlar_rep` August 2026 was
-    written **2026-08-24** — seven days short — and the pay engine scored one rep on the stale rep
-    grain (ATU / Protect / BYOD / Boost App) and the fresh store grain (Family Plan / 3MR / AAL) in the
-    SAME row, with nothing anywhere saying either number had an as-of date at all. Neither table had a
-    column for it; the only copy was a sentence in `dlar_sweep_config.last_detail`, overwritten hourly."""
-    # accept either spelling: the portal's MM/DD/YYYY, or an ISO date already stored on a row
-    raw = str(as_of or "").strip()
-    iso = raw if (len(raw) == 10 and raw[4] == "-" and raw[7] == "-") else as_of_date(raw)
-    out = {"as_of": iso, "period_last_day": None, "complete": None, "days_short": None}
-    try:
-        name, _y = str(period or "").strip().split()
-        month = list(_calendar.month_name).index(name.capitalize())
-        year = int(_y)
-        last = _calendar.monthrange(year, month)[1]
-        out["period_last_day"] = "%04d-%02d-%02d" % (year, month, last)
-    except Exception:
-        return out
-    if not iso:
-        return out
-    try:
-        y2, m2, d2 = (int(x) for x in iso.split("-"))
-    except Exception:
-        return out
-    if (y2, m2) != (year, month):
-        # a slice filed under a period the report's own date does not describe — never "complete"
-        out["complete"] = False
-        out["days_short"] = None
-        return out
-    last = int(out["period_last_day"][8:])
-    out["complete"] = d2 >= last
-    out["days_short"] = max(0, last - d2)
-    return out
-
-
-def vintage_of_row(period, row):
-    """AS OF WHEN was THIS stored row true → the `vintage()` dict plus `basis` and `written_at`.
-
-    Prefers the row's own `as_of_date` (the report's own date, stamped by this sweep from mig 1026 on).
-    For a row written BEFORE that column existed the report's date was never recorded, and this refuses
-    to invent one: it reports `basis='write_date'` and treats `created_at` as an UPPER BOUND — the
-    numbers cannot be newer than the day they were written, but they may well be older. Saying
-    "as of ≤ 2026-08-24, and we did not record the report's own date" is the honest answer; back-filling
-    `as_of_date = created_at` would have manufactured exactly the kind of fact this whole change removes.
-    PURE."""
-    r = row or {}
-    stamp = r.get("as_of_date")
-    if stamp:
-        out = vintage(period, stamp)
-        out["basis"] = "as_of_date"
-        out["written_at"] = str(r.get("created_at") or "")[:10] or None
-        out["upper_bound"] = False
-        return out
-    written = str(r.get("created_at") or "")[:10] or None
-    out = vintage(period, written)
-    out["basis"] = "write_date" if written else "unknown"
-    out["written_at"] = written
-    out["upper_bound"] = bool(written)
-    # A write AFTER the period's last day means the month-to-date report was pulled once the month had
-    # closed, so the slice does cover the whole month — INFERRED from the write date, not recorded, which
-    # is what `upper_bound` says. `vintage()` alone can only call that "not within the period".
-    if written and out.get("period_last_day") and written > out["period_last_day"]:
-        out["complete"] = True
-        out["days_short"] = 0
-    return out
+# ── THE VINTAGE FAMILY LIVES IN ITS OWN PURE LEAF (`feed_vintage`), AND IS READ HERE ─────────────
+# These four names were DEFINED in this file until 2026-12-10. This module imports `requests` and
+# BeautifulSoup, so the DB-free GP calculator could not reach them, and the RESIDUAL feed — the third
+# month-to-date feed with exactly this contract — went without the mechanism and published a
+# provisional October as a finalised figure (owner report 2026-12-10, index §19.28b).
+# These are DEREFERENCES, not copies: one definition, read by every caller. Every existing caller of
+# `dlar_sweep.vintage` / `.vintage_of_row` / `.as_of_date` keeps working unchanged.
+as_of_date = _fv.as_of_date
+vintage = _fv.vintage
+vintage_of_row = _fv.vintage_of_row
+rows_vintage = _fv.rows_vintage
 
 
 def slice_vintage(period, rep_rows=None, store_rows=None):
@@ -588,16 +518,9 @@ def slice_vintage(period, rep_rows=None, store_rows=None):
     rep grain written 2026-08-24 — seven days short. PURE."""
     out = {"period": period, "grains": {}, "disagree": False, "incomplete": []}
     for key, rows in (("raw_dlar_rep", rep_rows), ("raw_dlar_store", store_rows)):
-        rows = list(rows or [])
-        if not rows:
-            out["grains"][key] = {"rows": 0, "as_of": None, "complete": None, "basis": "no_rows"}
-            continue
-        v = vintage_of_row(period, rows[0])
-        for r in rows[1:]:                        # the OLDEST as-of in the slice governs it
-            w = vintage_of_row(period, r)
-            if (w.get("as_of") or "9999") < (v.get("as_of") or "9999"):
-                v = w
-        v["rows"] = len(rows)
+        # ONE HOME for the fold (`rows_vintage`): the residual feed asks the same question of its own
+        # rows, and a second copy of "the oldest pull governs" is a future divergence.
+        v = rows_vintage(period, rows)
         out["grains"][key] = v
         if v.get("complete") is False:
             out["incomplete"].append(key)

@@ -312,9 +312,20 @@ check("(h) and the UNIT COUNTS are declared counts, so an unsent count lands abs
 check("(h) NEITHER reading can turn an absent cell into a zero — both delegate to the one home",
       _ds._num("") is None and _ds._num(None) is None and _ds._rate("") is None
       and _ds._num("0") == 0.0 and _ds._rate("0") == 0.0)
-check("(h) each GRAIN carries its own as-of date — the rep report's import_date is no longer discarded",
-      "rep_recs, rep_import_date = fetch_report" in SWEEP and "def vintage(" in SWEEP
-      and '"as_of_date": as_of[tbl]' in SWEEP)
+# RE-EXPRESSED 2026-12-10, NOT LOOSENED (§24's rule for a guard that has become a proxy). This read
+# `"def vintage(" in SWEEP` — an assertion about which FILE holds the definition, not about the rule.
+# The four vintage functions moved to the PURE `feed_vintage` leaf in §19.28b, because the DB-free GP
+# calculator could not import a module carrying `requests`, and the sweep now DEREFERENCES them. A
+# check anchored on a definition site answers "did this line of code survive", not "is the rule kept",
+# so it now FOLLOWS the mechanism to its home and pins the dereference as well.
+_FV_SRC = read(os.path.join(BE, "feed_vintage.py"))
+check("(h) each GRAIN carries its own as-of date — the rep report's import_date is no longer "
+      "discarded, and the vintage it feeds has ONE home the sweep reads rather than defines",
+      "rep_recs, rep_import_date = fetch_report" in SWEEP
+      and '"as_of_date": as_of[tbl]' in SWEEP
+      and "def vintage(" in _FV_SRC
+      and re.search(r"\bvintage\s*=\s*_fv\s*\.\s*vintage\b", SWEEP_CODE)
+      and not re.search(r"\bdef\s+vintage\s*\(", SWEEP_CODE))
 check("(h) the sweep's STATUS is derived from what was WRITTEN, not spelled from what was pulled",
       "dlar_sweep.status_sentence(res)" in ROUTER
       and "{res['stores']} stores, {res['reps']} reps" not in _hl.py_code_only(ROUTER))

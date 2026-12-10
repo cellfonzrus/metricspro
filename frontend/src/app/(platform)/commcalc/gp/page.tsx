@@ -69,6 +69,28 @@ interface NetProfitBasis {
   net_profit_basis?: string
   net_profit_note?: string
 }
+// WHAT THE MI RESIDUAL FIGURE RESTS ON (§19.28b, owner report 2026-12-10: "Mi is not showing
+// accuratley for october"). A month-to-date carrier report filed under a month is frozen at
+// whatever day it was pulled, so October's was pulled on the 9th and read a quarter of its
+// neighbours with nothing on screen saying the month was partial. All OPTIONAL and all QUOTED: the
+// page re-derives none of it, because the figure and the caveat must come from one fold.
+interface MiVintage {
+  as_of?: string | null
+  period_last_day?: string | null
+  complete?: boolean | null
+  days_short?: number | null
+  basis?: string | null
+  upper_bound?: boolean
+  rows?: number
+  rows_with_a_payout?: number
+}
+interface MiBasis {
+  mi?: number
+  mi_vintage?: MiVintage
+  mi_by_producer?: Record<string, number>
+  mi_note?: string
+}
+
 interface NpReconciliation {
   decided_by_this_engine?: number
   on_a_store_row?: number
@@ -89,6 +111,12 @@ interface PayUnplacedType {
 const NP_PRODUCER_LABELS: Record<string, string> = {
   pay_detail: 'carrier payment feed',
   ma_carrier_income: 'VidaPay / master-agent income',
+}
+// The two producers of the MI column. NO DATABASE NAME IN RENDERED COPY (§19.38): the reader needs
+// to know which carrier report the money came from, not which table holds it.
+const MI_PRODUCER_LABELS: Record<string, string> = {
+  residual_feed: 'carrier residual report',
+  ma_carrier_income: 'master-agent residual income',
 }
 
 const PL_BASIS_TERM_LABELS: Record<string, string> = {
@@ -412,6 +440,17 @@ export default function GPReportPage() {
   const npHasHole: boolean = (npUnclassified || 0) !== 0 || npUnplaced.length > 0
     || npProducers.length > 0
   const npBasis: string = typeof npSrv.net_profit_basis === 'string' ? npSrv.net_profit_basis : ''
+  // QUOTED from the server's own fold of the residual slice. Summing the rows on screen could not
+  // answer this at all: a pull DATE is not a column of any store row.
+  const miSrv: Partial<MiBasis> = (data?.totals || {}) as Partial<MiBasis>
+  const miVin: MiVintage = miSrv.mi_vintage || {}
+  const miNote: string = typeof miSrv.mi_note === 'string' ? miSrv.mi_note : ''
+  const miProducers: [string, number][] = Object.entries(miSrv.mi_by_producer || {})
+    .filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] !== 0)
+  // THE WARNING IS GATED ON `complete === false` ALONE, never on the dollar figure. A provisional
+  // month looks exactly like a quiet one on the number, which is the whole reason this panel
+  // exists; and `null` is "cannot tell", which is not a warning and is not an all-clear either.
+  const miProvisional: boolean = miVin.complete === false
   // Per-source leg decomposition of the CURRENTLY FILTERED rows. `total` is each source's own existing
   // column, unchanged; `ok` is the identity the owner asked to be able to trust — the parts must add
   // back to it. It is recomputed here from the rows on screen (not taken from the server) precisely so
@@ -775,6 +814,54 @@ export default function GPReportPage() {
           )}
           <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 6, lineHeight: 1.45 }}>
             <strong>Basis.</strong> {npBasis}
+          </div>
+        </div>
+      )}
+
+      {/* THE RESIDUAL MONTH SAYS WHEN IT WAS PULLED (§19.28b). Rendered whenever the server sent a
+          note, including the reassuring one, because "this month is whole" is an answer worth
+          reading on a figure that has been wrong for three months without saying so. */}
+      {miNote !== '' && (
+        <div className="card" style={{
+          marginBottom: 20, padding: 14,
+          border: miProvisional ? '1px solid var(--c-bg-fde047)' : '1px solid var(--border)',
+          background: miProvisional ? 'var(--c-bg-fffbeb)' : undefined,
+        }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 10 }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: miProvisional ? 'var(--c-fg-92400e)' : 'var(--text3)' }}>
+              {miProvisional
+                ? 'MI residual is PROVISIONAL — this month was pulled before it ended'
+                : 'MI residual: what this figure rests on'}
+            </span>
+            {miProvisional && (miVin.days_short || 0) > 0 && (
+              <>
+                <strong style={{ fontSize: 18, color: 'var(--red)' }}>
+                  {miVin.days_short} day(s) short
+                </strong>
+                <span style={{ fontSize: 12, color: 'var(--text3)' }}>
+                  pulled {miVin.as_of} of a month ending {miVin.period_last_day}
+                </span>
+              </>
+            )}
+          </div>
+          {miProvisional && (miVin.rows || 0) > 0 && (
+            <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 6 }}>
+              Only {miVin.rows_with_a_payout} of {miVin.rows} subscriber rows carry a payout — the
+              rest had not been evaluated when the report was pulled, so this figure is understated.
+              Re-pulling the month from the carrier is what corrects it.
+            </div>
+          )}
+          {miProducers.length > 0 && (
+            <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 6 }}>
+              {miProducers.map(([k, v], i) => (
+                <span key={k}>
+                  {i > 0 ? ' + ' : ''}{MI_PRODUCER_LABELS[k] || k} {fmt(v)}
+                </span>
+              ))}
+            </div>
+          )}
+          <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 8, lineHeight: 1.45 }}>
+            {miNote}
           </div>
         </div>
       )}
