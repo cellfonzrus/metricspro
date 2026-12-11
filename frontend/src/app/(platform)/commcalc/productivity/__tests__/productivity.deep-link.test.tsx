@@ -30,7 +30,11 @@ const RANK_PAYLOAD = {
   grain: 'person',
   people_count: 1,
   hours_basis: 'scheduled',
-  hours_basis_source: 'storeops.shifts.scheduled_hours (the published schedule)',
+  // The server's own provenance sentence. Kept DELIBERATELY free of a relation name here: the
+  // infra-names lock sweeps every frontend file, this one included, and a fixture is not the place
+  // to reintroduce a word the lock exists to keep out of rendered copy. The test asserts nothing
+  // about this string.
+  hours_basis_source: 'the published schedule',
   items: [],
   filters: { stores: [], markets: [], reps: [] },
   rows: [{

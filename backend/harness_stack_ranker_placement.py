@@ -186,9 +186,18 @@ def path_rows(text):
     return out
 
 
+# THE GROUPS THAT LIST THIS PAGE ARE DECLARED, NOT COUNTED. A bare lower bound ("at least one row
+# exists") passes while a row silently leaves, and the row that left is the one that mattered — so
+# this names the set a person wrote, and a group that gains or loses the page names ITSELF here
+# (harness_subject_set_lock §B1, and the §CORE-10 lesson: a ledger may only shrink deliberately).
+# `Incentives` is where the report has always lived; `Management Overview` is this change.
+EXPECTED_PATH_GROUPS = {"Incentives", "Management Overview"}
+
 rows_for_path = path_rows(rbac)
-check("C4 the page has a NAV entry of its own — a door may never be reached through a guessed page",
-      len(rows_for_path) >= 1, rows_for_path)
+check("C4 exactly the declared groups list this page — a door may never be reached through a "
+      "guessed page, and a group that gains or loses it says so here",
+      {g for g, _r in rows_for_path} == EXPECTED_PATH_GROUPS,
+      sorted({g for g, _r in rows_for_path}))
 gating_group, orig = rows_for_path[0] if rows_for_path else ("", "")
 # THE GATING ENTRY IS WHICHEVER BARE-PATH ROW COMES FIRST, and this change makes that the
 # Management Overview one, because that group is declared ABOVE the group the report came from.
@@ -275,6 +284,8 @@ check("Z11 control: ... and really keeps the code, so A9 cannot pass vacuously",
       "useUrlTab(" in page_code and keys_name in page_code)
 check("Z12 control: a `/*` inside a line comment does NOT swallow the code after it",
       "KEPT" in code_only("// a comment holding /* a delimiter\nconst x = 'KEPT'\n"))
+check("Z13 control: a group quietly dropping the page is caught by C4, which a size bound would "
+      "have passed", {"Incentives"} != EXPECTED_PATH_GROUPS)
 check("Z9 control: a migration that creates schema fails B8",
       bool(re.search(r"\b(create|alter|drop)\s+(table|view|column|index|type)\b",
                      mig + "\ncreate table commcalc.x (a int);", re.I)))
