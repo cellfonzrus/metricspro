@@ -2164,7 +2164,13 @@ _all_routes = _flatten_routes(real_app.routes)
 # field values, never rows. Both leak directions are asserted in
 # `tests/unit/test_a_box_declaration_names_its_own_field.py` and
 # `tests/integration/test_a_box_declaration_names_its_own_field_endpoint.py`.
-# 1897 -> 1898 ON THIS MERGE. Both sides above bumped 1896 -> 1897 independently, so the MERGED
+# 1899 -> 1901 (OWNER DIRECTIVE 2026-12-10, index §COMMCALC-118): the advocate report's per-person
+# figures got the two readers the store grain already had, `GET /commcalc/dlar-rep/{period}` and
+# `GET /commcalc/dlar-rep-catalog`. Re-VERIFIED before re-pinning, which is the whole point of this
+# tripwire: the branch diff adds exactly two `@router.get` decorators and nothing else, I0b still
+# shows this package contributing zero, and the number below was MEASURED by importing app.main on
+# the tree with origin/main merged in — not got by adding 2 to the old pin.
+# 1897 -> 1898 ON AN EARLIER MERGE. Both sides above bumped 1896 -> 1897 independently, so the MERGED
 # tree carries BOTH endpoints. The pin is MEASURED on the merged tree by importing app.main with
 # this file's own `_flatten_routes` — not 1897 + 1 — because arithmetic on two pins is exactly how
 # a pin ends up right about a number and wrong about the tree.
@@ -2174,7 +2180,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # a READ: it emails nothing and writes nothing, and is gated exactly as the send it previews
 # (`_is_admin`), because the authority to read a document carrying every person's hours and pay is
 # the authority to post it. MEASURED on this tree by importing app.main, not derived by adding one.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1899"))
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1901"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
