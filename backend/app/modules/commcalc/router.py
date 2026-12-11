@@ -16854,11 +16854,13 @@ def _probe_rep_comm_engine_cols(client, org_id):
     migration can never break the insert). SHARED by the full run and the single-rep recompute so both
     write exactly the same column set. Returns {col_name: bool}."""
     cols = {}
-    for c in (("residual_installment_comm", "installment_comm_sale", "plan_comm", "plan_name",
-               "carrier_statement_comm", "setup_fee_comm")
+    for c in ("residual_installment_comm", "installment_comm_sale", "plan_comm", "plan_name",
+              "carrier_statement_comm", "setup_fee_comm",
               # THE GATE'S RECORD (mig 1158, §COMMCALC-120) — probed like every other optional column,
-              # so the pay write cannot 400 between the merge and the migration being applied.
-              + _kpi_gate.ROW_FIELDS):
+              # so the pay write cannot 400 between the merge and the migration being applied. SPLAT,
+              # not `tuple + tuple`: the round-trip ratchet reads a literal tuple as fixed cost, and a
+              # BinOp iterable would read this fixed probe as a query per item.
+              *_kpi_gate.ROW_FIELDS):
         try:
             client.schema('commcalc').table('rep_commissions').select(c).limit(1).execute()
             cols[c] = True
