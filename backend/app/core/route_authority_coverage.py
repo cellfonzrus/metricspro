@@ -110,7 +110,13 @@ BOOTSTRAP: dict[str, dict] = {
                "declaration of who submits versus who corrects",
     },
     "commcalc": {
-        "writes_cannot_ask": 153,
+        # 153 → 150 on 2026-12-11. Measured 151 on main and 150 with this change, so the pin was
+        # already stale high by 2 (inside PIN_SLACK) and gating one more write pushed it past the
+        # slack — which is the ratchet doing its job, not an obstacle. The one paid down here is
+        # POST /kpi-actuals (§COMMCALC-119.8): a hand-entered KPI figure stopped being report-only
+        # the day the eighth KPI became payable and the qualification gate started reading a
+        # rep-scope row, so the write now asks `_require_commission_admin`.
+        "writes_cannot_ask": 150,
         "reads_cannot_ask": 222,
         "why": "the largest module and the one holding the vendor/carrier portal logins; the single "
                "biggest piece of this debt and the next one to pay down, module by surface — "

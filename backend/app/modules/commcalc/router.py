@@ -36037,9 +36037,25 @@ class SaveKpiActualsIn(LaxModel):
 
 
 @router.post("/kpi-actuals")
-def save_kpi_actuals(body: SaveKpiActualsIn, org_id: str = ORG_ID):
+def save_kpi_actuals(body: SaveKpiActualsIn, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Upsert MANUAL KPI values. Body {period, scope?, updated_by?, entries:[{entity, metric_key, value}]}.
-    Writes source='manual' only — never touches an 'email' row, so flipping source mode loses nothing."""
+    Writes source='manual' only — never touches an 'email' row, so flipping source mode loses nothing.
+
+    ADMIN-ONLY FROM 2026-12-11, because this row became money. A hand-entered figure here is the value
+    a KPI with no feed is scored on, and two changes that landed the same day made that a pay input for
+    the first time: the eighth KPI is now measured for payout (§COMMCALC-119) and the qualification
+    gate decides whether a rep is paid at all off the met-count (§COMMCALC-120), which reads a
+    rep-scope row. So typing a number here can turn a rep's commission on or off, and the handler
+    asked nobody who was typing — a stranger was refused by the middleware, but any signed-in user of
+    any role was not. The table is EMPTY on every tenant (measured 2026-12-11), so nobody loses a
+    power they were using.
+
+    The gate is the module's own `_require_commission_admin`, dereferenced rather than re-decided: it
+    degrades OPEN when the caller cannot be resolved, which is the same posture every other
+    money-posture write here has, and is why this does not strand the house org. The READ beside this
+    keeps the module's ordinary middleware-only posture — a figure is not a pay decision until it is
+    written."""
+    _require_commission_admin(authorization, org_id)
     period = (body.period or "").strip()
     if not period:
         raise HTTPException(400, "period required")
