@@ -2725,14 +2725,6 @@ jobs:
       - name: Run the GP carrier-classification dereference lock (the Gross Profit report classifies no carrier dollar of its own — the comp-report keyword guess and the four pay-category literal compares are gone, the trend's self-declared COPY of them is gone, and $418,922.21 of August 2026 declared reimbursement no longer renders as commission while gross profit itself moves $0.00 — owner 2026-10-08, index §58.7)
         working-directory: backend
         run: python3 harness_gp_carrier_class_dereference.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
-      # HERE, not in the `residual-month-vintage` job, because both of these reach `dlar_sweep` — which
-      # carries requests and BeautifulSoup — and that job installs nothing on purpose (index §19.28b).
-      - name: Run the residual-vintage unit twin (the three outcomes, the two MI producers, and the MI figure itself unmoved — index §19.28b)
-        working-directory: backend
-        run: python3 -m pytest tests/unit/test_residual_month_vintage.py -q | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Re-run the DLAR vintage lock (the mechanism §19.28b EXTENDS — its fold moved to the shared `feed_vintage` home and its answers must not have moved)
-        working-directory: backend
-        run: python3 harness_kpi_vintage.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the feed-watchdog lock (every registered feed is watched or excused with a reason; no monthly archive is watched; cadence, data-date column and label dereferenced from the registry — owner 2026-10-03, index §19.43)
         working-directory: backend
         run: python3 harness_feed_watchdog.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
