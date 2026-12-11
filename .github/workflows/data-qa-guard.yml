@@ -165,7 +165,7 @@ jobs:
     name: Data assistant — semantic layer, arithmetic, design lock
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the data-qa semantic-layer proof (one declaration; a value is never a query; no path reaches the model — index §52.1)
@@ -188,7 +188,7 @@ jobs:
     name: Data assistant — routes resolve, and the design lock
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install backend dependencies
@@ -221,7 +221,7 @@ jobs:
     name: Search console — ranking, catalogue, design lock
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the ranking proof (a stopword ranks nothing; a digit run always counts; an unexplained question goes to the assistant — index §54.1)
@@ -249,7 +249,7 @@ jobs:
     name: Background job control — one home for running, pressable and the poll schedule
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the job-run proof (a job runs until the SERVER says otherwise; the button cannot offer a press it knows will be refused — index §6q)

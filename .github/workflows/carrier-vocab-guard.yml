@@ -2054,7 +2054,7 @@ jobs:
     name: No cross-side carrier vocabulary in page copy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run carrier vocabulary guard (+ the POS vocabulary axis, index §26.10, + the setup-internals axis, §19.36, + the infra-names axis, §19.39)
@@ -2819,7 +2819,7 @@ jobs:
     # reports in two minutes instead of last. Index §19.28b.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the feed-vintage lock (a month-to-date carrier report filed under a month is frozen at whatever day it was pulled — October 2026's residual report was pulled on the 9th, so 38,519 of 45,510 rows carried a zero payout and MI read $34,766.13 against ~$130,000 either side, in silence. One PURE home, three distinct answers, the pull date actually selected, and the caveat on screen — owner report 2026-12-10, index §19.28b)
@@ -2830,7 +2830,7 @@ jobs:
     name: One-domain proof (the real next.config.ts through Next's own loader and matchers)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Install the frontend's dependencies
@@ -2856,7 +2856,7 @@ jobs:
     name: Tiled-landing proof (module tiles, the show/hide switch, and the pin/hover rail)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the tiled-landing proof (a tile is never a dead card; hiding is per module and per user and a NEW module is shown by default; nothing but the caller's own gated items can reach a tile; no tile href in the whole real NAV is a permission pattern; the rail obeys pin, hover and a narrow viewport)
@@ -2872,7 +2872,7 @@ jobs:
     name: Live-view session proof (a closed session says so; a refused input is never silent)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the live-view session proof (one answer, two facts, told apart by whether a frame was ever seen; both callers dereference the one home; negative controls)
@@ -2883,7 +2883,7 @@ jobs:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the sidebar colour proof (palette one home; slot count agreement; WCAG AA per state; negative controls)
@@ -2899,7 +2899,7 @@ jobs:
     name: Dark theme lock (one palette, both themes, nothing pale left on black)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the dark-theme lock (generator = stylesheet; every token in both themes; WCAG AA; the pin only shrinks)
@@ -2916,7 +2916,7 @@ jobs:
     name: What-a-day-pays lock (the screen shows the engine's answer, and computes none of its own)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the daily-incentive screen proof (one read, no second fold, every rule shown with its reason, the source named, and the payout-basis home dereferenced - index COMMCALC-78)
@@ -2934,7 +2934,7 @@ jobs:
     name: Annual-goal lock (the card shows the server's verdict, and an absence is never one)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the period-goal card proof (no card-side need, the tenant's own categories, null is not "behind", and the rate-to-close home stays dereferenced - index COMMCALC-79)
@@ -2950,7 +2950,7 @@ jobs:
     name: Upload-screen lock (the screen asks the backend what the choices are)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the declared-report-reading proof (three vocabularies dereferenced, one upload door, org-scoped, an empty parse is no green tick, and no tenant's words on the screen - index COMMCALC-77)
@@ -2964,7 +2964,7 @@ jobs:
     name: Nav deep-link proof (a door into a page is never a second gate)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the nav deep-link proof (the real rbac.ts + urlTab.ts; negative controls)
@@ -2980,7 +2980,7 @@ jobs:
     name: Tile snapshot proof (a sent snapshot claims no change the screen refuses to claim)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Prove one component decides how a date is picked (the calendar opens on a click, typing is never removed, showPicker is guarded three ways, and the 169th bare date input fails the build — index §CORE-23)
@@ -3001,7 +3001,7 @@ jobs:
     name: Scope display-name proof (the picker shows a name, never a company id)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Run the scope display-name proof (the real scopeFinancials.ts; the regression; the leak matrix)
@@ -3017,7 +3017,7 @@ jobs:
     name: P&L drill-path proof (company -> market -> store -> line, each rung the same read)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Install the frontend's dependencies
@@ -3077,7 +3077,7 @@ jobs:
     name: Frontend type check (tsc --noEmit over the whole frontend)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - uses: actions/setup-python@v6
@@ -3114,7 +3114,7 @@ jobs:
     name: Frontend lint (eslint over the whole frontend, ratcheted)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - uses: actions/setup-python@v6
@@ -3136,7 +3136,7 @@ jobs:
     name: Customer master proof (DB-free, the real functions)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3278,7 +3278,7 @@ jobs:
     name: Closing filter contract (imports the closing router)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3346,7 +3346,7 @@ jobs:
     name: Boost payout terms — one home for the rates, and the employee PDF prints them (DB-free)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3376,7 +3376,7 @@ jobs:
     name: A declaration is not attributed to the owner by name (index §CORE-73)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: The owner's personal name is not how a declaration is attributed (allowlist is explicit and non-stale; four occurrence kinds are exempt; negative control proves the sweep can go red)
@@ -3397,7 +3397,7 @@ jobs:
     name: A plan's end date binds every path that picks a plan (index §COMMCALC-113)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the plan-date selection lock (the one homes, the reported defect replayed, source-text locks per caller, and negative controls that prove the sweep can go red)
@@ -3413,7 +3413,7 @@ jobs:
     name: A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-116)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the tier-display proof (select_top_tier, the distance to the top band, and the three answers — a KPI tenant's real score, a plan tenant's bands, and a plan with no bands saying so)
@@ -3432,7 +3432,7 @@ jobs:
     name: A rep's earnings are laid out exactly as the plan declares them (index §COMMCALC-117)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the layout proof (the declaration's order and words, the join on rule identity, a declared item that earned nothing present at zero, an earned rule with no declaration reported, and the reconciliation stated out loud)
@@ -3456,7 +3456,7 @@ jobs:
     name: Month Review pack — the comparability floors, and an absence is never a zero (DB-free, the real renderer)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3470,7 +3470,7 @@ jobs:
     name: POS receipts — one renderer, one declared format (DB-free, the real router)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3496,7 +3496,7 @@ jobs:
     name: POS working store + sales-tax precedence (DB-free, the real router and the real pages)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3510,7 +3510,7 @@ jobs:
     name: Store identity — one store, one canonical key (DB-free, the real resolver)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3524,7 +3524,7 @@ jobs:
     name: Store options — each physical store offered once (DB-free, the real composer)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3538,7 +3538,7 @@ jobs:
     name: Distributor invoices — one selector, one store vocabulary (DB-free)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3632,7 +3632,7 @@ jobs:
     name: Closing refusal lock (a refused closing leaves a record)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3659,7 +3659,7 @@ jobs:
     name: Closing store-day grain lock (one store-day, one closing)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3678,7 +3678,7 @@ jobs:
     name: Closing re-file lock (a closing moves whole, or not at all)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3699,7 +3699,7 @@ jobs:
     name: Unfinished closing day lock (a started day is never blank, and never money)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3720,7 +3720,7 @@ jobs:
     name: Workflow index lock (every workflow in one index; a step screen offers Back and Next; no board links a bare screen)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3741,7 +3741,7 @@ jobs:
     name: Workflow tile placement lock (one home for which group a workflow lives in; both hubs read it)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3755,7 +3755,7 @@ jobs:
     name: A workflow is its own tile (the real rbac.ts + tile-hubs.ts under Node, no React)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Install the frontend's dependencies
@@ -3770,7 +3770,7 @@ jobs:
     name: Back and Next on a workflow step (the browser's own rules, no React)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Install the frontend's dependencies
@@ -3788,7 +3788,7 @@ jobs:
     name: Guided workflow lock (one home for a resumable flow; Employee Setup dereferences it)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3807,7 +3807,7 @@ jobs:
     name: Scheduling workflow lock (a store-week picks up where it was left; the week is the tenant's own)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3828,7 +3828,7 @@ jobs:
     name: Payroll run workflow lock (a pay period picks up where it was left; the gate is asked, the money is gated)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3849,7 +3849,7 @@ jobs:
     name: Payroll ledger shape lock (a run record's columns have one home, and a failed read says what failed)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3869,7 +3869,7 @@ jobs:
     name: Work week lock (one home for which seven days a week is; a market may differ from its tenant; open days are declared, never assumed)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3886,7 +3886,7 @@ jobs:
     name: Setup documents proof (DB-free, the real functions)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3910,7 +3910,7 @@ jobs:
     name: Service address lock (DB-free, the real functions)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3931,7 +3931,7 @@ jobs:
     name: Several handsets to one buyer lock (DB-free, the real detector)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3972,7 +3972,7 @@ jobs:
     name: Brought device then upgrade on one number (DB-free, the real detector and the real wiring)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -3998,7 +3998,7 @@ jobs:
     name: Store-takeover evaluation proof (DB-free, the real booking homes)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4055,7 +4055,7 @@ jobs:
     name: Stored-credential lock (DB-free, the real encryption)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4072,7 +4072,7 @@ jobs:
     name: Encryption backfill coverage (DB-free, a real key on a fake database)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4087,7 +4087,7 @@ jobs:
     name: Inventory integrity proof (DB-free, the real functions)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4105,7 +4105,7 @@ jobs:
     name: Multi-month ledger upload proof (DB-free, the real endpoints)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4125,7 +4125,7 @@ jobs:
     name: Sweep-failure visibility proof (DB-free, the real reaper)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4143,7 +4143,7 @@ jobs:
     name: Franchise royalty P&L proof (DB-free, the real engine)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4176,7 +4176,7 @@ jobs:
     name: Bill-pay fee / activation-candidate proof (DB-free, the real functions)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4196,7 +4196,7 @@ jobs:
     name: Accessory vocabulary / live-month detector (DB-free, the real functions)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4216,7 +4216,7 @@ jobs:
     name: Schedule from work history (DB-free, the real module)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the schedule-from-history proof (the inference is stated and outward-rounded; relief is not a weekly commitment; one derivation, one destination table — index §14v)
@@ -4234,7 +4234,7 @@ jobs:
     name: Notify history names the report sent (DB-free, the real module)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the notify send-identity proof (one home for the report's name; the history never shows a machine key — index §15.3)
@@ -4252,7 +4252,7 @@ jobs:
     name: A failed send names who, why and the fix (DB-free, the real module)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the send-outcome proof (a failure is reported with its recipient and its remedy, never as a count — index §NOTIFY-01)
@@ -4270,7 +4270,7 @@ jobs:
     name: Every email is recorded and its delivery is visible (DB-free, the real module)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the send-record proof (an outbound email is recorded by the transport, and a bounce lands on that record — index §NOTIFY-02)
@@ -4300,7 +4300,7 @@ jobs:
     name: Database resilience (the real transport, a socket that really drops)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4325,7 +4325,7 @@ jobs:
     name: An internal self-call carries the tenant it is acting as
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4347,7 +4347,7 @@ jobs:
     name: Payable rebuild write-preflight proof (a rebuild never deletes what it cannot replace)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4373,7 +4373,7 @@ jobs:
     name: Target-registry one-read lock (a per-tenant config table is read once per tenant)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4404,7 +4404,7 @@ jobs:
     name: Goal roll-forward is a declared policy (a met goal stretches off what was ACHIEVED)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4428,7 +4428,7 @@ jobs:
     name: A goal type names what measures it (and dereferences the one device classifier)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -4459,7 +4459,7 @@ jobs:
     name: A store summary reports a goal the tenant picked (and the rep row carries it)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the store-summary goal proof (neither table nor the export names a category, the goal is PICKED from the tenant's own axis, the opening goal is the axis's first entry rather than a literal, a figure the payload does not carry is a dash and a BLANK export cell never a zero, a rep cell prints that person's own goal even where no per-rep achieved figure exists, and the one home holds no category word at all - index COMMCALC-94)
@@ -4495,7 +4495,7 @@ jobs:
     name: Accessory order grid lock (one phone, one row; the catalog is not the classifier)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the one-home lock (the model family and the ordering catalog - index COMMCALC-49.11 / COMMCALC-49.12)
@@ -4507,7 +4507,7 @@ jobs:
     name: Demand-projection one-home lock (one answer to "how many will sell next")
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the one-home lock (the velocity arithmetic and the device-line test, each written twice before this - index COMMCALC-49)
@@ -4525,7 +4525,7 @@ jobs:
     name: A feed window asks for the tenant's own day (one home, required at every caller)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - uses: actions/setup-node@v4

@@ -33,7 +33,7 @@ jobs:
     name: Python SAST (bandit)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install bandit
@@ -45,7 +45,7 @@ jobs:
     name: Python deps (pip-audit)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install pip-audit
@@ -57,7 +57,7 @@ jobs:
     name: Frontend deps (npm audit)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: "20" }
       - name: npm audit
@@ -76,7 +76,7 @@ jobs:
     name: A fixed dependency advisory stays fixed (frontend version floor)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: harness_frontend_dep_floor
@@ -95,7 +95,7 @@ jobs:
     name: The app hands a destination to the browser in one place (navigate-away lock)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: harness_navigate_away_one_home
@@ -105,7 +105,7 @@ jobs:
     name: SAST (semgrep)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install semgrep
@@ -117,7 +117,7 @@ jobs:
     name: Secret scan (trufflehog)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: trufflehog
         continue-on-error: true
@@ -131,7 +131,7 @@ jobs:
     name: PII functions stay switched off (migration lock)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: harness_pos_grants_lock
@@ -145,7 +145,7 @@ jobs:
     name: A new table is granted by the migration that creates it, and never to the public key (Data API)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: harness_data_api_grant_guard
@@ -164,7 +164,7 @@ jobs:
     name: A parameterised route can never be public (allowlist lock)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install -r backend/requirements.txt
@@ -179,7 +179,7 @@ jobs:
     name: The client address has one home (X-Forwarded-For lock)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install -r backend/requirements.txt
@@ -194,7 +194,7 @@ jobs:
     name: What an anonymous caller may write, and under whose name
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install -r backend/requirements.txt
@@ -211,7 +211,7 @@ jobs:
     name: We never redirect a caller off TLS
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install -r backend/requirements.txt
@@ -224,7 +224,7 @@ jobs:
     name: A failing harness fails CI (pipefail lock)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: harness_ci_pipefail_lock
@@ -238,7 +238,7 @@ jobs:
     name: A guard that goes blind fails CI (derived subject sets)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: harness_subject_set_lock
@@ -254,7 +254,7 @@ jobs:
     name: The attacker's pass is trustworthy (access probe)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install -r backend/requirements.txt
@@ -272,7 +272,7 @@ jobs:
     name: A ticket read asks whose ticket it is (helpdesk identity)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install -r backend/requirements.txt
@@ -291,7 +291,7 @@ jobs:
     name: A gate that cannot answer is not a gate (stored-id shape)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install -r backend/requirements.txt
@@ -308,7 +308,7 @@ jobs:
     name: We never lock a caller out of a declared-public path
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install -r backend/requirements.txt
