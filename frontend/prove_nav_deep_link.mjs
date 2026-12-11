@@ -36,7 +36,11 @@ const DEEP_HREF = '/hr?tab=employees'
 // Every deep-link NAV entry there is. A door added without a line here reddens D2; a door here that
 // does not answer exactly as its own page reddens §B′. The second pair (index §65) is listed in TWO
 // sidebar groups, which is why §B′ walks them rather than §B naming /hr alone.
-const DECLARED = [DEEP_HREF, '/commcalc/device-line-reimbursement?view=transferred']
+// The third door (index COMMCALC-114.8): the stack ranker is a TAB of the productivity page, so
+// without a door the management dashboard could tile the page but not the ranking it is named
+// after. Listed tileOnly beside the page it opens, like the pair above.
+const DECLARED = [DEEP_HREF, '/commcalc/device-line-reimbursement?view=transferred',
+  '/commcalc/productivity?tab=ranking']
 const all = R.NAV.flatMap(g => g.items)
 const deep = all.find(it => it.href === DEEP_HREF)
 const page = all.find(it => it.href === '/hr')

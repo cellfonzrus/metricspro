@@ -614,6 +614,22 @@ export const NAV: NavGroup[] = [
     // GATE as the Weekly Performance Review, because it is the same kind of pack — per-store money
     // for management — so this href is in REVIEW_GATED too and invents no gate of its own.
     { href: '/commcalc/month-review', label: 'Month Review', icon: '📓', module: 'admin', tileOnly: true },
+    // STACK RANKER (owner ask 2026-12-11, index COMMCALC-114) — every person ranked on what they
+    // produced per hour they were SCHEDULED, beside their own apportioned target. Owner, verbatim:
+    // *"Where is the stack ranker , put it in thr management dashboard also"*. A tileOnly DUPLICATE
+    // of the Productivity & Reviews row in Targets & Coaching, module and scopes BYTE-IDENTICAL to
+    // it, so this changes what is REACHABLE from the hub and nothing about who may see a figure --
+    // the same zero-RBAC-change duplicate rule the rest of this group uses. The `?tab=ranking` names
+    // a tab `PROD_TABS` really declares (harness_nav_deep_link_lock.py proves it), and the gate is
+    // asked on the PATH, never on the query: canSeeItem and the backend both see
+    // `/commcalc/productivity`, which is exactly the page this duplicates.
+    { href: '/commcalc/productivity?tab=ranking', label: 'Stack Ranker', icon: '🏅', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+    // ...and the PAGE the door opens, listed in this group too. That is not decoration: a deep-link
+    // row may never advertise a wider tier than the page it opens, so `deep_link_problems` requires
+    // the bare path to carry a NAV entry IN THE DOOR'S OWN GROUP and the door to repeat its module
+    // (the `Activated at Another Store` precedent, index 65). `canSeeItem` reads the PAGE entry, so
+    // the door's own module grants nothing on its own.
+    { href: '/commcalc/productivity', label: 'Productivity & Reviews', icon: '🏅', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     // THIS MONTH'S FOCUS (owner ask 2026-10-09, index §63) — what the month is about, which pay type
     // is driving its spiffs, which stores have a target, the temporary spiffs on the table, and the
     // weekly check-in. Scoped ['all','market'] because the owner asked for "market manager or above";
