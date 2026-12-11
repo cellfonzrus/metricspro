@@ -5,6 +5,7 @@ import { supabase, api } from '@/lib/client'
 import { useAuth, type DisableAndSwitchResult } from '@/lib/auth-context'
 import { safeHomeFor } from '@/lib/rbac'
 import Mark from '@/components/Mark'
+import { AUTH_EMAIL_PLACEHOLDER } from '@/lib/auth-copy'
 
 // The message of whatever a failed call threw (api()/auth-context throw Errors), if it has one.
 function errText(e: unknown): string | undefined {
@@ -286,7 +287,7 @@ export default function LoginPage() {
               Enter your email and we&apos;ll send a one-time code.
             </div>
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-fg-475569)' }}>Email</label>
-            <input type="email" value={fpEmail} onChange={e => setFpEmail(e.target.value)} autoFocus style={inp} placeholder="you@company.com" />
+            <input type="email" value={fpEmail} onChange={e => setFpEmail(e.target.value)} autoFocus style={inp} placeholder={AUTH_EMAIL_PLACEHOLDER} />
             {fpMsg && <div style={{ color: 'var(--c-fg-059669)', fontSize: 13, marginTop: 10 }}>{fpMsg}</div>}
             {fpErr && <div style={{ color: 'var(--c-fg-dc2626)', fontSize: 13, marginTop: 10 }}>{fpErr}</div>}
             <button disabled={fpBusy || !fpEmail.trim()} style={{ ...primaryBtn, opacity: (fpBusy || !fpEmail.trim()) ? 0.6 : 1 }}
@@ -306,7 +307,7 @@ export default function LoginPage() {
               Enter the code we sent and choose a new password.
             </div>
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-fg-475569)' }}>Email</label>
-            <input type="email" value={fpEmail} onChange={e => setFpEmail(e.target.value)} style={inp} placeholder="you@company.com" />
+            <input type="email" value={fpEmail} onChange={e => setFpEmail(e.target.value)} style={inp} placeholder={AUTH_EMAIL_PLACEHOLDER} />
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-fg-475569)', marginTop: 12, display: 'block' }}>Code</label>
             <input value={fpCode} onChange={e => setFpCode(e.target.value.replace(/\D/g, ''))} inputMode="numeric" maxLength={6}
               style={{ ...inp, letterSpacing: 4, fontFamily: 'monospace' }} placeholder="6-digit code" />
@@ -347,7 +348,7 @@ export default function LoginPage() {
         <form onSubmit={submit}>
           <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-fg-475569)' }}>Email</label>
           <input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoFocus
-            style={inp} placeholder="you@cellfonzrus.com" />
+            style={inp} placeholder={AUTH_EMAIL_PLACEHOLDER} />
           <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-fg-475569)', marginTop: 14, display: 'block' }}>Password</label>
           <input type="password" value={password} onChange={e => setPassword(e.target.value)} required
             style={inp} placeholder="••••••••" />

@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Mark from '@/components/Mark'
 import { apiUrl } from '@/lib/apiBase'
+import { AUTH_EMAIL_PLACEHOLDER } from '@/lib/auth-copy'
 
 // Public self-serve signup — creates a new company (tenant) + its admin login. Gated server-side on
 // SIGNUPS_OPEN; this page reads /core/signup-status and shows "closed" when off.
@@ -173,7 +174,7 @@ export default function SignupPage() {
             </div>
             <div>
               <label style={lbl}>Email</label>
-              <input style={inp} type="email" required value={f.admin_email} onChange={e => setF(v => ({ ...v, admin_email: e.target.value }))} placeholder="you@acme.com" />
+              <input style={inp} type="email" required value={f.admin_email} onChange={e => setF(v => ({ ...v, admin_email: e.target.value }))} placeholder={AUTH_EMAIL_PLACEHOLDER} />
             </div>
             <div>
               <label style={lbl}>Password (8+ characters)</label>
