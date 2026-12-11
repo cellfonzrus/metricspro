@@ -1,8 +1,9 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, Suspense } from 'react'
 import Link from 'next/link'
 import { api, fmt, getActiveOrg } from '@/lib/client'
 import { usePeriod } from '@/lib/period-context'
+import { useUrlTab } from '@/lib/useUrlTab'
 import { MultiSelect } from '@/lib/multiselect'
 import ReportExportBar, { type ExportColumn } from '@/components/ReportExportBar'
 import DrillDownPanel, {
@@ -84,11 +85,28 @@ type RankFacts = {
   target_reason?: string | null
 }
 
-type Tab = 'productivity' | 'ranking' | 'review' | 'config'
+// THE TAB LIVES IN THE URL (`?tab=<key>`, index §19.40) through the one reader `lib/useUrlTab.ts`.
+// A dashboard tile, a sidebar row or a shared link can therefore open the STACK RANKER directly
+// (`/commcalc/productivity?tab=ranking`) — OWNER DIRECTIVE 2026-12-11, *"Where is the stack ranker,
+// put it in thr management dashboard also"*: the ranking was reachable only by loading this page and
+// then pressing a tab, which is why it read as missing. These keys are the ONLY ones a
+// `/commcalc/productivity?tab=` link anywhere may name, and harness_nav_deep_link_lock.py reads this
+// array to prove it. An unknown or absent key degrades to the page's own default, never to a blank.
+const PROD_TABS = ['productivity', 'ranking', 'review', 'config'] as const
+type Tab = typeof PROD_TABS[number]
 
+// `useUrlTab` reads useSearchParams, so the body sits inside a Suspense boundary (lib/useUrlTab.ts).
 export default function ProductivityPage() {
+  return (
+    <Suspense fallback={<div style={{ padding: 40, color: 'var(--text3)' }}>Loading…</div>}>
+      <ProductivityPageBody />
+    </Suspense>
+  )
+}
+
+function ProductivityPageBody() {
   const { period } = usePeriod()
-  const [tab, setTab] = useState<Tab>('productivity')
+  const [tab, setTab] = useUrlTab(PROD_TABS, 'productivity')
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)

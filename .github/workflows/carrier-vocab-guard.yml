@@ -1506,6 +1506,9 @@ on:
       # achieved, and a rank of PEOPLE (index COMMCALC-114) reads the same hours, the same share
       # and the same same-person fold, so a change to any of those homes must re-run its proof.
       - "backend/harness_rep_productivity_rank.py"
+      - "backend/harness_stack_ranker_placement.py"
+      - "database/migrations/1160_management_overview_stack_ranker_tile.sql"
+      - "frontend/src/lib/useUrlTab.ts"
       - "backend/app/modules/commcalc/productivity.py"
       - "backend/app/modules/commcalc/plan_tier_targets.py"
       - "backend/app/modules/commcalc/proportional_split.py"
@@ -2505,6 +2508,9 @@ jobs:
       - name: Run the rep productivity rank proof (output is divided by the hours the person was SCHEDULED or by the hours they PUNCHED and never a blend of the two, the basis stays a REQUIRED argument, an unpublished schedule is NAMED rather than printed as zero, every ranked figure declares how it folds, a rate is re-derived and never averaged, and PEOPLE are ranked rather than spellings - index COMMCALC-114)
         working-directory: backend
         run: python3 harness_rep_productivity_rank.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the stack ranker placement proof (a report held in a browser tab is a report nobody can link to - the tab lives in the URL through the ONE reader, the dashboard tile is idempotent config on the HOUSE row only, every href it carries names a tab the page really declares, the gate is asked on the path and never on the query, and no second ranking was built - index COMMCALC-114.8)
+        working-directory: backend
+        run: python3 harness_stack_ranker_placement.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the declared-metric catalog lock (ONE home for what a business declares daily; no second copy of the vocabulary, no caller reaching past it - index 72)
         working-directory: backend
         run: python3 harness_metric_catalog_lock.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"

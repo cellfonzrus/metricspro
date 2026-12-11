@@ -65933,6 +65933,62 @@ if one starts to). The box-department house default inside `_sales_cell_agg`
 touched here: it moves box counts, conversion, targets and REP PAY, and is carried as a known open
 item needing the owner's decision.
 
+### §COMMCALC-114.8 A REPORT HELD IN A TAB IS A REPORT NOBODY CAN LINK TO (owner 2026-12-11)
+
+Owner, verbatim, two days after §COMMCALC-114 shipped and went live: *"Where is the stack ranker ,
+put it in thr management dashboard also"*. **The first half of that ask is the answer to the second.**
+
+**THE CLASS.** The stack ranker existed, was correct, was deployed — and was UNADDRESSABLE. It is
+the Stack Ranking TAB of `/commcalc/productivity`, and that tab lived in `useState` alone, so the
+only way to reach it was to load the page and then press a button. No dashboard tile, no menu row,
+no shared link, no backend notice and no ⌘K entry could open it. To the person looking for it, a
+report that cannot be addressed is indistinguishable from a report that was never built, which is
+exactly what the owner's question says. **A surface's ADDRESS is part of shipping it, not a polish
+step afterwards.**
+
+**IT HAD BEEN NAMED ONCE ALREADY, so there is nothing to invent.** §19.40 is the same defect on
+`/hr` (*"make Employees & Pay its own menu item"* — Employees & Pay was a tab), and it ships with
+ONE reader, `frontend/src/lib/useUrlTab.ts`, over the pure `lib/urlTab.ts`. This page now
+dereferences it: `useUrlTab(PROD_TABS, 'productivity')`. No second copy of "read `?tab=` on mount" —
+that copy has its own defect (a same-route navigation does not remount, so the tab never changes and
+the link looks dead to whoever is already on the page), which is why §19.40 made the reader one home.
+`harness_nav_deep_link_lock.py` reads `PROD_TABS` and proves every `?tab=` link in NAV, a
+ScreenLink, a hub tile or a backend notice names a tab its page really has.
+
+**THE DEFAULT IS UNCHANGED ON PURPOSE.** `'productivity'` stays the fallback, so a bare
+`/commcalc/productivity` opens what it has always opened and an unknown or stale `?tab=` degrades to
+the page rather than to a blank screen. No existing link changes meaning.
+
+**THE TILE IS CONFIG, NOT A BUILD** — migration `1160`, the mig-`1002` "All Flags" precedent
+verbatim: an idempotent `UPDATE` appending ONE tile to the HOUSE `management-overview` layout
+(`commcalc.ui_label_override` scope `tiles`), one transaction, post-flight check that insists on
+exactly one such tile and rolls back rather than half-landing a dashboard, `-- REVERT:` note.
+**House row only** — a tenant that has DESIGNED its own Management Overview holds a row that wins
+wholesale, and injecting a tile into somebody's hand-arranged dashboard is editing their work
+without asking; they add it in the Dashboard Designer, where this page is already offered.
+**Measured 2026-12-11 (read-only): exactly ONE such row exists platform-wide, the house row, 13
+tiles at version 1 — so no tenant has designed its own and the tile reaches all four.**
+
+**NO SECOND RANKING, NO NEW PAGE, NO NEW ENDPOINT, NO NEW TABLE.** The tile points at the report
+that already exists and the arithmetic stays where §COMMCALC-114 put it. The nav row is a `tileOnly`
+DUPLICATE of the Productivity & Reviews row, `module` and `scopes` **byte-identical** to it, so the
+hub gains a tile and nobody gains access: the gate is asked on the PATH (`rbac.ts` and
+`tile-hubs.pathOf` both strip the query before answering), never on the query, so `?tab=` can never
+become a way past it.
+
+**Locked** by `backend/harness_stack_ranker_placement.py` (**50 checks**, 12 armed negative
+controls): §A the tab is in the URL through the one reader, with the keys declared, the type derived
+from them, a Suspense boundary and no private `?tab=` reader; §B the migration is config, idempotent,
+house-row-only, parses, and every href it carries names a tab the page declares; §C the duplicate's
+module and scopes equal the original's; §D there is still exactly one rankings endpoint. Verified RED
+against the pre-change tree (10 checks fail). Its source-text sweep strips `//` lines BEFORE `/* */`
+blocks, because this page's own PROSE says the hook reads `useSearchParams` and would otherwise
+answer §A9 for it (comment-strip-order trap, §19.2x). Plus
+`frontend/src/app/(platform)/commcalc/productivity/__tests__/productivity.deep-link.test.tsx`
+(**5 tests** against the REAL hook and the REAL page: the deep link renders the ranking and asks the
+rankings endpoint, the bare page is unchanged, an unknown tab degrades, the Send bar is there, the
+filters reach the server) — 3 of the 5 fail on the pre-change page.
+
 Cross-references: §COMMCALC-89 (a target is proportional to the hours the person is scheduled — the
 USP this report had not been reading) § §COMMCALC-92 (every rep working a scope, beside the scope's own
 baseline) § §COMMCALC-87 (the ratio tier, and the same hours) § §COMMCALC-100 (a scorecard is not a
