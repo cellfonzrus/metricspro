@@ -38,7 +38,7 @@ jobs:
     name: Ask EAS what it actually has
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Is this repository allowed to ask?
         id: gate

@@ -49,7 +49,7 @@ jobs:
     name: Publish the app's JavaScript to installed phones
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # The token is read ONCE, here, so the rest of the job can say plainly why it stopped instead
       # of failing inside the CLI with an auth error nobody can act on.

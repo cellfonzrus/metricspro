@@ -106,7 +106,7 @@ jobs:
     name: Sensitive queries are org-scoped
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run org-scope guard
@@ -120,7 +120,7 @@ jobs:
     name: No undefined names under backend/app
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the undefined-name lock
@@ -136,7 +136,7 @@ jobs:
     name: One post-landing hook, one calculation trigger
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the auto-calc-on-landing lock
@@ -178,7 +178,7 @@ jobs:
     name: A paged read is a read of the data
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the paged-read lock
@@ -193,7 +193,7 @@ jobs:
     name: Migration and index numbers are claimed once
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the unique-numbers lock
@@ -210,7 +210,7 @@ jobs:
     name: Actor columns get a UUID or NULL, never a sentinel
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the actor-uid lock
@@ -233,7 +233,7 @@ jobs:
     name: One clawback test, one appeal state machine
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the clawback lock (one home, no second sign table, the excuse inventory)
@@ -269,7 +269,7 @@ jobs:
     name: One row, one save (employee-record editors)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - uses: actions/setup-node@v4
@@ -292,7 +292,7 @@ jobs:
     name: Employee pay writes + change-log identity
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the pay-write gate lock
@@ -322,7 +322,7 @@ jobs:
     name: A write may not lock out its own author
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the self-lockout lock (stdlib only, no deps)
@@ -342,7 +342,7 @@ jobs:
     name: Hub viewer gate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the hub viewer-gate lock (stdlib only, no deps)
@@ -367,7 +367,7 @@ jobs:
     name: What each tenant is offered
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the tenant-gate lock (stdlib only, no deps)
@@ -410,7 +410,7 @@ jobs:
     name: The employee's reach
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the employee-reach lock (stdlib only, no deps)
@@ -468,7 +468,7 @@ jobs:
     name: Assign-password one home
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the assign-password one-home lock (stdlib only, no deps)
@@ -493,7 +493,7 @@ jobs:
     name: People visibility
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the people-visibility lock (stdlib only, no deps)
@@ -517,7 +517,7 @@ jobs:
     name: Nothing a user types into is declared inside another component
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the inner-component-inputs lock
@@ -537,7 +537,7 @@ jobs:
     name: Bounded-cache lock (a cache keyed by something a client can mint cannot grow)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
@@ -554,7 +554,7 @@ jobs:
     name: Round-trip ratchet (no page load queries once per item; the backlog only shrinks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the round-trip ratchet (index CORE-22)
@@ -569,7 +569,7 @@ jobs:
     name: Store-card set read (many stores cost a fixed number of reads, not one set each)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
