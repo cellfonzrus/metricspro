@@ -1,4 +1,4 @@
-"""WHOSE ticket is this, and does this caller carry agent authority — ONE HOME (index §CORE-77).
+"""WHOSE ticket is this, and does this caller carry agent authority — ONE HOME (index §CORE-78).
 
 FOUND BY THE DAILY ACCESS PROBE, run 346, 2026-12-11, module `helpdesk`. Every ticket-keyed handler
 in this module asked the BROWSER both facts:

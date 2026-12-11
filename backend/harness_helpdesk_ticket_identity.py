@@ -1,4 +1,4 @@
-"""Offline proof + BUILD LOCK for "whose helpdesk ticket is this" (index §CORE-77).
+"""Offline proof + BUILD LOCK for "whose helpdesk ticket is this" (index §CORE-78).
 
 FOUND BY THE DAILY ACCESS PROBE, run 346, 2026-12-11, module `helpdesk`. Every ticket-keyed handler
 asked the BROWSER two facts it had no business asking it: `agent` (am I a manager) and `requester`

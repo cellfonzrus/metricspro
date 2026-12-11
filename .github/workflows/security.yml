@@ -262,7 +262,7 @@ jobs:
         run: python backend/harness_security_probe.py
 
   helpdesk-ticket-identity:
-    # Enforcing (index §CORE-77). A helpdesk ticket is a person-keyed row, and every ticket-keyed
+    # Enforcing (index §CORE-78). A helpdesk ticket is a person-keyed row, and every ticket-keyed
     # handler asked the BROWSER whose person the caller was (`requester=`) and whether they were a
     # manager (`agent=`). Found by the access probe's blast-radius sweep (run 346, 2026-12-11) —
     # the sibling §CORE-72 did not reach four days earlier. This fails the build if a ticket handler

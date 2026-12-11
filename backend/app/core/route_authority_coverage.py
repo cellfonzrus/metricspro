@@ -133,7 +133,7 @@ BOOTSTRAP: dict[str, dict] = {
     "helpdesk": {
         "writes_cannot_ask": 19,
         "reads_cannot_ask": 10,
-        "why": "PAID DOWN 2026-12-11 (§CORE-77, access probe run 346): the module's declaration now "
+        "why": "PAID DOWN 2026-12-11 (§CORE-78, access probe run 346): the module's declaration now "
                "exists — `helpdesk/caller.py` answers whose ticket this is and whether the caller "
                "carries agent authority — and all NINE ticket-keyed routes dereference it, which is "
                "the 25/13 -> 19/10 here. What remains is the per-org CONFIG surface (categories, "

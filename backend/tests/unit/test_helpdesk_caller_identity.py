@@ -1,4 +1,4 @@
-"""Unit: the pure rule behind "whose helpdesk ticket is this" (index §CORE-77).
+"""Unit: the pure rule behind "whose helpdesk ticket is this" (index §CORE-78).
 
 The DB-free proof lives in `harness_helpdesk_ticket_identity.py` (the house convention for pure
 logic, and the one CI runs as a gate). This file is the pytest mirror the project's TDD rule asks

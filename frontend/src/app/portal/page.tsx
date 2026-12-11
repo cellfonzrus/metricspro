@@ -5,6 +5,7 @@ import { api, ORG_ID, localToday, supabase } from '@/lib/client'
 import { apiUrl } from '@/lib/apiBase'
 import { createPunchQueue, runPunchWithRetry, optimisticMessage, syncingMessage, type PunchItem } from '@/lib/punchQueue'
 import { useAuth } from '@/lib/auth-context'
+import { AUTH_EMAIL_PLACEHOLDER } from '@/lib/auth-copy'
 import EmployeeWidgets from '@/components/EmployeeWidgets'
 import ClosingSubmitForm from '@/components/ClosingSubmitForm'
 import TeamSnapshot from '@/components/TeamSnapshot'
@@ -619,7 +620,7 @@ export default function PortalPage() {
           </div>
           <form onSubmit={doLogin}>
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-fg-475569)' }}>Email</label>
-            <input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoFocus style={inp} placeholder="you@cellfonzrus.com" />
+            <input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoFocus style={inp} placeholder={AUTH_EMAIL_PLACEHOLDER} />
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-fg-475569)', marginTop: 14, display: 'block' }}>Password</label>
             <input type="password" value={password} onChange={e => setPassword(e.target.value)} required style={inp} placeholder="••••••••" />
             {loginErr && <div style={{ color: 'var(--c-fg-dc2626)', fontSize: 13, marginTop: 12 }}>{loginErr}</div>}
@@ -850,7 +851,7 @@ export default function PortalPage() {
               {empName || 'This employee'} isn&apos;t scheduled at <b>{ovr.store_code}</b> today. A manager can approve — this also adds today&apos;s shift there.
             </div>
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-fg-475569)' }}>Manager email</label>
-            <input type="email" value={mgr.email} onChange={e => setMgr(m => ({ ...m, email: e.target.value }))} style={inp} placeholder="manager@…" autoFocus />
+            <input type="email" value={mgr.email} onChange={e => setMgr(m => ({ ...m, email: e.target.value }))} style={inp} placeholder={AUTH_EMAIL_PLACEHOLDER} autoFocus />
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-fg-475569)', marginTop: 12, display: 'block' }}>Manager password</label>
             <input type="password" value={mgr.pw} onChange={e => setMgr(m => ({ ...m, pw: e.target.value }))} style={inp} placeholder="••••••••" />
             {mgr.err && <div style={{ color: 'var(--c-fg-dc2626)', fontSize: 13, marginTop: 10 }}>{mgr.err}</div>}

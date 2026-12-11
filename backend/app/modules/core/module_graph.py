@@ -2373,14 +2373,14 @@ FACTS: dict[str, dict] = {
         },
     },
     'helpdesk_ticket_identity': {
-        # §CORE-77, found by the daily access probe (run 346, 2026-12-11). Every ticket-keyed
+        # §CORE-78, found by the daily access probe (run 346, 2026-12-11). Every ticket-keyed
         # handler asked the BROWSER whose person the caller was (`requester=`) and whether they
         # were a manager (`agent=`). Two answers come out of one home on purpose: the BOUND is the
         # server's and the FILTER is the client's, and conflating them is what made the fix look
         # like a lockout risk (★ NO LOCKOUT ★).
         "question": 'Whose helpdesk ticket is this, and does this caller carry agent authority?',
         "homes": ('app/modules/helpdesk/caller.py',),
-        "index": ('CORE-77',),
+        "index": ('CORE-78',),
         "locks": ('harness_helpdesk_ticket_identity.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {

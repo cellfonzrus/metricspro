@@ -1,6 +1,6 @@
 """Integration: a helpdesk ticket read must learn WHOSE ticket from the caller's token.
 
-FOUND BY THE DAILY ACCESS PROBE, run 346, 2026-12-11, module `helpdesk` (index §CORE-42, §CORE-77).
+FOUND BY THE DAILY ACCESS PROBE, run 346, 2026-12-11, module `helpdesk` (index §CORE-42, §CORE-78).
 The probe's own verdict was CLEAN (115 probes, 0 findings); the blast-radius question found this.
 
 Measured on production as a real confined sales rep in NY LOGISTICS (the Manan shape), signed in
