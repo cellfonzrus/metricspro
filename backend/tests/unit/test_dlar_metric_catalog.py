@@ -230,10 +230,20 @@ def test_every_measurable_rep_column_has_a_label_and_a_declared_group():
         assert m["group"] in cat.GROUPS, (m["key"], m["group"])
 
 
-def test_a_trade_in_figure_is_reported_and_never_scored():
-    # The owner asked for a report. Scoring it would change every rep's "x of 7" and the tier
-    # thresholds are counts of KPIs met, so it would move money.
-    assert not any(m["scored"] for m in _rep() if m["key"] in TRADE_INS)
+def test_the_reps_own_trade_in_count_is_the_scored_one():
+    # THE OWNER MOVED THIS ONE DAY LATER. On 2026-12-10 the three columns were asked for as a
+    # report, and this test asserted none of them was scored. On 2026-12-11: "Trade ins are the 8th
+    # kpi, and they will be measured for payout, effective January" (index §COMMCALC-119). So the
+    # claim is now which ONE of the three is scored.
+    assert {m["key"] for m in _rep() if m["key"] in TRADE_INS and m["scored"]} == {"trade_ins"}
+
+
+def test_the_carriers_trade_in_paperwork_is_reported_and_never_scored():
+    # `trade_ins_received` / `trade_ins_reimbursed` say whether the carrier took the device in and
+    # paid for it. A rep can move neither, so scoring either would pay or dock them for the
+    # carrier's back office. The tier thresholds are counts of KPIs met, so it would move money.
+    for key in ("trade_ins_received", "trade_ins_reimbursed"):
+        assert not any(m["scored"] for m in _rep() if m["key"] == key), key
 
 
 def test_the_rep_scored_set_is_the_pay_engines_own_map_not_a_copy():
