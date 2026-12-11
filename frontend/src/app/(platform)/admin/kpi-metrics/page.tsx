@@ -43,6 +43,7 @@ type Metric = {
   sort?: number | null
   is_active?: boolean
   source_mode?: string | null
+  effective_from?: string | null
 }
 
 // The nil carrier = "this org's default set", the shape mig 060 seeds. A row against a real carrier
@@ -82,6 +83,11 @@ export default function KpiMetricsAdminPage() {
   // silent zero: an admin would read a blank slate and start typing into a table that cannot store
   // anything. Tracked separately and said in words.
   const [ready, setReady] = useState(true)
+  // CAN A START MONTH BE STORED (mig 1159)? A separate fact from `ready`, and for the same reason:
+  // offering a field that cannot be saved is worse than not offering it. The server probes the column
+  // and answers; an older server that does not send the flag is treated as unable, so the field is
+  // hidden rather than typed into and lost.
+  const [datedReady, setDatedReady] = useState(false)
 
   // The fetch runs in the effect and sets state only in its callbacks; `load()` (Reload / after a save)
   // shows the spinner and bumps `tick` to re-run it. A late answer for a previous org is dropped.
@@ -89,11 +95,12 @@ export default function KpiMetricsAdminPage() {
   useEffect(() => {
     let alive = true
     api(`/api/v1/commcalc/carrier-kpi-metrics?org_id=${encodeURIComponent(orgId)}`)
-      .then((r: Metric[] | { metrics?: Metric[]; rows?: Metric[]; ready?: boolean } | null) => {
+      .then((r: Metric[] | { metrics?: Metric[]; rows?: Metric[]; ready?: boolean; dated_ready?: boolean } | null) => {
         if (!alive) return
         setErr('')
         setRows(Array.isArray(r) ? r : (r?.metrics || r?.rows || []))
         setReady(Array.isArray(r) ? true : r?.ready !== false)
+        setDatedReady(!Array.isArray(r) && r?.dated_ready === true)
       })
       .catch((e: unknown) => { if (alive) setErr(e instanceof Error ? e.message : String(e)) })
       .finally(() => { if (alive) setLoading(false) })
@@ -129,7 +136,7 @@ export default function KpiMetricsAdminPage() {
       sort: (sorted.reduce((n, r) => Math.max(n, Number(r.sort) || 0), 0) || 0) + 1,
       is_active: true,
     })
-    setDraft({ metric_key: '', label: '' })
+    setDraft({ metric_key: '', label: '' })   // clears the start month with the rest of the draft
   }
 
   async function remove(m: Metric) {
@@ -208,6 +215,7 @@ export default function KpiMetricsAdminPage() {
                 <th>Key</th><th>Label (what people read)</th>
                 <th style={{ textAlign: 'right' }}>Default target</th>
                 <th>Per-period target column</th>
+                {datedReady && <th>Scored from</th>}
                 <th style={{ textAlign: 'right' }}>Order</th>
                 <th>Active</th><th></th>
               </tr>
@@ -227,6 +235,17 @@ export default function KpiMetricsAdminPage() {
                   <td style={{ ...cell, fontFamily: 'monospace', fontSize: 11, color: 'var(--text3)' }}>
                     {m.payout_config_col || <span style={{ fontStyle: 'italic' }}>uses the default target</span>}
                   </td>
+                  {/* THE FIRST MONTH THIS KPI COUNTS. Blank = every month, including ones already
+                      paid. A month typed here is stored as a period, and a month that cannot be read
+                      is refused by the server rather than stored — so a KPI is never left with a start
+                      nothing can compare against. */}
+                  {datedReady && (
+                    <td style={cell}>
+                      <input className="input" defaultValue={m.effective_from ?? ''} placeholder="every month"
+                             style={{ width: 130 }}
+                             onBlur={e => { const v = e.target.value.trim(); if (v !== String(m.effective_from ?? '')) save({ ...m, effective_from: v }) }} />
+                    </td>
+                  )}
                   <td style={{ ...cell, textAlign: 'right' }}>
                     <input className="input" defaultValue={m.sort ?? ''} style={{ width: 64, textAlign: 'right' }}
                            onBlur={e => { const v = e.target.value.trim(); if (v !== String(m.sort ?? '')) save({ ...m, sort: v === '' ? null : Number(v) }) }} />
@@ -250,7 +269,7 @@ export default function KpiMetricsAdminPage() {
           SQL — otherwise "hidden unless defined" just means permanently hidden. */}
       <div style={{ ...card, marginTop: 20 }}>
         <strong style={{ fontSize: 13 }}>Define a KPI for this organisation</strong>
-        <div style={{ display: 'grid', gridTemplateColumns: responsiveColumns('180px 1fr 140px 220px', narrow), gap: 12, marginTop: 10, alignItems: 'end' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: responsiveColumns(datedReady ? '180px 1fr 140px 170px 220px' : '180px 1fr 140px 220px', narrow), gap: 12, marginTop: 10, alignItems: 'end' }}>
           <div>
             <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 3 }}>Key (identifier)</div>
             <input className="input" value={draft.metric_key} placeholder="e.g. attach_rate"
@@ -266,10 +285,31 @@ export default function KpiMetricsAdminPage() {
             <input className="input" value={String(draft.target_default ?? '')} placeholder="e.g. 65"
                    onChange={e => setDraft(d => ({ ...d, target_default: e.target.value }))} />
           </div>
+          {datedReady && (
+            <div>
+              <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 3 }}>Scored from (optional)</div>
+              <input className="input" value={String(draft.effective_from ?? '')} placeholder="e.g. January 2027"
+                     onChange={e => setDraft(d => ({ ...d, effective_from: e.target.value }))} />
+            </div>
+          )}
           <div>
             <button className="btn btn-primary" onClick={addDraft} disabled={busy}>Add KPI</button>
           </div>
         </div>
+        {datedReady ? (
+          <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 8 }}>
+            <strong>Scored from</strong> is the first month a KPI counts. Leave it blank and it counts
+            in every month, including months that have already been paid &mdash; commission is
+            recalculated on demand, so a KPI added today would change an old month&rsquo;s score the
+            next time it was recalculated. Name a month and nothing before it is touched.
+          </div>
+        ) : (
+          <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 8 }}>
+            A KPI added here counts in <strong>every</strong> month, including ones already paid. To be
+            able to start a KPI from a chosen month instead, an administrator has one setup step left.{' '}
+            <SetupNotice detail="1159_carrier_kpi_metric_effective_from.sql" />
+          </div>
+        )}
         <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 8 }}>
           The key is what reports, payout config and the incentive gate reference, so it is normalised
           to lowercase with underscores and must be unique for this organisation. The label is free

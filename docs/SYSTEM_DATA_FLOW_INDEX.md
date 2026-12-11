@@ -28169,6 +28169,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-116 | commcalc |
 | COMMCALC-117 | commcalc |
 | COMMCALC-118 | commcalc |
+| COMMCALC-119 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -66523,3 +66524,120 @@ basis ruling: the till, not the statement) § §COMMCALC-86 (the derived Ready A
 is excluded) § §COMMCALC-90.8 (the one home of the rep-name bridge) § §COMMCALC-100 (why a name match
 is refused) § §19.28 (the advocate report's lost door identity) § §4b.1 (probe an optional column) §
 §CORE-01.5 (the section register).
+
+## §COMMCALC-119. A KPI DECLARATION HAD NO START DATE, SO ADDING THE EIGHTH ONE WOULD HAVE RE-SCORED MONTHS ALREADY PAID (owner 2026-12-11)
+
+Owner, verbatim: *"Trade ins are the 8th kpi , and they will be measured for payout , effective
+January trade in and unlock heath check which is a new category will be added to measure employee
+performance"*. The qualification gate in the same message — selected KPIs having to reach a level
+before any commission pays — is being built separately and registers its own section; this one is
+the metric and the date.
+
+### §COMMCALC-119.1 The defect the ask uncovered
+
+`commcalc.carrier_kpi_metric` (migration 060) says WHICH metrics a tenant is scored on and said
+nothing about WHEN each one started counting. `router._kpi_defs` took no period, so a row became
+scored for every period that has ever existed the instant it was saved — and the commission engine
+recalculates closed months on demand (a late feed landing queues one). Adding trade-ins in December
+would therefore have re-scored November and October next time anything recalculated them.
+
+Measured before building (house org, `commcalc.rep_commissions`): the tier thresholds are ABSOLUTE
+counts (`boost_terms.DEFAULTS` `t100` 7, `t75` 5), and
+
+| period | reps | at 4 of 7 met | their subtotal | one more met metric |
+| --- | --- | --- | --- | --- |
+| October 2026 | 45 | 6 | $3,884.02 | ≈ +$971.01 |
+| November 2026 | 42 | 8 | $2,394.15 | ≈ +$598.54 |
+
+That is real money on months already paid, which nobody asked to re-open. It also says the open
+question plainly: an eighth MEASURED metric makes the full rate 7-of-8 rather than 7-of-7, so both
+tiers get easier unless the thresholds move — a decision put to the owner, not taken here.
+
+### §COMMCALC-119.2 THE CLASS: a policy with no start date is a claim about every month that ever was
+
+The third time here. §COMMCALC-86: a policy stored per period, which evaporated the month after it
+was set. LuxeLink's clocked-hours switch: a dated floor so September and October stayed untouched.
+Now this. A declaration about HOW to measure has a start; a declaration about a month has a month.
+
+### §COMMCALC-119.3 One home, and it compares through the period home
+
+`kpi_failing.metric_in_force(effective_from, period)` and `.defs_in_force(defs, starts, period)` are
+the only deciders, pure and DB-free. Both compare through `device_history.period_sort_key`
+(§COMMCALC-28) and never as text, because **'December 2027' sorts before 'January 2027'** while being
+eleven months after it — a string comparison drops a new metric for most of its first year and reads
+perfectly. The two unreadable cases are deliberately NOT symmetric:
+
+- an unreadable **start** leaves the metric in force. It was declared; dropping it for a typo is the
+  blank that looks like "nobody sold any".
+- an unreadable **period** cannot judge a dated metric, so the dated one is left out. A month name
+  with no year is not a period (§CORE-66) and missing beats wrong on a money gate (§19.26).
+
+### §COMMCALC-119.4 The reader, and the fallback that may not answer a dated declaration
+
+`router._kpi_defs(org_id, carrier_id, period=None)` reads `effective_from` (migration **1159**,
+nullable TEXT = in force always) and filters through the home. `period=None` means the question was
+not asked and returns the whole active set, so every pre-existing caller is unmoved and an undated
+registry — which is all 53 live rows across three tenants — is byte-identical.
+
+The order matters and is locked. `ACTION_KPI_DEFS` stands in when a tenant has declared NOTHING; it
+may not stand in when the tenant has declared metrics this month has not reached yet. The old tail
+`return out or ACTION_KPI_DEFS` after a filter would have answered a dated declaration with the house
+seven — the "a default copied into data" defect pointing the other way.
+
+Five call sites now pass their own period (the pay path `_calc_inputs`, the failing-KPI report, the
+rep commission screen, the payout document, the targets action plan), so the PAID set and the SHOWN
+set cannot differ by a date (§19.28, in its dated form). The action plan also stopped re-reading the
+registry inside its per-rep loop on the way through.
+
+### §COMMCALC-119.5 The eighth metric: a count, a tenant's declaration, the rep's own
+
+`kpi_failing.REP_DLAR_COLUMNS["tradein"] = ("trade_ins",)` — the advocate column migration 1157 adds
+(§COMMCALC-118). Four choices worth keeping:
+
+- **the rep's own count, not the carrier's logistics.** `trade_ins_received` /
+  `trade_ins_reimbursed` say whether the carrier took the device in and paid for it. A rep can move
+  neither, so neither may score them.
+- **a count, not a rate.** A rate would be the `REP_DERIVED_RATES` shape, and
+  `dlar_metric_catalog.DERIVED_INPUT_COLUMNS` dereferences that map to HIDE a derived rate's bare
+  numerator — so declaring the rate would remove from the advocate report the trade-in count the
+  owner asked to see on it one day earlier. The count also changes no money path's shape: the pay
+  engine already dereferences this map.
+- **NOT in `BUILTIN_KPI_DEFS`.** That is the set `_kpi_defs` falls back to for a tenant who has
+  declared nothing, so a key added there is scored for tenants that never asked, on carriers that
+  publish no such figure. The owner said *"applicable to Cellfonz r us"*; it is a registry row.
+- **a rep with no advocate row reads `no_data`,** never the store's trade-ins rolled down — the rule
+  `rep_kpi_values` has held since §19.28. A measured `0` is a measurement and does fail the target.
+
+`auto_fed` was corrected with it: it tested `REP_KPI_KEYS` (the seven house keys) where it meant the
+feed maps, so a tenant metric with a rep-grain column of its own read as hand-entered and the grid
+would have offered a box for a figure the feed already carries.
+
+### §COMMCALC-119.6 The owner can spell the ruling
+
+`POST /commcalc/carrier-kpi-metrics` accepts `effective_from` on the `source_mode` precedent (written
+only when sent, so a save works before 1159 is applied), canonicalises it through `_period_or_400`
+and REFUSES a month it cannot place rather than storing it. `GET /commcalc/carrier-kpi-metrics`
+answers `dated_ready`, probed per column through §4b.1, and the KPI Definitions screen shows a
+"Scored from" field only when it can be stored — a field that silently drops what was typed is worse
+than no field (§69.7, and the owner-must-be-able-to-spell-a-ruling rule).
+
+### §COMMCALC-119.7 What this does not do
+
+It does not move `t100` / `t75`, and it does not score the **unlock health check**: that metric is
+declared the same way, dated the same January, and reads `no_data` until its number has a source, so
+it moves no payout on its own (the honest denominator in `score`). Trade-ins reach a rep's score only
+once **migration 1157 is applied** — the column it reads does not exist yet.
+
+Proof `backend/harness_kpi_dated_declaration.py` (47 checks, 8 armed negative controls) +
+`backend/tests/unit/test_kpi_dated_declaration.py` (16). Migration **1159**. Two claims one day older
+were re-pinned where the owner moved them: `harness_dlar_metric_catalog` K9 (trade-ins were a report,
+now one of them is a KPI) and `harness_kpi_registry_lock` (h) (the feed maps covered exactly the
+built-in seven; they may now carry a tenant's metric, and what must hold is that no built-in is left
+without a feed).
+
+Cross-references: §COMMCALC-118 (the column this scores) § §COMMCALC-86 (the same class, first time) §
+§COMMCALC-28 (the one home of a period spelling) § §COMMCALC-100 (the roster/pay spelling bridge) §
+§COMMCALC-109 (which config row governs a month) § §19.28 (one resolver, one scorer) § §19.26
+(missing beats wrong on a money gate) § §CORE-66 (a month with no year is not a period) § §4b.1
+(probe an optional column) § §69.7 (a ruling the owner cannot spell) § §CORE-01.5 (the section
+register).

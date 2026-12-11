@@ -63,6 +63,20 @@ REP_DLAR_COLUMNS = {
     "protect":  ("device_insurance_pct", "protect_pct"),
     "boostapp": ("boost_app_pct",),
     "byod":     ("byod_pct",),
+    # TRADE-INS, the eighth scored metric (OWNER DIRECTIVE 2026-12-11: "Trade ins are the 8th kpi,
+    # and they will be measured for payout, effective January"). The column arrives on the advocate
+    # feed by migration 1157 (index §COMMCALC-118); `trade_ins` is the rep's OWN count, which is what
+    # "measure employee performance" asks about. `trade_ins_received` / `trade_ins_reimbursed` are the
+    # carrier's logistics and back office — a rep cannot move either, so neither may score them.
+    #
+    # A COUNT, NOT A RATE, and the reason is worth keeping. A rate (trade-ins over the rep's own new
+    # activations) would be the `REP_DERIVED_RATES` shape below, and it has a cost this count does not:
+    # `dlar_metric_catalog.DERIVED_INPUT_COLUMNS` dereferences that map to HIDE a derived rate's bare
+    # numerator from the advocate feed table, so declaring the rate would remove the trade-in count the
+    # owner asked to see on that report a day earlier. The count also needs nothing of the pay engine:
+    # it is a dereference of this map, so no money path changes shape to score it. Moving to a rate
+    # later is one line here plus a basis from the caller — and it would cost that column.
+    "tradein":  ("trade_ins",),
 }
 
 # ── A KPI THIS PLATFORM DERIVES — metric_key → (numerator column on the rep row, basis key) ──────
@@ -157,6 +171,72 @@ def basis_in_force(rows=None, period=None):
         return {"basis": BOOSTAPP_BASIS_DEFAULT, "declared_in": None,
                 "ignored": tuple(ignored)}
     return {"basis": best[0], "declared_in": best[1], "ignored": tuple(ignored)}
+
+
+# ── IS THIS METRIC SCORED YET — a KPI declaration carries a START DATE ───────────────────────────
+# OWNER DIRECTIVE 2026-12-11: trade-ins become a scored KPI "effective January", measured for payout.
+#
+# WHY A DATE IS PART OF THE DECLARATION AND NOT A DEPLOY DATE. `carrier_kpi_metric` has no notion of
+# when a metric started counting, so adding a row makes it scored for EVERY period the moment it is
+# saved — and this engine recalculates closed months on demand (a sweep landing a late figure queues
+# one). A row added in December would therefore re-score November and October the next time anything
+# recalculated them, moving pay on months that were already paid, with nobody asking for it.
+#
+# THE SAME CLASS, TWICE ALREADY. §COMMCALC-86: a policy stored per period evaporated the month after
+# it was set. LuxeLink's clocked-hours switch (2026-11-17) needed a DATED FLOOR so Sep/Oct stayed
+# untouched. A policy has a start, it is not a fact about every month that ever was.
+#
+# A metric with NO start date is in force always, which is byte-identical to the behaviour of every
+# row that exists today — the seven live metrics are unmoved by this.
+NO_START = ()   # what `starts` holds for a metric nobody dated: in force for every period
+
+
+def metric_in_force(effective_from=None, period=None):
+    """Is a metric carrying this `effective_from` scored for `period`? → True / False. PURE.
+
+    `effective_from` is a period spelling ('January 2027', '2027-01') or empty for "always". The
+    comparison goes through `device_history.period_sort_key`, the ONE home of "is this the same month,
+    however it was spelled" (§COMMCALC-28) — never string compared, because 'January 2027' and
+    '2027-01' are the same month and `'January 2027' < 'December 2026'` is true as text.
+
+    TWO UNREADABLE CASES, DECIDED DELIBERATELY AND OPPOSITELY:
+      · an unreadable **start date** does not switch a metric off. A declaration nobody can place is
+        not a declaration that the metric is excluded; switching it off would silently shrink a rep's
+        met-count denominator, and this engine's whole rule is that absence is reported, not scored.
+      · an unreadable **period** asked about leaves a dated metric OUT. A caller that cannot say which
+        month it is asking about must not be handed a metric whose answer depends on the month.
+    """
+    start = _dh.period_sort_key(effective_from) if str(effective_from or "").strip() else None
+    if start is None or start >= 10 ** 9:
+        return True                      # nobody dated it, or the date cannot be placed
+    asked = _dh.period_sort_key(period)
+    if asked >= 10 ** 9:
+        return False                     # a dated metric needs a month to be judged against
+    return asked >= start
+
+
+def defs_in_force(defs=None, starts=None, period=None):
+    """The tenant's KPI definitions, minus any whose start date is after `period`. PURE, never raises.
+
+    `defs` are `(key, label, payout_config_col, default)` tuples as `router._kpi_defs` builds them;
+    `starts` is `{metric_key: effective_from}`. A `period` of None means NO FILTER AT ALL — every
+    caller written before a metric could be dated keeps asking the question it was asking, and gets
+    the same answer it got.
+
+    THE ORDER IS PRESERVED, because `sort` is the tenant's own and a surface prints these in order.
+    """
+    if period is None:
+        return tuple(defs or ())
+    starts = starts if isinstance(starts, dict) else {}
+    out = []
+    for d in defs or ():
+        try:
+            key = d[0]
+        except Exception:
+            continue
+        if metric_in_force(starts.get(key), period):
+            out.append(d)
+    return tuple(out)
 
 
 def resolve_boostapp_basis(raw=None):
@@ -261,7 +341,13 @@ def auto_fed(metric_key):
     that are in fact auto-fed. A column that is wrong rather than absent cannot be the discriminator.
     """
     k = str(metric_key or "").strip()
-    return bool(k) and (k in REP_KPI_KEYS or k in STORE_KPI_COLUMNS)
+    # THE FEED MAPS, not the built-in key list. `REP_KPI_KEYS` is the seven keys the house fallback
+    # declares, which is a different question: a tenant metric with a rep-grain feed column of its own
+    # (trade-ins, from 2026-12-11) is auto-fed and read `False` here while REP_KPI_KEYS stood in for
+    # the rep map — so the hand-entry grid would have offered a box for a figure the feed already
+    # carries, and two numbers for one fact is how they disagree. REP_KPI_KEYS stays in the test
+    # because the three store-only built-ins (familyplan / tmr3 / aal) are auto-fed through it.
+    return bool(k) and (k in REP_KPI_KEYS or k in REP_DLAR_COLUMNS or k in STORE_KPI_COLUMNS)
 
 
 GRAIN_REP, GRAIN_STORE, GRAIN_NONE = "rep", "store", None

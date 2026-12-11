@@ -253,8 +253,17 @@ _rep_scored = {m["key"]: m["scored"] for m in _rep if m["scored"]}
 _expect_scored = {c: k for k, cols in kf.REP_DLAR_COLUMNS.items() for c in cols if c in _rep_keys}
 check("K8 the rep scored set is kf.REP_DLAR_COLUMNS, not a copy", _rep_scored == _expect_scored,
       (_rep_scored, _expect_scored))
-check("K9 no trade-in column is scored (the owner asked for a report, not a KPI)",
-      not any(m["scored"] for m in _rep if m["key"] in _TRADE_INS))
+# K9 WAS THE OPPOSITE CLAIM ONE DAY EARLIER, and the owner moved it: on 2026-12-10 these three
+# columns were asked for as a REPORT, and on 2026-12-11 the first of them became the eighth scored
+# KPI, "measured for payout, effective January". So the claim is no longer "none of them is scored"
+# — it is that exactly the rep's OWN count is, and that the carrier's logistics columns are not.
+# `trade_ins_received` / `trade_ins_reimbursed` say whether the carrier took the device in and paid
+# for it; a rep can move neither, so scoring either would pay or dock them for the carrier's back
+# office. (The pay-side half of this is harness_kpi_dated_declaration.py §(d).)
+_TI_SCORED = {m["key"] for m in _rep if m["key"] in _TRADE_INS and m["scored"]}
+check("K9 the rep's own trade-in count is the scored one", _TI_SCORED == {"trade_ins"}, _TI_SCORED)
+check("K9b the carrier's logistics columns are reported and scored by nobody",
+      not ({"trade_ins_received", "trade_ins_reimbursed"} & _TI_SCORED))
 
 # The grains must not answer each other's question — the §COMMCALC-49.10 class (one shape's answer
 # standing in for another's). `atu` is the live example: a RATE on the store table, a COUNT on the

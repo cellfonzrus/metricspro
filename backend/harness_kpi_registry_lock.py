@@ -279,10 +279,22 @@ check("(h) the PAY ENGINE counts the met-set through the one scorer, not a sum o
 check("(h) the paid denominator is what was MEASURED — no literal total_kpis in the pay engine",
       not re.search(r"'total_kpis'\s*:\s*\d", CALC_CODE),
       re.findall(r"'total_kpis'\s*:\s*\d+", CALC_CODE))
+_FED = (set(re.findall(r'"(\w+)":\s*\(', KPIF.split("REP_DLAR_COLUMNS = {")[1].split("}")[0]))
+        | set(re.findall(r'"(\w+)":\s*"', KPIF.split("STORE_KPI_COLUMNS = {")[1].split("}")[0])))
 check("(h) every built-in KPI still has a feed: the rep-grain and store-grain maps cover all seven",
-      set(re.findall(r'"(\w+)":\s*\(', KPIF.split("REP_DLAR_COLUMNS = {")[1].split("}")[0]))
-      | set(re.findall(r'"(\w+)":\s*"', KPIF.split("STORE_KPI_COLUMNS = {")[1].split("}")[0]))
-      == set(KEYS))
+      set(KEYS) <= _FED, sorted(set(KEYS) - _FED))
+# NOT EQUALITY ANY MORE, and the reason is the point. These maps answer "which column carries this
+# metric", and from 2026-12-11 (owner directive, the eighth KPI) a map may carry a metric a TENANT
+# declares rather than one the house falls back to — trade-ins is in `REP_DLAR_COLUMNS` and
+# deliberately NOT in `BUILTIN_KPI_DEFS`, because a house default is scored for every tenant on
+# carriers that publish no such figure. Equality here would have forbidden exactly that, i.e. forced
+# the eighth metric on everybody. What must still hold is the direction above: nothing the house
+# falls back to may be left without a feed.
+_BUILTIN_SRC = KPIF.split("BUILTIN_KPI_DEFS = (")[1].split(")\n")[0]
+check("(h) a metric with a feed but no house default stays out of the fallback set — a tenant "
+      "declares it, silence never scores it",
+      not [k for k in sorted(_FED - set(KEYS)) if '"%s"' % k in _BUILTIN_SRC],
+      [k for k in sorted(_FED - set(KEYS)) if '"%s"' % k in _BUILTIN_SRC])
 check("(h) the SWEEP derives its one rate through derived_rate — the `else 0` expression is gone",
       'row["boost_app_pct"] = derived_rate(' in SWEEP_CODE
       and "if ga_prepaid > 0 else 0" not in SWEEP_CODE)
