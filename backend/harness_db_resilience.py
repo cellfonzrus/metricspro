@@ -2168,7 +2168,13 @@ _all_routes = _flatten_routes(real_app.routes)
 # tree carries BOTH endpoints. The pin is MEASURED on the merged tree by importing app.main with
 # this file's own `_flatten_routes` — not 1897 + 1 — because arithmetic on two pins is exactly how
 # a pin ends up right about a number and wrong about the tree.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1898"))
+#
+# 1898 -> 1899 (§STOREOPS-18.6, owner report 2026-12-10): ONE new route,
+# `POST /storeops/payroll/approvals/preview` — read the payout statement before pressing Send. It is
+# a READ: it emails nothing and writes nothing, and is gated exactly as the send it previews
+# (`_is_admin`), because the authority to read a document carrying every person's hours and pay is
+# the authority to post it. MEASURED on this tree by importing app.main, not derived by adding one.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1899"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
