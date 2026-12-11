@@ -66629,7 +66629,27 @@ declared the same way, dated the same January, and reads `no_data` until its num
 it moves no payout on its own (the honest denominator in `score`). Trade-ins reach a rep's score only
 once **migration 1157 is applied** — the column it reads does not exist yet.
 
-Proof `backend/harness_kpi_dated_declaration.py` (47 checks, 8 armed negative controls) +
+### §COMMCALC-119.8 The hand-entered figure became money, so its write asks who is typing
+
+Added 2026-12-11, after §COMMCALC-120 landed the same day. `commcalc.kpi_actual` is the home of a
+measured value for a registry metric no feed fills, and until that afternoon it fed reports only.
+Two changes made it a pay input: the eighth KPI is measured for payout (above), and the
+qualification gate decides whether a rep is paid **at all** off the met-count, reading a rep-scope
+row. `POST /commcalc/kpi-actuals` asked nobody who was typing.
+
+Measured rather than assumed: an unauthenticated GET of that path answers **401**, so a stranger was
+already refused by `TenantScopeMiddleware` (`REQUIRE_AUTH` defaults ON) — the gap was that any
+*signed-in* user of any role could write a figure that turns commission on or off. The table is
+**empty on every tenant**, so nobody lost a power they were using.
+
+The write now dereferences the module's own `_require_commission_admin`, which degrades OPEN when a
+caller cannot be resolved — the same posture every other money-posture write here has, and why this
+cannot strand the house org. No second role test: a handler rolling its own would drift from the one
+that degrades open. The READ keeps the module's ordinary middleware-only posture, because a figure is
+not a pay decision until it is written. Pinned by §(g) of the lock, with two armed controls (the gate
+removed, and the gate moved after the write).
+
+Proof `backend/harness_kpi_dated_declaration.py` (54 checks, 10 armed negative controls) +
 `backend/tests/unit/test_kpi_dated_declaration.py` (16). Migration **1159**. Two claims one day older
 were re-pinned where the owner moved them: `harness_dlar_metric_catalog` K9 (trade-ins were a report,
 now one of them is a KPI) and `harness_kpi_registry_lock` (h) (the feed maps covered exactly the

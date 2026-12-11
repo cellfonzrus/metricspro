@@ -196,7 +196,7 @@ KPI_DEFS_READERS = {
     # definitions editor asks for the whole set, the gate's picker asks for one month's.
     "list_carrier_kpi_metrics":  "the gate's KPI picker — the month being declared",
 }
-ok("c3 the readers of the KPI registry are exactly the declared five",
+ok("c3 the readers of the KPI registry are exactly the declared ones",
    {fn for fn, _a in CALLS} == set(KPI_DEFS_READERS),
    sorted({fn for fn, _a in CALLS} ^ set(KPI_DEFS_READERS)))
 ok("c4 the pay engine does not re-read the registry itself — it is handed the set",
@@ -284,6 +284,29 @@ ok("e12 pure — neither function raises on rubbish",
    and kf.defs_in_force([None, 5, ("atu",)], {}, "January 2027") == (("atu",),))
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\n(g) A HAND-ENTERED FIGURE IS NOW A PAY INPUT, SO THE WRITE ASKS WHO IS TYPING")
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# `commcalc.kpi_actual` is the home of a measured value for a registry metric no feed fills, and two
+# changes of 2026-12-11 made it money: the eighth KPI is measured for payout (§COMMCALC-119) and the
+# qualification gate decides whether a rep is paid at all off the met-count (§COMMCALC-120), reading a
+# rep-scope row. The handler asked nobody who was typing. A stranger was refused by the middleware
+# (measured: an unauthenticated GET of this path answers 401), but any signed-in user of any role was
+# not — so a figure that turns commission on or off had no role gate at all.
+SAVE = body_of(ROUTER, "save_kpi_actuals")
+ok("g1 the write takes the caller's authorization", "authorization" in SAVE.split(":param")[0]
+   and re.search(r"def save_kpi_actuals\([^)]*authorization", SAVE) is not None)
+ok("g2 it dereferences the module's money-posture gate", "_require_commission_admin(" in SAVE)
+ok("g3 the gate runs BEFORE anything is written",
+   SAVE.index("_require_commission_admin(") < (SAVE.index(".upsert(") if ".upsert(" in SAVE
+                                               else len(SAVE)))
+# NOT a second role test. A handler that rolls its own "is this an admin" is the duplicate the house
+# rules forbid, and it would drift from the one that degrades open for the house org.
+ok("g4 it writes no role test of its own",
+   not re.search(r"super_admin|caller\.get\(|role.*==.*admin", SAVE))
+ok("g5 the gate itself is declared once, in this module",
+   sum(1 for rel in py_files() if "def _require_commission_admin(" in read(rel)) == 1)
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n(f) NEGATIVE CONTROLS — each shown to fire")
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 
@@ -318,6 +341,13 @@ fires("a store figure being rolled down onto an unmeasured rep",
                         store_columns={KEY: "trade_ins"})[0][KEY] is None)
 fires("an unreadable start switching a declared metric off",
       KEY not in keys("January 2027", {KEY: "banana"}))
+fires("the hand-entry write losing its gate",
+      "_require_commission_admin(" in SAVE.replace("_require_commission_admin(", "_pass("))
+fires("the gate running after the write",
+      (lambda b: b.index("_require_commission_admin(") < b.index(".upsert("))(
+          SAVE.replace("    _require_commission_admin(authorization, org_id)\n", "")
+          + "\n    _require_commission_admin(authorization, org_id)\n")
+      if ".upsert(" in SAVE else False)
 # the controls above are not vacuous: the unmodified tree is green
 ok("(f) the unmodified tree is GREEN (the controls are not vacuous)", F == 0, "%d failed" % F)
 
