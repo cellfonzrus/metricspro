@@ -26,12 +26,15 @@ import sys
 
 sys.path.insert(0, ".")
 
-from app.modules.helpdesk import caller as who   # noqa: E402
+from app.modules.helpdesk import caller as who                   # noqa: E402
+# WHICH FILE IS THE ONE HOME is itself a ruling, and it lives in the module graph (index §50), not
+# in a literal here — so `--bless` cannot leave this lock pointing at a file that has moved.
+from app.modules.core.module_graph import home_under_app          # noqa: E402
 
 PASS, FAIL = [], []
 
 ROUTER = os.path.join("app", "modules", "helpdesk", "router.py")
-HOME = os.path.join("app", "modules", "helpdesk", "caller.py")
+HOME = os.path.join("app", *home_under_app("helpdesk_ticket_identity").split("/"))
 
 # Every handler keyed on a TICKET — the ones that must ask whose ticket it is. Hand-listed on
 # purpose: a new ticket-keyed route is a deliberate addition to this list, and §B2 below fails the
