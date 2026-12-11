@@ -189,7 +189,10 @@ export default function SettingsPage() {
   // the tab says so — it never falls back to another tenant's KPI words.
   async function loadGateKpis() {
     try {
-      const d = await api(`/api/v1/commcalc/carrier-kpi-metrics?org_id=${ORG_ID}`)
+      // THE MONTH BEING EDITED is part of the question: a metric that starts in January is not
+      // offered on a December declaration (§COMMCALC-119's start dates, resolved by the server).
+      const d = await api(
+        `/api/v1/commcalc/carrier-kpi-metrics?org_id=${ORG_ID}&period=${encodeURIComponent(period)}`)
       const scored: GateKpi[] = Array.isArray(d?.scored) ? (d.scored as GateKpi[]) : []
       setGateKpis(scored)
     } catch (e) { console.error(e) } finally { setGateKpisLoaded(true) }

@@ -899,6 +899,7 @@ on:
       - "backend/harness_ready_app_basis_lock.py"
       - "backend/harness_kpi_assessment_lock.py"
       - "backend/app/modules/commcalc/kpi_assessment.py"
+      - "backend/harness_kpi_dated_declaration.py"
       - "backend/harness_dlar_vs_platform.py"
       - "backend/harness_portal_cell.py"
       - "backend/app/modules/commcalc/portal_cell.py"
@@ -2613,6 +2614,9 @@ jobs:
       - name: Run the KPI-assessment lock (who is assessed on rep KPIs has ONE home and all six judging surfaces dereference it; no money path reads it, because the owner chose reports only; the roster reaches a pay row through the DECLARED same-person chain and never a fuzzy match; silence assesses everybody and a declaration that reaches nobody is reported — owner ruling 2026-12-05, index §COMMCALC-100)
         working-directory: backend
         run: python3 harness_kpi_assessment_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the dated-KPI-declaration lock (when a KPI started counting has ONE home and the reader dereferences it; a period is compared through the period home and never as text; the money path asks which metrics were scored in the month it is calculating, so adding a metric cannot re-score a month already paid; the eighth metric is a tenant declaration scoring the rep's own count, never the carrier's trade-in paperwork — owner directive 2026-12-11, index §COMMCALC-119)
+        working-directory: backend
+        run: python3 harness_kpi_dated_declaration.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the feed-vs-transactions proof (every difference attributed to a counting definition, held undecidable behind a stale slice, or reported as the finding; absence is never zero on either side — owner 2026-09-27, index §19.31)
         working-directory: backend
         run: python3 harness_dlar_vs_platform.py | tee -a "$GITHUB_STEP_SUMMARY"

@@ -17471,7 +17471,12 @@ def _calc_inputs(client, org_id, period):
            # resolver /coaching, /kpi-failing and the KPI Definitions page read, so the PAID score
            # and the SHOWN score cannot come from different sets. The house org's registry IS the
            # built-in seven and an org with no rows falls back to them → byte-identical.
-           'kpi_defs': _kpi_defs(org_id, _kpi_carrier_id(client, org_id)),
+           # WHICH METRICS WERE SCORED IN THIS MONTH, not which are scored today (owner directive
+           # 2026-12-11; index §COMMCALC-119). `carrier_kpi_metric` had no start date, so saving a
+           # metric made it scored for EVERY period the instant it was saved — and this engine
+           # recalculates closed months on demand, so a row added in December re-scored November and
+           # October next time anything recalculated them. `period` is the month being calculated.
+           'kpi_defs': _kpi_defs(org_id, _kpi_carrier_id(client, org_id), period),
            # Measured values for registry metrics no carrier feed fills (commcalc.kpi_actual, store
            # grain). EMPTY platform-wide as at 2026-09-26, so inert until a tenant enters one.
            'kpi_actuals': _kpi_actuals_by_store(client, org_id, period),
@@ -19274,7 +19279,8 @@ def get_kpi_failing(period: str, authorization: str = Header(default=""), org_id
     cperiod = _period_or_400(period)
     client = sb()
     from app.modules.commcalc import kpi_failing as _kpif
-    kpi_defs = _kpi_defs(org_id)
+    # The set scored IN that month (§COMMCALC-119), so this report and the pay engine agree.
+    kpi_defs = _kpi_defs(org_id, None, cperiod)
     # THE ROW THAT GOVERNS THIS MONTH comes from the one home (§COMMCALC-109): the month's own
     # row, else the latest earlier one this org declared. Reading only the exact month served the
     # house code defaults for any month nobody re-declared — the November 2026 defect.
@@ -22507,7 +22513,8 @@ def _boost_payout_structure_doc(client, org_id, carriers, tenant, period=""):
     cfg = _in_force["config"]
     default_carrier = next((c for c in (carriers or []) if c.get("is_default")), None)
     try:
-        defs = _kpi_defs(org_id, (default_carrier or {}).get("id"))
+        # The set scored in the month this document is FOR (§COMMCALC-119).
+        defs = _kpi_defs(org_id, (default_carrier or {}).get("id"), label)
     except Exception:
         defs = ACTION_KPI_DEFS
     engine_label = ((default_carrier or {}).get("name")
@@ -35749,11 +35756,23 @@ _AP_CAT_LABEL = targets_engine.BUILTIN_LABELS
 _KPI_DEFAULT_CARRIER = '00000000-0000-0000-0000-000000000000'  # nil carrier_id = the org default set
 
 
-def _kpi_defs(org_id=ORG_ID, carrier_id=None):
+def _kpi_defs(org_id=ORG_ID, carrier_id=None, period=None):
     """Per-carrier KPI metric definitions (migration 060) as (key, label, payout_config_col, default)
     tuples — SAME shape as ACTION_KPI_DEFS, so callers are unchanged. Carrier-specific rows override the
     org-default (nil-carrier) set per key; falls back to the hard-coded ACTION_KPI_DEFS if the table is
-    empty or migration 060 isn't applied (so behavior is unchanged until a tenant configures their own)."""
+    empty or migration 060 isn't applied (so behavior is unchanged until a tenant configures their own).
+
+    `period` ASKS WHICH METRICS WERE SCORED THAT MONTH (owner directive 2026-12-11, "effective
+    January"; migration 1159). A registry row may carry `effective_from`, and the set in force for a
+    period is `kpi_failing.defs_in_force`'s single answer — dereferenced, never re-decided here. The
+    default `None` means "do not ask the question", which returns the whole active set exactly as every
+    caller got before this existed, so an undated registry (which is every live row today) is unmoved.
+
+    THE FALLBACK IS DECIDED BEFORE THE DATE FILTER, deliberately. ACTION_KPI_DEFS stands in when the
+    tenant has declared NOTHING; it must not stand in when the tenant has declared metrics that this
+    month has not reached yet, because that would answer a dated declaration with the house seven —
+    the "a default copied into data" defect in its other direction. A tenant who dates every metric
+    into the future is scored on nothing for the months before, which is what they declared."""
     try:
         rows = (sb().schema('commcalc').table('carrier_kpi_metric').select('*')
                 .eq('org_id', org_id).eq('is_active', True).order('sort').execute().data) or []
@@ -35771,7 +35790,14 @@ def _kpi_defs(org_id=ORG_ID, carrier_id=None):
     out = [(r['metric_key'], r.get('label') or r['metric_key'],
             r.get('payout_config_col') or f"kpi_{r['metric_key']}_target",
             safe_float(r.get('target_default'))) for r in ordered]
-    return out or ACTION_KPI_DEFS
+    if not out:
+        return ACTION_KPI_DEFS              # nothing declared → the house set, dates do not apply
+    if period is None:
+        return out
+    # `effective_from` is absent until migration 1159 is applied: `.get` then yields None for every
+    # row, `defs_in_force` reads that as undated, and the list comes back whole. No probe needed.
+    starts = {r['metric_key']: r.get('effective_from') for r in ordered}
+    return list(_kpi_failing.defs_in_force(out, starts, period))
 
 
 def _kpi_carrier_id(client, org_id):
@@ -35842,7 +35868,7 @@ def _kpi_actuals_by_rep(client, org_id, period):
 
 
 @router.get("/carrier-kpi-metrics")
-def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID):
+def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period: str = ""):
     """KPI metric definitions for the org (optionally a carrier). Falls back to the built-in defaults as
     rows if migration 060 isn't applied yet, so the UI always has something to show."""
     try:
@@ -35874,8 +35900,20 @@ def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID):
     # may gate commission on" therefore cannot read `metrics`: it would offer nothing to the very tenant
     # the gate is being built for. This is the pay engine's OWN resolution, dereferenced, so the picker
     # and the paid score can never name different metrics.
-    _scored = _kpi_defs(org_id, carrier_id or _kpi_carrier_id(sb(), org_id))
-    return {"metrics": rows, "ready": True, "default_carrier": _KPI_DEFAULT_CARRIER,
+    # ...AND IN WHICH MONTH (§COMMCALC-119). `period` is optional and empty means the whole set, so the
+    # KPI-definitions editor still sees a metric that has not started yet; a caller editing ONE month
+    # (the gate's picker) passes it and is offered only what that month actually scores — never a
+    # metric the engine would not count for the month being declared.
+    _scored = _kpi_defs(org_id, carrier_id or _kpi_carrier_id(sb(), org_id), period or None)
+    # CAN THIS TENANT DATE A METRIC YET (migration 1159, §COMMCALC-119)? Probed per column through the
+    # one reading rule (§4b.1) rather than inferred from a row, so the answer is right for an org with
+    # no rows and cannot be confused by a row that simply has no date. A screen that cannot offer the
+    # field must say so instead of silently dropping what the user typed.
+    _kpi_tbl = lambda: sb().schema('commcalc').table('carrier_kpi_metric')
+    dated = 'effective_from' in _ct.present_columns(
+        _kpi_tbl, lambda q: q.eq('org_id', org_id), ('effective_from',))
+    return {"metrics": rows, "ready": True, "dated_ready": dated,
+            "default_carrier": _KPI_DEFAULT_CARRIER,
             "scored": [{"metric_key": k, "label": l, "payout_config_col": c, "target_default": d}
                        for (k, l, c, d) in _scored]}
 
@@ -35889,6 +35927,7 @@ class SaveCarrierKpiMetricIn(LaxModel):
     sort: Any = None
     is_active: Any = True
     source_mode: Any = None
+    effective_from: Any = None
     id: Any = None
 
 
@@ -35905,6 +35944,14 @@ def save_carrier_kpi_metric(body: SaveCarrierKpiMetricIn, org_id: str = ORG_ID):
            "sort": int(body.sort or 0), "is_active": bool(body.is_active)}
     if "source_mode" in body.model_fields_set:   # only when the toggle is used, so metric saves still work pre-mig-853
         row["source_mode"] = body.source_mode or "manual"
+    # THE FIRST PERIOD THIS METRIC IS SCORED IN (owner directive 2026-12-11, §COMMCALC-119). Same
+    # precedent as `source_mode` above: written only when the field was sent, so a save still works
+    # before migration 1159 is applied. STORED CANONICAL and REFUSED when it is not a month — a month
+    # name with no year is not a period (§CORE-66), and a date this engine cannot place would leave the
+    # metric unscored forever while the screen showed a date. Blank clears it = in force always.
+    if "effective_from" in body.model_fields_set:
+        _eff = str(body.effective_from or "").strip()
+        row["effective_from"] = _period_or_400(_eff, "effective_from") if _eff else None
     try:
         if body.id:
             r = sb().schema('commcalc').table('carrier_kpi_metric').update(row).eq('id', body.id).eq('org_id', org_id).execute()
@@ -35912,7 +35959,11 @@ def save_carrier_kpi_metric(body: SaveCarrierKpiMetricIn, org_id: str = ORG_ID):
             r = sb().schema('commcalc').table('carrier_kpi_metric').upsert(row, on_conflict='org_id,carrier_id,metric_key').execute()
         return (r.data or [{}])[0]
     except Exception as e:
-        raise HTTPException(500, f"save kpi metric failed (is migration 060 applied?): {e}")
+        # LOUD, never a silent drop. A save that names a column this database has not been set up with
+        # yet lands here; the screen must not show the user a date it did not store. The remedy is an
+        # administrator's one setup step, which is not this screen's business to spell.
+        raise HTTPException(500, "Could not save this KPI. An administrator has one setup step left "
+                                 f"on this company's KPI settings. ({type(e).__name__})")
 
 
 @router.delete("/carrier-kpi-metrics/{metric_id}")
@@ -36323,7 +36374,7 @@ def rep_coaching(period: str, store: Optional[List[str]] = Query(default=None),
     # and a latent unhandled 500: _kpi_defs falls back to ACTION_KPI_DEFS when its read fails, so a
     # tenant with a CUSTOM metric key plus one transient failure mid-loop hit `kpi_targets[k]` with a
     # key that no longer existed -> KeyError out of the handler. One list, read once, can't disagree.
-    kpi_defs = _kpi_defs(org_id)
+    kpi_defs = _kpi_defs(org_id, None, cperiod)   # the set scored in that month (§COMMCALC-119)
     # THE SIBLING (found by harness_boost_terms_lock, 2026-10-05). This comprehension was a second
     # copy of the pay engine's target resolution, and it disagreed with it twice: `float(dv)` raises
     # TypeError on a registry row whose `target_default` is NULL, and a metric with no bar anywhere
@@ -40386,7 +40437,8 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
     # house code defaults for any month nobody re-declared — the November 2026 defect.
     cfg = _bt.cfg_in_force(client, org_id, period)
     # The same sibling as above — one home for the bar and for the two tier thresholds.
-    kpi_targets = _bt.resolve_kpi_targets(cfg, _kpi_defs(org_id))
+    _ap_kpi_defs = _kpi_defs(org_id, None, period)   # the set scored in that month (§COMMCALC-119)
+    kpi_targets = _bt.resolve_kpi_targets(cfg, _ap_kpi_defs)
     _terms = _bt.resolve_terms(cfg)
     t100, t75 = _terms['t100'], _terms['t75']
     comm_rows = (client.schema('commcalc').table('rep_commissions')
@@ -40427,7 +40479,7 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
         kv = cr.get('kpi_values') or {}
         # THE SAME ONE CLASSIFIER as /coaching above (index §19.28) — a metric with no value is
         # `no_data`, never an action-plan item accusing the rep of a 0%.
-        _kev, _knd = _kpi_failing.evaluate(kv, _kpi_defs(org_id), kpi_targets)
+        _kev, _knd = _kpi_failing.evaluate(kv, _ap_kpi_defs, kpi_targets)
         kpis = [{'kpi': e['kpi'], 'label': e['label'], 'target': e['target'],
                  'actual': e['actual'], 'met': e['met']} for e in _kev]
         kpis_met = cr.get('kpis_met')
