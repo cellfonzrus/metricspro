@@ -20,6 +20,10 @@ from app.modules.commcalc import commission_legs as _legs
 # module stays DB-free and provable without a database.
 from app.modules.commcalc import carrier_dollar_class as _cdc
 from app.modules.commcalc import payment_category as _pc
+# AS OF WHEN WAS THE RESIDUAL SLICE TRUE (§19.28b). A PURE stdlib-only leaf — it was carved OUT of
+# `dlar_sweep` precisely so this file, the DB-free calculator, can read it without that module's
+# HTTP stack. Never re-derive "was this month pulled before it ended" here.
+from app.modules.commcalc import feed_vintage as _fv
 # Commission double-book suppression (owner decision 2026-09-08 "Rep commision should go in p&l").
 # Also a PURE leaf module — its only import is the shared period parser, and that one is lazy — so
 # the calculator stays dependency-free. The DECISION lives there, not here: this file only asks it
@@ -586,6 +590,14 @@ def calc_gp_report(
     _pay_col_seen: dict[str, str] = {}
     _pay_unplaced: dict[str, dict] = {}
     _ma_unplaced = [0.0]
+    # THE MI COLUMN HAS TWO PRODUCERS, and only one of them has a vintage. The residual FEED is what
+    # `mi_vintage` is about; master-agent income files its own residual line into this same column
+    # (below), and that half has no pull date of its own. Accumulated in BOTH places MA income
+    # reaches a row — the matched-store branch and the leftover-cells loop — because the §58.8 review
+    # found the single-branch version reading 0.00 for exactly the tenant whose whole column comes
+    # from the other branch. Without this, the note told LuxeLink that MI was 0.00 "because nothing
+    # was read" over a real $39,714.75 of master-agent residual: MEASURED, not reasoned about.
+    _ma_mi = [0.0]
     # A ROW SKIPPED BEFORE ANY COLUMN IS CHOSEN. It is in no column, no total and no type listed in
     # the caveat, so counting it here is the only way it is ever reported (§58.5).
     _pay_rows_no_store = [0, 0.0]
@@ -882,6 +894,7 @@ def calc_gp_report(
             comm_recv  += _ma_cell.get('comm', 0.0)
             mdf        += _ma_cell.get('mdf', 0.0)
             mi_amt     += _ma_cell.get('mi', 0.0)
+            _ma_mi[0] += safe_float(_ma_cell.get('mi', 0.0))
             atu_amt    += _ma_cell.get('atu', 0.0)
             unmapped   += _ma_cell.get('unmapped', 0.0)
             # THE SECOND PRODUCER of the unclassified column, and the reason the caveat is
@@ -1088,6 +1101,7 @@ def calc_gp_report(
         # whose whole unclassified column comes from here. Found by review, not by measurement:
         # every tenant I measured happened to have its MA cells matched to a store row.
         _ma_unplaced[0] += _um
+        _ma_mi[0] += _mi2                     # the same second MI producer, on an unclaimed cell
         store_rows.append({
             'store': _mk or '(Company-wide — no store on the processor account)',
             'store_code': '', 'market': '',
@@ -1327,6 +1341,77 @@ def calc_gp_report(
                      "none of the figures above."
                      % (round(_pay_rows_no_store[1], 2), _pay_rows_no_store[0]))
     totals['net_profit_note'] = " ".join(_bits)
+    # ── WHAT THE MI RESIDUAL FIGURE RESTS ON (owner report 2026-12-10) ──────────────────────────
+    # *"Mi is not showing accuratley for october check and fix"*. MEASURED, read-only, house org:
+    # October's residual report was pulled on the 9th, so 38,519 of 45,510 rows carried a zero
+    # payout and `mi` read 34,766.13 against ~130,000 in September and November. The row COUNT was
+    # normal, the per-subscriber rate was normal, and nothing anywhere said the month was partial.
+    #
+    # ***A MONTH-TO-DATE FEED FILED UNDER A MONTH IS FROZEN AT WHATEVER DAY IT WAS PULLED.*** This
+    # is the §19.28 mechanism the two DLAR grains already have, dereferenced from its one home
+    # rather than re-asked here — the residual feed is the third feed with the same contract.
+    # DERIVED from the pull date, never a flag: a flag is a fact that rots.
+    #
+    # NO COLUMN MOVES. `mi` is byte-identical; what is added is the sentence beside it. Correcting
+    # the number needs the file re-pulled from the carrier, which is the owner's action on his own
+    # data, and a report may never paper over a short feed by estimating what it would have held.
+    _mi_v = _fv.rows_vintage(period, mi_rows or [])
+    # The slice's vintage is a fact about the FEED, so every row counts here — including one whose
+    # salesforce id matched no store row, which is skipped for the COLUMNS but was still pulled on
+    # the same day as the rest of the slice.
+    _mi_v['rows_with_a_payout'] = sum(1 for _m in (mi_rows or [])
+                                      if safe_float(_m.get('actual_mi_payout')) > 0)
+    totals['mi_vintage'] = _mi_v
+    # THE TWO PRODUCERS, as ADDENDS of the published column — never views of the same money, which
+    # is the §58.8 review's rule for a breakdown. `mi_vintage` describes the first one ONLY.
+    _ma_mi_total = round(_ma_mi[0], 2)
+    _feed_mi = round(safe_float(totals.get('mi')) - _ma_mi_total, 2)
+    totals['mi_by_producer'] = {'residual_feed': _feed_mi, 'ma_carrier_income': _ma_mi_total}
+    # ***THE NOTE MAY ONLY SPEAK FOR THE PRODUCER ITS EVIDENCE IS ABOUT.*** The first draft said
+    # "MI is 0.00 because nothing was read" whenever the residual slice was empty — and on LuxeLink,
+    # whose residual MI is genuinely 0 and whose master-agent MI is $39,714.75, that sentence was
+    # printed over a real figure. Found by measuring the OTHER tenants, which is the only reason it
+    # was caught: the house org has the opposite shape and reads correctly either way.
+    _mi_bits = []
+    if _mi_v.get('rows') == 0:
+        _mi_bits.append(
+            "No residual rows were loaded for %s, so nothing in this figure comes from the "
+            "residual feed — the feed was not read, which is not the same as nothing being earned "
+            "on it. An empty slice is not a finalised month." % period)
+    elif _mi_v.get('complete') is False:
+        _paid, _all = _mi_v['rows_with_a_payout'], _mi_v['rows']
+        _mi_bits.append(
+            "The residual feed's %0.2f of this figure is PROVISIONAL and UNDERSTATED: the report "
+            "behind it was pulled on %s, %s day(s) before the month ended, and only %d of %d "
+            "subscriber rows carry a payout — the rest had not been evaluated yet. Re-pulling the "
+            "month from the carrier is what corrects it; this report does not estimate the "
+            "remainder.%s"
+            % (_feed_mi, _mi_v.get('as_of') or 'a date this feed did not record',
+               _mi_v.get('days_short') if _mi_v.get('days_short') is not None else 'some',
+               _paid, _all,
+               (" That date is the day the rows were recorded, which is an upper bound: these rows "
+                "carry no as-of date of their own, so the report may be older still."
+                if _mi_v.get('upper_bound') else "")))
+    elif _mi_v.get('complete') is True:
+        _mi_bits.append(
+            "The residual feed's %0.2f of this figure is final: the report behind it was pulled on "
+            "%s, on or after the month's last day, so that month is whole."
+            % (_feed_mi, _mi_v.get('as_of') or 'an unrecorded date'))
+    else:
+        # The third outcome, kept distinct: rows exist and the pull date cannot be read, so this
+        # engine does not know whether the month is whole and says exactly that.
+        _mi_bits.append(
+            "Whether the residual feed's %0.2f of this figure is whole cannot be stated: the %d "
+            "row(s) behind it carry no readable pull date, so this report can neither call that "
+            "month final nor call it short." % (_feed_mi, _mi_v.get('rows') or 0))
+    # SAID WHENEVER THERE IS ANY, in every branch — in the empty-slice branch alone it would be
+    # missing from the tenant that needs it, and omitted entirely the sentence above would read as
+    # a statement about the whole column.
+    if _ma_mi_total:
+        _mi_bits.append(
+            "A further %0.2f is master-agent residual income, which carries no pull date of its "
+            "own, so nothing above describes it." % _ma_mi_total)
+    totals['mi_note'] = " ".join(_mi_bits)
     # ── THE SAME EXPENSES, ON THE P&L'S BASIS (owner ruling 2026-12-09) ─────────────────────────
     # *"The gross profit report should read the same way the other reports read to be on the same
     # page"*, said of the gap between this report's expenses and the P&L's.

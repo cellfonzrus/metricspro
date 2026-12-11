@@ -25688,7 +25688,13 @@ def _compute_gp(client, org_id, period, market=""):
     # raw_mi), in which case every residual dollar is honestly reported as 'unsplit'.
     # ANY SUBSET OF COLUMNS (index §4b.1): `mi_activation_date` is PROBED on its own and the one real
     # select carries it when it exists; a missing column reads exactly as the pre-split select did.
-    _mi_cols = _ct.select_list(('salesforce_id', 'actual_mi_payout', 'actual_atu_payout'), ('mi_activation_date',),
+    # `created_at` is selected so the slice can say AS OF WHEN it was true (§19.28b, owner report
+    # 2026-12-10). This table carries no `as_of_date`, so the day the rows were recorded is the only
+    # date there is and `feed_vintage.vintage_of_row` reports it as an UPPER BOUND rather than
+    # inventing the report's own date. WITHOUT IT the vintage read 'cannot be stated' on every month
+    # on every tenant — measured against production before this line existed, which is the only
+    # reason it was caught: the three unit tests passed on fixtures that carried the column.
+    _mi_cols = _ct.select_list(('salesforce_id', 'actual_mi_payout', 'actual_atu_payout', 'created_at'), ('mi_activation_date',),
                                _ct.present_columns(lambda: sc.table('raw_mi'), lambda q: q.eq('org_id', org_id), ('mi_activation_date',)))
     mi_rows = sc.table('raw_mi').select(_mi_cols).eq('org_id', org_id).in_('period', pv).execute().data or []
     rep_comms  = sc.table('rep_commissions').select('store,total_payout,epay_salesperson,storeops_name').eq('org_id', org_id).in_('period', pv).execute().data or []

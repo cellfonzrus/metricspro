@@ -7432,6 +7432,17 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 - `commcalc/shipment_recon.py` (2026-12-07, PURE, no migration) — THE one home for *"did the carrier bill what the store rang"*. `reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map, pos_line_map, store_blind)` answers at **day × declared service** and holds no vocabulary of its own: the catalog is REQUIRED (no house default behind it) and both sides are matched through `pos_report_feed.match_metric`, the same function object, so a service cannot mean one thing on the invoice and another on the till. THREE verdicts, not one mismatch: `match`, `billed_not_sold` (the carrier charged for more than was rung) and `sold_not_billed` (the till rang more than was charged for) — the two gaps mean and cost different things. A line nobody declared is listed with its money and its `basis`, never counted as zero; a metric this carrier does not bill is listed separately; `by_rep` counts the TILL's lines only, because the invoice names no employee and this report feeds a per-unit incentive, so an invented count would be somebody's pay. Five named sentences carry what the report cannot see (`GRAIN_NOTE`, `NO_INVOICE_NOTE`, `NO_POS_NOTE`, `UNDECLARED_NOTE`, `NOT_BILLED_NOTE`, `STORE_UNKNOWN_NOTE`). Read in ONE place, `router.get_shipment_recon`. **`billed_side` and `billable_metrics` are the statement's own read, factored out 2026-12-07 so the PAY path reads the bill through the same fold rather than a second one (§COMMCALC-104.6); `reconcile` returns the `billable` SET, not only its size.** **An EMPTY billable set is `NO_BILLING_VOCABULARY_NOTE`, not a complete answer** — the live billing source declares no `line_map`, so `reconcile` read the empty set as *no filter* and every service the tenant counts was reconciled, printing included (§COMMCALC-104.5). Lock: `harness_shipment_recon.py` (77) (§COMMCALC-102).
 - `commcalc.supplier_invoice` (mig `1148`) — THE invoice's own HEADER record, one row per (`org_id`, `source_id`, `invoice_number`), written by `supplier_invoice_sweep.store_invoice` and by nothing else. It holds the supplier's OWN figures AS WRITTEN (`charges_this_period`, `amount_outstanding`, `total_outstanding`, `incentive_savings`) **beside** the measured `lines_amount` and `lines_read`, with `crosscheck_ok` / `crosscheck_gap` saying whether the two agree — never one reconciled figure, because which of them is wrong is the whole question when they differ. The three money facts are separate columns: paying `total_outstanding` when `charges_this_period` was meant pays an old invoice twice. The lines stay in `commcalc.supplier_invoice_line` (mig `1098`), not duplicated here. `grant … to service_role` in the same file; the unique index mirrors the writer's `INVOICE_ON_CONFLICT` byte for byte (§COMMCALC-102).
 - `commcalc.email_sweep_config.archive_password` (mig `1147`, nullable TEXT) — the password that opens a password-protected attachment, for THIS source's mailbox. It is a credential because `core/portal_secret.SECRET_COLUMNS` says so, and that registration — not this column's existence — is what seals it on write, opens it for the sweep alone and strips it from every API read. `harness_portal_secret_lock.py` fails the build on a credential column that is not registered. Read in ONE place, `email_sweep.fetch_new_attachments` → `archive_read.read_members`, which is handed the password and never asks for it. WRITTEN from ONE place, the **Attachment (zip) password** field on `/commcalc/email-imports` (added 2026-12-07 — it shipped sealed, stripped and with no way to type it in, which is §COMMCALC-102.11) (§COMMCALC-102.4, §COMMCALC-102.11, §CORE-03).
+- `commcalc/feed_vintage.py` (2026-12-10, PURE, stdlib only, no migration) — THE one home for *"as of
+  when was this month-to-date feed slice true"*. `as_of_date`, `vintage(period, as_of)`,
+  `vintage_of_row(period, row)` and `rows_vintage(period, rows)` (the slice fold: the OLDEST pull
+  governs). All four were DEFINED in `dlar_sweep` until the residual feed turned out to be the third
+  feed with the same contract and `gp_report`, the DB-free calculator, could not import a module
+  carrying `requests` and BeautifulSoup — *a mechanism a caller cannot import is a mechanism that
+  caller does not have*. `dlar_sweep` now dereferences all four by name, so every existing caller is
+  unchanged, and `slice_vintage` (the DLAR pair) reads the shared fold. THREE answers, never two:
+  whole month / short by N days / **cannot tell** (`complete is None` — absent, never assumed).
+  Read by `gp_report` (§19.28b) and `router._dlar_slice_vintage` (§19.28). Lock
+  `harness_residual_month_vintage.py` §J.
 - `commcalc/archive_read.py` (2026-12-07, PURE, no migration) — THE one home for *"what is in this archive"*. `looks_like_archive` answers by MEMBERS (so a workbook, which is a zip, is not one), `members` reads the central DIRECTORY before anything is decompressed, and `read_members(contents, *, password=None, want=None)` returns `{"files", "problems"}` — three deliberately different sentences for *no password stored*, *stored password refused* and *AES, cannot open*, because they call for three different actions. Every ceiling is `app/core/body_limit`'s, checked from `ZipInfo.file_size` BEFORE any read, and the module declares no size number of its own. It replaced a `try/except: continue` in `email_sweep` under which an encrypted member, a refused password and an unreadable compression were all indistinguishable from an empty archive — a stale feed behind a green sweep. `email_sweep` holds no `zipfile` of its own and the lock fails the build if one returns (§COMMCALC-102.3).
 
 - `commcalc.plan_ratio_metric` (mig `1142`) — THE ratio metrics a commission plan may tier on: one row per (`org_id`, `metric_key`), declaring what a ratio IS (`numerator` / `denominator` / `scale`) and never what it pays. Per org with HOUSE-org defaults a tenant row overrides on the same key — the `report_pull_map` inheritance shape (mig `207`) — which is right here because a metric DEFINITION is a policy, not a tenant's own words. `numerator` and `denominator` may only name a quantity the engine can MEASURE, and that allowlist lives in exactly one place, `commcalc/plan_productivity.RATIO_NUMERATORS` / `RATIO_DENOMINATORS`; a row naming anything else is REFUSED by the normalizer and reported, never measured as zero. Two house rows are seeded (`boxes_per_100_hours`, `accessory_dollars_per_box`) and they pay nobody anything: a metric no `commission_tier` row refers to is never measured. Read in ONE place, `plan_productivity.load_metrics` → `normalise_metrics`. `service_role` grant in the same file (§COMMCALC-87), and its schema is registered in `core/relation_home.SCHEMA_OF` in the same change — §CORE-30's lock derives the list from the migrations, so a relation created without being named there is a reader with nowhere to look and fails the build (§COMMCALC-87).
@@ -7857,7 +7868,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /commcalc/pl-commission-source` (mig `1013`, §4b — READ-ONLY: `value`, `ready` + `not_ready_note`, `config_columns_missing` / `config_migrations_missing` (§4b.1 — the same reader the P&L uses), `options` in layman words, `suggestion` = `ledger_pnl.suggest_source` over `evidence` = `ledger_pnl.load_source_evidence` (which feed tables hold rows, ledger lines per period), `pl_link` (the P&L lines the buckets book to), `shows_in`) | `router.get_pl_commission_source` → `ledger_pnl.load_source_meta` / `load_source_evidence` / `suggest_source`, `router._ledger_pl_link`, `landing_identity.shows_in(…, pl_link)` | `components/PlCommissionSourcePanel.tsx` (on `/commcalc/commission-ledger` and the intake 3.9 card); the ONE writer is `PUT /commcalc/commission-settings {pl_commission_source}` |
 | `PUT /commcalc/commission-settings` **`pl_commission_source`** (mig `1013`) — 💰 which source books the P&L commission lines: validated against `ma_store_pnl.COMMISSION_SOURCES`, written in its own statement, READ BACK through `ledger_pnl.load_source_meta`; an unknown word → 400, a missing column → 400 naming `1013_pl_commission_source.sql` (never a silent non-save) | `router.put_commission_settings`; `_commission_org_config` returns it | takes effect on the next `/account/compute`; the P&L line's `commission_source` shows both sources' figures |
 | `GET /gp/{period}` — **every money source is joined to its store through the ONE store-identity home** (owner directive 2026-10-09, *"chase trhew street number matching"*): the engine's private `street_num()` leading-token join is GONE, so a carrier address the roster spells differently (`116-36` vs `11636`) or a relocated store's feed spelling no longer drops its money out of the report. Live house Jul–Oct 2026 this moves **+$106,400.37** of revenue onto the stores that earned it (+$178.75 of rep pay in Oct) and no company total; unresolvable money rides on an explicit `store_unplaced` row with its reason, and the payload carries a `store_identity` evidence block (resolver, `stores_resolved`, `unplaced*`, `ambiguous_identities`) | `router._compute_gp` (now builds `coa.store_resolver` ALWAYS — it was gated `if ma_income`, i.e. ePay-less orgs only) → `gp_report.calc_gp_report` via `account/store_identity.store_key` / `store_identity_index` | §64 — lock `harness_store_identity_lock.py`, proof `harness_gp_store_identity.py` |
-| `GET /gp/{period}` — **the carrier COLUMNS classify through §58's one home** (owner report 2026-10-08, *"gross profit is still showing the old data m teh source of information should be the same"*): `comp_comm` / `comp_reimb` / `comp_mdf` and the new `comp_chb` / `comp_unmapped` are the org's own declaration, the same ruling the P&L books on — August 2026 restates Comp Comm 522,190.14 → 118,415.35 and Comp Rebate 802.50 → 404,577.29 on the same rows (the feed classifies 120,799.55 / 418,922.21 — the difference is the pre-existing store join, §58.5); `carrier_class_coverage` (by component, by basis, undeclared named per type, `balances`) rides on the payload. GROSS PROFIT ITSELF DOES NOT MOVE: the comp columns are not terms of `total_rev` or `net_profit`. **§58.8 adds the CAVEAT ON `net_profit`** — `pay_class_coverage` (the same `tally`, over the PAY feed, read off the map the columns used) plus seven `totals` keys: `net_profit_rests_on_unclassified` (the unplaced dollars the figure counts, quoted from the column the rows were bucketed into), `net_profit_unclassified_by_producer` (the two ADDENDS — the pay feed and VidaPay/MA income), `net_profit_unclassified_reconciliation` (those two against what the store rows carry, readable in either direction), `pay_rows_with_no_store` (money that reached no decision at all), `pay_unplaced_types` (each type with its dollars, rows and its OWN reason), `net_profit_note` and `net_profit_basis` (which says in words that this column is NOT net income and names `profit_by_store`). Rendered on the GP page, never re-derived there | `router._compute_gp` (resolves `payment_category.load_map` + `carrier_dollar_class.load_config` / `load_declarations` + `carrier_map.load_rules`) → `gp_report.calc_gp_report` → `carrier_dollar_class.gp_column_of_classification` (§66 — the WHOLE classification, `basis` included: a component reached on a fallback basis never overrides the org's own declared category, which is what put $260,500.00 of one declared category in `comp_reimb` on this feed and `mdf` on the pay feed, Mar–Sep 2026) | §58.7 + §66 — locks `harness_gp_carrier_class_dereference.py`, `harness_component_basis_evidence.py` |
+| `GET /gp/{period}` — **the carrier COLUMNS classify through §58's one home** (owner report 2026-10-08, *"gross profit is still showing the old data m teh source of information should be the same"*): `comp_comm` / `comp_reimb` / `comp_mdf` and the new `comp_chb` / `comp_unmapped` are the org's own declaration, the same ruling the P&L books on — August 2026 restates Comp Comm 522,190.14 → 118,415.35 and Comp Rebate 802.50 → 404,577.29 on the same rows (the feed classifies 120,799.55 / 418,922.21 — the difference is the pre-existing store join, §58.5); `carrier_class_coverage` (by component, by basis, undeclared named per type, `balances`) rides on the payload. GROSS PROFIT ITSELF DOES NOT MOVE: the comp columns are not terms of `total_rev` or `net_profit`. **§58.8 adds the CAVEAT ON `net_profit`** — `pay_class_coverage` (the same `tally`, over the PAY feed, read off the map the columns used) plus seven `totals` keys: `net_profit_rests_on_unclassified` (the unplaced dollars the figure counts, quoted from the column the rows were bucketed into), `net_profit_unclassified_by_producer` (the two ADDENDS — the pay feed and VidaPay/MA income), `net_profit_unclassified_reconciliation` (those two against what the store rows carry, readable in either direction), `pay_rows_with_no_store` (money that reached no decision at all), `pay_unplaced_types` (each type with its dollars, rows and its OWN reason), `net_profit_note` and `net_profit_basis` (which says in words that this column is NOT net income and names `profit_by_store`). **§19.28b adds the CAVEAT ON `mi`** — `mi_vintage` (the residual slice's own as-of date, `complete`, `days_short`, `basis`, `upper_bound`, `rows` and `rows_with_a_payout`), `mi_by_producer` (the residual feed and master-agent income, ADDENDS only) and `mi_note`, all rendered on the same page. A month-to-date report filed under a month is frozen at whatever day it was pulled: October 2026's was pulled on the 9th and read $34,766.13 against ~$130,000 either side. The read now SELECTS `created_at` (`_mi_cols`), without which the vintage answers "cannot be stated" on every month. `mi` is byte-identical on every tenant. Rendered on the GP page, never re-derived there | `router._compute_gp` (resolves `payment_category.load_map` + `carrier_dollar_class.load_config` / `load_declarations` + `carrier_map.load_rules`) → `gp_report.calc_gp_report` → `carrier_dollar_class.gp_column_of_classification` (§66 — the WHOLE classification, `basis` included: a component reached on a fallback basis never overrides the org's own declared category, which is what put $260,500.00 of one declared category in `comp_reimb` on this feed and `mdf` on the pay feed, Mar–Sep 2026) | §58.7 + §66 + §19.28b — locks `harness_gp_carrier_class_dereference.py`, `harness_component_basis_evidence.py`, `harness_residual_month_vintage.py` |
 | `GET /commcalc/commission-leg-trend` / `GET /commcalc/commission-received-breakout` — **the store index and the row keys are canonical store identity, not a street-number token** (§64). `_leg_store_index` used to be keyed by the leading token "the SAME street-number join gp_report uses" and inherited exactly that loss, so the store/market filter could not select those rows. Both now dereference `account/store_identity`; the primary read, mig 274's `commission_leg_label_rollup`, is superseded by **mig `1066`** so SQL no longer decides identity — and the resolver places a bare token too, so merged-without-applied still works | `router._leg_store_index` (returns `resolve`) + `_store_identity.store_key` on every row | §64 |
 | `GET /commcalc/carrier-category-options` — serves `components` (the canonical component vocabulary) alongside `categories` and `subtypes`, so the Carrier Mapping screen has ONE source for the kinds of money it offers instead of an array of its own. ADDITIVE; an existing caller that ignores the key is unaffected | `router.carrier_category_options` → `carrier_map.COMPONENTS` | §69 |
 | `GET /commcalc/device-line-reimbursement` — **unchanged output, on a re-founded fact** (§69): "which components ARE the device-financing side" was inferred from "everything this org routed off the generic commission line", which held only while exactly one component was routed. It now asks the home. Measured: identical today, and it is what keeps $91,000.00 a month of per-store lump sums OUT of a per-device report once a second component is routed | `router._device_line_reimb_run` → `carrier_dollar_class.device_reimb_components` | §69 |
@@ -11228,6 +11239,88 @@ denominator, reads no KPI through `safe_float`, counts through the one scorer; t
 and parses every rate through `_rate`; each grain carries its own as-of date; the status is derived from
 what was written; no surface fabricates a 7 — with six negative controls. Both wired in
 `.github/workflows/carrier-vocab-guard.yml`.
+
+---
+
+§19.28b **THE THIRD MONTH-TO-DATE FEED, AND THE ONE THAT NEVER GOT §19.28's MECHANISM — a provisional
+residual month printed as a finalised figure for three months (owner report 2026-12-10: "Mi is not
+showing accuratley for october check and fix").** House org. MEASURED READ-ONLY BEFORE A LINE WAS
+WRITTEN. The per-subscriber rate is the same in every month — about **$4.97** — and what moves is how
+many subscribers had been evaluated when the carrier's residual report was pulled:
+
+| month | pulled | subscribers paying | MI total |
+|---|---|---|---|
+| September 2026 | 30 Sep | 26,513 of 46,047 (58%) | 132,368.44 |
+| **October 2026** | **9 Oct** | **6,991 of 45,510 (15%)** | **34,766.13** |
+| November 2026 | 30 Nov | 25,825 of 46,099 (56%) | 130,054.91 |
+
+So October is understated by roughly **$94,000**, and ***the row COUNT was normal*** — 45,510 rows, of
+which 38,519 arrived carrying a zero payout. Across the year the DAY the file was pulled predicts the
+total almost exactly: June (23rd) 83,221, July (8th) 23,156, August (24th) 83,860, against ~128,000 for
+every month pulled after its own month closed (March, April, May). Nothing in the platform said a word.
+
+***A MONTH-TO-DATE REPORT FILED UNDER A MONTH IS FROZEN AT WHATEVER DAY IT WAS PULLED, AND THE DAY IT WAS
+PULLED IS ALREADY ON THE ROW.*** That is §19.28's class exactly, built for the two DLAR grains after the
+owner's 2026-09-26 defect. The residual feed is the THIRD feed with the same contract and had none of it.
+
+**EXTENDED, NOT FORKED — and the extraction is the finding.** The four vintage functions lived in
+`dlar_sweep`, which imports `requests` and BeautifulSoup, so `gp_report` — the deliberately DB-free
+calculator — could not reach them. ***A MECHANISM A CALLER CANNOT IMPORT IS A MECHANISM THAT CALLER DOES
+NOT HAVE.*** They now live in **`commcalc/feed_vintage.py`**, PURE and stdlib-only (`calendar`), and
+`dlar_sweep` DEREFERENCES all four by name so every existing caller is unchanged. The fold itself —
+*"the oldest pull in a slice governs it"* — is `feed_vintage.rows_vintage(period, rows)`, extracted from
+`slice_vintage`, which now reads it.
+
+**THREE ANSWERS, NEVER TWO.** Whole month / short by N days / **cannot tell**. `complete is None` means
+absent, never assumed: an empty slice is not a finalised month, and a figure of 0.00 off no rows means
+nothing was **READ**, not that nothing was earned. Collapsing the third answer into either of the others
+is how a provisional month reads as a quiet one.
+
+**PUBLISHED, QUOTED AND RENDERED:** `totals.mi_vintage` (as-of, period last day, `complete`,
+`days_short`, `basis`, `upper_bound`, `rows`, `rows_with_a_payout`), `totals.mi_by_producer` and
+`totals.mi_note`, all read by `frontend/src/app/(platform)/commcalc/gp/page.tsx` (typed `MiVintage` /
+`MiBasis`, the page's pinned explicit-`any` count unchanged at 34). The warning is gated on
+`complete === false` **alone, never on the dollar figure** — a provisional month looks exactly like a
+quiet one on the number, which is the whole reason the panel exists.
+
+**NO MONEY MOVES.** `mi` is byte-identical on all three tenants. ***The fix for the NUMBER is a fresh
+month-end pull of the residual report, which is live data and the owner's action*** — the same ruling
+§19.28 (0) made, and CLAUDE.md forbids estimating the remainder to make a short feed look whole.
+
+**WHERE THE FIX NEARLY DIED SILENTLY, and the reusable lesson.** `_compute_gp` reads `raw_mi` with a
+NAMED column list (`_ct.select_list`, §4b.1), not `*`. `created_at` was not in it, so the vintage
+answered *"cannot be stated"* for every month on every tenant **while all 18 unit tests passed**, because
+every fixture carried the column. Only measuring production caught it. ***A MECHANISM WHOSE INPUT IS NOT
+SELECTED IS NOT WIRED, AND A FIXTURE THAT SUPPLIES THE INPUT ITSELF CANNOT TELL YOU SO.*** §J12 pins the
+column.
+
+**THE SECOND FAULT MEASUREMENT FOUND, on the OTHER tenants.** ***THE MI COLUMN HAS TWO PRODUCERS AND
+ONLY ONE OF THEM HAS A PULL DATE.*** Master-agent income files its own residual line into the same
+column. LuxeLink's residual slice is genuinely empty and its MI is a real **$39,714.75** of master-agent
+residual, so the first draft printed *"MI is 0.00 because nothing was read"* over a figure that was not
+0.00. ***A NOTE MAY ONLY SPEAK FOR THE PRODUCER ITS EVIDENCE IS ABOUT.*** `mi_by_producer` is ADDENDS
+only (never views of the same money, §58.8's rule) and the accumulation happens in **both** places an MA
+cell reaches a row — the matched-store branch and the leftover-cells loop — because §58.8's review found
+the single-branch version reading 0.00 for exactly the tenant whose whole column comes from the other.
+
+**MEASURED LIVE, all 3 tenants, October 2026:** house 34,766.13 all from the residual feed, PROVISIONAL,
+22 days short, 6,991 of 45,510 paying; LuxeLink 39,714.75 all master-agent, residual slice empty and
+says so; third org 0.00 with the same honest sentence. September and November read **final**.
+
+**LOCK** `harness_residual_month_vintage.py` **§J** (30 checks), its own CI job *"A residual month says
+when it was pulled"* so a regression reports in two minutes rather than behind the 35-minute sweep. §J0
+is the subject's own existence, because ***A LOCK MUST FAIL, NOT RAISE*** — an ImportError names no
+claim. §J5–J7 one home and the leaf's import-freedom, §J12 the selected column, §J15–J17c the delivery
+(declared-set equality, never a count — §CORE-10) and no database name in rendered copy (§19.38), §J18
+the negative control. **Proven red three ways:** against main (J0), with `created_at` dropped from the
+select (J12), and with the page's read removed (J17). Unit twin
+`tests/unit/test_residual_month_vintage.py`, 18 tests. **A source-text lock here must match TOKENS, not
+anchored lines:** `code_only` joins tokens with newlines, so `^name = _fv.name$` can never match — the
+same trap §58.8 recorded, met again in the same week.
+
+**STILL OPEN, REPORTED NOT CODED AROUND:** June, July, August and October 2026 are all short by this
+measure and would each gain roughly $37,000–$94,000 from a re-pull. December is partial because the
+month is not over, which is correct.
 
 ---
 
