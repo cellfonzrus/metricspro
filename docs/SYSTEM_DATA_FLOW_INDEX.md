@@ -28173,6 +28173,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-118 | commcalc |
 | COMMCALC-119 | commcalc |
 | COMMCALC-120 | commcalc |
+| COMMCALC-121 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -66991,6 +66992,131 @@ composed tier answer this gate now travels with) § §COMMCALC-119 (the dated KP
 may name) § §19.28 (a missing measurement is no_data, never a zero) § §19.33 (why this is not a column
 ladder) § §CORE-01.5 (the section register).
 
+
+## §COMMCALC-121. A REP'S PLAN IS ABOUT THE STORE THEY ARE STANDING IN (owner 2026-12-11)
+
+Owner, verbatim: *"Natasha has clocked in to 1115 but on her action plan it shows only 2612 not 1115,
+check for all of that is the case"*.
+
+### §COMMCALC-121.1 The instance, and the class above it
+
+Measured live the same day. The rep (`storeops.employees` E282, house org) is pinned to **B-2612** on
+`storeops.app_users.store_code`; her December schedule (`storeops.shifts`), her time clock
+(`storeops.timelog`) and her sales (`commcalc.daily_sales_feed`, store `1115 Liberty Ave`) are all at
+**B-1115**. The Daily Action Plan showed B-2612 and nothing else.
+
+THE CAUSE WAS A SECOND ANSWER, NOT A MISSING ONE. Three handlers in `commcalc/router.py` asked
+"which stores is this caller's own surface about" **twice**, in consecutive lines:
+
+```python
+ks = scope_keyset(authorization, org_id)        # the one home — EVIDENCE since §14x
+is_self, self_ks = _caller_self_keyset(...)     # an older, PIN-only answer
+if is_self:
+    ks = self_ks                                # ← the pin overwrote the evidence
+```
+
+`storeops.caller_scope` has dereferenced `core.scope.visible_store_codes` since the owner's
+2026-10-05 ruling **§14x** — *"the store pin is not desired, the employee shoudl have teh visibility
+in the store they have been schduled and actually worked ... the concept of home store does not apply
+for vistibility into the performance of the store"* — so the FIRST answer already named the store the
+clock named. The third line threw it away, which left the three targets surfaces as the only
+store-keyed reports in the platform still running on the login pin.
+
+THE CLASS: **a static assignment is not a record of where somebody is.** It is §19.18 again — the
+registry written, one caller left unwired — and the fourth instance of "two paths answer one
+question, and the staler one wins".
+
+### §COMMCALC-121.2 The duplicate check, and what was reused
+
+| Question | Existing mechanism reused | Nothing new built |
+|---|---|---|
+| Where was this person scheduled / clocked in? | `core.scope.worked_store_codes` → `WORKED_AT_SOURCES` (`shifts` ∪ `timelog`) | no new evidence read, no new table |
+| Which stores reach this login at all? | `core.scope.visible_store_codes` via `storeops.caller_scope` / `scope_keyset` | no second resolver |
+| What are this period's date bounds? | `commcalc/router._period_bounds` | the window is passed, not re-derived |
+| What does the login pin resolve to? | `_caller_self_keyset` → `_self_keys_from_tokens`, unchanged, now reached from ONE place | kept as a FLOOR, not deleted |
+
+### §COMMCALC-121.3 One home, and every caller wired to it
+
+`commcalc/router._caller_store_keyset(authorization, org_id, period, today)` → `(keyset,
+no_own_store, is_self)`. It asks the span home with the period as its window, and reaches
+`_caller_self_keyset` **only** when that home returned the unrestricted sentinel — the 2026-08-08
+invariant (🔴 a self caller is NEVER unrestricted) is stated once, inside the home, instead of three
+times at three call sites.
+
+**That branch is unreachable today, and the code says so** (found by this change's own security
+pass, and the reason the §I lock pins the condition verbatim). `caller_scope` answers `None` in five
+cases — RBAC off, no uid, no `app_users` row, `scope == 'all'`, `visible_store_codes` answering
+`None` — and in every one of them `_caller_self_keyset` reads the same row and answers
+`(False, None)`, because the last two require `people_visibility == 'all'`, the one value that makes
+`role_is_self_scoped` False. It is kept as a **guard at the sentinel boundary**, not as a live path:
+if a future edit to `caller_scope` ever returns `None` for a rep, that line is what stops it
+becoming "every store in the tenant" — which is how the hole closed on 2026-08-08 was opened.
+Reaching the pin from an EMPTY keyset instead (`if is_self and not ks`) would restore the pin for a
+rep with no evidence, i.e. undo §14x; the lock forbids that spelling.
+
+All three surfaces dereference it:
+
+| Surface | Endpoint |
+|---|---|
+| Daily Targets calendar / My Targets drill-down | `GET /commcalc/targets/{period}/calendar` |
+| My Targets / Daily Targets overview | `GET /commcalc/targets/{period}/summary` |
+| Daily Action Plan | `GET /commcalc/targets/{period}/action-plan` |
+
+`NO_OWN_STORE_HINT` is the single wording all three raise for a caller with no resolvable store; it
+no longer blames the login pin, because the pin is not what visibility is read from. The frontend
+fallback copy on `targets/my` was corrected to match.
+
+### §COMMCALC-121.4 Measured across every tenant
+
+December 2026, all four tenants, 96 `people_visibility: self` rep logins:
+
+| Tenant | Rep logins | Punched in at a store the plan hid | Scheduled or punched outside the pin | Pinned with no December evidence |
+|---|---|---|---|---|
+| Cellfonz R Us | 37 | 13 | 17 | 14 |
+| Luxelink Wireless | 48 | 18 | 22 | 18 |
+| NY Logistics | 9 | 0 | 0 | 2 |
+| Vzone | 2 | 0 | 0 | 1 |
+
+**31 reps** were clocked in at a store their own plan did not show. The last column is the cost
+stated rather than hidden: a rep with no shift and no punch in the period now reads the honest
+notice instead of a store that is not theirs — which is already what every other store-keyed report
+tells them. Store-code case is NOT involved in this defect (both codes are stored canonically and
+this path folds case before comparing), but the lower-case punch is pinned in the tests anyway,
+because a kiosk's spelling is not a fact about the store.
+
+### §COMMCALC-121.5 Locked
+
+- `harness_my_surface_is_mine.py` **§I** (CI: *No cross-side carrier vocabulary in page copy*): the
+  one home exists, dereferences the span home, bounds the scan to the period, keeps no pin read of
+  its own, and `_caller_self_keyset` has **exactly one caller**. §F additionally requires each of the
+  three handlers to ask `_caller_store_keyset` and forbids it from asking the pin directly. Armed
+  with a negative control: the three deleted lines fail those checks.
+- `harness_payout_audience_lock.py` — the action plan's registered dereference re-pointed at the one
+  home.
+- `tests/integration/test_action_plan_follows_the_clock.py` — the reported defect reproduced on two
+  tenants declaring the individual contributor through different config shapes, plus the no-lockout
+  case, the lower-case punch, the cross-tenant refusal and `store_code=` as a filter rather than a
+  grant.
+- `tests/integration/test_my_targets_is_the_viewers_own.py` — its fixtures now seed the shift and
+  punch rows its own narrative always claimed; before this they stood empty and every assertion in
+  the file passed on the pin.
+
+### §COMMCALC-121.6 What this does NOT do
+
+- No migration, no money, no payout column read or written. Visibility only.
+- It does not change `caller_scope`, `visible_store_codes` or `worked_store_codes` — the rule they
+  carry was already the owner's; only its callers moved.
+- It does not promote a pin back into a grant for a rep with no evidence. That is the ruling, and
+  the 35 logins in the last column above are reported, not papered over.
+
+### §16–18 CROSS-REFERENCES
+
+§14w / §14x (a market pin never widens a store scope; evidence, not a pin) § §CORE-33.5 (whose rows
+are mine — the person dimension of the same declaration) § §CORE-33.6 (a grant is a maximum) §
+§CORE-33.7 (`storeops.open_punch`, where is this person right now) § §CORE-52 (what paths does this
+app serve — the same one-home class) § §COMMCALC-57 (the action plan's tile fold) § §COMMCALC-76.11
+(one row per rep PER STORE — why a rep legitimately appears at several) § §19.18 (a registry written
+and its callers left unwired) § §CORE-01.5 (the section register).
 
 ## §CORE-77 A SIGN-IN FORM MAY NOT NAME ONE TENANT (owner 2026-12-11)
 

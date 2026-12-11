@@ -103,7 +103,10 @@ SURFACES = {
     # future edit drops the call, this lock fails the build rather than quietly reopening the hole.
     (ROUTER, "_get_commissions_rows"): ["_caller_rep_keys(authorization, org_id)",
                                         "_pa.mine_only(comms, rep_keys"],
-    (ROUTER, "get_action_plan"): ["_caller_self_keyset(authorization, org_id)",
+    # The store dimension moved to ONE home on 2026-12-11 (§COMMCALC-121): `_caller_store_keyset`
+    # asks the span home with the period as its window, instead of overwriting the span with the
+    # login pin — the overwrite is what put a rep's plan on a store she was not standing in.
+    (ROUTER, "get_action_plan"): ["_caller_store_keyset(authorization, org_id,",
                                   "_caller_rep_keys(authorization, org_id)",
                                   "_pa.requested_rep_is_mine(rep, rep_keys",
                                   "_pa.mine_only(rep_plans, rep_keys"],

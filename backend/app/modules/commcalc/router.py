@@ -34616,7 +34616,7 @@ def get_target_calendar(
     Accepts either period spelling ('July 2026' or '2026-07'); unparseable -> clean 400."""
     client = sb()
     cperiod = _period_or_400(period)
-    from app.modules.storeops.router import scope_keyset, in_keyset
+    from app.modules.storeops.router import in_keyset
     from app.modules.commcalc import payout_audience as _pa
     # WHICH STORE — the SAME answer `/summary` gives, dereferenced rather than re-derived.
     #
@@ -34629,10 +34629,12 @@ def get_target_calendar(
     # `_caller_self_keyset`. Two paths answering one question, and they had drifted into opposite
     # answers. The intent of the old comment is kept exactly — a rep is not blocked from their own
     # store — and it is now the rep's OWN store that is resolved rather than every store.
-    ks = scope_keyset(authorization, org_id)
-    is_self, self_ks = _caller_self_keyset(authorization, org_id)
-    if is_self:
-        ks = self_ks if self_ks is not None else set()
+    #
+    # AND IT IS ONE ANSWER NOW (§COMMCALC-121): `_caller_store_keyset` asks the span home with the
+    # period as its window and keeps the pin only as a floor, so this endpoint, `/summary` and the
+    # action plan cannot name different stores for the same viewer — and none of the three can tell
+    # a rep standing in a store that her plan is about another one.
+    ks, _no_own_store, _is_self = _caller_store_keyset(authorization, org_id, cperiod, str(today or ''))
     if ks is not None and not in_keyset(ks, store_code):
         raise HTTPException(403, "That store is outside your assigned area.")
     # WHOSE FIGURES — the SAME two helpers the action-plan sibling already uses, not a new mechanism.
@@ -34944,6 +34946,81 @@ def _caller_self_keyset(authorization: str, org_id: str):
     if not tokens:
         return (True, set())          # no store anywhere → sees NOTHING (never everything)
     return (True, _self_keys_from_tokens(client, org_id, tokens))
+
+
+# ── WHICH STORES IS THIS CALLER'S OWN SURFACE ABOUT — ONE HOME (owner 2026-12-11, §COMMCALC-121) ──
+# Owner: *"Natasha has clocked in to 1115 but on her action plan it shows only 2612 not 1115, check
+# for all of that is the case"*. She is pinned to B-2612 on her login; her December schedule, her
+# time clock and her sales are all at B-1115.
+#
+# THE CAUSE WAS A SECOND ANSWER, NOT A MISSING ONE. Three handlers (`get_target_calendar`,
+# `get_targets_summary`, `get_action_plan`) asked the question twice in consecutive lines:
+#
+#     ks = scope_keyset(authorization, org_id)        # the one home — EVIDENCE since §14x
+#     is_self, self_ks = _caller_self_keyset(...)     # an older, PIN-only answer
+#     if is_self:
+#         ks = self_ks                                # ← the pin overwrote the evidence
+#
+# `storeops.caller_scope` has dereferenced `core.scope.visible_store_codes` since the owner's
+# 2026-10-05 ruling §14x — *"the store pin is not desired, the employee shoudl have teh visibility
+# in the store they have been schduled and actually worked ... the concept of home store does not
+# apply for vistibility into the performance of the store"* — so the FIRST answer already names the
+# store the clock names. The third line threw it away, which is why the three targets surfaces were
+# the only store-keyed reports in the platform still running on the pin. Measured live 2026-12-11
+# across all four tenants: 31 of 96 rep logins had punched in at a store their own plan did not show
+# (13 house, 18 LuxeLink, 0 NY Logistics, 0 Vzone).
+#
+# WHAT THE PIN IS NOW: 🔴 THE 2026-08-08 INVARIANT, AND NOTHING ELSE — A SELF CALLER IS NEVER
+# UNRESTRICTED. `None` is the unrestricted sentinel at every `in_keyset` site, so a self caller the
+# span home somehow left as `None` narrows to the pin, and failing that to the empty set.
+#
+# THAT BRANCH IS UNREACHABLE TODAY, AND IT SAYS SO RATHER THAN PRETENDING OTHERWISE (found by this
+# change's own security pass). `caller_scope` returns `None` in five cases — RBAC off, no uid, no
+# `app_users` row, `scope == 'all'`, and `visible_store_codes` answering `None` — and in every one
+# of them `_caller_self_keyset` reads the same row and answers `(False, None)`, because the last two
+# require `people_visibility == 'all'`, the one value that makes `role_is_self_scoped` False. So
+# `is_self` and `ks is None` cannot both hold. It is kept as a GUARD at the sentinel boundary, not
+# as a live path: if a future edit to `caller_scope` ever returns `None` for a rep, this line is
+# what stops that becoming "every store in the tenant" — which is exactly how the hole closed on
+# 2026-08-08 was opened in the first place.
+#
+# THE CONSEQUENCE, STATED: a rep with a pin but NO shift and NO punch in the period reads the
+# honest notice instead of their pinned store's page. Strictly narrower, deliberate, and it is what
+# every other store-keyed report already tells them (§14x). Measured live 2026-12-11: 35 of the 96
+# rep logins. Restoring the pin for them would be `if is_self and not ks`, a WIDENING against the
+# owner's own ruling, and is not done here.
+#
+# THE WINDOW IS THE PERIOD BEING REPORTED, through `_period_bounds` (the one home for a period's
+# bounds), so "which stores can I see for December" reads as "where I was in December" rather than
+# "where I have ever been" — the bound `caller_scope` documents and nearly every caller omits.
+def _caller_store_keyset(authorization: str, org_id: str, period: str = "", today: str = ""):
+    """-> (keyset, no_own_store, is_self). `keyset is None` means UNRESTRICTED; otherwise a set of
+    UPPER store keys. `no_own_store` is True only for a self-scoped caller we could place nowhere —
+    the honest-notice case, which every caller must surface rather than render as a blank page.
+    `is_self` is the identity answer itself, so a caller that publishes it (the `scope` block) reads
+    it from here instead of paying for a second identity read.
+
+    Never raises: a period that will not parse degrades to an unbounded evidence scan (the handler
+    has already rejected it), and every other failure NARROWS."""
+    from app.modules.storeops.router import scope_keyset
+    since = until = None
+    try:
+        _s, _e, _t = _period_bounds(period, today)
+        since, until = _s.isoformat(), (_e - _timedelta(days=1)).isoformat()
+    except Exception:
+        pass
+    ks = scope_keyset(authorization, org_id, since=since, until=until)
+    is_self, self_ks = _caller_self_keyset(authorization, org_id)
+    if is_self and ks is None:
+        ks = self_ks if self_ks is not None else set()
+    return ks, (bool(is_self) and not ks), bool(is_self)
+
+
+# The notice a caller with no resolvable store gets. ONE wording, because three screens asked the
+# same question and two of them blamed the login pin — which is no longer what is read.
+NO_OWN_STORE_HINT = ("No store is assigned to you for this period, so there is nothing to show. "
+                     "Visibility follows where you were scheduled and where you clocked in — ask "
+                     "your manager to put you on the schedule.")
 
 
 def _as_filter_list(val):
@@ -35275,21 +35352,16 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
             f"{chr(8230) if len(_un_names) > 5 else ''}) - map them in Store Matching to close the gap.")
     else:
         setup_hint_unmapped = ""
-    from app.modules.storeops.router import scope_keyset, in_keyset
-    ks = scope_keyset(authorization, org_id)
-    # A self-scoped rep gets an EMPTY keyset from scope_keyset (no manager span) → `is not None` would drop
-    # every store and the rep's own targets would never show (My Targets empty). Substitute the rep's OWN
-    # store(s) — login pin, else the ROSTER home store — so they see their own data.
-    #
-    # 🔴 A SELF CALLER IS NEVER UNRESTRICTED (2026-08-08). `_caller_self_keyset` used to return None for a
-    # rep with no pinned store, and `None` is this line's UNRESTRICTED sentinel — so 6 live single-store
-    # reps read EVERY store's targets. It now returns a SET (possibly empty); `or set()` re-states that
-    # invariant HERE so a future edit to the helper cannot silently reopen the hole. A rep we can place in
-    # no store sees zero stores and gets the explicit setup_hint below instead of a silent blank page.
-    is_self, self_ks = _caller_self_keyset(authorization, org_id)
-    if is_self:
-        ks = self_ks if self_ks is not None else set()
-    no_self_store = bool(is_self) and not ks
+    from app.modules.storeops.router import in_keyset
+    # WHICH STORES ARE THIS VIEWER'S — ONE ANSWER (§COMMCALC-121). This endpoint used to ask twice,
+    # taking `scope_keyset`'s span and then overwriting it with `_caller_self_keyset`'s PIN for a
+    # self-scoped rep. The span home has resolved a rep from EVIDENCE — where they were scheduled
+    # and where they clocked in — since the owner's §14x ruling, so the overwrite was the only
+    # reason My Targets and the action plan still ran on the login pin. The pin survives as a floor
+    # inside the one home, and the 2026-08-08 invariant with it: 🔴 a self caller is NEVER
+    # unrestricted, because `None` is this line's UNRESTRICTED sentinel. A rep we can place in no
+    # store sees zero stores and gets the explicit setup_hint below, never a silent blank page.
+    ks, no_self_store, is_self = _caller_store_keyset(authorization, org_id, cperiod, str(today or ''))
     if ks is not None:
         out = [s for s in out if in_keyset(ks, s.get('store_code'), s.get('address'))]
     # Config-required conditions surfaced as an EXPLICIT setup hint so the page can show a "configure X"
@@ -35299,14 +35371,14 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
                   for a in actuals if str(a.get('store_code') or '').strip()}
     rendered_codes = {str(s.get('store_code') or '').strip().upper() for s in out}
     if no_self_store:
-        # The ONLY reason this rep's page is empty is that nobody has told the system which store they
-        # work at. Say so in plain English (RULE THREE/SIX voice) instead of showing a blank picker —
-        # that silent blank is what the removed `(True, None)` fallback was trying to avoid, and this
-        # is the safe way to avoid it. The two generic hints below would both misfire here (the rep's
-        # scope is fine; the tenant's targets and store matching are fine), so they are skipped.
-        setup_hint.append("No store is assigned to your login yet, so there are no targets to show. "
-                          "Ask your manager to set your store on your employee record (Team → your "
-                          "profile → Home store) or on your login.")
+        # The ONLY reason this rep's page is empty is that nobody has recorded them at a store for
+        # this period. Say so in plain English (RULE THREE/SIX voice) instead of showing a blank
+        # picker — that silent blank is what the removed `(True, None)` fallback was trying to avoid,
+        # and this is the safe way to avoid it. The two generic hints below would both misfire here
+        # (the rep's scope is fine; the tenant's targets and store matching are fine), so they are
+        # skipped. ONE WORDING for all three screens: it no longer blames the login pin, which is
+        # not what visibility is read from (§COMMCALC-121).
+        setup_hint.append(NO_OWN_STORE_HINT)
     elif not tgt_by_code and not store_rows:
         setup_hint.append("No store roster or targets for this tenant yet — add your stores (Store Admin) "
                           "and set monthly targets in Target Settings for this month.")
@@ -40524,23 +40596,20 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
                 'detail': f'{comm["kpis_met"]}/{comm["total_kpis"]} KPIs met; short on {short}. '
                           f'${comm["at_risk"]:,.0f} of commission at risk this period{tail}'}
 
-    from app.modules.storeops.router import scope_keyset, in_keyset
+    from app.modules.storeops.router import in_keyset
     from app.modules.commcalc import payout_audience as _pa
-    ks = scope_keyset(authorization, org_id)   # None = unrestricted (admin / enforcement off)
     # A SELF-SCOPED REP SEES THEIR OWN PLAN (owner directive 2026-10-05: *"only their own commission,
     # only their action plan"*). Two separate narrowings, both server-side:
-    #   · WHICH STORE — `scope_keyset` hands a self rep an EMPTY set (they manage nobody), so every
-    #     store was filtered out and a rep's action plan came back blank. Substitute their OWN store
-    #     exactly as `get_targets_summary` does — the same call, not a copy of its logic.
+    #   · WHICH STORE — `_caller_store_keyset`, the one home (§COMMCALC-121). This line used to take
+    #     `scope_keyset`'s span and then OVERWRITE it with the login pin, which is how a rep clocked
+    #     in at one store read a plan about another (owner 2026-12-11). The span home resolves a rep
+    #     from evidence — scheduled, or clocked in — and the pin is now only its floor.
     #   · WHICH REP — see `_mine_reps` below. `rep=` was a plain string filter here with NO identity
     #     check; the deny-all above was the only thing standing between a rep and a colleague's
     #     tier, payout and at-risk figures, and it held by accident rather than by rule.
-    # 🔴 A self caller is NEVER unrestricted: `None` is this line's UNRESTRICTED sentinel, so the
-    # `or set()` re-states that invariant HERE and not only inside the helper (same guard as §29.5x).
-    is_self, self_ks = _caller_self_keyset(authorization, org_id)
-    if is_self:
-        ks = self_ks if self_ks is not None else set()
-    no_self_store = bool(is_self) and not ks
+    # 🔴 A self caller is NEVER unrestricted — `None` is the UNRESTRICTED sentinel at the `in_keyset`
+    # line below, and the one home refuses to return it for a self caller (same guard as §29.5x).
+    ks, no_self_store, is_self = _caller_store_keyset(authorization, org_id, period, str(today or ''))
     rep_keys = _caller_rep_keys(authorization, org_id)
     _cmap = _rep_canon_map(client, org_id) if rep_keys is not None else None
     _canon_fn = (lambda v: _canon(v, _cmap)) if rep_keys is not None else None
@@ -40725,8 +40794,7 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
     # NEVER A SILENT BLANK PAGE. A self rep nobody has placed in a store has an empty plan for a
     # reason a human can act on, and saying so beats rendering nothing (the same hint
     # `get_targets_summary` raises for the same cause).
-    setup_hint = ("No store is assigned to your login yet, so there is nothing to plan — ask your "
-                  "manager to set your store." if no_self_store else "")
+    setup_hint = NO_OWN_STORE_HINT if no_self_store else ""
     # HONEST LIMITATION, stated rather than left as a silent omission. This loop skips a store with no
     # monthly target (`sum(monthly.values()) <= 0` above) and a store outside the caller's span, so a
     # store that IS behind its peers can be missing from the plan for a reason that has nothing to do

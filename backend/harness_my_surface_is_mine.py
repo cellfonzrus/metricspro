@@ -211,7 +211,13 @@ for fn in ("get_target_calendar", "get_targets_summary", "get_action_plan"):
     # for directly. What is forbidden is answering the question without asking either.
     ok("_caller_rep_keys" in seg or "_caller_rep_identity" in seg,
        "%s asks WHOSE rows through the one home" % fn)
-    ok("_caller_self_keyset" in seg, "%s asks WHICH stores through the one home" % fn)
+    # THE STORE DIMENSION'S one home is `_caller_store_keyset` (§COMMCALC-121). It replaced three
+    # copies of "span, then overwrite it with `_caller_self_keyset`'s login PIN" — the overwrite is
+    # what showed a rep clocked in at one store a page about another, so asking the OLD home here
+    # directly is now the thing being forbidden, not the thing being required.
+    ok("_caller_store_keyset" in seg, "%s asks WHICH stores through the one home" % fn)
+    ok("_caller_self_keyset" not in seg,
+       "%s no longer overwrites the span with the login pin" % fn)
     ok(any(n in seg for n in _NARROWERS),
        "%s narrows through payout_audience rather than by hand" % fn)
     # A handler that re-derives WHO IS CALLING is the copy that drifts — that is what
@@ -391,13 +397,65 @@ ok(not (_old_pos & {ROSTER.upper()}),
    "ARMED: nor her POS comma spelling — the identical mismatch that once zeroed a whole tenant's "
    "per-employee daily targets")
 
+print("\n§I  the LOCK — WHICH STORES is one home, and the login pin is only its floor")
+# OWNER, 2026-12-11: *"Natasha has clocked in to 1115 but on her action plan it shows only 2612 not
+# 1115"*. §COMMCALC-121. She is pinned to B-2612 on her login; her December schedule, her time clock
+# and her sales are all at B-1115. Three handlers asked the store question TWICE — the span home
+# first (EVIDENCE, since the owner's §14x ruling) and then `_caller_self_keyset`, whose answer is the
+# login pin, which overwrote it. Measured live across all four tenants that day: 31 of 96 rep logins
+# had punched in at a store their own plan did not show.
+#
+# Pinned here as a SHAPE, not as three line numbers: one home, one caller of the pin, and a window.
+_store_home = py_code_only(ast.get_source_segment(_src, _fns["_caller_store_keyset"]) or "")
+ok(bool(_store_home), "_caller_store_keyset — the one home for WHICH stores — exists")
+ok("scope_keyset(" in _store_home,
+   "it DEREFERENCES the span home (`storeops.scope_keyset` → `caller_scope` → "
+   "`core.scope.visible_store_codes`) rather than resolving a store itself")
+ok("since=since" in _store_home and "until=until" in _store_home
+   and "_period_bounds(" in _store_home,
+   "…and bounds the evidence scan to the PERIOD being reported, so “which stores can I see for "
+   "December” reads as “where I was in December” rather than “where I have ever been”")
+# The pin may be reached ONLY from the unrestricted sentinel. `if is_self and not ks` would reach it
+# from an EMPTY keyset too — i.e. restore the pin for a rep with no shift and no punch, which is the
+# §14x ruling undone — so the condition is pinned verbatim, and that spelling is forbidden.
+ok(re.search(r"if is_self and ks is None", _store_home) is not None
+   and re.search(r"if is_self and not ks\b", _store_home) is None,
+   "…and the login pin is reached ONLY from the UNRESTRICTED sentinel — a guard at the sentinel "
+   "boundary (unreachable by construction today, see the home's own comment), never a floor that "
+   "an empty evidence set falls back onto")
+ok("app_users" not in _store_home and "home_store" not in _store_home,
+   "…and it keeps no pin read of its own: a second copy here is the defect wearing a hat")
+# ONE CALLER OF THE PIN. The absence is what makes the overwrite unrepeatable: a handler that wants
+# the store question must ask the home, and the home is the only thing that may ask the pin.
+_pin_callers = sorted({fn for fn, node in _fns.items()
+                       if fn != "_caller_self_keyset"
+                       and "_caller_self_keyset(" in py_code_only(
+                           ast.get_source_segment(_src, node) or "")})
+ok(_pin_callers == ["_caller_store_keyset"],
+   "`_caller_self_keyset` (the PIN) has exactly ONE caller, the one home: %s" % _pin_callers)
+# ARMED — the negative control. The pre-change body, verbatim, must make this sweep RED; a lock that
+# cannot go red is not a lock (§CORE-73's own rule).
+_BEFORE = """ks = scope_keyset(authorization, org_id)
+is_self, self_ks = _caller_self_keyset(authorization, org_id)
+if is_self:
+    ks = self_ks if self_ks is not None else set()"""
+ok("_caller_store_keyset" not in _BEFORE and "_caller_self_keyset(" in _BEFORE,
+   "ARMED: the three lines this change deleted would fail the per-handler checks in §F — they ask "
+   "the pin directly and do not ask the one home")
+ok(len([1 for fn in ("get_target_calendar", "get_targets_summary", "get_action_plan")
+        if "_caller_store_keyset" in py_code_only(
+            ast.get_source_segment(_src, _fns[fn]) or "")]) == 3,
+   "ARMED: all THREE surfaces that carried the overwrite now ask the one home — fixing the one that "
+   "was reported and leaving its siblings is the patchwork the house forbids")
+
+
 print("\n%d passed, %d failed" % (PASS, FAIL))
 if FAIL:
     print("\nFAIL — a screen named 'My' could show somebody else, or a caller started deciding for "
           "itself whose rows are whose. The one home is commcalc/payout_audience.py "
           "(name_fold / rep_row_keys / mine_names / mine_only / requested_rep_is_mine) over the "
           "caller keys from commcalc/router._caller_rep_keys; the store dimension is "
-          "_caller_self_keyset. No handler compares a rep name itself, and the page renders the "
+          "_caller_store_keyset. No handler compares a rep name itself, and the page renders the "
           "server's `locked_rep` rather than counting the list.")
     sys.exit(1)
 print("OK — one person per 'My' screen, one home for whose rows are whose, every spelling of oneself "

@@ -231,11 +231,14 @@ export default function MyTargetsPage() {
           rep from being handed every store in the tenant. */}
       {scope?.no_store_assigned ? (
         <div className="card" style={{ padding: 28, maxWidth: 620 }}>
-          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 8 }}>⚙️ No store assigned yet</div>
+          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 8 }}>⚙️ No store for this period yet</div>
+          {/* The server always sends its own wording; the branch below is the defensive fallback
+              and must say the same thing, because visibility follows the schedule and the time
+              clock rather than the login pin (§COMMCALC-121). */}
           <div style={{ fontSize: 13.5, color: 'var(--text2)', lineHeight: 1.55 }}>
             {setupHint.length > 0
               ? setupHint.map((h, i) => <div key={i} style={{ marginBottom: 6 }}><LinkedText text={h} /></div>)
-              : <div>No store is assigned to your login yet, so there are no targets to show. Ask your manager to set your store on your employee record.</div>}
+              : <div>No store is assigned to you for this period, so there is nothing to show. Ask your manager to put you on the schedule.</div>}
           </div>
         </div>
       ) : (

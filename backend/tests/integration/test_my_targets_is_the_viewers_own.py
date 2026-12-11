@@ -151,8 +151,22 @@ def wired(monkeypatch, fake_supabase):
     fake_supabase.seed("storeops.stores", [
         {"id": "s1", "org_id": ORG_A, "store_code": "S1", "address": "1 A St", "is_active": True},
         {"id": "t1", "org_id": ORG_B, "store_code": "T1", "address": "1 B St", "is_active": True}])
-    fake_supabase.seed("storeops.shifts", [])
-    fake_supabase.seed("storeops.timelog", [])
+    # THE EVIDENCE ROWS ARE LOAD-BEARING SINCE §COMMCALC-121. Which stores a rep's own surface is
+    # about is resolved from where they were SCHEDULED or CLOCKED IN (`core.scope.visible_store_codes`,
+    # the owner's §14x ruling) — the login pin and the roster `home_store` are no longer read for it.
+    # This file's own narrative already says both colleagues worked at the store; before this it was
+    # said only to the stubbed `_fetch_shifts`, so the seeded tables stood empty and every assertion
+    # below passed on the PIN. repC stays absent from both, which is what makes them unplaceable.
+    fake_supabase.seed("storeops.shifts", [
+        {"id": f"sh-{suffix}", "org_id": org, "employee_id": f"E100{suffix}", "employee_name": ME,
+         "store_code": store, "shift_date": "2026-11-03", "scheduled_hours": 8.0,
+         "is_deleted": False}
+        for org, suffix, store in ((ORG_A, "A", "S1"), (ORG_B, "B", "T1"))])
+    fake_supabase.seed("storeops.timelog", [
+        {"id": f"tl-{suffix}", "org_id": org, "employee_id": f"E100{suffix}", "employee_name": ME,
+         "store_code": store, "work_date": "2026-11-03",
+         "clock_in": "2026-11-03T15:00:00+00:00", "clock_out": "2026-11-03T23:00:00+00:00"}
+        for org, suffix, store in ((ORG_A, "A", "S1"), (ORG_B, "B", "T1"))])
     fake_supabase.seed("commcalc.targets", [
         # The column names are DEREFERENCED from the engine, not spelled here: a target seeded under
         # the wrong spelling sums to zero, the store is dropped from the response, and every
@@ -337,6 +351,21 @@ def twins(monkeypatch, fake_supabase, wired):
         {"id": "nm-1", "org_id": ORG_A, "epay_salesperson": "KELLIE, MARK",
          "storeops_name": TWIN_A},
         {"id": "nm-2", "org_id": ORG_A, "epay_salesperson": "LOPEZ, ANA", "storeops_name": ANA}])
+    # Same reason as the base fixture: the twin and Ana are placed by EVIDENCE now (§COMMCALC-121),
+    # so the store they work at has to be recorded where the scope home reads it. Their four
+    # colleagues get rows too — the question in this block is whose NAME resolves, never whose
+    # store, and leaving the others unplaced would answer it for the wrong reason.
+    fake_supabase.seed("storeops.shifts", [
+        {"id": f"sh-{eid}", "org_id": ORG_A, "employee_id": eid, "employee_name": n,
+         "store_code": "S1", "shift_date": "2026-11-03", "scheduled_hours": 8.0,
+         "is_deleted": False}
+        for eid, n in (("E400A", TWIN_A), ("E401A", TWIN_B), ("E500A", ANA),
+                       ("E501A", BARE_SURNAME))])
+    fake_supabase.seed("storeops.timelog", [
+        {"id": f"tl-{eid}", "org_id": ORG_A, "employee_id": eid, "employee_name": n,
+         "store_code": "S1", "work_date": "2026-11-03",
+         "clock_in": "2026-11-03T15:00:00+00:00", "clock_out": "2026-11-03T23:00:00+00:00"}
+        for eid, n in (("E400A", TWIN_A), ("E500A", ANA))])
     UID["twin"], UID["ana"] = "uid-twin", "uid-ana"
     HDR["twin"], HDR["ana"] = "Bearer twin", "Bearer ana"
     _BY_TOKEN["Bearer twin"], _BY_TOKEN["Bearer ana"] = "uid-twin", "uid-ana"
@@ -481,6 +510,15 @@ def cycle(monkeypatch, fake_supabase, wired):
          "storeops_name": CYCLE_SHOUT},
         {"id": "nm-c2", "org_id": ORG_A, "epay_salesperson": CYCLE_POS,
          "storeops_name": CYCLE}])
+    # Placed by EVIDENCE (§COMMCALC-121), like every other rep in this file.
+    fake_supabase.seed("storeops.shifts", [
+        {"id": "sh-cy", "org_id": ORG_A, "employee_id": "E900A", "employee_name": CYCLE,
+         "store_code": "S1", "shift_date": "2026-11-03", "scheduled_hours": 8.0,
+         "is_deleted": False}])
+    fake_supabase.seed("storeops.timelog", [
+        {"id": "tl-cy", "org_id": ORG_A, "employee_id": "E900A", "employee_name": CYCLE,
+         "store_code": "S1", "work_date": "2026-11-03",
+         "clock_in": "2026-11-03T15:00:00+00:00", "clock_out": "2026-11-03T23:00:00+00:00"}])
     UID["cy"], HDR["cy"] = "uid-cy", "Bearer cy"
     _BY_TOKEN["Bearer cy"] = "uid-cy"
     rows = [{"store_code": "S1", "rep_name": CYCLE_FEED, "sale_date": "2026-11-03",

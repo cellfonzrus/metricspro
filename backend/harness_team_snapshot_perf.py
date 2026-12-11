@@ -373,10 +373,16 @@ def wire(store, span=None, unrestricted=False):
     codes = list(ALL_CODES if span is None else span)
     SO._caller_span_codes = lambda authorization="", org_id=HOUSE, _c=codes: list(_c)
     SO._unit_store_codes = lambda org_id, unit_id, _c=codes: list(_c)
-    SO.caller_scope = lambda authorization="", org_id=HOUSE: None
-    SO.scope_keyset = lambda authorization="", org_id=HOUSE: None
+    # `**kw` BECAUSE THE REAL SIGNATURES TAKE A WINDOW: both accept `since`/`until`, and
+    # `_caller_store_keyset` (§COMMCALC-121) passes the period's bounds so the evidence scan is
+    # bounded. A stub that refuses the keywords raises a TypeError the handler reports as a 500,
+    # which would be this harness measuring its own stub.
+    SO.caller_scope = lambda authorization="", org_id=HOUSE, **kw: None
+    SO.scope_keyset = lambda authorization="", org_id=HOUSE, **kw: None
     for mod in (NEW, OLD):
         mod._caller_self_keyset = lambda authorization="", org_id=HOUSE: (False, None)
+        mod._caller_store_keyset = (
+            lambda authorization="", org_id=HOUSE, period="", today="": (None, False, False))
     return fake
 
 

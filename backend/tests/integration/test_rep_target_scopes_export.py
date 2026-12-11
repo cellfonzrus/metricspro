@@ -132,8 +132,27 @@ def wired(monkeypatch, fake_supabase):
     fake_supabase.seed("storeops.employees", employees)
     fake_supabase.seed("storeops.roles", roles)
     fake_supabase.seed("storeops.stores", stores)
-    fake_supabase.seed("storeops.shifts", [])
-    fake_supabase.seed("storeops.timelog", [])
+    # THE SEEDED SHIFT ROWS ARE LOAD-BEARING SINCE §COMMCALC-121: which stores a rep's own surface
+    # covers is resolved from where they were SCHEDULED or CLOCKED IN, not from the login pin or the
+    # roster `home_store`. The hours above are stubbed into `_fetch_shifts` because the SHARE is what
+    # those assertions are about; these rows are the same facts where the scope home reads them.
+    # ABSENT still has none anywhere — that is what makes them absent.
+    fake_supabase.seed("storeops.shifts", [
+        {"id": f"sh-{sfx}-{code}", "org_id": org, "employee_id": eid, "employee_name": nm,
+         "store_code": code, "shift_date": "2026-11-03", "scheduled_hours": 8.0,
+         "is_deleted": False}
+        for org, sfx in ((ORG_A, "A"), (ORG_B, "B"))
+        for eid, nm, code in ((f"E100{sfx}", ME, STORES[org][0][0]),
+                              (f"E101{sfx}", OTHER, STORES[org][0][0]),
+                              (f"E101{sfx}", OTHER, STORES[org][1][0]))]
+        + [{"id": "sh-mgr-a", "org_id": ORG_A, "employee_id": "E200A",
+            "employee_name": "The Manager", "store_code": "S1", "shift_date": "2026-11-03",
+            "scheduled_hours": 8.0, "is_deleted": False}])
+    fake_supabase.seed("storeops.timelog", [
+        {"id": f"tl-{sfx}", "org_id": org, "employee_id": f"E100{sfx}", "employee_name": ME,
+         "store_code": STORES[org][0][0], "work_date": "2026-11-03",
+         "clock_in": "2026-11-03T15:00:00+00:00", "clock_out": "2026-11-03T23:00:00+00:00"}
+        for org, sfx in ((ORG_A, "A"), (ORG_B, "B"))])
     fake_supabase.seed("commcalc.targets", targets)
     return fake_supabase
 
