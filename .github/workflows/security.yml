@@ -261,6 +261,26 @@ jobs:
       - name: harness_security_probe
         run: python backend/harness_security_probe.py
 
+  helpdesk-ticket-identity:
+    # Enforcing (index §CORE-78). A helpdesk ticket is a person-keyed row, and every ticket-keyed
+    # handler asked the BROWSER whose person the caller was (`requester=`) and whether they were a
+    # manager (`agent=`). Found by the access probe's blast-radius sweep (run 346, 2026-12-11) —
+    # the sibling §CORE-72 did not reach four days earlier. This fails the build if a ticket handler
+    # stops taking the `authorization` header, stops dereferencing the one home
+    # (`helpdesk/caller.py`), decides a bound on the client's `agent` word again, or if a new
+    # /tickets route appears that nothing gates. It carries its own negative control.
+    name: A ticket read asks whose ticket it is (helpdesk identity)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - run: pip install -r backend/requirements.txt
+      - name: harness_helpdesk_ticket_identity
+        run: cd backend && python harness_helpdesk_ticket_identity.py
+      - name: harness_helpdesk_export (the sibling door on the same tables)
+        run: cd backend && python harness_helpdesk_export.py
+
   stored-id-shape:
     # Enforcing (index §CORE-71). A gate that refuses by asking the store cannot refuse when the
     # identifier cannot be stored: the store raises, the middleware masks it, and a masked 500 goes

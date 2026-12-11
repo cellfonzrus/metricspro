@@ -288,6 +288,7 @@ Primary code homes:
 | CORE-75 | **A universal API grant is an OPERATION, never a path** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-09, module `core`, signed in as two real confined sales reps of a live tenant. `rep_surface.UNIVERSAL_API` — what ANY signed-in person's browser must reach whatever their role — was a tuple of PATHS fed to `_matches`, which is a SUBTREE match, and it was matched for EVERY METHOD. Two facts rode on one: WHICH path, and WHICH operation on it. Of the 39 operations the deployed route table serves inside these grants, 26 are the shell and EIGHT of the other 13 were granted anyway to every confined employee of every tenant: `PUT /api/v1/core/auth-config` (the PLATFORM-WIDE master login-enforcement switch, a global singleton), all six admin operations of the Failure Logs, and `GET /api/v1/core/export-event` (the super-admin register of who exported what). ★ NOTHING LEAKED, and that is the point: every one of those handlers holds its own gate, so the layer built to CONFINE was not the thing confining, and the next route mounted under one of those paths without a gate of its own would have been reachable with no control noticing. All four reachable 403s were reproduced by hand against production before anything was changed. Each grant now names its path, its METHODS and whether it reaches CHILDREN, and enumerates both the children it covers and the neighbours it deliberately refuses — so the day a route lands inside a grant, the build goes red until somebody rules on it. |
 | CORE-76 | **The key that ships in the browser bundle is granted nothing — and a one-shot repair is not a fix** | Found by the 19-item app-security pass of 2026-12-10, and MEASURED rather than reasoned about: with the publishable Supabase key that ships inside the frontend bundle and **no login at all**, PostgREST answered `storeops.salary_expense_config`, `commcalc.mtd_commission_payout` (rows carrying more than one tenant's `org_id`) and `commcalc.envelope_count` with real rows — **30 application tables**, readable AND writable by anyone on the internet, around the tenant middleware, the RBAC scope, the 2FA gate and the access log. Each carried `grant … to anon, authenticated` plus the Supabase-quickstart policy `open_all … USING (true) WITH CHECK (true)`. **THE CLASS:** migration 722 (2026-08-05) had already revoked both roles across the app schemas and set ALTER DEFAULT PRIVILEGES against future tables. It repaired LIVE STATE once, and **nothing failed the build when the next migration wrote the grant again** — 108 migration files do, the youngest numbered 998, and an explicit grant overrides the default-privilege defence. So the repair is two halves and only the second one is a fix: migration **1156** revokes what is live, snapshots every grant and policy it removes with the statement that restores it, and **RAISES rather than commit** if one privilege survives; `harness_data_api_grant_guard.py` **§F** fails the build the day a migration names `anon` or `authenticated` again, with the 108 historical files pinned by NAME in a ratchet that is reported stale if one stops granting. Safe because nothing authenticates as those roles: the backend is `service_role`, there is no `.from(` / `.rpc(` / `postgres_changes` in `frontend/src` or `mobile/src`, and the publishable key is used for sign-in alone. Regression: `backend/tests/unit/test_public_web_role_lock.py` (17). Also landed with this pass: `.github/dependabot.yml` (item 15 — the scanners REPORTED and nothing proposed the upgrade) and `docs/SECURITY_CHECKLIST.md`, the 19-item status page. |
 | CORE-77 | **A sign-in form may not name one tenant** | Owner 2026-12-11, verbatim: *"By default is somebody wants to log in it shows you@cellfonzrus.com as a placeholder infor, it should not show cellfonzrus - it should show your email address"*. The web login screen's email field printed the HOUSE org's own domain on the one page read by every tenant's staff before anyone has identified themselves — and the same literal had a second copy on the clock-in portal's sign-in. THE CLASS: an example value in an AUTH form is copy shown to every tenant, so it may never carry one tenant's words — the 2026-10-30 "a declared vocabulary is a required argument, never a house default" directive with one extra turn, because a sign-in screen CANNOT ask the org (nobody is identified yet), so the only correct copy is tenant-neutral. Seven auth email fields across four surfaces (web login x3, clock-in portal x2, sign-up, the Expo app) now dereference ONE constant per package — `frontend/src/lib/auth-copy.ts` and, because the Expo app is a separate npm package with no monorepo resolution, `mobile/src/lib/auth-copy.ts`, whose words the lock asserts identical. Locked by `frontend/src/lib/__tests__/auth-email-placeholder.test.ts` in the existing `frontend-tests` job: every auth email field must carry NO placeholder literal, the surfaces must exist, the field count is floored at seven, and repo-wide no placeholder may spell a domain this platform operates — that needle DERIVED from the public legal pages' `mailto:` addresses rather than listed, so RULE TWO holds and a new tenant needs no edit. Plus a render test on the real login page, because a source sweep cannot prove the field renders. ★ The lock's own first draft matched `<input[^>]*>`, and the `>` of each `onChange={e => …}` closed the match, so it reported every field as having no placeholder at all. |
+| CORE-78 | **A helpdesk ticket read asks the token whose ticket it is — "am I a manager" is never a query parameter** | Found from OUTSIDE by the daily adversarial access probe (§CORE-42, run 346, 2026-12-11, module `helpdesk`), whose own verdict was CLEAN — 115 probes, 0 findings — with the defect sitting in the blast-radius question after it. MEASURED on production as two real confined NY LOGISTICS sales reps (the Manan shape): of 16 helpdesk collection reads, 14 were refused at the door by `rep_surface` with `not_your_access` and **two answered** — `GET /helpdesk/config/bootstrap` (the tenant's ticket vocabulary, correct) and `GET /helpdesk/tickets`, which also answered `?agent=true` with 200, and the by-id reads `GET /helpdesk/tickets/{tid}` and `/tickets/{tid}/attachments/{aid}/url` answered **404 "ticket not found"** — the handlers ANSWERING, not refusing. **THE CLASS, and it is §CORE-72's four days on:** a person-keyed read learns whose person it is from the TOKEN, and whether the caller is a manager is the server's question. Helpdesk asked the BROWSER both: `agent` decided whether the `requester_email` bound was applied at all and `requester` decided whose rows to bind to, both arriving in the query string, with the frontend computing the first in the browser (`const isAgent = (permissions?.scope || 'all') !== 'self'`) — security-checklist item 3 inverted. The module's own docstring conceded it and deferred the fix. **NOT ONE of the 9 ticket-keyed handlers took the `authorization` parameter**, so none of them could ask. ONE HOME `app/modules/helpdesk/caller.py`, dereferencing `core.ai_gate.resolve_caller` and §6j `role_is_self_scoped` and re-deriving neither; it answers **two** separate facts because the BOUND and the FILTER are two facts — `authority` (the server alone, asked by every by-id read and write, so a browser that omits `agent=true` cannot lock a manager out) and `is_agent` (authority AND the client's word, which shapes the view). A tenant isolation note measured the same day: `org_id` as a query param and `X-Active-Org` are BOTH pinned by `TenantScopeMiddleware` on production, so nothing crossed a tenant — the handler asked nothing, and was saved by another layer, which is §CORE-71's class. Locked by `harness_helpdesk_ticket_identity.py` (79 checks, with a negative control), which caught `create_ticket` and `escalate_ticket` that the author had missed. Regressions: `tests/integration/test_helpdesk_ticket_asks_whose_ticket.py` (29) + `tests/unit/test_helpdesk_caller_identity.py` (9); 19 of them red before the fix. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -28265,6 +28266,7 @@ status word rather than a blank that reads as nil.
 | CORE-75 | core |
 | CORE-76 | core, commcalc, storeops |
 | CORE-77 | core |
+| CORE-78 | core, helpdesk |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -66490,6 +66492,140 @@ Cross-references: §CORE-13 (the Data API grant gate this extends, rather than s
 §CORE-19.6 (the 2026-10-28 report that first measured it) § §CORE-42 (the daily adversarial access
 probe) § §CORE-52 (the route table one home) § §CORE-59 (cron/webhook secrets) § §19.18 (a registry
 whose callers do not dereference it is not a fix) § §CORE-01.5 (the section register).
+
+---
+
+## §CORE-78 A TICKET READ ASKS THE TOKEN WHOSE TICKET IT IS (access probe run 346, 2026-12-11)
+
+**One home:** `backend/app/modules/helpdesk/caller.py` — `identity` (the resolve),
+`ticket_identity` (the pure rule), `owns`, `may_reach`, `requester_bound`, `requester_stamp`.
+**Locked by:** `harness_helpdesk_ticket_identity.py` (79 checks, CI job *A ticket read asks whose
+ticket it is (helpdesk identity)* in `security.yml`), with the regressions
+`backend/tests/integration/test_helpdesk_ticket_asks_whose_ticket.py` (29) and
+`backend/tests/unit/test_helpdesk_caller_identity.py` (9).
+**Found by:** the daily adversarial access probe (§CORE-42), run 346, module `helpdesk`.
+**Dereferences, re-derives nothing:** `core.ai_gate.resolve_caller` (who this token is) and
+`storeops.router.role_is_self_scoped` (§6j — is this caller an individual contributor).
+
+### §CORE-78.1 What was measured, and what the probe could not see
+
+The probe's own verdict was **CLEAN**: 115 probes across 55 operations, **0 findings**, 58 gaps,
+`measured: False`. Hand-reproduced on `api.metricspro.tech` as a stranger and as two real confined
+NY LOGISTICS sales reps signed in with their own tokens (role `sales_rep`, scope `self`,
+people_visibility `self`, vertical `ups_store`):
+
+| request | anon | confined rep |
+|---|---|---|
+| the other 14 collection reads (`/config/*`, `/support/*`, `/export`, `/stats/dashboard`) | 401 | **403 `not_your_access`** |
+| `GET /helpdesk/config/bootstrap` | 401 | 200 — the tenant's own ticket vocabulary (correct) |
+| `GET /helpdesk/tickets` | 401 | **200** |
+| `GET /helpdesk/tickets?agent=true` | 401 | **200** |
+| `GET /helpdesk/tickets/<uuid>` | 401 | **404 "ticket not found"** |
+| `GET /helpdesk/tickets/<uuid>/attachments/<uuid>/url` | 401 | **404 "attachment not found"** |
+
+★ The 404s are the finding, not a refusal. They are the by-id handlers ANSWERING — the row simply
+did not exist. NY LOGISTICS holds no tickets, so **nothing leaked there, and the exposure could not
+be demonstrated with a real row from outside**: the two probe accounts are both reps in the one
+tenant that has none. Zero is a plausible-looking answer, which is the trap the owner's 2026-10-30
+rule names, so the finding rests on the measured REACHABILITY plus the handler bodies, and that is
+stated rather than dressed up as a demonstrated leak.
+
+### §CORE-78.2 The class, and it is §CORE-72's
+
+**A person-keyed read learns whose person it is from the TOKEN, and "is this caller a manager" is a
+question for the server, never a parameter the caller sends.** §CORE-72 named exactly this on the
+closing module on 2026-12-07; helpdesk is the sibling that sweep did not reach. The two signatures:
+
+```python
+def list_tickets(org_id=ORG_ID, agent: bool = False, requester: str = "", ...)
+def ticket_detail(tid, org_id=ORG_ID, agent: bool = False)
+```
+
+`agent` decided whether the `requester_email` bound was applied **at all**; `requester` decided whose
+rows to bind to. The frontend computes the first **in the browser** —
+`const isAgent = (permissions?.scope || 'all') !== 'self'` in
+`frontend/src/app/(platform)/helpdesk/page.tsx` — and sends it in the query string, which makes the
+browser the only thing asking: security-checklist item 3 ("never trust the frontend") inverted. The
+module's own docstring conceded it and deferred the fix ("Caller identity … is supplied by the
+frontend … hardening to server-verified identity plugs into the RBAC-enforcement work later").
+**Not one of the nine ticket-keyed handlers took the `authorization` parameter**, so not one of them
+could ask.
+
+### §CORE-78.3 The bound and the filter are two facts
+
+This is what stops the fix becoming a lockout, and it is why the one home answers twice:
+
+- **`authority`** — may this caller act on ANY ticket in the tenant? The SERVER's answer alone.
+  Asked by every by-id read and every write, because the triage screen sends no `agent` param on a
+  PATCH and grading it on the client's word would lock every manager out of the colleague tickets it
+  is their job to triage.
+- **`is_agent`** — should the response be SHAPED as the agent view (no requester bound on the list,
+  internal notes included)? `authority` AND the client's own word, so the employee portal's
+  `agent=false` keeps giving a manager the employee view of their own tickets.
+
+A caller's own word can only SHRINK what they see. `requester_bound` ignores it outright for a
+confined caller — including when the browser sent nothing, which used to `return []` and hide a
+rep's own tickets from them, a lockout the same line caused.
+
+### §CORE-78.4 Posture, and the two ways to be nobody
+
+A caller with **no `Authorization` header at all** is an in-process sweep, a cron or a harness and
+gets `None` — UNRESTRICTED, its own words standing, exactly as `schedule_emp_ids` returns None for
+those callers (§14w). A request that **does** carry a token and resolves to nobody gets a BLANK
+email with no authority, which binds to no row: the list is empty and every by-id read is a 404.
+Fail closed, with no new refusal vocabulary. 404 rather than 403 throughout, so a refusal does not
+confirm that the ticket exists.
+
+§CORE-71 IS ASKED FIRST. `_rows_by_id` answers an id the column cannot hold without touching the
+store, so resolving the caller before it turned that 404 into a 500 —
+`tests/integration/test_a_gate_refuses_an_id_it_cannot_store_endpoint.py` caught it, not the author.
+
+### §CORE-78.5 The siblings, all nine, in this change
+
+`create_ticket`, `list_tickets`, `ticket_detail`, `update_ticket`, `delete_ticket`, `add_comment`,
+`attachment_url`, `upload_attachment`, `escalate_ticket`. **The lock found the last two of those**:
+`create_ticket` took the requester as three REQUEST-BODY fields, so an employee could raise a ticket
+under a colleague's name and address and the tenant's notify list would be told it came from them
+(`requester_stamp` now files a confined caller as themselves; an agent may still raise one on
+somebody's behalf, which is what a manager taking a phone call does), and `escalate_ticket` opens a
+house support case about somebody's ticket and emails the notify list. Two more deserve their names
+said plainly: `attachment_url` hands out a **signed storage URL valid for an hour** and asked only
+that the attachment row be in the org — it is now gated on the attachment's own PARENT ticket, not
+on the `tid` in the path, so renaming the path cannot widen it; and `add_comment`'s "employees can't
+post internal notes" was enforced against the browser's `agent` word.
+
+### §CORE-78.6 Every tenant, and the tenant boundary measured
+
+Nothing here reads a tenant's vocabulary: the rule is an identity comparison and a role declaration,
+so it applies to Cellfonz R Us, LuxeLink, Vzone, NY LOGISTICS and every tenant onboarded after it.
+The regression asserts both directions on two tenants' shapes, including that another tenant's rep
+reaches neither this tenant's list nor its tickets by id.
+
+MEASURED THE SAME DAY, and it HELD: `org_id` as a query param and the `X-Active-Org` header are
+**both pinned** by `TenantScopeMiddleware` on production — sent as the NY rep,
+`GET /helpdesk/config/bootstrap?org_id=<house>` and the same read with `X-Active-Org: <house>` both
+came back with NY LOGISTICS' own `org_id`. So nothing crossed a tenant. But the handler asked
+nothing: tenant isolation on this module rested entirely on the middleware, which is §CORE-71's
+class — a gate saved by another layer rather than answering. The one home now refuses a token that
+resolves to no membership in the org named, so the handler answers too.
+
+### §CORE-78.7 What is still NOT measured, and it is the same gap as every run
+
+`cross_tenant` has been `skipped` / `measured: False` on **every run since 2026-11-12**: it needs an
+ADMIN login in a second tenant (`PROBE_CROSS_EMAIL` / `PROBE_CROSS_PASSWORD` /
+`PROBE_FOREIGN_MARKERS`, the account named in the project's notes). `person_markers` are likewise
+undeclared, so the COLLEAGUE question (§CORE-42.10) — the very question this section is about — was
+reported as a gap by the probe and had to be answered by hand. 36 of the 58 gaps are writes the
+read-only rule leaves unprobed. A CRM-entitled and a ticket-holding account would make the next run
+of this module measurable rather than reasoned.
+
+Cross-references: §CORE-72 (the same class, four days earlier, on the closing module) § §CORE-33 /
+§CORE-33.6 (what a confined employee may reach, and a grant is a maximum) § §CORE-42 (the daily
+adversarial access probe) § §CORE-42.10 (a colleague's rows inside one tenant is its own question) §
+§CORE-71 (a gate saved by another layer is not a gate) § §STOREOPS-07.65 (the person-keyed drill-down
+that asked nothing) § §6j (the one home for "is this caller an individual contributor") § §14w (the
+person-keyed read gate and its None-is-unrestricted posture) § §19.18 (a registry whose callers do
+not dereference it is not a fix) § §CORE-01.5 (the section register).
 
 ## §COMMCALC-118. THE EMPLOYEE GRAIN GOT NO CATALOG, SO THREE COLUMNS THE CARRIER SENDS EVERY DAY REACHED NOBODY (owner 2026-12-10)
 

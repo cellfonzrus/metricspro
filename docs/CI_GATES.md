@@ -28,12 +28,12 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `mobile-ota-update.yml` | 1 | `push`, `workflow_dispatch` |
 | `module-graph-guard.yml` | 2 | `pull_request`, `push`, `workflow_dispatch` |
 | `org-scope-guard.yml` | 19 | `pull_request`, `push`, `workflow_dispatch` |
-| `security.yml` | 18 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
+| `security.yml` | 19 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `tests.yml` | 21 | `pull_request`, `push`, `workflow_dispatch` |
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 733 gates
+## Gated — 734 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -320,7 +320,9 @@ the Runs on column is how you can tell.
 | `harness_gp_totals_reconcile.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_grant_model.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_guided_workflow.py` | `carrier-vocab-guard.yml` | Guided workflow lock (one home for a resumable flow; Employee Setup dereferences it) (`guided-workflow-lock`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_helpdesk_export.py` | `security.yml` | A ticket read asks whose ticket it is (helpdesk identity) (`helpdesk-ticket-identity`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_helpdesk_export.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_helpdesk_ticket_identity.py` | `security.yml` | A ticket read asks whose ticket it is (helpdesk identity) (`helpdesk-ticket-identity`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_hours_correction_reaches_figure.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_hours_correction_wiring.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_hr_compensation_span_worked_store.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |

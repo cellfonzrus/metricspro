@@ -131,10 +131,16 @@ BOOTSTRAP: dict[str, dict] = {
     },
     "crm": {"writes_cannot_ask": 3, "reads_cannot_ask": 1, "why": "lead writes; audience not yet declared"},
     "helpdesk": {
-        "writes_cannot_ask": 25,
-        "reads_cannot_ask": 13,
-        "why": "ticket writes are deliberately rep-reachable (a rep raises a ticket); which of them "
-               "are the agent's and which the requester's needs the module's own declaration",
+        "writes_cannot_ask": 19,
+        "reads_cannot_ask": 10,
+        "why": "PAID DOWN 2026-12-11 (§CORE-78, access probe run 346): the module's declaration now "
+               "exists — `helpdesk/caller.py` answers whose ticket this is and whether the caller "
+               "carries agent authority — and all NINE ticket-keyed routes dereference it, which is "
+               "the 25/13 -> 19/10 here. What remains is the per-org CONFIG surface (categories, "
+               "priorities, statuses, teams, custom fields, SLA) and the support console, which "
+               "`rep_surface` refuses at the door with `not_your_access`: an admin-only vocabulary, "
+               "not a person-keyed row, so it needs the module's own admin declaration rather than "
+               "this one",
     },
     "hr": {
         "writes_cannot_ask": 34,

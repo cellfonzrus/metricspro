@@ -24,6 +24,7 @@ from app.core.database import get_supabase
 from app.core import stored_id
 from app.core.schemas import LaxModel
 from app.modules.core import tenant_identity  # one home for the tenant's name (§POS-02)
+from . import caller as _who          # one home for WHOSE ticket + agent authority (§CORE-78)
 
 router = APIRouter(prefix="/helpdesk", tags=["Helpdesk"])
 ORG_ID = "00000000-0000-0000-0000-000000000001"
@@ -306,8 +307,20 @@ class CreateTicketIn(LaxModel):
 
 
 @router.post("/tickets")
-async def create_ticket(body: CreateTicketIn, org_id: str = ORG_ID):
+async def create_ticket(body: CreateTicketIn, org_id: str = ORG_ID,
+                        authorization: str = Header(default="")):
+    """WHOSE TICKET — §CORE-78. The requester was three fields in the REQUEST BODY, so a confined
+    employee could file a ticket under a colleague's name and address, and the notification would go
+    out as them. A confined caller's requester is now their own identity whatever the body says; an
+    agent may still raise one on somebody's behalf, which is what a manager taking a phone call
+    does. Caught by `harness_helpdesk_ticket_identity.py` §F1, not by the author."""
     _require_module(org_id)
+    ident = _who.identity(get_supabase(), authorization, org_id, asked_agent=True)
+    stamped = _who.requester_stamp(ident, body.requester_email)
+    if stamped != str(body.requester_email or "").strip():
+        body.requester_email = stamped or None
+        body.requester_name = None          # a name that outlived its address names nobody
+        body.requester_id = None
     subject = (body.subject or "").strip()
     description = (body.description or "").strip()
     if not subject or not description:
@@ -353,17 +366,19 @@ async def create_ticket(body: CreateTicketIn, org_id: str = ORG_ID):
 @router.get("/tickets")
 def list_tickets(org_id: str = ORG_ID, agent: bool = False, requester: str = "",
                  status_key: str = "", priority_key: str = "", assignee: str = "",
-                 view: str = "all", q: str = ""):
+                 view: str = "all", q: str = "", authorization: str = Header(default="")):
+    """WHOSE TICKETS — §CORE-78, found by the access probe (run 346). `agent` and `requester` used
+    to BE the identity: `agent=true` dropped the requester bound outright and `requester` named
+    whose rows to bind to, both from the query string. The bound is now the SERVER's
+    (`_who.requester_bound`); the client's words only narrow inside it."""
     _require_module(org_id)
+    ident = _who.identity(get_supabase(), authorization, org_id, asked_agent=agent)
     st, pr, ca, te = _maps(org_id)
     query = db("tickets").select("*").eq("org_id", org_id)
 
-    if not agent:
-        # employees see only their own tickets (matched on the identity the frontend passes)
-        if requester:
-            query = query.eq("requester_email", requester)
-        else:
-            return []
+    bound = _who.requester_bound(ident, requester)
+    if bound:
+        query = query.eq("requester_email", bound)
     else:
         if view == "mine" and requester:
             query = query.eq("assignee", requester)
@@ -464,17 +479,25 @@ def export_tickets(org_id: str = ORG_ID, status_key: str = "", stage: str = "", 
 
 
 @router.get("/tickets/{tid}")
-def ticket_detail(tid: str, org_id: str = ORG_ID, agent: bool = False):
+def ticket_detail(tid: str, org_id: str = ORG_ID, agent: bool = False,
+                  authorization: str = Header(default="")):
+    """WHOSE TICKET — §CORE-78. This read asked NOTHING about whose ticket the id named: it was
+    org-scoped only, so a confined employee who came by an id read the whole thread, and `agent=true`
+    in the query string added the managers' internal notes. 404 (not 403) for a ticket this caller
+    may not reach, so the refusal does not confirm that the ticket exists."""
     _require_module(org_id)
     rows = _rows_by_id("tickets", org_id, tid)
     if not rows:
+        raise HTTPException(404, "ticket not found")
+    ident = _who.identity(get_supabase(), authorization, org_id, asked_agent=agent)
+    if not _who.may_reach(ident, rows[0]):
         raise HTTPException(404, "ticket not found")
     st, pr, ca, te = _maps(org_id)
     ticket = _decorate(rows[0], st, pr, ca, te)
 
     comments = (db("ticket_comments").select("*").eq("org_id", org_id).eq("ticket_id", tid)
                 .order("created_at").execute().data or [])
-    if not agent:
+    if not (ident is None and agent) and not (ident or {}).get("is_agent"):
         comments = [c for c in comments if not c.get("is_internal")]
     events = (db("ticket_events").select("*").eq("org_id", org_id).eq("ticket_id", tid)
               .order("created_at").execute().data or [])
@@ -493,10 +516,17 @@ class UpdateTicketIn(LaxModel):
 
 
 @router.patch("/tickets/{tid}")
-def update_ticket(tid: str, body: UpdateTicketIn, org_id: str = ORG_ID, actor: str = ""):
+def update_ticket(tid: str, body: UpdateTicketIn, org_id: str = ORG_ID, actor: str = "",
+                  authorization: str = Header(default="")):
+    """WHOSE TICKET — §CORE-78. Asks `authority`, never `is_agent`: the triage screen sends no
+    `agent` param on a PATCH, so grading this on the client's word would lock every manager out of
+    the colleague tickets it is their job to triage (★ NO LOCKOUT ★)."""
     _require_module(org_id)
     cur = _rows_by_id("tickets", org_id, tid)
     if not cur:
+        raise HTTPException(404, "ticket not found")
+    if not _who.may_reach(_who.identity(get_supabase(), authorization, org_id, asked_agent=True),
+                          cur[0]):
         raise HTTPException(404, "ticket not found")
     cur = cur[0]
     upd: dict = {"updated_at": _now()}
@@ -530,11 +560,19 @@ def update_ticket(tid: str, body: UpdateTicketIn, org_id: str = ORG_ID, actor: s
 
 
 @router.delete("/tickets/{tid}")
-def delete_ticket(tid: str, org_id: str = ORG_ID):
-    """Agent-only in the UI. Comments/events/attachments cascade via FK ON DELETE CASCADE."""
+def delete_ticket(tid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
+    """Agent-only in the UI — and, since §CORE-78, agent-only in the SERVER. "Agent-only in the UI"
+    was the whole gate: a confined employee holding any id could delete the ticket and cascade its
+    comments, events and attachments with it."""
     _require_module(org_id)
     if not stored_id.can_name_a_stored_row(tid):
         return {"deleted": False}      # §CORE-71 — no ticket exists under an unstorable id
+    cur = _rows_by_id("tickets", org_id, tid)
+    if not cur:
+        raise HTTPException(404, "ticket not found")
+    if not _who.may_reach(_who.identity(get_supabase(), authorization, org_id, asked_agent=True),
+                          cur[0]):
+        raise HTTPException(404, "ticket not found")
     db("tickets").delete().eq("org_id", org_id).eq("id", tid).execute()
     return {"deleted": True}
 
@@ -547,14 +585,22 @@ class AddCommentIn(LaxModel):
 
 
 @router.post("/tickets/{tid}/comments")
-def add_comment(tid: str, body: AddCommentIn, org_id: str = ORG_ID, agent: bool = False):
+def add_comment(tid: str, body: AddCommentIn, org_id: str = ORG_ID, agent: bool = False,
+                authorization: str = Header(default="")):
+    """WHOSE TICKET — §CORE-78. "Employees can't post internal notes" was enforced against the
+    BROWSER's `agent` word, so an employee who sent `agent=true` could file one."""
     _require_module(org_id)
-    if not _rows_by_id("tickets", org_id, tid):
+    cur = _rows_by_id("tickets", org_id, tid)
+    if not cur:
         raise HTTPException(404, "ticket not found")   # §CORE-71 + a comment needs its ticket
+    ident = _who.identity(get_supabase(), authorization, org_id, asked_agent=agent)
+    if not _who.may_reach(ident, cur[0]):
+        raise HTTPException(404, "ticket not found")
     text = (body.body or "").strip()
     if not text:
         raise HTTPException(422, "comment body required")
-    is_internal = bool(body.is_internal) and agent   # employees can't post internal notes
+    may_note = agent if ident is None else bool(ident.get("is_agent"))
+    is_internal = bool(body.is_internal) and may_note   # employees can't post internal notes
     row = {"org_id": org_id, "ticket_id": tid, "author": body.author,
            "author_name": body.author_name, "body": text, "is_internal": is_internal}
     c = (db("ticket_comments").insert(row).execute().data or [{}])[0]
@@ -580,8 +626,17 @@ def _ensure_bucket():
 
 @router.post("/tickets/{tid}/attachments")
 async def upload_attachment(tid: str, file: UploadFile = File(...), org_id: str = ORG_ID,
-                            uploader: str = "", comment_id: str = ""):
+                            uploader: str = "", comment_id: str = "",
+                            authorization: str = Header(default="")):
+    """WHOSE TICKET — §CORE-78. A file written into another person's thread is a write about that
+    person, the mirror of the read gate above."""
     _require_module(org_id)
+    cur = _rows_by_id("tickets", org_id, tid)
+    if not cur:
+        raise HTTPException(404, "ticket not found")
+    if not _who.may_reach(_who.identity(get_supabase(), authorization, org_id, asked_agent=True),
+                          cur[0]):
+        raise HTTPException(404, "ticket not found")
     data = await file.read()
     safe = (file.filename or "file").replace("/", "_")
     path = f"{org_id}/{tid}/{uuid.uuid4().hex}_{safe}"
@@ -598,10 +653,20 @@ async def upload_attachment(tid: str, file: UploadFile = File(...), org_id: str 
 
 
 @router.get("/tickets/{tid}/attachments/{aid}/url")
-def attachment_url(tid: str, aid: str, org_id: str = ORG_ID):
+def attachment_url(tid: str, aid: str, org_id: str = ORG_ID,
+                   authorization: str = Header(default="")):
+    """WHOSE TICKET — §CORE-78. This one hands out a SIGNED STORAGE URL valid for an hour, and it
+    asked only that the attachment row be in the org. Gated on the attachment's own PARENT ticket,
+    not on the `tid` in the path, so renaming the path cannot widen it."""
     _require_module(org_id)
     rows = _rows_by_id("ticket_attachments", org_id, aid)
     if not rows:
+        raise HTTPException(404, "attachment not found")
+    parent = _rows_by_id("tickets", org_id, rows[0].get("ticket_id"))
+    if not parent:
+        raise HTTPException(404, "attachment not found")
+    if not _who.may_reach(_who.identity(get_supabase(), authorization, org_id, asked_agent=True),
+                          parent[0]):
         raise HTTPException(404, "attachment not found")
     try:
         res = get_supabase().storage.from_(BUCKET).create_signed_url(rows[0]["storage_path"], 3600)
@@ -984,7 +1049,8 @@ class EscalateTicketIn(LaxModel):
 
 
 @router.post("/tickets/{tid}/escalate")
-async def escalate_ticket(tid: str, body: Optional[EscalateTicketIn] = None, org_id: str = ORG_ID, actor: str = ""):
+async def escalate_ticket(tid: str, body: Optional[EscalateTicketIn] = None, org_id: str = ORG_ID,
+                          actor: str = "", authorization: str = Header(default="")):
     """Escalate a tenant helpdesk ticket to the house tech-support console. Idempotent per ticket
     (UNIQUE org_id,ticket_id): a second call returns the existing case. Stamps sla_due_at from the HOUSE
     SLA policy for the ticket's priority, records a VISIBLE event on the tenant ticket ('Escalated to
@@ -994,6 +1060,11 @@ async def escalate_ticket(tid: str, body: Optional[EscalateTicketIn] = None, org
     body = body or EscalateTicketIn()
     rows = _rows_by_id("tickets", org_id, tid)
     if not rows:
+        raise HTTPException(404, "ticket not found")
+    # WHOSE TICKET — §CORE-78. Escalating opens a house support case about somebody's ticket and
+    # emails the tenant's notify list; it asked only that the ticket be in the org.
+    if not _who.may_reach(_who.identity(get_supabase(), authorization, org_id, asked_agent=True),
+                          rows[0]):
         raise HTTPException(404, "ticket not found")
     ticket = rows[0]
     # already escalated? (idempotent)
