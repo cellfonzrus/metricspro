@@ -145,7 +145,11 @@ export default function SettingsPage() {
   // the browser. A vocabulary a tenant declares is a required argument, never a default with house
   // words behind it (owner directive 2026-10-30), and `scored` is the PAY ENGINE's own resolution
   // (`router._kpi_defs`), so the gate can never name a metric the engine does not score.
-  const [gateKpis, setGateKpis] = useState<any[]>([])
+  // The gate's two shapes, typed here so the editor cannot invent a field the server does not
+  // read: a qualifier the tenant declares, and a metric the pay engine says it scores.
+  type GateQualifier = { metric_key: string; op?: string; threshold?: number }
+  type GateKpi = { metric_key: string; label?: string; target_default?: number | string | null }
+  const [gateKpis, setGateKpis] = useState<GateKpi[]>([])
   const [gateKpisLoaded, setGateKpisLoaded] = useState(false)
   // 'exact' | 'inherited' | 'none' — which month's declaration the rates on screen are, per the server.
   const [inForce, setInForce] = useState('')
@@ -186,24 +190,25 @@ export default function SettingsPage() {
   async function loadGateKpis() {
     try {
       const d = await api(`/api/v1/commcalc/carrier-kpi-metrics?org_id=${ORG_ID}`)
-      const scored = Array.isArray(d?.scored) ? d.scored : []
+      const scored: GateKpi[] = Array.isArray(d?.scored) ? (d.scored as GateKpi[]) : []
       setGateKpis(scored)
     } catch (e) { console.error(e) } finally { setGateKpisLoaded(true) }
   }
 
   // ── THE GATE'S QUALIFIERS — read and written as one config value ────────────────────────────────
-  const gateRows: any[] = Array.isArray(cfg.kpi_gate_metrics) ? cfg.kpi_gate_metrics : []
-  const gateRowFor = (key: string) => gateRows.find((r: any) => r?.metric_key === key)
-  function setGateRows(rows: any[]) {
+  const gateRows: GateQualifier[] = Array.isArray(cfg.kpi_gate_metrics)
+    ? (cfg.kpi_gate_metrics as GateQualifier[]) : []
+  const gateRowFor = (key: string) => gateRows.find(r => r?.metric_key === key)
+  function setGateRows(rows: GateQualifier[]) {
     setCfg((c: Record<string, unknown>) => ({ ...c, kpi_gate_metrics: rows }))
   }
   function toggleGateKpi(key: string, on: boolean) {
-    setGateRows(on ? [...gateRows.filter((r: any) => r?.metric_key !== key), { metric_key: key, op: 'gte' }]
-                   : gateRows.filter((r: any) => r?.metric_key !== key))
+    setGateRows(on ? [...gateRows.filter(r => r?.metric_key !== key), { metric_key: key, op: 'gte' }]
+                   : gateRows.filter(r => r?.metric_key !== key))
   }
   function setGateLevel(key: string, raw: string) {
     const n = raw.trim() === '' ? undefined : Number(raw)
-    setGateRows(gateRows.map((r: any) => r?.metric_key === key
+    setGateRows(gateRows.map(r => r?.metric_key === key
       ? (n === undefined || Number.isNaN(n) ? { metric_key: key, op: r.op || 'gte' }
                                             : { ...r, metric_key: key, op: r.op || 'gte', threshold: n })
       : r))
@@ -735,7 +740,8 @@ export default function SettingsPage() {
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <input type="checkbox" checked={!!cfg.kpi_gate_enabled}
-                onChange={e => setCfg((c: any) => ({ ...c, kpi_gate_enabled: e.target.checked }))} />
+                onChange={e => setCfg((c: Record<string, unknown>) =>
+                  ({ ...c, kpi_gate_enabled: e.target.checked }))} />
               <span style={{ fontSize: 14, fontWeight: 600 }}>
                 Require the selected measures before commission is paid
               </span>
@@ -756,7 +762,7 @@ export default function SettingsPage() {
                 unchanged.
               </div>
             )}
-            {gateKpis.map((k: any) => {
+            {gateKpis.map(k => {
               const row = gateRowFor(k.metric_key)
               return (
                 <div key={k.metric_key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0',
@@ -790,7 +796,8 @@ export default function SettingsPage() {
                   A measure with no figure for that employee
                 </label>
                 <select className="input" value={cfg.kpi_gate_unmeasured || 'block'}
-                  onChange={e => setCfg((c: any) => ({ ...c, kpi_gate_unmeasured: e.target.value }))}
+                  onChange={e => setCfg((c: Record<string, unknown>) =>
+                    ({ ...c, kpi_gate_unmeasured: e.target.value }))}
                   style={{ width: 260 }}>
                   <option value="block">Counts as a miss (recommended)</option>
                   <option value="skip">Is ignored for that employee</option>
