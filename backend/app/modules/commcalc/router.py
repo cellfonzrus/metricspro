@@ -34970,11 +34970,25 @@ def _caller_self_keyset(authorization: str, org_id: str):
 # across all four tenants: 31 of 96 rep logins had punched in at a store their own plan did not show
 # (13 house, 18 LuxeLink, 0 NY Logistics, 0 Vzone).
 #
-# WHAT THE PIN IS NOW: a FLOOR for the case where the span home cannot answer at all, never a
-# replacement for its answer. The 2026-08-08 invariant is unchanged and is re-stated here rather
-# than at three call sites — 🔴 A SELF CALLER IS NEVER UNRESTRICTED: `None` is the unrestricted
-# sentinel at every `in_keyset` site, so a self caller the span home left as `None` narrows to the
-# pin, and failing that to the empty set.
+# WHAT THE PIN IS NOW: 🔴 THE 2026-08-08 INVARIANT, AND NOTHING ELSE — A SELF CALLER IS NEVER
+# UNRESTRICTED. `None` is the unrestricted sentinel at every `in_keyset` site, so a self caller the
+# span home somehow left as `None` narrows to the pin, and failing that to the empty set.
+#
+# THAT BRANCH IS UNREACHABLE TODAY, AND IT SAYS SO RATHER THAN PRETENDING OTHERWISE (found by this
+# change's own security pass). `caller_scope` returns `None` in five cases — RBAC off, no uid, no
+# `app_users` row, `scope == 'all'`, and `visible_store_codes` answering `None` — and in every one
+# of them `_caller_self_keyset` reads the same row and answers `(False, None)`, because the last two
+# require `people_visibility == 'all'`, the one value that makes `role_is_self_scoped` False. So
+# `is_self` and `ks is None` cannot both hold. It is kept as a GUARD at the sentinel boundary, not
+# as a live path: if a future edit to `caller_scope` ever returns `None` for a rep, this line is
+# what stops that becoming "every store in the tenant" — which is exactly how the hole closed on
+# 2026-08-08 was opened in the first place.
+#
+# THE CONSEQUENCE, STATED: a rep with a pin but NO shift and NO punch in the period reads the
+# honest notice instead of their pinned store's page. Strictly narrower, deliberate, and it is what
+# every other store-keyed report already tells them (§14x). Measured live 2026-12-11: 35 of the 96
+# rep logins. Restoring the pin for them would be `if is_self and not ks`, a WIDENING against the
+# owner's own ruling, and is not done here.
 #
 # THE WINDOW IS THE PERIOD BEING REPORTED, through `_period_bounds` (the one home for a period's
 # bounds), so "which stores can I see for December" reads as "where I was in December" rather than

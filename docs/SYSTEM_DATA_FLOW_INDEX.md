@@ -67041,7 +67041,20 @@ question, and the staler one wins".
 no_own_store, is_self)`. It asks the span home with the period as its window, and reaches
 `_caller_self_keyset` **only** when that home returned the unrestricted sentinel — the 2026-08-08
 invariant (🔴 a self caller is NEVER unrestricted) is stated once, inside the home, instead of three
-times at three call sites. All three surfaces dereference it:
+times at three call sites.
+
+**That branch is unreachable today, and the code says so** (found by this change's own security
+pass, and the reason the §I lock pins the condition verbatim). `caller_scope` answers `None` in five
+cases — RBAC off, no uid, no `app_users` row, `scope == 'all'`, `visible_store_codes` answering
+`None` — and in every one of them `_caller_self_keyset` reads the same row and answers
+`(False, None)`, because the last two require `people_visibility == 'all'`, the one value that makes
+`role_is_self_scoped` False. It is kept as a **guard at the sentinel boundary**, not as a live path:
+if a future edit to `caller_scope` ever returns `None` for a rep, that line is what stops it
+becoming "every store in the tenant" — which is how the hole closed on 2026-08-08 was opened.
+Reaching the pin from an EMPTY keyset instead (`if is_self and not ks`) would restore the pin for a
+rep with no evidence, i.e. undo §14x; the lock forbids that spelling.
+
+All three surfaces dereference it:
 
 | Surface | Endpoint |
 |---|---|

@@ -415,9 +415,14 @@ ok("since=since" in _store_home and "until=until" in _store_home
    and "_period_bounds(" in _store_home,
    "…and bounds the evidence scan to the PERIOD being reported, so “which stores can I see for "
    "December” reads as “where I was in December” rather than “where I have ever been”")
-ok(re.search(r"if is_self and ks is None", _store_home) is not None,
-   "…and the login pin is reached ONLY when the span home returned the unrestricted sentinel — a "
-   "floor under the answer, never a replacement for it")
+# The pin may be reached ONLY from the unrestricted sentinel. `if is_self and not ks` would reach it
+# from an EMPTY keyset too — i.e. restore the pin for a rep with no shift and no punch, which is the
+# §14x ruling undone — so the condition is pinned verbatim, and that spelling is forbidden.
+ok(re.search(r"if is_self and ks is None", _store_home) is not None
+   and re.search(r"if is_self and not ks\b", _store_home) is None,
+   "…and the login pin is reached ONLY from the UNRESTRICTED sentinel — a guard at the sentinel "
+   "boundary (unreachable by construction today, see the home's own comment), never a floor that "
+   "an empty evidence set falls back onto")
 ok("app_users" not in _store_home and "home_store" not in _store_home,
    "…and it keeps no pin read of its own: a second copy here is the defect wearing a hat")
 # ONE CALLER OF THE PIN. The absence is what makes the overwrite unrepeatable: a handler that wants
