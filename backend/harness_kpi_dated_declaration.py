@@ -83,15 +83,28 @@ def py_files():
                 yield os.path.relpath(os.path.join(root, name), APP)
 
 
-def call_args(src, name):
-    """The argument text of every call to `name`, with nested calls kept whole. A `[^)]*` regex stops
-    at the FIRST closing bracket, which for `_kpi_defs(org_id, _kpi_carrier_id(client, org_id),
-    period)` is the inner one — so the period would read as absent and the lock would red on correct
-    code. Balanced, through the parser."""
-    out = []
-    for node in ast.walk(ast.parse(src)):
-        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == name:
-            out.append(", ".join((ast.get_source_segment(src, a) or "") for a in node.args))
+def call_sites(src, name):
+    """(enclosing top-level function, argument text) for every call to `name`, with nested calls kept
+    whole. A `[^)]*` regex stops at the FIRST closing bracket, which for `_kpi_defs(org_id,
+    _kpi_carrier_id(client, org_id), period)` is the inner one — so the period would read as absent
+    and the lock would red on correct code. Balanced, through the parser."""
+    out, stack = [], []
+
+    class V(ast.NodeVisitor):
+        def visit_FunctionDef(self, n):
+            stack.append(n.name)
+            self.generic_visit(n)
+            stack.pop()
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+
+        def visit_Call(self, n):
+            if getattr(n.func, "id", None) == name and stack:
+                out.append((stack[0], ", ".join((ast.get_source_segment(src, a) or "")
+                                                for a in n.args)))
+            self.generic_visit(n)
+
+    V().visit(ast.parse(src))
     return out
 
 
@@ -160,15 +173,27 @@ ok("b8 no period asked → the list comes back whole, by construction",
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n(c) THE MONEY PATH ASKS THE QUESTION")
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-_MONEY = [c for c in call_args(GATHER, "_kpi_defs")]
+_MONEY = [a for _fn, a in call_sites(GATHER, "_kpi_defs")]
 ok("c1 _calc_inputs passes the period being calculated",
    len(_MONEY) == 1 and _MONEY[0].rstrip().endswith("period"), _MONEY)
 # EVERY OTHER CALLER, by name. A caller with a period in scope that does not pass it shows a set the
 # pay engine did not score — the divergence §19.28 closed, in its dated form.
-CALLS = [c for c in call_args(ROUTER, "_kpi_defs")]
-_undated = [c for c in CALLS if len(c.split(",")) < 3]
+CALLS = call_sites(ROUTER, "_kpi_defs")
+_undated = [fn for fn, a in CALLS if len(a.split(",")) < 3]
 ok("c2 every router call site passes a period", not _undated, _undated)
-ok("c3 there is more than one call site, so c2 is not vacuous", len(CALLS) >= 5, len(CALLS))
+# THE DECLARED SET, not a count. A bare lower bound (`len(CALLS) >= 5`) is how a guard goes blind:
+# it stays green while a reader disappears, and it cannot say WHICH reader. Named, so adding a sixth
+# reader of the KPI registry is a deliberate edit here that re-asks "does it know its month".
+KPI_DEFS_READERS = {
+    "_calc_inputs":              "the pay path — the month being calculated",
+    "get_kpi_failing":           "the failing-KPI report",
+    "rep_coaching":              "the rep's own commission screen",
+    "get_action_plan":           "the targets action plan",
+    "_boost_payout_structure_doc": "the payout handout — the month it is FOR",
+}
+ok("c3 the readers of the KPI registry are exactly the declared five",
+   {fn for fn, _a in CALLS} == set(KPI_DEFS_READERS),
+   sorted({fn for fn, _a in CALLS} ^ set(KPI_DEFS_READERS)))
 ok("c4 the pay engine does not re-read the registry itself — it is handed the set",
    ".table('%s')" % TABLE not in read("modules/commcalc/calculator.py")
    and '.table("%s")' % TABLE not in read("modules/commcalc/calculator.py"))
