@@ -59,6 +59,7 @@ export type TierBandDisplay = {
 
 export type TierDisplay = {
   kind: string
+  gate?: TierGate | null
   badge: string
   headline: string
   bands: TierBandDisplay[]
@@ -113,6 +114,34 @@ export function tierBadge(
     title: 'KPI tier, scored from this store’s own KPI rows.',
     kind: DISPLAY_KPI,
   }
+}
+
+/** The qualification gate's served verdict, as `tier_display.gate` carries it (§COMMCALC-120). */
+export type TierGate = {
+  qualified?: boolean | null
+  incomplete?: boolean | null
+  multiplier?: number | null
+  reason?: string | null
+  failed?: string[] | null
+  unmeasured?: string[] | null
+}
+
+/**
+ * THE SENTENCE A REP IS OWED WHEN A GATE WITHHELD THEIR MONTH, or '' when none did.
+ *
+ * Read, never composed: the words are the ones `commcalc/kpi_gate` wrote on the pay row when the
+ * engine applied the gate, so a surface cannot tell a rep a different story from the one the money
+ * was decided by. '' for every tenant that has not declared a gate, which is every tenant today.
+ */
+export function gateNote(block: TierDisplay | null | undefined): string {
+  const g = (block as { gate?: TierGate | null } | null | undefined)?.gate
+  return g && g.reason ? String(g.reason) : ''
+}
+
+/** TRUE when a gate withheld pay (as opposed to an unfinished setting, which withholds nothing). */
+export function gateWithheld(block: TierDisplay | null | undefined): boolean {
+  const g = (block as { gate?: TierGate | null } | null | undefined)?.gate
+  return !!g && g.qualified === false
 }
 
 /** The served share of the way to the TOP band, as a bar width in percent, or null. */

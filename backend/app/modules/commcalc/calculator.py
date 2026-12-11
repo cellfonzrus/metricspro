@@ -24,6 +24,7 @@ from app.modules.commcalc import line_class as _lc
 from app.modules.commcalc import kpi_failing as _kpi_failing  # THE built-in KPI set (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _boost_terms  # THE Boost engine's resolved terms (one home; pure)
 from app.modules.commcalc import trade_in_basis as _tib  # THE trade-in basis (one home; pure)
+from app.modules.commcalc import kpi_gate as _kpi_gate  # THE KPI qualification gate (one home; pure)
 
 
 def classify_line(row, rules=None):
@@ -221,7 +222,28 @@ def calc_rep_commissions(
     # org + period by the caller: {store_key: {metric_key: value}}. EMPTY platform-wide as at 2026-09-26,
     # so this is inert until a tenant types or emails one in.
     _KPI_ACTUALS = cfg.get('kpi_actuals') if isinstance(cfg.get('kpi_actuals'), dict) else {}
-    
+    # THE SAME TABLE AT EMPLOYEE GRAIN. `commcalc.kpi_actual.scope` has allowed 'rep' since mig 853 and
+    # NOTHING read it: `router._kpi_actuals_by_store` drops every non-store row, so a KPI a tenant
+    # measures PER PERSON (the owner's "unlock health check", 2026-12-11) could be typed in and reach
+    # no reader. It is keyed {REP(UPPER): {metric_key: value}} by the caller and merged OVER the store
+    # map per rep below, so a person's own measurement wins over their store's roll-down — the grain
+    # rule `kpi_failing.rep_kpi_values` already states. Empty → byte-identical.
+    _KPI_ACTUALS_REP = cfg.get('kpi_actuals_rep') if isinstance(cfg.get('kpi_actuals_rep'), dict) else {}
+    # THE QUALIFICATION GATE (owner 2026-12-11, §COMMCALC-120) — read off the row that GOVERNS this
+    # month (`boost_terms.config_in_force`, resolved by the caller). OFF unless the tenant declared it,
+    # which is every row in production today, so every payout below is unchanged until one does.
+    _GATE = _kpi_gate.policy(cfg)
+
+    def _rep_actuals(rep):
+        """The measured actuals this rep is scored against — their store's, with their OWN on top."""
+        store_vals = _KPI_ACTUALS.get(str(rep['store']).strip()) or {}
+        own = (_KPI_ACTUALS_REP.get(str(rep['name']).strip().upper())
+               or _KPI_ACTUALS_REP.get(str(rep.get('storeops_name') or '').strip().upper()) or {})
+        if not own:
+            return store_vals or None
+        return {**store_vals, **own}
+
+
     # ── Name map ─────────────────────────────────────────────
     name_lookup = {}  # epay_login → storeops_name
     for n in name_map:
@@ -440,10 +462,17 @@ def calc_rep_commissions(
             _sr = dlar_store_by_num.get(str(rep['store']).split(' ')[0])
             _vals, _ = _kpi_failing.rep_kpi_values(
                 _KPI_DEFS, rep_row=_dr, store_row=_sr,
-                actuals=_KPI_ACTUALS.get(str(rep['store']).strip()),
+                actuals=_rep_actuals(rep),
                 basis=_boostapp_rate_basis(rep, _boostapp_basis))
             _m, _t, _ev, _nd = _kpi_failing.score(_vals, _KPI_DEFS, KPI)
-            _plan_score[key] = (_m, _t, _vals)
+            # THE GATE APPLIES TO EVERY TENANT, NOT ONE (owner 2026-12-11). A plan tenant is still not
+            # KPI-TIERED — the ladder below stays 1.0 — but if this tenant has DECLARED a qualification
+            # gate, a rep who does not clear it does not get paid, and the plan engine's payout is
+            # scaled where it lands (`router._apply_engine_components_to_row` dereferences
+            # `kpi_gate.row_multiplier`). With no declaration the verdict does not apply, the tier
+            # stays the literal 1.0 it has always been and no gate column is written at all.
+            _plan_score[key] = (_m, _t, _vals,
+                                _kpi_gate.verdict(_GATE, _vals, KPI, _KPI_DEFS))
         for key, rep in rep_map.items():
             plan_rows.append({
                 'period': period,
@@ -458,7 +487,9 @@ def calc_rep_commissions(
                 # registry without a score ever becoming a multiplier here. A metric nothing fed is
                 # `None` → `no_data` → outside the denominator, never a failed zero. With nothing fed,
                 # this is `0 of 0` — never "0 of 17", which is the reading the owner refused.
-                'tier': 1.0,
+                # the gate is the only thing that can move a plan row's tier off 1.0, and only for a
+                # tenant that declared one (`gated_tier` returns what it is given otherwise)
+                'tier': _kpi_gate.gated_tier(1.0, _plan_score[key][3]),
                 'tier_source': 'plan',
                 'kpis_met': _plan_score[key][0],
                 'total_kpis': _plan_score[key][1],
@@ -481,6 +512,7 @@ def calc_rep_commissions(
                 'boost_reimbursement': None,
                 'calculated_by': 'api_v1',
             })
+            _kpi_gate.stamp(plan_rows[-1], _plan_score[key][3])
         return {
             'commissions': plan_rows,
             'period': period,
@@ -574,7 +606,7 @@ def calc_rep_commissions(
                 # Boost row written to date.
                 kpi_vals, _kpi_src = _kpi_failing.rep_kpi_values(
                     _KPI_DEFS, rep_row=dr, store_row=sr,
-                    actuals=_KPI_ACTUALS.get(str(rep['store']).strip()),
+                    actuals=_rep_actuals(rep),
                     basis=_boostapp_rate_basis(rep, _boostapp_basis))
                 # `kpi_values` carries a key per SCORED metric with None where nothing fed it, so the
                 # no_data list is derivable by every reader through `kpi_failing.evaluate` and is not
@@ -592,7 +624,26 @@ def calc_rep_commissions(
                 acc_target = rep_acc_targets.get(rep_upper, 0)
                 if acc_target > 0 and rep['acc_gp'] < acc_target:
                     tier = min(tier, G['t75pct'])
-        
+
+        # ── THE QUALIFICATION GATE — AFTER the ladder, never instead of it (owner 2026-12-11) ─────
+        # *"selected kpis to be achieved at a certain level to even qualify to get paid the commission
+        # , and once they qualify they will get their 50% 75% or 100%"*. So the ladder above runs
+        # exactly as it always has and the gate can only CAP what it produced: `gated_tier` returns the
+        # tier it was given unless this tenant declared a gate, the declaration is complete, and this
+        # rep missed it — then the declared floor (0.0 by default). The KPI met-count is NOT touched:
+        # the gate withholds pay, it does not re-score anybody.
+        #
+        # STRAIGHT-LINE MODE resolves no KPI value for anyone, so a gate declared beside it has nothing
+        # to measure. That is reported on the row rather than being allowed to zero an entire payroll
+        # off measurements that were never taken.
+        _gate_v = (_kpi_gate.unscored(
+                       _GATE, "This business pays straight-line (no KPI tier), so the qualification "
+                              "gate has no KPI measurement to check and nothing is withheld. Turn "
+                              "straight-line off under Payout Settings to use the gate.")
+                   if G['straight'] else
+                   _kpi_gate.verdict(_GATE, kpi_vals, KPI, _KPI_DEFS))
+        tier = _kpi_gate.gated_tier(tier, _gate_v)
+
         pr = pay_by_login.get(rep['login'], {})
         
         comm_rows.append({
@@ -627,6 +678,7 @@ def calc_rep_commissions(
             'boost_reimbursement': pr.get('reimb'),
             'calculated_by': 'api_v1',
         })
+        _kpi_gate.stamp(comm_rows[-1], _gate_v)
     
     # THE COUNT TRAVELS WITH ITS BASIS, and the leftovers travel with it (§66's shape: a number whose
     # basis the reader cannot see invites a last-resort placement being read as evidence).
