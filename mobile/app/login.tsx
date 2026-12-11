@@ -4,6 +4,7 @@ import { Redirect } from 'expo-router'
 
 import { useAuth } from '@/auth/AuthContext'
 import { Body, Button, H1, Input, Loading, Screen } from '@/components/ui'
+import { AUTH_EMAIL_PLACEHOLDER } from '@/lib/auth-copy'
 import { colors, font, spacing } from '@/theme'
 
 export default function Login() {
@@ -51,7 +52,7 @@ export default function Login() {
 
           <View style={styles.form}>
             <Input
-              placeholder="you@company.com"
+              placeholder={AUTH_EMAIL_PLACEHOLDER}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"

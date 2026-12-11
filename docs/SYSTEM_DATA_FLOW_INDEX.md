@@ -287,6 +287,7 @@ Primary code homes:
 | CORE-74 | **How many requests this platform may serve at once is ONE declared fact — and the reason it could not** | Owner 2026-12-08 19:25 ET, every screen on its loading state: *"Seems the system is down"*, then *"Does it slow down when people do the closing"*, then *"it should be optimized to 1000 stores atleast"*. It was NOT the closing load: the access log shows a clean 21-minute gap and 5-8 people either side, a tenth of the measured capacity, and Postgres never restarted (65 days uptime). `pg_stat_statements` showed 16 HOURS of query time in full-table scans, because `core/feed_read` pages EVERY feed with `ORDER BY id` and ZERO of the 17 tables it pages had an index ending in `id`; the worst, a lookup by IMEI with only `(org_id, period)` to work with, scans all 297,086 rows in 1,452 ms TO RETURN ZERO ROWS on three cores, 15,986 times. PostgREST serves the app through 31 connections, so FIVE people can occupy the pool, pin the CPU and make the edge return 522. And the ceiling that would have been raised in October was the literal `2` in a shell expansion in the Dockerfile, where no code could read it and no build could fail over it. What is the platform's capacity, where does that number live, which of its three terms has the headroom — and what fails the build the day a new feed lands without the index its reader asks for? |
 | CORE-75 | **A universal API grant is an OPERATION, never a path** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-09, module `core`, signed in as two real confined sales reps of a live tenant. `rep_surface.UNIVERSAL_API` — what ANY signed-in person's browser must reach whatever their role — was a tuple of PATHS fed to `_matches`, which is a SUBTREE match, and it was matched for EVERY METHOD. Two facts rode on one: WHICH path, and WHICH operation on it. Of the 39 operations the deployed route table serves inside these grants, 26 are the shell and EIGHT of the other 13 were granted anyway to every confined employee of every tenant: `PUT /api/v1/core/auth-config` (the PLATFORM-WIDE master login-enforcement switch, a global singleton), all six admin operations of the Failure Logs, and `GET /api/v1/core/export-event` (the super-admin register of who exported what). ★ NOTHING LEAKED, and that is the point: every one of those handlers holds its own gate, so the layer built to CONFINE was not the thing confining, and the next route mounted under one of those paths without a gate of its own would have been reachable with no control noticing. All four reachable 403s were reproduced by hand against production before anything was changed. Each grant now names its path, its METHODS and whether it reaches CHILDREN, and enumerates both the children it covers and the neighbours it deliberately refuses — so the day a route lands inside a grant, the build goes red until somebody rules on it. |
 | CORE-76 | **The key that ships in the browser bundle is granted nothing — and a one-shot repair is not a fix** | Found by the 19-item app-security pass of 2026-12-10, and MEASURED rather than reasoned about: with the publishable Supabase key that ships inside the frontend bundle and **no login at all**, PostgREST answered `storeops.salary_expense_config`, `commcalc.mtd_commission_payout` (rows carrying more than one tenant's `org_id`) and `commcalc.envelope_count` with real rows — **30 application tables**, readable AND writable by anyone on the internet, around the tenant middleware, the RBAC scope, the 2FA gate and the access log. Each carried `grant … to anon, authenticated` plus the Supabase-quickstart policy `open_all … USING (true) WITH CHECK (true)`. **THE CLASS:** migration 722 (2026-08-05) had already revoked both roles across the app schemas and set ALTER DEFAULT PRIVILEGES against future tables. It repaired LIVE STATE once, and **nothing failed the build when the next migration wrote the grant again** — 108 migration files do, the youngest numbered 998, and an explicit grant overrides the default-privilege defence. So the repair is two halves and only the second one is a fix: migration **1156** revokes what is live, snapshots every grant and policy it removes with the statement that restores it, and **RAISES rather than commit** if one privilege survives; `harness_data_api_grant_guard.py` **§F** fails the build the day a migration names `anon` or `authenticated` again, with the 108 historical files pinned by NAME in a ratchet that is reported stale if one stops granting. Safe because nothing authenticates as those roles: the backend is `service_role`, there is no `.from(` / `.rpc(` / `postgres_changes` in `frontend/src` or `mobile/src`, and the publishable key is used for sign-in alone. Regression: `backend/tests/unit/test_public_web_role_lock.py` (17). Also landed with this pass: `.github/dependabot.yml` (item 15 — the scanners REPORTED and nothing proposed the upgrade) and `docs/SECURITY_CHECKLIST.md`, the 19-item status page. |
+| CORE-77 | **A sign-in form may not name one tenant** | Owner 2026-12-11, verbatim: *"By default is somebody wants to log in it shows you@cellfonzrus.com as a placeholder infor, it should not show cellfonzrus - it should show your email address"*. The web login screen's email field printed the HOUSE org's own domain on the one page read by every tenant's staff before anyone has identified themselves — and the same literal had a second copy on the clock-in portal's sign-in. THE CLASS: an example value in an AUTH form is copy shown to every tenant, so it may never carry one tenant's words — the 2026-10-30 "a declared vocabulary is a required argument, never a house default" directive with one extra turn, because a sign-in screen CANNOT ask the org (nobody is identified yet), so the only correct copy is tenant-neutral. Seven auth email fields across four surfaces (web login x3, clock-in portal x2, sign-up, the Expo app) now dereference ONE constant per package — `frontend/src/lib/auth-copy.ts` and, because the Expo app is a separate npm package with no monorepo resolution, `mobile/src/lib/auth-copy.ts`, whose words the lock asserts identical. Locked by `frontend/src/lib/__tests__/auth-email-placeholder.test.ts` in the existing `frontend-tests` job: every auth email field must carry NO placeholder literal, the surfaces must exist, the field count is floored at seven, and repo-wide no placeholder may spell a domain this platform operates — that needle DERIVED from the public legal pages' `mailto:` addresses rather than listed, so RULE TWO holds and a new tenant needs no edit. Plus a render test on the real login page, because a source sweep cannot prove the field renders. ★ The lock's own first draft matched `<input[^>]*>`, and the `>` of each `onChange={e => …}` closed the match, so it reported every field as having no placeholder at all. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -28263,6 +28264,7 @@ status word rather than a blank that reads as nil.
 | CORE-74 | core, commcalc |
 | CORE-75 | core |
 | CORE-76 | core, commcalc, storeops |
+| CORE-77 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -66852,3 +66854,95 @@ read here, deliberately) § §COMMCALC-109 (which config row governs a month) §
 composed tier answer this gate now travels with) § §COMMCALC-119 (the dated KPI declarations the gate
 may name) § §19.28 (a missing measurement is no_data, never a zero) § §19.33 (why this is not a column
 ladder) § §CORE-01.5 (the section register).
+
+
+## §CORE-77 A SIGN-IN FORM MAY NOT NAME ONE TENANT (owner 2026-12-11)
+
+Owner, verbatim: *"By default is somebody wants to log in it shows you@cellfonzrus.com as a
+placeholder infor, it should not show cellfonzrus - it should show your email address"*.
+
+### §CORE-77.1 The instance, and the class above it
+
+The web login screen's email field carried `placeholder="you@cellfonzrus.com"` — the HOUSE org's own
+domain, on the one page every tenant's staff reads before anybody knows who they are. The platform
+serves Cellfonz R Us, LuxeLink, Vzone and NY Logistics from that single form.
+
+THE CLASS is not "the login placeholder is wrong". It is: **an example value printed in an auth form
+is copy shown to every tenant, and it may never carry one tenant's own words.** This is the same
+shape as the 2026-10-30 directive (*"a vocabulary a tenant declares is a REQUIRED argument, never a
+default with house words behind it"*) with one extra turn of the screw — a sign-in screen **cannot**
+ask the org, because no org has been identified yet. There is no declaration to dereference, so the
+only correct copy is tenant-neutral, and a house-flavoured example is exactly the "default that is
+really one tenant's vocabulary" that directive bans.
+
+### §CORE-77.2 The siblings, swept in the same change
+
+The literal had TWO copies, and five more auth email fields were spelling their own examples — each
+individually harmless, together the drift the house rules forbid. All seven now dereference one
+constant per package:
+
+| Surface | Field | Was |
+| --- | --- | --- |
+| `frontend/src/app/login/page.tsx` | sign-in email | `you@cellfonzrus.com` |
+| `frontend/src/app/login/page.tsx` | forgot-password email | `you@company.com` |
+| `frontend/src/app/login/page.tsx` | reset-password email | `you@company.com` |
+| `frontend/src/app/portal/page.tsx` | clock-in portal sign-in | `you@cellfonzrus.com` |
+| `frontend/src/app/portal/page.tsx` | manager-override prompt | `manager@…` |
+| `frontend/src/app/signup/page.tsx` | new tenant's admin email | `you@acme.com` |
+| `mobile/app/login.tsx` | app sign-in | `you@company.com` |
+
+The in-app SETTINGS screens that take a recipient address (`closing/pickup`, `helpdesk/settings`,
+`hr/onboarding`, the two sweep credential panels, `ftp-imports`, `recovery`, the POS receipt panel)
+are **deliberately excluded**: they are read by a signed-in administrator of a known org, and their
+`name@example.com` / `name@company.com` specimens name nobody. The repo-wide half of the lock still
+sweeps them, so none of them can grow a tenant's domain either.
+
+### §CORE-77.3 One home, dereferenced — and why there are two files
+
+`frontend/src/lib/auth-copy.ts` declares `AUTH_EMAIL_PLACEHOLDER` (`'Your email address'`) and
+`AUTH_PASSWORD_PLACEHOLDER`. It is prose, not a neutral specimen address: a label cannot grow a
+domain later, and it reads the same in every tenant.
+
+`mobile/src/lib/auth-copy.ts` is a second file ONLY because the Expo app is a separate npm package
+with no monorepo resolution against `frontend/` (`mobile/metro.config.js` reserves the spot and does
+not implement it). That is the copy this repo has been bitten by three times, so the lock reads BOTH
+files and fails the build if the words diverge by one character.
+
+### §CORE-77.4 The lock
+
+`frontend/src/lib/__tests__/auth-email-placeholder.test.ts`, in the existing `frontend-tests` CI job
+(`.github/workflows/tests.yml`) — cheapest place that runs on every PR, and it can read `../mobile`
+from the same checkout. Four rules, each with a negative control:
+
+- **§A** the constant is the agreed words and contains no `@` at all.
+- **§B** every email field on the four auth surfaces carries **no placeholder literal** — it must
+  dereference the constant. The surfaces are asserted to EXIST (a rename cannot silently empty the
+  check) and the count of email fields found is floored at seven (a sweep that stops finding the
+  inputs is not a tidier codebase).
+- **§C** repo-wide: no `placeholder` literal in `frontend/src` or `mobile/` spells a domain this
+  platform operates. The needle is **DERIVED** from the `mailto:` addresses on the public legal
+  pages and `mobile/app.config.ts`, never listed — so RULE TWO holds (no tenant literal in code), a
+  new tenant needs no edit here, and the derivation is asserted non-empty so the sweep cannot pass
+  vacuously.
+- **§D** negative controls, including the original defect replayed.
+
+★ **The trap the lock itself hit.** The first draft matched an input tag with `<input[^>]*>`. Every
+one of these fields has an `onChange={e => …}` handler, and the `>` of the arrow **closes the match**,
+so the placeholder sat outside the captured tag and the check reported all six web fields as having
+no placeholder at all — a check that was red for a reason that had nothing to do with the rule.
+Matched to the nearest `/>` now, and the element matcher is tag-agnostic (the mobile screen uses its
+own `<Input/>` wrapper, so a lock that knew only `input`/`TextInput` would have gone blind the next
+time one is wrapped).
+
+### §CORE-77.5 Behaviour, not just source text
+
+`frontend/src/app/login/__tests__/login.email-placeholder.test.tsx` renders the REAL login page
+(only `next/navigation` and the auth context faked, and only to say "nobody is signed in") and reads
+the placeholder out of the DOM — a source sweep cannot prove the field renders at all.
+
+### §16–18 CROSS-REFERENCES
+
+§CORE-73 (the owner's name is not how a declaration is attributed — the same "shared copy names a
+specific party" class, one axis over) § §COMMCALC-49.10 (a tenant's declared vocabulary is a required
+argument, never a house default) § §CORE-20 (report label presets, how tenant-specific words reach
+copy when there IS an org to ask) § §CORE-01.5 (the section register).
