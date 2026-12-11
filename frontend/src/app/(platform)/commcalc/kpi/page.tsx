@@ -75,6 +75,15 @@ export default function KPIPage() {
   const [kpiFilterMode, setKpiFilterMode] = useState<'missed' | 'met'>('missed')
   const [catalog, setCatalog] = useState<{ metrics: StoreMetric[]; groups: string[]; markets: string[]; has_rows: boolean; note: string | null }>(
     { metrics: [], groups: [], markets: [], has_rows: true, note: null })
+  // THE CARRIER'S OWN EMPLOYEE-LEVEL FIGURES (owner 2026-12-10, index §COMMCALC-118). The advocate
+  // report has been sending per-person figures — three trade-in columns among them — that no surface
+  // read, because `dlar_sweep.REP_FIELDS` had no reader outside the sweep. Same shape as the store
+  // view beside it and from the same one home, so a column the feed starts landing appears here
+  // without a frontend change.
+  const [repFeed, setRepFeed] = useState<{ rows: StoreRow[]; out_of_scope: number | null; scope_note: string | null }>(
+    { rows: [], out_of_scope: null, scope_note: null })
+  const [repCatalog, setRepCatalog] = useState<{ metrics: StoreMetric[]; groups: string[]; has_rows: boolean; note: string | null }>(
+    { metrics: [], groups: [], has_rows: true, note: null })
 
   useEffect(() => {
     setLoading(true)
@@ -85,11 +94,15 @@ export default function KPIPage() {
       // WHICH FIGURES EXIST — the backend's own declaration (index §COMMCALC-60). Fetched rather
       // than hardcoded so a column the feed starts landing appears here without a frontend change.
       api(`/api/v1/commcalc/dlar-store-catalog?org_id=${ORG_ID}`).catch(() => null),
-    ]).then(([comms, config, stores, cat]) => {
+      api(`/api/v1/commcalc/dlar-rep/${encodeURIComponent(period)}?org_id=${ORG_ID}`).catch(() => null),
+      api(`/api/v1/commcalc/dlar-rep-catalog?org_id=${ORG_ID}`).catch(() => null),
+    ]).then(([comms, config, stores, cat, repRaw, repCat]) => {
       setRepData(comms || [])
       setCfg(config || {})
       setStoreData(stores || [])
       if (cat) setCatalog(cat)
+      if (repRaw) setRepFeed(repRaw)
+      if (repCat) setRepCatalog(repCat)
     }).catch(console.error).finally(() => setLoading(false))
   }, [period])
 
@@ -106,6 +119,12 @@ export default function KPIPage() {
   const shownMetrics = metricGroup === 'all' ? storeMetrics
     : storeMetrics.filter(m => m.group === metricGroup)
   const groupOptions = ['all', ...catalog.groups.filter(g => storeMetrics.some(m => m.group === g))]
+
+  // ── THE EMPLOYEE VIEW'S CARRIER COLUMNS, from the same catalog at the rep grain ───────────────
+  const repFeedMetrics = repCatalog.metrics.filter(m => m.available)
+  const repUnavailable = repCatalog.metrics.filter(m => !m.available)
+  const repFeedRows = repFeed.rows
+    .filter(r => !repFilter || String(r.rep_name || r.advocate_name || '') === repFilter)
 
   function storeVal(s: StoreRow, key: string): number | undefined {
     const raw = s?.[key]
@@ -329,6 +348,7 @@ export default function KPIPage() {
             : 'No rep KPI data — import the DLAR report and run the calculation.'}
         </div>
       ) : view === 'rep' ? (
+        <>
         <div className="table-wrapper">
           <table>
             <thead>
@@ -361,6 +381,72 @@ export default function KPIPage() {
             </tbody>
           </table>
         </div>
+          {/* ── THE CARRIER'S OWN FIGURES, PER PERSON (owner 2026-12-10, §COMMCALC-118) ──────────
+              A SEPARATE TABLE, DELIBERATELY, AND THIS IS THE WHOLE REASON. The table above is the
+              commission snapshot; this one is the carrier's advocate report as it landed. Joining
+              them would mean matching a person across two spellings, and the roster spells the
+              market manager `Ismail` while his sales arrive as `Ismail Khan` — a name match that
+              looks right puts one person's figures under another's name, which is worse than two
+              tables. The link is the declared alias chain (Rep names), and until a person is in it
+              their rows stay side by side rather than silently merged. */}
+          {repFeedMetrics.length > 0 && repFeedRows.length > 0 && (
+            <div style={{ marginTop: 22 }}>
+              <h3 style={{ fontSize: 14, margin: '0 0 6px' }}>Carrier figures by advocate</h3>
+              <p style={{ fontSize: 12, color: 'var(--text3)', margin: '0 0 8px' }}>
+                Straight from the carrier&apos;s advocate report for {period}, as it landed. Reported
+                only — none of these figures moves pay.
+              </p>
+              <div className="table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Advocate</th>
+                      {repFeedMetrics.map(m => (
+                        <th key={m.key} style={{ textAlign: 'right' }}>{m.label}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {repFeedRows.map((r, i) => (
+                      <tr key={i}>
+                        <td style={{ fontWeight: 500 }}>{String(r.rep_name || r.advocate_name || '—')}</td>
+                        {/* An absent figure stays absent. A 0 here would say this person sold none,
+                            which is the plausible-looking zero this whole change came out of. */}
+                        {repFeedMetrics.map(m => {
+                          const v = storeVal(r, m.key)
+                          return (
+                            <td key={m.key} style={{ ...cellBase, fontSize: 13 }}>
+                              {v == null ? <span style={{ color: 'var(--text3)' }}>—</span>
+                                : m.kind === 'rate' ? v.toFixed(1) + '%'
+                                : Number.isInteger(v) ? String(v) : v.toFixed(2)}
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {/* Both sentences are the BACKEND's. One says who could not be placed at a store and
+                  is therefore not shown; the other names a figure whose column does not exist yet,
+                  with its reason, because leaving it out would read as "the carrier does not send
+                  this" and showing it empty would read as zero. */}
+              {repFeed.scope_note && (
+                <p style={{ fontSize: 12, color: 'var(--text3)', margin: '8px 0 0' }}>{repFeed.scope_note}</p>
+              )}
+              {repUnavailable.length > 0 && (
+                <p style={{ fontSize: 12, color: 'var(--text3)', margin: '8px 0 0' }}>
+                  {repUnavailable.length} further per-person figure{repUnavailable.length === 1 ? '' : 's'} the
+                  carrier sends {repUnavailable.length === 1 ? 'is' : 'are'} not stored yet
+                  ({repUnavailable.map(m => m.label).join(', ')}){repUnavailable[0].reason ? ` — ${repUnavailable[0].reason}` : '.'}
+                </p>
+              )}
+            </div>
+          )}
+          {repFeedMetrics.length > 0 && repFeedRows.length === 0 && repCatalog.note && (
+            <p style={{ fontSize: 12, color: 'var(--text3)', marginTop: 18 }}>{repCatalog.note}</p>
+          )}
+        </>
       ) : (
         <>
         <div className="table-wrapper">

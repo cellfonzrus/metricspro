@@ -201,3 +201,84 @@ def test_the_unavailable_sentence_leaves_under_a_key_the_boundary_reads():
     assert "1118" in entry[cat.UNAVAILABLE_REASON_KEY]
     # the machine-readable half carries no prose, so a surface can say "not stored yet" without it
     assert all("available" in m for m in cat.present_catalog(frozenset()))
+
+
+# ── THE EMPLOYEE (ADVOCATE) GRAIN — owner 2026-12-10, index §COMMCALC-118 ────────────────────────
+# The same question asked of `commcalc.raw_dlar_rep`. Before this, `dlar_sweep.REP_FIELDS` had no
+# reader outside the sweep, which is how three trade-in columns the portal sends on every run
+# reached no surface at all.
+
+TRADE_INS = ("trade_ins", "trade_ins_received", "trade_ins_reimbursed")
+
+
+def _rep():
+    return cat.catalog(cat.GRAIN_REP)
+
+
+def test_the_three_trade_in_columns_the_portal_sends_are_catalogued():
+    keys = {m["key"] for m in _rep()}
+    assert all(t in keys for t in TRADE_INS)
+
+
+def test_a_trade_in_figure_is_grouped_with_the_other_trade_ins():
+    assert all(m["group"] == "trade_ins" for m in _rep() if m["key"] in TRADE_INS)
+
+
+def test_every_measurable_rep_column_has_a_label_and_a_declared_group():
+    for m in _rep():
+        assert m["label"], m["key"]
+        assert m["group"] in cat.GROUPS, (m["key"], m["group"])
+
+
+def test_a_trade_in_figure_is_reported_and_never_scored():
+    # The owner asked for a report. Scoring it would change every rep's "x of 7" and the tier
+    # thresholds are counts of KPIs met, so it would move money.
+    assert not any(m["scored"] for m in _rep() if m["key"] in TRADE_INS)
+
+
+def test_the_rep_scored_set_is_the_pay_engines_own_map_not_a_copy():
+    from app.modules.commcalc import kpi_failing as kf
+    keys = {m["key"] for m in _rep()}
+    expect = {c: k for k, cols in kf.REP_DLAR_COLUMNS.items() for c in cols if c in keys}
+    assert {m["key"]: m["scored"] for m in _rep() if m["scored"]} == expect
+
+
+def test_only_the_new_columns_are_probed():
+    # A column the table already has must not be probed (a wasted round trip that also makes the
+    # page report a stored figure as unavailable the moment the probe fails).
+    assert set(cat.optional_columns(cat.GRAIN_REP)) == set(TRADE_INS)
+
+
+def test_an_unapplied_rep_column_says_which_migration_it_needs():
+    present = cat.optional_columns(cat.GRAIN_REP)[:1]
+    rows = cat.present_catalog(present, cat.GRAIN_REP)
+    missing = [m for m in rows if not m["available"]]
+    assert missing, "expected the un-probed columns to read as unavailable"
+    for m in missing:
+        assert cat.REP_MIGRATION in (m[cat.UNAVAILABLE_REASON_KEY] or "")
+    # and a figure that IS there is never reported unavailable
+    assert all(m["available"] for m in rows if m["key"] in present)
+
+
+def test_a_column_shared_by_both_grains_keeps_each_grains_own_meaning():
+    # `atu` is a RATE on the store table and a COUNT of ATU activations on the advocate table, which
+    # is exactly why the two grains have their own label maps rather than one shared one.
+    store = {m["key"]: m["kind"] for m in cat.catalog(cat.GRAIN_STORE)}
+    rep = {m["key"]: m["kind"] for m in _rep()}
+    shared = set(store) & set(rep)
+    assert shared, "the grains are expected to share at least one column name"
+    assert any(store[c] != rep[c] for c in shared)
+
+
+def test_adding_the_rep_grain_left_the_store_grain_exactly_as_it_was():
+    assert cat.catalog() == cat.catalog(cat.GRAIN_STORE)
+    assert cat.select_columns() == cat.REQUIRED_COLUMNS + cat.OPTIONAL_COLUMNS
+
+
+def test_the_derived_rate_numerator_is_not_offered_as_a_figure_of_its_own():
+    # Its denominator is resolved at score time from a declared basis (§COMMCALC-86), so showing the
+    # bare numerator beside the rate would offer two numbers for one fact.
+    from app.modules.commcalc import kpi_failing as kf
+    assert cat.DERIVED_INPUT_COLUMNS == tuple(n for n, _b in kf.REP_DERIVED_RATES.values())
+    keys = {m["key"] for m in _rep()}
+    assert all(c not in keys for c in cat.DERIVED_INPUT_COLUMNS)

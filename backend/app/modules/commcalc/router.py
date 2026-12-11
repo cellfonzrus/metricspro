@@ -18694,6 +18694,149 @@ def get_dlar_store_catalog(authorization: str = Header(default=""), org_id: str 
                      "measured at store grain here — these figures are unavailable, not zero.")}
 
 
+def _dlar_rep_scope(client, org_id, authorization, period, rows):
+    """Narrow advocate-grain rows to the doors this caller may see → (rows, dropped, note).
+
+    WHY THIS IS NOT `in_keyset(ks, r['store'])`, which is what the store grain does. The advocate
+    report LOST its whole door-identity block in July 2026 (index §19.28, measured again 2026-11-29:
+    `store` / `door_address` / `door_name` non-blank on 0 of 47 live rows). So the obvious scope test
+    reads every row as out of scope — a restricted manager would see an empty report and read it as a
+    month in which their people sold nothing, which is the plausible-looking zero this house keeps
+    paying for.
+
+    The one link that IS populated is the pay snapshot: `rep_commissions` carries both the rep and
+    their store for the period. So a rep is placed through their own pay row, bridged to the feed's
+    spelling by the DECLARED alias chain (`_rep_canon_map` → `money_path_inputs.rep_canon_map`, the
+    one home of that bridge, §COMMCALC-90.8) — never by a fuzzy name match, because `Ismail` is
+    contained in `Ismail Khan` and a wrong match puts one person's figures under another's name.
+
+    A rep the caller may not see is DROPPED; a rep who reaches no pay row at all is dropped for a
+    restricted caller and COUNTED, because "I cannot place this person" must not read as "this
+    person is yours". An unrestricted caller (admin, or rbac off) keeps every row untouched.
+    """
+    from app.modules.storeops.router import scope_keyset, in_keyset
+    ks = scope_keyset(authorization, org_id)
+    if ks is None:
+        return rows, 0, None
+    canon = {}
+    try:
+        canon = _rep_canon_map(client, org_id) or {}
+    except Exception as e:
+        print(f"WARN dlar rep scope: alias bridge unavailable ({e})")
+    store_of = {}
+    try:
+        for c in ((client.schema('commcalc').table('rep_commissions')
+                   .select('epay_salesperson,storeops_name,store')
+                   .eq('org_id', org_id).in_('period', _pvariants(period))
+                   .limit(20000).execute().data) or []):
+            for n in (c.get('storeops_name'), c.get('epay_salesperson')):
+                key = str(n or '').strip().upper()
+                if key and c.get('store'):
+                    store_of.setdefault(key, c.get('store'))
+    except Exception as e:
+        print(f"WARN dlar rep scope: pay snapshot unreadable ({e})")
+
+    def _store_for(row):
+        for n in (row.get('rep_name'), row.get('advocate_name')):
+            key = str(n or '').strip().upper()
+            if not key:
+                continue
+            for k in (key, str(canon.get(key) or '').strip().upper()):
+                if k and k in store_of:
+                    return store_of[k]
+        return None
+
+    kept, dropped, unplaced = [], 0, 0
+    for r in rows:
+        st = _store_for(r)
+        if st is None:
+            unplaced += 1
+            dropped += 1
+        elif in_keyset(ks, st):
+            kept.append(r)
+        else:
+            dropped += 1
+    note = None
+    if unplaced:
+        note = (f"{unplaced} advocate row(s) could not be placed at a store for this period, so they "
+                "are not shown. The carrier's advocate report stopped sending door identity in July "
+                "2026, so a person is placed through their own commission row — link their roster "
+                "spelling under Rep names if one is missing.")
+    return kept, dropped, note
+
+
+@router.get("/dlar-rep/{period}")
+def get_dlar_rep_kpis(period: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """EMPLOYEE-level figures straight from the carrier's advocate report (`raw_dlar_rep`), for the Rep
+    view of the KPI Metrics page (owner 2026-12-10, index §COMMCALC-118).
+
+    Owner, verbatim: *"the carrierdlar … also has 3 more columns for teh trade in , it shoudl be
+    addded as another metric and teh report puled along with other for employee level data"*.
+
+    WHICH COLUMNS IS NOT SPELLED HERE, for the same reason it is not spelled in the store endpoint
+    beside it: it is `dlar_metric_catalog.select_columns(GRAIN_REP)`, derived from the sweep's own
+    `REP_FIELDS` declaration. Before this landed, `REP_FIELDS` had NO reader outside the sweep — which
+    is how three trade-in columns the portal sends on every single run reached no surface at all. The
+    store grain was given that one home at §COMMCALC-60 and the employee grain never was; this is the
+    same fix one grain later, not a second copy of it.
+
+    The trade-in columns arrive by hand-applied migration 1157, so each optional column is PROBED
+    before the one real select (`core.column_tolerant`, §4b.1). Without that, an unapplied migration
+    would 400 the whole read and the page would show nothing rather than the figures that do exist.
+
+    This endpoint MOVES NO MONEY and is not a pay surface: it reports the feed as landed. Whether any
+    of these figures is a SCORED KPI is a separate owner declaration — `kpi_failing` owns that, and
+    `harness_dlar_metric_catalog.py` fails the build if a money path starts reading the trade-in
+    columns."""
+    require_org(org_id)
+    from app.modules.commcalc import dlar_metric_catalog as _cat
+    from app.core import column_tolerant as _ct
+    mo, yr = _month_year(period)
+    client = sb()
+    _optional = _cat.optional_columns(_cat.GRAIN_REP)
+    present = _ct.present_columns(lambda: client.schema('commcalc').table('raw_dlar_rep'),
+                                  lambda q: q.eq('org_id', org_id), _optional)
+    cols = _ct.select_list(_cat.required_columns(_cat.GRAIN_REP), _optional, present)
+    q = client.schema('commcalc').table('raw_dlar_rep').select(cols).eq('org_id', org_id)
+    q = q.eq('period_month', mo).eq('period_year', yr) if mo and yr else q.in_('period', _pvariants(period))
+    rows = q.order('rep_name').execute().data or []
+    rows, dropped, note = _dlar_rep_scope(client, org_id, authorization, period, rows)
+    return {"rows": rows, "out_of_scope": dropped or None, "scope_note": note}
+
+
+@router.get("/dlar-rep-catalog")
+def get_dlar_rep_catalog(authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """WHAT THE EMPLOYEE-LEVEL CARRIER REPORT CAN SHOW — the catalog, as it is true of THIS database
+    (§COMMCALC-118). The rep-grain twin of `/dlar-store-catalog`, from the SAME one home.
+
+    WHY THE PAGE MUST NOT CARRY ITS OWN LIST. It already learned this at store grain: a hand-typed
+    array in `commcalc/kpi/page.tsx` was the copy that decided what a person could actually see, so a
+    column could be declared, landed and still invisible.
+
+    EVERY TENANT (project rule 2026-10-30). The catalog states the SHAPE of this feed and is identical
+    for every org; it carries no tenant's vocabulary. What differs is `has_rows` — a tenant whose
+    carrier publishes no advocate report is told so, rather than shown an empty grid that reads as a
+    month of zeros (§COMMCALC-49.10)."""
+    require_org(org_id)
+    from app.modules.commcalc import dlar_metric_catalog as _cat
+    from app.core import column_tolerant as _ct
+    client = sb()
+    _optional = _cat.optional_columns(_cat.GRAIN_REP)
+    present = _ct.present_columns(lambda: client.schema('commcalc').table('raw_dlar_rep'),
+                                  lambda q: q.eq('org_id', org_id), _optional)
+    try:
+        probe = (client.schema('commcalc').table('raw_dlar_rep').select('id')
+                 .eq('org_id', org_id).limit(1).execute().data) or []
+    except Exception:
+        probe = []
+    return {"metrics": list(_cat.present_catalog(present, _cat.GRAIN_REP)),
+            "groups": list(_cat.GROUPS),
+            "has_rows": bool(probe),
+            "note": None if probe else
+                    ("This organisation has no employee-level carrier KPI rows. Nothing is being "
+                     "measured at advocate grain here — these figures are unavailable, not zero.")}
+
+
 def _dlar_slice_vintage(client, org_id, period):
     """The per-GRAIN vintage of this org's stored DLAR slices for one period — `dlar_sweep.slice_vintage`
     over the two tables' own date columns. `as_of_date` arrives by hand-applied migration, so it is

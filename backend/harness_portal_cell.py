@@ -185,6 +185,11 @@ FULL_REP = {
     "insurance_take_rate": "90.48", "insurance_total": "19", "insurance_activations": "15",
     "insurance_upgrades": "4", "platinum_points": "42", "platinum_points_per_activation": "2.47",
     "platinum_sales": "1", "boost_ready_bounty": "17", "tablet_activations": "0",
+    # THE THREE TRADE-IN FIELDS (OWNER DIRECTIVE 2026-12-10, index §COMMCALC-118). The portal has
+    # sent these on every run; the fixture had no reason to carry them while nothing read them. A
+    # FUNNEL — offered, then received, then reimbursed — so the values here descend, which is also
+    # what makes F2 able to catch two of them being mapped to the same column.
+    "trade_ins": "3", "trade_ins_received": "2", "trade_ins_reimbursed": "1",
 }
 # the mapping as it was written by hand before this change, kept here as the EXPECTATION
 expect_rep = {
@@ -197,6 +202,10 @@ expect_rep = {
     "device_insurance_upgrades": 4.0, "platinum_pts": 42.0, "avg_platinum_pts": 2.47,
     "platinum_pts_5plus": 1.0, "boost_ready_bounty": 17.0, "tablet_ga": 0.0,
     "boost_app_pct": 17.0 / 15.0 * 100.0,
+    # Each stored under the source's own spelling, each its own column: nothing is derived at ingest
+    # (§19.28 — a figure computed from a denominator that later stops arriving goes silently wrong
+    # in the column it was stored in).
+    "trade_ins": 3.0, "trade_ins_received": 2.0, "trade_ins_reimbursed": 1.0,
 }
 got_rep = ds.normalize_rep(FULL_REP)
 check("F1 the rep mapping produces exactly the same columns",
