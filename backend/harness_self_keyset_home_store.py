@@ -110,6 +110,18 @@ class Q:
         self.filters.append((c, "in", list(v)))
         return self
 
+    # DATE BOUNDS. `core.scope.worked_store_codes` bounds its evidence scan to the period being
+    # reported, and a fixture that cannot answer `gte`/`lte` does not return "no rows" — it RAISES
+    # inside that function's per-source guard, which degrades to empty. The harness then measures a
+    # missing fixture capability and calls it a verdict about the code. ISO dates compare as strings.
+    def gte(self, c, v):
+        self.filters.append((c, "gte", v))
+        return self
+
+    def lte(self, c, v):
+        self.filters.append((c, "lte", v))
+        return self
+
     def order(self, *a, **k):
         return self
 
@@ -122,6 +134,10 @@ class Q:
             if kind == "eq" and rv != v:
                 return False
             if kind == "in" and rv not in v:
+                return False
+            if kind == "gte" and not (rv is not None and str(rv) >= str(v)):
+                return False
+            if kind == "lte" and not (rv is not None and str(rv) <= str(v)):
                 return False
         return True
 
@@ -709,6 +725,24 @@ DATA["commcalc.targets"] = [{"org_id": LUX, "period": "August 2026", "store_code
                             for c in ("Diversey", "Grand", "Belmont")]
 
 
+# §COMMCALC-121 (owner 2026-12-11) — WHICH STORES A REP'S OWN SURFACE IS ABOUT IS NOW RESOLVED FROM
+# EVIDENCE: where they were SCHEDULED or CLOCKED IN (`core.scope.visible_store_codes`, the owner's
+# §14x ruling), never from the login pin. Sections A–G above measure `_caller_self_keyset` itself,
+# which is unchanged and still resolves the PIN — it is now the FLOOR the span home falls back to.
+# Section H drives the real ENDPOINT, so it reads the evidence tables. This snapshot was pulled on
+# 2026-08-08, before those tables were part of the question, so the two rows below are SYNTHETIC and
+# say so: they place Laura exactly where her roster already says she works, which is what makes
+# "exactly her OWN store" measurable at all rather than a statement about a missing table.
+# maria.gutierrez deliberately gets NONE — she is the store-less case, and the pin must not place her.
+_laura_eid = by_label(LUX, "lcricocareer37").get("employee_id")
+DATA["storeops.shifts"] = [{"org_id": LUX, "employee_id": _laura_eid, "store_code": "Diversey",
+                            "shift_date": "2026-08-04", "scheduled_hours": 8.0,
+                            "is_deleted": False}]
+DATA["storeops.timelog"] = [{"org_id": LUX, "employee_id": _laura_eid, "store_code": "Diversey",
+                             "work_date": "2026-08-04", "clock_in": "2026-08-04T15:00:00+00:00",
+                             "clock_out": "2026-08-04T23:00:00+00:00"}]
+
+
 def call(label, org):
     refresh_index()
     u = by_label(org, label)
@@ -727,7 +761,7 @@ print(f"      rj (admin)       stores={len(r_admin['stores']):2}   restricted={r
 
 check("endpoint · the store-less rep gets ZERO stores", len(r_orphan["stores"]) == 0)
 check("endpoint · …and the EXISTING setup_hint channel explains WHY, in plain English",
-      any("No store is assigned to your login" in h for h in r_orphan["setup_hint"]),
+      any(h == cc.NO_OWN_STORE_HINT for h in r_orphan["setup_hint"]),
       f"{r_orphan['setup_hint']}")
 check("endpoint · …and the misleading generic hints are suppressed for them",
       len(r_orphan["setup_hint"]) == 1
@@ -744,7 +778,7 @@ check("endpoint · the roster-placed rep gets exactly her OWN store", len(r_laur
       f"{[s['store_code'] for s in r_laura['stores']]}")
 check("endpoint · …with no no_store_assigned flag and no store-less hint",
       r_laura["scope"].get("no_store_assigned") is False
-      and not any("No store is assigned" in h for h in r_laura["setup_hint"]))
+      and cc.NO_OWN_STORE_HINT not in (r_laura["setup_hint"] or []))
 
 check("endpoint · the admin is unrestricted and unchanged",
       r_admin["scope"]["restricted"] is False
