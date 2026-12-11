@@ -106,7 +106,13 @@ EMPLOYEE_REP_ROW_FIELDS = ("id", "org_id", "period", "period_month", "period_yea
                            # for every audience including an employee: a rep is entitled to be told
                            # that their breakdown was never computed, which is exactly what reading it
                            # as $0.00 hid from them.
-                           "payout_slice_basis", "payout_slice_reason")
+                           "payout_slice_basis", "payout_slice_reason",
+                           # WHETHER A QUALIFICATION GATE WITHHELD THE MONTH, AND WHY (§COMMCALC-120).
+                           # Allowed for every audience including an employee, for the same reason the
+                           # two slice fields above are: a rep whose month paid $0.00 is entitled to be
+                           # told that a gate did it and which KPI was short. Withholding the reason is
+                           # how "a missed gate is not a zero" became a defect in the first place.
+                           "kpi_gate_qualified", "kpi_gate_multiplier", "kpi_gate_detail")
 # the Boost component drill (/commission-drill): a bucket and one of its items. Price / GP stay ONLY in the
 # buckets the rep is paid a PERCENTAGE of (their own sale's price / margin is the basis of that pay);
 # count-paid buckets carry the transaction, never its money.

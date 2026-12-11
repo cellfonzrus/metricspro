@@ -190,6 +190,11 @@ KPI_DEFS_READERS = {
     "rep_coaching":              "the rep's own commission screen",
     "get_action_plan":           "the targets action plan",
     "_boost_payout_structure_doc": "the payout handout — the month it is FOR",
+    # SIXTH, added with the qualification gate (§COMMCALC-120). The gate's picker must offer the
+    # metrics the engine scores, not the registry as stored (which is empty for a tenant that has
+    # declared none and is still scored on the built-in set). Its `period` is optional: the KPI
+    # definitions editor asks for the whole set, the gate's picker asks for one month's.
+    "list_carrier_kpi_metrics":  "the gate's KPI picker — the month being declared",
 }
 ok("c3 the readers of the KPI registry are exactly the declared five",
    {fn for fn, _a in CALLS} == set(KPI_DEFS_READERS),

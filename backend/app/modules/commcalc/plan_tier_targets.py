@@ -456,7 +456,30 @@ def _band_display(what, st, *, kind, metric_label=None):
     }
 
 
-def tier_display(rep_row, *, stored_tier=None, tier_source=None):
+def _gate_answer(gate_row):
+    """The qualification gate's verdict for a stored pay row, for `tier_display` → dict | None. PURE.
+
+    DEREFERENCE, NOT A SECOND READING: the verdict and its sentence were decided by the pay engine
+    and written on the row (`kpi_gate.stamp`), and this only hands them to the surfaces. `None` when
+    the gate never applied to this row, which is every tenant that has not declared one."""
+    from app.modules.commcalc import kpi_gate as _kg
+
+    row = gate_row or {}
+    if _kg.ROW_QUALIFIED not in row and _kg.ROW_DETAIL not in row:
+        return None
+    detail = row.get(_kg.ROW_DETAIL) if isinstance(row.get(_kg.ROW_DETAIL), dict) else {}
+    if row.get(_kg.ROW_QUALIFIED) is None and not detail:
+        return None
+    return {"qualified": row.get(_kg.ROW_QUALIFIED),
+            "incomplete": bool(detail.get("incomplete")),
+            "multiplier": row.get(_kg.ROW_MULTIPLIER),
+            "reason": _kg.sentence(row),
+            "failed": list(detail.get("failed") or ()),
+            "unmeasured": list(detail.get("unmeasured") or ()),
+            "metrics": list(detail.get("metrics") or ())}
+
+
+def tier_display(rep_row, *, stored_tier=None, tier_source=None, gate_row=None):
     """THE answer to "what tier is this rep on", for every surface that shows one. PURE.
 
     OWNER ASK (2026-12-09): *"teh rep commision is showing 100% as thier tier on luxelink it shoudl
@@ -479,6 +502,12 @@ def tier_display(rep_row, *, stored_tier=None, tier_source=None):
     not a licence to print the stored number.
     """
     row = rep_row or {}
+    # ── AND WHETHER A QUALIFICATION GATE WITHHELD THE MONTH (§COMMCALC-120) ───────────────────────
+    # The gate caps the tier, so "what tier am I on" is incomplete without it: a rep reading `0%` with
+    # no reason is exactly the bare zero `kpi_gate` exists to refuse. `gate_row` is the stored
+    # `rep_commissions` row; the sentence is the ONE the engine already wrote (`kpi_gate.sentence`),
+    # never composed again here or in the browser. `None` for every row the gate never touched.
+    _gate = _gate_answer(gate_row)
     pw = dict(row.get("standing") or {})
     rules = list(row.get("rule_standings") or ())
     bands = []
@@ -502,14 +531,15 @@ def tier_display(rep_row, *, stored_tier=None, tier_source=None):
         _pct = PP._f(stored_tier, None)
         _txt = (f"{round(_pct * 100)}%" if _pct is not None else "—")
         return {"kind": DISPLAY_KPI, "badge": _txt,
-                "headline": f"KPI tier {_txt}.", "bands": bands,
-                "stored_tier": _pct, "tier_source": tier_source,
+                "headline": f"KPI tier {_txt}." + (" " + _gate["reason"] if _gate and _gate.get("reason") else ""),
+                "bands": bands,
+                "stored_tier": _pct, "tier_source": tier_source, "gate": _gate,
                 "message": None, "plan_name": row.get("plan_name")}
 
     if not bands:
         return {"kind": DISPLAY_NO_LADDER, "badge": NO_BANDS_BADGE,
                 "headline": NO_LADDER_MESSAGE, "bands": [],
-                "stored_tier": PP._f(stored_tier, None), "tier_source": tier_source,
+                "stored_tier": PP._f(stored_tier, None), "tier_source": tier_source, "gate": _gate,
                 "message": NO_LADDER_MESSAGE, "plan_name": row.get("plan_name")}
 
     badge = " · ".join(
@@ -527,6 +557,8 @@ def tier_display(rep_row, *, stored_tier=None, tier_source=None):
                              if b.get("to_top_ratio") is not None else "")))
         else:
             parts.append(f"{b['what']}: not measured — {b['message']}")
-    return {"kind": DISPLAY_BANDS, "badge": badge, "headline": " ".join(p.rstrip(".") + "." for p in parts),
+    return {"kind": DISPLAY_BANDS, "badge": badge,
+            "headline": (" ".join(p.rstrip(".") + "." for p in parts)
+                         + (" " + _gate["reason"] if _gate and _gate.get("reason") else "")),
             "bands": bands, "stored_tier": PP._f(stored_tier, None), "tier_source": tier_source,
-            "message": NOT_A_SCORE_MESSAGE, "plan_name": row.get("plan_name")}
+            "gate": _gate, "message": NOT_A_SCORE_MESSAGE, "plan_name": row.get("plan_name")}

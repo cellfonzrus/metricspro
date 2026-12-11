@@ -14,7 +14,7 @@ import {
 import { targetState } from '@/lib/target-state'
 import { useTargetAxis } from '@/lib/target-axis'
 import ScreenLink from '@/components/ScreenLink'
-import { kpiTierPct, tierBadge, tierBands, topTierBarPct, type RepTierStanding } from '@/lib/tierDisplay'
+import { kpiTierPct, tierBadge, tierBands, topTierBarPct, gateNote, gateWithheld, type RepTierStanding } from '@/lib/tierDisplay'
 
 // Shared employee widget grid — rendered by BOTH the admin /employee dashboard (pick-anyone) and the
 // self-service kiosk /portal (scoped to the signed-in employee). Pure presentation: the caller fetches
@@ -133,6 +133,12 @@ export default function EmployeeWidgets({ data, coach, repTargets, tierStanding 
   // and gives a dash rather than the 100% the owner was shown.
   const myTier = tierBadge(tierStanding?.tier_display, c)
   const myBands = tierBands(tierStanding?.tier_display)
+  // ★ WHY A MONTH PAID WHAT IT PAID, WHEN A QUALIFICATION GATE DECIDED IT (§COMMCALC-120) ★
+  // A rep reading $0.00 with no reason is the bare zero the gate's one home exists to refuse, so the
+  // server's own sentence is shown here rather than hidden in a tooltip. Composed nowhere in the
+  // browser: `gateNote` reads what the pay engine wrote on the row.
+  const myGate = gateNote(tierStanding?.tier_display)
+  const myGateWithheld = gateWithheld(tierStanding?.tier_display)
   const reportCardPct = kpiTierPct({ tier: data?.report_card?.tier, tier_source: c?.tier_source })
 
   // kpi bars
@@ -264,6 +270,13 @@ export default function EmployeeWidgets({ data, coach, repTargets, tierStanding 
                 <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.05em' }}>Your payout · {data.period}</div>
                 <div style={{ fontSize: 34, fontWeight: 800, color: 'var(--accent)', lineHeight: 1.1 }}>{fmt(c.final_payout ?? c.total_payout ?? 0)}</div>
               </div>
+              {myGate && (
+                <div style={{ fontSize: 12, lineHeight: 1.5, marginBottom: 12, padding: '8px 10px', borderRadius: 8,
+                              background: myGateWithheld ? 'var(--c-bg-fef2f2)' : 'var(--c-bg-fefce8)',
+                              color: myGateWithheld ? 'var(--c-fg-b91c1c)' : 'var(--c-fg-92400e)' }}>
+                  {myGate}
+                </div>
+              )}
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <tbody>
                   {COMP_LINES.map(line => {

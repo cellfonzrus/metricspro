@@ -43,6 +43,42 @@ from __future__ import annotations
 SCHEMA = 1
 
 FACTS: dict[str, dict] = {
+    # ── §COMMCALC-120 (owner 2026-12-11) — qualifying to be PAID AT ALL ──────────────────────────
+    'kpi_qualification_gate': {
+        "question": 'DOES THIS REP QUALIFY TO BE PAID COMMISSION AT ALL THIS MONTH, AND WHAT DOES A '
+                    'MISSED QUALIFIER COST THEM? The owner declared a performance structure in which '
+                    'a tenant names some of its OWN KPIs as qualifiers with a level each: clear them '
+                    'all and the existing count-of-KPIs ladder decides 50% / 75% / 100% exactly as '
+                    'before; miss one and the month pays the declared floor, which defaults to '
+                    'nothing. It is OPTIONAL and available to EVERY tenant, which is why it cannot '
+                    'live at the tier: two engines decide a rep\'s month here, and the '
+                    'Commission-Plan engine\'s payout REPLACES the spiff subtotal, so the ladder\'s '
+                    'multiplier never reaches a plan tenant. The verdict is therefore decided ONCE '
+                    'per rep, written on the pay row, and the plan path dereferences the stamp. Two '
+                    'kinds of "cannot answer" are held apart because they pull in opposite money '
+                    'directions: a REP whose number never arrived fails CLOSED (the posture every '
+                    'sibling gate uses), while an UNFINISHED DECLARATION withholds nothing and is '
+                    'named as an administrator\'s item. No comparator of its own (the manager '
+                    'qualifier gate\'s is dereferenced), no second copy of a KPI target (a qualifier '
+                    'with no level means "clear that KPI\'s own target"), and no tenant or KPI word '
+                    'in the code: the qualifiers name the tenant\'s own metric keys, which are a '
+                    'REQUIRED argument rather than a default with house words behind it.',
+        "homes": [
+            "app/modules/commcalc/kpi_gate.py"
+        ],
+        "index": [
+            "COMMCALC-120"
+        ],
+        "locks": [
+            "harness_kpi_gate_lock.py"
+        ],
+        "callers": {
+            'app/modules/commcalc/calculator.py': ('_kpi_gate',),
+            'app/modules/commcalc/router.py': ('_kpi_gate',),
+            'app/modules/commcalc/payout_structure.py': ('_kg',),
+            'app/modules/commcalc/plan_tier_targets.py': ('_kg',),
+        },
+    },
     # ── §CORE-31 (security pass 2026-11-01) — a retention window that DELETES ────────────────────
     'location_fix_retention': {
         "question": 'HOW LONG MAY WE KEEP WHERE SOMEBODY WAS, AND WHAT HAPPENS WHEN THAT RUNS OUT? '

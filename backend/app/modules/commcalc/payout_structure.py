@@ -669,6 +669,7 @@ def build_boost_doc(cfg, kpi_defs, tenant_name="", period="", generated_at=None,
     """
     from app.modules.commcalc import boost_terms as _bt
     from app.modules.commcalc import kpi_failing as _kpi
+    from app.modules.commcalc import kpi_gate as _kg      # the qualification gate's declaration
 
     G = _bt.resolve_terms(cfg or {})
     targets = _bt.resolve_kpi_targets(cfg or {}, kpi_defs or ())
@@ -769,6 +770,37 @@ def build_boost_doc(cfg, kpi_defs, tenant_name="", period="", generated_at=None,
             warnings.append(
                 f'The full rate requires {int(G["t100"])} measures to be met, but only {total_scored} '
                 f'are currently measured, so the full rate cannot be reached this period.')
+
+    # ── ③b THE QUALIFICATION GATE — printed because it decides whether ANY of the above is paid ──
+    # OWNER DIRECTIVE 2026-12-11 (§COMMCALC-120). The employee-facing document exists so that nobody
+    # is paid by terms they were never told; a gate that can take the whole month to nothing and is
+    # not in the document is the worst possible omission. Every word below is DERIVED from the same
+    # declaration the engine reads (`kpi_gate.policy` over this period's governing config row) and
+    # from the tenant's own metric labels — nothing is written out twice, so the document cannot
+    # describe a gate that is not in force.
+    _gate = _kg.policy(cfg)
+    if _gate["enabled"]:
+        _labels = {k: display_label(l) for (k, l, _c, _d) in (kpi_defs or ())}
+        _unknown = [m["metric_key"] for m in _gate["metrics"] if m["metric_key"] not in targets]
+        _named = [(_labels.get(m["metric_key"]) or m["metric_key"])
+                  + (f' at {_f(m["threshold"]):g} or better' if m["threshold"] is not None
+                     else " at its target above")
+                  for m in _gate["metrics"] if m["metric_key"] in targets]
+        if not _gate["metrics"] or _unknown:
+            warnings.append(
+                "A qualification requirement is switched on for this period but is not finished, so "
+                "nothing is being withheld: the amounts above are paid on the tier alone. An "
+                "administrator has one setting left to complete.")
+        else:
+            _floor = pct(_gate["floor"]) if _gate["floor"] else "nothing at all"
+            footnotes.append(
+                "Before any of the amounts above is paid you must reach "
+                + "; ".join(_named)
+                + ". Reach them all and your tier below is paid as normal. Miss one and the whole "
+                  f"month pays {_floor}."
+                + (" A measure with no figure reported for you counts as a miss."
+                   if _gate["unmeasured"] == _kg.UNMEASURED_BLOCK
+                   else " A measure with no figure reported for you is left out of this requirement."))
 
     if G["acc_target_on"]:
         footnotes.append(

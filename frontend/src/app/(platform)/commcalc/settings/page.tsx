@@ -107,7 +107,7 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [activeTab, setActiveTab] = useState<'rates'|'kpi'|'tier'|'stores'|'comprates'|'topphones'|'handout'>('comprates')
+  const [activeTab, setActiveTab] = useState<'rates'|'kpi'|'tier'|'gate'|'stores'|'comprates'|'topphones'|'handout'>('comprates')
   const [storeList, setStoreList] = useState<any[]>([])
   const [storeSaving, setStoreSaving] = useState<string | null>(null)
   const [markets, setMarkets] = useState<string[]>([])
@@ -140,6 +140,17 @@ export default function SettingsPage() {
   const [structureMsg, setStructureMsg] = useState('')
   const [history, setHistory] = useState<any[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
+  // ── QUALIFICATION GATE tab (owner directive 2026-12-11, index §COMMCALC-120) ───────────────────
+  // THE KPIs OFFERED HERE ARE THIS TENANT'S OWN, asked of the server — never a list written out in
+  // the browser. A vocabulary a tenant declares is a required argument, never a default with house
+  // words behind it (owner directive 2026-10-30), and `scored` is the PAY ENGINE's own resolution
+  // (`router._kpi_defs`), so the gate can never name a metric the engine does not score.
+  // The gate's two shapes, typed here so the editor cannot invent a field the server does not
+  // read: a qualifier the tenant declares, and a metric the pay engine says it scores.
+  type GateQualifier = { metric_key: string; op?: string; threshold?: number }
+  type GateKpi = { metric_key: string; label?: string; target_default?: number | string | null }
+  const [gateKpis, setGateKpis] = useState<GateKpi[]>([])
+  const [gateKpisLoaded, setGateKpisLoaded] = useState(false)
   // 'exact' | 'inherited' | 'none' — which month's declaration the rates on screen are, per the server.
   const [inForce, setInForce] = useState('')
   const [declaredIn, setDeclaredIn] = useState('')
@@ -171,7 +182,40 @@ export default function SettingsPage() {
     if (activeTab === 'topphones') loadTopSellers()
     if (activeTab === 'stores') { loadAliases(); loadMarkets() }
     if (activeTab === 'handout') loadHistory()
+    if (activeTab === 'gate') loadGateKpis()
   }, [activeTab, period])
+
+  // The metrics this tenant is scored on, for the gate's picker. A failure leaves the list EMPTY and
+  // the tab says so — it never falls back to another tenant's KPI words.
+  async function loadGateKpis() {
+    try {
+      // THE MONTH BEING EDITED is part of the question: a metric that starts in January is not
+      // offered on a December declaration (§COMMCALC-119's start dates, resolved by the server).
+      const d = await api(
+        `/api/v1/commcalc/carrier-kpi-metrics?org_id=${ORG_ID}&period=${encodeURIComponent(period)}`)
+      const scored: GateKpi[] = Array.isArray(d?.scored) ? (d.scored as GateKpi[]) : []
+      setGateKpis(scored)
+    } catch (e) { console.error(e) } finally { setGateKpisLoaded(true) }
+  }
+
+  // ── THE GATE'S QUALIFIERS — read and written as one config value ────────────────────────────────
+  const gateRows: GateQualifier[] = Array.isArray(cfg.kpi_gate_metrics)
+    ? (cfg.kpi_gate_metrics as GateQualifier[]) : []
+  const gateRowFor = (key: string) => gateRows.find(r => r?.metric_key === key)
+  function setGateRows(rows: GateQualifier[]) {
+    setCfg((c: Record<string, unknown>) => ({ ...c, kpi_gate_metrics: rows }))
+  }
+  function toggleGateKpi(key: string, on: boolean) {
+    setGateRows(on ? [...gateRows.filter(r => r?.metric_key !== key), { metric_key: key, op: 'gte' }]
+                   : gateRows.filter(r => r?.metric_key !== key))
+  }
+  function setGateLevel(key: string, raw: string) {
+    const n = raw.trim() === '' ? undefined : Number(raw)
+    setGateRows(gateRows.map(r => r?.metric_key === key
+      ? (n === undefined || Number.isNaN(n) ? { metric_key: key, op: r.op || 'gte' }
+                                            : { ...r, metric_key: key, op: r.op || 'gte', threshold: n })
+      : r))
+  }
 
   // How the Boost terms have moved, period by period. The SERVER resolves each period's terms through
   // `boost_terms.resolve_terms` — the same one home the pay engine reads — and names what changed, so
@@ -347,6 +391,7 @@ export default function SettingsPage() {
     { key: 'rates', label: '⚙️ Pay Settings' },
     { key: 'kpi', label: '🎯 KPI Targets' },
     { key: 'tier', label: '📊 Tier Structure' },
+    { key: 'gate', label: '🚦 Qualification Gate' },
     { key: 'stores', label: '🏪 Stores & Markets' },
     { key: 'handout', label: '📄 Employee Handout' },
   ] as const
@@ -360,7 +405,7 @@ export default function SettingsPage() {
             {period} · Settings saved per period
           </p>
         </div>
-        {['rates','kpi','tier','stores'].includes(activeTab) && (
+        {['rates','kpi','tier','gate','stores'].includes(activeTab) && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {saved && <span style={{ color: 'var(--green)', fontSize: 13 }}>✅ Saved & recalculating…</span>}
             <button className="btn btn-primary" onClick={save} disabled={saving}>
@@ -371,7 +416,7 @@ export default function SettingsPage() {
         )}
       </div>
 
-      {['rates','kpi','tier'].includes(activeTab) && inForce === 'inherited' && (
+      {['rates','kpi','tier','gate'].includes(activeTab) && inForce === 'inherited' && (
         <div style={{ background: 'var(--c-bg-eff6ff)', border: '1px solid var(--c-bg-bfdbfe)', borderRadius: 10,
                       padding: '10px 16px', marginBottom: 16, fontSize: 13 }}>
           <strong>These rates were last changed in {declaredIn} and still apply.</strong>{' '}
@@ -380,7 +425,7 @@ export default function SettingsPage() {
           until then nothing is stored under {period}.
         </div>
       )}
-      {['rates','kpi','tier'].includes(activeTab) && inForce === 'none' && !loading && (
+      {['rates','kpi','tier','gate'].includes(activeTab) && inForce === 'none' && !loading && (
         <div style={{ background: 'var(--c-bg-fefce8)', border: '1px solid var(--c-bg-fde047)', borderRadius: 10,
                       padding: '10px 16px', marginBottom: 16, fontSize: 13, color: 'var(--c-fg-92400e)' }}>
           <strong>No rates have ever been declared for this tenant.</strong> The figures below are the
@@ -678,6 +723,97 @@ export default function SettingsPage() {
                 onChange={e => setCfg((c: any) => ({ ...c, straight_line: e.target.checked }))} />
               <span style={{ fontSize: 14 }}>Straight-line mode (no tier multiplier — everyone pays 100%)</span>
             </label>
+          </div>
+        </div>
+      )}
+
+      {/* ── QUALIFICATION GATE TAB (owner directive 2026-12-11, index §COMMCALC-120) ──────────────
+          "selected kpis to be achieved at a certain level to even qualify to get paid the commission,
+          and once they qualify they will get their 50% 75% or 100%". OPTIONAL and OFF until switched
+          on: with the switch off the tier structure above decides pay exactly as it always has. */}
+      {activeTab === 'gate' && (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <div className="card">
+            <div style={{ fontWeight: 600, marginBottom: 6 }}>🚦 Qualification gate</div>
+            <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.55, marginBottom: 16 }}>
+              Pick the measures an employee must reach before <b>any</b> commission is paid for the
+              month. Reach them all and the tier structure decides their 50% / 75% / 100% exactly as it
+              does today. Miss one and the month pays the figure below &mdash; nothing, unless you set
+              otherwise. Off by default, and saved for <b>{period}</b> onwards until you change it.
+            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+              <input type="checkbox" checked={!!cfg.kpi_gate_enabled}
+                onChange={e => setCfg((c: Record<string, unknown>) =>
+                  ({ ...c, kpi_gate_enabled: e.target.checked }))} />
+              <span style={{ fontSize: 14, fontWeight: 600 }}>
+                Require the selected measures before commission is paid
+              </span>
+            </label>
+          </div>
+
+          <div className="card">
+            <div style={{ fontWeight: 600, marginBottom: 6 }}>Which measures must be reached</div>
+            <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 12 }}>
+              These are the measures <b>your</b> business is scored on. Leave a level blank to mean
+              &ldquo;reach the target set for that measure on the KPI Targets tab&rdquo;.
+            </div>
+            {!gateKpisLoaded && <div style={{ fontSize: 13, color: 'var(--text2)' }}>Loading…</div>}
+            {gateKpisLoaded && gateKpis.length === 0 && (
+              <div style={{ fontSize: 13, color: 'var(--c-fg-92400e)' }}>
+                No measures are defined for this business yet, so there is nothing to gate on. Define
+                them under KPI Definitions first &mdash; until then the gate stays off and pay is
+                unchanged.
+              </div>
+            )}
+            {gateKpis.map(k => {
+              const row = gateRowFor(k.metric_key)
+              return (
+                <div key={k.metric_key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0',
+                                                 borderBottom: '1px solid var(--border)' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', minWidth: 240 }}>
+                    <input type="checkbox" checked={!!row}
+                      onChange={e => toggleGateKpi(k.metric_key, e.target.checked)} />
+                    <span style={{ fontSize: 14 }}>{k.label || k.metric_key}</span>
+                  </label>
+                  <input className="input" type="number" step="0.01" disabled={!row}
+                    value={row && row.threshold !== undefined && row.threshold !== null ? row.threshold : ''}
+                    placeholder={k.target_default ? `target ${k.target_default}` : 'target'}
+                    onChange={e => setGateLevel(k.metric_key, e.target.value)}
+                    style={{ width: 120 }} />
+                  <span style={{ fontSize: 12, color: 'var(--text2)' }}>
+                    {row ? 'must reach this level' : 'not required to qualify'}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="card">
+            <div style={{ fontWeight: 600, marginBottom: 16 }}>What a miss costs, and what counts as a miss</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 20 }}>
+              <Field label="Paid when they do not qualify" value={cfg.kpi_gate_floor_pct ?? ''}
+                onChange={setField('kpi_gate_floor_pct')} suffix="(0 = nothing, 0.50 = half)" />
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text2)',
+                                marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  A measure with no figure for that employee
+                </label>
+                <select className="input" value={cfg.kpi_gate_unmeasured || 'block'}
+                  onChange={e => setCfg((c: Record<string, unknown>) =>
+                    ({ ...c, kpi_gate_unmeasured: e.target.value }))}
+                  style={{ width: 260 }}>
+                  <option value="block">Counts as a miss (recommended)</option>
+                  <option value="skip">Is ignored for that employee</option>
+                </select>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 14, lineHeight: 1.55 }}>
+              A measure nobody has a figure for is always reported as <b>not measured</b> rather than as
+              a score of zero, whichever option you pick. If the gate is switched on but no measure is
+              selected &mdash; or one is selected that this business does not score on &mdash; nobody is
+              withheld anything: the month pays as usual and the unfinished setting is shown on the
+              employee&rsquo;s own commission screen.
+            </div>
           </div>
         </div>
       )}

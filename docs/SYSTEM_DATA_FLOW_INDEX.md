@@ -28170,6 +28170,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-117 | commcalc |
 | COMMCALC-118 | commcalc |
 | COMMCALC-119 | commcalc |
+| COMMCALC-120 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -66641,3 +66642,137 @@ Cross-references: §COMMCALC-118 (the column this scores) § §COMMCALC-86 (the 
 (missing beats wrong on a money gate) § §CORE-66 (a month with no year is not a period) § §4b.1
 (probe an optional column) § §69.7 (a ruling the owner cannot spell) § §CORE-01.5 (the section
 register).
+
+## §COMMCALC-120. QUALIFYING TO BE PAID AT ALL — the per-tenant KPI gate in front of the tier ladder (owner 2026-12-11)
+
+Owner, verbatim: *"a new performance structure will be created which will ale selected kpis to be
+achieved at a certain level to even qualify to get paid the commission , and once they qualify they
+will get their 50% 75% or 100% - this is applicable to Cellfonz r us as kpi but the gate to qualify
+will apply to all as an option if any tenant wants to use it"*.
+
+### §COMMCALC-120.1 The duplicate check, and what was reused
+
+Four questions this gate needs already had homes, and every one of them is dereferenced rather than
+answered again:
+
+| The question | Its existing home | How the gate uses it |
+|---|---|---|
+| Does a measured number clear a declared threshold? | `management_incentive.qualifier_pass` (the DM/manager qualifier gate, §9) | the gate's ONLY comparator; its `{metric_key, op, threshold}` row shape is deliberately the same so what an operator may write cannot drift |
+| Which `payout_config` row governs this month? | `boost_terms.config_in_force` (§COMMCALC-109) | the gate is read off the governing row, so a declaration carries forward and never backward |
+| What is this KPI's target this month? | `boost_terms.resolve_kpi_targets` | a qualifier with no level of its own means "clear that KPI's own target"; the gate stores no second copy of a target |
+| Which metrics is this tenant scored on? | the tenant's registry through `kpi_failing.resolve_defs` / `router._kpi_defs` (§COMMCALC-119) | a REQUIRED argument: a caller that has not asked the org cannot produce a verdict |
+
+The per-LINE pay gate (`plan_pay_gate`, §6f) is a different question — which matched sale line pays —
+so this is not an extension of it; it is applied to the rep's MONTH after the line engines produced
+it. The KPI met-count ladder (`t100` / `t75` / `t75pct` / `t50pct`) is likewise untouched: the gate can
+only CAP what the ladder produced, never lift it and never re-score it.
+
+### §COMMCALC-120.2 THE CLASS: a gate wired into one of two pay engines is patchwork
+
+Two engines decide a rep's month here. The KPI-tier engine multiplies `subtotal × tier`
+(`calculator.calc_rep_commissions`); the Commission-Plan engine's payout REPLACES that subtotal in
+`router._apply_engine_components_to_row`, where the ladder's `tier` never reached it. A gate applied
+at the tier alone would have gated the Boost-shaped tenant and quietly paid every plan tenant in full
+— the owner's *"will apply to all as an option"* broken for exactly the tenants that would adopt it
+next. So the verdict is computed ONCE per rep in the calculator (both of its branches, including the
+plan-mode skeleton rows that already carry `kpi_values` informationally), written on the row, and the
+plan path dereferences `kpi_gate.row_multiplier(row)` — the stamp, never a second decision.
+
+### §COMMCALC-120.3 One home, and the rules it enforces
+
+`backend/app/modules/commcalc/kpi_gate.py` (PURE; stdlib + the two one-homes above, the comparator
+imported inside its function because `management_incentive` → `commission_engine` → `calculator` →
+here is a cycle at module scope):
+
+- `policy(cfg)` — the declaration: `kpi_gate_enabled`, `kpi_gate_metrics`, `kpi_gate_unmeasured`,
+  `kpi_gate_floor_pct` (migration **1158**). A qualifier with no `metric_key` is `dropped` and
+  reported; one metric named twice is ONE gate.
+- `verdict(policy, values, targets, defs)` — `{applies, qualified, incomplete, reason, multiplier,
+  floor, rows[], failed[], unmeasured[], unmeasured_posture}`.
+- `gated_tier(tier, verdict)` — the ONE place the gate becomes money.
+- `stamp(row, verdict)` / `row_multiplier(row)` / `sentence(row)` / `drop_unsupported_fields(rows, probe)`.
+- `unscored(policy, reason)` — straight-line mode scores no KPI for anybody, so a gate declared
+  beside it is reported on the row and withholds nothing, rather than zeroing a payroll off
+  measurements never taken.
+
+**THE TWO KINDS OF "CANNOT ANSWER" PULL IN OPPOSITE MONEY DIRECTIONS, and are named apart:**
+
+- **The rep's number did not arrive** (`unmeasured`) → FAILS CLOSED, the posture every sibling gate
+  here already uses (`daily_incentive._gate`, the MI qualifiers). A tenant may declare `'skip'`
+  instead. Either way the metric is reported as not measured, never as a measured zero (§19.28).
+- **The declaration is unfinished** (`incomplete`) — switched on with no qualifier, or naming a metric
+  this tenant does not score on, or one with neither level nor target → withholds NOTHING, names what
+  is missing, and is an administrator's item. Withholding a month because a config row was half-written
+  is §COMMCALC-81's "a missed gate is not a zero" wearing an admin's hat.
+
+### §COMMCALC-120.4 Inert until declared, for every tenant
+
+`kpi_gate_enabled` defaults false, so every stored payout is unchanged: `applies` is False, the tier is
+returned untouched, `row_multiplier` is 1.0 and NO gate column is written at all. Nothing in the home
+names a tenant, a carrier or a KPI (RULE TWO, locked); the qualifiers name the tenant's own metric keys,
+and the settings editor's picker is served from `GET /commcalc/carrier-kpi-metrics`'s new `scored` list —
+the PAY ENGINE's own `_kpi_defs` resolution, so the picker can never offer a metric the engine does not
+score, and a tenant with an empty registry (which is still scored, on the built-ins) is not offered an
+empty list.
+
+### §COMMCALC-120.5 The employee-grain actual that reached nobody
+
+`commcalc.kpi_actual.scope` has allowed `'rep'` since migration **853** and `POST /kpi-actuals` has
+always written it, but every reader dropped the rep rows (`router._kpi_actuals_by_store` skips
+`scope != 'store'`). A KPI measured PER PERSON — the owner's "unlock health check" — could therefore be
+typed in, stored, and move nothing. `router._kpi_actuals_by_rep` is the sibling reader; the calculator
+merges it OVER the store map per rep, so a person's own measurement wins over their store's roll-down
+and a rep with none is byte-identical. `rep_kpi_values` consults `actuals` only for a metric with no
+rep-grain column, so this feeds a hand-entered metric and is correctly ignored for a fed one.
+
+### §COMMCALC-120.6 What a rep is told, and where
+
+The gate's reason travels with the tier answer: `plan_tier_targets.tier_display(..., gate_row=...)`
+carries a `gate` block whose words are the ones the engine wrote (`kpi_gate.sentence`), and
+`frontend/src/lib/tierDisplay.ts` `gateNote` / `gateWithheld` READ it — the browser composes nothing.
+The rep's own Incentive Earned card prints it under the figure, and the employee-facing payout document
+(`payout_structure.build_boost_doc`) states the requirement, its levels and what a miss costs, derived
+from the same declaration. The three verdict columns are on `payout_audience.EMPLOYEE_REP_ROW_FIELDS`:
+a rep whose month paid nothing is entitled to be told what did it.
+
+### §COMMCALC-120.7 Surfaced, probed, and admin-only
+
+- Migration 1158 is additive and **money-touching, so it is not applied by an agent**. The code degrades
+  until it lands: `_apply_new_engines` drops the stamp through the writer's existing probe (asked only
+  when a row carries one, so no tenant pays a round trip for a gate they have not declared), and
+  `rep_tier_targets` reads the verdict in a SEPARATE try — not three more columns on the tier select,
+  which would have cost every tenant their tier display until the migration ran, and not a column
+  ladder (§19.33): there is no narrower retry of the same question.
+- `PUT /commcalc/config/{period}` now requires `_require_commission_admin` **when the body touches a
+  gate column** — switching the gate on can take a rep's whole month to $0.00, which is the same class
+  of write as `pay_disabled` (mig 201). Every other field keeps the posture it had.
+
+### §COMMCALC-120.8 Locked
+
+`backend/harness_kpi_gate.py` (54 checks, the money driven through the REAL engine for a Boost-shaped
+and a plan-shaped tenant) and `backend/harness_kpi_gate_lock.py` (41 checks) fail the build if: a second
+module reads the gate columns or into the stored verdict; either engine stops dereferencing it; the home
+grows its own comparator or a second copy of its posture words; a tenant or KPI word appears in its code;
+the employee document stops describing it; or the three verdict columns leave the employee allow-list.
+`backend/tests/unit/test_kpi_qualification_gate.py` (19) and
+`backend/tests/integration/test_kpi_gate_declaration_endpoint.py` (10) hold it for three tenants each.
+
+### §COMMCALC-120.9 What this does NOT do
+
+- It does not decide the trade-in or unlock-health-check KPI themselves: those are declared, dated and
+  locked in §COMMCALC-119 (`tradein`, `unlockhealth`, effective January 2027, migration 1159). This gate
+  names metric keys and cares nothing for which they are.
+- It does not read `kpi_assessment` (§COMMCALC-100): the owner chose "reports only, pay unchanged" there,
+  so a person declared NOT assessed on KPIs is still gated if their tenant declares a gate. That is the
+  owner's to change, not a refactor's side effect — **reported, not assumed**.
+- It does not move `t100` / `t75`. With an 8th and 9th measured KPI, "7 of 9" is a different bar from
+  "7 of 7"; the thresholds are config and the owner has been told.
+
+### §16–18 CROSS-REFERENCES
+
+§9 (the manager qualifier gate whose comparator this reuses) § §6f (the per-line pay gate, a different
+question) § §COMMCALC-81 (a missed gate is not a zero) § §COMMCALC-100 (who is assessed on KPIs — not
+read here, deliberately) § §COMMCALC-109 (which config row governs a month) § §COMMCALC-116 (the one
+composed tier answer this gate now travels with) § §COMMCALC-119 (the dated KPI declarations the gate
+may name) § §19.28 (a missing measurement is no_data, never a zero) § §19.33 (why this is not a column
+ladder) § §CORE-01.5 (the section register).

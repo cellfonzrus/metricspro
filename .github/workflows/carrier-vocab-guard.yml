@@ -1632,6 +1632,10 @@ on:
       - "backend/app/modules/commcalc/kpi_failing.py"
       - "backend/harness_boost_terms.py"
       - "backend/harness_boost_terms_lock.py"
+      - "backend/harness_kpi_gate.py"
+      - "backend/harness_kpi_gate_lock.py"
+      - "backend/app/modules/commcalc/kpi_gate.py"
+      - "database/migrations/1158_kpi_qualification_gate.sql"
       - "backend/harness_trade_in_basis.py"
       - "backend/app/modules/commcalc/trade_in_basis.py"
       - "database/migrations/1075_trade_in_basis_config.sql"
@@ -2601,6 +2605,12 @@ jobs:
       - name: Run the Ready App basis lock (which basis is IN FORCE for a period has ONE home and the pay engine dereferences it; a declared policy stands until it is changed instead of evaporating the next month; a blank column is not a declaration and a typo is reported rather than obeyed; no closed month before the declaration is re-scored — defect measured 2026-11-29, index §COMMCALC-86)
         working-directory: backend
         run: python3 harness_ready_app_basis_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the KPI qualification gate proof (a tenant may require selected KPIs at declared levels before ANY commission is paid, and the tier ladder then decides 50/75/100 unchanged; OFF until declared, so every stored payout is byte-identical; a rep whose number never arrived fails CLOSED while an unfinished declaration withholds nothing and says what is missing; both pay engines gated, each tenant on its own declared metrics — owner 2026-12-11, index §COMMCALC-120)
+        working-directory: backend
+        run: python3 harness_kpi_gate.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the KPI qualification gate lock (the gate has ONE home; the KPI-tier engine AND the plan path both dereference it; one comparator — the manager qualifier gate's — and no second copy of its posture words or its floor; no tenant or KPI word in its code and the tenant's own metric set is a required argument; the employee document states it and the rep may read why their month paid nothing — index §COMMCALC-120)
+        working-directory: backend
+        run: python3 harness_kpi_gate_lock.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the KPI-assessment lock (who is assessed on rep KPIs has ONE home and all six judging surfaces dereference it; no money path reads it, because the owner chose reports only; the roster reaches a pay row through the DECLARED same-person chain and never a fuzzy match; silence assesses everybody and a declaration that reaches nobody is reported — owner ruling 2026-12-05, index §COMMCALC-100)
         working-directory: backend
         run: python3 harness_kpi_assessment_lock.py | tee -a "$GITHUB_STEP_SUMMARY"

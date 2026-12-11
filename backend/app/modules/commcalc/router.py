@@ -69,7 +69,8 @@ from app.modules.commcalc import entitlement_coverage_drilldown as _ecdd   # 202
 from app.modules.commcalc import exec_month_drilldown as _emdd   # 2026-10-26 — THE executive-month family's drill declaration (index §CORE-17.3q; declaration only, pure)
 from app.modules.commcalc import sales_margin_drilldown as _smdd   # 2026-10-26 — THE sales-and-margin family's drill declaration (index §CORE-17.3r; declaration only, pure)
 from app.modules.commcalc import month_focus as _mfocus   # 2026-10-09 — the month's declared focus and the weekly check-in (index §63)
-from app.modules.commcalc import kpi_failing as _kpi_failing  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
+from app.modules.commcalc import kpi_failing as _kpi_failing
+from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KPI qualification gate: does this rep qualify to be paid at all (index §COMMCALC-120; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _bt   # 2026-10-05 — THE Boost engine's resolved terms + KPI bars (one home; pure)
 from app.modules.commcalc import zero_sales as _zs   # 2026-09-22 — zero-sales states/runs/alerts (pure)
 from app.modules.commcalc import weekly_review as _wrev   # 2026-11-16 — the Monday review pack (pure)
@@ -16854,7 +16855,12 @@ def _probe_rep_comm_engine_cols(client, org_id):
     write exactly the same column set. Returns {col_name: bool}."""
     cols = {}
     for c in ("residual_installment_comm", "installment_comm_sale", "plan_comm", "plan_name",
-              "carrier_statement_comm", "setup_fee_comm"):
+              "carrier_statement_comm", "setup_fee_comm",
+              # THE GATE'S RECORD (mig 1158, §COMMCALC-120) — probed like every other optional column,
+              # so the pay write cannot 400 between the merge and the migration being applied. SPLAT,
+              # not `tuple + tuple`: the round-trip ratchet reads a literal tuple as fixed cost, and a
+              # BinOp iterable would read this fixed probe as a query per item.
+              *_kpi_gate.ROW_FIELDS):
         try:
             client.schema('commcalc').table('rep_commissions').select(c).limit(1).execute()
             cols[c] = True
@@ -16944,7 +16950,14 @@ def _apply_engine_components_to_row(row, ks, inst_by_rep, sale_inst_by_rep, stmt
         # `subtotal` = this plan's own payout. In plan mode `tier` is stored as 1.0 / 'plan', so the
         # row's identity total_payout = subtotal x tier + installments holds exactly.
         row["subtotal"] = safe_float(pv["amount"])
-        base = safe_float(pv["amount"])                       # a plan REPLACES the spiff subtotal
+        # THE QUALIFICATION GATE REACHES THE PLAN ENGINE TOO (owner 2026-12-11: *"the gate to qualify
+        # will apply to all as an option if any tenant wants to use it"*). A plan REPLACES the spiff
+        # subtotal, so the KPI ladder's `tier` never reached a plan rep and the gate has to be applied
+        # where the plan amount lands. The verdict is NOT re-decided here — `kpi_gate.row_multiplier`
+        # reads the stamp the engine already wrote on this row, and returns 1.0 for every row the gate
+        # never touched (which is every row of every tenant that has not declared one). The row's own
+        # identity still holds: the calculator wrote the same multiplier into `tier`.
+        base = safe_float(pv["amount"]) * _kpi_gate.row_multiplier(row)   # a plan REPLACES the spiff subtotal
     else:
         base = safe_float(row.get("total_payout"))            # keep the standard calc
     row["total_payout"] = round(base + inst + sale_inst, 2)   # plan + raw_mi + sale installments
@@ -17063,6 +17076,20 @@ def _apply_new_engines(client, org_id, period, comms, carrier_mode='boost', noti
     per-rep amounts (their `by_rep` is computed before, and independent of, the ledger write), and a one-rep
     button never writes another rep's ledger rows.
     """
+    # ── THE GATE'S RECORD WAITS FOR ITS COLUMN; THE GATE ITSELF DOES NOT (§COMMCALC-120) ─────────
+    # This function is already where both writers (the full run and `POST /recompute-rep`) shape the
+    # row to the columns `rep_commissions` actually has, so the gate's stamp is dropped HERE rather
+    # than at two insert sites. Code deploys on merge and migration 1158 is applied by hand: between
+    # the two, an insert carrying `kpi_gate_*` would 400 the whole pay write. The MONEY is already
+    # gated (the calculator wrote the capped `tier` and the gated `total_payout`); only the record of
+    # why has to wait. An unreadable probe drops the stamp — never the other way round.
+    # The probe costs one round trip per column, so it is only asked when a row actually carries the
+    # stamp — i.e. only for a tenant that has declared a gate. Every other tenant pays nothing.
+    if any(f in r for r in (comms or ()) if isinstance(r, dict) for f in _kpi_gate.ROW_FIELDS):
+        try:
+            _kpi_gate.drop_unsupported_fields(comms, _probe_rep_comm_engine_cols(client, org_id))
+        except Exception:
+            _kpi_gate.drop_unsupported_fields(comms, {})
     try:
         from app.modules.commcalc import installment_engine, commission_engine
         inst_by_rep = {}
@@ -17453,6 +17480,11 @@ def _calc_inputs(client, org_id, period):
            # Measured values for registry metrics no carrier feed fills (commcalc.kpi_actual, store
            # grain). EMPTY platform-wide as at 2026-09-26, so inert until a tenant enters one.
            'kpi_actuals': _kpi_actuals_by_store(client, org_id, period),
+           # THE SAME TABLE AT EMPLOYEE GRAIN (§COMMCALC-120). `kpi_actual.scope` has allowed 'rep'
+           # since mig 853 and the store-grain reader above drops every such row, so a KPI measured
+           # PER PERSON could be saved and reach no reader. A person's own value wins over their
+           # store's roll-down inside the calculator. Empty today → byte-identical.
+           'kpi_actuals_rep': _kpi_actuals_by_rep(client, org_id, period),
            # WHICH READY APP BASIS THE OWNER HAS DECLARED, over EVERY period he has declared one in —
            # not just this month's row (defect measured 2026-11-29; index §COMMCALC-86). `cfg` above is
            # the ONE row for the period being calculated, and `kpi_boostapp_basis` is a POLICY rather
@@ -19880,8 +19912,18 @@ def get_config(period: str, org_id: str = "00000000-0000-0000-0000-000000000001"
             "_declared_in": answer["declared_in"], "_period": answer["period"]}
 
 @router.put("/config/{period}")
-def save_config(period: str, config: dict, org_id: str = "00000000-0000-0000-0000-000000000001"):
+def save_config(period: str, config: dict, org_id: str = "00000000-0000-0000-0000-000000000001",
+                authorization: str = Header(None)):
     client = sb()
+    # ── THE QUALIFICATION GATE IS A MONEY POSTURE, SO ITS WRITE IS ADMIN-ONLY (§COMMCALC-120) ─────
+    # Switching the gate on can take a rep's whole month to $0.00, which is the same class of decision
+    # as `pay_disabled`, and that write has been admin-only since mig 201. Only the GATE columns are
+    # gated here: the rest of this editor keeps the posture it has always had, so no existing save
+    # starts refusing. `_require_commission_admin` degrades OPEN for an unresolvable caller (RBAC off /
+    # the house admin / the auto-calc poller), exactly as every other money-posture write does.
+    if any(k in (config or {}) for k in (_kpi_gate.COL_ENABLED, _kpi_gate.COL_METRICS,
+                                         _kpi_gate.COL_UNMEASURED, _kpi_gate.COL_FLOOR)):
+        _require_commission_admin(authorization, org_id)
     # ONE config row per month. The upsert keys on (org_id, period), so saving under '2026-07' when
     # 'July 2026' already exists made a SECOND rate row for the same month — and `get_config` reads
     # with `_pvariants(...).limit(1)`, so which rates the calculation used would come down to row
@@ -35796,8 +35838,37 @@ def _kpi_actuals_by_store(client, org_id, period):
     return out
 
 
+def _kpi_actuals_by_rep(client, org_id, period):
+    """`commcalc.kpi_actual` for this org + period at REP grain → {REP_NAME(UPPER): {metric_key: value}}.
+
+    THE SIBLING THE STORE-GRAIN READER ABOVE NEVER HAD. `scope` has been 'store' | 'rep' since mig 853
+    and `POST /kpi-actuals` has always been able to write either, but every reader dropped the rep rows
+    — so a KPI a tenant measures per PERSON (the owner's "unlock health check", 2026-12-11) could be
+    typed in, stored, and move nothing. The calculator merges this OVER the store map for each rep, so
+    a person's own measurement wins over their store's roll-down and a rep with none is unaffected.
+
+    Org-scoped and period-scoped (both spellings), `{}` on any error or missing table: a KPI nobody fed
+    must read as `no_data`, never as a zero the rep failed."""
+    out = {}
+    try:
+        rows = (client.schema('commcalc').table('kpi_actual')
+                .select('scope,entity,metric_key,value')
+                .eq('org_id', org_id).in_('period', _pvariants(period)).execute().data) or []
+    except Exception:
+        return out
+    for r in rows:
+        if str(r.get('scope') or '').strip().lower() != 'rep':
+            continue
+        ent = str(r.get('entity') or '').strip().upper()
+        mk = str(r.get('metric_key') or '').strip()
+        if not ent or not mk:
+            continue
+        out.setdefault(ent, {})[mk] = r.get('value')
+    return out
+
+
 @router.get("/carrier-kpi-metrics")
-def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID):
+def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period: str = ""):
     """KPI metric definitions for the org (optionally a carrier). Falls back to the built-in defaults as
     rows if migration 060 isn't applied yet, so the UI always has something to show."""
     try:
@@ -35823,15 +35894,28 @@ def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID):
         # screen showing "met 3 of 7" can say which of those are the rep's own numbers.
         r["grain"] = _kpi_failing.grain_of(k)
         r["rep_columns"] = list(_kpi_failing.REP_DLAR_COLUMNS.get(k) or ())
-    # CAN THIS TENANT DATE A METRIC YET (migration 1159)? Probed per column through the one reading
-    # rule (§4b.1) rather than inferred from a row, so the answer is right for an org with no rows and
-    # cannot be confused by a row that simply has no date. A screen that cannot offer the field must
-    # say so instead of silently dropping what the user typed.
+    # WHICH METRICS THIS TENANT IS ACTUALLY SCORED ON (§COMMCALC-120). `metrics` above is the registry
+    # as stored, which is EMPTY for a tenant that has declared none — and such a tenant is still scored,
+    # on the built-in set, because `_kpi_defs` falls back to it. A surface that must offer "the KPIs you
+    # may gate commission on" therefore cannot read `metrics`: it would offer nothing to the very tenant
+    # the gate is being built for. This is the pay engine's OWN resolution, dereferenced, so the picker
+    # and the paid score can never name different metrics.
+    # ...AND IN WHICH MONTH (§COMMCALC-119). `period` is optional and empty means the whole set, so the
+    # KPI-definitions editor still sees a metric that has not started yet; a caller editing ONE month
+    # (the gate's picker) passes it and is offered only what that month actually scores — never a
+    # metric the engine would not count for the month being declared.
+    _scored = _kpi_defs(org_id, carrier_id or _kpi_carrier_id(sb(), org_id), period or None)
+    # CAN THIS TENANT DATE A METRIC YET (migration 1159, §COMMCALC-119)? Probed per column through the
+    # one reading rule (§4b.1) rather than inferred from a row, so the answer is right for an org with
+    # no rows and cannot be confused by a row that simply has no date. A screen that cannot offer the
+    # field must say so instead of silently dropping what the user typed.
     _kpi_tbl = lambda: sb().schema('commcalc').table('carrier_kpi_metric')
     dated = 'effective_from' in _ct.present_columns(
         _kpi_tbl, lambda q: q.eq('org_id', org_id), ('effective_from',))
     return {"metrics": rows, "ready": True, "dated_ready": dated,
-            "default_carrier": _KPI_DEFAULT_CARRIER}
+            "default_carrier": _KPI_DEFAULT_CARRIER,
+            "scored": [{"metric_key": k, "label": l, "payout_config_col": c, "target_default": d}
+                       for (k, l, c, d) in _scored]}
 
 
 class SaveCarrierKpiMetricIn(LaxModel):
@@ -57003,6 +57087,25 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
         # ladders are the point of this endpoint and they do not depend on these two columns.
         print(f"WARN rep-tier-targets stored tier unavailable: {type(_e).__name__}: {_e}")
 
+    # ── AND THE GATE'S VERDICT, WHICH CAPPED THAT TIER (§COMMCALC-120) ───────────────────────────
+    # A SEPARATE read, not three more columns on the one above, and NOT a column ladder: there is no
+    # narrower retry of the same question anywhere here (the pattern §19.33 forbids). These columns
+    # arrive with migration 1158 and are applied by hand, so asking for them in the select above
+    # would make the whole tier read raise until it lands and cost every tenant their tier display
+    # for a question the gate has nothing to do with. Unreadable → nobody is told a gate withheld
+    # anything, which is the truth for every tenant that has not declared one.
+    try:
+        for _row in (client.schema("commcalc").table("rep_commissions")
+                     .select("epay_salesperson,storeops_name,"
+                             "kpi_gate_qualified,kpi_gate_multiplier,kpi_gate_detail")
+                     .eq("org_id", org_id).in_("period", _pvariants(period)).execute().data or []):
+            for _k in (_row.get("epay_salesperson"), _row.get("storeops_name")):
+                _kk = str(_k or "").strip().upper()
+                if _kk and _kk in _stored_tier:
+                    _stored_tier[_kk] = {**_stored_tier[_kk], **_row}
+    except Exception as _e:
+        print(f"WARN rep-tier-targets gate verdict unavailable: {type(_e).__name__}: {_e}")
+
     out_reps, ladders_by_plan, disagreements = [], {}, []
     for r in _by_rep:
         pid = str(r.get("plan_id") or "")
@@ -57096,7 +57199,7 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
         # ★ THE ONE COMPOSED ANSWER, stamped here so no surface composes its own (§COMMCALC-116) ★
         _sv = _stored_tier.get(str(r.get("rep") or "").strip().upper()) or {}
         row["tier_display"] = _tier_targets.tier_display(
-            row, stored_tier=_sv.get("tier"), tier_source=_sv.get("tier_source"))
+            row, stored_tier=_sv.get("tier"), tier_source=_sv.get("tier_source"), gate_row=_sv)
         out_reps.append(row)
 
     # THE MANAGER'S HALF (owner, 2026-12-02): 12 of 35 reps silently drawing x1.00 is a management
