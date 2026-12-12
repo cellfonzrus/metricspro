@@ -19,6 +19,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Header, Request, BackgroundTasks
+from app.core import acting_actor as _acting   # §CORE-79 one home
 from app.core.database import get_supabase, get_supabase_admin
 from app.core.config import settings
 from app.core.schemas import StrictModel, LaxModel
@@ -2361,7 +2362,10 @@ def upsert_failure_kind_doc(body: UpsertFailureKindDocIn, authorization: str = H
     kind = (body.kind or "").strip().lower()
     if not kind:
         raise HTTPException(422, "kind is required")
-    row = {"org_id": ORG_ID, "kind": kind, "updated_by": (body.updated_by or None),
+    # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+    row = {"org_id": ORG_ID, "kind": kind,
+           "updated_by": _acting.audited_actor(claimed=body.updated_by,
+                                               authorization=authorization),
            "updated_at": datetime.now(timezone.utc).isoformat()}
     for f in (*_KIND_DOC_FIELDS, "is_active"):
         if f in body.model_fields_set:

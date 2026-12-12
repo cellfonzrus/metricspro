@@ -6,6 +6,7 @@ in commcalc.* (migration 029).
 """
 from typing import Any
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, BackgroundTasks, Header
+from app.core import acting_actor as _acting   # §CORE-79 one home
 from app.core.database import get_supabase
 from app.core import upload_format as _upload_format
 from app.core.config import settings
@@ -2051,7 +2052,8 @@ def verify_store(payload: VerifyStoreIn, org_id: str = ORG_ID):
         "org_id": org_id, "close_date": date, "store_code": code,
         "store_name": payload.store_name,
         "verified": bool(payload.verified),
-        "verified_by": payload.verified_by,
+        # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored — this row is the DM cash verification
+        "verified_by": _acting.audited_actor(claimed=payload.verified_by),
         "verified_at": _now() if payload.verified else None,
         "dm_store_cash": payload.dm_store_cash, "dm_store_cc": payload.dm_store_cc,
         "dm_epay_cash": payload.dm_epay_cash, "dm_epay_cc": payload.dm_epay_cc,
@@ -12553,7 +12555,10 @@ def put_envelope_config(payload: PutEnvelopeConfigIn, org_id: str = ORG_ID, auth
            "order_preference": (payload.order_preference or "oldest_first").strip().lower(),
            # BUG FIX 2026-08-07 (mig 510) — explicit opt-IN only; default false, never inferred true.
            "require_photo_if_cash": payload.require_photo_if_cash is True,
-           "updated_by": (payload.updated_by or _caller_email(client, authorization) or None),
+           # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+           "updated_by": _acting.audited_actor(
+               claimed=payload.updated_by, authorization=authorization)
+           or _caller_email(client, authorization) or None,
            "updated_at": _now()}
     if row["commission_cadence"] not in ("daily", "weekly", "biweekly", "monthly"):
         raise HTTPException(400, "commission_cadence must be daily|weekly|biweekly|monthly")

@@ -7,6 +7,7 @@ from typing import Any, Optional
 from datetime import datetime, timezone, timedelta, date as _date
 from fastapi import APIRouter, Body, HTTPException, Header, BackgroundTasks, Response
 from fastapi.concurrency import run_in_threadpool   # SEV-1 2026-07-30: slow sync work (the AI document reader) MUST hop off the event loop
+from app.core import acting_actor as _acting   # §CORE-79 one home
 from app.core.database import get_supabase
 # The SHARED outbound-AI guard (migs 972/983): the ONE decision function + its ONE I/O seam.
 # Imported, never re-implemented — a private copy of "who may spend the key" is the defect
@@ -3725,7 +3726,8 @@ def upload_store_lease_doc(body: StoreLeaseDocIn, authorization: str = Header(de
     row = {"org_id": org_id, "store_code": store_code, "doc_kind": doc_kind,
            "storage_path": path, "file_name": str(body.file_name or "")[:200] or None,
            "content_type": ctype, "size_bytes": size,
-           "uploaded_by": str(body.uploaded_by or "")[:120] or None}
+           # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+           "uploaded_by": _acting.audited_actor(claimed=body.uploaded_by)}
     r = sb().table("store_document").insert(row).execute()
     saved = (r.data[0] if r.data else row)
     saved.pop("storage_path", None)         # path never echoed — downloads go by id via doc-url
@@ -4061,7 +4063,8 @@ def upload_insurance_policy_doc(body: PolicyDocIn, authorization: str = Header(d
     row = {"org_id": org_id, "policy_id": policy_id, "doc_kind": _lease.POLICY_DOC_KIND,
            "storage_path": path, "file_name": str(body.file_name or "")[:200] or None,
            "content_type": ctype, "size_bytes": size,
-           "uploaded_by": str(body.uploaded_by or "")[:120] or None}
+           # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+           "uploaded_by": _acting.audited_actor(claimed=body.uploaded_by)}
     r = sb().table("store_document").insert(row).execute()
     saved = (r.data[0] if r.data else row)
     saved.pop("storage_path", None)         # path never echoed — downloads go by id via doc-url
@@ -10231,7 +10234,8 @@ def put_payroll_tax_config(body: PayrollTaxConfigIn, authorization: str = Header
     sent = body.model_fields_set
     fields = {k: getattr(body, k) for k in _PAYEX_TAX_FIELDS if k in sent}
     row = {**fields, "updated_at": datetime.now(timezone.utc).isoformat(),
-           "updated_by": body.updated_by or "admin"}
+           # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+           "updated_by": _acting.audited_actor(server_label="admin", claimed=body.updated_by)}
     existing = (sb().table("payroll_tax_config").select("id").eq("org_id", org_id).limit(1).execute().data or [])
     if existing:
         sb().table("payroll_tax_config").update(row).eq("id", existing[0]["id"]).eq("org_id", org_id).execute()
@@ -10286,7 +10290,9 @@ def create_payroll_expense_item(body: PayrollExpenseItemIn, authorization: str =
            "rate_or_amount": float(body.rate_or_amount or 0),
            "wage_cap": (None if body.wage_cap in (None, "") else float(body.wage_cap)),
            "scope": scope, "enabled": bool(body.enabled),
-           "sort_order": int(body.sort_order or 0), "updated_by": body.updated_by or "admin"}
+           "sort_order": int(body.sort_order or 0),
+           # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+           "updated_by": _acting.audited_actor(server_label="admin", claimed=body.updated_by)}
     try:
         r = sb().table("payroll_expense_item").insert(row).execute()
     except Exception as e:
@@ -10310,7 +10316,8 @@ def update_payroll_expense_item(item_id: str, body: PayrollExpenseItemIn, author
     if "wage_cap" in fields and fields["wage_cap"] in ("", None):
         fields["wage_cap"] = None
     fields["updated_at"] = datetime.now(timezone.utc).isoformat()
-    fields["updated_by"] = body.updated_by or "admin"
+    # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+    fields["updated_by"] = _acting.audited_actor(server_label="admin", claimed=body.updated_by)
     sb().table("payroll_expense_item").update(fields).eq("id", item_id).eq("org_id", org_id).execute()
     return {"ok": True}
 

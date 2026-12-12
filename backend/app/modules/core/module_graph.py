@@ -43,6 +43,44 @@ from __future__ import annotations
 SCHEMA = 1
 
 FACTS: dict[str, dict] = {
+    # ── §CORE-79 (access probe run 347, 2026-12-12) — WHO DID THIS, on an audited row ────────────
+    'audit_actor': {
+        "question": 'WHO DID THIS, ON A ROW THAT RECORDS IT? Three answers lived in this codebase '
+                    'and none of them was reliably the human who acted. HR wrote whatever its '
+                    'caller handed it, and the caller handed it a field THE BROWSER COMPUTED, so '
+                    'the onboarding history — documents verified, a compliance block OVERRIDDEN, a '
+                    'signed form deleted — was a string anybody who could reach the route could '
+                    'type, printed back on the screen as "by {actor}". The commission one home '
+                    '(§19.34) resolved the EFFECTIVE identity, which under admin "view as '
+                    'employee" is the IMPERSONATED EMPLOYEE, although core/router._uid_from_token '
+                    'already declared that the audit trail must take the REAL human. And the '
+                    'onboarding wizard resolved the same question a third time. The middleware has '
+                    'ALREADY verified and published the real login on every authenticated path; '
+                    'this home is that published fact, read once. A value that arrived in the '
+                    'request can never be the record (it is accepted only to be ignored), and the '
+                    'only non-uid value that may be stored is a label the ROUTE chose in code, for '
+                    'the case where no human resolves at all — the public onboarding token portal, '
+                    'cron, automation. §19.34 is kept whole: a uid or None, never a sentinel.',
+        "homes": [
+            "app/core/acting_actor.py"
+        ],
+        "index": [
+            "CORE-79"
+        ],
+        "locks": [
+            "harness_audit_actor_one_home.py"
+        ],
+        "callers": {
+            'app/modules/hr/router.py': ('audited_actor',),
+            'app/modules/commcalc/router.py': ('_acting', 'acting_actor'),
+            'app/modules/core/onboarding.py': ('acting_actor',),
+            'app/modules/core/router.py': ('_acting',),
+            'app/modules/helpdesk/router.py': ('_acting',),
+            'app/modules/storeops/router.py': ('_acting',),
+            'app/modules/closing/router.py': ('_acting',),
+            'app/modules/storevisit/router.py': ('_acting',),
+        },
+    },
     # ── §COMMCALC-120 (owner 2026-12-11) — qualifying to be PAID AT ALL ──────────────────────────
     'kpi_qualification_gate': {
         "question": 'DOES THIS REP QUALIFY TO BE PAID COMMISSION AT ALL THIS MONTH, AND WHAT DOES A '

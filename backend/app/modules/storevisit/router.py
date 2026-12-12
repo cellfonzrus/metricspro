@@ -7,6 +7,7 @@ only the storage PATH, served to the UI as a short-lived signed URL. Tables live
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Header, BackgroundTasks
+from app.core import acting_actor as _acting   # §CORE-79 one home
 from app.core.database import get_supabase
 # The ONE dialect module for a vendor order API. WHICH dialect a vendor speaks is a config value
 # read through supply/order_transport, never a name decided here (RULE TWO).
@@ -862,8 +863,9 @@ def signoff(visit_id: str, payload: SignoffIn, org_id: str = ORG_ID,
     """Record a rep or DM sign-off on the agreed action plan."""
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Recording a store-visit sign-off")
-    who = (payload.who or "").lower()
-    name = payload.name or ""
+    who = (payload.who or "").lower()            # a ROLE SELECTOR ('rep'/'dm'), not an identity
+    # §CORE-79: who SIGNED is the human the middleware verified, never the name the browser typed.
+    name = _acting.audited_actor(claimed=payload.name, authorization=authorization)
     if who not in ("rep", "dm"):
         raise HTTPException(400, "who must be 'rep' or 'dm'")
     pre = "plan_rep" if who == "rep" else "plan_dm"

@@ -1711,10 +1711,15 @@ def inventory_preview(c, org_id, variant=""):
 # 6. ROUTES  (mounted under /api/v1/core/onboarding by core/router.py)
 # ══════════════════════════════════════════════════════════════════════════════════════════════
 def _actor(authorization: str, org_id: str) -> str:
-    """Best-effort attribution for a skip/acknowledge. Never gates — this is a label, not a right."""
+    """Best-effort attribution for a skip/acknowledge. Never gates — this is a label, not a right.
+
+    §CORE-79: WHO is asked of the platform one home (`app.core.acting_actor.caller_uid`, the REAL
+    human, impersonation-proof) rather than resolved here a third time. This function keeps its own
+    stored SHAPE — an email / employee id, which is what `onboarding_state.actor` has always held —
+    so no stored value changes meaning; only the identity behind it is now the right one."""
     try:
-        from app.modules.core.router import _uid_from_token
-        uid = _uid_from_token(authorization)
+        from app.core import acting_actor
+        uid = acting_actor.caller_uid(authorization)
         if not uid:
             return ""
         rows = (sb().schema("storeops").table("app_users").select("email,employee_id")
