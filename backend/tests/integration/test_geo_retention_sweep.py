@@ -256,7 +256,7 @@ def test_W4_the_store_visit_writer_stamps_it_too(monkeypatch):
     monkeypatch.setattr(sr, "_geo_stamp_present", lambda rel: True)
     monkeypatch.setattr(sr, "_punch_policy_row", lambda org: ({PUNCH["policy_column"]: 45}, True))
     monkeypatch.setattr(sr, "_store_pin_row", lambda org, code: {})
-    cols = vr._visit_geo_columns(HOUSE, "B-1", 40.1, -74.9, 10)
+    cols = vr._visit_geo_columns(HOUSE, _sgeo.KIND_STORE_VISIT, "B-1", 40.1, -74.9, 10)
     assert cols[VISIT["stamp"]] == R.purge_after(days=45)
 
 

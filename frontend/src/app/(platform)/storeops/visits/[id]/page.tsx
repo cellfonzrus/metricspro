@@ -20,6 +20,53 @@ const CATS: [string, string][] = [
   ['supplies', 'Supplies'], ['accessories', 'Accessories'], ['general', 'Other'],
 ]
 
+// A labelled field. Declared ONCE at module scope rather than inside the page: a component created
+// during render is a new component type every render, which resets its state and is what
+// `react-hooks/static-components` was flagging on every use of it here.
+function Info({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div><div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase', fontWeight: 600 }}>{label}</div><div style={{ fontSize: 14, marginTop: 2 }}>{children}</div></div>
+  )
+}
+
+// ── where ONE END of a visit happened, as a manager reads it ─────────────────────────────────────
+// Coordinates are a LINK to a map and the verdict is WORDS, not a colour: "away from the store" is
+// something to look into, not a verdict on a person, and every `unverified_*` says plainly that
+// nobody can tell from this data (the honesty posture of index §23/§STOREOPS-04).
+//
+// A non-manager's read arrives with the coordinates stripped by the API (where a person was is
+// personal data, index §23.5) and the verdict intact, so this renders the sentence without the link
+// rather than breaking.
+const FIX_VERDICTS: Record<string, string> = {
+  inside: 'at the store',
+  outside: 'away from the store',
+  unverified_no_fix: 'no location shared',
+  unverified_no_target: 'store has no map pin, so this could not be checked',
+  unverified_accuracy: 'location too rough to check',
+}
+
+function VisitFixCell({ lat, lng, accuracy, decision, distance }: {
+  lat?: number | null; lng?: number | null; accuracy?: number | null
+  decision?: string | null; distance?: number | null
+}) {
+  const said = decision ? (FIX_VERDICTS[decision] || decision) : ''
+  const far = distance == null ? '' : (Number(distance) >= 1000
+    ? ` · ${(Number(distance) / 1000).toFixed(1)} km from the pin`
+    : ` · ${Math.round(Number(distance))} m from the pin`)
+  if (lat == null || lng == null) {
+    return <span style={{ color: 'var(--text3)' }}>{said ? `${said}${far}` : 'Not recorded'}</span>
+  }
+  return (
+    <span>
+      <a href={`https://maps.google.com/?q=${lat},${lng}`} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>
+        {Number(lat).toFixed(5)}, {Number(lng).toFixed(5)}
+      </a>
+      {accuracy != null && <span style={{ color: 'var(--text3)' }}> (±{Math.round(Number(accuracy))}m)</span>}
+      {said && <span style={{ color: 'var(--text2)' }}> · {said}{far}</span>}
+    </span>
+  )
+}
+
 export default function VisitDetailPage() {
   const params = useParams()
   const id = params?.id as string
@@ -65,10 +112,6 @@ export default function VisitDetailPage() {
     }
   }
 
-  const Info = ({ label, children }: { label: string; children: React.ReactNode }) => (
-    <div><div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase', fontWeight: 600 }}>{label}</div><div style={{ fontSize: 14, marginTop: 2 }}>{children}</div></div>
-  )
-
   return (
     <div style={{ maxWidth: 860 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6, flexWrap: 'wrap', gap: 10 }}>
@@ -88,7 +131,11 @@ export default function VisitDetailPage() {
         <Info label="Scheduled rep">{v.scheduled_rep || '—'}</Info>
         <Info label="Actual rep">{v.actual_rep || '—'}{mismatch ? ' ⚠️' : ''}</Info>
         {mismatch && <Info label="Discrepancy reason">{v.rep_discrepancy_reason || '—'}</Info>}
-        <Info label="GPS">{v.check_in_lat != null ? <a href={`https://maps.google.com/?q=${v.check_in_lat},${v.check_in_lng}`} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>{Number(v.check_in_lat).toFixed(5)}, {Number(v.check_in_lng).toFixed(5)}</a> : '—'}</Info>
+        {/* BOTH ends, each with its own place (owner directive 2026-12-12). "Not recorded" rather
+            than a blank for a visit that predates the change, and for the window before migration
+            1162 is applied — an empty cell would read as "they were nowhere". */}
+        <Info label="Started at"><VisitFixCell lat={v.check_in_lat} lng={v.check_in_lng} accuracy={v.check_in_accuracy} decision={v.check_in_geo_decision} distance={v.check_in_geo_distance_m} /></Info>
+        <Info label="Ended at"><VisitFixCell lat={v.check_out_lat} lng={v.check_out_lng} accuracy={v.check_out_accuracy} decision={v.check_out_geo_decision} distance={v.check_out_geo_distance_m} /></Info>
       </div>
 
       {v.store_code && <VisitActions visitId={v.id} storeCode={v.store_code} period={period} dmName={v.dm_name} />}

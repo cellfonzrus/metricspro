@@ -262,6 +262,7 @@ Primary code homes:
 | STOREOPS-16 | **Running a pay period is a flow somebody can leave halfway, and the gate it shows is the run's own** | "...and simlar workflow for runnign the payroll with paying attention to details". What are the checks for ONE store in ONE pay period, where does somebody pick up, how does a surface show "ready" without ever disagreeing with the run's own refusal, and what can it honestly say about a run whose record is kept by month rather than by pay period? |
 | STOREOPS-17 | **A work week belongs to a market, and which days a store opens is declarable** | "Work week for all companies starts on a Monday and the nds kn a Sunday , luxelink Chicago stores start on Thursday and end on Wednesday , luxelink ny stores are Monday to Sunday" and "All store open 7 days a week". Which seven days is THIS STORE's week when its tenant has one answer and its markets need two, which days is it expected to be covered, and how does a board holding more than one week avoid implying one? |
 | STOREOPS-18 | **What the person ticks on the payroll board is what gets paid** | "Payroll report to payroll company is not getting transmitted thru email ... also the payroll report for teh pdf to be downloaded shoudl only be for eth people whoia re checked off as to be paid ,, the report comes for all people whoa re int eh system" — two unrelated facts each answered "who is being paid in this period" and they disagreed: the tick boxes (which the export bar and the send request both IGNORED) and the DM+HR approval state (which the send REQUIRED and the export never mentioned). So the downloaded document printed everybody, the email sent nobody on any tenant ever, and the screen narrated the refusal as "Sent 0 employee(s)". Who decides the population, what makes the PDF and the email the same one, and what does a surface say when nobody can be paid? |
+| STOREOPS-19 | **A visit has two ends, and each one says where it happened** | "Add in the dm visit module what time their visit started and what time it ended capturing the physical location at both times and make it mandatory to share the location" — the start time and its fix existed since mig 027; the END had a column nothing but a free-text PATCH ever wrote and no location anywhere. One capture kind per end, one declared mandate read by both write paths, and the fence still only flags. What is mandatory — sharing a location, or being near the store? Who may see where a manager physically was? |
 | CORE-51 | **"How far through is this flow, and where do I pick it up" has one home** | Three flows were asked for in one sentence (employee setup, scheduling, running payroll). Answering the rail, the lamps, the resume and the progress count once per flow is three homes for one question, and the third copy drifts. Who owns a step's status, what makes a missing answer a refusal rather than a silent "not started", and what fails the build when a fourth copy appears? |
 | CORE-52 | **A derivation that answers five for a 1,558-path app has not found the routes** | The in-process control built so that a declared-public link can never be locked out again was sweeping FIVE paths — the docs pages and `/health` — of the 21 declared-public GETs the app really serves, and its own non-vacuity guard was satisfied by `/health`. Two failures at once, neither with a symptom. Who owns "what paths does this app serve", why does the prefix-stripped answer read as a confident "not declared", and what fails the build when a control's derivation goes vacuous? |
 | CORE-53 | **"Did the door open" and "whose rows came out" are two questions, and the second one can be unaskable** | The probe's cross-tenant read refused to judge a body when no marker named another tenant's content; the rep's OWN surface fell through to `ok` on the same input, though the function's docstring promises an empty marker set is never read as clean. One branch honoured the rule and the other did not — with no symptom, because it only bites when exactly ONE tenant is declared, which is the state the platform enters the moment the first tenant's test accounts exist. What makes an answer judgeable at all, and why is that asked per-branch rather than up front? |
@@ -7466,6 +7467,8 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 - `storeops.tenants.punch_geo_enabled` / `punch_geofence_radius_m` / `punch_geo_max_accuracy_m` / `punch_geo_retention_days` (mig `1112`) — the punch-geofence POLICY, house defaults ON / 150 m / 200 m / 180 days. POLICY is exactly what a house default is right for (owner 2026-10-30); the PIN above is the tenant's own words and has none. ON for every tenant from day one and safely inert, because an unpinned store cannot produce a verdict. Resolved in ONE place, `core/store_geofence.resolve_config`, which both the punch path and `GET|PUT /storeops/timeclock/geo-config` read through (§STOREOPS-04).
 - `storeops.timelog.clock_out_gps_lat` / `clock_out_gps_lng` / `clock_out_gps_accuracy_m` / `clock_in_geo_decision` / `clock_in_geo_distance_m` / `clock_out_geo_decision` / `clock_out_geo_distance_m` (mig `1112`) — the clock-OUT's own fix and a STORED verdict for each end of the punch. The clock-in keeps mig `045`'s three columns, so no stored punch moves; the clock-out gets its own, because overwriting the clock-in's fix would destroy the only evidence of where the shift BEGAN and *"arrived at the store, left from home"* is the pattern being looked for. A CHECK pins the vocabulary to `core/geo.DECISIONS`; NULL means **never measured**, which is a different and honest thing from any of the five words. Which column holds which fact is declared once, `core/store_geofence.PUNCH_COLUMNS`, read by the writer AND the review board. Two partial indexes on `= 'outside'` so the board never scans the whole clock history (§STOREOPS-04).
 - `storeops.store_visits.check_in_geo_decision` / `check_in_geo_distance_m` (mig `1112`) — THE SIBLING. This table has captured `check_in_lat/lng/accuracy` since mig `027` and never judged one; fixing the punch and leaving it would be the same defect wearing a hat. Same two columns, same one decision, written by `POST /storevisit/visits` through `core/store_geofence.evaluate_presence(KIND_STORE_VISIT, …)` (§STOREOPS-04).
+- `storeops.store_visits.check_out_lat` / `check_out_lng` / `check_out_accuracy` / `check_out_geo_decision` / `check_out_geo_distance_m` (mig `1162`) — WHERE THE VISIT ENDED, which nothing recorded anywhere before 2026-12-12. Its OWN three coordinates for the same reason the clock-out got its own in mig `1112`: a visit started at the store and ended at home must still show both, and an end fix written over the start fix destroys the only record of where the visit began. Written ONLY by `POST /storevisit/visits/{id}/end` through `core/store_geofence.stored_columns(KIND_STORE_VISIT_END, …)`; `UpdateVisitIn` cannot write them, because one fact has one writer. NULL means never measured — including the deploy window before 1162 is applied, which the response NAMES. Cleared by the mig-`1113` retention sweep (the kind is registered in `core/geo_retention.LOCATION_RELATIONS`), which keeps the verdict and the distance; stripped from any non-manager read by `strip_fix_columns` (§STOREOPS-19).
+- `storeops.tenants.visit_location_required` (mig `1162`, boolean, house default **TRUE**) — may a store visit happen with NO location at all? The owner said no on 2026-12-12, so the mandate is a per-org row rather than a branch in code (RULE TWO). Resolved in ONE place, `core/store_geofence.resolve_requirement`, and read on its OWN select — adding it to `CONFIG_COLUMNS` would make the punch policy read raise on a database where 1162 has not run and silently drop every tenant back to the house fence. An unreadable value resolves to TRUE, the owner's instruction. It is about SHARING only: a shared fix that is coarse, far away or at an unpinned store is recorded and flagged, never refused (§STOREOPS-19).
 - `storeops.employees.pay_from_schedule` (mig `1073`) — THE per-employee tick box the owner asked for, next to that employee's name. **NULLABLE on purpose**: NULL = use the org's `payroll_hours_basis_config.pay_from_schedule_default` (seeded TRUE), so a database that has not run 1073 behaves exactly as it does today and nobody stops being paid on apply. Read in ONE place, `storeops/payroll_hours_basis.pay_from_schedule`; a flip writes `storeops.payroll_change_log` with `entry_point = 'pay_from_schedule_change'` (§14y).
 - `storeops.payroll_hours_basis_config.clocked_basis_effective_from` (mig `1076`, date, **NULLABLE**) — the date on and after which this org's `hours_basis_mode` applies (owner ruling 2026-10-12: *"Payroll from clack in should be from Oct 4 th onwards which would be the new cycle"*). A business date STRICTLY BEFORE it resolves exactly as `schedule_fallback` would — with the whole clocked-only switch restored to the house default, `pay_from_schedule_default` and the per-employee tick box included — so recomputing a closed month restates nothing. **NULL = NO FLOOR**, the shipped value for every org, so nothing moves on apply. Read in ONE place, `payroll_hours_basis.effective_from` / `day_is_before_floor` / `config_for_day`; **no date literal exists in application code** and `harness_payroll_hours_basis_lock.py` §H6 fails the build if one appears (§14y.1).
 - `storeops.payroll_hours_basis_config` (mig `1073`, org_id PK) — the per-org knobs for BOTH §14y and §14z: one row, one feature. `hours_basis_mode` (`schedule_fallback` = today / `clocked_only`), `pay_from_schedule_default`, `count_auto_clockout_punches`, `count_open_punches`, `count_manual_hours`, `min_punch_coverage_pct`, `interlock_refuses`, the four `*_enabled` switches, `ask_weekday`/`gate_weekday`/`run_weekday` (0 = Monday, the convention `shift_templates.weekday` already uses), `variance_tolerance_hours`, `clock_source_rule` + `clock_agreement_tolerance_hours` + `clock_feed_is_pay_source` (the owner's 2026-10-10 ruling), and the feed's shape arrays `payable_punch_types` / `non_shift_logins` / `gated_roles` / `gate_exempt_logins` — the only tenant-specific strings in the package, and they are ROWS (RULE TWO). Read in ONE place per half: `payroll_hours_basis.load_config` / `clock_variance.load_config`, over the SAME table.
@@ -7754,6 +7757,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 - `GET /commcalc/shipment-recon` — THE SHIPMENT RECONCILIATION: what the carrier BILLED against what the till RANG, at **day × declared service**, plus the invoices a payment is made from. **It is a COUNT match and the response says so in its own `notes`** — measured live 2026-12-07, the invoice carries a tracking number on every shipment line and the POS export carries none, so there is nothing to join one package to one sale on. Verdicts are PURE in `commcalc/shipment_recon.py`; "which declared service is this feed line" is `pos_report_feed.match_metric` (the existing one home and its ladder) over each SOURCE's own `portal_calibration.line_map`, so the invoice's *Next Day Air* and the till's *NDA* are one service because the tenant said so and not because this report decided. The declared catalog is `closing.router._metric_catalog`, handed in as a REQUIRED argument: a company that has declared nothing identifies nothing and is told so, never falling back to another tenant's words. **Which metrics this carrier bills at all** is the invoice source's own `line_map`, so a service the carrier never bills (printing) is LISTED rather than shown as a gap — it read as "10 sold, 0 billed, gap 10" before that. **CORRECTION 2026-12-07: that is NOT true on the live tenant, whose billing source declares no `line_map` at all — an empty billable set reads as *no filter*, so printing is still reconciled. The report now says so (`NO_BILLING_VOCABULARY_NOTE`) and the pay path refuses to act on it; the remaining half is DATA the tenant declares (§COMMCALC-104.5).** **Which side PAYS when the two disagree is §COMMCALC-104** — the rows carry `payable_count`, `payable_reason`, `payable_adjustment` and `payable_note`, and the summary carries the authority and what it cost. Each absence has its own sentence: no invoice landed, no till rows landed, a service nobody declared, a line that names no store. Standard filters `date_from` / `date_to` / `days` / `store` / `market`; the caller's own reach (`scope_keyset`) is applied BEFORE them so a filter can never widen it. Send bar: `notify/report_registry.REPORTS["shipment_recon"]`. Lock: `harness_shipment_recon.py` (71) (§COMMCALC-102).
 - `POST /commcalc/pos-report/upload` — land a DELIVERED report that arrived as a file, through the SAME ingest the pull uses. **Which ingest is the registry's answer, not one module's**: it looks the source's `processor` up in `router._DELIVERY_INGESTS` and refuses a kind that has no ingest by NAMING the kinds it accepts, derived from the registry so the sentence cannot go stale. Hard-wired to the POS-report connector, this door refused the owner's weekly carrier invoice outright — the only hand-upload door on the platform for a delivered report worked for exactly one of the three feeds that answer the same contract. `shows_in` is read off the module that actually landed the file, so a feed that writes elsewhere links there and a feed with no single table says nothing rather than pointing at another feed's screens. `org_id` is a QUERY parameter and must never become a `Form` field (§CORE-64). The name is kept for its existing callers; the door is no longer POS-only (§COMMCALC-102.7).
 
+- `POST /storevisit/visits` (start) · `POST /storevisit/visits/{visit_id}/end` (end) — THE TWO ENDS OF A DM STORE VISIT. Both TIMES are the server's (a time a phone can name is a time a phone can choose) and both REFUSE with **400** and one declared sentence when the device shared no usable location — `core/store_geofence.fix_refusal`, the one home, switched per tenant by `visit_location_required`. Mandatory SHARING, never mandatory proximity: the fence still only FLAGS. A second `/end` is **409** — the first end is the evidence. Manager-gated by `require_not_individual_contributor`; bounded by the caller's org, so the id in the URL reaches no other tenant's row (404). `GET /storevisit/visits` and `/visits/{visit_id}` strip the coordinates for a non-manager and keep the verdict (§STOREOPS-19).
 - `POST /storeops/dropoff-label/read-batch` · `POST …/barcodes` — up to 25 label photos → every reference each one yields, each with its provenance; then the confirmed references → a printable code each and one audit row each. A decoded barcode is a FACT (Code 128 carries its own check symbol) and needs no declaration from the tenant; a reference read off the printed text is a SUGGESTION, always `confirm_required`, with its look-alike characters named. An unread photo is NAMED, never folded into a total. Singular siblings `…/read` and `…/barcode`; `GET …/barcode.svg` is the renderer alone; `GET …/scans` is org-scoped at the query, and is the one
 route here NOT granted to a confined employee — a rep rescues the package in front of them, reading
 every store's record is a report (§STOREOPS-12, §CORE-33.1).
@@ -28246,6 +28250,7 @@ status word rather than a blank that reads as nil.
 | STOREOPS-16 | storeops, core |
 | STOREOPS-17 | storeops, core, notify |
 | STOREOPS-18 | storeops, notify |
+| STOREOPS-19 | storevisit, core, storeops |
 | CORE-56 | core |
 | CORE-57 | core, supply |
 | CORE-58 | core, storeops |
@@ -57809,6 +57814,106 @@ Cross-ref §STOREOPS-01 (the board this sits on, and its save path) · §14 W3 (
 reports, which have no payroll-disbursement subscription) · §NOTIFY-02 (a send's record is not a
 reliable account of what it did) · §3c / RULE FOUR (the shared export bar) · §CORE-01.5 (the section
 register).
+
+## §STOREOPS-19. A VISIT HAS TWO ENDS, AND EACH ONE SAYS WHERE IT HAPPENED (owner directive 2026-12-12)
+
+Owner, verbatim: *"Add in the dm visit module what time their visit started and what time it ended
+capturing the physical location at both times and make it mandatory to share the location"*.
+
+**One home:** `backend/app/modules/core/store_geofence.py` — `KIND_STORE_VISIT_END`, `PUNCH_COLUMNS`,
+`FIX_REQUIRED_KINDS`, `REQUIRE_CONFIG`, `resolve_requirement`, `fix_required`, `fix_refusal`,
+`parse_lat_lng`, `strip_fix_columns`, `LOCATION_REQUIRED_MESSAGE`, `REASON_NO_FIX`
+**Endpoints:** `POST /api/v1/storevisit/visits` (start) · `POST /api/v1/storevisit/visits/{visit_id}/end`
+(new) · `GET /api/v1/storevisit/visits` and `/visits/{visit_id}` (redacted read) ·
+`backend/app/modules/storevisit/router.py` (`_require_shared_location`, `_visit_location_policy`,
+`_visit_geo_columns`, `_visit_end_geo_present`, `_location_visible`, `SCHEMA_BEHIND_1162`)
+**Retention:** `backend/app/modules/core/geo_retention.py` — the `storeops.store_visits` entry now
+captures BOTH ends, so the migration-1113 sweep clears the new coordinates with no second purge path
+**Surface:** `frontend/src/lib/visit-location.ts` (the one home for the browser's ask and its refusal
+copy) · `frontend/src/app/(platform)/storeops/visits/new/page.tsx` (Start visit / End visit & submit)
+· `frontend/src/app/(platform)/storeops/visits/[id]/page.tsx` (`VisitFixCell` — both ends) ·
+`mobile/src/api/dm.ts` (`endVisit`)
+**Lock:** `backend/harness_visit_location_required.py` — 48 checks, DB-free, run by `tests.yml`
+("A visit has two ends, each saying where")
+**Tests:** `backend/tests/unit/test_store_geofence.py` §F (13) ·
+`backend/tests/integration/test_visit_location_both_ends.py` (30, three tenant shapes) ·
+`frontend/src/lib/__tests__/visit-location.test.ts` (8)
+**Migration:** `database/migrations/1162_visit_location_both_ends.sql` — five columns on
+`storeops.store_visits` (the END's fix and verdict) and `storeops.tenants.visit_location_required`
+
+### STOREOPS-19.1 THE DUPLICATE CHECK — what already existed, and what did not
+
+Searched the index and `backend/` for a visit start/end time, a location capture, a geofence and a
+"location required" rule before anything was written:
+
+| the fact | where it already lived | what this change did |
+|---|---|---|
+| the visit's START time | `storeops.store_visits.check_in_at` (mig 027) | kept; the payload may no longer NAME it, so the clock is the server's |
+| the START fix | `check_in_lat/lng/accuracy` (mig 027, judged since §STOREOPS-04) | kept, laid out through `stored_columns` instead of by hand |
+| the visit's END time | `check_out_at` (mig 027) | kept — but it had **no action**: it was a free-text field on the edit route, so the editable answer won |
+| the END fix | **nowhere** | three columns of its own + two verdict columns (mig 1162) |
+| the geofence decision | `core/geo.evaluate_checkin` (mig 986, index §23) | dereferenced; no second distance, radius or verdict word |
+| the store pin / fence | `storeops.stores.geo_lat/lng`, tenant policy (mig 1112) | dereferenced through `store_pin` / `resolve_config` |
+| the retention promise | `geo_purge_after_date` (mig 1113, §CORE-31) | the new kind is REGISTERED, so the existing sweep reaches it |
+| "location is required" | **nowhere** | one declared rule, `fix_refusal`, read by both write paths |
+
+### STOREOPS-19.2 MANDATORY SHARING IS NOT MANDATORY PROXIMITY
+
+The two questions are kept apart on purpose, and this is the whole design:
+
+- **`fix_refusal`** asks *did the device share a position at all* — and for the two visit kinds, a
+  visit that shares none does not happen (HTTP **400**, one declared sentence).
+- **`evaluate_presence`** asks *was that position at the store* — and **never** refuses. A DM in a
+  store nobody pinned, or holding a phone with a 300 m fix, still runs their checklist; the verdict
+  is what management reviews.
+
+A requirement that also demanded a good fix, or an inside verdict, would lock a DM out of their own
+job over a building's roof and would quietly turn the flag §STOREOPS-04 asked for into a door.
+
+**A junk coordinate is not a shared location.** `parse_lat_lng` is the same parser the storage path
+uses, so `lat=999` cannot satisfy the mandate — otherwise the requirement defeats itself while
+looking satisfied.
+
+**The clock is untouched.** `clock_in` / `clock_out` are deliberately NOT in `FIX_REQUIRED_KINDS`: a
+punch is still never refused for want of a location (§STOREOPS-04), and §7 of the lock fails the
+build if either kind acquires a refusal nobody asked for.
+
+### STOREOPS-19.3 ONE WRITER OF EACH FACT
+
+- **The end is an ACTION.** `POST /visits/{id}/end` stamps `check_out_at` from the server's clock and
+  writes the end fix. `UpdateVisitIn` no longer carries `check_out_at` or either fix, so the edit
+  route cannot answer the same question a second time — and cannot overwrite captured evidence.
+- **The first end stands.** A second `/end` is **409**; moving the time and the place would erase the
+  record of when the visit actually finished.
+- **Two ends, two column sets.** `KIND_STORE_VISIT_END` has its own three coordinates for the same
+  reason the clock-out got its own in mig 1112: a visit started at the store and ended at home must
+  still show both. §1 of the lock fails the build if the two kinds ever share a column.
+- **Both times are the server's.** A time a phone can name is a time a phone can choose.
+
+### STOREOPS-19.4 WHERE A PERSON WAS IS PERSONAL DATA (index §23.5)
+
+`_location_visible` strips the coordinates from both reads for a caller who is not a manager, keeping
+the **verdict and the distance** — exactly what a retention purge keeps, so a redacted read and a
+purged row look the same to every surface. The role test is the one home
+(`require_not_individual_contributor`); a caller it cannot identify is treated as **not** a manager
+here, the opposite of the write gate's fail-open, because failing open on a write strands a sweep
+while failing open on personal data publishes it. Single-shot throughout: one position at the start,
+one at the end, nothing in between — no path, no dwell time, no heading.
+
+### STOREOPS-19.5 EVERY TENANT, AND THE DEPLOY WINDOW
+
+**Per tenant (project rule 2026-10-30).** `visit_location_required` defaults TRUE for every tenant;
+RULE TWO means the mandate is a config row, not a branch. The integration tests run every case for
+three tenant shapes (pinned + house fence, pinned + 40 m fence, nothing pinned), assert that a tenant
+which declares location optional is obeyed, and assert — asked in both orders in one process — that
+one tenant's declaration never answers another's request.
+
+**The deploy window.** Both hosts auto-deploy from `main` while migration 1162 waits for the owner.
+`_visit_end_geo_present()` probes the new column through the one home: before the migration lands the
+visit still starts, still ends, still REFUSES a locationless one, and the response says
+`location_stored: false` with the migration named. Silence there would read as "captured". The
+requirement column is deliberately kept out of the punch policy SELECT (`CONFIG_COLUMNS`) — naming an
+unapplied column there would make that select raise and drop every tenant back to the house fence.
 
 ## §CORE-52. WHAT PATHS THIS APP SERVES HAS ONE HOME, AND A CONTROL STATES ITS OWN FLOOR (measured 2026-11-26)
 

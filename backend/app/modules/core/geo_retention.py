@@ -92,12 +92,15 @@ LOCATION_RELATIONS = (
     },
     {
         "table": "store_visits",
-        "captures": (_sgeo.KIND_STORE_VISIT,),
+        # BOTH ends of the visit (migration 1162). A kind registered here is a kind the sweep
+        # purges: that is the whole point of the registry — the end's coordinates became
+        # deletable the moment they became storable, with no second purge path to write.
+        "captures": (_sgeo.KIND_STORE_VISIT, _sgeo.KIND_STORE_VISIT_END),
         "stamp": PUNCH_STAMP_COLUMN,
         "policy_table": "storeops.tenants",
         "policy_column": "punch_geo_retention_days",
         "migration": "1113",
-        "what": "where a manager was when they logged a store visit",
+        "what": "where a manager was when they started and ended a store visit",
     },
     {
         # Reuses the storevisit capture contract verbatim (mig 027 → mig 986, index §23.5), which is

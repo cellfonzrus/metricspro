@@ -71,7 +71,39 @@ from app.modules.core import geo
 KIND_CLOCK_IN = "clock_in"
 KIND_CLOCK_OUT = "clock_out"
 KIND_STORE_VISIT = "store_visit"
-KINDS = (KIND_CLOCK_IN, KIND_CLOCK_OUT, KIND_STORE_VISIT)
+KIND_STORE_VISIT_END = "store_visit_end"
+KINDS = (KIND_CLOCK_IN, KIND_CLOCK_OUT, KIND_STORE_VISIT, KIND_STORE_VISIT_END)
+
+# ── which captures may not happen without a location at all (OWNER DIRECTIVE 2026-12-12) ────────
+# *"Add in the dm visit module what time their visit started and what time it ended capturing the
+# physical location at both times and make it mandatory to share the location"*.
+#
+# This is a DIFFERENT question from the geofence, and keeping them apart is the whole design:
+#
+#   · `fix_refusal` asks "did the device share a position at all?" — and for these kinds, a visit
+#     that shares none does not happen. That is the owner's mandate.
+#   · `evaluate_presence` asks "was that position at the store?" — and NEVER refuses. A DM standing
+#     in a store nobody pinned, or holding a phone with a 500 m fix, must still be able to run their
+#     checklist; the verdict is what management reviews.
+#
+# So "mandatory" means mandatory SHARING, never mandatory PROXIMITY. A requirement that also
+# demanded a good fix or an inside verdict would lock a DM out of their own job over a building's
+# roof, and would quietly turn the flag the owner asked for into a door.
+#
+# The clock is deliberately NOT here: the owner's ask names the visit module, and the punch posture
+# ("a punch is never refused", index §STOREOPS-04) is a decision taken on its own evidence. A kind
+# joins this tuple only by being named in it, so no caller can acquire a refusal it never declared.
+FIX_REQUIRED_KINDS = (KIND_STORE_VISIT, KIND_STORE_VISIT_END)
+
+# The reason code and THE one wording. Every surface that refuses a capture for want of a location
+# says this same sentence — a second phrasing in a router is how a mandate becomes two mandates with
+# two meanings, and the browser's own permission error is the DEVICE's words, not the platform's.
+REASON_NO_FIX = "location_required_no_fix"
+LOCATION_REQUIRED_MESSAGE = (
+    "Location sharing is required to start and end a store visit. Allow location access for this "
+    "site in your browser or phone settings and try again — your position is recorded only at the "
+    "moment you start and the moment you end the visit."
+)
 
 # ── the house POLICY defaults (never a tenant's own vocabulary) ─────────────────────────────────
 DEFAULT_CONFIG = {
@@ -83,6 +115,19 @@ DEFAULT_CONFIG = {
     "punch_geo_max_accuracy_m": geo.DEFAULT_MAX_ACCURACY_M,  # 200 m
 }
 CONFIG_COLUMNS = tuple(DEFAULT_CONFIG)
+
+# The REQUIREMENT's own policy row, kept out of `DEFAULT_CONFIG` on purpose. `CONFIG_COLUMNS` is a
+# SELECT list the punch path sends to `storeops.tenants`; adding a column that migration 1162 has
+# not applied yet would make that select raise and quietly drop every tenant back to the house fence
+# until the owner runs the SQL. Two facts, two column lists, one resolver each.
+REQUIRE_CONFIG = {
+    # ON for every tenant (project rule 2026-10-30), because the owner made it mandatory. A tenant
+    # may switch it off in its own row; the house default being True also means that in the window
+    # between the merge and migration 1162 — when the column cannot be read at all — the answer is
+    # the owner's instruction rather than its opposite.
+    "visit_location_required": True,
+}
+REQUIRE_CONFIG_COLUMNS = tuple(REQUIRE_CONFIG)
 
 # ── which column holds which fact, declared ONCE ────────────────────────────────────────────────
 # The punch endpoints WRITE these and the exceptions board READS them. A second spelling anywhere
@@ -104,6 +149,13 @@ PUNCH_COLUMNS = {
     KIND_STORE_VISIT: {
         "lat": "check_in_lat", "lng": "check_in_lng", "accuracy": "check_in_accuracy",
         "decision": "check_in_geo_decision", "distance": "check_in_geo_distance_m",
+    },
+    # The END of a visit (migration 1162). Its OWN three coordinate columns for the same reason the
+    # clock-out has its own: a visit's two ends are two different facts, and an end fix written over
+    # the start fix would destroy the only record of where the visit began.
+    KIND_STORE_VISIT_END: {
+        "lat": "check_out_lat", "lng": "check_out_lng", "accuracy": "check_out_accuracy",
+        "decision": "check_out_geo_decision", "distance": "check_out_geo_distance_m",
     },
 }
 
@@ -163,6 +215,76 @@ def resolve_config(row, available=True):
         if num > 0:
             cfg[key] = int(num)
     return cfg, bool(available)
+
+
+def resolve_requirement(row):
+    """A tenant row (or anything dict-shaped) → `{visit_location_required: bool}`.
+
+    Separate from `resolve_config` because it is read from a DIFFERENT select (see
+    `REQUIRE_CONFIG`), and because a tenant that has switched the FENCE off has said nothing about
+    whether a visit may happen with no location at all. An absent, blank or unreadable value is the
+    house default — which is the owner's mandate, so the safe direction is also the declared one."""
+    row = row or {}
+    cfg = dict(REQUIRE_CONFIG)
+    val = row.get("visit_location_required")
+    if val is not None and val != "":
+        cfg["visit_location_required"] = bool(val)
+    return cfg
+
+
+def fix_required(kind, config=None):
+    """Must a capture of this kind carry a location at all? ALLOWLIST of kinds, then the switch."""
+    _require_kind(kind)
+    if kind not in FIX_REQUIRED_KINDS:
+        return False
+    return bool(resolve_requirement(config if isinstance(config, dict) else None)
+                ["visit_location_required"])
+
+
+def fix_refusal(kind, *, fix_lat, fix_lng, fix_accuracy_m, config=None):
+    """`None` when this capture may proceed, or `{reason, message, kind}` when it may not.
+
+    THE one answer to "may this be recorded without a location", for every surface that asks. Pure:
+    the caller does the I/O and raises its own HTTP error with THIS message, so the browser, the
+    phone app and any later caller refuse for the same reason in the same words.
+
+    A position is "shared" only if it PARSES as a place on the Earth — the same parsers the storage
+    path uses. Otherwise a caller could satisfy a mandatory location by sending `lat=999`, and the
+    requirement would defeat itself while looking satisfied. `fix_accuracy_m` is accepted and
+    deliberately not judged: see `FIX_REQUIRED_KINDS` on sharing versus proximity."""
+    _require_kind(kind)
+    if not fix_required(kind, config):
+        return None
+    if parse_lat_lng(fix_lat, fix_lng) is not None:
+        return None
+    return {"kind": kind, "reason": REASON_NO_FIX, "message": LOCATION_REQUIRED_MESSAGE}
+
+
+def parse_lat_lng(fix_lat, fix_lng):
+    """`(lat, lng)` when BOTH coordinates parse, else None. Half a fix is not a place — the same
+    posture `store_pin` takes for half a pin."""
+    lat = geo.parse_lat(fix_lat)
+    lng = geo.parse_lng(fix_lng)
+    if lat is None or lng is None:
+        return None
+    return (lat, lng)
+
+
+def strip_fix_columns(row):
+    """A copy of a stored row with every capture kind's COORDINATES blanked, verdicts untouched.
+
+    "Who may see the visit" and "who may see where the manager physically was" are two questions,
+    and this is the one answer to the second. It keeps exactly what a retention purge keeps (the
+    decision and the distance, index §CORE-31), so a redacted read and a purged row look the same to
+    every surface — one posture, not two. The column names are READ from `PUNCH_COLUMNS`, never
+    spelled by the caller, so a renamed column cannot leave a redactor behind blanking nothing."""
+    out = dict(row or {})
+    for kind in KINDS:
+        cols = PUNCH_COLUMNS[kind]
+        for key in ("lat", "lng", "accuracy"):
+            if cols[key] in out:
+                out[cols[key]] = None
+    return out
 
 
 def evaluate_presence(kind, *, fix_lat, fix_lng, fix_accuracy_m, store_row, config):
@@ -281,7 +403,8 @@ def punch_geo_coverage(punch_rows):
 _WHERE = {
     KIND_CLOCK_IN: "clocked in",
     KIND_CLOCK_OUT: "clocked out",
-    KIND_STORE_VISIT: "checked in",
+    KIND_STORE_VISIT: "started the visit",
+    KIND_STORE_VISIT_END: "ended the visit",
 }
 
 
