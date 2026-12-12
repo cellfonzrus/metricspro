@@ -2180,7 +2180,14 @@ _all_routes = _flatten_routes(real_app.routes)
 # a READ: it emails nothing and writes nothing, and is gated exactly as the send it previews
 # (`_is_admin`), because the authority to read a document carrying every person's hours and pay is
 # the authority to post it. MEASURED on this tree by importing app.main, not derived by adding one.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1901"))
+# 1901 -> 1902 (OWNER DIRECTIVE 2026-12-12, index §STOREOPS-19): ONE new route,
+# `POST /storevisit/visits/{visit_id}/end` — ending a store visit became an ACTION so that the end
+# time is the server's and the end carries a location of its own. Re-VERIFIED before re-pinning,
+# which is the whole point of this tripwire: `git diff origin/main HEAD -- backend/app/**` adds
+# exactly ONE `@router.*` decorator and nothing else, `origin/main` is this branch's merge base
+# (nothing merged underneath it), I0b still shows this package contributing zero, and the number
+# below was MEASURED by importing app.main on this tree — not got by adding 1 to the old pin.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1902"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
