@@ -1062,6 +1062,11 @@ FACTS: dict[str, dict] = {
         # every store with a single port-in. `harness_product_mix.py` §J1 fails the build if any module
         # but this home reads that column again.
         "callers": {
+            # §COMMCALC-122 — the achievement award reads the dated-declaration half of this home
+            # (`period_within` / `metric_in_force`) so one module owns "is this declaration in force
+            # for this month". It reads no COLUMN map: where a metric has a declared PAYING record,
+            # the award is judged on that (`PAY_BASIS_METRICS`), never on a feed column of its own.
+            'app/modules/commcalc/achievement_bonus.py': ('_kf',),
             'app/modules/commcalc/calculator.py': ('_kpi_failing',),
             'app/modules/commcalc/dlar_metric_catalog.py': ('_kf',),
             'app/modules/commcalc/dlar_vs_platform.py': ('_kf',),
@@ -2420,6 +2425,12 @@ FACTS: dict[str, dict] = {
         "locks": ('harness_any_columns_lock.py', 'harness_write_tolerant_period_replace.py'),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
+            # §COMMCALC-122 — `drop_optional` joined this home the day `rep_commissions` acquired a
+            # SECOND feature with an optional stamp. Both stampers dereference it rather than each
+            # carrying its own "pop the key when the migration has not landed" loop; `kpi_gate` was
+            # rewired in the same change, which is why it appears here for the first time.
+            'app/modules/commcalc/achievement_bonus.py': ('_ct',),
+            'app/modules/commcalc/kpi_gate.py': ('_ct',),
             'app/modules/account/billpay_pl.py': ('_ct',),
             'app/modules/account/ledger_pnl.py': ('_ct',),
             'app/modules/account/ma_store_pnl.py': ('_ct',),

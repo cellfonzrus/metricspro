@@ -919,7 +919,7 @@ export default function SettingsPage() {
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between',
                                     alignItems: 'center', marginTop: 10 }}>
-                        <span style={{ fontSize: 12, color: a.effective_to ? 'var(--text3)' : 'var(--warn, #b45309)' }}>
+                        <span style={{ fontSize: 12, color: a.effective_to ? 'var(--text3)' : 'var(--amber)' }}>
                           {a.effective_to
                             ? `Paid for ${a.effective_from || 'any month'} to ${a.effective_to}.`
                             : 'No last month — this award will keep being paid every month.'}
