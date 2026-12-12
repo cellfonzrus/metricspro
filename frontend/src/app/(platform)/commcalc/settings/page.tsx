@@ -5,6 +5,7 @@ import { usePeriod } from '@/lib/period-context'
 import { usePosTerm } from '@/lib/report-labels'
 import EntityPicker from '@/components/EntityPicker'
 import { rowStripe } from '@/lib/surface'
+import { SetupNotice } from '@/lib/setupNotice'
 
 const DEFAULTS = {
   upgrade_flat: 20, premium_flat: 5, byod_flat: 3, byod_extra_spiff: 0,
@@ -13,6 +14,7 @@ const DEFAULTS = {
   kpi_familyplan_target: 45, kpi_byod_target: 35, kpi_tmr3_target: 70, kpi_aal_target: 5,
   tier_100_min_kpis: 7, tier_75_min_kpis: 5, tier_75_pct: 0.75, tier_50_pct: 0.50,
   straight_line: false, acc_target_enabled: false, acc_target_pct: 0.10, custom_spiffs: [],
+  achievement_bonuses: [],
 }
 
 const RATE_TYPE_LABELS: Record<string, string> = {
@@ -149,7 +151,13 @@ export default function SettingsPage() {
   // read: a qualifier the tenant declares, and a metric the pay engine says it scores.
   type GateQualifier = { metric_key: string; op?: string; threshold?: number }
   type GateKpi = { metric_key: string; label?: string; target_default?: number | string | null }
+  // AN ACHIEVEMENT AWARD (§COMMCALC-122): a flat sum for reaching a level on a measure, bounded by
+  // its own months. `effective_to` is not optional polish — a declaration with no end keeps paying,
+  // because payout_config rows carry forward into months nobody re-declares (§COMMCALC-109).
+  type Award = { label?: string; metric_key?: string; op?: string; level?: number; amount?: number;
+                 effective_from?: string; effective_to?: string }
   const [gateKpis, setGateKpis] = useState<GateKpi[]>([])
+  const [awardsReady, setAwardsReady] = useState(true)
   const [gateKpisLoaded, setGateKpisLoaded] = useState(false)
   // 'exact' | 'inherited' | 'none' — which month's declaration the rates on screen are, per the server.
   const [inForce, setInForce] = useState('')
@@ -167,6 +175,7 @@ export default function SettingsPage() {
         if (!data) return
         setInForce(String(data._in_force || ''))
         setDeclaredIn(String(data._declared_in || ''))
+        setAwardsReady(data._awards_ready === true)
         // The provenance keys are prefixed with `_` and are not columns: dropped by name, so the
         // editor can never round-trip one back into the upsert (the server strips them too).
         const row = Object.fromEntries(Object.entries(data).filter(([k]) => !k.startsWith('_')))
@@ -215,6 +224,26 @@ export default function SettingsPage() {
       ? (n === undefined || Number.isNaN(n) ? { metric_key: key, op: r.op || 'gte' }
                                             : { ...r, metric_key: key, op: r.op || 'gte', threshold: n })
       : r))
+  }
+
+  // ── THE ACHIEVEMENT AWARDS — read and written as one config value ───────────────────────────────
+  const awards: Award[] = Array.isArray(cfg.achievement_bonuses)
+    ? (cfg.achievement_bonuses as Award[]) : []
+  function setAwards(rows: Award[]) {
+    setCfg((c: Record<string, unknown>) => ({ ...c, achievement_bonuses: rows }))
+  }
+  function setAward(i: number, patch: Partial<Award>) {
+    setAwards(awards.map((a, n) => (n === i ? { ...a, ...patch } : a)))
+  }
+  function addAward() {
+    // THE MONTH ON SCREEN IS THE DEFAULT WINDOW, both ends. A new award that silently had no end
+    // would be a promise about every month that will ever be, which is the defect this screen exists
+    // to make impossible to make by accident.
+    setAwards([...awards, { metric_key: '', op: 'gte', effective_from: period, effective_to: period }])
+  }
+  function setAwardNumber(i: number, field: 'level' | 'amount', raw: string) {
+    const n = raw.trim() === '' ? undefined : Number(raw)
+    setAward(i, { [field]: (n === undefined || Number.isNaN(n)) ? undefined : n } as Partial<Award>)
   }
 
   // How the Boost terms have moved, period by period. The SERVER resolves each period's terms through
@@ -391,7 +420,7 @@ export default function SettingsPage() {
     { key: 'rates', label: '⚙️ Pay Settings' },
     { key: 'kpi', label: '🎯 KPI Targets' },
     { key: 'tier', label: '📊 Tier Structure' },
-    { key: 'gate', label: '🚦 Qualification Gate' },
+    { key: 'gate', label: '🚦 Gate & Awards' },
     { key: 'stores', label: '🏪 Stores & Markets' },
     { key: 'handout', label: '📄 Employee Handout' },
   ] as const
@@ -814,6 +843,106 @@ export default function SettingsPage() {
               withheld anything: the month pays as usual and the unfinished setting is shown on the
               employee&rsquo;s own commission screen.
             </div>
+          </div>
+
+          {/* ── ACHIEVEMENT AWARDS (§COMMCALC-122) — a flat sum for reaching a level ─────────────── */}
+          <div className="card">
+            <div style={{ fontWeight: 600, marginBottom: 6 }}>🎯 Achievement awards</div>
+            <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.55, marginBottom: 14 }}>
+              A one-off sum an employee earns for reaching a level on a measure &mdash; <i>reach 3
+              trade-ins, earn $10</i>. Paid <b>once</b>, not per unit, and <b>on top of</b> the
+              50% / 75% / 100% tier, so the figure you type is the figure they get. It is additional to
+              any per-unit spiff on the Rates tab, which keeps paying as it does today.
+            </div>
+            {!awardsReady && (
+              <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.55 }}>
+                An administrator has one setup step left before awards can be saved for this business.
+                <SetupNotice detail="1161_achievement_bonus.sql" />
+              </div>
+            )}
+            {awardsReady && (
+              <>
+                <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 12, lineHeight: 1.55 }}>
+                  <b>Set a last month.</b> Settings on this page carry forward into months you do not
+                  re-open, so an award with no last month keeps being paid. For a one-month promotion,
+                  put the same month in both boxes.
+                </div>
+                {awards.length === 0 && (
+                  <div style={{ fontSize: 13, color: 'var(--text3)', marginBottom: 12 }}>
+                    No awards declared. Nothing extra is paid.
+                  </div>
+                )}
+                <div style={{ display: 'grid', gap: 12 }}>
+                  {awards.map((a, i) => (
+                    <div key={i} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                        <label style={{ fontSize: 12, color: 'var(--text2)' }}>
+                          What it is called
+                          <input className="input" value={a.label || ''}
+                            placeholder="December trade-in spiff"
+                            onChange={e => setAward(i, { label: e.target.value })} />
+                        </label>
+                        <label style={{ fontSize: 12, color: 'var(--text2)' }}>
+                          Measured on
+                          <select className="input" value={a.metric_key || ''}
+                            onChange={e => setAward(i, { metric_key: e.target.value })}>
+                            <option value="">Choose a measure…</option>
+                            {gateKpis.map(k => (
+                              <option key={k.metric_key} value={k.metric_key}>
+                                {k.label || k.metric_key}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label style={{ fontSize: 12, color: 'var(--text2)' }}>
+                          Minimum to qualify
+                          <input className="input" type="number" value={a.level ?? ''}
+                            onChange={e => setAwardNumber(i, 'level', e.target.value)} />
+                        </label>
+                        <label style={{ fontSize: 12, color: 'var(--text2)' }}>
+                          Amount paid once ($)
+                          <input className="input" type="number" value={a.amount ?? ''}
+                            onChange={e => setAwardNumber(i, 'amount', e.target.value)} />
+                        </label>
+                        <label style={{ fontSize: 12, color: 'var(--text2)' }}>
+                          First month
+                          <input className="input" value={a.effective_from || ''}
+                            placeholder="December 2026"
+                            onChange={e => setAward(i, { effective_from: e.target.value })} />
+                        </label>
+                        <label style={{ fontSize: 12, color: 'var(--text2)' }}>
+                          Last month
+                          <input className="input" value={a.effective_to || ''}
+                            placeholder="December 2026"
+                            onChange={e => setAward(i, { effective_to: e.target.value })} />
+                        </label>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between',
+                                    alignItems: 'center', marginTop: 10 }}>
+                        <span style={{ fontSize: 12, color: a.effective_to ? 'var(--text3)' : 'var(--warn, #b45309)' }}>
+                          {a.effective_to
+                            ? `Paid for ${a.effective_from || 'any month'} to ${a.effective_to}.`
+                            : 'No last month — this award will keep being paid every month.'}
+                        </span>
+                        <button className="btn" style={{ fontSize: 12 }}
+                          onClick={() => setAwards(awards.filter((_, n) => n !== i))}>
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <button className="btn" style={{ marginTop: 12 }} onClick={addAward}>
+                  + Add an award
+                </button>
+                <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 14, lineHeight: 1.55 }}>
+                  A measure nobody has a figure for pays nothing and is reported as <b>not measured</b>,
+                  never as a score of zero. Where a measure already has a declared paying record &mdash;
+                  trade-ins are counted at the till &mdash; the award is judged on that record, the same
+                  one the per-unit spiff is paid from, not on the carrier&rsquo;s report.
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

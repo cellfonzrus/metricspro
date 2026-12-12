@@ -70,7 +70,8 @@ from app.modules.commcalc import exec_month_drilldown as _emdd   # 2026-10-26 �
 from app.modules.commcalc import sales_margin_drilldown as _smdd   # 2026-10-26 — THE sales-and-margin family's drill declaration (index §CORE-17.3r; declaration only, pure)
 from app.modules.commcalc import month_focus as _mfocus   # 2026-10-09 — the month's declared focus and the weekly check-in (index §63)
 from app.modules.commcalc import kpi_failing as _kpi_failing
-from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KPI qualification gate: does this rep qualify to be paid at all (index §COMMCALC-120; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
+from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KPI qualification gate: does this rep qualify to be paid at all (index §COMMCALC-120; pure)
+from app.modules.commcalc import achievement_bonus as _ab   # 2026-12-11 — flat awards for reaching a level on a metric (index §COMMCALC-122; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _bt   # 2026-10-05 — THE Boost engine's resolved terms + KPI bars (one home; pure)
 from app.modules.commcalc import zero_sales as _zs   # 2026-09-22 — zero-sales states/runs/alerts (pure)
 from app.modules.commcalc import weekly_review as _wrev   # 2026-11-16 — the Monday review pack (pure)
@@ -16860,7 +16861,9 @@ def _probe_rep_comm_engine_cols(client, org_id):
               # so the pay write cannot 400 between the merge and the migration being applied. SPLAT,
               # not `tuple + tuple`: the round-trip ratchet reads a literal tuple as fixed cost, and a
               # BinOp iterable would read this fixed probe as a query per item.
-              *_kpi_gate.ROW_FIELDS):
+              *_kpi_gate.ROW_FIELDS,
+              # THE AWARD'S RECORD (mig 1161, §COMMCALC-122) — same reason, same splat.
+              *_ab.ROW_FIELDS):
         try:
             client.schema('commcalc').table('rep_commissions').select(c).limit(1).execute()
             cols[c] = True
@@ -16957,7 +16960,13 @@ def _apply_engine_components_to_row(row, ks, inst_by_rep, sale_inst_by_rep, stmt
         # reads the stamp the engine already wrote on this row, and returns 1.0 for every row the gate
         # never touched (which is every row of every tenant that has not declared one). The row's own
         # identity still holds: the calculator wrote the same multiplier into `tier`.
-        base = safe_float(pv["amount"]) * _kpi_gate.row_multiplier(row)   # a plan REPLACES the spiff subtotal
+        # A PLAN REPLACES THE SPIFF SUBTOTAL — and an ACHIEVEMENT AWARD is not part of either
+        # (§COMMCALC-122). The calculator stamped it on this row and added nothing to a plan row's
+        # `total_payout` (which this function sets), so it is added HERE, already scaled by the gate
+        # inside the stamp. `row_amount` returns 0.0 for every row no award touched, which is every
+        # row of every tenant that has declared none, so existing plan pay is byte-identical.
+        base = (safe_float(pv["amount"]) * _kpi_gate.row_multiplier(row)
+                + _ab.row_amount(row))
     else:
         base = safe_float(row.get("total_payout"))            # keep the standard calc
     row["total_payout"] = round(base + inst + sale_inst, 2)   # plan + raw_mi + sale installments
@@ -17085,11 +17094,17 @@ def _apply_new_engines(client, org_id, period, comms, carrier_mode='boost', noti
     # why has to wait. An unreadable probe drops the stamp — never the other way round.
     # The probe costs one round trip per column, so it is only asked when a row actually carries the
     # stamp — i.e. only for a tenant that has declared a gate. Every other tenant pays nothing.
-    if any(f in r for r in (comms or ()) if isinstance(r, dict) for f in _kpi_gate.ROW_FIELDS):
+    _OPTIONAL_STAMPS = (*_kpi_gate.ROW_FIELDS, *_ab.ROW_FIELDS)
+    if any(f in r for r in (comms or ()) if isinstance(r, dict) for f in _OPTIONAL_STAMPS):
         try:
-            _kpi_gate.drop_unsupported_fields(comms, _probe_rep_comm_engine_cols(client, org_id))
+            _probed = _probe_rep_comm_engine_cols(client, org_id)
         except Exception:
-            _kpi_gate.drop_unsupported_fields(comms, {})
+            _probed = {}
+        _kpi_gate.drop_unsupported_fields(comms, _probed)
+        # THE AWARD'S RECORD WAITS FOR ITS COLUMN; THE AWARD ITSELF DOES NOT (§COMMCALC-122). The
+        # money is already in `total_payout` — the engine added it before any column was probed — so
+        # dropping the stamp costs the explanation, never the payment.
+        _ab.drop_unsupported_fields(comms, _probed)
     try:
         from app.modules.commcalc import installment_engine, commission_engine
         inst_by_rep = {}
@@ -19908,8 +19923,16 @@ def get_config(period: str, org_id: str = "00000000-0000-0000-0000-000000000001"
     answer = _bt.read_config_in_force(sb(), org_id, period)
     if answer["basis"] == _bt.IN_FORCE_REFUSED:
         raise HTTPException(400, answer["refusal"])
+    # CAN THIS TENANT'S DATABASE HOLD AN AWARD YET (§COMMCALC-122)? Migration 1161 is applied by hand,
+    # and absence of the key in the row above does not answer it — an INHERITED row from a month saved
+    # before the column existed is missing it either way. So the column is probed, and the editor hides
+    # the section and says which setup step is outstanding rather than offering a save that would 400.
+    _aw_ready = _ab.CONFIG_COLUMN in _ct.present_columns(
+        lambda: sb().schema("commcalc").table("payout_config"),
+        lambda q: q.eq("org_id", org_id), (_ab.CONFIG_COLUMN,))
     return {**answer["config"], "_in_force": answer["basis"],
-            "_declared_in": answer["declared_in"], "_period": answer["period"]}
+            "_declared_in": answer["declared_in"], "_period": answer["period"],
+            "_awards_ready": _aw_ready}
 
 @router.put("/config/{period}")
 def save_config(period: str, config: dict, org_id: str = "00000000-0000-0000-0000-000000000001",
@@ -19922,8 +19945,26 @@ def save_config(period: str, config: dict, org_id: str = "00000000-0000-0000-000
     # starts refusing. `_require_commission_admin` degrades OPEN for an unresolvable caller (RBAC off /
     # the house admin / the auto-calc poller), exactly as every other money-posture write does.
     if any(k in (config or {}) for k in (_kpi_gate.COL_ENABLED, _kpi_gate.COL_METRICS,
-                                         _kpi_gate.COL_UNMEASURED, _kpi_gate.COL_FLOOR)):
+                                         _kpi_gate.COL_UNMEASURED, _kpi_gate.COL_FLOOR,
+                                         # AN ACHIEVEMENT AWARD PAYS MONEY (§COMMCALC-122), so it is
+                                         # the same class of write as the gate and gets the same gate.
+                                         _ab.CONFIG_COLUMN)):
         _require_commission_admin(authorization, org_id)
+    # A PROMISE THAT CAN NEVER PAY IS REFUSED AT THE SAVE, NOT DISCOVERED AT PAYROLL (§COMMCALC-122).
+    # `achievement_bonus.resolve_awards` is deliberately forgiving when the engine runs — a stored row
+    # must never be able to crash a pay run — so an award missing its metric, level or amount would
+    # otherwise sit in the config paying nobody and saying nothing. The metric list is the tenant's
+    # OWN (`_kpi_defs`), never a house list, and a read that fails leaves the vocabulary UNCHECKED
+    # rather than refusing an award on a question that could not be asked.
+    if _ab.CONFIG_COLUMN in (config or {}):
+        try:
+            _known = {d[0] for d in _kpi_defs(org_id, _kpi_carrier_id(client, org_id))}
+        except Exception:
+            _known = None
+        _probs = _ab.validate(config.get(_ab.CONFIG_COLUMN), _known)
+        if _probs:
+            raise HTTPException(400, "This award cannot be paid as written: " + "; ".join(
+                "award %d %s" % (int(p["index"]) + 1, p["problem"]) for p in _probs))
     # ONE config row per month. The upsert keys on (org_id, period), so saving under '2026-07' when
     # 'July 2026' already exists made a SECOND rate row for the same month — and `get_config` reads
     # with `_pvariants(...).limit(1)`, so which rates the calculation used would come down to row

@@ -356,15 +356,13 @@ def drop_unsupported_fields(rows, supported=None):
     A FEATURE MUST DEGRADE UNTIL ITS MIGRATION LANDS: code deploys on merge and migration 1158 is
     applied by hand, so between the two an insert carrying `kpi_gate_*` would 400 the whole pay write.
     `supported` is the writer's probe ({column: bool}); the money is still gated — only the RECORD of
-    why waits for the column."""
-    sup = supported or {}
-    for row in (rows or ()):
-        if not isinstance(row, dict):
-            continue
-        for f in ROW_FIELDS:
-            if f in row and not sup.get(f):
-                row.pop(f, None)
-    return rows
+    why waits for the column.
+
+    THE DROP ITSELF IS `column_tolerant.drop_optional` — the one home, since §COMMCALC-122 gave
+    `rep_commissions` a second feature with an optional stamp. This keeps the gate's own field list
+    where the gate declares it, and borrows nothing else."""
+    from app.core import column_tolerant as _ct
+    return _ct.drop_optional(rows, ROW_FIELDS, supported)
 
 
 def sentence(row):

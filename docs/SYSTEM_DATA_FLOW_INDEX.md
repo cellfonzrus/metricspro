@@ -28174,6 +28174,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-119 | commcalc |
 | COMMCALC-120 | commcalc |
 | COMMCALC-121 | commcalc |
+| COMMCALC-122 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -67117,6 +67118,190 @@ are mine — the person dimension of the same declaration) § §CORE-33.6 (a gra
 app serve — the same one-home class) § §COMMCALC-57 (the action plan's tile fold) § §COMMCALC-76.11
 (one row per rep PER STORE — why a rep legitimately appears at several) § §19.18 (a registry written
 and its callers left unwired) § §CORE-01.5 (the section register).
+
+## §COMMCALC-122. A FLAT AWARD FOR REACHING A LEVEL — and why a one-month promotion needs an END date (owner 2026-12-11)
+
+Owner, verbatim: *"3 is the minimum to qualify for the spiff of $10 only for the month of December"*,
+said of trade-ins the same day they became the eighth measured KPI (§COMMCALC-119).
+
+### §COMMCALC-122.1 Four things in that sentence, and what each one would have broken
+
+| the words | what would have gone wrong |
+| --- | --- |
+| *"only for the month of December"* | `payout_config` declarations CARRY FORWARD into every month nobody re-declares (§COMMCALC-109). An award with no end would be paid again in January, February and forever, with nobody re-declaring anything. |
+| *"the spiff of $10"* | `calculator` pays `subtotal × tier`. Inside the subtotal, a flat $10 is multiplied by the rep's KPI tier — and **32 of the house org's 35 December 2026 reps sit at 0.50**, so the declared $10 would have reached them as **$5.00** (and $42.50 paid out where $80.00 was promised). |
+| *"3 … trade-ins"* | TWO records count trade-ins and they do not agree. Measured read-only, house org, December 1–11 2026: the **till** (the declared paying basis, `trade_in_basis`, owner ruling 2026-10-12) showed **55** trade-ins and **8 reps at three or more**; the carrier's **advocate report** showed **49** and **7**. All 7 are inside the 8 — the till adds one rep who is at 3 there and 2 on the carrier's report. Reading the carrier's score for an award would pay a different set of people from the one the SAME ROW pays per trade-in, in the same month. |
+| *"the spiff"* | three mechanisms already pay a rep extra and none can express this (see .2). |
+
+**THE CLASS, and it is the second half of §COMMCALC-119's:** *a declaration with no END is a promise
+about every month that will ever be.* §COMMCALC-119 gave a KPI declaration a START because a policy
+with no start is a claim about every month that ever was; this is the same sentence read forwards. A
+column that stands until changed (a rate) and a column that is spent when its month ends (a
+promotion) are different kinds of declaration, and `payout_config` holds both.
+
+### §COMMCALC-122.2 The duplicate check, and what was reused
+
+Three existing mechanisms pay a rep extra. None has this shape, and the reason is recorded so nobody
+re-derives it:
+
+- **`payout_config.custom_spiffs`** — a RATE times the rep's units of a named sales category
+  (`calculator`, the `custom_comm` loop). Per-unit, with no level and no end month: a $10 entry pays
+  $10 for every trade-in, not once at three.
+- **`trade_in_spiff` / `acima_spiff` / `upgrade_flat` / `premium_flat` / `byod_flat`** — per-unit
+  rates, same shape. The house org already pays **$5 a trade-in** through `trade_in_spiff`
+  (December: $45 to the rep on nine, $20 on four), and this award is **on top of** it and re-pays no
+  units.
+- **`commcalc.incentive_rule`** (mig 1072, `daily_incentive`, §76.4a) — the right SHAPE at the wrong
+  grain and off the wrong vocabulary: a DAY's declared closing categories
+  (`closing/metric_catalog`), not a MONTH's KPI metrics. Its `threshold_pool` kind splits a POOL
+  among those who qualify, which is a different promise from a flat sum each.
+- **`management_incentive`** plans — a MANAGER's components gated by qualifiers. Its comparator IS
+  the one reused here; what it has no shape for is a flat award to a rep.
+
+**REUSED, NOT REBUILT:** `management_incentive.qualifier_pass` (THE comparator — shared with the
+daily incentive and the KPI gate; imported inside the function because
+`management_incentive → commission_engine → calculator → achievement_bonus` is a module-scope cycle,
+the same reason `kpi_gate` does it), `kpi_failing.metric_in_force` (the start half),
+`device_history.period_sort_key` (which month is this), `boost_terms.resolve_terms` (the one place a
+period's terms are read), `router._require_commission_admin` (the money-posture write gate),
+`router._kpi_defs` (the tenant's own metric vocabulary), `frontend/src/lib/setupNotice`.
+
+### §COMMCALC-122.3 One home
+
+`commcalc/achievement_bonus.py`, pure, DB-free:
+
+- `resolve_awards(declarations, period, metric_keys)` → `(awards, ignored)`. `metric_keys` is the
+  tenant's OWN vocabulary and there is no house list behind it (owner directive 2026-10-30);
+  `None` means *the question was not asked* and no metric is checked, which is what a caller with no
+  definitions to hand must get.
+- `kpi_failing.period_within(effective_from, effective_to, period)` — the window, added **beside**
+  `metric_in_force` and reusing it for the start half, so one module owns the dated-declaration
+  arithmetic. **The unreadable cases mirror it, and the END is the strict one:** an end nobody can
+  place does not expire the award (an unplaceable date is not evidence of expiry), while an
+  unreadable PERIOD refuses a dated award (a caller that cannot say which month it is asking about
+  must not be handed money whose answer depends on the month). An award with no dates at all has no
+  date question to answer and stands.
+- **THE TEXT-SORT TRAP, again and worth restating:** `'December 2027' < 'January 2027'` is True as
+  text while being eleven months AFTER it, so a string compare keeps a bounded award alive for most
+  of the following year and reads perfectly. Everything goes through `period_sort_key`.
+- `value_for` / `PAY_BASIS_METRICS` — **where a metric has a declared paying record, the award is
+  judged on that record, not on the carrier's score.** Today that is
+  `{"tradein": "trade_ins"}`, dereferencing §COMMCALC-01's ruling rather than counting again; the
+  module classifies no sales row of its own (no `trans_id`, no `department`, no `tender_type`).
+- `compute` → `(total, rows)`. Every declared award gets a row whether it paid or not, because an
+  award is a promise the rep was told about. **A level nobody measured is not a level that was
+  reached:** `measured: False` pays nothing and is reported as *not measured*, never as a failed
+  zero — and a measured **0** is the opposite fact, reported as measured.
+- `validate` → the problems in words, independent of any period. The ENGINE is deliberately
+  forgiving (a stored row must never be able to crash a pay run); the **SAVE is not**, because a
+  stored promise that can never pay tells nobody (§69.7 — a rule the owner cannot see is broken is a
+  rule he cannot fix). An **unbounded** award is not an error: it is a legitimate declaration,
+  reported as `unbounded` so a surface can say so.
+- `stamp` / `row_amount` / `drop_unsupported_fields` — the record on the pay row.
+
+### §COMMCALC-122.4 Where the money goes in, and why there
+
+`total_payout = subtotal × tier + award`. The award is added **after** the tier, so the figure the
+owner typed is the figure the rep gets. **The KPI qualification gate is the one multiplier that still
+touches it** (§COMMCALC-120), because its declared meaning is whether the rep qualifies to be paid AT
+ALL, and withholding the commission while paying the bonus would contradict it; the multiplier is
+`kpi_gate.gated_tier(1.0, verdict)` — the gate's own home, not a second reading — and it is 1.0 for
+every tenant that has declared no gate, which is every tenant today.
+
+**IT REACHES BOTH ENGINES** (§COMMCALC-120's own lesson: a change at the tier reaches only half the
+tenants). A Commission-Plan payout REPLACES the spiff subtotal in
+`router._apply_engine_components_to_row`, where the ladder's `tier` never arrives — so the award is
+STAMPED on the row by the calculator in both branches and the plan path adds `row_amount(row)` where
+the plan amount lands. The plan branch passes **no pay-basis counts**, deliberately and honestly: it
+computes none (every component is a zeroed skeleton), so an award there is judged on the only number
+that branch measured, rather than on a till count it never made.
+
+### §COMMCALC-122.5 The declaration, and the screen that spells it
+
+`commcalc.payout_config.achievement_bonuses` (jsonb, mig **1161**) — a list of
+`{label, metric_key, op, level, amount, effective_from, effective_to}`. `op` is one of
+`gte/gt/lte/lt/eq` and defaults to `gte` ("3 is the minimum"). Plus
+`commcalc.rep_commissions.bonus_comm` / `bonus_detail` — the record of what was paid and why, probed
+before the write exactly like the gate's stamp, so the pay write cannot 400 between the merge and
+the migration being applied. **The money does not wait for the column; only the record does.**
+
+The editor lives on **Commission Settings → Gate & Awards**, beside the qualification gate because
+both are KPI-driven money decisions reading the same metric picker. A new award **defaults both
+months to the month on screen**, and a row with no last month says, in the row, *"this award will
+keep being paid every month"* — the defect this screen exists to make impossible to make by accident.
+Before mig 1161 the section is hidden behind `SetupNotice` and says an administrator has one setup
+step left (§19.36: rendered copy never names a migration or the SQL editor).
+
+**The write is admin-only**, the same posture as the gate's columns and `pay_disabled`, because an
+award pays money; `_require_commission_admin` degrades OPEN for an unresolvable caller, as every
+money-posture write in that module does, so it cannot strand the house org.
+
+### §COMMCALC-122.6 Measured before building
+
+Read-only, house org, December 1–11 2026 (the first rep-grain trade-in figures the platform has ever
+had — mig 1157's columns were filled by the 18:31Z sweep on 2026-12-11):
+
+| | the till (`daily_sales_feed`, 'Trade In' dept/category, distinct `trans_id`) | the carrier (`raw_dlar_rep.trade_ins`) |
+| --- | --- | --- |
+| reps with at least one | 19 | 34 with a figure |
+| total trade-ins | **55** | **49** |
+| reps at 3 or more | **8** | **7** |
+
+Per-rep on the carrier's record: `17×0, 4×1, 7×2, 3×3, 1×4, 1×5, 1×6, 1×7` — median **1**, mean
+**1.4**, full-month pace ≈ **3.9/rep**. **17 of 35 reps had done zero in eleven days**, which is the
+finding and not the target: the jump from 0 to 1 is where half the team sits. The eight who would
+qualify today, on the till: 9, 7, 5, 4, 4, 3, 3, 3. Their December tiers: **seven at 0.50, one at
+0.75** — which is the measurement that decided §COMMCALC-122.4.
+
+`raw_sales` holds **no December rows at all** (it is a month-end archive; the live source is
+`daily_sales_feed`, §402), so anything measuring a current month from `raw_sales` measures nothing.
+
+### §COMMCALC-122.7 Locked
+
+`backend/harness_achievement_bonus.py` (**81 checks, 8 armed negative controls**, in
+`carrier-vocab-guard`): the comparator and the window are dereferenced and no comparison is
+reimplemented; no other module compares an award's end date against a period; the award is outside
+the subtotal and after the tier; it reaches the plan engine; RULE TWO — the module declares no
+default level and no default amount and names no month, tenant or carrier **in code** (its header
+quotes the owner's sentence, as it must, so the scan strips docstrings and comments and reads the
+code); the write is gated and validates. Plus
+`backend/tests/unit/test_achievement_bonus.py` (35 tests).
+
+`column_tolerant.drop_optional` is new and is the ONE home for "drop a feature's optional stamp when
+its column has not landed" — `kpi_gate.drop_unsupported_fields` now dereferences it rather than
+carrying its own loop, because `rep_commissions` acquired a second such stamp the day after the
+first. It is the narrow sibling of `drop_absent`: that one is handed the table's whole column set and
+removes every key outside it (right on a feed write); this one is handed the few columns ONE feature
+declares and leaves every other key alone, which is what a PAY write needs — a row whose
+`total_payout` vanished to a misfiring probe is a catastrophe where a missing explanation is a
+blemish.
+
+`harness_boost_terms`'s oracle needed a deliberate change: it is the pre-2026-10-05 code, kept
+verbatim as the judge of `resolve_terms`, so a term added SINCE cannot appear in it. Comparing the
+dicts whole would have forced the new term into the oracle — which is how an oracle quietly becomes a
+mirror of the code it judges. It now compares every RETIRED key by name and pins the additions
+separately, so a term can neither be dropped nor slipped in unasserted.
+
+### §COMMCALC-122.8 What this does NOT do
+
+- **It declares nothing.** No tenant has an award, so applying mig 1161 changes no stored payout and
+  stamps no row. The owner's December promotion is a declaration he makes on the screen.
+- It does not move the tier thresholds, re-score any month, or touch `trade_in_spiff` — the per-unit
+  trade-in money keeps paying exactly as it does today.
+- It does not decide the **target** for the January trade-in KPI (§COMMCALC-119), which is a
+  different question still open with the owner, nor find a source for the unlock health check.
+- It does not resolve WHY the till and the carrier disagree by 6 trade-ins over eleven days. The
+  award is paid on the till because that is the standing ruling for trade-in money; the discrepancy
+  is reported here, not reconciled.
+
+### §16–18 CROSS-REFERENCES
+
+§COMMCALC-119 (the START half of the same class; the eighth metric) § §COMMCALC-120 (the gate, the
+one multiplier that touches an award; `gated_tier`) § §COMMCALC-109 (a declaration carries forward —
+the mechanism this section has to bound) § §COMMCALC-01 (which record says a trade-in happened) §
+§COMMCALC-86 (a policy stored per period) § §76.4a (the daily incentive's payable attributes) §
+§69.7 (the owner must be able to spell a ruling) § §19.36 (rendered copy never names a migration) §
+§4b.1 (any-subset column reads) § §CORE-01.5 (the section register).
 
 ## §CORE-77 A SIGN-IN FORM MAY NOT NAME ONE TENANT (owner 2026-12-11)
 

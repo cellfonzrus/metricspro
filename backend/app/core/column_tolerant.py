@@ -177,3 +177,34 @@ def drop_absent(rows, present):
     if not absent:
         return rows, []
     return [{k: v for k, v in (r or {}).items() if k in present} for r in rows], absent
+
+
+def drop_optional(rows, fields, supported=None):
+    """Remove a FEATURE'S OWN optional columns from rows whose table does not carry them yet (in
+    place, returns `rows`). PURE.
+
+    A FEATURE MUST DEGRADE UNTIL ITS MIGRATION LANDS. Code deploys on merge and a migration here is
+    applied by hand, so between the two an insert carrying a column that does not exist 400s the
+    WHOLE write — not just the new field. `supported` is the writer's own probe (`{column: bool}`, as
+    `present_columns` / a per-column probe returns); an unreadable probe drops the field, never the
+    other way round.
+
+    THIS IS THE NARROW SIBLING OF `drop_absent`, and the difference is the question asked. `drop_absent`
+    is handed the table's WHOLE column set and removes every key outside it — right on a feed write,
+    where the row came from somebody else's spreadsheet. This is handed the few columns ONE feature
+    declares as its own and leaves every other key alone, which is what a pay write needs: a row whose
+    `total_payout` silently vanished because a probe misfired is a catastrophe, where a missing record
+    of WHY a month paid what it did is a blemish.
+
+    One home because two features now stamp an optional record on `commcalc.rep_commissions` — the KPI
+    qualification gate (§COMMCALC-120) and the achievement award (§COMMCALC-122) — and a second copy of
+    "drop it when the column is not there" is the divergence the house rules forbid.
+    """
+    sup = supported or {}
+    for row in (rows or ()):
+        if not isinstance(row, dict):
+            continue
+        for f in (fields or ()):
+            if f in row and not sup.get(f):
+                row.pop(f, None)
+    return rows
