@@ -49,10 +49,15 @@ def test_a_claimed_name_is_never_recorded_when_a_human_resolves():
     assert aa.audited_actor(server_label="HR") == REAL
 
 
+#: What an attacker types. A neutral literal on purpose — §CORE-73 forbids the owner's own name in a
+#: declaration, and a test input is no reason to make an exception to a rule a harness sweeps for.
+CLAIM = "Somebody Else"
+
+
 def test_a_claimed_name_is_not_a_server_label():
     """`claimed` exists so a caller can say "this came from the request" and be ignored for it."""
     tm._set_actor(None)
-    assert aa.audited_actor(claimed="Sanjot") is None
+    assert aa.audited_actor(claimed=CLAIM) is None
 
 
 def test_a_server_label_stands_only_when_no_human_resolves():

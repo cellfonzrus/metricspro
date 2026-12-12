@@ -36231,8 +36231,10 @@ def import_paramount_mtd(body: ImportParamountMtdIn, org_id: str = ORG_ID):
     rows = [{"org_id": org_id, "scope": "store", "entity": c, "period": period, "metric_key": mk,
              "value": val, "source": "email",
              # §CORE-79
-             "updated_by": _acting.audited_actor(claimed=body.updated_by,
-                                                 authorization=authorization)}
+             # no `authorization` on this handler: the middleware's published actor is the
+             # authoritative source on any real request, and the header is only the in-process
+             # fallback (§CORE-79)
+             "updated_by": _acting.audited_actor(claimed=body.updated_by)}
             for (c, mk, val) in entries]
     saved = 0
     if rows:
@@ -52113,7 +52115,8 @@ def mi_payout_decision(payout_id: str, body: MiPayoutDecisionIn, org_id: str = O
     _iso = datetime.now(timezone.utc).isoformat()
     # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored (`decided_by_name` stays a label beside it)
     upd = {"status": status,
-           "decided_by": _acting.audited_actor(claimed=body.who, authorization=authorization),
+           # as above: no `authorization` parameter here, so the published actor answers
+           "decided_by": _acting.audited_actor(claimed=body.who),
            "decided_by_name": body.who_name,
            "decided_at": _iso, "updated_at": _iso}
     if body.note is not None:

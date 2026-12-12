@@ -33,7 +33,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 736 gates
+## Gated — 737 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -87,6 +87,7 @@ the Runs on column is how you can tell.
 | `harness_attendance_exceptions.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_attention_clears.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_atu_opportunity.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_audit_actor_one_home.py` | `org-scope-guard.yml` | Actor columns get a UUID or NULL, never a sentinel (`actor-uid-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_auto_calc_lock.py` | `org-scope-guard.yml` | One post-landing hook, one calculation trigger (`auto-calc-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_auto_calc_on_landing.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_backfill_idempotent.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
