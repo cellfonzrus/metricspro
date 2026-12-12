@@ -185,8 +185,19 @@ ok("L11 the hub grows NO second filtered read of its own: no `account_statements
    not re.search(r"def _overview_filtered\b[\s\S]{0,2500}?table\(\s*['\"]account_statements",
                  AROUTER_CODE))
 ok("L11b the Gross Profit rows are stamped with the SHARED vocabulary, dereferenced — a second "
-   "copy of 'which spellings name this store' is the §19.18 defect in a picker",
+   "copy of 'which spellings name this store' is the \u00a719.18 defect in a picker",
    "store_filter_keys(" in CROUTER_CODE and "def store_filter_keys" not in CROUTER_CODE)
+# ANCHORED ON THE ENDPOINT THAT SERVES THE PAGE, NOT ON THE FILE. The first draft of §L11b asked
+# only whether `commcalc/router.py` names the vocabulary anywhere, and it passed while the stamping
+# loop sat in a DIFFERENT endpoint entirely (`get_dlar_store_kpis`) — reading a `result` that
+# function does not have. CI's undefined-name lock caught it; this check is why it must not need to.
+# A SOURCE-TEXT LOCK ANCHORED ON A NAME CAN MATCH THE DECLARATION AND PASS WHILE UN-WIRED.
+_gp_ep = re.search(r"def get_gp_report\b[\s\S]*?(?=\ndef |\nasync def |\Z)", CROUTER_CODE)
+ok("L11b2 and the stamping happens INSIDE `get_gp_report` — the endpoint whose rows the page "
+   "filters — not merely somewhere in the module",
+   bool(_gp_ep) and "store_filter_keys(" in _gp_ep.group(0)
+   and "filter_keys" in _gp_ep.group(0),
+   "get_gp_report was not found" if not _gp_ep else "the endpoint does not stamp its rows")
 ok("L11c and the page matches on those keys rather than on the row's own spelling alone",
    "filter_keys" in PAGES["commcalc/gp"])
 

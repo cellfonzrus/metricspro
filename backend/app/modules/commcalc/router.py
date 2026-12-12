@@ -18688,33 +18688,6 @@ def get_dlar_store_kpis(period: str, authorization: str = Header(default=""), or
     q = client.schema('commcalc').table('raw_dlar_store').select(cols).eq('org_id', org_id)
     q = q.eq('period_month', mo).eq('period_year', yr) if mo and yr else q.in_('period', _pvariants(period))
     rows = q.order('location').execute().data or []
-    # ── ONE STORE VOCABULARY FOR EVERY REPORT'S FILTER (§58.10) ───────────────────────────────
-    # Owner report 2026-12-12: *"the store filter in p&l should be same as in the gross profit"*.
-    # The shared filter bar's options come from `GET /core/filter-options`, which can spell a store
-    # differently from this report's own row key (live: the roster says "1 S 60th St, Philadelphia",
-    # these rows say "1 S 60th street"). This page filters its rows in the browser — deliberately,
-    # because every tile is re-folded from the rows on screen and a refetch per filter tick would
-    # cost a 10-20 second request — so each row carries EVERY spelling that names its store,
-    # resolved from the one vocabulary the roster and the P&L matcher are both built from
-    # (`statement_filter.store_filter_keys`). No second resolution, and no key-space change for any
-    # existing adopter.
-    try:
-        from app.modules.account import statement_filter as _gp_sfk
-        _gp_keys = _gp_sfk.store_filter_keys(client, org_id)
-    except Exception as _fke:                                      # pragma: no cover - I/O guard
-        print(f'WARN gp filter keys unavailable, the picker falls back to the row key: {_fke}')
-        _gp_keys = {}
-    for r in (result.get("store_rows") or []):
-        _own = {str(r.get('store') or '').strip().upper(),
-                str(r.get('store_code') or '').strip().upper()}
-        _own.discard('')
-        _all = set(_own)
-        for _k in _own:
-            _all.update(_gp_keys.get(_k) or ())
-        # A row whose store the vocabulary does not know still carries its OWN key, so it stays
-        # selectable by its own spelling rather than becoming unfilterable.
-        r['filter_keys'] = sorted(_all)
-
     from app.modules.storeops.router import scope_keyset, in_keyset
     ks = scope_keyset(authorization, org_id)   # None = unrestricted (admin / rbac off)
     rows = [r for r in rows if in_keyset(ks, r.get('store_code'), r.get('address'), r.get('location'))]
@@ -26249,6 +26222,32 @@ async def get_gp_report(period: str, view: str = "store", market: str = "", auth
             t = 10000.0
         r["net_profit_target"] = t
         r["net_profit_attainment"] = (round((r.get("net_profit") or 0) / t, 3) if t else None)
+    # ── ONE STORE VOCABULARY FOR EVERY REPORT'S FILTER (§58.10) ───────────────────────────────
+    # Owner report 2026-12-12: *"the store filter in p&l should be same as in the gross profit"*.
+    # The shared filter bar's options come from `GET /core/filter-options`, which can spell a store
+    # differently from this report's own row key (live: the roster says "1 S 60th St, Philadelphia",
+    # these rows say "1 S 60th street"). This page filters its rows in the browser — deliberately,
+    # because every tile is re-folded from the rows on screen and a refetch per filter tick would
+    # cost a 10-20 second request — so each row carries EVERY spelling that names its store,
+    # resolved from the one vocabulary the roster and the P&L matcher are both built from
+    # (`statement_filter.store_filter_keys`). No second resolution, and no key-space change for any
+    # existing adopter.
+    try:
+        from app.modules.account import statement_filter as _gp_sfk
+        _gp_keys = _gp_sfk.store_filter_keys(client, org_id)
+    except Exception as _fke:                                      # pragma: no cover - I/O guard
+        print(f'WARN gp filter keys unavailable, the picker falls back to the row key: {_fke}')
+        _gp_keys = {}
+    for r in (result.get("store_rows") or []):
+        _own = {str(r.get('store') or '').strip().upper(),
+                str(r.get('store_code') or '').strip().upper()}
+        _own.discard('')
+        _all = set(_own)
+        for _k in _own:
+            _all.update(_gp_keys.get(_k) or ())
+        # A row whose store the vocabulary does not know still carries its OWN key, so it stays
+        # selectable by its own spelling rather than becoming unfilterable.
+        r['filter_keys'] = sorted(_all)
     from app.modules.storeops.router import scope_keyset, in_keyset
     ks = scope_keyset(authorization, org_id)   # None = unrestricted (admin / rbac off)
     if ks is not None:

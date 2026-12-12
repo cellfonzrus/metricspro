@@ -11460,7 +11460,7 @@ read. An unknown store answers `bound_nothing` on all three.
 shared leading street number does not bind) + `backend/tests/integration/test_report_filters_one_vocabulary.py`
 (10, through the real `overview` handler over a seeded double, including the roster-vs-statement
 spelling divergence and cross-tenant isolation both ways).
-**Lock:** `backend/harness_report_filters_one_vocabulary.py` §L (34 checks), its own CI job. §L8
+**Lock:** `backend/harness_report_filters_one_vocabulary.py` §L (35 checks), its own CI job. §L8
 sweeps all three pages for the leading-street-number match; proven red four ways against the
 pre-fix page (§L5, §L6, §L8, §L11c) and at §L0 against the pre-fix backend.
 
