@@ -174,15 +174,41 @@ ok("_require_shared_location" in _router and "fix_refusal" in _body(_router,
 print()
 print("§5  ONE writer of when the visit ended and where")
 _update = _body(_router, "update_visit")
+_NOT_EDITABLE_SRC = re.search(r"(?s)_NOT_EDITABLE = \((.*?)\n\n", _router)
+_NOT_EDITABLE_SRC = _NOT_EDITABLE_SRC.group(1) if _NOT_EDITABLE_SRC else ""
 ok("check_out_at" not in _update,
    "the edit route can write check_out_at again — a second, EDITABLE answer to when the visit ended",
    "the edit route cannot write the end time")
+# DECLARED-AND-REFUSED, which is stronger than absent. `LaxModel` is `extra="ignore"`, so a field
+# the model does not declare is dropped before the handler runs: removing these would turn an old
+# client's "check out & submit" into a 200 that ended nothing, and the visit would be submitted with
+# no end time and no end location — the mandate bypassed without anybody refusing to share a
+# location. So the model must DECLARE each one, the handler must refuse it by name, and the write
+# list must not carry it.
 _update_in = re.search(r"(?s)class UpdateVisitIn\(LaxModel\):(.*?)\n\nclass ", _router)
 _fields = _update_in.group(1) if _update_in else ""
-for col in ("check_out_at", "check_in_lat", "check_out_lat"):
-    ok(col not in _fields,
-       f"UpdateVisitIn accepts {col} again, so a PATCH can overwrite captured evidence",
-       f"UpdateVisitIn does not accept {col}")
+_header = re.search(r"(?s)header = \((.*?)\)", _update)
+_header_cols = _header.group(1) if _header else ""
+for col in ("check_out_at", "check_in_lat", "check_in_lng", "check_in_accuracy",
+            "check_out_lat", "check_out_lng", "check_out_accuracy"):
+    ok(f"{col}: Any" in _fields,
+       f"UpdateVisitIn no longer DECLARES {col}, so a PATCH naming it is silently ignored instead "
+       f"of refused — and a visit can be submitted having never been ended",
+       f"UpdateVisitIn declares {col} in order to refuse it")
+    ok(f'"{col}"' not in _header_cols,
+       f"the edit route WRITES {col} again — a second answer to a fact with one writer",
+       f"the edit route does not write {col}")
+# The refusal list is DEREFERENCED from the one column table rather than spelled, so a renamed
+# column cannot leave a list behind holding the old name.
+ok("PUNCH_COLUMNS" in _NOT_EDITABLE_SRC and '"check_out_at"' in _NOT_EDITABLE_SRC,
+   "the refusal list spells its columns by hand instead of reading store_geofence.PUNCH_COLUMNS",
+   "the refusal list reads its columns from the one home")
+ok("_refuse_fields_this_route_may_not_write" in _update,
+   "the edit route stopped refusing the fields it may not write",
+   "the edit route refuses the fields it may not write")
+ok("_require_the_visit_has_ENDED" in _body(_router, "submit_visit"),
+   "a visit can be SUBMITTED without ever having been ended — the other half of the same hole",
+   "a visit cannot be submitted until it has been ended")
 _create = _body(_router, "create_visit")
 ok("payload.check_in_at" not in _create and '"check_in_at": _now()' in _create,
    "the start time is taken from the payload again — a time a phone can name is a time it can choose",

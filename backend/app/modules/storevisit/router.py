@@ -82,9 +82,23 @@ class UpdateVisitIn(LaxModel):
     market: Any = None
     dm_email: Any = None
     dm_name: Any = None
-    # `check_out_at` and the two fixes are NOT fields here either. "When did this visit end and
-    # where was the DM" had two writers — the /end action and this free-text edit — and the
-    # editable one wins by being last. One fact, one writer (CLAUDE.md, owner 2026-09-20).
+    # DECLARED ONLY SO THEY CAN BE REFUSED, never to be written. "When did this visit end and where
+    # was the DM" had two writers — the /end action and this free-text edit — and the editable one
+    # won by being last. One fact, one writer (CLAUDE.md, owner 2026-09-20).
+    #
+    # Why DECLARED rather than removed: `LaxModel` is `extra="ignore"`, so a field this model does
+    # not declare is dropped before the handler sees it — an old client's "check out & submit" would
+    # get a 200 having ended nothing, and the visit would be submitted with no end time and no end
+    # location. That is the mandate bypassed without anybody refusing to share a location. The
+    # handler refuses these by name instead (`_refuse_fields_this_route_may_not_write`), and none of
+    # them is in the `header` list that this route writes.
+    check_out_at: Any = None
+    check_in_lat: Any = None
+    check_in_lng: Any = None
+    check_in_accuracy: Any = None
+    check_out_lat: Any = None
+    check_out_lng: Any = None
+    check_out_accuracy: Any = None
     scheduled_rep: Any = None
     actual_rep: Any = None
     rep_discrepancy_reason: Any = None
@@ -252,22 +266,39 @@ def _location_visible(authorization, org_id, rows):
     once, for both reads: a visit's checklist, times and VERDICTS stay visible to everyone the
     module already lets in, and the raw position is a manager's to see.
 
-    The role test is DEREFERENCED, never re-spelled: `require_not_individual_contributor` is the one
-    home for "this is a manager's", and this asks it the only way a boolean can — by letting it
-    judge. A caller it cannot identify at all is treated as NOT a manager here, which is the
-    opposite posture to the write gate on purpose: failing open on a write would strand an
-    in-process sweep, while failing open on personal data would publish it.
+    POSITIVE IDENTIFICATION, not the absence of a refusal. The two one-homes are dereferenced and
+    neither is re-spelled — `_caller_app_user` for *who is calling* and `role_is_self_scoped` for
+    *who is an individual contributor* (§6j) — but the question asked of them is inverted relative
+    to the write gate: that gate FAILS OPEN on a caller it cannot identify, which is right for a
+    write (it must not strand an in-process sweep or a tenant with logins off) and wrong for
+    personal data. Here an unidentifiable caller, a token this org has no `app_users` row for, and
+    a manager of ANOTHER org all read as NOT a manager, so the redaction is strongest exactly where
+    identity is weakest — which is where this class of leak lives (§CORE-72: identity comes from the
+    token, never from the request).
 
     The columns come from `store_geofence.strip_fix_columns`, so a renamed column cannot leave a
     redactor behind blanking nothing."""
-    try:
-        require_not_individual_contributor(auth_str(authorization), org_id,
-                                           "Seeing where a store visit was made")
-        if auth_str(authorization).strip():
-            return list(rows or [])
-    except HTTPException:
-        pass
+    if _caller_is_manager_of(authorization, org_id):
+        return list(rows or [])
     return [_sgeo.strip_fix_columns(r) for r in (rows or [])]
+
+
+def _caller_is_manager_of(authorization, org_id):
+    """Is this caller a manager of THIS org, positively identified? Fail-closed on every doubt."""
+    try:
+        from app.modules.storeops.router import _caller_app_user, role_is_self_scoped
+        au = _caller_app_user(auth_str(authorization), org_id) or {}
+        if not au:
+            return False
+        # The row must belong to the org being read — a token resolving to another tenant's
+        # membership is not a manager here, whatever `org_id` the request carried.
+        if str(au.get("org_id") or "") != str(org_id or ""):
+            return False
+        if au.get("super_admin"):
+            return True
+        return not role_is_self_scoped(org_id, (au.get("role") or "").strip())
+    except Exception:
+        return False
 
 
 # ── Checklist template (management-configurable) ─────────────────────────────────────────
@@ -452,7 +483,13 @@ def end_visit(visit_id: str, payload: EndVisitIn, org_id: str = ORG_ID,
         updates.update(_visit_geo_columns(org_id, _sgeo.KIND_STORE_VISIT_END, None,
                                           payload.check_out_lat, payload.check_out_lng,
                                           payload.check_out_accuracy, visit_id=visit_id))
-    sb().table("store_visits").update(updates).eq("id", visit_id).eq("org_id", org_id).execute()
+    # CONDITIONAL on the visit still being unended. The 409 above is decided from a SELECT, and a
+    # read-then-write is not an invariant: two presses — or one retry over the store wifi that made
+    # the fix slow in the first place — both read NULL, both pass the check, and the second would
+    # overwrite the very evidence the 409 exists to protect. The filter makes "the first end stands"
+    # true in the database rather than in the handler.
+    (sb().table("store_visits").update(updates)
+     .eq("id", visit_id).eq("org_id", org_id).is_("check_out_at", "null").execute())
     out = get_visit(visit_id, org_id, authorization)
     # SAY SO when the schema is behind. Silence would read as "captured", and the owner-gated
     # migration is named so the gap closes rather than becoming permanent furniture.
@@ -496,6 +533,44 @@ def _visit_end_geo_present():
     except Exception:
         _VISIT_END_GEO_PRESENT = False
     return _VISIT_END_GEO_PRESENT
+
+
+# Every fact the EDIT route may no longer write, read from the one column table so a renamed column
+# cannot leave this list behind holding the old spelling. `check_out_at` is here because ending a
+# visit is an action with one writer.
+_NOT_EDITABLE = ("check_out_at",) + tuple(
+    _sgeo.PUNCH_COLUMNS[k][f]
+    for k in (_sgeo.KIND_STORE_VISIT, _sgeo.KIND_STORE_VISIT_END)
+    for f in ("lat", "lng", "accuracy"))
+
+
+def _refuse_fields_this_route_may_not_write(payload):
+    """400 when a PATCH names the end time or either captured fix — never a silent drop.
+
+    `UpdateVisitIn` is a `LaxModel`, so an unknown field is IGNORED. Simply removing the fields
+    would make an old client's "check out & submit" answer 200 having ended nothing: the visit is
+    then submitted with no end time and no end location, which is the owner's mandate bypassed
+    without anybody ever refusing to share a location. So the transition is LOUD."""
+    sent = [c for c in _NOT_EDITABLE if c in (payload.model_fields_set or set())]
+    if sent:
+        raise HTTPException(400, (
+            "A store visit's start and end are recorded by the Start visit and End visit actions, "
+            "which stamp the time and capture the location. They cannot be edited here (%s). "
+            "Use POST /storevisit/visits/{visit_id}/end to end a visit."
+            % ", ".join(sent)))
+
+
+def _require_the_visit_has_ENDED(visit_id, org_id):
+    """400 when a visit is submitted without having been ended.
+
+    The sibling of the refusal above, and the same hole: a caller that never calls `/end` never
+    shares an end location, so the mandate must be enforced where the visit COMPLETES as well as
+    where it ends. A visit row that cannot be read is left to `get_visit` to 404 on."""
+    rows = (sb().table("store_visits").select("check_out_at")
+            .eq("org_id", org_id).eq("id", visit_id).limit(1).execute().data) or []
+    if rows and not rows[0].get("check_out_at"):
+        raise HTTPException(400, "End the visit first — pressing End visit records the time it "
+                                 "finished and where you were. Then it can be submitted.")
 
 
 def _require_shared_location(org_id, kind, lat, lng, accuracy):
@@ -593,6 +668,7 @@ def update_visit(visit_id: str, payload: UpdateVisitIn, org_id: str = ORG_ID,
                  authorization: str = Header(default="")):
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Editing a store visit")
+    _refuse_fields_this_route_may_not_write(payload)
     header = ("store_code", "store_address", "market", "dm_email", "dm_name",
               "scheduled_rep", "actual_rep", "rep_discrepancy_reason", "extra_notes")
     updates = {k: getattr(payload, k) for k in header if k in payload.model_fields_set}
@@ -656,6 +732,7 @@ def submit_visit(visit_id: str, background: BackgroundTasks = None, org_id: str 
     "an alert that reached nobody is not already alerted" already means everywhere else here."""
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Submitting a store visit")
+    _require_the_visit_has_ENDED(visit_id, org_id)
     sb().table("store_visits").update({
         "status": "submitted", "submitted_at": _now(), "updated_at": _now(),
     }).eq("id", visit_id).eq("org_id", org_id).execute()

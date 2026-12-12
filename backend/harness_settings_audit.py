@@ -71,6 +71,10 @@ class Q:
     def delete(self, **k): self.op = "delete"; return self
     def eq(self, c, v): self.filters.append((c, "eq", v)); return self
     def in_(self, c, v): self.filters.append((c, "in", list(v))); return self
+    # PostgREST's `is` — taught here on 2026-12-12 because "the first end of a visit stands" is an
+    # ATOMIC write (`.is_("check_out_at", "null")`), and a double that silently lacked the filter
+    # would be measuring itself rather than the code (§STOREOPS-19).
+    def is_(self, c, v): self.filters.append((c, "is", v)); return self
     def gte(self, c, v): self.filters.append((c, "gte", v)); return self
     def lte(self, c, v): self.filters.append((c, "lte", v)); return self
     def ilike(self, c, v): self._ilike.append((c, str(v).strip("%").lower())); return self
@@ -82,6 +86,9 @@ class Q:
             rv = row.get(c)
             if kind == "eq" and rv != v: return False
             if kind == "in" and rv not in v: return False
+            if kind == "is":
+                want = None if str(v).lower() == "null" else v
+                if (rv if rv not in ("",) else None) != want: return False
             if kind == "gte" and not (rv is not None and str(rv) >= str(v)): return False
             if kind == "lte" and not (rv is not None and str(rv) <= str(v)): return False
         for c, v in self._ilike:
@@ -645,6 +652,15 @@ got = sv.get_visit(vid, org_id=HOUSE)
 check("F7. create_visit → update_visit (responses+accessories) → get_visit round-trips",
       len(got["responses"]) == 1 and got["responses"][0]["item_key"] == "uniform"
       and len(got["accessories"]) == 1 and got["accessories"][0]["qty"] == 2)
+try:
+    sv.submit_visit(vid, org_id=HOUSE)
+    check("F7b. submit_visit refuses a visit that was never ENDED", False)
+except HTTPException as e:
+    check("F7b. submit_visit refuses a visit that was never ENDED", e.status_code == 400)
+sv.end_visit(vid, _body(sv.EndVisitIn, {"check_out_lat": 40.65, "check_out_lng": -73.95,
+                                        "check_out_accuracy": 10}), org_id=HOUSE)
+check("F7c. end_visit stamps the end time on the caller's own-org visit",
+      bool(sv.get_visit(vid, org_id=HOUSE)["visit"].get("check_out_at")))
 sv.submit_visit(vid, org_id=HOUSE)
 check("F8. submit_visit marks the visit submitted",
       sv.get_visit(vid, org_id=HOUSE)["visit"]["status"] == "submitted")
@@ -667,10 +683,12 @@ try:
     check("F9c. end_visit refuses an end that shares no location", False)
 except HTTPException as e:
     check("F9c. end_visit refuses an end that shares no location", e.status_code == 400)
-sv.end_visit(vid, _body(sv.EndVisitIn, {"check_out_lat": 40.65, "check_out_lng": -73.95,
-                                        "check_out_accuracy": 10}), org_id=HOUSE)
-check("F9d. end_visit stamps the end time on the caller's own-org visit",
-      bool(sv.get_visit(vid, org_id=HOUSE)["visit"].get("check_out_at")))
+try:
+    sv.end_visit(vid, _body(sv.EndVisitIn, {"check_out_lat": 40.65, "check_out_lng": -73.95,
+                                            "check_out_accuracy": 10}), org_id=HOUSE)
+    check("F9d. a visit already ended is not ended a second time", False)
+except HTTPException as e:
+    check("F9d. a visit already ended is not ended a second time", e.status_code == 409)
 
 # A visit_id that belongs to a DIFFERENT org must never be reachable through get_visit.
 try:

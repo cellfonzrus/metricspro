@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, apiUpload, localToday } from '@/lib/client'
 import { apiCached, LOOKUP } from '@/lib/cache'
@@ -44,7 +44,11 @@ export default function NewVisitPage() {
   const [endGps, setEndGps] = useState<VisitFix | null>(null)
   const [gpsErr, setGpsErr] = useState('')
   const [ended, setEnded] = useState<string | null>(null)
+  const [endErr, setEndErr] = useState('')
   const [locNote, setLocNote] = useState('')
+  // The message `requireGps` just set, readable synchronously — a state setter's value is not
+  // visible to the same tick, and the END refusal has to render the sentence it was given.
+  const gpsErrRef = useRef('')
   const [busy, setBusy] = useState('')
 
   const [visit, setVisit] = useState<any>(null)         // set after check-in
@@ -101,7 +105,13 @@ export default function NewVisitPage() {
   /** ONE position, from the one home. Returns null and shows the reason when the device will not share. */
   async function requireGps(): Promise<VisitFix | null> {
     const res = await captureVisitFix(typeof navigator === 'undefined' ? undefined : navigator.geolocation)
-    if (!res.fix) { setGpsErr(res.message || fixDenialMessage('unavailable')); return null }
+    if (!res.fix) {
+      const why = res.message || fixDenialMessage('unavailable')
+      gpsErrRef.current = why
+      setGpsErr(why)
+      return null
+    }
+    gpsErrRef.current = ''
     setGpsErr('')
     return res.fix
   }
@@ -162,8 +172,11 @@ export default function NewVisitPage() {
       let endFix = endGps
       if (submit && !ended) {
         endFix = await requireGps()
-        if (!endFix) { setBusy(''); return }
-        setEndGps(endFix)
+        // The refusal must be visible WHERE the DM pressed: `gpsErr` renders in the check-in card at
+        // the top of the page, which is above the whole checklist and off screen by the time anyone
+        // presses End. So the same one-wording message is also shown beside this button.
+        if (!endFix) { setEndErr(gpsErrRef.current); setBusy(''); return }
+        setEndGps(endFix); setEndErr('')
       }
       const responses = items.map(it => ({
         item_key: it.item_key, label_snapshot: it.label, category_snapshot: it.category || 'general',
@@ -183,8 +196,10 @@ export default function NewVisitPage() {
           })
           setEnded(done?.visit?.check_out_at || new Date().toISOString())
           // The server says so when migration 1162 is still pending: the end TIME is kept and the
-          // end location is not stored yet. Silence here would read as "captured".
-          if (done && done.location_stored === false) setLocNote(String(done.schema_behind || ''))
+          // end location is not stored yet. Silence here would read as "captured". The SENTENCE is
+          // `note` (a setup-notice message key, so it is rewritten for a non-admin); `schema_behind`
+          // is only the migration id and would show the DM "1162" and nothing else.
+          if (done && done.location_stored === false) setLocNote(String(done.note || ''))
         }
         await api(`/api/v1/storevisit/visits/${visit.id}/submit`, { method: 'POST' })
         router.push(`/storeops/visits/${visit.id}`)
@@ -366,6 +381,13 @@ export default function NewVisitPage() {
             <button className="btn btn-secondary" disabled={!!busy} onClick={() => save(false)}>{busy === 'draft' ? '⏳ Saving…' : '💾 Save draft'}</button>
             <button className="btn btn-primary" disabled={!!busy} onClick={() => save(true)}>{busy === 'submit' ? '⏳ Getting location…' : '📍 End visit & submit'}</button>
           </div>
+          {endErr && (
+            <div style={{ marginTop: -30, marginBottom: 30, padding: '10px 12px', borderRadius: 7, border: '1px solid var(--border)' }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--amber)' }}>📍 {LOCATION_REQUIRED_TITLE}</div>
+              <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 4 }}>{endErr}</div>
+              <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 4 }}>Your checklist is still here — nothing was submitted.</div>
+            </div>
+          )}
           {locNote && <div style={{ fontSize: 12, color: 'var(--amber)', marginTop: -28, marginBottom: 30 }}>📍 {locNote}</div>}
         </>
       )}

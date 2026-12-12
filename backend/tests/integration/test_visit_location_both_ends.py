@@ -240,22 +240,23 @@ def test_B4_a_visit_already_ended_is_not_ended_a_second_time(wired, api_client):
     assert row[END["lat"]] == first[END["lat"]]
 
 
-def test_B5_a_PATCH_can_no_longer_write_the_end_time_or_either_fix(wired, api_client):
-    """`check_out_at` was a free-text field on the edit route, which is a second answer to "when did
-    this visit end" — and the editable one. Ending is an ACTION now, and the action is the only
-    writer."""
+def test_B5_the_edit_route_still_edits_everything_it_owns(wired, api_client):
+    """`check_out_at` was a free-text field here, which is a second — and editable — answer to "when
+    did this visit end". Ending is an ACTION now and the action is the only writer (the refusal is
+    §B8); everything this route legitimately owns must still work, or the fix is a regression."""
     _start(api_client, HOUSE)
     vid = _seeded_id(wired, HOUSE)
     res = api_client.patch(f"{VISITS}/{vid}", params={"org_id": HOUSE}, headers=H, json={
-        "check_out_at": "2001-01-01T00:00:00+00:00", "extra_notes": "kept",
-        "check_in_lat": 1.0, "check_in_lng": 1.0, "check_in_accuracy": 1,
-        "check_out_lat": 1.0, "check_out_lng": 1.0})
+        "extra_notes": "kept", "actual_rep": "A Rep",
+        "responses": [{"item_key": "uniform", "checked": True}],
+        "accessories": [{"accessory_name": "case", "qty": 2}]})
     assert res.status_code == 200
     row = _row(wired, HOUSE)
-    assert row.get("check_out_at") in (None, ""), "the PATCH ended the visit"
-    assert row[START["lat"]] == PIN_LAT, "the PATCH overwrote the captured start fix"
-    assert row.get(END["lat"]) in (None, "")
-    assert row["extra_notes"] == "kept", "the rest of the edit route still works"
+    assert row["extra_notes"] == "kept" and row["actual_rep"] == "A Rep"
+    assert row.get("check_out_at") in (None, "")
+    assert row[START["lat"]] == PIN_LAT
+    out = res.json()
+    assert len(out["responses"]) == 1 and len(out["accessories"]) == 1
 
 
 def test_B6_ending_a_visit_is_a_managers_action(wired, api_client, monkeypatch):
@@ -310,6 +311,94 @@ def test_C3_the_visit_LIST_redacts_the_same_way(wired, api_client, monkeypatch):
         return
     for visit in res.json():
         assert visit.get(START["lat"]) is None and visit.get(END["lat"]) is None
+
+
+def test_C4_a_caller_the_org_cannot_identify_is_NOT_treated_as_a_manager(wired, api_client,
+                                                                         monkeypatch):
+    """The gate `require_not_individual_contributor` deliberately FAILS OPEN on a caller it cannot
+    identify — that is right for a write (it must not strand an in-process sweep) and wrong for
+    personal data. A bearer token with no `app_users` row for this org must get the verdict, not the
+    coordinates: the redaction is weakest exactly where identity is weakest, which is where this
+    class of leak lives."""
+    _start(api_client, HOUSE)
+    vid = _seeded_id(wired, HOUSE)
+    monkeypatch.setattr(f"{SO}._caller_app_user", lambda *a, **k: {})
+    res = api_client.get(f"{VISITS}/{vid}", params={"org_id": HOUSE}, headers=H)
+    if res.status_code == 403:
+        return
+    visit = res.json()["visit"]
+    assert visit.get(START["lat"]) is None and visit.get(START["lng"]) is None
+    assert visit[START["decision"]] == geo.INSIDE
+
+
+def test_C5_a_manager_of_ANOTHER_tenant_cannot_read_this_visits_coordinates(wired, api_client,
+                                                                            monkeypatch):
+    """Identity comes from the token, never from the request (§CORE-72). A manager whose own org is
+    SOLO asking for HOUSE's org_id must not be handed HOUSE's coordinates."""
+    _start(api_client, HOUSE)
+    vid = _seeded_id(wired, HOUSE)
+    monkeypatch.setattr(f"{SO}._caller_app_user",
+                        lambda *a, **k: {"org_id": SOLO, "role": "district_manager",
+                                         "employee_id": "L900", "email": "dm@solo.test"})
+    res = api_client.get(f"{VISITS}/{vid}", params={"org_id": HOUSE}, headers=H)
+    if res.status_code in (403, 404):
+        return
+    assert res.json()["visit"].get(START["lat"]) is None
+
+
+def test_B8_a_PATCH_that_still_names_the_end_time_is_REFUSED_not_silently_ignored(wired, api_client):
+    """`UpdateVisitIn` is lax, so dropping the field would make an old client's "check out & submit"
+    answer 200 while ending nothing. A visit that is never ended is the mandate bypassed without
+    ever refusing to share a location, so the transition is made LOUD."""
+    _start(api_client, HOUSE)
+    vid = _seeded_id(wired, HOUSE)
+    for body in ({"check_out_at": "2001-01-01T00:00:00+00:00"},
+                 {"check_in_lat": 1.0}, {"check_out_lat": 1.0}):
+        res = api_client.patch(f"{VISITS}/{vid}", params={"org_id": HOUSE}, headers=H, json=body)
+        assert res.status_code == 400, body
+    row = _row(wired, HOUSE)
+    assert row.get("check_out_at") in (None, "") and row[START["lat"]] == PIN_LAT
+
+
+def test_B9_a_visit_that_was_never_ENDED_cannot_be_submitted(wired, api_client):
+    """The other half of the same hole: `/submit` never asked whether the visit had ended."""
+    _start(api_client, HOUSE)
+    vid = _seeded_id(wired, HOUSE)
+    res = api_client.post(f"{VISITS}/{vid}/submit", params={"org_id": HOUSE}, headers=H)
+    assert res.status_code == 400
+    assert _row(wired, HOUSE)["status"] == "in_progress"
+    assert _end(api_client, HOUSE, vid, AT_DOOR).status_code == 200
+    assert api_client.post(f"{VISITS}/{vid}/submit", params={"org_id": HOUSE},
+                           headers=H).status_code == 200
+    assert _row(wired, HOUSE)["status"] == "submitted"
+
+
+def test_B10_two_ends_racing_each_other_cannot_both_write(wired, api_client, monkeypatch):
+    """"The first end stands" was decided by a SELECT and then written unconditionally, so two
+    presses — or one retry on the store wifi that made the fix slow in the first place — both read
+    NULL, both passed the check, and the second overwrote the evidence the 409 exists to protect.
+    Here the row is ended BETWEEN the read and the write, which is that race made deterministic."""
+    _start(api_client, HOUSE)
+    vid = _seeded_id(wired, HOUSE)
+    import app.modules.storevisit.router as sv
+    real_now = sv._now
+    first_end = "2026-12-12T10:00:00+00:00"
+
+    def _end_the_row_mid_flight():
+        rows = wired.rows("storeops.store_visits")
+        for r in rows:
+            if r.get("id") == vid and not r.get("check_out_at"):
+                r["check_out_at"] = first_end
+                r[END["lat"]] = PIN_LAT
+        wired.seed("storeops.store_visits", rows)
+        return real_now()
+
+    monkeypatch.setattr(sv, "_now", _end_the_row_mid_flight)
+    _end(api_client, HOUSE, vid, AT_HOME)
+    monkeypatch.setattr(sv, "_now", real_now)
+    row = _row(wired, HOUSE)
+    assert row["check_out_at"] == first_end, "the second end overwrote the first end's time"
+    assert row[END["lat"]] == PIN_LAT, "the second end overwrote the first end's place"
 
 
 # ── §M. THE DEPLOY WINDOW: migration 1162 is not applied yet ─────────────────────────────────────
