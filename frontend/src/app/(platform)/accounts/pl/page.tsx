@@ -18,6 +18,7 @@ import PLPerStorePrint from '../_components/PLPerStorePrint'
 import { PL_COLUMNS, PL_SECTION_TITLE as SECTION_TITLE, plQuery, plStatementRows } from '../_components/plStatement'
 import { scopeDisplay, statementScopeDisplay } from '../_components/scopeFinancials'
 import { buildStoreMarket } from '@/lib/store-market'
+import type { StoreOpt } from '@/lib/market-store-cascade'
 
 function PLInner() {
   const { period, periods } = usePeriod()
@@ -53,18 +54,30 @@ function PLInner() {
       .then(setData).catch(console.error).finally(() => setLoading(false))
   }, [period, scope, reloadKey, filtKey])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Store options = the period's per-store scopes (guaranteed selectable, canonical addresses that
-  // exactly match the backend store: scope keys); market sublabel + market options from the org
-  // filter roster. Both org-scoped, pick-don't-type (§3b).
-  // §CORE-43: a P&L scope key is a store ADDRESS as the ledger spelled it, so the lookup folds case
-  // and punctuation rather than comparing it letter-for-letter to the filter option's own spelling.
+  // ONE STORE PICKER ON EVERY REPORT (owner report 2026-12-12, §58.10: *"the store filter in p&l
+  // should be same as in the gross profit"*). The options are the org's own ROSTER
+  // (`/core/filter-options`) — the same list the Gross Profit report and the Account module now
+  // offer — not this month's statement scopes.
+  //
+  // THE DEFECT THAT CHANGE REMOVES: the options WERE the period's per-store scopes, so a store the
+  // books place no money at this month could not be named in the filter at all, and the three
+  // reports offered three different store lists for one tenant. The backend has always bound ANY
+  // spelling the org's vocabulary knows (`statement_filter.resolve_store_matcher`) — measured
+  // 2026-12-12, the roster's "1 S 60th St, Philadelphia" binds the statement's "1 S 60th street" —
+  // so the roster was always the right list; this page just was not asking for it. A pick that
+  // binds no statement now comes back as `bound_nothing`, which says so instead of printing $0.00.
   const storeMarket = useMemo(
     () => buildStoreMarket((fopts.stores || []).map((s: any) => ({ address: s.store, market: s.market }))),
     [fopts])
+  const cascadeStores: StoreOpt[] = useMemo(() =>
+    (fopts.stores || []).map((o: any) => ({ id: String(o.store ?? o.id ?? o.address ?? ''),
+                                            label: String(o.store ?? o.label ?? o.address ?? ''),
+                                            market: o.market || undefined }))
+      .filter((o: StoreOpt) => o.id),
+    [fopts])
   const storeOpts: EntityOption[] = useMemo(() =>
-    scopes.filter((s: any) => String(s.scope_key || '').startsWith('store:'))
-      .map((s: any) => { const a = String(s.scope_key).slice('store:'.length); return { id: a, label: a, sublabel: storeMarket.marketOf(a) || undefined } }),
-    [scopes, storeMarket])
+    cascadeStores.map(o => ({ id: o.id, label: o.label, sublabel: o.market || undefined })),
+    [cascadeStores])
   const marketOpts: string[] = useMemo(() => fopts.markets || [], [fopts])
 
   const st = data?.statement
@@ -136,11 +149,20 @@ function PLInner() {
 
       {/* RULE FIVE (§3d) standard filter bar — stores + markets. Period = section switcher; rep n/a. */}
       <StandardFilterBar value={filt} onChange={setFilt} show={{ period: false, reps: false }}
-        periodMode="none" storeOptions={storeOpts} marketOptions={marketOpts} />
-      {data?.filtered && (
+        periodMode="none" cascadeStores={cascadeStores} marketOptions={marketOpts} />
+      {data?.filtered && !data?.bound_nothing && (
         <div style={{ fontSize: 12, color: 'var(--text2)', margin: '-6px 0 12px' }}>
           Filtered to <strong>{data.matched_stores}</strong> store(s){data.filtered_markets?.length ? <> · markets: {data.filtered_markets.join(', ')}</> : null}.
           Company-wide lines (MI/ATU residual, carrier comp without a store) read $0 — see the Consolidated view.
+        </div>
+      )}
+      {/* A FILTER THAT BOUND NO STORE SHOWS NO FIGURES (§58.10). The server used to answer this
+          state with the all-$0 skeleton, which reads as "this store earned nothing" when the truth
+          is that there is no statement here to read. It says which it is now, and this renders
+          that sentence in place of a statement. */}
+      {data?.bound_nothing && (
+        <div className="card" style={{ padding: 16, marginBottom: 14, border: '1px solid var(--c-bg-fde047)', background: 'var(--c-bg-fffbeb)', fontSize: 13, color: 'var(--c-fg-92400e)' }}>
+          {data.filter_note || 'No stored statement matches this filter.'}
         </div>
       )}
 

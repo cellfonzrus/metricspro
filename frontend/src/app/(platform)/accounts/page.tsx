@@ -5,6 +5,10 @@ import { api, fmt, ORG_ID } from '@/lib/client'
 import { usePeriod } from '@/lib/period-context'
 import ReportExportBar, { type ExportColumn } from '@/components/ReportExportBar'
 import NarrativeBanner from '@/components/NarrativeBanner'
+import StandardFilterBar from '@/components/StandardFilterBar'
+import { apiCached, LOOKUP } from '@/lib/cache'
+import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
+import type { StoreOpt } from '@/lib/market-store-cascade'
 import {
   allSections, drillFilter, drillRootLevels, expenseTieOut, isStoreScope, levelTotals,
   lineTieOut, marginIdentity, marketsForScope, nextRung, SECTION_TITLE,
@@ -23,15 +27,41 @@ export default function AccountsDashboard() {
   const [computing, setComputing] = useState(false)
   const [msg, setMsg] = useState('')
   const [health, setHealth] = useState<any>({})
+  // RULE FIVE (§3d) store + market filter — owner report 2026-12-12: *"account module should have
+  // the store picker and market filters"*. Index §58.10.
+  //
+  // The SAME control, the SAME option source (`/core/filter-options`) and the SAME server-side
+  // mechanism the P&L uses (`statement_filter.filtered_statement`, which re-attributes the
+  // statement by summing the selected stores' own snapshots). This hub does not get a filter of its
+  // own: a tile here and the P&L page it links to must not be able to answer one filtered question
+  // two ways. Period is the section-wide switcher and reps have no meaning at statement grain.
+  const [filt, setFilt] = useState<StandardFilterValue>(emptyStandardFilter())
+  const [fopts, setFopts] = useState<{ stores?: StoreOpt[]; markets?: string[] }>({})
+  const filtKey = `${filt.stores.join('|')}|${filt.markets.join('|')}`
+
+  useEffect(() => {
+    apiCached(`/api/v1/core/filter-options?org_id=${ORG_ID}`, LOOKUP)
+      .then((d: { stores?: { store?: string; id?: string; address?: string; market?: string }[]; markets?: string[] } | null) => setFopts({
+        stores: (d?.stores || []).map(o => ({ id: String(o.store ?? o.id ?? o.address ?? ''),
+                                              label: String(o.store ?? o.address ?? ''),
+                                              market: o.market || undefined }))
+          .filter(o => o.id),
+        markets: d?.markets || [],
+      }))
+      .catch(() => setFopts({}))
+  }, [])
 
   function load() {
     setLoading(true)
+    const f = (filt.stores.length || filt.markets.length)
+      ? `&stores=${encodeURIComponent(filt.stores.join('|'))}&markets=${encodeURIComponent(filt.markets.join('|'))}`
+      : ''
     Promise.all([
-      api(`/api/v1/account/overview/${encodeURIComponent(period)}?org_id=${ORG_ID}`).catch(() => ({ computed: false, scopes: [] })),
+      api(`/api/v1/account/overview/${encodeURIComponent(period)}?org_id=${ORG_ID}${f}`).catch(() => ({ computed: false, scopes: [] })),
       api(`/api/v1/account/health`).catch(() => ({})),
     ]).then(([o, h]: any) => { setData(o); setHealth(h) }).catch(console.error).finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [period])
+  useEffect(() => { load() }, [period, filtKey])   // eslint-disable-line react-hooks/exhaustive-deps
 
   async function compute() {
     setComputing(true); setMsg('Building the chart of accounts + statements…')
@@ -105,6 +135,21 @@ export default function AccountsDashboard() {
       )}
 
       <AccountConfigCard />
+
+      {/* RULE FIVE (§3d) shared filter bar — stores + markets, over the org's own roster, exactly as
+          the P&L and the Gross Profit report offer them (§58.10). */}
+      <StandardFilterBar value={filt} onChange={setFilt} show={{ period: false, reps: false }}
+        periodMode="none" cascadeStores={fopts.stores || []} marketOptions={fopts.markets || []} />
+      {data?.filtered && (
+        <div className="card" style={{ padding: 12, marginBottom: 14, fontSize: 12,
+          border: data.bound_nothing ? '1px solid var(--c-bg-fde047)' : '1px solid var(--border)',
+          background: data.bound_nothing ? 'var(--c-bg-fffbeb)' : undefined,
+          color: data.bound_nothing ? 'var(--c-fg-92400e)' : 'var(--text2)' }}>
+          {data.bound_nothing ? null : <>Filtered to <strong>{data.matched_stores}</strong> store(s)
+            {data.filtered_markets?.length ? <> · markets: {data.filtered_markets.join(', ')}</> : null}. </>}
+          {data.filter_note}
+        </div>
+      )}
 
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
