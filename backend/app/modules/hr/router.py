@@ -1004,8 +1004,12 @@ def onboarding_for_employee(employee_id: str, authorization: str = Header(defaul
     tenant_cfg = _tenant_config(org_id)
     # §CORE-79: the "who did it" fields hold the REAL human's uid, so they are rendered through the
     # display one home. A legacy name, "system" or "employee" passes through untouched.
-    _actors.label_rows(tasks, org_id, ["returned_by", "verified_by"])
-    _actors.label_rows([f for t in tasks for f in (t.get("documents") or [])], org_id, ["uploaded_by"])
+    # `cats` is the accumulator; `tasks` above is the loop's own per-category local, so reading it
+    # here would label only the LAST category and be unbound for an employee with no checklist at
+    # all (caught by CI on this PR, `harness_intake_partial_save`).
+    _tasks = [t for c in cats for t in (c.get("tasks") or [])]
+    _actors.label_rows(_tasks, org_id, ["returned_by", "verified_by"])
+    _actors.label_rows([f for t in _tasks for f in (t.get("documents") or [])], org_id, ["uploaded_by"])
     return {"ready": True, "employee_id": employee_id, "employee_name": emp[0].get("name"),
             "work_state": work_state, "profile": _public_profile(prof),
             "needs_work_state": bool(has_state_tasks and not work_state),

@@ -124,3 +124,31 @@ def test_hr_log_event_records_the_resolved_human_not_the_value_handed_in(monkeyp
     tm._set_actor({"uid": REAL, "role": "admin"})
     hr._log_event("org", "E1", "compliance_override", actor="HR")
     assert seen["actor"] == REAL
+
+
+# ── 5. the display call must see EVERY category's tasks, and survive none at all ─────────────────
+# Found by CI (PR #911, `harness_intake_partial_save`): the first draft of the labelling call read
+# `tasks`, the per-category local of the loop above it, so it labelled only the LAST category and
+# raised `UnboundLocalError` for an employee whose checklist is EMPTY. The accumulator is `cats`.
+def test_the_label_call_reads_every_category_and_tolerates_none():
+    from app.modules.hr import router as hr
+    import ast
+    import inspect
+    import textwrap
+    tree = ast.parse(textwrap.dedent(inspect.getsource(hr.onboarding_for_employee)))
+    loop_locals = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.For):
+            for sub in ast.walk(n):
+                if isinstance(sub, ast.Assign):
+                    for t in sub.targets:
+                        if isinstance(t, ast.Name):
+                            loop_locals.add(t.id)
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        if (getattr(n.func, "attr", None) == "label_rows") and n.args:
+            names = {s.id for s in ast.walk(n.args[0]) if isinstance(s, ast.Name)}
+            assert not (names & loop_locals), (
+                f"label_rows reads the loop-local {names & loop_locals} — it sees only the last "
+                "category and is unbound when there are none")
