@@ -11449,6 +11449,14 @@ statement for this month — the books place no money at them, which is not the 
 $0.00"* — where it used to aggregate an empty set into a statement of zeros. Both pages render that
 sentence and neither prints its "Filtered to N store(s)" count over it.
 
+**AND A MEASURED REFUSAL IS NOT AN ABSENT MONTH.** The month-range grid (`pl_range.assemble`) read
+`computed` off the PRESENCE of a statement, which was the same fact until a filter could refuse to
+publish one — so every month of a filter that binds nothing fell into `missing_months`, where the
+page tells the reader to go and compute a month the books already hold. `computed` is now the
+month's own answer, `bound_nothing` rides on each `month_status` row, `bound_nothing_months` names
+them, and the refusal's sentence joins the grid's notes. Caught by `harness_pl_range.py` §D1, which
+is why the check exists.
+
 **MEASURED LIVE, all three tenants × October 2026, after:** Cellfonz 70 spellings / 31 GP rows, a
 picked roster spelling binding a differently-spelled row for 39 of 70, store filter 6,568.73 and
 market `LI` −33,890.58; LuxeLink 85 / 24, 61 of 85, store −7,379.52 and market `Chicago` 9,567.88;

@@ -472,7 +472,6 @@
 1	react-hooks/exhaustive-deps	src/app/(platform)/accounts/device-purchases/page.tsx
 1	react-hooks/exhaustive-deps	src/app/(platform)/accounts/journal/page.tsx
 3	react-hooks/exhaustive-deps	src/app/(platform)/accounts/liabilities-due/page.tsx
-1	react-hooks/exhaustive-deps	src/app/(platform)/accounts/page.tsx
 1	react-hooks/exhaustive-deps	src/app/(platform)/accounts/recon/page.tsx
 4	react-hooks/exhaustive-deps	src/app/(platform)/accounts/residual-per-sub/page.tsx
 4	react-hooks/exhaustive-deps	src/app/(platform)/accounts/trends/page.tsx

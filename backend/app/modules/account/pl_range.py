@@ -111,8 +111,8 @@ def assemble(months, per_month):
     Returns
       {"months": [...],
        "month_status": [{"period", "computed", "stale", "computed_at", "newest_ingest_at",
-                         "filtered", "matched_stores", "scope_label"}, …],
-       "computed_months": [...], "missing_months": [...],
+                         "filtered", "matched_stores", "bound_nothing", "scope_label"}, …],
+       "computed_months": [...], "missing_months": [...], "bound_nothing_months": [...],
        "scope_label": the latest computed month's label (else None),
        "rows": [{"kind": "section"|"line"|"detail"|"subtotal"|"total", "section", "key", "label",
                  "line_kind", "amounts": [one per month, None = blank], "total"}, …],
@@ -197,9 +197,16 @@ def assemble(months, per_month):
         r = per_month.get(m) or {}
         if st is not None and st.get("scope_label"):
             scope_label = st.get("scope_label")
-        status.append({"period": m, "computed": st is not None, "stale": bool(r.get("stale")),
+        # `computed` IS THE MONTH'S OWN ANSWER, NOT THE PRESENCE OF A STATEMENT (§58.10). The two
+        # used to be the same thing; they stopped being when a store/market filter that BINDS NO
+        # STORE began refusing to publish figures. Such a month IS computed — the books have it —
+        # and reading its absent statement as "never computed" would print the wrong reason over
+        # correctly blank cells, and drop the month into `missing_months` where a reader is told to
+        # go and compute it. A MEASURED REFUSAL AND AN ABSENT MONTH ARE TWO FACTS.
+        status.append({"period": m, "computed": bool(r.get("computed")), "stale": bool(r.get("stale")),
                        "computed_at": r.get("computed_at"), "newest_ingest_at": r.get("newest_ingest_at"),
                        "filtered": bool(r.get("filtered")), "matched_stores": r.get("matched_stores"),
+                       "bound_nothing": bool(r.get("bound_nothing")),
                        "scope_label": (st or {}).get("scope_label")})
     notes, note_ix = [], {}
 
@@ -226,9 +233,18 @@ def assemble(months, per_month):
                 if isinstance(cs, dict) and cs.get("words"):
                     _note(f"{ln.get('label')}: {cs.get('words')}", m)
 
-    computed = [m for m, st in zip(months, stmts) if st is not None]
+    # A month the filter bound nothing in carries its own sentence, so the page says WHY the column
+    # is blank rather than leaving the reader to read "missing" and go looking for a recompute.
+    for m in months:
+        _r = per_month.get(m) or {}
+        if _r.get("bound_nothing"):
+            _note(_r.get("filter_note") or "No store in this filter has a statement for this month.", m)
+
+    computed = [m for m in months if (per_month.get(m) or {}).get("computed")]
     return {"months": months, "month_status": status, "computed_months": computed,
             "missing_months": [m for m in months if m not in computed], "scope_label": scope_label,
+            "bound_nothing_months": [m for m in months
+                                     if (per_month.get(m) or {}).get("bound_nothing")],
             "rows": rows, "notes": notes}
 
 
