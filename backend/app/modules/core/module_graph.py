@@ -2444,6 +2444,12 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/router.py': ('_ct',),
             'app/modules/commcalc/setup_documents.py': ('read_row',),
             'app/modules/commcalc/whatif.py': ('_ct',),
+            # §STOREOPS-19.6 — the GPS retention sweep joined this home the day a capture kind was
+            # registered for a column the database did not have yet. Asking "does this kind's
+            # coordinate column exist" PER COLUMN through `present_columns` is the one reading rule;
+            # the try/except column-block ladder it replaced is what `harness_any_columns_lock`
+            # fails the build on.
+            'app/modules/core/geo_retention.py': ('_ct',),
             'app/modules/pos/commcalc_feed.py': ('_ct',),
             'app/modules/pos/customer_master.py': ('_ct',),
             'app/modules/pos/inventory_integrity_router.py': ('_ct',),

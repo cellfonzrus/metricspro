@@ -782,10 +782,18 @@ def prune_location_fixes(x_notify_secret: str = Header(default=""), dry_run: boo
         out = []
         for entry in _geo_ret.LOCATION_RELATIONS:
             try:
-                rows = (_client_for(entry).table(entry["table"])
-                        .select(",".join(("id", entry["stamp"]) + _geo_ret.fix_columns_for(entry)))
-                        .not_.is_(entry["stamp"], "null").limit(_geo_ret.PAGE).execute().data) or []
-                out.append({**_geo_ret.retention_summary(rows, entry), "ok": True})
+                client = _client_for(entry)
+                # The SAME narrowing the sweep does, through the one home: a capture kind whose
+                # migration the owner has not applied yet is dropped and NAMED, so this preview
+                # cannot 42703 on it and read as "the whole relation is broken".
+                entry, _missing = _geo_ret.entry_as_stored(
+                    entry, lambda: client.table(entry["table"]))
+                rows = [] if not entry["captures"] else (
+                    client.table(entry["table"])
+                    .select(",".join(("id", entry["stamp"]) + _geo_ret.fix_columns_for(entry)))
+                    .not_.is_(entry["stamp"], "null").limit(_geo_ret.PAGE).execute().data) or []
+                out.append({**_geo_ret.retention_summary(rows, entry), "ok": True,
+                            **({"schema_behind": list(_missing)} if _missing else {})})
             except Exception as e:                             # noqa: BLE001 — reported, never raised
                 out.append({"relation": entry["relation"], "ok": False,
                             "error": f"{e} (is migration {entry['migration']} applied?)"})
@@ -806,10 +814,17 @@ def location_fix_retention(authorization: str = Header(default=""), x_active_org
     out = []
     for entry in _geo_ret.LOCATION_RELATIONS:
         try:
-            rows = (get_supabase_admin().schema(entry["schema"]).table(entry["table"])
-                    .select(",".join(("id", entry["stamp"]) + _geo_ret.fix_columns_for(entry)))
-                    .eq("org_id", org_id).limit(20000).execute().data) or []
-            out.append({**_geo_ret.retention_summary(rows, entry), "ok": True})
+            client = get_supabase_admin().schema(entry["schema"])
+            # Narrowed through the one home, and PROBED ORG-SCOPED: asking whether a column exists
+            # is still a read, so it carries this caller's org like every other read here.
+            entry, _missing = _geo_ret.entry_as_stored(
+                entry, lambda: client.table(entry["table"]), lambda q: q.eq("org_id", org_id))
+            rows = [] if not entry["captures"] else (
+                client.table(entry["table"])
+                .select(",".join(("id", entry["stamp"]) + _geo_ret.fix_columns_for(entry)))
+                .eq("org_id", org_id).limit(20000).execute().data) or []
+            out.append({**_geo_ret.retention_summary(rows, entry), "ok": True,
+                        **({"schema_behind": list(_missing)} if _missing else {})})
         except Exception as e:                                 # noqa: BLE001 — reported, never raised
             out.append({"relation": entry["relation"], "what": entry.get("what"), "ok": False,
                         "error": f"{e} (is migration {entry['migration']} applied?)"})

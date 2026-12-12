@@ -153,8 +153,15 @@ def check_callers():
 # ── 4. the column names have one home ───────────────────────────────────────────────────────────
 # The literal column names. A module that spells one instead of reading PUNCH_COLUMNS is how a
 # writer and a reader drift apart while both look correct.
+#
+# The COORDINATE columns of the two visit ends (`check_in_lat`, `check_out_lat`, …) are deliberately
+# NOT in this tuple, for the same reason `check_in_lat` never was: they are also the WIRE FIELD names
+# of the capture contract (mig 027, adopted verbatim by mig 986 and by `EndVisitIn`), so a request
+# body must be free to spell them. What is locked instead is the WRITE: §6 below fails the build if a
+# router assigns one as a dict key rather than letting `stored_columns` lay the row out.
 VERDICT_COLUMNS = ("clock_in_geo_decision", "clock_out_geo_decision", "clock_in_geo_distance_m",
                    "clock_out_geo_distance_m", "check_in_geo_decision", "check_in_geo_distance_m",
+                   "check_out_geo_decision", "check_out_geo_distance_m",
                    "clock_out_gps_lat", "clock_out_gps_lng", "clock_out_gps_accuracy_m")
 
 

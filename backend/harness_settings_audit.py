@@ -71,6 +71,10 @@ class Q:
     def delete(self, **k): self.op = "delete"; return self
     def eq(self, c, v): self.filters.append((c, "eq", v)); return self
     def in_(self, c, v): self.filters.append((c, "in", list(v))); return self
+    # PostgREST's `is` — taught here on 2026-12-12 because "the first end of a visit stands" is an
+    # ATOMIC write (`.is_("check_out_at", "null")`), and a double that silently lacked the filter
+    # would be measuring itself rather than the code (§STOREOPS-19).
+    def is_(self, c, v): self.filters.append((c, "is", v)); return self
     def gte(self, c, v): self.filters.append((c, "gte", v)); return self
     def lte(self, c, v): self.filters.append((c, "lte", v)); return self
     def ilike(self, c, v): self._ilike.append((c, str(v).strip("%").lower())); return self
@@ -82,6 +86,9 @@ class Q:
             rv = row.get(c)
             if kind == "eq" and rv != v: return False
             if kind == "in" and rv not in v: return False
+            if kind == "is":
+                want = None if str(v).lower() == "null" else v
+                if (rv if rv not in ("",) else None) != want: return False
             if kind == "gte" and not (rv is not None and str(rv) >= str(v)): return False
             if kind == "lte" and not (rv is not None and str(rv) <= str(v)): return False
         for c, v in self._ilike:
@@ -626,7 +633,18 @@ check("F6. upload_photo is org-scoped — same-id visit row in ANOTHER org is un
 # Sanity: the REST of the write path (create_visit / update_visit / submit_visit / action-items /
 # action-plan / signoff) was ALREADY correctly org-scoped on every read/write — code-path review found
 # no further gap. Exercise it once end-to-end so this isn't just a grep-based claim.
-v = sv.create_visit(_body(sv.CreateVisitIn, {"store_code": "S1", "market": "NY", "dm_email": "dm@x.com"}), org_id=HOUSE)
+# A visit may not START without a location since OWNER DIRECTIVE 2026-12-12 (§STOREOPS-19), so the
+# round-trip shares one — and the refusal is asserted rather than worked around, because a harness
+# that quietly satisfied a new rule would stop recording that the rule exists.
+try:
+    sv.create_visit(_body(sv.CreateVisitIn, {"store_code": "S1", "market": "NY"}), org_id=HOUSE)
+    check("F6b. create_visit refuses a visit that shares no location", False)
+except HTTPException as e:
+    check("F6b. create_visit refuses a visit that shares no location", e.status_code == 400)
+
+v = sv.create_visit(_body(sv.CreateVisitIn, {"store_code": "S1", "market": "NY", "dm_email": "dm@x.com",
+                                             "check_in_lat": 40.65, "check_in_lng": -73.95,
+                                             "check_in_accuracy": 10}), org_id=HOUSE)
 vid = v["id"]
 sv.update_visit(vid, _body(sv.UpdateVisitIn, {"responses": [{"item_key": "uniform", "checked": True}],
                      "accessories": [{"accessory_name": "case", "qty": 2}]}), org_id=HOUSE)
@@ -634,6 +652,15 @@ got = sv.get_visit(vid, org_id=HOUSE)
 check("F7. create_visit → update_visit (responses+accessories) → get_visit round-trips",
       len(got["responses"]) == 1 and got["responses"][0]["item_key"] == "uniform"
       and len(got["accessories"]) == 1 and got["accessories"][0]["qty"] == 2)
+try:
+    sv.submit_visit(vid, org_id=HOUSE)
+    check("F7b. submit_visit refuses a visit that was never ENDED", False)
+except HTTPException as e:
+    check("F7b. submit_visit refuses a visit that was never ENDED", e.status_code == 400)
+sv.end_visit(vid, _body(sv.EndVisitIn, {"check_out_lat": 40.65, "check_out_lng": -73.95,
+                                        "check_out_accuracy": 10}), org_id=HOUSE)
+check("F7c. end_visit stamps the end time on the caller's own-org visit",
+      bool(sv.get_visit(vid, org_id=HOUSE)["visit"].get("check_out_at")))
 sv.submit_visit(vid, org_id=HOUSE)
 check("F8. submit_visit marks the visit submitted",
       sv.get_visit(vid, org_id=HOUSE)["visit"]["status"] == "submitted")
@@ -643,6 +670,26 @@ sv.signoff(vid, _body(sv.SignoffIn, {"who": "dm", "name": "DM One", "signed": Tr
 act = sv.get_visit_action(vid, org_id=HOUSE)
 check("F9. action-items/action-plan/signoff round-trip through get_visit_action",
       len(act["items"]) == 1 and len(act["plan"]) == 1 and act["signoff"]["plan_dm_signed"] is True)
+# Ending a visit is org-scoped on the WRITE as well as the read: the id in the URL is a handle to
+# somebody's row, and the only thing that keeps it from being somebody ELSE's is the org bound.
+try:
+    sv.end_visit(vid, _body(sv.EndVisitIn, {"check_out_lat": 40.65, "check_out_lng": -73.95,
+                                            "check_out_accuracy": 10}), org_id=TENANT_B)
+    check("F9b. end_visit refuses a cross-org visit_id", False)
+except HTTPException as e:
+    check("F9b. end_visit refuses a cross-org visit_id", e.status_code == 404)
+try:
+    sv.end_visit(vid, _body(sv.EndVisitIn, {}), org_id=HOUSE)
+    check("F9c. end_visit refuses an end that shares no location", False)
+except HTTPException as e:
+    check("F9c. end_visit refuses an end that shares no location", e.status_code == 400)
+try:
+    sv.end_visit(vid, _body(sv.EndVisitIn, {"check_out_lat": 40.65, "check_out_lng": -73.95,
+                                            "check_out_accuracy": 10}), org_id=HOUSE)
+    check("F9d. a visit already ended is not ended a second time", False)
+except HTTPException as e:
+    check("F9d. a visit already ended is not ended a second time", e.status_code == 409)
+
 # A visit_id that belongs to a DIFFERENT org must never be reachable through get_visit.
 try:
     sv.get_visit(vid, org_id=TENANT_B)

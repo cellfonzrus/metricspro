@@ -56,13 +56,24 @@ class CreateVisitIn(LaxModel):
     market: Any = None
     dm_email: Any = None
     dm_name: Any = None
-    check_in_at: Any = None
+    # `check_in_at` is DELIBERATELY NOT a field (OWNER DIRECTIVE 2026-12-12 — "what time their
+    # visit started"). A time a phone can name is a time a phone can choose; the start time is
+    # stamped by the server, and a legacy caller that still sends one is ignored rather than
+    # obeyed (LaxModel drops the extra).
     check_in_lat: Any = None
     check_in_lng: Any = None
     check_in_accuracy: Any = None
     scheduled_rep: Any = None
     actual_rep: Any = None
     rep_discrepancy_reason: Any = None
+
+
+class EndVisitIn(LaxModel):
+    """Ending a visit is an ACTION the DM takes, so its time is the server's and its location is
+    required — the same two rules the start now carries."""
+    check_out_lat: Any = None
+    check_out_lng: Any = None
+    check_out_accuracy: Any = None
 
 
 class UpdateVisitIn(LaxModel):
@@ -71,14 +82,27 @@ class UpdateVisitIn(LaxModel):
     market: Any = None
     dm_email: Any = None
     dm_name: Any = None
+    # DECLARED ONLY SO THEY CAN BE REFUSED, never to be written. "When did this visit end and where
+    # was the DM" had two writers — the /end action and this free-text edit — and the editable one
+    # won by being last. One fact, one writer (CLAUDE.md, owner 2026-09-20).
+    #
+    # Why DECLARED rather than removed: `LaxModel` is `extra="ignore"`, so a field this model does
+    # not declare is dropped before the handler sees it — an old client's "check out & submit" would
+    # get a 200 having ended nothing, and the visit would be submitted with no end time and no end
+    # location. That is the mandate bypassed without anybody refusing to share a location. The
+    # handler refuses these by name instead (`_refuse_fields_this_route_may_not_write`), and none of
+    # them is in the `header` list that this route writes.
     check_out_at: Any = None
+    check_in_lat: Any = None
+    check_in_lng: Any = None
+    check_in_accuracy: Any = None
+    check_out_lat: Any = None
+    check_out_lng: Any = None
+    check_out_accuracy: Any = None
     scheduled_rep: Any = None
     actual_rep: Any = None
     rep_discrepancy_reason: Any = None
     extra_notes: Any = None
-    check_in_lat: Any = None
-    check_in_lng: Any = None
-    check_in_accuracy: Any = None
     responses: Any = None
     accessories: Any = None
 
@@ -234,6 +258,49 @@ def _signed_url(path: str | None):
         return None
 
 
+def _location_visible(authorization, org_id, rows):
+    """The visit rows this caller may see, with the COORDINATES removed unless they are a manager.
+
+    "Who may see the visit" and "who may see where the manager physically was" are two questions
+    (index §23.5 — employee coordinates are sensitive personal data). The second is answered here,
+    once, for both reads: a visit's checklist, times and VERDICTS stay visible to everyone the
+    module already lets in, and the raw position is a manager's to see.
+
+    POSITIVE IDENTIFICATION, not the absence of a refusal. The two one-homes are dereferenced and
+    neither is re-spelled — `_caller_app_user` for *who is calling* and `role_is_self_scoped` for
+    *who is an individual contributor* (§6j) — but the question asked of them is inverted relative
+    to the write gate: that gate FAILS OPEN on a caller it cannot identify, which is right for a
+    write (it must not strand an in-process sweep or a tenant with logins off) and wrong for
+    personal data. Here an unidentifiable caller, a token this org has no `app_users` row for, and
+    a manager of ANOTHER org all read as NOT a manager, so the redaction is strongest exactly where
+    identity is weakest — which is where this class of leak lives (§CORE-72: identity comes from the
+    token, never from the request).
+
+    The columns come from `store_geofence.strip_fix_columns`, so a renamed column cannot leave a
+    redactor behind blanking nothing."""
+    if _caller_is_manager_of(authorization, org_id):
+        return list(rows or [])
+    return [_sgeo.strip_fix_columns(r) for r in (rows or [])]
+
+
+def _caller_is_manager_of(authorization, org_id):
+    """Is this caller a manager of THIS org, positively identified? Fail-closed on every doubt."""
+    try:
+        from app.modules.storeops.router import _caller_app_user, role_is_self_scoped
+        au = _caller_app_user(auth_str(authorization), org_id) or {}
+        if not au:
+            return False
+        # The row must belong to the org being read — a token resolving to another tenant's
+        # membership is not a manager here, whatever `org_id` the request carried.
+        if str(au.get("org_id") or "") != str(org_id or ""):
+            return False
+        if au.get("super_admin"):
+            return True
+        return not role_is_self_scoped(org_id, (au.get("role") or "").strip())
+    except Exception:
+        return False
+
+
 # ── Checklist template (management-configurable) ─────────────────────────────────────────
 @router.get("/checklist-items")
 def list_checklist_items(include_inactive: bool = False, org_id: str = ORG_ID):
@@ -323,21 +390,33 @@ def scheduled_rep(store_code: str, date: str, org_id: str = ORG_ID):
 # ── Visits ───────────────────────────────────────────────────────────────────────────────
 @router.get("/visits")
 def list_visits(market: str = None, store_code: str = None, status: str = None,
-                date_from: str = None, date_to: str = None, org_id: str = ORG_ID):
+                date_from: str = None, date_to: str = None, org_id: str = ORG_ID,
+                authorization: str = Header(default="")):
     q = sb().table("store_visits").select("*").eq("org_id", org_id)
     if market:      q = q.eq("market", market)
     if store_code:  q = q.eq("store_code", store_code)
     if status:      q = q.eq("status", status)
     if date_from:   q = q.gte("check_in_at", date_from)
     if date_to:     q = q.lte("check_in_at", date_to)
-    return q.order("check_in_at", desc=True).limit(500).execute().data or []
+    rows = q.order("check_in_at", desc=True).limit(500).execute().data or []
+    return _location_visible(authorization, org_id, rows)
 
 
 @router.post("/visits")
 def create_visit(payload: CreateVisitIn, org_id: str = ORG_ID,
                  authorization: str = Header(default="")):
+    """START the visit. The time is the server's and the location is required.
+
+    OWNER DIRECTIVE 2026-12-12 (verbatim): *"Add in the dm visit module what time their visit
+    started and what time it ended capturing the physical location at both times and make it
+    mandatory to share the location"*. Both halves are enforced HERE and at `/end`, and neither is
+    decided here: the mandate is `store_geofence.fix_refusal` (the one home) and the clock is the
+    server's."""
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Starting a store visit")
+    _require_shared_location(org_id, _sgeo.KIND_STORE_VISIT,
+                             payload.check_in_lat, payload.check_in_lng,
+                             payload.check_in_accuracy)
     body = {
         "org_id": org_id,
         "store_code": payload.store_code,
@@ -345,50 +424,217 @@ def create_visit(payload: CreateVisitIn, org_id: str = ORG_ID,
         "market": payload.market,
         "dm_email": payload.dm_email,
         "dm_name": payload.dm_name,
-        "check_in_at": payload.check_in_at or _now(),
-        "check_in_lat": payload.check_in_lat,
-        "check_in_lng": payload.check_in_lng,
-        "check_in_accuracy": payload.check_in_accuracy,
+        # The SERVER's clock. See CreateVisitIn on why the payload cannot name this.
+        "check_in_at": _now(),
         "scheduled_rep": payload.scheduled_rep,
         "actual_rep": payload.actual_rep,
         "rep_discrepancy_reason": payload.rep_discrepancy_reason,
         "status": "in_progress",
     }
+    # The three coordinate columns come from the ONE column table too, parsed by the same parsers
+    # that judge them — a junk latitude is stored as nothing rather than as a place.
+    body.update(_sgeo.stored_columns(_sgeo.KIND_STORE_VISIT, None,
+                                     fix_lat=payload.check_in_lat, fix_lng=payload.check_in_lng,
+                                     fix_accuracy_m=payload.check_in_accuracy))
     # Judge the fix against the store's own pin and store the verdict beside the visit. Empty — and
     # therefore byte-identical to the visit this endpoint wrote yesterday — until migration 1112 is
-    # applied and the store is pinned. A visit is NEVER refused over its location: a DM standing in a
-    # store with a bad phone must be able to start their checklist, and the flag is what gets reviewed.
-    body.update(_visit_geo_columns(org_id, payload.store_code,
+    # applied and the store is pinned. A visit is never refused over WHERE the fix turned out to be:
+    # a DM in a store nobody pinned must be able to run their checklist, and the flag is what gets
+    # reviewed. Only a visit that shared NO location at all is refused, above.
+    body.update(_visit_geo_columns(org_id, _sgeo.KIND_STORE_VISIT, payload.store_code,
                                    payload.check_in_lat, payload.check_in_lng,
                                    payload.check_in_accuracy))
     r = sb().table("store_visits").insert(body).execute()
     return r.data[0] if r.data else body
 
 
-def _visit_geo_columns(org_id, store_code, lat, lng, accuracy):
-    """The two verdict columns for a store visit, or `{}` when nothing can be judged.
+@router.post("/visits/{visit_id}/end")
+def end_visit(visit_id: str, payload: EndVisitIn, org_id: str = ORG_ID,
+              authorization: str = Header(default="")):
+    """END the visit — the DM's own action, stamped by the server, with its own location.
+
+    Until 2026-12-12 a visit had no end action at all: `check_out_at` was a free-text field on the
+    edit route and the end carried no location anywhere. Now it is one action, one writer, one
+    time, and one fix of its own (`KIND_STORE_VISIT_END`) so that ending somewhere else can never
+    overwrite where the visit began.
+
+    THE FIRST END STANDS. A second press is refused rather than obeyed: moving the time and the
+    place would erase the record of when the visit actually finished."""
+    require_not_individual_contributor(auth_str(authorization), org_id, "Ending a store visit")
+    _require_shared_location(org_id, _sgeo.KIND_STORE_VISIT_END,
+                             payload.check_out_lat, payload.check_out_lng,
+                             payload.check_out_accuracy)
+    # Bounded by the caller's org, so the id in the URL is a handle to this tenant's rows and
+    # nobody else's (IDOR).
+    rows = (sb().table("store_visits").select("id,check_out_at")
+            .eq("org_id", org_id).eq("id", visit_id).limit(1).execute().data) or []
+    if not rows:
+        raise HTTPException(404, "visit not found")
+    if rows[0].get("check_out_at"):
+        raise HTTPException(409, "This visit has already been ended; its end time and location "
+                                 "stand as recorded.")
+
+    stored = bool(_visit_end_geo_present())
+    updates = {"check_out_at": _now(), "updated_at": _now()}
+    if stored:
+        updates.update(_sgeo.stored_columns(
+            _sgeo.KIND_STORE_VISIT_END, None, fix_lat=payload.check_out_lat,
+            fix_lng=payload.check_out_lng, fix_accuracy_m=payload.check_out_accuracy))
+        updates.update(_visit_geo_columns(org_id, _sgeo.KIND_STORE_VISIT_END, None,
+                                          payload.check_out_lat, payload.check_out_lng,
+                                          payload.check_out_accuracy, visit_id=visit_id))
+    # CONDITIONAL on the visit still being unended. The 409 above is decided from a SELECT, and a
+    # read-then-write is not an invariant: two presses — or one retry over the store wifi that made
+    # the fix slow in the first place — both read NULL, both pass the check, and the second would
+    # overwrite the very evidence the 409 exists to protect. The filter makes "the first end stands"
+    # true in the database rather than in the handler.
+    (sb().table("store_visits").update(updates)
+     .eq("id", visit_id).eq("org_id", org_id).is_("check_out_at", "null").execute())
+    out = get_visit(visit_id, org_id, authorization)
+    # SAY SO when the schema is behind. Silence would read as "captured", and the owner-gated
+    # migration is named so the gap closes rather than becoming permanent furniture.
+    out["location_stored"] = stored
+    if not stored:
+        # Under `note`, which is one of `core.setup_notice.MESSAGE_KEYS`, so the boundary can rewrite
+        # the migration number out of it for a caller who is not a platform admin. A sentence naming
+        # the schema under a key the boundary never reads would publish internals to every DM
+        # (harness_carrier_vocab_guard §K caught exactly that in this change's first draft).
+        out["note"] = SCHEMA_BEHIND_1162
+        out["schema_behind"] = "1162"
+    return out
+
+
+# The one wording for the owner-gated schema in flight (the `read_asks_new_columns` posture).
+SCHEMA_BEHIND_1162 = ("Migration 1162 has not been applied yet, so the end-of-visit location "
+                      "cannot be stored. The end TIME is recorded. Apply 1162 to start keeping "
+                      "the end location.")
+
+_VISIT_END_GEO_PRESENT = False
+
+
+def _visit_end_geo_present():
+    """True once migration 1162 has been applied — i.e. `storeops.store_visits` carries the
+    end-of-visit fix and verdict columns. Cached only when True (a migration is never un-run), so
+    the process self-heals the moment 1162 lands without a restart.
+
+    DEPLOY-ORDER SAFETY, and it is the point rather than a courtesy: both hosts auto-deploy from
+    `main` while a migration waits for the owner, so between the merge and the SQL this code is
+    live against a database without these columns. The mandate still holds in that window — what
+    degrades is only the STORING of the end coordinates, and the response says so."""
+    global _VISIT_END_GEO_PRESENT
+    if _VISIT_END_GEO_PRESENT:
+        return True
+    try:
+        # The column name comes from the ONE home, so the probe can never ask for a column the
+        # writer no longer writes.
+        sb().table("store_visits").select(
+            _sgeo.PUNCH_COLUMNS[_sgeo.KIND_STORE_VISIT_END]["decision"]).limit(1).execute()
+        _VISIT_END_GEO_PRESENT = True
+    except Exception:
+        _VISIT_END_GEO_PRESENT = False
+    return _VISIT_END_GEO_PRESENT
+
+
+# Every fact the EDIT route may no longer write, read from the one column table so a renamed column
+# cannot leave this list behind holding the old spelling. `check_out_at` is here because ending a
+# visit is an action with one writer.
+_NOT_EDITABLE = ("check_out_at",) + tuple(
+    _sgeo.PUNCH_COLUMNS[k][f]
+    for k in (_sgeo.KIND_STORE_VISIT, _sgeo.KIND_STORE_VISIT_END)
+    for f in ("lat", "lng", "accuracy"))
+
+
+def _refuse_fields_this_route_may_not_write(payload):
+    """400 when a PATCH names the end time or either captured fix — never a silent drop.
+
+    `UpdateVisitIn` is a `LaxModel`, so an unknown field is IGNORED. Simply removing the fields
+    would make an old client's "check out & submit" answer 200 having ended nothing: the visit is
+    then submitted with no end time and no end location, which is the owner's mandate bypassed
+    without anybody ever refusing to share a location. So the transition is LOUD."""
+    sent = [c for c in _NOT_EDITABLE if c in (payload.model_fields_set or set())]
+    if sent:
+        raise HTTPException(400, (
+            "A store visit's start and end are recorded by the Start visit and End visit actions, "
+            "which stamp the time and capture the location. They cannot be edited here (%s). "
+            "Use POST /storevisit/visits/{visit_id}/end to end a visit."
+            % ", ".join(sent)))
+
+
+def _require_the_visit_has_ENDED(visit_id, org_id):
+    """400 when a visit is submitted without having been ended.
+
+    The sibling of the refusal above, and the same hole: a caller that never calls `/end` never
+    shares an end location, so the mandate must be enforced where the visit COMPLETES as well as
+    where it ends. A visit row that cannot be read is left to `get_visit` to 404 on."""
+    rows = (sb().table("store_visits").select("check_out_at")
+            .eq("org_id", org_id).eq("id", visit_id).limit(1).execute().data) or []
+    if rows and not rows[0].get("check_out_at"):
+        raise HTTPException(400, "End the visit first — pressing End visit records the time it "
+                                 "finished and where you were. Then it can be submitted.")
+
+
+def _require_shared_location(org_id, kind, lat, lng, accuracy):
+    """Refuse a capture this tenant requires a location for, in the one wording. No-op otherwise.
+
+    The RULE is `store_geofence.fix_refusal` and the WORDING is its message — this function is the
+    I/O (reading the tenant's declaration) and the HTTP status, nothing else. 400, not 403: the
+    caller is allowed to do this, the request is incomplete."""
+    refusal = _sgeo.fix_refusal(kind, fix_lat=lat, fix_lng=lng, fix_accuracy_m=accuracy,
+                                config=_visit_location_policy(org_id))
+    if refusal:
+        raise HTTPException(400, refusal["message"])
+
+
+def _visit_location_policy(org_id):
+    """This tenant's declared answer to "may a visit happen with no location at all" -> dict.
+
+    RULE TWO: a per-org config row with a house default, never a branch in code. Read on its own
+    (not through the punch policy select) because migration 1162 adds the column: a select that
+    named it would raise on an un-migrated database and drop the punch path back to house defaults
+    for every tenant. Any gap — migration pending, no tenant row, a junk value — resolves to the
+    house default, which is the owner's mandate, so the degraded answer is the declared one."""
+    try:
+        rows = (sb().table("tenants").select(",".join(_sgeo.REQUIRE_CONFIG_COLUMNS))
+                .eq("org_id", org_id).limit(1).execute().data) or []
+    except Exception:
+        rows = []
+    return _sgeo.resolve_requirement(rows[0] if rows else None)
+
+
+def _visit_geo_columns(org_id, kind, store_code, lat, lng, accuracy, visit_id=None):
+    """The two verdict columns for one END of a store visit, or `{}` when nothing can be judged.
 
     Dereferences the SAME policy row, the SAME store pin and the SAME decision the punch path uses,
     through the one home. A copy of this resolution here is exactly the divergence CLAUDE.md's
-    one-fact-one-home rule forbids, so the read is the shared one and only the I/O is local."""
+    one-fact-one-home rule forbids, so the read is the shared one and only the I/O is local.
+
+    `kind` is REQUIRED, never defaulted: the start and the end of a visit are two facts with two
+    column sets, and a caller that did not say which end it meant would silently judge one as the
+    other. `store_code` may be None when the visit is already stored — it is then read from the
+    row, because the store of a visit is the visit's fact and not the ending request's."""
     try:
         from app.modules.storeops.router import (_punch_geo_config, _store_pin_row,
                                                  _punch_geo_present, _punch_policy_row,
                                                  _geo_stamp_columns)
         if not _punch_geo_present():
             return {}
+        if not store_code and visit_id:
+            rows = (sb().table("store_visits").select("store_code")
+                    .eq("org_id", org_id).eq("id", visit_id).limit(1).execute().data) or []
+            store_code = (rows[0].get("store_code") if rows else None)
         policy_row, available = _punch_policy_row(org_id)
         cfg, _ = _punch_geo_config(org_id, policy_row, available)
-        verdict = _sgeo.evaluate_presence(_sgeo.KIND_STORE_VISIT, fix_lat=lat, fix_lng=lng,
+        verdict = _sgeo.evaluate_presence(kind, fix_lat=lat, fix_lng=lng,
                                           fix_accuracy_m=accuracy,
                                           store_row=_store_pin_row(org_id, store_code), config=cfg)
         # The retention commitment is written whether or not there is a verdict to write with it:
         # the COORDINATES are stored by the caller either way, and a coordinate with no purge date
-        # is a coordinate nothing will ever delete (index §CORE-31).
+        # is a coordinate nothing will ever delete (index §CORE-31). Re-stamped at the end so the
+        # commitment covers the coordinates the END just added, not only the start's.
         out = dict(_geo_stamp_columns("storeops.store_visits", policy_row))
         if not verdict:
             return out
-        cols = _sgeo.PUNCH_COLUMNS[_sgeo.KIND_STORE_VISIT]
+        cols = _sgeo.PUNCH_COLUMNS[kind]
         # Only the VERDICT: the three coordinate columns are already written by the caller from the
         # payload, and rewriting them here would make two statements about one fact.
         out[cols["decision"]] = verdict["decision"]
@@ -399,11 +645,11 @@ def _visit_geo_columns(org_id, store_code, lat, lng, accuracy):
 
 
 @router.get("/visits/{visit_id}")
-def get_visit(visit_id: str, org_id: str = ORG_ID):
+def get_visit(visit_id: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     v = sb().table("store_visits").select("*").eq("org_id", org_id).eq("id", visit_id).limit(1).execute().data
     if not v:
         raise HTTPException(404, "visit not found")
-    visit = v[0]
+    visit = _location_visible(authorization, org_id, v)[0]
     responses = sb().table("store_visit_responses").select("*").eq("org_id", org_id).eq("visit_id", visit_id).execute().data or []
     accessories = (sb().table("store_visit_accessories").select("*")
                    .eq("org_id", org_id).eq("visit_id", visit_id).order("created_at").execute().data or [])
@@ -422,9 +668,9 @@ def update_visit(visit_id: str, payload: UpdateVisitIn, org_id: str = ORG_ID,
                  authorization: str = Header(default="")):
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Editing a store visit")
-    header = ("store_code", "store_address", "market", "dm_email", "dm_name", "check_out_at",
-              "scheduled_rep", "actual_rep", "rep_discrepancy_reason", "extra_notes",
-              "check_in_lat", "check_in_lng", "check_in_accuracy")
+    _refuse_fields_this_route_may_not_write(payload)
+    header = ("store_code", "store_address", "market", "dm_email", "dm_name",
+              "scheduled_rep", "actual_rep", "rep_discrepancy_reason", "extra_notes")
     updates = {k: getattr(payload, k) for k in header if k in payload.model_fields_set}
     if updates:
         updates["updated_at"] = _now()
@@ -462,7 +708,7 @@ def update_visit(visit_id: str, payload: UpdateVisitIn, org_id: str = ORG_ID,
         if rows:
             sb().table("store_visit_accessories").insert(rows).execute()
 
-    return get_visit(visit_id, org_id)
+    return get_visit(visit_id, org_id, authorization)
 
 
 @router.post("/visits/{visit_id}/submit")
@@ -486,10 +732,11 @@ def submit_visit(visit_id: str, background: BackgroundTasks = None, org_id: str 
     "an alert that reached nobody is not already alerted" already means everywhere else here."""
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Submitting a store visit")
+    _require_the_visit_has_ENDED(visit_id, org_id)
     sb().table("store_visits").update({
         "status": "submitted", "submitted_at": _now(), "updated_at": _now(),
     }).eq("id", visit_id).eq("org_id", org_id).execute()
-    out = get_visit(visit_id, org_id)
+    out = get_visit(visit_id, org_id, authorization)
     if background is not None:
         background.add_task(_alert_on_submit, org_id, visit_id)
     return out

@@ -1,11 +1,15 @@
 'use client'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, apiUpload, localToday } from '@/lib/client'
 import { apiCached, LOOKUP } from '@/lib/cache'
 import { useAuth } from '@/lib/auth-context'
 import EntityPicker from '@/components/EntityPicker'
 import VisitCoachingPanel from '@/components/VisitCoachingPanel'
+// THE one home for "ask this device where it is, and say why if it will not" (owner directive
+// 2026-12-12). The server refuses a locationless visit whatever this screen does; this is how the
+// DM is told BEFORE the request, in one wording.
+import { captureVisitFix, fixDenialMessage, LOCATION_REQUIRED_TITLE, type VisitFix } from '@/lib/visit-location'
 
 const VACCESSORIZE_URL = 'https://www.vaccessorize.com'
 const sel: React.CSSProperties = { padding: '7px 10px', borderRadius: 7, border: '1px solid var(--border)', fontSize: 14, background: 'var(--surface)' }
@@ -36,8 +40,15 @@ export default function NewVisitPage() {
   const [visitDate, setVisitDate] = useState(localToday())
   const [schedReps, setSchedReps] = useState<string[]>([])
 
-  const [gps, setGps] = useState<{ lat: number; lng: number; accuracy: number } | null>(null)
+  const [gps, setGps] = useState<VisitFix | null>(null)
+  const [endGps, setEndGps] = useState<VisitFix | null>(null)
   const [gpsErr, setGpsErr] = useState('')
+  const [ended, setEnded] = useState<string | null>(null)
+  const [endErr, setEndErr] = useState('')
+  const [locNote, setLocNote] = useState('')
+  // The message `requireGps` just set, readable synchronously — a state setter's value is not
+  // visible to the same tick, and the END refusal has to render the sentence it was given.
+  const gpsErrRef = useRef('')
   const [busy, setBusy] = useState('')
 
   const [visit, setVisit] = useState<any>(null)         // set after check-in
@@ -91,28 +102,34 @@ export default function NewVisitPage() {
   const storeOpts = stores.filter(s => !market || s.market === market)
   const store = stores.find(s => s.store_code === storeCode)
 
-  function captureGps(): Promise<{ lat: number; lng: number; accuracy: number } | null> {
-    return new Promise(resolve => {
-      if (typeof navigator === 'undefined' || !navigator.geolocation) { setGpsErr('Geolocation not supported on this device.'); resolve(null); return }
-      navigator.geolocation.getCurrentPosition(
-        pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }),
-        err => { setGpsErr(err.message || 'Location unavailable — you can still continue.'); resolve(null) },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
-      )
-    })
+  /** ONE position, from the one home. Returns null and shows the reason when the device will not share. */
+  async function requireGps(): Promise<VisitFix | null> {
+    const res = await captureVisitFix(typeof navigator === 'undefined' ? undefined : navigator.geolocation)
+    if (!res.fix) {
+      const why = res.message || fixDenialMessage('unavailable')
+      gpsErrRef.current = why
+      setGpsErr(why)
+      return null
+    }
+    gpsErrRef.current = ''
+    setGpsErr('')
+    return res.fix
   }
 
-  async function checkIn() {
+  async function startVisit() {
     if (!storeCode) { alert('Pick a store first.'); return }
-    setBusy('checkin'); setGpsErr('')
+    setBusy('checkin'); setGpsErr(''); setLocNote('')
     try {
-      const g = await captureGps()
+      // MANDATORY, and refused HERE as well as on the server. Stopping before the request is what
+      // lets the screen explain the device's refusal instead of showing a bare 400.
+      const g = await requireGps()
+      if (!g) return
       setGps(g)
       const body = {
         store_code: storeCode, store_address: store?.address || '', market: store?.market || market || '',
         dm_email: user?.email || '', dm_name: user?.full_name || '',
-        check_in_at: new Date().toISOString(),
-        check_in_lat: g?.lat ?? null, check_in_lng: g?.lng ?? null, check_in_accuracy: g?.accuracy ?? null,
+        // The start TIME is the server's — a time this screen could name is a time it could choose.
+        check_in_lat: g.lat, check_in_lng: g.lng, check_in_accuracy: g.accuracy,
         scheduled_rep: schedReps.join(', '),
       }
       const v = await api('/api/v1/storevisit/visits', { method: 'POST', body: JSON.stringify(body) })
@@ -121,7 +138,7 @@ export default function NewVisitPage() {
       items.forEach(it => { seed[it.item_key] = { checked: false, note: '' } })
       setResp(seed)
       if (schedReps.length === 1) setActualRep(schedReps[0])
-    } catch (e: any) { alert('Check-in failed: ' + (e?.message || e)) }
+    } catch (e: any) { alert('Could not start the visit: ' + (e?.message || e)) }
     finally { setBusy('') }
   }
 
@@ -149,6 +166,18 @@ export default function NewVisitPage() {
     if (!visit) return
     setBusy(submit ? 'submit' : 'draft')
     try {
+      // ENDING is its own action with its own location, taken BEFORE the checklist is saved: if the
+      // device will not share one, nothing is submitted and the DM is told why, with the draft
+      // still on screen.
+      let endFix = endGps
+      if (submit && !ended) {
+        endFix = await requireGps()
+        // The refusal must be visible WHERE the DM pressed: `gpsErr` renders in the check-in card at
+        // the top of the page, which is above the whole checklist and off screen by the time anyone
+        // presses End. So the same one-wording message is also shown beside this button.
+        if (!endFix) { setEndErr(gpsErrRef.current); setBusy(''); return }
+        setEndGps(endFix); setEndErr('')
+      }
       const responses = items.map(it => ({
         item_key: it.item_key, label_snapshot: it.label, category_snapshot: it.category || 'general',
         checked: !!resp[it.item_key]?.checked, note: resp[it.item_key]?.note || null,
@@ -158,9 +187,20 @@ export default function NewVisitPage() {
         actual_rep: actualRep, rep_discrepancy_reason: discrepancy, extra_notes: extraNotes,
         responses, accessories: accessories.filter(a => (a.accessory_name || '').trim()),
       }
-      if (submit) body.check_out_at = new Date().toISOString()
       await api(`/api/v1/storevisit/visits/${visit.id}`, { method: 'PATCH', body: JSON.stringify(body) })
       if (submit) {
+        if (!ended && endFix) {
+          const done = await api(`/api/v1/storevisit/visits/${visit.id}/end`, {
+            method: 'POST',
+            body: JSON.stringify({ check_out_lat: endFix.lat, check_out_lng: endFix.lng, check_out_accuracy: endFix.accuracy }),
+          })
+          setEnded(done?.visit?.check_out_at || new Date().toISOString())
+          // The server says so when migration 1162 is still pending: the end TIME is kept and the
+          // end location is not stored yet. Silence here would read as "captured". The SENTENCE is
+          // `note` (a setup-notice message key, so it is rewritten for a non-admin); `schema_behind`
+          // is only the migration id and would show the DM "1162" and nothing else.
+          if (done && done.location_stored === false) setLocNote(String(done.note || ''))
+        }
         await api(`/api/v1/storevisit/visits/${visit.id}/submit`, { method: 'POST' })
         router.push(`/storeops/visits/${visit.id}`)
       } else {
@@ -189,7 +229,9 @@ export default function NewVisitPage() {
     <div style={{ maxWidth: 860 }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 4px' }}>📝 New Store Visit</h1>
       <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 14, margin: '0 0 18px' }}>
-        Check in at the store, confirm the rep on duty, and run the inspection checklist.
+        Start the visit at the store, confirm the rep on duty, run the inspection checklist, then end
+        the visit. Your location is shared at the two moments you press Start and End, and is required
+        for both.
       </p>
 
       {/* ── Check-in ──────────────────────────────────────────── */}
@@ -217,14 +259,21 @@ export default function NewVisitPage() {
 
         <div style={{ marginTop: 14, display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 13, color: 'var(--text2)' }}>
           <div><strong>Scheduled rep:</strong> {schedReps.length ? schedReps.join(', ') : <span style={{ color: 'var(--text3)' }}>none on the schedule</span>}</div>
-          {visit && <div><strong>Checked in:</strong> {new Date(visit.check_in_at).toLocaleString()}</div>}
-          {gps && <div><strong>GPS:</strong> {gps.lat.toFixed(5)}, {gps.lng.toFixed(5)} (±{Math.round(gps.accuracy)}m) · <a href={`https://maps.google.com/?q=${gps.lat},${gps.lng}`} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>map</a></div>}
+          {visit && <div><strong>Visit started:</strong> {new Date(visit.check_in_at).toLocaleString()}</div>}
+          {gps && <div><strong>Started at:</strong> {gps.lat.toFixed(5)}, {gps.lng.toFixed(5)} (±{Math.round(gps.accuracy)}m) · <a href={`https://maps.google.com/?q=${gps.lat},${gps.lng}`} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>map</a></div>}
+          {ended && <div><strong>Visit ended:</strong> {new Date(ended).toLocaleString()}</div>}
+          {endGps && <div><strong>Ended at:</strong> {endGps.lat.toFixed(5)}, {endGps.lng.toFixed(5)} (±{Math.round(endGps.accuracy)}m) · <a href={`https://maps.google.com/?q=${endGps.lat},${endGps.lng}`} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>map</a></div>}
         </div>
-        {gpsErr && <div style={{ marginTop: 8, fontSize: 12, color: 'var(--amber)' }}>📍 {gpsErr}</div>}
+        {gpsErr && (
+          <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 7, border: '1px solid var(--border)', background: 'var(--surface2, transparent)' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--amber)' }}>📍 {LOCATION_REQUIRED_TITLE}</div>
+            <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 4 }}>{gpsErr}</div>
+          </div>
+        )}
 
         {!visit && (
-          <button className="btn btn-primary" style={{ marginTop: 14 }} disabled={busy === 'checkin' || !storeCode} onClick={checkIn}>
-            {busy === 'checkin' ? '📍 Getting location…' : '📍 Check in'}
+          <button className="btn btn-primary" style={{ marginTop: 14 }} disabled={busy === 'checkin' || !storeCode} onClick={startVisit}>
+            {busy === 'checkin' ? '📍 Getting location…' : '📍 Start visit'}
           </button>
         )}
       </div>
@@ -330,8 +379,16 @@ export default function NewVisitPage() {
           {/* ── Actions ─────────────────────────────────────────── */}
           <div style={{ display: 'flex', gap: 10, marginBottom: 40, flexWrap: 'wrap' }}>
             <button className="btn btn-secondary" disabled={!!busy} onClick={() => save(false)}>{busy === 'draft' ? '⏳ Saving…' : '💾 Save draft'}</button>
-            <button className="btn btn-primary" disabled={!!busy} onClick={() => save(true)}>{busy === 'submit' ? '⏳ Submitting…' : '✅ Check out & submit'}</button>
+            <button className="btn btn-primary" disabled={!!busy} onClick={() => save(true)}>{busy === 'submit' ? '⏳ Getting location…' : '📍 End visit & submit'}</button>
           </div>
+          {endErr && (
+            <div style={{ marginTop: -30, marginBottom: 30, padding: '10px 12px', borderRadius: 7, border: '1px solid var(--border)' }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--amber)' }}>📍 {LOCATION_REQUIRED_TITLE}</div>
+              <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 4 }}>{endErr}</div>
+              <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 4 }}>Your checklist is still here — nothing was submitted.</div>
+            </div>
+          )}
+          {locNote && <div style={{ fontSize: 12, color: 'var(--amber)', marginTop: -28, marginBottom: 30 }}>📍 {locNote}</div>}
         </>
       )}
     </div>

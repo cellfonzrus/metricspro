@@ -35,6 +35,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from app.core import column_tolerant as _ct
 from app.modules.core import relation_home as _rel
 from app.modules.core import store_geofence as _sgeo
 
@@ -92,12 +93,15 @@ LOCATION_RELATIONS = (
     },
     {
         "table": "store_visits",
-        "captures": (_sgeo.KIND_STORE_VISIT,),
+        # BOTH ends of the visit (migration 1162). A kind registered here is a kind the sweep
+        # purges: that is the whole point of the registry — the end's coordinates became
+        # deletable the moment they became storable, with no second purge path to write.
+        "captures": (_sgeo.KIND_STORE_VISIT, _sgeo.KIND_STORE_VISIT_END),
         "stamp": PUNCH_STAMP_COLUMN,
         "policy_table": "storeops.tenants",
         "policy_column": "punch_geo_retention_days",
         "migration": "1113",
-        "what": "where a manager was when they logged a store visit",
+        "what": "where a manager was when they started and ended a store visit",
     },
     {
         # Reuses the storevisit capture contract verbatim (mig 027 → mig 986, index §23.5), which is
@@ -134,6 +138,37 @@ def fix_columns_for(entry):
         out.extend(_fix_columns(kind))
     # dedupe, order preserved: one relation may capture one kind twice under different spellings
     return tuple(dict.fromkeys(out))
+
+
+def entry_as_stored(entry, table, scope=None):
+    """This registry entry narrowed to the capture kinds the DATABASE ACTUALLY CARRIES, plus the
+    coordinate columns it does not → `(entry, missing_columns)`.
+
+    WHY THIS EXISTS AND WHY IT IS HERE. A capture kind joins a relation in code the moment its
+    writer ships, and the migration that creates its columns is applied BY HAND, later (1162 is the
+    current instance). Every reader below builds its SELECT and its UPDATE from
+    `fix_columns_for(entry)`, so between the deploy and the SQL those statements would name a column
+    that does not exist — and the purge would then clear NOTHING AT ALL, including the coordinates it
+    was already clearing for the kinds that do exist. A retention promise that stops being honoured
+    because a NEW kind was registered is the worst possible failure of this module, and it would be
+    reported as a generic error pointing at the wrong migration.
+
+    THE ONE READING RULE, not a ladder (index §4b.1): each optional column is PROBED ON ITS OWN
+    through `column_tolerant.present_columns`, never as a block that one absence can fail. A kind is
+    kept only when EVERY one of its three coordinate columns is there — a half-present kind would
+    make `already_purged` read a row as clear because the column it checks does not exist.
+
+    Byte-identical once the migration lands: every kind is present, the entry is returned as it is,
+    and `missing` is empty. `scope` applies the caller's org filter and is identity for the
+    platform-wide sweep, which already reads every org by design."""
+    kinds = tuple(entry.get("captures") or ())
+    cols = fix_columns_for(entry)
+    present = _ct.present_columns(table, scope or (lambda q: q), cols)
+    kept = tuple(k for k in kinds if all(c in present for c in _fix_columns(k)))
+    missing = tuple(c for c in cols if c not in present)
+    if kept == kinds:
+        return entry, ()
+    return {**entry, "captures": kept}, missing
 
 
 def verdict_columns_for(entry):
@@ -257,8 +292,6 @@ def sweep_relation(client_for, entry, *, now=None, page=PAGE, max_pages=50):
               "more_due": False, "ok": True}
     stamp = entry["stamp"]
     today = (now or datetime.now(timezone.utc)).date().isoformat()
-    fix_cols = fix_columns_for(entry)
-    select = ",".join(("id", stamp) + fix_cols)
     # KEYSET pagination on `id`, NOT limit/offset and NOT "stop when a page cleared nothing".
     # Both of those are broken here for the same reason: clearing a row does not remove it from the
     # `stamp <= today` filter, so a plain `.limit(page)` re-reads the rows it has just cleared for
@@ -267,6 +300,18 @@ def sweep_relation(client_for, entry, *, now=None, page=PAGE, max_pages=50):
     last_id = ""
     try:
         client = client_for(entry)
+        # PROBE, then read: a capture kind whose migration is still in the owner's hands is dropped
+        # from this sweep and NAMED, so the kinds that do exist keep being purged on schedule.
+        entry, missing = entry_as_stored(
+            entry, lambda: client.table(entry["table"]))
+        if missing:
+            report["schema_behind"] = list(missing)
+        if not entry["captures"]:
+            # Nothing this relation stores exists yet. Honest, and not an error.
+            report["cleared_columns"] = []
+            return report
+        fix_cols = fix_columns_for(entry)
+        select = ",".join(("id", stamp) + fix_cols)
         for _ in range(max_pages):
             rows = (client.table(entry["table"]).select(select)
                     .not_.is_(stamp, "null").lte(stamp, today)

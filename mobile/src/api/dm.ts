@@ -60,8 +60,13 @@ export function getChecklistItems() {
 
 export type Visit = {
   id?: string; store_code?: string; store_address?: string; market?: string | null
-  dm_name?: string; status?: string; check_in_at?: string; submitted_at?: string
-  actual_rep?: string; scheduled_rep?: string
+  dm_name?: string; status?: string; check_in_at?: string; check_out_at?: string
+  submitted_at?: string; actual_rep?: string; scheduled_rep?: string
+  // Where the visit began and where it ended. Present only for a manager/admin read — the API
+  // strips the coordinates for anyone else and keeps the verdict (index §23.5).
+  check_in_lat?: number | null; check_in_lng?: number | null; check_in_accuracy?: number | null
+  check_out_lat?: number | null; check_out_lng?: number | null; check_out_accuracy?: number | null
+  check_in_geo_decision?: string | null; check_out_geo_decision?: string | null
   [k: string]: unknown
 }
 export function getVisits(params: { market?: string; store_code?: string; status?: string } = {}) {
@@ -76,14 +81,29 @@ export function getScheduledRep(store_code: string, date: string) {
     `/api/v1/storevisit/scheduled-rep?store_code=${enc(store_code)}&date=${enc(date)}`)
 }
 
+// OWNER DIRECTIVE 2026-12-12: a visit may not START or END without a location, and both TIMES are
+// the server's. So `check_in_at` is gone from this body (the server stamps it and ignores one sent
+// anyway) and the three location fields are REQUIRED — the server answers 400 with the one declared
+// sentence when they are absent, so a screen must ask the device before it calls this.
 export type CreateVisitIn = {
   store_code: string; store_address?: string; market?: string | null
-  dm_email?: string; dm_name?: string; check_in_at?: string
-  check_in_lat?: number; check_in_lng?: number; check_in_accuracy?: number
+  dm_email?: string; dm_name?: string
+  check_in_lat: number; check_in_lng: number; check_in_accuracy?: number
   scheduled_rep?: string; actual_rep?: string; rep_discrepancy_reason?: string
 }
 export function createVisit(body: CreateVisitIn) {
   return api.post<Visit>('/api/v1/storevisit/visits', body)
+}
+
+// ENDING a visit is its own action, with its own location — it is NOT a field on updateVisit any
+// more, because "when did this visit end" may have only one writer. A second call for an already
+// ended visit answers 409 and changes nothing: the first end is the evidence.
+export type EndVisitIn = {
+  check_out_lat: number; check_out_lng: number; check_out_accuracy?: number
+}
+export function endVisit(id: string, body: EndVisitIn) {
+  return api.post<{ visit?: Visit; location_stored?: boolean; schema_behind?: string }>(
+    `/api/v1/storevisit/visits/${enc(id)}/end`, body)
 }
 
 export type VisitResponse = {
@@ -93,7 +113,7 @@ export type VisitResponse = {
 export type VisitAccessory = { accessory_name: string; qty?: number; note?: string }
 export type UpdateVisitIn = {
   responses?: VisitResponse[]; accessories?: VisitAccessory[]
-  notes?: string; check_out_at?: string; actual_rep?: string; [k: string]: unknown
+  notes?: string; actual_rep?: string; [k: string]: unknown
 }
 export function updateVisit(id: string, body: UpdateVisitIn) {
   return api.patch<Visit>(`/api/v1/storevisit/visits/${enc(id)}`, body)

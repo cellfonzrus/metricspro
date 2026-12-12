@@ -313,3 +313,118 @@ def test_Z3_the_module_stays_a_leaf_so_it_is_provable_without_the_app():
     src = _src("app/modules/core/store_geofence.py")
     for banned in ("import fastapi", "from fastapi", "import supabase"):
         assert banned not in src, f"{banned} would stop this being provable in a bare container"
+
+
+# ── §F. A VISIT HAS TWO ENDS, AND LOCATION IS MANDATORY AT BOTH (owner 2026-12-12) ──────────────
+# OWNER ASK, verbatim: *"Add in the dm visit module what time their visit started and what time it
+# ended capturing the physical location at both times and make it mandatory to share the location"*.
+#
+# Two facts are under test, and they are deliberately SEPARATE questions:
+#   · the END of a visit is its own capture kind, with its own columns, so an end fix can never
+#     overwrite the start fix (the same rule the clock-out already won in §D4); and
+#   · "did the device share a location at all" is a REQUIREMENT, answered before any fence is
+#     measured. A required fix that is present but coarse, or present and off-site, is NOT refused:
+#     the owner asked for mandatory SHARING, and refusing a DM standing in an unpinned store would
+#     make the fence a lock on a door nobody can open.
+def test_F1_the_end_of_a_visit_is_its_own_kind_with_its_own_columns():
+    assert sg.KIND_STORE_VISIT_END in sg.KINDS
+    start = sg.PUNCH_COLUMNS[sg.KIND_STORE_VISIT]
+    end = sg.PUNCH_COLUMNS[sg.KIND_STORE_VISIT_END]
+    assert set(end) == {"lat", "lng", "accuracy", "decision", "distance"}
+    assert not (set(start.values()) & set(end.values())), \
+        "an end fix that overwrote the start fix would destroy where the visit began"
+
+
+def test_F2_the_end_is_judged_by_the_same_rule_as_every_other_presence():
+    v = _ev(kind=sg.KIND_STORE_VISIT_END, fix=AT_HOME)
+    assert v["decision"] == geo.OUTSIDE and v["off_site"] is True
+    assert v["accepted"] is True, "a visit end is recorded and flagged, never refused over a fence"
+
+
+def test_F3_the_end_carries_a_sentence_a_manager_can_read():
+    for fix, store in ((AT_DOOR, PINNED), (AT_HOME, PINNED), (AT_DOOR, UNPINNED), (None, PINNED)):
+        note = _ev(kind=sg.KIND_STORE_VISIT_END, fix=fix, store=store)["note"]
+        assert note and "could not be interpreted" not in note
+
+
+def test_F4_a_visit_end_with_no_fix_is_REFUSED_rather_than_recorded_as_unverified():
+    """The one place in this module where a capture is refused, and only for the kinds that declare
+    it. The refusal is about the ABSENCE of a fix, never about where the fix turned out to be."""
+    refusal = sg.fix_refusal(sg.KIND_STORE_VISIT_END, fix_lat=None, fix_lng=None,
+                             fix_accuracy_m=None, config=None)
+    assert refusal and refusal["reason"] == "location_required_no_fix"
+    assert refusal["message"] == sg.LOCATION_REQUIRED_MESSAGE
+    assert sg.fix_refusal(sg.KIND_STORE_VISIT, fix_lat=None, fix_lng=None,
+                          fix_accuracy_m=None, config=None), "the start is required too"
+
+
+def test_F5_a_fix_that_is_present_is_never_refused_however_coarse_or_far_away():
+    for accuracy in (0, 10, 5000):
+        for fix in (AT_DOOR, AT_HOME):
+            assert sg.fix_refusal(sg.KIND_STORE_VISIT, fix_lat=fix[0], fix_lng=fix[1],
+                                  fix_accuracy_m=accuracy, config=None) is None
+
+
+def test_F6_a_junk_coordinate_is_NOT_a_shared_location():
+    """A latitude of 999 is not on the Earth. Accepting it would let a caller satisfy a mandatory
+    location by sending anything at all, which is the requirement defeating itself."""
+    for lat, lng in ((999, -73.95), ("abc", -73.95), (40.65, None), (None, -73.95), ("", "")):
+        assert sg.fix_refusal(sg.KIND_STORE_VISIT, fix_lat=lat, fix_lng=lng,
+                              fix_accuracy_m=10, config=None) is not None
+
+
+def test_F7_a_punch_is_still_never_refused_for_want_of_a_location():
+    """The clock is not in scope of the owner's ask, and a rep whose phone has no signal must still
+    be able to end their shift. Only the kinds that DECLARE the requirement carry it."""
+    for kind in (sg.KIND_CLOCK_IN, sg.KIND_CLOCK_OUT):
+        assert kind not in sg.FIX_REQUIRED_KINDS
+        assert sg.fix_refusal(kind, fix_lat=None, fix_lng=None, fix_accuracy_m=None,
+                              config=None) is None
+
+
+def test_F8_the_requirement_is_a_per_tenant_switch_with_the_house_default_ON():
+    assert sg.REQUIRE_CONFIG["visit_location_required"] is True
+    assert set(sg.REQUIRE_CONFIG) == {"visit_location_required"}, \
+        "a house default is right for a POLICY and never for a tenant's own vocabulary"
+    assert sg.resolve_requirement(None)["visit_location_required"] is True
+    assert sg.resolve_requirement({})["visit_location_required"] is True
+    off = sg.resolve_requirement({"visit_location_required": False})
+    assert off["visit_location_required"] is False
+    assert sg.fix_refusal(sg.KIND_STORE_VISIT, fix_lat=None, fix_lng=None, fix_accuracy_m=None,
+                          config=off) is None
+    assert sg.fix_required(sg.KIND_STORE_VISIT, off) is False
+
+
+def test_F9_an_unruled_kind_cannot_be_asked_whether_it_needs_a_fix():
+    with pytest.raises(ValueError):
+        sg.fix_refusal("something_else", fix_lat=None, fix_lng=None, fix_accuracy_m=None,
+                       config=None)
+
+
+def test_F10_the_coordinates_can_be_stripped_from_a_row_without_losing_the_verdict():
+    """Who may SEE where a manager was is a narrower question than who may see the visit. Stripping
+    reads the SAME column table the writer used, so a renamed column cannot leave a copy behind
+    holding the old spelling — and it keeps exactly what a purge keeps (index §CORE-31)."""
+    row = {"id": "v1", "store_code": "B-1115",
+           "check_in_lat": PIN_LAT, "check_in_lng": PIN_LNG, "check_in_accuracy": 10,
+           "check_out_lat": PIN_LAT, "check_out_lng": PIN_LNG, "check_out_accuracy": 12,
+           "check_in_geo_decision": geo.INSIDE, "check_in_geo_distance_m": 0,
+           "check_out_geo_decision": geo.OUTSIDE, "check_out_geo_distance_m": 5600}
+    safe = sg.strip_fix_columns(row)
+    for kind in sg.KINDS:
+        cols = sg.PUNCH_COLUMNS[kind]
+        for key in ("lat", "lng", "accuracy"):
+            assert safe.get(cols[key]) is None
+        assert row[cols["decision"]] == safe[cols["decision"]] if cols["decision"] in row else True
+    assert safe["check_out_geo_decision"] == geo.OUTSIDE and safe["check_out_geo_distance_m"] == 5600
+    assert safe["store_code"] == "B-1115"
+    assert row["check_in_lat"] == PIN_LAT, "stripping must not mutate the caller's row"
+
+
+@pytest.mark.parametrize("org,cfg", TENANTS)
+def test_F11_every_tenant_gets_the_requirement_under_its_OWN_declaration(org, cfg):
+    """A tenant that has switched the FENCE off still has location mandatory: they are two facts.
+    Nothing here reads a tenant's words — the switch is a policy boolean for every tenant alike."""
+    assert sg.fix_required(sg.KIND_STORE_VISIT, cfg) is True
+    assert sg.fix_refusal(sg.KIND_STORE_VISIT_END, fix_lat=None, fix_lng=None,
+                          fix_accuracy_m=None, config=cfg) is not None

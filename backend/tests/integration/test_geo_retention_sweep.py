@@ -20,6 +20,7 @@ CHECKIN = R.RELATIONS_BY_NAME["core.marketing_event_checkin"]
 CI = _sgeo.PUNCH_COLUMNS[_sgeo.KIND_CLOCK_IN]
 CO = _sgeo.PUNCH_COLUMNS[_sgeo.KIND_CLOCK_OUT]
 SV = _sgeo.PUNCH_COLUMNS[_sgeo.KIND_STORE_VISIT]
+SVE = _sgeo.PUNCH_COLUMNS[_sgeo.KIND_STORE_VISIT_END]
 
 HOUSE = "00000000-0000-0000-0000-000000000001"
 SOLO = "11111111-1111-1111-1111-111111111111"
@@ -175,6 +176,84 @@ def test_S1_a_DM_store_visit_is_swept_too(db):
     assert row[SV["lat"]] is None and row[SV["decision"]] == "outside"
 
 
+class _WithoutColumns:
+    """The fake, with named columns made NOT TO EXIST — a PostgREST 42703 for any select or update
+    that mentions one. That is the shape of the deploy window this house ships in: the code is live
+    and the migration is still in the owner's hands."""
+
+    def __init__(self, inner, absent):
+        self._inner, self._absent = inner, tuple(absent)
+
+    def schema(self, name):
+        return _WithoutColumns(self._inner.schema(name), self._absent)
+
+    def table(self, name):
+        return _WithoutColumnsTable(self._inner.table(name), self._absent)
+
+
+class _WithoutColumnsTable:
+    def __init__(self, inner, absent):
+        self._inner, self._absent = inner, absent
+
+    def _refuse(self, text):
+        for col in self._absent:
+            if col in str(text):
+                raise RuntimeError(
+                    'column "%s" of relation does not exist' % col)   # PostgREST 42703
+
+    def select(self, cols="*", *a, **k):
+        self._refuse(cols)
+        return self._inner.select(cols, *a, **k)
+
+    def update(self, values, *a, **k):
+        self._refuse(",".join(values or {}))
+        return self._inner.update(values, *a, **k)
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+
+def test_S4_a_visit_is_STILL_purged_before_the_end_columns_exist(db):
+    """THE REGRESSION. Registering the end of a visit as a capture kind made every statement here
+    name `check_out_lat`, which does not exist until migration 1162 is applied — and the whole
+    relation would then clear NOTHING, including the check-in coordinates it purged last night. A
+    retention promise that stops being honoured because a NEW kind was registered is the worst
+    failure this module has."""
+    _seed(db, [{"id": "v1", "org_id": HOUSE, VISIT["stamp"]: "2026-05-01",
+                SV["lat"]: 40.6, SV["lng"]: -73.9, SV["accuracy"]: 8,
+                SV["decision"]: "outside", SV["distance"]: 900.0}], VISIT)
+    pre_1162 = _WithoutColumns(db, (SVE["lat"], SVE["lng"], SVE["accuracy"]))
+    rep = R.sweep_relation(lambda e: pre_1162.schema(e["schema"]), VISIT, now=NOW)
+    assert rep["ok"] is True, rep.get("error")
+    assert rep["cleared"] == 1, "the check-in coordinates stopped being purged"
+    assert rep["schema_behind"] == [SVE["lat"], SVE["lng"], SVE["accuracy"]]
+    row = _rows(db, VISIT)[0]
+    assert row[SV["lat"]] is None and row[SV["decision"]] == "outside"
+
+
+def test_S5_once_1162_lands_BOTH_ends_coordinates_are_cleared(db):
+    _seed(db, [{"id": "v1", "org_id": HOUSE, VISIT["stamp"]: "2026-05-01",
+                SV["lat"]: 40.6, SV["lng"]: -73.9, SV["accuracy"]: 8,
+                SVE["lat"]: 40.1, SVE["lng"]: -74.9, SVE["accuracy"]: 11,
+                SV["decision"]: "inside", SV["distance"]: 0.0,
+                SVE["decision"]: "outside", SVE["distance"]: 5600.0}], VISIT)
+    rep = R.sweep_relation(_client_for(db), VISIT, now=NOW)
+    assert rep["cleared"] == 1 and "schema_behind" not in rep
+    row = _rows(db, VISIT)[0]
+    for col in (SV["lat"], SV["lng"], SV["accuracy"], SVE["lat"], SVE["lng"], SVE["accuracy"]):
+        assert row[col] is None, col
+    assert row[SVE["decision"]] == "outside" and row[SVE["distance"]] == 5600.0
+
+
+def test_S6_a_relation_whose_columns_ALL_postdate_the_migration_is_honest_not_broken(db):
+    """Nothing to purge yet is not an error, and must not read as a swept relation either."""
+    _seed(db, [{"id": "v1", "org_id": HOUSE, VISIT["stamp"]: "2026-05-01"}], VISIT)
+    absent = _WithoutColumns(db, tuple(R.fix_columns_for(VISIT)))
+    rep = R.sweep_relation(lambda e: absent.schema(e["schema"]), VISIT, now=NOW)
+    assert rep["ok"] is True and rep["cleared"] == 0
+    assert rep["schema_behind"] == list(R.fix_columns_for(VISIT))
+
+
 def test_S2_an_event_checkin_is_swept_too_under_its_OWN_stamp_column(db):
     _seed(db, [{"id": "c1", "org_id": HOUSE, CHECKIN["stamp"]: "2026-05-01",
                 SV["lat"]: 40.6, SV["lng"]: -73.9, SV["accuracy"]: 8,
@@ -256,7 +335,7 @@ def test_W4_the_store_visit_writer_stamps_it_too(monkeypatch):
     monkeypatch.setattr(sr, "_geo_stamp_present", lambda rel: True)
     monkeypatch.setattr(sr, "_punch_policy_row", lambda org: ({PUNCH["policy_column"]: 45}, True))
     monkeypatch.setattr(sr, "_store_pin_row", lambda org, code: {})
-    cols = vr._visit_geo_columns(HOUSE, "B-1", 40.1, -74.9, 10)
+    cols = vr._visit_geo_columns(HOUSE, _sgeo.KIND_STORE_VISIT, "B-1", 40.1, -74.9, 10)
     assert cols[VISIT["stamp"]] == R.purge_after(days=45)
 
 
