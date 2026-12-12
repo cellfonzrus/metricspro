@@ -2582,7 +2582,7 @@ FACTS: dict[str, dict] = {
             'app/modules/account/projection_engine.py': ('_period',),
             'app/modules/account/recon.py': ('_period',),
             'app/modules/account/residual_subs.py': ('parse_period', 'recent_period_keys'),
-            'app/modules/account/router.py': ('_canonical_period', '_pd', '_period', 'parse_period', 'period_keys'),
+            'app/modules/account/router.py': ('_canonical_period', '_pd', '_period', 'parse_period'),
             'app/modules/account/royalty.py': ('canonical_period', 'month_range', 'parse_period'),
             'app/modules/account/royalty_router.py': ('_period',),
             'app/modules/account/statement_engine.py': ('_period',),
@@ -2635,8 +2635,12 @@ FACTS: dict[str, dict] = {
         "locks": ('harness_prospect_eval.py', 'harness_spiff_impact.py'),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
-            'app/modules/account/router.py': ('statement_filter',),
-            'app/modules/commcalc/router.py': ('_sf', '_sf_peer', 'resolve_store_matcher', 'unbound_spellings'),
+            # §58.9 — the statement pages, the narrative banner and the liabilities tie-out all
+            # read ONE scope's newest stored statement through this home now (`scope_snapshot` /
+            # `scope_pl_totals`); that read had five copies, and one of them was asking for a
+            # period spelling the writer never stores.
+            'app/modules/account/router.py': ('_sf', '_sf_tie', 'statement_filter'),
+            'app/modules/commcalc/router.py': ('_gp_sf', '_sf', '_sf_peer', 'resolve_store_matcher', 'unbound_spellings'),
         },
     },
     'relation_schema': {

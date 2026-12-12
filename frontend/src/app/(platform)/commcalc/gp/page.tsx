@@ -69,6 +69,26 @@ interface NetProfitBasis {
   net_profit_basis?: string
   net_profit_note?: string
 }
+// WHAT THE BOOKS SAY NET INCOME IS (§58.9, owner report 2026-12-12: "gross profit numbers still
+// dont match up with teh account module or the p&l they are all 3 different numbers for net
+// income"). The P&L report and the Account module publish ONE figure — they read the same stored
+// statement — and this report publishes another, because it books no device cost at all. So the
+// books' own net income is QUOTED here beside this report's gross-profit figure, with the
+// difference stated by the server. Nothing below is re-derived on the page: a second subtraction
+// on screen is how a fourth number would appear.
+interface NetIncomeBasis {
+  gp_basis?: number
+  pl_basis?: number | null
+  difference?: number | null
+  pl_computed_at?: string | null
+  stores_quoted?: number
+  stores_with_no_statement?: string[]
+  note?: string
+}
+interface NetIncomeTotals {
+  net_income_pl_basis?: number | null
+  net_income_basis?: NetIncomeBasis
+}
 // WHAT THE MI RESIDUAL FIGURE RESTS ON (§19.28b, owner report 2026-12-10: "Mi is not showing
 // accuratley for october"). A month-to-date carrier report filed under a month is frozen at
 // whatever day it was pulled, so October's was pulled on the 9th and read a quarter of its
@@ -132,6 +152,10 @@ const shortPeriod = (p: string) => {
 
 interface StoreRow {
   store: string; store_code: string; market: string
+  /** QUOTED, not computed here (§58.9): this store's own net income as the books state it, from the
+   *  Account module's stored statement. `null`/absent = the books place no money at this store this
+   *  month, which is NOT $0.00 and renders as a dash. */
+  net_income_pl_basis?: number | null
   acc_gp: number; setup_gp: number; phone_sales: number; plan_gp: number; other_gp: number
   comm: number; reimb: number; mdf: number; chargeback: number; unmapped: number
   comp_comm: number; comp_reimb: number; comp_mdf: number
@@ -163,7 +187,12 @@ interface RepRow {
   acc_gp?: number; setup_gp?: number; phone_sales?: number; plan_gp?: number; comm_earned?: number
 }
 
-interface ColDef { key: string; label: string; group: string; bold?: boolean; red?: boolean; highlight?: boolean; leg?: boolean; month?: boolean; title?: string }
+// `quoted` (§58.9): a figure this report did not compute — it is another producer's, quoted. A
+// quoted column is NEVER summed on this page (summing per-store net income is not the company's
+// net income, and a page-side subtotal would be a fourth answer to the owner's question), and an
+// absent value renders as a DASH, because a store the books place no money at has no statement
+// and that is not $0.00.
+interface ColDef { key: string; label: string; group: string; bold?: boolean; red?: boolean; highlight?: boolean; leg?: boolean; month?: boolean; title?: string; quoted?: boolean }
 // One row of the server's commission-leg card. `unsplit_fields` / `unsplit_why` are present only on the
 // Commission row of a master-agent-fed org, naming the export columns that are not commission legs.
 type LegSource = { key: string; label?: string; splits_on?: string; m1?: number; m2_12?: number
@@ -248,6 +277,8 @@ const COLS_BASE: ColDef[] = [
   { key: 'exp_total',    label: '−Expenses',   group: 'Deductions', red: true },
   { key: 'net_phone_cost', label: '−Phone Cost', group: 'Deductions', red: true },
   { key: 'net_profit',   label: 'Net Profit',  group: 'Summary', bold: true, highlight: true },
+  { key: 'net_income_pl_basis', label: 'Net Income (books)', group: 'Summary', bold: true, quoted: true,
+    title: 'Net income as the books state it — this store\u2019s own P&L for the month, quoted from the Account module, the same figure the P&L report shows. Blank means the books place no money at this store this month, which is not $0.00. It is NOT the Net Profit column beside it: this report books no device cost.' },
   { key: 'net_profit_target', label: 'NP Target', group: 'Summary' },
   { key: 'net_excl_mdf', label: 'Excl. MDF',  group: 'Summary' },
 ]
@@ -440,6 +471,17 @@ export default function GPReportPage() {
   const npHasHole: boolean = (npUnclassified || 0) !== 0 || npUnplaced.length > 0
     || npProducers.length > 0
   const npBasis: string = typeof npSrv.net_profit_basis === 'string' ? npSrv.net_profit_basis : ''
+  // THE BOOKS' NET INCOME, QUOTED (§58.9). `pl_basis === null` is "the books have not been computed
+  // for this month", which is not a zero and must not render as one — so the panel shows the
+  // server's sentence and no figure at all in that case.
+  const niSrv: Partial<NetIncomeTotals> = (data?.totals || {}) as Partial<NetIncomeTotals>
+  const niBasis: NetIncomeBasis = niSrv.net_income_basis || {}
+  const niNote: string = typeof niBasis.note === 'string' ? niBasis.note : ''
+  const niPl: number | null = typeof niBasis.pl_basis === 'number' ? niBasis.pl_basis : null
+  const niGp: number | null = typeof niBasis.gp_basis === 'number' ? niBasis.gp_basis : null
+  const niDiff: number | null = typeof niBasis.difference === 'number' ? niBasis.difference : null
+  const niMissing: string[] = Array.isArray(niBasis.stores_with_no_statement)
+    ? niBasis.stores_with_no_statement : []
   // QUOTED from the server's own fold of the residual slice. Summing the rows on screen could not
   // answer this at all: a pull DATE is not a column of any store row.
   const miSrv: Partial<MiBasis> = (data?.totals || {}) as Partial<MiBasis>
@@ -477,13 +519,27 @@ export default function GPReportPage() {
   const commBasisKey: string = commSrc?.basis || ''
   const commBasisLabel: string = commSrc?.basis_label || ''
 
-  function Cell({ val, col }: { val: number; col: ColDef }) {
+  // ONE READ OF A ROW'S CELL (§58.9). A quoted column may legitimately be ABSENT, so "no figure"
+  // and "zero" must be two different values here rather than both arriving as 0 — which is what a
+  // `|| 0` on every column did. A column this report computes itself is never absent, so its 0
+  // stays a 0.
+  const cellOf = (r: StoreRow, c: ColDef): number | null => {
+    const v = (r as unknown as Record<string, unknown>)[c.key]
+    return typeof v === 'number' ? v : (c.quoted ? null : 0)
+  }
+
+  function Cell({ val, col }: { val: number | null; col: ColDef }) {
+    // ABSENT IS NOT ZERO (§58.9). Only a quoted column can be absent; every column this report
+    // computes itself always has a figure, so the dash can never hide one of its own blanks.
+    const absent = val === null || val === undefined
+    const n = absent ? 0 : val
     const color = col.highlight
-      ? val >= 0 ? 'var(--green)' : 'var(--red)'
+      ? n >= 0 ? 'var(--green)' : 'var(--red)'
       : col.red ? 'var(--red)' : undefined
     return (
-      <td style={{ textAlign: 'right', fontWeight: col.bold ? 700 : 400, color, fontSize: 12, padding: '8px 10px', borderBottom: '1px solid var(--border)' }}>
-        {fmt(val)}
+      <td title={absent ? 'The books place no money at this store this month, so there is no net income to quote — this is not $0.00.' : undefined}
+          style={{ textAlign: 'right', fontWeight: col.bold ? 700 : 400, color: absent ? 'var(--text3)' : color, fontSize: 12, padding: '8px 10px', borderBottom: '1px solid var(--border)' }}>
+        {absent ? '—' : fmt(n)}
       </td>
     )
   }
@@ -492,7 +548,10 @@ export default function GPReportPage() {
     const head = ['Store', 'Market', ...COLS.map(c => c.label)].join(',')
     const csvRows = rows.map(r => [
       `"${r.store}"`, `"${r.market}"`,
-      ...COLS.map(c => r[c.key as keyof StoreRow]?.toString() || '0'),
+      ...COLS.map(c => (c.quoted
+        ? (r[c.key as keyof StoreRow] === null || r[c.key as keyof StoreRow] === undefined
+            ? '' : String(r[c.key as keyof StoreRow]))
+        : r[c.key as keyof StoreRow]?.toString() || '0')),
     ].join(','))
     const a = document.createElement('a')
     a.href = 'data:text/csv,' + encodeURIComponent([head, ...csvRows].join('\n'))
@@ -814,6 +873,58 @@ export default function GPReportPage() {
           )}
           <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 6, lineHeight: 1.45 }}>
             <strong>Basis.</strong> {npBasis}
+          </div>
+        </div>
+      )}
+
+      {/* ONE NET INCOME ON EVERY SCREEN (§58.9). The books' figure first, because that is the one
+          the P&L report and the Account module show, then this report's own gross-profit figure and
+          the gap between them — all three QUOTED from the server's fold, so this page cannot become
+          a fourth answer. */}
+      {niNote !== '' && (
+        <div className="card" style={{ marginBottom: 20, padding: 14, border: '1px solid var(--border)' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 14 }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text3)' }}>
+              Net income vs net profit — the same two questions on every screen
+            </span>
+            {niPl !== null ? (
+              <>
+                <span style={{ fontSize: 12, color: 'var(--text3)' }}>
+                  Net income (the books, P&amp;L and Account module)
+                  {' '}<strong style={{ fontSize: 17, color: niPl >= 0 ? 'var(--green)' : 'var(--red)' }}>{fmt(niPl)}</strong>
+                </span>
+                {niGp !== null && (
+                  <span style={{ fontSize: 12, color: 'var(--text3)' }}>
+                    Net profit (this report, gross-profit basis)
+                    {' '}<strong style={{ fontSize: 17 }}>{fmt(niGp)}</strong>
+                  </span>
+                )}
+                {niDiff !== null && (
+                  <span style={{ fontSize: 12, color: 'var(--text3)' }}>
+                    Difference <strong style={{ fontSize: 15 }}>{fmt(niDiff)}</strong>
+                  </span>
+                )}
+              </>
+            ) : (
+              <span style={{ fontSize: 12, color: 'var(--c-fg-92400e)' }}>
+                The books have no net income for this month yet
+              </span>
+            )}
+            {niBasis.pl_computed_at && (
+              <span style={{ fontSize: 11, color: 'var(--text3)' }}>
+                books computed {String(niBasis.pl_computed_at).slice(0, 19).replace('T', ' ')} UTC
+              </span>
+            )}
+          </div>
+          {niMissing.length > 0 && (
+            <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 6 }}>
+              {niMissing.length} store(s) on this report have no statement for this month, so their
+              Net income cell is blank rather than $0.00: {niMissing.slice(0, 3).join(', ')}
+              {niMissing.length > 3 ? ' …' : ''}
+            </div>
+          )}
+          <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 8, lineHeight: 1.45 }}>
+            {niNote}
           </div>
         </div>
       )}
@@ -1398,7 +1509,7 @@ export default function GPReportPage() {
                       {r.market || '—'}
                     </span>
                   </td>
-                  {COLS.map(c => <Cell key={c.key} val={(r as any)[c.key] || 0} col={c} />)}
+                  {COLS.map(c => <Cell key={c.key} val={cellOf(r, c)} col={c} />)}
                 </tr>
               ))}
               {rows.length === 0 && (
@@ -1414,6 +1525,26 @@ export default function GPReportPage() {
                     TOTAL ({rows.length} stores)
                   </td>
                   {COLS.map(c => {
+                    // A QUOTED COLUMN IS NOT SUMMED HERE (§58.9). Unfiltered, the cell shows the
+                    // server's own company figure — the books' consolidated net income, which is
+                    // NOT the sum of the store rows (money the books place at no store belongs to
+                    // consolidated alone). Under a filter it shows a dash and says where the
+                    // subset answer lives, rather than adding store rows up and inventing one.
+                    if (c.quoted) {
+                      const filtered = selStores.length > 0 || selMarkets.length > 0
+                      const srv = (data?.totals as Record<string, unknown> | undefined)?.[c.key]
+                      const show = !filtered && typeof srv === 'number' ? (srv as number) : null
+                      return (
+                        <td key={c.key}
+                            title={filtered
+                              ? 'The books’ net income for a subset of stores is on the P&L report, which re-attributes the statement to the stores you pick. Adding these rows up here would not be it.'
+                              : 'The books’ consolidated net income for this month, quoted. It is not the sum of the store rows: money the books place at no store belongs to consolidated alone.'}
+                            style={{ padding: '10px 10px', textAlign: 'right', fontSize: 12,
+                              color: show === null ? 'var(--c-fg-ffffff)' : show >= 0 ? 'var(--c-fg-86efac)' : 'var(--c-fg-fca5a5)' }}>
+                          {show === null ? '—' : fmt(show)}
+                        </td>
+                      )
+                    }
                     const val = (totals as any)[c.key] || 0
                     const color = c.highlight ? (val >= 0 ? 'var(--c-fg-86efac)' : 'var(--c-fg-fca5a5)') : c.red ? 'var(--c-fg-fca5a5)' : 'var(--c-fg-ffffff)'
                     return (

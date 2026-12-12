@@ -734,12 +734,14 @@ def _scope_display(scope_key, stored_label, org_id):
 def _read(period, st_type, scope, org_id):
     """One stored statement — EVERY spelling of the month, NEWEST first (index §19.47). A
     one-spelling read returned None for a month computed under the other form, and `rows[0]` was
-    row order once both existed."""
-    rows = (sb().schema("commcalc").table("account_statements").select("*")
-            .eq("org_id", org_id).in_("period", list(_period.period_keys(period)))
-            .eq("statement_type", st_type).eq("scope_key", scope)
-            .order("computed_at", desc=True).execute().data) or []
-    return rows[0] if rows else None
+    row order once both existed.
+
+    DEREFERENCED, not re-derived (index §58.9): the read itself is
+    `statement_filter.scope_snapshot`, the one home this page shares with the executive dashboard
+    and with every report that quotes the books' net income. A third copy of it was reading the
+    wrong period spelling and showing nothing at all."""
+    from app.modules.account import statement_filter as _sf
+    return _sf.scope_snapshot(sb(), org_id, period, st_type, scope)
 
 
 def _filtered_read(period, st_type, scope, stores, markets, org_id):
@@ -1074,14 +1076,12 @@ def _liabilities_due_impl(authorization, org_id, today_iso=""):
     # snapshot). Non-zero means the snapshot is stale for the basis, not that the two disagree on
     # the math — the periods to recompute are named by `snapshot.period`/`computed_at`.
     try:
-        rows = (client.schema("commcalc").table("account_statements")
-                .select("period,computed_at,payload")
-                .eq("org_id", org_id).eq("statement_type", "balance_sheet")
-                .eq("scope_key", "consolidated")
-                .in_("period", _pd.period_keys(period)).execute().data) or []
-        rows.sort(key=lambda r: str(r.get("computed_at") or ""), reverse=True)
-        if rows:
-            snap, lines = rows[0], {}
+        # Through the ONE HOME (§58.9) — "the newest stored statement of this scope for this month"
+        # had five copies in this repository and one of them was reading the wrong spelling.
+        from app.modules.account import statement_filter as _sf_tie
+        snap = _sf_tie.scope_snapshot(client, org_id, period, "balance_sheet", "consolidated")
+        if snap:
+            lines = {}
             for sec in (snap.get("payload") or {}).get("sections", []):
                 for ln in sec.get("lines", []):
                     lines[ln.get("key")] = ln.get("amount")
@@ -1232,16 +1232,15 @@ def overview(period: str, org_id: str = ORG_ID):
     # showed came down to row order. The writer purges every spelling now, so this is belt and
     # braces for the rows written before it.
     _raw = (sb().schema("commcalc").table("account_statements")
-            .select("statement_type,scope_key,scope_label,payload,crosscheck_ok,computed_at,model")
+            .select("period,statement_type,scope_key,scope_label,payload,crosscheck_ok,"
+                    "computed_at,model")
             .eq("org_id", org_id).in_("period", list(_period.period_keys(period)))
             .execute().data) or []
-    _newest = {}
-    for _r in _raw:
-        _k = (_r.get("scope_key"), _r.get("statement_type"))
-        if _k in _newest and str(_r.get("computed_at") or "") <= str(_newest[_k].get("computed_at") or ""):
-            continue
-        _newest[_k] = _r
-    rows = list(_newest.values())
+    # FRESHEST WINS, through its ONE HOME (`analysis.dedupe_latest`, §19.50) rather than the private
+    # copy of that rule this endpoint used to carry (index §58.9). A reader that widens its period
+    # filter to both spellings and does not dedupe turns one month into two and sums them.
+    _newest = analysis.dedupe_latest(_raw)
+    rows = list(_newest.values()) if _newest else _raw
     companies = coa.org_companies(sb(), org_id)   # canonical entity enumeration (fail closed)
     own_ids = {str(c["id"]) for c in companies}
     rows = coa.filter_org_scopes(rows, own_ids)   # foreign/stale company scopes never render
@@ -1308,19 +1307,17 @@ def _consolidated_pl(client, org_id, period):
     """The consolidated P&L headline numbers for `period` from account_statements, or None when that period
     has no computed consolidated P&L. Matches BOTH period spellings via `period_keys` (the finance-wide
     month-name/numeric duality)."""
-    from app.modules.account._period import period_keys
-    # Ordered by `computed_at` so that when a month exists under both spellings the banner quotes
-    # the NEWEST snapshot — the same one `overview` now shows. `rows[0]` was row order (index §19.47).
-    rows = (client.schema("commcalc").table("account_statements")
-            .select("payload,computed_at")
-            .eq("org_id", org_id).in_("period", list(period_keys(period)))
-            .eq("scope_key", "consolidated").eq("statement_type", "pl")
-            .order("computed_at", desc=True).execute().data) or []
-    if not rows:
+    # ONE HOME for the read AND for the figures (index §58.9): `statement_filter.scope_pl_totals`
+    # is `analysis.pl_totals` over the newest snapshot of this scope across every spelling of the
+    # month. This function held its own copy of that read; so did the liabilities tile below, the
+    # statement pages, and the executive dashboard — and the dashboard's copy was asking for the
+    # wrong spelling and showing nothing at all. The narrative can never quote a revenue the
+    # dashboard does not show, because neither of them owns the read or the formula any more.
+    from app.modules.account import statement_filter as _sf
+    t = _sf.scope_pl_totals(client, org_id, period, "consolidated")
+    if not t:
         return None
-    # Same ONE HOME as `overview` above — the narrative can never quote a revenue the dashboard
-    # does not show, because neither of them owns the formula any more.
-    return analysis.pl_totals(rows[0].get("payload") or {})
+    return {k: v for k, v in t.items() if k not in ("computed_at", "scope_key")}
 
 
 def _account_narrative(client, org_id, period):

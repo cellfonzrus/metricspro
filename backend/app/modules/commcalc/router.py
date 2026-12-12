@@ -26025,6 +26025,25 @@ def _compute_gp(client, org_id, period, market=""):
     except Exception as _cbe:                                      # pragma: no cover - I/O guard
         print(f'WARN gp off-sheet opex unavailable, the P&L-basis total omits it: {_cbe}')
 
+    # WHAT THE BOOKS SAY NET INCOME IS, for this month, company-wide and per store (§58.9). Two
+    # reads of the SAME stored statements the Account module and the P&L page serve, each through
+    # the finance module's own home — never a figure derived here. A failure leaves `None`, which
+    # the engine reports as "the books were not read", never as a zero.
+    _gp_pl_statements = None
+    try:
+        from app.modules.account import statement_filter as _gp_sf
+        _gp_pl_statements = {
+            'consolidated': _gp_sf.scope_pl_totals(client, org_id, period, 'consolidated'),
+            'by_store': {k: v.get('totals') or {}
+                         for k, v in ((_gp_sf.store_pl_totals(client, org_id, period) or {})
+                                      .get('by_store') or {}).items()},
+        }
+        _gp_cat = (_gp_pl_statements['consolidated'] or {}).get('computed_at')
+        for _v in _gp_pl_statements['by_store'].values():
+            _v.setdefault('computed_at', _gp_cat)
+    except Exception as _ple:                                      # pragma: no cover - I/O guard
+        print(f'WARN gp could not read the books net income, it will say so: {_ple}')
+
     result = calc_gp_report(sales, pay_detail, mi_rows, rep_comms, expenses, catalog, store_map, period,
                             comp_rows=comp_rows, gp_category_map=gp_cat_map,
                             item_gp_map=gp_item_map, gp_categories=gp_cats,
@@ -26051,7 +26070,18 @@ def _compute_gp(client, org_id, period, market=""):
                             # §ACCOUNT-03.9 put both reports on one labour vocabulary). This is a
                             # READ of `coa.opex_off_the_sheet`, the registry of those producers —
                             # never a second derivation here.
-                            opex_off_the_sheet=_gp_off_sheet)
+                            opex_off_the_sheet=_gp_off_sheet,
+                            # ── WHAT THE BOOKS SAY NET INCOME IS, QUOTED (§58.9) ───────────────
+                            # Owner report 2026-12-12: *"gross profit numbers still dont match up
+                            # with teh account module or the p&l they are all 3 different numbers
+                            # for net income"*. The finance module's per-store totals come from
+                            # THEIR one home (`statement_filter.store_pl_totals`, which the spiff
+                            # impact prep and the takeover comparison already dereference) and the
+                            # company figure from `scope_pl_totals` — the SAME stored statements
+                            # `/account/overview` and `/account/pl` serve, so the three screens
+                            # read one number. None = the books are not computed for this month,
+                            # and that stays an absence rather than becoming a zero.
+                            pl_statements=_gp_pl_statements)
     result['expenses_carried_from'] = _exp_carried_from
     # WHICH LINES the bridging term is made of, so a reader can see it broken out and not just
     # totalled (§CORE-17: every figure names the rows behind it).
@@ -36879,17 +36909,23 @@ def exec_overview(period: str, org_id: str = ORG_ID):
     for d in stores:
         for k in ('paid', 'at_risk', 'chargebacks', 'on_table'):
             d[k] = round(d[k], 2)
-    # P&L headline from the Account module's consolidated statement (period stored as YYYY-MM).
+    # P&L headline from the Account module's consolidated statement — THROUGH ITS ONE HOME
+    # (`statement_filter.scope_pl_totals`), not a private read (index §58.9).
+    #
+    # THE DEFECT THIS REPLACES, measured live 2026-12-12 on the house org: this read asked for the
+    # period as `2026-10` while `account/_period.canonical_period` STORES the month-name form
+    # ('October 2026'), so it matched nothing and this panel has been EMPTY for every month ever
+    # computed — a screen showing no P&L beside a tenant whose books are complete. And `.limit(1)`
+    # with no ordering meant that on a month carrying both spellings the vintage shown was row
+    # order. §19.47's class in the reader §19.47 never reached. The one home reads every spelling
+    # and takes the freshest; `None` means the books have not been computed, which stays an absence.
     pl = {}
     try:
-        pm = parse_period(cperiod)
-        ym = f"{pm['year']}-{pm['month']:02d}"
-        prow = (sb().schema('commcalc').table('account_statements').select('payload')
-                .eq('org_id', org_id).eq('period', ym).eq('statement_type', 'pl')
-                .eq('scope_key', 'consolidated').limit(1).execute().data) or []
-        if prow:
-            p = prow[0].get('payload') or {}
-            pl = {'revenue': p.get('revenue'), 'gross_profit': p.get('gross_profit'), 'net_income': p.get('net_income')}
+        from app.modules.account import statement_filter as _sf
+        _t = _sf.scope_pl_totals(sb(), org_id, cperiod, 'consolidated')
+        if _t:
+            pl = {'revenue': _t.get('revenue'), 'gross_profit': _t.get('gross_profit'),
+                  'net_income': _t.get('net_income'), 'computed_at': _t.get('computed_at')}
     except Exception:
         pass
     out = {"period": period, "pl": pl,

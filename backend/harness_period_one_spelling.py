@@ -348,10 +348,21 @@ check("G2 it no longer reads one spelling with a bare .eq",
 check("G3 it keeps the NEWEST snapshot per (scope, statement)",
       "computed_at" in ov and "_newest" in ov)
 nar = func_src(ACC_RT, "_consolidated_pl") or ""
-check("G4 the narrative banner orders by computed_at instead of taking row order",
-      'order("computed_at", desc=True)' in nar)
+SF_SRC = open(os.path.join(ROOT, "app/modules/account/statement_filter.py"),
+              encoding="utf-8").read()
+# RE-EXPRESSED, NOT LOOSENED (index §58.9). These two checks used to assert that THIS function
+# contained `order("computed_at", desc=True)` — a check anchored on a READ's text, which answers
+# "did that line survive" and not "is the rule kept". The read moved to the one home
+# (`statement_filter.scope_pl_totals` → `scope_snapshot`), where five copies of it now live as one,
+# so the claim follows the mechanism: the banner DEREFERENCES the home, and the home takes the
+# newest snapshot across every spelling of the month.
+check("G4 the narrative banner reads through the ONE HOME rather than its own copy of the read",
+      "scope_pl_totals" in nar and 'table("account_statements")' not in nar)
+check("G4b …and that home orders by computed_at and dedupes, so row order can never decide the "
+      "vintage",
+      'order("computed_at", desc=True)' in SF_SRC and "dedupe_latest" in SF_SRC)
 check("G5 banner and dashboard therefore quote the same snapshot",
-      "period_keys(period)" in nar and "_period.period_keys(period)" in ov)
+      "scope_pl_totals" in nar and "_period.period_keys(period)" in ov)
 
 # the arithmetic: two vintages of one month, read as one
 SNAPS = [{"scope_key": "consolidated", "statement_type": "pl", "computed_at": "2026-06-17T02:58:40Z",

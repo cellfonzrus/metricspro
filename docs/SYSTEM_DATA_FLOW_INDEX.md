@@ -7875,7 +7875,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /commcalc/pl-commission-source` (mig `1013`, §4b — READ-ONLY: `value`, `ready` + `not_ready_note`, `config_columns_missing` / `config_migrations_missing` (§4b.1 — the same reader the P&L uses), `options` in layman words, `suggestion` = `ledger_pnl.suggest_source` over `evidence` = `ledger_pnl.load_source_evidence` (which feed tables hold rows, ledger lines per period), `pl_link` (the P&L lines the buckets book to), `shows_in`) | `router.get_pl_commission_source` → `ledger_pnl.load_source_meta` / `load_source_evidence` / `suggest_source`, `router._ledger_pl_link`, `landing_identity.shows_in(…, pl_link)` | `components/PlCommissionSourcePanel.tsx` (on `/commcalc/commission-ledger` and the intake 3.9 card); the ONE writer is `PUT /commcalc/commission-settings {pl_commission_source}` |
 | `PUT /commcalc/commission-settings` **`pl_commission_source`** (mig `1013`) — 💰 which source books the P&L commission lines: validated against `ma_store_pnl.COMMISSION_SOURCES`, written in its own statement, READ BACK through `ledger_pnl.load_source_meta`; an unknown word → 400, a missing column → 400 naming `1013_pl_commission_source.sql` (never a silent non-save) | `router.put_commission_settings`; `_commission_org_config` returns it | takes effect on the next `/account/compute`; the P&L line's `commission_source` shows both sources' figures |
 | `GET /gp/{period}` — **every money source is joined to its store through the ONE store-identity home** (owner directive 2026-10-09, *"chase trhew street number matching"*): the engine's private `street_num()` leading-token join is GONE, so a carrier address the roster spells differently (`116-36` vs `11636`) or a relocated store's feed spelling no longer drops its money out of the report. Live house Jul–Oct 2026 this moves **+$106,400.37** of revenue onto the stores that earned it (+$178.75 of rep pay in Oct) and no company total; unresolvable money rides on an explicit `store_unplaced` row with its reason, and the payload carries a `store_identity` evidence block (resolver, `stores_resolved`, `unplaced*`, `ambiguous_identities`) | `router._compute_gp` (now builds `coa.store_resolver` ALWAYS — it was gated `if ma_income`, i.e. ePay-less orgs only) → `gp_report.calc_gp_report` via `account/store_identity.store_key` / `store_identity_index` | §64 — lock `harness_store_identity_lock.py`, proof `harness_gp_store_identity.py` |
-| `GET /gp/{period}` — **the carrier COLUMNS classify through §58's one home** (owner report 2026-10-08, *"gross profit is still showing the old data m teh source of information should be the same"*): `comp_comm` / `comp_reimb` / `comp_mdf` and the new `comp_chb` / `comp_unmapped` are the org's own declaration, the same ruling the P&L books on — August 2026 restates Comp Comm 522,190.14 → 118,415.35 and Comp Rebate 802.50 → 404,577.29 on the same rows (the feed classifies 120,799.55 / 418,922.21 — the difference is the pre-existing store join, §58.5); `carrier_class_coverage` (by component, by basis, undeclared named per type, `balances`) rides on the payload. GROSS PROFIT ITSELF DOES NOT MOVE: the comp columns are not terms of `total_rev` or `net_profit`. **§58.8 adds the CAVEAT ON `net_profit`** — `pay_class_coverage` (the same `tally`, over the PAY feed, read off the map the columns used) plus seven `totals` keys: `net_profit_rests_on_unclassified` (the unplaced dollars the figure counts, quoted from the column the rows were bucketed into), `net_profit_unclassified_by_producer` (the two ADDENDS — the pay feed and VidaPay/MA income), `net_profit_unclassified_reconciliation` (those two against what the store rows carry, readable in either direction), `pay_rows_with_no_store` (money that reached no decision at all), `pay_unplaced_types` (each type with its dollars, rows and its OWN reason), `net_profit_note` and `net_profit_basis` (which says in words that this column is NOT net income and names `profit_by_store`). **§19.28b adds the CAVEAT ON `mi`** — `mi_vintage` (the residual slice's own as-of date, `complete`, `days_short`, `basis`, `upper_bound`, `rows` and `rows_with_a_payout`), `mi_by_producer` (the residual feed and master-agent income, ADDENDS only) and `mi_note`, all rendered on the same page. A month-to-date report filed under a month is frozen at whatever day it was pulled: October 2026's was pulled on the 9th and read $34,766.13 against ~$130,000 either side. The read now SELECTS `created_at` (`_mi_cols`), without which the vintage answers "cannot be stated" on every month. `mi` is byte-identical on every tenant. Rendered on the GP page, never re-derived there | `router._compute_gp` (resolves `payment_category.load_map` + `carrier_dollar_class.load_config` / `load_declarations` + `carrier_map.load_rules`) → `gp_report.calc_gp_report` → `carrier_dollar_class.gp_column_of_classification` (§66 — the WHOLE classification, `basis` included: a component reached on a fallback basis never overrides the org's own declared category, which is what put $260,500.00 of one declared category in `comp_reimb` on this feed and `mdf` on the pay feed, Mar–Sep 2026) | §58.7 + §66 + §19.28b — locks `harness_gp_carrier_class_dereference.py`, `harness_component_basis_evidence.py`, `harness_residual_month_vintage.py` |
+| `GET /gp/{period}` — **the carrier COLUMNS classify through §58's one home** (owner report 2026-10-08, *"gross profit is still showing the old data m teh source of information should be the same"*): `comp_comm` / `comp_reimb` / `comp_mdf` and the new `comp_chb` / `comp_unmapped` are the org's own declaration, the same ruling the P&L books on — August 2026 restates Comp Comm 522,190.14 → 118,415.35 and Comp Rebate 802.50 → 404,577.29 on the same rows (the feed classifies 120,799.55 / 418,922.21 — the difference is the pre-existing store join, §58.5); `carrier_class_coverage` (by component, by basis, undeclared named per type, `balances`) rides on the payload. GROSS PROFIT ITSELF DOES NOT MOVE: the comp columns are not terms of `total_rev` or `net_profit`. **§58.8 adds the CAVEAT ON `net_profit`** — `pay_class_coverage` (the same `tally`, over the PAY feed, read off the map the columns used) plus seven `totals` keys: `net_profit_rests_on_unclassified` (the unplaced dollars the figure counts, quoted from the column the rows were bucketed into), `net_profit_unclassified_by_producer` (the two ADDENDS — the pay feed and VidaPay/MA income), `net_profit_unclassified_reconciliation` (those two against what the store rows carry, readable in either direction), `pay_rows_with_no_store` (money that reached no decision at all), `pay_unplaced_types` (each type with its dollars, rows and its OWN reason), `net_profit_note` and `net_profit_basis` (which says in words that this column is NOT net income and names `profit_by_store`). **§19.28b adds the CAVEAT ON `mi`** — `mi_vintage` (the residual slice's own as-of date, `complete`, `days_short`, `basis`, `upper_bound`, `rows` and `rows_with_a_payout`), `mi_by_producer` (the residual feed and master-agent income, ADDENDS only) and `mi_note`, all rendered on the same page. A month-to-date report filed under a month is frozen at whatever day it was pulled: October 2026's was pulled on the 9th and read $34,766.13 against ~$130,000 either side. The read now SELECTS `created_at` (`_mi_cols`), without which the vintage answers "cannot be stated" on every month. `mi` is byte-identical on every tenant. **§58.9 adds NET INCOME ITSELF, QUOTED** — `net_income_pl_basis` (the books' consolidated figure for the month) + `net_income_basis` (`gp_basis`, `pl_basis`, `difference`, `pl_computed_at`, `stores_quoted`, `stores_with_no_statement`, `note`) and `net_income_pl_basis` on every store row, read through the finance module's own homes (`statement_filter.scope_pl_totals` + `store_pl_totals`) — the SAME stored statements `/account/overview` and `/account/pl` serve, so the three screens cannot show three net incomes. `net_profit` is byte-identical on every tenant; a store with no statement is NAMED and renders as a dash, never $0.00. Rendered on the GP page, never re-derived there | `router._compute_gp` (resolves `payment_category.load_map` + `carrier_dollar_class.load_config` / `load_declarations` + `carrier_map.load_rules`) → `gp_report.calc_gp_report` → `carrier_dollar_class.gp_column_of_classification` (§66 — the WHOLE classification, `basis` included: a component reached on a fallback basis never overrides the org's own declared category, which is what put $260,500.00 of one declared category in `comp_reimb` on this feed and `mdf` on the pay feed, Mar–Sep 2026) | §58.7 + §66 + §19.28b — locks `harness_gp_carrier_class_dereference.py`, `harness_component_basis_evidence.py`, `harness_residual_month_vintage.py`, `harness_one_net_income.py` |
 | `GET /commcalc/commission-leg-trend` / `GET /commcalc/commission-received-breakout` — **the store index and the row keys are canonical store identity, not a street-number token** (§64). `_leg_store_index` used to be keyed by the leading token "the SAME street-number join gp_report uses" and inherited exactly that loss, so the store/market filter could not select those rows. Both now dereference `account/store_identity`; the primary read, mig 274's `commission_leg_label_rollup`, is superseded by **mig `1066`** so SQL no longer decides identity — and the resolver places a bare token too, so merged-without-applied still works | `router._leg_store_index` (returns `resolve`) + `_store_identity.store_key` on every row | §64 |
 | `GET /commcalc/carrier-category-options` — serves `components` (the canonical component vocabulary) alongside `categories` and `subtypes`, so the Carrier Mapping screen has ONE source for the kinds of money it offers instead of an array of its own. ADDITIVE; an existing caller that ignores the key is unaffected | `router.carrier_category_options` → `carrier_map.COMPONENTS` | §69 |
 | `GET /commcalc/device-line-reimbursement` — **unchanged output, on a re-founded fact** (§69): "which components ARE the device-financing side" was inferred from "everything this org routed off the generic commission line", which held only while exactly one component was routed. It now asks the home. Measured: identical today, and it is what keeps $91,000.00 a month of per-store lump sums OUT of a per-device report once a second component is routed | `router._device_line_reimb_run` → `carrier_dollar_class.device_reimb_components` | §69 |
@@ -11330,6 +11330,81 @@ measure and would each gain roughly $37,000–$94,000 from a re-pull. December i
 month is not over, which is correct.
 
 ---
+
+§58.9 **THREE SCREENS, ONE NET INCOME — and the five copies of "which snapshot is this month's"
+(owner report 2026-12-12: "gross profit numbers still dont match up with teh account module or the
+p&l they are all 3 different numbers for net income for cellfonzr us").**
+
+MEASURED READ-ONLY FIRST, and the first finding was that there are not three producers, there are
+TWO:
+
+| surface | October 2026, house org | producer |
+|---|---|---|
+| P&L report (`GET /account/pl/{period}`) | **−28,442.30** | the stored statement |
+| Account module (`GET /account/overview/{period}`) | **−28,442.30** | THE SAME stored statement, to the cent |
+| Gross Profit report (`GET /commcalc/gp/{period}`) | **−10,757.30** | its own `net_profit` |
+
+The live `statement()` recomputes −28,442.30 as well, so the books have ONE answer on three reads.
+`net_profit` is `total_rev − rep_pay − exp_total − net_phone_cost` with
+`net_phone_cost = phone_sales + reimb`, so **device money is deliberately margin-neutral and NO
+device cost is booked at all** — a month that lost $20,476.32 on devices cannot show it here. The
+whole $17,685.00 closes on the five named terms of [[gp-net-profit-is-not-net-income]].
+
+***THE AUTHORITY ALREADY EXISTED AND ONE SURFACE NEVER DEREFERENCED IT.***
+`account.statement_engine.profit_by_store`'s own `basis` string declares it *"the figure every other
+report must QUOTE instead of deriving profit a second way"*, and §COMMCALC-76's weekly review was
+wired to it after this same complaint. The GP page is the surface that never was — §19.18's class, in
+a report.
+
+**THE FIX IS A QUOTE, NOT A NUMBER.** `gp_report.net_income_basis` (PURE) takes what the books say
+and publishes `net_income_pl_basis` + `net_income_basis` (`gp_basis`, `pl_basis`, `difference`,
+`pl_computed_at`, `stores_quoted`, `stores_with_no_statement`, `note`) plus
+`net_income_pl_basis` on every store row. **THREE ANSWERS, NEVER TWO:** a figure / *"the books have
+not been computed for this month"* / *"the books were not read on this request"* — and a MEASURED
+0.00 is a figure, quoted like any other, because the books saying zero and the books saying nothing
+are the same pixel on screen and must never be the same value in the payload. `net_profit` itself is
+BYTE-IDENTICAL on all three tenants (the §ACCOUNT-03.10 ruling again: restating a column a reader has
+followed for a year is a worse answer than a second figure beside it).
+
+**ON SCREEN:** a panel above the table showing both figures and the gap, and a `Net Income (books)`
+column. The column is **QUOTED** — the page never sums it, because Σ per-store net income is not the
+company's net income (money the books place at no store belongs to consolidated alone) and a
+page-side subtotal would be the fourth answer to the owner's question. The total cell shows the
+server's company figure, or a dash under a store filter with the P&L named as where that subset
+answer lives. An absent cell is a **dash**, never $0.00.
+
+**THE SECOND FINDING: "the newest stored statement of this scope for this month" HAD FIVE COPIES.**
+One home now — `statement_filter.scope_snapshot` / `scope_pl_totals` (every spelling via
+`_period.period_keys`, freshest through `analysis.dedupe_latest`) — dereferenced by
+`account/router._read` (the P&L / Balance Sheet / Cash Flow reads), `_consolidated_pl` (the narrative
+banner), the liabilities tie-out, and `commcalc/router`'s exec-overview. ***THE FIFTH COPY WAS
+WRONG IN TWO WAYS AT ONCE:*** it read `.eq('period', '2026-10')` while `_period.canonical_period`
+STORES the month-name form, so **the executive dashboard's P&L panel was EMPTY for every month this
+tenant has ever computed**, and `.limit(1)` with no ordering meant a month carrying both spellings
+was decided by row order. §19.47's class in the reader §19.47 never reached. `router.overview`'s
+private newest-per-scope loop now dereferences `dedupe_latest` too, and `engine._prior_accum_ni` —
+which reads EVERY month with no period filter — was adding a twice-stored month twice into retained
+earnings.
+
+**MEASURED LIVE, all three tenants, October 2026:** house GP −10,757.30 against books −28,442.30
+(difference 17,685.00, 29 stores quoted, 2 named as having no statement); LuxeLink 25,451.79 against
+576.53; third org 29,965.63 against −26,054.79. Every `overview` consolidated figure and scope count
+unchanged; the exec panel went from `{}` to the full headline.
+
+**Proof:** `backend/tests/unit/test_one_net_income_every_screen.py` (11) +
+`backend/tests/integration/test_one_net_income_on_every_screen.py` (9, the real handlers over a
+seeded double — including the exec-dashboard regression and the both-spellings vintage).
+**Lock:** `backend/harness_one_net_income.py` §K (23 checks), whose §K8c is a SWEEP over every
+backend module rather than a named-file check: no reader of `account_statements` may filter the month
+with a single spelling. **FOUR HOUSE LOCKS WERE RE-EXPRESSED, NOT LOOSENED** — three of them pinned a
+COUNT (§CORE-10's rule, met again): `harness_prospect_eval` §V8 pinned
+`store_pl_totals(` *== 2* and went red the moment a THIRD report correctly dereferenced the home;
+`harness_spiff_impact` §I16 pinned `dedupe_latest(` *== 1* the same way; `harness_period_one_spelling`
+§G4 and `harness_account_expenses_one_home` §E2 asserted that a READ's text lived in a named
+function, which answers *"did that line survive"* and not *"is the rule kept"*.
+
+---
+
 
 §19.27 **A FACT ABOUT WHICH KPIs EXIST, COPIED INTO THE SCREEN THAT SHOWS IT — two instances, one class
 (fixed 2026-09-25).** (1) Owner 2026-09-24: *"what are the seven kpis, it shows only 6"*. The seven keys,
@@ -30308,6 +30383,7 @@ comparison nobody asked for would read as a judgement the report never made.
 | what it needed | who already answers it | what was done |
 |---|---|---|
 | "what did this store of OURS earn this month" | `account/statement_filter.store_snapshots` (§19.50's deduped read) + `analysis.pl_totals` (§4) — and §60's spiff-impact prep held that LOOP INLINE | the loop moved to **`statement_filter.store_pl_totals`**, beside the read it is made of, with the store key INJECTED; the spiff endpoint now dereferences it. Two copies deleted to one. |
+| "which stored statement IS this month's, for one scope" (§58.9) | FIVE private copies — the P&L / BS / CF page reads, the narrative banner, the liabilities tie-out, and `commcalc`'s exec-overview, whose copy asked for a period spelling the writer never stores and showed an EMPTY P&L panel on a complete tenant | **`statement_filter.scope_snapshot`** (every spelling via `_period.period_keys`, freshest via `analysis.dedupe_latest`) + **`scope_pl_totals`** (that snapshot through `analysis.pl_totals`, or None when the books are not computed). All five dereference it; the Gross Profit report quotes it as its net income. |
 | "what part of a statement's revenue is these lines" | `analysis._line_amount`, private | made public as `analysis.pl_revenue_lines_total` — never a second walk of a statement payload |
 | "which month's figures are these, and when were they computed" | the same read's `computed_at` | returned with the figures, and `computed_at_label` is the one wording both callers show |
 | a per-store P&L recompute | `statement_engine.statement(scope="store:…")` | **deliberately NOT used** — it rebuilds every input per call, so one call per picked store would recompute our whole business to fill a column. The STORED snapshot is the figure the Finance hub already published. |

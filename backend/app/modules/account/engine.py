@@ -180,9 +180,19 @@ def _prior_accum_ni(client, org_id, scope_key, period):
     total = 0.0
     try:
         rows = (client.schema("commcalc").table("account_statements")
-                .select("period,payload").eq("org_id", org_id)
+                .select("period,statement_type,scope_key,payload,computed_at").eq("org_id", org_id)
                 .eq("statement_type", "pl").eq("scope_key", scope_key).execute().data) or []
-        for r in rows:
+        # FRESHEST WINS, PER MONTH (index §58.9, the §19.50 rule applied to the one accumulation
+        # that had never had it). This read takes EVERY month, so a month stored under both period
+        # spellings — or recomputed, leaving an older row beside the new one — was added TWICE into
+        # retained earnings. The dedupe is `analysis.dedupe_latest`, the one home, never a second
+        # copy of "which row is this month's".
+        _idx = _analysis.dedupe_latest(rows)
+        # A row whose period will not parse has no month key, so the dedupe cannot judge it and
+        # drops it. It is kept verbatim here: deduping must never make this read return LESS than
+        # it did before (statement_filter's own read states the same rule).
+        _unjudgeable = [r for r in rows if _analysis._month_key(r.get("period")) is None]
+        for r in (list(_idx.values()) + _unjudgeable):
             m, y = coa.parse_period(r.get("period") or "")
             if y * 100 + m < cur:
                 total += safe_float((r.get("payload") or {}).get("net_income"))

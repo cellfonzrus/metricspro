@@ -475,6 +475,51 @@ def store_snapshots(client, org_id, period, st_type):
     return list(idx.values()) if idx else rows
 
 
+def scope_snapshot(client, org_id, period, st_type, scope="consolidated"):
+    """THE newest stored statement of ONE scope for a month — every spelling, freshest wins.
+
+    ONE HOME for a question three surfaces ask: `account/router._read` (the P&L / Balance Sheet /
+    Cash Flow page reads), `scope_pl_totals` below, and the executive dashboard. It had THREE
+    copies, and the third was wrong in two ways at once (owner report 2026-12-12, index §58.9):
+    `commcalc/router`'s exec-overview read `.eq('period', '2026-10')` — ONE spelling, and not the
+    one the statements are STORED under (`_period.canonical_period` writes the month-name form), so
+    the executive dashboard's P&L panel was EMPTY on the house org for every month ever computed —
+    and it took `.limit(1)` with no ordering, so on a month that DID carry both spellings which
+    vintage it showed came down to row order. §19.47's class, in the one reader §19.47 never
+    reached.
+
+    Returns the row (dict) or None. Org-scoped; read-only."""
+    rows = (client.schema("commcalc").table("account_statements")
+            .select("period,statement_type,scope_key,scope_label,payload,narrative,model,"
+                    "crosscheck_ok,computed_at")
+            .eq("org_id", org_id).in_("period", list(_per.period_keys(period)))
+            .eq("statement_type", st_type).eq("scope_key", scope)
+            .order("computed_at", desc=True).execute().data) or []
+    idx = _analysis.dedupe_latest(rows)
+    if idx:
+        # One scope, one statement type, one month ⇒ dedupe_latest holds at most one entry; a row
+        # whose period will not parse has no month key and is kept by the ordered read above.
+        return list(idx.values())[0]
+    return rows[0] if rows else None
+
+
+def scope_pl_totals(client, org_id, period, scope="consolidated"):
+    """THE P&L headline figures of one scope, as the BOOKS state them — or None when the books have
+    not been computed for that month.
+
+    `analysis.pl_totals` over `scope_snapshot`, plus the snapshot's own `computed_at`, so a caller
+    quoting net income also says AS OF WHEN. None (never a zero dict) is the whole point: the
+    Account module, the P&L page and now the Gross Profit report must all be able to tell "the books
+    say zero" from "the books have not been computed" (index §58.9)."""
+    row = scope_snapshot(client, org_id, period, "pl", scope)
+    if not row:
+        return None
+    out = dict(_analysis.pl_totals(row.get("payload") or {}))
+    out["computed_at"] = row.get("computed_at")
+    out["scope_key"] = row.get("scope_key")
+    return out
+
+
 def store_pl_totals(client, org_id, period, key_of=None, revenue_lines=()):
     """THE per-store P&L TOTALS for a period — {store key: the statement's own headline figures}.
 

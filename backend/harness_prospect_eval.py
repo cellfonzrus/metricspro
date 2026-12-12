@@ -1525,7 +1525,13 @@ check("V8 …and the SECOND COPY OF THAT LOOP IS GONE — §60's spiff impact ha
       "dereferences the same home, so \"what did this store of ours earn\" has one answer",
       "_sf.store_pl_totals(client, org_id, period, key_of=store_of)" in _rtext
       and 'pl_by_store[key] = _an.pl_totals(' not in _rtext
-      and _rtext.count("store_pl_totals(") == 2
+      # NOT A COUNT (§CORE-10). This pinned `== 2` and went red the moment a THIRD report
+      # dereferenced the same home — which is the rule being kept, not broken. What must hold is
+      # that every mention here is a CALL of the home and none of them is a second definition or a
+      # re-walk of the snapshots beside it.
+      and "def store_pl_totals" not in _rtext
+      and _rtext.count("store_pl_totals(") >= 2
+      and 'like("scope_key", "store:%")' not in _rtext
       and _SFTEXT.count("def store_pl_totals") == 1)
 check("V9 the part-of-revenue read dereferences the statement walker the P&L totals already use "
       "rather than re-walking the sections, and it reads the REVENUE section only",
