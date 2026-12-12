@@ -41,6 +41,12 @@ from app.modules.notify import send_record as _send_record
 router = APIRouter(prefix="/hr", tags=["HR"])
 ORG_ID = "00000000-0000-0000-0000-000000000001"
 
+# WHO DID THIS — §CORE-79. The audit actor is the REAL human the middleware already
+# resolved, never a name the request carried. `claimed=` names the request value this
+# call site used to trust; it is passed only to be ignored.
+from app.core.acting_actor import audited_actor   # noqa: E402
+from app.core import actors as _actors            # noqa: E402  (display one home)
+
 async def _maybe_await(value):
     """core.router's list_employees/assign_role/create_login are `async def` today (nav-perf 2026-08-04
     ask: this file's `await` on them is the ONLY reason platform-core can't convert them to sync `def`
@@ -996,6 +1002,10 @@ def onboarding_for_employee(employee_id: str, authorization: str = Header(defaul
     intake_values = {f["key"]: stored.get(f["key"], "") for f in pub_fields if not f["sensitive"]}
     sensitive_on_file = [f["label"] for f in pub_fields if f["sensitive"] and str(stored.get(f["key"], "")).strip()]
     tenant_cfg = _tenant_config(org_id)
+    # §CORE-79: the "who did it" fields hold the REAL human's uid, so they are rendered through the
+    # display one home. A legacy name, "system" or "employee" passes through untouched.
+    _actors.label_rows(tasks, org_id, ["returned_by", "verified_by"])
+    _actors.label_rows([f for t in tasks for f in (t.get("documents") or [])], org_id, ["uploaded_by"])
     return {"ready": True, "employee_id": employee_id, "employee_name": emp[0].get("name"),
             "work_state": work_state, "profile": _public_profile(prof),
             "needs_work_state": bool(has_state_tasks and not work_state),
@@ -1472,7 +1482,8 @@ def onboarding_update_status(employee_id: str, task_id: str, body: OnboardingUpd
     if status:
         row["status"] = status
         if status == "verified":
-            row["verified_by"] = (body.verified_by or "").strip() or None
+            # §CORE-79: who verified this document is resolved, never claimed
+            row["verified_by"] = audited_actor(claimed=body.verified_by)
             row["verified_at"] = _now_iso()
     if "note" in body.model_fields_set:
         row["note"] = body.note
@@ -1566,7 +1577,7 @@ async def onboarding_upload(employee_id: str, task_id: str = Form(...), file: Up
                             uploader: str = Form(""), org_id: str = ORG_ID):
     """HR uploads a completed document on the employee's behalf (status → submitted, appended to the
     task's file list — migration 402)."""
-    return await _do_onboard_upload(org_id, employee_id, task_id, file, uploader or "HR", uploaded_role="admin")
+    return await _do_onboard_upload(org_id, employee_id, task_id, file, audited_actor(server_label="HR", claimed=uploader), uploaded_role="admin")
 
 
 @router.get("/onboarding/employee/{employee_id}/task/{task_id}/doc")
@@ -1645,7 +1656,7 @@ def _do_onboard_delete_document(org_id, employee_id, task_id, file_id, actor, ac
 @router.delete("/onboarding/employee/{employee_id}/task/{task_id}/document/{file_id}")
 def onboarding_delete_document(employee_id: str, task_id: str, file_id: str, actor: str = "", org_id: str = ORG_ID):
     """ADMIN/HR: delete any uploaded file on this task, at any time (migration 402)."""
-    return _do_onboard_delete_document(org_id, employee_id, task_id, file_id, actor or "HR", "admin")
+    return _do_onboard_delete_document(org_id, employee_id, task_id, file_id, audited_actor(server_label="HR", claimed=actor), "admin")
 
 
 # ── Root-cause recovery tool (migration 402) — the PRE-fix bug overwrote employee_onboarding.document_path
@@ -1718,7 +1729,7 @@ def onboarding_reattach_orphan(employee_id: str, task_id: str, body: OnboardingR
     default_name = raw_name.split("_", 1)[-1] if "_" in raw_name else raw_name
     entry = {"id": uuid.uuid4().hex, "path": path, "name": (body.name or "").strip() or default_name,
              "content_type": None, "uploaded_at": _now_iso(),
-             "uploaded_by": (body.actor or "HR") + " (recovered)", "uploaded_role": "recovered"}
+             "uploaded_by": str(audited_actor(server_label="HR", claimed=body.actor)) + " (recovered)", "uploaded_role": "recovered"}
     docs.append(entry)
     upd = {"org_id": org_id, "employee_id": employee_id, "task_id": task_id,
            "documents": docs, "document_path": path, "document_name": entry["name"], "updated_at": _now_iso()}
@@ -1727,7 +1738,7 @@ def onboarding_reattach_orphan(employee_id: str, task_id: str, body: OnboardingR
     except Exception as e:
         raise HTTPException(400, f"Could not attach — is migration 402 applied? {e}")
     task = _task_row(org_id, task_id)
-    _log_event(org_id, employee_id, "doc_recovered", actor=(body.actor or "HR"),
+    _log_event(org_id, employee_id, "doc_recovered", actor=audited_actor(server_label="HR", claimed=body.actor),
                detail={"task": task.get("label"), "path": path, "file_name": entry["name"]})
     return {"ok": True, "file_id": entry["id"]}
 
@@ -2006,7 +2017,10 @@ def _log_event(org_id, employee_id, event_type, *, from_status=None, to_status=N
     try:
         _so().table("onboarding_event").insert({
             "org_id": org_id, "employee_id": employee_id, "event_type": event_type,
-            "from_status": from_status, "to_status": to_status, "actor": actor,
+            "from_status": from_status, "to_status": to_status,
+            # §CORE-79: `actor` is the ROUTE's own label; the human who acted is the one the
+            # middleware resolved. A request-supplied name can never reach this column.
+            "actor": audited_actor(server_label=actor),
             "reason": reason, "is_override": is_override, "detail": detail}).execute()
     except Exception:
         pass  # audit is best-effort; never block the operation
@@ -2423,7 +2437,7 @@ async def onboarding_invite_one(employee_id: str, body: OnboardingInviteOneIn, o
                              dob=(body.dob or "").strip() or None,
                              role_name=(body.role_name or "").strip() or None,
                              expires_days=body.expires_days,
-                             actor=(body.actor or "HR"),
+                             actor=audited_actor(server_label="HR", claimed=body.actor),
                              send_email_flag=body.send_email,
                              authorization=authorization, x_active_org=x_active_org)
     if not res.get("ok"):
@@ -2472,7 +2486,7 @@ async def onboarding_invite_bulk(body: OnboardingInviteBulkIn, org_id: str = ORG
     for e in emps:
         results.append(await _send_invite(org_id, e, "login",
                                           role_name=(body.role_name or "").strip() or None,
-                                          send_email_flag=body.send_email, actor=body.actor or "HR",
+                                          send_email_flag=body.send_email, actor=audited_actor(server_label="HR", claimed=body.actor),
                                           authorization=authorization, x_active_org=x_active_org))
     ok = sum(1 for r in results if r.get("ok"))
     emailed = sum(1 for r in results if r.get("emailed"))
@@ -2542,10 +2556,10 @@ def onboarding_advance(employee_id: str, body: OnboardingAdvanceIn, org_id: str 
     prof = _get_profile(so, org_id, employee_id) or {}
     cur = prof.get("workflow_status") or "invited"
     is_override = STATUS_ORDER.get(to, 0) != STATUS_ORDER.get(cur, 0) + 1
-    st = _set_status(so, org_id, employee_id, to, actor=(body.actor or "HR"),
+    st = _set_status(so, org_id, employee_id, to, actor=audited_actor(server_label="HR", claimed=body.actor),
                      reason=(body.reason or None), is_override=is_override)
     if gate_reasons:   # the gate was blocked above and explicitly overridden to get here
-        _log_event(org_id, employee_id, "compliance_override", actor=(body.actor or "HR"),
+        _log_event(org_id, employee_id, "compliance_override", actor=audited_actor(server_label="HR", claimed=body.actor),
                    reason=(body.compliance_override_reason or None), is_override=True, detail=gate_reasons)
     return {"ok": True, "workflow_status": st, "was_override": is_override}
 
@@ -2605,12 +2619,12 @@ async def onboarding_provision(employee_id: str, body: OnboardingProvisionIn, or
     except Exception as e:
         raise HTTPException(400, f"could not create login: {str(e)[:200]}")
     _set_status(so, org_id, employee_id, "provisioned",
-                actor=(body.actor or "HR"), reason=(body.reason or None), is_override=override)
-    _log_event(org_id, employee_id, "provisioned", actor=(body.actor or "HR"),
+                actor=audited_actor(server_label="HR", claimed=body.actor), reason=(body.reason or None), is_override=override)
+    _log_event(org_id, employee_id, "provisioned", actor=audited_actor(server_label="HR", claimed=body.actor),
                reason=(body.reason or None), is_override=override,
                detail={"role": role, "email": email})
     if gate_blocked:   # the compliance gate was blocked above and explicitly overridden to get here
-        _log_event(org_id, employee_id, "compliance_override", actor=(body.actor or "HR"),
+        _log_event(org_id, employee_id, "compliance_override", actor=audited_actor(server_label="HR", claimed=body.actor),
                    reason=(body.compliance_override_reason or None), is_override=True, detail=gate_reasons)
     emailed = False
     if body.send_email:
@@ -2689,12 +2703,15 @@ def onboarding_invite_delivery(employee_ids: str = "", include_inactive: bool = 
 
 @router.get("/onboarding/employee/{employee_id}/events")
 def onboarding_events(employee_id: str, org_id: str = ORG_ID):
-    """The workflow audit trail (newest first)."""
+    """The workflow audit trail (newest first). §CORE-79: `actor` holds the REAL human's uid, so it
+    is rendered through the display one home (`core.actors.label_rows`) — a legacy name or a server
+    label passes through untouched."""
     try:
         rows = (_so().table("onboarding_event").select("*").eq("org_id", org_id)
                 .eq("employee_id", employee_id).order("created_at", desc=True).limit(200).execute().data) or []
     except Exception:
         rows = []
+    _actors.label_rows(rows, org_id, ["actor"])
     return {"events": rows, "status_labels": STATUS_LABELS}
 
 
@@ -2754,7 +2771,7 @@ async def onboarding_reconcile(body: OnboardingReconcileIn, org_id: str = ORG_ID
     surfaces + notifies, it does not revoke a login."""
     dry_run = body.dry_run is not False
     notify = body.notify is not False
-    actor = (body.actor or "HR").strip()
+    actor = audited_actor(server_label="HR", claimed=body.actor)
     so = _so()
     try:
         emps = (so.table("employees").select("employee_id,name").eq("org_id", org_id)
@@ -3179,12 +3196,12 @@ async def onboarding_return_task(employee_id: str, task_id: str, body: Onboardin
         raise HTTPException(400, "List the missing fields (or give a reason) so the employee knows what to fix.")
     row = {"org_id": org_id, "employee_id": employee_id, "task_id": task_id, "status": "returned",
            "missing_fields": missing or None, "returned_reason": reason,
-           "returned_at": _now_iso(), "returned_by": (body.actor or "HR"), "updated_at": _now_iso()}
+           "returned_at": _now_iso(), "returned_by": audited_actor(server_label="HR", claimed=body.actor), "updated_at": _now_iso()}
     try:
         _so().table("employee_onboarding").upsert(row, on_conflict="org_id,employee_id,task_id").execute()
     except Exception as e:
         raise HTTPException(400, f"Could not return — is migration 082 applied? {e}")
-    _log_event(org_id, employee_id, "doc_returned", actor=body.actor or "HR",
+    _log_event(org_id, employee_id, "doc_returned", actor=audited_actor(server_label="HR", claimed=body.actor),
                detail={"task": task.get("label"), "missing": missing, "reason": reason})
     emailed = await _notify_return(org_id, employee_id, task, missing, reason)
     return {"ok": True, "emailed": emailed}
@@ -3298,7 +3315,7 @@ async def onboarding_send_documents(body: OnboardingSendDocumentsIn, org_id: str
             continue
         res = await _send_invite(org_id, emp, method, dob=dob,
                                  send_email_flag=body.send_email,
-                                 actor=body.actor or "HR",
+                                 actor=audited_actor(server_label="HR", claimed=body.actor),
                                  authorization=authorization, x_active_org=x_active_org)
         if res.get("ok"):
             try:
@@ -3307,7 +3324,7 @@ async def onboarding_send_documents(body: OnboardingSendDocumentsIn, org_id: str
                     on_conflict="org_id,employee_id").execute()
             except Exception:
                 pass  # pre-082 — invited_at still marks them as sent
-            _log_event(org_id, eid, "docs_sent", actor=body.actor or "HR",
+            _log_event(org_id, eid, "docs_sent", actor=audited_actor(server_label="HR", claimed=body.actor),
                        detail={"method": method, "sent_to": res.get("email")})
         results.append(res)
     ok = sum(1 for r in results if r.get("ok"))
@@ -3425,7 +3442,7 @@ def onboarding_approve(employee_id: str, body: OnboardingApproveIn, org_id: str 
     prof = _get_profile(so, org_id, employee_id) or {}
     cur = prof.get("workflow_status") or "invited"
     is_override = STATUS_ORDER.get("docs_verified", 0) != STATUS_ORDER.get(cur, 0) + 1
-    new = _set_status(so, org_id, employee_id, "docs_verified", actor=(body.actor or "HR"),
+    new = _set_status(so, org_id, employee_id, "docs_verified", actor=audited_actor(server_label="HR", claimed=body.actor),
                       reason=(body.reason or "Onboarding paperwork reviewed & approved"), is_override=is_override)
     return {"ok": True, "workflow_status": new}
 
@@ -3495,7 +3512,7 @@ async def onboarding_forward_accounting(employee_id: str, body: OnboardingForwar
                 on_conflict="org_id,employee_id").execute()
         except Exception:
             pass  # pre-100 — the forward still went out; just no stamp
-        _log_event(org_id, employee_id, "forwarded_accounting", actor=(body.actor or "HR"),
+        _log_event(org_id, employee_id, "forwarded_accounting", actor=audited_actor(server_label="HR", claimed=body.actor),
                    detail={"to": sent, "docs": len(docs)})
     if not sent:
         raise HTTPException(400, f"Forward failed for all recipients: {errors}")

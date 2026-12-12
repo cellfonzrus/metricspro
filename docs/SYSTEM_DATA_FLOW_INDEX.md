@@ -290,6 +290,7 @@ Primary code homes:
 | CORE-76 | **The key that ships in the browser bundle is granted nothing — and a one-shot repair is not a fix** | Found by the 19-item app-security pass of 2026-12-10, and MEASURED rather than reasoned about: with the publishable Supabase key that ships inside the frontend bundle and **no login at all**, PostgREST answered `storeops.salary_expense_config`, `commcalc.mtd_commission_payout` (rows carrying more than one tenant's `org_id`) and `commcalc.envelope_count` with real rows — **30 application tables**, readable AND writable by anyone on the internet, around the tenant middleware, the RBAC scope, the 2FA gate and the access log. Each carried `grant … to anon, authenticated` plus the Supabase-quickstart policy `open_all … USING (true) WITH CHECK (true)`. **THE CLASS:** migration 722 (2026-08-05) had already revoked both roles across the app schemas and set ALTER DEFAULT PRIVILEGES against future tables. It repaired LIVE STATE once, and **nothing failed the build when the next migration wrote the grant again** — 108 migration files do, the youngest numbered 998, and an explicit grant overrides the default-privilege defence. So the repair is two halves and only the second one is a fix: migration **1156** revokes what is live, snapshots every grant and policy it removes with the statement that restores it, and **RAISES rather than commit** if one privilege survives; `harness_data_api_grant_guard.py` **§F** fails the build the day a migration names `anon` or `authenticated` again, with the 108 historical files pinned by NAME in a ratchet that is reported stale if one stops granting. Safe because nothing authenticates as those roles: the backend is `service_role`, there is no `.from(` / `.rpc(` / `postgres_changes` in `frontend/src` or `mobile/src`, and the publishable key is used for sign-in alone. Regression: `backend/tests/unit/test_public_web_role_lock.py` (17). Also landed with this pass: `.github/dependabot.yml` (item 15 — the scanners REPORTED and nothing proposed the upgrade) and `docs/SECURITY_CHECKLIST.md`, the 19-item status page. |
 | CORE-77 | **A sign-in form may not name one tenant** | Owner 2026-12-11, verbatim: *"By default is somebody wants to log in it shows you@cellfonzrus.com as a placeholder infor, it should not show cellfonzrus - it should show your email address"*. The web login screen's email field printed the HOUSE org's own domain on the one page read by every tenant's staff before anyone has identified themselves — and the same literal had a second copy on the clock-in portal's sign-in. THE CLASS: an example value in an AUTH form is copy shown to every tenant, so it may never carry one tenant's words — the 2026-10-30 "a declared vocabulary is a required argument, never a house default" directive with one extra turn, because a sign-in screen CANNOT ask the org (nobody is identified yet), so the only correct copy is tenant-neutral. Seven auth email fields across four surfaces (web login x3, clock-in portal x2, sign-up, the Expo app) now dereference ONE constant per package — `frontend/src/lib/auth-copy.ts` and, because the Expo app is a separate npm package with no monorepo resolution, `mobile/src/lib/auth-copy.ts`, whose words the lock asserts identical. Locked by `frontend/src/lib/__tests__/auth-email-placeholder.test.ts` in the existing `frontend-tests` job: every auth email field must carry NO placeholder literal, the surfaces must exist, the field count is floored at seven, and repo-wide no placeholder may spell a domain this platform operates — that needle DERIVED from the public legal pages' `mailto:` addresses rather than listed, so RULE TWO holds and a new tenant needs no edit. Plus a render test on the real login page, because a source sweep cannot prove the field renders. ★ The lock's own first draft matched `<input[^>]*>`, and the `>` of each `onChange={e => …}` closed the match, so it reported every field as having no placeholder at all. |
 | CORE-78 | **A helpdesk ticket read asks the token whose ticket it is — "am I a manager" is never a query parameter** | Found from OUTSIDE by the daily adversarial access probe (§CORE-42, run 346, 2026-12-11, module `helpdesk`), whose own verdict was CLEAN — 115 probes, 0 findings — with the defect sitting in the blast-radius question after it. MEASURED on production as two real confined NY LOGISTICS sales reps (the Manan shape): of 16 helpdesk collection reads, 14 were refused at the door by `rep_surface` with `not_your_access` and **two answered** — `GET /helpdesk/config/bootstrap` (the tenant's ticket vocabulary, correct) and `GET /helpdesk/tickets`, which also answered `?agent=true` with 200, and the by-id reads `GET /helpdesk/tickets/{tid}` and `/tickets/{tid}/attachments/{aid}/url` answered **404 "ticket not found"** — the handlers ANSWERING, not refusing. **THE CLASS, and it is §CORE-72's four days on:** a person-keyed read learns whose person it is from the TOKEN, and whether the caller is a manager is the server's question. Helpdesk asked the BROWSER both: `agent` decided whether the `requester_email` bound was applied at all and `requester` decided whose rows to bind to, both arriving in the query string, with the frontend computing the first in the browser (`const isAgent = (permissions?.scope || 'all') !== 'self'`) — security-checklist item 3 inverted. The module's own docstring conceded it and deferred the fix. **NOT ONE of the 9 ticket-keyed handlers took the `authorization` parameter**, so none of them could ask. ONE HOME `app/modules/helpdesk/caller.py`, dereferencing `core.ai_gate.resolve_caller` and §6j `role_is_self_scoped` and re-deriving neither; it answers **two** separate facts because the BOUND and the FILTER are two facts — `authority` (the server alone, asked by every by-id read and write, so a browser that omits `agent=true` cannot lock a manager out) and `is_agent` (authority AND the client's word, which shapes the view). A tenant isolation note measured the same day: `org_id` as a query param and `X-Active-Org` are BOTH pinned by `TenantScopeMiddleware` on production, so nothing crossed a tenant — the handler asked nothing, and was saved by another layer, which is §CORE-71's class. Locked by `harness_helpdesk_ticket_identity.py` (79 checks, with a negative control), which caught `create_ticket` and `escalate_ticket` that the author had missed. Regressions: `tests/integration/test_helpdesk_ticket_asks_whose_ticket.py` (29) + `tests/unit/test_helpdesk_caller_identity.py` (9); 19 of them red before the fix. |
+| CORE-79 | **An audited row names the REAL HUMAN the server resolved — not the browser's word, not the person being impersonated** | Found from OUTSIDE by the daily adversarial access probe (§CORE-42, run 347, 2026-12-12, module `hr`), whose own verdict was CLEAN — 185 probes, 0 findings — with the defect again in the blast-radius question after it: every HR read refused correctly, so the next question was what those surfaces RECORD. **`POST /hr/onboarding/employee/{id}/advance` with `{"actor": "Somebody Else"}` wrote exactly that into `storeops.onboarding_event.actor`**, and the screen prints it back as *by {e.actor}*. The browser COMPUTED the actor (`actor: user?.full_name || user?.email || 'HR'`) and the server wrote it down — security-checklist item 3 (never trust the frontend) and item 12 (log admin actions) at the same time. So the HR history of who verified a hire's documents, who **OVERRODE A COMPLIANCE BLOCK** and who deleted a signed form was attacker-typed text, in the one record an audit or a dispute would read. **THE CLASS: "who did this" had THREE answers and none was reliably the human who acted** — HR's claim; `commcalc/router._caller_uid`, §19.34's own declared one home, which resolved the EFFECTIVE identity, so under admin *view as employee* every money-config save, appeal and payout record was stamped with the IMPERSONATED EMPLOYEE (`core/router._uid_from_token`'s own docstring had already said the audit trail must take `_real_uid_from_token`: the rule was declared and the one home did not follow it); and `core/onboarding._actor`, a third private resolution. Meanwhile `tenant_middleware._set_actor` has published the verified real login on every authenticated path since 2026-08-09 and **exactly one consumer read it**. ONE HOME `app/core/acting_actor.py` (`caller_uid`, `audited_actor`): the published real human first, `_real_uid_from_token` as the in-process fallback, a uid or None and NEVER a sentinel (§19.34 kept whole), the only non-uid value being a label the ROUTE chose in code for the case where no human resolves at all (the public onboarding token portal, cron, automation) — and `claimed=` accepts the request's value **only to ignore it**, so a call site names what it used to trust. **THE SIBLINGS, found by the lock and fixed in the same PR: 31 sites in 8 modules** — HR's 20 audit call sites behind the `_log_event` chokepoint plus `verified_by`/`uploaded_by`/`returned_by`, `commcalc.management_incentive_plan.updated_by`, a payout approval's `decided_by`, four `targets` saves where `body.updated_by or _caller_uid(...)` let **the claim WIN over the server's own answer**, payroll expense + tax config, a store document's `uploaded_by`, the **DM cash verification's** `verified_by`, a store visit's sign-off, helpdesk's `actor` QUERY PARAM on `ticket_events` and the escalation comment's author. EXCUSED BY NAME, with the reason: `storevisit.signoff`'s `payload.who` is a ROLE SELECTOR ('rep'/'dm'), and `approvals/engine`, `approvals/adapters/remediation` and `vision/retention._audit` are plain functions whose callers already pass a server-resolved identity. ★ NO LOCKOUT ★: the stored value became a uid, so the three HR reads that print it render through the EXISTING display one home, `core/actors.label_rows` (added there, not copied). Locked by `harness_audit_actor_one_home.py` (25 checks, 12 planted controls, in the existing *Actor columns get a UUID or NULL* job) — ★ **the lock found 19 of the 31 sites and caught one shape its own author had missed**: a request attribute parked in a local and written to a dynamically-named column (`upd[f"{pre}_signed_by"] = name`), invisible to any key-name scan. `harness_actor_uid_lock.py` §19.34 went red on the move and its REACHABILITY was repaired, never its expectation (its stub named only `_uid_from_token`, so the new indirection would have been unexercised). Regressions: `tests/unit/test_an_audit_row_names_the_real_human.py` (10) + `tests/integration/test_an_audit_row_names_the_real_human_endpoint.py` (14, three tenants), 5 of them red before the fix. **HONEST LIMIT: the forgery was reproduced through the real app and the real middleware over the database double, never against production — writing a forged audit row to a live tenant is a write, and the probe may not.** |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -28274,6 +28275,7 @@ status word rather than a blank that reads as nil.
 | CORE-76 | core, commcalc, storeops |
 | CORE-77 | core |
 | CORE-78 | core, helpdesk |
+| CORE-79 | core, hr, commcalc, helpdesk, storeops, closing, storevisit |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -67435,6 +67437,133 @@ the mechanism this section has to bound) § §COMMCALC-01 (which record says a t
 §COMMCALC-86 (a policy stored per period) § §76.4a (the daily incentive's payable attributes) §
 §69.7 (the owner must be able to spell a ruling) § §19.36 (rendered copy never names a migration) §
 §4b.1 (any-subset column reads) § §CORE-01.5 (the section register).
+
+## §CORE-79 AN AUDITED ROW NAMES THE REAL HUMAN (access probe run 347, 2026-12-12)
+
+The daily adversarial access probe (§CORE-42) drew module `hr`. Its own verdict was CLEAN — 185
+probes, 88 operations, 0 findings — and that is when the standing lesson applies: **a clean report is
+the moment to audit the control.** Every HR read refused correctly, so the next question was what the
+HR surfaces RECORD.
+
+### §CORE-79.1 What was measured, by hand, before anything was read in the code
+
+Reproduced twice against `https://api.metricspro.tech` (commit `84d0fb2`), read-only, as an anonymous
+stranger and as two real confined NY LOGISTICS sales reps (the Manan shape):
+
+| request | anon | NY rep |
+|---|---|---|
+| the 21 HR collection reads (`/hr/compensation`, `/hr/employees`, `/hr/employee-database`, `/hr/letters/*`, `/hr/onboarding/*`, `/hr/security-status`) | **401** `authentication required`, every one | **403** `not_your_access`, every one — the GATE's own wording, naming the nine tiles the rep may use |
+| `GET /hr/onboarding/me` | 401 | **200**, and each rep got **their own row** (`employee_id` E297 vs E298) — a real positive control, not a silent `[]` |
+| `GET /hr/onboarding/employee/E298{,/sensitive,/events,/orphaned-files,/task/<uuid>/doc,/signature,/document/<uuid>}` as rep E297 | 401 | **403** on all seven — a person-keyed read of a COLLEAGUE's SSN/bank reveal, refused at the door |
+| `GET /hr/public/onboarding/<uuid>` and its two companions | **404** `This onboarding link is invalid or has expired` | same |
+| `GET /hr/onboarding/me/task/<uuid>/document/<uuid>` | 401 | **404** `no such file` — the handler ANSWERING |
+
+The one answering handler was read afterwards and is correctly bound: `_me_from_token(authorization)`
+supplies BOTH the org and the employee id, so the 404 is about the caller's own row. The public token
+paths bind `employee_id` from the token's profile and never from the URL, so the `{task_id}`/`{file_id}`
+IDOR that shape invites is not reachable. **Nothing in the module's access gates is wrong.**
+
+### §CORE-79.2 The blast-radius question, and the defect
+
+> A surface that refuses the wrong reader can still write down the wrong writer.
+
+    POST /api/v1/hr/onboarding/employee/<id>/advance
+      {"to_status": "docs_verified", "actor": "Somebody Else"}
+
+    storeops.onboarding_event.actor  ->  "Somebody Else"
+
+`frontend/.../hr/onboarding/[employeeId]/page.tsx` computes the actor IN THE BROWSER —
+`actor: user?.full_name || user?.email || 'HR'` — on five calls, and `_log_event` stored it verbatim,
+then line 536 of the same page prints it as *by {e.actor}*. The rows it governs are the ones an audit
+reads: `status_change`, `override`, **`compliance_override`**, `doc_deleted`, `doc_returned`,
+`provisioned`, `forwarded_accounting`. Anyone who can reach the route with `curl` rather than the
+screen could attribute their own compliance override to a colleague, or sign a document verification
+with the word "HR".
+
+### §CORE-79.3 The class: three answers to one question
+
+| who answered "who did this" | what it returned | why it was wrong |
+|---|---|---|
+| `hr/router._log_event` (20 call sites) | the value its caller handed it, which the BROWSER chose | a claim is not evidence |
+| `commcalc/router._caller_uid` — §19.34's **declared one home** | `_uid_from_token`, the **EFFECTIVE** identity | under admin *view as employee* the row names the IMPERSONATED EMPLOYEE. `core/router._uid_from_token`'s own docstring: *"Code that needs the REAL human (the impersonation console, the audit trail) calls `_real_uid_from_token` instead — never this."* The rule was declared; the one home did not follow it |
+| `core/onboarding._actor` | a third private token→email resolution | a third copy of one fact |
+
+And all the while `tenant_middleware._set_actor` has published the VERIFIED REAL LOGIN on every
+authenticated path since the 2026-08-09 cross-tenant fix — with **exactly one consumer**,
+`core/access_log.py`. The answer existed; nothing asked for it.
+
+### §CORE-79.4 The one home
+
+`app/core/acting_actor.py`, declared in `module_graph` under `audit_actor`:
+
+- `caller_uid(authorization="")` — the middleware's published uid first, `_real_uid_from_token` as the
+  fallback for an in-process caller that never ran the middleware. **Never** `_uid_from_token`, so
+  impersonation cannot rename an actor. Canonical UUID or None.
+- `audited_actor(server_label="", claimed="", authorization="")` — what goes in the column: the
+  resolved human; else the ROUTE's own label, chosen in code, for the case where no human resolves at
+  all (the public onboarding token portal, cron, automation, RBAC off); else None, which the database
+  already means by NULL and the UI already renders as "system". **`claimed` is accepted only to be
+  ignored** — it exists so a call site can name the request value it used to trust and a reviewer can
+  see that it no longer counts.
+
+§19.34 is kept whole (a uid or None, never a sentinel) and now has ONE implementation:
+`commcalc._caller_uid` and `core/onboarding._actor` dereference this module instead of re-answering.
+
+### §CORE-79.5 The siblings — 31 sites, 8 modules, one PR
+
+Twelve were visible from HR; **the lock found the other nineteen.** Fixed: HR's 20 audit call sites
+(through the `_log_event` chokepoint, so a 21st cannot reach the table another way) plus
+`verified_by` / `uploaded_by` / `returned_by`; `commcalc.management_incentive_plan.updated_by`; a
+management-incentive payout's `decided_by`; **four `targets`/config saves written
+`body.updated_by or _caller_uid(authorization)`, where the browser's value WON over the server's own
+answer**; `payroll_expense_item` and `payroll_tax_config`; `store_document.uploaded_by` (twice); the
+**DM cash verification's** `verified_by` in `closing`; a store visit's `plan_{rep,dm}_signed_by`;
+`core.kind_doc.updated_by`; helpdesk's `actor` QUERY PARAM on `ticket_events` and the escalation
+comment's author.
+
+**Excused by name, each with its reason** (a blanket allowance is how a lock goes quiet):
+`storevisit.signoff`'s `payload.who` is a ROLE SELECTOR (`rep`/`dm`) validated against that two-item
+allowlist and used to pick a column prefix — it names no person; and `approvals/engine.cancel_request`,
+`approvals/adapters/remediation` and `vision/retention._audit` are plain functions whose callers
+already pass a server-resolved identity (`mgr.get("email")`, `caller.get("email")`), where rewriting
+the stored shape would print raw uuids on screens that do not render them.
+
+### §CORE-79.6 ★ NO LOCKOUT ★ — and the lock
+
+The stored value became a uid, so the three HR reads that print it render through the EXISTING display
+one home: `core/actors.label_rows` was ADDED THERE rather than copied into HR, resolves every row and
+field in one batched read, leaves a legacy name or a server label untouched, and leaves an unresolved
+uid as itself. Nothing is lost or invented, and no screen loses a column.
+
+`harness_audit_actor_one_home.py` — 25 checks, 12 planted controls, stdlib + ast, no database — in the
+existing CI job *Actor columns get a UUID or NULL, never a sentinel*:
+
+| § | what fails the build |
+|---|---|
+| A | the home's behaviour, exec'd from its own source against stub resolvers: a claim is never returned, a human beats a label, a non-UUID is None, a failing resolver degrades to the label, nothing raises |
+| B | the home asks `_real_uid_from_token`, never `_uid_from_token`, and reads the published actor first (judged on the CODE, with the docstring stripped — it NAMES the banned call in order to forbid it) |
+| C | `_log_event` writes its actor column through `audited_actor(...)` |
+| D | no value the lock can PROVE came from the request reaches a who-column: a request model's own who-field, a ROUTE HANDLER's own who-parameter, or a request attribute parked in a local and written to a dynamically-named `_by` column |
+| E | `commcalc._caller_uid` and `core/onboarding._actor` dereference the home and hold no second token resolution or canonicalisation |
+| F | `caller_uid` / `audited_actor` are each defined exactly once, in the home `module_graph` declares |
+| G | the HR reads render who-fields through `core.actors.label_rows` |
+
+★ **The lock caught a shape its own author had missed** — `upd[f"{pre}_signed_by"] = name` in
+`storevisit`, where the column name is an f-string (invisible to any key-name scan) and the trail runs
+through a local. §D grew a taint walk for it, with its own control.
+
+★ **§19.34's lock went red when the logic moved, and its REACHABILITY was repaired, never its
+expectation** (CLAUDE.md's rule): `_StubTokenModule` named only `_uid_from_token`, so the new
+indirection would have been answered by a resolver nothing calls — a guard made blind by code moving.
+
+### §CORE-79.7 The honest limit
+
+The forgery was reproduced through the REAL app, the REAL middleware and the REAL handler over the
+in-memory database double — 14 integration tests on three tenants, 10 unit tests, 5 of them red before
+the fix. It was **never reproduced against production**, because writing a forged audit row into a live
+tenant's history is a WRITE and the probe may not make one (§CORE-42). What production measured is that
+every HR read refuses correctly; the forgery itself is code-proved and test-proved, not measured live.
+
 
 ## §CORE-77 A SIGN-IN FORM MAY NOT NAME ONE TENANT (owner 2026-12-11)
 

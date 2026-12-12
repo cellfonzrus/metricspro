@@ -20151,6 +20151,9 @@ def get_pl_commission_source(org_id: str = ORG_ID):
 
 
 # ── installment-schedule EDIT helpers (mig 210): shared create/update writer + audit trail ──────────
+from app.core import acting_actor as _acting   # §CORE-79 one home
+
+
 def _caller_uid(authorization):
     """WHO DID THIS — the ONE home for the actor stamped on a write (updated_by / changed_by / appealed_by /
     recorded_by / confirmed_by). Returns the signed-in auth uid as a canonical UUID string, or None when no
@@ -20161,18 +20164,17 @@ def _caller_uid(authorization):
     (found live 2026-09-28, index §19.34). The database's own "unknown" is NULL — a reader that wants a word
     shows "system" for it. A resolved id that is not a UUID is also None, so this can never put a non-UUID
     into a UUID column. Locked by backend/harness_actor_uid_lock.py; every other "who is acting" wrapper in
-    this module dereferences this one."""
-    try:
-        from app.modules.core.router import _uid_from_token
-        uid = _uid_from_token(authorization)
-    except Exception:
-        return None
-    if not uid:
-        return None
-    try:
-        return str(_uuid_mod.UUID(str(uid).strip()))
-    except (ValueError, TypeError, AttributeError):
-        return None
+    this module dereferences this one.
+
+    §CORE-79 (2026-12-12, found by the access probe): this function USED to resolve
+    `_uid_from_token`, the EFFECTIVE identity — so under admin "view as employee" every money-config
+    save, appeal and payout record was stamped with the IMPERSONATED EMPLOYEE's uid.
+    `core/router._uid_from_token`'s own docstring says the audit trail must take the REAL human. It
+    now reads the platform one home, `app.core.acting_actor.caller_uid`, which does — and which
+    prefers the identity the middleware already validated for this request. No second resolution,
+    no second canonicalisation: §19.34's rule (a uid or None, NEVER a sentinel) lives there now."""
+    from app.core import acting_actor
+    return acting_actor.caller_uid(authorization)
 
 
 def _installment_snapshot(client, org_id, sid):
@@ -25464,7 +25466,9 @@ def put_ingest_guard_config(body: PutIngestGuardConfigIn, authorization: str = H
         "block_min_rows": max(0, int(safe_float(body.block_min_rows) or 0)),
         "allow_creates_alias": bool(body.allow_creates_alias),
         "notify_on_flag": bool(body.notify_on_flag),
-        "updated_by": (body.updated_by or _caller_uid(authorization)),   # never a sentinel (§19.34)
+        # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+        "updated_by": _acting.audited_actor(claimed=body.updated_by,
+                                            authorization=authorization),   # uid or None (§19.34)
     }
     try:
         sb().schema("commcalc").table("ingest_store_guard").upsert(row, on_conflict="org_id").execute()
@@ -34150,7 +34154,9 @@ async def save_target(period: str, body: SaveTargetIn, authorization: str = Head
                      if str(body.byod_pct if body.byod_pct is not None else '').strip() != ''
                      else None),
         'notes': body.notes,
-        'updated_by': body.updated_by or _caller_uid(authorization),   # never a sentinel (§19.34)
+        # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+        'updated_by': _acting.audited_actor(claimed=body.updated_by,
+                                            authorization=authorization),   # uid or None (§19.34)
     }
     r = (client.schema('commcalc').table('targets')
          .upsert(row, on_conflict='org_id,store_code,period').execute())
@@ -34564,7 +34570,8 @@ def save_target_lines(period: str, body: SaveTargetLinesIn,
 
     catalog = _target_catalog(client, org_id)
     axis = {a['key']: a for a in targets_engine.target_axis(catalog)}
-    rows, uid = [], (body.updated_by or _caller_uid(authorization))
+    # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+    rows, uid = [], _acting.audited_actor(claimed=body.updated_by, authorization=authorization)
     for key, val in lines.items():
         k = str(key or '').strip()
         entry = axis.get(k)
@@ -36173,7 +36180,8 @@ def save_kpi_actuals(body: SaveKpiActualsIn, authorization: str = Header(default
     if not period:
         raise HTTPException(400, "period required")
     scope = body.scope or "store"
-    who = body.updated_by
+    # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+    who = _acting.audited_actor(claimed=body.updated_by, authorization=authorization)
     rows = []
     for e in (body.entries or []):
         ent = (str(e.get("entity") or "")).strip()
@@ -36221,7 +36229,11 @@ def import_paramount_mtd(body: ImportParamountMtdIn, org_id: str = ORG_ID):
     if body.dry_run:
         return {"stores": len(parsed), "values": len(entries), "preview": preview, "saved": 0}
     rows = [{"org_id": org_id, "scope": "store", "entity": c, "period": period, "metric_key": mk,
-             "value": val, "source": "email", "updated_by": body.updated_by} for (c, mk, val) in entries]
+             "value": val, "source": "email",
+             # §CORE-79
+             "updated_by": _acting.audited_actor(claimed=body.updated_by,
+                                                 authorization=authorization)}
+            for (c, mk, val) in entries]
     saved = 0
     if rows:
         try:
@@ -51474,7 +51486,9 @@ async def save_financing_target(period: str, body: SaveFinancingTargetIn, author
            'target_units': safe_float(body.target_units),
            'target_amount': (safe_float(amt) if str(amt if amt is not None else '').strip() != '' else None),
            'notes': body.notes,
-           'updated_by': body.updated_by or _caller_uid(authorization),   # never a sentinel (§19.34)
+           # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored
+           'updated_by': _acting.audited_actor(claimed=body.updated_by,
+                                               authorization=authorization),   # uid or None (§19.34)
            'updated_at': datetime.now(timezone.utc).isoformat()}
     try:
         r = (client.schema('commcalc').table(_finreg.TARGET_TABLE)
@@ -51775,7 +51789,9 @@ def mi_save_plan(body: MiSavePlanIn, org_id: str = ORG_ID):
         "is_active": bool(body.is_active),
         "is_default": bool(body.is_default),
         "notes": body.notes or None,
-        "updated_by": (body.actor or "admin"),
+        # §CORE-79: WHO changed this plan is the human the middleware resolved, never the
+        # name the browser sent. `claimed` is the value this line used to trust.
+        "updated_by": _acting.audited_actor(server_label="admin", claimed=body.actor),
     }
     try:
         if body.id:
@@ -52095,7 +52111,10 @@ def mi_payout_decision(payout_id: str, body: MiPayoutDecisionIn, org_id: str = O
     if status is None:
         raise HTTPException(400, "decision must be 'approve', 'deny', or 'pay'")
     _iso = datetime.now(timezone.utc).isoformat()
-    upd = {"status": status, "decided_by": body.who, "decided_by_name": body.who_name,
+    # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored (`decided_by_name` stays a label beside it)
+    upd = {"status": status,
+           "decided_by": _acting.audited_actor(claimed=body.who, authorization=authorization),
+           "decided_by_name": body.who_name,
            "decided_at": _iso, "updated_at": _iso}
     if body.note is not None:
         upd["override_note"] = body.note
@@ -52116,7 +52135,10 @@ def mi_payout_decision(payout_id: str, body: MiPayoutDecisionIn, org_id: str = O
             _approvals.sync_source_decision(org_id, type="management_incentive",
                                             source_table="management_incentive_payout",
                                             source_id=payout_id, decision=decision,
-                                            actor=body.who, note=body.note)
+                                            # §CORE-79: the approver is resolved, not claimed
+                                            actor=_acting.audited_actor(server_label="admin",
+                                                                        claimed=body.who),
+                                            note=body.note)
         except Exception:
             pass
     return {"ok": True, "status": status}

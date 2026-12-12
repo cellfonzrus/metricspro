@@ -90,3 +90,32 @@ def resolve_actor_names(values, org_id, client=None):
     vals = [str(v).strip() for v in (values or []) if str(v or "").strip()]
     names = actor_names([v for v in vals if is_actor_uid(v)], org_id, client=client)
     return {v: (names.get(v) or v) for v in vals}
+
+
+def label_rows(rows, org_id, fields, client=None):
+    """IN PLACE: replace each actor-uid in `fields` of each row with the person's name.
+
+    §CORE-79 made the stored actor a uid (the real human) rather than a name the browser typed, so
+    every screen that printed that column verbatim would otherwise render a raw UUID. This is that
+    substitution, in the one display home, in ONE batched read for all rows and all fields — never a
+    per-row lookup and never a second resolver. A value that is not a uid is left exactly as it is
+    (a legacy name, "system", "employee"), and a uid that does not resolve stays the uid, so nothing
+    is ever lost or invented. Never raises: display must not break a read.
+    """
+    rows = rows or []
+    flds = [f for f in (fields or []) if f]
+    if not rows or not flds:
+        return rows
+    try:
+        want = {r.get(f) for r in rows if isinstance(r, dict) for f in flds if is_actor_uid(r.get(f))}
+        names = resolve_actor_names(sorted(want), org_id, client=client)
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            for f in flds:
+                v = r.get(f)
+                if is_actor_uid(v) and names.get(str(v).strip()):
+                    r[f] = names[str(v).strip()]
+    except Exception as e:                                   # pragma: no cover - display-only guard
+        print(f"WARN core.actors label_rows failed (showing raw ids): {e}")
+    return rows

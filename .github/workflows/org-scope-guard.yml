@@ -54,6 +54,9 @@ on:
       # the actor-uid lock (index §19.34) — every writer under backend/app, the migrations' column types,
       # the proofs that could stub the helper, and the frontend that could send a sentinel actor
       - "backend/harness_actor_uid_lock.py"
+      # the audit-actor one home (index §CORE-79) — the home, its lock, and every writer of a who-column
+      - "backend/app/core/acting_actor.py"
+      - "backend/harness_audit_actor_one_home.py"
       - "backend/scratchpad/**"
       - "backend/harness_*.py"
       - "frontend/src/**"
@@ -219,6 +222,12 @@ jobs:
       - name: Run the discrepancy-appeal proof (apply_appeal stamps appealed_by — a UUID or NULL)
         working-directory: backend
         run: python3 harness_discrepancy_appeals.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # §CORE-79 (access probe, 2026-12-12) — the same question one step further out: §19.34 made the
+      # actor a UUID-or-NULL, and this proves the uid is the REAL HUMAN the middleware verified rather
+      # than a name the browser sent or the identity an impersonation session is wearing.
+      - name: Run the audit-actor one-home lock (who did this is resolved, never claimed)
+        working-directory: backend
+        run: python3 harness_audit_actor_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   commission-withholding-locks:
     # A CLAWBACK IS RECOGNISED BY THE MONEY'S DIRECTION, IN ONE HOME (2026-10-06, index §55). The

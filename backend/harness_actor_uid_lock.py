@@ -493,7 +493,15 @@ def function_source(src, name, kind=(ast.FunctionDef, ast.AsyncFunctionDef)):
 
 
 class _StubTokenModule:
-    """Installs `app.modules.core.router` with a controllable `_uid_from_token` for the duration."""
+    """Installs `app.modules.core.router` with a controllable token resolver for the duration.
+
+    BOTH names are stubbed. §CORE-79 (2026-12-12) moved the resolution into the platform one home
+    `app.core.acting_actor.caller_uid`, which asks `_real_uid_from_token` — the REAL human, never the
+    impersonation-swapped identity an audit row must not name. Stubbing only `_uid_from_token` would
+    have left the new indirection UNREACHED and this lock's §A expectation answered by a resolver
+    nothing calls: a guard made blind by code moving, which is the fix-the-reachability rule
+    (CLAUDE.md), never the expectation.
+    """
     def __init__(self, resolver):
         self.resolver = resolver
         self.saved = {}
@@ -503,6 +511,7 @@ class _StubTokenModule:
             self.saved[name] = sys.modules.get(name)
         core = types.ModuleType("app.modules.core.router")
         core._uid_from_token = self.resolver
+        core._real_uid_from_token = self.resolver
         pkg_core = types.ModuleType("app.modules.core"); pkg_core.router = core
         sys.modules["app.modules.core"] = pkg_core
         sys.modules["app.modules.core.router"] = core

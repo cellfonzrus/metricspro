@@ -19,6 +19,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException, UploadFile, File, Header
 
+from app.core import acting_actor as _acting   # §CORE-79 one home
 from app.core.config import settings
 from app.core.database import get_supabase
 from app.core import stored_id
@@ -551,7 +552,10 @@ def update_ticket(tid: str, body: UpdateTicketIn, org_id: str = ORG_ID, actor: s
         db("tickets").update(upd).eq("id", tid).execute()
     for (f, old, new) in events:
         db("ticket_events").insert({
-            "org_id": org_id, "ticket_id": tid, "actor": actor or "agent",
+            # §CORE-79: who changed this ticket is resolved from the request's verified login,
+            # never from the `actor` query param the browser used to choose.
+            "org_id": org_id, "ticket_id": tid,
+            "actor": _acting.audited_actor(server_label="agent", claimed=actor),
             "event_type": f"set_{f}", "detail": {"from": old, "to": new}}).execute()
 
     rows = _rows_by_id("tickets", org_id, tid)
@@ -1094,15 +1098,17 @@ async def escalate_ticket(tid: str, body: Optional[EscalateTicketIn] = None, org
     # Visible marker on the tenant ticket thread (the requester sees this in their helpdesk UI).
     try:
         db("ticket_comments").insert({
-            "org_id": org_id, "ticket_id": tid, "author": actor or "support",
-            "author_name": actor or "Tech Support",
+            "org_id": org_id, "ticket_id": tid,
+            # §CORE-79: the SERVER's answer first; the claim is passed only to be ignored (`author_name` is a label, not an identity)
+            "author": _acting.audited_actor(server_label="support", claimed=actor),
+            "author_name": "Tech Support",
             "body": "Escalated to tech support — a specialist will follow up here.",
             "is_internal": False}).execute()
     except Exception:
         pass
     try:
         db("ticket_events").insert({
-            "org_id": org_id, "ticket_id": tid, "actor": actor or "agent",
+            "org_id": org_id, "ticket_id": tid, "actor": _acting.audited_actor(server_label="agent", claimed=actor),
             "event_type": "escalated", "detail": {"priority": priority}}).execute()
     except Exception:
         pass
