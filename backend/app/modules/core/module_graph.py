@@ -2640,7 +2640,11 @@ FACTS: dict[str, dict] = {
             # `scope_pl_totals`); that read had five copies, and one of them was asking for a
             # period spelling the writer never stores.
             'app/modules/account/router.py': ('_sf', '_sf_tie', 'statement_filter'),
-            'app/modules/commcalc/router.py': ('_gp_sf', '_sf', '_sf_peer', 'resolve_store_matcher', 'unbound_spellings'),
+            # +`_gp_sfk` 2026-12-12 (§58.10): `get_gp_report` reads the ONE store-picker
+            # vocabulary (`statement_filter.store_filter_keys`) to stamp each row's
+            # `filter_keys`, so the shared filter bar's roster spelling binds a row this
+            # report spells differently. A READ of strings; no figure passes through it.
+            'app/modules/commcalc/router.py': ('_gp_sf', '_gp_sfk', '_sf', '_sf_peer', 'resolve_store_matcher', 'unbound_spellings'),
         },
     },
     'relation_schema': {
