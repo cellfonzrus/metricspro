@@ -57894,10 +57894,16 @@ build if either kind acquires a refusal nobody asked for.
 
 `_location_visible` strips the coordinates from both reads for a caller who is not a manager, keeping
 the **verdict and the distance** — exactly what a retention purge keeps, so a redacted read and a
-purged row look the same to every surface. The role test is the one home
-(`require_not_individual_contributor`); a caller it cannot identify is treated as **not** a manager
-here, the opposite of the write gate's fail-open, because failing open on a write strands a sweep
-while failing open on personal data publishes it. Single-shot throughout: one position at the start,
+purged row look the same to every surface. The two one-homes are dereferenced and neither is
+re-spelled — `_caller_app_user` for *who is calling* and `role_is_self_scoped` for *who is an
+individual contributor* (§6j) — but the question put to them is INVERTED relative to the write gate.
+`_caller_is_manager_of` demands POSITIVE identification: a row that resolves, whose `org_id` IS the
+org being read, and which is `super_admin` or not self-scoped. An unidentifiable caller, a token this
+org has no `app_users` row for, and another tenant's manager all read as **not** a manager — the
+opposite of the write gate's fail-open, because failing open on a write strands an in-process sweep
+while failing open on personal data publishes it. The first draft redacted only for an EMPTY
+Authorization header, which is the absence of a refusal rather than an identification, and a code
+review found it (§CORE-72: identity comes from the token, never from the request). Single-shot throughout: one position at the start,
 one at the end, nothing in between — no path, no dwell time, no heading.
 
 ### STOREOPS-19.5 EVERY TENANT, AND THE DEPLOY WINDOW
@@ -57914,6 +57920,28 @@ visit still starts, still ends, still REFUSES a locationless one, and the respon
 `location_stored: false` with the migration named. Silence there would read as "captured". The
 requirement column is deliberately kept out of the punch policy SELECT (`CONFIG_COLUMNS`) — naming an
 unapplied column there would make that select raise and drop every tenant back to the house fence.
+
+### STOREOPS-19.6 A KIND REGISTERED FOR PURGING IS A COLUMN THE PURGE SELECTS
+
+The trap that a code review of this change caught, written down because it will recur for every
+future capture kind. Registering `KIND_STORE_VISIT_END` in `core/geo_retention.LOCATION_RELATIONS`
+is what makes the mig-`1113` sweep reach the new coordinates — and it put `check_out_lat/lng/accuracy`
+into that sweep's SELECT and UPDATE, and into the two readers beside it, on the day the CODE deployed
+and weeks before the owner ran `1162`. The whole store-visit purge would have cleared **nothing** in
+that window, and reported the wrong migration as the cause: a retention PROMISE silently not kept is
+worse than a feature visibly waiting.
+
+One home answers it: **`geo_retention.entry_as_stored(entry, table, scope=None)`** narrows an entry to
+the capture kinds whose three coordinate columns actually exist, and returns the missing ones so the
+caller can SAY so. It probes PER COLUMN through `core/column_tolerant.present_columns` — the one
+reading rule (§4b.1); a try/except column-block ladder is exactly what `harness_any_columns_lock`
+fails the build on. All three callers narrow through it (`sweep_relation`, the purge dry-run, and
+`GET /core/location-fixes/retention`, which probes org-scoped) and report `schema_behind`. Once the
+migration lands the narrowing is a no-op and every select is byte-identical to the un-narrowed one.
+
+**The rule for the next kind:** a registry entry is not a declaration, it is a QUERY. Before adding a
+kind to a shared registry, ask what every existing reader of that registry will now put in its SQL,
+and whether those columns exist on the database the code is about to deploy to.
 
 ## §CORE-52. WHAT PATHS THIS APP SERVES HAS ONE HOME, AND A CONTROL STATES ITS OWN FLOOR (measured 2026-11-26)
 
