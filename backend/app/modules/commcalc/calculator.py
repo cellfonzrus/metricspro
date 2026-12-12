@@ -25,6 +25,7 @@ from app.modules.commcalc import kpi_failing as _kpi_failing  # THE built-in KPI
 from app.modules.commcalc import boost_terms as _boost_terms  # THE Boost engine's resolved terms (one home; pure)
 from app.modules.commcalc import trade_in_basis as _tib  # THE trade-in basis (one home; pure)
 from app.modules.commcalc import kpi_gate as _kpi_gate  # THE KPI qualification gate (one home; pure)
+from app.modules.commcalc import achievement_bonus as _bonus  # flat awards for reaching a level (one home; pure)
 
 
 def classify_line(row, rules=None):
@@ -233,6 +234,14 @@ def calc_rep_commissions(
     # month (`boost_terms.config_in_force`, resolved by the caller). OFF unless the tenant declared it,
     # which is every row in production today, so every payout below is unchanged until one does.
     _GATE = _kpi_gate.policy(cfg)
+    # THE ACHIEVEMENT AWARDS IN FORCE FOR THIS MONTH (owner directive 2026-12-11, §COMMCALC-122) —
+    # *"3 is the minimum to qualify for the spiff of $10 only for the month of December"*. Resolved
+    # ONCE per run, not per rep: whether a declaration is in force is a fact about the PERIOD.
+    # The tenant's own measured vocabulary is passed, so an award naming a metric this tenant is not
+    # measured on is REPORTED rather than judged against a number nobody computes — and there is no
+    # house list of metric names behind it (owner directive 2026-10-30).
+    _AWARDS, _AWARDS_IGNORED = _bonus.resolve_awards(
+        G.get('achievement_bonuses'), period, {d[0] for d in _KPI_DEFS})
 
     def _rep_actuals(rep):
         """The measured actuals this rep is scored against — their store's, with their OWN on top."""
@@ -513,11 +522,27 @@ def calc_rep_commissions(
                 'calculated_by': 'api_v1',
             })
             _kpi_gate.stamp(plan_rows[-1], _plan_score[key][3])
+            # THE AWARD REACHES A PLAN TENANT TOO (§COMMCALC-122). A plan REPLACES the spiff subtotal,
+            # so a figure added to `total_payout` here would be overwritten; the award is STAMPED and
+            # `router._apply_engine_components_to_row` adds it where the plan amount lands — the same
+            # shape the gate already uses, and the same reason (a feature that only reaches the Boost
+            # branch reaches half the tenants).
+            #
+            # NO PAY-BASIS COUNTS ARE PASSED, deliberately and honestly: this branch computes none
+            # (every component is a zeroed skeleton), so an award on a metric with a declared pay
+            # basis is judged on the KPI score here. That is the only number this branch measured,
+            # and inventing a till count it never computed would be worse than saying so.
+            _pb_total, _pb_rows = _bonus.compute(_AWARDS, _plan_score[key][2], None)
+            _bonus.stamp(plan_rows[-1], _pb_total, _pb_rows,
+                         _kpi_gate.gated_tier(1.0, _plan_score[key][3]))
         return {
             'commissions': plan_rows,
             'period': period,
             'reps': len(plan_rows),
             'total_payout': 0.0,
+            'achievement_bonus_paid': round(sum(_bonus.row_amount(r) for r in plan_rows), 2),
+            'achievement_bonus_awards': len(_AWARDS),
+            'achievement_bonus_ignored': _AWARDS_IGNORED,
         }
 
     comm_rows = []
@@ -644,6 +669,23 @@ def calc_rep_commissions(
                    _kpi_gate.verdict(_GATE, kpi_vals, KPI, _KPI_DEFS))
         tier = _kpi_gate.gated_tier(tier, _gate_v)
 
+        # ── THE ACHIEVEMENT AWARD — AFTER the tier, never inside the subtotal (§COMMCALC-122) ────
+        # A flat sum is a flat sum. Inside `subtotal` it would be multiplied by the rep's KPI tier,
+        # and 32 of the house org's 35 December 2026 reps sit at 0.50, so a declared $10 would have
+        # reached them as $5.00 — not what "the spiff of $10" says. The GATE is the one multiplier
+        # that still applies, because its declared meaning is whether the rep qualifies to be paid at
+        # all; `gated_tier(1.0, …)` IS that multiplier, read from the gate's own home rather than
+        # recomputed, and it is 1.0 for every tenant that has not declared a gate.
+        #
+        # WHICH RECORD COUNTS: `trade_ins` is passed because it is the money answer the engine has
+        # ALREADY resolved through `trade_in_basis` (owner ruling 2026-10-12: the till). Only metrics
+        # named in `achievement_bonus.PAY_BASIS_METRICS` read it; everything else is judged on the
+        # KPI score, so this is a dereference of an existing ruling, not a second count.
+        _bonus_total, _bonus_rows = _bonus.compute(
+            _AWARDS, kpi_vals, {'trade_ins': rep.get('trade_ins')})
+        _bonus_mult = _kpi_gate.gated_tier(1.0, _gate_v)
+        _bonus_paid = round(_bonus_total * _bonus_mult, 2)
+
         pr = pay_by_login.get(rep['login'], {})
         
         comm_rows.append({
@@ -673,12 +715,13 @@ def calc_rep_commissions(
             'custom_comm': custom_comm,
             'acc_target': rep_acc_targets.get(rep['name'].upper(), 0),
             'subtotal': subtotal,
-            'total_payout': subtotal * tier,
+            'total_payout': subtotal * tier + _bonus_paid,
             'boost_commission': pr.get('comm'),
             'boost_reimbursement': pr.get('reimb'),
             'calculated_by': 'api_v1',
         })
         _kpi_gate.stamp(comm_rows[-1], _gate_v)
+        _bonus.stamp(comm_rows[-1], _bonus_total, _bonus_rows, _bonus_mult)
     
     # THE COUNT TRAVELS WITH ITS BASIS, and the leftovers travel with it (§66's shape: a number whose
     # basis the reader cannot see invites a last-resort placement being read as evidence).
@@ -692,4 +735,9 @@ def calc_rep_commissions(
         'trade_in_basis': _trade_basis,
         'trade_in_paid': sum(r.get('trade_in_comm') or 0 for r in comm_rows),
         'trade_in_unresolved': _trade_unresolved,
+        # WHAT THE AWARDS COST AND WHAT WAS NOT UNDERSTOOD, reported together — an award whose
+        # declaration is unfinished pays nothing and must be VISIBLE, not silently absent.
+        'achievement_bonus_paid': round(sum(_bonus.row_amount(r) for r in comm_rows), 2),
+        'achievement_bonus_awards': len(_AWARDS),
+        'achievement_bonus_ignored': _AWARDS_IGNORED,
     }

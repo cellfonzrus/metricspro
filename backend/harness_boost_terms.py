@@ -168,7 +168,13 @@ TENANT_DEFS = (
 
 section("A. BYTE-IDENTICAL — resolve_terms / resolve_kpi_targets vs the retired inline code")
 for label, cfg in CONFIG_GRID:
-    check(f"A-terms  {label}", bt.resolve_terms(cfg), _retired_G(cfg or {}))
+    # EVERY RETIRED KEY, COMPARED KEY BY KEY — not the whole dict. The oracle is the pre-2026-10-05
+    # code and may never be "tidied" to include a term it never had, so a term added SINCE (mig 1160's
+    # `achievement_bonuses`) cannot appear in it; comparing dicts whole would force it to, which is how
+    # an oracle quietly becomes a mirror of the code it is meant to judge. The additions are named and
+    # pinned below (`A-keys`), so a term cannot slip in unasserted either.
+    _res = bt.resolve_terms(cfg)
+    check(f"A-terms  {label}", {k: _res[k] for k in _retired_G(cfg or {})}, _retired_G(cfg or {}))
     check(f"A-targets {label}", bt.resolve_kpi_targets(cfg, DEFS), _retired_KPI(cfg or {}, DEFS))
     check(f"A-targets(tenant defs) {label}",
           bt.resolve_kpi_targets(cfg, TENANT_DEFS), _retired_KPI(cfg or {}, TENANT_DEFS))
@@ -185,7 +191,10 @@ check("A-stored target wins over the definition default",
       bt.resolve_kpi_targets({"kpi_atu_target": 61}, TENANT_DEFS)["atu"], 61.0)
 check("A-unparseable target drops out",
       "atu" in bt.resolve_kpi_targets({"kpi_atu_target": "sixty"}, TENANT_DEFS), False)
-ok("A-keys unchanged", set(bt.resolve_terms({})) == set(_retired_G({})))
+check("A-keys: no retired term was dropped",
+      sorted(set(_retired_G({})) - set(bt.resolve_terms({}))), [])
+check("A-keys: the only terms added since the oracle are the declared ones",
+      sorted(set(bt.resolve_terms({})) - set(_retired_G({}))), ["achievement_bonuses"])
 ok("A-DEFAULTS agree with an empty resolve", all(
     bt.resolve_terms({})[k] == v for k, v in bt.DEFAULTS.items()))
 

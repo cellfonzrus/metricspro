@@ -109,6 +109,10 @@ def resolve_terms(cfg):
         'acc_target_on':    bool(cfg.get('acc_target_enabled', False)),
         'acc_target_pct':   cfg.get('acc_target_pct') or 0.10,
         'custom_spiffs':    cfg.get('custom_spiffs') or [],
+        # A list of ACHIEVEMENT AWARDS (mig 1161) — flat sums for reaching a level on a metric.
+        # Resolved, dated and judged by `achievement_bonus`; this home only carries the raw list so
+        # the engine has ONE place it reads a period's terms from.
+        'achievement_bonuses': cfg.get('achievement_bonuses') or [],
         'straight':         bool(cfg.get('straight_line', False)),
         't100':             int(cfg.get('tier_100_min_kpis') or 7),
         't75':              int(cfg.get('tier_75_min_kpis') or 5),

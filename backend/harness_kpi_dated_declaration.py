@@ -195,6 +195,13 @@ KPI_DEFS_READERS = {
     # declared none and is still scored on the built-in set). Its `period` is optional: the KPI
     # definitions editor asks for the whole set, the gate's picker asks for one month's.
     "list_carrier_kpi_metrics":  "the gate's KPI picker — the month being declared",
+    # SEVENTH, added with the achievement award (§COMMCALC-122). The SAVE validates that an award
+    # names a metric this tenant is measured on — the tenant's own vocabulary, never a house list
+    # (owner directive 2026-10-30). It passes NO period ON PURPOSE: an award may be declared now and
+    # start months from now, so the question is "is this one of your metrics at all", not "is it
+    # scored this month". `period=None` is exactly that question, and this is the one reader for
+    # which a period would be the defect.
+    "save_config":               "the award's write — is this one of the tenant's own metrics",
 }
 ok("c3 the readers of the KPI registry are exactly the declared ones",
    {fn for fn, _a in CALLS} == set(KPI_DEFS_READERS),

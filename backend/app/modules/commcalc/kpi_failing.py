@@ -215,6 +215,37 @@ def metric_in_force(effective_from=None, period=None):
     return asked >= start
 
 
+def period_within(effective_from=None, effective_to=None, period=None):
+    """Is `period` inside the window [effective_from .. effective_to]? -> True / False. PURE.
+
+    THE OTHER HALF OF `metric_in_force`, and it exists because a declaration with no END is a promise
+    about every month that will ever be. `boost_terms.config_in_force` deliberately CARRIES A
+    DECLARATION FORWARD into months nobody re-declared (§COMMCALC-109) — that is right for a RATE,
+    which stands until it is changed, and wrong for a ONE-MONTH AWARD, which would then be paid again
+    in January, February and forever. So a bounded declaration states its own last month and this is
+    the one place the bound is read.
+
+    Same arithmetic, same one home as `metric_in_force`: `device_history.period_sort_key`, never a
+    string compare ('December 2027' sorts BEFORE 'January 2027' as text while being eleven months
+    after it).
+
+    THE UNREADABLE CASES MIRROR `metric_in_force`, and the END is the strict one:
+      · no end, or an end nobody can place -> the window has no upper bound (an unplaceable date is
+        not evidence that the declaration has expired);
+      · an unreadable **period** asked about -> False, because a caller that cannot say which month it
+        is asking about must not be handed money whose answer depends on the month.
+    """
+    if not metric_in_force(effective_from, period):
+        return False
+    end = _dh.period_sort_key(effective_to) if str(effective_to or "").strip() else None
+    if end is None or end >= 10 ** 9:
+        return True                      # nobody ended it, or the date cannot be placed
+    asked = _dh.period_sort_key(period)
+    if asked >= 10 ** 9:
+        return False                     # a bounded declaration needs a month to be judged against
+    return asked <= end
+
+
 def defs_in_force(defs=None, starts=None, period=None):
     """The tenant's KPI definitions, minus any whose start date is after `period`. PURE, never raises.
 

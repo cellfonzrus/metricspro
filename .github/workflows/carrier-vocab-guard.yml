@@ -900,6 +900,7 @@ on:
       - "backend/harness_kpi_assessment_lock.py"
       - "backend/app/modules/commcalc/kpi_assessment.py"
       - "backend/harness_kpi_dated_declaration.py"
+      - "backend/harness_achievement_bonus.py"
       - "backend/harness_dlar_vs_platform.py"
       - "backend/harness_portal_cell.py"
       - "backend/app/modules/commcalc/portal_cell.py"
@@ -2623,6 +2624,9 @@ jobs:
       - name: Run the dated-KPI-declaration lock (when a KPI started counting has ONE home and the reader dereferences it; a period is compared through the period home and never as text; the money path asks which metrics were scored in the month it is calculating, so adding a metric cannot re-score a month already paid; the eighth metric is a tenant declaration scoring the rep's own count, never the carrier's trade-in paperwork — owner directive 2026-12-11, index §COMMCALC-119)
         working-directory: backend
         run: python3 harness_kpi_dated_declaration.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the achievement-award lock (a flat award for reaching a level is paid ONCE and after the tier, never inside the subtotal where the tier would halve it; its window is bounded at BOTH ends through the period home, because a declaration carries forward and one with no end is a promise about every month that will ever be; where a metric has a declared paying record the award is judged on that record and not on the carrier's score; it reaches the plan engine too; no metric, level, amount or month is spelled in code — owner directive 2026-12-11, index §COMMCALC-122)
+        working-directory: backend
+        run: python3 harness_achievement_bonus.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the feed-vs-transactions proof (every difference attributed to a counting definition, held undecidable behind a stale slice, or reported as the finding; absence is never zero on either side — owner 2026-09-27, index §19.31)
         working-directory: backend
         run: python3 harness_dlar_vs_platform.py | tee -a "$GITHUB_STEP_SUMMARY"
