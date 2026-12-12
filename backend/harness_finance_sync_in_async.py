@@ -225,7 +225,18 @@ EXPECTED_DELTA = {
     # default declares nothing, so `pl_spec_for` hands back the SHARED `PL_SPEC` object itself and
     # every snapshot is byte-identical. Locked both ways by harness_overhead_level_lines.py §6(c)
     # (no caller may go back to `coa.PL_SPEC`) and §7 (object identity with no declarations).
-    ENGINE: {"_narrate", "_assemble", "compute_and_store"},
+    # +`_prior_accum_ni` 2026-12-12 (§58.9, owner report *"they are all 3 different numbers for net
+    # income"*). RETAINED EARNINGS ACCUMULATED EVERY STORED ROW. This read deliberately takes EVERY
+    # month with no period filter, so a month stored under both period spellings — or recomputed,
+    # leaving the older row beside the new one — was ADDED TWICE into the opening balance. It now
+    # folds through `analysis.dedupe_latest`, the one home for "which stored row IS this month"
+    # (§19.50), and keeps verbatim any row whose period will not parse, so the read can never
+    # return LESS than before. MEASURED READ-ONLY ON PRODUCTION, all three tenants, every scope
+    # (724 pl rows, 84 scopes): NOT ONE scope's accumulation moves by a cent, because
+    # `compute_and_store` upserts one row per month and scope today. It is the guard for the
+    # duplicate-spelling shape PR #395 fixed in the writer and nothing had ever guarded in this
+    # reader. Locked by harness_one_net_income.py §K.
+    ENGINE: {"_narrate", "_assemble", "compute_and_store", "_prior_accum_ni"},
     RECON: {"_missed_days"},
     # get_pl (2026-09-26, index §4c): its body MOVED, unchanged, into the new `pl_single_month` (THE
     # single-month P&L read the month-range export loops); get_pl now returns it. JSON-identical for every
@@ -247,8 +258,20 @@ EXPECTED_DELTA = {
     #   `canonical_period(f"{y}-{m:02d}") == f"{_ACC_MONTHS[m]} {y}"` with no exception — so the
     #   label is identical and no figure is touched. Proven by
     #   backend/harness_period_one_spelling.py §I/§J and harness_period_gate_integration.py.
+    # +`_read`, `_consolidated_pl`, `_liabilities_due_impl`, `overview` 2026-12-12 (§58.9): all four
+    # are the SAME rewire and not one of them computes. "The newest stored statement of this scope
+    # for this month" had FIVE private copies in this repository; one of them (the executive
+    # dashboard's) read a period spelling the writer never stores, so its P&L panel had been empty
+    # on every month ever computed. The four here now dereference
+    # `statement_filter.scope_snapshot` / `scope_pl_totals`, whose body is this file's own
+    # `in_(period_keys) + order(computed_at desc) + dedupe_latest` read. `overview` additionally
+    # drops its private newest-per-scope loop for `analysis.dedupe_latest` and gains the two
+    # optional filter arguments of §58.10, which change nothing when absent. MEASURED LIVE, all
+    # three tenants x October 2026: `overview` returns the same consolidated figures and the same
+    # scope count as main (house −28,442.30 / 38 scopes, LuxeLink 576.53 / 30, third −26,054.79 / 3).
     AROUTER: {"compute", "run_due", "get_recon", "get_pl", "put_config",
-              "put_journal", "_account_narrative"},
+              "put_journal", "_account_narrative",
+              "_read", "_consolidated_pl", "_liabilities_due_impl", "overview"},
     PCOSTS: {"_anthropic_cost", "fetch_cost"},
     BROUTER: {"refresh_platform_costs"},
 }
@@ -281,7 +304,13 @@ ALLOWED_NEW = {
     #   read-only mount: `pl_single_month` is get_pl's former body (see EXPECTED_DELTA), `get_pl_range` loops
     #   it over _period.month_range in run_in_threadpool (`_run`) and books / writes nothing. Proven by
     #   backend/harness_pl_range.py; locked by backend/harness_pl_range_lock.py.
-    AROUTER: {"device_purchases", "device_payable", "pl_single_month", "get_pl_range", "get_pl_range._run"},
+    #   account/router.py +{_overview_filtered} 2026-12-12 (§58.10, owner report *"account module
+    #   should have the store picker and market filters"*). A read-only helper: it calls
+    #   `statement_filter.filtered_statement` — the mechanism the P&L page already uses — and
+    #   reshapes its answer for the hub. It books nothing, writes nothing, and is reached only when
+    #   the request carries a store or market, so every unfiltered response is byte-identical.
+    AROUTER: {"device_purchases", "device_payable", "pl_single_month", "get_pl_range", "get_pl_range._run",
+              "_overview_filtered"},
     #   account/coa.py +{chargeback_expense_by_store, opex_off_the_sheet, opex_off_the_sheet._bump}
     #   (2026-12-09, index §ACCOUNT-03.10, OWNER RULING *"The gross profit report should read the
     #   same way the other reports read to be on the same page"*). NOTHING NEW IS DERIVED and no
@@ -563,8 +592,22 @@ MONEY_MODULE_DELTA = {
 #   every other month's notes list is byte-identical, and `harness_contra_needs_a_cost_lock.py` §c
 #   fails the build if any P&L `notes` assignment in this module, engine.py or statement_engine.py
 #   stops merging them. No figure is read or written by the change.
+#   statement_filter.py +{scope_snapshot, scope_pl_totals} 2026-12-12 (§58.9) — THE one home for
+#   "the newest stored statement of one scope for this month", extracted from the read
+#   `filtered_statement` already performed inline and now dereferenced by the four readers named in
+#   EXPECTED_DELTA above. Both are READS: they select, order and fold, and assign no money.
+#   +{store_filter_keys} 2026-12-12 (§58.10) — the store-picker VOCABULARY: every spelling the org's
+#   roster offers for one store, read from `_org_store_vocabulary`, so the P&L, the Gross Profit
+#   report and the Account hub offer the same pickable stores instead of three different lists. It
+#   reads the roster and returns strings; no figure passes through it.
+#   `filtered_statement` changes with them: its own private consolidated read is replaced by
+#   `scope_snapshot` (same rows, same order), and a filter that BOUND NO STORE now returns
+#   `bound_nothing` with a sentence instead of a statement of zeros — the §58.10 ruling that a
+#   measured nothing is never published as $0.00. Measured live on three tenants: every filter that
+#   binds at least one store returns the same figures as main, to the cent.
     f"{MOD}/account/statement_filter.py": ({"aggregate", "filtered_statement"},
-                                           {"unbound_spellings"}),
+                                           {"unbound_spellings", "scope_snapshot",
+                                            "scope_pl_totals", "store_filter_keys"}),
 }
 for rel, (allowed, allowed_new) in MONEY_MODULE_DELTA.items():
     base_f, now_f = funcs(read_base(rel)), funcs(read_now(rel))
