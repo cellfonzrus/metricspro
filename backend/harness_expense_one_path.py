@@ -45,6 +45,7 @@ WHAT THIS HARNESS LOCKS:
 Run:  cd backend && python3 harness_expense_one_path.py
 """
 import ast
+import re
 import os
 import sys
 
@@ -308,8 +309,20 @@ ok("D7 …and goes through the ONE dedupe, never a private copy",
    "_analysis.dedupe_latest(" in _sf)
 ok("D8 no single-spelling period filter is left in the module",
    '.eq("period", period)' not in _sf and ".eq('period', period)" not in _sf)
+# D9 — RE-EXPRESSED 2026-12-12 (§58.9), NOT LOOSENED. It asserted the literal text
+# `eq("scope_key", "consolidated")` and `order("computed_at", desc=True)` somewhere in this module,
+# which answered *"did those two lines survive"* and not *"is the rule kept"* — and it reddened the
+# moment that read became the shared `scope_snapshot`, whose scope is an ARGUMENT (five private
+# copies of this read existed, one of them asking for a period spelling the writer never stores).
+# It now follows the mechanism: the consolidated skeleton comes from that home, and the home itself
+# widens to every spelling and takes the newest.
+_snap = re.search(r"def scope_snapshot\b[\s\S]*?(?=\ndef |\Z)", _sf)
 ok("D9 the line-skeleton read widens too, and takes the newest",
-   'eq("scope_key", "consolidated")' in _sf and 'order("computed_at", desc=True)' in _sf)
+   bool(_snap)
+   and 'scope_snapshot(' in _sf
+   and 'period_keys(' in _snap.group(0)
+   and 'order("computed_at", desc=True)' in _snap.group(0)
+   and 'dedupe_latest(' in _snap.group(0))
 # D10 — the module must keep NO second "freshest wins" rule of its own. This used to be asserted as
 # "the word `computed_at` does not appear above `filtered_statement`", which was a PROXY and stopped
 # measuring the rule the moment the per-store snapshot read was extracted into `store_snapshots` (its
@@ -317,8 +330,12 @@ ok("D9 the line-skeleton read widens too, and takes the newest",
 # §60). A proxy that reddens on a correct change and would also pass a hand-rolled `max(...)` written
 # below the split point is the §19.28 trap in both directions, so it now measures the rule itself:
 # exactly one dereference of the ONE dedupe, and no private newest-wins picking anywhere.
+# D10 — AND NOT A COUNT (§CORE-10). `== 1` went red the day a SECOND correct reader of this module
+# dereferenced the one dedupe, which is the opposite of the defect it guards. What matters is that
+# the rule has no second HOME here and no hand-rolled newest-wins picking anywhere.
 ok("D10 the module defines no second 'freshest wins' loop of its own",
-   _sf.count("dedupe_latest(") == 1
+   "dedupe_latest(" in _sf
+   and "def dedupe_latest" not in _sf
    and not any(t in _sf.replace(" ", "") for t in
                ("max(", "computed_at\"]>", "computed_at\")>", "key=lambdar:r[\"computed_at\"]",
                 "key=lambdar:r.get(\"computed_at\")")))
