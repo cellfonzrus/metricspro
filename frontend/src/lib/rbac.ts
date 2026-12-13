@@ -318,6 +318,8 @@ export const DATA_GRANTS: { key: string; label: string; help?: string }[] = [
     help: 'The 💵 Company Payout / Carrier Income tab of /commcalc/whatif — what the carrier / master-agent pays the COMPANY. DEFAULT-CLOSED — admin-only until granted; also rides "carrier_residual" when the tenant sets residual visibility to "permissioned".' },
   { key: 'closing_pick_any_employee', label: 'Daily closing — submit under another employee\'s name',
     help: 'Pick any employee on the daily closing form. When never set on a role, DM and above (market / region / company-wide scope) may, and store managers and reps submit under their own name only (backend closing/closer_pick.may_pick_any). Tick or untick to override per role.' },
+  { key: 'finance_statements', label: 'Finance — the books (P&L, balance sheet, cash flow, journal)',
+    help: 'The whole Accounts module: the P&L and its drill-downs, balance sheet, cash flow, the finance overview and its store/market filters, manual journal entries, the chart of accounts, inventory values, reconciliations, credit memos, device purchases/payable, franchise royalty and the cost/profit centres (backend account/router.require_finance_access). Also the books\' net income quoted on the Gross Profit report and the P&L panel of the commission dashboard — without it those keep every other column and say the one figure is withheld. DEFAULT-CLOSED — admin-only until granted, and a company-wide reporting scope does NOT grant it.' },
   { key: 'employee_pay_rates', label: 'Employee pay rates & gross pay',
     help: 'See pay-per-hour, gross pay and salary across payroll & workforce reports. Without it those columns are removed server-side.' },
 ]
@@ -340,12 +342,41 @@ export function isMasterAdminRole(role?: string | null, roleDisplay?: string | n
 // Frontend mirror of backend commcalc `_can_view_carrier_residual` — KEEP IN SYNC. Super-admins /
 // company-wide ('all') roles / admins always pass; otherwise the grant is honored under either the
 // `data` bucket (what the roles UI writes) or a `modules` key of the same name (backend also accepts it).
+// ── A REPORTING SCOPE IS NOT A PERMISSION (owner directive 2026-12-13, index §CORE-80) ───────────
+// MIRROR of backend `account/report_gates.SCOPE_IS_NEVER_A_GRANT` — KEEP IN SYNC (the lock
+// `harness_finance_read_needs_a_grant.py` fails the build if the two sides disagree).
+//
+// `scope` is the REPORTING SPAN — whose stores a role may report on. It was being read as a
+// permission, so every company-wide role passed every finance gate below having never been granted
+// one: measured 2026-12-13, 5 active non-admin logins across two tenants, on keys whose own help
+// text here already said "DEFAULT-CLOSED — admin-only until granted". The code did not keep the
+// promise this screen makes.
+//
+// LISTED, NOT GLOBAL, deliberately. Two grants legitimately default-OPEN for company-wide roles and
+// say so in their own help text (`carrier_commission_view`, `closing_pick_any_employee`), and the
+// same defect on the OTHER admin-only keys lives in each one's own module gate, not here. These are
+// the keys the finance module's gate owns, so these are the keys this file tightens.
+export const SCOPE_IS_NEVER_A_GRANT: string[] = [
+  'finance_statements', 'residual_per_sub', 'account_trends', 'company_valuation',
+]
+
 export function hasDataGrant(perms: Permissions, key: string): boolean {
+  // `isSuperAdmin` reads the `admin` MODULE, which is how an administrator is spelled on the client.
+  // It is deliberately wider than the server's test (which reads the role NAME and the super-admin
+  // column), because this mirror is a hint: an optimistic pass is answered by the backend's 403 and
+  // the lock note, while an optimistic REFUSAL would hide a page from someone entitled to it.
   if (isSuperAdmin(perms)) return true
-  if ((perms.scope || 'all') === 'all') return true
+  if (!SCOPE_IS_NEVER_A_GRANT.includes(key) && (perms.scope || 'all') === 'all') return true
   if (perms.modules?.[key]) return true
   if (perms.data?.[key]) return true
   return false
+}
+
+/** THE finance keys, in the order the Account module's own gate tries them: holding ANY one of a
+ *  page's keys opens it, so a role granted only `residual_per_sub` still reaches that one report
+ *  without being handed the whole module. */
+export function hasAnyDataGrant(perms: Permissions, keys: string[]): boolean {
+  return keys.some(k => hasDataGrant(perms, k))
 }
 
 // `cap` (optional) is a tenant CAPABILITY gate, separate from RBAC: the sidebar hides the item only when

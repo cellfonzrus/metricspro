@@ -1,15 +1,23 @@
-"""DEFAULT-CLOSED page-level DATA_GRANT gates for two finance REPORT surfaces (owner directive
-2026-07-29): **Residual per Subscriber** (`/accounts/residual-per-sub`) and **Trends — all metrics**
-(`/accounts/trends`). Neither had any page-level permission gate: every caller who could open the
-Accounts module could read them.
+"""DEFAULT-CLOSED page-level DATA_GRANT gates for the finance module — THE one answer to "who may
+read the books" (owner directives 2026-07-29 and 2026-12-13).
+
+Started as two report surfaces (**Residual per Subscriber**, **Trends — all metrics**), neither of
+which had any page-level permission gate. Extended 2026-12-13 (index §CORE-80) to the WHOLE module:
+`FINANCE_STATEMENTS` gates the P&L, balance sheet, cash flow, overview, journal, chart of accounts,
+reconciliations, royalty and the cost/profit centres, because 31 of the Account module's 35
+endpoints asked only `require_org` — which checks that an org id is non-empty and authorizes
+nobody.
 
 SAME SHAPE AS THE EXISTING `device_commission` GRANT — deliberately not a new pattern. Mirrors
 `commcalc/device_history.device_commission_allowed` + `commcalc/router._can_view_device_commission`:
 
     super_admin                                    -> allow
-    perms.scope == 'all'   OR  role == 'admin'     -> allow
+    role == 'admin'                                -> allow
     key in perms.modules   OR  perms.data[key]     -> allow
     else                                           -> DENY
+
+★ `perms.scope` IS DELIBERATELY NOT READ ★ (owner directive 2026-12-13) — it was, and it was the
+defect: a reporting SPAN was standing in for a PERMISSION. See SCOPE_IS_NEVER_A_GRANT below.
 
 DEFAULT-CLOSED. Unlike `carrier_residual` — which is only enforced when a tenant sets
 `residual_visibility='permissioned'`, i.e. effectively default-OPEN — these two keys restrict the
@@ -40,13 +48,39 @@ ACCOUNT_TRENDS = "account_trends"
 # always); deliberately NOT bundled under account_trends, so a charts grantee does not silently
 # see a company valuation.
 COMPANY_VALUATION = "company_valuation"
+# THE BOOKS (owner directive 2026-12-13): the P&L, balance sheet, cash flow, overview, journal,
+# chart of accounts, reconciliations, royalty and cost/profit centres — every figure the Account
+# module serves. Default-closed and ADMIN-ONLY until an admin ticks it on a role, which is the
+# directive word for word: *"this is only limited to the admin right now for all companies"*.
+# ONE key for the whole module deliberately: the owner asked for one answer to "who may see
+# finance", and a taxonomy he did not ask for is a taxonomy nobody maintains.
+FINANCE_STATEMENTS = "finance_statements"
 
 # Human labels used in the 403 message (the message always NAMES the permission the caller needs).
 REPORT_LABELS = {
     RESIDUAL_PER_SUB: "Residual per Subscriber",
     ACCOUNT_TRENDS: "Trends (all metrics)",
     COMPANY_VALUATION: "Company valuation",
+    FINANCE_STATEMENTS: "Finance (P&L, balance sheet, cash flow, journal, royalty)",
 }
+
+# ★ A REPORTING SCOPE IS NOT A PERMISSION ★ (owner directive 2026-12-13, measured defect)
+#
+# `grant_allowed` used to pass any caller whose role carried `perms.scope == 'all'`. That key is the
+# REPORTING SPAN — *whose* stores a role may report on — and it was standing in for *which* numbers
+# a role may read. Measured read-only across four tenants on 2026-12-13: 5 active non-admin logins
+# (one `executive`, two `accountant`, two `market_manager`) passed every gate in this module having
+# never been granted one, and each of those keys' own help text in `rbac.ts` already claimed
+# "DEFAULT-CLOSED — admin-only until granted". The code did not keep the promise the screen made.
+#
+# EVERY KEY THIS MODULE GATES IS A FINANCE KEY, so the rule is stated once for the module rather
+# than as a per-key exception list: scope is never a grant here, and a key added later inherits the
+# rule instead of having to remember it. Roles that legitimately default-open for company-wide
+# callers (`carrier_commission_view`, `closing_pick_any_employee`) are NOT gated here and are
+# untouched — they live in their own modules' gates.
+#
+# NOT A WIDENING: nothing that was refused becomes allowed. The only movement is refusal.
+SCOPE_IS_NEVER_A_GRANT = True
 
 
 def grant_allowed(caller, key):
@@ -61,7 +95,9 @@ def grant_allowed(caller, key):
     if caller.get("super_admin"):
         return True
     perms = caller.get("perms") or {}
-    if (perms.get("scope") == "all") or ((caller.get("role") or "").lower() == "admin"):
+    # ★ SCOPE DELIBERATELY NOT READ ★ — see SCOPE_IS_NEVER_A_GRANT above. Only the role itself and an
+    # explicit grant pass; `perms.scope` is a reporting span and says nothing about permission.
+    if (caller.get("role") or "").strip().lower() == "admin":
         return True
     if key in (perms.get("modules") or []):
         return True
@@ -111,3 +147,35 @@ def require_report_grant(authorization, keys, report=None):
     names = " or ".join("'%s'" % k for k in ks) or "the required"
     raise HTTPException(403, f"{label} is restricted — you need the {names} data permission on your "
                              f"role (admin-only by default). Ask an admin to grant it on your role.")
+
+
+# ── the books: one call every finance read makes ─────────────────────────────────────────────────
+def can_view_finance(authorization):
+    """May this caller read the Account module's figures? DEGRADES CLOSED on any error."""
+    return can_view_report(authorization, (FINANCE_STATEMENTS,))
+
+
+def require_finance(authorization, what=None):
+    """Raise 403 unless the caller holds `finance_statements`. THE one call every finance read makes,
+    at the top of the endpoint, right after `require_org` — so "who may read the books" has one
+    answer and a new finance endpoint cannot invent a second one."""
+    return require_report_grant(authorization, FINANCE_STATEMENTS,
+                                report=what or REPORT_LABELS[FINANCE_STATEMENTS])
+
+
+def require_finance_dependency():
+    """THE gate as a FastAPI ROUTER-LEVEL dependency, for a router whose every route is finance.
+
+    Declared once on `APIRouter(..., dependencies=[...])`, it reaches every route under that router
+    including ones added later — which is why the royalty / cost-centre router uses this shape
+    rather than 21 copies of the same call. A router that also serves a cron entrypoint or a
+    declared-public path must NOT use it (the dependency cannot be excused per route); those call
+    `require_finance` in the endpoints that need it, as `account/router.py` does.
+    """
+    from fastapi import Header
+
+    def _finance_grant_required(authorization: str = Header(default="")):
+        require_finance(authorization)
+
+    return _finance_grant_required
+

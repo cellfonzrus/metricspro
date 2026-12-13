@@ -26207,6 +26207,24 @@ async def get_gp_report(period: str, view: str = "store", market: str = "", auth
     client = sb()
     result = _compute_gp(client, org_id, period, market="")   # full (unfiltered) so the snapshot is complete
     _write_gp_snapshot(client, org_id, period, result)   # snapshot stays company-complete
+    # THE BOOKS' NET INCOME IS A FINANCE READ, WHEREVER IT IS PRINTED (owner directive 2026-12-13,
+    # index §CORE-80). §58.9 quotes the Account module's own net income on this page; this report is
+    # otherwise a sales and commission surface a store manager legitimately uses, so the grant gates
+    # THE FIGURE and not the report — an ungranted caller keeps every column computed here and is
+    # told the one number is withheld. Applied AFTER the snapshot write on purpose: a stored
+    # snapshot must not depend on who happened to open the page.
+    try:
+        from app.modules.account import report_gates as _gp_rg
+        if not _gp_rg.can_view_finance(authorization):
+            from app.modules.commcalc import gp_report as _gp_wh
+            _gp_wh.withhold_net_income(result)
+    except Exception as _rge:   # the gate itself failing must WITHHOLD, never publish
+        print(f'WARN gp net income withheld, the finance gate could not answer: {_rge}')
+        try:
+            from app.modules.commcalc import gp_report as _gp_wh
+            _gp_wh.withhold_net_income(result)
+        except Exception:
+            pass
     # Per-store NET PROFIT target (default $10,000) + attainment (mig 855). Defaults to 10000 when the
     # column isn't applied yet, so the goal + attainment show immediately.
     try:
@@ -36903,7 +36921,8 @@ async def team_snapshot(period: str, authorization: str = Header(default=""),
 
 
 @router.get("/exec-overview/{period}")
-def exec_overview(period: str, org_id: str = ORG_ID):
+def exec_overview(period: str, authorization: str = Header(default=""),
+                  org_id: str = ORG_ID):
     """Owner/exec single-pane: headline tiles + a store leaderboard, rolled up from the per-rep
     coaching aggregation (commissions paid / at-risk / chargebacks / flags / reps below tier).
 
@@ -36945,16 +36964,32 @@ def exec_overview(period: str, org_id: str = ORG_ID):
     # with no ordering meant that on a month carrying both spellings the vintage shown was row
     # order. §19.47's class in the reader §19.47 never reached. The one home reads every spelling
     # and takes the freshest; `None` means the books have not been computed, which stays an absence.
+    #
+    # AND IT IS A FINANCE READ (owner directive 2026-12-13, index §CORE-80): revenue, gross profit
+    # and net income for the whole company are exactly what the grant is about. An ungranted caller
+    # keeps every commission tile on this dashboard and gets `pl_withheld`, which the panel renders
+    # as a sentence naming the permission — never an empty panel, which would read as "no books".
     pl = {}
+    pl_withheld = False
     try:
-        from app.modules.account import statement_filter as _sf
-        _t = _sf.scope_pl_totals(sb(), org_id, cperiod, 'consolidated')
-        if _t:
-            pl = {'revenue': _t.get('revenue'), 'gross_profit': _t.get('gross_profit'),
-                  'net_income': _t.get('net_income'), 'computed_at': _t.get('computed_at')}
-    except Exception:
-        pass
-    out = {"period": period, "pl": pl,
+        from app.modules.account import report_gates as _ex_rg
+        pl_withheld = not _ex_rg.can_view_finance(authorization)
+    except Exception as _exe:
+        print(f'WARN exec-overview P&L withheld, the finance gate could not answer: {_exe}')
+        pl_withheld = True          # a gate that cannot answer withholds
+    if not pl_withheld:
+        try:
+            from app.modules.account import statement_filter as _sf
+            _t = _sf.scope_pl_totals(sb(), org_id, cperiod, 'consolidated')
+            if _t:
+                pl = {'revenue': _t.get('revenue'), 'gross_profit': _t.get('gross_profit'),
+                      'net_income': _t.get('net_income'), 'computed_at': _t.get('computed_at')}
+        except Exception:
+            pass
+    out = {"period": period, "pl": pl, "pl_withheld": pl_withheld,
+           "pl_withheld_note": ("Revenue, gross profit and net income are not shown because your "
+                                "role does not hold the 'finance_statements' data permission — ask "
+                                "an admin to grant it on your role." if pl_withheld else ""),
            "tiles": {"commissions_paid": round(sum(r.get('final_payout') or 0 for r in reps), 2),
                      "commission_at_risk": s.get('total_at_risk', 0),
                      "chargebacks_deducted": s.get('total_chargebacks', 0),

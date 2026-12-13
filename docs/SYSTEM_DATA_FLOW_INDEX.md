@@ -291,6 +291,7 @@ Primary code homes:
 | CORE-77 | **A sign-in form may not name one tenant** | Owner 2026-12-11, verbatim: *"By default is somebody wants to log in it shows you@cellfonzrus.com as a placeholder infor, it should not show cellfonzrus - it should show your email address"*. The web login screen's email field printed the HOUSE org's own domain on the one page read by every tenant's staff before anyone has identified themselves — and the same literal had a second copy on the clock-in portal's sign-in. THE CLASS: an example value in an AUTH form is copy shown to every tenant, so it may never carry one tenant's words — the 2026-10-30 "a declared vocabulary is a required argument, never a house default" directive with one extra turn, because a sign-in screen CANNOT ask the org (nobody is identified yet), so the only correct copy is tenant-neutral. Seven auth email fields across four surfaces (web login x3, clock-in portal x2, sign-up, the Expo app) now dereference ONE constant per package — `frontend/src/lib/auth-copy.ts` and, because the Expo app is a separate npm package with no monorepo resolution, `mobile/src/lib/auth-copy.ts`, whose words the lock asserts identical. Locked by `frontend/src/lib/__tests__/auth-email-placeholder.test.ts` in the existing `frontend-tests` job: every auth email field must carry NO placeholder literal, the surfaces must exist, the field count is floored at seven, and repo-wide no placeholder may spell a domain this platform operates — that needle DERIVED from the public legal pages' `mailto:` addresses rather than listed, so RULE TWO holds and a new tenant needs no edit. Plus a render test on the real login page, because a source sweep cannot prove the field renders. ★ The lock's own first draft matched `<input[^>]*>`, and the `>` of each `onChange={e => …}` closed the match, so it reported every field as having no placeholder at all. |
 | CORE-78 | **A helpdesk ticket read asks the token whose ticket it is — "am I a manager" is never a query parameter** | Found from OUTSIDE by the daily adversarial access probe (§CORE-42, run 346, 2026-12-11, module `helpdesk`), whose own verdict was CLEAN — 115 probes, 0 findings — with the defect sitting in the blast-radius question after it. MEASURED on production as two real confined NY LOGISTICS sales reps (the Manan shape): of 16 helpdesk collection reads, 14 were refused at the door by `rep_surface` with `not_your_access` and **two answered** — `GET /helpdesk/config/bootstrap` (the tenant's ticket vocabulary, correct) and `GET /helpdesk/tickets`, which also answered `?agent=true` with 200, and the by-id reads `GET /helpdesk/tickets/{tid}` and `/tickets/{tid}/attachments/{aid}/url` answered **404 "ticket not found"** — the handlers ANSWERING, not refusing. **THE CLASS, and it is §CORE-72's four days on:** a person-keyed read learns whose person it is from the TOKEN, and whether the caller is a manager is the server's question. Helpdesk asked the BROWSER both: `agent` decided whether the `requester_email` bound was applied at all and `requester` decided whose rows to bind to, both arriving in the query string, with the frontend computing the first in the browser (`const isAgent = (permissions?.scope || 'all') !== 'self'`) — security-checklist item 3 inverted. The module's own docstring conceded it and deferred the fix. **NOT ONE of the 9 ticket-keyed handlers took the `authorization` parameter**, so none of them could ask. ONE HOME `app/modules/helpdesk/caller.py`, dereferencing `core.ai_gate.resolve_caller` and §6j `role_is_self_scoped` and re-deriving neither; it answers **two** separate facts because the BOUND and the FILTER are two facts — `authority` (the server alone, asked by every by-id read and write, so a browser that omits `agent=true` cannot lock a manager out) and `is_agent` (authority AND the client's word, which shapes the view). A tenant isolation note measured the same day: `org_id` as a query param and `X-Active-Org` are BOTH pinned by `TenantScopeMiddleware` on production, so nothing crossed a tenant — the handler asked nothing, and was saved by another layer, which is §CORE-71's class. Locked by `harness_helpdesk_ticket_identity.py` (79 checks, with a negative control), which caught `create_ticket` and `escalate_ticket` that the author had missed. Regressions: `tests/integration/test_helpdesk_ticket_asks_whose_ticket.py` (29) + `tests/unit/test_helpdesk_caller_identity.py` (9); 19 of them red before the fix. |
 | CORE-79 | **An audited row names the REAL HUMAN the server resolved — not the browser's word, not the person being impersonated** | Found from OUTSIDE by the daily adversarial access probe (§CORE-42, run 347, 2026-12-12, module `hr`), whose own verdict was CLEAN — 185 probes, 0 findings — with the defect again in the blast-radius question after it: every HR read refused correctly, so the next question was what those surfaces RECORD. **`POST /hr/onboarding/employee/{id}/advance` with `{"actor": "Somebody Else"}` wrote exactly that into `storeops.onboarding_event.actor`**, and the screen prints it back as *by {e.actor}*. The browser COMPUTED the actor (`actor: user?.full_name || user?.email || 'HR'`) and the server wrote it down — security-checklist item 3 (never trust the frontend) and item 12 (log admin actions) at the same time. So the HR history of who verified a hire's documents, who **OVERRODE A COMPLIANCE BLOCK** and who deleted a signed form was attacker-typed text, in the one record an audit or a dispute would read. **THE CLASS: "who did this" had THREE answers and none was reliably the human who acted** — HR's claim; `commcalc/router._caller_uid`, §19.34's own declared one home, which resolved the EFFECTIVE identity, so under admin *view as employee* every money-config save, appeal and payout record was stamped with the IMPERSONATED EMPLOYEE (`core/router._uid_from_token`'s own docstring had already said the audit trail must take `_real_uid_from_token`: the rule was declared and the one home did not follow it); and `core/onboarding._actor`, a third private resolution. Meanwhile `tenant_middleware._set_actor` has published the verified real login on every authenticated path since 2026-08-09 and **exactly one consumer read it**. ONE HOME `app/core/acting_actor.py` (`caller_uid`, `audited_actor`): the published real human first, `_real_uid_from_token` as the in-process fallback, a uid or None and NEVER a sentinel (§19.34 kept whole), the only non-uid value being a label the ROUTE chose in code for the case where no human resolves at all (the public onboarding token portal, cron, automation) — and `claimed=` accepts the request's value **only to ignore it**, so a call site names what it used to trust. **THE SIBLINGS, found by the lock and fixed in the same PR: 31 sites in 8 modules** — HR's 20 audit call sites behind the `_log_event` chokepoint plus `verified_by`/`uploaded_by`/`returned_by`, `commcalc.management_incentive_plan.updated_by`, a payout approval's `decided_by`, four `targets` saves where `body.updated_by or _caller_uid(...)` let **the claim WIN over the server's own answer**, payroll expense + tax config, a store document's `uploaded_by`, the **DM cash verification's** `verified_by`, a store visit's sign-off, helpdesk's `actor` QUERY PARAM on `ticket_events` and the escalation comment's author. EXCUSED BY NAME, with the reason: `storevisit.signoff`'s `payload.who` is a ROLE SELECTOR ('rep'/'dm'), and `approvals/engine`, `approvals/adapters/remediation` and `vision/retention._audit` are plain functions whose callers already pass a server-resolved identity. ★ NO LOCKOUT ★: the stored value became a uid, so the three HR reads that print it render through the EXISTING display one home, `core/actors.label_rows` (added there, not copied). Locked by `harness_audit_actor_one_home.py` (25 checks, 12 planted controls, in the existing *Actor columns get a UUID or NULL* job) — ★ **the lock found 19 of the 31 sites and caught one shape its own author had missed**: a request attribute parked in a local and written to a dynamically-named column (`upd[f"{pre}_signed_by"] = name`), invisible to any key-name scan. `harness_actor_uid_lock.py` §19.34 went red on the move and its REACHABILITY was repaired, never its expectation (its stub named only `_uid_from_token`, so the new indirection would have been unexercised). Regressions: `tests/unit/test_an_audit_row_names_the_real_human.py` (10) + `tests/integration/test_an_audit_row_names_the_real_human_endpoint.py` (14, three tenants), 5 of them red before the fix. **HONEST LIMIT: the forgery was reproduced through the real app and the real middleware over the database double, never against production — writing a forged audit row to a live tenant is a write, and the probe may not.** |
+| CORE-80 | **A finance read asks for a finance permission — and a reporting scope is not one** | OWNER DIRECTIVE 2026-12-13, verbatim: *"The access to finance should be limited to the people who are allowed for the role access. Nobody else can see that. Also, this is only limited to the admin right now for all companies. If there is anybody else, get them out of it right away."* Raised on the open question left by §58.9/§58.10. **TWO DEFECTS, measured read-only across four tenants.** (1) **31 of the Account module's 35 endpoints had no permission check at all** — the P&L, balance sheet, cash flow, journal, chart of accounts, inventory values, reconciliations, credit memos, device purchases/payable and the overview asked only `require_org`, whose body is `if not org_id: raise HTTPException(400)` — a check that a string is non-empty, which authorizes nobody; the 21 royalty / cost-centre endpoints (one of them a P&L by cost centre) asked only the TENANT's `require_module("royalty")`, which answers *does this company have the module* and never *may this person read it*. Reps were refused by `RepSurfaceMiddleware`, so reps were never the exposure — **managers were: 24 active non-admin logins** could read the books (6 house, 17 LuxeLink, 1 fourth tenant). (2) **`report_gates.grant_allowed` passed any role carrying `perms.scope == 'all'`** — that key is the REPORTING SPAN, whose stores a role may report on, standing in for a permission. Nine non-admin roles carry it; **5 active logins** (`executive` house, `accountant` + `market_manager` LuxeLink) passed every finance gate having never been granted one, and **each of those keys' own help text in `rbac.ts` already promised "DEFAULT-CLOSED — admin-only until granted"** — the screen made a promise the code did not keep. **THE CLASS: a scope says WHOSE numbers, a grant says WHICH numbers**, and it hides because a company-wide role usually IS entitled, so the wrong rule gives the right answer until somebody's span widens for an unrelated reason. **THE FIX IS ONE GATE**: `account/router.require_finance_access(org_id, authorization, keys=())` replaces `require_org` and is dereferenced by all 33 call sites (never 33 copies of a decision), `keys` letting ANY of several grants pass so the four reports with a narrower key keep it; the royalty router declares `report_gates.require_finance_dependency()` on the `APIRouter` itself so a route added later inherits it; `grant_allowed` reads no scope at all. **THE BOOKS' FIGURE QUOTED ON A COMMISSION SCREEN IS WITHHELD, NOT ZEROED** — §58.9 quotes net income on the Gross Profit page and the commission dashboard, both surfaces a store manager legitimately uses, so **the gate is on the FIGURE, not on the report**: `gp_report.withhold_net_income` is a PURE fold applied on the way OUT (after the snapshot write, so a stored snapshot never depends on who opened the page) and `net_income_basis` gains a **fourth answer** — a figure / not computed / not read / ***this caller may not see it***, which is none of the first three and certainly not 0.00. Front end: `SCOPE_IS_NEVER_A_GRANT` mirrors the key set (compared by the lock as a SET, never a count), `finance_statements` is registered in `DATA_GRANTS` so an admin can tick it, and ONE layout gates all 17 pages of the Accounts group. **MEASURED LIVE ON ALL FOUR TENANTS through the real handlers**: admin 200 with the real figure (house −28,442.30 · LuxeLink 576.53 · Vzone −26,054.79 · fourth tenant `None`, an absence and never a zero), a `scope: 'all'` role 403, a role with the key ticked 200 with the identical figure, and the GP report's own `net_profit` byte-identical for a granted and an ungranted caller. **WHO LOSES WHAT, stated rather than discovered later:** 17 admin logins keep everything; 5 non-admin logins lose the four previously-gated reports and the 24 manager logins lose the rest of the module — each one tick on the Roles screen to restore. Locked by `harness_finance_read_needs_a_grant.py` (33 checks, its own CI job), whose §M7–M11 **derive the route list from the router** rather than keeping one by hand and excuse exactly two routes in writing (the cron entrypoint, the liveness probe) with §M10 failing if an excuse goes stale; proven red four ways. **NOT SWEPT IN, and reported to the owner as an open ask: ten other `DATA_GRANTS` keys carry the same defect** (`device_commission`, `imei_rebates`, `ma_handset_cogs`, `device_cost_recon`, `statement_held`, `customer_360`, `customer_360_financial`, three `whatif_*`), same blast radius of five logins — the directive is about finance, and taking access away on an unrelated screen unasked is not his instruction. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -28421,6 +28422,7 @@ status word rather than a blank that reads as nil.
 | CORE-77 | core |
 | CORE-78 | core, helpdesk |
 | CORE-79 | core, hr, commcalc, helpdesk, storeops, closing, storevisit |
+| CORE-80 | account, commcalc, core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -30455,6 +30457,7 @@ comparison nobody asked for would read as a judgement the report never made.
 | "what did this store of OURS earn this month" | `account/statement_filter.store_snapshots` (§19.50's deduped read) + `analysis.pl_totals` (§4) — and §60's spiff-impact prep held that LOOP INLINE | the loop moved to **`statement_filter.store_pl_totals`**, beside the read it is made of, with the store key INJECTED; the spiff endpoint now dereferences it. Two copies deleted to one. |
 | "which stored statement IS this month's, for one scope" (§58.9) | FIVE private copies — the P&L / BS / CF page reads, the narrative banner, the liabilities tie-out, and `commcalc`'s exec-overview, whose copy asked for a period spelling the writer never stores and showed an EMPTY P&L panel on a complete tenant | **`statement_filter.scope_snapshot`** (every spelling via `_period.period_keys`, freshest via `analysis.dedupe_latest`) + **`scope_pl_totals`** (that snapshot through `analysis.pl_totals`, or None when the books are not computed). All five dereference it; the Gross Profit report quotes it as its net income. |
 | "which stores may this org's pickers offer, and which spellings name each one" (§58.10) | THREE private copies, each built from something different — the P&L's from this month's stored statements (29), the Gross Profit page's from this report's own rows (31), and the Account module had none at all; the GP page then matched a pick against its rows by LEADING STREET NUMBER | **`/core/filter-options`** for the option roster on all three pages, through the shared `<StandardFilterBar>` cascade, + **`statement_filter.store_filter_keys`** for the key space (every spelling of one store, from the one union index). GP rows carry their own `filter_keys`; the Account hub filters through `filtered_statement`, the P&L's own read. |
+| "may this caller read this tenant's finance figures" (§CORE-80) | NO COPY AT ALL on 31 of the Account module's 35 endpoints and all 21 royalty / cost-centre ones — they asked only `require_org`, whose body checks that an org id is a non-empty string and authorizes nobody, or only the TENANT's module entitlement. On the four that WERE gated, the decision read `perms.scope == 'all'` — the REPORTING SPAN (whose stores a role may report on) standing in for a permission. Measured read-only on four tenants: 24 active non-admin logins could read the books, and 5 more passed the gated reports having never been granted them | **`account/router.require_finance_access`**, dereferenced by all 33 Account routes (two excused in writing: the cron entrypoint and the liveness probe), and **`report_gates.require_finance_dependency()`** declared on the royalty router itself so a route added later inherits it. One key, `finance_statements`, default-closed and admin-only until ticked; `grant_allowed` no longer reads a scope at all. The two commission screens that QUOTE the books' net income withhold the figure through `gp_report.withhold_net_income` and say so — the gate is on the figure, not on the report. |
 | "what part of a statement's revenue is these lines" | `analysis._line_amount`, private | made public as `analysis.pl_revenue_lines_total` — never a second walk of a statement payload |
 | "which month's figures are these, and when were they computed" | the same read's `computed_at` | returned with the figures, and `computed_at_label` is the one wording both callers show |
 | a per-store P&L recompute | `statement_engine.statement(scope="store:…")` | **deliberately NOT used** — it rebuilds every input per call, so one call per picked store would recompute our whole business to fill a column. The STORED snapshot is the figure the Finance hub already published. |
@@ -67711,6 +67714,150 @@ the fix. It was **never reproduced against production**, because writing a forge
 tenant's history is a WRITE and the probe may not make one (§CORE-42). What production measured is that
 every HR read refuses correctly; the forgery itself is code-proved and test-proved, not measured live.
 
+
+## §CORE-80 A FINANCE READ ASKS FOR A FINANCE PERMISSION, AND A REPORTING SCOPE IS NOT ONE (owner directive 2026-12-13)
+
+OWNER DIRECTIVE 2026-12-13: *"The access to finance should be limited to the people who are allowed
+for the role access. Nobody else can see that. Also, this is only limited to the admin right now for
+all companies. If there is anybody else, get them out of it right away."*
+
+Raised when §58.9/§58.10 (PRs #912, #913) were reported live and the open question on `GET
+/account/overview/{period}` — which carried only `require_org` — was put to the owner.
+
+### §CORE-80.1 What was measured, read-only, before a line was written (four tenants, 2026-12-13)
+
+TWO DEFECTS, not one, and the second is the class.
+
+**(1) MOST FINANCE READS HAD NO PERMISSION CHECK AT ALL.** 31 of the Account module's 35 endpoints
+asked only `require_org`, whose whole body was `if not org_id: raise HTTPException(400)`. That
+checks a string is non-empty and **authorizes nobody**. The P&L, the balance sheet, the cash flow,
+the journal, the chart of accounts, inventory values, the reconciliations, credit memos, device
+purchases and payable, the overview and its new store/market filters — all of them. The 21
+royalty / cost-centre endpoints asked only the TENANT's module entitlement (`require_module`),
+which answers *does this company have the module*, never *may this person read it*; one of them is
+a P&L by cost centre.
+
+Sales reps are refused by `RepSurfaceMiddleware` (confinement is `scope == 'self'` or a declared
+`people_visibility == 'self'`), so they were never the exposure. **Managers were.** Measured against
+`storeops.app_users` × `storeops.roles`: **24 active non-admin logins** could read the books through
+the API — 6 at the house org (2 district_manager, 1 executive, 1 regional_manager, 2 store_manager),
+17 at LuxeLink (2 accountant, 2 district_manager, 2 market_manager, 11 store_manager), 1 at the
+fourth tenant.
+
+**(2) A REPORTING SCOPE WAS BEING READ AS A PERMISSION.** On the four endpoints that WERE gated,
+`report_gates.grant_allowed` passed any caller whose role carried `perms.scope == 'all'`:
+
+```python
+if (perms.get("scope") == "all") or ((caller.get("role") or "").lower() == "admin"):
+    return True
+```
+
+***`scope` IS THE REPORTING SPAN — WHOSE STORES A ROLE MAY REPORT ON. IT HAS NEVER SAID WHICH
+NUMBERS A ROLE MAY READ.*** Nine non-admin roles across the four tenants carry `scope: 'all'`, and
+five active logins sit on three of them: `executive` (house), `accountant` and `market_manager`
+(LuxeLink). Each passed every finance gate having never been granted one — and **every one of those
+keys' own help text in `rbac.ts` already said "DEFAULT-CLOSED — admin-only until granted"**. The
+screen made a promise the code did not keep. `support_agent` (house, `scope: 'all'`, whose only
+modules are notify / support / helpdesk) passed the finance gate too.
+
+*A SCOPE SAYS WHOSE NUMBERS; A GRANT SAYS WHICH NUMBERS. One standing in for the other is the class,
+and it hides because a company-wide role usually IS entitled — so the wrong rule gives the right
+answer until the day somebody's span is widened for an unrelated reason.*
+
+### §CORE-80.2 The fix — ONE gate, asked by every finance read
+
+- **`account/report_gates.FINANCE_STATEMENTS = "finance_statements"`** — the module's own key:
+  default-closed, **admin-only until an admin ticks it on a role**, which is the directive word for
+  word. ONE key for the whole module deliberately — the owner asked for one answer to "who may see
+  finance", and a taxonomy he did not ask for is a taxonomy nobody maintains.
+- **`grant_allowed` no longer reads `perms.scope` at all** (`SCOPE_IS_NEVER_A_GRANT`). Stated once
+  for the module rather than as a per-key exception list, because **every key this module gates is a
+  finance key**, so a key added later inherits the rule instead of having to remember it. Nothing
+  that was refused becomes allowed: the only movement is refusal.
+- **`account/router.require_finance_access(org_id, authorization, keys=())`** replaces
+  `require_org` — ONE gate, dereferenced by all 33 call sites, not 33 copies of a decision.
+  `keys` names the grant(s) that satisfy it, ANY one passing, so the four reports that already
+  carried a narrower key (`residual_per_sub`, `account_trends`, `company_valuation`) keep it and a
+  role granted only the narrow key still opens exactly its own report.
+- **The royalty / cost-centre router declares the gate on the `APIRouter`**
+  (`report_gates.require_finance_dependency()`), beside its existing `require_module("royalty")`.
+  Two gates answering two different questions: the TENANT's entitlement and the CALLER's permission.
+  At the router, so a route added later inherits it.
+- **The books' net income quoted on a COMMISSION screen is withheld, not zeroed.** §58.9 quotes the
+  Account module's net income on the Gross Profit page and the commission dashboard's P&L panel.
+  Those are sales/commission surfaces a store manager legitimately uses, so ***THE GATE IS ON THE
+  FIGURE, NOT ON THE REPORT***: `gp_report.withhold_net_income` is a PURE fold applied on the way
+  OUT (after the GP snapshot is written, so a stored snapshot never depends on who opened the page),
+  and `net_income_basis(..., finance_permitted=False)` gives the basis a **fourth answer** —
+  a figure / the books have not been computed / the books were not read on this request /
+  ***this caller may not see it***. `exec_overview` publishes `pl_withheld` + a sentence rather than
+  an empty panel, because an empty panel reads as "no books".
+- **Front end:** `rbac.ts` gains `SCOPE_IS_NEVER_A_GRANT` (the mirror, key-set compared by the lock),
+  `hasAnyDataGrant`, and a `finance_statements` row in `DATA_GRANTS` so an admin can tick it. ONE
+  layout — `(platform)/accounts/layout.tsx` — gates all 17 pages of the group, for the same reason
+  the royalty router gates at the router. The mirror stays deliberately LENIENT (an optimistic pass
+  is corrected by the server's 403 and the lock note; an optimistic refusal would hide finance from
+  the people who own it).
+
+### §CORE-80.3 Measured live on all four tenants, through the real handlers
+
+| caller | `GET /account/pl` | `GET /account/overview` | GP `net_income_pl_basis` | exec P&L panel |
+|---|---|---|---|---|
+| `admin` | 200, the real figure | 200, same figure | quoted, 29 of 31 stores | the figure |
+| `executive` (`scope: 'all'`) | **403** | **403** | — | — |
+| role with the key ticked | 200, identical figure | 200, identical figure | quoted | the figure |
+| `store_manager` | 403 | 403 | **withheld**, 0 of 31 rows | **withheld** |
+
+House −28,442.30 · LuxeLink 576.53 · Vzone −26,054.79 · fourth tenant `None` (no October statement —
+an absence, never a zero). ***The GP report's OWN `net_profit` is byte-identical for a granted and an
+ungranted caller*** (−10,757.2985 house, 25,451.79 LuxeLink): only the quoted figure moves.
+
+**WHO LOSES WHAT, stated rather than discovered later:** 17 admin logins keep everything. Five
+non-admin logins lose the four previously-gated reports (`executive` ×1 house; `accountant` ×2 and
+`market_manager` ×2 LuxeLink), and the 24 manager logins above lose the rest of the module. Every
+one is one tick on the Roles screen to restore, and under the directive they are out until an admin
+puts them back deliberately.
+
+### §CORE-80.4 The lock
+
+`backend/harness_finance_read_needs_a_grant.py` **§M (33 checks)**, its own CI job. §M0 is the
+subject's own existence — **and the subject is the NAME, not the module**: on `main` `report_gates`
+imports perfectly well and simply has no `FINANCE_STATEMENTS`, so an import-only M0 passes and every
+later check RAISES. *A lock must FAIL, not raise.*
+
+§M7–M11 **derive the route list from the router itself**, never a hand-kept list: a hand list answers
+"are the routes I remembered gated", reading the router answers "is the module gated". Two routes are
+excused with written reasons — `run_due` (a cron entrypoint authenticated by the notify secret; a
+scheduler holds no role to grant, §CORE-59) and `health` (a liveness probe serving no tenant data) —
+and §M10 fails if an excused name stops naming a route, so the excuse cannot go stale.
+
+§M16–M18 are **anchored on each handler's own body, not on the module** — the §58.10 lesson, paid for
+once already: *a source-text lock anchored on a NAME can match the declaration and pass while
+un-wired*, which is exactly how `filter_keys` landed in the wrong function. §M3 **matches tokens, not
+the word**: the fold's own comment explains in prose that the scope is deliberately not read, and a
+substring search for "scope" matches the explanation that proves the rule is kept (`py_code_only`
+over the dedented body).
+
+**PROVEN RED FOUR WAYS** — against `main` (M0, M0b); with one route un-gated (M8 names it: `GET
+/pl/{period}`); with the scope pass put back (M2 + M3); with the withholding moved out of
+`get_gp_report` (M16). Tests: `tests/unit/test_finance_read_needs_a_grant.py` (21) and
+`tests/integration/test_finance_read_needs_a_grant.py` (87, the route lists derived the same way).
+
+### §CORE-80.5 What this did NOT change, and why
+
+**Ten other `DATA_GRANTS` keys carry the same defect and are untouched here.** `device_commission`,
+`imei_rebates`, `ma_handset_cogs`, `device_cost_recon`, `statement_held`, `customer_360`,
+`customer_360_financial` and the three `whatif_*` keys all claim "DEFAULT-CLOSED — admin-only until
+granted" in their help text while their own module gates pass `scope == 'all'`. The blast radius is
+the same five logins. They are NOT swept in, because the owner's directive is about finance and
+taking access away on an unrelated screen without his asking is not his instruction. **Reported to
+him as an open ask.** Two keys legitimately default-OPEN for company-wide roles and say so
+(`carrier_commission_view`, `closing_pick_any_employee`) and must keep that behaviour;
+`employee_pay_rates` is documented current behaviour in the payroll domain (§5310) and is that
+domain's ruling to change.
+
+**`require_org` is kept as a name bound to the new gate**, not deleted: anything that still spells
+the old name gets the NEW behaviour (fail-closed), never the old shape check.
 
 ## §CORE-77 A SIGN-IN FORM MAY NOT NAME ONE TENANT (owner 2026-12-11)
 

@@ -212,7 +212,19 @@ for rel in (ROUTER, ACC + "royalty.py", ACC + "centers.py"):
 
 # ── (f) the gate ─────────────────────────────────────────────────────────────────────────────────────
 rr = BE[ROUTER]
-check("(f) the royalty router depends on require_module('royalty')", 'dependencies=[Depends(require_module("royalty"))]' in rr)
+# §CORE-80 2026-12-13 — the router now declares TWO dependencies, answering two different
+# questions: `require_module("royalty")` is the TENANT's entitlement (does this company have the
+# module) and `require_finance_dependency()` is the CALLER's permission (may this person read the
+# company's money). Pinning the whole literal `dependencies=[...]` list asked "did that line
+# survive"; this asks "is the rule kept" — the module dependency is still declared on the router,
+# and the finance gate is declared beside it. RE-EXPRESSED, NOT LOOSENED: both are required.
+_deps = re.search(r"dependencies\s*=\s*\[(.*?)\]\)", rr, re.S)
+_deps_txt = _deps.group(1) if _deps else ""
+check("(f) the royalty router depends on require_module('royalty')",
+      bool(re.search(r"Depends\s*\(\s*require_module\s*\(\s*[\"']royalty[\"']\s*\)", _deps_txt)))
+check("(f2) the royalty router also depends on the finance permission (§CORE-80)",
+      bool(re.search(r"Depends\s*\(\s*report_gates\s*\.\s*require_finance_dependency\s*\(",
+                     _deps_txt)))
 check("(f) main.py mounts it", "include_router(account_royalty_router" in BE["backend/app/main.py"])
 sl = rd("frontend", "src", "components", "ScreenLink.tsx")
 check("(f) ScreenLink royalty_report / royalty_recon point at the NAV hrefs",
