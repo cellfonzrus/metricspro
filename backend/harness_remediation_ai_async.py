@@ -39,6 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 # The REAL pure guard (stdlib-only module — no FastAPI, no database, no settings).
 from app.modules.core import control_box as cb          # noqa: E402
+from app.core import acting_actor as _acting_actor   # §CORE-80 one home (real, not stubbed)
 ap = argparse.ArgumentParser()
 ap.add_argument("--router", default=os.path.join(HERE, "app", "modules", "remediation", "router.py"))
 ap.add_argument("--expect-fail", action="store_true",
@@ -366,6 +367,12 @@ def _mk_ns():
     ns["ProposeIn"] = _Body
     ns["Header"] = lambda default="", **k: default      # FastAPI's Header, evaluated in the signature
     ns["cbx"] = cb                                       # the REAL pure guard module
+    # REPAIR 2026-12-13 (§CORE-80): `propose` now stamps the actor through the platform one home, so
+    # the extracted route needs it in scope. The REAL module, not a stub — the point of the lock is
+    # that a request value can never name the actor, and a stub here could quietly allow one. It is
+    # DB-free from this seam: with no published actor and no token it resolves None and the route's
+    # own `server_label` (none here) stands, which is exactly what an unauthenticated call records.
+    ns["_acting"] = _acting_actor
     ns["_gate"] = _fake_gate(ns)                         # the I/O seam, decisions still made by cb
     ns["AI_PURPOSE"] = "remediation_diagnose"
 
