@@ -94,7 +94,21 @@ def books(fake_supabase):
 def _overview(db, org, stores="", markets="", period=PERIOD):
     from app.modules.account import router as R
     R.sb = lambda: db                       # the handler reads its client through sb()
-    return R.overview(period, stores=stores, markets=markets, org_id=org)
+    # §CORE-80 2026-12-13: every endpoint of this module now asks the finance permission gate. THIS
+    # FILE IS ABOUT THE STORE VOCABULARY, not about who may read it, so the gate is answered here as
+    # "an administrator asked". Who may read the books is proved by
+    # tests/integration/test_finance_read_needs_a_grant.py, which drives the real handlers with real
+    # callers, and by harness_finance_read_needs_a_grant.py.
+    # RESTORED AFTERWARDS, not left assigned: a module-level stub that outlives the call leaks into
+    # every later test in the session, and the first thing it broke was the finance-gate suite
+    # itself (which asserts that an ungranted caller is REFUSED). A stub that silently disables
+    # another file's subject is worse than no stub.
+    _real = R.require_finance_access
+    R.require_finance_access = lambda *a, **k: None
+    try:
+        return R.overview(period, stores=stores, markets=markets, org_id=org)
+    finally:
+        R.require_finance_access = _real
 
 
 def _pl_filtered(db, org, stores="", markets="", period=PERIOD):

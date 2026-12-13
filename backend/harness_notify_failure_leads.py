@@ -443,8 +443,17 @@ now_bad = sentinel_violations(_src("app/modules/notify/report_registry.py"))
 # BASE source is audited against TODAY's handler signatures: since #306 (index §6i) get_discrepancy_results and
 # get_phantom_payments also take the caller's `authorization` (manager-only reports), so BASE leaves them unbound
 # too — the same defect class, now fixed in report_registry (wants_auth) and locked in harness_payout_audience_lock (h).
+# AND SINCE §CORE-80 (2026-12-13) the same two words apply to the FINANCE handlers: `GET /account/pl`
+# and `GET /account/balance-sheet` now ask the caller's `finance_statements` permission, so BASE —
+# which binds no header on either — leaves them unbound when audited against today's signatures.
+# Same defect class, now fixed in report_registry (both builders carry `wants_auth`) and locked by E2.
+# ★ THE REAL FINDING HERE WAS A LOCKOUT, NOT A LEAK ★: without the header the emailed and scheduled
+# P&L would have been built by a caller with none at all and refused 403, and a report that silently
+# stops arriving is the worst shape of that. This check is why it was caught before it shipped.
 ok("E1 BASE leaves exactly the reported handlers unbound (root cause pinned)",
-   sorted(base_bad) == ["C.get_action_plan(authorization=<Header>)",
+   sorted(base_bad) == ["AC.get_bs(authorization=<Header>)",
+                        "AC.get_pl(authorization=<Header>)",
+                        "C.get_action_plan(authorization=<Header>)",
                         "C.get_commissions(authorization=<Header>)",
                         "C.get_discrepancy_results(authorization=<Header>)",
                         "C.get_flags(authorization=<Header>)",

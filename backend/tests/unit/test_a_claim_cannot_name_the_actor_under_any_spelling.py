@@ -1,4 +1,4 @@
-"""A CLAIM CANNOT NAME THE ACTOR — WHATEVER THE FIELD IS SPELLED (index §CORE-80).
+"""A CLAIM CANNOT NAME THE ACTOR — WHATEVER THE FIELD IS SPELLED (index §CORE-81).
 
 THE DEFECT, found by the adversarial access probe (§CORE-42) on 2026-12-13 as the blast-radius
 question behind a CLEAN `marketing` run. §CORE-79 had already declared the rule — a value that

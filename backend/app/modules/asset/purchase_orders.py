@@ -40,7 +40,7 @@ from app.core.database import get_supabase
 from app.core.schemas import LaxModel
 from app.modules.commcalc import demand_projection
 from app.modules.commcalc import device_vocabulary as _devvocab
-from app.core import acting_actor as _acting   # §CORE-79/§CORE-80 one home
+from app.core import acting_actor as _acting   # §CORE-79/§CORE-81 one home
 
 router = APIRouter()
 
@@ -538,7 +538,7 @@ def create_po(body: CreatePoIn, org_id: str = ORG_ID):
         "subtotal": round(subtotal, 2), "total": round(subtotal, 2),
         "expected_delivery_date": body.expected_delivery_date or None,
         "notes": body.notes or None, "source": body.source or "manual",
-        # §CORE-80: `buyer` stays the business field it is; WHO CREATED the PO is the server's answer.
+        # §CORE-81: `buyer` stays the business field it is; WHO CREATED the PO is the server's answer.
         "created_by": _acting.audited_actor_label(server_label="buyer", claimed=body.buyer),
     }
     try:

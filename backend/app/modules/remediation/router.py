@@ -27,7 +27,7 @@ from app.modules.core import control_box as cbx
 from app.modules.notify import whatsapp_window
 from app.modules.notify import send_record as _send_record
 from . import playbooks as pb
-from app.core import acting_actor as _acting   # §CORE-79/§CORE-80 one home
+from app.core import acting_actor as _acting   # §CORE-79/§CORE-81 one home
 
 router = APIRouter(prefix="/remediation", tags=["remediation"])
 ORG_ID = "00000000-0000-0000-0000-000000000001"

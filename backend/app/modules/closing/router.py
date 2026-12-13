@@ -2076,7 +2076,7 @@ def verify_store(payload: VerifyStoreIn, org_id: str = ORG_ID):
                       .limit(1).execute().data) or []
         arow = _verification_audit.build_audit_row(org_id, body, prior_rows[0] if prior_rows else None)
         if arow:
-            # §CORE-80: `build_audit_row` is PURE and knows only what the request carried, so the
+            # §CORE-81: `build_audit_row` is PURE and knows only what the request carried, so the
             # identity is stamped HERE, where the request is — never inside the pure logic.
             arow["verified_by"] = _acting.audited_actor_label(
                 server_label="DM", claimed=arow.get("verified_by"))

@@ -342,7 +342,32 @@ def _leg_ladder_merge(ladder, prefix, part):
 # THREE ANSWERS, NEVER TWO: a figure / "the books have not been computed for this month" / "nobody
 # handed the books over". `None` is absent-never-assumed, and 0.00 is a MEASURED zero, not an
 # absence, so it is quoted like any other figure.
-def net_income_basis(gp_net_profit, pl_statements, store_keys=()):
+def withhold_net_income(result):
+    """PURE, in place: take every BOOKS figure out of a finished GP payload (index §CORE-80).
+
+    `_compute_gp` always reads the books, because its result is ALSO written to the GP snapshot and
+    a stored snapshot must not depend on who happened to open the page. So the permission is applied
+    as a fold on the way OUT, over the finished payload, and `withheld` is set so the page can say
+    the figure exists and is not being shown — never that it is absent, and never 0.00.
+
+    The report's own gross-profit figures (`net_profit`, every column it computes itself) are
+    untouched: it is a sales and commission report and the grant is about the one quoted number.
+    """
+    totals = (result or {}).get('totals')
+    if isinstance(totals, dict):
+        totals['net_income_pl_basis'] = None
+        basis = totals.get('net_income_basis')
+        if isinstance(basis, dict):
+            _gp = basis.get('gp_basis')
+            basis.update(net_income_basis(_gp, None, (), finance_permitted=False)[0])
+            basis['gp_basis'] = _gp
+    for row in ((result or {}).get('store_rows') or ()):
+        if isinstance(row, dict) and 'net_income_pl_basis' in row:
+            row['net_income_pl_basis'] = None
+    return result
+
+
+def net_income_basis(gp_net_profit, pl_statements, store_keys=(), finance_permitted=True):
     """PURE: (basis, by_store) — what the books say about net income beside what this report says.
 
     `pl_statements` = {'consolidated': {'net_income', 'computed_at'} | None,
@@ -352,10 +377,28 @@ def net_income_basis(gp_net_profit, pl_statements, store_keys=()):
     `by_store` holds ONLY the stores the books have a statement for: a store with no scope this
     month is NAMED in `stores_with_no_statement`, never published as 0.00 — a store with no money
     booked has no scope, and that is not a zero.
+
+    `finance_permitted=False` WITHHOLDS every books figure (owner directive 2026-12-13, index
+    §CORE-80). THE GATE IS ON THE FIGURE, NOT ON THE REPORT: this is a sales and commission report
+    a store manager legitimately uses, and only the quoted net income is finance. So an ungranted
+    caller keeps every column this report computes itself and is TOLD the one figure is withheld.
+
+    ★ FOUR ANSWERS, NEVER THREE ★ — a figure / the books have not been computed / the books were not
+    read on this request / ***this caller may not see it***. The fourth is not any of the first
+    three, and it is certainly not 0.00: a withheld figure exists, and saying it does not would be
+    a lie the reader cannot check.
     """
     gp = round(safe_float(gp_net_profit), 2)
     basis = {'gp_basis': gp, 'pl_basis': None, 'difference': None, 'pl_computed_at': None,
-             'stores_quoted': 0, 'stores_with_no_statement': [], 'note': ''}
+             'stores_quoted': 0, 'stores_with_no_statement': [], 'note': '', 'withheld': False}
+    if not finance_permitted:
+        basis['withheld'] = True
+        basis['note'] = (
+            "Net profit below is this report's own gross-profit basis of %s. The books' net income "
+            "is not shown here because your role does not hold the 'finance_statements' data "
+            "permission — ask an admin to grant it on your role if you need it. Nothing on this "
+            "page is a substitute for it." % _money(gp))
+        return basis, {}
     if not isinstance(pl_statements, dict):
         basis['note'] = (
             "Net profit below is this report's own gross-profit basis of %s. The books' net income "

@@ -214,6 +214,14 @@ TABLES = {
 db = Client(copy.deepcopy(TABLES))
 R.sb = lambda: db
 
+# §CORE-80 2026-12-13 — every endpoint of this module now asks `require_finance_access`, the finance
+# permission gate. THIS FILE IS ABOUT THE RANGE ASSEMBLY, not about who may read it: a DB-free proof
+# carries no login, so the gate is answered here as "an administrator asked". The gate itself is
+# proved by `harness_finance_read_needs_a_grant.py` (33 checks) and by the 21 unit + 87 integration
+# tests, which drive the REAL handlers with real callers. Stubbed, not removed, and named here so
+# nobody reads the stub as the gate being absent.
+R.require_finance_access = lambda *a, **k: None
+
 
 def run(coro):
     return asyncio.run(coro)

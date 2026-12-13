@@ -1793,6 +1793,16 @@ on:
       - "backend/harness_report_filters_one_vocabulary.py"
       - "frontend/src/app/(platform)/accounts/page.tsx"
       - "frontend/src/app/(platform)/accounts/pl/page.tsx"
+      # index §CORE-80 — who may read the books. The lock reads the one gate, every route of the two
+      # finance routers, the two commission screens that QUOTE the books' net income, the front-end
+      # mirror and the one layout that gates the Accounts group, so a change to any of them must
+      # run it.
+      - "backend/harness_finance_read_needs_a_grant.py"
+      - "backend/app/modules/account/report_gates.py"
+      - "backend/app/modules/account/router.py"
+      - "frontend/src/lib/rbac.ts"
+      - "frontend/src/app/(platform)/accounts/layout.tsx"
+      - "frontend/src/app/(platform)/accounts/_components/ReportGate.tsx"
       - "backend/tests/unit/test_residual_month_vintage.py"
       # index §4a.3 / §4a.4 — the GP report and the P&L book the SAME MA commission dollars, and
       # since 2026-10-19 they answer "is this a device department" out of the one home. The lock
@@ -2862,6 +2872,25 @@ jobs:
       - name: Run the one-store-vocabulary lock (the three reports built their store pickers from three different things — this month's statements, this report's own rows, and nothing at all — so a store pickable on one did not exist on the next, and the Gross Profit page matched a pick against its rows by LEADING STREET NUMBER. All three now offer the org roster through the shared filter bar and match on one key space, and a filter that binds no store says so instead of printing $0.00. Owner report 2026-12-12, index §58.10)
         working-directory: backend
         run: python3 harness_report_filters_one_vocabulary.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  finance-read-needs-a-grant:
+    name: A finance read needs a finance permission (and a reporting scope is not one)
+    # Its own job, not a step inside the 35-minute sweep: this one is an ACCESS control, so a
+    # regression must report in two minutes rather than last. Index §CORE-80.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      # THIS HARNESS IMPORTS THE REAL `report_gates` AND `gp_report` and EXECUTES the fold, because
+      # §M2 and §M19 are claims about what the decision ANSWERS, which no source-text check can make.
+      # `report_gates` imports fastapi, so the job installs the backend's dependencies —
+      # `harness_ci_pipefail_lock` fails the build on a job that runs a harness needing one without.
+      - name: Install the backend's dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run the finance-grant lock (31 of the Account module's 35 endpoints — the P&L, the balance sheet, the cash flow, the journal, the chart of accounts, the overview — asked only that an org id was a non-empty string, which authorizes nobody, and all 21 royalty / cost-centre endpoints asked only the tenant's module entitlement; measured read-only on four tenants, 24 active non-admin logins could read the books. On the four that WERE gated, a role carrying `scope = all` passed — that key is the REPORTING SPAN, whose stores a role may report on, and it was standing in for a permission, so 5 more logins passed gates whose own help text already promised admin-only. One gate now, dereferenced by every route, with the key tickable per role. Owner directive 2026-12-13, index §CORE-80)
+        working-directory: backend
+        run: python3 harness_finance_read_needs_a_grant.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
 
   one-domain-proof:
     name: One-domain proof (the real next.config.ts through Next's own loader and matchers)

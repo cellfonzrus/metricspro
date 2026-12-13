@@ -269,9 +269,35 @@ EXPECTED_DELTA = {
     # optional filter arguments of §58.10, which change nothing when absent. MEASURED LIVE, all
     # three tenants x October 2026: `overview` returns the same consolidated figures and the same
     # scope count as main (house −28,442.30 / 38 scopes, LuxeLink 576.53 / 30, third −26,054.79 / 3).
+    # §CORE-80 2026-12-13 — OWNER DIRECTIVE *"The access to finance should be limited to the people
+    # who are allowed for the role access. Nobody else can see that."* EVERY ENDPOINT OF THIS MODULE
+    # CHANGED, and all of them in exactly the same two ways, which is the point of sanctioning them
+    # as one group rather than thirty-three separate claims:
+    #
+    #   · the signature gains `authorization: str = Header(default="")`, so the gate can see a
+    #     caller at all (31 of the 35 endpoints could not: they took no header);
+    #   · the first line of the body becomes `require_finance_access(org_id, authorization)` in
+    #     place of `require_org(org_id)` — a one-line swap of a SHAPE CHECK for a PERMISSION CHECK.
+    #
+    # NO MONEY PATH IS TOUCHED. Not one read, fold, order, filter, write or figure moves in any of
+    # these bodies: the diff for each is the parameter and the gate line, and the four reports that
+    # already carried a narrower grant simply pass their own key to the same call instead of making
+    # a second one. MEASURED LIVE through the real handlers, all four tenants x October 2026: an
+    # admin gets the same figures as main to the cent (house −28,442.30, LuxeLink 576.53, Vzone
+    # −26,054.79, fourth tenant None — the books are not computed there, which is an absence and not
+    # a zero), and the only behavioural change is that an ungranted caller is refused 403.
     AROUTER: {"compute", "run_due", "get_recon", "get_pl", "put_config",
               "put_journal", "_account_narrative",
-              "_read", "_consolidated_pl", "_liabilities_due_impl", "overview"},
+              "_read", "_consolidated_pl", "_liabilities_due_impl", "overview",
+              # the §CORE-80 gate line + the Authorization header, and nothing else:
+              "assign_stores", "company_valuation", "create_company", "device_payable",
+              "device_purchases", "financial_analysis", "financial_projection", "get_bs",
+              "get_cf", "get_config", "get_credit_memos", "get_journal", "get_pl_range",
+              "inventory_recon", "liabilities_due_endpoint", "list_companies",
+              "list_inventory_values", "list_stores", "on_demand_statement",
+              "overview_narrative", "pl_sales_map", "pl_sales_map_save",
+              "put_inventory_values", "residual_per_sub", "sweep_credit_memos",
+              "sync_recon_flags", "update_company"},
     PCOSTS: {"_anthropic_cost", "fetch_cost"},
     BROUTER: {"refresh_platform_costs"},
 }
@@ -309,8 +335,15 @@ ALLOWED_NEW = {
     #   `statement_filter.filtered_statement` — the mechanism the P&L page already uses — and
     #   reshapes its answer for the hub. It books nothing, writes nothing, and is reached only when
     #   the request carries a store or market, so every unfiltered response is byte-identical.
+    #   account/router.py +{require_finance_access} 2026-12-13 (§CORE-80, owner directive above).
+    #   THE one gate this module asks, replacing `require_org` — which checked that an org id was a
+    #   non-empty string and authorized nobody. It reads no row, books nothing and writes nothing:
+    #   it dereferences `report_gates.require_report_grant` and raises 403 or returns. One home and
+    #   33 call sites, deliberately, so a new endpoint cannot answer "who may read the books"
+    #   differently; `harness_finance_read_needs_a_grant.py` fails the build if a route stops
+    #   dereferencing it, and derives the route list from the router rather than keeping one by hand.
     AROUTER: {"device_purchases", "device_payable", "pl_single_month", "get_pl_range", "get_pl_range._run",
-              "_overview_filtered"},
+              "_overview_filtered", "require_finance_access"},
     #   account/coa.py +{chargeback_expense_by_store, opex_off_the_sheet, opex_off_the_sheet._bump}
     #   (2026-12-09, index §ACCOUNT-03.10, OWNER RULING *"The gross profit report should read the
     #   same way the other reports read to be on the same page"*). NOTHING NEW IS DERIVED and no
@@ -356,13 +389,32 @@ ALLOWED_NEW = {
                               "opex_off_the_sheet._bump", "_wages_authoritative_keys"},
 }
 
+ALLOWED_REMOVED = {
+    # account/router.py -{require_org} 2026-12-13 (§CORE-80). It is NOT deleted: the NAME survives,
+    # bound to the gate (`require_org = require_finance_access`), so anything that still spells it
+    # gets the fail-closed behaviour rather than the old shape check. It stops being a `def`, which
+    # is what this scan sees. Nothing it did is lost — the `if not org_id: raise 400` is the first
+    # thing the gate does.
+    AROUTER: {"require_org"},
+    f"{MOD}/account/coa.py": {"store_resolver._num_key", "store_resolver.resolve",
+                              "derive_wage_cells", "derive_wage_cells_with_basis",
+                              "derive_wage_cells_with_basis._add",
+                              "derive_wage_cells_with_basis.addr_for"},
+}
+
 for rel, allowed in EXPECTED_DELTA.items():
     base_f, now_f = funcs(read_base(rel)), funcs(read_now(rel))
     added, removed = set(now_f) - set(base_f), set(base_f) - set(now_f)
     allowed_new = ALLOWED_NEW.get(rel, set())
+    # A REMOVAL MUST BE NAMED, NOT FORBIDDEN. This loop used to allow none at all, which is not a
+    # stronger rule than the money-module loop below — it is the same rule with no way to express a
+    # legitimate case, and a ratchet nobody can satisfy honestly is a ratchet that gets switched
+    # off. `ALLOWED_REMOVED` is the SAME list that loop already consults, so a removal is sanctioned
+    # in one place with a written reason (§CORE-80 2026-12-13, re-expressed not loosened).
+    allowed_gone = ALLOWED_REMOVED.get(rel, set())
     check(f"{os.path.basename(rel)}: no function added/removed",
-          added <= allowed_new and not removed,
-          f"+{sorted(added - allowed_new)} -{sorted(removed)}")
+          added <= allowed_new and removed <= allowed_gone,
+          f"+{sorted(added - allowed_new)} -{sorted(removed - allowed_gone)}")
     changed = {q for q in set(base_f) & set(now_f) if base_f[q] != now_f[q]}
     # SUBSET, not equality. The money property this guards is "no COMPUTATIONAL function drifted
     # from main" — nothing outside the transport sites. Equality additionally required each listed
@@ -443,12 +495,6 @@ for rel, allowed in EXPECTED_DELTA.items():
 # (the evidence verdict stayed in `_wage_measurement`, deliberately — a report may show a figure the
 # books may not carry). `monthly_salary_equivalent` is untouched: it is the platform's one salary
 # conversion, not a measurement. Locked by harness_labour_cost_one_home.py.
-ALLOWED_REMOVED = {
-    f"{MOD}/account/coa.py": {"store_resolver._num_key", "store_resolver.resolve",
-                              "derive_wage_cells", "derive_wage_cells_with_basis",
-                              "derive_wage_cells_with_basis._add",
-                              "derive_wage_cells_with_basis.addr_for"},
-}
 MONEY_MODULE_DELTA = {
     # coa.py {wages_by_store, derive_wage_cells, derive_wage_cells_with_basis} (2026-10-12,
     #   index §14y.1, mig 1076) — THE P&L WAGE LINE NOW READS THE PUNCHES. It was calling

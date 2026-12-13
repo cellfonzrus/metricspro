@@ -214,7 +214,7 @@ _REQ_NAMES = ("body", "payload", "data", "inp", "in_")
 #: the columns and arguments that record who did something
 WHO_KEYS = ("actor", "who", "uploaded_by", "returned_by", "verified_by", "uploader", "updated_by")
 
-# ── §D2 (2026-12-13, index §CORE-80): ASK THE COLUMN, NOT THE ATTRIBUTE'S NAME ─────────────────
+# ── §D2 (2026-12-13, index §CORE-81): ASK THE COLUMN, NOT THE ATTRIBUTE'S NAME ─────────────────
 # `WHO_KEYS` above is a SEVEN-NAME list, and the day after §CORE-79 merged the access probe measured
 # 36 live sites that walked straight through it under other spellings — `body.author_name` into
 # `ticket_events.actor`, `payload.approved_by` into `daily_closing.expense_approved_by` (a money
@@ -416,7 +416,7 @@ def _route_param_claims(tree):
 def claim_leaks(src, path="<src>"):
     """-> [(line, what)] where a request-supplied identity is used as anything but `claimed=`.
 
-    Two questions, asked together (§CORE-80): the three ATTRIBUTE-shaped ones below, which catch a
+    Two questions, asked together (§CORE-81): the three ATTRIBUTE-shaped ones below, which catch a
     known who-field wherever it goes, and `column_claims`, which catches anything the request
     carried arriving in a who-COLUMN whatever that field is spelled. A site both can see is reported
     once, by the request expression it names, so widening the sweep never doubles a report.
@@ -483,7 +483,7 @@ def claim_leaks(src, path="<src>"):
             name = getattr(left, "id", None)
             if name in params and id(left) not in allowed:
                 out.append((getattr(n, "lineno", 0), f'{name} or "{right.value}" (route param)'))
-    # 4. ★ §CORE-80 ★ anything the request carried, arriving in a who-COLUMN, any spelling.
+    # 4. ★ §CORE-81 ★ anything the request carried, arriving in a who-COLUMN, any spelling.
     seen = {(line, what) for line, what in out}
     for line, what in column_claims(src, rel):
         expr = what.split(" <- ", 1)[-1]
@@ -626,7 +626,7 @@ def main():
         "_caller_uid", "acting_actor.caller_uid")
     check("H9 control CAUGHT: a sibling that resolves the token itself", not ok)
 
-    print("\n§I  ★ §CORE-80 ★ the question is asked of the COLUMN, not of the field's name")
+    print("\n§I  ★ §CORE-81 ★ the question is asked of the COLUMN, not of the field's name")
     # The seven spellings measured live on 2026-12-13, none of them in the old WHO_KEYS list. Each
     # must be caught on its own, so one of them going quiet cannot hide behind the other six.
     for spelling, src in (

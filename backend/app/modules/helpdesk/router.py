@@ -606,7 +606,7 @@ def add_comment(tid: str, body: AddCommentIn, org_id: str = ORG_ID, agent: bool 
         raise HTTPException(422, "comment body required")
     may_note = agent if ident is None else bool(ident.get("is_agent"))
     is_internal = bool(body.is_internal) and may_note   # employees can't post internal notes
-    # §CORE-80: the server already resolved this human (`ident`, two lines up) — the browser's
+    # §CORE-81: the server already resolved this human (`ident`, two lines up) — the browser's
     # own words cannot name the author of a comment it is posting.
     _author = _acting.audited_actor_label(server_label="employee", claimed=body.author,
                                           authorization=authorization)

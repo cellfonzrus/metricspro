@@ -1,6 +1,6 @@
 """Integration: the row a write leaves behind names the SERVER's human, not the browser's word.
 
-§CORE-80, found by the adversarial access probe (§CORE-42) on 2026-12-13. §CORE-79 had already
+§CORE-81, found by the adversarial access probe (§CORE-42) on 2026-12-13. §CORE-79 had already
 fixed this for HR's `actor` field and locked it — against a seven-name list of field spellings. The
 day after it merged, 27 live sites were still handing a request value to a "who did this" column
 under other spellings. The unit test proves the LOCK sees them; this proves the HANDLERS no longer

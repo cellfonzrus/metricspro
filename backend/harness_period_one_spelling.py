@@ -541,7 +541,11 @@ check("J8b the ledger door is the ONE that respells the period, because it alrea
 MAPPED = func_src(CC_RT, "_ingest_mapped_df") or ""
 check("J9 the mapped door refuses BEFORE it stamps the period on a row",
       MAPPED.index("_gate_period(") < MAPPED.index('"period": period'))
-for rel, fn, auth in ((AC_RT, "put_journal", "require_org("),
+# §CORE-80 2026-12-13: `put_journal`'s authorization needle was `require_org(`, which checked that
+# an org id was a non-empty string and authorized nobody. It is now `require_finance_access(`, a real
+# permission check — so this check asks a STRONGER question than it did, not a weaker one: the gate
+# it names actually refuses somebody. RE-EXPRESSED, NOT LOOSENED.
+for rel, fn, auth in ((AC_RT, "put_journal", "require_finance_access("),
                       (SO_RT, "run_pto_accrual", "_require_manager("),
                       (SO_RT, "run_payroll_expenses", "_require_manager("),
                       (CC_RT, "save_commission_mtd", "require_org("),

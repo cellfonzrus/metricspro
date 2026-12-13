@@ -89,7 +89,7 @@ def audited_actor(server_label="", claimed="", authorization=""):
 
 
 def audited_actor_label(server_label="", claimed="", authorization=""):
-    """THE SAME ANSWER, IN THE SHAPE A SCREEN PRINTS RAW (index §CORE-80).
+    """THE SAME ANSWER, IN THE SHAPE A SCREEN PRINTS RAW (index §CORE-81).
 
     `audited_actor` returns a UUID, which is right for a column whose read path renders through
     `core.actors.label_rows`. Most of this platform's "who did this" columns are not read that way —
