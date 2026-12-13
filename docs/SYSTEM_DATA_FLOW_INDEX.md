@@ -67843,6 +67843,39 @@ over the dedented body).
 `get_gp_report` (M16). Tests: `tests/unit/test_finance_read_needs_a_grant.py` (21) and
 `tests/integration/test_finance_read_needs_a_grant.py` (87, the route lists derived the same way).
 
+### §CORE-80.45 Five more CI reds, every one a house rule the fix had broken
+
+1. **The router-level gate could not stand down on a declared-public path** (§CORE-48 / §CORE-70,
+   `harness_router_gate_dereference`). A router-level dependency runs before every route the router
+   mounts, the declared-public ones included — which is exactly how 100% of the W-9 return links
+   went dead. ★ NO LOCKOUT ★ is a defect of the same weight as a leak. `_finance_grant_required`
+   now takes the `Request` and asks the one home `router_gate.stand_down` before refusing, and the
+   gate is declared in that lock's `DECLARED_GATES` so it cannot leave the scan unnoticed. The
+   royalty router mounts no public path today; the rule is the class, not the instance.
+2. **§CORE-10 again** — §M7/§M14 asserted `len(routes) >= 30` / `>= 18`, a bare lower bound on a
+   set derived from the code, which `harness_subject_set_lock` B1 exists to forbid. Both now DECLARE
+   the route set and compare both ways.
+3. **`No module named 'fastapi'`** — the new job installed nothing while the harness imports the
+   real `report_gates` and EXECUTES the fold, because §M2 and §M19 are claims about what the
+   decision ANSWERS, which no source-text check can make.
+4. **`harness_route_authority_platform` reported an IMPROVEMENT, not a regression** — the account
+   module's pinned debt fell from 23 writes / 28 reads to 13 / 10, and a stale-high pin fails the
+   build. *That pin's own `why` said the audience was "not mine to guess" — and the directive guessed
+   nothing.* Re-pinned down, with the reason recorded in `route_authority_coverage.BOOTSTRAP`.
+5. ★ **THE ONE THAT WAS A LOCKOUT, AND THE ONLY ONE THAT WOULD HAVE REACHED A PERSON** ★ —
+   `harness_notify_failure_leads` E2. `notify/report_registry` builds the emailed P&L and Balance
+   Sheet by awaiting `AC.get_pl` / `AC.get_bs` **in process**, and bound no `authorization`, so the
+   moment those handlers asked for one the report would have been built by a caller with no header
+   and refused 403. Both builders now carry `wants_auth`, like every commcalc builder already did.
+   **A SCHEDULED run carries a BLANK header, which every other builder reads as "take the org-wide
+   path" — this gate cannot, because it degrades CLOSED and a blank header names no role to ask.**
+   So a scheduled finance report fails LOUDLY through `_finance_read`, with a sentence naming the
+   permission, rather than emailing the books out of a context nobody authorized. That is the safe
+   direction and it is a REAL LIMIT: a schedule would have to record WHO authorized it before a
+   finance report can be sent with no person present. Measured 2026-12-13:
+   `public.commcalc_email_schedules` is EMPTY on every tenant, so no schedule is affected today.
+   Raised with the owner.
+
 ### §CORE-80.5 What this did NOT change, and why
 
 **Ten other `DATA_GRANTS` keys carry the same defect and are untouched here.** `device_commission`,
