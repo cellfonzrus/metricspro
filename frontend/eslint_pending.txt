@@ -197,7 +197,7 @@
 4	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/flags/page.tsx
 24	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/ftp-imports/page.tsx
 5	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/gp-category-map/page.tsx
-34	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/gp/page.tsx
+33	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/gp/page.tsx
 13	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/imei-rebates/page.tsx
 10	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/imei-recon/page.tsx
 23	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/implementation/page.tsx

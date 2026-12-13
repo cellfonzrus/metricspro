@@ -236,8 +236,16 @@ ok("E1d overview computes no expense total of its own",
    not re.search(r'"opex"|"other"', ov))
 cons = ROUTER_SRC[ROUTER_SRC.index("def _consolidated_pl("):]
 cons = cons[:cons.index("def _account_narrative(")]
-ok("E2 the narrative reads the same home", "analysis.pl_totals(" in cons
-   and 'sec.get("type") == "revenue"' not in cons)
+# RE-EXPRESSED, NOT LOOSENED (§58.9): the narrative used to call `analysis.pl_totals` directly on a
+# row it read itself. Both halves — the read AND the figures — now come from
+# `statement_filter.scope_pl_totals`, which IS `pl_totals` over the newest snapshot of that scope.
+# A check anchored on the call site answered "did that line survive"; this one follows the fact.
+_SF_SRC = open(os.path.join(HERE, "app/modules/account/statement_filter.py"),
+               encoding="utf-8").read()
+ok("E2 the narrative reads the same home — through `scope_pl_totals`, which is `pl_totals` over the "
+   "scope's newest snapshot, so the banner and the dashboard cannot state different headline figures",
+   "scope_pl_totals(" in cons and 'sec.get("type") == "revenue"' not in cons
+   and re.search(r"def scope_pl_totals\b[\s\S]{0,900}?pl_totals\(", _SF_SRC))
 
 below_gp = tuple(t for _, t in SE.PL_SECTIONS if t not in ("revenue", "cogs"))
 ok("E3 EXPENSE_SECTIONS == the statement's below-gross-profit sections",

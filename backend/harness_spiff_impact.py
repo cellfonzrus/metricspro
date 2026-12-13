@@ -534,8 +534,15 @@ ck("I15 … and the filtered statement DEREFERENCES it rather than keeping its o
    "store_snapshots(client, org_id, period, st_type)" in _sf
    and _sf.count('.like("scope_key", "store:%")') == 1,
    _sf.count('.like("scope_key", "store:%")'))
-ck("I16 … including the dedupe, which must not be re-done at a call site",
-   _sf.count("dedupe_latest(") == 1, _sf.count("dedupe_latest("))
+# NOT A COUNT (§CORE-10). This pinned `== 1` and reddened when a SECOND read in the same module —
+# "the newest statement of one scope", §58.9 — correctly dereferenced the same rule. What must hold
+# is that the rule has ONE definition and this module only ever reads it, never re-implements the
+# freshest-wins comparison itself.
+ck("I16 … including the dedupe: the freshest-wins rule is dereferenced here and defined elsewhere, "
+   "and no private newest-wins comparison lives beside it",
+   "dedupe_latest(" in _sf and "def dedupe_latest(" not in _sf
+   and 'computed_at") >= str(' not in _sf and 'computed_at") <= str(' not in _sf,
+   "a private freshest-wins comparison is back in statement_filter")
 # 6) RULE TWO, on this module's own literals. Not one carrier, tenant, promo, quarter or product
 #    word may appear — the vocabulary is rows in the tenant's tables.
 _lit = _body.lower()

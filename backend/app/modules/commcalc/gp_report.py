@@ -322,6 +322,109 @@ def _leg_ladder_merge(ladder, prefix, part):
         d[k] = round(d.get(k, 0.0) + safe_float(v), 2)
 
 
+# ── WHAT THE BOOKS SAY ABOUT NET INCOME, QUOTED (owner report 2026-12-12, index §58.9) ──────────
+# OWNER: *"gross profit numbers still dont match up with teh account module or the p&l they are all
+# 3 different numbers for net income"*. Measured read-only the same day on the house org: the P&L
+# report and the Account module publish ONE figure to the cent (the Account module reads the very
+# snapshot the P&L reads), and THIS report publishes another — because `net_profit` here is
+# `total_rev - rep_pay - exp_total - net_phone_cost` with `net_phone_cost = phone_sales + reimb`,
+# i.e. device money is deliberately margin-neutral and NO device cost is booked at all.
+#
+# `account.statement_engine.profit_by_store` already declares itself "the figure every other report
+# must QUOTE instead of deriving profit a second way", and the weekly review was wired to it
+# (§COMMCALC-76). The GP page is the surface that never was. So this is not a new number and not a
+# five-term bridge: it is the authority QUOTED, the difference stated once, and an absence that
+# stays an absence.
+#
+# PURE. The caller hands over what the books say (`account/analysis.dedupe_latest` +
+# `analysis.pl_totals` over `commcalc.account_statements` — the SAME read the Account module's
+# `/account/overview` and the P&L's `/account/pl` serve, so the three screens cannot disagree).
+# THREE ANSWERS, NEVER TWO: a figure / "the books have not been computed for this month" / "nobody
+# handed the books over". `None` is absent-never-assumed, and 0.00 is a MEASURED zero, not an
+# absence, so it is quoted like any other figure.
+def net_income_basis(gp_net_profit, pl_statements, store_keys=()):
+    """PURE: (basis, by_store) — what the books say about net income beside what this report says.
+
+    `pl_statements` = {'consolidated': {'net_income', 'computed_at'} | None,
+                       'by_store': {canonical store address: {'net_income', 'computed_at'}}}
+    or None when the caller read nothing. `store_keys` = this report's own store keys, in order.
+
+    `by_store` holds ONLY the stores the books have a statement for: a store with no scope this
+    month is NAMED in `stores_with_no_statement`, never published as 0.00 — a store with no money
+    booked has no scope, and that is not a zero.
+    """
+    gp = round(safe_float(gp_net_profit), 2)
+    basis = {'gp_basis': gp, 'pl_basis': None, 'difference': None, 'pl_computed_at': None,
+             'stores_quoted': 0, 'stores_with_no_statement': [], 'note': ''}
+    if not isinstance(pl_statements, dict):
+        basis['note'] = (
+            "Net profit below is this report's own gross-profit basis of %s. The books' net income "
+            "for this month was not read on this request, so nothing here compares the two."
+            % _money(gp))
+        return basis, {}
+
+    cons = pl_statements.get('consolidated')
+    by_src = pl_statements.get('by_store') or {}
+
+    # THE FOLD IS FAIL-CLOSED. One store spelled in two cases is one store; two DIFFERENT spellings
+    # that fold together are left to exact matching only, because a fold that could mean two stores
+    # must never pick one of them (the same rule `statement_filter` applies to its own matcher).
+    folded = {}
+    for k in by_src:
+        f = str(k or '').strip().lower()
+        folded[f] = None if f in folded else k
+
+    out = {}
+    missing = []
+    for key in (store_keys or ()):
+        ent = by_src.get(key)
+        if ent is None:
+            alias = folded.get(str(key or '').strip().lower())
+            ent = by_src.get(alias) if alias else None
+        if isinstance(ent, dict) and ent.get('net_income') is not None:
+            out[key] = round(safe_float(ent.get('net_income')), 2)
+        else:
+            missing.append(key)
+    basis['stores_quoted'] = len(out)
+    basis['stores_with_no_statement'] = missing
+
+    if not isinstance(cons, dict) or cons.get('net_income') is None:
+        basis['note'] = (
+            "Net profit below is this report's own gross-profit basis of %s. The books have not "
+            "been computed for this month, so there is no net income to show beside it — compute "
+            "the statements in the Account module and this will quote them." % _money(gp))
+        return basis, out
+
+    pl = round(safe_float(cons.get('net_income')), 2)
+    basis['pl_basis'] = pl
+    basis['difference'] = round(gp - pl, 2)
+    basis['pl_computed_at'] = cons.get('computed_at') or None
+    bits = [
+        "Net income for this month is %s — the books' own figure, quoted from the Account module's "
+        "statement for this period, not recomputed here." % _money(pl),
+        "Net profit in the columns below is a DIFFERENT question: %s on the gross-profit basis, "
+        "which reads %s %s than net income." % (
+            _money(gp), _money(abs(basis['difference'])),
+            'higher' if basis['difference'] >= 0 else 'lower'),
+        "The gap is structural and will not close: this report books no device cost at all (device "
+        "sales and the financing reimbursement cancel), and it carries rep pay in its own column "
+        "rather than inside operating expenses.",
+    ]
+    if missing:
+        bits.append(
+            "%d of the %d store(s) below have no statement for this month, so no net income is "
+            "shown for them (%s) — a store the books place no money at has no statement, which is "
+            "not a zero." % (len(missing), len(missing) + len(out),
+                             ", ".join(missing[:3]) + (" …" if len(missing) > 3 else "")))
+    basis['note'] = " ".join(bits)
+    return basis, out
+
+
+def _money(v):
+    """PURE: a signed dollar figure, the one spelling the notes above use."""
+    return "%s%s" % ('-' if safe_float(v) < 0 else '', "${:,.2f}".format(abs(safe_float(v))))
+
+
 def calc_gp_report(
     sales: list[dict],
     pay_detail: list[dict],
@@ -349,6 +452,7 @@ def calc_gp_report(
     box_departments=None,
     store_active_by_code: dict = None,
     opex_off_the_sheet: float = 0.0,
+    pl_statements: dict = None,
 ) -> dict:
     """
     Returns store_rows (by store) and rep_rows (by rep).
@@ -1445,6 +1549,18 @@ def calc_gp_report(
                                          'rep_pay': round(totals['rep_pay'], 2),
                                          'opex_off_the_sheet': totals['opex_off_the_sheet'],
                                          'no_store_expense': totals['exp_no_store']}
+    # NET INCOME IS THE BOOKS', QUOTED (owner report 2026-12-12, §58.9). `net_profit` above stays
+    # exactly what it has always been — restating a column a reader has followed for a year would be
+    # a worse answer than a second figure, the same ruling `expenses_pl_basis` made above. This adds
+    # the finance module's own net income beside it, per store and company-wide, so the Gross Profit
+    # report, the Account module and the P&L cannot show three different net incomes.
+    _ni_basis, _ni_rows = net_income_basis(totals['net_profit'], pl_statements,
+                                           [r['store'] for r in store_rows])
+    totals['net_income_pl_basis'] = _ni_basis['pl_basis']
+    totals['net_income_basis'] = _ni_basis
+    for r in store_rows:
+        # ABSENT, never 0.00: a store the books place no money at has no statement this month.
+        r['net_income_pl_basis'] = _ni_rows.get(r['store'])
     # DERIVED WORDS, never typed: the sentence names only the terms this month actually has, so it
     # cannot describe a bridge the figures do not carry.
     _pl_parts = ["the store expense sheet"]
