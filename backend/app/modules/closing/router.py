@@ -2076,6 +2076,10 @@ def verify_store(payload: VerifyStoreIn, org_id: str = ORG_ID):
                       .limit(1).execute().data) or []
         arow = _verification_audit.build_audit_row(org_id, body, prior_rows[0] if prior_rows else None)
         if arow:
+            # §CORE-81: `build_audit_row` is PURE and knows only what the request carried, so the
+            # identity is stamped HERE, where the request is — never inside the pure logic.
+            arow["verified_by"] = _acting.audited_actor_label(
+                server_label="DM", claimed=arow.get("verified_by"))
             try:
                 client.schema("commcalc").table("daily_closing_verification_audit").insert(arow).execute()
             except Exception:
@@ -2122,7 +2126,9 @@ def approve_expense(payload: ApproveExpenseIn, org_id: str = ORG_ID):
     approved = bool(payload.approved)
     upd = {
         "expense_approved": approved,
-        "expense_approved_by": (payload.approved_by or "DM") if approved else None,
+        "expense_approved_by": (_acting.audited_actor_label(server_label="DM",
+                                                           claimed=payload.approved_by)
+                               if approved else None),
         "expense_approved_at": _now() if approved else None,
         "updated_at": _now(),
     }
@@ -2590,7 +2596,7 @@ async def create_row(payload: dict, org_id: str = ORG_ID, authorization: str = H
         inserted_expense_lines = [
             {"org_id": org_id, "store_code": body.get("store_code"), "close_date": d,
              "closing_row_id": saved.get("id"), "status": "pending",
-             "created_by": (body.get("employee_name") or None), **c}
+             "created_by": _acting.audited_actor_label(claimed=body.get("employee_name")), **c}
             for c in _pending_expense_lines]
         try:
             ins = (client.schema("commcalc").table("closing_expense")
@@ -2795,7 +2801,7 @@ def release_closing_row(row_id: str, payload: ReleaseClosingRowIn = None, author
         raise HTTPException(403, "Releasing a closing is permission-restricted (not available to DMs).")
     payload = payload or ReleaseClosingRowIn()
     released = bool(payload.released)
-    by = (payload.released_by or "").strip() or "management"
+    by = _acting.audited_actor_label(server_label="management", claimed=payload.released_by)
     upd = ({"released_at": _now(), "released_by": by, "release_note": (payload.note or "").strip() or None}
            if released else {"released_at": None, "released_by": None, "release_note": None})
     try:
@@ -8531,7 +8537,7 @@ def _open_count_impl(payload: OpenCountIn, org_id: str, table: str):
     if "actual_amount" in (payload.model_fields_set or set()):
         item["actual_amount"] = payload.actual_amount
     if (payload.counted_by or "").strip():
-        item["counted_by"] = payload.counted_by
+        item["counted_by"] = _acting.audited_actor_label(claimed=payload.counted_by)
     # THE SAME GATE AS THE CONFIRM SCREEN: an envelope asserted opened must carry its count,
     # checked before anything is written.
     offenders = _pickup_actual.gate_items([item])
@@ -8639,7 +8645,7 @@ async def _confirm_pickup_impl(payload: ConfirmPickupIn, org_id: str, table: str
     items = payload.items or []
     if not items:
         raise HTTPException(400, "Select at least one envelope.")
-    dm = (payload.picked_up_by or "DM").strip()
+    dm = _acting.audited_actor_label(server_label="DM", claimed=payload.picked_up_by)
     # THE OPENED-ENVELOPE GATE (owner 2026-09-08, mig 990): "it should have a check box asking if the
     # cash envelope was opened" — reported together with "if the declared cash pick by the dm is less
     # then the sheet does not update the actual cash picked up, it only shows the envelope amount".
@@ -10295,7 +10301,8 @@ def deposit_mgmt_confirm(payload: MgmtConfirmIn, org_id: str = ORG_ID,
         raise HTTPException(400, "kind must be 'cash' or 'billpay' (or omitted for both)")
     confirmed = bool(payload.confirmed) if payload.confirmed is not None else True
     upd = ({"mgmt_confirmed": True,
-            "mgmt_confirmed_by": (payload.confirmed_by or "").strip() or "management",
+            "mgmt_confirmed_by": _acting.audited_actor_label(server_label="management",
+                                                             claimed=payload.confirmed_by),
             "mgmt_confirmed_at": _now()}
            if confirmed else
            {"mgmt_confirmed": False, "mgmt_confirmed_by": None, "mgmt_confirmed_at": None})
@@ -12247,7 +12254,8 @@ def create_expense_line(payload: CreateExpenseLineIn, org_id: str = ORG_ID, auth
         "employee_id": payload.employee_id, "employee_name": payload.employee_name})
     row = {"org_id": org_id, "store_code": (payload.store_code or "").strip() or None,
            "close_date": close_date, "closing_row_id": (payload.closing_row_id or "").strip() or None,
-           "status": "pending", "created_by": (payload.created_by or "").strip() or None,
+           "status": "pending",
+           "created_by": _acting.audited_actor_label(claimed=payload.created_by),
            **clean}
     try:
         r = client.schema("commcalc").table("closing_expense").insert(row).execute()
@@ -12770,7 +12778,8 @@ def record_envelope_withdrawal(payload: RecordEnvelopeWithdrawalIn, org_id: str 
     purpose = (payload.purpose or "other").strip().lower()
     if purpose not in ("commission_payout", "salary_payout", "expense", "other"):
         raise HTTPException(400, "purpose must be one of commission_payout|salary_payout|expense|other")
-    taken_by = (payload.taken_by or _caller_email(client, authorization) or "DM")
+    taken_by = _acting.audited_actor_label(server_label="DM", claimed=payload.taken_by,
+                                           authorization=authorization)
     row = {"org_id": org_id, "store_code": (payload.store_code or "").strip() or None,
            "close_date": close_date, "closing_row_id": (payload.closing_row_id or "").strip() or None,
            "amount": amount, "purpose": purpose, "expense_id": (payload.expense_id or "").strip() or None,
