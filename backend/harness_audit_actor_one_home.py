@@ -214,11 +214,173 @@ _REQ_NAMES = ("body", "payload", "data", "inp", "in_")
 #: the columns and arguments that record who did something
 WHO_KEYS = ("actor", "who", "uploaded_by", "returned_by", "verified_by", "uploader", "updated_by")
 
+# ── §D2 (2026-12-13, index §CORE-80): ASK THE COLUMN, NOT THE ATTRIBUTE'S NAME ─────────────────
+# `WHO_KEYS` above is a SEVEN-NAME list, and the day after §CORE-79 merged the access probe measured
+# 36 live sites that walked straight through it under other spellings — `body.author_name` into
+# `ticket_events.actor`, `payload.approved_by` into `daily_closing.expense_approved_by` (a money
+# approval), `payload.confirmed_by` into `cash_pickup.mgmt_confirmed_by`. That is the standing
+# lesson of this house restated: AN ABSENCE LOCK THAT FORBIDS A LIST OF IDENTIFIERS IS EVADABLE BY
+# A SECOND SPELLING. So the question below is asked of the COLUMN BEING WRITTEN — "is anything the
+# request carried being recorded as who did this" — and the attribute may be spelled anything.
+#
+# A who-column is any key ending `_by`, plus the handful that do not (`actor`, `author`, …). Two
+# inventories keep it honest, and each entry carries its reason:
+#   · BY_MEANS — `group_by`, `matched_by`, `resolved_by` name a METHOD, never a person. Flagging
+#     them would fill the report with noise, which is how a lock gets switched off.
+#   · OBSERVED_PARTY — a form that records SOMEBODY ELSE, deliberately. "Which DM received this
+#     delivery" is data entry about a third party, not a claim about who sent the request, and
+#     forcing the caller's own identity there would delete a fact the business needs.
+BY_MEANS = ("group_by", "order_by", "sort_by", "filter_by", "matched_by", "resolved_by",
+            "followed_by", "split_by", "keyed_by")
+
+#: Columns a form fills in about a THIRD PARTY, with the reason each is not a claim about the caller.
+#: An entry is (file, column) — never a bare column, so one module's judgement cannot excuse another's.
+OBSERVED_PARTY = {
+    # Who physically took delivery of a purchase order at the store — recorded by whoever is
+    # entering the receipt, about the person who signed for it.
+    ("modules/asset/purchase_orders.py", "received_by"),
+    # Who investigated a missing handset — a technician or manager named by the person filing the
+    # investigation note, routinely not the person at the keyboard.
+    ("modules/asset/router.py", "investigated_by"),
+    # Which employee the request is FOR (a shift/punch correction filed on somebody's behalf).
+    ("modules/storeops/router.py", "requested_by"),
+}
+
+#: PURE LOGIC CANNOT ASK WHO IS CALLING, so it may carry the claim through and the identity is
+#: stamped by the handler that owns the request. (file, column) -> the file that stamps it. The
+#: check below FAILS if the named stamper stops doing it, so this excuse cannot go quiet either.
+STAMPED_AT_THE_CALLER = {
+    # `closing/verification_audit.build_audit_row` is pure and proven by
+    # harness_dm_verification_audit.py; reaching the request context from inside it would end that.
+    ("modules/closing/verification_audit.py", "verified_by"): "modules/closing/router.py",
+}
+
 #: THE EXCUSE INVENTORY — one entry, with its reason, because a blanket allowance is how a lock goes
 #: quiet. `storevisit.signoff`'s `payload.who` is a ROLE SELECTOR ('rep' or 'dm'), validated against
 #: that two-item allowlist and used to pick a COLUMN PREFIX; it names no person. The identity on that
 #: same route (`payload.name`, written into `plan_{rep,dm}_signed_by`) IS an identity and is fixed.
 EXCUSED = {("modules/storevisit/router.py", "payload.who")}
+
+
+def is_who_column(name) -> bool:
+    """Is `name` a column that records WHO DID SOMETHING? Shape, not enumeration."""
+    c = str(name or "")
+    if c in BY_MEANS:
+        return False
+    return c.endswith("_by") or c in ("actor", "author", "author_name", "uploader", "who")
+
+
+def _request_value(node, allowed):
+    """-> 'body.x' when THIS expression is itself a read of the request, else None.
+
+    Deliberately shallow: it follows `or` chains, `.strip()` and a conditional, because those are how
+    a claim is written in this codebase, and it does NOT walk into a subscript or an arbitrary call,
+    because `cfg["group_by"]` taken off a request dict is a SETTING, not an identity.
+    """
+    if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+            and node.value.id in _REQ_NAMES and id(node) not in allowed):
+        return f"{node.value.id}.{node.attr}"
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "get" and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in _REQ_NAMES and node.args
+            and isinstance(node.args[0], ast.Constant) and id(node) not in allowed):
+        return f'{node.func.value.id}.get("{node.args[0].value}")'
+    if isinstance(node, ast.BoolOp):
+        for v in node.values:
+            got = _request_value(v, allowed)
+            if got:
+                return got
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("strip", "lower", "upper")):
+        return _request_value(node.func.value, allowed)
+    if isinstance(node, ast.IfExp):
+        return _request_value(node.body, allowed) or _request_value(node.orelse, allowed)
+    return None
+
+
+def _plain_names(node):
+    """Local names used AS the value — not reached through a subscript or an unrelated call."""
+    if isinstance(node, ast.Name):
+        return [node.id]
+    if isinstance(node, ast.BoolOp):
+        return [n for v in node.values for n in _plain_names(v)]
+    if isinstance(node, ast.IfExp):
+        return _plain_names(node.body) + _plain_names(node.orelse)
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("strip", "lower", "upper")):
+        return _plain_names(node.func.value)
+    return []
+
+
+def column_claims(src, rel=""):
+    """-> [(line, what)] where something the request carried is recorded in a WHO-column."""
+    out = []
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return out
+    allowed = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call):
+            fname = getattr(n.func, "attr", None) or getattr(n.func, "id", None)
+            if fname and fname.startswith("audited_actor"):
+                for kw in n.keywords:
+                    if kw.arg == "claimed":
+                        for sub in ast.walk(kw.value):
+                            allowed.add(id(sub))
+    # ★ PER FUNCTION, never per file ★ A local named `by` in one handler says nothing about a
+    # parameter named `by` in another, and `commcalc/router.py` alone is 60k lines: a file-wide
+    # taint map reported four sites that were a different function's argument. The scope of a local
+    # is the scope the lock reasons about.
+    def scopes(node):
+        yield node
+        for n in ast.walk(node):
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                yield n
+
+    for scope in scopes(tree):
+        inner = [n for n in ast.walk(scope)
+                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n is not scope]
+        skip = set()
+        for f in inner:
+            for n in ast.walk(f):
+                skip.add(id(n))
+        nodes = [n for n in ast.walk(scope) if id(n) not in skip]
+        local = {}
+        for n in nodes:
+            if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+                got = _request_value(n.value, allowed)
+                if got:
+                    local[n.targets[0].id] = got
+
+        def carries(value, local=local):
+            got = _request_value(value, allowed)
+            if got:
+                return got
+            for nm in _plain_names(value):
+                if nm in local:
+                    return f"{local[nm]} via `{nm}`"
+            return None
+
+        def record(col, value, line, local=local):
+            if not is_who_column(col) or (rel, str(col)) in OBSERVED_PARTY:
+                return
+            if (rel, str(col)) in STAMPED_AT_THE_CALLER:
+                return
+            got = carries(value, local)
+            if got:
+                out.append((line, f'{col} <- {got}'))
+
+        for n in nodes:
+            if isinstance(n, ast.Dict):
+                for k, v in zip(n.keys, n.values):
+                    if isinstance(k, ast.Constant):
+                        record(k.value, v, getattr(v, "lineno", 0))
+            if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Subscript):
+                sl = n.targets[0].slice
+                if isinstance(sl, ast.Constant):
+                    record(sl.value, n.value, getattr(n, "lineno", 0))
+    return sorted(set(out))
 
 # WHY THIS RULE IS NARROW, stated so nobody widens it into noise or narrows it into a blind spot.
 # A `actor or "system"` fallback is NOT by itself a defect: `approvals/engine.cancel_request`,
@@ -252,8 +414,18 @@ def _route_param_claims(tree):
 
 
 def claim_leaks(src, path="<src>"):
-    """-> [(line, what)] where a request-supplied identity is used as anything but `claimed=`."""
+    """-> [(line, what)] where a request-supplied identity is used as anything but `claimed=`.
+
+    Two questions, asked together (§CORE-80): the three ATTRIBUTE-shaped ones below, which catch a
+    known who-field wherever it goes, and `column_claims`, which catches anything the request
+    carried arriving in a who-COLUMN whatever that field is spelled. A site both can see is reported
+    once, by the request expression it names, so widening the sweep never doubles a report.
+    """
     out = []
+    try:
+        rel = os.path.relpath(path, APP) if path != "<src>" else ""
+    except ValueError:
+        rel = ""
     try:
         tree = ast.parse(src)
     except SyntaxError:
@@ -311,6 +483,13 @@ def claim_leaks(src, path="<src>"):
             name = getattr(left, "id", None)
             if name in params and id(left) not in allowed:
                 out.append((getattr(n, "lineno", 0), f'{name} or "{right.value}" (route param)'))
+    # 4. ★ §CORE-80 ★ anything the request carried, arriving in a who-COLUMN, any spelling.
+    seen = {(line, what) for line, what in out}
+    for line, what in column_claims(src, rel):
+        expr = what.split(" <- ", 1)[-1]
+        if (line, expr) in seen or any(l == line and expr.startswith(w) for l, w in seen):
+            continue
+        out.append((line, what))
     return out
 
 
@@ -446,6 +625,79 @@ def main():
                        "    return _uid_from_token(authorization)"),
         "_caller_uid", "acting_actor.caller_uid")
     check("H9 control CAUGHT: a sibling that resolves the token itself", not ok)
+
+    print("\n§I  ★ §CORE-80 ★ the question is asked of the COLUMN, not of the field's name")
+    # The seven spellings measured live on 2026-12-13, none of them in the old WHO_KEYS list. Each
+    # must be caught on its own, so one of them going quiet cannot hide behind the other six.
+    for spelling, src in (
+            ("body.author_name -> ticket_events.actor",
+             'row = {"actor": body.author_name}'),
+            ("body.author -> ticket_comments.author",
+             'row = {"author": body.author}'),
+            ("payload.approved_by -> a money approval",
+             'upd = {"expense_approved_by": (payload.approved_by or "DM")}'),
+            ("payload.confirmed_by -> a cash pickup",
+             'upd = {"mgmt_confirmed_by": (payload.confirmed_by or "").strip() or "management"}'),
+            ("body.requested_by -> remediation_request",
+             'row = {"requested_by": body.requested_by}'),
+            ('body.get("employee_name") -> closing_expense.created_by',
+             'row = {"created_by": (body.get("employee_name") or None)}'),
+            ("payload.released_by via a local",
+             'def f(payload):\n'
+             '    by = (payload.released_by or "").strip() or "management"\n'
+             '    upd = {"released_by": by}'),
+            ("a spelling nobody has used yet",
+             'row = {"blessed_by": body.whoever_the_browser_says}'),
+    ):
+        check(f"I1 control CAUGHT: {spelling}", bool(claim_leaks(src)))
+    # ★ AND IT MUST NOT OVER-CATCH ★ — a lock that fills a report with noise is a lock somebody
+    # switches off, and two whole classes of honest call site look like this one.
+    check("I2 control NOT over-caught: `by what MEANS`, not `by WHOM`",
+          not claim_leaks('cfg = body.get("config")\n'
+                          'row = {"group_by": cfg, "matched_by": body.period,'
+                          ' "resolved_by": body.how}'))
+    check("I2b control NOT over-caught: the readable shape of the one home",
+          not claim_leaks('row = {"approved_by": _acting.audited_actor_label('
+                          'server_label="DM", claimed=payload.approved_by)}'))
+    check("I2c control NOT over-caught: a request dict\'s OTHER keys read through a local",
+          not claim_leaks('def f(body):\n'
+                          '    doc = body.get("document") or {}\n'
+                          '    row = {"confirmed_by": doc.get("signer")}'))
+    check("I3 a local is scoped to ITS function, never to the file",
+          not claim_leaks('def a(body):\n'
+                          '    by = body.assigned_by\n'
+                          'def b(by=None):\n'
+                          '    row = {"assigned_by": by}'))
+    check("I4 the observed-party inventory is per FILE, never a bare column",
+          all(isinstance(e, tuple) and len(e) == 2 and e[0].endswith(".py")
+              for e in OBSERVED_PARTY), sorted(OBSERVED_PARTY))
+    stale = [e for e in OBSERVED_PARTY if not os.path.exists(os.path.join(APP, e[0]))]
+    check("I5 no stale excuse: every excused file still exists", not stale, stale)
+    # An excuse that no longer describes a live site is an excuse that has stopped being reviewed.
+    unused = []
+    for rel, col in sorted(OBSERVED_PARTY):
+        src = read(os.path.join(APP, rel))
+        if f'"{col}"' not in src:
+            unused.append(f"{rel}:{col}")
+    check("I6 no stale excuse: every excused column is still written there", not unused, unused)
+    unstamped = []
+    for (rel, col), stamper in sorted(STAMPED_AT_THE_CALLER.items()):
+        src = read(os.path.join(APP, stamper))
+        if f'["{col}"] = ' not in src or "audited_actor" not in src:
+            unstamped.append(f"{stamper} no longer stamps {col}")
+    check("I7 pure logic's excuse holds only while its caller stamps the identity",
+          not unstamped, unstamped)
+
+    print("\n§J  the READABLE shape is the same answer, not a second one")
+    check("J1 audited_actor_label is defined exactly once, in the declared home",
+          defined_once("audited_actor_label") == [HOME_REL], defined_once("audited_actor_label"))
+    lab = fn_source(home_src, "audited_actor_label")
+    check("J2 it reads the one home's own caller_uid", "caller_uid(" in (lab or ""))
+    check("J3 it never resolves a token itself",
+          lab and "_uid_from_token" not in lab and "_get_actor" not in lab)
+    check("J4 it never returns the claim",
+          lab and "return claimed" not in lab and "or claimed" not in lab)
+    check("J5 it cannot raise: the lookup is guarded", lab and "except" in lab)
 
     print("\n" + "=" * 94)
     print(f"audit actor one home: {_passed} passed, {_failed} failed")

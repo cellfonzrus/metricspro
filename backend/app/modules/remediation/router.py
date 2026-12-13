@@ -27,6 +27,7 @@ from app.modules.core import control_box as cbx
 from app.modules.notify import whatsapp_window
 from app.modules.notify import send_record as _send_record
 from . import playbooks as pb
+from app.core import acting_actor as _acting   # §CORE-79/§CORE-80 one home
 
 router = APIRouter(prefix="/remediation", tags=["remediation"])
 ORG_ID = "00000000-0000-0000-0000-000000000001"
@@ -327,7 +328,8 @@ async def propose(body: ProposeIn, authorization: str = Header(default=""), org_
                "proposed_action": proposed_action or "Needs a developer / no automatic playbook fits.",
                "issue_class": issue_class if issue_class == "code" else "data",
                "status": "escalated", "source": body.source or "manual",
-               "requested_by": body.requested_by, "title": (issue[:80] or playbook_key or "issue")}
+               "requested_by": _acting.audited_actor_label(claimed=body.requested_by),
+               "title": (issue[:80] or playbook_key or "issue")}
         r = client.schema("commcalc").table("remediation_request").insert(row).execute()
         out = (r.data or [row])[0]
         out["escalated"] = True
@@ -344,7 +346,7 @@ async def propose(body: ProposeIn, authorization: str = Header(default=""), org_
            "params": params, "preview": preview.get("summary"), "issue_class": "data",
            "status": "awaiting_approval", "approval_token": token,
            "assignee_contact": body.assignee or {}, "source": body.source or "manual",
-           "requested_by": body.requested_by}
+           "requested_by": _acting.audited_actor_label(claimed=body.requested_by)}
     r = client.schema("commcalc").table("remediation_request").insert(row).execute()
     req = (r.data or [row])[0]
     approval_url = _approval_url(req["id"], token)

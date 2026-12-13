@@ -356,7 +356,8 @@ async def create_ticket(body: CreateTicketIn, org_id: str = ORG_ID,
     ticket = (db("tickets").insert(row).execute().data or [{}])[0]
     db("ticket_events").insert({
         "org_id": org_id, "ticket_id": ticket.get("id"),
-        "actor": body.requester_name or body.requester_email,
+        "actor": _acting.audited_actor_label(server_label="requester",
+                                            claimed=body.requester_name or body.requester_email),
         "event_type": "created", "detail": {"subject": subject}}).execute()
 
     await _notify_new_ticket(org_id, ticket, body.requester_name or body.requester_email)
@@ -605,12 +606,19 @@ def add_comment(tid: str, body: AddCommentIn, org_id: str = ORG_ID, agent: bool 
         raise HTTPException(422, "comment body required")
     may_note = agent if ident is None else bool(ident.get("is_agent"))
     is_internal = bool(body.is_internal) and may_note   # employees can't post internal notes
-    row = {"org_id": org_id, "ticket_id": tid, "author": body.author,
-           "author_name": body.author_name, "body": text, "is_internal": is_internal}
+    # §CORE-80: the server already resolved this human (`ident`, two lines up) — the browser's
+    # own words cannot name the author of a comment it is posting.
+    _author = _acting.audited_actor_label(server_label="employee", claimed=body.author,
+                                          authorization=authorization)
+    row = {"org_id": org_id, "ticket_id": tid, "author": _author,
+           "author_name": _acting.audited_actor_label(server_label="employee",
+                                                      claimed=body.author_name,
+                                                      authorization=authorization),
+           "body": text, "is_internal": is_internal}
     c = (db("ticket_comments").insert(row).execute().data or [{}])[0]
     db("tickets").update({"updated_at": _now()}).eq("id", tid).execute()
     db("ticket_events").insert({
-        "org_id": org_id, "ticket_id": tid, "actor": body.author_name or body.author,
+        "org_id": org_id, "ticket_id": tid, "actor": _author,
         "event_type": "internal_note" if is_internal else "comment"}).execute()
     return c
 

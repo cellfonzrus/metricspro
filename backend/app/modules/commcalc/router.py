@@ -14442,7 +14442,7 @@ def chargeback_review_assign(cb_id: str, payload: dict, org_id: str = ORG_ID):
             period = ''
     ref = f"cbr-{cb_id}"
     desc = (cb.get('detail') or 'Chargeback') + (f" — {reason}" if reason else "")
-    by = (payload.get('assigned_by') or 'admin')
+    by = _acting.audited_actor_label(server_label="admin", claimed=payload.get("assigned_by"))
     item = {
         'org_id': org_id, 'period': period or 'Unassigned', 'epay_salesperson': rep,
         'store': cb.get('store_address') or cb.get('store_code') or '',
@@ -15739,7 +15739,7 @@ def accessory_flags_push(body: AccessoryFlagsPushIn, org_id: str = ORG_ID):
     rows = body.rows or []
     if not isinstance(rows, list) or not rows:
         raise HTTPException(400, "rows[] required")
-    by = body.assigned_by or "admin"
+    by = _acting.audited_actor_label(server_label="admin", claimed=body.assigned_by)
     client = sb()
     pushed, errors = 0, []
     for r in rows:
@@ -25574,7 +25574,8 @@ def decide_ingest_guard_item(item_id: str, body: Optional[DecideIngestGuardItemI
         client.schema("commcalc").table("ingest_store_quarantine").update({
             "status": ("released" if released else ("allowed" if decision == "allow" else "rejected")),
             "decided_at": _datetime.now(timezone.utc).isoformat(),
-            "decided_by": (body.decided_by or _caller_uid(authorization)),   # never a sentinel (§19.34)
+            # §CORE-80: the claim is accepted only to be ignored; the server names the decider.
+            "decided_by": _acting.audited_actor(claimed=body.decided_by, authorization=authorization),
             "decision_note": (body.note or None),
         }).eq("org_id", org_id).eq("id", item_id).execute()
     except Exception as e:
@@ -27779,8 +27780,8 @@ class UpdateChargebackIn(LaxModel):
 async def update_chargeback(item_id: str, body: UpdateChargebackIn, org_id: str = "00000000-0000-0000-0000-000000000001"):
     client = sb()
     update = {'deduct': bool(body.deduct), 'decided_at': 'now()'}
-    if body.decided_by:
-        update['decided_by'] = body.decided_by
+    update['decided_by'] = _acting.audited_actor_label(server_label='approver',
+                                                      claimed=body.decided_by)
     r = client.schema('commcalc').table('chargeback_items').update(update).eq('id', item_id).execute()
     return r.data[0] if r.data else {}
 
@@ -45730,7 +45731,7 @@ def manual_upload_save_mapping(body: ManualUploadSaveMappingIn, org_id: str = OR
         "target_table": spec.get("target_table"),
         "column_map": column_map,
         "sample_headers": body.sample_headers,
-        "saved_by": (body.saved_by or None),
+        "saved_by": _acting.audited_actor_label(claimed=body.saved_by),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
     client = sb()
@@ -48877,7 +48878,7 @@ def custom_report_defs_save(body: dict, org_id: str = ORG_ID):
     if not ok:
         raise HTTPException(400, res)
     row = {"org_id": org_id, "name": res["name"], "config": res["config"],
-           "created_by": (body.get("created_by") or None),
+           "created_by": _acting.audited_actor_label(claimed=body.get("created_by")),
            "updated_at": datetime.now(timezone.utc).isoformat()}
     try:
         client.schema("commcalc").table("custom_report_def").upsert(row, on_conflict="org_id,name").execute()

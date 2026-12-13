@@ -86,3 +86,38 @@ def audited_actor(server_label="", claimed="", authorization=""):
         return uid
     label = str(server_label or "").strip()
     return label or None
+
+
+def audited_actor_label(server_label="", claimed="", authorization=""):
+    """THE SAME ANSWER, IN THE SHAPE A SCREEN PRINTS RAW (index §CORE-80).
+
+    `audited_actor` returns a UUID, which is right for a column whose read path renders through
+    `core.actors.label_rows`. Most of this platform's "who did this" columns are not read that way —
+    `daily_closing.expense_approved_by`, `remediation_request.requested_by`, `ticket_comments.author`
+    are printed straight onto a screen. Converting those to uuids would answer the security question
+    and take the name off the page, which is the ★ NO LOCKOUT ★ defect of equal weight.
+
+    So this is the readable shape of the SAME published fact: the real login's email, else its
+    employee id, else its full name, else — only when no human resolves at all — the route's own
+    `server_label`. It is NOT a second answer to "who acted": both shapes read `caller_uid`, the
+    middleware's verified real login, and neither can be handed the caller's claim. A call site picks
+    by what its column displays, never by what it would like recorded.
+
+    `claimed` is accepted only to be ignored, exactly as in `audited_actor`, so a reader can see what
+    the call site used to trust. NEVER RAISES.
+    """
+    uid = caller_uid(authorization)
+    if not uid:
+        return str(server_label or "").strip() or None
+    try:
+        from app.core.tenant_middleware import caller_app_user
+        row = caller_app_user(uid, "email,employee_id,full_name") or {}
+    except Exception:
+        # An ambiguous tenant raises TenantChoiceRequired, and PostgREST can be down. A stamp must
+        # never fail the operation it describes: fall back to the uid, which is honest if ugly.
+        row = {}
+    for key in ("email", "employee_id", "full_name"):
+        val = str(row.get(key) or "").strip()
+        if val:
+            return val[:200]
+    return uid

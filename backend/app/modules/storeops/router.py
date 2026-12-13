@@ -8493,7 +8493,9 @@ def add_manual_hours(body: ManualHoursIn, authorization: str = Header(default=""
     require_person_write(authorization, org_id, employee_id, "Adjusting hours", manager_only=True)
     row = {"org_id": org_id, "employee_id": employee_id,
            "work_date": body.work_date or datetime.now(timezone.utc).date().isoformat(),
-           "hours": float(body.hours), "reason": reason, "added_by": body.added_by or None}
+           "hours": float(body.hours), "reason": reason,
+           "added_by": _acting.audited_actor_label(claimed=body.added_by,
+                                                   authorization=authorization)}
     r = sb().table("manual_hours").insert(row).execute()
     saved = r.data[0] if r.data else row
     # Deliverable 4 (Payroll Change Log): a manual-hours adjustment IS a manual change to payroll
@@ -9756,7 +9758,8 @@ def put_pto_accrual_config(body: dict, authorization: str = Header(default=""), 
     existing = (q.execute().data or [])
 
     row = {**fields, "updated_at": datetime.now(timezone.utc).isoformat(),
-           "updated_by": body.get("updated_by") or "admin"}
+           "updated_by": _acting.audited_actor_label(server_label="admin",
+                                                     claimed=body.get("updated_by"))}
     if existing:
         sb().table("pto_accrual_config").update(row).eq("id", existing[0]["id"]).eq("org_id", org_id).execute()
         return {"ok": True, "id": existing[0]["id"], "scope": scope}
@@ -11140,7 +11143,9 @@ def record_salary_advance(body: SalaryAdvanceIn, authorization: str = Header(def
         "org_id": org_id, "employee_id": employee_id, "amount": amount, "paid_date": paid_date.isoformat(),
         "method": "envelope_cash", "store_code": body.store_code or None,
         "withdrawal_ref": body.withdrawal_ref or None,
-        "recorded_by": body.recorded_by or u.get("email") or u.get("employee_id") or "manager",
+        "recorded_by": _acting.audited_actor_label(server_label="manager",
+                                                   claimed=body.recorded_by,
+                                                   authorization=authorization),
     }
     try:
         ins = sb().table("salary_advance_ledger").insert(row).execute()

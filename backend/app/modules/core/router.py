@@ -5829,7 +5829,7 @@ def support_docs_upsert(body: dict, authorization: str = Header(default=""),
         raise HTTPException(422, "page_key is required")
     org_id = (body.get("org_id") or "").strip() or ORG_ID
     row = {**_clean_doc(body), "page_key": page_key, "org_id": org_id,
-           "updated_by": (body.get("updated_by") or None),
+           "updated_by": _acting.audited_actor_label(claimed=body.get("updated_by")),
            "updated_at": datetime.now(timezone.utc).isoformat()}
     try:
         sb().schema("core").table("support_doc").upsert(row, on_conflict="org_id,page_key").execute()
