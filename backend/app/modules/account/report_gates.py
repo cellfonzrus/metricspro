@@ -172,9 +172,21 @@ def require_finance_dependency():
     declared-public path must NOT use it (the dependency cannot be excused per route); those call
     `require_finance` in the endpoints that need it, as `account/router.py` does.
     """
-    from fastapi import Header
+    from fastapi import Header, Request
 
-    def _finance_grant_required(authorization: str = Header(default="")):
+    def _finance_grant_required(request: Request, authorization: str = Header(default="")):
+        # ★ IT STANDS DOWN ON A PATH THE PLATFORM DECLARED PUBLIC ★ (§CORE-48 / §CORE-70, the one
+        # home `app/core/router_gate.stand_down`). A ROUTER-LEVEL dependency runs before every route
+        # the router mounts, the declared-public ones included — which is exactly how 100% of the
+        # W-9 return links went dead, refused by a gate that could not ask whether the path was
+        # public. ★ NO LOCKOUT ★ is a defect of the same weight as a leak. The stand-down is as wide
+        # as the declaration and no wider: method scoping is honoured, prefixes match at a segment
+        # boundary, it fails CLOSED with no request, and the handler's own mechanism still decides.
+        # Imported inside, to keep this module import-light for the stdlib-only proof harnesses.
+        from app.core import router_gate
+
+        if router_gate.stand_down(request):
+            return
         require_finance(authorization)
 
     return _finance_grant_required

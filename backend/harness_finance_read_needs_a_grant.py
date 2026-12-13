@@ -160,6 +160,43 @@ def routes_of(src):
     return out
 
 
+# ★ THE DECLARED SUBJECT SETS (§CORE-10) ★ — every route of the two finance routers, as
+# "<METHOD> <path>". §M7/§M14 derive the same sets from the routers and compare BOTH WAYS, because a
+# bare `len(routes) >= N` tolerates a subject LEAVING the scan: a route whose decorator the walk
+# stopped matching would take its own coverage assertion with it and this file would still read
+# green. A route that leaves now NAMES ITSELF; a route that arrives has to be declared here by a
+# person, who at that moment has to decide whether it is a finance read.
+DECLARED_ACCOUNT_ROUTES = {
+    "GET /analysis", "GET /balance-sheet/{period}", "GET /cash-flow/{period}", "GET /companies",
+    "GET /config", "GET /credit-memos/{period}", "GET /device-payable", "GET /device-purchases",
+    "GET /health", "GET /inventory-recon", "GET /inventory-values", "GET /journal/{period}",
+    "GET /liabilities-due", "GET /overview/{period}", "GET /overview/{period}/narrative",
+    "GET /pl-range", "GET /pl-sales-map", "GET /pl/{period}", "GET /projection",
+    "GET /recon/{period}", "GET /residual-per-sub", "GET /statement/{period}", "GET /stores",
+    "GET /valuation", "PATCH /companies/{company_id}", "POST /companies", "POST /companies/assign",
+    "POST /compute/{period}", "POST /credit-memos/sweep", "POST /recon/{period}/sync-flags",
+    "POST /run-due", "PUT /config", "PUT /inventory-values", "PUT /journal/{period}",
+    "PUT /pl-sales-map",
+}
+DECLARED_ROYALTY_ROUTES = {
+    "DELETE /centers/{center_type}/{code}", "DELETE /royalty/report/{report_id}", "GET /centers",
+    "GET /centers/cost-view/{period}", "GET /centers/pl/{period}", "GET /royalty/config",
+    "GET /royalty/coverage", "GET /royalty/recon/{period}", "GET /royalty/report/{report_id}",
+    "GET /royalty/reports", "GET /royalty/summary", "POST /royalty/batch/import",
+    "POST /royalty/batch/preview", "POST /royalty/import", "POST /royalty/manual",
+    "POST /royalty/parse", "PUT /centers", "PUT /centers/line-tag", "PUT /centers/store-map",
+    "PUT /royalty/config", "PUT /royalty/lines",
+}
+
+
+def both_ways(declared, derived):
+    """The §CORE-10 comparison: what left the scan, and what arrived undeclared."""
+    left, arrived = sorted(declared - derived), sorted(derived - declared)
+    return (not left and not arrived,
+            (("no longer derived: " + ", ".join(left) + " ") if left else "")
+            + (("undeclared: " + ", ".join(arrived)) if arrived else ""))
+
+
 # THE TWO EXCUSED ROUTES, each with its reason written down. Neither serves a figure to a person.
 EXCUSED = {
     # A cron entrypoint authenticated by the notify secret, not by a role — a scheduler holds no
@@ -170,8 +207,8 @@ EXCUSED = {
 }
 
 _aroutes = routes_of(AROUTER)
-check("M7 the Account module still has routes to protect", len(_aroutes) >= 30,
-      f"only {len(_aroutes)} routes found — the scan has stopped seeing this file")
+_a_ok, _a_why = both_ways(DECLARED_ACCOUNT_ROUTES, {f"{m} {p}" for m, p, _f in _aroutes})
+check("M7 the Account module's routes are EXACTLY the declared set", _a_ok, _a_why)
 
 _ungated = [(mth, path, fn) for mth, path, fn in _aroutes
             if fn not in EXCUSED
@@ -208,8 +245,8 @@ check("M13 the old org-shape check cannot authorize anything",
 
 # ── §M14–M15 the royalty / cost-centre router ───────────────────────────────────────────────────
 _rroutes = routes_of(ROYALTY)
-check("M14 the royalty router still has routes to protect", len(_rroutes) >= 18,
-      f"only {len(_rroutes)} routes found")
+_r_ok, _r_why = both_ways(DECLARED_ROYALTY_ROUTES, {f"{m} {p}" for m, p, _f in _rroutes})
+check("M14 the royalty router's routes are EXACTLY the declared set", _r_ok, _r_why)
 check("M15 the royalty router declares the gate on the ROUTER",
       re.search(r"dependencies\s*=\s*\[[^\]]*report_gates\s*\.\s*require_finance_dependency\s*\(",
                 RCODE, re.S),

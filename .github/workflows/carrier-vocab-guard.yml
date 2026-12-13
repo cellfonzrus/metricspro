@@ -2882,6 +2882,12 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
+      # THIS HARNESS IMPORTS THE REAL `report_gates` AND `gp_report` and EXECUTES the fold, because
+      # §M2 and §M19 are claims about what the decision ANSWERS, which no source-text check can make.
+      # `report_gates` imports fastapi, so the job installs the backend's dependencies —
+      # `harness_ci_pipefail_lock` fails the build on a job that runs a harness needing one without.
+      - name: Install the backend's dependencies
+        run: pip install -r backend/requirements.txt
       - name: Run the finance-grant lock (31 of the Account module's 35 endpoints — the P&L, the balance sheet, the cash flow, the journal, the chart of accounts, the overview — asked only that an org id was a non-empty string, which authorizes nobody, and all 21 royalty / cost-centre endpoints asked only the tenant's module entitlement; measured read-only on four tenants, 24 active non-admin logins could read the books. On the four that WERE gated, a role carrying `scope = all` passed — that key is the REPORTING SPAN, whose stores a role may report on, and it was standing in for a permission, so 5 more logins passed gates whose own help text already promised admin-only. One gate now, dereferenced by every route, with the key tickable per role. Owner directive 2026-12-13, index §CORE-80)
         working-directory: backend
         run: python3 harness_finance_read_needs_a_grant.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
