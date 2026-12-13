@@ -1787,6 +1787,12 @@ on:
       - "backend/harness_residual_month_vintage.py"
       - "backend/harness_one_net_income.py"
       - "backend/app/modules/account/statement_filter.py"
+      # index §58.10 — the one store vocabulary behind all three pickers. The lock reads the home,
+      # the Account hub's filtered read, the Gross Profit row stamping and all three report pages,
+      # so a change to any of them must run it.
+      - "backend/harness_report_filters_one_vocabulary.py"
+      - "frontend/src/app/(platform)/accounts/page.tsx"
+      - "frontend/src/app/(platform)/accounts/pl/page.tsx"
       - "backend/tests/unit/test_residual_month_vintage.py"
       # index §4a.3 / §4a.4 — the GP report and the P&L book the SAME MA commission dollars, and
       # since 2026-10-19 they answer "is this a device department" out of the one home. The lock
@@ -2844,6 +2850,18 @@ jobs:
       - name: Run the one-net-income lock (the P&L and the Account module publish one figure to the cent and the Gross Profit report published another, because it books no device cost at all; the books' net income is now QUOTED on that page, company-wide and per store, with the difference stated once — and "the newest stored statement of this month" went from five copies to one, the fifth of which read a period spelling the writer never stores and left the executive dashboard's P&L panel empty. Owner report 2026-12-12, index §58.9)
         working-directory: backend
         run: python3 harness_one_net_income.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  one-store-vocabulary:
+    name: One store vocabulary on every report (the P&L, Gross Profit and Account pickers offer the same stores)
+    # Its own job for the same reason as the one above. Index §58.10.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Run the one-store-vocabulary lock (the three reports built their store pickers from three different things — this month's statements, this report's own rows, and nothing at all — so a store pickable on one did not exist on the next, and the Gross Profit page matched a pick against its rows by LEADING STREET NUMBER. All three now offer the org roster through the shared filter bar and match on one key space, and a filter that binds no store says so instead of printing $0.00. Owner report 2026-12-12, index §58.10)
+        working-directory: backend
+        run: python3 harness_report_filters_one_vocabulary.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
 
   one-domain-proof:
     name: One-domain proof (the real next.config.ts through Next's own loader and matchers)

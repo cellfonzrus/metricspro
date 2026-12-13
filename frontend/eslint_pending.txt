@@ -61,7 +61,7 @@
 21	@typescript-eslint/no-explicit-any	src/app/(platform)/accounts/journal/page.tsx
 45	@typescript-eslint/no-explicit-any	src/app/(platform)/accounts/liabilities-due/page.tsx
 21	@typescript-eslint/no-explicit-any	src/app/(platform)/accounts/page.tsx
-22	@typescript-eslint/no-explicit-any	src/app/(platform)/accounts/pl/page.tsx
+21	@typescript-eslint/no-explicit-any	src/app/(platform)/accounts/pl/page.tsx
 12	@typescript-eslint/no-explicit-any	src/app/(platform)/accounts/recon/page.tsx
 17	@typescript-eslint/no-explicit-any	src/app/(platform)/accounts/residual-per-sub/page.tsx
 22	@typescript-eslint/no-explicit-any	src/app/(platform)/accounts/trends/page.tsx
@@ -472,7 +472,6 @@
 1	react-hooks/exhaustive-deps	src/app/(platform)/accounts/device-purchases/page.tsx
 1	react-hooks/exhaustive-deps	src/app/(platform)/accounts/journal/page.tsx
 3	react-hooks/exhaustive-deps	src/app/(platform)/accounts/liabilities-due/page.tsx
-1	react-hooks/exhaustive-deps	src/app/(platform)/accounts/page.tsx
 1	react-hooks/exhaustive-deps	src/app/(platform)/accounts/recon/page.tsx
 4	react-hooks/exhaustive-deps	src/app/(platform)/accounts/residual-per-sub/page.tsx
 4	react-hooks/exhaustive-deps	src/app/(platform)/accounts/trends/page.tsx

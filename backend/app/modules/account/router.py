@@ -1214,7 +1214,7 @@ async def liabilities_due_endpoint(date: str = "", authorization: str = Header(d
 
 
 @router.get("/overview/{period}")
-def overview(period: str, org_id: str = ORG_ID):
+def overview(period: str, stores: str = "", markets: str = "", org_id: str = ORG_ID):
     """Headline numbers + the list of computed scopes for the dashboard + filter dropdowns.
 
     FAIL-CLOSED SCOPE INVENTORY (owner directive 2026-09-04 — "cash flow analysis in cellfonz r us
@@ -1277,11 +1277,67 @@ def overview(period: str, org_id: str = ORG_ID):
     # `scope_label` is null or predates a rename, and can never show `company:<uuid>`. Sorting uses
     # the same resolved name, so the list reads alphabetically by what the user actually sees.
     labelled = coa.label_scopes(list(scopes.values()), companies)
-    return {"period": period, "computed": bool(rows), "companies": companies,
-            "scopes": sorted(labelled,
-                             key=lambda x: (0 if x["scope_key"] == "consolidated"
-                                            else 1 if x["scope_key"].startswith("company:") else 2,
-                                            x.get("scope_display") or ""))}
+    out = {"period": period, "computed": bool(rows), "companies": companies,
+           "scopes": sorted(labelled,
+                            key=lambda x: (0 if x["scope_key"] == "consolidated"
+                                           else 1 if x["scope_key"].startswith("company:") else 2,
+                                           x.get("scope_display") or ""))}
+    # ── THE STANDARD STORE + MARKET FILTER (RULE FIVE §3d, owner report 2026-12-12: *"account
+    # module should have the store picker and market filters"*). Index §58.10.
+    #
+    # THROUGH THE SAME MECHANISM THE P&L USES — `statement_filter.filtered_statement`, which
+    # re-attributes the statement by SUMMING the selected stores' own snapshots. This hub does not
+    # get a second filter: a dashboard tile and the P&L page it links to must not be able to answer
+    # the same filtered question differently.
+    if (stores or "").strip() or (markets or "").strip():
+        out.update(_overview_filtered(sb(), org_id, period, stores, markets, out["scopes"]))
+    return out
+
+
+def _overview_filtered(client, org_id, period, stores, markets, scopes):
+    """The Account hub's headline + scope rows under a store/market filter.
+
+    The CONSOLIDATED row is replaced by the filtered statement's own figures (never re-summed from
+    the store rows on screen: money the books place at no store belongs to consolidated alone, so a
+    page-side sum would be a different number). The store rows are narrowed to what the filter
+    actually BOUND. COMPANY rows are DROPPED and the reason is stated — a company rollup of a store
+    subset is a figure this read cannot state, and showing the unfiltered one beside filtered
+    figures would be the worse answer.
+
+    A filter that bound no store publishes NO figures and says so (§58.10): `net_income` is absent,
+    not 0.00."""
+    from app.modules.account import statement_filter as _sf
+    f = _sf.filtered_statement(client, org_id, period, "pl", "consolidated", stores, markets)
+    bound = sorted(f.get("filtered_stores") or [])
+    bound_fold = {str(a).strip().lower() for a in bound}
+    kept = [s for s in scopes
+            if str(s.get("scope_key") or "")[len("store:"):].strip().lower() in bound_fold
+            and str(s.get("scope_key") or "").startswith("store:")]
+    note = f.get("filter_note") or ""
+    if f.get("bound_nothing"):
+        head = {"scope_key": "consolidated", "scope_label": f.get("scope_label"),
+                "scope_display": f.get("scope_label"),
+                "revenue": None, "gross_profit": None, "expenses": None, "net_income": None}
+    else:
+        st = f.get("statement") or {}
+        t = analysis.pl_totals(st)
+        note = (st.get("notes") or [""])[0]
+        head = {"scope_key": "consolidated", "scope_label": f.get("scope_label"),
+                "scope_display": f.get("scope_label"), "revenue": t["revenue"],
+                "gross_profit": t["gross_profit"], "expenses": t["expenses"],
+                "net_income": t["net_income"]}
+    dropped = [s for s in scopes if str(s.get("scope_key") or "").startswith("company:")]
+    if dropped:
+        note = (note + " Per-company rows are not shown under a store or market filter: a company's "
+                "rollup of part of its stores is not a figure the books state. Use the P&L's "
+                "company scope for that.").strip()
+    return {"filtered": True, "filtered_stores": bound,
+            "filtered_markets": f.get("filtered_markets") or [],
+            "matched_stores": f.get("matched_stores"),
+            "bound_nothing": bool(f.get("bound_nothing")),
+            "filter_note": note,
+            "companies_hidden_by_filter": len(dropped),
+            "scopes": [head] + kept}
 
 
 # ── Narrative banner (owner 2026-08-29 modernization track) ──────────────────────────────────────

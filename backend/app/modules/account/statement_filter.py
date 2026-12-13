@@ -291,6 +291,46 @@ def _org_store_vocabulary(client, org_id):
         return {}
 
 
+def store_filter_keys(client, org_id):
+    """{UPPER store spelling → every UPPER spelling the org's pickers may offer for THAT store}.
+
+    ONE STORE VOCABULARY FOR EVERY REPORT'S FILTER (owner report 2026-12-12: *"the store filter in
+    p&l should be same as in the gross profit"*, index §58.10). The shared filter bar's option
+    source is `GET /core/filter-options`, built from the org's canonical union vocabulary — so an
+    option can be spelled differently from the row a report holds. Live, house org: the roster
+    offers *"1 S 60th St, Philadelphia"* while both the Gross Profit rows and the stored statements
+    call that store *"1 S 60th street"*.
+
+    The P&L has never had this problem: `resolve_store_matcher` below binds any spelling the
+    vocabulary knows. The Gross Profit page matched the picked string against its own row key with
+    `includes`, so offering it the roster would have silently dropped that store — and a filter that
+    drops a store is worse than one that offers the wrong words.
+
+    So the rows carry their own filter keys, resolved HERE, from the same index the matcher and the
+    roster are built from. No second resolution, and no key-space change for any existing adopter.
+    A store code is a key too, because a picker may offer one.
+
+    Read-only, org-scoped, one index read."""
+    idx = _org_store_vocabulary(client, org_id) or {}
+    out = {}
+    for ent in (idx.get("stores") or ()):
+        code = str(ent.get("store_code") or "").strip().upper()
+        addr = str(ent.get("address") or "").strip()
+        keys = set(_keys_for_codes(idx, [code])) if code else set()
+        if addr:
+            keys.add(addr.upper())
+        if code:
+            keys.add(code)
+        keys.discard("")
+        if not keys:
+            continue
+        for k in list(keys):
+            # Keyed by EVERY spelling, so a caller holding any one of them finds the whole set
+            # without having to guess which spelling its own rows carry.
+            out.setdefault(k, set()).update(keys)
+    return {k: sorted(v) for k, v in out.items()}
+
+
 def resolve_store_matcher(client, org_id, stores_csv="", markets_csv=""):
     """Resolve the active store/market selection to a snapshot-address matcher.
 
@@ -585,7 +625,6 @@ def filtered_statement(client, org_id, period, st_type, scope, stores_csv, marke
     # spellings would contribute each store twice and the filtered figures would DOUBLE, so the
     # widened read goes through the ONE "freshest wins" rule (`analysis.dedupe_latest`) that the
     # analysis payload already uses — never a second copy of it.
-    _pkeys = list(_per.period_keys(period))
     rows = store_snapshots(client, org_id, period, st_type)
     picked, matched_addrs = [], []
     for r in rows:
@@ -593,12 +632,10 @@ def filtered_statement(client, org_id, period, st_type, scope, stores_csv, marke
         if matcher(addr) and in_scope(addr):
             picked.append(r.get("payload") or {})
             matched_addrs.append(addr)
-    # consolidated snapshot supplies the full line skeleton (shape only; amounts seeded at 0)
-    cons = (client.schema("commcalc").table("account_statements")
-            .select("payload,computed_at").eq("org_id", org_id).in_("period", _pkeys)
-            .eq("statement_type", st_type).eq("scope_key", "consolidated")
-            .order("computed_at", desc=True).execute().data) or []
-    structure = (cons[0].get("payload") if cons else None)
+    # consolidated snapshot supplies the full line skeleton (shape only; amounts seeded at 0) —
+    # through the ONE HOME (§58.9), which is the same read this function used to spell out.
+    _cons = scope_snapshot(client, org_id, period, st_type, "consolidated")
+    structure = (_cons.get("payload") if _cons else None)
     agg = aggregate(picked, st_type, structure=structure)
     n = len(matched_addrs)
     label_stores = ", ".join(sorted(matched_addrs)[:3]) + (" …" if n > 3 else "")
@@ -606,6 +643,29 @@ def filtered_statement(client, org_id, period, st_type, scope, stores_csv, marke
                    + (f" · markets: {', '.join(markets)}" if markets else "")
                    + (f" [{label_stores}]" if label_stores.strip(" …") else ""))
     agg["period"], agg["scope_key"], agg["scope_label"] = period, "filtered", scope_label
+    # ── A FILTER THAT BOUND NO STORE PUBLISHES NO FIGURES (§58.10) ───────────────────────────
+    # Measured live 2026-12-12: picking a store the books place no money at came back
+    # `computed: true`, `matched_stores: 0` and `net_income: 0.00` — the all-$0 skeleton presented
+    # as that store's statement. A reader cannot tell "this subset earned nothing" from "there is no
+    # statement here to read", and the second is what is true. It matters more now that the picker
+    # offers the whole store roster rather than only the stores this month happens to have a scope
+    # for, so the state is reachable by anybody.
+    #
+    # THREE ANSWERS, NEVER TWO: figures / nothing was bound / the month is not computed (the
+    # caller's own `computed: false`). The statement is OMITTED rather than zeroed, because a zero
+    # is a measurement.
+    if not matched_addrs:
+        _why = ("no stored statement matches this filter for " + str(period) + ". "
+                + ("The store(s) you picked have no statement for this month — the books place no "
+                   "money at them, which is not the same as earning $0.00."
+                   if (stores_csv or "").strip() else
+                   "No store in the market(s) you picked has a statement for this month."))
+        return {"statement": None, "filtered": True, "scope": "filtered",
+                "scope_key": "filtered", "bound_nothing": True,
+                "scope_label": ("Filtered — 0 store(s)"
+                                + (" · markets: " + ", ".join(markets) if markets else "")),
+                "filtered_stores": [], "filtered_markets": markets, "matched_stores": 0,
+                "notes": [_why], "filter_note": _why}
     note = ("Store/market filter active — figures are the sum of the selected store(s). "
             "Company-wide lines (MI/ATU residual, carrier comp without a store, and unattributed "
             "journal entries) are booked company-wide, not to a store, so they read $0 here; see the "

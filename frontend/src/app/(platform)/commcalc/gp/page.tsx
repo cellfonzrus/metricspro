@@ -7,6 +7,10 @@ import { ExportButtons, type ExportColumn, type ExportPayload } from '@/lib/expo
 import { TrendChart } from '@/components/TrendChart'
 import { useColumnResize, ResizeHandle } from '@/lib/col-resize'
 import EntityPicker from '@/components/EntityPicker'
+import StandardFilterBar from '@/components/StandardFilterBar'
+import { apiCached, LOOKUP } from '@/lib/cache'
+import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
+import type { StoreOpt } from '@/lib/market-store-cascade'
 import { optionsFromRows } from '@/lib/standard-filters'
 import DrillDownPanel, {
   DrillTileLinks, useDrillTile, type DrillExtraColumn, type DrillPanel, type DrillRow,
@@ -156,6 +160,10 @@ interface StoreRow {
    *  Account module's stored statement. `null`/absent = the books place no money at this store this
    *  month, which is NOT $0.00 and renders as a dash. */
   net_income_pl_basis?: number | null
+  /** Every UPPER spelling the org's vocabulary knows for this row's store (§58.10), stamped by the
+   *  server from the same index the shared store picker's options come from — so a pick made in the
+   *  roster's words binds the row whatever words the row itself carries. */
+  filter_keys?: string[]
   acc_gp: number; setup_gp: number; phone_sales: number; plan_gp: number; other_gp: number
   comm: number; reimb: number; mdf: number; chargeback: number; unmapped: number
   comp_comm: number; comp_reimb: number; comp_mdf: number
@@ -313,6 +321,30 @@ export default function GPReportPage() {
   const [legStoreTrend, setLegStoreTrend] = useState<LegStoreTrend | null>(null)
   const [legStoreOpen, setLegStoreOpen] = useState<string | null>(null)  // the expanded store's rungs
   const cw = useColumnResize()                          // auto-fit + user-resizable columns
+  // ONE STORE PICKER ON EVERY REPORT (owner report 2026-12-12, §58.10: *"the store filter in p&l
+  // should be same as in the gross profit"*). This page had its own market TOGGLES and an "+ Add
+  // store filter" select built from its own rows, the P&L had the shared bar over this month's
+  // statement scopes, and the Account module had no filter at all — three answers to "which stores
+  // may I filter by" for one tenant. All three now offer the org's ROSTER
+  // (`GET /core/filter-options`) through the shared <StandardFilterBar> cascade.
+  //
+  // The rows still filter in the BROWSER here, deliberately: every tile on this page is re-folded
+  // from the rows on screen, and a refetch per filter tick would cost a 10-20 second request. The
+  // roster can spell a store differently from this report's row key, so the server stamps each row
+  // with every spelling that names its store (`filter_keys`, resolved from the one vocabulary the
+  // roster and the P&L matcher are built from) and the match is made against that.
+  const [fopts, setFopts] = useState<{ stores?: StoreOpt[]; markets?: string[] }>({})
+  useEffect(() => {
+    apiCached(`/api/v1/core/filter-options?org_id=${ORG_ID}`, LOOKUP)
+      .then((d: { stores?: { store?: string; id?: string; address?: string; market?: string }[]; markets?: string[] } | null) => setFopts({
+        stores: (d?.stores || []).map(o => ({ id: String(o.store ?? o.id ?? o.address ?? ''),
+                                              label: String(o.store ?? o.address ?? ''),
+                                              market: o.market || undefined }))
+          .filter(o => o.id),
+        markets: d?.markets || [],
+      }))
+      .catch(() => setFopts({}))
+  }, [])
 
   useEffect(() => {
     setLoading(true)
@@ -359,6 +391,20 @@ export default function GPReportPage() {
   const legTrendData = (legTrend?.company || []).map((c: any) => ({
     name: shortPeriod(c.period), m1: r2(c.m1 || 0), m2_12: r2(c.m2_12 || 0), unsplit: r2(c.unsplit || 0),
   }))
+  // The shared bar owns the two arrays this page already filtered on, so nothing downstream of
+  // `selStores` / `selMarkets` changes — only where the OPTIONS come from and how a pick is matched.
+  const filt: StandardFilterValue = { ...emptyStandardFilter(), stores: selStores, markets: selMarkets }
+  const onFilt = (v: StandardFilterValue) => { setSelStores(v.stores); setSelMarkets(v.markets) }
+  const cascadeStores: StoreOpt[] = fopts.stores || []
+  // A pick is matched against every spelling the server says names that row's store, and against
+  // the row's own key — so a row the vocabulary does not know stays selectable rather than
+  // becoming unfilterable, and a roster spelling the rows do not use still binds.
+  const picked = new Set(selStores.map(x => String(x).trim().toUpperCase()))
+  const storePicked = (r: { store?: string; filter_keys?: string[] }): boolean => {
+    if (!picked.size) return true
+    if (picked.has(String(r.store || '').trim().toUpperCase())) return true
+    return (r.filter_keys || []).some(k => picked.has(String(k).trim().toUpperCase()))
+  }
   const allRows: StoreRow[] = data.store_rows || []
   // The 'Unsplit' sub-column earns its place only when this org actually HAS money whose source states
   // no month-of-life; otherwise the owner gets exactly the two columns asked for.
@@ -401,10 +447,17 @@ export default function GPReportPage() {
     COLS.forEach((c, i) => { if (COMM_BLOCK.has(c.key)) at = i })
     if (at >= 0) COLS.splice(at + 1, 0, ...MONTH_COLS)
   }
+  const marketPicked = new Set(selMarkets.map(m => String(m).trim().toUpperCase()))
   const rows: StoreRow[] = allRows.filter(r => {
-    if (selMarkets.length && !selMarkets.includes(r.market)) return false
-    if (selStores.length && !selStores.includes(r.store)) return false
-    return true
+    if (marketPicked.size && !marketPicked.has(String(r.market || '').trim().toUpperCase())) return false
+    return storePicked(r)
+  })
+  // Every spelling of a picked store, so the By-Rep view below can match a rep row's store without
+  // the leading-street-number guess it used to make.
+  const pickedKeys = new Set<string>()
+  allRows.filter(storePicked).forEach(r => {
+    pickedKeys.add(String(r.store || '').trim().toUpperCase())
+    ;(r.filter_keys || []).forEach(k => pickedKeys.add(String(k).trim().toUpperCase()))
   })
   const allRepRows: any[] = (data.rep_rows || [])
   const repName = (r: any) => r.storeops_name || r.rep
@@ -412,7 +465,10 @@ export default function GPReportPage() {
   const repOpts = useMemo(() => optionsFromRows(allRepRows, { rep: repName }).reps, [allRepRows])
   // The By-Rep view honors the store filter (existing) AND the new rep-multi (AND-composed).
   const repRows: any[] = allRepRows.filter((r: any) =>
-    (!selStores.length || selStores.some(s => r.store?.includes(s.split(' ')[0]))) &&
+    // §58.10: matched on the store's own declared spellings, not on its leading street number —
+    // that guess sent one store's reps to another store wherever two addresses start with the
+    // same number, which is exactly the fail-closed rule the P&L's matcher already applies.
+    (!selStores.length || pickedKeys.has(String(r.store || '').trim().toUpperCase())) &&
     (!selReps.length || selReps.includes(repName(r))))
   const totals: any = {}
   // Totalled over COLS_BASE (the FULL set), not the visible COLS — the leg tiles/exports must have their
@@ -644,29 +700,15 @@ export default function GPReportPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
-            {markets.map(m => (
-              <button key={m} onClick={() => setSelMarkets(s => s.includes(m) ? s.filter(x => x !== m) : [...s, m])}
-                className="btn" style={{
-                  fontSize: 12, padding: '4px 10px',
-                  background: selMarkets.includes(m) ? 'var(--accent)' : 'var(--surface2)',
-                  color: selMarkets.includes(m) ? 'var(--c-fg-ffffff)' : 'var(--text2)',
-                }}>
-                {m}
-              </button>
-            ))}
-            {(selMarkets.length > 0 || selStores.length > 0) && (
-              <button className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }}
-                onClick={() => { setSelMarkets([]); setSelStores([]) }}>✕ Clear</button>
-            )}
-          </div>
-          <select className="select" value="" onChange={e => {
-            const v = e.target.value
-            if (v && !selStores.includes(v)) setSelStores(s => [...s, v])
-          }}>
-            <option value="">+ Add store filter</option>
-            {allRows.map(r => <option key={r.store} value={r.store}>{r.store.substring(0, 40)}</option>)}
-          </select>
+          {/* RULE FIVE (§3d) shared filter bar — the SAME control and the SAME option source the
+              P&L and the Account module use (§58.10). It replaced this page's own market toggles
+              and a store select built from its own rows: three reports offered three different
+              store lists for one tenant, and the one that could not name a store with no money
+              this month was the P&L. Period comes from the section switcher; reps have their own
+              picker in the By-Rep view below. */}
+          <StandardFilterBar value={filt} onChange={onFilt} show={{ period: false, reps: false }}
+            periodMode="none" cascadeStores={cascadeStores}
+            marketOptions={(fopts.markets && fopts.markets.length) ? fopts.markets : markets} />
           <div style={{ display: 'flex', background: 'var(--surface2)', padding: 3, borderRadius: 8, gap: 3 }}>
             {(['store', 'rep'] as const).map(v => (
               <button key={v} onClick={() => setView(v)} className="btn" style={{
