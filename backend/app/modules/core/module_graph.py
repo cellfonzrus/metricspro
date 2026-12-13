@@ -809,7 +809,17 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/flags.py': ('_is_voided',),
             'app/modules/commcalc/ma_recon.py': ('_is_voided',),
             'app/modules/commcalc/plan_impact.py': ('_is_voided',),
-            'app/modules/commcalc/router.py': ('DEVICE_DEPTS', 'GP_CATEGORIES', 'ONDIGO_DEPT', '_GP_CATEGORIES_SET', '_GP_CATS_DEFAULT', '_GP_VOID_TOKENS', '_dept_classifier', '_gp', '_gp_is_return', '_gp_is_voided', '_gp_skip_reason', '_ik', 'bucket_map', 'calc_gp_report', 'device_department_test'),
+            'app/modules/commcalc/router.py': ('DEVICE_DEPTS', 'GP_CATEGORIES', 'ONDIGO_DEPT', '_GP_CATEGORIES_SET', '_GP_CATS_DEFAULT', '_GP_VOID_TOKENS', '_dept_classifier', '_gp', '_gp_is_return', '_gp_is_voided', '_gp_skip_reason',
+                                                     # §CORE-80 2026-12-13: the Gross Profit
+                                                     # handler withholds the BOOKS' net
+                                                     # income from a caller without the
+                                                     # finance grant, through the one fold
+                                                     # `gp_report.withhold_net_income`. A
+                                                     # binding of this module, not a new
+                                                     # producer of the device-department
+                                                     # fact.
+                                                     '_gp_wh',
+                                                     '_ik', 'bucket_map', 'calc_gp_report', 'device_department_test'),
             'app/modules/commcalc/sale_installment_engine.py': ('_VOID_TOKENS', '_is_voided'),
             'app/modules/commcalc/sales_comparison.py': ('VOID_TOKENS', '_gp_is_return'),
             'app/modules/commcalc/tax_collected.py': ('VOID_TOKENS', 'is_voided', 'safe_float'),

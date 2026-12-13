@@ -617,10 +617,43 @@ _ACCT_COLS = [
 ]
 
 
-async def _account_pl(org_id, f):
+async def _finance_read(handler, what, **kw):
+    """Call a finance handler and turn its 403 into a reason a person can act on (§CORE-80).
+
+    An ON-DEMAND send carries the caller's own header, so an admin — or any role an admin has ticked
+    `finance_statements` on — sends these as before. A SCHEDULED run carries a BLANK header, which
+    every other builder reads as "take the org-wide path"; this gate cannot, because it degrades
+    CLOSED and a blank header names no role to ask. So a scheduled finance report FAILS LOUDLY, with
+    the sentence below, rather than emailing the books out of a context nobody authorized.
+
+    THAT IS THE SAFE DIRECTION AND IT IS A REAL LIMIT, stated rather than hidden: a schedule would
+    have to record WHO authorized it before a finance report can be sent without a person present.
+    Measured 2026-12-13: `public.commcalc_email_schedules` is EMPTY on every tenant, so no schedule
+    is affected today. Raised with the owner.
+    """
+    from fastapi import HTTPException
+    try:
+        return await handler(**kw)
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        raise ValueError(
+            f"{what} was not sent: reading finance figures needs the 'finance_statements' "
+            f"permission on your role (admin-only by default), and a scheduled send carries no "
+            f"role at all. Send it yourself from the report page, or ask an admin to grant the "
+            f"permission.") from exc
+
+
+async def _account_pl(org_id, f, authorization=""):
+    # §CORE-80 2026-12-13 — `GET /account/pl` now asks the caller's finance permission, so this
+    # builder must CARRY the caller's header (`wants_auth`), exactly as the commcalc builders above
+    # already do. Without it the emailed / scheduled P&L would be built by a caller with no header
+    # at all and refused 403 — ★ NO LOCKOUT ★, and a report that silently stops arriving is the
+    # worst shape of it. Caught by `harness_notify_failure_leads` E2, which is why that check exists.
     period = _resolve_period(f)
     scope = f.get("scope", "") or "consolidated"
-    data = await AC.get_pl(period=period, scope=scope, org_id=org_id)
+    data = await _finance_read(AC.get_pl, "P&L", period=period, scope=scope, org_id=org_id,
+                               authorization=authorization)
     if not data.get("computed"):
         raise ValueError(f"P&L not computed for {period} / {scope} — open /accounts and click "
                          "'Compute statements' first.")
@@ -638,10 +671,12 @@ async def _account_pl(org_id, f):
             "sheets": [{"name": "P&L", "rows": rows, "columns": _ACCT_COLS}]}
 
 
-async def _account_balance_sheet(org_id, f):
+async def _account_balance_sheet(org_id, f, authorization=""):
+    # §CORE-80 — carries the caller's header for the same reason as the P&L builder above.
     period = _resolve_period(f)
     scope = f.get("scope", "") or "consolidated"
-    data = await AC.get_bs(period=period, scope=scope, org_id=org_id)
+    data = await _finance_read(AC.get_bs, "Balance Sheet", period=period, scope=scope,
+                               org_id=org_id, authorization=authorization)
     if not data.get("computed"):
         raise ValueError(f"Balance Sheet not computed for {period} / {scope} — open /accounts and "
                          "click 'Compute statements' first.")
@@ -992,11 +1027,11 @@ REPORTS = {
     "account_pl": {
         "label": "Profit & Loss (Account Module)", "filters": ["period", "scope"],
         "live_path": lambda f: "/accounts/pl" + _qs(f, ["scope"]),
-        "build": _account_pl},
+        "build": _account_pl, "wants_auth": True},
     "account_balance_sheet": {
         "label": "Balance Sheet (Account Module)", "filters": ["period", "scope"],
         "live_path": lambda f: "/accounts/balance-sheet" + _qs(f, ["scope"]),
-        "build": _account_balance_sheet},
+        "build": _account_balance_sheet, "wants_auth": True},
     # Payroll & Workforce (W3): payroll / hours approval / payroll tax / payroll expenses /
     # attendance / lateness — see workforce_reports.py for the builders, the shared pay-period
     # default, and the mig-434 pay-visibility posture of each entry.

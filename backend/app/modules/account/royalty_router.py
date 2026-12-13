@@ -13,10 +13,17 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from app.core.database import get_supabase
 from app.core.schemas import LaxModel
 from app.modules.core.entitlements import require_module
-from app.modules.account import coa, royalty as R, centers as C, _period
+from app.modules.account import coa, royalty as R, centers as C, _period, report_gates
 
+# TWO GATES, AND THEY ANSWER DIFFERENT QUESTIONS. `require_module("royalty")` is the TENANT's
+# entitlement — does this company have the franchise-royalty module at all. The second is the
+# CALLER's permission — may this person read the company's money (owner directive 2026-12-13,
+# index §CORE-80). Royalty, the royalty reconciliation and the cost/profit-centre P&L are finance
+# figures, and all 21 routes here asked neither until now. Declared at the ROUTER so a route added
+# later inherits it instead of having to remember it.
 router = APIRouter(prefix="/account", tags=["Account — Franchise royalty & centers"],
-                   dependencies=[Depends(require_module("royalty"))])
+                   dependencies=[Depends(require_module("royalty")),
+                                 Depends(report_gates.require_finance_dependency())])
 ORG_ID = "00000000-0000-0000-0000-000000000001"
 _MIG = R.MIGRATION
 

@@ -75,10 +75,20 @@ SWEPT_BY_OWN_DECLARATION: tuple[str, ...] = ("storeops", "storevisit", "supply")
 # `writes_cannot_ask` is the count measured on 2026-11-29. It may only go DOWN.
 BOOTSTRAP: dict[str, dict] = {
     "account": {
-        "writes_cannot_ask": 23,
-        "reads_cannot_ask": 28,
-        "why": "statement/close writes; their audience is the finance owner's call (finance-agent "
-               "owns this module per the 2026-09-02 directive), so the gate is not mine to guess",
+        # ★ RE-PINNED DOWN 2026-12-13, because the owner ruled ★ (§CORE-80). This pin's `why` said
+        # the audience was "not mine to guess" — and the OWNER DIRECTIVE of 2026-12-13 guessed
+        # nothing: *"The access to finance should be limited to the people who are allowed for the
+        # role access. Nobody else can see that. Also, this is only limited to the admin right now
+        # for all companies."* So the debt was paid rather than carried: every route of this module
+        # now asks `account/router.require_finance_access`, the royalty router asks the same gate on
+        # its APIRouter, and `finance_statements` is tickable per role. Writes 23 -> 13, reads
+        # 28 -> 10. A ratchet that reports an IMPROVEMENT is re-pinned, never left as slack.
+        "writes_cannot_ask": 13,
+        "reads_cannot_ask": 10,
+        "why": "the remainder are the cron entrypoint (gated on the notify secret, no role to ask) "
+               "and routes this sweep cannot see the gate of, because it is declared on the "
+               "APIRouter rather than in the body; who may read finance is ruled and enforced "
+               "(index §CORE-80, harness_finance_read_needs_a_grant.py)",
     },
     "approvals": {
         "writes_cannot_ask": 0,

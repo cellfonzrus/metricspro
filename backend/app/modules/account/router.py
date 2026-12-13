@@ -39,15 +39,46 @@ def sb():
     return get_supabase()
 
 
-def require_org(org_id: str):
+def require_finance_access(org_id: str, authorization: str = "", keys=()):
+    """THE one gate every endpoint in this module asks, at the top of its body (index §CORE-80).
+
+    OWNER DIRECTIVE 2026-12-13: *"The access to finance should be limited to the people who are
+    allowed for the role access. Nobody else can see that. Also, this is only limited to the admin
+    right now for all companies. If there is anybody else, get them out of it right away."*
+
+    It replaces `require_org`, which checked that an org id was a non-empty string and AUTHORIZED
+    NOBODY — 31 of this module's 35 endpoints (the P&L, the balance sheet, the cash flow, the
+    journal, the chart of accounts, the overview) asked only that, so every non-rep login of the
+    tenant read the books. Measured read-only on four tenants 2026-12-13: 24 active non-admin
+    logins could.
+
+    ONE GATE, NOT 33 CALLS. The same fact — "may this caller read this tenant's finance figures" —
+    is asked in one place, so a new endpoint in this module cannot answer it differently, and
+    `harness_finance_read_needs_a_grant.py` fails the build if a route stops dereferencing it.
+
+    `keys` names the grant(s) that satisfy it; ANY one passes. It defaults to `finance_statements`
+    (the module's own key, admin-only until ticked). The four reports that already carried a
+    NARROWER key keep it — a role granted only `residual_per_sub` must not need the whole module's
+    key as well, so they pass both and the narrow grant still opens exactly its own report.
+    """
     if not org_id:
         raise HTTPException(400, "org_id required")
+    ks = tuple(keys) or (report_gates.FINANCE_STATEMENTS,)
+    report_gates.require_report_grant(
+        authorization, ks,
+        report=report_gates.REPORT_LABELS.get(ks[0], "This finance report"))
+
+
+# BACK-COMPAT NAME, deliberately kept pointing at the gate rather than deleted: anything that still
+# spells the old name gets the NEW behaviour (fail-closed), never the old shape check. It takes the
+# authorization header, so a caller that cannot supply one is refused — which is the right answer.
+require_org = require_finance_access
 
 
 # ── companies ────────────────────────────────────────────────────────────────────────────────
 @router.get("/companies")
-def list_companies(org_id: str = ORG_ID):
-    require_org(org_id)
+def list_companies(authorization: str = Header(default=""), org_id: str = ORG_ID):
+    require_finance_access(org_id, authorization)
     rows = coa.org_companies(sb(), org_id, cols="*")   # canonical entity enumeration (fail closed)
     return {"companies": rows}
 
@@ -65,8 +96,8 @@ class CompanyUpdateIn(LaxModel):
 
 
 @router.post("/companies")
-def create_company(body: CompanyCreateIn, org_id: str = ORG_ID):
-    require_org(org_id)
+def create_company(body: CompanyCreateIn, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    require_finance_access(org_id, authorization)
     name = (body.name or "").strip()
     if not name:
         raise HTTPException(400, "name required")
@@ -78,8 +109,8 @@ def create_company(body: CompanyCreateIn, org_id: str = ORG_ID):
 
 
 @router.patch("/companies/{company_id}")
-def update_company(company_id: str, body: CompanyUpdateIn, org_id: str = ORG_ID):
-    require_org(org_id)
+def update_company(company_id: str, body: CompanyUpdateIn, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    require_finance_access(org_id, authorization)
     sent = body.model_fields_set
     upd = {k: getattr(body, k) for k in ("name", "legal_name", "ein") if k in sent}
     if not upd:
@@ -91,7 +122,7 @@ def update_company(company_id: str, body: CompanyUpdateIn, org_id: str = ORG_ID)
 
 # ── stores (registry + current company assignment) ────────────────────────────────────────────
 @router.get("/stores")
-def list_stores(org_id: str = ORG_ID):
+def list_stores(authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Assignable stores + each store's current company assignment. Sources, canonicalized through
     coa.store_resolver so one physical store never appears twice:
       1. store_mapping (canonical registry, with market),
@@ -99,7 +130,7 @@ def list_stores(org_id: str = ORG_ID):
       3. stores that appear in the tenant's SALES DATA (raw_sales ∪ daily_sales_feed) — so a tenant
          whose store_mapping was never populated (e.g. a fresh non-Boost tenant like luxelink) still
          sees stores to assign instead of an empty menu. (Was #3 missing → "Companies shows no stores".)"""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     client = sb()
     resolve = coa.store_resolver(client, org_id)
     mapping = coa._fetch_all(client, "store_mapping", "store_address,market", {"org_id": org_id})
@@ -139,9 +170,9 @@ class AssignStoresIn(LaxModel):
 
 
 @router.post("/companies/assign")
-def assign_stores(body: AssignStoresIn, org_id: str = ORG_ID):
+def assign_stores(body: AssignStoresIn, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Body: {assignments:[{store_address, company_id}]}. Upserts the store→company map."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     rows = body.assignments or []
     client = sb()
     saved = 0
@@ -160,8 +191,8 @@ def assign_stores(body: AssignStoresIn, org_id: str = ORG_ID):
 
 # ── manual journal entries ──────────────────────────────────────────────────────────────────
 @router.get("/journal/{period}")
-def get_journal(period: str, org_id: str = ORG_ID):
-    require_org(org_id)
+def get_journal(period: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    require_finance_access(org_id, authorization)
     # EVERY stored spelling (index §19.47) — the page must show the entries the statements use,
     # and the statements read both. A one-spelling read here made the journal page look empty for a
     # month whose entries were saved under the other form.
@@ -177,10 +208,10 @@ class PutJournalIn(LaxModel):
 
 
 @router.put("/journal/{period}")
-def put_journal(period: str, body: PutJournalIn, org_id: str = ORG_ID):
+def put_journal(period: str, body: PutJournalIn, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Replace all journal entries for the period. Body: {rows:[{statement, account_type,
     account_line, amount, company_id?, store_address?, entry_date?, memo?}]}."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     from app.modules.core.period_gate import refuse_incomplete_period as _refuse_period
     period = _refuse_period(period)   # §CORE-66 — a month with no year is refused, not dated
     pm, py = coa.parse_period(period)
@@ -245,12 +276,12 @@ def put_journal(period: str, body: PutJournalIn, org_id: str = ORG_ID):
 
 # ── editable inventory value (real-time b2bsoft Inventory Aging → Balance Sheet) ───────────────
 @router.get("/inventory-values")
-def list_inventory_values(org_id: str = ORG_ID):
+def list_inventory_values(authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Per-store inventory value for the Balance Sheet: the swept value (b2bsoft Inventory
     Aging), an optional manual override, and the effective value used on the BS
     (manual_value if set, else swept_value). Lists every canonical store so any can be edited.
     Also returns the b2bsoft sweep status (no secrets)."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     client = sb()
     resolve = coa.store_resolver(client, org_id)
     by_store = {}
@@ -306,11 +337,11 @@ class PutInventoryValuesIn(LaxModel):
 
 
 @router.put("/inventory-values")
-def put_inventory_values(body: PutInventoryValuesIn, org_id: str = ORG_ID):
+def put_inventory_values(body: PutInventoryValuesIn, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Set/clear the manual inventory override per store. Body: {rows:[{store, manual_value,
     note?}]}. manual_value null/'' clears the override (the swept value then drives the BS).
     Never touches swept_value. Re-compute statements to apply to a stored Balance Sheet."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     client = sb()
     saved = 0
     for r in (body.rows or []):
@@ -398,11 +429,11 @@ def _distributor_payable_config(client, org_id):
 
 
 @router.get("/config")
-def get_config(org_id: str = ORG_ID):
+def get_config(authorization: str = Header(default=""), org_id: str = ORG_ID):
     """This tenant's finance/accounting config (currently the accessory COGS %). Returns the resolved
     values with the historical Boost defaults filled in, so a tenant with no saved row reads the same
     0.20 the code used to hard-code. `is_default` tells the UI whether a row has been explicitly saved."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     cfg = coa._account_config(sb(), org_id)
     saved = False
     try:
@@ -485,7 +516,7 @@ class AccountPutConfigIn(LaxModel):
 
 
 @router.put("/config")
-def put_config(body: AccountPutConfigIn, org_id: str = ORG_ID):
+def put_config(body: AccountPutConfigIn, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Set this tenant's finance/accounting config. Body may carry either knob, independently:
       accessory_cogs_pct    0..1 — accessory COGS as a fraction of gross accessory sales.
       service_fee_products  [str] — sale-line products that are FEE INCOME to the store (mig 613),
@@ -500,7 +531,7 @@ def put_config(body: AccountPutConfigIn, org_id: str = ORG_ID):
                             NEGATIVE). See device_cogs.py.
     A key that is ABSENT is left untouched. MONEY-TOUCHING — both move reported revenue / Gross Profit;
     RECOMPUTE the period statements afterward for either to take effect on the stored P&L."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     cur = coa._account_config(sb(), org_id)
     row = {"org_id": org_id, "updated_at": datetime.now(timezone.utc).isoformat()}
     # PARTIAL SAVE: each knob is written only when the body actually carries it, so the service-fee
@@ -657,8 +688,8 @@ def put_config(body: AccountPutConfigIn, org_id: str = ORG_ID):
 
 # ── compute (build + persist all snapshots) ───────────────────────────────────────────────────
 @router.post("/compute/{period}")
-async def compute(period: str, org_id: str = ORG_ID):
-    require_org(org_id)
+async def compute(period: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    require_finance_access(org_id, authorization)
     try:
         # SEV-1 2026-07-30 — compute_and_store() is SYNCHRONOUS and blocking end to end (dozens of
         # Supabase round-trips plus, when ANTHROPIC_API_KEY is set, one Claude narrative call). Called
@@ -788,14 +819,14 @@ def pl_single_month(period, scope="consolidated", stores="", markets="", org_id=
 
 @router.get("/pl/{period}")
 async def get_pl(period: str, scope: str = "consolidated", stores: str = "", markets: str = "",
-                 org_id: str = ORG_ID):
-    require_org(org_id)
+                 authorization: str = Header(default=""), org_id: str = ORG_ID):
+    require_finance_access(org_id, authorization)
     return pl_single_month(period, scope, stores, markets, org_id)
 
 
 @router.get("/pl-range")
 async def get_pl_range(period_from: str, period_to: str = "", scope: str = "consolidated",
-                       stores: str = "", markets: str = "", org_id: str = ORG_ID):
+                       stores: str = "", markets: str = "", authorization: str = Header(default=""), org_id: str = ORG_ID):
     """THE P&L OVER A MONTH RANGE (owner 2026-09-26: "also need the p&L report to be exported for multiple
     months … all these need to be platform wide"). READ-ONLY; any org, any company / store scope, any store /
     market filter — the same parameters `GET /account/pl/{period}` takes.
@@ -806,7 +837,7 @@ async def get_pl_range(period_from: str, period_to: str = "", scope: str = "cons
     by side: the page's line order and drill rows, one column per month, and a Total that is only the sum of
     the months. A month never computed is a blank column named in `missing_months` (never $0.00). 400 on an
     unparseable, reversed or over-long range. Index §4c."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     from app.modules.account import _period, pl_range
     try:
         months = _period.month_range(period_from, period_to or period_from, pl_range.MAX_MONTHS)
@@ -830,7 +861,7 @@ async def get_pl_range(period_from: str, period_to: str = "", scope: str = "cons
 
 @router.get("/balance-sheet/{period}")
 async def get_bs(period: str, scope: str = "consolidated", stores: str = "", markets: str = "",
-                 org_id: str = ORG_ID):
+                 authorization: str = Header(default=""), org_id: str = ORG_ID):
     """The Balance Sheet for one period and scope, with WHERE EVERY FIGURE ON IT CAME FROM
     (§CORE-17.3j): `drilldown` carries a panel per section subtotal, a panel per line, and one each
     for Liabilities + Equity and the imbalance — folded from the SAME `statement` payload this
@@ -841,7 +872,7 @@ async def get_bs(period: str, scope: str = "consolidated", stores: str = "", mar
     the statement the screen is showing, filtered or not. See `account/statement_drilldown.py` for
     what a line can and cannot name — a stored statement does not record which feed each line was
     read out of, which is stated rather than guessed."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     if (stores or "").strip() or (markets or "").strip():
         return _with_statement_drilldown(
             _filtered_read(period, "balance_sheet", scope, stores, markets, org_id),
@@ -877,7 +908,7 @@ def _with_statement_drilldown(resp, st_type):
 
 
 @router.get("/cash-flow/{period}")
-async def get_cf(period: str, scope: str = "consolidated", org_id: str = ORG_ID):
+async def get_cf(period: str, scope: str = "consolidated", authorization: str = Header(default=""), org_id: str = ORG_ID):
     """The stored derived Cash Flow snapshot (statement_type 'cash_flow', written by
     statement_engine.compute_and_store alongside the P&L / Balance Sheet). Not computed yet ⇒
     {"computed": false} with the staleness block, same contract as the other statement reads.
@@ -886,7 +917,7 @@ async def get_cf(period: str, scope: str = "consolidated", org_id: str = ORG_ID)
     cash to the three subtotals. A cash-flow LINE is a leaf — one balance-sheet line's change between
     two stored statements — and the beginning / ending cash balances belong to the Balance Sheet, so
     neither offers a panel; `account/statement_drilldown.py` says why in words."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     row = _read(period, "cash_flow", scope, org_id)
     stale = autocompute.staleness(sb(), org_id, period, computed_at=(row.get("computed_at") if row else None))
     if not row:
@@ -901,13 +932,13 @@ async def get_cf(period: str, scope: str = "consolidated", org_id: str = ORG_ID)
 
 @router.get("/statement/{period}")
 async def on_demand_statement(period: str, scope: str = "consolidated",
-                              kinds: str = "pl,balance_sheet,cash_flow", org_id: str = ORG_ID):
+                              kinds: str = "pl,balance_sheet,cash_flow", authorization: str = Header(default=""), org_id: str = ORG_ID):
     """THE on-demand financial-statement service (owner directive 2026-09-02): a FRESH P&L /
     Balance Sheet / Cash Flow for ANY org, period and scope, computed NOW from the live bookings —
     no snapshot required, nothing persisted. `kinds` narrows the payload (comma-separated).
     Platform-wide: other modules and the notify report registry call the same
     statement_engine.statement() this endpoint fronts. Org-scoped, fail-closed on unknown scopes."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     ks = tuple(k.strip() for k in (kinds or "").split(",")
                if k.strip() in ("pl", "balance_sheet", "cash_flow")) or ("pl", "balance_sheet", "cash_flow")
     try:
@@ -918,13 +949,13 @@ async def on_demand_statement(period: str, scope: str = "consolidated",
 
 
 @router.get("/inventory-recon")
-async def inventory_recon(org_id: str = ORG_ID):
+async def inventory_recon(authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Balance-sheet inventory tie-out (owner defect #1, 2026-09-02): per store, the emailed
     Inventory Aging report totals (inventory_value.swept_value) vs the unsold-phone device ledger
     (inventory_aging_device at each store's current snapshot) vs manual overrides vs the effective
     BS value under the org's configured basis — with the unplaced/superseded device counts so a
     ghost row can never hide. Read-only; feeds the reconciliation tab."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     try:
         payload = await run_in_threadpool(statement_engine.inventory_reconciliation, sb(), org_id)
     except Exception as e:
@@ -1206,7 +1237,7 @@ async def liabilities_due_endpoint(date: str = "", authorization: str = Header(d
     the people behind payroll and its tax estimate, the leases behind rents and premiums — each row
     naming the table it was actually read out of, and each carrying its row key so the screen's own
     client-side store/market filter narrows the panel and the tile reads its number off it."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     try:
         return await run_in_threadpool(_liabilities_due_impl, authorization, org_id, date)
     except Exception as e:
@@ -1214,7 +1245,7 @@ async def liabilities_due_endpoint(date: str = "", authorization: str = Header(d
 
 
 @router.get("/overview/{period}")
-def overview(period: str, stores: str = "", markets: str = "", org_id: str = ORG_ID):
+def overview(period: str, stores: str = "", markets: str = "", authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Headline numbers + the list of computed scopes for the dashboard + filter dropdowns.
 
     FAIL-CLOSED SCOPE INVENTORY (owner directive 2026-09-04 — "cash flow analysis in cellfonz r us
@@ -1224,7 +1255,7 @@ def overview(period: str, stores: str = "", markets: str = "", org_id: str = ORG
     entities — a foreign entity mis-filed under the org, or a stale snapshot for a since-deleted
     company — is DROPPED from the dropdown (`coa.filter_org_scopes`), never rendered. This is the
     single scope-picker source for the Account dashboard, P&L, Balance Sheet and Cash Flow pages."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     # EVERY stored spelling of the month, newest snapshot per (scope, statement) (index §19.47).
     # This read matched ONLY the caller's spelling, so a month computed under the other form was
     # invisible here while the narrative banner — which reads both — quoted it; and once both forms
@@ -1433,19 +1464,19 @@ def _account_narrative(client, org_id, period):
 
 
 @router.get("/overview/{period}/narrative")
-def overview_narrative(period: str, org_id: str = ORG_ID):
+def overview_narrative(period: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Plain-English summary of the consolidated P&L for `period` vs the prior month — net income headline,
     revenue and gross-profit / margin trend. Computed from the SAME `account_statements` the dashboard
     reads, so it can never disagree with the figures. DISPLAY-ONLY; hidden until statements are computed."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     return _account_narrative(sb(), org_id, period)
 
 
 # ── #10 reconciliation (VIP credit-memo residual vs MI + ATU) ────────────────────────────────
 @router.get("/recon/{period}")
 async def get_recon(period: str, tolerance: float = 1.0, date_col: str = "mi_activation_date",
-                    analyze: bool = False, org_id: str = ORG_ID):
-    require_org(org_id)
+                    analyze: bool = False, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    require_finance_access(org_id, authorization)
     from app.modules.account import recon
     # SEV-1 2026-07-30 — reconcile() is blocking (bulk Supabase reads; with analyze=true also one
     # Claude missed-days call). On the event loop, `?analyze=true` could freeze the whole backend for
@@ -1463,15 +1494,15 @@ async def get_recon(period: str, tolerance: float = 1.0, date_col: str = "mi_act
 
 @router.post("/recon/{period}/sync-flags")
 def sync_recon_flags(period: str, tolerance: float = 1.0, date_col: str = "mi_activation_date",
-                           org_id: str = ORG_ID):
-    require_org(org_id)
+                           authorization: str = Header(default=""), org_id: str = ORG_ID):
+    require_finance_access(org_id, authorization)
     from app.modules.account import recon
     return recon.sync_flags(sb(), org_id, period, tolerance, date_col)
 
 
 @router.get("/credit-memos/{period}")
-def get_credit_memos(period: str, org_id: str = ORG_ID):
-    require_org(org_id)
+def get_credit_memos(period: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    require_finance_access(org_id, authorization)
     # EVERY stored spelling (index §19.47) — the recon that reads these matches both forms, so a
     # one-spelling read here showed fewer memos on the page than the reconciliation used.
     rows = (sb().schema("commcalc").table("vip_credit_memos").select("*")
@@ -1481,11 +1512,11 @@ def get_credit_memos(period: str, org_id: str = ORG_ID):
 
 
 @router.post("/credit-memos/sweep")
-def sweep_credit_memos(org_id: str = ORG_ID):
+def sweep_credit_memos(authorization: str = Header(default=""), org_id: str = ORG_ID):
     """On-demand scrape of VIP credit memos (Weekly Incentive Credit) using the VIP sweep
     credentials already stored in commcalc.vip_sweep_config (backend-only). Auto-scheduling
     alongside the invoice sweep is a documented fast-follow."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     client = sb()
     # The credential is ENCRYPTED AT REST (index §CORE-03) — read it through the registry, never
     # straight off the row, or the sweep is handed a ciphertext as its password.
@@ -1516,14 +1547,13 @@ def residual_per_sub(months: int = 6, authorization: str = Header(default=""), o
     PERMISSION (owner directive 2026-07-29): DEFAULT-CLOSED. This one endpoint serves BOTH gated
     reports — the Residual per Subscriber page AND the residual/commission series on the Trends hub —
     so it accepts EITHER grant ('residual_per_sub' or 'account_trends'); a Trends grantee already sees
-    this series on their own page. Super-admins / scope-'all' roles / role 'admin' always pass; anyone
-    else needs an explicit per-role grant. Resolution failure degrades CLOSED (403), never open.
+    this series on their own page. Super-admins and role 'admin' always pass; anyone else needs an
+    explicit per-role grant — a reporting scope is NOT one (§CORE-80). Resolution failure degrades CLOSED (403), never open.
     Note: `residual_subs.compute` itself is NOT gated — commcalc's What-If simulator calls it directly
     and carries its own carrier_residual gate (cross-module note in the finance handoff)."""
-    require_org(org_id)
-    report_gates.require_report_grant(
-        authorization, (report_gates.RESIDUAL_PER_SUB, report_gates.ACCOUNT_TRENDS),
-        report="Residual per Subscriber")
+    require_finance_access(org_id, authorization,
+                           (report_gates.RESIDUAL_PER_SUB, report_gates.ACCOUNT_TRENDS,
+                            report_gates.FINANCE_STATEMENTS))
     from app.modules.account import residual_subs
     return residual_subs.compute(sb(), org_id, months=max(1, min(int(months or 6), 36)))
 
@@ -1531,7 +1561,7 @@ def residual_per_sub(months: int = 6, authorization: str = Header(default=""), o
 # ── device purchases from the distributor (owner directive 2026-09-11) ────────────────────────
 @router.get("/device-purchases")
 async def device_purchases(from_period: str = "", to_period: str = "",
-                           org_id: str = ORG_ID):
+                           authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Cost of every DEVICE the distributor billed us in a period window, segregated by COMPANY and
     by STORE (`account/device_purchases.py` — pure math, proof `harness_device_purchases.py`).
 
@@ -1546,7 +1576,7 @@ async def device_purchases(from_period: str = "", to_period: str = "",
     PERMISSION: mirrors its Finance-menu neighbours (`/account/inventory-recon`,
     `/account/liabilities-due`) — module `accounts`, nav scopes ['all','market'], no new grant key.
     Org-scoped on every read."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     from app.modules.account import device_purchases as dp
     now = datetime.now(timezone.utc)
     a = dp.parse_month(from_period) or (now.year, 1)
@@ -1568,7 +1598,7 @@ async def device_purchases(from_period: str = "", to_period: str = "",
 
 # ── device payable AS AT a date (owner directive 2026-09-11) ──────────────────────────────────
 @router.get("/device-payable")
-async def device_payable(as_at: str = "", org_id: str = ORG_ID):
+async def device_payable(as_at: str = "", authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Of the devices the distributor had BILLED us on or before `as_at`, which were still UNPAID on
     that day — by COMPANY and by STORE (`account/device_payable.py`, proof
     `harness_device_payable.py`).
@@ -1593,7 +1623,7 @@ async def device_payable(as_at: str = "", org_id: str = ORG_ID):
     PERMISSION: mirrors its Finance-menu neighbours (`/account/device-purchases`,
     `/account/inventory-recon`) — module `accounts`, nav scopes ['all','market'], no new grant key.
     Org-scoped on every read. Reads only; books nothing and writes nothing."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     from app.modules.account import device_payable as dpay
     d = dpay.as_date(as_at) or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     try:
@@ -1618,11 +1648,10 @@ async def financial_analysis(months: int = 12, authorization: str = Header(defau
     the P&L / Balance Sheet pages.
 
     PERMISSION: gated by the 'account_trends' data grant (DEFAULT-CLOSED — the same gate as the
-    Trends hub, whose charts this page supersets; admins / scope-'all' pass). Org-scoped; the read
+    Trends hub, whose charts this page supersets; admins pass; a reporting scope does not, §CORE-80). Org-scoped; the read
     below carries org_id on every page and an unknown org simply has no rows (fail closed)."""
-    require_org(org_id)
-    report_gates.require_report_grant(authorization, report_gates.ACCOUNT_TRENDS,
-                                      report="Financial Analysis")
+    require_finance_access(org_id, authorization,
+                           (report_gates.ACCOUNT_TRENDS, report_gates.FINANCE_STATEMENTS))
     from app.modules.account import analysis
 
     def _rows():
@@ -1658,9 +1687,8 @@ async def financial_projection(months: int = 24, horizon: int = 0,
     listed; nothing here writes a snapshot or feeds a booked number. `horizon` > 0 overrides the
     configured horizon_months for this call (1..24 — an exploration knob, not a config write).
     PERMISSION: the same DEFAULT-CLOSED 'account_trends' grant as /account/analysis."""
-    require_org(org_id)
-    report_gates.require_report_grant(authorization, report_gates.ACCOUNT_TRENDS,
-                                      report="Financial Projections")
+    require_finance_access(org_id, authorization,
+                           (report_gates.ACCOUNT_TRENDS, report_gates.FINANCE_STATEMENTS))
     from app.modules.account import analysis, projection_engine
 
     def _run():
@@ -1696,9 +1724,7 @@ async def company_valuation(authorization: str = Header(default=""), org_id: str
 
     PERMISSION: its OWN DEFAULT-CLOSED 'company_valuation' data grant — the most sensitive finance
     read; deliberately not bundled under 'account_trends'. Org-scoped, worker-thread."""
-    require_org(org_id)
-    report_gates.require_report_grant(authorization, report_gates.COMPANY_VALUATION,
-                                      report="Company valuation")
+    require_finance_access(org_id, authorization, (report_gates.COMPANY_VALUATION,))
     from app.modules.account import analysis, projection_engine, valuation
 
     def _run():
@@ -1738,11 +1764,11 @@ async def company_valuation(authorization: str = Header(default=""), org_id: str
 
 # ── the sale line no classifier claims (mig 1022, index §37.4 — every tenant) ──────────────────
 @router.get("/pl-sales-map")
-def pl_sales_map(org_id: str = ORG_ID, period: str = ""):
+def pl_sales_map(authorization: str = Header(default=""), org_id: str = ORG_ID, period: str = ""):
     """The org's rules routing an UNCLAIMED POS sale line to a revenue line, and — for a period — what the P&L's own
     sales scan (coa.build_inputs, the one derivation) passed over: unbooked lines by department × category, lines a
     rule booked, lines suppressed because the franchise royalty report books that line for the period."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     client = sb()
     try:
         rules = (client.schema("commcalc").table("pl_sales_line_map").select("*")
@@ -1771,9 +1797,9 @@ class SalesMapIn(LaxModel):
 
 
 @router.put("/pl-sales-map")
-def pl_sales_map_save(body: SalesMapIn, org_id: str = ORG_ID):
+def pl_sales_map_save(body: SalesMapIn, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Upsert (or, with a blank pl_line_key, remove) one rule. Only a REVENUE line of the chart is accepted."""
-    require_org(org_id)
+    require_finance_access(org_id, authorization)
     f = (body.match_field or "").strip().lower()
     v = (body.match_value or "").strip()
     if f not in sales_line_map.MATCH_FIELDS or not v:

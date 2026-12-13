@@ -56,6 +56,10 @@ EXCUSED = {}
 # moment has to decide whether it asks the public declaration.
 DECLARED_GATES = {
     "modules/account/royalty_router.py::require_module('royalty')",
+    # §CORE-80 2026-12-13 — the CALLER's finance permission, declared beside the TENANT's module
+    # entitlement on the same router (two gates, two different questions). It asks `stand_down`,
+    # because a router-level gate that cannot is exactly the §CORE-48 defect.
+    "modules/account/royalty_router.py::report_gates.require_finance_dependency()",
     "modules/approvals/router.py::_require_member",
     "modules/chat/router.py::_require_member",
     "modules/marketing/router.py::require_module('marketing')",
