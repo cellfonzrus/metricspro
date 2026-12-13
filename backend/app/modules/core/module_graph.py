@@ -65,7 +65,8 @@ FACTS: dict[str, dict] = {
             "app/core/acting_actor.py"
         ],
         "index": [
-            "CORE-79"
+            "CORE-79",
+            "CORE-80"
         ],
         "locks": [
             "harness_audit_actor_one_home.py"
@@ -79,6 +80,9 @@ FACTS: dict[str, dict] = {
             'app/modules/storeops/router.py': ('_acting',),
             'app/modules/closing/router.py': ('_acting',),
             'app/modules/storevisit/router.py': ('_acting',),
+            # §CORE-80 (probe run 348): the readable shape, for columns a screen prints raw.
+            'app/modules/asset/purchase_orders.py': ('_acting',),
+            'app/modules/remediation/router.py': ('_acting',),
         },
     },
     # ── §COMMCALC-120 (owner 2026-12-11) — qualifying to be PAID AT ALL ──────────────────────────
