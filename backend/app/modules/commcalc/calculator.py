@@ -26,6 +26,8 @@ from app.modules.commcalc import boost_terms as _boost_terms  # THE Boost engine
 from app.modules.commcalc import trade_in_basis as _tib  # THE trade-in basis (one home; pure)
 from app.modules.commcalc import kpi_gate as _kpi_gate  # THE KPI qualification gate (one home; pure)
 from app.modules.commcalc import achievement_bonus as _bonus  # flat awards for reaching a level (one home; pure)
+from app.modules.commcalc import spiff_units as _spiff_units  # WHICH RECORD counts a per-unit spiff (one home; pure)
+from app.modules.core import person_identity as _person  # THE order-free person key new joins use (§CORE-08)
 
 
 def classify_line(row, rules=None):
@@ -132,7 +134,9 @@ def calc_rep_commissions(
     stores: list[dict],
     period: str,
     name_map: list[dict],
-    carrier_mode: str = 'boost'
+    carrier_mode: str = 'boost',
+    metric_keys=None,
+    declared_units_by_person=None,
 ) -> dict:
     """Main calculation function - returns commissions, flags, kpis"""
     
@@ -147,6 +151,13 @@ def calc_rep_commissions(
     # print a rate this engine does not pay. Same keys, same order, same fallbacks (including the two
     # known `or 0.10` quirks, documented there): this is a dereference, not a rate change.
     G = _boost_terms.resolve_terms(cfg)
+    # WHICH RECORD COUNTS A PER-UNIT SPIFF (§COMMCALC-123). Both are the TENANT'S OWN words, so both
+    # are passed in and neither has a house list behind it: a run that did not ask the org identifies
+    # nothing and every spiff is reported unanswered rather than silently paid from another tenant's
+    # vocabulary (owner directive 2026-10-30).
+    _metric_keys = {str(k).strip() for k in (metric_keys or ()) if str(k or "").strip()}
+    _declared_units = declared_units_by_person or {}
+    _declared_matched = set()
     # Configurable accessory classification (mig 092/093): POS departments/categories/product-keywords
     # that are accessories. Empty → the historical default department 'Ondigo', so pay is unchanged
     # until it's configured. Product keywords cover POS feeds that carry no dept/category.
@@ -592,16 +603,33 @@ def calc_rep_commissions(
         })
         acima_comm = acima_count * G['acima_spiff']
         
-        # Custom spiffs
-        custom_comm = 0
+        # ── Custom spiffs — WHICH RECORD COUNTS THE UNITS IS DECLARED (§COMMCALC-123) ─────────
+        # The loop that stood here could count from exactly one record: a sale LINE whose category or
+        # department equalled the spiff's own name. A tenant whose sales report does not cover a
+        # thing it pays for (measured 2026-12-14: zero lines, ever, for one of two new payables)
+        # could therefore declare the spiff and pay nobody, and a tenant whose report DOES cover one
+        # had no way to say so. `spiff_units` is the one home for that choice, and this is a
+        # dereference: a spiff with no declared source resolves to `name:<its own name>`, which is
+        # the identical count, so no live declaration moves. Which person's declaration answers is
+        # keyed on the ROSTER spelling through `person_identity.folded_token_key` — the house key —
+        # never on a second folding of the same name.
+        custom_comm = 0.0
+        _cs_detail = []
+        _who_key = _person.folded_token_key(rep['storeops_name'] or rep['name'])
+        _rep_declared = (_declared_units or {}).get(_who_key) or {}
+        _declared_matched.add(_who_key)
         for cs in G['custom_spiffs']:
-            if not cs.get('name') or not cs.get('rate'): continue
-            cs_count = sum(
-                1 for s in rep['sales']
-                if str(s.get('category','')).lower() == cs['name'].lower()
-                or str(s.get('department','')).lower() == cs['name'].lower()
-            )
-            custom_comm += cs_count * float(cs.get('rate', 0))
+            _ans = _spiff_units.units_for(cs, sale_rows=rep['sales'],
+                                          declared_units=_rep_declared,
+                                          catalog_keys=_metric_keys)
+            _amt = _spiff_units.pay(_ans, cs.get('rate'))
+            custom_comm += _amt
+            # EVERY declaration is recorded, paid or not — an unfinished or unanswerable spiff that
+            # vanished from the record would read as a tenant who never declared it.
+            _cs_detail.append({'name': str(cs.get('name') or ''), 'rate': safe_float(cs.get('rate')) or 0.0,
+                               'units': _ans['units'], 'record': _ans['record'], 'source': _ans['source'],
+                               'answered': _ans['answered'], 'why': _ans['why'], 'amount': _amt})
+        custom_comm = round(custom_comm, 2)
         
         subtotal = prem_comm + byod_comm + upg_comm + acc_comm + setup_comm + trade_comm + acima_comm + custom_comm
         
@@ -713,6 +741,7 @@ def calc_rep_commissions(
             'trade_in_comm': trade_comm,
             'acima_comm': acima_comm,
             'custom_comm': custom_comm,
+            'custom_spiff_detail': _cs_detail or None,
             'acc_target': rep_acc_targets.get(rep['name'].upper(), 0),
             'subtotal': subtotal,
             'total_payout': subtotal * tier + _bonus_paid,
@@ -740,4 +769,11 @@ def calc_rep_commissions(
         'achievement_bonus_paid': round(sum(_bonus.row_amount(r) for r in comm_rows), 2),
         'achievement_bonus_awards': len(_AWARDS),
         'achievement_bonus_ignored': _AWARDS_IGNORED,
+        # A DECLARATION THAT REACHED NO REP IS A DEFECT TO REPORT, never to hide — the shape
+        # `trade_in_unresolved` above already has. A person who typed a count at closing and is not
+        # on this run's pay roster has been paid nothing for it, and only this says so.
+        'spiff_declared_unmatched': sorted(
+            k for k in (_declared_units or {}) if k not in _declared_matched),
+        'spiff_records': sorted({d['record'] for r in comm_rows
+                                 for d in (r.get('custom_spiff_detail') or [])}),
     }

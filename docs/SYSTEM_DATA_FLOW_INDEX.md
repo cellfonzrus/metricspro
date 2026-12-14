@@ -7555,7 +7555,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.installment_category_rule` (mig 245) — now also **the device an Exec-MTD activation event activated** (`tablet` / new `watch`) · `accessory_config.activation_details_rules.devices` (`{enabled, applies_to}`, no migration) | `POST/DELETE /plan-installments/category-rules` (drop the config memo) · `PUT /accessory-config` | `router._line_rules_resolve` → `line_class.resolve_devices` → `_device_of_lines` (= `installment_category.resolve_chain_category`) → `unit_devices` → `_sales_cell_agg` `_dev_tablet`/`_dev_watch` → `_apply_activation_basis` `act_tablet`/`act_watch` → Exec MTD → `_commission_from_mtd_rows` (§6n) |
 | *(none — §40 One domain creates no table and touches no database; its facts are deploy config, see §18)* | — | — |
 | `commcalc.raw_sales.customer` + `commcalc.raw_sales_invoice.customer` (mig 1012) — as **the customer on a paid commission line** | the sales / sales-by-invoice uploads (unchanged) | THE rule `inventory_sold_recon.sale_customer` / `invoice_customer_map` → `commission_drilldown._sale_customers` (reads `trans_id,customer` only, org-scoped) → `attach_line_identity` → every plan line's `customer` (explain, statements, the range); also `sales_detail_index` (inventory integrity §11b) (§6j) |
-| `commcalc.rep_commissions` — ONE rep's row(s) for one period | `POST /commcalc/recompute-rep` → the full path (`_calc_inputs` → `_calc_rep_rows` → `_apply_new_engines(persist_installments=False)`), writing only `_rows_for_rep` (update in place / insert) | the same readers as the full run's rows (§6k) |
+| `commcalc.rep_commissions` — ONE rep's row(s) for one period | `POST /commcalc/recompute-rep` → the full path (`_calc_inputs` → `_calc_rep_rows` → `_apply_new_engines(persist_installments=False)`), writing only `_rows_for_rep` (update in place / insert) | the same readers as the full run's rows (§6k) | **`custom_spiff_detail`** (mig 1163) records WHICH RECORD counted each per-unit spiff and what it paid (§COMMCALC-123).
 | `commcalc.rep_commissions` + the `/commission-explain` payload — as **what an EMPLOYEE may see of their own commission** | `calc_rep_commissions` / `commission_engine.preview` (unchanged) | THE shapers `payout_audience.employee_rep_row` / `employee_explain` / `employee_drill` (allow-lists; paid lines by `is_paid_line`) → `/commissions`, `/commissions-range`, `/commission-explain`, `/commission-statement(s)`, `/commission-drill`, core `/employee-dashboard`, the notify Incentives email (§6i) |
 | `commcalc.rep_commissions` + the `/commission-explain` / `/commission-drill` payloads — as **what ANY viewer sees on the Rep Incentive report** (no carrier money) | same | THE shapers `payout_audience.rep_incentive_row` / `rep_incentive_explain` / `rep_incentive_drill` for every audience; `_statement_doc` passes `buckets=None` (the `commission_ledger` rollup `_statement_buckets` is no longer read by a statement) (§6m) |
 | `storeops.roles.permissions.data.carrier_commission_view` (per role, per org; JSON, no migration) | Roles & Access (`rbac.ts DATA_GRANTS` checkbox) | THE carrier permission — read ONLY by `payout_audience.carrier_view_allowed` (unset = company-wide roles + the platform super admin) ← `router._can_view_carrier_commission` / `_require_carrier_view` and `core._me_payload` (§6m) |
@@ -7760,6 +7760,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 
 - `GET /commcalc/shipment-recon` — THE SHIPMENT RECONCILIATION: what the carrier BILLED against what the till RANG, at **day × declared service**, plus the invoices a payment is made from. **It is a COUNT match and the response says so in its own `notes`** — measured live 2026-12-07, the invoice carries a tracking number on every shipment line and the POS export carries none, so there is nothing to join one package to one sale on. Verdicts are PURE in `commcalc/shipment_recon.py`; "which declared service is this feed line" is `pos_report_feed.match_metric` (the existing one home and its ladder) over each SOURCE's own `portal_calibration.line_map`, so the invoice's *Next Day Air* and the till's *NDA* are one service because the tenant said so and not because this report decided. The declared catalog is `closing.router._metric_catalog`, handed in as a REQUIRED argument: a company that has declared nothing identifies nothing and is told so, never falling back to another tenant's words. **Which metrics this carrier bills at all** is the invoice source's own `line_map`, so a service the carrier never bills (printing) is LISTED rather than shown as a gap — it read as "10 sold, 0 billed, gap 10" before that. **CORRECTION 2026-12-07: that is NOT true on the live tenant, whose billing source declares no `line_map` at all — an empty billable set reads as *no filter*, so printing is still reconciled. The report now says so (`NO_BILLING_VOCABULARY_NOTE`) and the pay path refuses to act on it; the remaining half is DATA the tenant declares (§COMMCALC-104.5).** **Which side PAYS when the two disagree is §COMMCALC-104** — the rows carry `payable_count`, `payable_reason`, `payable_adjustment` and `payable_note`, and the summary carries the authority and what it cost. Each absence has its own sentence: no invoice landed, no till rows landed, a service nobody declared, a line that names no store. Standard filters `date_from` / `date_to` / `days` / `store` / `market`; the caller's own reach (`scope_keyset`) is applied BEFORE them so a filter can never widen it. Send bar: `notify/report_registry.REPORTS["shipment_recon"]`. Lock: `harness_shipment_recon.py` (71) (§COMMCALC-102).
+- `GET /commcalc/spiff-units/{period}` — PER-UNIT SPIFFS: one row per (rep × declared spiff) with the units, **which record answered** (the store's own sales report, or what the rep typed at closing), the declared `kind:ref` source, the rate and the money. **No second read and no second calculation**: it calls `get_commissions(period)` — THE one read of `rep_commissions` — in process with the caller's own authorization, exactly as `/commissions/{period}/drilldown` does, so it holds precisely the rows that caller was served (SELF scope, span scope, the §6m rep-row allow-list) and can disclose nothing the Rep Incentive report would not. A spiff NOTHING could answer is a ROW with `record: 'none'` and a reason, never an absence and never a measured zero. Standard filters, grouping, export and Send bar are `ReportShell`'s. Read-only (§COMMCALC-123).
 - `POST /commcalc/pos-report/upload` — land a DELIVERED report that arrived as a file, through the SAME ingest the pull uses. **Which ingest is the registry's answer, not one module's**: it looks the source's `processor` up in `router._DELIVERY_INGESTS` and refuses a kind that has no ingest by NAMING the kinds it accepts, derived from the registry so the sentence cannot go stale. Hard-wired to the POS-report connector, this door refused the owner's weekly carrier invoice outright — the only hand-upload door on the platform for a delivered report worked for exactly one of the three feeds that answer the same contract. `shows_in` is read off the module that actually landed the file, so a feed that writes elsewhere links there and a feed with no single table says nothing rather than pointing at another feed's screens. `org_id` is a QUERY parameter and must never become a `Form` field (§CORE-64). The name is kept for its existing callers; the door is no longer POS-only (§COMMCALC-102.7).
 
 - `POST /storevisit/visits` (start) · `POST /storevisit/visits/{visit_id}/end` (end) — THE TWO ENDS OF A DM STORE VISIT. Both TIMES are the server's (a time a phone can name is a time a phone can choose) and both REFUSE with **400** and one declared sentence when the device shared no usable location — `core/store_geofence.fix_refusal`, the one home, switched per tenant by `visit_location_required`. Mandatory SHARING, never mandatory proximity: the fence still only FLAGS. A second `/end` is **409** — the first end is the evidence. Manager-gated by `require_not_individual_contributor`; bounded by the caller's org, so the id in the URL reaches no other tenant's row (404). `GET /storevisit/visits` and `/visits/{visit_id}` strip the coordinates for a non-manager and keep the verdict (§STOREOPS-19).
@@ -8170,6 +8171,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | metric | basis | where it is decided |
 | --- | --- | --- |
 | **What did THIS SOLD LINE earn, and is that figure being split across the months or paid twice?** | the dollars the PLAN engine itself deferred for that line, scaled by the rep's own tier multiplier — never a second calculation | `commcalc/plan_line_earned.earned_index` reads `commission_engine.preview(detail=True)`'s own per-line `would_have_paid` and per-rep `tier_multiplier`; `earned_for_chain` sums the chain's own lines. The plan engine SUPPRESSES those lines at activation (pay-gate code `deferred_installments`), so 50% in month 1 + 50% in month 3 pays the sale ONCE. A chain the plan engine deferred nothing for is `earned_unresolved` and pays NOTHING — a percentage of an unknown number is unknown, not zero. Refused by name: a flat once-per-rep bonus, a rule priced by its own ratio band, a non-qualifying rule. Lock: `harness_pct_earned_installments.py` (§COMMCALC-91) |
+| **How many units of a declared thing did this rep do this month, for a per-unit spiff?** | the record the SPIFF names, in order, and the first that can ANSWER — `name:` / `product:` are the store's own sales report, `metric:` is what the rep declared at closing. Never the sum of two, and never the second record where the first answered ZERO | `commcalc/spiff_units.units_for` — THE one home, returning the units WITH the record that gave them, so no caller can show one without the other. A record falls through only when it has NO OPINION (the report holds no row for that person; the tenant does not declare the category) — an answer of zero IS an answer and stops the ladder. Nothing answered is `record: 'none'`, `answered: false` and a reason, never a silent $0.00. An undeclared spiff resolves to `name:<its own name>`, the identical legacy count. Lock: `harness_spiff_units.py` (§COMMCALC-123) |
 | **Is this store / this person still active?** | the roster row's own `is_active`, where **NULL means ACTIVE** (`BOOLEAN DEFAULT true`, nullable, mig `003`) and only an EXPLICIT false is inactive — the wire spellings `'false'` / `'f'` / `0` count as false, which a bare truthiness test gets backwards | `core/roster_visibility.is_active` / `.visible` / `.hidden_count` — THE one answer, with the browser twin `frontend/src/lib/roster-visibility.ts`. Active-only is the DEFAULT; `include_inactive` (one spelling) is the opt-in the `StandardFilterBar` "Show inactive" checkbox resolves to. `.eq("is_active", True)` is BANNED: it drops NULL, which deleted live employees from every roster. Lock: `harness_roster_visibility.py` (§CORE-45) |
 | **On what day will this earned money reach us?** | the carrier's DECLARED payout cycle — its own statement date, one or more declared weekdays (`payout_weekdays`, mig `1133`), declared days of the month, a declared day of the month, or a declared net-days lag | `payables/receipt_schedule.receipt_date` / `receipt_date_of_row` — THE one home, returning the date WITH the basis so no caller can show one without the other. **No house default**, unlike the outbound `billing_period`: inbound there is only an EARNING date, so a default would invent a payment date out of a sale date. Nothing declared → `cadence_undeclared`, no date, NOT measured. `is_measured` is an ALLOWLIST (§66). Lock: `harness_cash_calendar.py` (§PAYABLES-02) |
 | **What money is expected to come IN, and out of which feed?** | each tenant's OWN declared source (`commcalc.receipt_source_map`, migs `1115` + `1133`), dated through the lineage registry's day column and signed through the tenant's declared sign convention | `payables/expected_receipts.dated_receipts` — org-scoped on every read including the declaration itself, because two tenants' rows sit in the same physical tables. A declaration that cannot be READ is `declared: True` with the failure in words (§COMMCALC-29); a declaration TABLE that does not exist is `declared: False` with the migration named. An empty result is **never** \$0.00 (§PAYABLES-02) |
@@ -68287,3 +68289,137 @@ already-computed report.
 found it) § §CORE-81 (the sibling lesson: ask the FACT, not a list of names or places) § §CORE-52
 (the same class asked of the route table) § §NOTIFY-01/02 (the send surface's own history) §
 §CORE-01.5 (the section register).
+
+---
+
+## §COMMCALC-123. WHICH RECORD COUNTS A PER-UNIT SPIFF — the sales report, else what the rep declared (owner 2026-12-14)
+
+Owner, verbatim: *"add starlink sales and xffinity sales to the commisison mix for boost stores and
+make a payout of $5 on Xfinity and $10/15/20 on starlink 3 different plans,, add in the closing sheet
+how many xffinity and strlink the employee did, if tehre is no dataa vaialel in repporting then use
+teh one entered by the sales rep to calculate commision, make is platform wide , nothing hard coded
+with standard filters and export options"*.
+
+**MEASURED FIRST, live, 2026-12-14, and the measurement changed the design twice.**
+
+| what was asked | what the feed actually holds (Jun–Dec 2026, house org) |
+|---|---|
+| "$5 on Xfinity" | 4,862 lines carry the brand name. **524** are a sale (the prepaid internet kit); **4,338** are a *bill-payment refill*, which is not a sale. Paying on the brand word would have paid ≈ **$21,690** on refills instead of ≈ $375/month on sales. |
+| the same, by category | the 524 kit lines sit under **two** categories — 443 under one, **81 under another with a blank department**. A category match silently misses 15% of them. |
+| one sale, one payment | 524 lines carry only **492 transactions**. Counting lines over-pays by 6% — the defect the acima and trade-in spiffs were already fixed for. |
+| "$10/15/20 on starlink" | **zero lines, ever, in either sales feed.** The only record is `raw_dlar_store.starlink_activations` / `starlink_sales`, which arrives **per store, not per rep**, and names no plan. |
+
+So one of the two new payables can be counted from the sales report and the other **cannot be counted
+from anywhere but a rep's own closing entry** — which is exactly the sentence the owner wrote, and it
+is a platform-wide gap, not a detail of either product.
+
+**THE CLASS, named as a class.** "How many units of a declared thing did this rep do this month" had
+two answers in two places and each was **wired to one record**:
+
+* `payout_config.custom_spiffs` — rate × units, monthly, and the only per-unit shape that reaches
+  `rep_commissions.custom_comm`. It could count from exactly one record: a sale **line** whose
+  category or department EQUALS the spiff's own name.
+* the declared side — `closing/metric_catalog` (mig 1072) holds the reps' own per-person counts, and
+  `commcalc/metric_authority` (mig 1078) chose between the declaration and the store's own report as
+  a **tenant-wide either/or switch**. A tenant with one payable its report covers and one it does not
+  cannot be served: set it to the report and the second pays nobody, leave it on the declaration and
+  the first throws away a record the platform already holds.
+
+**THE DUPLICATE CHECK (owner directive 2026-09-02) — what was reused rather than rebuilt.** Four
+existing mechanisms answer a neighbouring question and all four are dereferenced, none forked:
+`closing/metric_catalog` (what the tenant declares, and `by_employee` for the per-person fold),
+`metric_authority` (the two record words), `core/person_identity.folded_token_key` (which person a
+declaration belongs to), and `closing/router._metric_catalog` / `._metric_lines` (**the** single read
+of `closing_metric_line`, whose query-site count `harness_metric_catalog_lock.py` §B1 pins). The two
+existing *pointers* from a declared category to another record — `declared_feed_recon.feed_counterpart`
+(mig 1102, which COMPARES) and `goal_measure` (mig 1144, which REPLACES a typed figure for a GOAL) —
+answer different questions and neither pays, which is why a third was not added to either.
+
+**THE FIX: a declared LADDER, not a third counter.** `commcalc/spiff_units.py` is the one home for
+"how many units does this per-unit spiff pay on, and which record said so". A spiff may carry an
+ordered `unit_sources` of `kind:ref` strings; the first source that can **answer** wins outright.
+
+* `name:<text>` — a sale LINE whose category or department equals the text. The legacy count, kept
+  byte-for-byte.
+* `product:<token>` — **distinct transactions** whose product description carries the token. One sale
+  is one payment, and this is how a product filed under two categories is reached at all.
+* `metric:<key>` — what the rep declared at closing, against one of **this** tenant's own
+  `closing_count_field_def` keys.
+
+**ONE AUTHORITY, NEVER A SUM** (§ACCOUNT-03 at the spiff grain). Where a record answers it IS the
+figure and the other is DROPPED, not added: a report that saw two and a rep who typed five pays two.
+
+**AN ANSWER OF ZERO IS AN ANSWER — the half that makes a fallback safe.** A rep the sales report
+*knows*, who sold none of the thing, has been answered with zero and the ladder stops. Falling
+through there would pay a rep's own typed number over a record that contradicts it, which is the one
+direction a fallback must never run. A record falls through only when it has **no opinion**: the
+report holds no row for that person at all, or the tenant does not declare the category.
+
+**NOTHING ANSWERED PAYS NOTHING, AND SAYS SO.** `record: 'none'`, `answered: false` and a reason in
+words — the absence-needs-the-right-reason doctrine (§CORE-17) where it decides money. A silent
+$0.00 is indistinguishable from "we checked and they sold none".
+
+**BYTE-IDENTICAL UNTIL A TENANT DECLARES A SOURCE.** A spiff with no `unit_sources` resolves to
+`name:<its own name>`, the identical legacy count — the pre-change loop is reproduced in
+`harness_spiff_units.py` §B as the oracle and swept over a corpus. **Proved live 2026-12-14**: the
+real `_calc_inputs` + `_calc_rep_rows` over November 2026, house org, 42 reps, **0 rows differing**
+from the stored `rep_commissions` in `custom_comm` or `total_payout`. Every live `payout_config` row
+on every org holds an empty `custom_spiffs`, so there is no declaration to move.
+
+**THE SIBLING THAT IS EXPLICITLY EXCUSED, not silently left.** `daily_incentive`'s `per_unit` rule
+is the platform's OTHER per-unit payer and it answers the same question at the DAY grain, over the
+same declared vocabulary. It is NOT given the ladder here, and the reason is a money posture rather
+than an oversight: its record choice is already `metric_authority`'s tenant-wide switch, so giving it
+a per-rule fallback would change which record pays an engine that is live for a tenant today, in the
+same change that introduces the mechanism. The ladder is the one home either engine can dereference
+when that is ruled on; nothing here forecloses it, and no second counter was created that would have
+to be unpicked first.
+
+**Files.** `backend/app/modules/commcalc/spiff_units.py` (the one home, pure) ·
+`calculator.calc_rep_commissions` (dereferences it; new `metric_keys` / `declared_units_by_person`
+arguments, both REQUIRED to identify anything — the 2026-10-30 directive's banned default) ·
+`router._calc_inputs` (reads the catalog and the lines through closing's own one homes and folds per
+person) · `router._calc_rep_rows` (passes both) · `payout_audience.EMPLOYEE_REP_ROW_FIELDS` (lets the
+record through to the rep — see the sibling below) · `GET /commcalc/spiff-units/{period}` ·
+`frontend/src/app/(platform)/commcalc/spiff-units/page.tsx` · migration `1163`.
+
+**Stored.** `commcalc.rep_commissions.custom_spiff_detail` (jsonb, mig 1163) — per spiff:
+`{name, rate, units, record, source, answered, why, amount}`. The money is already in `custom_comm`
+and `total_payout`; this is the record of where the units came from. Probed and dropped like every
+other optional engine column, so the pay write cannot 400 before the migration is applied.
+`commcalc.payout_config.custom_spiffs[].unit_sources` is the declaration (no schema change — it is a
+key inside existing JSON, and the old engine ignores it).
+
+**THE SIBLING, FOUND BY THE SAME QUESTION.** §COMMCALC-122's `bonus_comm` / `bonus_detail` were
+written to the pay row three days earlier and then **stripped from every Rep Incentive surface** by
+`payout_audience`'s allow-list, so a rep paid a flat award could see neither the money nor the reason.
+Same class, same answer: both are now on the list beside `custom_spiff_detail`. A field added to the
+row and not to the allow-list reaches nobody — that is the allow-list working as designed, and it is
+why a new stamp must be registered in both places.
+
+**WHAT IS A CONFIG ROW AND NOT CODE.** Both new payables are declarations, and nothing about either
+appears in any source file (asserted, not commented — `harness_spiff_units.py` §F reads the module's
+own text, prose included, which is why the owner's words are cited by section here and not quoted
+there): the closing categories are `closing_count_field_def` rows with `declared_by='employee'`, and
+the rates are `payout_config.custom_spiffs` entries. Both are surfaced for owner approval in
+`/mnt/project-files/spiff-unit-source/`, unapplied.
+
+**⚠ THE TIER STILL MULTIPLIES A PER-UNIT SPIFF.** `custom_comm` sits inside `subtotal`, and the
+engine pays `subtotal × tier` — so a declared $5 reaches a rep at the 0.50 KPI tier as $2.50, exactly
+as every other per-unit spiff has always done (`trade_in_spiff`, `acima_spiff`, `upgrade_flat`). That
+is deliberately unchanged here: §COMMCALC-122 put a FLAT award outside the tier because a flat sum is
+not a rate, and a per-unit rate is. It is **reported to the owner** rather than decided, because most
+of the house org's December reps sit at 0.50 and the answer moves real money.
+
+**Proof.** `backend/harness_spiff_units.py` (40 checks, DB-free; §A reproduces the defect, §B is the
+byte-identical oracle sweep, §C the ladder, §E cross-tenant, §F RULE TWO off the source, §G every
+dereference including the row stamp's probe and drop, §H a negative control) ·
+`backend/tests/unit/test_spiff_units.py` (20) · `backend/tests/integration/test_spiff_units_endpoint.py`
+(15 — the record reaches the wire, a rep sees only their own, no tenant reaches another's, and no
+carrier figure is on any row).
+
+**Cross-references:** §6 (the Boost rep-commission engine this pays through) § §COMMCALC-122 (the
+flat award, and the allow-list sibling) § §COMMCALC-109 (which month's declaration is in force) §
+§COMMCALC-77 (`metric_authority`, the two record words) § §74 (the daily incentive, the other
+per-unit payer, over the same declared vocabulary) § §ACCOUNT-03 (one authority, never a sum) §
+§CORE-08 (the person key) § §CORE-17 (absence needs the right reason).
