@@ -303,8 +303,12 @@ const LEG_SOURCE_ROWS: { key: string; label: string }[] = [
 export default function GPReportPage() {
   const { period } = usePeriod()
   const [view, setView] = useState<'store'|'rep'>('store')
-  const [selMarkets, setSelMarkets] = useState<string[]>([])
-  const [selStores, setSelStores] = useState<string[]>([])
+  // The WHOLE StandardFilterValue is the state, so a dimension this page does not read itself
+  // (the manager pick) is not dropped on the round trip through the bar. Rebuilding the value
+  // inline from two arrays gave the bar a second, shorter memory of the reader's pick.
+  const [filt, setFilt] = useState<StandardFilterValue>(() => emptyStandardFilter())
+  const selMarkets = filt.markets
+  const selStores = filt.stores
   const [selReps, setSelReps] = useState<string[]>([])   // RULE FIVE rep(s) multi — applies to the By-Rep view
   const [data, setData] = useState<any>({})
   const [loading, setLoading] = useState(true)
@@ -393,8 +397,7 @@ export default function GPReportPage() {
   }))
   // The shared bar owns the two arrays this page already filtered on, so nothing downstream of
   // `selStores` / `selMarkets` changes — only where the OPTIONS come from and how a pick is matched.
-  const filt: StandardFilterValue = { ...emptyStandardFilter(), stores: selStores, markets: selMarkets }
-  const onFilt = (v: StandardFilterValue) => { setSelStores(v.stores); setSelMarkets(v.markets) }
+  const onFilt = (v: StandardFilterValue) => setFilt(v)
   const cascadeStores: StoreOpt[] = fopts.stores || []
   // A pick is matched against every spelling the server says names that row's store, and against
   // the row's own key — so a row the vocabulary does not know stays selectable rather than

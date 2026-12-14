@@ -21,6 +21,7 @@
 //
 // This drives the REAL shipped module (see ts_import.mjs for why there is no re-implementation).
 // Run: node prove_manager_filter.mjs
+import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { importSrc } from './ts_import.mjs'
 
@@ -188,6 +189,51 @@ ok('J4 a manager with no visible coverage empties the report, never fills it',
 ok('J5 and the bar reports a filter as active while that is so',
   SF.isStandardFilterActive(M.applyManagerPick(SF.emptyStandardFilter(), OPTS, ['E130'])) === true)
 ok('J6 the empty filter declares no managers', eq(SF.emptyStandardFilter().managers, []))
+
+// ── K. THE PICK MUST SURVIVE THE ROUND TRIP THROUGH EVERY ADOPTING PAGE ───────────────────────────
+// A page that REBUILDS the filter value from its own two arrays (`{ ...emptyStandardFilter(),
+// stores: selStores, markets: selMarkets }`) gives the bar a second, SHORTER memory of the
+// reader's pick: the manager chip is dropped on the very next change while the stores it resolved
+// stay. The value handed to the bar must come from the page's own state, whole.
+const PAGES = execSync(
+  "grep -rl '<StandardFilterBar' --include=*.tsx src | grep -v __tests__", { encoding: 'utf8' })
+  .split('\n').filter(Boolean)
+ok('K1 the sweep found the adopting pages', PAGES.length > 20)
+const REBUILD = /const\s+[A-Za-z0-9_]+\s*:\s*StandardFilterValue\s*=\s*\{/
+let rebuilt = [], literal = []
+for (const f of PAGES) {
+  const code = strip(readFileSync(f, 'utf8'))
+  if (REBUILD.test(code)) rebuilt.push(f)
+  for (const m of code.matchAll(/<StandardFilterBar\b[\s\S]{0,400}?value=\{([^\n]*)/g)) {
+    if (m[1].trimStart().startsWith('{')) literal.push(f)
+  }
+}
+ok(`K2 no adopting page rebuilds the filter value as a const${rebuilt.length ? ' — ' + rebuilt.join(', ') : ''}`,
+  rebuilt.length === 0)
+ok(`K3 no adopting page hands the bar an object literal${literal.length ? ' — ' + literal.join(', ') : ''}`,
+  literal.length === 0)
+// NEGATIVE CONTROLS for K2/K3 — proven against the shape this very page shipped with.
+ok('K2b negative control — the sweep notices a rebuilt value',
+  REBUILD.test('  const filt: StandardFilterValue = { ...emptyStandardFilter(), stores: selStores }'))
+ok('K3b negative control — the sweep notices an inline literal',
+  [...'<StandardFilterBar value={{ stores: a, markets: b }} onChange={f} />'
+    .matchAll(/<StandardFilterBar\b[\s\S]{0,400}?value=\{([^\n]*)/g)][0][1].trimStart().startsWith('{'))
+
+// K4 — AN OPTION SOURCE THAT DOES NOT CARRY MANAGERS HIDES THE CONTROL IN SILENCE. The bar fetches
+// manager options itself only when no `optionsUrl` is given; an adopter that points `optionsUrl` at
+// some other endpoint would get a bar with no manager picker and nothing would say so.
+const OPTURL = [...execSync(
+  "grep -rhn 'optionsUrl=' --include=*.tsx src/app src/components || true", { encoding: 'utf8' })
+  .matchAll(/optionsUrl=\{?[`'"]([^`'"]+)/g)].map(m => m[1])
+ok('K4 the sweep found the option-source adopters', OPTURL.length > 10)
+const foreign = OPTURL.filter(u => !u.includes('core/filter-options'))
+ok(`K5 every option source carries the managers${foreign.length ? ' — ' + foreign.join(', ') : ''}`,
+  foreign.length === 0)
+ok('K5b negative control — the sweep notices a foreign option source',
+  ['/api/v1/commcalc/own-options'].filter(u => !u.includes('core/filter-options')).length === 1)
+// K6 — the bar offers the control by DEFAULT, so a report gets it without being taught.
+const BAR = strip(readFileSync('src/components/StandardFilterBar.tsx', 'utf8'))
+ok('K6 the manager control is on by default', /managers:\s*true/.test(BAR))
 
 console.log(`\n  manager-filter proof: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

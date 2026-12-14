@@ -1939,6 +1939,13 @@ on:
       - "frontend/prove_plan_window.mjs"
       - "frontend/src/lib/plan-window.ts"
       - "frontend/ts_import.mjs"
+      # index §CORE-84 — the generalized Manager report filter. The server fold, its lock, the
+      # browser fold and its proof: the two locks sit outside the app/src globs above, so a change
+      # to the very thing they guard would otherwise skip them (§13e).
+      - "backend/harness_manager_filter.py"
+      - "backend/app/core/manager_filter.py"
+      - "frontend/prove_manager_filter.mjs"
+      - "frontend/src/lib/manager-filter.ts"
       - "database/migrations/1139_user_ui_pref.sql"
       # index §19.40 — the nav deep-link lock reads every page, NAV, ScreenLink, backend notices and the help docs
       - "backend/harness_nav_deep_link_lock.py"
@@ -2999,6 +3006,38 @@ jobs:
       - name: Run the plan-window proof (ended / not-started / off told apart; inclusive both ends; an undated plan governs every date; a malformed date is no bound; the screen dereferences the one home; negative controls)
         working-directory: frontend
         run: node prove_plan_window.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  manager-filter-proof:
+    # §CORE-84 — ONE generalized Manager filter (DM / market manager / regional manager) on every
+    # report, built once in the shared layer. Coverage is the EXPLICIT assignment and never a
+    # placement; a pick narrows and can never widen; a manager whose coverage the caller may not see
+    # EMPTIES the report rather than filling it. Drives the REAL `src/lib/manager-filter.ts` and the
+    # real `src/lib/standard-filters.ts` through `ts_import.mjs`, then reads both shared filter bars
+    # so neither can grow a second copy of the fold.
+    name: Manager filter proof (one fold, both bars, a pick that can only narrow)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the manager-filter proof (union reach; an unknown id invents nothing; an empty reach empties the report; a market cell judged on markets; both bars dereference the one home; negative controls)
+        working-directory: frontend
+        run: node prove_manager_filter.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  manager-filter-lock:
+    # The server half of §CORE-84: coverage is `storeops.org_managers` resolved through the ONE
+    # coverage ladder, never `employees.org_unit_id`; the bound is never read for truthiness; the
+    # option source still asks the token for it; and no second home pairs the span RPC with the
+    # assignment table.
+    name: Manager filter lock (the assignment, never the placement; the bound, never its truthiness)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Run the manager-filter lock
+        working-directory: backend
+        run: python3 harness_manager_filter.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
 
   nav-accent-proof:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)
