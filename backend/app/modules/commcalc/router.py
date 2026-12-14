@@ -2538,7 +2538,7 @@ class PaySimulatorGoalIn(LaxModel):
 @router.post("/pay-simulator/goal")
 def pay_simulator_goal(body: Optional[PaySimulatorGoalIn] = None,
                        authorization: str = Header(default=""), org_id: str = ORG_ID):
-    """THE GOAL SEEK (index §COMMCALC-123): "I want to take home $X — how do I get there?"
+    """THE GOAL SEEK (index §COMMCALC-124): "I want to take home $X — how do I get there?"
 
     The inverse of /pay-simulator/simulate, through the SAME door: `pay_simulator.require_self`
     resolves who from the bearer token and 403s any request aimed at another rep, so this adds a

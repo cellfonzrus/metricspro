@@ -1,4 +1,4 @@
-"""UNIT — a match field the ENGINE resolves cannot be stamped on a simulated line (§COMMCALC-123).
+"""UNIT — a match field the ENGINE resolves cannot be stamped on a simulated line (§COMMCALC-124).
 
 ★ THE CLASS. A plan rule can match on a field that is not a column of a sale line: `accessory`,
 `activation_bucket` and `box_class` are all STAMPED BY preview() onto every row from the org's own

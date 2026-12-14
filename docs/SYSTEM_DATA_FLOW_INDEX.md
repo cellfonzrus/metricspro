@@ -2930,7 +2930,7 @@ carrier Price / GP; `/commission-explain`, `/commission-statement(s)` and `/comm
 | `/carrier-vs-pay`, `/discrepancy/{period}`, `/discrepancy/{period}/phantom`, `/discrepancy-appeals`, `/commission-device` | manager-only | `_refuse_employee_audience` → 403 for a self-scoped rep |
 | `commission-explain/page.tsx` | excused | manager diagnostic, declared `manager`; a self rep is forced `employee` server-side anyway |
 | `sales_comparison` | excused | store units / accessory $, not commission lines |
-| pay-simulator (incl. the §COMMCALC-123 goal seek) | excused | rates × counts; simulated lines at $0, and the goal seek is self-only through the same `require_self` door |
+| pay-simulator (incl. the §COMMCALC-124 goal seek) | excused | rates × counts; simulated lines at $0, and the goal seek is self-only through the same `require_self` door |
 | daily-commission / accrual | excused | nav scoped all/market; the run needs commission admin |
 | custom_report | excused | per-column carrier_residual gate; `rep_commissions` dataset = pay columns |
 | comp_trend, KPI page, AskBar | excused | read `total_payout` / `/commissions` (forced employee for a self rep) |
@@ -28330,7 +28330,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-120 | commcalc |
 | COMMCALC-121 | commcalc |
 | COMMCALC-122 | commcalc |
-| COMMCALC-123 | commcalc |
+| COMMCALC-124 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -68289,7 +68289,7 @@ found it) § §CORE-81 (the sibling lesson: ask the FACT, not a list of names or
 (the same class asked of the route table) § §NOTIFY-01/02 (the send surface's own history) §
 §CORE-01.5 (the section register).
 
-## §COMMCALC-123 A TARGET IS REACHED BY DECLARED ITEMS ONLY — the pay simulator read backwards (owner directive 2026-12-14)
+## §COMMCALC-124 A TARGET IS REACHED BY DECLARED ITEMS ONLY — the pay simulator read backwards (owner directive 2026-12-14)
 
 Owner, verbatim: *"teh what if screen is meant for the sales rep see how much commission they make, if
 it is not showing it for their commission then make a module for salesmen to simulate thier numbers
@@ -68298,7 +68298,7 @@ make it creative so they can asses if they want more upgrades or new or byod or 
 to meet their target, or whatever makes upt hier comision, if any gets added to teh commisison it
 shoud added it too"*.
 
-### §COMMCALC-123.1 The first half of the question, answered before anything was built
+### §COMMCALC-124.1 The first half of the question, answered before anything was built
 
 **`/commcalc/whatif` is not, and never was, a rep's screen.** Its four tabs are management tools (the
 per-carrier payout TEMPLATE, BYOD→residuals, the accessory correlation, and what the carrier pays the
@@ -68312,7 +68312,7 @@ with every dollar produced by `commission_engine.preview`. It only ran FORWARDS:
 So the ask is the INVERSE of a surface that exists, and it is an EXTENSION of that module. A second
 screen answering *"what does my plan pay me"* is the duplicate defect the index rules forbid.
 
-### §COMMCALC-123.2 The duplicate check, and what was reused
+### §COMMCALC-124.2 The duplicate check, and what was reused
 
 Searched the index for an existing mechanism answering *"what must I sell to earn $X"*: there is none,
 forwards or backwards. What was REUSED rather than re-derived:
@@ -68331,7 +68331,7 @@ forwards or backwards. What was REUSED rather than re-derived:
 candidate months does not resolve the same rep's plan a dozen times. It is an optimisation, never a
 widening: a passed plan has already been through `_resolve_my_plan` for that rep and that period.
 
-### §COMMCALC-123.3 One home — and it prices NOTHING
+### §COMMCALC-124.3 One home — and it prices NOTHING
 
 `backend/app/modules/commcalc/pay_goal.py`, pure and DB-free. `seek(levers, base_inputs, target,
 pricer, …)` takes the pricing as an INJECTED callable and its own arithmetic is limited to
@@ -68350,7 +68350,7 @@ captures the tier multiplier, the qualifier gates and the set-up fee exactly as 
 of which a rate column knows about. Proved through the wiring by a stand-in engine carrying a
 whole-mix bonus no per-unit model could reproduce: the endpoint's figures still follow it.
 
-### §COMMCALC-123.4 The routes, and why they are shapes of a CHOICE
+### §COMMCALC-124.4 The routes, and why they are shapes of a CHOICE
 
 Composed from the measured values alone, never from a product name. `compose()` yields *the fewest
 sales* (all on the highest-paying item), *more of the same* (the rep's own current mix, grown in its own
@@ -68364,7 +68364,7 @@ stands whatever it says. A route that lands short reports `reaches=false` and th
 **a projection that rounds itself up to the target is a lie a rep acts on.** A part-sale is not a sale,
 so unit counts round UP, never toward the target (`harness_pay_goal.py` §G).
 
-### §COMMCALC-123.5 ★ THE DEFECT THIS SURFACED, and the design fix it forced
+### §COMMCALC-124.5 ★ THE DEFECT THIS SURFACED, and the design fix it forced
 
 Measuring the new seek against production on 2026-12-14 found the existing simulator quoting **$0.00**
 for four of the six items of the only tenant whose plan prices device boxes — to all 36 of its reps.
@@ -68388,7 +68388,7 @@ router) and VERIFIES it through `box_class_of` itself before returning it. No li
 All four callers dereference it; `harness_pay_goal_lock.py` §2–§3 fails the build if any of them
 re-grows a ladder, reading the SYNTAX TREE so a field name in a comment neither trips nor satisfies it.
 
-### §COMMCALC-123.6 ★ A SUPPRESSED PAYOUT IS NOT A REFUSED ONE — the second design fix
+### §COMMCALC-124.6 ★ A SUPPRESSED PAYOUT IS NOT A REFUSED ONE — the second design fix
 
 **`payout: 0.00` has two completely different meanings and every surface reported only the first.**
 "This rule earned you nothing" and "this rule earned you money that is paid on a schedule rather
@@ -68416,7 +68416,7 @@ carries `deferred_value` + `deferred_reason` beside `unit_value`.
   `None`. Zero would be a claim the engine never made — the fake-zero class this index names
   everywhere else.
 
-### §COMMCALC-123.6a ★ MEASURED LIVE — and the correction to this section's first draft
+### §COMMCALC-124.6a ★ MEASURED LIVE — and the correction to this section's first draft
 
 Run in-process against production, 2026-12-14 (read-only), org `854f6d7b-…`, December 2026, 36 reps:
 
@@ -68449,7 +68449,7 @@ department** (294 phone, 115 home_internet, 64 tablet), **`basis: declared`**.
 > measurement can look clean while reading the wrong universe. Install all four before measuring
 > anything that reads sales.
 
-**What survived the correction, unchanged:** the `box_class` ladder gap of §COMMCALC-123.5 was real
+**What survived the correction, unchanged:** the `box_class` ladder gap of §COMMCALC-124.5 was real
 and is fixed. The simulator could not mint a line those rules would match whatever the declaration
 said, because it stamped a field the engine overwrites. With the registry wired, the probe now
 resolves and all six of that plan's items are simulatable; before it, four were not.
@@ -68459,7 +68459,7 @@ two activation-bucket items name a bucket no contract type resolves to, and its 
 percentage with no price per item. All three are now NAMED with their reason. **Cost:** ~2.5s per
 engine round trip on the larger tenant; `MAX_ENGINE_CALLS = 21`, reported in every reply.
 
-### §COMMCALC-123.7 Surfaces (§17)
+### §COMMCALC-124.7 Surfaces (§17)
 
 `POST /api/v1/commcalc/pay-simulator/goal` — body `{period, target, inputs?, rep?}`. Same door as
 `/pay-simulator/simulate`: `require_self` 403s any request aimed at another rep, so this adds a
@@ -68473,7 +68473,7 @@ legend, click-to-sort, Excel/PDF/Print export and 📤 Send without this page im
 Every route-level money column is `agg: 'none'` — a route is one row per ITEM, so "Route pays" repeats
 down its rows and summing it would print a figure the data never contained.
 
-### §COMMCALC-123.8 Locked
+### §COMMCALC-124.8 Locked
 
 * `backend/harness_pay_goal.py` — 25 checks: the money is the engine's (whole-mix bonus control), one
   division and no rate multiplication from the AST, declared items only, a shortfall is said, the

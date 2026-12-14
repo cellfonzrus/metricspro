@@ -1,4 +1,4 @@
-"""Integration (§COMMCALC-123): the goal seek through the REAL endpoint, for MORE THAN ONE TENANT.
+"""Integration (§COMMCALC-124): the goal seek through the REAL endpoint, for MORE THAN ONE TENANT.
 
 The unit proof pins the composition. What only the WIRING can prove, and a unit test over a pure
 function cannot:

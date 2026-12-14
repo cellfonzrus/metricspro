@@ -1,4 +1,4 @@
-"""LOCK — the goal seek's design cannot un-wire (index §COMMCALC-123, OWNER DIRECTIVE 2026-09-20).
+"""LOCK — the goal seek's design cannot un-wire (index §COMMCALC-124, OWNER DIRECTIVE 2026-09-20).
 
 A design fix ships with a check that FAILS THE BUILD if a caller stops dereferencing the shared fact,
 or if a second copy appears. The two facts this locks are:

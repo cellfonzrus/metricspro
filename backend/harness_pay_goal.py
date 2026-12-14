@@ -1,4 +1,4 @@
-"""HARNESS — the pay GOAL SEEK (index §COMMCALC-123, owner directive 2026-12-14).
+"""HARNESS — the pay GOAL SEEK (index §COMMCALC-124, owner directive 2026-12-14).
 
 "I want to take home $X; how do I get there?" — the pay simulator read backwards.
 

@@ -2,7 +2,7 @@
 // THE GOAL SEEK — "I want to take home $X this month; how do I get there?"
 //
 // OWNER DIRECTIVE 2026-12-14: a rep should be able to say what they want to earn and be shown the ways
-// to reach it, so they can weigh one kind of sale against another. Index §COMMCALC-123.
+// to reach it, so they can weigh one kind of sale against another. Index §COMMCALC-124.
 //
 // ★ ZERO PAY MATH LIVES IN THIS FILE, exactly as in PaySimulator beside it. Every dollar — each route's
 // total, each item's "one more is worth" — comes back from POST /commcalc/pay-simulator/goal, which

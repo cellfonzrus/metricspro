@@ -30,7 +30,7 @@ export default function PaySimulatorPage() {
         <PaySimulator period={period} />
       </div>
 
-      {/* THE SAME PLAN, READ BACKWARDS (owner 2026-12-14, index §COMMCALC-123). Above: type the units,
+      {/* THE SAME PLAN, READ BACKWARDS (owner 2026-12-14, index §COMMCALC-124). Above: type the units,
           see the pay. Below: type the pay, see the units. One module, one set of declared items, one
           engine — so the two halves can never quote different dollars for the same month. */}
       <div style={{ marginTop: 18 }}>
