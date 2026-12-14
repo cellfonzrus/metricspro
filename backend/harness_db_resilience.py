@@ -2187,7 +2187,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # exactly ONE `@router.*` decorator and nothing else, `origin/main` is this branch's merge base
 # (nothing merged underneath it), I0b still shows this package contributing zero, and the number
 # below was MEASURED by importing app.main on this tree — not got by adding 1 to the old pin.
-# 1902 -> 1903 (owner ask 2026-12-14, index §COMMCALC-123): ONE new route,
+# 1902 -> 1903 (owner ask 2026-12-14, index §COMMCALC-124): ONE new route,
 # `GET /commcalc/spiff-units/{period}` — which record counted each per-unit spiff, and what it paid.
 # It is a READ that performs no read of its own: it calls `get_commissions(period)` in process with
 # the caller's own authorization, so it holds precisely the rows that caller was already served.

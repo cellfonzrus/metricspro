@@ -1,6 +1,6 @@
 """THE ONE HOME for "how many units does this per-unit spiff pay on, and WHICH RECORD said so".
 
-Index §COMMCALC-123, migration 1163. PURE — rows in, dicts out, no DB, no network.
+Index §COMMCALC-124, migration 1163. PURE — rows in, dicts out, no DB, no network.
 
 OWNER ASK 2026-12-14. Two new things join the commission mix at a flat rate a unit, their per-person
 counts join the daily closing sheet, and one sentence decides this module: *"if tehre is no dataa

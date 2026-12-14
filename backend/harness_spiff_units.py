@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PROOF + BUILD LOCK — a per-unit spiff declares WHICH RECORD counts its units (index §COMMCALC-123).
+"""PROOF + BUILD LOCK — a per-unit spiff declares WHICH RECORD counts its units (index §COMMCALC-124).
 
 THE CLASS. "How many units of a declared thing did this rep do this month" had two answers in two
 places and each was wired to ONE record: the spiff engine could only match a sale LINE's category or
@@ -76,7 +76,7 @@ print("\n§B  the legacy count is unchanged (the old loop, reproduced and swept)
 
 
 def _old_loop(custom_spiffs, rep_sales):
-    """VERBATIM from `calculator.calc_rep_commissions` as it stood before §COMMCALC-123 — kept here
+    """VERBATIM from `calculator.calc_rep_commissions` as it stood before §COMMCALC-124 — kept here
     as the oracle rather than as a comment, so the claim is swept and not asserted in prose."""
     custom_comm = 0
     for cs in custom_spiffs:

@@ -1,5 +1,5 @@
 -- 1163_spiff_unit_source.sql — WHICH RECORD counts a per-unit spiff's units, and the record of which
--- one answered (index §COMMCALC-123).
+-- one answered (index §COMMCALC-124).
 --
 -- OWNER ASK 2026-12-14: two new things join the commission mix at a flat rate a unit, their
 -- per-person counts join the daily closing sheet, and one sentence decides this migration —
@@ -58,7 +58,7 @@ ALTER TABLE commcalc.rep_commissions
   ADD COLUMN IF NOT EXISTS custom_spiff_detail JSONB;
 
 COMMENT ON COLUMN commcalc.rep_commissions.custom_spiff_detail IS
-  'WHICH RECORD counted each per-unit spiff for this rep and period (§COMMCALC-123): a JSON array of '
+  'WHICH RECORD counted each per-unit spiff for this rep and period (§COMMCALC-124): a JSON array of '
   '{name, rate, units, record, source, answered, why, amount}. `record` is one of feed / declaration '
   '/ none — feed = the store''s own sales report, declaration = what the rep typed at closing, none = '
   'nothing could answer, which pays 0.00 and is REPORTED rather than shown as a measured zero. '
@@ -68,7 +68,7 @@ COMMENT ON COLUMN commcalc.rep_commissions.custom_spiff_detail IS
 
 COMMENT ON COLUMN commcalc.payout_config.custom_spiffs IS
   'The per-unit spiffs this org declares for this period: a JSON array of {name, rate} and, since '
-  '§COMMCALC-123, an optional ORDERED `unit_sources` of `kind:ref` strings naming WHICH RECORD counts '
+  '§COMMCALC-124, an optional ORDERED `unit_sources` of `kind:ref` strings naming WHICH RECORD counts '
   'the units. The kinds are: `name:<text>` (a sale LINE whose category or department equals the '
   'text — the legacy count, kept byte-identical), `product:<token>` (DISTINCT TRANSACTIONS whose '
   'product description contains the token, because one sale is one payment), and `metric:<key>` (what '
