@@ -46,17 +46,27 @@ export default function SpiffUnitsPage() {
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
 
-  const load = useCallback(async () => {
-    setLoading(true); setErr('')
-    try {
-      const r = await api(`/api/v1/commcalc/spiff-units/${encodeURIComponent(period)}`)
-      setData({ ...EMPTY, ...(r || {}) })
-    } catch (e: unknown) {
-      setErr(e instanceof Error ? e.message : String(e)); setData(EMPTY)
-    } finally { setLoading(false) }
-  }, [period])
+  // THE EFFECT SETS NO STATE SYNCHRONOUSLY — the house pattern (see report-arrivals): the request is
+  // started in the effect body and every setState happens in a .then/.catch/.finally, guarded by
+  // `live` so a period changed mid-flight cannot be answered by the request it replaced. Showing the
+  // spinner is the BUTTON'S job, because a press is an event and an event may set state at once.
+  // `reload` is bumped by Refresh so the same period can be asked again.
+  const [reload, setReload] = useState(0)
+  useEffect(() => {
+    let live = true
+    api(`/api/v1/commcalc/spiff-units/${encodeURIComponent(period)}`)
+      .then((r: Payload) => { if (live) { setData({ ...EMPTY, ...(r || {}) }); setErr('') } })
+      .catch((e: unknown) => {
+        if (!live) return
+        setErr(e instanceof Error ? e.message : String(e))
+        setData(EMPTY)
+      })
+      .finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+  }, [period, reload])
 
-  useEffect(() => { load() }, [load])
+  const refresh = useCallback(() => { setLoading(true); setErr(''); setReload(n => n + 1) }, [])
+  const changePeriod = useCallback((next: string) => { setLoading(true); setPeriod(next) }, [])
 
   const rows = data.rows || []
   // AN UNANSWERED ROW IS NOT A MEASURED ZERO, so it is counted and named rather than left to look
@@ -70,12 +80,12 @@ export default function SpiffUnitsPage() {
         <input
           aria-label="Month"
           value={period}
-          onChange={e => setPeriod(e.target.value)}
+          onChange={e => changePeriod(e.target.value)}
           placeholder="December 2026"
           style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border)',
                    fontSize: 13, background: 'var(--surface)', minWidth: 170 }}
         />
-        <button className="btn" onClick={load} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
+        <button className="btn" onClick={refresh} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
       </div>
 
       {err && <div className="card" style={{ padding: 12, marginBottom: 12, color: 'var(--red)' }}>{err}</div>}
