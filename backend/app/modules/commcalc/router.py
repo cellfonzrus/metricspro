@@ -18686,7 +18686,7 @@ async def get_spiff_units(period: str, authorization: str = Header(default=""), 
     rows = await get_commissions(period, authorization=authorization, org_id=org_id)
     out, unanswered, paid = [], 0, 0.0
     for r in rows:
-        for d in (r.get(_spiff_units.ROW_DETAIL) or []):
+        for d in (r.get(_spiff_units.ROW_SPIFF_DETAIL) or []):
             if not isinstance(d, dict):
                 continue
             out.append({

@@ -236,8 +236,12 @@ def units_for(spiff, *, sale_rows, declared_units, catalog_keys):
 
 #: WHERE the per-spiff record lands on a `rep_commissions` row (mig 1163). One name, so the engine,
 #: the probe, the report and the employee's own statement cannot spell it three ways.
-ROW_DETAIL = "custom_spiff_detail"
-ROW_FIELDS = (ROW_DETAIL,)
+# NAMED FOR WHAT IT HOLDS, not `ROW_DETAIL`. `kpi_gate.py` owns that token as the marker for
+# "a module reads INTO the stored gate verdict", and harness_kpi_gate_lock (a) reports any other
+# module that spells it — a generic name here would have read as a second reader of ANOTHER
+# mechanism's reasoning. `achievement_bonus.py` names its own the same descriptive way.
+ROW_SPIFF_DETAIL = "custom_spiff_detail"
+ROW_FIELDS = (ROW_SPIFF_DETAIL,)
 
 
 def drop_unsupported_fields(rows, supported=None):

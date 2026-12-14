@@ -2187,7 +2187,15 @@ _all_routes = _flatten_routes(real_app.routes)
 # exactly ONE `@router.*` decorator and nothing else, `origin/main` is this branch's merge base
 # (nothing merged underneath it), I0b still shows this package contributing zero, and the number
 # below was MEASURED by importing app.main on this tree — not got by adding 1 to the old pin.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1902"))
+# 1902 -> 1903 (owner ask 2026-12-14, index §COMMCALC-123): ONE new route,
+# `GET /commcalc/spiff-units/{period}` — which record counted each per-unit spiff, and what it paid.
+# It is a READ that performs no read of its own: it calls `get_commissions(period)` in process with
+# the caller's own authorization, so it holds precisely the rows that caller was already served.
+# Re-VERIFIED before re-pinning, which is the whole point of this tripwire:
+# `git diff origin/main HEAD -- backend/app` adds exactly ONE `@router.*` decorator and removes none,
+# I0b still shows this package contributing zero, and the number below was MEASURED by importing
+# app.main on this tree with origin/main merged in — not got by adding 1 to the old pin.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1903"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
