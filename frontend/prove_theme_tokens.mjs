@@ -5,7 +5,7 @@
 // So this fails the build when the one home stops being the one home — when globals.css drifts from
 // the generator, when a page spells a colour of its own, when a token is defined for one theme only,
 // or when a colour arrives on the dark theme that nobody could read.
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as P from './theme_palette.mjs'
 
@@ -403,8 +403,27 @@ check('J6 the custom listboxes exist and were really looked at (the sweep cannot
 check('J7 the palette the BROWSER paints with is declared once per theme, in the theme blocks',
   /color-scheme\s*:\s*light\s*;/.test(themeBlock(LIGHT_ROOT))
   && /color-scheme\s*:\s*dark\s*;/.test(themeBlock(DARK_ROOT)))
-check('J8 …and nowhere else — a page cannot declare a palette of its own',
-  files.every(f => !/color-scheme\s*:/.test(readFileSync(f, 'utf8').replace(/prefers-color-scheme/g, ''))))
+// SWEEPS THE STYLESHEETS TOO, not just the .ts/.tsx `files`. `P.sourceFiles()` walks `.tsx?` only, so
+// a SECOND .css declaring a palette of its own would have slipped past — exactly the second copy this
+// section exists to forbid. There is one stylesheet today; the sweep is written for the day there are two.
+const declaresScheme = (t) => /color-scheme\s*:/.test(t.replace(/prefers-color-scheme/g, ''))
+const otherSheets = []
+const walkCss = (dir) => { for (const e of readdirSync(dir)) {
+  const q = join(dir, e)
+  if (statSync(q).isDirectory()) walkCss(q)
+  else if (e.endsWith('.css') && q !== P.CSS) otherSheets.push(q)
+} }
+walkCss(P.SRC)
+const schemeElsewhere = [...files, ...otherSheets]
+  .filter(f => declaresScheme(readFileSync(f, 'utf8')))
+  .map(f => f.replace(P.SRC, 'src'))
+check('J8 …and nowhere else — no page and no second stylesheet declares a palette of its own',
+  schemeElsewhere.length === 0, schemeElsewhere.slice(0, 8))
+check('J8b CONTROL the sweep really can go red, and reads the one home as a declaration',
+  declaresScheme("style={{ colorScheme: 'light' }}".replace(/colorScheme/, 'color-scheme'))
+  && declaresScheme(css) && !declaresScheme('@media (prefers-color-scheme: dark) { }'))
+check('J8c CONTROL the stylesheet sweep looked at the real tree and excused only the one home',
+  otherSheets.every(f => f !== P.CSS) && existsSync(P.CSS))
 check('J-G1 CONTROL the shape that shipped the defect is caught: a row with no rule at all',
   !ROW_RULE.test('.select { color: var(--text); }'))
 check('J-G2 CONTROL a row that spelled a literal is caught',
