@@ -28,6 +28,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
+import * as PAL from './theme_palette.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 // The REAL rbac.ts, type-stripped by Node >= 22.18 (it imports nothing), so §H drives the actual
@@ -50,14 +51,9 @@ const hex = h => {
 }
 // color-mix(in srgb, A p%, B) — gamma-encoded channel mix, which is what the browser does here.
 const mix = (a, b, p) => a.map((c, i) => c * p + b[i] * (1 - p))
-const lum = rgb => {
-  const [r, g, b] = rgb.map(c => { const s = c / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-const contrast = (x, y) => {
-  const [a, b] = [lum(x), lum(y)].sort((m, n) => n - m)
-  return (a + 0.05) / (b + 0.05)
-}
+// The readability bar is NOT restated here: it lives in theme_palette.mjs and both colour proofs
+// dereference it (OWNER DIRECTIVE 2026-12-14 — the two copies had drifted at the channel break).
+const { lum, contrast } = PAL
 // The HUE of a colour, in degrees. Alternation is only visible if consecutive slots are different
 // HUES — two blues one shade apart alternate on paper and look like one colour on the rail, which is
 // how "too many colours" creeps back in as "two colours that look the same".

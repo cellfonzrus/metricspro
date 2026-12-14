@@ -266,3 +266,21 @@ if (process.argv.includes('--write')) {
   writeFileSync(CSS, render(readFileSync(CSS, 'utf8'), lits))
   console.log(`palette: ${lits.length} literals written to globals.css`)
 }
+
+// ── THE READABILITY BAR, ONE HOME (OWNER DIRECTIVE 2026-12-14) ───────────────────────────────────
+// "Is this text readable on that background" was answered by TWO private copies of the WCAG formula,
+// in prove_theme_tokens.mjs and prove_nav_accents.mjs — and they had already DRIFTED: one used the
+// 0.03928 channel break, the other 0.04045. A bar each check computes for itself is a bar that can
+// disagree with itself, so it is declared once here and dereferenced. `lum` takes either the six-digit
+// hex the palette speaks or the [r, g, b] triple the mixing maths produces, because the callers that
+// needed it spoke both. `AA` is the 4.5:1 WCAG AA minimum for body text.
+export const AA = 4.5
+export function lum(c) {
+  const [r, g, b] = (typeof c === 'string' ? rgb(canon(c)) : c)
+    .map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+export function contrast(a, b) {
+  const x = lum(a), y = lum(b)
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}

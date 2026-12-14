@@ -12,5 +12,5 @@
 --danger	10
 --line	9
 --muted	20
---text1	59
+--text1	53
 --warn	13

@@ -168,7 +168,7 @@ export default function EntityPicker(props: EntityPickerProps) {
 
   const box: React.CSSProperties = {
     padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 13,
-    background: disabled ? 'var(--surface2)' : 'var(--surface)', color: 'var(--text1)',
+    background: disabled ? 'var(--surface2)' : 'var(--surface)', color: 'var(--text)',
     width: '100%', outline: 'none',
   }
 
@@ -212,7 +212,7 @@ export default function EntityPicker(props: EntityPickerProps) {
             ))}
             <input {...inputCommon}
               placeholder={chips.length === 0 ? placeholder : ''}
-              style={{ border: 'none', outline: 'none', background: 'transparent', color: 'var(--text1)', fontSize: 13, flex: 1, minWidth: 80, padding: '2px 0' }}
+              style={{ border: 'none', outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: 13, flex: 1, minWidth: 80, padding: '2px 0' }}
             />
           </div>
           {clearable && chips.length > 0 && !disabled && (
