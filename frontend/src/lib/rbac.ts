@@ -996,7 +996,16 @@ export const NAV: NavGroup[] = [
     // canSeeItem gates on item.module, not on the group. Nobody gains or loses access. The Finance
     // group has NO saved tile layout, so its auto-derived dashboard picks this up as a real tile
     // item rather than the trailing 'More' catch-all, with no config row freezing that default.
-    { href: '/commcalc/store-takeover', label: 'Store Takeover Evaluation', icon: '🏷️', module: 'commissions', scopes: ['all'], tileOnly: true },
+    // RENAMED 2026-12-14 (OWNER DIRECTIVE, verbatim: *"Change the name store takeover module to
+    // finance as that is mis represented"*) — "Store Takeover Evaluation" named the one occasion that
+    // first called for it, not the work it does, which is a store's finances read from its own feeds.
+    // NOT the bare word "Finance": this group is already called Finance and already holds a "Finance
+    // Dashboard", and a group whose rows answer one name with two destinations is the duplicate this
+    // file's taxonomy note forbids (the vitest in __tests__/nav-label-one-home.test.ts and
+    // backend/harness_nav_label_one_home.py fail the build on it). ONLY the label moved: href, module
+    // and scopes are byte-identical, so this is the same ZERO-RBAC-CHANGE operation as the regrouping
+    // above — nobody gains or loses a page, on any tenant.
+    { href: '/commcalc/store-takeover', label: 'Store Financial Evaluation', icon: '🏷️', module: 'commissions', scopes: ['all'], tileOnly: true },
     { href: '/accounts', label: 'Dashboard', icon: '💼', module: 'accounts', scopes: ['all', 'market'], tileOnly: true },
     { href: '/accounts/trends', label: 'Trends', icon: '📊', module: 'accounts', scopes: ['all', 'market'], tileOnly: true },
     // Financial Analysis + Cash Flow (finance roadmap Phases 2–5, 2026-09-02): charts/projections/
@@ -2533,18 +2542,28 @@ export function safeHomeFor(perms: Permissions, vertical?: VerticalInfo | null):
 //
 // Longest-prefix match, so `/commcalc/kpi/detail` inherits "KPI Metrics" rather than falling back,
 // while an exact `/commcalc/kpi` still wins over a shorter parent.
-export function navLabelForPath(path: string): string | null {
+//
+// §CORE-82 WIDENED THIS TO THE ICON WITHOUT ADDING A SECOND WALK. A page HEADING needs both the name
+// and the glyph the row carries, and the Store Takeover rename proved what happens when it types them
+// instead: the nav row said one thing and the <h1> another, and renaming the row would have left the
+// old name on the screen. `navEntryForPath` is the one home; `navLabelForPath` is its label, so the
+// tab title and the heading can never disagree.
+export function navEntryForPath(path: string): NavItem | null {
   const p = (path || '').split('?')[0].replace(/\/+$/, '') || '/'
-  let best: { href: string; label: string } | null = null
+  let best: { href: string; item: NavItem } | null = null
   for (const g of NAV) {
     for (const it of g.items) {
       const h = it.href.replace(/\/+$/, '')
       if (p === h || p.startsWith(h + '/')) {
-        if (!best || h.length > best.href.length) best = { href: h, label: it.label }
+        if (!best || h.length > best.href.length) best = { href: h, item: it }
       }
     }
   }
-  return best ? best.label : null
+  return best ? best.item : null
+}
+
+export function navLabelForPath(path: string): string | null {
+  return navEntryForPath(path)?.label ?? null
 }
 
 /** The full document title for a route. Falls back to the product name alone rather than to a
