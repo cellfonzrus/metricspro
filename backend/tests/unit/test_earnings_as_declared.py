@@ -32,7 +32,7 @@ PLAN = {
 
 @pytest.fixture()
 def declared():
-    return PS.build_doc([PLAN], tenant_name="Example")["plans"][0]
+    return PS.build_doc([PLAN], tenant_name="Example", as_of=None)["plans"][0]
 
 
 def eng(rid, payout, units=1, tiered=False, label="x"):
@@ -148,7 +148,7 @@ class TestEdgesAndEveryTenant:
         """Why the join may never fall back to the label."""
         plan = {**PLAN, "rules": [rule("a", "Same name", amount=5.0, sort=0),
                                   rule("b", "Same name", amount=7.0, sort=1)]}
-        decl = PS.build_doc([plan])["plans"][0]
+        decl = PS.build_doc([plan], as_of=None)["plans"][0]
         out = EAD.lay_out(decl, [{"rule_id": "a", "payout": 5.0, "matched_lines": 1},
                                  {"rule_id": "b", "payout": 7.0, "matched_lines": 1}])
         assert [(i["rule_id"], i["amount"]) for i in out["items"]] == [("a", 5.0), ("b", 7.0)]
@@ -158,7 +158,7 @@ class TestEdgesAndEveryTenant:
         structural, because the module reads only each plan's own declaration."""
         renamed = {**PLAN, "name": "zzz",
                    "rules": [{**r, "label": f"q{n}"} for n, r in enumerate(PLAN["rules"])]}
-        decl = PS.build_doc([renamed])["plans"][0]
+        decl = PS.build_doc([renamed], as_of=None)["plans"][0]
         out = EAD.lay_out(decl, [{"rule_id": "r1", "payout": 8.0, "matched_lines": 1}])
         assert [i["rule_id"] for i in out["items"]] == ["r1", "r2", "r3", "r4"]
         assert out["totals"]["declared"] == 8.0

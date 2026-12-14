@@ -10,7 +10,7 @@ own configuration (`commcalc.commission_plan` + its rules / tiers / assignments,
 later 232/260/261 columns) in the words an employee can act on. It therefore cannot move a payout — but it
 CAN misinform, which is the whole risk of the document and the reason for the rules below.
 
-THREE TRAPS THIS MODULE EXISTS TO AVOID — each one would print a WRONG RATE on a document employees rely on:
+FIVE TRAPS THIS MODULE EXISTS TO AVOID — each one would print a WRONG RATE on a document employees rely on:
 
   ① `amount` AND `pct` are BOTH populated on real rows, and only one of them is read.
      `commission_engine._line_payout` reads `pct` for every pct_* kind and `amount` for the flat kinds.
@@ -41,6 +41,21 @@ THREE TRAPS THIS MODULE EXISTS TO AVOID — each one would print a WRONG RATE on
      a zero-rate rule on a plan that carries one is no longer told it earns nothing. THE SCHEDULE IS PART
      OF THE PLAN'S PAY, so any surface describing what a plan pays must read both.
 
+  ⑤ A PLAN THAT IS SWITCHED ON IS NOT A PLAN THAT PAYS.
+     A plan carries a DATE WINDOW (`effective_from` / `effective_to`, mig 1142) as well as a switch, and
+     a retired plan is deliberately LEFT SWITCHED ON so its accrued multi-month installments pay to term
+     (OWNER DIRECTIVE 2026-11-30, ruling 4) — dating it is how it stops taking new work. Until
+     2026-12-14 this document asked `is_active` and nothing else, so on a tenant that had followed the
+     cutover procedure CORRECTLY it printed every retired plan as if it still paid. Measured live that
+     day on LuxeLink: the PDF listed five plans, two of them (`NY / Luxelink Comp`,
+     `Total Employee Comp Chicago`) dated to `2026-11-30`, which the owner read — rightly — as the same
+     rep being paid by two structures at once. The pay engine was never wrong (`_resolve_plan_by_rep`
+     for December 2026: 35 reps on the new plan, 0 on either retired plan); the DOCUMENT was. So
+     `build_doc` now takes a REQUIRED `as_of` and asks `commission_engine.plan_governs_date` — the one
+     home the resolver, the exec-MTD override and the installment engine already ask (index
+     §COMMCALC-113). A plan outside its window is REPORTED in `retired_plans`, never silently dropped:
+     an employee with accrued installments must still be told which plan services them.
+
 PURITY: everything above `render_pdf` is pure (no DB, no reportlab) so the English is unit-testable against
 fixtures — see backend/harness_payout_structure.py. `render_pdf` imports reportlab lazily, the same way
 notify/render.py does, so importing this module never costs the PDF stack.
@@ -52,6 +67,11 @@ from datetime import datetime, timezone
 from app.modules.commcalc import plan_pay_gate as _gate
 # §COMMCALC-91 — the installment payout vocabulary has one home; this document never spells a kind.
 from app.modules.commcalc import plan_line_earned as _ple
+# ★ THE PLAN DATE WINDOW HAS ONE HOME (trap ⑤, index §COMMCALC-113). This module PRINTS a plan's
+# `effective_*` dates; it never compares them — `plan_governs_date` is the same predicate the resolver,
+# the exec-MTD override and the installment engine ask, so the document cannot describe a plan the
+# engine would not pay. Harness section L7d fails the build if a second comparison appears here.
+from app.modules.commcalc.commission_engine import plan_governs_date
 
 # ── vocabulary ────────────────────────────────────────────────────────────────────────────────────
 # How each match_field reads to a human. Keys are commission_engine.MATCH_FIELDS; an unknown field falls
@@ -464,7 +484,7 @@ def _window_text(sch):
 
 
 def build_doc(plans, tenant_name="", gate_cfg=None, exclusions=None, generated_at=None, plan_id=None,
-              schedules=None, installment_lines=None):
+              schedules=None, installment_lines=None, *, as_of):
     """Turn a tenant's plan configuration into the payout-structure DOCUMENT MODEL. PURE — no I/O.
 
     `plans`      : commission_engine._load_plans() output (plan dicts with nested rules/tiers/assignments)
@@ -476,6 +496,14 @@ def build_doc(plans, tenant_name="", gate_cfg=None, exclusions=None, generated_a
                    document is byte-identical to before for a tenant that configures no schedule.
     `installment_lines` : {schedule_id: [plan_installment_line rows]}, as sale_installment_engine
                    ._load_schedules returns them — this module never reads them itself.
+    `as_of`      : REQUIRED keyword — the day this document answers for, as an ISO date (usually the
+                   last day of the period being described, which is how `commission_engine.period_as_of`
+                   bounds a period). A plan whose date window does not cover it is NOT described as
+                   paying; it is reported in `retired_plans` instead. `None` means the caller is not
+                   asking a dated question and every plan governs — byte-identically what this document
+                   did before 2026-12-14. It has NO DEFAULT on purpose (trap ⑤): the defect this fixes
+                   was a caller that could not ask the question, so a caller that has not asked must
+                   not be able to answer.
 
     The model is deliberately literal: every string an employee will read is decided HERE, where it can be
     tested, not in the renderer.
@@ -487,9 +515,35 @@ def build_doc(plans, tenant_name="", gate_cfg=None, exclusions=None, generated_a
     when = generated_at or f"{_now.strftime('%B')} {_now.day}, {_now.year}"
 
     sel = [p for p in (plans or []) if not plan_id or _s(p.get("id")) == _s(plan_id)]
+    # ★ TRAP ⑤ — OUTSIDE ITS WINDOW IS NOT "PAYS". A plan whose date window does not cover `as_of` is
+    # taken OUT of the book and reported separately. `is_active` is deliberately NOT part of this test:
+    # a paused plan is still listed (last, and labelled) because an employee assigned to one has to be
+    # able to see why they are earning nothing, and that is a different question from "has this plan's
+    # window closed". `plan_governs_date` is the one home; nothing is compared here.
+    retired = []
+    for p in sel:
+        ok, _why = plan_governs_date(p, as_of)
+        if ok:
+            continue
+        starts, ends = _s(p.get("effective_from")) or None, _s(p.get("effective_to")) or None
+        retired.append({
+            "name": _s(p.get("name")) or "Untitled plan",
+            "starts": starts,
+            "ends": ends,
+            # WHY AN EMPLOYEE IS TOLD, rather than the plan just vanishing: a rep moved off a retired
+            # plan still receives that plan's accrued multi-month installments to term (the whole
+            # reason it is left switched on), and a plan that has not started yet is about to govern
+            # their pay. Both are facts they act on.
+            "why": ("Sales made while this plan was in effect are still paid out under it, including "
+                    "any months of a multi-month payout that have not fallen due yet."
+                    if ends else
+                    "This plan has not started yet. Sales from its start date are paid under it."),
+        })
+    sel = [p for p in sel if plan_governs_date(p, as_of)[0]]
     # Inactive plans are listed last and LABELLED rather than hidden: an employee assigned to a paused plan
     # must be able to see why they are earning nothing.
     sel.sort(key=lambda p: (not bool(p.get("is_active", True)), _s(p.get("name")).lower()))
+    retired.sort(key=lambda r: r["name"].lower())
 
     out_plans, footnotes = [], []
     for p in sel:
@@ -575,6 +629,8 @@ def build_doc(plans, tenant_name="", gate_cfg=None, exclusions=None, generated_a
         "tenant": _s(tenant_name),
         "generated_at": when,
         "plans": out_plans,
+        "as_of": _s(as_of) or None,
+        "retired_plans": retired,
         "never_pays": never,
         "footnotes": footnotes,
         "how_it_works": _how_it_works(out_plans),
@@ -1094,6 +1150,28 @@ def render_pdf(doc):
             story.append(Paragraph(esc(plan["notes"]), st_cap))
         for w in plan["warnings"]:
             story.append(Paragraph(esc(w), st_warn))
+
+    # ★ TRAP ⑤ — the plans NOT in effect on this date. Reported rather than hidden, because a rep moved
+    # off a retired plan still receives its accrued multi-month installments to term, and that is a fact
+    # they act on. It is deliberately NOT a plan section: no rates are restated, so it cannot be read as
+    # a second structure paying them.
+    if doc.get("retired_plans"):
+        story.append(Paragraph("Plans not in effect on this date", st_h2))
+        story.append(Paragraph(
+            "These plans do not pay on sales made now. They are listed so you can see what happened to "
+            "pay you were already earning.", st_cap))
+        rows = [[Paragraph("Plan", st_head), Paragraph("In effect", st_head),
+                 Paragraph("What this means for you", st_head)]]
+        for r in doc["retired_plans"]:
+            if r.get("ends"):
+                window = f"Ended {esc(r['ends'])}"
+            elif r.get("starts"):
+                window = f"Starts {esc(r['starts'])}"
+            else:
+                window = "—"
+            rows.append([Paragraph(esc(r["name"]), st_cell_b), Paragraph(window, st_cell),
+                         Paragraph(esc(r.get("why") or "—"), st_cell)])
+        story.append(table(rows, [avail * 0.26, avail * 0.18, avail * 0.56]))
 
     if doc.get("never_pays"):
         story.append(Paragraph("What never earns incentive", st_h2))
