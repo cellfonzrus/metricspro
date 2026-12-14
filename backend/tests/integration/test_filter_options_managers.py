@@ -42,6 +42,11 @@ OWN_STORES = {
 UNREACHED = {HOUSE: "B-PA-1", ORG_B: "LUX-ORPHAN", ORG_C: "VZ-ORPHAN"}
 
 ADMIN, DM, REP = "admin", "district_manager", "rep"
+#: ASSIGNED to a unit, but the org's own span RPC resolves nothing for them. The EXPLICIT
+#: assignment still answers, through that unit's own subtree — that is the assignment, not a
+#: placement. §B4 pins it, because an RPC that degrades to empty must not silently un-manage
+#: somebody the org has named.
+SPANLESS = "spanless"
 #: The assigned manager, and a PLACED-but-unassigned senior person who must NOT be offered.
 MGR, PLACED = "mgr", "placed"
 
@@ -83,6 +88,9 @@ def _employees():
              "name": f"Placed {org[-2:]}", "role": "Regional Manager", "is_active": True,
              "home_store": OWN_STORES[org][0], "org_unit_id": f"unit-{i}"},
             # One rank-and-file person under the manager's first store.
+            {"id": 400 + i, "org_id": org, "employee_id": f"E{i}{SPANLESS}",
+             "name": f"Spanless {org[-2:]}", "role": "District Manager", "is_active": True,
+             "home_store": OWN_STORES[org][0], "org_unit_id": f"unit-{i}"},
             {"id": 300 + i, "org_id": org, "employee_id": f"E{i}rep1",
              "name": f"Rep One {org[-2:]}", "role": "Sales", "is_active": True,
              "home_store": OWN_STORES[org][0]},
@@ -119,15 +127,38 @@ def wired(monkeypatch, fake_supabase):
     fake_supabase.seed("storeops.app_users", _app_users())
     fake_supabase.seed("storeops.employees", _employees())
     fake_supabase.seed("storeops.stores", _stores())
+    # The org TREE itself. Seeded so §B4 is a real test: without it the placement rung has no
+    # subtree to answer with, and "the placement did not become coverage" would be true because
+    # nothing could have answered at all.
+    fake_supabase.seed("storeops.org_units",
+                       [{"id": f"unit-{i}", "org_id": org, "parent_id": None,
+                         "name": f"Unit {org[-2:]}", "level_rank": 2}
+                        for i, org in enumerate(TENANTS)])
     fake_supabase.seed("storeops.tenants", [{"org_id": o} for o in TENANTS])
+    # RBAC ENFORCEMENT ON. Without this row `caller_scope` is unrestricted for everybody, and §D's
+    # bounded-caller tests would pass vacuously against an unbounded server.
+    fake_supabase.seed("storeops.app_config", [{"id": 1, "rbac_enabled": True}])
     # THE ASSIGNMENT — the only thing that makes somebody a manager here.
     fake_supabase.seed("storeops.org_managers",
-                       [{"id": f"m{i}", "org_id": org, "unit_id": f"unit-{i}",
-                         "employee_id": f"E{i}{MGR}"} for i, org in enumerate(TENANTS)])
+                       [r for i, org in enumerate(TENANTS) for r in (
+                           {"id": f"m{i}", "org_id": org, "unit_id": f"unit-{i}",
+                            "employee_id": f"E{i}{MGR}"},
+                           {"id": f"m{i}s", "org_id": org, "unit_id": f"unit-{i}",
+                            "employee_id": f"E{i}{SPANLESS}"})])
     # The declared same-person links: the feed spells one rep's name differently from the roster.
     fake_supabase.seed("commcalc.name_map",
                        [{"org_id": org, "epay_salesperson": f"REP1 {org[-2:]}",
                          "storeops_name": f"Rep One {org[-2:]}"} for org in TENANTS])
+
+    # THE DM'S OWN BOUND IS EVIDENCE, NEVER THE PIN (§14w): `caller_scope` resolves a store-scoped
+    # login from where they were actually scheduled or clocked in, so a login with a store_code and
+    # no shift is bounded to NOTHING. One shift at their own store is what makes them a bounded —
+    # rather than a blanked — caller, which is the case §D exists to test.
+    fake_supabase.seed("storeops.shifts",
+                       [{"id": f"s{i}", "org_id": org, "employee_id": f"E{i}{DM}",
+                         "store_code": OWN_STORES[org][0], "shift_date": "2026-12-01",
+                         "is_deleted": False}
+                        for i, org in enumerate(TENANTS)])
 
     _span = {(i, f"E{i}{MGR}"): list(OWN_STORES[org]) for i, org in enumerate(TENANTS)}
 
@@ -168,6 +199,8 @@ def test_A2_the_assigned_manager_is_offered(wired, api_client, org):
 
 @pytest.mark.parametrize("org", TENANTS)
 def test_A3_the_entry_states_its_own_coverage(wired, api_client, org):
+    """The count is of PHYSICAL STORES. Each store here reaches the endpoint as a code AND an
+    address, so a count of spellings would read double and the reader would act on it."""
     m = _opts(api_client, wired, org)["managers"][0]
     assert m["store_count"] == len(OWN_STORES[org]) and m["store_count"] > 0
     assert m["label"] and m["sublabel"] == "Market Manager"
@@ -178,6 +211,17 @@ def test_A3_the_entry_states_its_own_coverage(wired, api_client, org):
 def test_B1_a_placed_but_unassigned_person_is_not_a_manager(wired, api_client, org):
     ids = [m["id"] for m in _opts(api_client, wired, org)["managers"]]
     assert f"E{TENANTS.index(org)}{PLACED}" not in ids
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_B4_an_explicit_assignment_answers_even_when_the_span_rpc_does_not(wired, api_client, org):
+    """The RPC degrades to empty on an unapplied migration or a read error. The ASSIGNMENT is still
+    on the record, so the manager is still a manager — resolved through the subtree of the unit
+    they were explicitly given. (What must never answer is a PLACEMENT, which §B1 pins.)"""
+    got = {m["id"]: m for m in _opts(api_client, wired, org)["managers"]}
+    eid = f"E{TENANTS.index(org)}{SPANLESS}"
+    assert eid in got, list(got)
+    assert got[eid]["store_count"] == len(OWN_STORES[org]), got[eid]
 
 
 @pytest.mark.parametrize("org", TENANTS)
@@ -223,8 +267,14 @@ def test_D1_a_bounded_caller_is_offered_only_their_own_slice_of_a_span(wired, ap
     """A store-scoped login sees the manager, but cut down to the ONE store they may read."""
     d = _opts(api_client, wired, org, who=DM)
     assert d["managers"], "the manager who covers this caller's store must still be offered"
+    allowed = OWN_STORES[org][0].upper()
     for m in d["managers"]:
-        assert [s.upper() for s in m["stores"]] == [OWN_STORES[org][0].upper()], m["stores"]
+        # Every spelling served belongs to the ONE store this caller may read, and the count is of
+        # STORES rather than spellings.
+        assert m["store_count"] == 1, m
+        assert all(allowed in s.upper() or s.upper() in allowed or s.upper().startswith(allowed)
+                   for s in m["stores"]), m["stores"]
+        assert not any(OWN_STORES[org][1].upper() in s.upper() for s in m["stores"]), m["stores"]
 
 
 @pytest.mark.parametrize("org", TENANTS)

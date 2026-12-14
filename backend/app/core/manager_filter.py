@@ -90,6 +90,7 @@ def narrow_to_bound(keys: Iterable, bound: Optional[Iterable]) -> list:
 
 
 def manager_entry(*, employee_id, name=None, title=None, store_keys=(), people=(),
+                  store_groups: Optional[Iterable] = None,
                   bound_store_keys: Optional[Iterable] = None) -> dict:
     """ONE manager, as the shared filter bar consumes it.
 
@@ -97,23 +98,33 @@ def manager_entry(*, employee_id, name=None, title=None, store_keys=(), people=(
     every store they cover that the caller may also see; `reps` are the people under them. Both are
     already narrowed to the caller's bound, so the browser is never handed a key it may not use.
 
+    ★ `store_count` COUNTS PHYSICAL STORES, NEVER SPELLINGS ★. A store reaches this platform under
+    both its code and its address (live: 19 house stores arrive as 39 spellings), and a dropdown
+    reading "39 stores" for a manager of 19 is a figure the reader will carry away and act on.
+    `store_groups` is the spellings grouped per physical store (`core.scope.org_store_options`'s
+    `also_known_as`); absent, each key is assumed to be its own store, which is right for a caller
+    that has already folded them.
+
     `label` falls back to the employee id when the roster has no name — an unnamed manager is still
     a real assignment, and dropping them would silently shrink the list. Pure."""
     eid = str(employee_id or "").strip()
     nm = str(name or "").strip()
+    groups = [list(g) for g in (store_groups or [])] or [[k] for k in (store_keys or [])]
     stores = narrow_to_bound(store_keys, bound_store_keys)
     # PEOPLE ARE NOT NARROWED BY THE STORE BOUND. A bound is a set of STORES; a person is not a
     # store, and intersecting names against store spellings would empty the set for every caller.
     # The people set is already derived from the bounded store set upstream, so it is bounded by
     # construction — see `manager_coverage` below, which is what feeds it.
     reps = narrow_to_bound(people, None)
+    survived = {fold_key(s) for s in stores}
     return {
         "id": eid,
         "label": nm or eid,
         "sublabel": str(title or "").strip(),
         "stores": stores,
         "reps": reps,
-        "store_count": len(stores),
+        # One physical store, counted once, however many ways the tenant spells it.
+        "store_count": sum(1 for g in groups if any(fold_key(k) in survived for k in g)),
         "rep_count": len(reps),
     }
 
@@ -133,6 +144,7 @@ def manager_entries(rows: Iterable[dict], *, bound_store_keys: Optional[Iterable
             name=(r or {}).get("name"),
             title=(r or {}).get("title"),
             store_keys=(r or {}).get("stores") or (),
+            store_groups=(r or {}).get("store_groups"),
             people=(r or {}).get("people") or (),
             bound_store_keys=bound_store_keys,
         )
@@ -270,8 +282,17 @@ def manager_coverage(client, org_id: str, *, bound_store_keys: Optional[Iterable
                 codes, _how = _oa.coverage_for(ctx, e, cfg, client=client, org_id=org_id,
                                                seed_from_placement=False)
                 keys: list = []
+                groups: list = []
+                seen_group: set = set()
                 for c in codes or []:
-                    keys.extend(spellings.get(fold_key(c)) or [c])
+                    group = spellings.get(fold_key(c)) or [c]
+                    keys.extend(group)
+                    # One physical store contributes ONE group, even when its own code and its
+                    # address both appear in the span — otherwise the count double-counts it.
+                    gk = tuple(sorted(fold_key(g) for g in group))
+                    if gk not in seen_group:
+                        seen_group.add(gk)
+                        groups.append(group)
                 bounded = narrow_to_bound(keys, bound_store_keys)
                 people: list = []
                 if bounded:
@@ -296,7 +317,8 @@ def manager_coverage(client, org_id: str, *, bound_store_keys: Optional[Iterable
                     # one home for the links themselves (`money_path_inputs.rep_canon_map`).
                     people = _expand_declared_spellings(people, aliases)
                 managers.append({"employee_id": eid, "name": e.get("name"),
-                                 "title": e.get("role"), "stores": keys, "people": people})
+                                 "title": e.get("role"), "stores": keys,
+                                 "store_groups": groups, "people": people})
         except Exception as e:                                  # pragma: no cover - I/O guard
             print(f"WARN manager_filter coverage read failed: {e}")
 

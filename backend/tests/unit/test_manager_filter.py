@@ -88,3 +88,30 @@ def test_a_fully_covered_roster_reports_no_gap():
 
 def test_the_note_names_the_setup_step_rather_than_leaving_a_blank_control():
     assert "administrator" in mf.COVERAGE_NONE_NOTE.lower()
+
+
+# ── store_count counts PHYSICAL STORES, never spellings ───────────────────────────────────────
+# Live, 19 house stores reach this platform as 39 spellings (code + address). A dropdown reading
+# "39 stores" for a manager of 19 is a figure the reader carries away and acts on.
+
+def test_one_physical_store_is_counted_once_across_its_spellings():
+    e = mf.manager_entry(employee_id="E1", store_keys=["B-1", "1 Main St"],
+                         store_groups=[["B-1", "1 Main St"]])
+    assert e["store_count"] == 1 and e["stores"] == ["1 Main St", "B-1"]
+
+
+def test_two_stores_count_two():
+    e = mf.manager_entry(employee_id="E1", store_keys=["B-1", "1 Main St", "B-2"],
+                         store_groups=[["B-1", "1 Main St"], ["B-2"]])
+    assert e["store_count"] == 2
+
+
+def test_a_store_bounded_away_stops_being_counted():
+    e = mf.manager_entry(employee_id="E1", store_keys=["B-1", "1 Main St", "B-2"],
+                         store_groups=[["B-1", "1 Main St"], ["B-2"]],
+                         bound_store_keys=["B-2"])
+    assert e["store_count"] == 1 and e["stores"] == ["B-2"]
+
+
+def test_without_groups_each_key_is_its_own_store():
+    assert mf.manager_entry(employee_id="E1", store_keys=["B-1", "B-2"])["store_count"] == 2
