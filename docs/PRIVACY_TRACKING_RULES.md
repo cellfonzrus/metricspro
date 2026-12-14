@@ -12,7 +12,7 @@ SDK, and the app keeps only strictly necessary browser storage (sign-in token,
 two-factor marker, screen preferences), as `website/legal/cookies.html` says.
 The site's one third-party request is Google Fonts, disclosed on that page. So today it
 needs no cookie banner and has nothing for Global Privacy Control to switch off.
-The `privacy-guard` check (`backend/harness_privacy_guard.py`, index §CORE-83) keeps it that way: the build fails if tracker code
+The `privacy-guard` check (`backend/harness_privacy_guard.py`, index §CORE-82) keeps it that way: the build fails if tracker code
 appears anywhere outside a reviewed consent gate.
 
 ## The rules, if we ever add a tracker
