@@ -26,6 +26,14 @@ type Filter = { field: string; op: string; value: string }
 
 const REP_RE = /\b(rep|salesperson|sales person|employee|advocate|associate|agent|sold ?by|closer|user ?login|username)\b/i
 const STORE_RE = /\b(store|location|address|door|branch|site|market|dealer)\b/i
+// WHICH OF THOSE WORDS IS A MARKET, AND WHICH IS A STORE. `STORE_RE` deliberately lumps them for
+// the quick store dropdown — picking "Market" there still narrows usefully — but the MANAGER filter
+// cannot: a manager's coverage is a set of store spellings and a set of market names, and judging a
+// market cell against store spellings empties the report. Live, `/commcalc/sales-comparison` lists
+// Market BEFORE Store, so `cols.find(role === 'store')` returns its market column; without this
+// split, picking a manager there would have returned nothing and the reader would believe the zero.
+const MARKET_ONLY_RE = /\b(market|region|territory|area)\b/i
+const isMarketHeader = (c: Col) => !c.role && MARKET_ONLY_RE.test(c.header || '')
 const DATE_RE = /\b(date|day)\b/i
 const MONTH_RE = /\b(month|period)\b/i
 
@@ -172,6 +180,12 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
   // Auto-detected quick-filter columns (first of each role).
   const repCol = useMemo(() => cols.find(c => detectRole(c) === 'rep'), [cols])
   const storeCol = useMemo(() => cols.find(c => detectRole(c) === 'store'), [cols])
+  // For the MANAGER filter only: the first column that is really a STORE, and separately the first
+  // that is really a MARKET. The quick dropdown above keeps its existing (looser) column.
+  const mgrStoreCol = useMemo(
+    () => cols.find(c => detectRole(c) === 'store' && !isMarketHeader(c)), [cols])
+  const mgrMarketCol = useMemo(
+    () => cols.find(c => detectRole(c) === 'store' && isMarketHeader(c)), [cols])
   const dateCol = useMemo(() => cols.find(c => detectRole(c) === 'date'), [cols])
   const distinct = (c?: Col) => c ? Array.from(new Set(rows.map(r => str(c.get(r)).trim()).filter(Boolean))).sort() : []
   const repVals = useMemo(() => distinct(repCol), [repCol, rows])
@@ -186,7 +200,7 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
   // goes through the shared lookup cache, so N reports on one screen make one request.
   const [manager, setManager] = useState('')
   const [mgrOpts, setMgrOpts] = useState<ManagerOption[]>([])
-  const canManager = managerFilterApplies(!!storeCol, !!repCol)
+  const canManager = managerFilterApplies(!!mgrStoreCol, !!repCol, !!mgrMarketCol)
   useEffect(() => {
     if (!canManager) return
     let alive = true
@@ -232,8 +246,9 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
       // than filling it — `rowUnderManager` answers false for every row when the reach is empty,
       // which is the only honest reading of "may see nothing".
       if (manager && !rowUnderManager(mgrReach, {
-        store: storeCol ? storeCol.get(r) : undefined,
+        store: mgrStoreCol ? mgrStoreCol.get(r) : undefined,
         rep: repCol ? repCol.get(r) : undefined,
+        market: mgrMarketCol ? mgrMarketCol.get(r) : undefined,
       })) return false
       if (dateCol && (dFrom || dTo || month)) {
         const d = ymd(dateCol.get(r))
@@ -252,7 +267,8 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
       }
       return true
     })
-  }, [rows, rep, store, manager, mgrReach, dFrom, dTo, month, custom, repCol, storeCol, dateCol, byKey])
+  }, [rows, rep, store, manager, mgrReach, dFrom, dTo, month, custom, repCol, storeCol,
+      mgrStoreCol, mgrMarketCol, dateCol, byKey])
 
   // CLICK-A-HEADER SORT (owner 2026-08-10) — applied to the FILTERED rows, so every downstream consumer
   // (the table, the groups, the exports, Send) sees the same order the user is looking at: what you see

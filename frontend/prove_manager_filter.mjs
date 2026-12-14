@@ -31,9 +31,11 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 function ok(name, cond) { if (cond) pass++; else { fail++; console.log('  FAIL:', name) } }
 
 const ISMAIL = { id: 'E007', label: 'Ismail', sublabel: 'Market Manager',
-  stores: ['B-103', 'B-1115', 'B-117'], reps: ['Ana Lopez', 'Bo Chen'], store_count: 3, rep_count: 2 }
+  stores: ['B-103', 'B-1115', 'B-117'], reps: ['Ana Lopez', 'Bo Chen'], markets: ['NYC'],
+  store_count: 3, rep_count: 2 }
 const JANET = { id: 'E189', label: 'Janet Garibay', sublabel: '',
-  stores: ['Utica', 'Nostrand'], reps: ['Cy Diaz'], store_count: 2, rep_count: 1 }
+  stores: ['Utica', 'Nostrand'], reps: ['Cy Diaz'], markets: ['Brooklyn'],
+  store_count: 2, rep_count: 1 }
 const EMPTY = { id: 'E130', label: 'Rajiv', sublabel: 'Admin', stores: [], reps: [] }
 const OPTS = [ISMAIL, JANET, EMPTY]
 const base = { period: '2026-11', periodTo: '', stores: [], markets: [], reps: [], managers: [], sort: null }
@@ -61,7 +63,10 @@ const picked = M.applyManagerPick(base, OPTS, ['E007'])
 ok('C1 the pick is remembered', eq(picked.managers, ['E007']))
 ok('C2 the manager’s stores are ticked', eq(picked.stores, ['B-103', 'B-1115', 'B-117']))
 ok('C3 the manager’s people are ticked', eq(picked.reps, ['Ana Lopez', 'Bo Chen']))
-ok('C4 nothing else about the filter moves', picked.period === '2026-11' && eq(picked.markets, []))
+// The period, the sort and everything else the value holds are untouched; `markets` DOES move,
+// because a market-grained report has no store column to narrow — see G16.
+ok('C4 the period and the rest of the value are untouched', picked.period === '2026-11'
+  && picked.sort === null && picked.periodTo === '')
 
 // ── D. A NARROWING THE USER ALREADY MADE ──────────────────────────────────────────────────────────
 const narrowed = M.applyManagerPick({ ...base, stores: ['B-1115'] }, OPTS, ['E007'])
@@ -102,6 +107,24 @@ ok('G8 case and padding are folded, because one store has several spellings',
 ok('G9 a row carrying neither is not attributed to a manager',
   M.rowUnderManager(reach, {}) === false)
 
+// ── G'. A MARKET-GRAINED REPORT IS JUDGED ON MARKETS ──────────────────────────────────────────────
+// Several reports carry a market column and NO store column (the P&L by market among them). Judging
+// a market cell against store spellings empties every one of them — a filter that silently returns
+// nothing is worse than no filter, because the reader believes the zero.
+ok('G10 a row in the manager\u2019s market is theirs', M.rowUnderManager(reach, { market: 'NYC' }) === true)
+ok('G11 a row in another market is not', M.rowUnderManager(reach, { market: 'Brooklyn' }) === false)
+ok('G12 a row with BOTH is judged on the store, the finer fact',
+  M.rowUnderManager(reach, { store: 'B-103', market: 'Brooklyn' }) === true)
+ok('G13 and a foreign store in the right market is still refused',
+  M.rowUnderManager(reach, { store: 'Utica', market: 'NYC' }) === false)
+ok('G14 the reach carries the markets', eq(M.managerReach(OPTS, ['E007']).markets, ['NYC']))
+ok('G15 two managers union their markets',
+  eq(M.managerReach(OPTS, ['E007', 'E189']).markets, ['Brooklyn', 'NYC']))
+ok('G16 picking a manager ticks their markets too',
+  eq(M.applyManagerPick(base, OPTS, ['E007']).markets, ['NYC']))
+ok('G17 a market-grained report can answer the question',
+  M.managerFilterApplies(false, false, true) === true)
+
 // ── H. THE NOTE, AND THAT IT AGREES WITH THE SERVER ───────────────────────────────────────────────
 // Two copies of a sentence drift. The browser's copy exists because the page must render it without
 // a round trip; this check is what keeps it honest.
@@ -126,9 +149,45 @@ for (const f of ['src/components/StandardFilterBar.tsx', 'src/components/ReportS
   ok(`I2 ${f} builds no reach of its own`,
     !/\.stores\s*\)?\s*\.(?:concat|push)\(|managerStores\s*=/.test(code))
 }
+// I3 — the report frame must judge a MARKET cell as a market. A `cols.find(role === 'store')` on a
+// report that lists Market first returns the market column, and without the split below the filter
+// would compare a market name against store spellings and return nothing at all.
+const RS = strip(readFileSync('src/components/ReportShell.tsx', 'utf8'))
+ok('I3 the report frame passes a market cell to the one home',
+  /rowUnderManager\([\s\S]{0,200}?market:/.test(RS))
+ok('I4 and resolves its store column separately from its market column',
+  /mgrStoreCol[\s\S]{0,200}?isMarketHeader/.test(RS) && /mgrMarketCol/.test(RS))
+ok('I5 the control is offered only where the frame can answer',
+  /managerFilterApplies\(/.test(RS))
+// NEGATIVE CONTROL for I3/I4.
+ok('I3b negative control — the search notices a frame that passes only a store',
+  !/rowUnderManager\([\s\S]{0,200}?market:/.test('rowUnderManager(reach, { store: c.get(r) })'))
 // NEGATIVE CONTROL for I2.
 ok('I2b negative control — the search finds a hand-rolled reach',
   /managerStores\s*=/.test('const managerStores = opts.map(o => o.stores)'))
+
+// ── J. THE REAL SHARED FOLD HONOURS THE PICK ──────────────────────────────────────────────────────
+// Driving `src/lib/standard-filters.ts` itself, because that is what every adopting report calls.
+const SF = await importSrc('@/lib/standard-filters')
+const ROWS = [
+  { store: 'B-1115', rep: 'Ana Lopez' },
+  { store: 'Utica', rep: 'Cy Diaz' },
+]
+const ACC = { store: (r) => r.store, rep: (r) => r.rep }
+ok('J1 picking a manager narrows the real fold to their rows',
+  eq(SF.filterRows(ROWS, M.applyManagerPick(SF.emptyStandardFilter(), OPTS, ['E007']), ACC),
+     [ROWS[0]]))
+ok('J2 picking the other manager narrows to theirs',
+  eq(SF.filterRows(ROWS, M.applyManagerPick(SF.emptyStandardFilter(), OPTS, ['E189']), ACC),
+     [ROWS[1]]))
+ok('J3 no pick leaves every row', SF.filterRows(ROWS, SF.emptyStandardFilter(), ACC).length === 2)
+// THE ONE AN EMPTY SET CANNOT ANSWER ALONE: a manager whose coverage this caller may not see must
+// empty the report. Without the guard, `stores: []` narrows nothing and the whole company shows.
+ok('J4 a manager with no visible coverage empties the report, never fills it',
+  eq(SF.filterRows(ROWS, M.applyManagerPick(SF.emptyStandardFilter(), OPTS, ['E130']), ACC), []))
+ok('J5 and the bar reports a filter as active while that is so',
+  SF.isStandardFilterActive(M.applyManagerPick(SF.emptyStandardFilter(), OPTS, ['E130'])) === true)
+ok('J6 the empty filter declares no managers', eq(SF.emptyStandardFilter().managers, []))
 
 console.log(`\n  manager-filter proof: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

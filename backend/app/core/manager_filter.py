@@ -90,7 +90,7 @@ def narrow_to_bound(keys: Iterable, bound: Optional[Iterable]) -> list:
 
 
 def manager_entry(*, employee_id, name=None, title=None, store_keys=(), people=(),
-                  store_groups: Optional[Iterable] = None,
+                  markets=(), store_groups: Optional[Iterable] = None,
                   bound_store_keys: Optional[Iterable] = None) -> dict:
     """ONE manager, as the shared filter bar consumes it.
 
@@ -117,15 +117,22 @@ def manager_entry(*, employee_id, name=None, title=None, store_keys=(), people=(
     # construction — see `manager_coverage` below, which is what feeds it.
     reps = narrow_to_bound(people, None)
     survived = {fold_key(s) for s in stores}
+    # THE MARKETS OF THE STORES THAT SURVIVED THE BOUND, never of the whole span: several reports
+    # are market-grained (they carry a market column and no store column), and judging a market cell
+    # against store spellings would empty every one of them. Markets are derived from the bounded
+    # store set upstream, so this cannot name a market the caller may not read.
+    mkts = narrow_to_bound(markets, None)
     return {
         "id": eid,
         "label": nm or eid,
         "sublabel": str(title or "").strip(),
         "stores": stores,
         "reps": reps,
+        "markets": mkts,
         # One physical store, counted once, however many ways the tenant spells it.
         "store_count": sum(1 for g in groups if any(fold_key(k) in survived for k in g)),
         "rep_count": len(reps),
+        "market_count": len(mkts),
     }
 
 
@@ -145,6 +152,7 @@ def manager_entries(rows: Iterable[dict], *, bound_store_keys: Optional[Iterable
             title=(r or {}).get("title"),
             store_keys=(r or {}).get("stores") or (),
             store_groups=(r or {}).get("store_groups"),
+            markets=(r or {}).get("markets") or (),
             people=(r or {}).get("people") or (),
             bound_store_keys=bound_store_keys,
         )
@@ -248,15 +256,21 @@ def manager_coverage(client, org_id: str, *, bound_store_keys: Optional[Iterable
         assigned = set()
 
     # Every spelling of every store, so a manager's span (which speaks store_code) also carries the
-    # ADDRESS a report row is keyed on.
+    # ADDRESS a report row is keyed on, and the MARKET each spelling sits in, for the reports that
+    # are market-grained. Both through `core.scope`'s canonical union — never off `stores.market`
+    # alone, which cannot name the market of a store that lives only in `store_mapping` (§13a).
     spellings: dict = {}
+    market_of: dict = {}
     try:
         from app.core import scope as _scope
         for o in (_scope.org_store_options(client, org_id) or []):
             group = [o.get("store")] + list(o.get("also_known_as") or [])
             group = [str(g).strip() for g in group if str(g or "").strip()]
+            mkt = str(o.get("market") or "").strip()
             for g in group:
                 spellings.setdefault(fold_key(g), group)
+                if mkt:
+                    market_of.setdefault(fold_key(g), mkt)
             roster_keys.extend(group)
     except Exception as e:                                      # pragma: no cover - I/O guard
         print(f"WARN manager_filter store vocabulary read failed: {e}")
@@ -316,9 +330,11 @@ def manager_coverage(client, org_id: str, *, bound_store_keys: Optional[Iterable
                     # person": `core.person_identity.declared_identities`, chain-walked, over the
                     # one home for the links themselves (`money_path_inputs.rep_canon_map`).
                     people = _expand_declared_spellings(people, aliases)
+                mkts = sorted({market_of.get(fold_key(k)) for k in bounded
+                               if market_of.get(fold_key(k))})
                 managers.append({"employee_id": eid, "name": e.get("name"),
                                  "title": e.get("role"), "stores": keys,
-                                 "store_groups": groups, "people": people})
+                                 "store_groups": groups, "markets": mkts, "people": people})
         except Exception as e:                                  # pragma: no cover - I/O guard
             print(f"WARN manager_filter coverage read failed: {e}")
 

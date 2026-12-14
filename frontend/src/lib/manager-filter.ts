@@ -31,11 +31,17 @@ export type ManagerOption = {
   stores: string[]
   /** The people under them — home store UNION where they actually worked — with alias spellings. */
   reps: string[]
+  /** The markets of the stores above. Several reports are MARKET-grained (a market column and no
+   *  store column at all), and judging a market cell against store spellings would empty every one
+   *  of them. Derived server-side from the bounded store set, so it names no market the caller may
+   *  not read. */
+  markets?: string[]
   store_count?: number
   rep_count?: number
+  market_count?: number
 }
 
-export type ManagerReach = { stores: string[]; reps: string[] }
+export type ManagerReach = { stores: string[]; reps: string[]; markets: string[] }
 
 /** What a surface says when the tenant has named no manager at all. A blank dropdown reads as a
  *  broken feature; this names the setup step instead. Kept in step with the server's own note by
@@ -65,12 +71,14 @@ export function managerReach(options: ManagerOption[] | undefined, picked: strin
   const want = new Set((picked || []).map(fold).filter(Boolean))
   const stores: string[] = []
   const reps: string[] = []
+  const markets: string[] = []
   for (const o of options || []) {
     if (!want.has(fold(o?.id))) continue
     stores.push(...(o.stores || []))
     reps.push(...(o.reps || []))
+    markets.push(...(o.markets || []))
   }
-  return { stores: uniq(stores), reps: uniq(reps) }
+  return { stores: uniq(stores), reps: uniq(reps), markets: uniq(markets) }
 }
 
 /** True when a manager is picked but their coverage resolves to NOTHING the caller may read. The
@@ -81,6 +89,7 @@ export function managerPickIsEmpty(sel: StandardFilterValue | undefined): boolea
   const picked = (sel?.managers || []).filter(Boolean)
   if (!picked.length) return false
   return !(sel?.stores || []).length && !(sel?.reps || []).length
+    && !(sel?.markets || []).length
 }
 
 /** THE PICK, APPLIED. Returns a new filter value whose `managers` is the pick and whose `stores` /
@@ -94,15 +103,20 @@ export function managerPickIsEmpty(sel: StandardFilterValue | undefined): boolea
 export function applyManagerPick(sel: StandardFilterValue, options: ManagerOption[] | undefined,
                                  picked: string[]): StandardFilterValue {
   const ids = uniq(picked || [])
-  if (!ids.length) return { ...sel, managers: [], stores: [], reps: [] }
+  if (!ids.length) return { ...sel, managers: [], stores: [], reps: [], markets: [] }
   const reach = managerReach(options, ids)
   const inReach = new Set(reach.stores.map(fold))
   const keptStores = (sel.stores || []).filter(s => inReach.has(fold(s)))
+  const inMarkets = new Set(reach.markets.map(fold))
+  const keptMarkets = (sel.markets || []).filter(m => inMarkets.has(fold(m)))
   return {
     ...sel,
     managers: ids,
     stores: keptStores.length ? uniq(keptStores) : reach.stores,
     reps: reach.reps,
+    // The markets are set too, because a market-grained report carries no store column to narrow;
+    // a market the user had already picked survives only when the manager covers it.
+    markets: keptMarkets.length ? uniq(keptMarkets) : reach.markets,
   }
 }
 
@@ -127,14 +141,21 @@ export function managerSelectOptions(options: ManagerOption[] | undefined):
  *  rows are columns rather than a declared accessor set. Both absent (the page carries neither a
  *  store nor a person column) = the filter CANNOT answer, and the caller must not offer it — see
  *  `managerFilterApplies`. */
-export function rowUnderManager(reach: ManagerReach, row: { store?: unknown; rep?: unknown }): boolean {
+export function rowUnderManager(reach: ManagerReach,
+                                row: { store?: unknown; rep?: unknown; market?: unknown }): boolean {
   const stores = new Set(reach.stores.map(fold))
   const reps = new Set(reach.reps.map(fold))
+  const markets = new Set((reach.markets || []).map(fold))
   const hasStore = row.store !== undefined && norm(row.store) !== ''
   const hasRep = row.rep !== undefined && norm(row.rep) !== ''
+  const hasMarket = row.market !== undefined && norm(row.market) !== ''
   if (hasRep && !reps.has(fold(row.rep))) return false
   if (hasStore && !stores.has(fold(row.store))) return false
-  if (!hasRep && !hasStore) return false      // nothing to judge → not this manager's row
+  // A MARKET CELL IS JUDGED AGAINST MARKETS, NEVER AGAINST STORE SPELLINGS. Judged only when the
+  // row carries no store of its own: on a row that has both, the store is the finer fact and a
+  // market match would re-admit the market's other stores.
+  if (!hasStore && hasMarket && !markets.has(fold(row.market))) return false
+  if (!hasRep && !hasStore && !hasMarket) return false   // nothing to judge → not this manager's row
   return true
 }
 
@@ -142,6 +163,7 @@ export function rowUnderManager(reach: ManagerReach, row: { store?: unknown; rep
  *  needs a store column or a person column. The same posture as the bar's sort and "show inactive"
  *  controls: a control that cannot change what is on screen must not be offered, because a filter
  *  that silently does nothing is worse than no filter at all. */
-export function managerFilterApplies(hasStore: boolean, hasRep: boolean): boolean {
-  return !!(hasStore || hasRep)
+export function managerFilterApplies(hasStore: boolean, hasRep: boolean,
+                                     hasMarket = false): boolean {
+  return !!(hasStore || hasRep || hasMarket)
 }

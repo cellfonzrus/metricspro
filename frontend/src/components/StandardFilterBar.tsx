@@ -128,6 +128,22 @@ export default function StandardFilterBar({
     return () => { alive = false }
   }, [rosterUrl])
 
+  // EVERY REPORT GETS THE MANAGER CONTROL BY DEFAULT (owner directive 2026-12-14 + the project's
+  // own report rule: the standard filters are present unless a surface cannot answer them). Most
+  // adopters hand the bar a store roster they fetched themselves rather than an `optionsUrl`, so
+  // the manager options are fetched HERE when they were not supplied — otherwise the control would
+  // appear on the handful of pages that happen to use one prop and silently miss the rest, which is
+  // the "left it to chance" the directive forbids. One shared, lookup-cached request per screen.
+  const needManagers = !managerOptions && !optionsUrl
+  useEffect(() => {
+    if (!needManagers) return
+    let alive = true
+    apiCached('/api/v1/core/filter-options', LOOKUP).then((d: any) => {
+      if (alive && d) setFetched(f => ({ ...f, managers: (d.managers || []) as ManagerOption[] }))
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [needManagers])
+
   const storeOpts = useMemo(() => (storeOptions ? toOpts(storeOptions) : fetched.stores || []), [storeOptions, fetched.stores])
   const marketOpts = useMemo(() => (marketOptions ? toOpts(marketOptions) : fetched.markets || []), [marketOptions, fetched.markets])
   const repOpts = useMemo(() => (repOptions ?? fetched.reps ?? []), [repOptions, fetched.reps])
