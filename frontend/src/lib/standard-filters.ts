@@ -33,6 +33,27 @@ export type StandardFilterValue = {
    *  "Show inactive" checkbox sets it true. It is a WIDENING, never a narrowing: see
    *  `isStandardInactiveShown` for why it is kept out of `isStandardFilterActive`. */
   showInactive?: boolean
+  /** THE MANAGERS PICKED IN THE BAR (employee ids). The CONTROL that sets this, and the one home
+   *  (`lib/manager-filter`) that resolves a pick into the `stores` / `reps` arrays above, belong to
+   *  the manager-filter work; the field is declared here because it is part of the value shape and
+   *  `describeStandardFilters` must be able to NAME it. A narrowing an export cannot name is the
+   *  §CORE-84 defect, so the field and its description land together. */
+  managers?: string[]
+}
+
+/** ONE ACTIVE FILTER, AS AN EXPORTED FILE PRINTS IT: the control's own label and the values picked.
+ *  `values` is never empty — a control with nothing picked is not in the list at all. */
+export type ExportScopeItem = { label: string; values: string[] }
+
+/** What a caller knows that the value itself does not: the human labels behind the manager ids, and
+ *  whether a manager pick resolved to nothing the caller may see. Both optional — a caller that
+ *  passes neither still gets an honest description, with ids in place of names. */
+export type DescribeFilterOpts = {
+  managerLabels?: Record<string, string>
+  /** `lib/manager-filter.managerPickIsEmpty(value)` — a manager WAS picked and their coverage
+   *  resolves to nothing visible. An empty coverage set is falsy, so without this the footer would
+   *  print no filter at all over a file with no rows in it. */
+  managerPickIsEmpty?: boolean
 }
 
 /** A SORTABLE FIELD, DECLARED BY THE PAGE. The bar is handed these; it has no list of its own and no
@@ -187,6 +208,66 @@ export function isStandardFilterActive(sel: StandardFilterValue, countPeriod = f
     sel.stores.length > 0 || sel.markets.length > 0 || sel.reps.length > 0 ||
     (countPeriod && (!!sel.period || !!sel.periodTo))
   )
+}
+
+// ── WHICH FILTERS PRODUCED THIS FILE — ONE HOME (index §CORE-84) ──────────────────────────────────
+// THE DEFECT, 2026-12-14: the owner exported Executive MTD for December 2026 twice, a minute apart,
+// and read the two files as one report contradicting itself — 16 stores / 466 activations against
+// 1 store / 4. Both were right. One was filtered to markets NYC + NJ + LI, the other to one store AND
+// one rep, and NOTHING in either file said so: an export records who and when, never what it was
+// narrowed by. A figure whose basis is unstated cannot be checked, which is the same class as the GP
+// figure (§58.8) and the gap chip that said "vs declared" on the declared basis (§48.11).
+//
+// THE FIX IS NOT PER-REPORT. This derives the printable scope from the SAME `StandardFilterValue` the
+// shared bar reads and writes, so a filter the bar can SET cannot be a filter the footer OMITS — and
+// every one of the surfaces carrying the bar gets it by passing one prop. The server builds the
+// printed sentence from this list (`app/core/export_scope.py`), audits it on the export row, and
+// stamps it into the watermark, so the file's own account of itself is SERVER-derived like the rest
+// of the watermark rather than something the browser asserts.
+//
+// PURE and TOTAL: it never throws on a partial or absent value, because an export must not be lost
+// over its own footer, and an older caller holding a hand-built value is a narrowing of nothing.
+export function describeStandardFilters(sel: StandardFilterValue,
+                                        opts: DescribeFilterOpts = {}): ExportScopeItem[] {
+  const out: ExportScopeItem[] = []
+  const s = sel || ({} as StandardFilterValue)
+  const picked = (v: string[] | undefined): string[] =>
+    (Array.isArray(v) ? v : []).map(x => String(x ?? '').trim()).filter(Boolean)
+
+  // A DATE RANGE IS NAMED; A MONTH IS NOT. The month is already in the report's own title (and in
+  // the file name), so printing it again adds nothing — but an explicit from→to window appears in no
+  // title and is exactly the kind of narrowing that makes two runs disagree.
+  const from = String(s.period || '').trim()
+  const to = String(s.periodTo || '').trim()
+  if (to) out.push({ label: 'Dates', values: [from ? `${from} to ${to}` : `through ${to}`] })
+
+  // Market before store before person: widest narrowing first, so the footer reads top-down like the
+  // bar itself does.
+  const m = picked(s.markets); if (m.length) out.push({ label: 'Markets', values: m })
+  const st = picked(s.stores); if (st.length) out.push({ label: 'Stores', values: st })
+  const r = picked(s.reps); if (r.length) out.push({ label: 'People', values: r })
+
+  // A MANAGER PICK IS NAMED EVEN THOUGH ITS DETAIL RIDES stores/reps. `manager-filter` resolves the
+  // pick INTO those arrays, so they carry which stores and people — but a pick resolving to nothing
+  // visible leaves both empty, and an empty set is falsy. Left undescribed that reads as "no filter"
+  // over an empty file, which is the plausible-looking zero this whole section exists to refuse.
+  const mg = picked(s.managers)
+  if (mg.length) {
+    const names = mg.map(id => (opts.managerLabels || {})[id] || id)
+    out.push({ label: 'Manager',
+               values: opts.managerPickIsEmpty ? names.map(n => `${n} (no visible coverage)`) : names })
+  }
+
+  // SHOWING THE INACTIVE ONES WIDENS rather than narrows, which is why `isStandardFilterActive`
+  // leaves it out — but it still changes which rows the file holds, and two files that differ only
+  // by it must be tellable apart. Labelled "Showing" rather than listed among the narrowings.
+  if (isStandardInactiveShown(s)) {
+    out.push({ label: 'Showing', values: ['inactive stores and people included'] })
+  }
+
+  // A SORT IS DELIBERATELY ABSENT: it reorders the rows and removes none of them, so it cannot make
+  // two exports disagree about a total.
+  return out
 }
 
 /** True when INACTIVE ROWS ARE BEING SHOWN. Deliberately NOT part of `isStandardFilterActive`: the

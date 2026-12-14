@@ -12,11 +12,12 @@
 //                                                  (optionally + a detail sheet). See the audit doctrine.
 import { ExportButtons, type ExportColumn, type ExportPayload, type ExportSheet } from '@/lib/export'
 import { SendReportButton } from '@/lib/send-report'
+import { describeStandardFilters, type StandardFilterValue } from '@/lib/standard-filters'
 
 export type { ExportColumn } from '@/lib/export'
 
 export function ReportExportBar({
-  title, subtitle, filename, columns, rows, sheets, compact = true, right, style, csv,
+  title, subtitle, filename, columns, rows, sheets, compact = true, right, style, csv, filters,
 }: {
   title: string
   subtitle?: string
@@ -28,6 +29,16 @@ export function ReportExportBar({
   right?: React.ReactNode
   style?: React.CSSProperties
   csv?: boolean                                                      // opt-in CSV button (same payload)
+  // ── WHICH FILTERS PRODUCED THE FILE (index §CORE-84) ───────────────────────────────────────
+  // Pass the page's own <StandardFilterBar> value and the exported file NAMES its filters in the
+  // watermark, so two runs of one report under different filters are tellable apart. The owner
+  // could not tell two December Executive MTD exports apart for exactly this reason.
+  //
+  // OMITTING IT IS NOT NEUTRAL and is not meant to be: the footer then reads "Filters: not
+  // recorded by this report" rather than claiming the file holds everything. That is the honest
+  // state for a surface whose filters live somewhere this bar cannot see (a page-local control,
+  // a server query string), and it is what `harness_export_states_its_filters.py` counts down.
+  filters?: StandardFilterValue
 }) {
   const buildPayload = (): ExportPayload => ({
     title, subtitle,
@@ -35,6 +46,9 @@ export function ReportExportBar({
     sheets: sheets && sheets.length
       ? sheets.map(s => ({ ...s, name: s.name.slice(0, 28), columns: s.columns.filter(Boolean) }))   // keeps heading / pageBreakBefore
       : [{ name: 'Report', columns: (columns || []).filter(Boolean), rows: rows || [] }],
+    // `undefined` when the page passed no filter value — see the prop's note: absent and empty are
+    // two different facts and this bar must not collapse them.
+    scope: filters ? describeStandardFilters(filters) : undefined,
   })
   return (
     <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', ...style }}>

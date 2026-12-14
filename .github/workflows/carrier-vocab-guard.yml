@@ -1682,6 +1682,11 @@ on:
       - "backend/app/modules/core/setup_fix.py"
       - "frontend/src/lib/fix-it.tsx"
       - "backend/harness_column_render_lock.py"
+      - "backend/harness_export_states_its_filters.py"
+      - "backend/export_scope_pending.txt"
+      - "backend/app/core/export_scope.py"
+      - "frontend/src/lib/standard-filters.ts"
+      - "frontend/src/components/ReportExportBar.tsx"
       - "frontend/src/components/ReportShell.tsx"
       - "frontend/src/components/DataGrid.tsx"
       - "frontend/src/lib/export.tsx"
@@ -2689,6 +2694,9 @@ jobs:
       - name: Run the column-render lock (a column that draws its own cell is DRAWN — every table taking an ExportColumn honours `render`, and an export still carries the figure — owner 2026-10-15, index §CORE-11)
         working-directory: backend
         run: python3 harness_column_render_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the export-scope lock (an exported file SAYS which filters produced it; one sentence builder, every shared export bar answers, "not declared" stays distinct from "none active", and a projected total is projected rather than summed — owner report 2026-12-14, index §CORE-84 and §CORE-84.7)
+        working-directory: backend
+        run: python3 harness_export_states_its_filters.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the envelope-receipt proof (the basis split, the short/over truth table and the envelope_short chargeback contract — owner 2026-09-02 / 2026-10-02, index §47)
         working-directory: backend
         run: python3 harness_envelope_report.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
