@@ -2460,6 +2460,12 @@ FACTS: dict[str, dict] = {
         "callers": {
             'app/modules/commcalc/commission_drilldown.py': ('_pa',),
             'app/modules/commcalc/commission_statement.py': ('_pa',),
+            # §COMMCALC-124 — the pay simulator joined this home the day it had to tell "earned you
+            # nothing" from "earned you money that arrives later". The home gained the inverse
+            # sibling `is_suppressed_line`; the simulator reads it rather than filtering on the
+            # engine's `suppressed` column for itself, which lock (c) forbids every module but the
+            # home — the same rule, and the same reason, as the second paid-line rule it bans.
+            'app/modules/commcalc/pay_simulator.py': ('_pa',),
             'app/modules/commcalc/router.py': ('_pa', '_pa_fold'),
             'app/modules/core/router.py': ('_pa',),
         },
