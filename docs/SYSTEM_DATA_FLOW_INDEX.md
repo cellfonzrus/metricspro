@@ -294,6 +294,7 @@ Primary code homes:
 | CORE-80 | **A finance read asks for a finance permission — and a reporting scope is not one** | OWNER DIRECTIVE 2026-12-13, verbatim: *"The access to finance should be limited to the people who are allowed for the role access. Nobody else can see that. Also, this is only limited to the admin right now for all companies. If there is anybody else, get them out of it right away."* Raised on the open question left by §58.9/§58.10. **TWO DEFECTS, measured read-only across four tenants.** (1) **31 of the Account module's 35 endpoints had no permission check at all** — the P&L, balance sheet, cash flow, journal, chart of accounts, inventory values, reconciliations, credit memos, device purchases/payable and the overview asked only `require_org`, whose body is `if not org_id: raise HTTPException(400)` — a check that a string is non-empty, which authorizes nobody; the 21 royalty / cost-centre endpoints (one of them a P&L by cost centre) asked only the TENANT's `require_module("royalty")`, which answers *does this company have the module* and never *may this person read it*. Reps were refused by `RepSurfaceMiddleware`, so reps were never the exposure — **managers were: 24 active non-admin logins** could read the books (6 house, 17 LuxeLink, 1 fourth tenant). (2) **`report_gates.grant_allowed` passed any role carrying `perms.scope == 'all'`** — that key is the REPORTING SPAN, whose stores a role may report on, standing in for a permission. Nine non-admin roles carry it; **5 active logins** (`executive` house, `accountant` + `market_manager` LuxeLink) passed every finance gate having never been granted one, and **each of those keys' own help text in `rbac.ts` already promised "DEFAULT-CLOSED — admin-only until granted"** — the screen made a promise the code did not keep. **THE CLASS: a scope says WHOSE numbers, a grant says WHICH numbers**, and it hides because a company-wide role usually IS entitled, so the wrong rule gives the right answer until somebody's span widens for an unrelated reason. **THE FIX IS ONE GATE**: `account/router.require_finance_access(org_id, authorization, keys=())` replaces `require_org` and is dereferenced by all 33 call sites (never 33 copies of a decision), `keys` letting ANY of several grants pass so the four reports with a narrower key keep it; the royalty router declares `report_gates.require_finance_dependency()` on the `APIRouter` itself so a route added later inherits it; `grant_allowed` reads no scope at all. **THE BOOKS' FIGURE QUOTED ON A COMMISSION SCREEN IS WITHHELD, NOT ZEROED** — §58.9 quotes net income on the Gross Profit page and the commission dashboard, both surfaces a store manager legitimately uses, so **the gate is on the FIGURE, not on the report**: `gp_report.withhold_net_income` is a PURE fold applied on the way OUT (after the snapshot write, so a stored snapshot never depends on who opened the page) and `net_income_basis` gains a **fourth answer** — a figure / not computed / not read / ***this caller may not see it***, which is none of the first three and certainly not 0.00. Front end: `SCOPE_IS_NEVER_A_GRANT` mirrors the key set (compared by the lock as a SET, never a count), `finance_statements` is registered in `DATA_GRANTS` so an admin can tick it, and ONE layout gates all 17 pages of the Accounts group. **MEASURED LIVE ON ALL FOUR TENANTS through the real handlers**: admin 200 with the real figure (house −28,442.30 · LuxeLink 576.53 · Vzone −26,054.79 · fourth tenant `None`, an absence and never a zero), a `scope: 'all'` role 403, a role with the key ticked 200 with the identical figure, and the GP report's own `net_profit` byte-identical for a granted and an ungranted caller. **WHO LOSES WHAT, stated rather than discovered later:** 17 admin logins keep everything; 5 non-admin logins lose the four previously-gated reports and the 24 manager logins lose the rest of the module — each one tick on the Roles screen to restore. Locked by `harness_finance_read_needs_a_grant.py` (33 checks, its own CI job), whose §M7–M11 **derive the route list from the router** rather than keeping one by hand and excuse exactly two routes in writing (the cron entrypoint, the liveness probe) with §M10 failing if an excuse goes stale; proven red four ways. **NOT SWEPT IN, and reported to the owner as an open ask: ten other `DATA_GRANTS` keys carry the same defect** (`device_commission`, `imei_rebates`, `ma_handset_cogs`, `device_cost_recon`, `statement_held`, `customer_360`, `customer_360_financial`, three `whatif_*`), same blast radius of five logins — the directive is about finance, and taking access away on an unrelated screen unasked is not his instruction. |
 | CORE-81 | **A claim cannot name the actor — and a lock that forbids a LIST OF FIELD NAMES is evadable by the next spelling** | Found from OUTSIDE by the daily adversarial access probe (§CORE-42, run 348, 2026-12-13, module `marketing`), whose own verdict was CLEAN again — 72 probes, 0 findings, every marketing read refusing anon with **401** and both NY LOGISTICS reps with **403 `not_your_access`** — with the defect, for the second day running, in the BLAST-RADIUS question after: *what do these surfaces RECORD*. §CORE-79 had declared the rule the day before (a value the request carried can never name who acted) and locked it — against a **SEVEN-NAME LIST**: `WHO_KEYS = ("actor", "who", "uploaded_by", "returned_by", "verified_by", "uploader", "updated_by")`. Measured on the tree the day after that merged: **27 live sites, 9 modules**, the identical defect under spellings the list does not hold — `ticket_comments.author` and `ticket_events.actor` ← `body.author_name` on a route a confined rep REACHES (measured: a `GET` on it answers 405, so the router matched and the POST is theirs); `daily_closing.expense_approved_by` ← `payload.approved_by` (**a money approval**); `cash_pickup.mgmt_confirmed_by` ← `payload.confirmed_by` (**a cash pickup**); `closing_expense.created_by` ← `payload.created_by`, which `approvals/engine` then carries into the approval request a manager signs. **THE CLASS, which this house already wrote down once** ([[fold-key-as-authorization-and-absence-locks]]): an ABSENCE lock that forbids a list of IDENTIFIERS is evaded by a second spelling — so the question is now asked of the **COLUMN BEING WRITTEN** (`is_who_column`: any key ending `_by`, plus `actor`/`author`/`author_name`/`uploader`/`who`), and the attribute may be spelled anything at all, including a spelling nobody has used yet. Two reasoned inventories keep it from becoming noise — `BY_MEANS` (`group_by`, `matched_by`, `resolved_by` name a METHOD, never a person) and `OBSERVED_PARTY` (a form that deliberately records a THIRD party: who signed for a delivery, who investigated a handset, which employee a correction is FOR) — each entry per FILE so one module's judgement cannot excuse another's, each proved non-stale. ★ **NO LOCKOUT, and it is why this is not simply `audited_actor`** ★: most of these columns are printed RAW on a screen, so turning them into uuids would answer the security question and take the name off the page. `audited_actor_label` is the READABLE shape of the SAME published fact — the real login's email, else employee id, else full name, else the ROUTE's own label — reading the one home's `caller_uid`, never a second resolution, and never able to take the claim. ★ Two faults the lock had in its own first form, both found by running it: a file-wide taint map reported four sites that were a DIFFERENT function's argument (a local is scoped to its function, and `commcalc/router.py` is 60k lines), and a pure module cannot ask who is calling, so `closing/verification_audit.build_audit_row` keeps its purity and the identity is stamped by the handler — excused by name, with a check that fails if that caller stops stamping. Locked by `harness_audit_actor_one_home.py` §I/§J (25 → 46 checks, 8 fresh spellings planted plus 4 over-catch controls). Regressions: `tests/unit/test_a_claim_cannot_name_the_actor_under_any_spelling.py` (6) + `tests/integration/test_the_comment_records_the_server_s_human.py` (3, the real handler over the double), red before the fix and re-proved red by reverting it. **HONEST LIMIT: the forgery is code-proved and test-proved, never measured against production — writing a forged row to a live tenant is a write, and the probe may not make one.** |
 | CORE-82 | **A page's name has one home, and no two rows of a group answer to it** | OWNER DIRECTIVE 2026-12-14, verbatim: *"Change the name store takeover module to finance as that is mis represented"* — said of **Store Takeover Evaluation**, which names the one occasion that first called for it rather than the work it does: a store's finances read from its own uploaded feeds. **Two facts were wrong, and only one was the name.** (1) THE NAME WAS TYPED TWICE: `rbac.NAV` has been the one home for what a page is called since 2026-09-27 (`navLabelForPath`, whose own note says *"a second list of route titles would be the duplicate this file's own invariant forbids"*), and the page's `<h1>` held a SECOND spelling — so renaming the registry row would have renamed the menu row, the tile, the ⌘K entry, the Reports directory and the browser tab, and left the OLD name on the page, on the one occasion nobody is looking at the second copy. (2) THE ASKED-FOR NAME WOULD HAVE COLLIDED: the report is **not a module** — it is one row of the group already called **Finance**, which already holds **Finance Dashboard**, so the bare word would have made the menu, the search list and the Reports directory answer one name with two destinations, and nothing in the suite asked whether a group's rows are distinguishable. Shipped as **Store Financial Evaluation**: `navEntryForPath` is the one home widened to the row's GLYPH (one walk of NAV; `navLabelForPath` is now its label, not a second traversal), the heading dereferences it, and the old wording survives as a **search alias** so a rename cannot make a page unfindable for anyone who searches yesterday's name. ★ **A LABEL IS NOT A GRANT** ★: `href`, `module` and `scopes` are byte-identical, so no tenant and no role gains or loses a page — a nav label is house copy, identical for every tenant, and no tenant vocabulary is read here. Locked by `harness_nav_label_one_home.py` (22 checks, §B sweeping EVERY group for same-name rows, §C proving the heading spells neither the name nor the glyph, §E negative controls incl. the planted duplicate and the replayed defect) + `frontend/src/lib/__tests__/nav-label-one-home.test.ts` (8). **HONEST LIMIT: 294 other pages still spell their own nav label in their copy** — the title one home already serves every browser tab, and rewiring 294 headings is not this rename's to do; this lock covers the renamed page and the collision class for all groups. |
+| NOTIFY-03 | **A report that is EMAILED asks the same permission as the page that shows it** | Found by the access probe, **run 349 (2026-12-14, module `notify`)**, on the blast-radius question after a clean verdict. §CORE-80 gave the Account module ONE gate, `require_finance_access`, on the owner directive of 2026-12-13 that finance is admin-only — and that gate sits on the **handler**. `notify` is a **SECOND DOOR to the same figures**: a report-registry builder calls the account code IN-PROCESS, so whether the gate was asked at all was decided by a per-entry opt-in (`wants_auth`) **whose default is "no caller"**. Two faults, one in each direction, both in `notify/finance_reports.py` — **the file the lock never read**. (1) ★ **A LOCKOUT** ★ `account_pl_range` asks the gate through `AC.get_pl_range` and was never handed a caller, so Python bound FastAPI's `Header` default, the gate degraded CLOSED and **every send of the month-range P&L was refused 403 — including the finance admin whose report it is** (proved in-process: `build_payload` → 403 for every caller, entitled or not). (2) `financial_statement` calls `account.statement_engine.statement` **DIRECTLY** — the same service `GET /account/statement/{period}` fronts behind the gate, as that endpoint's own docstring says — and asked the gate **nowhere**, so the whole P&L + Balance Sheet + Cash Flow could be built for a caller the page would have refused. **THE CLASS: "may this caller read these figures" has one home; a builder is a CALLER of it, and an opt-in that defaults to "no caller" cannot keep a gate honest.** Fixed by DECLARING the grant on the registry entry (`grants`) and asking it at **`build_payload`** — the one chokepoint every send passes through (on-demand, designated, scheduled, in-process) — **before a single figure is read**; `report_gates.can_view_report` is ASKED, never re-implemented, so the "scope is never a grant" ruling and the degrade-closed posture are inherited. ★ **THE LOCK ASKED *WHERE*, NOT *WHAT*** ★: `harness_notify_failure_leads` §E read ONE file while `REPORTS` is assembled from FOUR — the same family as §CORE-81's seven-name list of field spellings — so its subjects are now **DERIVED from the live registry** (every module contributing a `build`), plus **E3** (a builder reaching the books must declare the grant) and **E4** (the chokepoint asks the one home before the builder runs). 94 checks; all three disarm-verified red. Tests: 11 unit + 25 integration across **three tenants**, red first. **HONEST LIMIT: the leak direction was never measured against production** — both probe accounts are confined NY LOGISTICS reps, refused at the rep gate (403 `not_your_access` ×8, hand-reproduced), so who can actually reach `POST /notify/send` is code-proved only and needs a non-admin manager account. No migration, no permission row, no money moved. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -28177,6 +28178,7 @@ status word rather than a blank that reads as nil.
 | 15.3 | notify |
 | NOTIFY-01 | notify |
 | NOTIFY-02 | notify |
+| NOTIFY-03 | notify, account |
 | STOREOPS-01 | storeops |
 | STOREOPS-02 | storeops |
 | STOREOPS-03 | storeops |
@@ -68187,3 +68189,101 @@ would read twice in one menu fails the build.
 § §CORE-56 (the tiled landing, which renders these labels as tiles) § §COMMCALC-03 (the report
 itself, its math and its uploads — unchanged by this) § §CORE-20 (report label presets: how
 tenant-specific words reach copy when there IS an org to ask) § §CORE-01.5 (the section register).
+
+
+## §NOTIFY-03 A REPORT THAT IS EMAILED ASKS THE SAME PERMISSION AS THE PAGE THAT SHOWS IT (access probe run 349, 2026-12-14)
+
+Found by the daily adversarial access probe (§CORE-42) on module `notify`. The probe's own verdict
+was **0 findings**: anon **401** and both confined NY LOGISTICS reps **403 `not_your_access`** on all
+eight notify reads, hand-reproduced. ★ As every run since 326 has been, the defect was in the
+BLAST-RADIUS question after the clean verdict ★ — here, *what do these surfaces reach?*
+
+### §NOTIFY-03.1 What was wrong
+
+OWNER DIRECTIVE 2026-12-13 made finance admin-only, and §CORE-80 answered it with ONE gate,
+`account/report_gates.require_finance_access`, asked at the top of every Account-module **handler**.
+
+`notify` reaches the same figures **without going through a handler**. A report-registry entry's
+`build` calls the account code in-process, and whether the caller's identity travelled with it was a
+per-entry opt-in, `wants_auth`, **whose default is "no caller"**. Both finance entries live in
+`notify/finance_reports.py`, and neither declared it:
+
+| entry | asks the gate? | what actually happened |
+|---|---|---|
+| `account_pl` | yes (`wants_auth` + `_finance_read`) | correct — fixed by §CORE-80 the day before |
+| `account_balance_sheet` | yes | correct |
+| `account_pl_range` | yes, via `AC.get_pl_range` | ★ **LOCKED OUT** — no caller was ever passed, so the gate degraded CLOSED and **every** send was 403 |
+| `financial_statement` | **no** | calls `statement_engine.statement` DIRECTLY; the gate was asked nowhere |
+
+The second row is the one worth sitting with. `GET /account/statement/{period}`'s own docstring says
+*"other modules and the notify report registry call the same `statement_engine.statement()` this
+endpoint fronts"* — and the endpoint calls `require_finance_access` on the line above. The engine is
+correctly ungated (a gate belongs on the door, not in the arithmetic). Notify was simply a second
+door, and nobody had put a gate on it.
+
+### §NOTIFY-03.2 The class, and the fix
+
+**"May this caller read these figures" has ONE home. A builder is a CALLER of it, and an opt-in that
+defaults to "no caller" cannot keep a gate honest.**
+
+The grant a report's DATA needs is now **declared on the entry** (`grants`) and asked at
+**`build_payload`** — the one chokepoint every send passes through: on-demand (`POST /notify/send`),
+designated (`/send-to-designated`), scheduled, and the in-process calls other modules make. It is
+asked **before the builder runs**, so a caller who may not see the answer does not cause the read
+either. `report_gates.can_view_report` is **asked, never re-implemented**, so the ★ scope is never a
+grant ★ ruling and the degrade-closed posture are inherited rather than restated.
+
+A refusal is raised as the `ValueError` shape every send path already turns into the Send box's own
+words, naming the permission — because ★ **a report that silently stops arriving is the worst shape
+of a lockout** ★.
+
+`account_pl_range` additionally gained `wants_auth`, so the handler's own §CORE-80 gate is
+**satisfiable** by the entitled admin who asked for the report.
+
+### §NOTIFY-03.3 ★ The lock asked WHERE, not WHAT ★
+
+`harness_notify_failure_leads` §E exists for exactly this class — its own comment says *"THE REAL
+FINDING HERE WAS A LOCKOUT, NOT A LEAK"* — and it **missed both faults**, because it read
+`report_registry.py` while `REPORTS` is assembled from **four** files (`finance_reports`,
+`workforce_reports` and `closing_reports` splice their entries in). Same family as §CORE-81's
+seven-name list of field spellings and §CORE-52's ten private copies of "what paths does this app
+serve": **a guard that names WHERE to look is evaded by code that lives somewhere else.**
+
+`backend/harness_notify_failure_leads.py` — **94 checks**, now:
+
+- **§E0** the audit's subjects are **DERIVED from the live registry** — every distinct module
+  contributing a `build` callable — so a builder landing in a new module is read, not missed.
+- **§E2** no in-process handler call leaves a FastAPI sentinel unbound, **across every builder
+  module**.
+- **§E3** every entry that reaches the books **declares** the finance grant; the subject set is
+  derived from the builders' own source, so a finance report registered later inherits it.
+- **§E4** `build_payload` **asks the one home** for a declared grant, and the builder has not run
+  when it refuses.
+
+**Disarm-verified, all three:** reverting the fix reddens E2, E3 and E4 together (measured 91/94),
+and removing the chokepoint call alone reddens E4 and 12 of the integration cases.
+
+### §NOTIFY-03.4 Tests and the honest limit
+
+11 unit (`test_a_sent_report_asks_the_same_gate_as_its_page.py`) + 25 integration
+(`test_an_emailed_report_asks_the_page_gate.py`), red before the change, asked of **three tenants**
+because the grant is read off the CALLER's role and one tenant's answer must never decide another's.
+The integration cases assert what a status code cannot: that **no provider call and no `send_log`
+row** follow a refusal, and that an entitled caller still gets every one of these reports.
+
+★ **HONEST LIMIT, stated rather than hidden.** The LOCKOUT was measured — in-process, for every
+caller. The **leak direction was not measured against production**: both probe accounts are confined
+NY LOGISTICS sales reps, refused at the rep gate before any notify handler is reached (`403
+not_your_access` on all eight reads, hand-reproduced twice), so *who can actually reach
+`POST /notify/send`* is **code-proved only**. It needs a non-admin manager account — the standing gap
+in the probe's run log. ★
+
+No migration. No permission row. No money moved: this decides only WHO MAY RECEIVE an
+already-computed report.
+
+### §16–18 CROSS-REFERENCES
+
+§CORE-80 (the finance gate this one dereferences at a second door) § §CORE-42 (the access probe that
+found it) § §CORE-81 (the sibling lesson: ask the FACT, not a list of names or places) § §CORE-52
+(the same class asked of the route table) § §NOTIFY-01/02 (the send surface's own history) §
+§CORE-01.5 (the section register).

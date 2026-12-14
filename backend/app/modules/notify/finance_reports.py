@@ -12,6 +12,12 @@ LAZY (inside the builder) so the registry stays importable offline. The blocking
 hops to a worker thread (the account module's SEV-1 event-loop rule)."""
 
 
+# THE grant key, imported rather than spelled again (§NOTIFY-03). This is the one app import that is
+# NOT lazy here, and deliberately: `account/report_gates` imports only fastapi, so it adds no router
+# weight and the registry stays importable offline.
+from app.modules.account.report_gates import FINANCE_STATEMENTS  # noqa: E402
+
+
 def _resolve_period(filters):
     """'Month YYYY' literal, or 'current'/'last' tokens — the registry's period convention."""
     from datetime import date
@@ -95,7 +101,7 @@ def _range_bounds(filters):
     return lo, hi
 
 
-async def _account_pl_range(org_id, f):
+async def _account_pl_range(org_id, f, authorization=""):
     """The P&L over a MONTH RANGE (owner 2026-09-26) — one column per month plus a Total, the same scope /
     store / market filters as the page. In-process through `GET /account/pl-range` (`router.get_pl_range`),
     which loops THE single-month P&L read; the sheets are the layout `account/pl_range.export_sheet` owns.
@@ -105,9 +111,14 @@ async def _account_pl_range(org_id, f):
     lo, hi = _range_bounds(f)
     scope = (f or {}).get("scope") or "consolidated"
     try:
+        # ★ THE CALLER'S HEADER, NOT A SENTINEL ★ (§NOTIFY-03). `AC.get_pl_range` asks
+        # `require_finance_access` like every other Account read since §CORE-80; called without the
+        # header, Python binds FastAPI's `Header` default, the gate degrades CLOSED and this report
+        # was refused 403 for EVERYBODY — the finance admin who asked for it included. Found by the
+        # access probe, run 349. `account_pl` carries it for the same reason; this is its sibling.
         data = await AC.get_pl_range(period_from=lo, period_to=hi, scope=scope,
                                      stores=(f or {}).get("stores") or "", markets=(f or {}).get("markets") or "",
-                                     org_id=org_id)
+                                     org_id=org_id, authorization=authorization)
     except Exception as e:
         if getattr(e, "status_code", None) == 400:     # a bad range is a CONFIG error on the schedule
             raise ReportConfigError(f"P&L month range {lo} → {hi}: {getattr(e, 'detail', e)}")
@@ -132,12 +143,19 @@ FINANCE_REPORTS = {
         "label": "Financial Statements (on demand)",
         "filters": ["period", "scope"],
         "live_path": lambda f: "/accounts",
+        # ★ THE GRANT THIS REPORT'S DATA NEEDS ★ (§NOTIFY-03). This builder reaches
+        # `statement_engine.statement` DIRECTLY — the same service `GET /account/statement/{period}`
+        # fronts behind `require_finance_access` — so without this declaration notify was a second
+        # door to the books that asked no permission at all. Asked at `build_payload`, the one
+        # chokepoint every send passes through.
+        "grants": (FINANCE_STATEMENTS,),
         "build": _financial_statement,
     },
     "account_pl_range": {
         "label": "Profit & Loss by month (month range)",
         "filters": ["period_from", "period_to", "scope", "stores", "markets"],
         "live_path": lambda f: "/accounts/pl",
+        "grants": (FINANCE_STATEMENTS,), "wants_auth": True,
         "build": _account_pl_range,
     },
 }

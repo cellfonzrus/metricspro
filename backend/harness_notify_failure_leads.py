@@ -438,8 +438,47 @@ def sentinel_violations(source):
     return bad
 
 
+# ★ THE SUBJECTS ARE DERIVED FROM THE REGISTRY, NEVER A FILENAME (§NOTIFY-03) ★
+#
+# This audit read ONE file — `report_registry.py` — while `REPORTS` is ASSEMBLED FROM FOUR
+# (`finance_reports`, `workforce_reports` and `closing_reports` splice their entries in). The access
+# probe found the consequence on run 349 (2026-12-14, module `notify`): `_account_pl_range` lives in
+# `finance_reports.py` and calls `AC.get_pl_range(...)` with no `authorization`, so since §CORE-80
+# every send of the month-range P&L was refused 403 — ★ A LOCKOUT, for the finance admin whose
+# report it is ★ — and this check, written for exactly that class, never looked at the file.
+#
+# Same family as §CORE-81's seven-name list of field spellings: a guard that names WHERE to look is
+# evaded by code that lives somewhere else. So the file list is now COMPUTED from the live registry —
+# every distinct module a `build` callable belongs to — and E0 fails the build if a builder ever
+# lands in a module this audit did not read.
+def registry_builder_modules():
+    """Every module that contributes a builder to REPORTS, as repo-relative paths."""
+    import app.modules.notify.report_registry as _RR
+    mods = {getattr(spec.get("build"), "__module__", "") for spec in _RR.REPORTS.values()}
+    out = set()
+    for m in sorted(mods):
+        if m.startswith("app.modules.notify."):
+            out.add(m.replace(".", "/") + ".py")
+    return sorted(out)
+
+
+# ★ THE SUBJECTS ARE DECLARED, NOT COUNTED ★ (§CORE-10 / §CORE-82.5, enforced by
+# `harness_subject_set_lock`). A lower bound on a derived set cannot see a module DROPPING OUT of
+# the parse — it would take that module's builders' checks with it and the count would still pass.
+# So the four modules are written out: one added or renamed fails HERE and names itself.
+AUDITED_DECLARED = ["app/modules/notify/closing_reports.py",
+                    "app/modules/notify/finance_reports.py",
+                    "app/modules/notify/report_registry.py",
+                    "app/modules/notify/workforce_reports.py"]
+AUDITED = registry_builder_modules()
+ok("E0 the audit's subjects come from the REGISTRY, not a filename — and they are exactly the "
+   "declared set (a module added, renamed or dropped fails here and names itself)",
+   AUDITED == AUDITED_DECLARED, {"derived": AUDITED, "declared": AUDITED_DECLARED})
+
 base_bad = sentinel_violations(base_source("backend/app/modules/notify/report_registry.py"))
-now_bad = sentinel_violations(_src("app/modules/notify/report_registry.py"))
+now_bad = []
+for _rel in AUDITED:
+    now_bad += [f"{_rel.split('/')[-1]}: {v}" for v in sentinel_violations(_src(_rel))]
 # BASE source is audited against TODAY's handler signatures: since #306 (index §6i) get_discrepancy_results and
 # get_phantom_payments also take the caller's `authorization` (manager-only reports), so BASE leaves them unbound
 # too — the same defect class, now fixed in report_registry (wants_auth) and locked in harness_payout_audience_lock (h).
@@ -459,7 +498,71 @@ ok("E1 BASE leaves exactly the reported handlers unbound (root cause pinned)",
                         "C.get_flags(authorization=<Header>)",
                         "C.get_gp_report(authorization=<Header>)",
                         "C.get_phantom_payments(authorization=<Header>)"], base_bad)
-ok("E2 FIXED leaves NONE (regression guard for every future builder)", now_bad == [], now_bad)
+ok("E2 FIXED leaves NONE, across EVERY builder module (regression guard for every future "
+   "builder, wherever it lives)", now_bad == [], now_bad)
+
+# ── E3/E4 — a report that carries the books DECLARES the grant, and the chokepoint ASKS it ────────
+# The other direction of the same class: `financial_statement` reached
+# `account.statement_engine.statement` DIRECTLY — the service `GET /account/statement/{period}`
+# fronts behind `require_finance_access` — so notify was a second door to the books asking no
+# permission at all. The subjects here are derived too: a builder is FINANCE if its module source
+# reaches the account module, so a new finance report inherits the requirement.
+import app.modules.notify.report_registry as _RRG                        # noqa: E402
+from app.modules.account import report_gates as _RG                      # noqa: E402
+
+_undeclared = []
+for _key, _spec in sorted(_RRG.REPORTS.items()):
+    _mod = getattr(_spec.get("build"), "__module__", "")
+    if not _mod.startswith("app.modules.notify."):
+        continue
+    try:
+        _bsrc = inspect.getsource(_spec["build"])
+    except Exception:
+        continue
+    _touches_books = ("app.modules.account" in _bsrc
+                      and ("statement_engine" in _bsrc or "AC.get_pl" in _bsrc
+                           or "AC.get_bs" in _bsrc))
+    if _touches_books and _RG.FINANCE_STATEMENTS not in tuple(_spec.get("grants") or ()):
+        _undeclared.append(_key)
+ok("E3 every registry entry that reaches the BOOKS declares the finance grant "
+   "(§CORE-80's gate is asked at notify's door too)", _undeclared == [], _undeclared)
+
+
+def _chokepoint_asks_the_gate():
+    """The gate must be asked BEFORE the builder runs — a caller who may not see the answer must
+    not cause the read either. Disarm-verified: deleting the call in build_payload reddens this."""
+    import asyncio
+    calls, reached = [], []
+
+    async def _spy_build(org_id, f, **kw):
+        reached.append(True)
+        return {"title": "T", "sheets": []}
+
+    _RRG.REPORTS["_lock_probe_grant"] = {"label": "p", "filters": [], "live_path": lambda f: "/x",
+                                         "build": _spy_build,
+                                         "grants": (_RG.FINANCE_STATEMENTS,)}
+    _orig = _RG.can_view_report
+    _RG.can_view_report = lambda authz, keys: calls.append(tuple(keys)) or False
+    try:
+        try:
+            asyncio.new_event_loop().run_until_complete(
+                _RRG.build_payload("_lock_probe_grant", HOUSE, {}, authorization="Bearer x"))
+            return False, "a declared grant did not refuse an ungranted caller"
+        except (ValueError, Exception) as exc:                       # noqa: BLE001
+            if isinstance(exc, (KeyError,)):
+                return False, "build_payload did not reach the gate"
+            if reached:
+                return False, "the builder RAN before the gate answered"
+            return (calls == [(_RG.FINANCE_STATEMENTS,)],
+                    f"gate asked with {calls}, refusal={str(exc)[:60]}")
+    finally:
+        _RG.can_view_report = _orig
+        _RRG.REPORTS.pop("_lock_probe_grant", None)
+
+
+_c_ok, _c_why = _chokepoint_asks_the_gate()
+ok("E4 build_payload ASKS the one home for a declared grant, before the builder reads anything",
+   _c_ok, _c_why)
 
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════
