@@ -8,7 +8,7 @@ WHAT THIS COVERS THAT `harness_spiff_units.py` CANNOT (it proves the counting, D
 
   • THE REPORT CARRIES THE RECORD TO THE WIRE. A rep paid per unit must be able to see whether the
     number came from the store's sales report or from what they typed at closing — the whole point of
-    §COMMCALC-124 is that the two can differ, and a figure whose basis the reader cannot see invites
+    §COMMCALC-125 is that the two can differ, and a figure whose basis the reader cannot see invites
     the wrong one being trusted.
   • A SPIFF NOTHING COULD ANSWER IS A ROW, not an absence. `record_key: 'none'` reaches the screen
     with its reason, because a declaration that paid nobody must be visible or it reads as a tenant

@@ -1302,6 +1302,10 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/accessory_order_plan.py': ('_dp',),
             'app/modules/commcalc/commission_engine.py': ('_device_vocab',),
             'app/modules/commcalc/month_trend.py': ('_dp',),
+            # §COMMCALC-124: the pay simulator probes for a line shape this ORG's own declaration
+            # resolves to a wanted box class, because `box_class` is a field the ENGINE stamps and a
+            # synthetic line therefore cannot carry. It reads the declaration; it never re-derives it.
+            'app/modules/commcalc/pay_simulator.py': ('_dv',),
             'app/modules/commcalc/plan_options.py': ('_device_vocab',),
             'app/modules/commcalc/router.py': ('_devvocab', '_dp'),
             'app/modules/payables/router.py': ('_devvocab', 'demand_projection'),
@@ -1447,7 +1451,7 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/incentive_shortfall.py': ('mc',),
             'app/modules/commcalc/metric_authority.py': ('_mc',),
             'app/modules/commcalc/pos_report_feed.py': ('_mc',),
-            # §COMMCALC-124 — `_cl_mc` is `_calc_inputs` folding the reps' own closing declarations
+            # §COMMCALC-125 — `_cl_mc` is `_calc_inputs` folding the reps' own closing declarations
             # per person with `by_employee`, so a per-unit spiff can be counted from them. A second
             # binding of the SAME home, never a second fold.
             'app/modules/commcalc/router.py': ('_cl_mc', '_mc'),
@@ -1523,7 +1527,7 @@ FACTS: dict[str, dict] = {
             'app/modules/closing/declared_feed_recon.py': ('_person',),
             'app/modules/closing/ops_chargebacks.py': ('_person_identity',),
             'app/modules/closing/router.py': ('_person_identity',),
-            # §COMMCALC-124 — the pay engine keys a rep's closing declarations on the house key,
+            # §COMMCALC-125 — the pay engine keys a rep's closing declarations on the house key,
             # because the roster and a closing line spell one person two ways.
             'app/modules/commcalc/calculator.py': ('_person',),
             'app/modules/commcalc/commission_drilldown.py': ('_person_identity',),
@@ -2299,6 +2303,9 @@ FACTS: dict[str, dict] = {
         # edges were verified by RUNNING the guard afterwards.
         "callers": {
             'app/modules/commcalc/commission_engine.py': ('_inst_category',),
+            # §COMMCALC-124: the same box-class probe asks THE ONE DEVICE CLASSIFIER what this org
+            # calls a phone / tablet / router, rather than keeping a second list of product words.
+            'app/modules/commcalc/pay_simulator.py': ('_ic',),
             # `line_matches` joins `resolve` from 2026-12-09 (§COMMCALC-115): the BOX GATE is
             # expressed as one synthetic rule evaluated by THIS module's matcher, so the gate and
             # the classifier share one field vocabulary instead of the gate keeping a second,
@@ -2459,6 +2466,12 @@ FACTS: dict[str, dict] = {
         "callers": {
             'app/modules/commcalc/commission_drilldown.py': ('_pa',),
             'app/modules/commcalc/commission_statement.py': ('_pa',),
+            # §COMMCALC-124 — the pay simulator joined this home the day it had to tell "earned you
+            # nothing" from "earned you money that arrives later". The home gained the inverse
+            # sibling `is_suppressed_line`; the simulator reads it rather than filtering on the
+            # engine's `suppressed` column for itself, which lock (c) forbids every module but the
+            # home — the same rule, and the same reason, as the second paid-line rule it bans.
+            'app/modules/commcalc/pay_simulator.py': ('_pa',),
             'app/modules/commcalc/router.py': ('_pa', '_pa_fold'),
             'app/modules/core/router.py': ('_pa',),
         },
@@ -2489,7 +2502,7 @@ FACTS: dict[str, dict] = {
             # rewired in the same change, which is why it appears here for the first time.
             'app/modules/commcalc/achievement_bonus.py': ('_ct',),
             'app/modules/commcalc/kpi_gate.py': ('_ct',),
-            # §COMMCALC-124 — the THIRD optional stamp on `rep_commissions` (which record counted a
+            # §COMMCALC-125 — the THIRD optional stamp on `rep_commissions` (which record counted a
             # per-unit spiff). Same dereference, same reason: the drop is this home's, not a third
             # private "pop the key when the migration has not landed" loop.
             'app/modules/commcalc/spiff_units.py': ('_ct',),

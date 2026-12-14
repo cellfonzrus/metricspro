@@ -71,7 +71,7 @@ from app.modules.commcalc import sales_margin_drilldown as _smdd   # 2026-10-26 
 from app.modules.commcalc import month_focus as _mfocus   # 2026-10-09 — the month's declared focus and the weekly check-in (index §63)
 from app.modules.commcalc import kpi_failing as _kpi_failing
 from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KPI qualification gate: does this rep qualify to be paid at all (index §COMMCALC-120; pure)
-from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-124; pure)
+from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-125; pure)
 from app.modules.commcalc import achievement_bonus as _ab   # 2026-12-11 — flat awards for reaching a level on a metric (index §COMMCALC-122; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _bt   # 2026-10-05 — THE Boost engine's resolved terms + KPI bars (one home; pure)
 from app.modules.commcalc import zero_sales as _zs   # 2026-09-22 — zero-sales states/runs/alerts (pure)
@@ -2527,6 +2527,32 @@ def pay_simulator_simulate(body: Optional[PaySimulatorSimulateIn] = None, author
     return pay_simulator.run(sb(), authorization, b.period or "",
                              b.inputs or {}, requested_rep=(b.rep or ""),
                              requested_org=org_id)
+
+
+class PaySimulatorGoalIn(LaxModel):
+    period: Any = None
+    target: Any = None
+    inputs: Any = None
+    rep: Any = None
+
+
+@router.post("/pay-simulator/goal")
+def pay_simulator_goal(body: Optional[PaySimulatorGoalIn] = None,
+                       authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """THE GOAL SEEK (index §COMMCALC-124): "I want to take home $X — how do I get there?"
+
+    The inverse of /pay-simulator/simulate, through the SAME door: `pay_simulator.require_self`
+    resolves who from the bearer token and 403s any request aimed at another rep, so this adds a
+    question and not an audience. Routes are composed from the caller's OWN declared plan items and
+    every dollar is priced by `commission_engine.preview` — nothing is hard-coded and nothing is
+    written. POST because the input is a lever map; this handler performs no insert/update/delete and
+    triggers no recalculation.
+
+    body = {period, target, inputs?:{<lever_key>:{units, amount}}, rep?}."""
+    b = body or PaySimulatorGoalIn()
+    return pay_simulator.goal(sb(), authorization, b.period or "", b.target,
+                              requested_rep=(b.rep or ""), requested_org=org_id,
+                              inputs=(b.inputs or None))
 
 
 @router.get("/whatif/source-config")
@@ -16865,7 +16891,7 @@ def _probe_rep_comm_engine_cols(client, org_id):
               *_kpi_gate.ROW_FIELDS,
               # THE AWARD'S RECORD (mig 1161, §COMMCALC-122) — same reason, same splat.
               *_ab.ROW_FIELDS,
-              # WHICH RECORD COUNTED EACH PER-UNIT SPIFF (mig 1163, §COMMCALC-124) — same reason,
+              # WHICH RECORD COUNTED EACH PER-UNIT SPIFF (mig 1163, §COMMCALC-125) — same reason,
               # same splat.
               *_spiff_units.ROW_FIELDS):
         try:
@@ -17109,7 +17135,7 @@ def _apply_new_engines(client, org_id, period, comms, carrier_mode='boost', noti
         # money is already in `total_payout` — the engine added it before any column was probed — so
         # dropping the stamp costs the explanation, never the payment.
         _ab.drop_unsupported_fields(comms, _probed)
-        # THE SPIFF'S RECORD WAITS FOR ITS COLUMN; THE SPIFF ITSELF DOES NOT (§COMMCALC-124), for
+        # THE SPIFF'S RECORD WAITS FOR ITS COLUMN; THE SPIFF ITSELF DOES NOT (§COMMCALC-125), for
         # exactly the reason above — `custom_comm` is already in `subtotal`.
         _spiff_units.drop_unsupported_fields(comms, _probed)
     try:
@@ -17535,7 +17561,7 @@ def _calc_inputs(client, org_id, period):
     # is explicitly non-Boost (e.g. Total / luxelink) skips the Boost tier/spiff math and is paid
     # ONLY from its configured Commission Plans + Payout Schedules (applied in _apply_new_engines).
     carrier_mode = _resolve_carrier_mode(fetch('carrier'))
-    # ── WHAT THE REPS DECLARED, for a spiff that is counted from it (§COMMCALC-124) ───────────────
+    # ── WHAT THE REPS DECLARED, for a spiff that is counted from it (§COMMCALC-125) ───────────────
     # A per-unit spiff may now name WHICH RECORD counts its units, and one of the two records is the
     # closing sheet. Both reads are DEREFERENCES of the closing module's own one homes — the catalog
     # (`_metric_catalog`) and THE single read of `closing_metric_line` (`_metric_lines`, whose query
@@ -18661,7 +18687,7 @@ async def get_commissions_drilldown(period: str, authorization: str = Header(def
 
 @router.get("/spiff-units/{period}")
 async def get_spiff_units(period: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
-    """PER-UNIT SPIFFS: how many units each rep was paid for, and WHICH RECORD said so (§COMMCALC-124).
+    """PER-UNIT SPIFFS: how many units each rep was paid for, and WHICH RECORD said so (§COMMCALC-125).
 
     One row per (rep x declared spiff), carrying the units, the record that answered (the store's own
     sales report or what the rep typed at closing), the declared source that answered, the rate and

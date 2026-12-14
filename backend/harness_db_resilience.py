@@ -2187,7 +2187,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # exactly ONE `@router.*` decorator and nothing else, `origin/main` is this branch's merge base
 # (nothing merged underneath it), I0b still shows this package contributing zero, and the number
 # below was MEASURED by importing app.main on this tree — not got by adding 1 to the old pin.
-# 1902 -> 1903 (owner ask 2026-12-14, index §COMMCALC-124): ONE new route,
+# 1902 -> 1903 (owner ask 2026-12-14, index §COMMCALC-125): ONE new route,
 # `GET /commcalc/spiff-units/{period}` — which record counted each per-unit spiff, and what it paid.
 # It is a READ that performs no read of its own: it calls `get_commissions(period)` in process with
 # the caller's own authorization, so it holds precisely the rows that caller was already served.
@@ -2195,7 +2195,21 @@ _all_routes = _flatten_routes(real_app.routes)
 # `git diff origin/main HEAD -- backend/app` adds exactly ONE `@router.*` decorator and removes none,
 # I0b still shows this package contributing zero, and the number below was MEASURED by importing
 # app.main on this tree with origin/main merged in — not got by adding 1 to the old pin.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1903"))
+# 1902 -> 1903 (OWNER DIRECTIVE 2026-12-14, index §COMMCALC-124): ONE new route,
+# `POST /commcalc/pay-simulator/goal` — the pay simulator read backwards, so a rep can ask what they
+# must sell to take home a given amount. It is a READ in the sense that matters here: it writes
+# nothing, and it is self-only through the same `pay_simulator.require_self` door the forward
+# simulator already used, so it grants no reach the rep did not have. Re-VERIFIED before re-pinning,
+# which is the whole point of this tripwire: `git diff origin/main HEAD -- backend/app/` adds exactly
+# ONE `@router.*` decorator and removes none, `origin/main` IS this branch's merge base (a6c88e9,
+# nothing merged underneath it), I0b still shows this package contributing zero, and the number below
+# was MEASURED by importing app.main on this tree through this file's own `_flatten_routes` — not got
+# by adding 1 to the old pin.
+# BOTH SIDES ABOVE bumped 1902 -> 1903 independently, so the MERGED tree carries BOTH new
+# endpoints and the pin below is 1904, MEASURED on the merged tree by importing app.main —
+# not 1903 + 1, because arithmetic on two pins is exactly how a pin ends up right about a
+# number and wrong about the tree.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1904"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
