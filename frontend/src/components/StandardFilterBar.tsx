@@ -79,7 +79,7 @@ export type StandardFilterBarProps = {
    *  posture as `sortFields`, because a control that cannot change what is on screen must not be
    *  offered. The page hides the rows itself, through `filterRows`; the bar only holds the switch. */
   inactiveHidden?: number | null
-  /** THE MANAGERS THIS CALLER MAY FILTER BY (owner directive 2026-12-14, §CORE-84). Normally left
+  /** THE MANAGERS THIS CALLER MAY FILTER BY (owner directive 2026-12-14, §CORE-85). Normally left
    *  out: when `optionsUrl` is given the bar fetches them with the rest of the roster, already
    *  bounded by the server. Pass them explicitly only on a surface that already holds them.
    *  NOTHING DECLARED MEANS NOTHING IDENTIFIED — a tenant with no manager assignments gets no
