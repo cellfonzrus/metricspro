@@ -4,7 +4,9 @@ name: lighthouse
 # search (SEO). Every page under website/ except 404.html is checked — the list is in
 # .github/lighthouse/lighthouserc.json. A score under 90 in any of the four FAILS the check, so a
 # change that makes a page slow, unreadable to a screen reader or invisible to search cannot merge
-# unnoticed. Scores at introduction (2026-12-14): 93-100 on every page.
+# unnoticed. Each page is measured three times and the MEDIAN run is graded: a shared CI machine
+# is noisy, and one slow run must neither fail a good page nor one lucky run pass a bad one.
+# Scores at introduction (2026-12-14): 93-100 on every page.
 #
 # The full reports are kept as a build artifact (lighthouse-reports) for 14 days; nothing is
 # uploaded to any outside service. The weekly run catches drift from the outside (a slow font
@@ -70,7 +72,9 @@ jobs:
         if: always()
         run: |
           if [ -f lighthouse-reports/manifest.json ]; then
-            node .github/lighthouse/summary.mjs >> "$GITHUB_STEP_SUMMARY"
+            node .github/lighthouse/summary.mjs > scores.md
+            cat scores.md
+            cat scores.md >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@v4
         if: always()
