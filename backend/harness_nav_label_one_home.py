@@ -104,20 +104,39 @@ def parse_nav(src):
 
 # ── §A the registry parses, and only the LABEL moved ────────────────────────────────────────────────────
 print("§A the registry parses, and only the label moved")
+
+# DECLARED, not bounded (index §CORE-10): a parser whose subjects are DERIVED from the source must be
+# compared with a set a human wrote, because a group that drops out of the parse takes its rows' checks
+# with it — silently, and a lower bound on a count cannot see it. A group added or renamed in rbac.ts
+# fails here and names itself.
+GROUPS_DECLARED = {
+    "Store Operations", "Point of Sale", "CRM", "Marketing", "Supply Ordering", "Referral", "Vision",
+    "Management Overview", "Flags & Compliance", "Incentives", "Incentive Payout Plans",
+    "Targets & Coaching", "Finance", "Assets", "Distributors", "Approvals", "Chat", "Workforce",
+    "Payroll & HR", "Daily Closing", "Integrations & Imports", "Mapping", "Notify", "Helpdesk",
+    "Support", "Super Admin Toolbox", "Configuration", "Reports",
+}
+
 NAV = parse_nav(rbac)
 ROWS = [(g, it) for g, items in NAV for it in items]
-check("A1 NAV parses into groups and rows", len(NAV) >= 10 and len(ROWS) >= 300, (len(NAV), len(ROWS)))
-check("A2 every row carries a label", all(it["label"] for _, it in ROWS))
+_seen_groups = {g for g, _ in NAV}
+check("A1 the parsed groups are EXACTLY the declared set",
+      _seen_groups == GROUPS_DECLARED,
+      {"missing": sorted(GROUPS_DECLARED - _seen_groups), "new": sorted(_seen_groups - GROUPS_DECLARED)})
+_empty = [g for g, items in NAV if not items]
+check("A2 every declared group parsed at least one row (a group read as empty asserts nothing)",
+      not _empty, _empty)
+check("A3 every row carries a label", all(it["label"] for _, it in ROWS))
 
 TAKEOVER = [(g, it) for g, it in ROWS if it["href"] == TAKEOVER_HREF]
-check("A3 the renamed report is one row, in the Finance group",
+check("A4 the renamed report is one row, in the Finance group",
       len(TAKEOVER) == 1 and TAKEOVER[0][0] == "Finance", [g for g, _ in TAKEOVER])
 _row = TAKEOVER[0][1] if TAKEOVER else {}
-check(f"A4 it is named {NEW_LABEL!r}", _row.get("label") == NEW_LABEL, _row.get("label"))
-check("A5 A LABEL IS NOT A GRANT: module and scopes are untouched by the rename",
+check(f"A5 it is named {NEW_LABEL!r}", _row.get("label") == NEW_LABEL, _row.get("label"))
+check("A6 A LABEL IS NOT A GRANT: module and scopes are untouched by the rename",
       _row.get("module") == "commissions" and _row.get("scopes") == ["all"],
       (_row.get("module"), _row.get("scopes")))
-check("A6 the Finance group still holds the row that already carries the word Finance",
+check("A7 the Finance group still holds the row that already carries the word Finance",
       "Finance Dashboard" in [it["label"] for g, it in ROWS if g == "Finance"])
 
 # ── §B THE INVARIANT: a group's rows are told apart by their names ──────────────────────────────────────
@@ -183,9 +202,12 @@ _dup = [("Finance", [{"href": "/a", "label": "Finance"}, {"href": "/b", "label":
 check("E1 the collision sweep goes red on a planted duplicate", len(collisions(_dup)) == 1)
 check("E2 it does not red when one row is listed twice at the same href",
       not collisions([("X", [{"href": "/a", "label": "A"}, {"href": "/a", "label": "A"}])]))
-check("E3 the parser really read the registry (not an empty match passing vacuously)",
-      len([it for _, it in ROWS if it["tileOnly"]]) > 100,
-      len([it for _, it in ROWS if it["tileOnly"]]))
+# NOT a count: two named rows whose tileOnly values DIFFER, so a parser that stopped reading the flag
+# (or read it as always-true) is caught without bounding any derived set's size.
+_flags = {it["href"]: it["tileOnly"] for _, it in ROWS}
+check("E3 the parser really reads tileOnly (two named rows, opposite answers)",
+      _flags.get(TAKEOVER_HREF) is True and _flags.get("/hub/finance") is False,
+      {k: _flags.get(k) for k in (TAKEOVER_HREF, "/hub/finance")})
 check("E4 strip_comments takes line comments before blocks",
       "KEEP" in strip_comments("// a /* comment\nconst KEEP = 1\n")
       and "GONE" not in strip_comments("/* x\nGONE\n*/\n"))
