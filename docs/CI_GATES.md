@@ -22,13 +22,14 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `data-qa-guard.yml` | 4 | `pull_request`, `push`, `workflow_dispatch` |
 | `deploy-reachability.yml` | 1 | `deployment_status`, `workflow_dispatch` |
 | `deploy-website.yml` | 1 | `push`, `workflow_dispatch` |
+| `lighthouse.yml` | 1 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `lineage-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `mobile-build-and-submit.yml` | 1 | `workflow_dispatch` |
 | `mobile-ota-diagnose.yml` | 1 | `workflow_dispatch` |
 | `mobile-ota-update.yml` | 1 | `push`, `workflow_dispatch` |
 | `module-graph-guard.yml` | 2 | `pull_request`, `push`, `workflow_dispatch` |
 | `org-scope-guard.yml` | 19 | `pull_request`, `push`, `workflow_dispatch` |
-| `security.yml` | 19 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
+| `security.yml` | 20 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `tests.yml` | 22 | `pull_request`, `push`, `workflow_dispatch` |
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
