@@ -141,7 +141,7 @@
 6	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/asset/dashboard/page.tsx
 2	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/asset/hotsheet-recon/page.tsx
 7	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/asset/inventory-recon/page.tsx
-7	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/asset/invoice-due/page.tsx
+6	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/asset/invoice-due/page.tsx
 11	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/asset/lending/page.tsx
 4	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/asset/marketplace-purchases/page.tsx
 10	@typescript-eslint/no-explicit-any	src/app/(platform)/commcalc/asset/missing-phones/page.tsx
