@@ -1,0 +1,29 @@
+name: privacy-guard
+
+# California privacy rule (owner directive 2026-12-14): no tracking pixel,
+# analytics or ad SDK may ship unless it loads only after consent and honors
+# Global Privacy Control. See docs/PRIVACY_TRACKING_RULES.md.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  privacy-guard:
+    name: No tracker without consent and GPC
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Self-test (prove the check can fail)
+        run: python3 backend/harness_privacy_guard.py --self-test
+      - name: Scan the repository
+        run: python3 backend/harness_privacy_guard.py
