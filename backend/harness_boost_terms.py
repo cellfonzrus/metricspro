@@ -362,7 +362,7 @@ if PDF_MODE == "run":
         pd = ps.build_doc([{"id": "p1", "name": "Plan", "is_active": True, "rules": [
             {"label": "acc", "match_field": "department", "match_op": "in",
              "match_value": "Accessories", "rate_kind": "pct_price", "pct": 0.1, "amount": 10.0}]}],
-            tenant_name="T")
+            tenant_name="T", as_of=None)
         b = ps.render_pdf(pd)
         ok("G8 the PLAN document still renders (no regression)", b[:4] == b"%PDF")
         ok("G9 a plan document carries no `kpis` key", pd["plans"][0].get("kpis") is None)

@@ -93,7 +93,7 @@ PLAN = {
         rule("r-track", "Trade-ins", amount=0.0, qualifies=False, sort=3, value="trade"),
     ],
 }
-DOC = PS.build_doc([PLAN], tenant_name="Example")
+DOC = PS.build_doc([PLAN], tenant_name="Example", as_of=None)
 DECLARED = DOC["plans"][0]
 
 #: the ENGINE's own per-rule rows, in ITS order (payout descending) and missing the item that paid
