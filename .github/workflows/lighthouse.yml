@@ -1,0 +1,82 @@
+name: lighthouse
+
+# Lighthouse grades the public website (website/) for speed, accessibility, best practices and
+# search (SEO). Every page under website/ except 404.html is checked — the list is in
+# .github/lighthouse/lighthouserc.json. A score under 90 in any of the four FAILS the check, so a
+# change that makes a page slow, unreadable to a screen reader or invisible to search cannot merge
+# unnoticed. Scores at introduction (2026-12-14): 93-100 on every page.
+#
+# The full reports are kept as a build artifact (lighthouse-reports) for 14 days; nothing is
+# uploaded to any outside service. The weekly run catches drift from the outside (a slow font
+# host, a browser change) even in weeks when nobody touches the site.
+#
+# The signed-in app (frontend/) is not graded here: its pages need a login and live data, which a
+# CI runner does not have.
+
+on:
+  pull_request:
+    paths: ['website/**', '.github/lighthouse/**', '.github/workflows/lighthouse.yml']
+  push:
+    branches: [main]
+    paths: ['website/**', '.github/lighthouse/**', '.github/workflows/lighthouse.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1"   # weekly, Mondays 07:00 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lighthouse-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  website:
+    name: Website quality (Lighthouse)
+    runs-on: ubuntu-latest
+    env:
+      LHCI_VERSION: "0.17.0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "22" }
+      - name: Every website page is on the list (a new page cannot go ungraded)
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const listed = new Set(require("./.github/lighthouse/lighthouserc.json").ci.collect.url.map((u) => new URL(u).pathname.slice(1)));
+            const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+            const pages = walk("website").filter((f) => f.endsWith(".html") && !f.endsWith("404.html")).map((f) => path.relative("website", f));
+            const missing = pages.filter((p) => !listed.has(p));
+            const stale = [...listed].filter((p) => !pages.includes(p));
+            if (missing.length || stale.length) {
+              console.log(`::error title=Lighthouse page list::Add to .github/lighthouse/lighthouserc.json: ${missing.join(", ") || "none"}. Remove (no longer exist): ${stale.join(", ") || "none"}.`);
+              process.exit(1);
+            }
+            console.log(`${pages.length} pages listed`);
+          '
+      - name: Install Lighthouse CI (pinned)
+        run: npm install --global "@lhci/cli@${LHCI_VERSION}"
+      - name: Run Lighthouse on every page
+        run: lhci collect --config=.github/lighthouse/lighthouserc.json
+      - name: Save the reports
+        if: always()
+        run: lhci upload --config=.github/lighthouse/lighthouserc.json
+      - name: Score table
+        if: always()
+        run: |
+          if [ -f lighthouse-reports/manifest.json ]; then
+            node .github/lighthouse/summary.mjs >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-reports
+          path: lighthouse-reports
+          retention-days: 14
+      - name: Every page scores 90 or more in all four categories
+        run: lhci assert --config=.github/lighthouse/lighthouserc.json
