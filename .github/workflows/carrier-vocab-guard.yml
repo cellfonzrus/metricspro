@@ -1802,6 +1802,19 @@ on:
       - "backend/harness_finance_read_needs_a_grant.py"
       - "backend/app/modules/account/report_gates.py"
       - "backend/app/modules/account/router.py"
+      # index §CORE-83 — the one home of "does this caller hold this default-closed data grant", and
+      # every gate that dereferences it. A change to the home, to any gate, or to the browser mirror
+      # must run the lock, because a gate that stops asking is how this defect survived §CORE-80.
+      - "backend/harness_scope_is_never_a_grant.py"
+      - "backend/app/core/data_grant.py"
+      - "backend/app/modules/commcalc/device_history.py"
+      - "backend/app/modules/commcalc/commission_statement.py"
+      - "backend/app/modules/commcalc/imei_rebate_report.py"
+      - "backend/app/modules/commcalc/ma_handset_cogs.py"
+      - "backend/app/modules/commcalc/device_cost_recon.py"
+      - "backend/app/modules/commcalc/whatif_gates.py"
+      - "backend/app/modules/crm/customer360.py"
+      - "backend/app/modules/asset/invoice_due.py"
       - "frontend/src/lib/rbac.ts"
       - "frontend/src/app/(platform)/accounts/layout.tsx"
       - "frontend/src/app/(platform)/accounts/_components/ReportGate.tsx"
@@ -2896,6 +2909,25 @@ jobs:
       - name: Run the finance-grant lock (31 of the Account module's 35 endpoints — the P&L, the balance sheet, the cash flow, the journal, the chart of accounts, the overview — asked only that an org id was a non-empty string, which authorizes nobody, and all 21 royalty / cost-centre endpoints asked only the tenant's module entitlement; measured read-only on four tenants, 24 active non-admin logins could read the books. On the four that WERE gated, a role carrying `scope = all` passed — that key is the REPORTING SPAN, whose stores a role may report on, and it was standing in for a permission, so 5 more logins passed gates whose own help text already promised admin-only. One gate now, dereferenced by every route, with the key tickable per role. Owner directive 2026-12-13, index §CORE-80)
         working-directory: backend
         run: python3 harness_finance_read_needs_a_grant.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  scope-is-never-a-grant:
+    name: A reporting scope is not a permission (every default-closed grant)
+    # Its own job, not a step inside the 35-minute sweep: this is an ACCESS control, so a regression
+    # must report in two minutes rather than last. Index §CORE-83.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      # THE HARNESS IMPORTS EVERY REAL GATE AND EXECUTES IT, because §N5/§N6 are claims about what
+      # each decision ANSWERS, which no source-text check can make. Those modules import fastapi, so
+      # the job installs the backend's dependencies — `harness_ci_pipefail_lock` fails the build on a
+      # job that runs a harness needing one without.
+      - name: Install the backend's dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run the data-grant lock (one rule had EIGHT private copies, one per module, each with a docstring promising "default-closed, admin-only until granted" above a `perms.scope == all` read doing the opposite — so closing the four finance keys reached none of the other twelve, because a rule stated in eight places is eight rules. Measured live on four tenants — every company-wide non-admin role held all 16 gated screens, 4 active logins among them, and NINE of those boxes were explicitly UNTICKED on the Roles screen and passed anyway. One home now, dereferenced by every gate; an unticked box is a refusal, not an absence; the browser mirror declares what is OPEN and derives the closed set, so a key added later is closed without anybody editing it. Owner directive 2026-12-14, index §CORE-83)
+        working-directory: backend
+        run: python3 harness_scope_is_never_a_grant.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
 
   one-domain-proof:
     name: One-domain proof (the real next.config.ts through Next's own loader and matchers)

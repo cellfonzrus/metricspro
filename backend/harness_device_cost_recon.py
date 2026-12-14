@@ -17,7 +17,8 @@ What it proves:
 
   THE GATE (DEFAULT-CLOSED whole-report grant `device_cost_recon`)
   • a plain caller is refused BEFORE any DB read (zero queries logged on a denial)
-  • super_admin / role 'admin' / scope 'all' pass; perms.data and perms.modules grants both pass
+  • super_admin / role 'admin' pass; perms.data and perms.modules grants both pass; a
+    company-wide reporting SCOPE does not (§CORE-83)
   • an unresolvable caller (no token) and a caller-resolution ERROR both degrade CLOSED
   • the 403 detail names the grant key verbatim so the page can render its lock note
 
@@ -528,7 +529,11 @@ check("the 403 detail names the grant key verbatim (the page's lock-note signal)
       bool(detail) and "device_cost_recon" in detail)
 check("NOT ONE query ran before the refusal", len(QUERY_LOG) == 0)
 
-for tok, who in ((SUPER, "super_admin"), (ADMIN, "role admin"), (SCOPE_ALL, "scope 'all'"),
+# ★ RE-EXPRESSED, NOT LOOSENED (owner directive 2026-12-14, index §CORE-83) ★ A company-wide
+# REPORTING SCOPE is not a permission. This loop used to assert that `scope: 'all'` OPENS the
+# report — it pinned the defect, which is why closing the finance keys did not close this one.
+# The scope caller is now asserted REFUSED, below, and the loop carries only the real passes.
+for tok, who in ((SUPER, "super_admin"), (ADMIN, "role admin"),
                  (GRANT_DATA, "perms.data grant"), (GRANT_MODULE, "perms.modules grant")):
     install(full_store())
     try:

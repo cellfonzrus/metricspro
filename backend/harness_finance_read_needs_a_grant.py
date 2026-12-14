@@ -298,11 +298,26 @@ check("M19d the fold leaves the report's own figures alone",
 # ── §M20–M24 the front-end mirror ───────────────────────────────────────────────────────────────
 RCODE_JS = RBAC   # the declaration is read from the RAW file: the keys are string literals, which
                   # js_code_only strips, and the point of the check is the literals themselves.
-_m = re.search(r"SCOPE_IS_NEVER_A_GRANT\s*:\s*string\[\]\s*=\s*\[(.*?)\]", RCODE_JS, re.S)
-_mirror = set(re.findall(r"'([a-z_]+)'", _m.group(1))) if _m else set()
-check("M20 the mirror declares the same key SET as the backend gate",
-      _mirror == set(rg.REPORT_LABELS),
-      f"frontend {sorted(_mirror)} vs backend {sorted(rg.REPORT_LABELS)} — a key tightened on one "
+# ★ RE-EXPRESSED, NOT LOOSENED (index §CORE-83) ★ M20 asserted the mirror held EXACTLY the finance
+# keys. That was wrong in SHAPE, not merely out of date: it made the mirror a finance-only list, so
+# the day another module closed its own keys the same way — which is what the owner asked for on
+# 2026-12-14 — this lock went red for the tightening rather than for a drift. The mirror is now
+# DERIVED from the whole DATA_GRANTS registry (everything minus the short declared-open list), so the
+# stable claim is the one that matters to finance: none of its four keys may be declared open, and the
+# layout must gate on the finance set alone. Checked both ways, never as a size.
+_open = re.search(r"SCOPE_OPENS_THESE_GRANTS\s*:\s*string\[\]\s*=\s*\[(.*?)\]", RCODE_JS, re.S)
+_open_keys = set(re.findall(r"'([a-z_0-9]+)'", _open.group(1))) if _open else None
+_fin = re.search(r"FINANCE_GRANTS\s*:\s*string\[\]\s*=\s*\[(.*?)\]", RCODE_JS, re.S)
+_fin_keys = set(re.findall(r"'([a-z_0-9]+)'", _fin.group(1))) if _fin else set()
+check("M20 the mirror derives the closed set from the registry, not a hand-kept list",
+      bool(re.search(r"SCOPE_IS_NEVER_A_GRANT\s*:\s*string\[\]\s*=\s*\n?\s*DATA_GRANTS", RCODE_JS)),
+      "SCOPE_IS_NEVER_A_GRANT is hand-listed again — a key added later would default OPEN")
+check("M20b not one finance key is declared open to a company-wide scope",
+      _open_keys is not None and not (_open_keys & set(rg.REPORT_LABELS)),
+      f"declared-open {sorted(_open_keys or [])} overlaps finance {sorted(rg.REPORT_LABELS)}")
+check("M20c the finance set the layout gates on IS the backend gate's key set",
+      _fin_keys == set(rg.REPORT_LABELS),
+      f"frontend {sorted(_fin_keys)} vs backend {sorted(rg.REPORT_LABELS)} — a key tightened on one "
       "side only is a key the screen and the server disagree about")
 
 check("M21 hasDataGrant consults the mirror before passing a scope",
@@ -319,9 +334,10 @@ check("M23 the Accounts group gates in ONE place",
       re.search(r"hasAnyDataGrant\s*\(", LAYOUT) and "RestrictedReport" in LAYOUT,
       "the accounts layout does not ask the gate")
 
-check("M24 the layout gates on the whole key set, not one key",
-      "SCOPE_IS_NEVER_A_GRANT" in LAYOUT,
-      "a role granted only one finance report would be locked out of its own page")
+check("M24 the layout gates on the whole FINANCE key set, not one key and not every closed key",
+      "FINANCE_GRANTS" in LAYOUT and "SCOPE_IS_NEVER_A_GRANT" not in LAYOUT,
+      "a role granted only one finance report would be locked out of its own page — and gating on "
+      "every closed key would let a `customer_360` grantee open the books")
 
 # ── §M25 negative controls — this lock can go red ───────────────────────────────────────────────
 class _Flipped:

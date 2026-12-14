@@ -55,6 +55,7 @@ MONEY-ADJACENT, READ-ONLY: this module writes only to `commcalc.flags` (delete-f
 source='asset_invoice_due', then insert — the exact `_sync_appeal_flags` idiom). It never writes
 `asset_ledger`, `vip_invoices`, `raw_payment_detail`, or any pay/commission/payout table.
 """
+from app.core import data_grant as _dg   # THE home of the grant rule
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, HTTPException, Header
@@ -142,7 +143,7 @@ GRANT_KEY = "asset_invoice_due"
 
 
 def invoice_due_allowed(caller):
-    """PURE over an already-resolved caller dict. super_admin / scope=='all' / role=='admin' -> allow;
+    """PURE over an already-resolved caller dict. super_admin / role=='admin' -> allow;
     the 'asset_invoice_due' DATA_GRANT (perms.modules or perms.data) -> allow; caller=None (token
     unresolvable / RBAC off) -> allow (degrade OPEN, same as _require_po_admin, so RBAC being off
     never locks the house org out of its own report); any other caller -> deny.
@@ -152,16 +153,12 @@ def invoice_due_allowed(caller):
     regardless; a non-admin role cannot yet be GRANTED this key from the Roles UI until that entry
     is added. Filed under NEEDS CORE in docs/handoffs/asset.md — not blocking (safe default-closed
     posture for non-admins either way)."""
+    # The OPEN degrade on an unresolvable caller is this report's own declared decision (see the
+    # docstring) and is deliberately untouched. Everything after it is the shared rule:
+    # ★ SCOPE IS NEVER A GRANT ★ — one home, `app/core/data_grant.holds` (index §CORE-83).
     if caller is None:
         return True
-    if caller.get("super_admin"):
-        return True
-    perms = caller.get("perms") or {}
-    if (perms.get("scope") == "all") or ((caller.get("role") or "").lower() == "admin"):
-        return True
-    if GRANT_KEY in (perms.get("modules") or []):
-        return True
-    if bool((perms.get("data") or {}).get(GRANT_KEY)):
+    if _dg.holds(caller, GRANT_KEY):
         return True
     return False
 

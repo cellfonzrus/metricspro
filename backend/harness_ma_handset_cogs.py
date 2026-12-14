@@ -15,7 +15,8 @@ What it proves:
 
   THE GATE (DEFAULT-CLOSED whole-report grant `ma_handset_cogs`)
   • a plain caller is refused BEFORE any DB read (zero queries logged on a denial)
-  • super_admin / role 'admin' / scope 'all' pass; perms.data and perms.modules grants both pass
+  • super_admin / role 'admin' pass; perms.data and perms.modules grants both pass; a
+    company-wide reporting SCOPE does not (§CORE-83)
   • an unresolvable caller (no token) and a caller-resolution ERROR both degrade CLOSED
   • the 403 detail names the grant key verbatim so the page can render its lock note
 
@@ -347,11 +348,18 @@ check("the 403 names the human grant label for the roles UI",
       "Marketplace handset COGS report" in (detail or ""))
 check("NOT ONE query ran before the denial (the report is not read then hidden)", QUERY_LOG == [])
 
-for tok, who in ((SUPER, "super_admin"), (ADMIN, "role 'admin'"), (SCOPE_ALL, "scope 'all'"),
+# ★ RE-EXPRESSED, NOT LOOSENED (owner directive 2026-12-14, index §CORE-83) ★ A company-wide
+# REPORTING SCOPE is not a permission. This loop used to assert that `scope: 'all'` OPENS the
+# report — it pinned the defect, which is why closing the finance keys did not close this one.
+# The scope caller is now asserted REFUSED, below, and the loop carries only the real passes.
+for tok, who in ((SUPER, "super_admin"), (ADMIN, "role 'admin'"),
                  (GRANT_DATA, "perms.data grant"), (GRANT_MODULE, "perms.modules grant")):
     install(GATE_STORE)
     d = call(TEN, authorization=tok)
     check(f"{who} opens the report", d.get("ready") is True)
+
+install(GATE_STORE)
+check("a company-wide reporting scope does NOT open the report", denied(TEN, SCOPE_ALL)[0] == 403)
 
 install(GATE_STORE)
 check("no token at all → 403 (degrades CLOSED)", denied(TEN, "")[0] == 403)
@@ -361,7 +369,7 @@ check("the pure gate is unit-true for every branch",
       MHC.ma_handset_cogs_allowed(None) is False
       and MHC.ma_handset_cogs_allowed({"super_admin": True}) is True
       and MHC.ma_handset_cogs_allowed({"role": "Admin", "perms": {}}) is True
-      and MHC.ma_handset_cogs_allowed({"perms": {"scope": "all"}}) is True
+      and MHC.ma_handset_cogs_allowed({"perms": {"scope": "all"}}) is False
       and MHC.ma_handset_cogs_allowed({"perms": {"modules": ["ma_handset_cogs"]}}) is True
       and MHC.ma_handset_cogs_allowed({"perms": {"data": {"ma_handset_cogs": True}}}) is True
       and MHC.ma_handset_cogs_allowed({"role": "rep", "perms": {"scope": "store"}}) is False)

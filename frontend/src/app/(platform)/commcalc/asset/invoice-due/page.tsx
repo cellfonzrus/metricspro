@@ -16,6 +16,7 @@
 // RULE FOUR: ExportButtons + SendReportButton via the in-browser exportPayload path (never a
 // reportKey+filters server re-query — the export-filter-fix package's whole point).
 import { useCallback, useEffect, useState } from 'react'
+import { hasDataGrant } from '@/lib/rbac'
 import { api, fmt, getActiveOrg } from '@/lib/client'
 import { apiCached, LOOKUP } from '@/lib/cache'
 import { useAuth } from '@/lib/auth-context'
@@ -106,7 +107,14 @@ function DueBadge({ due, status }: { due: string | null; status: string | null }
 
 export default function InvoiceDuePage() {
   const { user, permissions } = useAuth()
-  const isAdmin = !!(user?.super_admin || (permissions as any)?.scope === 'all' || (user?.role || '').toLowerCase() === 'admin')
+  // A REPORTING SCOPE IS NOT A PERMISSION (index §CORE-83). This page's own copy passed any
+  // company-wide role, which the server now refuses — so it would have rendered a page of 403s.
+  // `hasDataGrant` is the one mirror of the backend rule; the key is registered in DATA_GRANTS
+  // so an admin can tick it on a role.
+  // LENIENT on purpose, like the /accounts layout: `hasDataGrant` reads the admin MODULE, so the
+  // platform super-admin column is kept beside it — an optimistic pass is answered by the server's
+  // own 403, while an optimistic refusal would hide the report from someone entitled to it.
+  const isAdmin = !!user?.super_admin || hasDataGrant(permissions, 'asset_invoice_due')
 
   const [statuses, setStatuses] = useState<string[]>([])
   const [statusOpts, setStatusOpts] = useState<string[]>([])
