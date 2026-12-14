@@ -253,6 +253,25 @@ def is_paid_line(line):
     return _f(ln.get("amount")) != 0
 
 
+def is_suppressed_line(line):
+    """THE suppressed-line predicate — the engine's own verdict, read, never re-derived.
+
+    The INVERSE SIBLING of `is_paid_line`, and deliberately NARROWER than `not is_paid_line(...)`:
+    this asks "did the engine SUPPRESS this line", i.e. it qualified and priced to something and was
+    then withheld by a gate or an instalment schedule, so it carries `would_have_paid` and a
+    `suppressed_reason`. A line that merely failed `qualifies`, or priced to nothing, is not paid
+    AND not suppressed — it has nothing to defer and nothing to explain.
+
+    It exists because a surface asking "why is this $0" needs the difference between "earned you
+    nothing" and "earned you money that arrives later" (index §COMMCALC-124.6), and the alternative
+    was every such surface filtering on `suppressed` for itself — which is exactly what
+    `harness_payout_audience_lock` (c) forbids, and for the same reason it forbids a second
+    paid-line rule.
+    """
+    ln = line or {}
+    return bool(ln.get("suppressed") or ln.get("suppressed_by"))
+
+
 def _keep(d, kind):
     allow = _ALLOW[kind]
     return {k: v for k, v in (d or {}).items() if k in allow}
