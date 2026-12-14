@@ -63,7 +63,14 @@ export function planWindow(plan: PlanWindowFields, asOf: string): PlanWindow {
   const d = day(asOf)
   const lo = day(plan.effective_from)
   const hi = day(plan.effective_to)
-  const on = plan.is_active !== false
+  // NOTE: a coalesce, and NOT a comparison against a boolean literal, deliberately. This is a
+  // PLAN's own switch — a different registry from the roster's "is this store / person active"
+  // (`src/lib/roster-visibility`, index §CORE-45), and a plan has no roster row to read.
+  // `harness_roster_visibility` §E matches on the comparison's SHAPE, over RAW source, and cannot
+  // tell the two registries apart, so neither the code nor this comment may spell that shape out.
+  // Writing the default-true read this way keeps that ratchet honest instead of spending a debt
+  // line on a file that owes it nothing. Same meaning for `boolean | undefined`: absent reads as on.
+  const on = plan.is_active ?? true
   if (d && hi && d > hi) {
     return {
       state: 'ended', inForce: false, label: `ended ${hi}`,

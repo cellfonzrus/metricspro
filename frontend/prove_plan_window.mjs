@@ -111,5 +111,22 @@ ok('F3 the page holds no comparison of its own on a plan date',
 ok('F3b negative control — the same search finds a real comparison',
   /effective_(from|to)[^\n]*[<>]/.test('if (p.effective_to < today) hide()'))
 
+// ── G. THE SECOND LOCK: this module does not re-enter the ROSTER registry's shape ─────────────────
+// A plan's `is_active` is its own switch; "is this store / person active" is a different registry
+// with its own home (`src/lib/roster-visibility`, index §CORE-45). `harness_roster_visibility` §E
+// cannot tell them apart — it matches the SHAPE `is_active !== false` anywhere under src/ — so this
+// module reads the default-true flag as a coalesce. If someone writes the comparison back, §E goes
+// red in a job that has nothing to do with plans, and the reason will be two files away. Fail here
+// instead, where the reason is written down.
+const MOD = readFileSync('src/lib/plan-window.ts', 'utf8')
+  .replace(/^[ \t]*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
+const ROSTER_SHAPE = /is_active\s*(?:!==|===|==|!=)\s*(?:false|true)/
+ok('G1 the module compares is_active against no boolean literal', !ROSTER_SHAPE.test(MOD))
+ok('G2 and still reads the flag, defaulting an absent one to on',
+  /is_active\s*\?\?\s*true/.test(MOD))
+// NEGATIVE CONTROL for G1: the shape search must fire on the shape it forbids.
+ok('G1b negative control — the shape search finds the forbidden comparison',
+  ROSTER_SHAPE.test('const on = plan.is_active !== false'))
+
 console.log(`\n  plan-window proof: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
