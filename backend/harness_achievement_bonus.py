@@ -254,7 +254,7 @@ check("d14 the stamp is dropped when the column is absent",
       ab.ROW_AMOUNT in ab.drop_unsupported_fields([{ab.ROW_AMOUNT: 10}], {})[0], False)
 check("d15 and kept when it is present",
       ab.drop_unsupported_fields([{ab.ROW_AMOUNT: 10}], {ab.ROW_AMOUNT: True})[0][ab.ROW_AMOUNT], 10)
-# ANCHORED ON THE FACT, NOT ON THE PUNCTUATION (widened 2026-12-14, §COMMCALC-123). This read
+# ANCHORED ON THE FACT, NOT ON THE PUNCTUATION (widened 2026-12-14, §COMMCALC-125). This read
 # `"*_ab.ROW_FIELDS)" in ROUTER` — the closing paren asserting the splat was the LAST item in the
 # probe tuple. A THIRD optional stamp joining the same probe is exactly what the tuple is for, and
 # it moved the paren, so a correct change reddened a lock that was only ever trying to prove the

@@ -151,7 +151,7 @@ def calc_rep_commissions(
     # print a rate this engine does not pay. Same keys, same order, same fallbacks (including the two
     # known `or 0.10` quirks, documented there): this is a dereference, not a rate change.
     G = _boost_terms.resolve_terms(cfg)
-    # WHICH RECORD COUNTS A PER-UNIT SPIFF (§COMMCALC-123). Both are the TENANT'S OWN words, so both
+    # WHICH RECORD COUNTS A PER-UNIT SPIFF (§COMMCALC-125). Both are the TENANT'S OWN words, so both
     # are passed in and neither has a house list behind it: a run that did not ask the org identifies
     # nothing and every spiff is reported unanswered rather than silently paid from another tenant's
     # vocabulary (owner directive 2026-10-30).
@@ -603,7 +603,7 @@ def calc_rep_commissions(
         })
         acima_comm = acima_count * G['acima_spiff']
         
-        # ── Custom spiffs — WHICH RECORD COUNTS THE UNITS IS DECLARED (§COMMCALC-123) ─────────
+        # ── Custom spiffs — WHICH RECORD COUNTS THE UNITS IS DECLARED (§COMMCALC-125) ─────────
         # The loop that stood here could count from exactly one record: a sale LINE whose category or
         # department equalled the spiff's own name. A tenant whose sales report does not cover a
         # thing it pays for (measured 2026-12-14: zero lines, ever, for one of two new payables)

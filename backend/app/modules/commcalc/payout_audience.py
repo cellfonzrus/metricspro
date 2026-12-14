@@ -114,7 +114,7 @@ EMPLOYEE_REP_ROW_FIELDS = ("id", "org_id", "period", "period_month", "period_yea
                            # how "a missed gate is not a zero" became a defect in the first place.
                            "kpi_gate_qualified", "kpi_gate_multiplier", "kpi_gate_detail",
                            # WHICH RECORD COUNTED EACH PER-UNIT SPIFF, AND WHAT IT PAID
-                           # (§COMMCALC-123). Allowed for every audience including an employee for
+                           # (§COMMCALC-125). Allowed for every audience including an employee for
                            # the same reason as the two slice fields and the gate's three: a rep paid
                            # per unit is entitled to see how many units they were paid for and
                            # whether the number came from the sales report or from what they typed
