@@ -1,4 +1,4 @@
-"""A report that is EMAILED asks the same permission as the page that shows it (index §CORE-83).
+"""A report that is EMAILED asks the same permission as the page that shows it (index §NOTIFY-03).
 
 ★ Found by the access probe, run 349 (2026-12-14, module `notify`). ★
 

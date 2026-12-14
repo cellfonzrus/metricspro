@@ -12,7 +12,7 @@ LAZY (inside the builder) so the registry stays importable offline. The blocking
 hops to a worker thread (the account module's SEV-1 event-loop rule)."""
 
 
-# THE grant key, imported rather than spelled again (§CORE-83). This is the one app import that is
+# THE grant key, imported rather than spelled again (§NOTIFY-03). This is the one app import that is
 # NOT lazy here, and deliberately: `account/report_gates` imports only fastapi, so it adds no router
 # weight and the registry stays importable offline.
 from app.modules.account.report_gates import FINANCE_STATEMENTS  # noqa: E402
@@ -111,7 +111,7 @@ async def _account_pl_range(org_id, f, authorization=""):
     lo, hi = _range_bounds(f)
     scope = (f or {}).get("scope") or "consolidated"
     try:
-        # ★ THE CALLER'S HEADER, NOT A SENTINEL ★ (§CORE-83). `AC.get_pl_range` asks
+        # ★ THE CALLER'S HEADER, NOT A SENTINEL ★ (§NOTIFY-03). `AC.get_pl_range` asks
         # `require_finance_access` like every other Account read since §CORE-80; called without the
         # header, Python binds FastAPI's `Header` default, the gate degrades CLOSED and this report
         # was refused 403 for EVERYBODY — the finance admin who asked for it included. Found by the
@@ -143,7 +143,7 @@ FINANCE_REPORTS = {
         "label": "Financial Statements (on demand)",
         "filters": ["period", "scope"],
         "live_path": lambda f: "/accounts",
-        # ★ THE GRANT THIS REPORT'S DATA NEEDS ★ (§CORE-83). This builder reaches
+        # ★ THE GRANT THIS REPORT'S DATA NEEDS ★ (§NOTIFY-03). This builder reaches
         # `statement_engine.statement` DIRECTLY — the same service `GET /account/statement/{period}`
         # fronts behind `require_finance_access` — so without this declaration notify was a second
         # door to the books that asked no permission at all. Asked at `build_payload`, the one

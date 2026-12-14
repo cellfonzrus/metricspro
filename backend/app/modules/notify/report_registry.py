@@ -29,7 +29,7 @@ from datetime import date
 from app.modules.asset import router as A
 from app.modules.commcalc import router as C
 from app.modules.account import router as AC
-# The grant key itself, never a second spelling of it (§CORE-83). `report_gates` imports only
+# The grant key itself, never a second spelling of it (§NOTIFY-03). `report_gates` imports only
 # fastapi, so naming the key here pulls no router weight.
 from app.modules.account.report_gates import FINANCE_STATEMENTS
 # Pure filter resolution lives in a LEAF module (no cross-module imports) so the attention provider
@@ -1070,7 +1070,7 @@ def validate_filters(report_key: str, filters: dict) -> None:
 
 
 def require_declared_grants(report_key: str, spec: dict, authorization) -> None:
-    """Ask THE one home whether this caller may read the figures this report CARRIES (§CORE-83).
+    """Ask THE one home whether this caller may read the figures this report CARRIES (§NOTIFY-03).
 
     WHY THIS IS AT THE CHOKEPOINT AND NOT IN THE BUILDERS. §CORE-80 (2026-12-13) put one gate,
     `account/report_gates`, on every Account-module HANDLER, on the owner's directive that finance
@@ -1113,7 +1113,7 @@ async def build_payload(report_key: str, org_id: str, filters: dict, *,
     if not spec:
         raise KeyError(f"unknown report '{report_key}'")
     # ★ BEFORE A SINGLE FIGURE IS READ ★ — a caller who may not see the answer must not cause the
-    # read either (§CORE-83).
+    # read either (§NOTIFY-03).
     require_declared_grants(report_key, spec, authorization)
     extra = {}
     if spec.get("wants_auth"):

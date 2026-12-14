@@ -438,7 +438,7 @@ def sentinel_violations(source):
     return bad
 
 
-# ★ THE SUBJECTS ARE DERIVED FROM THE REGISTRY, NEVER A FILENAME (§CORE-83) ★
+# ★ THE SUBJECTS ARE DERIVED FROM THE REGISTRY, NEVER A FILENAME (§NOTIFY-03) ★
 #
 # This audit read ONE file — `report_registry.py` — while `REPORTS` is ASSEMBLED FROM FOUR
 # (`finance_reports`, `workforce_reports` and `closing_reports` splice their entries in). The access
@@ -462,9 +462,18 @@ def registry_builder_modules():
     return sorted(out)
 
 
+# ★ THE SUBJECTS ARE DECLARED, NOT COUNTED ★ (§CORE-10 / §CORE-82.5, enforced by
+# `harness_subject_set_lock`). A lower bound on a derived set cannot see a module DROPPING OUT of
+# the parse — it would take that module's builders' checks with it and the count would still pass.
+# So the four modules are written out: one added or renamed fails HERE and names itself.
+AUDITED_DECLARED = ["app/modules/notify/closing_reports.py",
+                    "app/modules/notify/finance_reports.py",
+                    "app/modules/notify/report_registry.py",
+                    "app/modules/notify/workforce_reports.py"]
 AUDITED = registry_builder_modules()
-ok("E0 the audit's subjects come from the REGISTRY, not a filename "
-   "(every builder module is read)", len(AUDITED) >= 4, AUDITED)
+ok("E0 the audit's subjects come from the REGISTRY, not a filename — and they are exactly the "
+   "declared set (a module added, renamed or dropped fails here and names itself)",
+   AUDITED == AUDITED_DECLARED, {"derived": AUDITED, "declared": AUDITED_DECLARED})
 
 base_bad = sentinel_violations(base_source("backend/app/modules/notify/report_registry.py"))
 now_bad = []
