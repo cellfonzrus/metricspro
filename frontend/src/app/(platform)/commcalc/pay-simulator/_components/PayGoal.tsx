@@ -30,6 +30,12 @@ type UnitValue = {
   key: string; label: string; unit_value: number; count_unit: string
   payout_kind?: string; tiered?: boolean; current_units: number
   measured: boolean; note: string | null
+  /** ★ What the engine DEFERRED for one more of this item — earned on the sale but paid across the
+   *  plan's instalment schedule. `null` means the engine said nothing, which is UNKNOWN and not
+   *  zero. Never added to `unit_value`: this month's cheque and what a sale is worth over time are
+   *  two different questions, and folding them would overstate the cheque. */
+  deferred_value?: number | null
+  deferred_reason?: string | null
 }
 type RouteItem = {
   key: string; label: string; extra_units: number; count_unit: string
@@ -103,7 +109,9 @@ function WorthTable({ rows }: { rows: UnitValue[] }) {
       <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 2 }}>What one more is worth</div>
       <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 8 }}>
         Each figure is your real plan run once more with one extra sale of that item — so your tier,
-        your gates and your qualifiers are already in it.
+        your gates and your qualifiers are already in it. Some items earn on the sale but are paid
+        across your plan’s schedule rather than at the sale; those show what they earn as “later”,
+        and the routes above only ever use money that lands this month.
       </div>
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
@@ -128,6 +136,14 @@ function WorthTable({ rows }: { rows: UnitValue[] }) {
               <td style={{ ...td, textAlign: 'right', fontWeight: 600,
                            color: u.unit_value > 0 ? 'var(--accent)' : 'var(--text3)' }}>
                 {u.unit_value > 0 ? `${fmt(u.unit_value)} / ${one(u.count_unit)}` : '—'}
+                {/* ★ EARNED, PAID LATER — shown as its own line, never summed into the figure above.
+                    A dash alone here would tell a rep the sale earns nothing when the engine says it
+                    earns and defers. */}
+                {!(u.unit_value > 0) && typeof u.deferred_value === 'number' && u.deferred_value > 0 && (
+                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text2)' }}>
+                    {fmt(u.deferred_value)} / {one(u.count_unit)} later
+                  </div>
+                )}
               </td>
             </tr>
           ))}

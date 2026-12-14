@@ -75,6 +75,25 @@ def _pay_of(reply):
     return round(_f(reply), 2)
 
 
+def _deferred_of(reply, key=None):
+    """★ WHAT THE ENGINE DEFERRED, if it said so. NOT the same fact as the pay.
+
+    A plan can earn money on a sale and pay it across an instalment schedule rather than at the
+    sale. The engine says so per rule, and reporting only the pay turns "earned, paid later" into
+    "earned nothing" — the single most misleading thing this screen could tell a rep. Absent, it is
+    None, which means UNKNOWN and never 0.00.
+    """
+    if not isinstance(reply, dict):
+        return None, None
+    per = reply.get("deferred_by_item")
+    if key is not None and isinstance(per, dict) and key in per:
+        row = per.get(key) or {}
+        return round(_f(row.get("amount")), 2), (row.get("reason") or None)
+    if "deferred" in reply:
+        return round(_f(reply.get("deferred")), 2), (reply.get("deferred_reason") or None)
+    return None, None
+
+
 def candidates(levers):
     """The items a route may move: the simulatable levers, nothing else, in the plan's own order.
 
@@ -112,9 +131,12 @@ def unit_values(levers, base_inputs, pricer, *, baseline=None, budget=MAX_PROBES
     """
     calls = calls if calls is not None else []
     base = {k: dict(v or {}) for k, v in (base_inputs or {}).items()}
+    # The baseline reply is kept whole, not reduced to a number: the deferred figures below are a
+    # DELTA against it, and a delta needs both ends from the same run.
+    base_reply = pricer(base)
+    calls.append("baseline")
     if baseline is None:
-        baseline = _pay_of(pricer(base))
-        calls.append("baseline")
+        baseline = _pay_of(base_reply)
     rows = []
     for lv in _probe_order(levers, base_inputs)[:max(0, int(budget))]:
         key = lv.get("key")
@@ -127,16 +149,33 @@ def unit_values(levers, base_inputs, pricer, *, baseline=None, budget=MAX_PROBES
             entry = {"units": 0, "amount": _f(cur.get("amount"))}
         entry["units"] = _units(entry) + 1
         probe[key] = entry
-        value = round(_pay_of(pricer(probe)) - _f(baseline), 2)
+        reply = pricer(probe)
+        value = round(_pay_of(reply) - _f(baseline), 2)
         calls.append(key)
+        # The SAME probe answers a second question: did the engine defer what this unit earned?
+        probe_def, probe_reason = _deferred_of(reply, key)
+        base_def, _br = _deferred_of(base_reply, key)
+        deferred = (round(probe_def - _f(base_def), 2)
+                    if probe_def is not None and base_def is not None else None)
         note = None
         if value <= 0:
-            note = ("One more of these did not change your pay in this month's engine run, so a "
-                    "route cannot use it to close a gap. It is still paid — check its conditions.")
-            if lv.get("amount_input") and _f(entry.get("amount")) <= 0:
-                note = ("This item pays a percentage, and no price per item is set, so one more of "
-                        "them is worth nothing until you enter what it sells for.")
+            if deferred is not None and deferred > 0:
+                # ★ EARNED, PAID LATER — the honest sentence, in the engine's own words.
+                note = (probe_reason
+                        or "This is earned on the sale but paid across your plan's schedule rather "
+                           "than at the sale.")
+            else:
+                note = ("One more of these did not change your pay in this month's engine run, so a "
+                        "route cannot use it to close a gap. It is still paid — check its "
+                        "conditions.")
+                if lv.get("amount_input") and _f(entry.get("amount")) <= 0:
+                    note = ("This item pays a percentage, and no price per item is set, so one more "
+                            "of them is worth nothing until you enter what it sells for.")
         rows.append({"key": key, "label": lv.get("label"), "unit_value": value,
+                     # Its own named figure, beside the pay and never folded into it: this month's
+                     # cheque and what a sale is worth over time are two different questions.
+                     "deferred_value": deferred,
+                     "deferred_reason": probe_reason,
                      "count_unit": lv.get("count_unit") or "units",
                      "payout_kind": lv.get("payout_kind"),
                      "tiered": bool(lv.get("tiered")),

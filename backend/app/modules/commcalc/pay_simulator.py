@@ -1183,6 +1183,28 @@ def current_actuals(client, org_id, period, plan, rep_name):
     return out
 
 
+def _suppression_of(rule_breakdown):
+    """{deferred_amount, suppressed_lines, suppressed_reason} for ONE rule, read off the ENGINE's own
+    per-line detail. Adds nothing and decides nothing: `would_have_paid` is the engine's pre-gate
+    figure and `suppressed_reason` is the engine's own sentence.
+
+    WHY THIS EXISTS. `payout: 0.00` has two completely different meanings — "this rule earned you
+    nothing" and "this rule earned you money that is paid on a schedule rather than at the sale" —
+    and every surface that reported only `payout` said the first when it meant the second.
+    """
+    lines = (rule_breakdown or {}).get("lines") or []
+    amount, count, reason = 0.0, 0, None
+    for ln in lines:
+        if not (ln.get("suppressed") or ln.get("suppressed_by")):
+            continue
+        count += 1
+        amount += safe_float(ln.get("would_have_paid"))
+        if reason is None:
+            reason = ln.get("suppressed_reason") or ln.get("suppressed_by")
+    return {"deferred_amount": round(amount, 2), "suppressed_lines": count,
+            "suppressed_reason": reason}
+
+
 def simulate(client, org_id, period, rep_name, store, market, inputs, *, plan=None):
     """Run the REAL engine over synthetic lines and return ITS answer. Writes nothing.
 
@@ -1272,11 +1294,21 @@ def simulate(client, org_id, period, rep_name, store, market, inputs, *, plan=No
             "qualifying_units": row.get("qualifying_units"),
             "setup_fee_comm": row.get("setup_fee_comm"),
             "setup_fee_collected": row.get("setup_fee_collected"),
-            "rules": [{"rule_id": rb.get("rule_id"), "label": rb.get("label"),
-                       "payout_kind": rb.get("payout_kind"), "tiered": rb.get("tiered"),
-                       "matched_lines": rb.get("matched_lines"),
-                       "qualifying_units": rb.get("qualifying_units"),
-                       "payout": rb.get("payout")}
+            # ★ WHAT THE ENGINE DEFERRED IS NOT WHAT IT REFUSED, and a simulator that reports only
+            # `payout` cannot tell them apart. A plan whose instalment schedule triggers on `any`
+            # suppresses EVERY box/BYOD line at the sale (`suppressed_by: 'deferred_installments'`)
+            # and pays it across the schedule instead — measured live 2026-12-14 on the one tenant
+            # that has such a schedule: 659 December lines suppressed, $3,494.00 of
+            # `would_have_paid`. Quoting that as $0 tells a rep the sale earns nothing, which is
+            # false. The engine already carries the PRE-GATE figure on every line for exactly this
+            # question (the same column the multi-month projection reads), so it is reported here
+            # beside the payout, with the engine's OWN reason — never inferred, never re-derived.
+            "rules": [dict({"rule_id": rb.get("rule_id"), "label": rb.get("label"),
+                            "payout_kind": rb.get("payout_kind"), "tiered": rb.get("tiered"),
+                            "matched_lines": rb.get("matched_lines"),
+                            "qualifying_units": rb.get("qualifying_units"),
+                            "payout": rb.get("payout")},
+                           **_suppression_of(rb))
                       for rb in (row.get("rules") or [])],
             # BOTH ENGINES, kept as separate named figures so nothing is double-counted downstream:
             # `total_payout` stays exactly what the plan rules pay (the number this page has always
@@ -1468,9 +1500,20 @@ def goal(client, authorization, period, target, requested_rep="", requested_org=
         out = simulate(client, org_id, per, me["rep_name"], me["store"], me["market"],
                        candidate, plan=plan)
         r = (out or {}).get("result") or {}
-        # "Take home this month" is the plan rules PLUS the residual landing this month — the same
-        # figure the simulator's own headline shows, so the two screens can never disagree.
-        return {"pay": safe_float(r.get("this_month_total") or r.get("total_payout"))}
+        # ★ TWO FACTS, NEVER ADDED TOGETHER. "Take home this month" is the plan rules PLUS the
+        # residual landing this month — the same figure the simulator's own headline shows, so the
+        # two halves of the page can never disagree. What the engine DEFERRED is reported beside it,
+        # per item, with the engine's own reason: a rule paying $0 at the sale because its money
+        # rides an instalment schedule has earned something, and saying "nothing" of it is the most
+        # misleading answer this screen could give.
+        deferred = {}
+        for rb in (r.get("rules") or []):
+            amt = safe_float(rb.get("deferred_amount"))
+            if amt or rb.get("suppressed_lines"):
+                deferred[f"rule:{rb.get('rule_id')}"] = {
+                    "amount": round(amt, 2), "reason": rb.get("suppressed_reason")}
+        return {"pay": safe_float(r.get("this_month_total") or r.get("total_payout")),
+                "deferred_by_item": deferred}
 
     out = pg.seek(levers, start, target, _price, tier=tier)
     return {**head, **out,

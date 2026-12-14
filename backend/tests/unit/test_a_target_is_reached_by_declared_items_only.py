@@ -240,3 +240,64 @@ def test_this_module_names_no_tenant_product_or_carrier():
         assert needle not in src, (
             f"{needle!r} appears in pay_goal.py — a route's vocabulary is the tenant's declaration, "
             "never a literal here (RULE TWO)")
+
+
+# ── I. EARNED-BUT-DEFERRED IS NOT EARNED-NOTHING ──────────────────────────────────────────────────
+# ★ THE CORRECTION THAT MATTERS MOST. A plan whose instalment schedule triggers on `any` suppresses
+# every matching line at the sale (`suppressed_by: 'deferred_installments'`) and pays it across the
+# schedule instead. MEASURED LIVE 2026-12-14 on the one tenant that has such a schedule: 659 December
+# lines suppressed carrying $3,494.00 of `would_have_paid`. The engine reports that per rule; a
+# screen that renders only `payout` turns "earned, paid later" into "earned nothing", which is the
+# single most misleading thing this screen could say. So the pricer's deferred figure must reach the
+# item row, as its OWN named value with the engine's OWN reason, and never be folded into the pay.
+def _deferring_pricer(per_unit, defer_per_unit, reason):
+    """Pays nothing at the sale for a deferring item, and reports what it deferred — the shape
+    `pay_simulator.goal`'s pricer produces from the engine's per-rule detail."""
+    def price(inputs):
+        pay, deferred = 0.0, {}
+        for k, v in (inputs or {}).items():
+            units = float((v or {}).get("units") or 0)
+            pay += float(per_unit.get(k, 0.0)) * units
+            if k in defer_per_unit:
+                deferred[k] = {"amount": round(float(defer_per_unit[k]) * units, 2),
+                               "reason": reason}
+        return {"pay": round(pay, 2), "deferred_by_item": deferred}
+    return price
+
+
+DEFER_REASON = "Paid across a multi-month schedule instead of at activation"
+
+
+def test_a_deferred_item_reports_what_it_earns_and_the_engines_own_reason():
+    pricer = _deferring_pricer({"rule:a": 25.0, "rule:b": 0.0, "rule:c": 5.25},
+                               {"rule:b": 8.0}, DEFER_REASON)
+    out = pay_goal.seek(LEVERS, BASE_INPUTS, 800.0, pricer)
+    uv = {u["key"]: u for u in out["unit_values"]}
+    b = uv["rule:b"]
+    assert b["unit_value"] == pytest.approx(0.0), "it really does pay nothing at the sale"
+    assert b["deferred_value"] == pytest.approx(8.0), \
+        "what the engine deferred must reach the row as its own figure"
+    assert b["deferred_reason"] == DEFER_REASON
+    assert b["note"] == DEFER_REASON, \
+        "the note must say 'paid later', in the engine's words — not 'did not change your pay'"
+
+
+def test_a_deferred_figure_is_never_folded_into_the_pay():
+    pricer = _deferring_pricer({"rule:a": 25.0, "rule:b": 0.0, "rule:c": 5.25},
+                               {"rule:b": 8.0}, DEFER_REASON)
+    out = pay_goal.seek(LEVERS, BASE_INPUTS, 800.0, pricer)
+    # The baseline and every route pay the SALE figure alone. A rep's cheque this month and what a
+    # sale is worth over time are two questions, and adding them would overstate the cheque.
+    assert out["baseline"] == pytest.approx(4 * 25.0 + 20 * 5.25)
+    for r in out["routes"]:
+        assert r["adds"].get("rule:b", 0) == 0, \
+            "a route cannot close a cash gap with money that is not paid this month"
+
+
+def test_an_absent_deferred_figure_is_unknown_and_not_zero():
+    """A pricer that says nothing about deferral must leave the field None. 0.00 would read as
+    'nothing is deferred', which is a claim the engine never made."""
+    out = pay_goal.seek(LEVERS, BASE_INPUTS, 800.0, _linear_pricer(PER_UNIT))
+    for u in out["unit_values"]:
+        assert u["deferred_value"] is None
+        assert u["deferred_reason"] is None

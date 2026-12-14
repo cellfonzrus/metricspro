@@ -68388,25 +68388,76 @@ router) and VERIFIES it through `box_class_of` itself before returning it. No li
 All four callers dereference it; `harness_pay_goal_lock.py` §2–§3 fails the build if any of them
 re-grows a ladder, reading the SYNTAX TREE so a field name in a comment neither trips nor satisfies it.
 
-### §COMMCALC-123.6 ★ MEASURED LIVE, and what it REPORTED rather than hid
+### §COMMCALC-123.6 ★ A SUPPRESSED PAYOUT IS NOT A REFUSED ONE — the second design fix
 
-Run in-process against production, 2026-12-14, on both plan-engine tenants:
+**`payout: 0.00` has two completely different meanings and every surface reported only the first.**
+"This rule earned you nothing" and "this rule earned you money that is paid on a schedule rather
+than at the sale" are not the same fact, and the engine has always said which: a suppressed line
+carries `suppressed_by`, `suppressed_reason` and `would_have_paid`.
 
-* **The tenant whose December plan prices boxes** — 36 reps, 6 declared items. The box, tablet and
-  home-internet items now report *"your company's device departments do not yet describe one"*
-  instead of $0. The engine's own `box_vocabulary` block confirms the cause: **4,477 lines read,
-  `in_box_department: 0`, `basis: not_declared`** — the org has declared NO device departments, while
-  its December feed carries **516 handset lines** (`BrandedHandset` 506 + `Handset` 10) and **1,599
-  router lines** (`Rtr`). So those three rules pay $0 on **REAL** sales, not only in the simulator:
-  December 2026 pays **$2,425.25 across 36 reps, of which $2,416.15 is accessories**. The `$4` BYOD
-  rule matches lines and still pays $0.00 (132 BYOD lines in the month) — a separate engine-side
-  question. **REPORTED to the owner, not "fixed" by code that hides it** (there is a standing
-  `WARN attach qualifier unavailable` on main that is the first thing to look at).
-* **The other plan tenant** — 3 declared items, of which 2 name an activation bucket no contract type
-  in its classification map resolves to, and the third pays a percentage with no price per item. Every
-  one of the three is now NAMED with its reason. Zero routes and a sentence beats one route and a lie.
-* **Cost:** ~2.5s per engine round trip on the larger tenant; the budget is capped at
-  `MAX_ENGINE_CALLS = 21` and the count is reported in every reply.
+The tenant with an instalment schedule triggering on `any` has **every** box / BYOD / tablet /
+router line suppressed at the sale — accessories escape through `TRIGGER_FIELDS_NOT_SHARED`. So a
+simulator reporting only the payout would tell that tenant's reps *"a device box is worth nothing"*
+when the engine's own detail says it is worth $8, paid later. **That is the most misleading thing
+this screen could say**, and it is the reason the measurement below is in the index rather than a
+shrug.
+
+`pay_simulator._suppression_of(rule_breakdown)` rolls the engine's own per-line detail into
+`{deferred_amount, suppressed_lines, suppressed_reason}` per rule — it adds nothing and decides
+nothing. `pay_goal._deferred_of` reads it as a DELTA (both ends from the same run) and every item row
+carries `deferred_value` + `deferred_reason` beside `unit_value`.
+
+**Two invariants, both tested:**
+
+* **It is never folded into the pay.** This month's cheque and what a sale is worth over time are
+  different questions; adding them overstates the cheque. A route may only close a cash gap with
+  money that lands this month, which is why a deferring item is never in a route's `adds`.
+* **Absent means UNKNOWN, never 0.00.** A pricer that says nothing about deferral leaves the field
+  `None`. Zero would be a claim the engine never made — the fake-zero class this index names
+  everywhere else.
+
+### §COMMCALC-123.6a ★ MEASURED LIVE — and the correction to this section's first draft
+
+Run in-process against production, 2026-12-14 (read-only), org `854f6d7b-…`, December 2026, 36 reps:
+
+| rule | matched | paid at the sale | suppressed | `would_have_paid` |
+|---|---:|---:|---:|---:|
+| Accessories — banded 8/12/16% | 830 | **$4,291.90** | 0 | — |
+| Device box ($8) — phones | 292 | $0.00 | 292 | **$2,336.00** |
+| Home internet line ($4) | 113 | $0.00 | 113 | **$452.00** |
+| BYOD line ($4) | 130 | $0.00 | 130 | **$520.00** |
+| Tablet ($3) | 62 | $0.00 | 62 | **$186.00** |
+| Upgrade ($0) | 62 | $0.00 | 62 | $0.00 |
+
+**$3,579.22 paid at the sale across 36 reps, plus $3,494.00 deferred across 659 lines**, every one
+of them `suppressed_by: deferred_installments`. `box_vocabulary`: 4,546 lines, **482 in a box
+department** (294 phone, 115 home_internet, 64 tablet), **`basis: declared`**.
+
+> **★ THE CORRECTION, LEFT IN ON PURPOSE.** This section's first draft reported the same $0 symptom
+> with the WRONG CAUSE: an earlier read of `declared_box_gate` answered **`basis: not_declared`,
+> `values: []`**, and this section claimed the tenant had declared no device departments and that
+> three of its rules therefore paid nothing on real sales. `accessory_config.box_departments` in fact
+> holds five values — including both spellings its feed carries — and a re-read minutes later agreed
+> (`declared`, five values, 482 lines placed). The LuxeLink commission thread's own cross-check
+> caught it; the claim was withdrawn and re-measured before this PR merged.
+>
+> **The lesson is not "measure twice", it is that a read which degrades to `()` is indistinguishable
+> from a declaration that is empty** — the same shape §COMMCALC-49.10 names, met from the reader's
+> side rather than the writer's. Four container dependencies (`pandas`, `bs4`, `openpyxl`,
+> `python-multipart`) are each absent by default here and each degrades a sales read SILENTLY:
+> `_read_sales` prints *"union source failed, falling back to legacy"* and still returns rows, so a
+> measurement can look clean while reading the wrong universe. Install all four before measuring
+> anything that reads sales.
+
+**What survived the correction, unchanged:** the `box_class` ladder gap of §COMMCALC-123.5 was real
+and is fixed. The simulator could not mint a line those rules would match whatever the declaration
+said, because it stamped a field the engine overwrites. With the registry wired, the probe now
+resolves and all six of that plan's items are simulatable; before it, four were not.
+
+**Still open, reported and not fixed here** (the engine is the commission thread's): the Vzone plan's
+two activation-bucket items name a bucket no contract type resolves to, and its third pays a
+percentage with no price per item. All three are now NAMED with their reason. **Cost:** ~2.5s per
+engine round trip on the larger tenant; `MAX_ENGINE_CALLS = 21`, reported in every reply.
 
 ### §COMMCALC-123.7 Surfaces (§17)
 
@@ -68429,7 +68480,8 @@ down its rows and summing it would print a figure the data never contained.
   budget is bounded, ground truth against a hand-computed expectation, round-up.
 * `backend/harness_pay_goal_lock.py` — 25 checks over the four callers and the registry, with four
   NEGATIVE CONTROLS that each plant the violation and prove the leg goes red.
-* `backend/tests/unit/test_a_target_is_reached_by_declared_items_only.py` — 13, including a
+* `backend/tests/unit/test_a_target_is_reached_by_declared_items_only.py` — 16, including the
+  three earned-but-deferred legs of §123.6 and a
   vocabulary lock that strips only DOCSTRINGS (through the AST) so the owner's quoted directive is
   exempt while identifiers, branches **and user-facing copy** stay inside its reach; proved red by
   planting a product name in a message string.

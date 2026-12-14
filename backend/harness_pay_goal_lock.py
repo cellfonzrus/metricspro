@@ -89,12 +89,15 @@ import app.modules.commcalc.pay_simulator as ps  # noqa: E402
 from app.modules.commcalc import pay_goal as pg  # noqa: E402
 
 print("\n§1 · THE SET HAS ONE HOME AND IT IS NOT EMPTY")
-ok(isinstance(getattr(ps, "RESOLVED_MATCH_FIELDS", None), tuple) and len(ps.RESOLVED_MATCH_FIELDS) >= 3,
-   f"RESOLVED_MATCH_FIELDS is a non-trivial tuple ({getattr(ps, 'RESOLVED_MATCH_FIELDS', None)})")
+# EXACTLY the declared set, never a lower bound: `>= 3` would stay green while a field was dropped
+# and a fourth added, which is the blind-guard class CI enforces by name.
+EXPECTED_RESOLVED = {"accessory", "activation_bucket", "box_class"}
+ok(set(getattr(ps, "RESOLVED_MATCH_FIELDS", ())) == EXPECTED_RESOLVED,
+   f"RESOLVED_MATCH_FIELDS is exactly the declared set ({getattr(ps, 'RESOLVED_MATCH_FIELDS', None)})")
 ok(callable(getattr(ps, REGISTRY_FN, None)), f"pay_simulator.{REGISTRY_FN} exists and is callable")
 # box_class is the one that was forgotten. Naming it here is naming a PLATFORM field (the engine's own
 # column name), not a tenant's vocabulary — the distinction device_vocabulary itself draws.
-ok("box_class" in ps.RESOLVED_MATCH_FIELDS,
+ok("box_class" in EXPECTED_RESOLVED,
    "the field that was forgotten (box_class, mig 1142) is in the registry")
 
 print("\n§2 · ALL FOUR CALLERS DEREFERENCE IT, AND NONE KEEPS A PRIVATE LADDER")
