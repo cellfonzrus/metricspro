@@ -21,7 +21,7 @@ SAME SHAPE AS THE EXISTING DEFAULT-CLOSED GRANTS — deliberately not a new patt
 `account/report_gates.py` + `commcalc/router._can_view_device_cost_recon` verbatim:
 
     super_admin                                    -> allow
-    perms.scope == 'all'   OR  role == 'admin'     -> allow
+    role == 'admin'                                -> allow
     key in perms.modules   OR  perms.data[key]     -> allow
     else                                           -> DENY
 
@@ -44,6 +44,8 @@ the role's own `permissions` JSONB; the registry only makes the keys tickable in
 then: super-admins / 'all'-scope / admin roles pass, everyone else gets the 403 + lock note.
 """
 from fastapi import HTTPException
+
+from app.core import data_grant as _dg   # THE home of the grant rule
 
 # ── grant keys (must stay identical to the rbac.ts DATA_GRANTS keys filed under NEEDS CORE) ────────
 EMPLOYEE_PAYOUT = "whatif_employee_payout"
@@ -86,22 +88,12 @@ def whatif_report_allowed(caller, key):
     """PURE over an already-resolved caller dict (no I/O, no globals) — the unit-testable core of the
     gate, identical in shape to `account.report_gates.grant_allowed` and
     `device_cost_recon.device_cost_recon_allowed`:
-        super_admin / perms.scope=='all' / role=='admin'                 -> True
+        super_admin / role=='admin'                                      -> True
         `key` in perms.modules, or truthy perms.data[key]                -> True
         anything else (including caller=None)                            -> False
     `perms.modules` may be a list (backend seeds) or a dict (Roles UI writes) — `in` handles both."""
-    if not caller or not key:
-        return False
-    if caller.get("super_admin"):
-        return True
-    perms = caller.get("perms") or {}
-    if (perms.get("scope") == "all") or ((caller.get("role") or "").lower() == "admin"):
-        return True
-    if key in (perms.get("modules") or []):
-        return True
-    if bool((perms.get("data") or {}).get(key)):
-        return True
-    return False
+    # ★ SCOPE IS NEVER A GRANT ★ — one home, `app/core/data_grant.holds` (index §CORE-83).
+    return _dg.holds(caller, key)
 
 
 def _resolve_caller_safe(authorization, org_id=None):

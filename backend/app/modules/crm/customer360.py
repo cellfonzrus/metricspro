@@ -23,6 +23,8 @@ history is a commercial/PII event and it leaves a trail.
 """
 from __future__ import annotations
 
+from app.core import data_grant as _dg   # THE home of the grant rule
+
 from datetime import datetime, timezone
 
 from app.modules.crm.pipeline_core import mask_phone, mask_email, normalize_phone
@@ -74,29 +76,19 @@ MONEY_FIELDS = {
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════
-# Gates (pure over a resolved caller dict — same shape as commcalc's device_commission_allowed)
+# Gates (pure over a resolved caller dict — the shared rule, dereferenced)
 # ══════════════════════════════════════════════════════════════════════════════════════════════
 
 def _has_grant(caller, key: str) -> bool:
-    if not caller:
-        return False
-    if caller.get("super_admin"):
-        return True
-    perms = caller.get("perms") or {}
-    if (perms.get("scope") == "all") or ((caller.get("role") or "").lower() == "admin"):
-        return True
-    mods = perms.get("modules") or {}
-    if isinstance(mods, dict):
-        if bool(mods.get(key)):
-            return True
-    elif key in mods:                       # roles UI may store modules as a list
-        return True
-    return bool((perms.get("data") or {}).get(key))
+    """★ SCOPE IS NEVER A GRANT ★ — one home, `app/core/data_grant.holds` (index §CORE-83). This copy
+    was the only one of the eight that already read an UNTICKED box as a refusal; that reading is now
+    the shared rule's, so every gate inherits it."""
+    return _dg.holds(caller, key)
 
 
 def customer_360_allowed(caller, cfg=None) -> bool:
-    """Who may run a lookup. DEFAULT-CLOSED: super-admin, company-wide scope and `admin` pass; anyone
-    else needs the explicit `customer_360` grant.
+    """Who may run a lookup. DEFAULT-CLOSED: a super-admin and the `admin` role pass; anyone else
+    needs the explicit `customer_360` grant. A company-wide reporting scope does NOT pass.
 
     A tenant that wants the lookup open to its whole floor sets `crm_config.lookup_requires_grant =
     false` — then any caller who can open the CRM can look a customer up. That is a deliberate

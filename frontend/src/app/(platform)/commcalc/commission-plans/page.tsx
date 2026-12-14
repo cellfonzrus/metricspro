@@ -20,6 +20,9 @@ import CommissionWaysHeader from '../_lib/CommissionWaysHeader'
 import CoverageWizard from '../_lib/CoverageWizard'
 import { useActiveCarrier } from '@/lib/auth-context'
 import { SETUP_NOTICE, SetupNotice } from '@/lib/setupNotice'
+// ★ A PLAN'S DATE WINDOW IS NOT ITS SWITCH (owner 2026-12-14, index §COMMCALC-113). One home, read by
+// every place this page names a plan, so a retired plan can never look live on any of them.
+import { planWindow, todayISO } from '@/lib/plan-window'
 
 // Configurable commission PLAN engine (migration 059). A PLAN is a set of RULES the user creates — each
 // rule matches sale lines on any sales-transaction field (contract_type/tender_type/department/category/
@@ -46,6 +49,9 @@ type Tier = { id?: string; metric?: string; min_count: number; multiplier: numbe
 type Assign = { id?: string; scope: string; scope_value?: string | null; priority?: number }
 type Plan = { id?: string; name: string; carrier_id?: string | null; base_tier_metric?: string | null
   is_active: boolean; notes?: string | null; rules?: Rule[]; tiers?: Tier[]; assignments?: Assign[]
+  // mig 1142 — the plan's DATE WINDOW. A retired plan is left `is_active: true` on purpose so its
+  // accrued installments pay to term, so these two columns, not the switch, say whether it pays.
+  effective_from?: string | null; effective_to?: string | null
   // mig 232 — how the tier metric is COUNTED. Null/'rule_units' = the legacy count (every qualifying
   // rule-matched LINE, summed across rules). 'transactions' counts DISTINCT matched trans_ids.
   tier_count_basis?: string | null; tier_match_field?: string | null; tier_match_op?: string | null
@@ -414,7 +420,8 @@ export default function CommissionPlansPage() {
   }, [selectedPeople, bulkPlanId])
   const planOptions = useMemo(() => plans.map(p => ({
     id: p.id!, label: p.name,
-    sublabel: `${p.rules?.length || 0} rules · ${p.assignments?.length || 0} assignments${p.is_active ? '' : ' · inactive'}`,
+    sublabel: `${p.rules?.length || 0} rules · ${p.assignments?.length || 0} assignments`
+      + (planWindow(p, todayISO()).label ? ` · ${planWindow(p, todayISO()).label}` : ''),
   })), [plans])
   const bulkPlanName = plans.find(p => p.id === bulkPlanId)?.name || ''
 
@@ -795,7 +802,15 @@ export default function CommissionPlansPage() {
                 .sort((a, b) => (SCOPE_META[b]?.rank ?? 0) - (SCOPE_META[a]?.rank ?? 0))
                 .map(s => <ScopeBadge key={s} scope={s} />)}
               {p.base_tier_metric && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: 'var(--c-bg-ede9fe)', color: 'var(--c-fg-6d28d9)' }}>tier: {p.base_tier_metric}</span>}
-              {!p.is_active && <span style={{ fontSize: 11, color: 'var(--c-fg-b45309)' }}>inactive</span>}
+              {/* THE DATE WINDOW, not just the switch: a plan dated out of effect is left switched ON
+                  so its accrued multi-month installments pay to term, so "inactive" alone made a
+                  retired plan read as live — which is what the owner saw on 2026-12-14. */}
+              {planWindow(p, todayISO()).label && (
+                <span title={planWindow(p, todayISO()).detail}
+                  style={{ fontSize: 11, fontWeight: 700, padding: '1px 7px', borderRadius: 8,
+                    background: 'var(--c-bg-fef3c7)', color: 'var(--c-fg-b45309)' }}>
+                  {planWindow(p, todayISO()).label}</span>
+              )}
               <span style={{ flex: 1 }} />
               {/* Per-team handout: this ONE plan's Payout Structure (per-plan variant of the all-plans doc
                   above). Read-only server-rendered PDF. */}

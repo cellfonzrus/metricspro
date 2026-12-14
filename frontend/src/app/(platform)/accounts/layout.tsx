@@ -19,14 +19,18 @@
 //
 // ANY ONE KEY OPENS ITS OWN PAGE. A role granted only `residual_per_sub` reaches that report without
 // being handed the books, which is exactly what the backend's `keys` argument does.
-import { hasAnyDataGrant, SCOPE_IS_NEVER_A_GRANT } from '@/lib/rbac'
+//
+// IT GATES ON THE FINANCE KEYS, NOT ON EVERY CLOSED KEY. The closed-key set is now derived
+// from the whole DATA_GRANTS registry (index §CORE-83), and gating here on that set would let a role
+// granted `customer_360` open the books. `FINANCE_GRANTS` is this module's own set.
+import { hasAnyDataGrant, FINANCE_GRANTS } from "@/lib/rbac"
 import { useAuth } from '@/lib/auth-context'
 import { RestrictedReport } from './_components/ReportGate'
 
 export default function AccountsLayout({ children }: { children: React.ReactNode }) {
   const { permissions, loading } = useAuth()
   if (loading) return <>{children}</>
-  if (hasAnyDataGrant(permissions, SCOPE_IS_NEVER_A_GRANT)) return <>{children}</>
+  if (hasAnyDataGrant(permissions, FINANCE_GRANTS)) return <>{children}</>
   return (
     <RestrictedReport
       title="Finance"

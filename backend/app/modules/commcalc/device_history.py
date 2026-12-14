@@ -719,23 +719,18 @@ def carrier_response_fields(carrier_mode):
 
 
 # ── the money gate (admin-only by default; grantable via the 'device_commission' DATA_GRANT) ────────
+from app.core import data_grant as _dg   # noqa: E402  THE home of the grant rule
+
+
 def device_commission_allowed(caller):
     """Gate the MONEY table. ADMIN-ONLY BY DEFAULT, grantable via the DATA_GRANTS 'device_commission'
     key — same resolution SHAPE as commcalc `_can_view_carrier_residual` but DEFAULT-CLOSED (commission
     $ is not open-by-default). Mirrors the frontend `hasDataGrant('device_commission')`. Pure over a
     resolved caller dict:
-      super_admin / perms.scope=='all' / role=='admin'  -> allow
+      super_admin / role=='admin'  -> allow
       'device_commission' in perms.modules, or perms.data.device_commission truthy -> allow
       else -> deny (the widget shows history/device/prompt, money section shows the lock note)."""
-    if not caller:
-        return False
-    if caller.get("super_admin"):
-        return True
-    perms = caller.get("perms") or {}
-    if (perms.get("scope") == "all") or ((caller.get("role") or "").lower() == "admin"):
-        return True
-    if "device_commission" in (perms.get("modules") or []):
-        return True
-    if bool((perms.get("data") or {}).get("device_commission")):
-        return True
-    return False
+    # ★ SCOPE IS NEVER A GRANT ★ — one home, `app/core/data_grant.holds` (index §CORE-83).
+    # Dereferenced, never re-implemented: this fold used to carry its own copy, and the copy
+    # read `perms.scope == 'all'` as a permission while this docstring promised it did not.
+    return _dg.holds(caller, "device_commission")

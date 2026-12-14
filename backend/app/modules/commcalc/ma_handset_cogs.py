@@ -518,6 +518,9 @@ def definition_note(price_basis="unit"):
 GRANT_KEY = "ma_handset_cogs"
 
 
+from app.core import data_grant as _dg   # noqa: E402  THE home of the grant rule
+
+
 def ma_handset_cogs_allowed(caller):
     """Gate the WHOLE REPORT. DEFAULT-CLOSED, grantable via the DATA_GRANTS 'ma_handset_cogs' key — the
     same resolution SHAPE as `imei_rebate_report.imei_rebates_allowed` / `device_history.
@@ -525,21 +528,13 @@ def ma_handset_cogs_allowed(caller):
     lines, quantities and costs are all restricted, not merely the totals.
 
     PURE over an already-resolved caller dict (no DB, no HTTP) so it is unit-provable:
-      super_admin / perms.scope == 'all' / role == 'admin'                    -> allow
+      super_admin / role=='admin'                    -> allow
       'ma_handset_cogs' in perms.modules, or perms.data.ma_handset_cogs truthy -> allow
       else (including caller=None, i.e. an unresolvable token)                -> DENY
 
     Frontend mirror: `hasDataGrant(perms, 'ma_handset_cogs')`.
     """
-    if not caller:
-        return False
-    if caller.get("super_admin"):
-        return True
-    perms = caller.get("perms") or {}
-    if (perms.get("scope") == "all") or ((caller.get("role") or "").lower() == "admin"):
-        return True
-    if GRANT_KEY in (perms.get("modules") or []):
-        return True
-    if bool((perms.get("data") or {}).get(GRANT_KEY)):
-        return True
-    return False
+    # ★ SCOPE IS NEVER A GRANT ★ — one home, `app/core/data_grant.holds` (index §CORE-83).
+    # Dereferenced, never re-implemented: this fold used to carry its own copy, and the copy
+    # read `perms.scope == 'all'` as a permission while this docstring promised it did not.
+    return _dg.holds(caller, GRANT_KEY)

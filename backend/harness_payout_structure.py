@@ -224,7 +224,7 @@ section("D. Zero-rate and non-qualifying rules stay OUT of the pay table")
 plan_chi = {"id": "p1", "name": "Total Employee Comp Chicago", "is_active": True,
             "rules": [R_CHI_ACC, R_CHI_EDGE, R_CHI_UPG], "tiers": [],
             "assignments": [{"scope": "employee", "scope_value": f"Rep {i}"} for i in range(32)]}
-doc = ps.build_doc([plan_chi], tenant_name="Luxelink Wireless LLC", generated_at="August 11, 2026")
+doc = ps.build_doc([plan_chi], tenant_name="Luxelink Wireless LLC", generated_at="August 11, 2026", as_of=None)
 p = doc["plans"][0]
 paid = {i["what"] for i in p["pay_items"]}
 unpaid = {i["what"] for i in p["no_pay_items"]}
@@ -235,7 +235,7 @@ check("D4 a $0 rule says why",
       p["no_pay_items"][0]["why"], "Currently set to zero — earns no incentive.")
 
 nq = dict(R_DM_VHI, qualifies=False, label="tracked only")
-doc_nq = ps.build_doc([dict(plan_chi, rules=[R_CHI_ACC, nq])])
+doc_nq = ps.build_doc([dict(plan_chi, rules=[R_CHI_ACC, nq])], as_of=None)
 check("D5 qualifies=false is disclosed as tracking-only",
       doc_nq["plans"][0]["no_pay_items"][0]["why"], "Tracked for reporting only — does not pay.")
 check("D6 ... and never in the pay table",
@@ -248,32 +248,32 @@ check("D9 ... and so is FIOS", ps.display_label("FIOS"), "FIOS")
 check("D10 a mixed-case label is untouched", ps.display_label("edge Financing"), "edge Financing")
 check("D11 an empty label is safe", ps.display_label(None), "")
 check("D12 a labelless rule falls back to its condition, not a blank cell",
-      ps.build_doc([dict(plan_chi, rules=[dict(R_NY_ACT, label="")])])["plans"][0]["pay_items"][0]["what"],
+      ps.build_doc([dict(plan_chi, rules=[dict(R_NY_ACT, label="")])], as_of=None)["plans"][0]["pay_items"][0]["what"],
       "Category is “KittedBranded”")
 
 section("E. Honest degradation")
 
 empty = {"id": "p2", "name": "Total Comp Sales manager", "is_active": True, "rules": [], "tiers": [],
          "assignments": [{"scope": "employee", "scope_value": "Jose Utrera"}]}
-d_empty = ps.build_doc([empty])
+d_empty = ps.build_doc([empty], as_of=None)
 check("E1 a plan with no rules warns that it pays nothing",
       any("earns $0.00" in w for w in d_empty["plans"][0]["warnings"]), True)
 check("E2 ... and shows no pay rows", d_empty["plans"][0]["pay_items"], [])
 
 unassigned = dict(plan_chi, assignments=[])
 check("E3 an unassigned plan is called out",
-      any("not assigned to anyone" in w for w in ps.build_doc([unassigned])["plans"][0]["warnings"]),
+      any("not assigned to anyone" in w for w in ps.build_doc([unassigned], as_of=None)["plans"][0]["warnings"]),
       True)
 
 inactive = dict(plan_chi, id="p3", name="Zzz Paused", is_active=False)
-d_ord = ps.build_doc([inactive, plan_chi])
+d_ord = ps.build_doc([inactive, plan_chi], as_of=None)
 check("E4 inactive plans sort last, not hidden", [x["name"] for x in d_ord["plans"]],
       ["Total Employee Comp Chicago", "Zzz Paused"])
 check("E5 inactive is flagged", d_ord["plans"][1]["active"], False)
 
 tiered_no_table = dict(plan_chi, rules=[dict(R_CHI_ACC, tiered=True)])
 check("E6 a tier-scaled rule with no tier table is explained",
-      any("no tiers configured" in w for w in ps.build_doc([tiered_no_table])["plans"][0]["warnings"]),
+      any("no tiers configured" in w for w in ps.build_doc([tiered_no_table], as_of=None)["plans"][0]["warnings"]),
       True)
 
 check("E7 assignments summarise headcount", p["applies"]["lines"][0], "32 named employees")
@@ -286,15 +286,15 @@ check("E10 store scope is named", ps.describe_assignments(
     [{"scope": "store", "scope_value": "957"}])["lines"], ["Store: 957"])
 
 check("E11 plan_id filter renders one plan only",
-      [x["name"] for x in ps.build_doc([plan_chi, empty], plan_id="p2")["plans"]],
+      [x["name"] for x in ps.build_doc([plan_chi, empty], plan_id="p2", as_of=None)["plans"]],
       ["Total Comp Sales manager"])
-check("E12 no plans at all still produces a document", ps.build_doc([])["plans"], [])
+check("E12 no plans at all still produces a document", ps.build_doc([], as_of=None)["plans"], [])
 
 # The multi-plan precedence bullet must appear only when it is TRUE for this tenant.
 check("E13 precedence explained when >1 plan",
-      any("takes precedence" in b for b in ps.build_doc([plan_chi, empty])["how_it_works"]), True)
+      any("takes precedence" in b for b in ps.build_doc([plan_chi, empty], as_of=None)["how_it_works"]), True)
 check("E14 ... and not claimed when there is one plan",
-      any("takes precedence" in b for b in ps.build_doc([plan_chi])["how_it_works"]), False)
+      any("takes precedence" in b for b in ps.build_doc([plan_chi], as_of=None)["how_it_works"]), False)
 
 section("F. Rule scope + exclusion vocabulary")
 
@@ -318,18 +318,18 @@ check("F6 prefix op", ps.describe_exclusion_condition(
 check("F7 suffix op", ps.describe_exclusion_condition(
     {"match_field": "sku", "match_op": "suffix", "match_value": "-RF"}), "SKU ends with “-RF”")
 
-d_exc = ps.build_doc([plan_chi], exclusions=[rtr])
+d_exc = ps.build_doc([plan_chi], exclusions=[rtr], as_of=None)
 check("F8 exclusions reach the document", d_exc["never_pays"][0]["condition"],
       "Product name contains the word “RTR”")
 check("F9 a disabled exclusion is dropped",
-      ps.build_doc([plan_chi], exclusions=[dict(rtr, enabled=False)])["never_pays"], [])
+      ps.build_doc([plan_chi], exclusions=[dict(rtr, enabled=False)], as_of=None)["never_pays"], [])
 
 section("G. Tiers")
 
 tier_plan = dict(plan_chi, base_tier_metric="activations", tier_below_min_multiplier=0.5,
                  tiers=[{"min_count": 0, "multiplier": 1, "metric": "activations"},
                         {"min_count": 30, "multiplier": 1.25, "metric": "activations"}])
-t = ps.build_doc([tier_plan])["plans"][0]["tiers"]
+t = ps.build_doc([tier_plan], as_of=None)["plans"][0]["tiers"]
 check("G1 tier metric surfaces", t["metric"], "activations")
 check("G2 base tier reads as full rate", t["rows"][0]["effect"], "full rate")
 check("G3 an uplift is expressed as a percentage", t["rows"][1]["effect"],
@@ -402,8 +402,8 @@ check("J15 an all-zero schedule pays nothing and says so",
 
 # ── the sentence a $0 rule gets. THIS is the defect the section exists for.
 plan_j = dict(plan_chi, rules=[R_CHI_ACC, R_CHI_ACT0, R_CHI_UPG])
-d_before = ps.build_doc([plan_j])
-d_after = ps.build_doc([plan_j], schedules=[SCHED], installment_lines=LINES)
+d_before = ps.build_doc([plan_j], as_of=None)
+d_after = ps.build_doc([plan_j], schedules=[SCHED], installment_lines=LINES, as_of=None)
 why_before = {i["what"]: i["why"] for i in d_before["plans"][0]["no_pay_items"]}
 why_after = {i["what"]: i["why"] for i in d_after["plans"][0]["no_pay_items"]}
 check("J16 without the schedule, the $0 activation reads as earning nothing",
@@ -424,14 +424,14 @@ check("J22 an all-zero schedule cannot excuse a zero rule",
       {i["what"]: i["why"] for i in ps.build_doc(
           [plan_j], schedules=[SCHED],
           installment_lines={"s1": [dict(LINES["s1"][1], month_index=i) for i in (1, 2, 3)]}
-      )["plans"][0]["no_pay_items"]}["Activation"],
+      , as_of=None)["plans"][0]["no_pay_items"]}["Activation"],
       "Currently set to zero — earns no incentive.")
 
 # The model and the opening explainer.
 check("J23 the plan carries its schedules in the model", len(d_after["plans"][0]["installments"]), 1)
 check("J24 a tenant with NO schedule is byte-identical to before",
-      ps.build_doc([plan_j], generated_at="x") ==
-      ps.build_doc([plan_j], schedules=[], installment_lines={}, generated_at="x"), True)
+      ps.build_doc([plan_j], generated_at="x", as_of=None) ==
+      ps.build_doc([plan_j], schedules=[], installment_lines={}, generated_at="x", as_of=None), True)
 check_in("J25 the explainer mentions multi-month pay when a plan has it",
          "paid over several months", " ".join(d_after["how_it_works"]).lower())
 check_not_in("J26 ... and does not when no plan has it",
@@ -440,12 +440,12 @@ check_not_in("J26 ... and does not when no plan has it",
 plan_only = dict(plan_chi, rules=[R_CHI_ACT0])
 check("J27 a plan paid only through its schedule is not called empty",
       any("no paying items" in w for w in ps.build_doc(
-          [plan_only], schedules=[SCHED], installment_lines=LINES)["plans"][0]["warnings"]), False)
+          [plan_only], schedules=[SCHED], installment_lines=LINES, as_of=None)["plans"][0]["warnings"]), False)
 check("J28 ... but with no schedule it IS warned about",
-      any("currently pay" in w for w in ps.build_doc([plan_only])["plans"][0]["warnings"]), True)
+      any("currently pay" in w for w in ps.build_doc([plan_only], as_of=None)["plans"][0]["warnings"]), True)
 check("J28b ... and that warning goes away once the schedule pays",
       any("currently pay" in w for w in ps.build_doc(
-          [plan_only], schedules=[SCHED], installment_lines=LINES)["plans"][0]["warnings"]), False)
+          [plan_only], schedules=[SCHED], installment_lines=LINES, as_of=None)["plans"][0]["warnings"]), False)
 check("J29 the Boost document carries the key, empty (one model, one renderer)",
       ps.build_boost_doc({}, (), tenant_name="House")["plans"][0]["installments"], [])
 check("J30 the model with schedules is still JSON-serialisable",
@@ -457,7 +457,7 @@ section("H. The PDF renders, and hostile text cannot break it")
 hostile = dict(R_DM_VHI, label="Tom & Jerry <b>bonus</b>",
                match_value="A&B <script>alert(1)</script> Ω")
 h_doc = ps.build_doc([dict(plan_chi, rules=[hostile], notes="Notes with <tags> & ampersands")],
-                     tenant_name="Ampersand & Co <Ltd>", exclusions=[rtr])
+                     tenant_name="Ampersand & Co <Ltd>", exclusions=[rtr], as_of=None)
 
 if PDF_MODE == "defect":
     FAIL.append("H0 reportlab is imported by shipped code but NOT declared in requirements.txt "
@@ -476,7 +476,7 @@ else:
     check("H3 ... and is terminated", pdf.rstrip()[-5:], b"%%EOF")
     h_pdf = ps.render_pdf(h_doc)
     check("H4 markup in tenant/product/label text renders instead of crashing", h_pdf[:5], b"%PDF-")
-    check("H5 an empty document still renders", ps.render_pdf(ps.build_doc([]))[:5], b"%PDF-")
+    check("H5 an empty document still renders", ps.render_pdf(ps.build_doc([], as_of=None))[:5], b"%PDF-")
     # Trap ④: the multi-month section must reach the page, not just the model.
     check("H5b a plan with a multi-month schedule renders",
           ps.render_pdf(d_after)[:5], b"%PDF-")
@@ -560,6 +560,140 @@ else:
     # items would be LONGER than the identical document with them stripped.
     check("K2 a plan with unpaid items renders no bigger than one without them",
           len(ps.render_pdf(_doc_with)) == len(ps.render_pdf(_doc_without)), True)
+
+section("L. A PLAN OUTSIDE ITS DATE WINDOW IS NOT A PLAN THAT PAYS")
+
+# OWNER-REPORTED, 2026-12-14, verbatim: *"i was just cheking the active comision structure it has a
+# double dipping for sales reps, there shoudl be only one plan - LuxeLink Performance Plan ... These
+# are discontinued - NY / Luxelink Comp and Total Employee Comp Chicago"*.
+#
+# ★ THE CLASS: "WHICH PLANS PAY THIS TENANT" HAD A FIFTH HOME, AND IT WAS THE ONE EMPLOYEES READ. ★
+# index §COMMCALC-113 found four plan-selection paths and taught them `plan_in_force`. The DOCUMENT
+# was not one of the four, because it selects nothing — it only DESCRIBES. It was therefore the last
+# surface still answering the question with `is_active` alone, and on a tenant that has followed the
+# cutover procedure correctly that is reliably the WRONG question: ruling 4 (2026-11-30) requires a
+# retired plan to stay SWITCHED ON so its accrued 3MR installments pay to term, and DATING it is how
+# it stops taking new work. So the better a tenant follows the procedure, the more certainly this
+# document tells its employees they are on plans that stopped paying.
+#
+# MEASURED LIVE 2026-12-14, org 854f6d7b-… — the rows below are those real rows:
+#   LuxeLink Performance Plan     active, effective_from 2026-12-01, no end   -> pays December
+#   NY / Luxelink Comp            active, effective_to   2026-11-30           -> DOES NOT pay December
+#   Total Employee Comp Chicago   active, effective_to   2026-11-30           -> DOES NOT pay December
+# and the engine agrees: `router._resolve_plan_by_rep` for December 2026 returns 35 reps on the
+# Performance Plan and 0 on either retired plan. No rep was ever paid twice. The double dip was in
+# the DOCUMENT only — which is exactly the dangerous direction for a page employees read as policy.
+#
+# ★ NO SECOND COPY OF THE DATE RULE. ★ The predicate is `commission_engine.plan_governs_date`, the
+# same one the resolver, the exec-MTD override and the installment engine ask. L7 fails the build if
+# this module grows its own comparison instead.
+
+_PLAN_NEW = {"id": "pnew", "name": "LuxeLink Performance Plan", "is_active": True,
+             "effective_from": "2026-12-01", "effective_to": None,
+             "rules": [dict(R_NY_ACC, id="rn1", label="Accessories")],
+             "assignments": [{"scope": "default"}]}
+_PLAN_RETIRED = {"id": "pold", "name": "Total Employee Comp Chicago", "is_active": True,
+                 "effective_from": None, "effective_to": "2026-11-30",
+                 "rules": [dict(R_CHI_ACC, id="ro1", label="Accessory")],
+                 "assignments": [{"scope": "market", "scope_value": "Chicago"}]}
+_BOTH = [_PLAN_NEW, _PLAN_RETIRED]
+
+_dec = ps.build_doc(_BOTH, as_of="2026-12-31", generated_at="December 14, 2026")
+check("L1 a plan whose window closed before the date is NOT listed as paying",
+      [p["name"] for p in _dec["plans"]], ["LuxeLink Performance Plan"])
+check("L2 it is reported, not silently dropped — name and end date both stated",
+      [(r["name"], r["ends"]) for r in _dec["retired_plans"]],
+      [("Total Employee Comp Chicago", "2026-11-30")])
+check("L3 the note says accrued multi-month pay still arrives under the retired plan",
+      any("still paid" in (r.get("why") or "") for r in _dec["retired_plans"]), True)
+check("L4 the document states the date its answer is good for",
+      _dec["as_of"], "2026-12-31")
+
+# THE CONTROL THAT MATTERS AS MUCH AS THE FIX — the same two plans, asked about NOVEMBER, must give
+# the OPPOSITE answer. A filter that always hides the old plan would pass L1 and be just as wrong.
+_nov = ps.build_doc(_BOTH, as_of="2026-11-30", generated_at="December 14, 2026")
+check("L5 asked about November, the retired plan pays and the new one does not",
+      [p["name"] for p in _nov["plans"]], ["Total Employee Comp Chicago"])
+check("L5b and the November document reports the NOT-YET-STARTED plan, with its start date",
+      [(r["name"], r["starts"]) for r in _nov["retired_plans"]],
+      [("LuxeLink Performance Plan", "2026-12-01")])
+
+# UNDATED PLANS GOVERN EVERY DATE — the manager plans (`Total Comp DM`, `Total Comp Sales manager`)
+# carry no window on purpose, and dating them would drop their people onto the rep plan.
+_undated = dict(_PLAN_NEW, id="pu", name="Total Comp DM", effective_from=None, effective_to=None)
+check("L6 a plan with no window is described on every date",
+      [p["name"] for p in ps.build_doc([_undated], as_of="2026-12-31")["plans"]], ["Total Comp DM"])
+
+# as_of=None is "the caller is not asking a dated question" — byte-identical to the pre-fix document.
+check("L6b as_of=None restores the undated document exactly",
+      [p["name"] for p in ps.build_doc(_BOTH, as_of=None)["plans"]],
+      ["LuxeLink Performance Plan", "Total Employee Comp Chicago"])
+
+# ── L7 THE LOCK: the question cannot stop being asked ────────────────────────────────────────────
+import ast as _ast_l
+import inspect as _insp_l
+
+_sig_l = _insp_l.signature(ps.build_doc)
+_as_of_l = _sig_l.parameters.get("as_of")
+check("L7a build_doc takes as_of",  _as_of_l is not None, True)
+check("L7b it is KEYWORD-ONLY, so it can never be filled by position",
+      _as_of_l is not None and _as_of_l.kind == _insp_l.Parameter.KEYWORD_ONLY, True)
+check("L7c it has NO DEFAULT — a caller that has not asked the date cannot answer",
+      _as_of_l is not None and _as_of_l.default is _insp_l.Parameter.empty, True)
+
+# L7d — ONE COPY OF THE DATE RULE. This module may read a plan's `effective_*` fields only to PRINT
+# them (the retired-plan note); the COMPARISON belongs to commission_engine.plan_governs_date. A
+# text search would be fooled by a docstring, so the AST is walked instead: no Compare node in this
+# module may have a plan `effective_*` lookup on either side.
+_tree_l = _ast_l.parse(_ps_src_j)
+
+
+def _is_eff_lookup(node):
+    """True for `<x>.get("effective_from"|"effective_to")` — the plan-date fields."""
+    return (isinstance(node, _ast_l.Call) and isinstance(node.func, _ast_l.Attribute)
+            and node.func.attr == "get" and node.args
+            and isinstance(node.args[0], _ast_l.Constant)
+            and str(node.args[0].value).startswith("effective_"))
+
+
+_eff_compares = [n for n in _ast_l.walk(_tree_l) if isinstance(n, _ast_l.Compare)
+                 and any(_is_eff_lookup(s) for s in [n.left] + list(n.comparators))]
+check("L7d no second copy of the plan-date comparison lives here", _eff_compares, [])
+check("L7e negative control — the walker DOES see effective_* lookups at all (so L7d is not vacuous)",
+      any(_is_eff_lookup(n) for n in _ast_l.walk(_tree_l)), True)
+check("L7f the one home is dereferenced by name",
+      "plan_governs_date" in _ps_src_j, True)
+
+# L8 — EVERY CALLER IN SHIPPED CODE PASSES IT. A required keyword-only argument already makes an
+# omission a TypeError at runtime; this fails the BUILD instead, before anyone downloads a wrong PDF.
+_APP_L = os.path.join(_HERE, "app")
+_callers_l, _missing_l = [], []
+for _root, _dirs, _files in os.walk(_APP_L):
+    for _fn in _files:
+        if not _fn.endswith(".py"):
+            continue
+        _path = os.path.join(_root, _fn)
+        try:
+            _t = _ast_l.parse(open(_path, encoding="utf-8").read())
+        except SyntaxError:
+            continue
+        for _n in _ast_l.walk(_t):
+            if isinstance(_n, _ast_l.Call) and isinstance(_n.func, _ast_l.Attribute) \
+                    and _n.func.attr == "build_doc":
+                _rel = os.path.relpath(_path, _HERE)
+                _callers_l.append(_rel)
+                if not any(k.arg == "as_of" for k in _n.keywords):
+                    _missing_l.append(f"{_rel}:{_n.lineno}")
+check("L8a every shipped build_doc call passes as_of=", _missing_l, [])
+# ★ THE SWEEP DECLARES ITS SUBJECTS, it does not bound their count (index §CORE-10). A `>= 2` here
+# would stay green on the day the sweep stopped seeing a caller, which is the one failure it exists to
+# catch. Naming them means a caller that leaves the set — or a new one nobody registered — says so.
+_CALLERS_EXPECTED = {
+    "app/modules/commcalc/router.py",            # the Payout Structure document endpoint
+    "app/modules/commcalc/commission_drilldown.py",  # a rep's earnings laid out as declared (§COMMCALC-117)
+}
+check("L8b the shipped callers of build_doc are exactly the declared set",
+      sorted(set(_callers_l)), sorted(_CALLERS_EXPECTED))
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print(f"\n{'=' * 78}")
