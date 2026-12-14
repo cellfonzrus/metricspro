@@ -121,3 +121,30 @@ def test_an_unsuppressed_line_contributes_nothing():
     out = ps._suppression_of(rb, tier_multiplier=0.75)
     assert out["deferred_amount"] == 0.0 and out["suppressed_lines"] == 0
     assert out["suppressed_reason"] is None
+
+
+def test_the_suppressed_predicate_has_one_home_and_the_simulator_reads_it():
+    """★ "IS THIS LINE SUPPRESSED" IS THE INVERSE OF A RULING THAT ALREADY HAS A HOME.
+
+    `payout_audience.is_paid_line` is THE paid-line predicate, and `harness_payout_audience_lock` (c)
+    forbids any other module filtering on `suppressed` for itself — correctly: a second reader of the
+    engine's verdict is a future divergence about whose money is whose. `_suppression_of` asked the
+    narrower question "did the engine suppress THIS line, so that it carries `would_have_paid`",
+    which `is_paid_line` does not answer (it also returns False for a line that merely failed
+    `qualifies` or priced to nothing, and such a line defers nothing). So the home gained the
+    sibling rather than the simulator keeping a private copy.
+    """
+    from app.modules.commcalc import payout_audience as pa
+    assert hasattr(pa, "is_suppressed_line")
+    # A suppressed line: the engine said so, and carries what it would have paid.
+    assert pa.is_suppressed_line(_line("t1", 8.0)) is True
+    # A line that simply did not qualify is NOT suppressed — it defers nothing.
+    assert pa.is_suppressed_line({"qualifies": False, "amount": 0.0}) is False
+    # A paid line is not suppressed, and the two predicates never both say yes.
+    paid = _line("t2", 8.0, suppressed=False)
+    assert pa.is_suppressed_line(paid) is False and pa.is_paid_line(paid) is True
+    # And the simulator DEREFERENCES it rather than reading the column itself.
+    import inspect
+    src = inspect.getsource(ps._suppression_of)
+    assert "is_suppressed_line" in src, "_suppression_of must ask the one home"
+    assert '.get("suppressed")' not in src, "_suppression_of must not read the column itself"

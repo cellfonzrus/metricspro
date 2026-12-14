@@ -68428,6 +68428,16 @@ the SET of lines each reads differs on purpose (`plan_line_earned` answers only 
 deferral; the simulator reports whatever the engine suppressed, under the engine's own reason,
 because a rep asking "why is this $0" is owed the answer whichever gate produced it).
 
+**★ AND "IS THIS LINE SUPPRESSED" WENT TO THE HOME THAT ALREADY OWNS THE QUESTION.** The first draft
+filtered on the `suppressed` column itself, which `harness_payout_audience_lock` (c) forbids any
+module but the home from doing — correctly, since a second reader of the engine's verdict about
+whose money is whose is a future divergence. `payout_audience.is_paid_line` does not answer the
+narrower question (it also returns False for a line that merely failed `qualifies` or priced to
+nothing, and such a line defers nothing), so the home gained the **inverse sibling
+`payout_audience.is_suppressed_line`** rather than the simulator keeping a private copy. It is
+registered in that lock's `HOME_DEFS` and forbidden to every other module by the same sweep that
+forbids a second `is_paid_line` — the lock now asserts more than it did, not less.
+
 **Three invariants, all tested:**
 
 * **It is never folded into the pay.** This month's cheque and what a sale is worth over time are

@@ -1205,12 +1205,18 @@ def _suppression_of(rule_breakdown, *, tier_multiplier):
     multiplier means "nothing tiered this rep" and is read as 1.0, NEVER as zero dollars —
     the engine itself writes 1.0 for such a rep.
     """
+    # Imported inside the function, as this module imports every commcalc sibling, to keep the
+    # import graph acyclic (payout_audience is reached from the router alongside this one).
+    from app.modules.commcalc import payout_audience as _pa
     mult = safe_float(tier_multiplier) or 1.0
     scale = mult if (rule_breakdown or {}).get("tiered") else 1.0
     lines = (rule_breakdown or {}).get("lines") or []
     amount, count, reason = 0.0, 0, None
     for ln in lines:
-        if not (ln.get("suppressed") or ln.get("suppressed_by")):
+        # THE ONE HOME for the engine's suppression verdict (payout_audience, the module that owns
+        # "whose money is this and was it paid"). Never the column, read here — see that predicate's
+        # docstring and harness_payout_audience_lock (c).
+        if not _pa.is_suppressed_line(ln):
             continue
         count += 1
         amount += safe_float(ln.get("would_have_paid")) * scale
