@@ -558,6 +558,130 @@ def _accessory_line_hints(client, org_id):
     return {}
 
 
+# ══ MATCH FIELDS THE ENGINE RESOLVES FOR ITSELF — ONE HOME FOR THE SET ═════════════════════════════
+# A plan rule can match on a field that is NOT a column of a sale line: `accessory`, `activation_bucket`
+# and `box_class` are all STAMPED BY preview() onto every row from this org's own declaration, which
+# means preview OVERWRITES whatever a synthetic line carried. Stamping one on a minted line therefore
+# does exactly nothing, and the rule matches no line — or matches and prices as the wrong thing.
+#
+# ★ THE CLASS, stated once (OWNER DIRECTIVE 2026-09-20 — a fix is a DESIGN fix): the SET of such fields
+# had no home. `build_levers` and `build_lines` each carried their own `elif field == ...` ladder, and
+# when `box_class` arrived (mig 1142) neither ladder learned about it. Measured live 2026-12-14 on
+# LuxeLink's one plan: FOUR of its six items — the $8 phone box, the $3 tablet, the $4 home-internet
+# line and, through the same ladder, every box-based reading — matched ZERO simulated lines, so every
+# one of that tenant's 36 reps was being shown that a device box is worth $0.00. Nothing said so; a
+# simulated $0 looks exactly like a rule that pays nothing.
+#
+# So the set lives HERE, once, with one prober each, and both callers dereference it. A fourth such
+# field is a registry entry, not a fifth ladder — and `harness_pay_goal_lock.py` fails the build if a
+# `match_field` comparison appears outside this registry.
+#
+# THE PROBE IS THE ONLY HONEST ANSWER. We cannot stamp the field; we can only look for a line shape
+# that this org's OWN classifier genuinely resolves to the wanted value, built out of that org's own
+# declared rows. When none exists the lever is reported UNSIMULATABLE with a reason — never quoted at
+# $0, which is a plausible-looking answer and therefore the dangerous one.
+RESOLVED_MATCH_FIELDS = ("accessory", "activation_bucket", "box_class")
+
+
+def _box_class_line_hints(client, org_id, want):
+    """A sale-line shape this org's own declaration resolves to box class `want`, or {}.
+
+    Built from TWO declarations and no literal of its own:
+      · `device_vocabulary.declared_box_gate` — which field carries this org's box values, and which
+        values they are. An org that declared none identifies NOTHING and gets {} (§COMMCALC-49.10).
+      · `installment_category` — the org's own category rules plus the built-in tail. A rule whose
+        `category_key` IS the wanted class tells us what to write on the line to be called that: its
+        own `match_field` / `match_value`. The org's words, read back.
+    Verified through `box_class_of` itself before being returned, so a shape that does not in fact
+    classify is never handed to the engine.
+    """
+    want = str(want or "").strip().lower()
+    if not want:
+        return {}
+    try:
+        from app.modules.commcalc import device_vocabulary as _dv
+        from app.modules.commcalc import installment_category as _ic
+    except Exception:
+        return {}
+    try:
+        gate = _dv.declared_box_gate(client, org_id)
+    except Exception:
+        return {}
+    values = list(gate.get("values") or ())
+    if not values or gate.get("basis") != _dv.DECLARED:
+        return {}
+    try:
+        rules = _ic.load_category_rules(client, org_id)
+    except Exception:
+        rules = ()
+    gate_field = gate.get("field") or "department"
+    gate_op = gate.get("op") or "equals"
+    naming = [r for r in (rules or ())
+              if str(r.get("category_key") or "").strip().lower() == want]
+    for gv in values:
+        for r in naming:
+            mf = str(r.get("match_field") or "product_desc").strip().lower()
+            mv = str(r.get("match_value") or "").strip()
+            if not mv:
+                continue
+            shape = {"department": "", "category": "", "product_desc": "Simulated line"}
+            shape[gate_field] = gv
+            # `contains` is satisfied by the needle itself; `equals`/anything else by the value.
+            shape[mf] = mv if mf != gate_field else gv
+            if mf == gate_field:
+                continue      # the gate field cannot also carry the naming signal
+            try:
+                if _dv.box_class_of(dict(shape, ext_price=0.0, gp=0.0), tuple(values), rules,
+                                    field=gate_field, op=gate_op) == want:
+                    return shape
+            except Exception:
+                continue
+    return {}
+
+
+def resolved_field_shape(client, org_id, field, value, cache=None):
+    """(shape, reason) for a match field the ENGINE resolves — the one home both callers read.
+
+    `shape` is a dict to merge into a synthetic line; `reason` is the plain-language sentence a rep
+    reads when there is no shape. Exactly one of the two is ever set for a field in
+    `RESOLVED_MATCH_FIELDS`; a field outside it returns (None, None), meaning "stamp it normally".
+    """
+    field = str(field or "").strip().lower()
+    if field not in RESOLVED_MATCH_FIELDS:
+        return None, None
+    cache = cache if cache is not None else {}
+    ck = (field, str(value or "").strip().lower())
+    if ck in cache:
+        return cache[ck]
+    out = (None, None)
+    if field == "accessory":
+        hint = cache.get(("accessory", "*"))
+        if hint is None:
+            hint = _accessory_line_hints(client, org_id)
+            cache[("accessory", "*")] = hint
+        out = ((dict(hint), None) if hint else
+               (None, "This rule pays on the accessory classification, and no accessory "
+                      "department/category is configured yet — ask an admin to set it up under "
+                      "Accessory Definition."))
+    elif field == "activation_bucket":
+        cts = cache.get(("activation_bucket", "*"))
+        if cts is None:
+            cts = _bucket_contract_types(client, org_id)
+            cache[("activation_bucket", "*")] = cts
+        ct = cts.get(str(value or "").strip().lower())
+        out = (({"contract_type": ct}, None) if ct else
+               (None, "This rule pays on the activation bucket '%s' and no contract type in your "
+                      "tenant's classification map resolves to it yet." % (value or "?")))
+    elif field == "box_class":
+        shape = _box_class_line_hints(client, org_id, value)
+        out = ((dict(shape), None) if shape else
+               (None, "This rule pays on the box class '%s'. Your company's device departments or "
+                      "its product categories do not yet describe one, so a projection for it would "
+                      "read as $0 rather than as what it really pays." % (value or "?")))
+    cache[ck] = out
+    return out
+
+
 def _bucket_contract_types(client, org_id):
     """{activation_bucket -> a contract_type string that resolves to it} using the ENGINE's own
     `_activation_buckets` resolver (the tenant's mig-213 map included) — never a hard-coded list."""
@@ -586,8 +710,7 @@ def build_levers(client, org_id, plan):
     context. Every lever's label/unit/rate comes from the tenant's own rule row (RULE TWO — nothing
     about a carrier, category or rate is hard-coded here)."""
     levers = []
-    acc_hint = None
-    bucket_cts = None
+    resolved_cache = {}
     for rule in (plan.get("rules") or []):
         kind = (rule.get("payout_kind") or "flat_per_unit").strip().lower()
         needs_amt, amt_meaning, count_unit = _KIND_INPUT.get(kind, (False, None, "units"))
@@ -623,26 +746,14 @@ def build_levers(client, org_id, plan):
                                 if kind in _ENGINE_KINDS else
                                 " and which the pay engine does not recognise either — check the rule "
                                 "under Commission Plans."))
-        # The two SYNTHETIC match fields can't simply be stamped on the line: preview() OVERWRITES
-        # them with the tenant's own classifier/resolver output. Probe for a real line shape that the
-        # tenant's config genuinely classifies that way; if none exists, say so instead of silently
-        # showing $0 for a lever the rep can in fact earn.
-        if (field or "") == "accessory":
-            if acc_hint is None:
-                acc_hint = _accessory_line_hints(client, org_id)
-            if not acc_hint:
-                lever["simulatable"] = False
-                lever["note"] = ("This rule pays on the accessory classification, and no accessory "
-                                 "department/category is configured yet — ask an admin to set it up "
-                                 "under Accessory Definition.")
-        if (field or "") == "activation_bucket":
-            if bucket_cts is None:
-                bucket_cts = _bucket_contract_types(client, org_id)
-            if (value or "").strip().lower() not in bucket_cts:
-                lever["simulatable"] = False
-                lever["note"] = ("This rule pays on the activation bucket '%s' and no contract type "
-                                 "in your tenant's classification map resolves to it yet."
-                                 % (value or "?"))
+        # A SYNTHETIC match field can't simply be stamped on the line: preview() OVERWRITES it with
+        # the tenant's own classifier/resolver output. `resolved_field_shape` is the ONE HOME for
+        # which fields those are and how each is probed — see the registry above. No shape means the
+        # lever is reported unsimulatable WITH its reason, never quoted at $0.
+        _shape, _why = resolved_field_shape(client, org_id, field, value, cache=resolved_cache)
+        if _why:
+            lever["simulatable"] = False
+            lever["note"] = _why
         levers.append(lever)
 
     tier = None
@@ -720,7 +831,7 @@ def build_multimonth_levers(client, org_id, plan):
     percentage — is read from the tenant's own schedule rows (RULE TWO: nothing hard-coded)."""
     scheds, lines_by = load_schedules(client, org_id, plan.get("id"))
     levers = []
-    bucket_cts = None
+    resolved_cache = {}
     for s in scheds:
         field = str(s.get("trigger_match_field") or "").strip().lower()
         op = str(s.get("trigger_match_op") or "equals").strip().lower()
@@ -742,13 +853,14 @@ def build_multimonth_levers(client, org_id, plan):
             "simulatable": True,
             "note": None,
         }
-        if field == "activation_bucket":
-            if bucket_cts is None:
-                bucket_cts = _bucket_contract_types(client, org_id)
-            if (value or "").strip().lower() not in bucket_cts:
-                lever["simulatable"] = False
-                lever["note"] = ("This chain starts on the activation bucket '%s', and no contract type "
-                                 "in your tenant's classification map resolves to it yet." % (value or "?"))
+        # THE SIBLING PATH, reading THE SAME registry (OWNER DIRECTIVE 2026-09-20 — find the siblings
+        # before you ship). A chain triggered on any engine-resolved field had its own private ladder
+        # here, which knew only about activation buckets; a `box_class` trigger would have failed in
+        # exactly the silent way the plan rules did.
+        _shape, _why = resolved_field_shape(client, org_id, field, value, cache=resolved_cache)
+        if _why:
+            lever["simulatable"] = False
+            lever["note"] = _why.replace("This rule pays on", "This chain starts on")
         elif not field or field == "any":
             lever["simulatable"] = False
             lever["note"] = "This chain has no trigger configured, so there is nothing to model."
@@ -784,20 +896,18 @@ def build_multimonth_lines(client, org_id, lever, rep_name, store, period, spec)
         "contract_type": "", "ext_price": 0.0, "gp": 0.0, "product_id": None, "subscriber_id": "",
         SIM_MRC_KEY: mrc, "_simulated": True,
     }
-    if field == "activation_bucket":
-        cts = _bucket_contract_types(client, org_id)
-        want = ([x.strip() for x in op_raw.split(",") if x.strip()] or [op_raw])[0].strip().lower()
-        ct = cts.get(want)
-        if not ct:
-            return [], ("No contract type in your classification map resolves to activation bucket "
-                        f"'{want}', so this chain could not be projected.")
+    want = ([x.strip() for x in op_raw.split(",") if x.strip()] or [op_raw])[0].strip()
+    if field in RESOLVED_MATCH_FIELDS:
+        # THE SAME ONE HOME. The engine stamps these itself, so the shape has to be probed out of
+        # this org's own declarations rather than written onto the line.
+        shape, why = resolved_field_shape(client, org_id, field, want)
+        if not shape:
+            return [], f"{why} This chain could not be projected."
+        base.update(shape)
     elif field and field != "any":
-        base[field] = ([x.strip() for x in op_raw.split(",") if x.strip()] or [op_raw])[0]
-        ct = None
+        base[field] = want
     else:
         return [], "This chain has no trigger configured, so there is nothing to model."
-    if field == "activation_bucket":
-        base["contract_type"] = ct
     out = []
     for i in range(units):
         # The MDN is what the engine splits subscribers on; the serial keeps months 2..N joinable in the
@@ -940,8 +1050,7 @@ def build_lines(client, org_id, plan, rep_name, store, period, inputs):
     from app.modules.commcalc import commission_engine as ce
     lines, mrc_override, applied, warnings = [], {}, [], []
     tdate = _period_midpoint(period)
-    acc_hint = None
-    bucket_cts = None
+    resolved_cache = {}
     seq = 0
     for rule in (plan.get("rules") or []):
         key = f"rule:{rule.get('id')}"
@@ -989,27 +1098,17 @@ def build_lines(client, org_id, plan, rep_name, store, period, inputs):
             "contract_type": "", "ext_price": 0.0, "gp": 0.0, "mdn": "", "serial_1": "",
             "product_id": None, "subscriber_id": "", "_simulated": True,
         }
-        if field == "accessory":
-            if acc_hint is None:
-                acc_hint = _accessory_line_hints(client, org_id)
-            if not acc_hint:
-                warnings.append({"lever": key, "code": "accessory_unconfigured",
-                                 "message": f"'{base['product_desc']}' pays on the accessory "
-                                            f"classification, which isn't configured for this tenant "
-                                            f"— it was left out of this projection."})
+        # THE SAME ONE HOME `build_levers` reads (see the registry above). A field the engine
+        # resolves gets a PROBED line shape or the lever is left out WITH a reason; any other field is
+        # stamped, which is all a real column needs.
+        if field in RESOLVED_MATCH_FIELDS:
+            shape, why = resolved_field_shape(client, org_id, field, value, cache=resolved_cache)
+            if not shape:
+                warnings.append({"lever": key, "code": f"{field}_unresolvable",
+                                 "message": f"'{base['product_desc']}' was left out of this "
+                                            f"projection. {why}"})
                 continue
-            base.update(acc_hint)
-        elif field == "activation_bucket":
-            if bucket_cts is None:
-                bucket_cts = _bucket_contract_types(client, org_id)
-            ct = bucket_cts.get((value or "").strip().lower())
-            if not ct:
-                warnings.append({"lever": key, "code": "bucket_unresolvable",
-                                 "message": f"No contract type in your classification map resolves to "
-                                            f"activation bucket '{value}', so '{base['product_desc']}' "
-                                            f"was left out of this projection."})
-                continue
-            base["contract_type"] = ct
+            base.update(shape)
         elif field:
             base[field] = value
 
@@ -1084,15 +1183,24 @@ def current_actuals(client, org_id, period, plan, rep_name):
     return out
 
 
-def simulate(client, org_id, period, rep_name, store, market, inputs):
+def simulate(client, org_id, period, rep_name, store, market, inputs, *, plan=None):
     """Run the REAL engine over synthetic lines and return ITS answer. Writes nothing.
 
     Every dollar in the reply comes out of `commission_engine.preview()` — see the module docstring
     for the exact call chain. This function's own arithmetic is limited to picking the caller's row
-    out of `by_rep`."""
+    out of `by_rep`.
+
+    `plan` is the ALREADY-RESOLVED plan, and it exists for exactly one caller: the goal seek
+    (`pay_goal`), which prices a dozen candidate months in one request and must not re-resolve the
+    same rep's plan a dozen times. It is an optimisation, never a widening — a passed plan has
+    already been through `_resolve_my_plan` for THIS rep and THIS period (dated, §COMMCALC-113), and
+    passing None keeps the resolution here where every other caller has it.
+    """
     from app.modules.commcalc import commission_engine as ce
-    plan, ready, reason = _resolve_my_plan(client, org_id, rep_name, store, market,
-                                           period=_canon_period(period))
+    ready, reason = True, None
+    if plan is None:
+        plan, ready, reason = _resolve_my_plan(client, org_id, rep_name, store, market,
+                                               period=_canon_period(period))
     if plan is None:
         return {"ok": False, "ready": ready, "reason": reason, "plan": None,
                 "result": None, "levers": [], "tier": None}
@@ -1292,3 +1400,81 @@ def run(client, authorization, period, inputs, requested_rep="", requested_org="
                 "result": None, "levers": [], "tier": None}
     return {**head, **simulate(client, org_id, _canon_period(period), me["rep_name"],
                                me["store"], me["market"], inputs or {})}
+
+
+# ══ THE GOAL SEEK — the same plan and the same engine, read BACKWARDS ══════════════════════════════
+# OWNER DIRECTIVE 2026-12-14: a rep should be able to say what they want to take home and be shown the
+# ways to get there, so they can weigh one kind of sale against another.
+#
+# The composition lives in `pay_goal` (pure, DB-free, no vocabulary of its own); the DOLLARS stay here,
+# where they always were: every candidate month is priced by `simulate()` above, i.e. by
+# `commission_engine.preview`. Nothing new computes pay.
+def goal(client, authorization, period, target, requested_rep="", requested_org="",
+         inputs=None):
+    """POST payload: the routes to a take-home target, for the caller's OWN plan.
+
+    Same door as `run()` — `require_self` resolves who from the token and 403s anybody else — so this
+    adds a question, not an audience. Read-only, no persist.
+
+    `inputs` is the rep's starting point. Omitted, it is seeded from their ACTUAL figures for the
+    period (the same seed the screen opens on), so "what else do I need" is asked from where they
+    really are rather than from zero.
+    """
+    from app.modules.commcalc import pay_goal as pg
+    me = require_self(client, authorization, requested_rep, period, requested_org)
+    org_id = me["org_id"]
+    per = _canon_period(period)
+    mode = _carrier_mode(client, org_id)
+    head = {"period": per, "rep": me["display_name"], "rep_name": me["rep_name"],
+            "store": me["store"], "market": me["market"], "carrier_mode": mode,
+            "org_id": org_id, "no_persist": True,
+            "can_pick_rep": bool(me.get("privileged")),
+            "impersonated": bool(me.get("impersonated"))}
+    if mode == "boost":
+        # SAID, NOT HIDDEN. This tenant is paid by the component engine, so plan-rule routes would be
+        # a different arithmetic from their real cheque. The simulator has always refused here and the
+        # goal seek refuses on the same ground rather than inventing a second answer.
+        return {**head, "ok": False, "unsupported": "boost",
+                "reason": ("Your tenant is paid by the component engine rather than by Commission "
+                           "Plans, so a plan-based route to a target would not match your real "
+                           "payout."),
+                "routes": [], "unit_values": [], "excluded": []}
+    if not me["rep_name"]:
+        return {**head, "ok": False, "needs_rep": True,
+                "reason": ("Your login isn't linked to an employee record in this tenant, so there "
+                           "is no plan to find a route through."),
+                "routes": [], "unit_values": [], "excluded": []}
+    plan, ready, reason = _resolve_my_plan(client, org_id, me["rep_name"], me["store"],
+                                           me["market"], period=per)
+    if plan is None:
+        return {**head, "ok": False, "ready": ready, "reason": reason,
+                "routes": [], "unit_values": [], "excluded": []}
+    levers, tier = build_levers(client, org_id, plan)
+    # Start from the rep's real month unless the screen sent its own lever values (the rep may have
+    # been playing with the simulator above and wants the routes from THERE).
+    start = dict(inputs or {})
+    seeded_from_actuals = False
+    if not start:
+        cur = current_actuals(client, org_id, per, plan, me["rep_name"])
+        for lv in levers:
+            c = cur.get(lv["key"]) or {}
+            start[lv["key"]] = {"units": int(safe_float(c.get("units")) or 0),
+                                "amount": safe_float(c.get("amount")),
+                                "basis": "item"}
+        seeded_from_actuals = any(v["units"] or v["amount"] for v in start.values())
+
+    # THE PRICER. One resolved plan, many candidate months — each one priced by the real engine.
+    def _price(candidate):
+        out = simulate(client, org_id, per, me["rep_name"], me["store"], me["market"],
+                       candidate, plan=plan)
+        r = (out or {}).get("result") or {}
+        # "Take home this month" is the plan rules PLUS the residual landing this month — the same
+        # figure the simulator's own headline shows, so the two screens can never disagree.
+        return {"pay": safe_float(r.get("this_month_total") or r.get("total_payout"))}
+
+    out = pg.seek(levers, start, target, _price, tier=tier)
+    return {**head, **out,
+            "plan": {"id": plan.get("id"), "name": plan.get("name")},
+            "levers": levers,
+            "start_inputs": start,
+            "seeded_from_actuals": seeded_from_actuals}

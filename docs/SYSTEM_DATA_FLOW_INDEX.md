@@ -2930,7 +2930,7 @@ carrier Price / GP; `/commission-explain`, `/commission-statement(s)` and `/comm
 | `/carrier-vs-pay`, `/discrepancy/{period}`, `/discrepancy/{period}/phantom`, `/discrepancy-appeals`, `/commission-device` | manager-only | `_refuse_employee_audience` → 403 for a self-scoped rep |
 | `commission-explain/page.tsx` | excused | manager diagnostic, declared `manager`; a self rep is forced `employee` server-side anyway |
 | `sales_comparison` | excused | store units / accessory $, not commission lines |
-| pay-simulator | excused | rates × counts; simulated lines at $0 |
+| pay-simulator (incl. the §COMMCALC-123 goal seek) | excused | rates × counts; simulated lines at $0, and the goal seek is self-only through the same `require_self` door |
 | daily-commission / accrual | excused | nav scoped all/market; the run needs commission admin |
 | custom_report | excused | per-column carrier_residual gate; `rep_commissions` dataset = pay columns |
 | comp_trend, KPI page, AskBar | excused | read `total_payout` / `/commissions` (forced employee for a self rep) |
@@ -28330,6 +28330,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-120 | commcalc |
 | COMMCALC-121 | commcalc |
 | COMMCALC-122 | commcalc |
+| COMMCALC-123 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -68287,3 +68288,174 @@ already-computed report.
 found it) § §CORE-81 (the sibling lesson: ask the FACT, not a list of names or places) § §CORE-52
 (the same class asked of the route table) § §NOTIFY-01/02 (the send surface's own history) §
 §CORE-01.5 (the section register).
+
+## §COMMCALC-123 A TARGET IS REACHED BY DECLARED ITEMS ONLY — the pay simulator read backwards (owner directive 2026-12-14)
+
+Owner, verbatim: *"teh what if screen is meant for the sales rep see how much commission they make, if
+it is not showing it for their commission then make a module for salesmen to simulate thier numbers
+based on either how much tehy want ot take home as commission and show them how they can achieve that,
+make it creative so they can asses if they want more upgrades or new or byod or tablet or accessories
+to meet their target, or whatever makes upt hier comision, if any gets added to teh commisison it
+shoud added it too"*.
+
+### §COMMCALC-123.1 The first half of the question, answered before anything was built
+
+**`/commcalc/whatif` is not, and never was, a rep's screen.** Its four tabs are management tools (the
+per-carrier payout TEMPLATE, BYOD→residuals, the accessory correlation, and what the carrier pays the
+COMPANY) and its `rbac.ts` nav row is `scopes: ['all', 'market']`, so a confined employee cannot reach
+the page at all. Nothing was wired wrongly; the owner was looking at the wrong screen.
+
+**The rep-facing one already existed:** `/commcalc/pay-simulator`, *"What would I make?"* — self-only
+(`pay_simulator.require_self` resolves who from the bearer token), reading the rep's own declared plan,
+with every dollar produced by `commission_engine.preview`. It only ran FORWARDS: units in, dollars out.
+
+So the ask is the INVERSE of a surface that exists, and it is an EXTENSION of that module. A second
+screen answering *"what does my plan pay me"* is the duplicate defect the index rules forbid.
+
+### §COMMCALC-123.2 The duplicate check, and what was reused
+
+Searched the index for an existing mechanism answering *"what must I sell to earn $X"*: there is none,
+forwards or backwards. What was REUSED rather than re-derived:
+
+| fact | reused home | not re-derived |
+|---|---|---|
+| who is asking | `pay_simulator.require_self` | no new auth path, no new audience |
+| which plan pays me, for this period | `pay_simulator._resolve_my_plan` (dated, §COMMCALC-113) | the goal seek never picks a plan |
+| what the plan pays on | `pay_simulator.build_levers` | no second reading of the rules |
+| what a month is worth | `pay_simulator.simulate` → `commission_engine.preview` | **no pricing of any kind** |
+| the rep's actual figures | `pay_simulator.current_actuals` | no second seed |
+| tier standing | `plan_tier_targets` (§COMMCALC-116) | no band is recomputed |
+| table chrome, export, Send | `components/ReportShell` | no page-local export |
+
+`simulate()` gained ONE keyword, `plan=` — the already-resolved plan — so a request that prices a dozen
+candidate months does not resolve the same rep's plan a dozen times. It is an optimisation, never a
+widening: a passed plan has already been through `_resolve_my_plan` for that rep and that period.
+
+### §COMMCALC-123.3 One home — and it prices NOTHING
+
+`backend/app/modules/commcalc/pay_goal.py`, pure and DB-free. `seek(levers, base_inputs, target,
+pricer, …)` takes the pricing as an INJECTED callable and its own arithmetic is limited to
+
+* dividing a dollar GAP by a **measured** dollars-per-unit to get a count, and
+* adding counts together.
+
+It never multiplies a declared rate by a quantity. `harness_pay_goal.py` §B asserts that from the
+**syntax tree** — no `ast.BinOp(Mult)` in the module touches `rate`, `pct` or `amount` — so docstring
+prose can neither satisfy nor break it, and `harness_pay_goal_lock.py` §4 asserts the module imports
+no engine and no database client and that `seek()` takes no client at all.
+
+**A MEASURED unit value, not a modelled one.** *"What is one more of these worth?"* is answered by
+asking the engine for the rep's month with one extra unit of that item alone and subtracting. That
+captures the tier multiplier, the qualifier gates and the set-up fee exactly as they really pay — none
+of which a rate column knows about. Proved through the wiring by a stand-in engine carrying a
+whole-mix bonus no per-unit model could reproduce: the endpoint's figures still follow it.
+
+### §COMMCALC-123.4 The routes, and why they are shapes of a CHOICE
+
+Composed from the measured values alone, never from a product name. `compose()` yields *the fewest
+sales* (all on the highest-paying item), *more of the same* (the rep's own current mix, grown in its own
+proportions), *a little of everything*, and one *all on <declared label>* route per remaining paying
+item — which is where a NEWLY DECLARED component appears on its own with no code change, satisfying the
+owner's *"if any gets added to teh commisison it shoud added it too"*.
+
+Then **every route is priced end-to-end by the engine** and reported with that figure. One correction
+pass is allowed (crossing a tier step changes what every unit is worth); after it the engine's answer
+stands whatever it says. A route that lands short reports `reaches=false` and the real `shortfall` —
+**a projection that rounds itself up to the target is a lie a rep acts on.** A part-sale is not a sale,
+so unit counts round UP, never toward the target (`harness_pay_goal.py` §G).
+
+### §COMMCALC-123.5 ★ THE DEFECT THIS SURFACED, and the design fix it forced
+
+Measuring the new seek against production on 2026-12-14 found the existing simulator quoting **$0.00**
+for four of the six items of the only tenant whose plan prices device boxes — to all 36 of its reps.
+
+**The class: a match field the ENGINE resolves for itself cannot be stamped on a synthetic line.**
+`accessory`, `activation_bucket` and `box_class` are not columns of a sale line; `preview()` STAMPS all
+three onto every row from the org's own declaration, overwriting whatever a minted line carried. So a
+simulated line carrying `box_class = 'phone'` matches nothing, and the rule pays $0 — indistinguishable
+from a rule that pays nothing, which is why it hid.
+
+**The SET of such fields had no home.** `build_levers`, `build_lines`, `build_multimonth_levers` and
+`build_multimonth_lines` each carried a private `elif field == …` ladder that knew about TWO of them.
+When `box_class` arrived (mig 1142) not one of the four learned about it.
+
+**One home now:** `pay_simulator.RESOLVED_MATCH_FIELDS` + `pay_simulator.resolved_field_shape(client,
+org_id, field, value, cache=…)`, returning either a probed line SHAPE or a plain-language REASON — never
+a line that will quietly pay nothing. The `box_class` prober builds its candidate from the org's OWN
+two declarations (`device_vocabulary.declared_box_gate` for which field carries its box values and which
+they are, and `installment_category.load_category_rules` for what that org calls a phone / tablet /
+router) and VERIFIES it through `box_class_of` itself before returning it. No literal of its own.
+All four callers dereference it; `harness_pay_goal_lock.py` §2–§3 fails the build if any of them
+re-grows a ladder, reading the SYNTAX TREE so a field name in a comment neither trips nor satisfies it.
+
+### §COMMCALC-123.6 ★ MEASURED LIVE, and what it REPORTED rather than hid
+
+Run in-process against production, 2026-12-14, on both plan-engine tenants:
+
+* **The tenant whose December plan prices boxes** — 36 reps, 6 declared items. The box, tablet and
+  home-internet items now report *"your company's device departments do not yet describe one"*
+  instead of $0. The engine's own `box_vocabulary` block confirms the cause: **4,477 lines read,
+  `in_box_department: 0`, `basis: not_declared`** — the org has declared NO device departments, while
+  its December feed carries **516 handset lines** (`BrandedHandset` 506 + `Handset` 10) and **1,599
+  router lines** (`Rtr`). So those three rules pay $0 on **REAL** sales, not only in the simulator:
+  December 2026 pays **$2,425.25 across 36 reps, of which $2,416.15 is accessories**. The `$4` BYOD
+  rule matches lines and still pays $0.00 (132 BYOD lines in the month) — a separate engine-side
+  question. **REPORTED to the owner, not "fixed" by code that hides it** (there is a standing
+  `WARN attach qualifier unavailable` on main that is the first thing to look at).
+* **The other plan tenant** — 3 declared items, of which 2 name an activation bucket no contract type
+  in its classification map resolves to, and the third pays a percentage with no price per item. Every
+  one of the three is now NAMED with its reason. Zero routes and a sentence beats one route and a lie.
+* **Cost:** ~2.5s per engine round trip on the larger tenant; the budget is capped at
+  `MAX_ENGINE_CALLS = 21` and the count is reported in every reply.
+
+### §COMMCALC-123.7 Surfaces (§17)
+
+`POST /api/v1/commcalc/pay-simulator/goal` — body `{period, target, inputs?, rep?}`. Same door as
+`/pay-simulator/simulate`: `require_self` 403s any request aimed at another rep, so this adds a
+QUESTION and not an audience. Read-only; no insert, update, upsert or delete, and no recalculation.
+
+Frontend `commcalc/pay-simulator/_components/PayGoal.tsx`, mounted on the existing
+`pay-simulator/page.tsx` under **🎯 Reach my goal**, so the forwards and backwards halves of one
+question sit on one page and can never quote different dollars for the same month. Zero pay math in
+the file. The routes table is a `ReportShell`, which carries the platform's standard notice bar, column
+legend, click-to-sort, Excel/PDF/Print export and 📤 Send without this page implementing any of them.
+Every route-level money column is `agg: 'none'` — a route is one row per ITEM, so "Route pays" repeats
+down its rows and summing it would print a figure the data never contained.
+
+### §COMMCALC-123.8 Locked
+
+* `backend/harness_pay_goal.py` — 25 checks: the money is the engine's (whole-mix bonus control), one
+  division and no rate multiplication from the AST, declared items only, a shortfall is said, the
+  budget is bounded, ground truth against a hand-computed expectation, round-up.
+* `backend/harness_pay_goal_lock.py` — 25 checks over the four callers and the registry, with four
+  NEGATIVE CONTROLS that each plant the violation and prove the leg goes red.
+* `backend/tests/unit/test_a_target_is_reached_by_declared_items_only.py` — 13, including a
+  vocabulary lock that strips only DOCSTRINGS (through the AST) so the owner's quoted directive is
+  exempt while identifiers, branches **and user-facing copy** stay inside its reach; proved red by
+  planting a product name in a message string.
+* `backend/tests/unit/test_a_resolved_match_field_cannot_be_stamped.py` — 7 over the registry.
+* `backend/tests/integration/test_a_target_is_reached_through_the_real_door.py` — 9 through the real
+  endpoint over TWO tenants with different declared items, asserting the cross-read in both
+  directions, that a tenant declaring nothing is told so, and that moving the engine moves every
+  figure in the reply.
+
+CI: `harness_pay_goal` and `harness_pay_goal_lock` in `tests.yml`. **No migration, no new table, no
+money moved.**
+
+#### §16–18 CROSS-REFERENCES
+
+Depends on: §COMMCALC-113 (a plan's dates bind every selection path — the resolver this reuses is the
+dated one), §COMMCALC-115 (the box declaration names its own field, which the `box_class` prober reads
+whole), §COMMCALC-116 (the tier standing this reports and never recomputes), §COMMCALC-117 (earnings
+laid out as declared — the same discipline of showing a declared item the rep sold none of),
+§COMMCALC-90.8 (`money_path_inputs` — the per-org facts `preview` resolves for itself),
+§COMMCALC-49.10 (nothing declared means nothing identified), §CORE-20 (`ReportShell`). Neighbours:
+§19.18 (writing a registry without wiring the callers is not a fix — the shape this PR's §123.5
+deliberately avoids), §6n (the one device classifier the box prober dereferences).
+
+Files: `backend/app/modules/commcalc/pay_goal.py` (**new**),
+`backend/app/modules/commcalc/pay_simulator.py`, `backend/app/modules/commcalc/router.py`,
+`backend/harness_pay_goal.py` (**new**), `backend/harness_pay_goal_lock.py` (**new**),
+`frontend/src/app/(platform)/commcalc/pay-simulator/_components/PayGoal.tsx` (**new**),
+`frontend/src/app/(platform)/commcalc/pay-simulator/page.tsx`, `.github/workflows/tests.yml`,
+`docs/SYSTEM_DATA_FLOW_INDEX.md`, and the four test files above.

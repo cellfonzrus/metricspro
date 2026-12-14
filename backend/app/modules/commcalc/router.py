@@ -2528,6 +2528,32 @@ def pay_simulator_simulate(body: Optional[PaySimulatorSimulateIn] = None, author
                              requested_org=org_id)
 
 
+class PaySimulatorGoalIn(LaxModel):
+    period: Any = None
+    target: Any = None
+    inputs: Any = None
+    rep: Any = None
+
+
+@router.post("/pay-simulator/goal")
+def pay_simulator_goal(body: Optional[PaySimulatorGoalIn] = None,
+                       authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """THE GOAL SEEK (index §COMMCALC-123): "I want to take home $X — how do I get there?"
+
+    The inverse of /pay-simulator/simulate, through the SAME door: `pay_simulator.require_self`
+    resolves who from the bearer token and 403s any request aimed at another rep, so this adds a
+    question and not an audience. Routes are composed from the caller's OWN declared plan items and
+    every dollar is priced by `commission_engine.preview` — nothing is hard-coded and nothing is
+    written. POST because the input is a lever map; this handler performs no insert/update/delete and
+    triggers no recalculation.
+
+    body = {period, target, inputs?:{<lever_key>:{units, amount}}, rep?}."""
+    b = body or PaySimulatorGoalIn()
+    return pay_simulator.goal(sb(), authorization, b.period or "", b.target,
+                              requested_rep=(b.rep or ""), requested_org=org_id,
+                              inputs=(b.inputs or None))
+
+
 @router.get("/whatif/source-config")
 def whatif_get_source_config(carrier_id: str = "", authorization: str = Header(default=""),
                              org_id: str = ORG_ID):
