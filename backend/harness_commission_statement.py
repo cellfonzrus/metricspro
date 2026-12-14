@@ -237,8 +237,10 @@ check("Fh11 build_statements threads include_held=True", len(b_on[0]["held"]) > 
 check("Fh12 allower: no caller => denied", cs.statement_held_allowed(None), False)
 check("Fh13 allower: empty perms => denied", cs.statement_held_allowed({"perms": {}}), False)
 check("Fh14 allower: super_admin => allowed", cs.statement_held_allowed({"super_admin": True}), True)
-check("Fh15 allower: company-wide scope 'all' => allowed",
-      cs.statement_held_allowed({"perms": {"scope": "all"}}), True)
+# ★ RE-EXPRESSED, NOT LOOSENED (index §CORE-83): Fh15 used to assert the defect — a reporting
+# span standing in for a permission on a section whose own help text said "admin-only until granted".
+check("Fh15 allower: a company-wide reporting scope is NOT a grant",
+      cs.statement_held_allowed({"perms": {"scope": "all"}}), False)
 check("Fh16 allower: role admin => allowed", cs.statement_held_allowed({"role": "admin", "perms": {}}), True)
 check("Fh17 allower: grant under perms.modules => allowed",
       cs.statement_held_allowed({"perms": {"modules": ["statement_held"]}}), True)

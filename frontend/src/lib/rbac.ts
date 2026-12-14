@@ -321,6 +321,8 @@ export const DATA_GRANTS: { key: string; label: string; help?: string }[] = [
     help: 'Pick any employee on the daily closing form. When never set on a role, DM and above (market / region / company-wide scope) may, and store managers and reps submit under their own name only (backend closing/closer_pick.may_pick_any). Tick or untick to override per role.' },
   { key: 'finance_statements', label: 'Finance — the books (P&L, balance sheet, cash flow, journal)',
     help: 'The whole Accounts module: the P&L and its drill-downs, balance sheet, cash flow, the finance overview and its store/market filters, manual journal entries, the chart of accounts, inventory values, reconciliations, credit memos, device purchases/payable, franchise royalty and the cost/profit centres (backend account/router.require_finance_access). Also the books\' net income quoted on the Gross Profit report and the P&L panel of the commission dashboard — without it those keep every other column and say the one figure is withheld. DEFAULT-CLOSED — admin-only until granted, and a company-wide reporting scope does NOT grant it.' },
+  { key: 'asset_invoice_due', label: 'Distributor invoices due',
+    help: 'The Invoices Due report under Assets \u2014 what the dealer owes each distributor, per invoice (backend asset `invoice_due_allowed`). DEFAULT-CLOSED \u2014 admin-only until granted. Registered 2026-12-14: the gate already existed and could not be ticked from this screen, so a non-admin had no way to be given it.' },
   { key: 'employee_pay_rates', label: 'Employee pay rates & gross pay',
     help: 'See pay-per-hour, gross pay and salary across payroll & workforce reports. Without it those columns are removed server-side.' },
 ]
@@ -343,21 +345,39 @@ export function isMasterAdminRole(role?: string | null, roleDisplay?: string | n
 // Frontend mirror of backend commcalc `_can_view_carrier_residual` — KEEP IN SYNC. Super-admins /
 // company-wide ('all') roles / admins always pass; otherwise the grant is honored under either the
 // `data` bucket (what the roles UI writes) or a `modules` key of the same name (backend also accepts it).
-// ── A REPORTING SCOPE IS NOT A PERMISSION (owner directive 2026-12-13, index §CORE-80) ───────────
-// MIRROR of backend `account/report_gates.SCOPE_IS_NEVER_A_GRANT` — KEEP IN SYNC (the lock
-// `harness_finance_read_needs_a_grant.py` fails the build if the two sides disagree).
+// ── A REPORTING SCOPE IS NOT A PERMISSION (owner directives 2026-12-13 / 2026-12-14) ─────────────
+// MIRROR of backend `app/core/data_grant.holds` — KEEP IN SYNC (the lock
+// `harness_scope_is_never_a_grant.py` fails the build if the two sides disagree).
 //
 // `scope` is the REPORTING SPAN — whose stores a role may report on. It was being read as a
-// permission, so every company-wide role passed every finance gate below having never been granted
-// one: measured 2026-12-13, 5 active non-admin logins across two tenants, on keys whose own help
-// text here already said "DEFAULT-CLOSED — admin-only until granted". The code did not keep the
-// promise this screen makes.
+// permission, so every company-wide role passed every default-closed grant below having never been
+// granted one, on keys whose own help text here already said "DEFAULT-CLOSED — admin-only until
+// granted". §CORE-80 closed the four finance keys; the owner then asked for the rest.
 //
-// LISTED, NOT GLOBAL, deliberately. Two grants legitimately default-OPEN for company-wide roles and
-// say so in their own help text (`carrier_commission_view`, `closing_pick_any_employee`), and the
-// same defect on the OTHER admin-only keys lives in each one's own module gate, not here. These are
-// the keys the finance module's gate owns, so these are the keys this file tightens.
-export const SCOPE_IS_NEVER_A_GRANT: string[] = [
+// DECLARE WHAT IS OPEN, NOT WHAT IS CLOSED. The first version of this listed the tightened keys,
+// which put the burden on a key added later to remember the rule — and a permission that forgets
+// defaults OPEN, which is the wrong direction for a mistake to fall. So the declaration is now the
+// SHORT list: the grants a company-wide scope legitimately does open, each of which says so in its
+// own help text above. Everything else in DATA_GRANTS is closed, and a key added tomorrow is closed
+// without anybody editing this file.
+export const SCOPE_OPENS_THESE_GRANTS: string[] = [
+  // "DEFAULT: top management only — company-wide roles hold it until unticked."
+  'carrier_commission_view',
+  // Open for market/region/company scopes by its own tier list (CLOSER_PICK_ANY_SCOPES).
+  'closing_pick_any_employee',
+  // Only enforced at all when a tenant sets residual visibility to 'permissioned'.
+  'carrier_residual',
+  // The payroll domain's own ruling (backend storeops/pay_visibility), not this defect.
+  'employee_pay_rates',
+]
+
+/** Every DATA_GRANT a company-wide reporting scope does NOT open — derived, never hand-listed. */
+export const SCOPE_IS_NEVER_A_GRANT: string[] =
+  DATA_GRANTS.map(g => g.key).filter(k => !SCOPE_OPENS_THESE_GRANTS.includes(k))
+
+/** The finance module's own keys, in the order its gate tries them. The /accounts layout gates on
+ *  THIS set and not on every closed key: holding `customer_360` is not holding the books. */
+export const FINANCE_GRANTS: string[] = [
   'finance_statements', 'residual_per_sub', 'account_trends', 'company_valuation',
 ]
 
@@ -373,9 +393,8 @@ export function hasDataGrant(perms: Permissions, key: string): boolean {
   return false
 }
 
-/** THE finance keys, in the order the Account module's own gate tries them: holding ANY one of a
- *  page's keys opens it, so a role granted only `residual_per_sub` still reaches that one report
- *  without being handed the whole module. */
+/** Holding ANY one of a page's keys opens it, so a role granted only `residual_per_sub` still
+ *  reaches that one report without being handed the whole module. */
 export function hasAnyDataGrant(perms: Permissions, keys: string[]): boolean {
   return keys.some(k => hasDataGrant(perms, k))
 }

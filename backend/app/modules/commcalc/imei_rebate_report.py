@@ -781,6 +781,9 @@ def window_note(window, lag_months):
 GRANT_KEY = "imei_rebates"
 
 
+from app.core import data_grant as _dg   # noqa: E402  THE home of the grant rule
+
+
 def imei_rebates_allowed(caller):
     """Gate the WHOLE REPORT. DEFAULT-CLOSED, grantable via the DATA_GRANTS 'imei_rebates' key — the
     same resolution SHAPE as `device_history.device_commission_allowed`, applied one level up: there it
@@ -789,7 +792,7 @@ def imei_rebates_allowed(caller):
     restricted, not just the dollars). Mirrors the frontend `hasDataGrant(perms, 'imei_rebates')`.
 
     PURE over an already-resolved caller dict (no DB, no HTTP) so it is unit-provable:
-      super_admin / perms.scope == 'all' / role == 'admin'          -> allow
+      super_admin / role=='admin'          -> allow
       'imei_rebates' in perms.modules, or perms.data.imei_rebates truthy -> allow
       else (including caller=None, i.e. an unresolvable token)      -> DENY
 
@@ -797,15 +800,7 @@ def imei_rebates_allowed(caller):
     `_can_view_carrier_residual` check, which nulls every $ when the tenant runs residual visibility
     'permissioned'. Two gates, two questions: "may you open this report" and "may you see its dollars".
     """
-    if not caller:
-        return False
-    if caller.get("super_admin"):
-        return True
-    perms = caller.get("perms") or {}
-    if (perms.get("scope") == "all") or ((caller.get("role") or "").lower() == "admin"):
-        return True
-    if GRANT_KEY in (perms.get("modules") or []):
-        return True
-    if bool((perms.get("data") or {}).get(GRANT_KEY)):
-        return True
-    return False
+    # ★ SCOPE IS NEVER A GRANT ★ — one home, `app/core/data_grant.holds` (index §CORE-83).
+    # Dereferenced, never re-implemented: this fold used to carry its own copy, and the copy
+    # read `perms.scope == 'all'` as a permission while this docstring promised it did not.
+    return _dg.holds(caller, GRANT_KEY)
