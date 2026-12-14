@@ -85,6 +85,10 @@ import calendar
 import datetime as _dt
 
 from app.modules.commcalc.calculator import safe_float
+# MODULE SCOPE, as every other registered caller of the device-vocabulary fact has it:
+# this home imports nothing from commcalc at module scope, so there is no cycle to dodge,
+# and harness_demand_projection's D check reads the import at the start of a line.
+from app.modules.commcalc import device_vocabulary as _dv
 
 _HOUSE_ORG = "00000000-0000-0000-0000-000000000001"
 _MONTHS = {m: i for i, m in enumerate(calendar.month_name) if m}
@@ -599,7 +603,6 @@ def _box_class_line_hints(client, org_id, want):
     if not want:
         return {}
     try:
-        from app.modules.commcalc import device_vocabulary as _dv
         from app.modules.commcalc import installment_category as _ic
     except Exception:
         return {}
