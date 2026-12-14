@@ -124,7 +124,7 @@ class TestTheWordsAreTheHandoutsOwn:
         another on the statement."""
         _out, ad = served(db)
         plans, _ready = CE._load_plans(db, ORG)
-        declared = PS.build_doc(plans, plan_id="p1")["plans"][0]
+        declared = PS.build_doc(plans, plan_id="p1", as_of=None)["plans"][0]
         by_id = {i["rule_id"]: i for i in declared["pay_items"] + declared["no_pay_items"]}
         for item in ad["items"]:
             src = by_id[item["rule_id"]]

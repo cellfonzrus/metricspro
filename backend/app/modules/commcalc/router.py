@@ -22631,7 +22631,8 @@ def payout_structure_document(fmt: str = "pdf", plan_id: str = "", period: str =
 
     fmt=pdf (default) downloads it; fmt=json returns the SAME document model so an on-screen preview and
     the PDF can never disagree. `plan_id` renders a single plan as a per-team handout (plan engine only).
-    `period` picks the `payout_config` row to describe (Boost engine only; defaults to the current month).
+    `period` is the month the document answers for: it picks the `payout_config` row to describe (Boost
+    engine), and bounds the plan DATE WINDOW question (plan engine). Omitted, both answer for today.
 
     WHY THE ENGINE IS RESOLVED HERE (owner directive 2026-10-05). This endpoint used to assume the
     Commission Plans engine and raise 400 for anyone else. A Boost tenant has NO plan rows at all
@@ -22683,8 +22684,19 @@ def payout_structure_document(fmt: str = "pdf", plan_id: str = "", period: str =
         _scheds, _ilines = sale_installment_engine._load_schedules(client, org_id)
     except Exception:
         _scheds, _ilines = [], {}
+    # ★ WHICH DAY THIS DOCUMENT ANSWERS FOR (payout_structure trap ⑤, index §COMMCALC-113). A plan
+    # carries a date window as well as a switch, and a retired plan is LEFT SWITCHED ON so its accrued
+    # installments pay to term — so `is_active` alone described retired plans as still paying. `period`
+    # was already accepted here (the Boost branch above describes that month's config); the plan branch
+    # now honours it too, so "show me November's structure" answers from November. With no period the
+    # document answers for TODAY, which is what its own "Effective as configured on …" line says.
+    # `period_as_of` is the one home — it returns None for a period that names no month, which restores
+    # the undated document rather than guessing a date (index §CORE-66).
+    _doc_as_of = (commission_engine.period_as_of(period)[0] if (period or "").strip()
+                  else _date.today().isoformat())
     doc = _ps.build_doc(plans, tenant_name=tenant, gate_cfg=gate_cfg, exclusions=exclusions,
-                        plan_id=(plan_id or None), schedules=_scheds, installment_lines=_ilines)
+                        plan_id=(plan_id or None), schedules=_scheds, installment_lines=_ilines,
+                        as_of=_doc_as_of)
     if (fmt or "pdf").strip().lower() == "json":
         return doc
     return Response(content=_ps.render_pdf(doc), media_type="application/pdf",

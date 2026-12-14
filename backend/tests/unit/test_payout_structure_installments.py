@@ -81,20 +81,20 @@ def test_an_unknown_gate_mode_does_not_promise_the_money():
 
 
 def test_a_zero_rule_the_schedule_covers_says_the_pay_arrives_later():
-    after = ps.build_doc([PLAN], schedules=[SCHED], installment_lines=LINES)
+    after = ps.build_doc([PLAN], schedules=[SCHED], installment_lines=LINES, as_of=None)
     assert "pays these sales over several months" in _why(after, "Activation")
 
 
 def test_a_zero_rule_the_schedule_does_not_cover_keeps_its_honest_sentence():
     """CONSERVATIVE BY DESIGN. Over-promising pay is the dangerous direction, so an unproven
     overlap must not be excused."""
-    after = ps.build_doc([PLAN], schedules=[SCHED], installment_lines=LINES)
+    after = ps.build_doc([PLAN], schedules=[SCHED], installment_lines=LINES, as_of=None)
     assert _why(after, "Upgrade") == "Currently set to zero — earns no incentive."
 
 
 def test_an_all_zero_schedule_cannot_excuse_a_zero_rule():
     zero_lines = {"s1": [dict(LINES["s1"][1], month_index=i) for i in (1, 2, 3)]}
-    after = ps.build_doc([PLAN], schedules=[SCHED], installment_lines=zero_lines)
+    after = ps.build_doc([PLAN], schedules=[SCHED], installment_lines=zero_lines, as_of=None)
     assert _why(after, "Activation") == "Currently set to zero — earns no incentive."
 
 
@@ -128,21 +128,21 @@ def test_the_effective_window_is_stated_and_sale_periods_win():
 
 def test_a_tenant_with_no_schedule_gets_the_document_it_got_before():
     """The multi-tenant guarantee: a tenant that configures no schedule is byte-identical."""
-    assert ps.build_doc([PLAN], generated_at="x") == \
-        ps.build_doc([PLAN], schedules=[], installment_lines={}, generated_at="x")
+    assert ps.build_doc([PLAN], generated_at="x", as_of=None) == \
+        ps.build_doc([PLAN], schedules=[], installment_lines={}, generated_at="x", as_of=None)
 
 
 def test_a_plan_paid_only_through_its_schedule_is_not_warned_as_paying_nothing():
     only = dict(PLAN, rules=[ACT0])
-    warned = ps.build_doc([only], schedules=[SCHED], installment_lines=LINES)["plans"][0]["warnings"]
+    warned = ps.build_doc([only], schedules=[SCHED], installment_lines=LINES, as_of=None)["plans"][0]["warnings"]
     assert not any("currently pay" in w for w in warned)
-    assert any("currently pay" in w for w in ps.build_doc([only])["plans"][0]["warnings"])
+    assert any("currently pay" in w for w in ps.build_doc([only], as_of=None)["plans"][0]["warnings"])
 
 
 def test_the_explainer_mentions_multi_month_pay_only_when_a_plan_has_it():
     with_s = " ".join(ps.build_doc([PLAN], schedules=[SCHED],
-                                   installment_lines=LINES)["how_it_works"]).lower()
-    without = " ".join(ps.build_doc([PLAN])["how_it_works"]).lower()
+                                   installment_lines=LINES, as_of=None)["how_it_works"]).lower()
+    without = " ".join(ps.build_doc([PLAN], as_of=None)["how_it_works"]).lower()
     assert "paid over several months" in with_s
     assert "paid over several months" not in without
 
@@ -167,6 +167,6 @@ def test_the_boost_document_carries_the_key_empty():
 
 
 def test_the_internal_rule_handle_never_reaches_the_model():
-    doc = ps.build_doc([PLAN], schedules=[SCHED], installment_lines=LINES)
+    doc = ps.build_doc([PLAN], schedules=[SCHED], installment_lines=LINES, as_of=None)
     for item in doc["plans"][0]["no_pay_items"]:
         assert "_rule" not in item

@@ -235,6 +235,7 @@ Primary code homes:
 | COMMCALC-110 | **A row's dispatch kind is not its identity** | *"should not be showing in cellfonz rus as it is boost"* (owner 2026-12-08), with a VidaPay sign-in URL pasted above it. Measured before anything was written: **not a VidaPay bug and not a gating bug** — `connector_registry.scope_of(client, <Cellfonz>, "vidapay")` already answers `applies False, miss "carrier"`, because that tenant declares `boost` and the house `vidapay` row is scoped to `total`. The card showed because the `connector_instances` row the page renders carries `sweep_kind = "manual"` — the placeholder `POST /commcalc/connectors` defaults to — and the list asked the registry about THAT (`_connector_scope(sctx, c.get('sweep_kind'))`). `manual` names no connector, so `scope` took its "a tenant-defined connector is never withheld" branch and drew the card in full: 2FA badge, Run now, report form. THE CLASS: `sweep_kind` answers *which puller runs this when it is due*, and for a hand-added login the honest answer is "none" — a different fact from *"this is not any connector we know"*. So **every** saved login on the placeholder kind escaped the POS / carrier scope it would otherwise be refused, whatever vendor's portal it pointed at, and the fact needed to identify it was already in the payload every caller held: each registry row carries its own `host`, as data, from the mig-1014 seed. One home `connector_registry.instance_connector` / `instance_slug` / `scope_for_instance` — the dispatch kind when it resolves (the dispatcher's own fact wins), else the row's OWN ADDRESS against the registry's hosts, with **no declaration, org, cap or posture read while identifying**, which is what makes it cross-tenant safe by construction. The address and not `vendor_name`, which is free text (production holds "Vida Pay" and "Viday Pay" for one portal) and would be a name fold standing in for an identity. THREE siblings fixed in the same change: the Connectors list, `tenant_readiness.integrations`, and the Upload wizard — which re-derived it in the BROWSER from `sweep_kind` and now reads `connector_scope` off the row through `lib/connectors.instanceAllowed`. DISPATCH IS UNTOUCHED (`_sweep_registry()` still dispatches on `sweep_kind`; a `manual` row still runs nothing), and a not-applicable row is still LISTED, collapsed to one line that says so (owner 2026-09-21) — identifying it correctly is what makes that sentence reachable. Locks `harness_connector_instance_identity.py` (45) and `tests/integration/test_a_saved_login_is_identified_by_its_own_address.py` (8). |
 | COMMCALC-114 | **★ PRODUCTIVITY IS MEASURED PER HOUR THE PERSON WAS SCHEDULED, AGAINST THEIR OWN TARGET, AND PEOPLE ARE RANKED — NOT SPELLINGS ★** | *"i need a productivity report per hour the employee has been schduled and their assigned targets vs what they have achieved and a stack ranker for all companies"* (owner 2026-12-09). The report EXISTED — `/commcalc/productivity`, three tabs, output per hour and a weighted stack ranking since §10 — and three things about it were wrong, each measured on live November 2026 data before a line was written. (1) **ITS DENOMINATOR WAS THE CLOCK.** Punch hours against published scheduled hours, tenant by tenant: 4,921.3 / 5,519.2, 3,650.9 / 4,058.0, 356.0 / 543.0 and **0.0 / 17.0** — one tenant publishes shifts and holds NOT ONE punch row, so this report answered that whole tenant with a plausible blank instead of saying it could not measure anybody. The 2026-10-30 directive's own class, and the platform's STATED rule is the schedule: §COMMCALC-89's targets and §COMMCALC-87's commission tier are both proportional to it. So `hours_basis` is a REQUIRED keyword argument, it reaches every row, every total, the export headers and the drill-down's provenance, and the two bases are never blended. (2) **THE TARGET IT SHOWED A PERSON WAS THEIR STORE'S**, from `_prod_targets_by_code`, pinned onto every rep of that store — so a rep on 30 scheduled hours and a rep on 100 at ONE store read identically, which is precisely what the hours-proportional USP exists to prevent. The per-person goal already had a home and had simply never reached this report: the rankings endpoint now AWAITS `GET /targets/{period}/summary`, the one place a store baseline is divided between its people (`rep_target_breakdown` → `proportional_split`), and apportions nothing of its own. (3) **IT RANKED SPELLINGS.** Rows were keyed by one canonicalised spelling, so a person at seven stores or under two spellings ranked more than once — the §COMMCALC-76.11 class, where 84 rows named 40 people. `fold_to_people` / `fold_store_keys` take the fold as a REQUIRED argument and the router hands over `core/person_identity.people`; this layer owns no matcher. A RATE IS RE-DERIVED FROM THE SUMMED PARTS, never averaged, through one implementation (`derive_rates`) the rep row and the person row both pass through — averaging per-store rates weights a four-hour Saturday like a 160-hour month. Throughout, NOT MEASURED ≠ ZERO: an absent hours row is `None` and its person is NAMED on `hours_unmeasured`, a person with no apportioned goal gets no attainment rather than 0%, and a MEASURED zero-hour row is told apart from both — which the old `hours <= 0` flag could not do, because it read an absent key as 0.0. Defaults in CODE, so a tenant that has seeded nothing still sees all of it. Locks `harness_rep_productivity_rank.py` (79), `tests/unit/test_productivity_per_scheduled_hour.py` (11), `tests/integration/test_productivity_per_scheduled_hour_endpoint.py` (31, every assertion over THREE tenants including the no-punch one). No migration, no money path touched. |
 | COMMCALC-115 | **A declaration nobody measures against the feed is not a declaration** | *"we need to get how the phones ar currently being reportedon other companies before we don any change and build that into the mapping tool rather than hard code them"* (owner 2026-12-09). MEASURED FIRST, on all four tenants, read-only. "Is this line a phone / a box" matched each company's declared `accessory_config.box_departments` values against ONE HARD-WIRED ROW FIELD, the POS `department` column (mig 218). That is a house assumption about every company's FEED SHAPE and it is false: **Vzone's feed is a carrier price sheet, all 57,153 rows carry the single department value `Activations (Price Sheet)`, and its devices are named in a `>>`-delimited CATEGORY PATH.** Its declaration was a verbatim COPY of the house's three POS labels, so it matched ZERO rows and **3,805 real phone lines worth $3,854,265.89 read as "no phone sold", in silence.** The ONE DEVICE CLASSIFIER (§6n) already named every one of those lines correctly — phone / tablet / watch, and nothing for rate plans, financing rows and BYOD — so only the department gate threw the answer away before the classifier ever ran. A department list cannot express that company at all. **THE CLASS, and why `box_departments_declared` (§COMMCALC-49.10) could not catch it: Vzone HAD a declaration, so `basis == DECLARED` passed and every surface trusted it.** Presence of a mapping is not evidence it works, and zero is a plausible-looking answer. TWO FACTS NOW, both declared and both dereferenced: WHICH FIELD (`accessory_config.box_gate_field` / `box_gate_op`, mig `1154`, resolved in `router._accessory_config` beside the values, allowlisted by `device_vocabulary.GATE_FIELDS` / `GATE_OPS` and REFUSED rather than stored when undeclarable), and WHAT IT ACTUALLY MATCHES (`device_vocabulary.measure_fit`, rendered live on the Classification screen over `GET /commcalc/box-gate-fit`, so a dead mapping cannot be SAVED in silence; `matched is None` is UNMEASURABLE and not a fit of zero). The gate is one synthetic rule through the classifier's OWN matcher (`installment_category.line_matches`, extracted here) so there is no second field extractor; `is_box_department` is now ONE CASE of `is_box_line` and every existing box count is byte-identical. RULE TWO: the VALUES stay the company's own words with no default, the FIELD is a platform column name, which is why a house resolution is permitted for one and not the other. **NO FIGURE MOVES ON MERGE** — every column defaults to today's behaviour. Verified against all 57,153 live Vzone rows: 0 → **4,246** boxes (3,805 phones + 441 tablets) on the narrow declaration, which also avoids the §59.8 BYOD double-count that the broad `Cellular Equipment` declaration would trip (626 BYOD lines). Vzone's only plan has no per-box rate and no productivity multiplier, so **no pay moves**; the one plan whose pay does ride on boxes already declares correctly. Locks `harness_box_gate.py` (35, three negative controls proven), `tests/unit/test_a_box_declaration_names_its_own_field.py` (14) and `tests/integration/test_a_box_declaration_names_its_own_field_endpoint.py` (9). |
+| COMMCALC-123 | **A plan that is SWITCHED ON is not a plan that PAYS — the employee-facing document was the fifth home of “which plan pays”** | *"i was just cheking the active comision structure it has a double dipping for sales reps, there shoudl be only one plan - LuxeLink Performance Plan … These are discontinued - NY / Luxelink Comp and Total Employee Comp Chicago"* (owner 2026-12-14). MEASURED FIRST, read-only, on all four tenants. **NO REP WAS EVER PAID TWICE and no past month needs restating**: LuxeLink's two retired rep plans already carry `effective_to='2026-11-30'` (the 2026-12-07 cutover) and `router._resolve_plan_by_rep` for December 2026 returns **35 reps on `LuxeLink Performance Plan`, 1 DM, 0 on either retired plan**; the installment engine resolves each sale by **its own date**, so an accrued 3MR month still pays under the plan that earned it and a December sale is matched only by the new plan's 50/0/50. **THE DOUBLE DIP WAS IN THE DOCUMENT** — the one employees read as policy, which is the dangerous direction. `payout_structure.build_doc` asked `is_active` and **never the date**, so the PDF printed all five plans with their full rate tables. **THE CLASS: §COMMCALC-113 taught the four plan-SELECTION paths `plan_in_force`; the DOCUMENT was not one of them because it selects nothing, so it was the last surface answering with the switch alone — and `is_active` is not half the question here, it is reliably the WRONG one, because OWNER DIRECTIVE 2026-11-30 ruling 4 requires a retired plan to stay switched ON so its accrued installments pay to term.** The better a tenant follows the cutover procedure, the more certainly its document mislead. **ONE HOME, DEREFERENCED, NEVER COPIED**: `build_doc` now takes a **required keyword-only `as_of`** and asks `commission_engine.plan_governs_date` — the same predicate the resolver, the exec-MTD override and the installment engine ask. A plan outside its window is **REPORTED in `retired_plans`, never silently dropped** (a rep with months still to come must be told which plan services them), with no rates restated so it cannot read as a second structure. The endpoint's existing `period` argument now bounds the plan branch too (`period_as_of`), so “show me November's structure” answers from November. **THE SIBLING ON THE SCREEN**: every Incentive Plans row showed only “inactive”, so a correctly retired plan looked live — one home `frontend/src/lib/plan-window.ts` (`planWindow` / `plansInForce`), read by the plan row and the plan picker. **MEASURED LIVE AFTER THE FIX, all four tenants**: LuxeLink December → 3 plans + 2 reported retired (was 5), November → the old two + the manager plans and the new plan reported as not started (**the control that matters as much as the fix**), Cellfonz (Boost engine) / NY LOGISTICS (0 plans) / Vzone (1 undated plan) **unchanged**. Locks: `harness_payout_structure.py` section L (16 checks — `as_of` is keyword-only with NO default, an AST walk forbids a second `effective_*` comparison in the module, and a sweep fails the build if any shipped caller stops passing it, each with a negative control), `frontend/prove_plan_window.mjs` (30, drives the real module), `tests/unit/test_payout_structure_dated_plans.py` (15) and `tests/integration/test_payout_structure_dated_plans_endpoint.py` (8). **No migration, no data change, no money moves.** |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -28331,6 +28332,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-120 | commcalc |
 | COMMCALC-121 | commcalc |
 | COMMCALC-122 | commcalc |
+| COMMCALC-123 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -67594,6 +67596,138 @@ the mechanism this section has to bound) § §COMMCALC-01 (which record says a t
 §COMMCALC-86 (a policy stored per period) § §76.4a (the daily incentive's payable attributes) §
 §69.7 (the owner must be able to spell a ruling) § §19.36 (rendered copy never names a migration) §
 §4b.1 (any-subset column reads) § §CORE-01.5 (the section register).
+
+
+## §COMMCALC-123. A PLAN THAT IS SWITCHED ON IS NOT A PLAN THAT PAYS — the document was the fifth home of "which plan pays" (owner 2026-12-14)
+
+Owner, verbatim: *"i was just cheking the active comision structure it has a double dipping for sales
+reps, there shoudl be only one plan - LuxeLink Performance Plan … These are discontinued - NY /
+Luxelink Comp and Total Employee Comp Chicago, correct the assigment of teh this plan if it exisdts
+and correct the pdf"*, with the generated Payout Structure PDF attached.
+
+### §COMMCALC-123.1 WHAT WAS MEASURED FIRST — and what was NOT wrong
+
+Read-only, production, 2026-12-14, before anything was changed. **The money was already right.**
+
+| plan | `is_active` | `effective_from` | `effective_to` | assignments |
+|---|---|---|---|---|
+| `LuxeLink Performance Plan` | true | **2026-12-01** | — | 1 × `default` |
+| `NY / Luxelink Comp` | true | — | **2026-11-30** | 1 × `market` |
+| `Total Employee Comp Chicago` | true | — | **2026-11-30** | 36 × `employee`, 1 × `market` |
+| `Total Comp DM` | true | — | — | 2 × `employee` |
+| `Total Comp Sales manager` | true | — | — | 1 × `employee` |
+
+Run through the path that actually pays — `router._resolve_plan_by_rep`, the one home both the full
+run and `/recompute-rep` use (§COMMCALC-113 names running anything else as an incomplete check):
+
+- **December 2026: 35 reps → `LuxeLink Performance Plan`, 1 → `Total Comp DM`, 0 on either retired
+  plan**, $3,454.66.
+- **November 2026: 18 Chicago / 15 NY / 1 DM, $14,998.39 — unchanged.** The control.
+
+And the deferred half cannot double either: `sale_installment_engine` resolves each line with
+**`_sale_as_of(line, sale_period)`** — the SALE'S own date — and then matches only
+`sched.plan_id == plan.id`, so an accrued 3MR month keeps paying under the plan that earned it while
+a December sale is matched only by the new plan's 50/0/50. **No rep was ever paid twice and no past
+month needs restating.**
+
+### §COMMCALC-123.2 THE CLASS, NAMED BEFORE FIXING
+
+**The double dip was in the DOCUMENT** — the one surface employees read as policy, which is the
+dangerous direction for this defect to run. `payout_structure.build_doc` read `is_active` (to sort
+and label) and **never `effective_from` / `effective_to`**, so the PDF printed all five plans with
+their full rate tables: a Chicago rep read 17.5% on accessories AND 8/12/16% banded, both as live.
+
+§COMMCALC-113 found FOUR plan-SELECTION paths and taught them `plan_in_force`. **The document was not
+one of the four, because it selects nothing — it only describes.** It was therefore the last home of
+"which plan pays this tenant", and the only one still answering with the switch alone.
+
+**`is_active` is not half of the question here, it is reliably the WRONG one.** OWNER DIRECTIVE
+2026-11-30 (ruling 4) requires a retired plan to be LEFT SWITCHED ON so its accrued multi-month
+installments pay to term — **dating it is how it stops taking new work**. So the better a tenant
+follows the cutover procedure, the more certainly its document misleads. That is why this hid for a
+week after the cutover verified clean.
+
+### §COMMCALC-123.3 ONE HOME, DEREFERENCED, NEVER COPIED
+
+- `payout_structure.build_doc(..., *, as_of)` — **required, keyword-only, no default**. The root
+  cause §COMMCALC-113 names was a question that was UNASKABLE (`as_of` lived as a local inside
+  `preview`), so a caller that has not asked the date must not be able to answer. `None` is an
+  explicit "not a dated question" and restores the pre-fix document byte-for-byte.
+- The predicate is **`commission_engine.plan_governs_date`** — imported, not re-written. The window
+  is inclusive at both ends and a malformed date is NO BOUND, because refusing to describe a plan
+  over a bad config string is the silent cut this area exists to refuse.
+- **`is_active` is deliberately NOT part of the window test.** A paused plan is still listed, last
+  and labelled, because an employee assigned to one has to see why they earn nothing. Two questions,
+  two answers.
+- A plan outside its window is **REPORTED in `retired_plans`**, never silently dropped: `{name,
+  starts, ends, why}` and **no rates**, rendered as a short "Plans not in effect on this date" table.
+  A rep moved off a retired plan still receives its accrued installments — the whole reason it is
+  left switched on — and a plan about to start governs their next month. Both are facts they act on.
+  Carrying no rates is what keeps it from reading as a second structure.
+- The endpoint's existing `period` argument now bounds the plan branch as well as the Boost branch,
+  through **`commission_engine.period_as_of`**, so the Settings screen's "download for this month"
+  answers from that month. With no period the document answers for today, which is what its own
+  *"Effective as configured on …"* line already said.
+- `commission_drilldown._as_declared` already took `period` and did not use it; the declaration a
+  rep's statement is laid against is now the one in force **for that period**.
+
+### §COMMCALC-123.4 THE SIBLING ON THE SCREEN
+
+Every place the Incentive Plans screen named a plan showed `inactive` or nothing, so a **correctly
+retired plan was indistinguishable from a live one** — which is why the owner read the configuration
+as a double dip in the first place. One home `frontend/src/lib/plan-window.ts`:
+
+- `planWindow(plan, asOf)` → `{state: 'live'|'ended'|'not_started'|'off', inForce, label, detail}`.
+  **The DATE is reported before the switch**, deliberately: a retired plan is left switched on on
+  purpose, so `ended` is the fact, and `off` is reserved for a plan paused by hand inside its window.
+- `plansInForce(plans, asOf)` — the honest answer to "which plans are active".
+- Read by the plan row and the plan picker's sublabel; the page keeps no comparison of its own, which
+  `prove_plan_window.mjs` §F asserts over comment-stripped source (`//` lines before `/* */` blocks).
+
+### §COMMCALC-123.5 MEASURED LIVE AFTER THE FIX — every tenant
+
+| tenant | engine | before | after |
+|---|---|---|---|
+| Luxelink Wireless LLC | plan | **5 plans, all with rates** | **3 plans + 2 reported retired** |
+| Cellfonz R Us | Boost | 1 (`Boost commission — December 2026`) | unchanged |
+| NY LOGISTICS | plan | 0 plans | unchanged |
+| Vzone | plan | 1 (`Flat Comission`, undated) | unchanged |
+
+And the control, on the same tenant: **asked about November 2026 the document gives the OPPOSITE
+answer** — `NY / Luxelink Comp` + `Total Employee Comp Chicago` + the manager plans pay, and
+`LuxeLink Performance Plan` is reported as not started until 2026-12-01. A filter that always hid the
+old plans would pass the December assertion and be exactly as wrong.
+
+The regenerated LuxeLink PDF went from 4 pages to 3: the Performance Plan, `Total Comp DM`,
+`Total Comp Sales manager`, then the two retired plans named with their end date and no rates.
+
+### §COMMCALC-123.6 THE LOCK — it cannot un-wire
+
+- `backend/harness_payout_structure.py` **section L (16 checks)**: the two answers and the November
+  control; inclusive ends; an undated plan on every date; `inspect.signature` asserts `as_of` is
+  **keyword-only with no default**; an **AST walk** forbids any `Compare` node in the module with an
+  `effective_*` lookup on either side (a text search would be fooled by the docstring that names the
+  columns); and a walk of every `.py` under `app/` **fails the build if any shipped `build_doc` call
+  stops passing `as_of=`**. Each has its own negative control, and L1/L5 were proven to go red by
+  disabling the filter.
+- `frontend/prove_plan_window.mjs` (30 checks) drives the real `src/lib/plan-window.ts` through
+  `ts_import.mjs`; CI job **"Plan window proof"**.
+- `backend/tests/unit/test_payout_structure_dated_plans.py` (15) and
+  `backend/tests/integration/test_payout_structure_dated_plans_endpoint.py` (8, two tenant shapes,
+  including the cross-tenant assertion that neither tenant's plans reach the other's document).
+
+**NO MIGRATION, NO DATA CHANGE, NO MONEY MOVES.** The plan rows were already dated correctly; the
+assignments on the retired plans are inert because `_resolve_plan_for` evaluates the window per plan
+**before** any assignment is considered, so nothing had to be deleted (§COMMCALC-113 records the same
+finding for the cutover).
+
+### §COMMCALC-123.7 STILL OPEN, FOR THE OWNER
+
+`Total Comp DM` and `Total Comp Sales manager` carry **no date window on purpose** — dating them
+would drop their three managers onto the rep plan through its `default`-scope assignment — so they
+remain in the document beside the Performance Plan. They pay managers, not sales reps. If the
+intention is that the document show the rep plan alone, the managers need either an employee-scope
+assignment on a dated replacement or a decision to retire those plans too.
 
 ## §CORE-79 AN AUDITED ROW NAMES THE REAL HUMAN (access probe run 347, 2026-12-12)
 
