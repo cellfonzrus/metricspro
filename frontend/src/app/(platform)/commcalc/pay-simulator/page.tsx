@@ -12,6 +12,7 @@
 // formula in the browser.
 import { usePeriod } from '@/lib/period-context'
 import PaySimulator from './_components/PaySimulator'
+import PayGoal from './_components/PayGoal'
 
 export default function PaySimulatorPage() {
   const { period } = usePeriod()
@@ -27,6 +28,20 @@ export default function PaySimulatorPage() {
       </div>
       <div className="card" style={{ padding: 18 }}>
         <PaySimulator period={period} />
+      </div>
+
+      {/* THE SAME PLAN, READ BACKWARDS (owner 2026-12-14, index §COMMCALC-124). Above: type the units,
+          see the pay. Below: type the pay, see the units. One module, one set of declared items, one
+          engine — so the two halves can never quote different dollars for the same month. */}
+      <div style={{ marginTop: 18 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 2px' }}>🎯 Reach my goal</h2>
+        <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 13, margin: '0 0 12px' }}>
+          Say what you want to take home this month and see the ways to get there — built only from the
+          items your own plan pays on, and priced by the same engine that pays you.
+        </p>
+        <div className="card" style={{ padding: 18 }}>
+          <PayGoal period={period} />
+        </div>
       </div>
     </div>
   )

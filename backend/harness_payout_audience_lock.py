@@ -121,7 +121,7 @@ MANAGER_ONLY = {"carrier_vs_pay_report": "carrier_vs_pay", "get_discrepancy_resu
                 "get_phantom_payments": "pay_discrepancy", "run_discrepancy_check": "pay_discrepancy",
                 "list_discrepancy_appeals": "commission_discrepancy", "commission_device": "commission_device",
                 "commission_explain": "commission_explain_carrier"}
-HOME_DEFS = ("resolve", "is_paid_line", "employee_explain", "employee_rep_row", "employee_drill", "disallowed_fields",
+HOME_DEFS = ("resolve", "is_paid_line", "is_suppressed_line", "employee_explain", "employee_rep_row", "employee_drill", "disallowed_fields",
              "viewer_payload", "manager_only_label", "line_phone", "event_label", "stamp_line_identity",
              "rep_incentive_explain", "rep_incentive_row", "rep_incentive_drill", "rep_incentive_line",
              "carrier_view_allowed", "refusal_message", "carrier_fields_in")
@@ -315,7 +315,7 @@ def scan(be, fe, rbac=None, fe_all=None):
         if rel == HOME:
             continue
         code = py_code(src)
-        for fn in ("is_paid_line", "employee_explain", "employee_rep_row", "employee_drill", "rep_incentive_explain",
+        for fn in ("is_paid_line", "is_suppressed_line", "employee_explain", "employee_rep_row", "employee_drill", "rep_incentive_explain",
                    "rep_incentive_row", "rep_incentive_drill", "rep_incentive_line", "carrier_fields_in"):
             if re.search(r"^def\s+%s\s*\(" % fn, code, re.M):
                 v.append(("a", rel, "a second " + fn))
