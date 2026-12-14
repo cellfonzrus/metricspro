@@ -4,7 +4,7 @@ import { api } from '@/lib/client'
 import ReportShell from '@/components/ReportShell'
 
 // PER-UNIT SPIFFS — how many units each rep was paid for, and WHICH RECORD said so
-// (owner 2026-12-14, index §COMMCALC-125).
+// (owner 2026-12-14, index §COMMCALC-123).
 //
 // THE ONE THING THIS SCREEN MUST NOT DO IS PRINT A ZERO WHEN IT MEANS "NOBODY COULD ANSWER".
 // A per-unit spiff may be counted from the store's own sales report or from what the rep typed at

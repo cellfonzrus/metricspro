@@ -1,6 +1,6 @@
 """A per-unit spiff says WHICH RECORD counts its units, and falls back only when one cannot answer.
 
-OWNER ASK 2026-12-14 (index §COMMCALC-125): two new things join the commission mix at a flat rate a
+OWNER ASK 2026-12-14 (index §COMMCALC-123): two new things join the commission mix at a flat rate a
 unit, their per-person counts join the daily closing sheet, and — the sentence that decides this
 module — *"if tehre is no dataa vaialel in repporting then use teh one entered by the sales rep to
 calculate commision"*.

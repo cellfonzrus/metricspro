@@ -1447,7 +1447,7 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/incentive_shortfall.py': ('mc',),
             'app/modules/commcalc/metric_authority.py': ('_mc',),
             'app/modules/commcalc/pos_report_feed.py': ('_mc',),
-            # §COMMCALC-125 — `_cl_mc` is `_calc_inputs` folding the reps' own closing declarations
+            # §COMMCALC-123 — `_cl_mc` is `_calc_inputs` folding the reps' own closing declarations
             # per person with `by_employee`, so a per-unit spiff can be counted from them. A second
             # binding of the SAME home, never a second fold.
             'app/modules/commcalc/router.py': ('_cl_mc', '_mc'),
@@ -1523,7 +1523,7 @@ FACTS: dict[str, dict] = {
             'app/modules/closing/declared_feed_recon.py': ('_person',),
             'app/modules/closing/ops_chargebacks.py': ('_person_identity',),
             'app/modules/closing/router.py': ('_person_identity',),
-            # §COMMCALC-125 — the pay engine keys a rep's closing declarations on the house key,
+            # §COMMCALC-123 — the pay engine keys a rep's closing declarations on the house key,
             # because the roster and a closing line spell one person two ways.
             'app/modules/commcalc/calculator.py': ('_person',),
             'app/modules/commcalc/commission_drilldown.py': ('_person_identity',),
@@ -2489,7 +2489,7 @@ FACTS: dict[str, dict] = {
             # rewired in the same change, which is why it appears here for the first time.
             'app/modules/commcalc/achievement_bonus.py': ('_ct',),
             'app/modules/commcalc/kpi_gate.py': ('_ct',),
-            # §COMMCALC-125 — the THIRD optional stamp on `rep_commissions` (which record counted a
+            # §COMMCALC-123 — the THIRD optional stamp on `rep_commissions` (which record counted a
             # per-unit spiff). Same dereference, same reason: the drop is this home's, not a third
             # private "pop the key when the migration has not landed" loop.
             'app/modules/commcalc/spiff_units.py': ('_ct',),
