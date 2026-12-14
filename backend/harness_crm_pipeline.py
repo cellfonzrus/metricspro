@@ -408,7 +408,9 @@ REP_MONEY = {"perms": {"scope": "store", "data": {"customer_360": True, "custome
 check("J1 nobody (unauthenticated) is refused", not c360.customer_360_allowed(None))
 check("J2 a plain rep is refused by default", not c360.customer_360_allowed(REP))
 check("J3 super-admin passes", c360.customer_360_allowed(SUPER))
-check("J4 company-wide scope passes", c360.customer_360_allowed(ADMIN_SCOPE))
+# ★ RE-EXPRESSED, NOT LOOSENED (index §CORE-83) ★ — J4 pinned the defect: a reporting SPAN stood in
+# for the permission on a lookup whose own help text said "admin-only until granted".
+check("J4 a company-wide reporting scope does NOT pass", not c360.customer_360_allowed(ADMIN_SCOPE))
 check("J5 the data grant passes", c360.customer_360_allowed(REP_GRANTED))
 check("J6 the grant is honored under `modules` too", c360.customer_360_allowed(REP_MODULES))
 check("J7 a tenant can open the lookup to everyone",

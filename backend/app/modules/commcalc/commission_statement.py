@@ -60,23 +60,18 @@ from app.modules.commcalc.commission_ledger import CATEGORIES, CATEGORY_LABELS
 STATEMENT_HELD_GRANT = "statement_held"
 
 
+from app.core import data_grant as _dg   # noqa: E402  THE home of the grant rule
+
+
 def statement_held_allowed(caller):
     """True iff the caller may see the statement's held section. PURE over a resolved caller dict:
-      super_admin / perms.scope=='all' / role=='admin'                          -> allow
+      super_admin / role=='admin'                          -> allow
       'statement_held' in perms.modules, or perms.data.statement_held truthy    -> allow
       else (including an unresolvable/None caller)                              -> deny (default-closed)."""
-    if not caller:
-        return False
-    if caller.get("super_admin"):
-        return True
-    perms = caller.get("perms") or {}
-    if (perms.get("scope") == "all") or ((caller.get("role") or "").lower() == "admin"):
-        return True
-    if STATEMENT_HELD_GRANT in (perms.get("modules") or []):
-        return True
-    if bool((perms.get("data") or {}).get(STATEMENT_HELD_GRANT)):
-        return True
-    return False
+    # ★ SCOPE IS NEVER A GRANT ★ — one home, `app/core/data_grant.holds` (index §CORE-83).
+    # Dereferenced, never re-implemented: this fold used to carry its own copy, and the copy
+    # read `perms.scope == 'all'` as a permission while this docstring promised it did not.
+    return _dg.holds(caller, STATEMENT_HELD_GRANT)
 
 
 # ── plan component: the Commission-Plan rules that paid this rep this period ────────────────────────
