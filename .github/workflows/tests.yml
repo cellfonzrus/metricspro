@@ -1191,6 +1191,14 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_pay_sim_actuals_basis.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_pay_goal
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_pay_goal.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_pay_goal_lock
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_pay_goal_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_payroll_data_flow
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
