@@ -1183,22 +1183,37 @@ def current_actuals(client, org_id, period, plan, rep_name):
     return out
 
 
-def _suppression_of(rule_breakdown):
+def _suppression_of(rule_breakdown, *, tier_multiplier):
     """{deferred_amount, suppressed_lines, suppressed_reason} for ONE rule, read off the ENGINE's own
-    per-line detail. Adds nothing and decides nothing: `would_have_paid` is the engine's pre-gate
-    figure and `suppressed_reason` is the engine's own sentence.
+    per-line detail. Decides nothing: `would_have_paid` is the engine's own figure and
+    `suppressed_reason` is the engine's own sentence.
 
     WHY THIS EXISTS. `payout: 0.00` has two completely different meanings — "this rule earned you
     nothing" and "this rule earned you money that is paid on a schedule rather than at the sale" —
     and every surface that reported only `payout` said the first when it meant the second.
+
+    ★ `would_have_paid` IS A PRE-TIER FIGURE, and the rep is not paid pre-tier. A rule's dollars are
+    scaled by the rep's multiplier ONLY when that rule is `tiered` — the same rule
+    `commission_engine.accessory_slice`, `plan_line_earned.earned_index` and `earnings_as_declared`
+    each apply to the dollars they report. Summing the raw column overstated every tiered rule's
+    "paid later" figure by the whole tier discount: on the one live tenant with a deferring
+    schedule, 19 of 34 November reps sit at x0.75, so a third too much. TOO BIG is the dangerous
+    direction, because this is the number a rep decides their month on.
+
+    `tier_multiplier` is REQUIRED keyword-only: a caller that has not asked the engine what this
+    rep's multiplier is must not be able to answer what a suppressed line earned. An absent or zero
+    multiplier means "nothing tiered this rep" and is read as 1.0, NEVER as zero dollars —
+    the engine itself writes 1.0 for such a rep.
     """
+    mult = safe_float(tier_multiplier) or 1.0
+    scale = mult if (rule_breakdown or {}).get("tiered") else 1.0
     lines = (rule_breakdown or {}).get("lines") or []
     amount, count, reason = 0.0, 0, None
     for ln in lines:
         if not (ln.get("suppressed") or ln.get("suppressed_by")):
             continue
         count += 1
-        amount += safe_float(ln.get("would_have_paid"))
+        amount += safe_float(ln.get("would_have_paid")) * scale
         if reason is None:
             reason = ln.get("suppressed_reason") or ln.get("suppressed_by")
     return {"deferred_amount": round(amount, 2), "suppressed_lines": count,
@@ -1308,7 +1323,9 @@ def simulate(client, org_id, period, rep_name, store, market, inputs, *, plan=No
                             "matched_lines": rb.get("matched_lines"),
                             "qualifying_units": rb.get("qualifying_units"),
                             "payout": rb.get("payout")},
-                           **_suppression_of(rb))
+                           # The rep's OWN multiplier, off the engine's own row — see
+                           # `_suppression_of`: `would_have_paid` is pre-tier.
+                           **_suppression_of(rb, tier_multiplier=row.get("tier_multiplier")))
                       for rb in (row.get("rules") or [])],
             # BOTH ENGINES, kept as separate named figures so nothing is double-counted downstream:
             # `total_payout` stays exactly what the plan rules pay (the number this page has always

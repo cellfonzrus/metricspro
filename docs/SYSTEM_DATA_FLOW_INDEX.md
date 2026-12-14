@@ -68402,12 +68402,33 @@ when the engine's own detail says it is worth $8, paid later. **That is the most
 this screen could say**, and it is the reason the measurement below is in the index rather than a
 shrug.
 
-`pay_simulator._suppression_of(rule_breakdown)` rolls the engine's own per-line detail into
-`{deferred_amount, suppressed_lines, suppressed_reason}` per rule — it adds nothing and decides
-nothing. `pay_goal._deferred_of` reads it as a DELTA (both ends from the same run) and every item row
-carries `deferred_value` + `deferred_reason` beside `unit_value`.
+`pay_simulator._suppression_of(rule_breakdown, *, tier_multiplier)` rolls the engine's own per-line
+detail into `{deferred_amount, suppressed_lines, suppressed_reason}` per rule — it decides nothing.
+`pay_goal._deferred_of` reads it as a DELTA (both ends from the same run) and every item row carries
+`deferred_value` + `deferred_reason` beside `unit_value`.
 
-**Two invariants, both tested:**
+**★ `would_have_paid` IS A PRE-TIER FIGURE, and the rep is not paid pre-tier.** The first draft of
+this section summed the raw column, which overstated every tiered rule's "paid later" figure by the
+whole tier discount — see the measurement in §COMMCALC-124.6a. A rule's dollars are scaled by the
+rep's multiplier **only when that rule is `tiered`**, and `tier_multiplier` is therefore a REQUIRED
+keyword-only argument: a caller that has not asked the engine what this rep's multiplier is must not
+be able to answer what a suppressed line earned. An absent or zero multiplier reads as **1.0, never
+as zero dollars** — the engine itself writes 1.0 for a rep nothing tiered.
+
+**THE SIBLINGS, named not hidden.** That scaling rule had THREE private copies before this one, each
+applying it to the dollars it reports: `commission_engine.accessory_slice` (l.219),
+`plan_line_earned.earned_index` (l.291) and `earnings_as_declared` (§COMMCALC-117's single
+multiplication). It is a one-home candidate and is NOT factored here, deliberately: the engine is
+owned by the commission thread and `earnings_as_declared` carries an AST lock asserting exactly one
+multiplication, so moving it is its own change with its own lock walk. What ships instead is an
+**anti-divergence test** — `test_it_agrees_to_the_cent_with_plan_line_earned_over_one_payload` drives
+both readers over one engine-shaped payload and fails the build if they stop agreeing — plus
+`test_the_two_agree_on_scale_but_not_on_scope_and_that_is_deliberate`, which puts on the record that
+the SET of lines each reads differs on purpose (`plan_line_earned` answers only about instalment
+deferral; the simulator reports whatever the engine suppressed, under the engine's own reason,
+because a rep asking "why is this $0" is owed the answer whichever gate produced it).
+
+**Three invariants, all tested:**
 
 * **It is never folded into the pay.** This month's cheque and what a sale is worth over time are
   different questions; adding them overstates the cheque. A route may only close a cash gap with
@@ -68420,18 +68441,30 @@ carries `deferred_value` + `deferred_reason` beside `unit_value`.
 
 Run in-process against production, 2026-12-14 (read-only), org `854f6d7b-…`, December 2026, 36 reps:
 
-| rule | matched | paid at the sale | suppressed | `would_have_paid` |
-|---|---:|---:|---:|---:|
-| Accessories — banded 8/12/16% | 830 | **$4,291.90** | 0 | — |
-| Device box ($8) — phones | 292 | $0.00 | 292 | **$2,336.00** |
-| Home internet line ($4) | 113 | $0.00 | 113 | **$452.00** |
-| BYOD line ($4) | 130 | $0.00 | 130 | **$520.00** |
-| Tablet ($3) | 62 | $0.00 | 62 | **$186.00** |
-| Upgrade ($0) | 62 | $0.00 | 62 | $0.00 |
+Tier multipliers across the 36 reps: **23 at x0.75, 12 at x1.00, 1 at x1.15** — and every deferring
+rule is `tiered`, which is why the pre-tier column below is not the figure a rep is owed.
 
-**$3,579.22 paid at the sale across 36 reps, plus $3,494.00 deferred across 659 lines**, every one
-of them `suppressed_by: deferred_installments`. `box_vocabulary`: 4,546 lines, **482 in a box
+| rule | tiered | suppressed lines | `would_have_paid` (pre-tier) | **what the rep is owed** |
+|---|:--:|---:|---:|---:|
+| Device box ($8) — phones | yes | 294 | $2,352.00 | **$1,988.40** |
+| BYOD line ($4) | yes | 136 | $544.00 | **$450.80** |
+| Home internet line ($4) | yes | 115 | $460.00 | **$383.40** |
+| Tablet ($3) | yes | 64 | $192.00 | **$165.15** |
+| Upgrade ($0) | no | 62 | $0.00 | $0.00 |
+| Accessories — banded 8/12/16% | yes | 0 | — | — (paid at the sale) |
+
+**$3,642.92 paid at the sale across 36 reps, plus $2,987.75 deferred across 671 lines**, every one of
+them `suppressed_by: deferred_installments`. `box_vocabulary`: 4,546 lines, **482 in a box
 department** (294 phone, 115 home_internet, 64 tablet), **`basis: declared`**.
+
+> **★ THE SECOND CORRECTION: $3,494.00 WAS THE PRE-TIER FIGURE.** An earlier run of this same
+> measurement reported the raw `would_have_paid` sum, which this section quoted. The post-tier figure
+> on the same rows is **$560.25 lower** — 15.8% — because 23 of the 36 reps are paid at three quarters
+> and all four deferring rules are tiered. It was caught by the "Remove LuxeLink commission double
+> dipping" thread flagging the pre- vs post-tier distinction from its own November re-cost, not by any
+> check here: **a figure that is too BIG is the dangerous direction**, since it is the number a rep
+> decides their month on, and nothing about $3,494.00 looked wrong. The day's counts also moved (659
+> lines → 671) because December is still accruing; the split does not move.
 
 > **★ THE CORRECTION, LEFT IN ON PURPOSE.** This section's first draft reported the same $0 symptom
 > with the WRONG CAUSE: an earlier read of `declared_box_gate` answered **`basis: not_declared`,
