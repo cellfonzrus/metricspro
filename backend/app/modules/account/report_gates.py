@@ -38,6 +38,7 @@ everyone else gets the 403 / lock note (ship-safe, no half state).
 NOT MONEY-TOUCHING: no chart of accounts, booking rule, COGS rate, recon formula or billing plan is read
 or changed here, and no number moves. It only decides WHO MAY READ two already-computed reports.
 """
+from app.core import data_grant as _dg   # THE home of the grant rule
 from fastapi import HTTPException
 
 # ── grant keys (must stay identical to the rbac.ts DATA_GRANTS keys filed under NEEDS CORE) ─────────
@@ -80,30 +81,22 @@ REPORT_LABELS = {
 # untouched — they live in their own modules' gates.
 #
 # NOT A WIDENING: nothing that was refused becomes allowed. The only movement is refusal.
-SCOPE_IS_NEVER_A_GRANT = True
+# Reads the one home, so the module-level statement and the gate cannot disagree.
+SCOPE_IS_NEVER_A_GRANT = _dg.SCOPE_IS_NEVER_A_GRANT
 
 
 def grant_allowed(caller, key):
     """PURE over an already-resolved caller dict (no I/O, no globals) — the unit-testable core of the
     gate, exactly like `device_history.device_commission_allowed`:
-        super_admin / perms.scope=='all' / role=='admin'                 -> True
+        super_admin / role=='admin'                                      -> True
         `key` in perms.modules, or truthy perms.data[key]                -> True
         anything else (including caller=None)                            -> False
     `perms.modules` may be a list (backend seeds) or a dict (Roles UI writes) — `in` handles both."""
-    if not caller or not key:
-        return False
-    if caller.get("super_admin"):
-        return True
-    perms = caller.get("perms") or {}
-    # ★ SCOPE DELIBERATELY NOT READ ★ — see SCOPE_IS_NEVER_A_GRANT above. Only the role itself and an
-    # explicit grant pass; `perms.scope` is a reporting span and says nothing about permission.
-    if (caller.get("role") or "").strip().lower() == "admin":
-        return True
-    if key in (perms.get("modules") or []):
-        return True
-    if bool((perms.get("data") or {}).get(key)):
-        return True
-    return False
+    # ★ SCOPE DELIBERATELY NOT READ ★ — see SCOPE_IS_NEVER_A_GRANT above. §CORE-80 stated the rule
+    # here, for finance alone; the owner then asked for the product's other default-closed grants to
+    # be closed the same way, and eight private copies of this resolution is why that was a change
+    # and not a tick. The rule now has ONE home and this is its dereference (index §CORE-83).
+    return _dg.holds(caller, key)
 
 
 def any_grant_allowed(caller, keys):

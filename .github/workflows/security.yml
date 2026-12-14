@@ -125,6 +125,41 @@ jobs:
         with:
           extra_args: --only-verified
 
+  gitleaks:
+    # A second secret scanner beside trufflehog. trufflehog --only-verified reports a key only when
+    # it can prove the key still WORKS; gitleaks also catches key-shaped text — a revoked key, a
+    # private key block, a token for a service trufflehog cannot test.
+    #
+    # ENFORCING on the commits a pull request adds: a PR that introduces a secret fails. The rest
+    # of the history is scanned REPORT-ONLY on pushes to main and weekly: at introduction
+    # (2026-12-14) every historic hit reviewed was a deliberate fake (test fixtures, redaction
+    # harness inputs), a public value (the mobile Supabase anon JWT, reCAPTCHA site keys) or an
+    # identifier gitleaks mistakes for a key. A deliberate fake in a new commit is marked with a
+    # trailing `gitleaks:allow` comment on its line.
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: "8.30.0"
+      GITLEAKS_SHA256: "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e"
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Install gitleaks (pinned version, checksum verified)
+        run: |
+          curl -sSfL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar xzf gitleaks.tgz gitleaks && rm gitleaks.tgz
+      - name: gitleaks — the commits this pull request adds (enforcing)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: ./gitleaks git --redact --no-banner -v --log-opts="${BASE_SHA}..${HEAD_SHA}" .
+      - name: gitleaks — whole history (report-only)
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        run: ./gitleaks git --redact --no-banner .
+
   pos-pii-grants:
     # Enforcing (not report-only): migration 909 switched the SSN / DL functions off; a copied schema-wide GRANT in
     # 1017 re-opened them to service_role (repaired by 1019). This fails the build if any later migration does it again.

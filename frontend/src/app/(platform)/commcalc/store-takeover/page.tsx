@@ -12,6 +12,11 @@ import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, isStandardFilterActive,
          type StandardFilterValue } from '@/lib/standard-filters'
 import { SetupNotice, PlatformDetail } from '@/lib/setupNotice'
+import { navEntryForPath } from '@/lib/rbac'
+
+// This page's own row in the nav registry — the ONE home for its name and its glyph (index §CORE-82).
+const PAGE_PATH = '/commcalc/store-takeover'
+const PAGE = navEntryForPath(PAGE_PATH)
 
 // STORE TAKEOVER EVALUATION — owner directive 2026-10-12: *"need to make a module for evaluating the
 // store sales for the store we need to take over, but without creating the actual stores but upload
@@ -1616,7 +1621,11 @@ export default function StoreTakeoverPage() {
   return (
     <div>
       <div style={{ marginBottom: 14 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>🏷️ Store Takeover Evaluation</h1>
+        {/* THE NAME COMES FROM THE NAV REGISTRY, NEVER FROM HERE (index §CORE-82). This heading used
+            to spell "Store Takeover Evaluation" itself, so the 2026-12-14 rename would have renamed
+            the menu row and the browser tab and left the old words on the page. `navEntryForPath` is
+            the one home for what a page is called and shown as; a future rename needs no edit here. */}
+        <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>{PAGE?.icon} {PAGE?.label}</h1>
         <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 14, margin: '4px 0 0' }}>
           Work out what a store you are <b>thinking of taking over</b> is worth, without creating the
           store. Upload its own carrier reports, and the evaluation books every dollar through the

@@ -235,6 +235,7 @@ Primary code homes:
 | COMMCALC-110 | **A row's dispatch kind is not its identity** | *"should not be showing in cellfonz rus as it is boost"* (owner 2026-12-08), with a VidaPay sign-in URL pasted above it. Measured before anything was written: **not a VidaPay bug and not a gating bug** — `connector_registry.scope_of(client, <Cellfonz>, "vidapay")` already answers `applies False, miss "carrier"`, because that tenant declares `boost` and the house `vidapay` row is scoped to `total`. The card showed because the `connector_instances` row the page renders carries `sweep_kind = "manual"` — the placeholder `POST /commcalc/connectors` defaults to — and the list asked the registry about THAT (`_connector_scope(sctx, c.get('sweep_kind'))`). `manual` names no connector, so `scope` took its "a tenant-defined connector is never withheld" branch and drew the card in full: 2FA badge, Run now, report form. THE CLASS: `sweep_kind` answers *which puller runs this when it is due*, and for a hand-added login the honest answer is "none" — a different fact from *"this is not any connector we know"*. So **every** saved login on the placeholder kind escaped the POS / carrier scope it would otherwise be refused, whatever vendor's portal it pointed at, and the fact needed to identify it was already in the payload every caller held: each registry row carries its own `host`, as data, from the mig-1014 seed. One home `connector_registry.instance_connector` / `instance_slug` / `scope_for_instance` — the dispatch kind when it resolves (the dispatcher's own fact wins), else the row's OWN ADDRESS against the registry's hosts, with **no declaration, org, cap or posture read while identifying**, which is what makes it cross-tenant safe by construction. The address and not `vendor_name`, which is free text (production holds "Vida Pay" and "Viday Pay" for one portal) and would be a name fold standing in for an identity. THREE siblings fixed in the same change: the Connectors list, `tenant_readiness.integrations`, and the Upload wizard — which re-derived it in the BROWSER from `sweep_kind` and now reads `connector_scope` off the row through `lib/connectors.instanceAllowed`. DISPATCH IS UNTOUCHED (`_sweep_registry()` still dispatches on `sweep_kind`; a `manual` row still runs nothing), and a not-applicable row is still LISTED, collapsed to one line that says so (owner 2026-09-21) — identifying it correctly is what makes that sentence reachable. Locks `harness_connector_instance_identity.py` (45) and `tests/integration/test_a_saved_login_is_identified_by_its_own_address.py` (8). |
 | COMMCALC-114 | **★ PRODUCTIVITY IS MEASURED PER HOUR THE PERSON WAS SCHEDULED, AGAINST THEIR OWN TARGET, AND PEOPLE ARE RANKED — NOT SPELLINGS ★** | *"i need a productivity report per hour the employee has been schduled and their assigned targets vs what they have achieved and a stack ranker for all companies"* (owner 2026-12-09). The report EXISTED — `/commcalc/productivity`, three tabs, output per hour and a weighted stack ranking since §10 — and three things about it were wrong, each measured on live November 2026 data before a line was written. (1) **ITS DENOMINATOR WAS THE CLOCK.** Punch hours against published scheduled hours, tenant by tenant: 4,921.3 / 5,519.2, 3,650.9 / 4,058.0, 356.0 / 543.0 and **0.0 / 17.0** — one tenant publishes shifts and holds NOT ONE punch row, so this report answered that whole tenant with a plausible blank instead of saying it could not measure anybody. The 2026-10-30 directive's own class, and the platform's STATED rule is the schedule: §COMMCALC-89's targets and §COMMCALC-87's commission tier are both proportional to it. So `hours_basis` is a REQUIRED keyword argument, it reaches every row, every total, the export headers and the drill-down's provenance, and the two bases are never blended. (2) **THE TARGET IT SHOWED A PERSON WAS THEIR STORE'S**, from `_prod_targets_by_code`, pinned onto every rep of that store — so a rep on 30 scheduled hours and a rep on 100 at ONE store read identically, which is precisely what the hours-proportional USP exists to prevent. The per-person goal already had a home and had simply never reached this report: the rankings endpoint now AWAITS `GET /targets/{period}/summary`, the one place a store baseline is divided between its people (`rep_target_breakdown` → `proportional_split`), and apportions nothing of its own. (3) **IT RANKED SPELLINGS.** Rows were keyed by one canonicalised spelling, so a person at seven stores or under two spellings ranked more than once — the §COMMCALC-76.11 class, where 84 rows named 40 people. `fold_to_people` / `fold_store_keys` take the fold as a REQUIRED argument and the router hands over `core/person_identity.people`; this layer owns no matcher. A RATE IS RE-DERIVED FROM THE SUMMED PARTS, never averaged, through one implementation (`derive_rates`) the rep row and the person row both pass through — averaging per-store rates weights a four-hour Saturday like a 160-hour month. Throughout, NOT MEASURED ≠ ZERO: an absent hours row is `None` and its person is NAMED on `hours_unmeasured`, a person with no apportioned goal gets no attainment rather than 0%, and a MEASURED zero-hour row is told apart from both — which the old `hours <= 0` flag could not do, because it read an absent key as 0.0. Defaults in CODE, so a tenant that has seeded nothing still sees all of it. Locks `harness_rep_productivity_rank.py` (79), `tests/unit/test_productivity_per_scheduled_hour.py` (11), `tests/integration/test_productivity_per_scheduled_hour_endpoint.py` (31, every assertion over THREE tenants including the no-punch one). No migration, no money path touched. |
 | COMMCALC-115 | **A declaration nobody measures against the feed is not a declaration** | *"we need to get how the phones ar currently being reportedon other companies before we don any change and build that into the mapping tool rather than hard code them"* (owner 2026-12-09). MEASURED FIRST, on all four tenants, read-only. "Is this line a phone / a box" matched each company's declared `accessory_config.box_departments` values against ONE HARD-WIRED ROW FIELD, the POS `department` column (mig 218). That is a house assumption about every company's FEED SHAPE and it is false: **Vzone's feed is a carrier price sheet, all 57,153 rows carry the single department value `Activations (Price Sheet)`, and its devices are named in a `>>`-delimited CATEGORY PATH.** Its declaration was a verbatim COPY of the house's three POS labels, so it matched ZERO rows and **3,805 real phone lines worth $3,854,265.89 read as "no phone sold", in silence.** The ONE DEVICE CLASSIFIER (§6n) already named every one of those lines correctly — phone / tablet / watch, and nothing for rate plans, financing rows and BYOD — so only the department gate threw the answer away before the classifier ever ran. A department list cannot express that company at all. **THE CLASS, and why `box_departments_declared` (§COMMCALC-49.10) could not catch it: Vzone HAD a declaration, so `basis == DECLARED` passed and every surface trusted it.** Presence of a mapping is not evidence it works, and zero is a plausible-looking answer. TWO FACTS NOW, both declared and both dereferenced: WHICH FIELD (`accessory_config.box_gate_field` / `box_gate_op`, mig `1154`, resolved in `router._accessory_config` beside the values, allowlisted by `device_vocabulary.GATE_FIELDS` / `GATE_OPS` and REFUSED rather than stored when undeclarable), and WHAT IT ACTUALLY MATCHES (`device_vocabulary.measure_fit`, rendered live on the Classification screen over `GET /commcalc/box-gate-fit`, so a dead mapping cannot be SAVED in silence; `matched is None` is UNMEASURABLE and not a fit of zero). The gate is one synthetic rule through the classifier's OWN matcher (`installment_category.line_matches`, extracted here) so there is no second field extractor; `is_box_department` is now ONE CASE of `is_box_line` and every existing box count is byte-identical. RULE TWO: the VALUES stay the company's own words with no default, the FIELD is a platform column name, which is why a house resolution is permitted for one and not the other. **NO FIGURE MOVES ON MERGE** — every column defaults to today's behaviour. Verified against all 57,153 live Vzone rows: 0 → **4,246** boxes (3,805 phones + 441 tablets) on the narrow declaration, which also avoids the §59.8 BYOD double-count that the broad `Cellular Equipment` declaration would trip (626 BYOD lines). Vzone's only plan has no per-box rate and no productivity multiplier, so **no pay moves**; the one plan whose pay does ride on boxes already declares correctly. Locks `harness_box_gate.py` (35, three negative controls proven), `tests/unit/test_a_box_declaration_names_its_own_field.py` (14) and `tests/integration/test_a_box_declaration_names_its_own_field_endpoint.py` (9). |
+| COMMCALC-123 | **A plan that is SWITCHED ON is not a plan that PAYS — the employee-facing document was the fifth home of “which plan pays”** | *"i was just cheking the active comision structure it has a double dipping for sales reps, there shoudl be only one plan - LuxeLink Performance Plan … These are discontinued - NY / Luxelink Comp and Total Employee Comp Chicago"* (owner 2026-12-14). MEASURED FIRST, read-only, on all four tenants. **NO REP WAS EVER PAID TWICE and no past month needs restating**: LuxeLink's two retired rep plans already carry `effective_to='2026-11-30'` (the 2026-12-07 cutover) and `router._resolve_plan_by_rep` for December 2026 returns **35 reps on `LuxeLink Performance Plan`, 1 DM, 0 on either retired plan**; the installment engine resolves each sale by **its own date**, so an accrued 3MR month still pays under the plan that earned it and a December sale is matched only by the new plan's 50/0/50. **THE DOUBLE DIP WAS IN THE DOCUMENT** — the one employees read as policy, which is the dangerous direction. `payout_structure.build_doc` asked `is_active` and **never the date**, so the PDF printed all five plans with their full rate tables. **THE CLASS: §COMMCALC-113 taught the four plan-SELECTION paths `plan_in_force`; the DOCUMENT was not one of them because it selects nothing, so it was the last surface answering with the switch alone — and `is_active` is not half the question here, it is reliably the WRONG one, because OWNER DIRECTIVE 2026-11-30 ruling 4 requires a retired plan to stay switched ON so its accrued installments pay to term.** The better a tenant follows the cutover procedure, the more certainly its document mislead. **ONE HOME, DEREFERENCED, NEVER COPIED**: `build_doc` now takes a **required keyword-only `as_of`** and asks `commission_engine.plan_governs_date` — the same predicate the resolver, the exec-MTD override and the installment engine ask. A plan outside its window is **REPORTED in `retired_plans`, never silently dropped** (a rep with months still to come must be told which plan services them), with no rates restated so it cannot read as a second structure. The endpoint's existing `period` argument now bounds the plan branch too (`period_as_of`), so “show me November's structure” answers from November. **THE SIBLING ON THE SCREEN**: every Incentive Plans row showed only “inactive”, so a correctly retired plan looked live — one home `frontend/src/lib/plan-window.ts` (`planWindow` / `plansInForce`), read by the plan row and the plan picker. **MEASURED LIVE AFTER THE FIX, all four tenants**: LuxeLink December → 3 plans + 2 reported retired (was 5), November → the old two + the manager plans and the new plan reported as not started (**the control that matters as much as the fix**), Cellfonz (Boost engine) / NY LOGISTICS (0 plans) / Vzone (1 undated plan) **unchanged**. Locks: `harness_payout_structure.py` section L (16 checks — `as_of` is keyword-only with NO default, an AST walk forbids a second `effective_*` comparison in the module, and a sweep fails the build if any shipped caller stops passing it, each with a negative control), `frontend/prove_plan_window.mjs` (30, drives the real module), `tests/unit/test_payout_structure_dated_plans.py` (15) and `tests/integration/test_payout_structure_dated_plans_endpoint.py` (8). **No migration, no data change, no money moves.** |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -293,7 +294,10 @@ Primary code homes:
 | CORE-79 | **An audited row names the REAL HUMAN the server resolved — not the browser's word, not the person being impersonated** | Found from OUTSIDE by the daily adversarial access probe (§CORE-42, run 347, 2026-12-12, module `hr`), whose own verdict was CLEAN — 185 probes, 0 findings — with the defect again in the blast-radius question after it: every HR read refused correctly, so the next question was what those surfaces RECORD. **`POST /hr/onboarding/employee/{id}/advance` with `{"actor": "Somebody Else"}` wrote exactly that into `storeops.onboarding_event.actor`**, and the screen prints it back as *by {e.actor}*. The browser COMPUTED the actor (`actor: user?.full_name || user?.email || 'HR'`) and the server wrote it down — security-checklist item 3 (never trust the frontend) and item 12 (log admin actions) at the same time. So the HR history of who verified a hire's documents, who **OVERRODE A COMPLIANCE BLOCK** and who deleted a signed form was attacker-typed text, in the one record an audit or a dispute would read. **THE CLASS: "who did this" had THREE answers and none was reliably the human who acted** — HR's claim; `commcalc/router._caller_uid`, §19.34's own declared one home, which resolved the EFFECTIVE identity, so under admin *view as employee* every money-config save, appeal and payout record was stamped with the IMPERSONATED EMPLOYEE (`core/router._uid_from_token`'s own docstring had already said the audit trail must take `_real_uid_from_token`: the rule was declared and the one home did not follow it); and `core/onboarding._actor`, a third private resolution. Meanwhile `tenant_middleware._set_actor` has published the verified real login on every authenticated path since 2026-08-09 and **exactly one consumer read it**. ONE HOME `app/core/acting_actor.py` (`caller_uid`, `audited_actor`): the published real human first, `_real_uid_from_token` as the in-process fallback, a uid or None and NEVER a sentinel (§19.34 kept whole), the only non-uid value being a label the ROUTE chose in code for the case where no human resolves at all (the public onboarding token portal, cron, automation) — and `claimed=` accepts the request's value **only to ignore it**, so a call site names what it used to trust. **THE SIBLINGS, found by the lock and fixed in the same PR: 31 sites in 8 modules** — HR's 20 audit call sites behind the `_log_event` chokepoint plus `verified_by`/`uploaded_by`/`returned_by`, `commcalc.management_incentive_plan.updated_by`, a payout approval's `decided_by`, four `targets` saves where `body.updated_by or _caller_uid(...)` let **the claim WIN over the server's own answer**, payroll expense + tax config, a store document's `uploaded_by`, the **DM cash verification's** `verified_by`, a store visit's sign-off, helpdesk's `actor` QUERY PARAM on `ticket_events` and the escalation comment's author. EXCUSED BY NAME, with the reason: `storevisit.signoff`'s `payload.who` is a ROLE SELECTOR ('rep'/'dm'), and `approvals/engine`, `approvals/adapters/remediation` and `vision/retention._audit` are plain functions whose callers already pass a server-resolved identity. ★ NO LOCKOUT ★: the stored value became a uid, so the three HR reads that print it render through the EXISTING display one home, `core/actors.label_rows` (added there, not copied). Locked by `harness_audit_actor_one_home.py` (25 checks, 12 planted controls, in the existing *Actor columns get a UUID or NULL* job) — ★ **the lock found 19 of the 31 sites and caught one shape its own author had missed**: a request attribute parked in a local and written to a dynamically-named column (`upd[f"{pre}_signed_by"] = name`), invisible to any key-name scan. `harness_actor_uid_lock.py` §19.34 went red on the move and its REACHABILITY was repaired, never its expectation (its stub named only `_uid_from_token`, so the new indirection would have been unexercised). Regressions: `tests/unit/test_an_audit_row_names_the_real_human.py` (10) + `tests/integration/test_an_audit_row_names_the_real_human_endpoint.py` (14, three tenants), 5 of them red before the fix. **HONEST LIMIT: the forgery was reproduced through the real app and the real middleware over the database double, never against production — writing a forged audit row to a live tenant is a write, and the probe may not.** |
 | CORE-80 | **A finance read asks for a finance permission — and a reporting scope is not one** | OWNER DIRECTIVE 2026-12-13, verbatim: *"The access to finance should be limited to the people who are allowed for the role access. Nobody else can see that. Also, this is only limited to the admin right now for all companies. If there is anybody else, get them out of it right away."* Raised on the open question left by §58.9/§58.10. **TWO DEFECTS, measured read-only across four tenants.** (1) **31 of the Account module's 35 endpoints had no permission check at all** — the P&L, balance sheet, cash flow, journal, chart of accounts, inventory values, reconciliations, credit memos, device purchases/payable and the overview asked only `require_org`, whose body is `if not org_id: raise HTTPException(400)` — a check that a string is non-empty, which authorizes nobody; the 21 royalty / cost-centre endpoints (one of them a P&L by cost centre) asked only the TENANT's `require_module("royalty")`, which answers *does this company have the module* and never *may this person read it*. Reps were refused by `RepSurfaceMiddleware`, so reps were never the exposure — **managers were: 24 active non-admin logins** could read the books (6 house, 17 LuxeLink, 1 fourth tenant). (2) **`report_gates.grant_allowed` passed any role carrying `perms.scope == 'all'`** — that key is the REPORTING SPAN, whose stores a role may report on, standing in for a permission. Nine non-admin roles carry it; **5 active logins** (`executive` house, `accountant` + `market_manager` LuxeLink) passed every finance gate having never been granted one, and **each of those keys' own help text in `rbac.ts` already promised "DEFAULT-CLOSED — admin-only until granted"** — the screen made a promise the code did not keep. **THE CLASS: a scope says WHOSE numbers, a grant says WHICH numbers**, and it hides because a company-wide role usually IS entitled, so the wrong rule gives the right answer until somebody's span widens for an unrelated reason. **THE FIX IS ONE GATE**: `account/router.require_finance_access(org_id, authorization, keys=())` replaces `require_org` and is dereferenced by all 33 call sites (never 33 copies of a decision), `keys` letting ANY of several grants pass so the four reports with a narrower key keep it; the royalty router declares `report_gates.require_finance_dependency()` on the `APIRouter` itself so a route added later inherits it; `grant_allowed` reads no scope at all. **THE BOOKS' FIGURE QUOTED ON A COMMISSION SCREEN IS WITHHELD, NOT ZEROED** — §58.9 quotes net income on the Gross Profit page and the commission dashboard, both surfaces a store manager legitimately uses, so **the gate is on the FIGURE, not on the report**: `gp_report.withhold_net_income` is a PURE fold applied on the way OUT (after the snapshot write, so a stored snapshot never depends on who opened the page) and `net_income_basis` gains a **fourth answer** — a figure / not computed / not read / ***this caller may not see it***, which is none of the first three and certainly not 0.00. Front end: `SCOPE_IS_NEVER_A_GRANT` mirrors the key set (compared by the lock as a SET, never a count), `finance_statements` is registered in `DATA_GRANTS` so an admin can tick it, and ONE layout gates all 17 pages of the Accounts group. **MEASURED LIVE ON ALL FOUR TENANTS through the real handlers**: admin 200 with the real figure (house −28,442.30 · LuxeLink 576.53 · Vzone −26,054.79 · fourth tenant `None`, an absence and never a zero), a `scope: 'all'` role 403, a role with the key ticked 200 with the identical figure, and the GP report's own `net_profit` byte-identical for a granted and an ungranted caller. **WHO LOSES WHAT, stated rather than discovered later:** 17 admin logins keep everything; 5 non-admin logins lose the four previously-gated reports and the 24 manager logins lose the rest of the module — each one tick on the Roles screen to restore. Locked by `harness_finance_read_needs_a_grant.py` (33 checks, its own CI job), whose §M7–M11 **derive the route list from the router** rather than keeping one by hand and excuse exactly two routes in writing (the cron entrypoint, the liveness probe) with §M10 failing if an excuse goes stale; proven red four ways. **NOT SWEPT IN, and reported to the owner as an open ask: ten other `DATA_GRANTS` keys carry the same defect** (`device_commission`, `imei_rebates`, `ma_handset_cogs`, `device_cost_recon`, `statement_held`, `customer_360`, `customer_360_financial`, three `whatif_*`), same blast radius of five logins — the directive is about finance, and taking access away on an unrelated screen unasked is not his instruction. |
 | CORE-81 | **A claim cannot name the actor — and a lock that forbids a LIST OF FIELD NAMES is evadable by the next spelling** | Found from OUTSIDE by the daily adversarial access probe (§CORE-42, run 348, 2026-12-13, module `marketing`), whose own verdict was CLEAN again — 72 probes, 0 findings, every marketing read refusing anon with **401** and both NY LOGISTICS reps with **403 `not_your_access`** — with the defect, for the second day running, in the BLAST-RADIUS question after: *what do these surfaces RECORD*. §CORE-79 had declared the rule the day before (a value the request carried can never name who acted) and locked it — against a **SEVEN-NAME LIST**: `WHO_KEYS = ("actor", "who", "uploaded_by", "returned_by", "verified_by", "uploader", "updated_by")`. Measured on the tree the day after that merged: **27 live sites, 9 modules**, the identical defect under spellings the list does not hold — `ticket_comments.author` and `ticket_events.actor` ← `body.author_name` on a route a confined rep REACHES (measured: a `GET` on it answers 405, so the router matched and the POST is theirs); `daily_closing.expense_approved_by` ← `payload.approved_by` (**a money approval**); `cash_pickup.mgmt_confirmed_by` ← `payload.confirmed_by` (**a cash pickup**); `closing_expense.created_by` ← `payload.created_by`, which `approvals/engine` then carries into the approval request a manager signs. **THE CLASS, which this house already wrote down once** ([[fold-key-as-authorization-and-absence-locks]]): an ABSENCE lock that forbids a list of IDENTIFIERS is evaded by a second spelling — so the question is now asked of the **COLUMN BEING WRITTEN** (`is_who_column`: any key ending `_by`, plus `actor`/`author`/`author_name`/`uploader`/`who`), and the attribute may be spelled anything at all, including a spelling nobody has used yet. Two reasoned inventories keep it from becoming noise — `BY_MEANS` (`group_by`, `matched_by`, `resolved_by` name a METHOD, never a person) and `OBSERVED_PARTY` (a form that deliberately records a THIRD party: who signed for a delivery, who investigated a handset, which employee a correction is FOR) — each entry per FILE so one module's judgement cannot excuse another's, each proved non-stale. ★ **NO LOCKOUT, and it is why this is not simply `audited_actor`** ★: most of these columns are printed RAW on a screen, so turning them into uuids would answer the security question and take the name off the page. `audited_actor_label` is the READABLE shape of the SAME published fact — the real login's email, else employee id, else full name, else the ROUTE's own label — reading the one home's `caller_uid`, never a second resolution, and never able to take the claim. ★ Two faults the lock had in its own first form, both found by running it: a file-wide taint map reported four sites that were a DIFFERENT function's argument (a local is scoped to its function, and `commcalc/router.py` is 60k lines), and a pure module cannot ask who is calling, so `closing/verification_audit.build_audit_row` keeps its purity and the identity is stamped by the handler — excused by name, with a check that fails if that caller stops stamping. Locked by `harness_audit_actor_one_home.py` §I/§J (25 → 46 checks, 8 fresh spellings planted plus 4 over-catch controls). Regressions: `tests/unit/test_a_claim_cannot_name_the_actor_under_any_spelling.py` (6) + `tests/integration/test_the_comment_records_the_server_s_human.py` (3, the real handler over the double), red before the fix and re-proved red by reverting it. **HONEST LIMIT: the forgery is code-proved and test-proved, never measured against production — writing a forged row to a live tenant is a write, and the probe may not make one.** |
-| CORE-82 | **No tracker ships without consent and Global Privacy Control** | OWNER DIRECTIVE 2026-12-14: every surface must follow California's privacy rules for cookies and pixels (CCPA/CPRA regulations: opt-out preference signals and symmetry in choice; AB 566 browser opt-out signals from 2027; CIPA wiretap exposure for pixels that fire before consent). **Audited 2026-12-14:** the marketing site (`website/`), the web app (`frontend/`) and the Expo app (`mobile/`) load NO pixel, analytics, ad or attribution SDK; the app's browser storage is strictly necessary (auth token, 2FA marker, UI preferences), matching `website/legal/cookies.html`. The site's one third-party request is Google Fonts (disclosed there). So no banner is needed today and GPC has nothing to switch off. **The lock:** `harness_privacy_guard.py` (stdlib, own CI job `privacy-guard`) fails the build when a tracker signature (Meta, Google tag/GA/GTM, TikTok, LinkedIn, Snap, Pinterest, X, Microsoft UET/Clarity, Hotjar, Mixpanel, Amplitude, Segment, PostHog, Heap, Vercel Analytics, Firebase Analytics, AppsFlyer, Adjust, Branch, ATT/IDFA, `NSPrivacyTracking: true`) appears outside a file listed in `.privacy-guard.json` `consent_gated_files`, and fails if a listed file never reads `navigator.globalPrivacyControl` / `Sec-GPC` or no longer exists. `--self-test` is the negative control (7 trackers caught, 5 look-alikes such as `mixPanels` ignored). Rules for adding one: `docs/PRIVACY_TRACKING_RULES.md`. |
+| CORE-82 | **A page's name has one home, and no two rows of a group answer to it** | OWNER DIRECTIVE 2026-12-14, verbatim: *"Change the name store takeover module to finance as that is mis represented"* — said of **Store Takeover Evaluation**, which names the one occasion that first called for it rather than the work it does: a store's finances read from its own uploaded feeds. **Two facts were wrong, and only one was the name.** (1) THE NAME WAS TYPED TWICE: `rbac.NAV` has been the one home for what a page is called since 2026-09-27 (`navLabelForPath`, whose own note says *"a second list of route titles would be the duplicate this file's own invariant forbids"*), and the page's `<h1>` held a SECOND spelling — so renaming the registry row would have renamed the menu row, the tile, the ⌘K entry, the Reports directory and the browser tab, and left the OLD name on the page, on the one occasion nobody is looking at the second copy. (2) THE ASKED-FOR NAME WOULD HAVE COLLIDED: the report is **not a module** — it is one row of the group already called **Finance**, which already holds **Finance Dashboard**, so the bare word would have made the menu, the search list and the Reports directory answer one name with two destinations, and nothing in the suite asked whether a group's rows are distinguishable. Shipped as **Store Financial Evaluation**: `navEntryForPath` is the one home widened to the row's GLYPH (one walk of NAV; `navLabelForPath` is now its label, not a second traversal), the heading dereferences it, and the old wording survives as a **search alias** so a rename cannot make a page unfindable for anyone who searches yesterday's name. ★ **A LABEL IS NOT A GRANT** ★: `href`, `module` and `scopes` are byte-identical, so no tenant and no role gains or loses a page — a nav label is house copy, identical for every tenant, and no tenant vocabulary is read here. Locked by `harness_nav_label_one_home.py` (22 checks, §B sweeping EVERY group for same-name rows, §C proving the heading spells neither the name nor the glyph, §E negative controls incl. the planted duplicate and the replayed defect) + `frontend/src/lib/__tests__/nav-label-one-home.test.ts` (8). **HONEST LIMIT: 294 other pages still spell their own nav label in their copy** — the title one home already serves every browser tab, and rewiring 294 headings is not this rename's to do; this lock covers the renamed page and the collision class for all groups. |
+| NOTIFY-03 | **A report that is EMAILED asks the same permission as the page that shows it** | Found by the access probe, **run 349 (2026-12-14, module `notify`)**, on the blast-radius question after a clean verdict. §CORE-80 gave the Account module ONE gate, `require_finance_access`, on the owner directive of 2026-12-13 that finance is admin-only — and that gate sits on the **handler**. `notify` is a **SECOND DOOR to the same figures**: a report-registry builder calls the account code IN-PROCESS, so whether the gate was asked at all was decided by a per-entry opt-in (`wants_auth`) **whose default is "no caller"**. Two faults, one in each direction, both in `notify/finance_reports.py` — **the file the lock never read**. (1) ★ **A LOCKOUT** ★ `account_pl_range` asks the gate through `AC.get_pl_range` and was never handed a caller, so Python bound FastAPI's `Header` default, the gate degraded CLOSED and **every send of the month-range P&L was refused 403 — including the finance admin whose report it is** (proved in-process: `build_payload` → 403 for every caller, entitled or not). (2) `financial_statement` calls `account.statement_engine.statement` **DIRECTLY** — the same service `GET /account/statement/{period}` fronts behind the gate, as that endpoint's own docstring says — and asked the gate **nowhere**, so the whole P&L + Balance Sheet + Cash Flow could be built for a caller the page would have refused. **THE CLASS: "may this caller read these figures" has one home; a builder is a CALLER of it, and an opt-in that defaults to "no caller" cannot keep a gate honest.** Fixed by DECLARING the grant on the registry entry (`grants`) and asking it at **`build_payload`** — the one chokepoint every send passes through (on-demand, designated, scheduled, in-process) — **before a single figure is read**; `report_gates.can_view_report` is ASKED, never re-implemented, so the "scope is never a grant" ruling and the degrade-closed posture are inherited. ★ **THE LOCK ASKED *WHERE*, NOT *WHAT*** ★: `harness_notify_failure_leads` §E read ONE file while `REPORTS` is assembled from FOUR — the same family as §CORE-81's seven-name list of field spellings — so its subjects are now **DERIVED from the live registry** (every module contributing a `build`), plus **E3** (a builder reaching the books must declare the grant) and **E4** (the chokepoint asks the one home before the builder runs). 94 checks; all three disarm-verified red. Tests: 11 unit + 25 integration across **three tenants**, red first. **HONEST LIMIT: the leak direction was never measured against production** — both probe accounts are confined NY LOGISTICS reps, refused at the rep gate (403 `not_your_access` ×8, hand-reproduced), so who can actually reach `POST /notify/send` is code-proved only and needs a non-admin manager account. No migration, no permission row, no money moved. |
+| CORE-83 | **A reporting scope is not a permission — for every default-closed grant** | OWNER DIRECTIVE 2026-12-14, of the keys §CORE-80 left open: *"close the same way"*. **Measuring corrected the ask twice before code moved:** it is ELEVEN registry keys, not ten (`/commcalc/whatif` has FOUR gated tabs), and a TWELFTH gate existed that could not be ticked — `asset/invoice_due` gates the distributor Invoices Due report on a key never registered in `rbac.ts`, so closing it alone would have locked every non-admin out **with no way back** (§CORE-48's class), and the registry row ships in the same change. **AND THE OWNER HAD ALREADY SAID NO:** production holds NINE of these boxes explicitly `false` — LuxeLink `market_manager` has seven unticked, `accountant` and `company` one each — and every one of those callers passed anyway, because `key in (perms.modules or [])` asks only whether the key is PRESENT (a stored `false` is present) and the scope read overrode it regardless. *A permission screen that cannot say no is not a permission screen.* **THE CLASS, and why §CORE-80's fix reached none of these: EIGHT PRIVATE COPIES of one rule**, each carrying a docstring promising "default-closed, admin-only until granted" above a scope read doing the opposite — a rule stated in eight places is eight rules, and there was nothing to reach. **THE FIX IS ONE HOME**: `app/core/data_grant.holds` — PURE, stdlib only, no import from `app`, reading no scope at all — dereferenced by all eight gates, with `report_gates.SCOPE_IS_NEVER_A_GRANT` now READING the home's declaration so the two cannot drift. Two things narrow further, both stated once: an UNTICKED box is a refusal, and a grant is compared after `strip()`. **THE BROWSER MIRROR DECLARES WHAT IS OPEN, NOT WHAT IS CLOSED** — §CORE-80 listed the tightened keys, which puts the burden on a key added tomorrow to remember the rule, *and a permission that forgets defaults OPEN, the wrong direction for a mistake to fall*; `SCOPE_OPENS_THESE_GRANTS` is now the four-key declaration and the closed set is DERIVED from the registry. `FINANCE_GRANTS` becomes its own export because the `/accounts` layout must gate on finance alone — on every closed key, a `customer_360` grantee would have opened the books. ★ **AN ADMINISTRATOR HAS ONE SPELLING, AND THE SCREEN CHOSE IT** ★ the gates asked `role == 'admin'` while the Roles screen writes, and `isSuperAdmin` reads, `perms.modules.admin`; exactly one role carries the ticked box without the name (Cellfonz `executive`, one active login), so the browser rendered the page and the server answered 403 **with no lock note** — ★ NO LOCKOUT IS A DEFECT OF THE SAME WEIGHT AS A LEAK ★, and `data_grant.is_administrator` is now one answer for both spellings (a consciously TICKED box is the whole difference from a reporting span nobody chose). **MEASURED LIVE, four tenants:** every company-wide non-admin role went 16 gated keys → 0; **4 active logins** (2 `accountant` + 2 `market_manager`, both LuxeLink) lose them, 16 admin logins keep everything, one tick each to restore. **UNTOUCHED AND EXCUSED BY NAME:** settings areas (`perms.settings.<area>`, a declared posture), three management tests carrying no grant key, and `_can_view_carrier_residual`'s declared default-OPEN posture. Locked by `harness_scope_is_never_a_grant.py` §N (17 checks, own CI job), whose §N8 sweeps `app/` for a ninth copy keyed on the defect's FINGERPRINT (a scope read in the same expression as an admin-role read — a scope read alone is a legitimate span question) with every excuse proved non-stale; proven red two ways. **SIX LOCKS RE-EXPRESSED, NOT LOOSENED** — each had pinned the defect — and §M20 of the finance lock was **wrong in SHAPE**: it asserted the mirror held exactly the finance keys, which turned this tightening into a red. No migration, no permission row written, no money moved. |
+| CORE-84 | **No tracker ships without consent and Global Privacy Control** | OWNER DIRECTIVE 2026-12-14: every surface must follow California's privacy rules for cookies and pixels (CCPA/CPRA regulations: opt-out preference signals and symmetry in choice; AB 566 browser opt-out signals from 2027; CIPA wiretap exposure for pixels that fire before consent). **Audited 2026-12-14:** the marketing site (`website/`), the web app (`frontend/`) and the Expo app (`mobile/`) load NO pixel, analytics, ad or attribution SDK; the app's browser storage is strictly necessary (auth token, 2FA marker, UI preferences), matching `website/legal/cookies.html`. The site's one third-party request is Google Fonts (disclosed there). So no banner is needed today and GPC has nothing to switch off. **The lock:** `harness_privacy_guard.py` (stdlib, own CI job `privacy-guard`) fails the build when a tracker signature (Meta, Google tag/GA/GTM, TikTok, LinkedIn, Snap, Pinterest, X, Microsoft UET/Clarity, Hotjar, Mixpanel, Amplitude, Segment, PostHog, Heap, Vercel Analytics, Firebase Analytics, AppsFlyer, Adjust, Branch, ATT/IDFA, `NSPrivacyTracking: true`) appears outside a file listed in `.privacy-guard.json` `consent_gated_files`, and fails if a listed file never reads `navigator.globalPrivacyControl` / `Sec-GPC` or no longer exists. `--self-test` is the negative control (7 trackers caught, 5 look-alikes such as `mixPanels` ignored). Rules for adding one: `docs/PRIVACY_TRACKING_RULES.md`. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -2929,7 +2933,7 @@ carrier Price / GP; `/commission-explain`, `/commission-statement(s)` and `/comm
 | `/carrier-vs-pay`, `/discrepancy/{period}`, `/discrepancy/{period}/phantom`, `/discrepancy-appeals`, `/commission-device` | manager-only | `_refuse_employee_audience` → 403 for a self-scoped rep |
 | `commission-explain/page.tsx` | excused | manager diagnostic, declared `manager`; a self rep is forced `employee` server-side anyway |
 | `sales_comparison` | excused | store units / accessory $, not commission lines |
-| pay-simulator | excused | rates × counts; simulated lines at $0 |
+| pay-simulator (incl. the §COMMCALC-124 goal seek) | excused | rates × counts; simulated lines at $0, and the goal seek is self-only through the same `require_self` door |
 | daily-commission / accrual | excused | nav scoped all/market; the run needs commission admin |
 | custom_report | excused | per-column carrier_residual gate; `rep_commissions` dataset = pay columns |
 | comp_trend, KPI page, AskBar | excused | read `total_payout` / `/commissions` (forced employee for a self rep) |
@@ -28177,6 +28181,7 @@ status word rather than a blank that reads as nil.
 | 15.3 | notify |
 | NOTIFY-01 | notify |
 | NOTIFY-02 | notify |
+| NOTIFY-03 | notify, account |
 | STOREOPS-01 | storeops |
 | STOREOPS-02 | storeops |
 | STOREOPS-03 | storeops |
@@ -28328,6 +28333,8 @@ status word rather than a blank that reads as nil.
 | COMMCALC-120 | commcalc |
 | COMMCALC-121 | commcalc |
 | COMMCALC-122 | commcalc |
+| COMMCALC-123 | commcalc |
+| COMMCALC-124 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -28426,7 +28433,9 @@ status word rather than a blank that reads as nil.
 | CORE-79 | core, hr, commcalc, helpdesk, storeops, closing, storevisit |
 | CORE-80 | account, commcalc, core |
 | CORE-81 | core, helpdesk, closing, commcalc, storeops, remediation, asset |
-| CORE-82 | core |
+| CORE-82 | core, commcalc |
+| CORE-83 | core, account, commcalc, crm, asset |
+| CORE-84 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -30459,6 +30468,7 @@ comparison nobody asked for would read as a judgement the report never made.
 | "what did this store of OURS earn this month" | `account/statement_filter.store_snapshots` (§19.50's deduped read) + `analysis.pl_totals` (§4) — and §60's spiff-impact prep held that LOOP INLINE | the loop moved to **`statement_filter.store_pl_totals`**, beside the read it is made of, with the store key INJECTED; the spiff endpoint now dereferences it. Two copies deleted to one. |
 | "which stored statement IS this month's, for one scope" (§58.9) | FIVE private copies — the P&L / BS / CF page reads, the narrative banner, the liabilities tie-out, and `commcalc`'s exec-overview, whose copy asked for a period spelling the writer never stores and showed an EMPTY P&L panel on a complete tenant | **`statement_filter.scope_snapshot`** (every spelling via `_period.period_keys`, freshest via `analysis.dedupe_latest`) + **`scope_pl_totals`** (that snapshot through `analysis.pl_totals`, or None when the books are not computed). All five dereference it; the Gross Profit report quotes it as its net income. |
 | "which stores may this org's pickers offer, and which spellings name each one" (§58.10) | THREE private copies, each built from something different — the P&L's from this month's stored statements (29), the Gross Profit page's from this report's own rows (31), and the Account module had none at all; the GP page then matched a pick against its rows by LEADING STREET NUMBER | **`/core/filter-options`** for the option roster on all three pages, through the shared `<StandardFilterBar>` cascade, + **`statement_filter.store_filter_keys`** for the key space (every spelling of one store, from the one union index). GP rows carry their own `filter_keys`; the Account hub filters through `filtered_statement`, the P&L's own read. |
+| "does this caller hold this DEFAULT-CLOSED data grant" (§CORE-83) | **EIGHT private copies**, one per module (`account/report_gates`, `commcalc/{device_history,commission_statement,imei_rebate_report,ma_handset_cogs,device_cost_recon,whatif_gates}`, `crm/customer360`, `asset/invoice_due`), each promising "admin-only until granted" above a `perms.scope == 'all'` read doing the opposite — which is why closing the four finance keys reached none of the other twelve. Measured: 4 active logins held all 16 gated screens, and NINE of those boxes were explicitly UNTICKED on the Roles screen and passed anyway | **`app/core/data_grant.holds`** (+ `is_administrator`, `holds_any`) — PURE, stdlib only, reads no scope at all; all eight gates dereference it and `report_gates.SCOPE_IS_NEVER_A_GRANT` reads its declaration. An UNTICKED box is a refusal, not an absence. The browser mirror declares what is OPEN (four keys) and DERIVES the closed set from the registry, so a key added later is closed without anybody editing it |
 | "may this caller read this tenant's finance figures" (§CORE-80) | NO COPY AT ALL on 31 of the Account module's 35 endpoints and all 21 royalty / cost-centre ones — they asked only `require_org`, whose body checks that an org id is a non-empty string and authorizes nobody, or only the TENANT's module entitlement. On the four that WERE gated, the decision read `perms.scope == 'all'` — the REPORTING SPAN (whose stores a role may report on) standing in for a permission. Measured read-only on four tenants: 24 active non-admin logins could read the books, and 5 more passed the gated reports having never been granted them | **`account/router.require_finance_access`**, dereferenced by all 33 Account routes (two excused in writing: the cron entrypoint and the liveness probe), and **`report_gates.require_finance_dependency()`** declared on the royalty router itself so a route added later inherits it. One key, `finance_statements`, default-closed and admin-only until ticked; `grant_allowed` no longer reads a scope at all. The two commission screens that QUOTE the books' net income withhold the figure through `gp_report.withhold_net_income` and say so — the gate is on the figure, not on the report. |
 | "what part of a statement's revenue is these lines" | `analysis._line_amount`, private | made public as `analysis.pl_revenue_lines_total` — never a second walk of a statement payload |
 | "which month's figures are these, and when were they computed" | the same read's `computed_at` | returned with the figures, and `computed_at_label` is the one wording both callers show |
@@ -67590,6 +67600,138 @@ the mechanism this section has to bound) § §COMMCALC-01 (which record says a t
 §69.7 (the owner must be able to spell a ruling) § §19.36 (rendered copy never names a migration) §
 §4b.1 (any-subset column reads) § §CORE-01.5 (the section register).
 
+
+## §COMMCALC-123. A PLAN THAT IS SWITCHED ON IS NOT A PLAN THAT PAYS — the document was the fifth home of "which plan pays" (owner 2026-12-14)
+
+Owner, verbatim: *"i was just cheking the active comision structure it has a double dipping for sales
+reps, there shoudl be only one plan - LuxeLink Performance Plan … These are discontinued - NY /
+Luxelink Comp and Total Employee Comp Chicago, correct the assigment of teh this plan if it exisdts
+and correct the pdf"*, with the generated Payout Structure PDF attached.
+
+### §COMMCALC-123.1 WHAT WAS MEASURED FIRST — and what was NOT wrong
+
+Read-only, production, 2026-12-14, before anything was changed. **The money was already right.**
+
+| plan | `is_active` | `effective_from` | `effective_to` | assignments |
+|---|---|---|---|---|
+| `LuxeLink Performance Plan` | true | **2026-12-01** | — | 1 × `default` |
+| `NY / Luxelink Comp` | true | — | **2026-11-30** | 1 × `market` |
+| `Total Employee Comp Chicago` | true | — | **2026-11-30** | 36 × `employee`, 1 × `market` |
+| `Total Comp DM` | true | — | — | 2 × `employee` |
+| `Total Comp Sales manager` | true | — | — | 1 × `employee` |
+
+Run through the path that actually pays — `router._resolve_plan_by_rep`, the one home both the full
+run and `/recompute-rep` use (§COMMCALC-113 names running anything else as an incomplete check):
+
+- **December 2026: 35 reps → `LuxeLink Performance Plan`, 1 → `Total Comp DM`, 0 on either retired
+  plan**, $3,454.66.
+- **November 2026: 18 Chicago / 15 NY / 1 DM, $14,998.39 — unchanged.** The control.
+
+And the deferred half cannot double either: `sale_installment_engine` resolves each line with
+**`_sale_as_of(line, sale_period)`** — the SALE'S own date — and then matches only
+`sched.plan_id == plan.id`, so an accrued 3MR month keeps paying under the plan that earned it while
+a December sale is matched only by the new plan's 50/0/50. **No rep was ever paid twice and no past
+month needs restating.**
+
+### §COMMCALC-123.2 THE CLASS, NAMED BEFORE FIXING
+
+**The double dip was in the DOCUMENT** — the one surface employees read as policy, which is the
+dangerous direction for this defect to run. `payout_structure.build_doc` read `is_active` (to sort
+and label) and **never `effective_from` / `effective_to`**, so the PDF printed all five plans with
+their full rate tables: a Chicago rep read 17.5% on accessories AND 8/12/16% banded, both as live.
+
+§COMMCALC-113 found FOUR plan-SELECTION paths and taught them `plan_in_force`. **The document was not
+one of the four, because it selects nothing — it only describes.** It was therefore the last home of
+"which plan pays this tenant", and the only one still answering with the switch alone.
+
+**`is_active` is not half of the question here, it is reliably the WRONG one.** OWNER DIRECTIVE
+2026-11-30 (ruling 4) requires a retired plan to be LEFT SWITCHED ON so its accrued multi-month
+installments pay to term — **dating it is how it stops taking new work**. So the better a tenant
+follows the cutover procedure, the more certainly its document misleads. That is why this hid for a
+week after the cutover verified clean.
+
+### §COMMCALC-123.3 ONE HOME, DEREFERENCED, NEVER COPIED
+
+- `payout_structure.build_doc(..., *, as_of)` — **required, keyword-only, no default**. The root
+  cause §COMMCALC-113 names was a question that was UNASKABLE (`as_of` lived as a local inside
+  `preview`), so a caller that has not asked the date must not be able to answer. `None` is an
+  explicit "not a dated question" and restores the pre-fix document byte-for-byte.
+- The predicate is **`commission_engine.plan_governs_date`** — imported, not re-written. The window
+  is inclusive at both ends and a malformed date is NO BOUND, because refusing to describe a plan
+  over a bad config string is the silent cut this area exists to refuse.
+- **`is_active` is deliberately NOT part of the window test.** A paused plan is still listed, last
+  and labelled, because an employee assigned to one has to see why they earn nothing. Two questions,
+  two answers.
+- A plan outside its window is **REPORTED in `retired_plans`**, never silently dropped: `{name,
+  starts, ends, why}` and **no rates**, rendered as a short "Plans not in effect on this date" table.
+  A rep moved off a retired plan still receives its accrued installments — the whole reason it is
+  left switched on — and a plan about to start governs their next month. Both are facts they act on.
+  Carrying no rates is what keeps it from reading as a second structure.
+- The endpoint's existing `period` argument now bounds the plan branch as well as the Boost branch,
+  through **`commission_engine.period_as_of`**, so the Settings screen's "download for this month"
+  answers from that month. With no period the document answers for today, which is what its own
+  *"Effective as configured on …"* line already said.
+- `commission_drilldown._as_declared` already took `period` and did not use it; the declaration a
+  rep's statement is laid against is now the one in force **for that period**.
+
+### §COMMCALC-123.4 THE SIBLING ON THE SCREEN
+
+Every place the Incentive Plans screen named a plan showed `inactive` or nothing, so a **correctly
+retired plan was indistinguishable from a live one** — which is why the owner read the configuration
+as a double dip in the first place. One home `frontend/src/lib/plan-window.ts`:
+
+- `planWindow(plan, asOf)` → `{state: 'live'|'ended'|'not_started'|'off', inForce, label, detail}`.
+  **The DATE is reported before the switch**, deliberately: a retired plan is left switched on on
+  purpose, so `ended` is the fact, and `off` is reserved for a plan paused by hand inside its window.
+- `plansInForce(plans, asOf)` — the honest answer to "which plans are active".
+- Read by the plan row and the plan picker's sublabel; the page keeps no comparison of its own, which
+  `prove_plan_window.mjs` §F asserts over comment-stripped source (`//` lines before `/* */` blocks).
+
+### §COMMCALC-123.5 MEASURED LIVE AFTER THE FIX — every tenant
+
+| tenant | engine | before | after |
+|---|---|---|---|
+| Luxelink Wireless LLC | plan | **5 plans, all with rates** | **3 plans + 2 reported retired** |
+| Cellfonz R Us | Boost | 1 (`Boost commission — December 2026`) | unchanged |
+| NY LOGISTICS | plan | 0 plans | unchanged |
+| Vzone | plan | 1 (`Flat Comission`, undated) | unchanged |
+
+And the control, on the same tenant: **asked about November 2026 the document gives the OPPOSITE
+answer** — `NY / Luxelink Comp` + `Total Employee Comp Chicago` + the manager plans pay, and
+`LuxeLink Performance Plan` is reported as not started until 2026-12-01. A filter that always hid the
+old plans would pass the December assertion and be exactly as wrong.
+
+The regenerated LuxeLink PDF went from 4 pages to 3: the Performance Plan, `Total Comp DM`,
+`Total Comp Sales manager`, then the two retired plans named with their end date and no rates.
+
+### §COMMCALC-123.6 THE LOCK — it cannot un-wire
+
+- `backend/harness_payout_structure.py` **section L (16 checks)**: the two answers and the November
+  control; inclusive ends; an undated plan on every date; `inspect.signature` asserts `as_of` is
+  **keyword-only with no default**; an **AST walk** forbids any `Compare` node in the module with an
+  `effective_*` lookup on either side (a text search would be fooled by the docstring that names the
+  columns); and a walk of every `.py` under `app/` **fails the build if any shipped `build_doc` call
+  stops passing `as_of=`**. Each has its own negative control, and L1/L5 were proven to go red by
+  disabling the filter.
+- `frontend/prove_plan_window.mjs` (30 checks) drives the real `src/lib/plan-window.ts` through
+  `ts_import.mjs`; CI job **"Plan window proof"**.
+- `backend/tests/unit/test_payout_structure_dated_plans.py` (15) and
+  `backend/tests/integration/test_payout_structure_dated_plans_endpoint.py` (8, two tenant shapes,
+  including the cross-tenant assertion that neither tenant's plans reach the other's document).
+
+**NO MIGRATION, NO DATA CHANGE, NO MONEY MOVES.** The plan rows were already dated correctly; the
+assignments on the retired plans are inert because `_resolve_plan_for` evaluates the window per plan
+**before** any assignment is considered, so nothing had to be deleted (§COMMCALC-113 records the same
+finding for the cutover).
+
+### §COMMCALC-123.7 STILL OPEN, FOR THE OWNER
+
+`Total Comp DM` and `Total Comp Sales manager` carry **no date window on purpose** — dating them
+would drop their three managers onto the rep plan through its `default`-scope assignment — so they
+remain in the document beside the Performance Plan. They pay managers, not sales reps. If the
+intention is that the document show the rep plan alone, the managers need either an employee-scope
+assignment on a dated replacement or a decision to retire those plans too.
+
 ## §CORE-79 AN AUDITED ROW NAMES THE REAL HUMAN (access probe run 347, 2026-12-12)
 
 The daily adversarial access probe (§CORE-42) drew module `hr`. Its own verdict was CLEAN — 185
@@ -68011,29 +68153,6 @@ row into a live tenant's history is a WRITE and the probe may not make one (§CO
 production measured is the REACHABILITY — anon 401, a confined rep 200 on the ticket list and 405 on
 the comment path — and that every marketing read refuses correctly. `cross_tenant` remains unmeasured.
 
-## §CORE-82 NO TRACKER SHIPS WITHOUT CONSENT AND GLOBAL PRIVACY CONTROL (owner directive 2026-12-14)
-
-OWNER DIRECTIVE 2026-12-14: every surface follows California's privacy rules for cookies and pixels, and
-that is a rule for all future development, not a one-off audit.
-
-### §CORE-82.1 What was measured (2026-12-14)
-
-The marketing site (`website/`), the web app (`frontend/`) and the Expo app (`mobile/`) load no pixel,
-analytics, advertising or attribution SDK. Browser storage in the app is strictly necessary (auth token,
-2FA marker, screen preferences), which is what `website/legal/cookies.html` already tells the public. The
-site's one third-party request is Google Fonts, disclosed on that page. So no consent banner is needed
-today and Global Privacy Control has nothing to switch off.
-
-### §CORE-82.2 The lock
-
-`backend/harness_privacy_guard.py` (stdlib, CI job `privacy-guard`, also picked up by the
-`for f in harness_*.py` sweep) fails the build when a tracker signature appears in any client-side file
-outside `.privacy-guard.json` `consent_gated_files`, when a listed file never reads
-`navigator.globalPrivacyControl` / `Sec-GPC`, or when a listed file no longer exists. `--self-test` is the
-negative control: seven planted trackers must be caught and five look-alikes (`mixPanels`,
-`amplitudeOfWave`, `"NSPrivacyTracking": false`) must not. The rules for adding a tracker correctly live
-in `docs/PRIVACY_TRACKING_RULES.md`.
-
 ## §CORE-77 A SIGN-IN FORM MAY NOT NAME ONE TENANT (owner 2026-12-11)
 
 Owner, verbatim: *"By default is somebody wants to log in it shows you@cellfonzrus.com as a
@@ -68124,3 +68243,601 @@ the placeholder out of the DOM — a source sweep cannot prove the field renders
 specific party" class, one axis over) § §COMMCALC-49.10 (a tenant's declared vocabulary is a required
 argument, never a house default) § §CORE-20 (report label presets, how tenant-specific words reach
 copy when there IS an org to ask) § §CORE-01.5 (the section register).
+
+
+## §CORE-82 A PAGE'S NAME HAS ONE HOME, AND NO TWO ROWS OF A GROUP ANSWER TO IT (owner directive 2026-12-14)
+
+OWNER DIRECTIVE 2026-12-14, verbatim: *"Change the name store takeover module to finance as that is
+mis represented"*.
+
+### §CORE-82.1 What was actually misrepresented
+
+Two things, and only one of them was the name.
+
+**The report is not a module.** `/commcalc/store-takeover` is ONE row of `rbac.NAV`, and since the
+owner's 2026-10-12 ask (*"create a tile in the finance dashboard"*) that row has lived in the group
+called **Finance** — beside a row called **Finance Dashboard**. So the asked-for word could not be
+taken literally: a group whose rows answer one name with two destinations is the duplicate this
+house's own taxonomy note forbids, and it would have read as a collision in the sidebar, in the ⌘K
+list and in the Reports directory at once. Shipped as **Store Financial Evaluation** — the work it
+does (a store's finances read from its own uploaded MA commission / daily-TX / handset feeds against
+our average store expenses with its actual rent) rather than the one occasion that first called for
+it. The decision was put to the owner with the collision stated.
+
+**The name was typed twice.** `navLabelForPath` has derived every browser tab title from that same
+registry row since 2026-09-27, and its own note says why: *"a second list of route titles would be
+the duplicate this file's own invariant forbids"*. The page's `<h1>` was exactly that second list,
+one entry long — `🏷️ Store Takeover Evaluation`, glyph and all. Renaming the registry row renames the
+menu row, the tile, the ⌘K entry, the Reports directory entry and the browser tab, and would have
+left the OLD name on the page itself. **A name that is typed twice drifts on the first rename —
+which is the one occasion nobody is looking at the second copy.**
+
+### §CORE-82.2 The one home, widened rather than copied
+
+`navEntryForPath(path)` returns the NAV ROW (longest-prefix, query string stripped, the deep-link
+behaviour unchanged), and `navLabelForPath` is now **its label** rather than a second walk of NAV —
+so a heading can dereference the name AND the glyph without either function knowing a second answer.
+`frontend/src/app/(platform)/commcalc/store-takeover/page.tsx` reads it once, at module scope, and
+its heading renders `{PAGE?.icon} {PAGE?.label}`. A future rename needs no edit in the page.
+
+### §CORE-82.3 ★ A LABEL IS NOT A GRANT ★
+
+`href`, `module` (`commissions`) and `scopes` (`['all']`) are byte-identical across this change.
+`canSeeItem` gates on `item.module`, never on the group or the label, so **no tenant and no role
+gains or loses a page**. A nav label is house copy: identical for every tenant, read from no org
+declaration, so the 2026-10-30 all-tenants rule is satisfied by construction rather than by a
+per-tenant pass — and there is no tenant vocabulary here that another tenant's request could reach.
+
+### §CORE-82.4 A rename must not make a page unfindable
+
+`route-index.ts` keeps `store takeover`, `takeover`, `take over a store` and the rest of the old
+alias list, and gains `store financial evaluation`, `financial evaluation`, `store finances` and
+`finance evaluation`. Somebody who searches yesterday's name still lands on the page.
+
+### §CORE-82.5 The lock, and the honest limit
+
+`backend/harness_nav_label_one_home.py` — 22 checks, stdlib only, DB-free:
+
+- **§A** the registry parses and only the LABEL moved (href / module / scopes asserted unchanged).
+  Its subjects are **DECLARED, not bounded** — §CORE-10: the first form asserted `len(NAV) >= 10 and
+  len(ROWS) >= 300`, and `harness_subject_set_lock` was right to red it, because a group that drops
+  out of a derived parse takes its rows' checks with it and no lower bound on a count can see that.
+  The 28 group names are written out, so a renamed or added group fails here and names itself; the
+  `tileOnly` control likewise names two rows whose answers DIFFER instead of counting them.
+- **§B** THE INVARIANT, swept over **every group**: no two rows of one group carry the same label,
+  and the bare word `Finance` is not a row of the Finance group.
+- **§C** one home, dereferenced: `navEntryForPath` exported, `navLabelForPath` defined as its label,
+  **exactly one** `for (const g of NAV)` traversal serving both, and the page's heading spelling
+  neither the name nor the glyph.
+- **§D** the old label survives as a search alias and in **no** frontend code or copy (comments
+  stripped line-first, then blocks — [[comment-strip-order-trap]]).
+- **§E** negative controls: a planted duplicate reddens §B, the parser is proved to have read the
+  registry (so no check passes vacuously), the strip order is proved, and reverting the heading to
+  its literal reddens C5 and D3 (measured: 19/21).
+
+`frontend/src/lib/__tests__/nav-label-one-home.test.ts` — 8 vitest, red before the change.
+
+★ **HONEST LIMIT, stated rather than hidden.** 294 other page files still contain their own nav label
+as a literal. That is the same class, and it is NOT fixed here: the title one home already serves
+every browser tab for all of them, and rewiring 294 headings is not a rename's to do. What this lock
+does cover for all of them is the collision class — §B sweeps every group, so the next label that
+would read twice in one menu fails the build.
+
+### §16–18 CROSS-REFERENCES
+
+§CORE-06.5 (the other nav-registry lock — whether a door EXISTS; this one is what the door is CALLED)
+§ §CORE-56 (the tiled landing, which renders these labels as tiles) § §COMMCALC-03 (the report
+itself, its math and its uploads — unchanged by this) § §CORE-20 (report label presets: how
+tenant-specific words reach copy when there IS an org to ask) § §CORE-01.5 (the section register).
+
+
+## §NOTIFY-03 A REPORT THAT IS EMAILED ASKS THE SAME PERMISSION AS THE PAGE THAT SHOWS IT (access probe run 349, 2026-12-14)
+
+Found by the daily adversarial access probe (§CORE-42) on module `notify`. The probe's own verdict
+was **0 findings**: anon **401** and both confined NY LOGISTICS reps **403 `not_your_access`** on all
+eight notify reads, hand-reproduced. ★ As every run since 326 has been, the defect was in the
+BLAST-RADIUS question after the clean verdict ★ — here, *what do these surfaces reach?*
+
+### §NOTIFY-03.1 What was wrong
+
+OWNER DIRECTIVE 2026-12-13 made finance admin-only, and §CORE-80 answered it with ONE gate,
+`account/report_gates.require_finance_access`, asked at the top of every Account-module **handler**.
+
+`notify` reaches the same figures **without going through a handler**. A report-registry entry's
+`build` calls the account code in-process, and whether the caller's identity travelled with it was a
+per-entry opt-in, `wants_auth`, **whose default is "no caller"**. Both finance entries live in
+`notify/finance_reports.py`, and neither declared it:
+
+| entry | asks the gate? | what actually happened |
+|---|---|---|
+| `account_pl` | yes (`wants_auth` + `_finance_read`) | correct — fixed by §CORE-80 the day before |
+| `account_balance_sheet` | yes | correct |
+| `account_pl_range` | yes, via `AC.get_pl_range` | ★ **LOCKED OUT** — no caller was ever passed, so the gate degraded CLOSED and **every** send was 403 |
+| `financial_statement` | **no** | calls `statement_engine.statement` DIRECTLY; the gate was asked nowhere |
+
+The second row is the one worth sitting with. `GET /account/statement/{period}`'s own docstring says
+*"other modules and the notify report registry call the same `statement_engine.statement()` this
+endpoint fronts"* — and the endpoint calls `require_finance_access` on the line above. The engine is
+correctly ungated (a gate belongs on the door, not in the arithmetic). Notify was simply a second
+door, and nobody had put a gate on it.
+
+### §NOTIFY-03.2 The class, and the fix
+
+**"May this caller read these figures" has ONE home. A builder is a CALLER of it, and an opt-in that
+defaults to "no caller" cannot keep a gate honest.**
+
+The grant a report's DATA needs is now **declared on the entry** (`grants`) and asked at
+**`build_payload`** — the one chokepoint every send passes through: on-demand (`POST /notify/send`),
+designated (`/send-to-designated`), scheduled, and the in-process calls other modules make. It is
+asked **before the builder runs**, so a caller who may not see the answer does not cause the read
+either. `report_gates.can_view_report` is **asked, never re-implemented**, so the ★ scope is never a
+grant ★ ruling and the degrade-closed posture are inherited rather than restated.
+
+A refusal is raised as the `ValueError` shape every send path already turns into the Send box's own
+words, naming the permission — because ★ **a report that silently stops arriving is the worst shape
+of a lockout** ★.
+
+`account_pl_range` additionally gained `wants_auth`, so the handler's own §CORE-80 gate is
+**satisfiable** by the entitled admin who asked for the report.
+
+### §NOTIFY-03.3 ★ The lock asked WHERE, not WHAT ★
+
+`harness_notify_failure_leads` §E exists for exactly this class — its own comment says *"THE REAL
+FINDING HERE WAS A LOCKOUT, NOT A LEAK"* — and it **missed both faults**, because it read
+`report_registry.py` while `REPORTS` is assembled from **four** files (`finance_reports`,
+`workforce_reports` and `closing_reports` splice their entries in). Same family as §CORE-81's
+seven-name list of field spellings and §CORE-52's ten private copies of "what paths does this app
+serve": **a guard that names WHERE to look is evaded by code that lives somewhere else.**
+
+`backend/harness_notify_failure_leads.py` — **94 checks**, now:
+
+- **§E0** the audit's subjects are **DERIVED from the live registry** — every distinct module
+  contributing a `build` callable — so a builder landing in a new module is read, not missed.
+- **§E2** no in-process handler call leaves a FastAPI sentinel unbound, **across every builder
+  module**.
+- **§E3** every entry that reaches the books **declares** the finance grant; the subject set is
+  derived from the builders' own source, so a finance report registered later inherits it.
+- **§E4** `build_payload` **asks the one home** for a declared grant, and the builder has not run
+  when it refuses.
+
+**Disarm-verified, all three:** reverting the fix reddens E2, E3 and E4 together (measured 91/94),
+and removing the chokepoint call alone reddens E4 and 12 of the integration cases.
+
+### §NOTIFY-03.4 Tests and the honest limit
+
+11 unit (`test_a_sent_report_asks_the_same_gate_as_its_page.py`) + 25 integration
+(`test_an_emailed_report_asks_the_page_gate.py`), red before the change, asked of **three tenants**
+because the grant is read off the CALLER's role and one tenant's answer must never decide another's.
+The integration cases assert what a status code cannot: that **no provider call and no `send_log`
+row** follow a refusal, and that an entitled caller still gets every one of these reports.
+
+★ **HONEST LIMIT, stated rather than hidden.** The LOCKOUT was measured — in-process, for every
+caller. The **leak direction was not measured against production**: both probe accounts are confined
+NY LOGISTICS sales reps, refused at the rep gate before any notify handler is reached (`403
+not_your_access` on all eight reads, hand-reproduced twice), so *who can actually reach
+`POST /notify/send`* is **code-proved only**. It needs a non-admin manager account — the standing gap
+in the probe's run log. ★
+
+No migration. No permission row. No money moved: this decides only WHO MAY RECEIVE an
+already-computed report.
+
+### §16–18 CROSS-REFERENCES
+
+§CORE-80 (the finance gate this one dereferences at a second door) § §CORE-42 (the access probe that
+found it) § §CORE-81 (the sibling lesson: ask the FACT, not a list of names or places) § §CORE-52
+(the same class asked of the route table) § §NOTIFY-01/02 (the send surface's own history) §
+§CORE-01.5 (the section register).
+
+---
+
+## §CORE-83 A REPORTING SCOPE IS NOT A PERMISSION, FOR EVERY DEFAULT-CLOSED GRANT (owner directive 2026-12-14)
+
+OWNER DIRECTIVE 2026-12-14, of the keys §CORE-80 left open: *"close the same way"*.
+
+### §CORE-83.1 What was measured, read-only, before a line was written
+
+§CORE-80 closed the four FINANCE keys on 2026-12-13 and reported ten others carrying the same
+defect. Two of those counts were wrong, and measuring said so before any code moved:
+
+- **It is ELEVEN registry keys, not ten.** `/commcalc/whatif` has FOUR gated tabs, not three —
+  `whatif_carrier_income` was missed when the ask was written up.
+- **A TWELFTH gate exists and could not be ticked.** Sweeping `app/` for the pattern found
+  `asset/invoice_due.invoice_due_allowed`, gating the distributor Invoices Due report on a key
+  (`asset_invoice_due`) that was **never registered in `rbac.ts`'s `DATA_GRANTS`** — its own
+  docstring says so, filed under NEEDS CORE. Closing it without registering it would have locked
+  every non-admin out **with no way back**, which is the §CORE-48 lockout class, so the registry row
+  ships in the same change.
+
+**AND THE OWNER HAD ALREADY SAID NO.** `storeops.roles` on production holds **nine** of these keys
+explicitly set to `false` — LuxeLink `market_manager` has seven unticked (`carrier_residual`,
+`residual_per_sub`, `device_commission` and all four `whatif_*`), `accountant` has
+`device_commission: false`, `company` has `statement_held: false`. Somebody went to the Roles screen
+and switched them off, and every one of those callers passed anyway: **an unticked box and a box
+nobody ever ticked looked identical to the code** (`key in (perms.get("modules") or [])` asks only
+whether the key is PRESENT, and on a dict a stored `false` is present), and the scope read overrode
+both regardless. *A permission screen that cannot say no is not a permission screen.*
+
+| company-wide role | active logins | keys held before | after |
+|---|---|---|---|
+| Cellfonz `director` / `support_agent` | 0 | 16 | 0 |
+| Cellfonz `executive` | 1 | 16 | **16** (admin box ticked — see §CORE-83.4) |
+| LuxeLink `accountant` | **2** | 16 | 0 |
+| LuxeLink `market_manager` | **2** | 16 | 0 |
+| LuxeLink `company` / `market` | 0 | 16 | 0 |
+| Vzone `director` / `executive`, fourth tenant `management` / `market` | 0 | 16 | 0 |
+
+**Four active logins lose sixteen screens each**; 16 admin logins across the four tenants keep
+everything. One tick per key on the Roles screen restores any of them.
+
+### §CORE-83.2 The class, and why closing one key never closed the others
+
+**EIGHT PRIVATE COPIES OF ONE RULE.** `account/report_gates.grant_allowed`,
+`commcalc/{device_history,commission_statement,imei_rebate_report,ma_handset_cogs,device_cost_recon,
+whatif_gates}`, `crm/customer360._has_grant` and `asset/invoice_due` each carried the same twelve
+lines — *and each carried a docstring promising "default-closed, admin-only until granted" above a
+scope read doing the opposite*. Eight copies of one decision is the duplicate defect the index rules
+forbid, and it is precisely why §CORE-80's fix did not reach these keys: **there was nothing to
+reach.** A rule stated in eight places is eight rules.
+
+### §CORE-83.3 The fix — ONE home, dereferenced
+
+`app/core/data_grant.py` is THE answer to "does this caller hold this default-closed grant": PURE,
+stdlib only, no imports from `app`, reading **no scope at all**. All eight gates dereference `holds`;
+`report_gates.SCOPE_IS_NEVER_A_GRANT` now READS the home's own declaration so the module-level
+statement and the gate cannot disagree. Two things narrow beyond the scope read, both stated in the
+home rather than left to be rediscovered: **an unticked box is a refusal, not an absence**, and a
+grant is compared after `strip()` so a stored `" imei_rebates "` grants nothing it did not name.
+
+**THE BROWSER MIRROR DECLARES WHAT IS OPEN, NOT WHAT IS CLOSED.** §CORE-80's `SCOPE_IS_NEVER_A_GRANT`
+listed the tightened keys, which puts the burden on a key added tomorrow to remember the rule — *and
+a permission that forgets defaults OPEN, which is the wrong direction for a mistake to fall.* The
+declaration is now the SHORT list, `SCOPE_OPENS_THESE_GRANTS` (the four grants that legitimately open
+for a company-wide role and each say so in their own help text: `carrier_commission_view`,
+`closing_pick_any_employee`, `carrier_residual`, `employee_pay_rates`), and the closed set is DERIVED
+from the whole registry. `FINANCE_GRANTS` is now its own export because the `/accounts` layout must
+gate on the finance keys alone — gating it on every closed key would have let a `customer_360`
+grantee open the books.
+
+### §CORE-83.4 ★ AN ADMINISTRATOR HAS ONE SPELLING, AND THE SCREEN CHOSE IT ★
+
+Measuring the fix found a defect pointing the other way. The gates asked `role == 'admin'`, while the
+Roles screen WRITES and `rbac.ts`'s `isSuperAdmin` READS `perms.modules.admin`, and
+`core/router.py` already accepts both as its own admin-only bar. Exactly one role in production
+carries the ticked box without the name — **Cellfonz R Us `executive`, one active login** — so for
+that person the browser rendered the page and the server then answered 403 **with no lock note**.
+★ NO LOCKOUT IS A DEFECT OF THE SAME WEIGHT AS A LEAK ★, and a mirror that disagrees with its server
+is not a mirror. `data_grant.is_administrator` is now the one answer for both spellings. **This does
+not reopen the defect it closes**: `modules.admin` is a box an administrator consciously TICKED,
+which is the whole difference from `scope`, a reporting span nobody chose as a permission. Put to the
+owner on a card, since it decides whether that one login keeps the books.
+
+### §CORE-83.5 What this did NOT change, and why
+
+- **Settings areas are a declared posture, not this defect.** `vision`, `referral`, `marketing` and
+  `crm` gate on `perms.settings.<area>` with a company-wide fallback, and `rbac.ts`'s own note has
+  said so since the grant model shipped. Untouched, and excused BY NAME in the lock.
+- **Three management tests carry no grant key at all** — `pay_simulator.is_privileged` (who already
+  reads every rep's pay), `core/self_lockout`, `core/import_health`, the `/failures` console (whose
+  own per-page switch wins when declared). Untouched, excused by name.
+- **`_can_view_carrier_residual` stays default-OPEN**, biting only when a tenant sets residual
+  visibility to `permissioned`. That is a tenant declaration, and the IMEI report's money columns
+  still ride it as a SECOND, independent gate.
+- **No second door.** `notify/report_registry` builds no report from any of these twelve surfaces
+  (checked against the live registry after §NOTIFY-03), so no `grants` declaration was needed.
+- **No migration, no permission row written, no money moved.**
+
+### §CORE-83.6 The lock
+
+`harness_scope_is_never_a_grant.py` **§N (17 checks), its own CI job**. §N0 asserts the subject BY
+NAME, because on a tree without the fix `app.core` imports fine and merely lacks `data_grant`, so an
+import-only check passes and every later check RAISES — **a lock must FAIL, not raise** (§CORE-80).
+§N4 matches TOKENS, not the word, since the home's own prose explains that it reads no scope. §N5–N7
+derive nothing by hand: the gate set is DECLARED and compared BOTH WAYS (§CORE-10, never a size
+bound). §N8 sweeps all of `app/` for a ninth copy, keyed on the defect's FINGERPRINT — a scope read
+in the same expression as an admin-role read, since a scope read alone is a legitimate span question
+— with every remaining file excused in writing and §N9 failing if an excuse goes stale. Proven red
+two ways: against `origin/main` (N0 alone, 0/1, failing not raising) and with one gate's copy put
+back (N5 + N8, 15/2). Regressions: `tests/unit/test_scope_is_never_a_grant.py` (48), twelve of them
+red before the fix.
+
+**SIX LOCKS WERE RE-EXPRESSED, NOT LOOSENED** — each had PINNED the defect, asserting in so many
+words that `scope: 'all'` OPENS a report whose own help text said otherwise:
+`harness_ma_handset_cogs` (the pass loop + the unit-true branch list), `harness_device_cost_recon`,
+`harness_imei_rebates` (the pure fold AND the real endpoint), `harness_commission_statement` §Fh15,
+`harness_pay_simulator` §E, `harness_crm_pipeline` §J4. And `harness_finance_read_needs_a_grant`
+§M20 was **wrong in SHAPE, not merely out of date**: it asserted the browser mirror held EXACTLY the
+finance keys, which made the mirror a finance-only list and turned this very tightening into a red.
+It now asks the claim that stays true — the closed set is derived, no finance key is declared open,
+and the layout gates on the finance set — which is a stronger question than the one it replaced.
+
+**ALSO FOUND, REPORTED NOT FIXED:** `harness_device_cost_recon.py` is red on `origin/main` for two
+reasons of its own (an org-scoping check and an unpromoted-month feed check, identical in a worktree
+of main). It is on the **declared-unrun** list, so no CI job runs it and no build is blocked.
+## §CORE-84 NO TRACKER SHIPS WITHOUT CONSENT AND GLOBAL PRIVACY CONTROL (owner directive 2026-12-14)
+
+OWNER DIRECTIVE 2026-12-14: every surface follows California's privacy rules for cookies and pixels, and
+that is a rule for all future development, not a one-off audit.
+
+### §CORE-84.1 What was measured (2026-12-14)
+
+The marketing site (`website/`), the web app (`frontend/`) and the Expo app (`mobile/`) load no pixel,
+analytics, advertising or attribution SDK. Browser storage in the app is strictly necessary (auth token,
+2FA marker, screen preferences), which is what `website/legal/cookies.html` already tells the public. The
+site's one third-party request is Google Fonts, disclosed on that page. So no consent banner is needed
+today and Global Privacy Control has nothing to switch off.
+
+### §CORE-84.2 The lock
+
+`backend/harness_privacy_guard.py` (stdlib, CI job `privacy-guard`, also picked up by the
+`for f in harness_*.py` sweep) fails the build when a tracker signature appears in any client-side file
+outside `.privacy-guard.json` `consent_gated_files`, when a listed file never reads
+`navigator.globalPrivacyControl` / `Sec-GPC`, or when a listed file no longer exists. `--self-test` is the
+negative control: seven planted trackers must be caught and five look-alikes (`mixPanels`,
+`amplitudeOfWave`, `"NSPrivacyTracking": false`) must not. The rules for adding a tracker correctly live
+in `docs/PRIVACY_TRACKING_RULES.md`.
+
+## §COMMCALC-124 A TARGET IS REACHED BY DECLARED ITEMS ONLY — the pay simulator read backwards (owner directive 2026-12-14)
+
+Owner, verbatim: *"teh what if screen is meant for the sales rep see how much commission they make, if
+it is not showing it for their commission then make a module for salesmen to simulate thier numbers
+based on either how much tehy want ot take home as commission and show them how they can achieve that,
+make it creative so they can asses if they want more upgrades or new or byod or tablet or accessories
+to meet their target, or whatever makes upt hier comision, if any gets added to teh commisison it
+shoud added it too"*.
+
+### §COMMCALC-124.1 The first half of the question, answered before anything was built
+
+**`/commcalc/whatif` is not, and never was, a rep's screen.** Its four tabs are management tools (the
+per-carrier payout TEMPLATE, BYOD→residuals, the accessory correlation, and what the carrier pays the
+COMPANY) and its `rbac.ts` nav row is `scopes: ['all', 'market']`, so a confined employee cannot reach
+the page at all. Nothing was wired wrongly; the owner was looking at the wrong screen.
+
+**The rep-facing one already existed:** `/commcalc/pay-simulator`, *"What would I make?"* — self-only
+(`pay_simulator.require_self` resolves who from the bearer token), reading the rep's own declared plan,
+with every dollar produced by `commission_engine.preview`. It only ran FORWARDS: units in, dollars out.
+
+So the ask is the INVERSE of a surface that exists, and it is an EXTENSION of that module. A second
+screen answering *"what does my plan pay me"* is the duplicate defect the index rules forbid.
+
+### §COMMCALC-124.2 The duplicate check, and what was reused
+
+Searched the index for an existing mechanism answering *"what must I sell to earn $X"*: there is none,
+forwards or backwards. What was REUSED rather than re-derived:
+
+| fact | reused home | not re-derived |
+|---|---|---|
+| who is asking | `pay_simulator.require_self` | no new auth path, no new audience |
+| which plan pays me, for this period | `pay_simulator._resolve_my_plan` (dated, §COMMCALC-113) | the goal seek never picks a plan |
+| what the plan pays on | `pay_simulator.build_levers` | no second reading of the rules |
+| what a month is worth | `pay_simulator.simulate` → `commission_engine.preview` | **no pricing of any kind** |
+| the rep's actual figures | `pay_simulator.current_actuals` | no second seed |
+| tier standing | `plan_tier_targets` (§COMMCALC-116) | no band is recomputed |
+| table chrome, export, Send | `components/ReportShell` | no page-local export |
+
+`simulate()` gained ONE keyword, `plan=` — the already-resolved plan — so a request that prices a dozen
+candidate months does not resolve the same rep's plan a dozen times. It is an optimisation, never a
+widening: a passed plan has already been through `_resolve_my_plan` for that rep and that period.
+
+### §COMMCALC-124.3 One home — and it prices NOTHING
+
+`backend/app/modules/commcalc/pay_goal.py`, pure and DB-free. `seek(levers, base_inputs, target,
+pricer, …)` takes the pricing as an INJECTED callable and its own arithmetic is limited to
+
+* dividing a dollar GAP by a **measured** dollars-per-unit to get a count, and
+* adding counts together.
+
+It never multiplies a declared rate by a quantity. `harness_pay_goal.py` §B asserts that from the
+**syntax tree** — no `ast.BinOp(Mult)` in the module touches `rate`, `pct` or `amount` — so docstring
+prose can neither satisfy nor break it, and `harness_pay_goal_lock.py` §4 asserts the module imports
+no engine and no database client and that `seek()` takes no client at all.
+
+**A MEASURED unit value, not a modelled one.** *"What is one more of these worth?"* is answered by
+asking the engine for the rep's month with one extra unit of that item alone and subtracting. That
+captures the tier multiplier, the qualifier gates and the set-up fee exactly as they really pay — none
+of which a rate column knows about. Proved through the wiring by a stand-in engine carrying a
+whole-mix bonus no per-unit model could reproduce: the endpoint's figures still follow it.
+
+### §COMMCALC-124.4 The routes, and why they are shapes of a CHOICE
+
+Composed from the measured values alone, never from a product name. `compose()` yields *the fewest
+sales* (all on the highest-paying item), *more of the same* (the rep's own current mix, grown in its own
+proportions), *a little of everything*, and one *all on <declared label>* route per remaining paying
+item — which is where a NEWLY DECLARED component appears on its own with no code change, satisfying the
+owner's *"if any gets added to teh commisison it shoud added it too"*.
+
+Then **every route is priced end-to-end by the engine** and reported with that figure. One correction
+pass is allowed (crossing a tier step changes what every unit is worth); after it the engine's answer
+stands whatever it says. A route that lands short reports `reaches=false` and the real `shortfall` —
+**a projection that rounds itself up to the target is a lie a rep acts on.** A part-sale is not a sale,
+so unit counts round UP, never toward the target (`harness_pay_goal.py` §G).
+
+### §COMMCALC-124.5 ★ THE DEFECT THIS SURFACED, and the design fix it forced
+
+Measuring the new seek against production on 2026-12-14 found the existing simulator quoting **$0.00**
+for four of the six items of the only tenant whose plan prices device boxes — to all 36 of its reps.
+
+**The class: a match field the ENGINE resolves for itself cannot be stamped on a synthetic line.**
+`accessory`, `activation_bucket` and `box_class` are not columns of a sale line; `preview()` STAMPS all
+three onto every row from the org's own declaration, overwriting whatever a minted line carried. So a
+simulated line carrying `box_class = 'phone'` matches nothing, and the rule pays $0 — indistinguishable
+from a rule that pays nothing, which is why it hid.
+
+**The SET of such fields had no home.** `build_levers`, `build_lines`, `build_multimonth_levers` and
+`build_multimonth_lines` each carried a private `elif field == …` ladder that knew about TWO of them.
+When `box_class` arrived (mig 1142) not one of the four learned about it.
+
+**One home now:** `pay_simulator.RESOLVED_MATCH_FIELDS` + `pay_simulator.resolved_field_shape(client,
+org_id, field, value, cache=…)`, returning either a probed line SHAPE or a plain-language REASON — never
+a line that will quietly pay nothing. The `box_class` prober builds its candidate from the org's OWN
+two declarations (`device_vocabulary.declared_box_gate` for which field carries its box values and which
+they are, and `installment_category.load_category_rules` for what that org calls a phone / tablet /
+router) and VERIFIES it through `box_class_of` itself before returning it. No literal of its own.
+All four callers dereference it; `harness_pay_goal_lock.py` §2–§3 fails the build if any of them
+re-grows a ladder, reading the SYNTAX TREE so a field name in a comment neither trips nor satisfies it.
+
+### §COMMCALC-124.6 ★ A SUPPRESSED PAYOUT IS NOT A REFUSED ONE — the second design fix
+
+**`payout: 0.00` has two completely different meanings and every surface reported only the first.**
+"This rule earned you nothing" and "this rule earned you money that is paid on a schedule rather
+than at the sale" are not the same fact, and the engine has always said which: a suppressed line
+carries `suppressed_by`, `suppressed_reason` and `would_have_paid`.
+
+The tenant with an instalment schedule triggering on `any` has **every** box / BYOD / tablet /
+router line suppressed at the sale — accessories escape through `TRIGGER_FIELDS_NOT_SHARED`. So a
+simulator reporting only the payout would tell that tenant's reps *"a device box is worth nothing"*
+when the engine's own detail says it is worth $8, paid later. **That is the most misleading thing
+this screen could say**, and it is the reason the measurement below is in the index rather than a
+shrug.
+
+`pay_simulator._suppression_of(rule_breakdown, *, tier_multiplier)` rolls the engine's own per-line
+detail into `{deferred_amount, suppressed_lines, suppressed_reason}` per rule — it decides nothing.
+`pay_goal._deferred_of` reads it as a DELTA (both ends from the same run) and every item row carries
+`deferred_value` + `deferred_reason` beside `unit_value`.
+
+**★ `would_have_paid` IS A PRE-TIER FIGURE, and the rep is not paid pre-tier.** The first draft of
+this section summed the raw column, which overstated every tiered rule's "paid later" figure by the
+whole tier discount — see the measurement in §COMMCALC-124.6a. A rule's dollars are scaled by the
+rep's multiplier **only when that rule is `tiered`**, and `tier_multiplier` is therefore a REQUIRED
+keyword-only argument: a caller that has not asked the engine what this rep's multiplier is must not
+be able to answer what a suppressed line earned. An absent or zero multiplier reads as **1.0, never
+as zero dollars** — the engine itself writes 1.0 for a rep nothing tiered.
+
+**THE SIBLINGS, named not hidden.** That scaling rule had THREE private copies before this one, each
+applying it to the dollars it reports: `commission_engine.accessory_slice` (l.219),
+`plan_line_earned.earned_index` (l.291) and `earnings_as_declared` (§COMMCALC-117's single
+multiplication). It is a one-home candidate and is NOT factored here, deliberately: the engine is
+owned by the commission thread and `earnings_as_declared` carries an AST lock asserting exactly one
+multiplication, so moving it is its own change with its own lock walk. What ships instead is an
+**anti-divergence test** — `test_it_agrees_to_the_cent_with_plan_line_earned_over_one_payload` drives
+both readers over one engine-shaped payload and fails the build if they stop agreeing — plus
+`test_the_two_agree_on_scale_but_not_on_scope_and_that_is_deliberate`, which puts on the record that
+the SET of lines each reads differs on purpose (`plan_line_earned` answers only about instalment
+deferral; the simulator reports whatever the engine suppressed, under the engine's own reason,
+because a rep asking "why is this $0" is owed the answer whichever gate produced it).
+
+**★ AND "IS THIS LINE SUPPRESSED" WENT TO THE HOME THAT ALREADY OWNS THE QUESTION.** The first draft
+filtered on the `suppressed` column itself, which `harness_payout_audience_lock` (c) forbids any
+module but the home from doing — correctly, since a second reader of the engine's verdict about
+whose money is whose is a future divergence. `payout_audience.is_paid_line` does not answer the
+narrower question (it also returns False for a line that merely failed `qualifies` or priced to
+nothing, and such a line defers nothing), so the home gained the **inverse sibling
+`payout_audience.is_suppressed_line`** rather than the simulator keeping a private copy. It is
+registered in that lock's `HOME_DEFS` and forbidden to every other module by the same sweep that
+forbids a second `is_paid_line` — the lock now asserts more than it did, not less.
+
+**Three invariants, all tested:**
+
+* **It is never folded into the pay.** This month's cheque and what a sale is worth over time are
+  different questions; adding them overstates the cheque. A route may only close a cash gap with
+  money that lands this month, which is why a deferring item is never in a route's `adds`.
+* **Absent means UNKNOWN, never 0.00.** A pricer that says nothing about deferral leaves the field
+  `None`. Zero would be a claim the engine never made — the fake-zero class this index names
+  everywhere else.
+
+### §COMMCALC-124.6a ★ MEASURED LIVE — and the correction to this section's first draft
+
+Run in-process against production, 2026-12-14 (read-only), org `854f6d7b-…`, December 2026, 36 reps:
+
+Tier multipliers across the 36 reps: **23 at x0.75, 12 at x1.00, 1 at x1.15** — and every deferring
+rule is `tiered`, which is why the pre-tier column below is not the figure a rep is owed.
+
+| rule | tiered | suppressed lines | `would_have_paid` (pre-tier) | **what the rep is owed** |
+|---|:--:|---:|---:|---:|
+| Device box ($8) — phones | yes | 294 | $2,352.00 | **$1,988.40** |
+| BYOD line ($4) | yes | 136 | $544.00 | **$450.80** |
+| Home internet line ($4) | yes | 115 | $460.00 | **$383.40** |
+| Tablet ($3) | yes | 64 | $192.00 | **$165.15** |
+| Upgrade ($0) | no | 62 | $0.00 | $0.00 |
+| Accessories — banded 8/12/16% | yes | 0 | — | — (paid at the sale) |
+
+**$3,642.92 paid at the sale across 36 reps, plus $2,987.75 deferred across 671 lines**, every one of
+them `suppressed_by: deferred_installments`. `box_vocabulary`: 4,546 lines, **482 in a box
+department** (294 phone, 115 home_internet, 64 tablet), **`basis: declared`**.
+
+> **★ THE SECOND CORRECTION: $3,494.00 WAS THE PRE-TIER FIGURE.** An earlier run of this same
+> measurement reported the raw `would_have_paid` sum, which this section quoted. The post-tier figure
+> on the same rows is **$560.25 lower** — 15.8% — because 23 of the 36 reps are paid at three quarters
+> and all four deferring rules are tiered. It was caught by the "Remove LuxeLink commission double
+> dipping" thread flagging the pre- vs post-tier distinction from its own November re-cost, not by any
+> check here: **a figure that is too BIG is the dangerous direction**, since it is the number a rep
+> decides their month on, and nothing about $3,494.00 looked wrong. The day's counts also moved (659
+> lines → 671) because December is still accruing; the split does not move.
+
+> **★ THE CORRECTION, LEFT IN ON PURPOSE.** This section's first draft reported the same $0 symptom
+> with the WRONG CAUSE: an earlier read of `declared_box_gate` answered **`basis: not_declared`,
+> `values: []`**, and this section claimed the tenant had declared no device departments and that
+> three of its rules therefore paid nothing on real sales. `accessory_config.box_departments` in fact
+> holds five values — including both spellings its feed carries — and a re-read minutes later agreed
+> (`declared`, five values, 482 lines placed). The LuxeLink commission thread's own cross-check
+> caught it; the claim was withdrawn and re-measured before this PR merged.
+>
+> **The lesson is not "measure twice", it is that a read which degrades to `()` is indistinguishable
+> from a declaration that is empty** — the same shape §COMMCALC-49.10 names, met from the reader's
+> side rather than the writer's. Four container dependencies (`pandas`, `bs4`, `openpyxl`,
+> `python-multipart`) are each absent by default here and each degrades a sales read SILENTLY:
+> `_read_sales` prints *"union source failed, falling back to legacy"* and still returns rows, so a
+> measurement can look clean while reading the wrong universe. Install all four before measuring
+> anything that reads sales.
+
+**What survived the correction, unchanged:** the `box_class` ladder gap of §COMMCALC-124.5 was real
+and is fixed. The simulator could not mint a line those rules would match whatever the declaration
+said, because it stamped a field the engine overwrites. With the registry wired, the probe now
+resolves and all six of that plan's items are simulatable; before it, four were not.
+
+**Still open, reported and not fixed here** (the engine is the commission thread's): the Vzone plan's
+two activation-bucket items name a bucket no contract type resolves to, and its third pays a
+percentage with no price per item. All three are now NAMED with their reason. **Cost:** ~2.5s per
+engine round trip on the larger tenant; `MAX_ENGINE_CALLS = 21`, reported in every reply.
+
+### §COMMCALC-124.7 Surfaces (§17)
+
+`POST /api/v1/commcalc/pay-simulator/goal` — body `{period, target, inputs?, rep?}`. Same door as
+`/pay-simulator/simulate`: `require_self` 403s any request aimed at another rep, so this adds a
+QUESTION and not an audience. Read-only; no insert, update, upsert or delete, and no recalculation.
+
+Frontend `commcalc/pay-simulator/_components/PayGoal.tsx`, mounted on the existing
+`pay-simulator/page.tsx` under **🎯 Reach my goal**, so the forwards and backwards halves of one
+question sit on one page and can never quote different dollars for the same month. Zero pay math in
+the file. The routes table is a `ReportShell`, which carries the platform's standard notice bar, column
+legend, click-to-sort, Excel/PDF/Print export and 📤 Send without this page implementing any of them.
+Every route-level money column is `agg: 'none'` — a route is one row per ITEM, so "Route pays" repeats
+down its rows and summing it would print a figure the data never contained.
+
+### §COMMCALC-124.8 Locked
+
+* `backend/harness_pay_goal.py` — 25 checks: the money is the engine's (whole-mix bonus control), one
+  division and no rate multiplication from the AST, declared items only, a shortfall is said, the
+  budget is bounded, ground truth against a hand-computed expectation, round-up.
+* `backend/harness_pay_goal_lock.py` — 25 checks over the four callers and the registry, with four
+  NEGATIVE CONTROLS that each plant the violation and prove the leg goes red.
+* `backend/tests/unit/test_a_target_is_reached_by_declared_items_only.py` — 16, including the
+  three earned-but-deferred legs of §123.6 and a
+  vocabulary lock that strips only DOCSTRINGS (through the AST) so the owner's quoted directive is
+  exempt while identifiers, branches **and user-facing copy** stay inside its reach; proved red by
+  planting a product name in a message string.
+* `backend/tests/unit/test_a_resolved_match_field_cannot_be_stamped.py` — 7 over the registry.
+* `backend/tests/integration/test_a_target_is_reached_through_the_real_door.py` — 9 through the real
+  endpoint over TWO tenants with different declared items, asserting the cross-read in both
+  directions, that a tenant declaring nothing is told so, and that moving the engine moves every
+  figure in the reply.
+
+CI: `harness_pay_goal` and `harness_pay_goal_lock` in `tests.yml`. **No migration, no new table, no
+money moved.**
+
+#### §16–18 CROSS-REFERENCES
+
+Depends on: §COMMCALC-113 (a plan's dates bind every selection path — the resolver this reuses is the
+dated one), §COMMCALC-115 (the box declaration names its own field, which the `box_class` prober reads
+whole), §COMMCALC-116 (the tier standing this reports and never recomputes), §COMMCALC-117 (earnings
+laid out as declared — the same discipline of showing a declared item the rep sold none of),
+§COMMCALC-90.8 (`money_path_inputs` — the per-org facts `preview` resolves for itself),
+§COMMCALC-49.10 (nothing declared means nothing identified), §CORE-20 (`ReportShell`). Neighbours:
+§19.18 (writing a registry without wiring the callers is not a fix — the shape this PR's §123.5
+deliberately avoids), §6n (the one device classifier the box prober dereferences).
+
+Files: `backend/app/modules/commcalc/pay_goal.py` (**new**),
+`backend/app/modules/commcalc/pay_simulator.py`, `backend/app/modules/commcalc/router.py`,
+`backend/harness_pay_goal.py` (**new**), `backend/harness_pay_goal_lock.py` (**new**),
+`frontend/src/app/(platform)/commcalc/pay-simulator/_components/PayGoal.tsx` (**new**),
+`frontend/src/app/(platform)/commcalc/pay-simulator/page.tsx`, `.github/workflows/tests.yml`,
+`docs/SYSTEM_DATA_FLOW_INDEX.md`, and the four test files above.

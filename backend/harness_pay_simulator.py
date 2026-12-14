@@ -441,7 +441,9 @@ def run_gates():
         ("market manager, granted via data", {"role": "dm", "perms": {"scope": "market", "data": {wg.EMPLOYEE_PAYOUT: True}}}, True),
         ("market manager, granted via modules", {"role": "dm", "perms": {"scope": "market", "modules": {wg.EMPLOYEE_PAYOUT: True}}}, True),
         ("admin role", {"role": "admin", "perms": {"scope": "market"}}, True),
-        ("all-scope", {"role": "dm", "perms": {"scope": "all"}}, True),
+        # ★ RE-EXPRESSED, NOT LOOSENED (index §CORE-83) ★ a company-wide REPORTING SCOPE is not a
+        # permission; this row used to assert the defect that §CORE-80 closed for finance.
+        ("all-scope", {"role": "dm", "perms": {"scope": "all"}}, False),
         ("super admin", {"super_admin": True, "perms": {}}, True),
     ]
     ok = True

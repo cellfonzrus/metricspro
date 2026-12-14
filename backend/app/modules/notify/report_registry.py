@@ -29,6 +29,9 @@ from datetime import date
 from app.modules.asset import router as A
 from app.modules.commcalc import router as C
 from app.modules.account import router as AC
+# The grant key itself, never a second spelling of it (§NOTIFY-03). `report_gates` imports only
+# fastapi, so naming the key here pulls no router weight.
+from app.modules.account.report_gates import FINANCE_STATEMENTS
 # Pure filter resolution lives in a LEAF module (no cross-module imports) so the attention provider
 # can validate a saved schedule without importing these routers. Re-exported here because this is
 # the module every caller already talks to.
@@ -1027,11 +1030,13 @@ REPORTS = {
     "account_pl": {
         "label": "Profit & Loss (Account Module)", "filters": ["period", "scope"],
         "live_path": lambda f: "/accounts/pl" + _qs(f, ["scope"]),
-        "build": _account_pl, "wants_auth": True},
+        "build": _account_pl, "wants_auth": True,
+        "grants": (FINANCE_STATEMENTS,)},
     "account_balance_sheet": {
         "label": "Balance Sheet (Account Module)", "filters": ["period", "scope"],
         "live_path": lambda f: "/accounts/balance-sheet" + _qs(f, ["scope"]),
-        "build": _account_balance_sheet, "wants_auth": True},
+        "build": _account_balance_sheet, "wants_auth": True,
+        "grants": (FINANCE_STATEMENTS,)},
     # Payroll & Workforce (W3): payroll / hours approval / payroll tax / payroll expenses /
     # attendance / lateness — see workforce_reports.py for the builders, the shared pay-period
     # default, and the mig-434 pay-visibility posture of each entry.
@@ -1064,6 +1069,41 @@ def validate_filters(report_key: str, filters: dict) -> None:
     _validate_filters(report_key, filters, known_keys=REPORTS)
 
 
+def require_declared_grants(report_key: str, spec: dict, authorization) -> None:
+    """Ask THE one home whether this caller may read the figures this report CARRIES (§NOTIFY-03).
+
+    WHY THIS IS AT THE CHOKEPOINT AND NOT IN THE BUILDERS. §CORE-80 (2026-12-13) put one gate,
+    `account/report_gates`, on every Account-module HANDLER, on the owner's directive that finance
+    is admin-only. A notify builder is a SECOND DOOR to the same figures — it calls the account code
+    IN-PROCESS — and whether the gate was asked at all depended on a per-entry opt-in (`wants_auth`)
+    whose DEFAULT is "no caller". Found by the access probe (run 349, module `notify`): of the four
+    finance entries in the registry, `account_pl_range` asked the gate and could never satisfy it
+    (★ a LOCKOUT for the very admin whose report it is ★) while `financial_statement` reached
+    `statement_engine.statement` directly and asked it NOWHERE.
+
+    So the grant a report's DATA needs is DECLARED ON THE ENTRY (`grants`) and asked HERE — the one
+    place every send passes through, on-demand, designated, scheduled and in-process alike. A
+    builder cannot forget what the chokepoint asks, and a finance report cannot be registered
+    without declaring its grant (`harness_notify_failure_leads` §E fails the build if it is).
+
+    NOT A COPY OF THE GATE: `report_gates.can_view_report` is asked, never re-implemented, so the
+    "scope is never a grant" ruling and the degrade-closed posture are inherited, not restated.
+
+    Raises ValueError — the shape every send path already turns into the Send box's own words — so a
+    refusal arrives as a reason a person can act on rather than a bare 403 or, worse, silence."""
+    grants = tuple(spec.get("grants") or ())
+    if not grants:
+        return
+    from app.modules.account import report_gates
+    if report_gates.can_view_report(authorization, grants):
+        return
+    label = spec.get("label") or report_key
+    names = " or ".join("'%s'" % g for g in grants)
+    raise ValueError(f"{label} was not sent: reading these figures needs the {names} data "
+                     "permission on your role (admin-only by default). Ask an admin to grant it "
+                     "on your role.")
+
+
 async def build_payload(report_key: str, org_id: str, filters: dict, *,
                         authorization: str = "", tz: str = "") -> dict:
     """Build one report payload. `authorization` is the CALLER's header (on-demand sends) and `tz`
@@ -1072,6 +1112,9 @@ async def build_payload(report_key: str, org_id: str, filters: dict, *,
     spec = REPORTS.get(report_key)
     if not spec:
         raise KeyError(f"unknown report '{report_key}'")
+    # ★ BEFORE A SINGLE FIGURE IS READ ★ — a caller who may not see the answer must not cause the
+    # read either (§NOTIFY-03).
+    require_declared_grants(report_key, spec, authorization)
     extra = {}
     if spec.get("wants_auth"):
         extra["authorization"] = authorization if isinstance(authorization, str) else ""

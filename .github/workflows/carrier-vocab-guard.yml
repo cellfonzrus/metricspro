@@ -1142,6 +1142,8 @@ on:
       - "backend/harness_vendor_price_compare.py"
       - "backend/harness_tenant_vertical.py"
       - "backend/harness_nav_reachability.py"
+      - "backend/harness_nav_label_one_home.py"
+      - "frontend/src/lib/route-index.ts"
       - "backend/harness_tenant_type_surface.py"
       - "backend/harness_carrier_tenant_types.py"
       - "frontend/src/components/TenantTypeReportGrid.tsx"
@@ -1800,6 +1802,19 @@ on:
       - "backend/harness_finance_read_needs_a_grant.py"
       - "backend/app/modules/account/report_gates.py"
       - "backend/app/modules/account/router.py"
+      # index §CORE-83 — the one home of "does this caller hold this default-closed data grant", and
+      # every gate that dereferences it. A change to the home, to any gate, or to the browser mirror
+      # must run the lock, because a gate that stops asking is how this defect survived §CORE-80.
+      - "backend/harness_scope_is_never_a_grant.py"
+      - "backend/app/core/data_grant.py"
+      - "backend/app/modules/commcalc/device_history.py"
+      - "backend/app/modules/commcalc/commission_statement.py"
+      - "backend/app/modules/commcalc/imei_rebate_report.py"
+      - "backend/app/modules/commcalc/ma_handset_cogs.py"
+      - "backend/app/modules/commcalc/device_cost_recon.py"
+      - "backend/app/modules/commcalc/whatif_gates.py"
+      - "backend/app/modules/crm/customer360.py"
+      - "backend/app/modules/asset/invoice_due.py"
       - "frontend/src/lib/rbac.ts"
       - "frontend/src/app/(platform)/accounts/layout.tsx"
       - "frontend/src/app/(platform)/accounts/_components/ReportGate.tsx"
@@ -1921,6 +1936,8 @@ on:
       - "backend/app/modules/core/role_home.py"
       - "database/migrations/1140_role_home_retire_seed_defaults.sql"
       - "frontend/prove_landing_tiles.mjs"
+      - "frontend/prove_plan_window.mjs"
+      - "frontend/src/lib/plan-window.ts"
       - "frontend/ts_import.mjs"
       - "database/migrations/1139_user_ui_pref.sql"
       # index §19.40 — the nav deep-link lock reads every page, NAV, ScreenLink, backend notices and the help docs
@@ -2304,6 +2321,9 @@ jobs:
       - name: Run the nav reachability lock (every page a business type leaves visible has a door; a tileOnly row is skipped only while its hub dashboard is there; a bare hide-list entry's swept children are pinned — index §CORE-06.5)
         working-directory: backend
         run: python3 harness_nav_reachability.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the nav label one-home lock (a page's name lives in the NAV registry and is dereferenced, never re-spelled in its own heading; no two rows of one group answer to the same name; a renamed page stays searchable by its old name — index §CORE-82)
+        working-directory: backend
+        run: python3 harness_nav_label_one_home.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the tenant-type surface lock (ONE answer to which modules and submodules a kind of tenant gets — the fold of the module grain and the page grain has one home, both super-admin surfaces and the tenant's setup step dereference it, a page tick writes an EXACT entry — index §CORE-65)
         working-directory: backend
         run: python3 harness_tenant_type_surface.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2892,6 +2912,25 @@ jobs:
         working-directory: backend
         run: python3 harness_finance_read_needs_a_grant.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
 
+  scope-is-never-a-grant:
+    name: A reporting scope is not a permission (every default-closed grant)
+    # Its own job, not a step inside the 35-minute sweep: this is an ACCESS control, so a regression
+    # must report in two minutes rather than last. Index §CORE-83.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      # THE HARNESS IMPORTS EVERY REAL GATE AND EXECUTES IT, because §N5/§N6 are claims about what
+      # each decision ANSWERS, which no source-text check can make. Those modules import fastapi, so
+      # the job installs the backend's dependencies — `harness_ci_pipefail_lock` fails the build on a
+      # job that runs a harness needing one without.
+      - name: Install the backend's dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run the data-grant lock (one rule had EIGHT private copies, one per module, each with a docstring promising "default-closed, admin-only until granted" above a `perms.scope == all` read doing the opposite — so closing the four finance keys reached none of the other twelve, because a rule stated in eight places is eight rules. Measured live on four tenants — every company-wide non-admin role held all 16 gated screens, 4 active logins among them, and NINE of those boxes were explicitly UNTICKED on the Roles screen and passed anyway. One home now, dereferenced by every gate; an unticked box is a refusal, not an absence; the browser mirror declares what is OPEN and derives the closed set, so a key added later is closed without anybody editing it. Owner directive 2026-12-14, index §CORE-83)
+        working-directory: backend
+        run: python3 harness_scope_is_never_a_grant.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
+
   one-domain-proof:
     name: One-domain proof (the real next.config.ts through Next's own loader and matchers)
     runs-on: ubuntu-latest
@@ -2944,6 +2983,22 @@ jobs:
       - name: Run the live-view session proof (one answer, two facts, told apart by whether a frame was ever seen; both callers dereference the one home; negative controls)
         working-directory: frontend
         run: node prove_live_view_session.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  plan-window-proof:
+    # §COMMCALC-123 — a commission plan's DATE WINDOW is not its switch. OWNER DIRECTIVE 2026-11-30
+    # (ruling 4) keeps a RETIRED plan switched ON so its accrued multi-month installments pay to term,
+    # so every surface that asked `is_active` showed retired plans as live — which the owner read, on
+    # 2026-12-14, as the same rep being paid by two structures. Drives the REAL `src/lib/plan-window.ts`
+    # through `ts_import.mjs`, then reads the plans screen so it cannot grow a second copy of the rule.
+    name: Plan window proof (a retired plan is not a live plan, on every screen that names it)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the plan-window proof (ended / not-started / off told apart; inclusive both ends; an undated plan governs every date; a malformed date is no bound; the screen dereferences the one home; negative controls)
+        working-directory: frontend
+        run: node prove_plan_window.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   nav-accent-proof:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)

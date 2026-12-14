@@ -31,7 +31,8 @@ in-memory FAKE Supabase client (no network, no DB). What this proves that the pu
   • an org with no mapping behaves exactly as before
 
   THE PAGE GATE (owner directive 2026-07-29 — NO DEFAULT ACCESS)
-  • super-admins / scope-'all' / role-'admin' open the report; a plain caller gets 403
+  • super-admins / role-'admin' open the report; a company-wide reporting SCOPE does not
+    (§CORE-83); a plain caller gets 403
   • the grant passes under EITHER carrier: perms.data.imei_rebates or perms.modules['imei_rebates']
   • an unresolvable caller (no token) and a caller-resolution ERROR both DEGRADE CLOSED (403)
   • the 403 names the permission, and is raised BEFORE any DB read (zero queries on a denial)
@@ -557,7 +558,9 @@ from app.modules.commcalc import imei_rebate_report as IRR
 #     device_history.device_commission_allowed.
 check("pure gate: super_admin allowed", IRR.imei_rebates_allowed(CALLERS[SUPER]) is True)
 check("pure gate: role 'admin' allowed", IRR.imei_rebates_allowed(CALLERS[ADMIN]) is True)
-check("pure gate: perms.scope 'all' allowed", IRR.imei_rebates_allowed(CALLERS[SCOPE_ALL]) is True)
+# ★ RE-EXPRESSED, NOT LOOSENED (index §CORE-83): this check used to assert the defect.
+check("pure gate: a company-wide reporting scope is NOT a grant",
+      IRR.imei_rebates_allowed(CALLERS[SCOPE_ALL]) is False)
 check("pure gate: perms.data.imei_rebates allowed", IRR.imei_rebates_allowed(CALLERS[GRANT_DATA]) is True)
 check("pure gate: 'imei_rebates' in perms.modules allowed",
       IRR.imei_rebates_allowed(CALLERS[GRANT_MODULE]) is True)
@@ -581,8 +584,9 @@ install(STORE_MA)
 d = call(TEN, authorization=SUPER)
 check("endpoint: a super-admin opens the report", d["ready"] is True)
 install(STORE_MA)
-d = call(TEN, authorization=SCOPE_ALL)
-check("endpoint: a company-wide ('all') role opens the report", d["ready"] is True)
+# ★ RE-EXPRESSED, NOT LOOSENED (index §CORE-83) ★ — through the REAL endpoint, not just the fold.
+st, _d = denied(TEN, SCOPE_ALL)
+check("endpoint: a company-wide ('all') role does NOT open the report", st == 403)
 install(STORE_MA)
 d = call(TEN, authorization=GRANT_DATA)
 check("endpoint: the perms.data grant opens the report", d["ready"] is True and d["tiles"]["activations"] == 3)

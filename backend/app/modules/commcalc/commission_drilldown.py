@@ -352,7 +352,13 @@ def _as_declared(client, org_id, period, pc):
         gate_cfg = _pg.load_gate_config(client, org_id)
     except Exception:
         gate_cfg = None          # the code defaults ARE the house rule (mig 260), so this is honest
-    doc = _ps.build_doc(plans, gate_cfg=gate_cfg, plan_id=plan_id)
+    # ★ THE DECLARATION IS DATED TOO (payout_structure trap ⑤, index §COMMCALC-113). This statement is
+    # about ONE PERIOD, so the declaration it lays the rep's figures against is the one in force for that
+    # period — not the one in force today. Without this, a November statement would be laid out against a
+    # plan that only started in December, or a retired plan would read as still paying. `period_as_of` is
+    # the one home and returns None for a period naming no month, which restores the undated layout.
+    doc = _ps.build_doc(plans, gate_cfg=gate_cfg, plan_id=plan_id,
+                        as_of=ce.period_as_of(period)[0])
     declared = next((p for p in (doc.get("plans") or []) if str(p.get("id")) == str(plan_id)), None)
     if declared is None:
         return None
