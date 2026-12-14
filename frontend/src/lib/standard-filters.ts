@@ -13,6 +13,11 @@ import { nextSort, sortRows, type SortState } from './table-sort'
 // active, and the string 'false' does not. This module only gives that rule a place in the shared
 // bar, so every adopting report honours the directive by declaring one accessor.
 import { rosterIsActive } from './roster-visibility'
+// WHICH MANAGER'S WORLD IS NOT RE-DERIVED HERE either (owner directive 2026-12-14). A manager pick
+// is resolved into this value's `stores`/`reps` by `lib/manager-filter` — the ONE home for the
+// coverage fold, shared with the report frame — and all this module needs from it is the one
+// question an empty set cannot answer by itself: was nothing picked, or may this caller see nothing?
+import { managerPickIsEmpty } from './manager-filter'
 
 export type { SortState } from './table-sort'
 
@@ -24,6 +29,13 @@ export type StandardFilterValue = {
   stores: string[]
   markets: string[]
   reps: string[]
+  /** WHICH MANAGER'S WORLD (owner directive 2026-12-14) — the employee ids of the managers picked in
+   *  the shared bar's Manager control. The pick is RESOLVED into `stores` and `reps` by
+   *  `lib/manager-filter.applyManagerPick`, so every consumer that already honours those two
+   *  honours this with no change of its own; this field only remembers what was picked, so the
+   *  control can render its chips and so `managerPickIsEmpty` can tell "this manager covers nothing
+   *  you may see" (report must be EMPTY) from "no manager was picked" (no narrowing at all). */
+  managers?: string[]
   /** HOW THE ROWS ARE ORDERED (owner ask 2026-10-31, §CORE-28). One state for the whole page, so the
    *  bar's "Sort by" dropdown and a click on a sortable column header can never disagree about the
    *  order — they read and write this. `null`/absent = the order the report itself produced. */
@@ -176,7 +188,8 @@ export function monthNeedsOwnOption(period: string | undefined, periods?: string
 }
 
 export function emptyStandardFilter(period = ''): StandardFilterValue {
-  return { period, periodTo: '', stores: [], markets: [], reps: [], sort: null, showInactive: false }
+  return { period, periodTo: '', stores: [], markets: [], reps: [], managers: [], sort: null,
+           showInactive: false }
 }
 
 /** True when any of the four core filters is narrowing the result. Period alone counts only in range mode
@@ -185,6 +198,7 @@ export function emptyStandardFilter(period = ''): StandardFilterValue {
 export function isStandardFilterActive(sel: StandardFilterValue, countPeriod = false): boolean {
   return (
     sel.stores.length > 0 || sel.markets.length > 0 || sel.reps.length > 0 ||
+    (sel.managers || []).length > 0 ||
     (countPeriod && (!!sel.period || !!sel.periodTo))
   )
 }
@@ -222,6 +236,12 @@ function periodOk(rowDate: string, sel: StandardFilterValue): boolean {
 }
 
 export function matchesStandardFilter<T>(row: T, sel: StandardFilterValue, acc: FieldAccessors<T>): boolean {
+  // A MANAGER WHOSE COVERAGE THIS CALLER MAY NOT SEE EMPTIES THE REPORT (owner directive
+  // 2026-12-14). The pick is otherwise carried entirely by `stores`/`reps` below — see
+  // `lib/manager-filter` for why it is resolved into those two rather than matched here — but an
+  // empty reach is FALSY, and a filter of "no stores at all" would otherwise narrow nothing and
+  // serve the whole company under a manager's name. One home answers which of the two it is.
+  if (managerPickIsEmpty(sel)) return false
   // Case-insensitive membership (foldKey): a selection stored with any casing matches a row of any casing,
   // so a case-variant of a selected store/rep is INCLUDED (was silently excluded), and a pre-fix selection
   // held in component state (original casing) still round-trips after option dedupe.

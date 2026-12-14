@@ -14,6 +14,12 @@ import { SendReportButton } from '@/lib/send-report'
 import { useColumnResize, ResizeHandle } from '@/lib/col-resize'
 import { computeTotalRow, computeTotalScope, moneyText, isUnmeasured } from '@/lib/report-totals'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
+import { apiCached, LOOKUP } from '@/lib/cache'
+// WHICH MANAGER'S WORLD (owner directive 2026-12-14, §CORE-84) — the same control the shared
+// <StandardFilterBar> renders, over the SAME fold. `lib/manager-filter` is the one home: this frame
+// has columns where the bar has declared accessors, and a second copy of "which stores is this
+// manager over" would answer the same pick differently on the two halves of the platform.
+import { managerReach, managerFilterApplies, rowUnderManager, type ManagerOption } from '@/lib/manager-filter'
 
 type Col = ExportColumn
 type Filter = { field: string; op: string; value: string }
@@ -173,6 +179,23 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
 
   const [rep, setRep] = useState('')
   const [store, setStore] = useState('')
+  // THE MANAGER FILTER. Offered only where this report can answer the question — it needs a person
+  // column or a store column (`managerFilterApplies`); a control that cannot change what is on
+  // screen must not be offered, the same posture the bar takes on sort and "show inactive". The
+  // option list is the SERVER's, already bounded to the stores this caller may read, and the fetch
+  // goes through the shared lookup cache, so N reports on one screen make one request.
+  const [manager, setManager] = useState('')
+  const [mgrOpts, setMgrOpts] = useState<ManagerOption[]>([])
+  const canManager = managerFilterApplies(!!storeCol, !!repCol)
+  useEffect(() => {
+    if (!canManager) return
+    let alive = true
+    apiCached('/api/v1/core/filter-options', LOOKUP).then((d: any) => {
+      if (alive && d) setMgrOpts((d.managers || []) as ManagerOption[])
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [canManager])
+  const mgrReach = useMemo(() => managerReach(mgrOpts, manager ? [manager] : []), [mgrOpts, manager])
   const [dFrom, setDFrom] = useState('')
   const [dTo, setDTo] = useState('')
   const [month, setMonth] = useState('')            // YYYY-MM
@@ -204,6 +227,14 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
     return rows.filter(r => {
       if (rep && repCol && str(repCol.get(r)).trim() !== rep) return false
       if (store && storeCol && str(storeCol.get(r)).trim() !== store) return false
+      // UNDER THIS MANAGER? Judged by the one home over this row's own person/store cells. A
+      // manager whose coverage resolves to nothing the caller may see empties the report rather
+      // than filling it — `rowUnderManager` answers false for every row when the reach is empty,
+      // which is the only honest reading of "may see nothing".
+      if (manager && !rowUnderManager(mgrReach, {
+        store: storeCol ? storeCol.get(r) : undefined,
+        rep: repCol ? repCol.get(r) : undefined,
+      })) return false
       if (dateCol && (dFrom || dTo || month)) {
         const d = ymd(dateCol.get(r))
         if (month && d.slice(0, 7) !== month) return false
@@ -221,7 +252,7 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
       }
       return true
     })
-  }, [rows, rep, store, dFrom, dTo, month, custom, repCol, storeCol, dateCol, byKey])
+  }, [rows, rep, store, manager, mgrReach, dFrom, dTo, month, custom, repCol, storeCol, dateCol, byKey])
 
   // CLICK-A-HEADER SORT (owner 2026-08-10) — applied to the FILTERED rows, so every downstream consumer
   // (the table, the groups, the exports, Send) sees the same order the user is looking at: what you see
@@ -230,8 +261,8 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
   const getCell = useCallback((r: any, field: string) => byKey[field]?.get(r), [byKey])
   const { sort, toggle, sorted: view } = useTableSort(filtered, getCell)
 
-  const activeCount = (rep ? 1 : 0) + (store ? 1 : 0) + (dFrom || dTo ? 1 : 0) + (month ? 1 : 0) + custom.filter(f => f.value).length
-  const clearAll = () => { setRep(''); setStore(''); setDFrom(''); setDTo(''); setMonth(''); setCustom([]) }
+  const activeCount = (rep ? 1 : 0) + (store ? 1 : 0) + (manager ? 1 : 0) + (dFrom || dTo ? 1 : 0) + (month ? 1 : 0) + custom.filter(f => f.value).length
+  const clearAll = () => { setRep(''); setStore(''); setManager(''); setDFrom(''); setDTo(''); setMonth(''); setCustom([]) }
 
   // Grouped view for the table + export (grand total row for money columns).
   const groupCol = groupBy ? byKey[groupBy] : undefined
@@ -371,6 +402,21 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
             <select style={sel} value={store} onChange={e => setStore(e.target.value)}>
               <option value="">All {storeCol.header.toLowerCase()}</option>
               {storeVals.map(v => <option key={v} value={v}>{v}</option>)}
+            </select></label>
+        )}
+        {/* MANAGER — one control for DM / market manager / regional manager. Each option states
+            its own coverage, so picking a name is not a guess about what it will cut. Absent when
+            the tenant has named no manager: nothing declared means nothing identified. */}
+        {canManager && mgrOpts.length > 0 && (
+          <label style={{ fontSize: 12, color: 'var(--text2)' }}>🧭{' '}
+            <select style={sel} value={manager} onChange={e => setManager(e.target.value)}
+              aria-label="Filter by manager">
+              <option value="">All managers</option>
+              {mgrOpts.map(m => (
+                <option key={m.id} value={m.id}>
+                  {m.label}{m.store_count ? ` · ${m.store_count} store${m.store_count === 1 ? '' : 's'}` : ''}
+                </option>
+              ))}
             </select></label>
         )}
         {dateCol && monthsAvail.length > 0 && (

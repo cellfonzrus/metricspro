@@ -1,0 +1,147 @@
+// WHICH MANAGER IS THIS ROW UNDER — the ONE browser home for the generalized Manager report filter.
+//
+// OWNER DIRECTIVE 2026-12-14: every report under the Sales, MTD and Finance groups gets one more
+// filter — Manager — and picking a manager shows the people under them (and their stores, where the
+// report is store-grained). ONE control for DM / market manager / regional manager, because those
+// are one question asked at three rungs of one tree; a control per title would be per-tenant code
+// by another name (RULE TWO).
+//
+// WHY THE PICK IS RESOLVED INTO THE STORE AND PEOPLE SELECTIONS, rather than matched as a fourth
+// dimension of its own. Every report surface on this platform already honours `stores` and `reps` —
+// the client fold does (`matchesStandardFilter`), the exporters do (what-you-see-is-what-exports),
+// and the server-folded reports take them as query parameters. Resolving the manager into those two
+// vocabularies therefore reaches EVERY report through machinery that already exists, cannot widen
+// anything (it only ever adds a narrowing), and is visible to the reader: picking a manager ticks
+// that manager's stores and people in the pickers beside it, so nobody has to guess what the filter
+// did. A fourth private dimension would have to be taught to each of those consumers one at a time,
+// which is exactly the duplicate-path defect the house rules forbid.
+//
+// The option list itself is the SERVER's (`GET /core/filter-options` → `managers`), already bounded
+// to what the caller may see and derived from explicit `storeops.org_managers` assignments — never
+// from `employees.org_unit_id`, which is a PLACEMENT and not a statement of responsibility.
+//
+// PURE: no React, no fetch. Proven by `frontend/prove_manager_filter.mjs`, which drives this module.
+import type { StandardFilterValue } from './standard-filters'
+
+export type ManagerOption = {
+  id: string
+  label: string
+  sublabel?: string
+  /** Every spelling of every store this manager covers, already bounded by the server. */
+  stores: string[]
+  /** The people under them — home store UNION where they actually worked — with alias spellings. */
+  reps: string[]
+  store_count?: number
+  rep_count?: number
+}
+
+export type ManagerReach = { stores: string[]; reps: string[] }
+
+/** What a surface says when the tenant has named no manager at all. A blank dropdown reads as a
+ *  broken feature; this names the setup step instead. Kept in step with the server's own note by
+ *  `prove_manager_filter.mjs`, which reads both. */
+export const NO_MANAGERS_NOTE =
+  'No manager assignments exist for this company yet, so there is nobody to filter by. ' +
+  'An administrator assigns managers to org units under Configuration → Org chart.'
+
+const norm = (v: unknown): string => (v == null ? '' : String(v)).trim()
+const fold = (v: unknown): string => norm(v).toLowerCase()
+
+function uniq(values: Iterable<string>): string[] {
+  const seen = new Map<string, string>()
+  for (const v of values) {
+    const s = norm(v)
+    if (s && !seen.has(fold(s))) seen.set(fold(s), s)
+  }
+  return [...seen.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+}
+
+/** THE UNION of the picked managers' coverage. Several managers picked = their union, because the
+ *  question a reader asks with two names ticked is "these two teams", not "stores both of them
+ *  manage" (several live managers share an identical span, so an intersection would also read as a
+ *  single manager half the time). An id nobody offered contributes nothing — it cannot invent a
+ *  store, which is what stops a typed URL from widening anything. */
+export function managerReach(options: ManagerOption[] | undefined, picked: string[] | undefined): ManagerReach {
+  const want = new Set((picked || []).map(fold).filter(Boolean))
+  const stores: string[] = []
+  const reps: string[] = []
+  for (const o of options || []) {
+    if (!want.has(fold(o?.id))) continue
+    stores.push(...(o.stores || []))
+    reps.push(...(o.reps || []))
+  }
+  return { stores: uniq(stores), reps: uniq(reps) }
+}
+
+/** True when a manager is picked but their coverage resolves to NOTHING the caller may read. The
+ *  report must then come back EMPTY — never full. This is the falsy-empty-set trap of
+ *  `core.scope.bounded_markets`, in the browser: "may see nothing" and "nothing was asked" are two
+ *  facts, and an empty store list means the first one here. */
+export function managerPickIsEmpty(sel: StandardFilterValue | undefined): boolean {
+  const picked = (sel?.managers || []).filter(Boolean)
+  if (!picked.length) return false
+  return !(sel?.stores || []).length && !(sel?.reps || []).length
+}
+
+/** THE PICK, APPLIED. Returns a new filter value whose `managers` is the pick and whose `stores` /
+ *  `reps` are that pick's reach.
+ *
+ *  A store the user had already ticked is KEPT when it is inside the reach — picking a manager
+ *  after narrowing to one of their stores must not undo the narrowing — and dropped when it is not,
+ *  because a manager's report may not show a store they do not manage. Clearing the pick clears
+ *  both lists: they were the manager's, and leaving nineteen stores ticked behind a removed chip is
+ *  how a reader ends up mis-reading a report. Pure. */
+export function applyManagerPick(sel: StandardFilterValue, options: ManagerOption[] | undefined,
+                                 picked: string[]): StandardFilterValue {
+  const ids = uniq(picked || [])
+  if (!ids.length) return { ...sel, managers: [], stores: [], reps: [] }
+  const reach = managerReach(options, ids)
+  const inReach = new Set(reach.stores.map(fold))
+  const keptStores = (sel.stores || []).filter(s => inReach.has(fold(s)))
+  return {
+    ...sel,
+    managers: ids,
+    stores: keptStores.length ? uniq(keptStores) : reach.stores,
+    reps: reach.reps,
+  }
+}
+
+/** The dropdown's own options, with the coverage stated on each row. A reader picking "Ismail"
+ *  deserves to know it means nineteen stores before the report redraws. */
+export function managerSelectOptions(options: ManagerOption[] | undefined):
+    { id: string; label: string; sublabel: string }[] {
+  return (options || [])
+    .filter(o => norm(o?.id))
+    .map(o => {
+      const bits: string[] = []
+      if (norm(o.sublabel)) bits.push(norm(o.sublabel))
+      const sc = o.store_count ?? (o.stores || []).length
+      const rc = o.rep_count ?? (o.reps || []).length
+      if (sc) bits.push(`${sc} store${sc === 1 ? '' : 's'}`)
+      if (rc) bits.push(`${rc} ${rc === 1 ? 'person' : 'people'}`)
+      return { id: norm(o.id), label: norm(o.label) || norm(o.id), sublabel: bits.join(' · ') }
+    })
+}
+
+/** Is a row's store / rep inside the picked managers' reach? For the shared report frame, whose
+ *  rows are columns rather than a declared accessor set. Both absent (the page carries neither a
+ *  store nor a person column) = the filter CANNOT answer, and the caller must not offer it — see
+ *  `managerFilterApplies`. */
+export function rowUnderManager(reach: ManagerReach, row: { store?: unknown; rep?: unknown }): boolean {
+  const stores = new Set(reach.stores.map(fold))
+  const reps = new Set(reach.reps.map(fold))
+  const hasStore = row.store !== undefined && norm(row.store) !== ''
+  const hasRep = row.rep !== undefined && norm(row.rep) !== ''
+  if (hasRep && !reps.has(fold(row.rep))) return false
+  if (hasStore && !stores.has(fold(row.store))) return false
+  if (!hasRep && !hasStore) return false      // nothing to judge → not this manager's row
+  return true
+}
+
+/** May this surface offer the Manager control at all? Only where it can answer the question — it
+ *  needs a store column or a person column. The same posture as the bar's sort and "show inactive"
+ *  controls: a control that cannot change what is on screen must not be offered, because a filter
+ *  that silently does nothing is worse than no filter at all. */
+export function managerFilterApplies(hasStore: boolean, hasRep: boolean): boolean {
+  return !!(hasStore || hasRep)
+}
