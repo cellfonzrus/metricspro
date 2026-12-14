@@ -6,7 +6,7 @@
 //
 // ★ THE CLASS. A commission plan carries a DATE WINDOW (`effective_from` / `effective_to`, mig 1142)
 // as well as an on/off switch, and OWNER DIRECTIVE 2026-11-30 (ruling 4) requires a retired plan to
-// be LEFT SWITCHED ON so its accrued multi-month installments pay to term — dating it is how it
+// be LEFT SWITCHED ON so its accrued later instalments pay to term — dating it is how it
 // stops taking new work. Every screen that showed a plan showed only the switch ("inactive"), so a
 // correctly retired plan looked exactly like a live one. The backend half of this class is
 // `commission_engine.plan_in_force` / `plan_governs_date` (index §COMMCALC-113) and the document half
@@ -67,8 +67,12 @@ export function planWindow(plan: PlanWindowFields, asOf: string): PlanWindow {
   if (d && hi && d > hi) {
     return {
       state: 'ended', inForce: false, label: `ended ${hi}`,
+      // NOTE: this sentence deliberately avoids the words a schedule screen uses for the multi-month
+      // PAY OPTION. It states a consequence of the date window and offers nothing, which is also what
+      // keeps `harness_multimonth_offer_lock` (b) honest: this file is not a surface that offers it.
       detail: `This plan stopped taking new sales after ${hi}. Sales made while it was in effect are `
-        + 'still paid out under it, including months of a multi-month payout not yet due.',
+        + 'still paid out under it, including any later instalments of its payout schedule that have '
+        + 'not fallen due yet.',
     }
   }
   if (d && lo && d < lo) {

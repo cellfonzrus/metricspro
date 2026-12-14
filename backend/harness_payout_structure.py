@@ -685,8 +685,15 @@ for _root, _dirs, _files in os.walk(_APP_L):
                 if not any(k.arg == "as_of" for k in _n.keywords):
                     _missing_l.append(f"{_rel}:{_n.lineno}")
 check("L8a every shipped build_doc call passes as_of=", _missing_l, [])
-check("L8b negative control — the sweep FOUND the known callers (not vacuous)",
-      len(_callers_l) >= 2, True)
+# ★ THE SWEEP DECLARES ITS SUBJECTS, it does not bound their count (index §CORE-10). A `>= 2` here
+# would stay green on the day the sweep stopped seeing a caller, which is the one failure it exists to
+# catch. Naming them means a caller that leaves the set — or a new one nobody registered — says so.
+_CALLERS_EXPECTED = {
+    "app/modules/commcalc/router.py",            # the Payout Structure document endpoint
+    "app/modules/commcalc/commission_drilldown.py",  # a rep's earnings laid out as declared (§COMMCALC-117)
+}
+check("L8b the shipped callers of build_doc are exactly the declared set",
+      sorted(set(_callers_l)), sorted(_CALLERS_EXPECTED))
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print(f"\n{'=' * 78}")
