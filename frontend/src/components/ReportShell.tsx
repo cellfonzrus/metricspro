@@ -19,7 +19,7 @@ import { apiCached, LOOKUP } from '@/lib/cache'
 // <StandardFilterBar> renders, over the SAME fold. `lib/manager-filter` is the one home: this frame
 // has columns where the bar has declared accessors, and a second copy of "which stores is this
 // manager over" would answer the same pick differently on the two halves of the platform.
-import { managerReach, managerFilterApplies, rowUnderManager, type ManagerOption } from '@/lib/manager-filter'
+import { managerReach, managerFilterApplies, rowUnderManager, managerOptionsFrom, type ManagerOption, type ManagerOptionsPayload } from '@/lib/manager-filter'
 
 type Col = ExportColumn
 type Filter = { field: string; op: string; value: string }
@@ -204,8 +204,8 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
   useEffect(() => {
     if (!canManager) return
     let alive = true
-    apiCached('/api/v1/core/filter-options', LOOKUP).then((d: any) => {
-      if (alive && d) setMgrOpts((d.managers || []) as ManagerOption[])
+    apiCached('/api/v1/core/filter-options', LOOKUP).then((d: ManagerOptionsPayload | null) => {
+      if (alive && d) setMgrOpts(managerOptionsFrom(d))
     }).catch(() => {})
     return () => { alive = false }
   }, [canManager])

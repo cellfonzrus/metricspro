@@ -33,7 +33,7 @@ import { INACTIVE_LABEL, withIncludeInactive } from '@/lib/roster-visibility'
 // regional manager, because those are one question asked at three rungs of one tree. The fold is
 // not re-derived here: `lib/manager-filter` is the one home shared with <ReportShell>, so the two
 // bars cannot answer the same pick differently.
-import { applyManagerPick, managerSelectOptions, type ManagerOption } from '@/lib/manager-filter'
+import { applyManagerPick, managerSelectOptions, managerOptionsFrom, type ManagerOption, type ManagerOptionsPayload } from '@/lib/manager-filter'
 
 type OptIn = EntityOption[] | string[] | undefined
 const toOpts = (o: OptIn): EntityOption[] =>
@@ -118,11 +118,7 @@ export default function StandardFilterBar({
         typeof x === 'string' ? { id: x, label: x } : { id: x.id ?? x.name, label: x.label ?? x.name, sublabel: x.sublabel ?? x.email ?? undefined })
       // The managers come from the SAME org-scoped roster call, already bounded by the server to
       // the stores this caller may read, so the browser never holds a key it may not use.
-      const managers: ManagerOption[] = (d.managers || []).map((m: any) => ({
-        id: String(m.id ?? ''), label: String(m.label ?? m.id ?? ''), sublabel: m.sublabel || '',
-        stores: m.stores || [], reps: m.reps || [],
-        store_count: m.store_count, rep_count: m.rep_count,
-      }))
+      const managers: ManagerOption[] = managerOptionsFrom(d)
       setFetched({ stores, markets, reps, managers })
     }).catch(() => {})
     return () => { alive = false }
@@ -138,8 +134,8 @@ export default function StandardFilterBar({
   useEffect(() => {
     if (!needManagers) return
     let alive = true
-    apiCached('/api/v1/core/filter-options', LOOKUP).then((d: any) => {
-      if (alive && d) setFetched(f => ({ ...f, managers: (d.managers || []) as ManagerOption[] }))
+    apiCached('/api/v1/core/filter-options', LOOKUP).then((d: ManagerOptionsPayload | null) => {
+      if (alive && d) setFetched(f => ({ ...f, managers: managerOptionsFrom(d) }))
     }).catch(() => {})
     return () => { alive = false }
   }, [needManagers])

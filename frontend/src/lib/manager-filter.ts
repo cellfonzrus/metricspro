@@ -167,3 +167,49 @@ export function managerFilterApplies(hasStore: boolean, hasRep: boolean,
                                      hasMarket = false): boolean {
   return !!(hasStore || hasRep || hasMarket)
 }
+
+/** The part of `GET /core/filter-options` this module's callers read. Declared so that unpacking
+ *  the server's answer does not need an `any` at each call site, and so the shape is written down
+ *  ONCE: three surfaces fetch these options (the filter bar's roster call, the same bar's
+ *  default-on call, and the report frame's), and three private unpackings of one payload is the
+ *  duplicate defect the house rules forbid. */
+export type ManagerOptionsPayload = {
+  managers?: unknown
+  managers_note?: string
+  unreached_stores?: unknown
+}
+
+type RawManager = {
+  id?: unknown; label?: unknown; sublabel?: unknown
+  stores?: unknown; reps?: unknown; markets?: unknown
+  store_count?: unknown; rep_count?: unknown; market_count?: unknown
+}
+
+const strList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.map(x => String(x ?? '')).filter(Boolean) : []
+const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined)
+
+/** Read the served manager options, keeping only what is well formed. A manager with no id cannot
+ *  be picked and so is not offered; everything else degrades to an empty list rather than throwing,
+ *  because these options must never be able to blank a report page. */
+export function managerOptionsFrom(payload: ManagerOptionsPayload | null | undefined): ManagerOption[] {
+  const raw = payload?.managers
+  if (!Array.isArray(raw)) return []
+  const out: ManagerOption[] = []
+  for (const r of raw as RawManager[]) {
+    const id = String(r?.id ?? '')
+    if (!id) continue
+    out.push({
+      id,
+      label: String(r?.label ?? id),
+      sublabel: r?.sublabel ? String(r.sublabel) : '',
+      stores: strList(r?.stores),
+      reps: strList(r?.reps),
+      markets: strList(r?.markets),
+      store_count: num(r?.store_count),
+      rep_count: num(r?.rep_count),
+      market_count: num(r?.market_count),
+    })
+  }
+  return out
+}
