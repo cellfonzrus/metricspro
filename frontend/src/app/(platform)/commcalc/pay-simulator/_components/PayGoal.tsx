@@ -159,7 +159,7 @@ function WorthTable({ rows }: { rows: UnitValue[] }) {
 function RouteCard({ route, target }: { route: Route; target: number }) {
   return (
     <div className="card" style={{
-      padding: 14, borderLeft: `3px solid ${route.reaches ? 'var(--green)' : 'var(--amber, #f59e0b)'}`,
+      padding: 14, borderLeft: `3px solid ${route.reaches ? 'var(--green)' : 'var(--amber)'}`,
       display: 'flex', flexDirection: 'column', gap: 6, minWidth: 250, flex: '1 1 250px',
     }}>
       <div style={{ fontWeight: 700, fontSize: 14 }}>{route.title}</div>
