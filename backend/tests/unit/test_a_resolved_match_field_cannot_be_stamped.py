@@ -112,3 +112,23 @@ def test_box_class_builds_its_probe_from_the_orgs_own_two_declarations(monkeypat
     # and it is VERIFIED through box_class_of itself, so a shape that does not classify is never
     # returned: asking for a class the org names nothing for yields nothing.
     assert ps._box_class_line_hints(None, ORG, "tablet") == {}
+
+
+def test_the_box_class_field_name_is_dereferenced_not_respelled():
+    """★ A FIELD NAME IS A FACT, AND IT HAS A HOME.
+
+    `harness_plan_ratio_tiers_lock` (d1) requires the `box_class` field name to be spelled as a
+    literal in exactly ONE module, and `plan_productivity.BOX_CLASS_FIELD` is that module — the plan
+    engine's own name for the column its ratio tiers read. The registry here NEEDS the name, and
+    typing it again would have been the second spelling the lock exists to prevent: the day the
+    engine renames the field, a re-spelled copy keeps matching nothing, in silence, which is exactly
+    how this feature's first version quoted $0 to 36 reps.
+    """
+    import inspect
+    from app.modules.commcalc import plan_productivity as pp
+    from app.modules.commcalc import pay_simulator as ps
+    assert pp.BOX_CLASS_FIELD in ps.RESOLVED_MATCH_FIELDS, "the registry must carry the engine's name"
+    src = inspect.getsource(ps)
+    code = "\n".join(ln for ln in src.split("\n") if not ln.strip().startswith("#"))
+    assert '"box_class"' not in code and "'box_class'" not in code, (
+        "pay_simulator must dereference plan_productivity.BOX_CLASS_FIELD, never re-spell the name")

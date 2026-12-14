@@ -89,6 +89,7 @@ from app.modules.commcalc.calculator import safe_float
 # this home imports nothing from commcalc at module scope, so there is no cycle to dodge,
 # and harness_demand_projection's D check reads the import at the start of a line.
 from app.modules.commcalc import device_vocabulary as _dv
+from app.modules.commcalc import plan_productivity as _pp
 
 _HOUSE_ORG = "00000000-0000-0000-0000-000000000001"
 _MONTHS = {m: i for i, m in enumerate(calendar.month_name) if m}
@@ -584,7 +585,12 @@ def _accessory_line_hints(client, org_id):
 # that this org's OWN classifier genuinely resolves to the wanted value, built out of that org's own
 # declared rows. When none exists the lever is reported UNSIMULATABLE with a reason — never quoted at
 # $0, which is a plausible-looking answer and therefore the dangerous one.
-RESOLVED_MATCH_FIELDS = ("accessory", "activation_bucket", "box_class")
+# `box_class` is NOT spelled here. The plan engine owns that field name
+# (`plan_productivity.BOX_CLASS_FIELD`, the column its ratio tiers read) and
+# `harness_plan_ratio_tiers_lock` (d1) allows the literal in that ONE module — rightly, because a
+# second spelling goes on matching nothing in silence the day the engine renames the field, which is
+# precisely how this feature's first version quoted $0 to 36 reps.
+RESOLVED_MATCH_FIELDS = ("accessory", "activation_bucket", _pp.BOX_CLASS_FIELD)
 
 
 def _box_class_line_hints(client, org_id, want):
@@ -675,7 +681,7 @@ def resolved_field_shape(client, org_id, field, value, cache=None):
         out = (({"contract_type": ct}, None) if ct else
                (None, "This rule pays on the activation bucket '%s' and no contract type in your "
                       "tenant's classification map resolves to it yet." % (value or "?")))
-    elif field == "box_class":
+    elif field == _pp.BOX_CLASS_FIELD:
         shape = _box_class_line_hints(client, org_id, value)
         out = ((dict(shape), None) if shape else
                (None, "This rule pays on the box class '%s'. Your company's device departments or "
