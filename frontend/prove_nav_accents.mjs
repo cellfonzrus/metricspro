@@ -53,7 +53,7 @@ const hex = h => {
 const mix = (a, b, p) => a.map((c, i) => c * p + b[i] * (1 - p))
 // The readability bar is NOT restated here: it lives in theme_palette.mjs and both colour proofs
 // dereference it (OWNER DIRECTIVE 2026-12-14 — the two copies had drifted at the channel break).
-const { lum, contrast } = PAL
+const { contrast } = PAL
 // The HUE of a colour, in degrees. Alternation is only visible if consecutive slots are different
 // HUES — two blues one shade apart alternate on paper and look like one colour on the rail, which is
 // how "too many colours" creeps back in as "two colours that look the same".
