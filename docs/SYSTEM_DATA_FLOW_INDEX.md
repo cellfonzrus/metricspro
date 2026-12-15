@@ -68995,6 +68995,31 @@ reads the box declaration for itself. Plus `tests/unit/test_how_far_from_target_
 (14) and `tests/integration/test_store_and_employee_summary_endpoint.py` (12, three company shapes).
 **No migration. No money path reads any of this** — `box_count`'s readers are all report surfaces.
 
+### Part four · The same three facts on the PHONE (owner 2026-12-15: *"update the app on ios also"*)
+
+`mobile/app/(app)/dashboards/exec-mtd.tsx` reads the same two endpoints: **Total boxes** replaces the
+Phones tile, the company's **Activations to go / Accessories to go** sit under it, and each store and
+rep row carries its own box count and gap beside its activations. The same three refusals travel with
+them — an undeclared vocabulary prints an em-dash and its message, a declaration that matched nothing on
+a month with sales is named, and a failed targets read is `degraded` and withholds the goal lines rather
+than reading as "everybody is on target". The targets query key deliberately omits the date range: the
+goals do not narrow with one, and the screen says so.
+
+**The module exists twice, and a gate holds the two identical.** `mobile/src/lib/summary-targets.ts` is
+the app's home for these rules; `mobile/` is a separate npm package with its own bundler and no monorepo
+resolution against `frontend/`, the same excuse `mobile/src/lib/auth-copy.ts` carries (§CORE-77). So
+`mobile/src/lib/summary-targets.test.ts` **§PARITY** reads BOTH files and fails the build if one
+character of the shared declaration diverges (18 checks in all, the parity ones mutation-tested); it runs
+in the `mobile-tests` job, which has no path filter and therefore cannot be skipped by touching only the
+web copy. A JavaScript-only change reaches installed phones by itself — the `mobile over-the-air update`
+workflow publishes on merge to `main` (§CORE-26), so no store review stands between this and the owner's
+device.
+
+**Measured while doing it, reported not repaired:** `mobile/` has no typecheck or lint job in CI, and both
+are red on `main` today — `app/(app)/dm/checklist.tsx:142` sends `check_in_at`, a field `CreateVisitIn`
+does not declare (§STOREOPS-19's area), and `npm run lint` cannot start at all because the config was
+never migrated to ESLint 9's flat format.
+
 ## §COMMCALC-124 A TARGET IS REACHED BY DECLARED ITEMS ONLY — the pay simulator read backwards (owner directive 2026-12-14)
 
 Owner, verbatim: *"teh what if screen is meant for the sales rep see how much commission they make, if
