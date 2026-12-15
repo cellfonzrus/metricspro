@@ -34,7 +34,16 @@ def check(name, cond, detail=""):
         print(f"  FAIL {name}" + (f"  [{detail}]" if detail else ""))
 
 
-HOME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app", "core", "manager_filter.py")
+# WHERE THIS FACT LIVES IS NOT THIS LOCK'S TO DECLARE. `module_graph` is the one home for "which
+# file owns which fact", so this lock DEREFERENCES it rather than keeping a path literal of its own
+# — a registry written and then not read is not a fix at all (index 19.18), and a lock with its own
+# copy is the first thing to drift when the home moves. H1/H2 of the module-graph guard fail the
+# build if this ever goes back to a literal.
+from app.modules.core import module_graph as _GRAPH  # noqa: E402
+
+HOMES = tuple(os.path.join(os.path.dirname(os.path.abspath(__file__)), h)
+              for h in _GRAPH.FACTS["manager_filter"]["homes"])
+HOME = HOMES[0]
 SRC = open(HOME, encoding="utf-8").read()
 
 
