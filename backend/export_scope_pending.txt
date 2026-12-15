@@ -1,4 +1,4 @@
-# EXPORT SURFACES THAT DO NOT YET NAME THEIR FILTERS (index §CORE-84) — SHRINK-ONLY.
+# EXPORT SURFACES THAT DO NOT YET NAME THEIR FILTERS (index §CORE-85) — SHRINK-ONLY.
 #
 # WHY THIS FILE EXISTS. The owner exported Executive MTD for December 2026 twice, one minute apart,
 # and read the two files as one report contradicting itself: 16 stores / 466 activations against

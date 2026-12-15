@@ -37,7 +37,7 @@ export type StandardFilterValue = {
    *  (`lib/manager-filter`) that resolves a pick into the `stores` / `reps` arrays above, belong to
    *  the manager-filter work; the field is declared here because it is part of the value shape and
    *  `describeStandardFilters` must be able to NAME it. A narrowing an export cannot name is the
-   *  §CORE-84 defect, so the field and its description land together. */
+   *  §CORE-85 defect, so the field and its description land together. */
   managers?: string[]
 }
 
@@ -210,7 +210,7 @@ export function isStandardFilterActive(sel: StandardFilterValue, countPeriod = f
   )
 }
 
-// ── WHICH FILTERS PRODUCED THIS FILE — ONE HOME (index §CORE-84) ──────────────────────────────────
+// ── WHICH FILTERS PRODUCED THIS FILE — ONE HOME (index §CORE-85) ──────────────────────────────────
 // THE DEFECT, 2026-12-14: the owner exported Executive MTD for December 2026 twice, a minute apart,
 // and read the two files as one report contradicting itself — 16 stores / 466 activations against
 // 1 store / 4. Both were right. One was filtered to markets NYC + NJ + LI, the other to one store AND

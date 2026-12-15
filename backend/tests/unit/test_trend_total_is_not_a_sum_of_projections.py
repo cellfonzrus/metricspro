@@ -1,4 +1,4 @@
-"""A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (index §CORE-84.7).
+"""A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (index §CORE-85.7).
 
 FOUND 2026-12-14 while diagnosing why two Executive MTD exports disagreed. They disagreed because
 they were run under different filters — but inside ONE run, over ONE set of sales, the report's own

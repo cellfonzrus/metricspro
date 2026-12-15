@@ -1,4 +1,4 @@
-"""AN EXPORTED FILE MUST SAY WHICH FILTERS PRODUCED IT — the server's half (index §CORE-84).
+"""AN EXPORTED FILE MUST SAY WHICH FILTERS PRODUCED IT — the server's half (index §CORE-85).
 
 THE REPORTED DEFECT, 2026-12-14. The owner exported Executive MTD for December 2026 twice, one
 minute apart, and read the two files as one report contradicting itself: 16 stores / 466 activations

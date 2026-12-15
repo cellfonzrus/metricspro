@@ -29,7 +29,7 @@ export async function governExport(report: string, format: 'excel' | 'pdf' | 'pr
         sheets: sheets || [{ name: report, rows: totalRows }],
         // `scope` is sent EXACTLY as given, undefined included: the server reads an absent scope as
         // "this surface does not report its filters" and an empty array as "it does, and none were
-        // active" (§CORE-84). Defaulting it to [] here would erase that distinction for all 169
+        // active" (§CORE-85). Defaulting it to [] here would erase that distinction for all 169
         // surfaces that have not been wired yet.
         scope,
       }),
@@ -93,7 +93,7 @@ export type ExportPayload = {
   sheets: ExportSheet[]
   chartImage?: string     // optional PNG data URL (a captured trend chart) rendered atop PDF + Print
   chartImages?: string[]  // multiple captured charts (e.g. the Trends hub) — rendered stacked
-  // ── WHICH FILTERS PRODUCED THIS FILE (index §CORE-84) ──────────────────────────────────────
+  // ── WHICH FILTERS PRODUCED THIS FILE (index §CORE-85) ──────────────────────────────────────
   // THE DEFECT: the owner exported Executive MTD for December 2026 twice a minute apart and read
   // the two files as one report contradicting itself (16 stores / 466 activations against 1 store
   // / 4). Both were right — one was filtered to three markets, the other to one store AND one rep

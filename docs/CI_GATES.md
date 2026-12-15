@@ -29,12 +29,13 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `mobile-ota-update.yml` | 1 | `push`, `workflow_dispatch` |
 | `module-graph-guard.yml` | 2 | `pull_request`, `push`, `workflow_dispatch` |
 | `org-scope-guard.yml` | 19 | `pull_request`, `push`, `workflow_dispatch` |
+| `privacy-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `security.yml` | 20 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `tests.yml` | 22 | `pull_request`, `push`, `workflow_dispatch` |
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 745 gates
+## Gated — 746 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -572,6 +573,7 @@ the Runs on column is how you can tell.
 | `harness_pos_tender_vocabulary.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_wholesale_w9.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_working_store.py` | `carrier-vocab-guard.yml` | POS working store + sales-tax precedence (DB-free, the real router and the real pages) (`pos-working-store-proof`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_privacy_guard.py` | `privacy-guard.yml` | No tracker without consent and GPC (`privacy-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_privesc_rbac_gates.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_processor_ledger.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_product_mix.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |

@@ -29,7 +29,7 @@ export function ReportExportBar({
   right?: React.ReactNode
   style?: React.CSSProperties
   csv?: boolean                                                      // opt-in CSV button (same payload)
-  // ── WHICH FILTERS PRODUCED THE FILE (index §CORE-84) ───────────────────────────────────────
+  // ── WHICH FILTERS PRODUCED THE FILE (index §CORE-85) ───────────────────────────────────────
   // Pass the page's own <StandardFilterBar> value and the exported file NAMES its filters in the
   // watermark, so two runs of one report under different filters are tellable apart. The owner
   // could not tell two December Executive MTD exports apart for exactly this reason.

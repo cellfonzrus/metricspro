@@ -1,4 +1,4 @@
--- 1164 — AN EXPORTED FILE MUST SAY WHICH FILTERS PRODUCED IT (index §CORE-84).
+-- 1164 — AN EXPORTED FILE MUST SAY WHICH FILTERS PRODUCED IT (index §CORE-85).
 --
 -- THE REPORTED DEFECT, 2026-12-14. The owner exported Executive MTD for December 2026 twice, one
 -- minute apart, and read the two files as one report contradicting itself: 16 stores / 466
@@ -42,10 +42,10 @@ ALTER TABLE core.export_event ADD COLUMN IF NOT EXISTS scope_text TEXT;
 
 COMMENT ON COLUMN core.export_event.scope IS
   'The filters that produced this export, as [{label, values[]}]. NULL = the surface does not report '
-  'its filters (NOT the same as [], which means it does and none were active). Index §CORE-84.';
+  'its filters (NOT the same as [], which means it does and none were active). Index §CORE-85.';
 COMMENT ON COLUMN core.export_event.scope_text IS
   'The scope sentence verbatim as stamped into the file watermark, so a file in hand can be matched '
-  'back to this row. Built by app/core/export_scope.sentence. Index §CORE-84.';
+  'back to this row. Built by app/core/export_scope.sentence. Index §CORE-85.';
 
 -- A MIGRATION GRANTS WHAT IT TOUCHES. The table already carries the right grants from mig 862; these
 -- are restated because a column added to a granted table inherits the table's privileges and the

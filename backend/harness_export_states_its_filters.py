@@ -1,4 +1,4 @@
-"""AN EXPORTED FILE SAYS WHICH FILTERS PRODUCED IT — and cannot stop saying it (index §CORE-84).
+"""AN EXPORTED FILE SAYS WHICH FILTERS PRODUCED IT — and cannot stop saying it (index §CORE-85).
 
 THE REPORTED DEFECT, 2026-12-14. The owner exported Executive MTD for December 2026 twice, one
 minute apart, and read the two files as one report contradicting itself: 16 stores / 466 activations
@@ -48,7 +48,7 @@ WHAT THIS LOCK HOLDS
      value it passes is the SAME one it sends to the server — a footer naming a different narrowing
      from the one the numbers were computed under would be worse than no footer.
 
- (g) A PROJECTION IS A FUNCTION OF A TOTAL (§CORE-84.7, the second defect found while measuring
+ (g) A PROJECTION IS A FUNCTION OF A TOTAL (§CORE-85.7, the second defect found while measuring
      the first). Inside ONE run of Executive MTD the TOTAL row disagreed with itself between its two
      tabs — Trending Box 1,110 by location against 1,112 by employee over the same 466 activations —
      because the total SUMMED each row's already-rounded projection. Every projected figure on the
@@ -283,7 +283,7 @@ check("(f) …the SAME value the page sends to the server as stores/markets/reps
       bool(_name) and re.search(r"%s\.(stores|markets|reps)\b" % re.escape(_name), mtd_code) is not None,
       _name)
 
-# ══ (g) A PROJECTION IS A FUNCTION OF A TOTAL (§CORE-84.7) ═════════════════════════════════════
+# ══ (g) A PROJECTION IS A FUNCTION OF A TOTAL (§CORE-85.7) ═════════════════════════════════════
 mt_code = py_code_only(read(MONTH_TREND))
 check("(g) month_trend.carry is the one home for carrying a figure at a resolved factor",
       "def carry(" in mt_code)

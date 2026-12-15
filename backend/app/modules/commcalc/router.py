@@ -37704,7 +37704,7 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
                 # `cross_bucket` is the §6d defect (C) — one invoice whose lines land in two buckets,
                 # counted twice by Total Activation and ONCE by the denominator.
                 'cross_bucket': d['cross_bucket'],
-                # EVERY PROJECTED FIGURE ON THIS REPORT ASKS THE ONE HOME (§CORE-84.7). These three
+                # EVERY PROJECTED FIGURE ON THIS REPORT ASKS THE ONE HOME (§CORE-85.7). These three
                 # multiplied inline, and because each ROW rounded its own projection the TOTAL row —
                 # which summed them — came out differently at each grain (Trending Box 1,110 by
                 # location against 1,112 by employee over the same 466 activations). Same arithmetic
@@ -37751,7 +37751,7 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
                   'setup_fee', 'acc_plus_setup',
                   'activation_fee', 'total_protect'):
             t[k] = round(sum(r.get(k, 0) for r in rowset), 2)
-        # ── A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (§CORE-84.7) ─────
+        # ── A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (§CORE-85.7) ─────
         # These three were in the list above, so the total row summed figures each row had already
         # ROUNDED — which made the answer depend on how many rows the rounding was spread across. Over
         # ONE December 2026 run of ONE set of sales, Trending Box read 1,110 on the by-location tab

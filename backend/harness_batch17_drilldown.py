@@ -382,7 +382,7 @@ def producer_total_keys():
     """THE PRODUCER'S OWN total-row key tuple, read out of `_exec_mtd._totals`'s source — never
     re-typed here. The total row is built by THREE producers, not one, and this reads all three:
     the SUMMED tuple; the three PROJECTED figures, each carried once from the total it projects
-    (§CORE-84.7 — before that they sat in the summed tuple and the report disagreed with itself
+    (§CORE-85.7 — before that they sat in the summed tuple and the report disagreed with itself
     between its two grains); and the two set-up-fee economics keys, folded in a loop that PRESERVES
     None. The `conv` / `apb` ratios below them are deliberately left out (§CORE-17.3h)."""
     m = re.search(r"def _totals\(rowset, label_key\):.*?for k in \((.*?)\):", ROUTER, re.S)
@@ -407,7 +407,7 @@ check("C1 the producer's own total-row keys were READ OUT OF ITS SOURCE, all thr
       "summed tuple, the three figures PROJECTED from a total, and the None-preserving economics "
       "loop. A lock that cannot find the fold it is about is not a lock",
       _PKEYS is not None and len(_PKEYS) == 22, str(_PKEYS))
-check("C1b AND A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (§CORE-84.7) — "
+check("C1b AND A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (§CORE-85.7) — "
       "each of the three is carried ONCE, from the total it is a projection OF, through the one "
       "home every row asks. Summing them made Trending Box read 1,110 by location and 1,112 by "
       "employee over the same 466 activations",

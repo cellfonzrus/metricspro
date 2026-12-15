@@ -206,7 +206,7 @@ def carry(mtd, factor: float, unit: str = 'dollars'):
     a date range inside it) and then projects a dozen figures at two grains against it. Both doors do
     the SAME arithmetic, which `test_carry_agrees_with_project_over_the_same_window` holds.
 
-    WHY THIS EXISTS AT ALL (§CORE-84.7, found 2026-12-14). The report multiplied inline instead of
+    WHY THIS EXISTS AT ALL (§CORE-85.7, found 2026-12-14). The report multiplied inline instead of
     asking here, and because each ROW rounded its own projection, the TOTAL row — which summed those
     rounded rows — came out differently at each grain: Trending Box read 1,110 by location and 1,112
     by employee over the SAME 466 activations, so one run of one report contradicted itself. The

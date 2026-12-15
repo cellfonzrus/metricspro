@@ -1,6 +1,6 @@
 """WHICH FILTERS PRODUCED THIS FILE — one home for the sentence an export stamps on itself.
 
-THE DEFECT THIS EXISTS FOR (index §CORE-84, reported 2026-12-14). The owner exported Executive MTD
+THE DEFECT THIS EXISTS FOR (index §CORE-85, reported 2026-12-14). The owner exported Executive MTD
 for December 2026 twice, one minute apart, and read the two files as one report contradicting
 itself: 16 stores / 466 activations / $111,089.06 against 1 store / 4 activations / $656.84. Both
 files were right. The first was filtered to markets NYC + NJ + LI, the second to store

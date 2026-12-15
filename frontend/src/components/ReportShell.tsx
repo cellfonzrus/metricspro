@@ -141,7 +141,7 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
                                             // numeric/money column. Off by default → group rendering unchanged.
   defaultCollapsed?: boolean                // opt-in (with collapsibleGroups): start every group COLLAPSED.
   groupPersistKey?: string                  // opt-in: persist the user's Group-by choice to localStorage.
-  // ── THE PAGE'S OWN STANDARD FILTERS, SO THE EXPORT CAN NAME THEM (index §CORE-84) ───────────
+  // ── THE PAGE'S OWN STANDARD FILTERS, SO THE EXPORT CAN NAME THEM (index §CORE-85) ───────────
   // A page can narrow its rows SERVER-side through <StandardFilterBar> and again CLIENT-side here.
   // This bar always names its own controls; pass the bar's value and the exported file names both,
   // because a footer stating one of the two narrowings leaves the reader exactly as unable to tell
@@ -292,7 +292,7 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
     return { columns: wrapped, rows: [...rs, { [TOTAL_ROW]: cells }] }
   }
 
-  // ── WHICH FILTERS PRODUCED THIS FILE (index §CORE-84) ───────────────────────────────────────────
+  // ── WHICH FILTERS PRODUCED THIS FILE (index §CORE-85) ───────────────────────────────────────────
   // THE DEFECT: the owner exported one report twice a minute apart and read the two files as the
   // report contradicting itself; both were right and neither said what it had been narrowed by.
   // An export records who and when, and until now nothing else.

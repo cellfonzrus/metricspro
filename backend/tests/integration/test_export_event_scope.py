@@ -1,4 +1,4 @@
-"""POST /core/export-event STAMPS AND AUDITS WHICH FILTERS PRODUCED THE FILE (index §CORE-84).
+"""POST /core/export-event STAMPS AND AUDITS WHICH FILTERS PRODUCED THE FILE (index §CORE-85).
 
 The unit half (`tests/unit/test_export_scope.py`) proves the sentence. This half proves the thing a
 reader actually holds: that the endpoint every export already reports through returns a watermark

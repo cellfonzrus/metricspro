@@ -905,7 +905,7 @@ class ExportEventIn(StrictModel):
     format: str = ""
     total_rows: int = 0
     sheets: list | None = None
-    # WHICH FILTERS PRODUCED THIS FILE (index §CORE-84). The browser sends the active filters as
+    # WHICH FILTERS PRODUCED THIS FILE (index §CORE-85). The browser sends the active filters as
     # `[{label, values}]`, derived in ONE place from the same StandardFilterValue the shared filter
     # bar drives (`lib/standard-filters.describeStandardFilters`); the sentence is built HERE, by
     # `app/core/export_scope`, so the file's account of itself is server-derived like the rest of the
@@ -944,7 +944,7 @@ def export_event(body: ExportEventIn, authorization: str = Header(default=""), x
     over = bool(cap > 0 and rows > cap and not caller.get("super_admin"))
     ts = datetime.now(timezone.utc)
     who = email or caller.get("role") or "user"
-    # WHO, WHEN, AND WHAT IT WAS NARROWED BY (§CORE-84). Two exports of one report a minute apart
+    # WHO, WHEN, AND WHAT IT WAS NARROWED BY (§CORE-85). Two exports of one report a minute apart
     # disagreed by 462 activations because both were right and neither said which filters produced
     # it; the scope line is what makes two runs tellable apart, so it is part of the watermark rather
     # than something a reader has to reconstruct. ONE builder, in app/core/export_scope.
