@@ -71,6 +71,39 @@ PLATFORM_READ_CEILING = 470
 # lock also checks, so this tuple cannot drift from the tree.
 SWEPT_BY_OWN_DECLARATION: tuple[str, ...] = ("storeops", "storevisit", "supply")
 
+# ── a reason that NAMES another module, and is not borrowing its excuse (§CORE-88) ────────────────
+# ★ WHY THIS INVENTORY EXISTS AND WHY IT IS SMALL. ★ `route_authority.stale_deferrals` reports any
+# `why` that names another pinned module in PROSE, because that is how a borrowed excuse hides: the
+# `payables` row below leaned on `account`'s reason for sixteen days and went on reading as a reason
+# after `account`'s was retired. A sentence cannot go red. So a citation is either STRUCTURAL —
+# `defers_to`, carrying the cited module's debt as it stood, which the lock re-checks every build —
+# or it is declared here with the reason it is NOT a deferral.
+#
+# Reasoned, per row, the way §CORE-81's `BY_MEANS` and `OBSERVED_PARTY` are: an inventory without a
+# reason per entry is an exemption nobody reviewed. Each entry is also proved NON-STALE — the lock
+# reports an entry whose prose no longer makes the citation, so this map cannot outlive the sentence
+# it excuses and quietly widen.
+#
+# A citation of a module swept by its OWN declaration (`SWEPT_BY_OWN_DECLARATION`) is not reported
+# and needs no entry: such a module carries no pin here, so there is no debt that can move beneath
+# the sentence. Its own lock is what holds it.
+REASON_REFERENCES: dict[str, dict[str, str]] = {
+    "account": {
+        "notify": "names the notify SECRET — the credential its cron entrypoint is gated on, not "
+                  "notify's pinned debt. Nothing about this row changes when notify's count moves.",
+    },
+    "hr": {
+        "commcalc": "a SEVERITY COMPARISON ('the highest-severity row here after commcalc'), not a "
+                    "borrowed reason: hr's own reason is the person-keyed write shape and the "
+                    "2026-09-01 routing directive, which stand whatever commcalc's count does.",
+    },
+    "payables": {
+        "account": "names the 2026-12-13 finance RULING as the thing the owner must extend or "
+                   "decline for this module — the open question itself, which is this row's own "
+                   "reason. It is deliberately NOT a deferral any more; that is what §CORE-88 is.",
+    },
+}
+
 # ── the ledger: module → the debt it carries and why it is not closed in this change ──────────────
 # `writes_cannot_ask` is the count measured on 2026-11-29. It may only go DOWN.
 BOOTSTRAP: dict[str, dict] = {
@@ -167,7 +200,42 @@ BOOTSTRAP: dict[str, dict] = {
                "(gated, of a different principal); telling those apart needs notify's own "
                "SECRET_GATES vocabulary",
     },
-    "payables": {"writes_cannot_ask": 7, "reads_cannot_ask": 14, "why": "payment writes; finance-owned, same reason as account"},
+    "payables": {
+        # ★ THIS ROW IS WHY §CORE-88 EXISTS. ★ Until 2026-12-15 its whole reason was *"payment
+        # writes; finance-owned, same reason as account"* — a reason BORROWED, not stated. On
+        # 2026-12-13 the owner ruled on that very audience, `account` paid its debt down and was
+        # re-pinned 23/28 -> 13/10 (§CORE-80), and nothing brought this row back in front of a
+        # person, because prose cannot go red. The borrowed reason outlived the reason it borrowed,
+        # inside a security control. It now states a reason of its OWN, and `stale_deferrals` makes
+        # any future borrowing structural and checkable.
+        #
+        # MEASURED on production 2026-12-15 by access-probe run 350, and the numbers below are the
+        # sweep's, not a count by hand: all 21 operations of this module, 14 reads and 7 writes,
+        # take no `authorization` parameter and carry no `Depends(...)` gate, and the module ships
+        # no gate vocabulary at all — `require_`, `Header(` and `authorization` do not occur in any
+        # of its 16 files. It is mounted as a bare `APIRouter()`. So unlike `account`, there was no
+        # `require_org` here for §CORE-80's sweep to upgrade, which is precisely why it survived
+        # that change: the sweep replaced a gate that authorized nobody, and this module had none.
+        # Measured the same day: a stranger gets 401 on all 14 reads and a confined employee gets
+        # 403 `not_your_access` on all 14, so the exposed population is the tenant's signed-in
+        # NON-confined logins — the same population §CORE-80's docstring measured at 24 active
+        # non-admin logins across four tenants for the books.
+        #
+        # NOT PAID DOWN HERE, and that is deliberate: who may read vendor payables, the cash
+        # calendar and the owed-by-date money is a POLICY question the owner's 2026-12-13 ruling
+        # settled for *finance*, and whether this module is inside that word is his call, not this
+        # pass's. ★ NO LOCKOUT ★ is of equal weight — the Priority and cash-calendar screens are
+        # used on the floor, and gating them to `finance_statements` on a guess takes a screen away
+        # from the people whose job it is. Surfaced to the owner 2026-12-15.
+        "writes_cannot_ask": 7,
+        "reads_cannot_ask": 14,
+        "why": "vendor-payables and expected-receipt money, with NO gate vocabulary of its own: all "
+               "21 operations are blind and the module never asks who is calling, so every "
+               "signed-in non-confined login of the tenant is equal here. The audience is a policy "
+               "question in front of the owner (2026-12-15) — the `account` ruling of 2026-12-13 "
+               "settled it for the books, and whether this module is inside that word is his to "
+               "say; guessing it is a lockout. Reported, pinned, not guessed at.",
+    },
     "pos": {"writes_cannot_ask": 19, "reads_cannot_ask": 39, "why": "till and transaction writes made by the rep on the floor"},
     "recovery": {"writes_cannot_ask": 6, "reads_cannot_ask": 5, "why": "recovery-case writes; audience not yet declared"},
     "referral": {"writes_cannot_ask": 1, "reads_cannot_ask": 1, "why": "one write; swept with referral's own vocabulary"},
