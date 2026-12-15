@@ -71,6 +71,7 @@ from app.modules.commcalc import sales_margin_drilldown as _smdd   # 2026-10-26 
 from app.modules.commcalc import month_focus as _mfocus   # 2026-10-09 — the month's declared focus and the weekly check-in (index §63)
 from app.modules.commcalc import kpi_failing as _kpi_failing
 from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KPI qualification gate: does this rep qualify to be paid at all (index §COMMCALC-120; pure)
+from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-125; pure)
 from app.modules.commcalc import achievement_bonus as _ab   # 2026-12-11 — flat awards for reaching a level on a metric (index §COMMCALC-122; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _bt   # 2026-10-05 — THE Boost engine's resolved terms + KPI bars (one home; pure)
 from app.modules.commcalc import zero_sales as _zs   # 2026-09-22 — zero-sales states/runs/alerts (pure)
@@ -16889,7 +16890,10 @@ def _probe_rep_comm_engine_cols(client, org_id):
               # BinOp iterable would read this fixed probe as a query per item.
               *_kpi_gate.ROW_FIELDS,
               # THE AWARD'S RECORD (mig 1161, §COMMCALC-122) — same reason, same splat.
-              *_ab.ROW_FIELDS):
+              *_ab.ROW_FIELDS,
+              # WHICH RECORD COUNTED EACH PER-UNIT SPIFF (mig 1163, §COMMCALC-125) — same reason,
+              # same splat.
+              *_spiff_units.ROW_FIELDS):
         try:
             client.schema('commcalc').table('rep_commissions').select(c).limit(1).execute()
             cols[c] = True
@@ -17120,7 +17124,7 @@ def _apply_new_engines(client, org_id, period, comms, carrier_mode='boost', noti
     # why has to wait. An unreadable probe drops the stamp — never the other way round.
     # The probe costs one round trip per column, so it is only asked when a row actually carries the
     # stamp — i.e. only for a tenant that has declared a gate. Every other tenant pays nothing.
-    _OPTIONAL_STAMPS = (*_kpi_gate.ROW_FIELDS, *_ab.ROW_FIELDS)
+    _OPTIONAL_STAMPS = (*_kpi_gate.ROW_FIELDS, *_ab.ROW_FIELDS, *_spiff_units.ROW_FIELDS)
     if any(f in r for r in (comms or ()) if isinstance(r, dict) for f in _OPTIONAL_STAMPS):
         try:
             _probed = _probe_rep_comm_engine_cols(client, org_id)
@@ -17131,6 +17135,9 @@ def _apply_new_engines(client, org_id, period, comms, carrier_mode='boost', noti
         # money is already in `total_payout` — the engine added it before any column was probed — so
         # dropping the stamp costs the explanation, never the payment.
         _ab.drop_unsupported_fields(comms, _probed)
+        # THE SPIFF'S RECORD WAITS FOR ITS COLUMN; THE SPIFF ITSELF DOES NOT (§COMMCALC-125), for
+        # exactly the reason above — `custom_comm` is already in `subtotal`.
+        _spiff_units.drop_unsupported_fields(comms, _probed)
     try:
         from app.modules.commcalc import installment_engine, commission_engine
         inst_by_rep = {}
@@ -17554,6 +17561,35 @@ def _calc_inputs(client, org_id, period):
     # is explicitly non-Boost (e.g. Total / luxelink) skips the Boost tier/spiff math and is paid
     # ONLY from its configured Commission Plans + Payout Schedules (applied in _apply_new_engines).
     carrier_mode = _resolve_carrier_mode(fetch('carrier'))
+    # ── WHAT THE REPS DECLARED, for a spiff that is counted from it (§COMMCALC-125) ───────────────
+    # A per-unit spiff may now name WHICH RECORD counts its units, and one of the two records is the
+    # closing sheet. Both reads are DEREFERENCES of the closing module's own one homes — the catalog
+    # (`_metric_catalog`) and THE single read of `closing_metric_line` (`_metric_lines`, whose query
+    # count `harness_metric_catalog_lock.py` §B1 pins) — because a second reader of either is the
+    # duplicate defect, and the per-person fold is `metric_catalog.by_employee`, never re-rolled
+    # here. Keyed on `person_identity.folded_token_key`: the roster spells a rep "Singh, Simarjyot"
+    # and a closing line may carry "Simarjyot Singh", and a join on raw strings paid one of them.
+    # A failure to read leaves BOTH empty, which makes a declaration-counted spiff UNANSWERED and
+    # reported — never a silent zero that reads as "the rep sold none".
+    _metric_keys, _declared_units = (), {}
+    try:
+        from app.modules.closing.router import _metric_catalog as _cl_catalog, _metric_lines as _cl_lines
+        from app.modules.closing import metric_catalog as _cl_mc
+        from app.modules.core import person_identity as _person_identity
+        _lo, _hi = _ledger_month_bounds(period)
+        if _lo:
+            _cat = _cl_catalog(client, org_id)
+            _metric_keys = tuple(m["key"] for m in (_cat or []))
+            _by_person = _cl_mc.by_employee(_cat, _cl_lines(client, org_id, "", _lo, _hi))
+            for _who, _mets in (_by_person or {}).items():
+                _k = _person_identity.folded_token_key(_who)
+                if not _k:
+                    continue
+                _slot = _declared_units.setdefault(_k, {})
+                for _mk, _e in (_mets or {}).items():
+                    _slot[_mk] = (_slot.get(_mk) or 0) + (_e.get("units") or 0)
+    except Exception as _e:
+        _metric_keys, _declared_units = (), {}
     return {"fetch": fetch, "sales": sales, "pay_detail": pay_detail, "mi_rows": mi_rows, "dlar_rep": dlar_rep,
             "dlar_store": dlar_store, "catalog": catalog, "pay_cats": pay_cats, "cfg_rows": cfg_rows,
             "store_map": store_map, "name_map": name_map, "shifts": shifts, "employees": employees,
@@ -17561,7 +17597,11 @@ def _calc_inputs(client, org_id, period):
             # WHERE THE RATES CAME FROM (§COMMCALC-109) — exact row, inherited from an earlier month,
             # or nothing declared. Carried alongside `cfg` so a status/audit surface can say which
             # month's declaration a run was paid on without asking the table a second time.
-            "cfg_in_force": _cfg_in_force}
+            "cfg_in_force": _cfg_in_force,
+            # The TENANT'S OWN declared vocabulary and its reps' own declarations. Required
+            # arguments to the engine, never defaults — see `spiff_units` (owner directive
+            # 2026-10-30).
+            "metric_keys": _metric_keys, "declared_units_by_person": _declared_units}
 
 
 def _calc_rep_rows(inp, period):
@@ -17572,7 +17612,9 @@ def _calc_rep_rows(inp, period):
         dlar_store=inp["dlar_store"], mi_rows=inp["mi_rows"], catalog=inp["catalog"],
         cfg=inp["cfg"], store_mapping=inp["store_map"], shifts=inp["shifts"],
         employees=inp["employees"], stores=inp["stores"], period=period,
-        name_map=inp["name_map"], carrier_mode=inp["carrier_mode"]
+        name_map=inp["name_map"], carrier_mode=inp["carrier_mode"],
+        metric_keys=inp.get("metric_keys"),
+        declared_units_by_person=inp.get("declared_units_by_person"),
     )
 
 
@@ -18641,6 +18683,68 @@ async def get_commissions_drilldown(period: str, authorization: str = Header(def
     totals = (_rir.assemble([period], {period: rows}, _pse_mod())["month_totals"] or [{}])[0]
     return {"period": period, "rows_counted": len(rows), "totals": totals,
             "drilldown": _ridd.month_drilldowns(rows, totals)}
+
+
+@router.get("/spiff-units/{period}")
+async def get_spiff_units(period: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """PER-UNIT SPIFFS: how many units each rep was paid for, and WHICH RECORD said so (§COMMCALC-125).
+
+    One row per (rep x declared spiff), carrying the units, the record that answered (the store's own
+    sales report or what the rep typed at closing), the declared source that answered, the rate and
+    the money. The standard filters, grouping, export and Send bar are `ReportShell`'s, over these
+    columns, exactly as every other report on the platform.
+
+    NO SECOND READ AND NO SECOND CALCULATION. It calls `get_commissions(period)` — THE one read of
+    `rep_commissions` every Rep Incentive surface goes through — IN PROCESS with the caller's own
+    authorization, the same way `/commissions/{period}/drilldown` does. So this report holds
+    precisely the rows that caller was served, after the SELF scope (a rep sees only their own), the
+    manager's span scope and the rep-row allow-list (§6m), and it can disclose nothing the Rep
+    Incentive report would not. Recomputing the units here would be the duplicate derivation the
+    index rules forbid: the engine already decided, and this reports its record.
+
+    A SPIFF NOTHING COULD ANSWER IS A ROW, not an absence. `record: 'none'` with its own reason is
+    the whole point — a declaration that paid nobody because the sales report has no row and nobody
+    declared the category must be VISIBLE, or it reads as a tenant who never declared it.
+
+    READ-ONLY. BOOKS NOTHING, PAYS NOBODY, WRITES NO FLAG, MOVES NO MONEY.
+    """
+    require_org(org_id)
+    rows = await get_commissions(period, authorization=authorization, org_id=org_id)
+    out, unanswered, paid = [], 0, 0.0
+    for r in rows:
+        for d in (r.get(_spiff_units.ROW_SPIFF_DETAIL) or []):
+            if not isinstance(d, dict):
+                continue
+            out.append({
+                "period": r.get("period") or period,
+                "rep": r.get("storeops_name") or r.get("epay_salesperson") or "",
+                "store": r.get("store") or "",
+                "market": r.get("market") or "",
+                "spiff": d.get("name") or "",
+                "units": d.get("units"),
+                # The WORDS a reader needs, resolved from the one vocabulary rather than spelled
+                # here, so the screen and the engine cannot name a record two ways.
+                "record": _spiff_units.RECORD_LABELS.get(str(d.get("record") or ""), ""),
+                "record_key": d.get("record") or "",
+                "source": d.get("source") or "",
+                "rate": d.get("rate"),
+                "amount": d.get("amount"),
+                "why": d.get("why") or "",
+            })
+            paid += safe_float(d.get("amount"))
+            if not d.get("answered"):
+                unanswered += 1
+    return {"period": period, "rows": out, "reps": len(rows),
+            "paid": round(paid, 2), "unanswered": unanswered,
+            # A REPORT THAT CAN BE EMPTY FOR TWO REASONS SAYS WHICH (the pending doctrine): no tenant
+            # declaration at all is not the same as declarations that paid nothing, and a stored row
+            # written before migration 1163 carries no record to report either.
+            "notice": ("" if out else
+                       "No per-unit spiff has been declared for this period, so there is nothing to "
+                       "count. Declare one on Commission Settings, and name which record counts its "
+                       "units." if not rows else
+                       "These reps have pay rows for this period but no per-unit spiff was declared "
+                       "on them.")}
 
 
 @router.get("/commissions-range")

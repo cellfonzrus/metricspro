@@ -254,8 +254,15 @@ check("d14 the stamp is dropped when the column is absent",
       ab.ROW_AMOUNT in ab.drop_unsupported_fields([{ab.ROW_AMOUNT: 10}], {})[0], False)
 check("d15 and kept when it is present",
       ab.drop_unsupported_fields([{ab.ROW_AMOUNT: 10}], {ab.ROW_AMOUNT: True})[0][ab.ROW_AMOUNT], 10)
+# ANCHORED ON THE FACT, NOT ON THE PUNCTUATION (widened 2026-12-14, §COMMCALC-125). This read
+# `"*_ab.ROW_FIELDS)" in ROUTER` — the closing paren asserting the splat was the LAST item in the
+# probe tuple. A THIRD optional stamp joining the same probe is exactly what the tuple is for, and
+# it moved the paren, so a correct change reddened a lock that was only ever trying to prove the
+# award's columns are probed. Reading the probe function's OWN body proves that strictly harder:
+# the splat must be inside the probe, not merely somewhere in a 60,000-line file.
 ok("d16 the writer probes the award's columns alongside the gate's",
-   "*_ab.ROW_FIELDS)" in ROUTER)
+   "*_ab.ROW_FIELDS" in body_of(ROUTER, "_probe_rep_comm_engine_cols")
+   and "*_kpi_gate.ROW_FIELDS" in body_of(ROUTER, "_probe_rep_comm_engine_cols"))
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n── (e) RULE TWO — nothing in that sentence is spelled in code ──────────────────")
