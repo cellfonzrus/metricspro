@@ -36,6 +36,7 @@ from datetime import datetime, timedelta, timezone, date as _date
 import requests
 
 from app.modules.core import portal_secret as _psec   # THE credential-column registry (index §CORE-03)
+from app.modules.account import store_postal_address as _spa   # THE store postal address (index §STOREOPS-20)
 
 DEFAULT_TARGET = 4.7
 TARGET_MIN, TARGET_MAX = 1.0, 5.0
@@ -636,7 +637,7 @@ def build_notifications(store_code: str, rating, target, new_items: list[dict],
 
 
 # ── sweep orchestration ──────────────────────────────────────────────────────────────────────────
-def sweep_store(client, org_id: str, store_row: dict, org_cfg: dict) -> dict:
+def sweep_store(client, org_id: str, store_row: dict, org_cfg: dict, code_index=None) -> dict:
     """Pull one store's Google rating + reviews, persist a snapshot, dedupe/insert new review items
     (with name matching), materialize any newly-required action plans, and build (but not send)
     notification payloads. NEVER raises — every FATAL failure (no key, no place, lookup failed) is
@@ -646,7 +647,12 @@ def sweep_store(client, org_id: str, store_row: dict, org_cfg: dict) -> dict:
     no signal at all; now it's reported as status='partial' with a count in result['partial_detail']
     (self-healing: a skipped row is simply re-attempted, and re-deduped, on the next sweep)."""
     store_code = store_row.get("store_code")
-    address = store_row.get("address")
+    # WHICH ADDRESS DO WE LOOK THIS STORE UP AT — asked of the one home (index §STOREOPS-20), never
+    # of the roster column alone: 27 of the house org's 29 roster rows carry no address while the
+    # org has always DECLARED one for each in the store mapping, so reading `store_row['address']`
+    # here is what made 27 live stores report no rating at all (owner report 2026-12-14).
+    _addr = _spa.postal_address(store_row, code_index)
+    address = _addr["address"]
     api_key = org_cfg.get("api_key")
     result = {"store_code": store_code, "ok": False, "status": "error", "new_reviews": 0,
               "rating": None, "review_count": None, "target": None, "notifications": [],
@@ -662,7 +668,9 @@ def sweep_store(client, org_id: str, store_row: dict, org_cfg: dict) -> dict:
     place_id = cached[0].get("place_id") if cached else None
     if not place_id:
         if not address:
-            result["error"] = "No place_id cached and no store address to auto-resolve"
+            # The home's own sentence, not a restatement: it names WHICH case this is (nothing
+            # declared anywhere vs a box holding the store code) and what to do about it.
+            result["error"] = _addr.get("reason") or "No address on file for this store"
             return result
         try:
             resolved = resolve_place_for_store(client, org_id, store_code, address, api_key,
@@ -762,5 +770,8 @@ def sweep_org(client, org_id: str, only_store_codes: list[str] | None = None) ->
     if only_store_codes:
         wanted = {str(s).upper() for s in only_store_codes}
         stores = [s for s in stores if (s.get("store_code") or "").upper() in wanted]
-    results = [sweep_store(client, org_id, s, cfg) for s in stores]
+    # ONE declaration read per org (not per store), handed to every store's sweep so the address
+    # question has exactly one answer for the whole run — index §STOREOPS-20.
+    code_index = _spa.address_index(client, org_id)
+    results = [sweep_store(client, org_id, s, cfg, code_index) for s in stores]
     return {"ok": True, "skipped": False, "stores": results}

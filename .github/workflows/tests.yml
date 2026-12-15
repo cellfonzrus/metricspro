@@ -1314,6 +1314,17 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_store_code_case.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # index §STOREOPS-20 — A STORE'S POSTAL ADDRESS IS ONE FACT. The proof imports the one home
+      # (which imports the store-identity homes it dereferences), so it runs HERE rather than in the
+      # dependency-free carrier-vocab-guard job.
+      - name: harness_store_postal_address
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_store_postal_address.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_store_postal_address_lock
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_store_postal_address_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_store_market_resolution
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
