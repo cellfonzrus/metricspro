@@ -354,9 +354,15 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
   // leaves the reader exactly as unable to tell two runs apart.
   //
   // GROUPING is deliberately absent: it splits the rows across sheets and removes none of them.
-  const shellScope = useMemo((): ExportScopeItem[] => {
+  //
+  // TWO AUDIENCES, ONE DERIVATION. `ownScope` is what THIS frame narrowed and is what the screen
+  // says, because most adopting pages render a <StandardFilterBar> beside this one over the same
+  // value: a frame that also named the bar's picks would print one narrowing twice on one screen
+  // (§CORE-90). `shellScope` adds the bar's items and is what the FILE carries, because a file has
+  // no bar beside it to read. Neither list is re-derived — both are the same `ExportScopeItem[]`
+  // from `describeStandardFilters` plus this frame's own controls.
+  const ownScope = useMemo((): ExportScopeItem[] => {
     const out: ExportScopeItem[] = []
-    if (filters) out.push(...describeStandardFilters(filters))
     if (month) out.push({ label: 'Month', values: [month] })
     if (dFrom || dTo) {
       out.push({ label: 'Dates', values: [dFrom && dTo ? `${dFrom} to ${dTo}` : (dFrom ? `from ${dFrom}` : `through ${dTo}`)] })
@@ -371,7 +377,10 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
       out.push({ label: c?.header || f.field, values: [`${f.op} ${f.value}`] })
     }
     return out
-  }, [filters, month, dFrom, dTo, store, rep, custom, byKey, storeCol, repCol])
+  }, [month, dFrom, dTo, store, rep, custom, byKey, storeCol, repCol])
+  const shellScope = useMemo(
+    (): ExportScopeItem[] => [...(filters ? describeStandardFilters(filters) : []), ...ownScope],
+    [filters, ownScope])
 
   const buildPayload = (): ExportPayload => {
     const mkSheet = (rs: any[]) => totals ? sheetWithTotal(rs) : { columns: cols, rows: rs }
@@ -454,14 +463,16 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
         {repCol && (
           <label style={{ fontSize: 12, color: 'var(--text2)' }}>👤{' '}
-            <select style={sel} value={rep} onChange={e => setRep(e.target.value)}>
+            <select style={sel} value={rep} onChange={e => setRep(e.target.value)}
+              aria-label={`Filter by ${repCol.header}`}>
               <option value="">All {repCol.header.toLowerCase()}</option>
               {repVals.map(v => <option key={v} value={v}>{v}</option>)}
             </select></label>
         )}
         {storeCol && (
           <label style={{ fontSize: 12, color: 'var(--text2)' }}>🏬{' '}
-            <select style={sel} value={store} onChange={e => setStore(e.target.value)}>
+            <select style={sel} value={store} onChange={e => setStore(e.target.value)}
+              aria-label={`Filter by ${storeCol.header}`}>
               <option value="">All {storeCol.header.toLowerCase()}</option>
               {storeVals.map(v => <option key={v} value={v}>{v}</option>)}
             </select></label>
@@ -556,6 +567,24 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
                 onChange={e => setCustom(cs => cs.map((x, j) => j === i ? { ...x, value: e.target.value } : x))} />
               <button className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 8px', color: 'var(--c-fg-dc2626)' }} onClick={() => setCustom(cs => cs.filter((_, j) => j !== i))}>✕</button>
             </div>
+          ))}
+        </div>
+      )}
+
+      {/* WHAT NARROWED THIS, IN WORDS, ABOVE THE ROW COUNT (owner ask 2026-12-15, §CORE-90). The
+          count below already says HOW MANY rows were dropped; this says WHICH FILTERS dropped them,
+          which is the half a reader needs in order to tell a real figure from a narrowed one. Only
+          this frame's own controls: the shared bar names its own beside it. */}
+      {ownScope.length > 0 && (
+        <div role="status" aria-live="polite" aria-label="Filters narrowing this report"
+             style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap',
+                      marginBottom: 6, fontSize: 12, color: 'var(--text2)' }}>
+          <span>Showing</span>
+          {ownScope.map(item => (
+            <span key={item.label} style={{ background: 'var(--surface2)', borderRadius: 8,
+                                            padding: '3px 9px' }}>
+              {item.label}: <b style={{ color: 'var(--text)' }}>{item.values.join(', ')}</b>
+            </span>
           ))}
         </div>
       )}
