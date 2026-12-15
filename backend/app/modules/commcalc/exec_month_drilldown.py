@@ -4,7 +4,7 @@ reports (§CORE-17, batch 17).
   /commcalc/exec            Owner Overview — the month's headline commission tiles and the store
                             leaderboard they were folded from.
   /commcalc/exec/mtd        Executive MTD — the month-to-date location and employee sales report,
-                            twenty figures on a pinned TOTAL row.
+                            every figure on a pinned TOTAL row.
   /commcalc/month-focus     This Month's Focus — what the month is about, and how many stores carry
                             a target a manager actually saved.
   /commcalc/comp-trend      Total Compensation — the commission paid per rep month over month, and
@@ -91,7 +91,7 @@ ONE MODULE, FIVE CATALOGUES, AND NONE OF THEM WRITTEN TWICE
 ───────────────────────────────────────────────────────────
 A catalogue is per ROW LIST, so the leaderboard's stores, the MTD report's two tabs, the rep-pay
 rows and the roster's stores are five catalogues. The MTD report's two are GENERATED from one spec
-by the label key the producer rolls up under, so its twenty figures are declared once and not twice
+by the label key the producer rolls up under, so its figures are declared once and not twice
 — two hand-written copies of one column list is precisely the drift the index rules forbid.
 
 A PANEL EXPLAINS THE FIGURE, NOT THE TABLE (§CORE-17.3o), DECIDED PER PAGE BY READING THE PAGE
@@ -302,7 +302,10 @@ def bucket_unit(bucket):
 #:   · the TRENDING columns — a projection of one of the above, in that column's unit.
 _COUNT_COLUMNS = (
     "total_activation", "activation", "port", "byod", "tablet", "watch", "home_internet", "edge",
-    "upgrade", "trending_box",
+    # `boxes` is a COUNT and not a bucket measure: it is the device gate's own verdict per sales
+    # line (`device_vocabulary.box_line_test` → `is_box_line`), rolled up from the one shared cell
+    # aggregation, not a configured line bucket with a declared basis (§COMMCALC-126).
+    "upgrade", "boxes", "trending_box",
 )
 _MONEY_COLUMNS = (
     "amount", "acc_sales", "trending_acc_sales", "setup_fee", "setup_fee_dealer_share",
@@ -332,6 +335,7 @@ MTD_LABELS = {
     "edge": "Device-financing activations",
     "upgrade": "Upgrades",
     "total_phones": "Handsets sold",
+    "boxes": "Boxes sold",
     "trending_box": "Activations projected to a full month",
     "bill_payment_qty": "Bill payments taken",
     "amount": "Bill payments collected",
@@ -499,7 +503,7 @@ def exec_drilldowns(payload, *, cap=None):
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-# §B  EXECUTIVE MTD — twenty figures on a pinned TOTAL row, over two row lists.
+# §B  EXECUTIVE MTD — every figure on a pinned TOTAL row, over two row lists.
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 
 def _mtd_label(label_key):
