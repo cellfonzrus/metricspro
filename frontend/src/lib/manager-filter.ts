@@ -103,7 +103,10 @@ export function managerPickIsEmpty(sel: StandardFilterValue | undefined): boolea
 export function applyManagerPick(sel: StandardFilterValue, options: ManagerOption[] | undefined,
                                  picked: string[]): StandardFilterValue {
   const ids = uniq(picked || [])
-  if (!ids.length) return { ...sel, managers: [], stores: [], reps: [], markets: [] }
+  // `storeKeys` travels with `stores` ALWAYS, never through the spread: it is the store pick
+  // resolved into every spelling (§CORE-43's fold), so a value left over from a store the reader
+  // ticked BEFORE choosing a manager would keep narrowing to that store under the manager's name.
+  if (!ids.length) return { ...sel, managers: [], stores: [], storeKeys: [], reps: [], markets: [] }
   const reach = managerReach(options, ids)
   const inReach = new Set(reach.stores.map(fold))
   const keptStores = (sel.stores || []).filter(s => inReach.has(fold(s)))
@@ -113,6 +116,10 @@ export function applyManagerPick(sel: StandardFilterValue, options: ManagerOptio
     ...sel,
     managers: ids,
     stores: keptStores.length ? uniq(keptStores) : reach.stores,
+    // A manager's `stores` are ALREADY every spelling the roster knows of their stores (the server
+    // composes them that way), so the resolution is the pick itself — stated rather than left
+    // absent, so that no earlier store pick's spellings survive here.
+    storeKeys: keptStores.length ? uniq(keptStores) : reach.stores,
     reps: reach.reps,
     // The markets are set too, because a market-grained report carries no store column to narrow;
     // a market the user had already picked survives only when the manager covers it.

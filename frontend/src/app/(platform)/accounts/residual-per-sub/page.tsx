@@ -7,6 +7,8 @@ import { SendReportButton } from '@/lib/send-report'
 import { captureChartPng } from '@/lib/chart-capture'
 import { useColumnResize, ResizeHandle } from '@/lib/col-resize'
 import { RestrictedReport, useReportGrant, isForbidden, RESIDUAL_PER_SUB_GRANT } from '../_components/ReportGate'
+import StandardFilterBar from '@/components/StandardFilterBar'
+import { emptyStandardFilter, filterRows, type StandardFilterValue } from '@/lib/standard-filters'
 import { rowStripe } from '@/lib/surface'
 
 // Residual (MI+ATU) per subscriber per store, month over month, with a commission overlay — to see
@@ -43,8 +45,11 @@ export default function ResidualPerSubPage() {
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [metric, setMetric] = useState('per_sub')
-  const [selMarkets, setSelMarkets] = useState<string[]>([])
-  const [selStores, setSelStores] = useState<string[]>([])
+  // THE STANDARD FILTERS, IN ONE PIECE OF STATE (owner directive 2026-12-14 + the report rule). The
+  // chips this replaces were built from THIS report's own rows, so a store with no residual month
+  // could not be named in its own picker; the roster behind the shared bar does not move, and it is
+  // where the Manager control's coverage comes from.
+  const [filt, setFilt] = useState<StandardFilterValue>(() => emptyStandardFilter())
   const [showCommission, setShowCommission] = useState(true)
   const [perStore, setPerStore] = useState(false)
   const [msg, setMsg] = useState('')
@@ -66,14 +71,14 @@ export default function ResidualPerSubPage() {
 
   const periods: string[] = data?.months || []
   const stores: any[] = data?.stores || []
-  const markets: string[] = data?.markets || []
   const metricDef = METRICS.find(m => m.k === metric)!
 
-  const visibleStores = useMemo(() => stores.filter(s =>
-    (!selMarkets.length || selMarkets.includes(s.market)) &&
-    (!selStores.length || selStores.includes(s.store))
-  ), [stores, selMarkets, selStores])
-  const filtered = selMarkets.length > 0 || selStores.length > 0
+  const visibleStores = useMemo(
+    () => filterRows(stores, filt, { store: s => s.store, market: s => s.market || '' }),
+    [stores, filt])
+  // A manager counts as "something is picked": this page prints the server's exact company line
+  // while nothing is, and a manager's pick must narrow rather than redraw the whole company.
+  const filtered = filt.stores.length > 0 || filt.markets.length > 0 || (filt.managers || []).length > 0
   const breakout = perStore && filtered
 
   const metricVal = (o: any) => o == null ? 0
@@ -101,7 +106,6 @@ export default function ResidualPerSubPage() {
     return row
   }), [periods, aggByPeriod, breakout, visibleStores, metric])
 
-  const toggle = (arr: string[], v: string, set: (x: string[]) => void) => set(arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v])
 
   // Chart series for the shared <TrendChart>: the metric line(s) on the left axis + commission on the right.
   const chartSeries: TrendSeries[] = [
@@ -238,28 +242,12 @@ export default function ResidualPerSubPage() {
         </div>
       )}
 
-      {/* Market + store filters */}
-      {(markets.length > 0 || stores.length > 0) && !loading && (
-        <div className="card" style={{ padding: 12, marginBottom: 14 }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: stores.length ? 8 : 0 }}>
-            <span style={{ fontSize: 11, color: 'var(--text3)', marginRight: 4 }}>Market:</span>
-            {markets.map(m => (
-              <button key={m} onClick={() => toggle(selMarkets, m, setSelMarkets)}
-                className="btn" style={{ padding: '3px 9px', fontSize: 12, background: selMarkets.includes(m) ? 'var(--accent)' : 'var(--surface)', color: selMarkets.includes(m) ? 'var(--c-fg-ffffff)' : 'var(--text)' }}>{m}</button>
-            ))}
-            {(selMarkets.length > 0 || selStores.length > 0) && <button className="btn" style={{ padding: '3px 9px', fontSize: 12 }} onClick={() => { setSelMarkets([]); setSelStores([]) }}>Clear</button>}
-          </div>
-          {stores.length > 0 && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', maxHeight: 96, overflowY: 'auto' }}>
-              <span style={{ fontSize: 11, color: 'var(--text3)', marginRight: 4 }}>Store:</span>
-              {stores.filter(s => !selMarkets.length || selMarkets.includes(s.market)).map(s => (
-                <button key={s.store} onClick={() => toggle(selStores, s.store, setSelStores)}
-                  className="btn" style={{ padding: '3px 9px', fontSize: 12, background: selStores.includes(s.store) ? 'var(--accent)' : 'var(--surface)', color: selStores.includes(s.store) ? 'var(--c-fg-ffffff)' : 'var(--text)' }}>{s.store.slice(0, 22)}</button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      {/* THE STANDARD FILTERS. `period` is this page's own look-back above; `reps` because these
+          series are per store. The Manager control is the default. */}
+      <div className="card" style={{ padding: 12, marginBottom: 14 }}>
+        <StandardFilterBar value={filt} onChange={setFilt} show={{ period: false, reps: false }}
+                           periodMode="none" optionsUrl="/api/v1/core/filter-options" />
+      </div>
 
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>

@@ -34,6 +34,11 @@ import { INACTIVE_LABEL, withIncludeInactive } from '@/lib/roster-visibility'
 // not re-derived here: `lib/manager-filter` is the one home shared with <ReportShell>, so the two
 // bars cannot answer the same pick differently.
 import { applyManagerPick, managerSelectOptions, managerOptionsFrom, type ManagerOption, type ManagerOptionsPayload } from '@/lib/manager-filter'
+// WHICH SPELLINGS ARE ONE STORE (owner directive 2026-12-14) — the reader ticks the one canonical
+// label this endpoint composes per physical store, and the report's rows carry whichever spelling
+// their own feed wrote. `lib/store-market` is the browser's one home for that fold (§CORE-43); the
+// pick is resolved through it HERE, once, so no adopting page needs a matcher of its own.
+import { storePickKeys, type StoreOptionRow } from '@/lib/store-market'
 
 type OptIn = EntityOption[] | string[] | undefined
 const toOpts = (o: OptIn): EntityOption[] =>
@@ -100,6 +105,10 @@ export default function StandardFilterBar({
 }: StandardFilterBarProps) {
   const s = { period: true, stores: true, markets: true, reps: true, managers: true, ...(show || {}) }
   const [fetched, setFetched] = useState<{ stores?: EntityOption[]; markets?: EntityOption[]; reps?: EntityOption[]; managers?: ManagerOption[] }>({})
+  // The store options AS SERVED — every spelling of each store, not just the label the picker shows.
+  // Kept beside the options rather than inside them: an `EntityOption` is what a control renders, and
+  // a filter key is not something to render.
+  const [storeRoster, setStoreRoster] = useState<StoreOptionRow[]>([])
 
   // THE OPTIONS FOLLOW THE TICK (owner directive 2026-11-14, §CORE-45). `GET /core/filter-options`
   // is active-only by default now, so without this a user who ticked "Show inactive" would see the
@@ -119,6 +128,7 @@ export default function StandardFilterBar({
       // The managers come from the SAME org-scoped roster call, already bounded by the server to
       // the stores this caller may read, so the browser never holds a key it may not use.
       const managers: ManagerOption[] = managerOptionsFrom(d)
+      setStoreRoster((d.stores || []).filter((x: unknown) => x && typeof x === 'object') as StoreOptionRow[])
       setFetched({ stores, markets, reps, managers })
     }).catch(() => {})
     return () => { alive = false }
@@ -147,6 +157,16 @@ export default function StandardFilterBar({
   const mgrSelect = useMemo(() => managerSelectOptions(mgrOpts), [mgrOpts])
 
   const set = (patch: Partial<StandardFilterValue>) => onChange({ ...value, ...patch })
+  // A page that supplies its own options may carry `also_known_as` on them; one that supplies plain
+  // strings carries none, and then the resolution is the pick itself — the behaviour every adopter
+  // had before this, never a fall back to another source's words.
+  const storeVocab = useMemo<StoreOptionRow[]>(
+    () => (storeOptions ? (toOpts(storeOptions) as unknown as StoreOptionRow[]) : storeRoster),
+    [storeOptions, storeRoster])
+  // THE ONLY PLACE A STORE PICK IS WRITTEN. `stores` stays what was ticked (the control renders it
+  // and an export's scope footer prints it); `storeKeys` carries the same stores' other spellings,
+  // so a report keyed on carrier codes matches a pick made by address.
+  const setStores = (ids: string[]) => set({ stores: ids, storeKeys: storePickKeys(ids, storeVocab) })
   // A SORT IS NOT A NARROWING, but it IS something the Clear button must be able to undo — otherwise
   // the only way back to the report's own order is a reload. So Clear appears for either, and resets
   // both; `isStandardFilterActive` itself stays untouched, so no page starts claiming rows are hidden.
@@ -205,7 +225,7 @@ export default function StandardFilterBar({
             stores={cascadeStores as StoreOpt[]}
             showMarket={!!s.markets}
             selectedMarkets={value.markets} onMarketsChange={ids => set({ markets: ids })}
-            selectedStores={value.stores} onStoresChange={ids => set({ stores: ids })}
+            selectedStores={value.stores} onStoresChange={setStores}
             marketPlaceholder={marketLabel} storePlaceholder={storeLabel}
           />
         )
@@ -215,7 +235,7 @@ export default function StandardFilterBar({
             <EntityPicker multi options={marketOpts} value={value.markets} onChange={ids => set({ markets: ids })} placeholder={marketLabel} width={160} ariaLabel="Filter by market" />
           )}
           {s.stores && storeOpts.length > 0 && (
-            <EntityPicker multi options={storeOpts} value={value.stores} onChange={ids => set({ stores: ids })} placeholder={storeLabel} width={180} ariaLabel="Filter by store" />
+            <EntityPicker multi options={storeOpts} value={value.stores} onChange={setStores} placeholder={storeLabel} width={180} ariaLabel="Filter by store" />
           )}
         </>
       )}
@@ -253,7 +273,7 @@ export default function StandardFilterBar({
       {right}
       {active && (
         <button className="btn btn-secondary" style={{ fontSize: 12 }}
-          onClick={() => onChange({ period: periodMode === 'range' ? '' : value.period, periodTo: '', stores: [], markets: [], reps: [], managers: [], sort: null, showInactive: false })}>
+          onClick={() => onChange({ period: periodMode === 'range' ? '' : value.period, periodTo: '', stores: [], storeKeys: [], markets: [], reps: [], managers: [], sort: null, showInactive: false })}>
           Clear filters
         </button>
       )}

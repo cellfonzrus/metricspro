@@ -4,7 +4,8 @@ import { api, ORG_ID } from '@/lib/client'
 import { usePeriod } from '@/lib/period-context'
 import { ExportButtons, ExportPayload } from '@/lib/export'
 import { SendReportButton } from '@/lib/send-report'
-import { MultiSelect } from '@/lib/multiselect'
+import StandardFilterBar from '@/components/StandardFilterBar'
+import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
 import DrillDownPanel, {
   DrillTileLinks, useDrillTile, type DrillPanel,
@@ -149,8 +150,12 @@ export default function AccessoryOrderPlanPage() {
   const { period } = usePeriod()
   const [months, setMonths] = useState(3)        // the owner's own default look-back
   const [horizon, setHorizon] = useState(2)      // and his own planning window
-  const [selStores, setSelStores] = useState<string[]>([])
-  const [selMarkets, setSelMarkets] = useState<string[]>([])
+  // THE WHOLE StandardFilterValue IS THE STATE (§CORE-86): a dimension this page does not read
+  // itself — the manager pick — must survive the round trip through the bar, which it cannot do if
+  // the value is rebuilt inline from two arrays of our own.
+  const [filt, setFilt] = useState<StandardFilterValue>(() => emptyStandardFilter())
+  const selStores = filt.stores
+  const selMarkets = filt.markets
   const [data, setData] = useState<Plan | null>(null)
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
@@ -427,16 +432,16 @@ export default function AccessoryOrderPlanPage() {
               <option key={n} value={n}>{n} month{n === 1 ? '' : 's'}</option>)}
           </select>
         </label>
-        <div style={{ minWidth: 220 }}>
-          <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 4 }}>Stores</div>
-          <MultiSelect options={data?.store_options || []} value={selStores}
-            onChange={v => { setLoading(true); setSelStores(v) }} allLabel="All stores" width={220} searchable />
-        </div>
-        <div style={{ minWidth: 200 }}>
-          <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 4 }}>Markets</div>
-          <MultiSelect options={data?.markets || []} value={selMarkets}
-            onChange={v => { setLoading(true); setSelMarkets(v) }} allLabel="All markets" width={200} />
-        </div>
+        {/* THE SHARED BAR, not two pickers of our own (§CORE-86 + §58.10). Its options come from the
+            ROSTER (`GET /core/filter-options`), never from this report's own rows: a picker built
+            from a month's data can only offer what that month happened to contain, and a store that
+            ordered nothing is exactly the store you went looking for. It also brings the Manager
+            control, which resolves a pick into these same two arrays. Period is the section
+            switcher's and the two selects beside it; reps have no meaning on a per-model plan. */}
+        <StandardFilterBar
+          value={filt} onChange={v => { setLoading(true); setFilt(v) }}
+          show={{ period: false, reps: false }} periodMode="none"
+          optionsUrl="/api/v1/core/filter-options" />
         <div style={{ fontSize: 11, color: 'var(--text3)', maxWidth: 320 }}>
           Months read: {(data?.months || []).join(' · ') || '—'}
         </div>

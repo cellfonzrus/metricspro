@@ -144,3 +144,79 @@ export function buildStoreMarket(stores: readonly StoreRosterRow[] | null | unde
 export function marketsFromRoster(stores: readonly StoreRosterRow[] | null | undefined): string[] {
   return buildStoreMarket(stores).markets
 }
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+// WHICH SPELLINGS ARE ONE STORE (owner directive 2026-12-14, the Manager filter's second half)
+//
+// The sibling question to `marketOf`, over the SAME roster and the SAME squash, so it lives here
+// rather than in a module of its own: a second home would fold differently within a release.
+//
+// The reader ticks ONE option — the canonical label `GET /core/filter-options` composes per physical
+// store — and the report's rows carry whichever spelling their own feed wrote: a carrier code
+// (`B-60TH`), the other address (`1 S 60th street`), the roster address. A filter that compares the
+// ticked label with the row's spelling letter-for-letter then returns NOTHING, and an empty report
+// under a store's own name reads as "this store sold nothing" (the §58.10 class: three reports had
+// three private matchers, one of them comparing LEADING STREET NUMBERS).
+//
+// So the pick is RESOLVED into every spelling of the stores it names, exactly as a manager pick is
+// resolved into stores and reps, and `matchesStandardFilter` compares against those. A spelling no
+// option binds survives verbatim, so nothing a page can show becomes unfilterable.
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A store option as the shared bar and `GET /core/filter-options` pass it around. All three name
+ *  fields are read because the endpoint says `store`, the bar's own option says `label`/`id`, and a
+ *  page that supplies its own options may say either. */
+export type StoreOptionRow = {
+  store?: string | null
+  label?: string | null
+  id?: string | null
+  also_known_as?: readonly (string | null | undefined)[] | null
+}
+
+const optionNames = (o: StoreOptionRow): string[] => {
+  const head = norm(o?.store) || norm(o?.label) || norm(o?.id)
+  const out = head ? [head] : []
+  for (const a of o?.also_known_as || []) {
+    const v = norm(a)
+    if (v && !out.some(x => squashStore(x) === squashStore(v))) out.push(v)
+  }
+  return out
+}
+
+/** EVERY SPELLING OF EVERY PICKED STORE, in the roster's own casing, deduplicated by squash.
+ *
+ *  Returns `[]` when nothing was picked — the caller's "no narrowing at all" reading is preserved,
+ *  and an empty list is never a claim that the picked stores have no spellings. `options` is a
+ *  REQUIRED argument carrying the tenant's own words: an empty roster identifies nothing, and the
+ *  pick is then echoed rather than answered from another tenant's vocabulary (directive 2026-10-30). */
+export function storePickKeys(
+  picked: readonly (string | null | undefined)[] | null | undefined,
+  options: readonly StoreOptionRow[] | null | undefined,
+): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  const push = (v: string) => {
+    const sq = squashStore(v)
+    if (!sq || seen.has(sq)) return
+    seen.add(sq)
+    out.push(v)
+  }
+  // squash of any spelling → the option that spelling belongs to. Built per call: the option list is
+  // a screen's roster (tens of rows), and a cached index would be one more thing to invalidate.
+  const byKey = new Map<string, string[]>()
+  for (const o of options || []) {
+    const names = optionNames(o)
+    for (const n of names) {
+      const k = squashStore(n)
+      if (k && !byKey.has(k)) byKey.set(k, names)
+    }
+  }
+  for (const p of picked || []) {
+    const v = norm(p)
+    if (!v) continue
+    const group = byKey.get(squashStore(v))
+    if (group) group.forEach(push)
+    else push(v)
+  }
+  return out
+}

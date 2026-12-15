@@ -13,6 +13,11 @@ import { nextSort, sortRows, type SortState } from './table-sort'
 // active, and the string 'false' does not. This module only gives that rule a place in the shared
 // bar, so every adopting report honours the directive by declaring one accessor.
 import { rosterIsActive } from './roster-visibility'
+// WHICH SPELLINGS ARE ONE STORE IS NOT RE-DERIVED HERE either (owner directive 2026-12-14).
+// `lib/store-market` has been the browser's one home for folding a store key since §CORE-43; the
+// store pick is resolved into every spelling of the stores it names by `storePickKeys`, and all
+// this module needs from it is that module's own comparison form.
+import { squashStore } from './store-market'
 // WHICH MANAGER'S WORLD IS NOT RE-DERIVED HERE either (owner directive 2026-12-14). A manager pick
 // is resolved into this value's `stores`/`reps` by `lib/manager-filter` — the ONE home for the
 // coverage fold, shared with the report frame — and all this module needs from it is the one
@@ -27,6 +32,14 @@ export type StandardFilterValue = {
   /** 'YYYY-MM-DD' range end (inclusive). Only meaningful in range mode. */
   periodTo?: string
   stores: string[]
+  /** THE PICK, RESOLVED INTO EVERY SPELLING (owner directive 2026-12-14). `stores` remains exactly
+   *  what the reader ticked — the canonical label per physical store, which is what the control
+   *  renders and what an export's scope footer must print. This field carries the same stores as
+   *  the roster's other spellings of them (`B-60TH`, `1 S 60th street`), so a report whose rows
+   *  carry a carrier code still matches a pick made by address. ABSENT means "not resolved, compare
+   *  the pick itself", which is what every adopter did before; PRESENT AND EMPTY means the roster
+   *  bound none of the picked spellings, which empties the report rather than widening it. */
+  storeKeys?: string[]
   markets: string[]
   reps: string[]
   /** WHICH MANAGER'S WORLD (owner directive 2026-12-14) — the employee ids of the managers picked in
@@ -325,7 +338,19 @@ export function matchesStandardFilter<T>(row: T, sel: StandardFilterValue, acc: 
   // Case-insensitive membership (foldKey): a selection stored with any casing matches a row of any casing,
   // so a case-variant of a selected store/rep is INCLUDED (was silently excluded), and a pre-fix selection
   // held in component state (original casing) still round-trips after option dedupe.
-  if (sel.stores.length && acc.store) { const k = foldKey(acc.store(row)); if (!sel.stores.some(s => foldKey(s) === k)) return false }
+  // THE STORE THE READER TICKED IS ONE STORE, HOWEVER THIS REPORT'S FEED SPELLS IT (owner
+  // directive 2026-12-14). `storeKeys` is the pick RESOLVED into every spelling of those stores by
+  // `lib/store-market.storePickKeys` — the one home for "which spellings are one store" in the
+  // browser — and it is compared with `squashStore`, the same accent/case/punctuation fold the
+  // market resolver uses, so `B - 2612` is `B-2612`. Present and empty means the resolution
+  // answered NOTHING, never "no filter was asked for": the `sel.stores.length` guard still decides
+  // whether a store filter exists at all, so such a pick empties the report instead of widening it.
+  if (sel.stores.length && acc.store) {
+    const keys = sel.storeKeys ? sel.storeKeys : sel.stores
+    const useSquash = !!sel.storeKeys
+    const k = useSquash ? squashStore(acc.store(row)) : foldKey(acc.store(row))
+    if (!keys.some(s => (useSquash ? squashStore(s) : foldKey(s)) === k)) return false
+  }
   if (sel.markets.length && acc.market) { const k = foldKey(acc.market(row)); if (!sel.markets.some(m => foldKey(m) === k)) return false }
   if (sel.reps.length && acc.rep) { const k = foldKey(acc.rep(row)); if (!sel.reps.some(r => foldKey(r) === k)) return false }
   if (acc.date && (sel.period || sel.periodTo) && !periodOk(acc.date(row) as string, sel)) return false
