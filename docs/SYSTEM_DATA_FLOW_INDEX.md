@@ -298,6 +298,8 @@ Primary code homes:
 | NOTIFY-03 | **A report that is EMAILED asks the same permission as the page that shows it** | Found by the access probe, **run 349 (2026-12-14, module `notify`)**, on the blast-radius question after a clean verdict. §CORE-80 gave the Account module ONE gate, `require_finance_access`, on the owner directive of 2026-12-13 that finance is admin-only — and that gate sits on the **handler**. `notify` is a **SECOND DOOR to the same figures**: a report-registry builder calls the account code IN-PROCESS, so whether the gate was asked at all was decided by a per-entry opt-in (`wants_auth`) **whose default is "no caller"**. Two faults, one in each direction, both in `notify/finance_reports.py` — **the file the lock never read**. (1) ★ **A LOCKOUT** ★ `account_pl_range` asks the gate through `AC.get_pl_range` and was never handed a caller, so Python bound FastAPI's `Header` default, the gate degraded CLOSED and **every send of the month-range P&L was refused 403 — including the finance admin whose report it is** (proved in-process: `build_payload` → 403 for every caller, entitled or not). (2) `financial_statement` calls `account.statement_engine.statement` **DIRECTLY** — the same service `GET /account/statement/{period}` fronts behind the gate, as that endpoint's own docstring says — and asked the gate **nowhere**, so the whole P&L + Balance Sheet + Cash Flow could be built for a caller the page would have refused. **THE CLASS: "may this caller read these figures" has one home; a builder is a CALLER of it, and an opt-in that defaults to "no caller" cannot keep a gate honest.** Fixed by DECLARING the grant on the registry entry (`grants`) and asking it at **`build_payload`** — the one chokepoint every send passes through (on-demand, designated, scheduled, in-process) — **before a single figure is read**; `report_gates.can_view_report` is ASKED, never re-implemented, so the "scope is never a grant" ruling and the degrade-closed posture are inherited. ★ **THE LOCK ASKED *WHERE*, NOT *WHAT*** ★: `harness_notify_failure_leads` §E read ONE file while `REPORTS` is assembled from FOUR — the same family as §CORE-81's seven-name list of field spellings — so its subjects are now **DERIVED from the live registry** (every module contributing a `build`), plus **E3** (a builder reaching the books must declare the grant) and **E4** (the chokepoint asks the one home before the builder runs). 94 checks; all three disarm-verified red. Tests: 11 unit + 25 integration across **three tenants**, red first. **HONEST LIMIT: the leak direction was never measured against production** — both probe accounts are confined NY LOGISTICS reps, refused at the rep gate (403 `not_your_access` ×8, hand-reproduced), so who can actually reach `POST /notify/send` is code-proved only and needs a non-admin manager account. No migration, no permission row, no money moved. |
 | CORE-83 | **A reporting scope is not a permission — for every default-closed grant** | OWNER DIRECTIVE 2026-12-14, of the keys §CORE-80 left open: *"close the same way"*. **Measuring corrected the ask twice before code moved:** it is ELEVEN registry keys, not ten (`/commcalc/whatif` has FOUR gated tabs), and a TWELFTH gate existed that could not be ticked — `asset/invoice_due` gates the distributor Invoices Due report on a key never registered in `rbac.ts`, so closing it alone would have locked every non-admin out **with no way back** (§CORE-48's class), and the registry row ships in the same change. **AND THE OWNER HAD ALREADY SAID NO:** production holds NINE of these boxes explicitly `false` — LuxeLink `market_manager` has seven unticked, `accountant` and `company` one each — and every one of those callers passed anyway, because `key in (perms.modules or [])` asks only whether the key is PRESENT (a stored `false` is present) and the scope read overrode it regardless. *A permission screen that cannot say no is not a permission screen.* **THE CLASS, and why §CORE-80's fix reached none of these: EIGHT PRIVATE COPIES of one rule**, each carrying a docstring promising "default-closed, admin-only until granted" above a scope read doing the opposite — a rule stated in eight places is eight rules, and there was nothing to reach. **THE FIX IS ONE HOME**: `app/core/data_grant.holds` — PURE, stdlib only, no import from `app`, reading no scope at all — dereferenced by all eight gates, with `report_gates.SCOPE_IS_NEVER_A_GRANT` now READING the home's declaration so the two cannot drift. Two things narrow further, both stated once: an UNTICKED box is a refusal, and a grant is compared after `strip()`. **THE BROWSER MIRROR DECLARES WHAT IS OPEN, NOT WHAT IS CLOSED** — §CORE-80 listed the tightened keys, which puts the burden on a key added tomorrow to remember the rule, *and a permission that forgets defaults OPEN, the wrong direction for a mistake to fall*; `SCOPE_OPENS_THESE_GRANTS` is now the four-key declaration and the closed set is DERIVED from the registry. `FINANCE_GRANTS` becomes its own export because the `/accounts` layout must gate on finance alone — on every closed key, a `customer_360` grantee would have opened the books. ★ **AN ADMINISTRATOR HAS ONE SPELLING, AND THE SCREEN CHOSE IT** ★ the gates asked `role == 'admin'` while the Roles screen writes, and `isSuperAdmin` reads, `perms.modules.admin`; exactly one role carries the ticked box without the name (Cellfonz `executive`, one active login), so the browser rendered the page and the server answered 403 **with no lock note** — ★ NO LOCKOUT IS A DEFECT OF THE SAME WEIGHT AS A LEAK ★, and `data_grant.is_administrator` is now one answer for both spellings (a consciously TICKED box is the whole difference from a reporting span nobody chose). **MEASURED LIVE, four tenants:** every company-wide non-admin role went 16 gated keys → 0; **4 active logins** (2 `accountant` + 2 `market_manager`, both LuxeLink) lose them, 16 admin logins keep everything, one tick each to restore. **UNTOUCHED AND EXCUSED BY NAME:** settings areas (`perms.settings.<area>`, a declared posture), three management tests carrying no grant key, and `_can_view_carrier_residual`'s declared default-OPEN posture. Locked by `harness_scope_is_never_a_grant.py` §N (17 checks, own CI job), whose §N8 sweeps `app/` for a ninth copy keyed on the defect's FINGERPRINT (a scope read in the same expression as an admin-role read — a scope read alone is a legitimate span question) with every excuse proved non-stale; proven red two ways. **SIX LOCKS RE-EXPRESSED, NOT LOOSENED** — each had pinned the defect — and §M20 of the finance lock was **wrong in SHAPE**: it asserted the mirror held exactly the finance keys, which turned this tightening into a red. No migration, no permission row written, no money moved. |
 | CORE-84 | **No tracker ships without consent and Global Privacy Control** | OWNER DIRECTIVE 2026-12-14: every surface must follow California's privacy rules for cookies and pixels (CCPA/CPRA regulations: opt-out preference signals and symmetry in choice; AB 566 browser opt-out signals from 2027; CIPA wiretap exposure for pixels that fire before consent). **Audited 2026-12-14:** the marketing site (`website/`), the web app (`frontend/`) and the Expo app (`mobile/`) load NO pixel, analytics, ad or attribution SDK; the app's browser storage is strictly necessary (auth token, 2FA marker, UI preferences), matching `website/legal/cookies.html`. The site's one third-party request is Google Fonts (disclosed there). So no banner is needed today and GPC has nothing to switch off. **The lock:** `harness_privacy_guard.py` (stdlib, own CI job `privacy-guard`) fails the build when a tracker signature (Meta, Google tag/GA/GTM, TikTok, LinkedIn, Snap, Pinterest, X, Microsoft UET/Clarity, Hotjar, Mixpanel, Amplitude, Segment, PostHog, Heap, Vercel Analytics, Firebase Analytics, AppsFlyer, Adjust, Branch, ATT/IDFA, `NSPrivacyTracking: true`) appears outside a file listed in `.privacy-guard.json` `consent_gated_files`, and fails if a listed file never reads `navigator.globalPrivacyControl` / `Sec-GPC` or no longer exists. `--self-test` is the negative control (7 trackers caught, 5 look-alikes such as `mixPanels` ignored). Rules for adding one: `docs/PRIVACY_TRACKING_RULES.md`. |
+| CORE-85 | **An exported file says which filters produced it** | OWNER REPORT 2026-12-14, verbatim: *"why are th enumbers different in teh same report when reun differently"*. Two Executive MTD exports of December 2026, **one minute apart**, read 16 stores / 466 activations / $111,089.06 and 1 store / 4 activations / $656.84. ★ **BOTH FILES WERE CORRECT** ★ — the first was filtered to markets NYC + NJ + LI (the nine PA stores dropped), the second to store `1115 Liberty Ave` **and** rep `Mehmood, Kashif`; both were reproduced **to the cent** by running the real `_exec_mtd` read-only against production before a line was written, as was the unfiltered 25-store / 806-activation month that neither file held. **There was no defect in the numbers.** The defect is that nothing in either file said so: an export has only ever recorded `Exported by <who> • <when> • MetricsPro`, so two runs under different filters are indistinguishable from one report changing its mind — and the reader's only remaining move is to stop trusting the report. **THE CLASS** is §58.8's and §48.11's: *a figure must say what it rests on.* **THE FIX IS NOT PER-REPORT** — the scope is DERIVED from the one `StandardFilterValue` the shared filter bar already reads and writes (`describeStandardFilters`), so **a filter the bar can SET cannot be a filter the footer OMITS**, and the printed sentence is built SERVER-side (`app/core/export_scope`) beside the rest of the watermark rather than asserted by the browser. **THREE STATES, AND THE LAST TWO ARE NOT ONE:** a list of filters; an EMPTY list (*this surface reports its filters and none were active*); and NOT DECLARED (*this surface does not report them*) — collapsing those puts "everything" in the mouth of a surface nobody wired, and zero is the plausible-looking answer (owner directive 2026-10-30). An unusable scope degrades to NOT DECLARED, never to "none". **110 surfaces still pending**, each saying so in words, on a shrink-only register. Locked by `harness_export_states_its_filters.py` (60 checks, 11 negative controls, **proven red eight ways** by planting each un-wiring). Mig 1164 adds the audited columns and the watermark does not depend on it (§POS-01). |
+| CORE-85.7 | **A projection is a function of a total, never a sum of projections** | Found while measuring §CORE-85, and inside ONE run of ONE report over ONE set of sales: Executive MTD's own **TOTAL row contradicted itself between its two tabs** — Trending Box **1,110** by location against **1,112** by employee over the same 466 activations (466 × 2.384615 = **1,111**, which is neither), and Trending Acc. Sales 66,324.56 against 66,324.58. The total row SUMMED each row's already-ROUNDED projection, so the answer depended on how many rows the rounding was spread across — 16 stores or 25 people. **THE CLASS is the one the owner's 2026-12-09 ruling already named in the P&L** (*a sum of per-store parts is not the figure the books place at no part*): a total assembled from its parts answers a different question from the total itself. **THE CAUSE was an un-dereferenced one home** — §COMMCALC-72 factored "what is this month trending to" and rewired two inline callers, but these three figures multiplied `* trend_factor` inline, which is what let each row round on its own. `month_trend.carry` is the factor-shaped door to the same arithmetic `project` does from a window (held equal by test), the rows and the total both ask it, and the total is projected ONCE from the figure it is a projection OF. **Re-measured live:** both tabs now read 1,111 and 66,324.57. No money moves — these are projected report columns, not pay. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -7759,6 +7761,8 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 | `commcalc.payment_categories` | the tenant's OWN payment-type → pay-category map (free text, tenant-filled). ONE reader: **`commcalc/payment_category.py`** (`load_map`/`category_of`/`declared_categories`) — nine private readers existed before it and are an exact excused inventory in `harness_payment_category_home_lock.py`, every one a money path. A type with no row is **not** a category: reported as not classified, never guessed (live 2026-10-07: $573,241.39, 72% of 60 days of the house feed). Sentinel + placeable set dereferenced from `pay_data_quality`. Surfaces: the §57.2 Category filter/column on the processor ledger, §55 withholding — §57.1 |
 
+| `core.export_event` | **+ `scope` (JSONB) and `scope_text` (TEXT), mig 1164 (§CORE-85)** — WHICH FILTERS produced an export. `scope` keeps the WHOLE pick as `[{label, values[]}]`; `scope_text` keeps the sentence verbatim as stamped on the file, so a file in hand matches back to its row. **NULL in `scope` is a THIRD state and is load-bearing**: the surface does not report its filters, which is NOT an empty array (*it does, and none were active*). Written only by `POST /core/export-event`; read by the super-admin register `GET /core/export-event`. Sentence built by `app/core/export_scope.sentence`, never in the browser |
+
 ## 17. Cross-reference: by ENDPOINT (high-value)
 
 
@@ -8169,6 +8173,9 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 - `POST /vision/google/events` — Google Pub/Sub PUSH of a camera event. **Public by necessity**: its only authentication is the OIDC token Pub/Sub attaches, verified against the two server variables through the ONE home `vision/onboarding.push_config_problem` (§49.6) — unset config refuses everything, a token for another audience or another service account is refused, and the refusal is a 401 (retryable) rather than a 204 (accepted and dropped). Tenancy comes from `vision_camera`, never from the body.
 - `GET /vision/onboarding` — the camera setup wizard's steps resolved against this tenant's state: `push_ready` / `push_problem` (the same answer the push endpoint refuses on, §49.6) and step 4's redirect URIs derived for EVERY address the app is served at (`cors_policy.APP_SITE_ORIGINS`, §49.7). `POST /vision/onboarding/verify/{step}` observes a step rather than taking the operator's word; `server_setting` reads the RUNNING server, so an undeployed variable cannot read as done.
 
+- `POST /core/export-event` — **the one chokepoint every user-initiated export reports through** (audit + row cap + watermark, Security Controls item 7, mig 862). **Since §CORE-85 it also takes `scope`** — the filters that produced the file, as `[{label, values[]}]`, DERIVED in the browser from the single `StandardFilterValue` the shared filter bar drives (`lib/standard-filters.describeStandardFilters`) and turned into the printed sentence HERE by `app/core/export_scope.sentence`, so the file's account of itself is server-derived exactly as the "Exported by" half already was. The returned `watermark` is `Exported by <who> • <when> • <Filters: …> • MetricsPro`. **An ABSENT `scope` is not an empty one**: absent says the surface does not report its filters, empty says it does and none were active, and an unusable value degrades to absent rather than to "none". Lock: `harness_export_states_its_filters.py` (§CORE-85).
+- `GET /commcalc/exec-mtd/{period}` — Executive MTD. **Its three projected columns (`trending_box`, `trending_acc_sales`, `trending_acc_plus_setup`) now dereference `month_trend.carry` on the ROWS and the TOTAL alike**, and the total is projected from the total rather than summed from the rows (§CORE-85.7) — before which its own TOTAL row read 1,110 on one tab and 1,112 on the other over the same 466 activations.
+
 ## 18. Cross-reference: by METRIC / KPI
 
 | metric | basis | where it is decided |
@@ -8502,6 +8509,9 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | target attainment % | `commcalc.targets` vs the period's actuals | `targets_engine.attainment_pct` — **THE one formula**, dereferenced by `aggregate_stores` (the area roll-up) and by the DM visit plan; no target returns `None`, never 0% or 100% |
 | **What exactly will the payroll company receive?** | the payer group the one home produced, the tenant's own display name, the pay period and the population sentence | `storeops/payroll_approval.statement_for` — **THE one producer** of the finished message (`to` / `label` / `subject` / `html` / `employees` / `hours` / `pay`). Dereferenced by BOTH doors: `POST .../preview` (read it, send nothing) and `POST .../dispatch` (send it), so what a person read is byte-for-byte what goes. `_statement_html` is not a public door. A withheld pay figure drops the column rather than printing a zero. Lock: `harness_payroll_dispatch_set.py` (§STOREOPS-18.6) |
 | **Who is being PAID out of this pay period, and why not the rest?** | the board's own rows for the period, the EXPLICIT tick-box selection, and the resolved payer for each row — three facts the caller must bring; nothing is defaulted on its behalf | `storeops/payroll_dispatch_set.build` — **THE one home**, pure and DB-free. The ticked rows when anything is ticked, every payable row when nothing is (`selection_mode` says which); every other row NAMED with a reason (`not_on_screen` / `not_selected` / `not_payable` / `unroutable` / `not_on_board`) and the words a human reads. An empty population is a first-class answer with its reasons — never a quiet zero and never a send that did not happen. Dereferenced by `POST /storeops/payroll/approvals/dispatch` (the email to the payroll company) and `POST /storeops/payroll/approvals/dispatch-set` (the board's PDF / Excel / Print / email export). Lock: `harness_payroll_dispatch_set.py` (§STOREOPS-18) |
+
+| **"Trending Box" / "Trending Acc. Sales" / "Trending Acc.+Set-up" on Executive MTD** — what this month is heading to | `commcalc/month_trend.carry` (the factor-shaped door) and `.project` (the window-shaped one), held equal over a complete window by test. **ONE answer at either grain**: the TOTAL row is a projection OF the total, never a sum of the rows' rounded projections (§CORE-85.7) | `harness_export_states_its_filters.py` §(g) + `tests/unit/test_trend_total_is_not_a_sum_of_projections.py` + `harness_batch17_drilldown.py` §C1/§C1b, which reads the total row's THREE producers out of the router's own source and reds if a projection rejoins the summed tuple |
+| **"Which filters produced this exported file"** | `frontend/src/lib/standard-filters.describeStandardFilters` (the pick, derived from the shared bar's own value) → `app/core/export_scope.sentence` (the printed line, server-side) → the watermark and `core.export_event.scope` / `.scope_text`. Three states, and "not declared" is never "none" | `harness_export_states_its_filters.py` (60) + `frontend/src/lib/__tests__/export-scope.test.ts` (14) + `tests/unit/test_export_scope.py` (21) — §CORE-85 |
 
 ## 19. Known gaps & inert config
 
@@ -28439,6 +28449,7 @@ status word rather than a blank that reads as nil.
 | CORE-82 | core, commcalc |
 | CORE-83 | core, account, commcalc, crm, asset |
 | CORE-84 | core |
+| CORE-85 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -69150,3 +69161,183 @@ Files: `backend/app/modules/commcalc/pay_goal.py` (**new**),
 `frontend/src/app/(platform)/commcalc/pay-simulator/_components/PayGoal.tsx` (**new**),
 `frontend/src/app/(platform)/commcalc/pay-simulator/page.tsx`, `.github/workflows/tests.yml`,
 `docs/SYSTEM_DATA_FLOW_INDEX.md`, and the four test files above.
+
+---
+
+
+---
+
+## §CORE-85 AN EXPORTED FILE SAYS WHICH FILTERS PRODUCED IT (owner report 2026-12-14)
+
+Owner, verbatim: *"why are th enumbers different in teh same report when reun differently"*, with two
+Executive MTD exports of December 2026 attached.
+
+### §CORE-85.1 What was measured, read-only, before a line was written
+
+Both files were reproduced **to the cent** by running the real `router._exec_mtd` in-process against
+production. Nothing was written.
+
+| run | filters | locations | people | Total Activation | Bill-pay qty | Bill-pay $ | Accessory $ | Set-up fee |
+|---|---|---|---|---|---|---|---|---|
+| `exec_mtd_December_2026 (1).xlsx`, 22:51 UTC | `markets = NYC, NJ, LI` | 16 | 25 | 466 | 1,947 | 111,089.06 | 27,813.53 | 12,242.00 |
+| `exec_mtd_December_2026.xlsx`, 22:50 UTC | `stores = 1115 Liberty Ave` **and** `reps = Mehmood, Kashif` | 1 | 1 | 4 | 12 | 656.84 | 92.60 | 105.00 |
+| *(neither file)* — no filters at all | — | 25 | 34 | 806 | 3,378 | — | 47,381.81 | — |
+
+Every figure of both files matched its filter combination exactly. **There was no defect in the
+numbers.** Two further facts the measurement settled: the nine **PA** stores are what the first file
+was missing (so it was three of the org's four markets, not "all of them"), and the second file's
+`Trending Box` of 10 proves it used the SAME month-to-date window — a date-range filter would have
+changed `trending.basis` to `range` and with it the factor, so the narrowing was store + rep and not
+a slice of days.
+
+### §CORE-85.2 The defect, and why it is not "put the markets in this report's footer"
+
+The only thing an export has ever recorded about itself is
+`Exported by <who> • <when> • MetricsPro`. Who and when; never **what it was narrowed by**. Two
+correct runs of one report under different filters are therefore indistinguishable from one report
+changing its mind, and the reader's only remaining move is to stop trusting the report.
+
+**THE CLASS is §58.8's and §48.11's: a figure must say what it rests on.** §58.8 was the GP figure
+that did not say the declaration behind it had expired; §48.11 was a gap chip that said "vs declared"
+while sitting on the declared basis. A number whose basis is unstated cannot be checked.
+
+So the fix is at the mechanism, for every caller of it:
+
+* **One home for the pick.** `frontend/src/lib/standard-filters.describeStandardFilters` derives the
+  printable scope from the SAME `StandardFilterValue` the shared `<StandardFilterBar>` reads and
+  writes — so **a filter the bar can SET cannot be a filter the footer OMITS**. PURE and total: an
+  absent or hand-built value is a narrowing of nothing, never a thrown export.
+* **One home for the sentence, and it is the server's.** `app/core/export_scope.sentence`. The
+  watermark is server-derived on purpose (the caller does not decide who it says exported the file),
+  and the scope is now part of the same claim. A browser-built footer would be a second copy.
+* **One chokepoint.** `POST /core/export-event`, which every export already reported through.
+
+### §CORE-85.3 ★ THREE STATES, AND THE LAST TWO ARE NOT ONE ★
+
+| state | sentence | meaning |
+|---|---|---|
+| a list | `Filters: Markets = NYC, NJ, LI` | the file was narrowed, and says how |
+| `[]` | `Filters: none (all rows in scope)` | the surface **reports** its filters and none were active |
+| absent | `Filters: not recorded by this report` | the surface **does not report** its filters |
+
+Collapsing the last two would put "everything" in the mouth of a surface nobody has wired, and **zero
+is the plausible-looking answer, which is how this class hides** (owner directive 2026-10-30:
+*nothing declared means nothing identified, and the surface says so*). An **unusable** scope — junk,
+a malformed item, a label that failed to describe itself — degrades to NOT DECLARED and never to
+"none": we cannot tell whether a filter failed to describe itself, and guessing asserts a narrowing
+nobody applied.
+
+Two more decisions, each stated once. The **printed** sentence is bounded (400 chars, six values
+listed then `and N more (M total)`) because it shares a PDF footer and one spreadsheet cell with the
+who/when — while the **audited row keeps the whole pick**, so an export can be re-run from its own
+record. And the separators the sentence is built from (`·`, `=`, `•`) are stripped from browser-
+supplied labels and values alike: the text survives, its ability to punctuate like one of our own
+fields does not.
+
+### §CORE-85.4 What is wired, and the honest limit
+
+| surface | what it names |
+|---|---|
+| `components/ReportShell.tsx` (96 consumers) | **always answers** — it owns its own rep / store / date / month / typed-clause filters, so it describes them itself, into the same shape. A typed clause names the column, the operator **and** the value, because "Amount 100" is three different filters depending on the operator. Its `filters` prop adds the page's standard-bar value on top, because a page can narrow server-side through the bar AND client-side here. |
+| `components/ReportExportBar.tsx` (73 consumers) | names whatever the page hands it as `filters` |
+| `commcalc/exec/mtd/page.tsx` | **wired** — and the lock asserts it passes the SAME value the page sends the server as `stores` / `markets` / `reps`: a footer naming a *different* narrowing from the one the numbers were computed under would be a wrong account rather than a missing one |
+
+★ **HONEST LIMIT: 110 surfaces do not yet pass a filter value**, listed in the shrink-only
+`backend/export_scope_pending.txt`. They are not silently wrong — that is exactly what state three is
+for — and the register may only shrink; wiring one is a single prop plus deleting its line, and the
+lock fails the build if a listed surface is wired without leaving the list, or if the declared COUNT
+disagrees with the lines.
+
+### §CORE-85.5 The lock
+
+`harness_export_states_its_filters.py` — **60 checks, 11 negative controls**, wired into
+`carrier-vocab-guard.yml`. It holds: one sentence builder in the whole repository (needle matched in
+**code only**, so this very section quoting `Filters:` cannot trip or satisfy it — and the comment
+strip order is `harnesslib.js_code_only`'s, per the `//`-before-`/* */` trap); the three states stay
+three; `governExport` sends `scope` and **does not default it to `[]`** (a default there is the
+§CORE-45 "a default copied into data is no longer a default" shape, and would erase state three for
+every surface at once); every shared export bar answers, with the subject set **DERIVED** from the
+source (a component is in scope because it BUILDS an `ExportPayload`, never because it is named) and
+then held **equal** to a named roster rather than to a lower bound — the weak form §CORE-10 gate B
+bans; and every narrowing key of `StandardFilterValue` is read by the describe function.
+
+**The lock was WRONG IN SHAPE once, and the fix was the lock's.** Its "every narrowing key is read"
+assertion first demanded a literal `s.<key>` and went red on `showInactive` — which **is** described,
+through `isStandardInactiveShown`, the module's declared reader for that question since §CORE-45. *A
+lock that forces a caller to bypass a one home is wrong in shape*, so such a key now names its reader
+and the reader must be one the module really exports.
+
+**Proven red eight ways** by planting each un-wiring in turn: `governExport` dropping `scope`; `scope`
+defaulted to `[]`; Executive MTD dropping `filters`; `ReportExportBar` dropping its payload's scope;
+the totals list summing the projections again; a row projecting inline again; a second `Filters:`
+builder appearing; and NOT DECLARED collapsing to "none".
+
+Tests: `frontend/src/lib/__tests__/export-scope.test.ts` (14) + `backend/tests/unit/test_export_scope.py`
+(21), both written before the code.
+
+### §CORE-85.6 Multi-tenant and security
+
+No tenant vocabulary is read anywhere in this change: a scope item's label is a **control's** name
+(Markets, Stores, People, Dates) and its values are whatever that tenant's own roster put in the
+picker, so the mechanism is identical for every tenant and carries no house words. The grant on
+`core.export_event` is unchanged and `service_role`-only — the browser never reads that table, and an
+export register naming who exported which report is the last thing to widen (it was one of the two
+paths §CORE-75 found granted to every confined rep). The scope arrives from a browser and is treated
+as untrusted input throughout: bounded, separator-stripped, never trusted to be well-formed, and
+never able to make an export fail.
+
+Mig 1164 adds the two audited columns. **The watermark does not depend on it** — the sentence is built
+in the request, so the stamped file is correct whether or not the migration has been applied, and
+before it lands the insert raises and is swallowed by the audit's existing best-effort `except`,
+exactly as every other audit fault already is (§POS-01: a feature whose DB support is unapplied
+DEGRADES rather than misreports).
+
+---
+
+### §CORE-85.7 A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (found 2026-12-14)
+
+*Numbered as a subsection of §CORE-85 rather than claiming a COMMCALC id of its own: it was found
+while measuring §CORE-85, ships in the same change and is held by the same lock — and §COMMCALC-124
+and -125 are claimed by PRs still open, so a third number would leave the register's id space with a
+gap it is right to refuse (the number race of index §CORE-01.5).*
+
+Found while measuring §CORE-85, and it is a different defect: not two runs disagreeing, but **one run
+of one report over one set of sales whose own TOTAL row contradicted itself between its two tabs.**
+
+| December 2026, `markets = NYC, NJ, LI` | Total Activation | Trending Box | Trending Acc. Sales |
+|---|---|---|---|
+| By location (16 rows) | 466 | **1,110** | **66,324.56** |
+| By employee (25 rows) | 466 | **1,112** | **66,324.58** |
+| the projection of the total | 466 | **1,111** | 66,324.57 |
+
+Both tabs fold the same 466 activations and the same $27,813.53 of accessories; only the GRAIN
+differs. `_totals` summed each row's **already-ROUNDED** projection, so the answer depended on how
+many rows the rounding was spread across — and **neither tab's figure was the projection of the
+total**.
+
+**THE CLASS is the one the owner's 2026-12-09 ruling already named in the P&L** — *a sum of per-store
+parts is not the figure the books place at no part*. Here it is rounding rather than an unattributed
+dollar, but the shape is identical: a total assembled from its parts answers a different question from
+the total itself, and a reader comparing one report's two grains watches it disagree with itself.
+
+**THE CAUSE WAS AN UN-DEREFERENCED ONE HOME.** §COMMCALC-72 factored "what is this month trending to"
+into `commcalc/month_trend` and rewired two inline callers in the same change — but these three
+figures multiplied `* trend_factor` inline, which is precisely what let each row round on its own and
+the total sum what nobody had declared a projection. `month_trend.carry` is now the factor-shaped door
+to the same arithmetic `project` does from a window (the two are held equal over a complete window by
+test, so this module cannot hold the divergence it exists to prevent), the rows and the total both
+ask it, and the total is projected **once** from the figure it is a projection OF.
+
+`carry` deliberately does **not** distinguish "not measured" from "nothing sold" — an unmeasurable
+input carries to 0, exactly as the inline `round((x or 0) * f)` already did, because a report must not
+500 over a projected column. A caller that must tell those apart holds a window and asks `project`,
+which answers `None` for a window with no completed day.
+
+**Re-measured live after the change:** both tabs read 1,111 and 66,324.57. **No money moves** — these
+are projected report columns, not pay; nothing in the commission engine reads them.
+
+Locked by `harness_export_states_its_filters.py` §(g): every projected assignment inside `_exec_mtd`
+must go through the one home, `_totals` must not carry a projected key in its summed list, and the
+grain-independence property is asserted over four different splits of 466. Tests:
+`backend/tests/unit/test_trend_total_is_not_a_sum_of_projections.py` (13), which reproduces 1,110 and
+1,112 from the real figures as the rule being replaced before asserting the fix.

@@ -582,7 +582,13 @@ export default function ExecMtdPage() {
           <button onClick={() => setShowLabels((s) => !s)} style={{ fontSize: 12, background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 10px', cursor: 'pointer', color: 'var(--text2)' }}>
             🏷️ Column labels
           </button>
-          <ReportExportBar title={`Executive MTD ${period}`} filename={`exec_mtd_${String(period).replace(/\s+/g, '_')}`} sheets={exportSheets} />
+          {/* THE FILE SAYS WHICH FILTERS PRODUCED IT (index §CORE-85). This is the report the defect
+              was reported on: two December 2026 exports a minute apart read 466 activations over 16
+              stores and 4 over one, and both were correct — the first was filtered to markets
+              NYC + NJ + LI, the second to one store AND one rep. `filt` is the SAME value this
+              page sends to the server as `stores` / `markets` / `reps`, so the footer can never
+              name a different narrowing from the one the numbers were computed under. */}
+          <ReportExportBar title={`Executive MTD ${period}`} filename={`exec_mtd_${String(period).replace(/\s+/g, '_')}`} sheets={exportSheets} filters={filt} />
         </div>
       </div>
 

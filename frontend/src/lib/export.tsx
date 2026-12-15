@@ -19,13 +19,19 @@ export type ExportAudit = { watermark?: string; blocked?: boolean; max?: number 
 // never blocks a legitimate export; a returned `blocked` (over the row cap) is respected by callers.
 export async function governExport(report: string, format: 'excel' | 'pdf' | 'print' | 'csv',
                                    totalRows: number,
-                                   sheets?: { name: string; rows: number }[]): Promise<ExportAudit> {
+                                   sheets?: { name: string; rows: number }[],
+                                   scope?: ExportScopeItem[]): Promise<ExportAudit> {
   try {
     const r: any = await api('/api/v1/core/export-event', {
       method: 'POST',
       body: JSON.stringify({
         report, format, total_rows: totalRows,
         sheets: sheets || [{ name: report, rows: totalRows }],
+        // `scope` is sent EXACTLY as given, undefined included: the server reads an absent scope as
+        // "this surface does not report its filters" and an empty array as "it does, and none were
+        // active" (§CORE-85). Defaulting it to [] here would erase that distinction for all 169
+        // surfaces that have not been wired yet.
+        scope,
       }),
     })
     return { watermark: r?.watermark, blocked: !!r?.blocked, max: r?.max_rows }
@@ -34,7 +40,7 @@ export async function governExport(report: string, format: 'excel' | 'pdf' | 'pr
 async function auditExport(p: ExportPayload, format: 'excel' | 'pdf' | 'print' | 'csv'): Promise<ExportAudit> {
   const total = p.sheets.reduce((n, s) => n + (s.rows?.length || 0), 0)
   return governExport(p.title || p.filename, format, total,
-    p.sheets.map(s => ({ name: s.name, rows: s.rows?.length || 0 })))
+    p.sheets.map(s => ({ name: s.name, rows: s.rows?.length || 0 })), p.scope)
 }
 export function capMessage(max?: number): string {
   return `This export exceeds the ${max ? max.toLocaleString() : ''}-row limit. Narrow the filters, or ask an administrator to run a larger export.`
@@ -87,7 +93,28 @@ export type ExportPayload = {
   sheets: ExportSheet[]
   chartImage?: string     // optional PNG data URL (a captured trend chart) rendered atop PDF + Print
   chartImages?: string[]  // multiple captured charts (e.g. the Trends hub) — rendered stacked
+  // ── WHICH FILTERS PRODUCED THIS FILE (index §CORE-85) ──────────────────────────────────────
+  // THE DEFECT: the owner exported Executive MTD for December 2026 twice a minute apart and read
+  // the two files as one report contradicting itself (16 stores / 466 activations against 1 store
+  // / 4). Both were right — one was filtered to three markets, the other to one store AND one rep
+  // — and neither file said so, because an export records who and when and nothing else.
+  //
+  // ABSENT IS NOT EMPTY, and the difference is the whole point. `undefined` means this surface
+  // does not report its filters, and the footer says exactly that. `[]` means the surface DOES
+  // report them and none were active. Collapsing the two would put "everything" in the mouth of
+  // a surface that was never wired, which is the plausible-looking answer this exists to refuse.
+  //
+  // Built in ONE place from the value the shared filter bar drives
+  // (`standard-filters.describeStandardFilters`); the printed sentence is built SERVER-side
+  // (`app/core/export_scope`) and comes back inside the watermark, so the file's account of
+  // itself is as server-derived as the "Exported by" half already is.
+  scope?: ExportScopeItem[]
 }
+
+/** One active filter as the footer names it — the control's own label and the values picked.
+ *  Mirrors `lib/standard-filters.ExportScopeItem`; re-exported here so an exporting surface needs
+ *  only this module. */
+export type ExportScopeItem = { label: string; values: string[] }
 
 function imgSize(dataUrl: string): Promise<{ w: number; h: number }> {
   return new Promise(res => {

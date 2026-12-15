@@ -1,0 +1,131 @@
+# EXPORT SURFACES THAT DO NOT YET NAME THEIR FILTERS (index §CORE-85) — SHRINK-ONLY.
+#
+# WHY THIS FILE EXISTS. The owner exported Executive MTD for December 2026 twice, one minute apart,
+# and read the two files as one report contradicting itself: 16 stores / 466 activations against
+# 1 store / 4 activations. BOTH WERE CORRECT — one was filtered to markets NYC + NJ + LI, the other
+# to one store AND one rep — and neither file said so, because an export records who and when and
+# nothing else. Every export now states its own scope, derived from the value the shared filter bar
+# already drives; the surfaces below have not been handed that value yet.
+#
+# THEY ARE NOT SILENTLY WRONG, which is the whole reason the "not declared" state exists. A
+# ReportExportBar surface here stamps "Filters: not recorded by this report"; a ReportShell surface
+# names the filters the shell itself owns and no more. Neither claims the file holds everything —
+# an unwired surface says it is unwired rather than putting "everything" in its own mouth. Zero is
+# the plausible-looking answer, which is how this class of defect hides.
+#
+# THE RULE: this list may only SHRINK. Wiring a surface is one prop — pass its <StandardFilterBar>
+# value as filters={...} — and then delete its line here. harness_export_states_its_filters.py fails
+# the build when a listed surface has been wired without leaving the list, and when the COUNT below
+# disagrees with the number of lines. Adding a line is therefore a reviewed act, never a side effect.
+#
+# COUNT: 110
+app/(platform)/accounts/_components/PLPerStorePrint.tsx
+app/(platform)/accounts/_components/PLRangeExport.tsx
+app/(platform)/accounts/balance-sheet/page.tsx
+app/(platform)/accounts/cash-flow/page.tsx
+app/(platform)/accounts/device-payable/page.tsx
+app/(platform)/accounts/device-purchases/page.tsx
+app/(platform)/accounts/journal/page.tsx
+app/(platform)/accounts/liabilities-due/page.tsx
+app/(platform)/accounts/page.tsx
+app/(platform)/accounts/pl/page.tsx
+app/(platform)/admin/fix-requests/page.tsx
+app/(platform)/admin/support/failures/page.tsx
+app/(platform)/admin/support/fix-requests/page.tsx
+app/(platform)/admin/support/page.tsx
+app/(platform)/admin/tenant-readiness/page.tsx
+app/(platform)/admin/whats-new/page.tsx
+app/(platform)/closing/_lib/ClosingPickupStatus.tsx
+app/(platform)/closing/_lib/SubmissionsTable.tsx
+app/(platform)/closing/accountability/page.tsx
+app/(platform)/closing/bank-deposit/page.tsx
+app/(platform)/closing/cash-position/page.tsx
+app/(platform)/closing/cash-variance/page.tsx
+app/(platform)/closing/deposit-recon/page.tsx
+app/(platform)/closing/envelope-report/page.tsx
+app/(platform)/closing/expenses-report/page.tsx
+app/(platform)/closing/external-credit-recon/page.tsx
+app/(platform)/closing/page.tsx
+app/(platform)/closing/store-cash-on-hand/page.tsx
+app/(platform)/commcalc/accessory-cost-audit/page.tsx
+app/(platform)/commcalc/accessory-definition/page.tsx
+app/(platform)/commcalc/agency/page.tsx
+app/(platform)/commcalc/asset/purchase-orders/aging/page.tsx
+app/(platform)/commcalc/asset/purchase-orders/page.tsx
+app/(platform)/commcalc/asset/purchase-orders/tally/page.tsx
+app/(platform)/commcalc/atu-opportunity/page.tsx
+app/(platform)/commcalc/cash-calendar/page.tsx
+app/(platform)/commcalc/coaching/page.tsx
+app/(platform)/commcalc/commission-explain/page.tsx
+app/(platform)/commcalc/commission-ledger/page.tsx
+app/(platform)/commcalc/commission-legs/page.tsx
+app/(platform)/commcalc/custom-report/page.tsx
+app/(platform)/commcalc/daily-commission/page.tsx
+app/(platform)/commcalc/device-cost-recon/page.tsx
+app/(platform)/commcalc/device-history/DeviceHistoryLookup.tsx
+app/(platform)/commcalc/device-line-reimbursement/page.tsx
+app/(platform)/commcalc/dlar-vs-platform/page.tsx
+app/(platform)/commcalc/exec/page.tsx
+app/(platform)/commcalc/expected-commission/page.tsx
+app/(platform)/commcalc/expenses/page.tsx
+app/(platform)/commcalc/financing/page.tsx
+app/(platform)/commcalc/imei-rebates/page.tsx
+app/(platform)/commcalc/kpi-failing/page.tsx
+app/(platform)/commcalc/ma-class-wiring/page.tsx
+app/(platform)/commcalc/ma-commission/page.tsx
+app/(platform)/commcalc/ma-handsets/page.tsx
+app/(platform)/commcalc/ma-overview-recon/page.tsx
+app/(platform)/commcalc/ma-product-class/page.tsx
+app/(platform)/commcalc/manager-followup/page.tsx
+app/(platform)/commcalc/mdf-entitlement-coverage/page.tsx
+app/(platform)/commcalc/month-review/page.tsx
+app/(platform)/commcalc/payables/page.tsx
+app/(platform)/commcalc/peer-comparison/page.tsx
+app/(platform)/commcalc/plan-assignment-audit/page.tsx
+app/(platform)/commcalc/product-mix/page.tsx
+app/(platform)/commcalc/productivity/page.tsx
+app/(platform)/commcalc/recovery/page.tsx
+app/(platform)/commcalc/report-arrivals/page.tsx
+app/(platform)/commcalc/sales-recon/page.tsx
+app/(platform)/commcalc/sales-report/page.tsx
+app/(platform)/commcalc/spiff-impact/page.tsx
+app/(platform)/commcalc/store-takeover/page.tsx
+app/(platform)/commcalc/tax-collected/page.tsx
+app/(platform)/commcalc/trade-in-returns/page.tsx
+app/(platform)/commcalc/weekly-review/page.tsx
+app/(platform)/commcalc/zero-sales/page.tsx
+app/(platform)/failures/page.tsx
+app/(platform)/helpdesk/page.tsx
+app/(platform)/hr/compliance/page.tsx
+app/(platform)/hr/employee-database/page.tsx
+app/(platform)/hr/letters/sent/page.tsx
+app/(platform)/hr/onboarding/page.tsx
+app/(platform)/hr/payroll-expenses/page.tsx
+app/(platform)/hr/people/page.tsx
+app/(platform)/pos/open-balances/page.tsx
+app/(platform)/pos/tender-mismatch/page.tsx
+app/(platform)/pos/w9-status/page.tsx
+app/(platform)/remediation/page.tsx
+app/(platform)/storeops/accountability/page.tsx
+app/(platform)/storeops/attendance/page.tsx
+app/(platform)/storeops/dm-accessory-attribution/page.tsx
+app/(platform)/storeops/dropoff-barcode/page.tsx
+app/(platform)/storeops/employees/page.tsx
+app/(platform)/storeops/hours-budget/page.tsx
+app/(platform)/storeops/payroll-change-log/page.tsx
+app/(platform)/storeops/payroll-tax/page.tsx
+app/(platform)/storeops/payroll/approvals/page.tsx
+app/(platform)/storeops/payroll/clock-variances/page.tsx
+app/(platform)/storeops/payroll/page.tsx
+app/(platform)/storeops/reports/page.tsx
+app/(platform)/storeops/reviews/page.tsx
+app/(platform)/storeops/salary-advances/page.tsx
+app/(platform)/storeops/shift-extensions/page.tsx
+app/(platform)/storeops/swaps/page.tsx
+app/(platform)/storeops/timeclock-permissions/page.tsx
+app/(platform)/storeops/timeclock/page.tsx
+app/(platform)/storeops/timeoff/page.tsx
+app/(platform)/training/page.tsx
+app/(platform)/watchdog/byod-upgrade/page.tsx
+components/DailyClosingVerify.tsx
+components/TeamSnapshot.tsx

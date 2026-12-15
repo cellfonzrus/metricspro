@@ -37808,12 +37808,18 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
                 # `cross_bucket` is the §6d defect (C) — one invoice whose lines land in two buckets,
                 # counted twice by Total Activation and ONCE by the denominator.
                 'cross_bucket': d['cross_bucket'],
-                'trending_box': round(ta * trend_factor),
+                # EVERY PROJECTED FIGURE ON THIS REPORT ASKS THE ONE HOME (§CORE-85.7). These three
+                # multiplied inline, and because each ROW rounded its own projection the TOTAL row —
+                # which summed them — came out differently at each grain (Trending Box 1,110 by
+                # location against 1,112 by employee over the same 466 activations). Same arithmetic
+                # as before to the cent for a row; `_totals` now projects the TOTAL instead of
+                # summing these, which is the fix.
+                'trending_box': _month_trend.carry(ta, trend_factor, unit='count'),
                 'bill_payment_qty': d['bill_qty'], 'amount': round(d['bill_amt'], 2),
                 'conv': round(ta / d['bill_qty'], 4) if d['bill_qty'] else 0.0,
                 'acc_sales': round(d['acc_sales'], 2),
                 'apb': round(d['acc_sales'] / ta, 2) if ta else 0.0,
-                'trending_acc_sales': round(d['acc_sales'] * trend_factor, 2),
+                'trending_acc_sales': _month_trend.carry(d['acc_sales'], trend_factor, unit='dollars'),
                 # ── The accessory TARGET basis, from the SAME cells (2026-07-30 owner bug: "accessory
                 #    sales in Executive MTD are different from the accessory target link"). `acc_sales`
                 #    above is the PURE accessory$ (== the Sales Report's accessory_rev, == the b2bsoft
@@ -37830,7 +37836,8 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
                 'setup_fee_employee_pay': (None if _sf_emp_pct is None
                                            else round(d['setup_fee'] * _sf_emp_pct, 2)),
                 'acc_plus_setup': round(d['acc_sales'] + d['setup_fee'], 2),
-                'trending_acc_plus_setup': round((d['acc_sales'] + d['setup_fee']) * trend_factor, 2),
+                'trending_acc_plus_setup': _month_trend.carry(d['acc_sales'] + d['setup_fee'],
+                                                                trend_factor, unit='dollars'),
                 'activation_fee': round(d['activation_fee'], 2),
                 'total_protect': d['protect']}
 
@@ -37844,10 +37851,24 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
         t = {label_key: 'TOTAL'}
         for k in ('total_activation', 'activation', 'port', 'byod', 'tablet', 'watch', 'home_internet', 'edge',
                   'upgrade', 'total_phones',
-                  'trending_box', 'bill_payment_qty', 'amount', 'acc_sales', 'trending_acc_sales',
-                  'setup_fee', 'acc_plus_setup', 'trending_acc_plus_setup',
+                  'bill_payment_qty', 'amount', 'acc_sales',
+                  'setup_fee', 'acc_plus_setup',
                   'activation_fee', 'total_protect'):
             t[k] = round(sum(r.get(k, 0) for r in rowset), 2)
+        # ── A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (§CORE-85.7) ─────
+        # These three were in the list above, so the total row summed figures each row had already
+        # ROUNDED — which made the answer depend on how many rows the rounding was spread across. Over
+        # ONE December 2026 run of ONE set of sales, Trending Box read 1,110 on the by-location tab
+        # and 1,112 on the by-employee tab (466 activations x 2.384615 = 1,111 either way), and
+        # Trending Acc. Sales 66,324.56 against 66,324.58. A reader comparing the report's two grains
+        # saw the report disagree with itself, which is the same class as the owner's 2026-12-09
+        # ruling in the P&L: a sum of per-part figures answers a different question from the total.
+        #
+        # So each is now projected ONCE, from the total it is a projection OF, through the same
+        # `month_trend.carry` the rows ask — one factor, one arithmetic, one answer at either grain.
+        t['trending_box'] = _month_trend.carry(t['total_activation'], trend_factor, unit='count')
+        t['trending_acc_sales'] = _month_trend.carry(t['acc_sales'], trend_factor, unit='dollars')
+        t['trending_acc_plus_setup'] = _month_trend.carry(t['acc_plus_setup'], trend_factor, unit='dollars')
         # The two set-up-fee economics totals PRESERVE None. Summing an unset percentage to $0.00 would
         # print a total that looks like a real answer to a question nobody has answered.
         for k in ('setup_fee_dealer_share', 'setup_fee_employee_pay'):
