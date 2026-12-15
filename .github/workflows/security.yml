@@ -333,6 +333,29 @@ jobs:
       - name: harness_stored_id_shape
         run: python backend/harness_stored_id_shape.py
 
+  platform-authority-rungs:
+    # Enforcing (index §CORE-90). `_require_super_admin` carries a BOOTSTRAP rung — any admin of the
+    # house org — justified as "so the very first operator is never locked out before the flag is
+    # seeded", and nothing asked whether it had since been seeded. Measured on production by the
+    # access probe (run 351, 2026-12-15): EIGHT house-org admins held every platform capability and
+    # the audit surface for "who holds the keys" named ONE of them. This fails the build if the rung
+    # stops being subtracted, if a caller stops passing the client, if a second copy of the shape
+    # appears in any module, or if the keys list stops naming every holder.
+    name: A bootstrap rung is for when there is nobody else
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - run: pip install -r backend/requirements.txt
+      - name: harness_platform_authority_rungs
+        run: python backend/harness_platform_authority_rungs.py
+      - name: the tests that reproduced it
+        run: |
+          cd backend
+          python -m pytest tests/unit/test_a_bootstrap_rung_retires_when_it_is_not_needed.py \
+                           tests/integration/test_who_holds_the_platform_keys.py -q
+
   router-gate-standdown:
     # A path the platform DECLARES public must not be refused by a router-level auth gate. The POS
     # router's gate refused /api/v1/pos/public/w9/{token} — the link a wholesale customer is emailed

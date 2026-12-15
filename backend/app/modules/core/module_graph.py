@@ -85,6 +85,46 @@ FACTS: dict[str, dict] = {
             'app/modules/remediation/router.py': ('_acting',),
         },
     },
+    # ── §CORE-90 (access probe run 351, 2026-12-15) — a bootstrap rung retires ───────────────────
+    'platform_authority_rungs': {
+        "question": 'BY WHICH RUNG DOES THIS LOGIN HOLD PLATFORM AUTHORITY, AND IS THAT RUNG STILL '
+                    'LIVE? `_require_super_admin` has always read two: the `app_users.super_admin` '
+                    'flag, and ANY admin of the house org — the second written as a bootstrap, "so '
+                    'the very first operator is never locked out before the flag is seeded". '
+                    'Nothing ever asked whether it had since been seeded, so it never retired: '
+                    'measured on production 2026-12-15, EIGHT active house-org admins held every '
+                    'platform capability, and the surface whose own docstring calls itself "the '
+                    'audit surface for who holds the keys" listed ONE of them, because it reads the '
+                    'flag COLUMN and nothing else. A holder no screen can name cannot be revoked. '
+                    'A rung justified by an ABSENCE has to be conditional on that absence. The '
+                    'tenant boundary itself held — tenant_middleware reads the column alone — but '
+                    'POST /core/super-admins is gated by this rung and mints a flag the middleware '
+                    'DOES honour, so it sat one write away from a real cross-tenant bypass. ★ NO '
+                    'LOCKOUT is the direction this fails in: a census that cannot be read or '
+                    'believed KEEPS the rung, because stranding the owner outside their own '
+                    'platform is a defect of equal weight.',
+        "homes": [
+            "app/modules/core/operator.py"
+        ],
+        "index": [
+            "CORE-90"
+        ],
+        "locks": [
+            "harness_platform_authority_rungs.py"
+        ],
+        "callers": {
+            # The gate, the census and `/me` — the three readers of the rung itself.
+            'app/modules/core/router.py': ('_operator',),
+            # Pre-existing readers of this home's other answers (the registry, its policy and the
+            # entry-session verdict). Listed because the graph tracks imports of a HOME, not of one
+            # function in it.
+            'app/modules/core/operator_api.py': ('OP',),
+            'app/core/tenant_middleware.py': ('OP', '_OP'),
+            # NOTE: `commcalc/router._menu_gate_caller` (§CORE-90.8) reads the rung INDIRECTLY, by
+            # importing `core.router._platform_admin_rungs` — the second copy of the shape it used to
+            # keep. It is pinned by §C2/§D1 of this fact's lock, not by an import of this home.
+        },
+    },
     # ── §COMMCALC-120 (owner 2026-12-11) — qualifying to be PAID AT ALL ──────────────────────────
     'kpi_qualification_gate': {
         "question": 'DOES THIS REP QUALIFY TO BE PAID COMMISSION AT ALL THIS MONTH, AND WHAT DOES A '

@@ -270,6 +270,49 @@ def operator_row_active(row, now=None) -> bool:
     return True
 
 
+# ── ★ THE BOOTSTRAP RUNG IS FOR WHEN THERE IS NOBODY ELSE (index §CORE-90) ★ ────────────────────
+def house_bootstrap_decision(*, legacy_flag_holders, active_registry_operators):
+    """Is the house-org-admin bootstrap rung LIVE? PURE — reads nothing, never raises.
+
+        {"live": bool, "why": str}
+
+    `_require_super_admin` has carried this rung since before the registry existed, justified by an
+    ABSENCE: *"a house-org admin, so the very first operator is never locked out before the flag is
+    seeded."* Nothing asked whether the flag had since been seeded, so the rung never retired and
+    EVERY admin of the house org held every platform capability permanently — measured on production
+    2026-12-15: 8 such admins, of whom 1 appeared in any audit surface. A rung justified by an
+    absence has to be conditional on that absence, or it is not a bootstrap, it is a grant.
+
+    ★ NO LOCKOUT — THE DIRECTION THIS FAILS IN IS THE WHOLE DESIGN ★ Stranding the owner outside
+    their own platform is a defect of equal weight to the one this fixes, so a count this function
+    cannot BELIEVE (None, a string, a float, a negative) is UNKNOWN and keeps the rung. Only a
+    census it can read, showing somebody else is already in by a rung a screen can NAME, retires it.
+
+    Both counts are REQUIRED keywords: a caller that has not asked the platform must not be able to
+    answer for it (owner directive 2026-10-30).
+    """
+    def _count(v):
+        # bool is an int subclass and True would read as 1 — a flag is not a census.
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            return None
+        return v
+
+    legacy, registry = _count(legacy_flag_holders), _count(active_registry_operators)
+    if legacy is None or registry is None:
+        return {"live": True,
+                "why": ("could not read how many logins already hold platform authority — keeping "
+                        "the bootstrap rung so nobody is locked out of their own platform")}
+    held = legacy + registry
+    if held > 0:
+        return {"live": False,
+                "why": (f"{held} login(s) already hold platform authority "
+                        f"({legacy} by the super-admin flag, {registry} by an active operator "
+                        f"record), so the bootstrap rung has done its job")}
+    return {"live": True,
+            "why": ("no login holds platform authority by any named rung, so the bootstrap rung is "
+                    "the only way in")}
+
+
 def role_capabilities(role, overrides=None):
     """Capabilities for a scoped role, plus optional per-row grants/denies.
 

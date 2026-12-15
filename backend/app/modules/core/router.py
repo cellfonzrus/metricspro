@@ -55,6 +55,7 @@ from app.core import impersonation as _impersonation
 # and this file share trial.py as the single source of how a trial is stamped and read.
 from app.modules.billing import trial as _trial
 from app.modules.core import self_lockout as _self_lockout
+from app.modules.core import operator as _operator   # the platform-authority rungs (§CORE-90)
 # "What is this tenant called / what does a human pick it by" — the ONE home (index §POS-02).
 from app.modules.core import tenant_identity as _tenant_identity
 from app.modules.core import geo_retention as _geo_ret
@@ -383,7 +384,7 @@ def _me_payload(client, uid, x_active_org="", x_2fa_token="", rows=None,
         return {"provisioned": False, "user": None, "permissions": {}}
     # `user.super_admin` is the LOGIN-level platform authority — the same two rungs the server's gate
     # reads (index §38.6), never the acting row's own flag. Copied, so the membership row is untouched.
-    u = {**u, "super_admin": any(_platform_admin_rungs(rows, u))}
+    u = {**u, "super_admin": any(_platform_admin_rungs(rows, u, client))}
     org_id = u.get("org_id") or ORG_ID
     # ONE tenants-row fetch serves the tenant info, seed-version check and password/2FA policies
     # below (this same row was previously fetched up to 4x per request).
@@ -616,15 +617,66 @@ def _app_user_from_token(authorization: str, active_org: str = ""):
     return _pick_membership(_memberships(sb(), uid), (active_org or "").strip() or None)
 
 
-def _platform_admin_rungs(rows, u):
+_authority_census: dict = {}
+_AUTHORITY_TTL = 60.0
+
+
+def _platform_authority_census(client):
+    """HOW MANY logins already hold platform authority by a rung a screen can NAME (index §CORE-90).
+
+        {"legacy": int|None, "registry": int|None}      None = could not be read
+
+    THE ONE READ behind `house_bootstrap_decision`. An EMPTY table is a real 0; a read that RAISED is
+    None, and the pure decision treats None as unknown and keeps the bootstrap rung (★ NO LOCKOUT ★).
+
+    Cached for 60s because `/me` asks on every request. The cache can only ever be 60s STALE, never
+    wrong in a direction that strands anybody: revoking the last holder restores the rung within the
+    TTL, and seeding a new holder retires it within the TTL."""
+    now = time.time()
+    hit = _authority_census.get("v")
+    if hit and (now - hit[0]) < _AUTHORITY_TTL:
+        return hit[1]
+    try:
+        legacy = len((client.schema("storeops").table("app_users").select("id")
+                      .eq("super_admin", True).execute().data) or [])
+    except Exception:
+        legacy = None
+    try:
+        rows = (client.schema("core").table("platform_operator")
+                .select("auth_id,is_active,expires_at").execute().data) or []
+        registry = sum(1 for r in rows if _operator.operator_row_active(r))
+    except Exception:
+        registry = None
+    out = {"legacy": legacy, "registry": registry}
+    _authority_census["v"] = (now, out)
+    return out
+
+
+_platform_authority_census.cache_clear = _authority_census.clear
+
+
+def _platform_admin_rungs(rows, u, client):
     """(legacy, house) — THE two platform-authority rungs, read by `_require_super_admin` AND by `/me`
     (index §38.6). legacy = the super_admin flag on ANY membership (a login-level bypass, not a
     per-tenant grant); house = the acting membership is an admin of the house org (bootstrap). The
     client used to read `super_admin` off the ACTING row only, so a platform admin standing in a
     tenant whose row lacked the flag saw every platform page as "super-admin only" and the server
-    disagreed — one fact, two answers. Now both ask this."""
+    disagreed — one fact, two answers. Now both ask this.
+
+    ★ THE BOOTSTRAP RUNG RETIRES (§CORE-90, access probe 2026-12-15) ★ `house` used to be the SHAPE
+    alone — org is the house org, role is admin — justified as *"so the very first operator is never
+    locked out before the flag is seeded"*. Nothing asked whether it had since been seeded, so on
+    production EIGHT house-org admins held every platform capability permanently and ONE of them
+    appeared in any audit surface. The shape is still necessary; it is no longer sufficient. `client`
+    is a REQUIRED argument because a caller that cannot ask the platform must not be able to answer
+    for it."""
     legacy = any(r.get("super_admin") for r in (rows or []))
-    house = bool(u and u.get("org_id") == ORG_ID and u.get("role") == "admin")
+    house = False
+    if bool(u and u.get("org_id") == ORG_ID and u.get("role") == "admin"):
+        census = _platform_authority_census(client)
+        house = bool(_operator.house_bootstrap_decision(
+            legacy_flag_holders=census.get("legacy"),
+            active_registry_operators=census.get("registry"))["live"])
     return legacy, house
 
 
@@ -644,7 +696,7 @@ def _require_super_admin(authorization: str, active_org: str = ""):
     uid = _uid_from_token(authorization)
     rows = _memberships(sb(), uid) if uid else []
     u = _pick_membership(rows, (active_org or "").strip() or None)
-    legacy, house = _platform_admin_rungs(rows, u)
+    legacy, house = _platform_admin_rungs(rows, u, sb())
 
     verdict = None
     if uid:
@@ -1161,10 +1213,34 @@ def list_super_admins(authorization: str = Header(default="")):
     """Super-admin: every login holding platform-wide (cross-tenant) access. These bypass tenant
     scoping (tenant_middleware honours super_admin), so this is the audit surface for who holds the keys."""
     _require_super_admin(authorization)
-    rows = (sb().schema("storeops").table("app_users")
+    client = sb()
+    rows = (client.schema("storeops").table("app_users")
             .select("id,email,full_name,role,org_id,is_active,last_login")
             .eq("super_admin", True).order("email").execute().data) or []
-    return {"super_admins": rows}
+    out = [{**r, "rungs": ["flag"]} for r in rows]
+    # ★ A HOLDER NO SCREEN CAN NAME CANNOT BE REVOKED (§CORE-90) ★ This list read the `super_admin`
+    # COLUMN and nothing else, so everybody riding the house-org bootstrap rung was invisible to the
+    # one surface that exists to find them — 8 on production, 1 of them listed. While that rung is
+    # live its riders hold every platform capability, so they belong here, named, with the rung they
+    # are in by. When it has retired they hold nothing and the list is the flag holders alone.
+    census = _platform_authority_census(client)
+    boot = _operator.house_bootstrap_decision(legacy_flag_holders=census.get("legacy"),
+                                              active_registry_operators=census.get("registry"))
+    if boot["live"]:
+        seen = {str(r.get("email") or "").strip().lower() for r in rows}
+        try:
+            riders = (client.schema("storeops").table("app_users")
+                      .select("id,email,full_name,role,org_id,is_active,last_login")
+                      .eq("org_id", ORG_ID).eq("role", "admin").order("email").execute().data) or []
+        except Exception:
+            riders = []
+        for r in riders:
+            if r.get("is_active") is False:
+                continue
+            if str(r.get("email") or "").strip().lower() in seen:
+                continue
+            out.append({**r, "rungs": ["house_bootstrap"]})
+    return {"super_admins": out, "bootstrap": boot}
 
 
 class CreateSuperAdminIn(LaxModel):
