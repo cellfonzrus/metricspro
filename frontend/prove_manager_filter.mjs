@@ -235,5 +235,63 @@ ok('K5b negative control — the sweep notices a foreign option source',
 const BAR = strip(readFileSync('src/components/StandardFilterBar.tsx', 'utf8'))
 ok('K6 the manager control is on by default', /managers:\s*true/.test(BAR))
 
+// ─── §L THE PICK AND ITS RESOLUTION CANNOT COME APART (§CORE-87) ─────────────────────────────────
+//
+// `storeKeys` / `repKeys` carry the pick resolved into every spelling of the stores, and every
+// identifier of the people, it names. They are only ever right while they are written TOGETHER with
+// the pick they resolve: a `stores:` written without its `storeKeys:` leaves the previous
+// resolution in place and the report keeps narrowing to a store the reader has stopped asking for.
+const SF_SRC = strip(readFileSync('src/lib/standard-filters.ts', 'utf8'))
+const MF_SRC = strip(readFileSync('src/lib/manager-filter.ts', 'utf8'))
+ok('L1 the matcher reads the resolved store spellings', /sel\.storeKeys\s*\?/.test(SF_SRC))
+ok('L2 the matcher reads the resolved people keys', /sel\.repKeys\s*\?/.test(SF_SRC))
+// L3 — the store comparison must fold punctuation, or a code written `B - 2612` misses `B-2612`.
+ok('L3 the resolved store keys are compared with the shared squash', /squashStore\(/.test(SF_SRC))
+ok('L4 the squash is imported from the one home, not re-declared',
+  /import\s*\{[^}]*squashStore[^}]*\}\s*from\s*'\.\/store-market'/.test(SF_SRC)
+  && !/const\s+squashStore\s*=/.test(SF_SRC))
+// L5/L6 — the manager pick writes BOTH resolutions explicitly, never through the spread.
+ok('L5 a manager pick writes the resolved store spellings', /storeKeys:/.test(MF_SRC))
+ok('L6 a manager pick writes the resolved people keys', /repKeys:/.test(MF_SRC))
+// L7 — every page that writes a store pick writes its resolution in the same object.
+const WRITERS = execSync(
+  "grep -rln 'stores:' --include=*.tsx src/app | grep -v __tests__ || true", { encoding: 'utf8' })
+  .split('\n').filter(Boolean)
+// A NON-EMPTY store pick written into a spread of a filter value. Empty is exempt: the matcher's
+// own guard is `sel.stores.length`, so a resolution left behind an emptied pick is inert.
+const PICK_RE = /\{\s*\.\.\.[A-Za-z0-9_.]+\s*,[^{}]*\bstores:\s*\[[^\]{}]+\][^{}]*\}/g
+const stale = []
+for (const f of WRITERS) {
+  const code = strip(readFileSync(f, 'utf8'))
+  // A page writing a store pick INTO a filter value: `stores: [x]` beside a spread of the value.
+  for (const m of code.matchAll(PICK_RE)) {
+    if (!/storeKeys:/.test(m[0])) stale.push(`${f}: ${m[0].slice(0, 70)}`)
+  }
+}
+ok(`L7 no page writes a store pick without its resolution${stale.length ? ' — ' + stale.join(' | ') : ''}`,
+  stale.length === 0)
+ok('L7b negative control — the sweep notices a pick written without its resolution',
+  [...'{ ...f, stores: [st], markets: [] }'.matchAll(
+    PICK_RE)]
+    .filter(m => !/storeKeys:/.test(m[0])).length === 1)
+ok('L7c negative control — and passes the shape that writes both',
+  [...'{ ...f, stores: [st], storeKeys: [st] }'.matchAll(
+    PICK_RE)]
+    .filter(m => !/storeKeys:/.test(m[0])).length === 0)
+// L8 — A PICKER BUILT FROM A MONTH'S DATA can only offer what that month happened to contain, and a
+// store that earned nothing is exactly the store the reader went looking for (§58.10's class).
+const OWN = execSync(
+  "grep -rn 'options={data?\\.\\(store_options\\|stores\\|markets\\)' --include=*.tsx src/app || true",
+  { encoding: 'utf8' }).split('\n').filter(Boolean)
+ok(`L8 no page builds a store or market picker from its own report payload${OWN.length ? ' — ' + OWN.join(' | ') : ''}`,
+  OWN.length === 0)
+ok('L8b negative control — the sweep\'s own pattern matches that shape',
+  /options=\{data\?\.(store_options|stores|markets)/
+    .test("        <MultiSelect value={sel} options={data?.store_options || []} />"))
+
+// L9 — the ids travel with the names, or the reports keyed on `employee_id` are filtered to nothing.
+ok('L9 the reach carries the employee ids beside the names', /repIds/.test(MF_SRC))
+ok('L10 the payload reader keeps them', /rep_ids/.test(MF_SRC))
+
 console.log(`\n  manager-filter proof: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

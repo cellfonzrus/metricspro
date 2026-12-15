@@ -3,7 +3,8 @@ import { useState, useEffect, Fragment } from 'react'
 import { api, fmt, ORG_ID } from '@/lib/client'
 import { usePeriod } from '@/lib/period-context'
 import { ReportExportBar } from '@/components/ReportExportBar'
-import { MultiSelect } from '@/lib/multiselect'
+import StandardFilterBar from '@/components/StandardFilterBar'
+import { emptyStandardFilter, filterRows, type StandardFilterValue } from '@/lib/standard-filters'
 import SalesTaxRateLink from '@/components/SalesTaxRateLink'
 import DrillDownPanel, {
   DrillTileLinks, useDrillTile, type DrillExtraColumn, type DrillPanel, type DrillRow,
@@ -60,8 +61,11 @@ export default function TaxCollectedPage() {
   const { period, setPeriod, periods } = usePeriod()
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
-  const [selStores, setSelStores] = useState<string[]>([])
-  const [selMarkets, setSelMarkets] = useState<string[]>([])
+  // THE STANDARD FILTERS, NOT A PAIR OF PRIVATE PICKERS (owner directive 2026-12-14 + the project's
+  // report rule). The whole value lives in one piece of state — a page that rebuilds it per render
+  // from the dimensions it reads itself drops every other dimension, the Manager pick included
+  // (measured on /commcalc/gp the night §CORE-86 shipped).
+  const [filt, setFilt] = useState<StandardFilterValue>(() => emptyStandardFilter())
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   // The dates the QUERY uses, debounced away from the ones the inputs show. A native <input type="date">
@@ -97,11 +101,10 @@ export default function TaxCollectedPage() {
   }, [period, qStart, qEnd])
 
   const allStores: Store[] = data?.stores || []
-  const storeOpts = allStores.map(s => ({ value: s.store, label: s.store }))
-  const marketOpts = (data?.markets || []).map((m: string) => ({ value: m, label: m }))
-  const rows = allStores.filter(s =>
-    (!selStores.length || selStores.includes(s.store)) &&
-    (!selMarkets.length || selMarkets.includes(s.market || '')))
+  // ONE MATCHER, THE SHARED ONE. It carries the manager pick (resolved into stores/reps/markets),
+  // the store pick resolved into every spelling of those stores, and the rule that a manager whose
+  // coverage this caller may not see EMPTIES the report rather than widening it.
+  const rows = filterRows(allStores, filt, { store: s => s.store, market: s => s.market || '' })
   const tax = rows.reduce((a, r) => a + (r.tax || 0), 0)
   const revenue = rows.reduce((a, r) => a + (r.revenue || 0), 0)
   // The rate is tax over the sales that WERE TAXED, not over every sale. Dividing by all sales gave
@@ -226,8 +229,10 @@ export default function TaxCollectedPage() {
           To <input type="date" className="select" value={end} onChange={e => setEnd(e.target.value)} style={{ padding: '4px 6px' }} />
         </label>
         {(start || end) && <button className="btn" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => { setStart(''); setEnd('') }}>Clear dates</button>}
-        <MultiSelect allLabel="All stores" width={170} value={selStores} searchable options={storeOpts} onChange={setSelStores} />
-        <MultiSelect allLabel="All markets" width={160} value={selMarkets} searchable options={marketOpts} onChange={setSelMarkets} />
+        {/* `period` is this page's own month dropdown plus the date range above; `reps` because the
+            report has no person column to narrow. The Manager control is the default. */}
+        <StandardFilterBar value={filt} onChange={setFilt} show={{ period: false, reps: false }}
+                           periodMode="none" optionsUrl="/api/v1/core/filter-options" />
         <span style={{ fontSize: 12, color: 'var(--text3)' }}>{rows.length} store(s)</span>
         {loading && !firstLoad && <span style={{ fontSize: 12, color: 'var(--text3)' }}>updating…</span>}
       </div>

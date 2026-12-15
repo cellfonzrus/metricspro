@@ -1,10 +1,13 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { api, getActiveOrg } from '@/lib/client'
+import { squashStore } from '@/lib/store-market'
 import { useTableSort, SortableTh } from '@/components/SortableTh'
 import DrillDownPanel, {
   DrillTileLinks, useDrillTile, type DrillExtraColumn, type DrillPanel, type DrillRow,
 } from '@/components/DrillDownPanel'
+import StandardFilterBar from '@/components/StandardFilterBar'
+import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
 
 // MANAGER REPORT CARDS — owner directive 2026-10-08: "create a report card for the Dm based on all the
 // items assigned to them per store and a check off by the system if those targets were met or not, the
@@ -15,8 +18,14 @@ import DrillDownPanel, {
 // renders. In particular it never turns an untargeted item into a 0 or a pass — `no_target` is its own
 // state with its own colour, because "nobody set this target" is not "this manager failed".
 
-// This page takes no filters of its own: the period is the path, and scope comes from the
-// caller's keyset inside the summary this endpoint reads. So the only query is the active org.
+// THE MANAGER FILTER BELONGS HERE MOST OF ALL (owner directive 2026-12-14). This page used to take
+// no filters of its own — the period is the path, and scope comes from the caller's keyset inside
+// the summary this endpoint reads — so on a tenant with thirty assigned managers the reader scrolled
+// to find one. The pick narrows the CARDS: the manager control's ids are `employee_id`, the same
+// identifier the cards are keyed on, so a pick names a card rather than being resolved into stores
+// first. The store and market pickers narrow the per-store rows inside each card through the stores
+// the server already put on it. The query is still only the active org: nothing is re-fetched, and
+// the server's own bound is unchanged — the filter can only ever hide a card the caller may see.
 const orgQuery = () => { const o = getActiveOrg(); return o ? `?org_id=${encodeURIComponent(o)}` : '' }
 const sel: React.CSSProperties = { padding: '5px 8px', borderRadius: 7, border: '1px solid var(--border)', fontSize: 13, background: 'var(--surface)' }
 function thisMonth() { return new Date().toISOString().slice(0, 7) }
@@ -250,9 +259,20 @@ export default function ManagerReportCardsPage() {
   }, [period])
   useEffect(() => { load() }, [load])
 
+  const [filt, setFilt] = useState<StandardFilterValue>(() => emptyStandardFilter())
   const items = data?.items || []
-  const dmCards = data?.dm_cards || []
-  const mgrCards = data?.manager_cards || []
+  // A MANAGER PICK NAMES A CARD. `applyManagerPick` also fills `stores`, so a card is kept when the
+  // reader picked it OR when it is a card for one of the picked stores — an administrator who picks
+  // a store wants the manager accountable for it, not an empty page.
+  const pickedMgrs = new Set((filt.managers || []).map(x => String(x)))
+  const pickedStoreKeys = new Set((filt.storeKeys || filt.stores).map(x => squashStore(x)))
+  const keepCard = (c: { employee_id?: string; store_codes?: string[] }) => {
+    if (pickedMgrs.size && pickedMgrs.has(String(c.employee_id || ''))) return true
+    if (pickedStoreKeys.size && (c.store_codes || []).some(sc => pickedStoreKeys.has(squashStore(sc)))) return true
+    return !pickedMgrs.size && !pickedStoreKeys.size
+  }
+  const dmCards = (data?.dm_cards || []).filter(keepCard)
+  const mgrCards = (data?.manager_cards || []).filter(keepCard)
   const unassigned = data?.unassigned || []
   // Unconditional: this table's rows arrive with the response, so the hook cannot sit behind the
   // `unassigned.length > 0` guard that hides the table.
@@ -263,6 +283,9 @@ export default function ManagerReportCardsPage() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 6 }}>
         <h1 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>Manager Report Cards</h1>
         <input type="month" value={period} onChange={e => setPeriod(e.target.value)} style={sel} />
+        {/* `period` is the month input beside it; `reps` because a card is a manager's, not a rep's. */}
+        <StandardFilterBar value={filt} onChange={setFilt} show={{ period: false, reps: false }}
+                           periodMode="none" optionsUrl="/api/v1/core/filter-options" />
         {data?.today && <span style={{ fontSize: 12, color: 'var(--text3)' }}>as at {data.today}</span>}
       </div>
       <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 14, maxWidth: 900 }}>

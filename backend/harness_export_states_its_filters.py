@@ -232,6 +232,17 @@ check("(e) StandardFilterValue's declaration is readable", _decl is not None)
 # the date window the describe function reads as one item — both named here with their reason so the
 # excuse cannot rot into "whatever this harness forgot".
 NOT_A_NARROWING = {"sort": "reorders the rows and removes none of them"}
+# A RESOLUTION IS NOT A SECOND NARROWING (§CORE-87). `storeKeys` holds the same stores as `stores`
+# spelled every way the roster knows them, and `repKeys` the same people by name AND employee id.
+# They exist so a report keyed on a carrier code or an id matches a pick made by address or by name.
+# The footer must print what the READER TICKED — a footer reading "39 stores" to somebody who ticked
+# 19 is a figure they carry away and act on — so describing them would make the account wrong rather
+# than fuller. The excuse cannot hide a narrowing: a resolution is only ever consulted while its own
+# pick is non-empty, which is asserted below, so there is no state in which one of these removes a
+# row that `stores`/`reps` does not already account for.
+A_RESOLUTION_OF = {"storeKeys": "stores", "repKeys": "reps"}
+NOT_A_NARROWING.update({k: "a resolution of %s, which IS described" % v
+                        for k, v in A_RESOLUTION_OF.items()})
 DESCRIBED_AS_A_PAIR = {"period": "read together with periodTo as one Dates item",
                        "periodTo": "read together with period as one Dates item"}
 # A KEY CAN BE READ THROUGH ITS OWN ONE HOME RATHER THAN RAW, AND THAT IS BETTER, NOT WORSE. This
@@ -267,6 +278,20 @@ check("(e) the pair keys are named with their reason, so the excuse cannot rot",
 check("(e) a sort is deliberately NOT described", "s.sort" not in _body and "sel.sort" not in _body)
 check("(e) the manager pick's empty-coverage case is described, not read as 'no filter'",
       "managerPickIsEmpty" in _body)
+# THE EXCUSE ABOVE IS ONLY TRUE WHILE A RESOLUTION CANNOT NARROW ON ITS OWN. The matcher reads
+# `storeKeys` in place of `stores`, but ONLY inside a branch guarded by the pick's own length — so a
+# resolution left behind an emptied pick is inert, and no narrowing can live in a key the footer does
+# not print. If that guard is ever rewritten to test the resolution instead, this goes red.
+_match = re.search(r"export function matchesStandardFilter[^(]*\(.*?\n\}", std_code, re.S)
+check("(e) the matcher is readable", _match is not None)
+_mbody = _match.group(0) if _match else ""
+for _res, _pick in sorted(A_RESOLUTION_OF.items()):
+    check("(e) %s is only consulted while %s itself is non-empty" % (_res, _pick),
+          re.search(r"if\s*\(\s*sel\.%s\.length[^)]*\)\s*\{[^}]*sel\.%s"
+                    % (re.escape(_pick), re.escape(_res)), _mbody, re.S) is not None,
+          _res)
+check("(e) control: the keys excused as resolutions are declared on the value shape",
+      set(A_RESOLUTION_OF) <= _keys, sorted(_keys))
 
 # ══ (f) THE REPORTED REPORT IS WIRED, TO THE VALUE ITS NUMBERS USED ═══════════════════════════════
 mtd_code = js_code_only(read(EXEC_MTD))

@@ -7,6 +7,8 @@ import { ExportButtons, type ExportPayload } from '@/lib/export'
 import { SendReportButton } from '@/lib/send-report'
 import { captureChartPng } from '@/lib/chart-capture'
 import { RestrictedReport, useReportGrant, isForbidden, ACCOUNT_TRENDS_GRANT } from '../_components/ReportGate'
+import StandardFilterBar from '@/components/StandardFilterBar'
+import { emptyStandardFilter, filterRows, type StandardFilterValue } from '@/lib/standard-filters'
 
 // Central Trends hub: month-over-month charts for the key financial metrics, with shared
 // range/store/market filters — so lower commissions vs residual, expenses vs profit, etc. are all
@@ -39,8 +41,12 @@ export default function TrendsHubPage() {
   const [comm, setComm] = useState<any>(null)
   const [gp, setGp] = useState<any>(null)
   const [loading, setLoading] = useState(true)
-  const [selMarkets, setSelMarkets] = useState<string[]>([])
-  const [selStores, setSelStores] = useState<string[]>([])
+  // THE STANDARD FILTERS, IN ONE PIECE OF STATE (owner directive 2026-12-14 + the report rule). The
+  // chips this replaces offered only the stores these four payloads happened to contain — a picker
+  // built from a month's data can only offer what that month held, and a store that earned nothing
+  // is exactly the store the reader went looking for (§58.10). The roster is the list that does not
+  // move, and it is also where the Manager control's coverage comes from.
+  const [filt, setFilt] = useState<StandardFilterValue>(() => emptyStandardFilter())
   const [msg, setMsg] = useState('')
   const { granted, ready } = useReportGrant(ACCOUNT_TRENDS_GRANT)
   const [denied, setDenied] = useState(false)
@@ -69,9 +75,14 @@ export default function TrendsHubPage() {
     ;[res, exp, comm, gp].forEach(d => (d?.stores || []).forEach((s: any) => { if (s.store_code && !m.has(s.store_code)) m.set(s.store_code, { store_code: s.store_code, store: s.store || s.store_code, market: s.market }) }))
     return [...m.values()]
   }, [res, exp, comm, gp])
-  const markets = useMemo(() => [...new Set(allStores.map(s => s.market).filter(Boolean))].sort(), [allStores])
-  const filtered = selMarkets.length > 0 || selStores.length > 0
-  const visibleCodes = useMemo(() => new Set(allStores.filter(s => (!selMarkets.length || selMarkets.includes(s.market)) && (!selStores.length || selStores.includes(s.store_code))).map(s => s.store_code)), [allStores, selMarkets, selStores])
+  // NARROWED, OR NOT AT ALL: these charts print the server's exact company line when nothing is
+  // picked and the sum of the visible stores when something is. A manager counts as something
+  // picked — otherwise a manager's pick would silently redraw the whole company under their name.
+  const filtered = filt.stores.length > 0 || filt.markets.length > 0 || (filt.managers || []).length > 0
+  const visibleCodes = useMemo(
+    () => new Set(filterRows(allStores, filt, { store: s => s.store_code, market: s => s.market || '' })
+      .map(s => s.store_code)),
+    [allStores, filt])
 
   const periods: string[] = res?.months?.length ? res.months : (exp?.months || comm?.months || gp?.months || [])
 
@@ -104,7 +115,6 @@ export default function TrendsHubPage() {
     return () => clearTimeout(t)
   }, [residualChart, expChart, commChart, gpChart, loading])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggle = (arr: string[], v: string, set: (x: string[]) => void) => set(arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v])
 
   const buildPayload = (): ExportPayload => {
     const columns = [
@@ -157,20 +167,10 @@ export default function TrendsHubPage() {
             {MONTH_OPTS.map(m => <option key={m} value={m}>Last {m} months</option>)}
           </select>
         </label>
-        {markets.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 11, color: 'var(--text3)' }}>Market:</span>
-          {markets.map(m => <button key={m} className="btn" style={{ padding: '3px 9px', fontSize: 12, background: selMarkets.includes(m) ? 'var(--accent)' : 'var(--surface)', color: selMarkets.includes(m) ? 'var(--c-fg-ffffff)' : 'var(--text)' }} onClick={() => toggle(selMarkets, m, setSelMarkets)}>{m}</button>)}
-        </div>}
-        {(selMarkets.length > 0 || selStores.length > 0) && <button className="btn" style={{ padding: '3px 9px', fontSize: 12 }} onClick={() => { setSelMarkets([]); setSelStores([]) }}>Clear</button>}
+        {/* `period` is this page's own look-back above; `reps` because these series are per store. */}
+        <StandardFilterBar value={filt} onChange={setFilt} show={{ period: false, reps: false }}
+                           periodMode="none" optionsUrl="/api/v1/core/filter-options" />
       </div>
-      {allStores.length > 0 && (
-        <div className="card" style={{ padding: 12, marginBottom: 14, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', maxHeight: 96, overflowY: 'auto' }}>
-          <span style={{ fontSize: 11, color: 'var(--text3)' }}>Store:</span>
-          {allStores.filter(s => !selMarkets.length || selMarkets.includes(s.market)).map(s => (
-            <button key={s.store_code} className="btn" style={{ padding: '3px 9px', fontSize: 12, background: selStores.includes(s.store_code) ? 'var(--accent)' : 'var(--surface)', color: selStores.includes(s.store_code) ? 'var(--c-fg-ffffff)' : 'var(--text)' }} onClick={() => toggle(selStores, s.store_code, setSelStores)}>{String(s.store).slice(0, 20)}</button>
-          ))}
-        </div>
-      )}
 
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>

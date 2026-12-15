@@ -45,8 +45,12 @@ DRILL_LEDGER = "harness_drilldown_pending.txt"
 #: ONLY GO DOWN. Lower each in the same PR that wires one more report; a change that RAISES either is
 #: a report shipped without the toolbar, which is what this file exists to refuse.
 #: 2026-10-30: Zero Sales took the send count from 28 to 27 (the owner's reported instance).
+#: 2026-12-15 (§CORE-87): seven more reports adopted the shared filter bar — accessory-order-plan,
+#: tax-collected, accounts/trends, residual-per-sub, sales-recon, targets/report-cards and
+#: crm/reports — so the filter count fell 70 -> 61 and the pin comes DOWN with it, per the rule in
+#: the paragraph above. The send count is untouched: none of the seven gained or lost a send bar.
 SEND_OWES_MAX = 27
-FILTER_OWES_MAX = 70
+FILTER_OWES_MAX = 61
 
 #: Routes whose answer lives in a shared component rather than in a `page.tsx`. Same overrides the
 #: drill-down gate names, for the same reason: a 20-line wrapper can never answer.
