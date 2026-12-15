@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 
 _WRITE_DECORATORS = (".post(", ".put(", ".patch(", ".delete(")
 
@@ -386,3 +387,121 @@ def person_reads_not_gated(rows, *, person_params, gate, excused):
                          "its person-keyed reads to dereference")
     return [r for r in person_keyed_routes(rows, person_params=person_params)
             if (not r["is_write"]) and gate not in (r.get("body") or "") and r["key"] not in excused]
+
+
+# ── a deferral that BORROWS another module's reason (§CORE-88) ─────────────────────────────────────
+#: The two numbers a ledger row pins. A deferral records the CITED row's pair as it stood when the
+#: borrowing excuse was written, so "is that reason still the cited module's reason" is arithmetic
+#: rather than a reading of prose.
+_PIN_KEYS = ("writes_cannot_ask", "reads_cannot_ask")
+
+
+def _names_module(why: str, module: str) -> bool:
+    """Does this prose NAME that module — as a whole word, never inside a longer one.
+
+    `core` must not be found inside `scorecard`, or every row reads as a citation and the control
+    becomes noise nobody looks at. Same discipline as the gate search in §G: a word boundary, not a
+    substring (the `control_purpose` defect of 2026-12-07, which matched *go* inside *Category*).
+    """
+    return re.search(r"(?<![0-9a-z_-])" + re.escape(module) + r"(?![0-9a-z_-])", why or "",
+                     re.IGNORECASE) is not None
+
+
+def stale_deferrals(bootstrap, *, references) -> list[dict]:
+    """Which ledger rows BORROW a reason that no longer holds. Total — it reads nothing but its
+    arguments, raises for nothing, and answers `[]` when every citation is sound.
+
+    ★ THE CLASS (daily access probe, 2026-12-15, module `payables`) ★
+    A `why` in `route_authority_coverage.BOOTSTRAP` is a human sentence saying why a module's blind
+    routes are not gated yet. One of them stated no reason of its own — it POINTED AT ANOTHER
+    MODULE's: *"payment writes; finance-owned, same reason as account"*. On 2026-12-13 the owner
+    ruled on that very audience, `account` paid its debt down and was re-pinned 23/28 -> 13/10, and
+    **nothing brought the borrower back in front of a human**: prose cannot go red. The borrowed
+    reason outlived the reason it borrowed, inside a SECURITY control.
+
+    So a deferral is STRUCTURAL. A borrowing row carries::
+
+        "defers_to": {"module": "account", "writes_cannot_ask": 23, "reads_cannot_ask": 28}
+
+    — the cited module's debt as it stood when the excuse was written. When that pair moves in
+    EITHER direction the citation is reported, because either direction means the cited module's
+    reason is no longer the sentence the borrower leaned on. Re-examining the borrower may well
+    conclude "still deferred, for the new reason"; what the check forbids is concluding it silently.
+
+    `references` is the reasoned inventory for prose that NAMES a module without deferring to it
+    (`account`'s `why` names the *notify secret*, a credential and not a debt). It is REQUIRED and
+    has no default — a house default here would be one module's judgement standing in for another's
+    (owner directive 2026-10-30) — it is `{module: {cited: reason}}`, every reason must be
+    non-empty, and an entry whose prose no longer makes the citation is itself reported, so the
+    allowlist cannot outlive the sentence it excuses.
+
+    Returns one dict per fault: `{"module", "cited", "why"}`, ordered by module then cited module.
+    """
+    if references is None:
+        raise ValueError("route_authority.stale_deferrals needs the ledger's OWN reference inventory")
+    led = dict(bootstrap or {})
+    refs = {m: dict(v or {}) for m, v in dict(references).items()}
+    out: list[dict] = []
+
+    def fault(module, cited, why):
+        out.append({"module": module, "cited": cited, "why": why})
+
+    for module in sorted(led):
+        row = dict(led[module] or {})
+        why = str(row.get("why") or "")
+        mine = refs.get(module, {})
+        spec = row.get("defers_to")
+
+        if spec is not None:
+            spec = dict(spec or {})
+            cited = str(spec.get("module") or "")
+            if not cited:
+                fault(module, "", "its `defers_to` names no module, so there is nothing to check it "
+                                  "against — name the module whose reason this row borrows")
+            elif cited == module:
+                fault(module, cited, "its `defers_to` names itself, which borrows nothing")
+            elif any(k not in spec for k in _PIN_KEYS):
+                fault(module, cited, "its `defers_to` records no full snapshot of %s's debt (needs "
+                                     "both %s), so staleness cannot be measured"
+                                     % (cited, " and ".join(_PIN_KEYS)))
+            elif cited not in led:
+                fault(module, cited, "it defers to `%s`, which the ledger does not carry — a module "
+                                     "swept by its own declaration owes no pinned debt to borrow a "
+                                     "reason from" % cited)
+            elif cited in mine:
+                fault(module, cited, "it BOTH defers to `%s` and declares it a mere reference; one "
+                                     "row cannot do both, because the reference would excuse the "
+                                     "staleness the deferral exists to catch" % cited)
+            else:
+                now = {k: led[cited].get(k) for k in _PIN_KEYS}
+                then = {k: spec.get(k) for k in _PIN_KEYS}
+                if now != then:
+                    fault(module, cited,
+                          "it borrows `%s`'s reason, and %s's debt has MOVED since that excuse was "
+                          "written: writes %s -> %s, reads %s -> %s. The reason this row leans on is "
+                          "no longer the reason %s carries, so this row needs re-examining by a "
+                          "person and re-pinning (or a reason of its own)."
+                          % (cited, cited, then["writes_cannot_ask"], now["writes_cannot_ask"],
+                             then["reads_cannot_ask"], now["reads_cannot_ask"], cited))
+
+        deferred_to = str((dict(spec or {})).get("module") or "") if spec is not None else ""
+        for cited in sorted(set(led) - {module}):
+            if cited == deferred_to or cited in mine:
+                continue
+            if _names_module(why, cited):
+                fault(module, cited,
+                      "its reason names `%s` in PROSE with no `defers_to` and no declared reference. "
+                      "A sentence cannot go red: either record the citation structurally, or declare "
+                      "it a reference with the reason it is not a deferral." % cited)
+
+        for cited in sorted(mine):
+            reason = str(mine[cited] or "")
+            if not reason.strip():
+                fault(module, cited, "its declared reference to `%s` is reasonless — an inventory "
+                                     "entry without a reason is an exemption nobody reviewed" % cited)
+            elif not _names_module(why, cited):
+                fault(module, cited, "its declared reference to `%s` is STALE: the reason no longer "
+                                     "names that module, so the entry is widening the inventory for "
+                                     "a sentence that is gone" % cited)
+
+    return sorted(out, key=lambda f: (f["module"], f["cited"]))
