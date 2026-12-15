@@ -10,6 +10,7 @@ import DrillDownPanel, { DrillTileLinks, type DrillPanel } from '@/components/Dr
 import { CASH_CAL_BASIS_WORD, cashCalWeeks } from '@/lib/cash-calendar-view'
 import { sourceLabel } from '@/lib/sourceLabels'
 import { PlatformDetail, SetupNotice } from '@/lib/setupNotice'
+import { FinanceSurfaceGate } from '../_components/FinanceSurfaceGate'
 
 // CASH CALENDAR — expected money IN, money OWED out, and the net position, day by day (§PAYABLES-02).
 //
@@ -106,7 +107,7 @@ type ReceiptSourceRow = {
 /** One sign convention a money column may follow, named and worded by `commission_ledger`. */
 type SignOpt = { value: string; label: string }
 
-export default function CashCalendarPage() {
+function CashCalendarPageBody() {
   const [sel, setSel] = useState<StandardFilterValue>(emptyStandardFilter())
   const [report, setReport] = useState<Report | null>(null)
   const [opts, setOpts] = useState<{ stores?: StoreOpt[]; markets?: string[] }>({})
@@ -479,5 +480,18 @@ function ReceiptSourcePanel({ onSaved }: { onSaved: () => void }) {
       </div>
       {(msg || state?.error) && <div style={{ fontSize: 12, color: 'var(--text2)' }}>{msg || state?.error}</div>}
     </div>
+  )
+}
+
+// ★ FINANCE PERMISSION (index §CORE-89, owner decision 2026-12-15) ★ — this calendar reads
+// `/payables/cash-calendar`, `/payables/filter-options` and `/payables/receipt-sources`, all now
+// gated on the backend's APIRouter. Wrapped OUTSIDE the body so every hook in it still runs
+// unconditionally — the hook-order trap the accounts pages avoid by gating last.
+export default function CashCalendarPage() {
+  return (
+    <FinanceSurfaceGate title="Cash Calendar"
+      subtitle="When each declared source is expected to pay, and what is expected to arrive.">
+      <CashCalendarPageBody />
+    </FinanceSurfaceGate>
   )
 }
