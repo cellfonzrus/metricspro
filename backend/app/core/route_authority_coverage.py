@@ -98,9 +98,15 @@ REASON_REFERENCES: dict[str, dict[str, str]] = {
                     "2026-09-01 routing directive, which stand whatever commcalc's count does.",
     },
     "payables": {
-        "account": "names the 2026-12-13 finance RULING as the thing the owner must extend or "
-                   "decline for this module — the open question itself, which is this row's own "
-                   "reason. It is deliberately NOT a deferral any more; that is what §CORE-88 is.",
+        # ★ §CORE-88's FIRST REAL USE, and it worked on its own author. ★ Written on 2026-12-15,
+        # this entry said the row named the finance ruling as "the open question itself". The owner
+        # ANSWERED that question the same day, so the sentence stopped being true — and the
+        # staleness check went red on it, which is the thing it was built to catch. It now names the
+        # ruling as the AUTHORITY this module's gate rests on, not as a question awaiting him.
+        "account": "names the 2026-12-13 finance ruling as the AUTHORITY this module's gate rests "
+                   "on, the owner having extended it to vendor payables on 2026-12-15 (§CORE-89). "
+                   "A shared RULING is not a borrowed EXCUSE: this row carries no debt of "
+                   "account's, and nothing about it changes when account's pin moves.",
     },
 }
 
@@ -201,40 +207,48 @@ BOOTSTRAP: dict[str, dict] = {
                "SECRET_GATES vocabulary",
     },
     "payables": {
-        # ★ THIS ROW IS WHY §CORE-88 EXISTS. ★ Until 2026-12-15 its whole reason was *"payment
-        # writes; finance-owned, same reason as account"* — a reason BORROWED, not stated. On
-        # 2026-12-13 the owner ruled on that very audience, `account` paid its debt down and was
-        # re-pinned 23/28 -> 13/10 (§CORE-80), and nothing brought this row back in front of a
-        # person, because prose cannot go red. The borrowed reason outlived the reason it borrowed,
-        # inside a security control. It now states a reason of its OWN, and `stale_deferrals` makes
-        # any future borrowing structural and checkable.
+        # ★ PAID DOWN IN POSTURE 2026-12-15, AND THE NUMBER DOES NOT MOVE — read why. ★
+        # OWNER DECISION 2026-12-15, answering a card put to him by access-probe run 350: the
+        # finance permission he ruled on for the books on 2026-12-13 (§CORE-80) also covers vendor
+        # payables. Every route of this module now asks `report_gates.require_finance_dependency()`
+        # on its APIRouter, reads and writes alike — index §CORE-89.
         #
-        # MEASURED on production 2026-12-15 by access-probe run 350, and the numbers below are the
-        # sweep's, not a count by hand: all 21 operations of this module, 14 reads and 7 writes,
-        # take no `authorization` parameter and carry no `Depends(...)` gate, and the module ships
-        # no gate vocabulary at all — `require_`, `Header(` and `authorization` do not occur in any
-        # of its 16 files. It is mounted as a bare `APIRouter()`. So unlike `account`, there was no
-        # `require_org` here for §CORE-80's sweep to upgrade, which is precisely why it survived
-        # that change: the sweep replaced a gate that authorized nobody, and this module had none.
-        # Measured the same day: a stranger gets 401 on all 14 reads and a confined employee gets
-        # 403 `not_your_access` on all 14, so the exposed population is the tenant's signed-in
-        # NON-confined logins — the same population §CORE-80's docstring measured at 24 active
-        # non-admin logins across four tenants for the books.
+        # ★ THIS ROW IS ALSO WHY §CORE-88 EXISTS ★ — kept, because it is the class worth
+        # remembering. Until 2026-12-15 its whole reason was *"payment writes; finance-owned, same
+        # reason as account"*: a reason BORROWED, not stated. §CORE-80 retired account's reason two
+        # days earlier and nothing brought this row back in front of a person, because prose cannot
+        # go red. `stale_deferrals` now makes a borrowing structural and checkable.
         #
-        # NOT PAID DOWN HERE, and that is deliberate: who may read vendor payables, the cash
-        # calendar and the owed-by-date money is a POLICY question the owner's 2026-12-13 ruling
-        # settled for *finance*, and whether this module is inside that word is his call, not this
-        # pass's. ★ NO LOCKOUT ★ is of equal weight — the Priority and cash-calendar screens are
-        # used on the floor, and gating them to `finance_statements` on a guess takes a screen away
-        # from the people whose job it is. Surfaced to the owner 2026-12-15.
+        # **The pin stays at 7/14 because THIS SWEEP CANNOT SEE A ROUTER-LEVEL GATE**, by design:
+        # `sweep_platform` asks the vocabulary-free question "can this handler reach the caller at
+        # all" by looking for an `authorization` parameter or a `Depends(...)` default IN THE
+        # HANDLER, so that it needs no module's gate words (owner directive 2026-10-30). A
+        # dependency declared on the router is invisible to it. `account`'s row above says the same
+        # of its own remainder, in the same words and for the same reason — so the number is left
+        # where it is rather than lowered to a figure this sweep did not measure.
+        #
+        # THE LOCK FOR THIS MODULE IS THEREFORE NOT THIS NUMBER. It is
+        # `tests/integration/test_payables_reads_need_a_finance_grant.py`, which DERIVES the route
+        # list from the router and asserts both that every route refuses an ungranted caller and
+        # that the dependency sits on the `APIRouter` — the property that makes the first hold for a
+        # route written tomorrow. A pin whose mechanism cannot read the fix must say so and name
+        # what can, rather than report a clean bill it did not measure.
+        #
+        # What production measured before the fix: all 21 operations took no `authorization` and no
+        # `Depends(...)`, and the module shipped NO gate vocabulary at all — `require_`, `Header(`
+        # and `authorization` occurred in none of its 16 files. §CORE-80's sweep could not have
+        # reached it: that change REPLACED `require_org`, and there was none here to replace. Look
+        # for the ABSENCE of a gate, not only for the weak version of one.
         "writes_cannot_ask": 7,
         "reads_cannot_ask": 14,
-        "why": "vendor-payables and expected-receipt money, with NO gate vocabulary of its own: all "
-               "21 operations are blind and the module never asks who is calling, so every "
-               "signed-in non-confined login of the tenant is equal here. The audience is a policy "
-               "question in front of the owner (2026-12-15) — the `account` ruling of 2026-12-13 "
-               "settled it for the books, and whether this module is inside that word is his to "
-               "say; guessing it is a lockout. Reported, pinned, not guessed at.",
+        "why": "vendor-payables and expected-receipt money, GATED since 2026-12-15 by the same "
+               "finance permission as the books, declared on the APIRouter so reads, writes and any "
+               "route added later all inherit it (index §CORE-89, owner decision that day). The "
+               "number does not move because this sweep reads HANDLER bodies and cannot see a "
+               "router-level dependency, exactly as account's own remainder says of itself; the "
+               "lock that CAN read it is "
+               "tests/integration/test_payables_reads_need_a_finance_grant.py, which derives the "
+               "route list from the router. No route here is ungated any more.",
     },
     "pos": {"writes_cannot_ask": 19, "reads_cannot_ask": 39, "why": "till and transaction writes made by the rep on the floor"},
     "recovery": {"writes_cannot_ask": 6, "reads_cannot_ask": 5, "why": "recovery-case writes; audience not yet declared"},

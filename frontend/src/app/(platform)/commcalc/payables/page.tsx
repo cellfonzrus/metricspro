@@ -10,6 +10,7 @@ import { buildForecastMatrix, matrixExportColumns, matrixExportRows, FORECAST_ME
 import { owedSourceLabel } from '@/lib/owed-source'
 import type { StoreOpt } from '@/lib/market-store-cascade'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
+import { FinanceSurfaceGate } from '../_components/FinanceSurfaceGate'
 
 // Device Forecasting & Vendor Payables (module 095). Reads the config-driven ledger built by
 // POST /api/v1/payables/rebuild. Forecasting is phones-only; payables + due are per-IMEI.
@@ -64,8 +65,16 @@ function MapRow({ cand, carriers, onSave }: any) {
  *  account — it is shown as its own line rather than folded into a resolved store's figure. */
 type OwedByStore = { store?: string | null; store_key?: string | null; market?: string | null; count: number; owed: number }
 
+// ★ FINANCE PERMISSION (index §CORE-89, owner decision 2026-12-15) ★ — all 21 payables operations
+// are gated on the backend's APIRouter, so an ungranted caller must meet the lock note rather than a
+// page of failed requests. Wrapped OUTSIDE the body so every hook in it still runs unconditionally.
 export default function PayablesPage() {
-  return <Suspense fallback={null}><PayablesPageBody /></Suspense>
+  return (
+    <FinanceSurfaceGate title="Vendor Payables"
+      subtitle="What is owed to vendors and carriers, the device order forecast, and what the carrier owes by date.">
+      <Suspense fallback={null}><PayablesPageBody /></Suspense>
+    </FinanceSurfaceGate>
+  )
 }
 
 function PayablesPageBody() {

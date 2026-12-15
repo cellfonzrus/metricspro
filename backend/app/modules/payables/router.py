@@ -1,13 +1,37 @@
 """Device Forecasting & Vendor Payables — HTTP endpoints (module 095).
 
 Mounted at /api/v1/payables (bare router; prefix carried in main.py, like the asset module).
-GETs are open for easy curl verification (same convention as /commcalc/sales-diagnostics).
-The only mutating endpoint is POST /rebuild.
+
+★ WHO MAY READ THIS MONEY — index §CORE-89, OWNER DECISION 2026-12-15 ★
+Every route here is gated by `report_gates.require_finance_dependency()`, the SAME gate the books
+and the royalty / cost-centre router ask (§CORE-80): *"The access to finance should be limited to
+the people who are allowed for the role access. Nobody else can see that. Also, this is only
+limited to the admin right now for all companies."* — OWNER DIRECTIVE 2026-12-13, extended to
+vendor payables by his decision of 2026-12-15, taken on a card put to him by access-probe run 350.
+
+**What this file said before, and it was true, which is the point.** The two lines removed from this
+docstring read *"GETs are open for easy curl verification"* and *"The only mutating endpoint is
+POST /rebuild"*. The first was a decision nobody revisited as this module grew to serve the cash
+calendar, the forecast and what the carrier owes by date; the second had simply gone stale — there
+are SEVEN mutating endpoints, including the receipt-source and settings rows that decide what money
+is expected and when. Measured on production 2026-12-15: all 21 operations took no `authorization`
+parameter and carried no `Depends(...)`, and `require_`, `Header(` and `authorization` occurred in
+none of this module's 16 files. §CORE-80's sweep could not have reached it — that change REPLACED
+`require_org` (which checks an org id is non-empty and authorizes nobody), and there was none here
+to replace. Look for the ABSENCE of a gate, not only the weak version of one.
+
+**DECLARED ON THE APIRouter, deliberately**, as the royalty router declares it: one call covers
+every route this module mounts, reads and writes alike, including a route written tomorrow — which
+is the property that makes the proof in
+`tests/integration/test_payables_reads_need_a_finance_grant.py` hold without anybody maintaining a
+list. The dependency stands down on a path the platform declared public (§CORE-70's lockout class);
+no payables path is declared public and none is a cron entrypoint, both measured, so the stand-down
+never fires here and is present only because the shared mechanism carries it.
 """
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.database import get_supabase
 from app.core.schemas import LaxModel
@@ -15,6 +39,7 @@ from app.modules.asset.router import _norm_imei, _vip_invoice_map, _epay_payment
 from app.modules.commcalc import date_window
 from app.modules.commcalc import demand_projection
 from app.modules.commcalc import device_vocabulary as _devvocab
+from app.modules.account import report_gates
 from app.modules.payables import engine
 from app.modules.payables import ledger_status as _ls
 from app.modules.commcalc import commission_ledger as _ledger
@@ -26,7 +51,9 @@ from app.modules.payables import expected_receipts as _receipts
 from app.modules.payables import owed_read as _owed
 from app.modules.payables import receipt_schedule as _rsched
 
-router = APIRouter()
+# ONE GATE, NOT 21 CALLS — the same fact the books ask, asked in the one place that cannot be
+# forgotten by the next route (§CORE-89, owner decision 2026-12-15; see the module docstring).
+router = APIRouter(dependencies=[Depends(report_gates.require_finance_dependency())])
 ORG_ID = "00000000-0000-0000-0000-000000000001"
 
 

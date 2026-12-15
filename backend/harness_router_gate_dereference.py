@@ -63,6 +63,16 @@ DECLARED_GATES = {
     "modules/approvals/router.py::_require_member",
     "modules/chat/router.py::_require_member",
     "modules/marketing/router.py::require_module('marketing')",
+    # §CORE-89 2026-12-15 — the OWNER extended the 2026-12-13 finance ruling to VENDOR PAYABLES on a
+    # card put to him by access-probe run 350. All 21 payables operations had no gate of any kind:
+    # the module shipped no `authorization` parameter, no `Depends(...)` and no gate vocabulary in
+    # any of its 16 files, which is why §CORE-80's sweep passed it by — that change REPLACED
+    # `require_org`, and there was none here to replace. Declared on the APIRouter so reads, writes
+    # and a route written tomorrow all inherit it. It asks `stand_down` (no payables path is declared
+    # public and none is a cron entrypoint, both measured, so it never fires here — but a
+    # router-level gate that CANNOT ask is the §CORE-48/§CORE-70 defect, and the shared mechanism is
+    # what carries it).
+    "modules/payables/router.py::report_gates.require_finance_dependency()",
     "modules/pos/inventory_integrity_router.py::_pr._require_pos_access",
     "modules/pos/router.py::_require_pos_access",
     "modules/supply/router.py::require_module('supply_ordering')",
