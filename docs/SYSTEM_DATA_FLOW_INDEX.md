@@ -33485,6 +33485,82 @@ fact, one home, dereferenced — never copied) · §COMMCALC-49.10 (a feature is
 works for every tenant) · §CORE-25 (`lib/viewport.ts` — the same shape of fix on layout) ·
 §CORE-34/35/36 (the gate index that lists this lock) · §CORE-14 (the nav accent palette, untouched).
 
+### §CORE-15.7 A DROPDOWN ROW HAS TWO AUTHORS THAT CANNOT SEE EACH OTHER (owner report 2026-12-14)
+
+Owner, in his own words: *"for all drop down menus the rows to be selected are showing white font on
+white background cannot see anything, fix"*.
+
+**The instance.** Open any `<select>` on the dark theme and the list of choices was unreadable.
+
+**The mechanism, measured rather than guessed.** A row in an open select has **two authors**. Its
+TEXT comes from this stylesheet, inherited from the `<select>` — `.select` gives it `var(--text)`,
+which is `#ffffff` on the dark theme. Its BACKGROUND is painted by the **browser** from the system
+palette, which knew nothing about `data-theme` because nothing in this app declared `color-scheme`.
+Both authors were individually correct and the result was white on white.
+`getComputedStyle(option)` in a real Chromium, against the real `globals.css`:
+
+| theme | option colour | option background | `color-scheme` |
+|---|---|---|---|
+| light (before) | `rgb(15,23,42)` | `rgba(0,0,0,0)` → UA white | `normal` |
+| dark (before) | `rgb(255,255,255)` | `rgba(0,0,0,0)` → **UA white** | `normal` |
+| light (after) | `rgb(15,23,42)` | `rgb(255,255,255)` | `light` |
+| dark (after) | `rgb(255,255,255)` | `rgb(13,14,17)` | `dark` |
+
+The sidebar's **Period** picker was worse: its select carries near-white text to read on the navy
+rail, so its rows were white-on-white on **both** themes.
+
+**The class, not the instance.** This is §CORE-15.5 / §H one step further out — "who decides a row's
+colour" — and it covers **788 `<select>` elements**. The codebase held **zero** `option` or
+`optgroup` rules and **zero** `color-scheme` declarations. One dropdown had already been repaired
+privately: `layout.tsx` spelled `color: 'var(--c-fg-0f172a)'` on its own `<option>` elements — the
+1-of-788 patch the house forbids, which would have to be copied 787 times. It is **removed** here.
+
+**The fix is the mechanism.** Two declarations, in the one home the tokens already live in:
+
+- `color-scheme: light` / `color-scheme: dark` in the two theme blocks of `globals.css`, which is the
+  only way to tell the browser which palette to paint an option list, a scrollbar, a date picker or
+  an autofilled field with. One per theme, nowhere else.
+- One **element-level** `option, optgroup` rule taking `background-color: var(--surface)` and
+  `color: var(--text)`. An element selector on purpose: 788 call sites cannot each be asked to opt
+  in, and the rule reaches a select whatever class or inline style it carries.
+
+**The siblings, checked in the same change.** Three components draw their own
+`<li role="option">` rows instead of a native select (`CheckboxDropdown`, `EntityPicker`,
+`planMatch`). They already answered correctly — house token for the panel, inheritance for the row —
+and J5/J6 now hold them to it. Six of their colour reads named `--text1`, which **nothing defines**
+(§CORE-15.6), so those declarations painted nothing; they are fixed to `--text` and the shrink-only
+register goes **59 → 53**.
+
+**One home for the readability bar.** Adding a contrast check here would have been the **third**
+private copy of the WCAG formula, and the two existing copies had already **drifted** at the channel
+break (`0.03928` in `prove_theme_tokens.mjs`, `0.04045` in `prove_nav_accents.mjs`). It is now
+`theme_palette.contrast` / `lum` / `AA`, and both proofs dereference it instead of restating it.
+
+**Locked so it cannot un-wire.** New **§J** in `prove_theme_tokens.mjs` (no new CI job — it rides the
+existing *Dark theme lock*): J1/J2 one element-level rule that spells no colour of its own, J3 both
+its tokens defined for both themes, J3l/J3d the row clears WCAG AA computed from the **real**
+stylesheet in each theme, J4 no page may spell a row colour again, J5/J6 the custom listboxes answer
+the same way and are really looked at, J7/J8 `color-scheme` declared once per theme and nowhere else.
+Five negative controls, including the exact `layout.tsx` line and a fresh-built regex per file,
+because a `/g` regex carries `lastIndex` (the §I-G2 lesson — and J6 was caught by it mid-build,
+reporting 1 listbox where there are 3).
+
+**Not per-tenant.** A theme token is a POLICY, not a tenant's vocabulary, so this is the house-default
+case §COMMCALC-49.10 explicitly permits: the same two declarations serve every tenant, and nothing
+here reads an org.
+
+Files: `frontend/src/app/globals.css`, `frontend/theme_palette.mjs`,
+`frontend/prove_theme_tokens.mjs`, `frontend/prove_nav_accents.mjs`,
+`frontend/theme_undefined_token_pending.txt`, `frontend/src/app/(platform)/layout.tsx`,
+`frontend/src/components/CheckboxDropdown.tsx`, `frontend/src/components/EntityPicker.tsx`,
+`frontend/src/app/(platform)/commcalc/_lib/planMatch.tsx`. No migration.
+
+**Cross-references:** §CORE-15 (the theme home this extends — not a sibling mechanism) ·
+§CORE-15.5 / §H (the same question for a table row) · §CORE-15.6 (the undefined tokens this shrinks) ·
+§CORE-14 (the nav accent palette, whose contrast bar is now shared) · §19.18 (one fact, one home,
+dereferenced — never copied) · §COMMCALC-49.10 (house default for a policy, never for a vocabulary) ·
+§CORE-34/35/36 (the gate index that lists this lock).
+
 ## §COMMCALC-11. AN INVISIBLE HUMAN CHECK IS STILL A CHECK (owner report 2026-10-15)
 
 Owner, in his own words, after declaring the UPS reporting-portal login: *"it has been over 5 minutes
