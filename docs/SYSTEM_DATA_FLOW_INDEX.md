@@ -69479,6 +69479,23 @@ tenant's own words. An empty roster echoes the pick rather than answering from a
 vocabulary (directive 2026-10-30), and a spelling no option binds survives verbatim, so nothing a page
 can show becomes unfilterable.
 
+### The same people, by the identifier a report may be keyed on
+
+★ **A NAME COMPARED WITH AN `employee_id` MATCHES NOTHING** ★ The pick's `reps` are NAMES — the
+roster's and the feed's own spellings of them (§CORE-86). Most reports print a person's name and match
+on exactly that. A few are keyed on the id: `/crm/reports`' Rep Activity tab prints that column
+verbatim. A Manager control offered there would have been SILENT, which is worse than one that is
+absent, and silence is indistinguishable from "this manager's people did nothing".
+
+`core.scope.reporting_employee_ids` already returns the ids and the fold was discarding them, so
+`manager_entry` now carries `rep_ids` beside `reps`, from the same bounded people set — **never
+alias-expanded**, because an alias is a spelling of a NAME and an id has exactly one spelling. In the
+browser `ManagerReach.repIds` carries them and `applyManagerPick` fills
+`StandardFilterValue.repKeys` with the names AND the ids: **`repKeys` is to `reps` exactly what
+`storeKeys` is to `stores`**, read the same way, with `sel.reps.length` still the only thing that
+decides whether a people filter exists at all. `rowUnderManager` judges a `<ReportShell>` person
+column against both, for the same reason.
+
 ### Adopted with it
 
 Four reports that built their store and market pickers from their OWN report payload — and a picker
@@ -69491,6 +69508,29 @@ earned nothing is exactly the store the reader went looking for:
 | `/commcalc/tax-collected` | ditto over `data.stores`; its drill-down panels narrow to the filtered rows, so they follow untaught |
 | `/accounts/trends` | market + store chip rows built from four payloads' `stores` |
 | `/accounts/residual-per-sub` | ditto over one payload's |
+| `/commcalc/sales-recon` | one store at a time, from this report's own rows; its salesperson column was not filterable at all |
+| `/commcalc/targets/report-cards` | no filter of any kind — on a tenant with thirty assigned managers the reader scrolled to find one |
+| `/crm/reports` (Rep Activity tab) | none; the one report whose person column holds an `employee_id` |
+
+`/commcalc/targets/report-cards` is where the control belongs most: the pick **names a card** (its ids
+are `employee_id`, the cards' own key) rather than being resolved into stores first, and a store pick
+keeps the card of the manager accountable for that store. Nothing is re-fetched and the server's bound
+is untouched, so the filter can only ever hide a card the caller may already see. On `/crm/reports`
+the bar is rendered on the Rep Activity tab ALONE — Conversion is per STAGE and Source per SOURCE,
+with no store, market or person dimension, and a control that cannot change what is on screen must not
+be offered. On `/commcalc/sales-recon` a tab change no longer silently clears the reader's pick: the
+old `<select>` gave no reason for an empty table, while the shared bar states every active filter and
+carries its own Clear, so dropping the pick behind them would now contradict the screen.
+
+**HONESTLY NOT ADOPTED, with the reason stated rather than left to the next reader:**
+
+| report | why not |
+|---|---|
+| `/accounts/inventory`, `/accounts/recon` | both say in their own text that they are server-folded and deliberately NOT narrowed, and `harness_batch23_drilldown.py` §G fails the build in both directions off that text. Their controls are override inputs and a save; a browser filter would make an editable grid disagree with its own total. |
+| `/commcalc/exec` (Owner Overview) | carries no filter control at all — every figure is the server's own fold over the whole month — and `harness_batch17_drilldown.py` §F fails the build if `lib/drill-narrow` appears there. |
+| `/commcalc/sales-analyzer` | its tiles read `data.totals`, the server's fold over the whole period. Its own comment says that the strip and the tables describing different populations under a filter is a REPORTED defect, not one a drill-down may paper over. |
+| `/commcalc/bill-payments` | its store filter is a single typed value sent as `?store=`; a manager covers many stores, so the endpoint must accept a list first — a backend change, not a frontend adoption. |
+| `/pos/w9-status` | wholesale customers: no store, rep or market dimension (already excluded by §CORE-86). |
 
 Each now holds the WHOLE `StandardFilterValue` in one piece of state. A page that rebuilds it per
 render from the dimensions it reads itself drops every other dimension, the Manager pick included —
