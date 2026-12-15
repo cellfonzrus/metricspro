@@ -2714,7 +2714,11 @@ FACTS: dict[str, dict] = {
             # vocabulary (`statement_filter.store_filter_keys`) to stamp each row's
             # `filter_keys`, so the shared filter bar's roster spelling binds a row this
             # report spells differently. A READ of strings; no figure passes through it.
-            'app/modules/commcalc/router.py': ('_gp_sf', '_gp_sfk', '_sf', '_sf_peer', 'resolve_store_matcher', 'unbound_spellings'),
+            # `_stmt_filter` since 2026-12-15 (§COMMCALC-126): the store / employee summary's target
+            # columns bind the store SPELLING bridge (`store_filter_keys`) so a row keyed on the
+            # feed's words reads the goal saved under the roster's. A binding of this module, not a
+            # second answer to which spellings are one store.
+            'app/modules/commcalc/router.py': ('_gp_sf', '_gp_sfk', '_sf', '_sf_peer', '_stmt_filter', 'resolve_store_matcher', 'unbound_spellings'),
         },
     },
     'relation_schema': {
@@ -2864,6 +2868,10 @@ FACTS: dict[str, dict] = {
         "callers": {
             'app/modules/commcalc/annual_goal.py': ('_targets_engine',),
             'app/modules/commcalc/router.py': ('_te', 'targets_engine'),
+            # §COMMCALC-126 — the store / employee summary's "how far from target" columns. It asks
+            # the axis for the UNIT a goal is declared in and `rate_to_close` for what is still owed;
+            # it names no category and performs no subtraction of its own.
+            'app/modules/commcalc/summary_targets.py': ('_te',),
             'app/modules/commcalc/targets_drilldown.py': ('_te',),
             'app/modules/storevisit/visit_plan_router.py': ('_te',),
         },

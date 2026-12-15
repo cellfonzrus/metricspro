@@ -7,6 +7,11 @@ import { api, fmt, getActiveOrg, localToday } from '@/lib/client'
 import { usePeriod } from '@/lib/period-context'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
+// THE TARGET COLUMNS AND THE BOX COLUMN's two rules, in one pure home (§COMMCALC-126).
+import {
+  boxDeclarationFitsNothing, boxValue, boxesAreDeclared, targetCell,
+  type BoxVocabulary, type TargetsPayload,
+} from '@/lib/summary-targets'
 import type { StoreOpt } from '@/lib/market-store-cascade'
 import DataGrid from '@/components/DataGrid'
 import ReportExportBar, { type ExportColumn } from '@/components/ReportExportBar'
@@ -94,6 +99,11 @@ export default function ExecMtdPage() {
   // header below, so an org with no preset/override renders byte-identical to before.
   const { colLabel, bannerOn, reload: reloadLabels, pos } = useReportLabels()
   const [fresh, setFresh] = useState<any>(null)   // per-feed data freshness — surfaces a stalled ingest
+  // ★ THE TARGET COLUMNS (owner ask 2026-12-15, §COMMCALC-126) ★ — fetched SEPARATELY from the counts
+  // on purpose. The counts are a hot read and the goals an expensive one, so the table still paints
+  // while the goals are in flight or unavailable, and the target columns then say they could not be
+  // measured instead of reading as "nothing to go".
+  const [tgt, setTgt] = useState<TargetsPayload | null>(null)
   // RULE FIVE standardized filters — one StandardFilterValue (store(s) / market(s) / rep(s)), applied
   // SERVER-SIDE. `period` is NOT part of it here: this page follows the global period selector in the
   // app header (usePeriod), and a second month control in the bar would give the user two competing
@@ -123,6 +133,23 @@ export default function ExecMtdPage() {
       .then(setData).catch((e) => setErr(String(e?.message || e))).finally(() => setLoading(false))
   }, [period, selStores, selMarkets, selReps, dFrom, dTo])
   useEffect(() => { load() }, [load])
+
+  // The goals for the SAME selection the counts were read for (the day range excepted: a target is a
+  // month's figure, and a column that narrowed with the window would mean two things — see the
+  // endpoint's own `basis`). Failures are swallowed: `tgt` stays null and every target cell is an
+  // em-dash, which is what "not measured" looks like here.
+  useEffect(() => {
+    if (!period) return
+    let alive = true
+    const qs = new URLSearchParams()
+    qs.set('today', localToday())
+    selStores.forEach((x) => qs.append('stores', x))
+    selMarkets.forEach((x) => qs.append('markets', x))
+    selReps.forEach((x) => qs.append('reps', x))
+    api(`/api/v1/commcalc/exec-mtd/${encodeURIComponent(period)}/targets?${qs.toString()}${orgParam()}`)
+      .then((d) => { if (alive) setTgt(d) }).catch(() => { if (alive) setTgt(null) })
+    return () => { alive = false }
+  }, [period, selStores, selMarkets, selReps])
 
   // Data freshness — a stalled feed is why report numbers "freeze" on a date. Fetch once; show a banner
   // only when something is actually stale, so a healthy tenant sees nothing.
@@ -165,6 +192,14 @@ export default function ExecMtdPage() {
   const hasFilter = selStores.length > 0 || selMarkets.length > 0 || selReps.length > 0 || !!dFrom || !!dTo
   const clearFilters = () => setFilt(emptyStandardFilter())
   const src = data?.source || {}
+
+  // ONE ROW'S GOAL, AND WHETHER A BOX MAY BE COUNTED AT ALL — both asked of `lib/summary-targets`,
+  // the pure home proven by `prove_summary_targets.mjs`, so neither rule is re-stated per screen.
+  // `tgtCell`'s first argument is the LABEL KEY of the table being built, never the tab on screen:
+  // the export renders BOTH sheets in one pass.
+  const tgtCell = useCallback((which: string, label: unknown, cat: string) =>
+    targetCell(tgt, which, label, cat, period), [tgt, period])
+  const boxVocab: BoxVocabulary | null = data?.box_vocabulary || null
 
   const active = tab === 'location' ? data?.by_location : data?.by_employee
   const labelKey = tab === 'location' ? 'store' : 'employee'
@@ -235,6 +270,12 @@ export default function ExecMtdPage() {
   // the grid and the Excel/PDF sheets can never disagree on a header.
   const cols = (lk: string): ExportColumn[] => [
     { header: lk === 'store' ? 'Store' : 'Employee', field: lk, role: lk === 'store' ? 'store' : 'rep', get: (r) => r[lk] },
+    // ★ TOTAL BOXES (owner ask 2026-12-15, §COMMCALC-126) ★ — the device units sold, from the same
+    // shared cell pass every other box figure on the platform is rolled up from, gated on THIS
+    // company's own declaration. A company that has declared no box vocabulary reads an em-dash and
+    // the banner above says so: a 0 there would read as "this store sold no phones".
+    { header: colLabel('boxes', 'Total Boxes'), field: 'boxes', type: 'number',
+      get: (r) => boxValue(boxVocab, r.boxes) },
     { header: colLabel('total_activation', 'Total Activation'), field: 'total_activation', type: 'number', get: (r) => r.total_activation },
     { header: colLabel('activation', 'Activation'), field: 'activation', type: 'number', get: (r) => r.activation },
     { header: colLabel('port', 'Port'), field: 'port', type: 'number', get: (r) => r.port },
@@ -261,6 +302,21 @@ export default function ExecMtdPage() {
     { header: colLabel('setup_fee_dealer_share', 'Dealer share'), field: 'setup_fee_dealer_share', money: true, get: (r) => r.setup_fee_dealer_share },
     { header: colLabel('setup_fee_employee_pay', 'Employee pay'), field: 'setup_fee_employee_pay', money: true, get: (r) => r.setup_fee_employee_pay },
     { header: colLabel('acc_plus_setup', 'Acc.+Set-up (target basis)'), field: 'acc_plus_setup', money: true, get: (r) => r.acc_plus_setup },
+    // ★ HOW FAR THIS ROW IS FROM ITS OWN TARGET (owner ask 2026-12-15, §COMMCALC-126) ★
+    // A store's goal is its own; a PERSON's is their share of their store's goal, apportioned by the
+    // share of its published scheduled hours they hold (§COMMCALC-89/92) — never the store's figure
+    // pinned onto everybody, which is what makes a 30-hour and a 100-hour rep read identically.
+    // Both come from the targets endpoint; this page joins, derives and subtracts nothing.
+    // A NULL IS A NULL: no goal, or nobody the schedule could measure, prints an em-dash — a 0
+    // would read as "on target" for a person nobody has set a target for.
+    { header: colLabel('target_activations', 'Activation Target'), field: 'target_activations', type: 'number',
+      get: (r) => tgtCell(lk, r[lk], 'activations')?.goal ?? null },
+    { header: colLabel('to_go_activations', 'Activations To Go'), field: 'to_go_activations', type: 'number',
+      get: (r) => tgtCell(lk, r[lk], 'activations')?.need ?? null },
+    { header: colLabel('target_accessories', 'Accessory Target'), field: 'target_accessories', money: true,
+      get: (r) => tgtCell(lk, r[lk], 'accessories')?.goal ?? null },
+    { header: colLabel('to_go_accessories', 'Accessory $ To Go'), field: 'to_go_accessories', money: true,
+      get: (r) => tgtCell(lk, r[lk], 'accessories')?.need ?? null },
   ]
   // CLICK-A-HEADER SORT (owner 2026-08-10) — the same shared primitive <ReportShell> reports use, so a
   // hand-rolled table behaves identically. Column keys come from `cols(...)` (the export definition), so
@@ -277,6 +333,18 @@ export default function ExecMtdPage() {
   // FIELD (not header text) so a relabeled column (mig 945 carrier presets / tenant overrides)
   // keeps its tooltip.
   const HEADER_TIPS: Record<string, string> = {
+    boxes: 'Device units sold — the same box count the Sales Report, peer comparison and the targets '
+      + 'box metric use, counted against the departments or categories THIS company has declared as its '
+      + 'boxes. “—” means this company has declared no box vocabulary yet, so nothing can be identified.',
+    target_activations: 'On the store tab, the store’s own monthly activation goal. On the employee tab, '
+      + 'that person’s share of their store’s goal, apportioned by the share of its published scheduled '
+      + 'hours they hold. “—” means no goal is saved, or the schedule holds no hours for that person.',
+    to_go_activations: 'Goal less what has been achieved MONTH-TO-DATE — it does not narrow with a day '
+      + 'range, because a target is a month’s figure. 0 means the goal is met; “—” means there is no goal '
+      + 'to go towards. The TOTAL row sums what these stores still owe (a store already over target adds 0).',
+    target_accessories: 'The accessory goal, on the same basis as the activation target beside it.',
+    to_go_accessories: 'Accessory goal less the month-to-date achievement, on the accessory basis the '
+      + 'Accessory Targets page measures (accessory $ + device set-up fee).',
     acc_sales: 'Accessory sales revenue ONLY — the device set-up fee is excluded (it is a separate pay item). Same number as the Sales Report.',
     setup_fee: 'Device set-up fee sold. A separate pay item, so it is NOT in Acc. Sales — but it DOES count toward the accessory target.',
     acc_plus_setup: 'Accessory sales + device set-up fee = the basis the Accessory Targets page measures achieved vs target on. THIS is the number to compare with that page.',
@@ -402,6 +470,46 @@ export default function ExecMtdPage() {
                 {' '}· tables, totals and exports all follow the range.</>
             )}
           </span>
+        </div>
+      )}
+
+      {/* ★ WHAT THE BOX COLUMN RESTS ON (§COMMCALC-126) ★ — a company that has declared no box
+          vocabulary identifies no boxes, and the column is an em-dash rather than a 0 (owner
+          directive 2026-10-30: zero is a plausible-looking wrong answer). The banner names where the
+          declaration is made, because a warning that cannot be acted on is noise (§COMMCALC-99). */}
+      {!boxesAreDeclared(boxVocab) && (
+        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--warn)', fontSize: 13 }}>
+          <b>Total Boxes cannot be measured for this company yet.</b> Nothing has been declared as a box,
+          so no sale line can be identified as one — the column shows “—” rather than 0, because this
+          company may well have sold phones. Declare which {boxVocab?.field === 'department' || !boxVocab?.field ? 'POS departments' : `${boxVocab.field} values`}
+          {' '}count as a box under <ScreenLink to="sales_report_settings" />.
+        </div>
+      )}
+      {/* ★ A DECLARATION THAT EXISTS AND FITS NOTHING (§COMMCALC-115) ★ — presence of a mapping is
+          not evidence it works, and this is the shape in which that defect hid for months: a
+          confident zero on a month that plainly had sales. The measured fit is on the mapping screen. */}
+      {boxDeclarationFitsNothing(boxVocab, total?.boxes, src.feed_rows ?? src.raw_rows) && (
+        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--warn)', fontSize: 13 }}>
+          <b>No sale line was identified as a box this month</b>, although this month has sales. The
+          {' '}{boxVocab?.field || 'department'} values declared as boxes
+          {boxVocab?.values?.length ? ` (${boxVocab.values.join(', ')})` : ''} may not be how this
+          company&rsquo;s feed names its devices — check what the mapping actually matches under
+          {' '}<ScreenLink to="sales_report_settings" />.
+        </div>
+      )}
+
+      {boxVocab && boxVocab.refused && (
+        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--warn)', fontSize: 13 }}>
+          <b>The box mapping for this company was refused</b>, so boxes are being counted the default way
+          (the POS department matched exactly): {boxVocab.refused}
+        </div>
+      )}
+
+      {/* THE TARGET COLUMNS COULD NOT BE READ. Said plainly, because empty target cells and "nothing
+          left to do" look identical in a table. */}
+      {tgt?.degraded && (
+        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--warn)', fontSize: 13 }}>
+          <b>Targets unavailable.</b> {tgt.degraded_reason}
         </div>
       )}
 
