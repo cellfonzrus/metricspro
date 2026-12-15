@@ -414,6 +414,10 @@ def unattended_code_source(row, *, has_mailbox):
     2026-10-30 rule). Fails CLOSED: anything it cannot read is "no source", said out loud.
     """
     row = row if isinstance(row, dict) else {}
+    # WAS A SECOND FACTOR ASKED FOR AT ALL? Derived HERE, from the same two row facts the source is
+    # derived from, and carried on every answer — so `unattended_signin_plan` can tell "no code
+    # needed" from "a code was expected and none can be read" without a second copy of these tests.
+    asked = bool(row.get("oob_enabled") or row.get("totp_secret") or row.get("has_totp"))
     secret_known = "totp_secret" in row
     secret = str(row.get("totp_secret") or "").strip()
     bad_secret = ""
@@ -421,7 +425,7 @@ def unattended_code_source(row, *, has_mailbox):
         try:
             from app.modules.commcalc import portal_totp as _totp
             _totp.normalize_secret(secret)
-            return {"source": "authenticator",
+            return {"asked": asked, "source": "authenticator",
                     "why": "this login's own authenticator secret answers the second factor"}
         except Exception as e:
             # NEVER quotes the secret — portal_totp.TotpError is written to be operator-safe.
@@ -430,7 +434,7 @@ def unattended_code_source(row, *, has_mailbox):
         # A SURFACE only ever sees `has_totp`: the secret itself is stripped before a row leaves the
         # API (router._SOURCE_SECRETS), so shape cannot be re-checked here. "Configured" is the most
         # that side can know, and it is the same answer the server reaches with the secret in hand.
-        return {"source": "authenticator",
+        return {"asked": asked, "source": "authenticator",
                 "why": "this login's own authenticator secret answers the second factor"}
 
     if row.get("oob_enabled"):
@@ -441,17 +445,64 @@ def unattended_code_source(row, *, has_mailbox):
                        bad_secret.rstrip() if bad_secret.rstrip().endswith(".")
                        else "%s. So the code is read from the tenant's ingestion mailbox instead."
                        % bad_secret.rstrip())
-            return {"source": "mailbox", "why": why}
-        return {"source": None,
+            return {"asked": asked, "source": "mailbox", "why": why}
+        return {"asked": asked, "source": None,
                 "why": ("unattended login is on for this login, but this organisation has no "
                         "ingestion mailbox configured (Data Imports \u2192 Email imports), so there "
                         "is nowhere to read the code from")}
     if bad_secret:
-        return {"source": None, "why": bad_secret}
-    return {"source": None,
+        return {"asked": asked, "source": None, "why": bad_secret}
+    return {"asked": asked, "source": None,
             "why": ("this login has no unattended second factor: save its authenticator secret, or "
                     "turn on reading the code from the ingestion mailbox")}
 
+
+
+def unattended_signin_plan(row, *, has_mailbox):
+    """MAY AN UNATTENDED SIGN-IN BE TRIED AT ALL, and will it need a code? → {attempt, code_source, why}
+
+    OWNER DIRECTIVE 2026-12-10, of a portal that simply has no second factor: *"cant we not do live
+    login as tehre is no 2fa for this it is asimpole login"*. He was right, and the thing in the way
+    was one guard.
+
+    THE CLASS — ONE ABSENCE, TWO FACTS, the same shape as §CORE-17.3i and the three siblings in this
+    family. "This login has no code source saved" was read as "this login cannot sign in", when for a
+    portal that never challenges it means "no code is needed". `login_unattended` already returns the
+    session when the portal does not challenge; nothing but the pre-flight refusal stood in front of
+    it.
+
+    WHY THIS IS NOT A THIRD VALUE OF `unattended_code_source`. That function answers *where does the
+    CODE come from*, and `None` is the honest answer when there is no code to fetch — a surface that
+    says "no second factor configured" is still right. Folding "may we try?" into it would make one
+    value mean two things, which is the defect above wearing the fix's name. So this is a separate
+    answer that DEREFERENCES it and holds no copy of its rules.
+
+    THE RULE:
+      · a code source exists → try, through that source;
+      · NO code source and the operator never asked for one → TRY, with no code source. The portal
+        may still challenge, and then a human is needed — which is exactly what the caller reports;
+      · NO code source and the operator DID ask for one (the mailbox flag is on, or a secret is
+        stored but unreadable) → DO NOT TRY. That login is misconfigured rather than second-factor
+        free, and spending an attempt on it is the account-lockout risk the original guard existed to
+        avoid. This half is deliberately not relaxed.
+
+    PURE. `has_mailbox` is the tenant's own fact and a REQUIRED argument — a caller that has not
+    asked the org must not be able to answer (the 2026-10-30 rule).
+    """
+    pick = unattended_code_source(row, has_mailbox=has_mailbox)
+    src = pick.get("source")
+    if src:
+        return {"attempt": True, "code_source": src, "why": pick.get("why", "")}
+    # DID THE OPERATOR ASK FOR A SECOND FACTOR? Read off the code-source answer, which states it:
+    # re-deriving it here would be the second copy this split exists to avoid.
+    if pick.get("asked"):
+        return {"attempt": False, "code_source": None,
+                "why": pick.get("why", "") or ("this login expects a second factor and no source for "
+                                               "its code could be read")}
+    return {"attempt": True, "code_source": None,
+            "why": ("no second factor is configured for this login and none was asked for, so a "
+                    "plain sign-in is tried; the portal may still challenge, and a human is needed "
+                    "if it does")}
 
 
 def live_login_offered(sc, portal_url=None):
