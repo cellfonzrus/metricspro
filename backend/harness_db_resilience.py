@@ -2209,7 +2209,13 @@ _all_routes = _flatten_routes(real_app.routes)
 # endpoints and the pin below is 1904, MEASURED on the merged tree by importing app.main —
 # not 1903 + 1, because arithmetic on two pins is exactly how a pin ends up right about a
 # number and wrong about the tree.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1904"))
+# 1905 since 2026-12-15 (§COMMCALC-125): +1 route, `GET /commcalc/exec-mtd/{period}/targets` — the
+# store / employee summary's target columns, gated by `require_org` like every other commcalc read,
+# DISPLAY-ONLY (it writes nothing and no stored figure can move: every number in it is a dereference
+# of `/targets/{period}/summary` and `targets_engine.rate_to_close`). Verified the house way — `git
+# diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly that one addition and
+# nothing removed.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1905"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

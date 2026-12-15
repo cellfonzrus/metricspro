@@ -1257,6 +1257,16 @@ on:
       # either must not be able to skip the job.
       - "backend/harness_store_summary_goal.py"
       - "frontend/src/lib/store-summary.ts"
+      # index §COMMCALC-126 — TOTAL BOXES AND HOW FAR FROM TARGET on the store / employee summary.
+      # The locks name THEMSELVES and their homes for the same §13e reason as the lines above: §E of
+      # the harness and §F of the proof are UN-WIRE locks reading the cell pass and the report page's
+      # own source, so a change to either must not be able to skip the job.
+      - "backend/harness_store_employee_summary.py"
+      - "backend/app/modules/commcalc/summary_targets.py"
+      - "backend/app/modules/commcalc/device_vocabulary.py"
+      - "frontend/prove_summary_targets.mjs"
+      - "frontend/src/lib/summary-targets.ts"
+      - "frontend/src/app/(platform)/commcalc/exec/mtd/page.tsx"
       - "frontend/src/app/(platform)/commcalc/targets/page.tsx"
       - "frontend/src/lib/__tests__/store-summary-goal.test.ts"
       # index §CORE-03 — WHICH STORED COLUMNS HOLD A CREDENTIAL. The lock names ITSELF and its home
@@ -4663,6 +4673,46 @@ jobs:
       # run by the frontend vitest job, which is the only one that installs node_modules. A second
       # step here would run them in a job that has no npm — exactly how §COMMCALC-93's job first
       # went red.
+
+  # ── TOTAL BOXES, AND HOW FAR FROM TARGET (index §COMMCALC-126) ──────────────────────────────────
+  # The box count on the store / employee summary is rolled up from the ONE shared sales cell pass,
+  # whose box gate used to be its own narrower `department in <values>` test — so a company whose
+  # devices are named in a `>>` category path read ZERO boxes in silence, in that report AND in every
+  # other surface rolled up from the same cell. This job fails the build if that second test comes
+  # back, if the gate stops being dereferenced, or if the "how far from target" figure stops being
+  # `targets_engine.rate_to_close`. Stdlib only, DB-free.
+  store-and-employee-summary:
+    name: Total boxes and how far from target (one gate, one subtraction)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
+      # This proof drives the REAL `_exec_mtd` over a fake client, so it imports the commcalc router
+      # and therefore fastapi. A no-deps job would die with ModuleNotFoundError before check one —
+      # `harness_ci_pipefail_lock.py` fails the build for exactly that, and did for this job.
+      - name: install
+        working-directory: backend
+        run: pip install -r requirements.txt
+      - name: Run the store/employee summary proof (boxes reach both tabs and agree between them, each company is measured against ITS OWN declared gate, nothing declared reads as not-declared and never as zero, a store's 'to go' is carried from the targets report and a person's is rate_to_close over their apportioned goal, a person at two stores is subtracted once, an undeclared category is refused by name, plus the un-wire locks and their negative controls - index COMMCALC-126)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_store_employee_summary.py | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  store-and-employee-summary-display:
+    # The display half of §COMMCALC-126: a cell that prints 0 for a figure nobody measured, or a row
+    # that picks up somebody else's goal, is the same defect in a different costume. Drives the REAL
+    # `src/lib/summary-targets.ts` through `ts_import.mjs` and then reads the report page's own
+    # source, so neither the page nor another page can grow a second copy of either rule.
+    name: Summary targets display proof (absent is absent, and a row finds its own goal)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the summary-targets proof (a row finds its goal by its own label through the server's spelling bridges; the TOTAL row reads the published roll-up; the LABEL KEY picks the book so the export's two sheets cannot swap; no goal / no measurement / a failed read / a stale month are all null; nothing declared states no box count; a declaration that fits nothing is surfaced; negative controls)
+        working-directory: frontend
+        run: node prove_summary_targets.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   # ── ONE HOME FOR "HOW MANY WILL SELL NEXT" (index §COMMCALC-49) ─────────────────────────────────
   # The velocity/horizon projection and the "is this sale line a device" test were each written TWICE

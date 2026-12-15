@@ -33145,6 +33145,15 @@ def _sales_cell_agg(rows, acfg, exec_cfg=None, store_key=None, tender_cfg=None, 
     # cell below is byte-identical; the device sets only EXTEND a cell, they never move a unit out of the
     # class sets every other surface reads.
     _unit_dev = _lc.unit_devices(rows, _units, line_rules)
+    # THE BOX GATE, bound once from THIS company's own declaration (§COMMCALC-126). Both halves come
+    # off the one `_accessory_config` read the caller already made — the VALUES (the company's own
+    # words, house fallback applied at that one home so every existing box count is byte-identical)
+    # and the FIELD/OP they are matched on (platform column names, which is why they may carry a
+    # house resolution while the values may not — owner directive 2026-10-30 draws exactly that line).
+    _box_test = _devvocab.box_line_test(
+        (acfg.get('box_departments') if acfg else None) or _BOX_DEPTS,
+        field=((acfg.get('box_gate_field') if acfg else None) or _devvocab.HOUSE_GATE_FIELD),
+        op=((acfg.get('box_gate_op') if acfg else None) or _devvocab.HOUSE_GATE_OP))
     agg = {}
     for _ri, r in enumerate(rows):
         # ── THE canonical skip rules — shared by all three (was three slightly different predicates).
@@ -33274,10 +33283,22 @@ def _sales_cell_agg(rows, acfg, exec_cfg=None, store_key=None, tender_cfg=None, 
             a['setup_fee_rev'] += ext
         elif _is_accessory(dept, r.get('category'), r.get('product_desc'), acfg):
             a['accessory_rev'] += ext
-        # Targets extension metrics. BOX departments are now CONFIG-DRIVEN (mig 218; acfg['box_departments'],
+        # Targets extension metrics. BOX departments are CONFIG-DRIVEN (mig 218; acfg['box_departments'],
         # default = _BOX_DEPTS → house byte-identical) so boxes count correctly for non-Boost tenants across
         # every surface that shares this aggregation (Sales Report / conversion / Productivity / Review).
-        if dept in (acfg.get('box_departments') or _BOX_DEPTS):
+        #
+        # ★ AND THE GATE IS ASKED OF ITS ONE HOME (§COMMCALC-126) ★ — this line was `dept in <values>`,
+        # a second and narrower field extractor beside `device_vocabulary`'s, which has owned the whole
+        # declaration since §COMMCALC-115: WHICH FIELD carries a company's device signal is half of it.
+        # A company whose devices are named in a `>>` category path (measured live 2026-12-09: 57,153
+        # rows under ONE department value, 3,805 real phone lines worth $3,854,265.89) matched NOTHING
+        # here and read zero boxes in silence — and because every box figure on the platform is rolled
+        # up from this one cell, that silence reached the Sales Report box count, peer comparison,
+        # product mix, the targets `box` metric and marketing actuals together. Dereferencing the gate
+        # fixes the class for all of them (owner directive 2026-09-20). The predicate is bound ONCE
+        # above the loop, so a company gating on `department`/`equals` — every company until one says
+        # otherwise — counts byte-identically to before.
+        if _box_test(r):
             a['box_count'] += 1
             # …and remember WHICH sale it was, so the bucket addition below can tell a sale that
             # already has a box from one that has none. See the note on `_bcb`.
@@ -37720,6 +37741,11 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
         # NOTE (n3): by_store dicts also gain a '_name' key (the raw display spelling) set in the loop
         # below — a metric sentinel, NOT a bucket. Any future code iterating these dicts must skip '_name'.
         return {'activation': 0, 'port': 0, 'byod': 0, 'upgrade': 0, 'total_phones': 0,
+                # TOTAL BOXES (owner ask 2026-12-15, §COMMCALC-126) — the `box_count` the shared cell
+                # pass has carried since mig 218, rolled up here for the first time. A SECOND FACT
+                # beside the activation buckets, never a re-bucketing of them: a box is a device unit
+                # sold, an activation is a line activated, and one sale can be both or either.
+                'boxes': 0,
                 'tablet': 0, 'watch': 0, 'home_internet': 0, 'edge': 0,
                 'new_activation': 0, 'swap_excluded': 0, 'cross_bucket': 0,
                 'bill_qty': 0, 'bill_amt': 0.0, 'acc_sales': 0.0, 'setup_fee': 0.0,
@@ -37759,6 +37785,9 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
             d['swap_excluded'] += a.get('act_swap_excluded', 0) or 0
             d['cross_bucket'] += a.get('act_cross_bucket', 0) or 0
             d['total_phones'] += a['total_phones']
+            # A box lives in exactly one (store, rep, day) cell, so summing the cells is the store's
+            # total AND the person's total — which is why the two tabs cannot disagree about it.
+            d['boxes'] += int(a.get('box_count') or 0)
             d['bill_qty'] += a['bill_qty']
             d['bill_amt'] += a['bill_amt']
             d['acc_sales'] += a['accessory_rev']
@@ -37799,6 +37828,7 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
                 'total_activation': ta, 'activation': _pure_new, 'port': d['port'],
                 'byod': d['byod'], 'tablet': _tab, 'watch': _wat, 'home_internet': _hi, 'edge': _edge,
                 'upgrade': d['upgrade'], 'total_phones': d['total_phones'],
+                'boxes': d['boxes'],
                 # THE OWNER'S DENOMINATOR (ruling 2026-09-27), reported on the report he named it after:
                 # new activations = Total Activation less Upgrade, less the units an exclusion kind took
                 # out. `swap_excluded` says how many came out, so the subtraction is never invisible.
@@ -37850,7 +37880,7 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
     def _totals(rowset, label_key):
         t = {label_key: 'TOTAL'}
         for k in ('total_activation', 'activation', 'port', 'byod', 'tablet', 'watch', 'home_internet', 'edge',
-                  'upgrade', 'total_phones',
+                  'upgrade', 'total_phones', 'boxes',
                   'bill_payment_qty', 'amount', 'acc_sales',
                   'setup_fee', 'acc_plus_setup',
                   'activation_fee', 'total_protect'):
@@ -37969,6 +37999,22 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
         _landing_ex["classified"] = None
 
     return {'period': period, 'source': meta,
+            # ★ WHAT THE BOX COLUMN RESTS ON (§COMMCALC-126) ★ — the company's own declaration, the
+            # field it is matched on, and its BASIS. A company that has declared no box vocabulary
+            # reads `not_declared` and the surface says so, because a plausible-looking 0 reads as
+            # "this store sold no phones" (owner directive 2026-10-30) and a reader cannot tell the
+            # two apart from the number alone. `refused` is non-empty when the stored gate was not
+            # declarable, so a typo cannot look like a deliberate choice.
+            'box_vocabulary': {
+                'values': sorted(acfg.get('box_departments_declared') or ()) if acfg else [],
+                'matched_values': sorted(acfg.get('box_departments') or ()) if acfg else [],
+                'basis': (_devvocab.DECLARED if (acfg and (acfg.get('box_departments_declared') or ()))
+                          else _devvocab.NOT_DECLARED),
+                'field': (acfg.get('box_gate_field') if acfg else None) or _devvocab.HOUSE_GATE_FIELD,
+                'op': (acfg.get('box_gate_op') if acfg else None) or _devvocab.HOUSE_GATE_OP,
+                'refused': (acfg.get('box_gate_refused') if acfg else '') or '',
+                'message': (None if (acfg and (acfg.get('box_departments_declared') or ()))
+                            else _devvocab.NOT_DECLARED_MESSAGE)},
             'classification_gaps': _cls_gaps_ex,
             'metric_coverage': _metric_cov_ex,
             'landing': _landing_ex,
@@ -38043,6 +38089,86 @@ def exec_mtd(period: str, org_id: str = ORG_ID, today: str = "",
     # `apb` are ratios and get no panel (§CORE-17.3h). Attached HERE rather than inside `_exec_mtd`
     # because its five other callers have no screen to render a panel on.
     out["drilldown"] = _emdd.mtd_drilldowns(out)
+    return out
+
+
+@router.get("/exec-mtd/{period}/targets")
+async def exec_mtd_targets(period: str, org_id: str = ORG_ID, today: str = "",
+                           authorization: str = Header(default=""),
+                           stores: Optional[List[str]] = Query(default=None),
+                           markets: Optional[List[str]] = Query(default=None),
+                           reps: Optional[List[str]] = Query(default=None)):
+    """HOW FAR EACH STORE AND EACH PERSON IS FROM THEIR OWN TARGET, for the store / employee summary
+    columns (owner ask 2026-12-15, index §COMMCALC-126). DISPLAY-ONLY; reads, writes nothing.
+
+    ★ NOT A SECOND DERIVATION ★ (the duplicate-check gate). Every figure is a dereference:
+      · the store baseline, its month-to-date achievement and its `need` come from
+        `GET /targets/{period}/summary`, the one endpoint that owns them;
+      · each PERSON's goal comes from `_prod_person_targets`, which awaits that same endpoint and
+        reads the share `rep_target_breakdown` → `proportional_split` apportioned from the store's
+        baseline by that person's share of its published scheduled hours (§COMMCALC-89/92). The
+        productivity ranker already asks it exactly this way, so the two reports cannot disagree
+        about what somebody's target is;
+      · the subtraction is `targets_engine.rate_to_close`, through the pure `summary_targets`.
+    Nothing here apportions a goal, takes a share, sums hours or decides a unit.
+
+    ★ IT IS ITS OWN ENDPOINT, DELIBERATELY ★ — the counts come from `/exec-mtd/{period}`, which is a
+    hot read, and the targets summary is an expensive one. Keeping them apart means the table still
+    paints when the goals are slow or unavailable, and the target columns then say they could not be
+    measured rather than reading as "nothing to go" (a blank that looks like an answer is the class
+    the 2026-10-30 directive names).
+
+    `employee_keys` / `store_keys` are the SPELLING BRIDGES the browser joins on, so the join uses the
+    platform's own same-person and same-store answers instead of the page guessing that two spellings
+    are one row — the §COMMCALC-76.11 defect, where 84 rows named 40 people.
+
+    Filters and `today` take the same shape as `/exec-mtd/{period}` so both halves of one screen are
+    answering about the same selection. The DAY RANGE is deliberately absent: a target is a month's
+    figure (see `summary_targets.report`'s `basis`).
+    """
+    require_org(org_id)
+    from app.modules.account import statement_filter as _stmt_filter
+    from app.modules.commcalc import summary_targets as _summary_targets
+    client = sb()
+    _units = targets_engine.target_units(_target_catalog(client, org_id))
+    _summary, _people, _degraded = {}, {}, None
+    try:
+        _summary = await get_targets_summary(period=period, today=today or '', stores=stores,
+                                             markets=markets, reps=reps,
+                                             authorization=authorization, org_id=org_id)
+        _people = await _prod_person_targets(period, today, stores, markets, reps, authorization,
+                                             org_id, _rep_canon_map(client, org_id))
+    except Exception as e:                    # a report may not 500 over the goals half of itself
+        print(f"WARN exec-mtd targets read failed: {e}")
+        _degraded = ("The targets for this month could not be read, so these columns cannot be "
+                     "measured. The counts beside them are unaffected.")
+    try:
+        out = _summary_targets.report(_summary, _people, units=_units, degraded_reason=_degraded)
+    except ValueError as e:
+        # A category carrying a goal that this company has not declared cannot be measured against
+        # one. Said in the company's own words by the home that refused it, never silently dropped.
+        out = _summary_targets.report({}, {}, units=_units, degraded_reason=str(e))
+    # THE SPELLING BRIDGES, APPLIED HERE RATHER THAN HANDED TO THE BROWSER. A store is spelled one
+    # way on the roster and another in the feed (live, house org: *"1 S 60th St, Philadelphia"* on the
+    # roster, *"1 S 60th street"* in the rows — §58.10), and a person sells under aliases the company
+    # has declared are one person (§COMMCALC-90.8). Both answers already have homes; a page joining
+    # two payloads by guessing which strings match is the §COMMCALC-76.11 defect.
+    try:
+        _sp = {}
+        for _key, _keys in (_stmt_filter.store_filter_keys(client, org_id) or {}).items():
+            for _alias in (_keys or ()):
+                _sp[str(_alias).strip().upper()] = str(_key).strip().upper()
+        out['by_store'] = _summary_targets.bind_spellings(out['by_store'], _sp)
+    except Exception as e:
+        print(f"WARN exec-mtd targets store spelling bridge skipped: {e}")
+    try:
+        out['by_employee'] = _summary_targets.bind_spellings(
+            out['by_employee'],
+            {str(k).strip().upper(): str(v).strip().upper()
+             for k, v in (_rep_canon_map(client, org_id) or {}).items()})
+    except Exception as e:
+        print(f"WARN exec-mtd targets person spelling bridge skipped: {e}")
+    out['period'] = period
     return out
 
 
