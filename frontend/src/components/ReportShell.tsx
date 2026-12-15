@@ -15,7 +15,7 @@ import { useColumnResize, ResizeHandle } from '@/lib/col-resize'
 import { computeTotalRow, computeTotalScope, moneyText, isUnmeasured } from '@/lib/report-totals'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
 import { apiCached, LOOKUP } from '@/lib/cache'
-// WHICH MANAGER'S WORLD (owner directive 2026-12-14, §CORE-85) — the same control the shared
+// WHICH MANAGER'S WORLD (owner directive 2026-12-14, §CORE-86) — the same control the shared
 // <StandardFilterBar> renders, over the SAME fold. `lib/manager-filter` is the one home: this frame
 // has columns where the bar has declared accessors, and a second copy of "which stores is this
 // manager over" would answer the same pick differently on the two halves of the platform.

@@ -1521,7 +1521,7 @@ FACTS: dict[str, dict] = {
         # SNAPSHOT — written BY HAND, multi-line, never blessed (§50: `--bless` silently deleted 11
         # of 12 facts on 2026-10-04).
         "callers": {
-            # §CORE-85 — the Manager report filter joined this home because a manager's PEOPLE
+            # §CORE-86 — the Manager report filter joined this home because a manager's PEOPLE
             # list is built from the stores they cover, and commission accrues under the FEED's
             # spelling of a name while the roster holds another: without the chain-walked fold the
             # list would name a person the report's own rows never match.
@@ -2415,7 +2415,7 @@ FACTS: dict[str, dict] = {
         "locks": ('harness_people_visibility_lock.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
-            # §CORE-85 — the Manager report filter asks this home TWICE, for two different facts:
+            # §CORE-86 — the Manager report filter asks this home TWICE, for two different facts:
             # `reporting_employee_ids` for who worked a manager's stores, and `org_store_options`
             # for every spelling of one store and its market. It deliberately does NOT ask it who
             # the CALLER is — that bound arrives from `storeops.router.scope_keyset`, and the
@@ -2448,7 +2448,7 @@ FACTS: dict[str, dict] = {
         },
     },
     'manager_filter': {
-        # §CORE-85, owner directive 2026-12-14. DM, market manager and regional manager are ONE
+        # §CORE-86, owner directive 2026-12-14. DM, market manager and regional manager are ONE
         # control, because a role's NAME has never decided anything here — the ASSIGNMENT does. The
         # home DERIVES nothing about coverage: it reads `org_managers` through
         # `overhead_allocation.coverage_for(..., seed_from_placement=False)`, the people through
@@ -2459,7 +2459,7 @@ FACTS: dict[str, dict] = {
         # and `if bound:` reads "you may see nothing" as "nothing was asked" (§COMMCALC-103.4).
         "question": 'Which managers may this caller filter by, and what does one manager reach?',
         "homes": ('app/core/manager_filter.py',),
-        "index": ('CORE-85',),
+        "index": ('CORE-86',),
         "locks": ('harness_manager_filter.py',),
         # Hand-written, NOT blessed: `--bless` strips the prose from every fact in this file.
         "callers": {

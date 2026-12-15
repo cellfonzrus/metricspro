@@ -36,7 +36,7 @@ describe('<StandardFilterBar> Show inactive', () => {
     fireEvent.click(screen.getByLabelText('Show inactive'))
     expect(onChange).toHaveBeenCalledTimes(1)
     // Built by CALLING the shared constructor, never typed out — a typed copy of a declared shape
-    // reddens the day the shape gains a field (`managers` did, §CORE-85) without saying anything
+    // reddens the day the shape gains a field (`managers` did, §CORE-86) without saying anything
     // about the claim, which is that ticking the box changes NOTHING BUT `showInactive`.
     expect(onChange.mock.calls[0][0]).toEqual({
       ...emptyStandardFilter('2026-09'), stores: ['B-1115'], showInactive: true,

@@ -3222,7 +3222,7 @@ def filter_options(org_id: str = ORG_ID, include_inactive: bool = False,
     "Show inactive" checkbox asks for; the rule itself is NOT re-derived here — it is
     `core.roster_visibility`, the one home shared with every other reader and with the frontend.
 
-    MANAGERS (owner directive 2026-12-14, index §CORE-85). `managers` is the option source for the
+    MANAGERS (owner directive 2026-12-14, index §CORE-86). `managers` is the option source for the
     shared bar's generalized Manager control — ONE control for DM / market manager / regional
     manager, because those are one question asked at three rungs of one tree, and a control per
     title would be per-tenant code by another name (RULE TWO). Each entry carries the stores and the

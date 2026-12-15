@@ -42,7 +42,7 @@ describe('<StandardFilterBar> sort by', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     // THE EXPECTATION IS BUILT BY CALLING the shared constructor, never typed out: a hand-written
     // copy of a declared shape is a second copy of it, and it goes red the day the shape gains a
-    // field (`managers` did, §CORE-85) while proving nothing about the claim — which is that the
+    // field (`managers` did, §CORE-86) while proving nothing about the claim — which is that the
     // sort control changes NOTHING BUT the sort. `showInactive: false` is the owner's 2026-11-14
     // default (§CORE-44) and travels with every filter value; it comes from the constructor too.
     expect(onChange.mock.calls[0][0]).toEqual({

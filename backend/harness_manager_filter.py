@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PROOF + LOCK: the generalized Manager report filter (app/core/manager_filter.py, index §CORE-85).
+"""PROOF + LOCK: the generalized Manager report filter (app/core/manager_filter.py, index §CORE-86).
 
 OWNER DIRECTIVE 2026-12-14, verbatim: *"i need all sales report under sales report, mtd report,
 finance reports to have another filter by dm/ market manager/ regionL MAAGER , SO GEENRALIZED TO
