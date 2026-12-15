@@ -26,7 +26,7 @@ import { importSrc } from './ts_import.mjs'
 const S = await importSrc('@/lib/summary-targets')
 
 let pass = 0, fail = 0
-const ok = (what, cond) => { cond ? pass++ : fail++; console.log(`  ${cond ? 'PASS' : 'FAIL'} ${what}`) }
+const ok = (what, cond) => { if (cond) pass++; else fail++; console.log(`  ${cond ? 'PASS' : 'FAIL'} ${what}`) }
 
 const PERIOD = 'December 2026'
 const cell = (goal, achieved, need) => ({ goal, achieved, need })
