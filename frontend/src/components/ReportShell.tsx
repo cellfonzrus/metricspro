@@ -358,7 +358,7 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
   // TWO AUDIENCES, ONE DERIVATION. `ownScope` is what THIS frame narrowed and is what the screen
   // says, because most adopting pages render a <StandardFilterBar> beside this one over the same
   // value: a frame that also named the bar's picks would print one narrowing twice on one screen
-  // (§CORE-90). `shellScope` adds the bar's items and is what the FILE carries, because a file has
+  // (§CORE-91). `shellScope` adds the bar's items and is what the FILE carries, because a file has
   // no bar beside it to read. Neither list is re-derived — both are the same `ExportScopeItem[]`
   // from `describeStandardFilters` plus this frame's own controls.
   const ownScope = useMemo((): ExportScopeItem[] => {
@@ -571,7 +571,7 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
         </div>
       )}
 
-      {/* WHAT NARROWED THIS, IN WORDS, ABOVE THE ROW COUNT (owner ask 2026-12-15, §CORE-90). The
+      {/* WHAT NARROWED THIS, IN WORDS, ABOVE THE ROW COUNT (owner ask 2026-12-15, §CORE-91). The
           count below already says HOW MANY rows were dropped; this says WHICH FILTERS dropped them,
           which is the half a reader needs in order to tell a real figure from a narrowed one. Only
           this frame's own controls: the shared bar names its own beside it. */}

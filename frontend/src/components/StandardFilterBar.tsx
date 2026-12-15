@@ -181,7 +181,7 @@ export default function StandardFilterBar({
   // store/market control at all and silently fall back to nothing, instead of the plain pickers.
   const cascade = !!(cascadeStores && cascadeStores.length)
 
-  // ── A NARROWED REPORT SAYS SO ON THE SCREEN (owner ask 2026-12-15, index §CORE-90) ──────────────
+  // ── A NARROWED REPORT SAYS SO ON THE SCREEN (owner ask 2026-12-15, index §CORE-91) ──────────────
   // §CORE-85 made an exported FILE state what produced it. The screen kept the older blindness: it
   // states a DATE narrowing in words (each adopting page's own range banner) while market, store,
   // person and manager sit as counts inside dropdowns — so a reader can look at four activations,

@@ -96,7 +96,7 @@ EXPORT_BARS = {
         "the export set for surfaces keeping their own rendering — takes the page's "
         "StandardFilterValue through its `filters` prop",
 }
-# ── (i) THE SCREEN SAYS IT TOO (owner ask 2026-12-15, §CORE-90) ───────────────────────────────────
+# ── (i) THE SCREEN SAYS IT TOO (owner ask 2026-12-15, §CORE-91) ───────────────────────────────────
 # The two frames that render a report's own filter controls, each named with why it is in the roster.
 # (i) derives the same set from the source and holds the two equal, so a third frame cannot start
 # narrowing a report silently and an existing one cannot stop saying so.

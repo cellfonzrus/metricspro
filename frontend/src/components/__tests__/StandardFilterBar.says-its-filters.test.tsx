@@ -1,5 +1,5 @@
 // A NARROWED REPORT SAYS SO ON THE SCREEN, NOT ONLY IN THE FILE (owner ask 2026-12-15, index
-// §CORE-90). §CORE-85 made an exported file state what it was narrowed by, after two correct
+// §CORE-91). §CORE-85 made an exported file state what it was narrowed by, after two correct
 // Executive MTD exports a minute apart read as one report contradicting itself. The screen kept the
 // older blindness: it states a DATE narrowing in plain words, while store, market and person sit as
 // counts inside dropdowns — so a reader can look at 4 activations, not see that a store and a person

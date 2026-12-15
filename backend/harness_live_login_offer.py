@@ -512,6 +512,76 @@ def main():
           bool(re.search(r'if not s\.get\(.oob_enabled.\)',
                          "if not s.get('oob_enabled'):\n    return {}")))
 
+    print("\n§L — A LOGIN WITH NO SECOND FACTOR MAY STILL SIGN IN (owner 2026-12-10)")
+    # OWNER, verbatim: *"cant we not do live login as tehre is no 2fa for this it is asimpole login"*.
+    # THE CLASS, for the fourth time in this family: ONE ABSENCE, TWO FACTS. "no code source saved"
+    # was read as "cannot sign in", when for a portal with no second factor it means "no code is
+    # needed" — and `login_unattended` ALREADY returns the session when the portal does not
+    # challenge. Only the guard in front of it stood between a simple login and an unattended pull.
+    # The answer is NOT a third value of `unattended_code_source`: that function answers "where does
+    # the CODE come from", and None stays the honest answer when there is no code. A separate plan
+    # dereferences it.
+    plan = getattr(CR, "unattended_signin_plan", None)
+    check("there is a one home for 'may an unattended sign-in be TRIED'", callable(plan))
+    if callable(plan):
+        bare = {"username": "u", "password": "p"}
+        a = plan(bare, has_mailbox=False)
+        check("a login that asked for NO second factor is attempted, with no code source",
+              a.get("attempt") is True and a.get("code_source") is None, repr(a))
+        check("…and says so, naming the portal's right to challenge anyway",
+              "challenge" in str(a.get("why", "")).lower(), repr(a.get("why")))
+        # FAILS CLOSED WHERE THE OPERATOR DID ASK: a login whose owner turned the mailbox on, with no
+        # mailbox to read, is MISCONFIGURED — spending an attempt on it is the lockout risk the
+        # original guard existed to avoid. That half must not be relaxed.
+        b = plan({"oob_enabled": True, "username": "u", "password": "p"}, has_mailbox=False)
+        check("a login that ASKED for a mailbox code and has none is NOT attempted",
+              b.get("attempt") is False, repr(b))
+        c = plan({"oob_enabled": True, "username": "u", "password": "p"}, has_mailbox=True)
+        check("…and one whose mailbox exists is attempted, through the mailbox",
+              c.get("attempt") is True and c.get("code_source") == "mailbox", repr(c))
+        d = plan({"has_totp": True, "username": "u", "password": "p"}, has_mailbox=False)
+        check("…and an authenticator login is attempted, through the authenticator",
+              d.get("attempt") is True and d.get("code_source") == "authenticator", repr(d))
+        _required = False
+        try:
+            plan(bare)
+        except TypeError:
+            _required = True
+        check("`has_mailbox` is REQUIRED here too — no caller may answer without asking the tenant",
+              _required)
+        _plan_code = fn_code(read(REGISTRY), "unattended_signin_plan")
+        check("the plan DEREFERENCES the code-source home rather than copying its rules",
+              "unattended_code_source" in _plan_code)
+        check("…and holds no copy of the secret/mailbox tests it would otherwise duplicate",
+              "totp_secret" not in _plan_code and "normalize_secret" not in _plan_code)
+        check("the plan reads no org, no declaration and no catalogue",
+              not any(w in _plan_code for w in ("org_id", "applies", "miss", "sb(")))
+        check("one home only — `unattended_signin_plan` is defined once",
+              read(REGISTRY).count("def unattended_signin_plan") == 1)
+        check("`unattended_code_source` still answers None when there is no code",
+              CR.unattended_code_source(bare, has_mailbox=False)["source"] is None)
+
+    _relogin2 = fn_code(read(ROUTER), "_unattended_relogin")
+    check("the re-login step asks the PLAN whether to try, not the code source alone",
+          "unattended_signin_plan" in _relogin2)
+    _lu2 = fn_code(read(os.path.join(ROOT, "backend", "app", "modules", "commcalc",
+                                     "vidapay_sweep.py")), "login_unattended")
+    # POSITIONAL, not textual: the refusal must come AFTER the portal has been asked, because the
+    # whole defect is a refusal that fires BEFORE `_begin` and so never learns there is no challenge.
+    _first_raise = _lu2.find("raise VidaPayLoginError")
+    _first_begin = _lu2.find("_begin(")
+    check("login_unattended asks the portal BEFORE it refuses for want of a code source",
+          _first_begin != -1 and _first_raise != -1 and _first_begin < _first_raise,
+          "the pre-flight refusal still fires first, so a simple login never reaches begin_login")
+    check("…and still refuses once the portal HAS challenged and nothing can answer",
+          "needs_2fa" in _lu2 and ("no code source" in _lu2.lower() or "neither" in _lu2.lower()))
+    # BACK OFF IF CHALLENGED — the owner chose "let it try, back off if challenged", so a challenge
+    # must arm the SAME escalating cooldown every other login path uses. Without this the scheduled
+    # run retries nightly against a portal that will always challenge.
+    check("a challenge with no code source records a cooldown outcome, so it is not retried blind",
+          _relogin2.count("record_outcome") >= 2,
+          "only the exception path arms the cooldown; a needs_2fa RETURN does not")
+
     print("\n%d passed, %d failed" % (P, F))
     if F:
         print("\nFAIL — the offer catalogue is answering a question that is not its own. A login row "

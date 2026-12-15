@@ -1,4 +1,4 @@
-// A NARROWED REPORT SAYS SO ON THE SCREEN — the <ReportShell> half (owner ask 2026-12-15, §CORE-90).
+// A NARROWED REPORT SAYS SO ON THE SCREEN — the <ReportShell> half (owner ask 2026-12-15, §CORE-91).
 //
 // The shell carries filters the shared bar does not: the month selector, its own day range, its own
 // store and person pickers, and the typed `custom` clauses. Those narrow a report exactly as the
