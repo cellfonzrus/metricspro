@@ -256,6 +256,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/commcalc/schematic' },
   { path: '/commcalc/settings' },
   { path: '/commcalc/spiff-impact', aliases: ['spiff impact', 'spiff effect', 'which spiff', 'bounty impact', 'pay type impact', 'profit lift'] },
+  { path: '/commcalc/spiff-units' },
   { path: '/commcalc/store-match' },
   // RENAMED to "Store Financial Evaluation" 2026-12-14 (index §CORE-82). The OLD words stay as
   // aliases: a rename must not make the page unfindable for anyone who still searches for it by the

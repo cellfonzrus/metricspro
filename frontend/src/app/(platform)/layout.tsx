@@ -574,7 +574,9 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
               textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 4 }}>Period</label>
             <select value={period} onChange={e => setPeriod(e.target.value)} className="mp-search"
               style={{ width: '100%', padding: '6px 8px', cursor: 'pointer' }}>
-              {periods.map(p => <option key={p} value={p} style={{ color: 'var(--c-fg-0f172a)' }}>{p}</option>)}
+              {/* No colour of its own: a row's colours come from globals.css's one `option` rule, which
+                  reaches every select in the app rather than the one that remembered to ask. */}
+              {periods.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
           </div>
         )}

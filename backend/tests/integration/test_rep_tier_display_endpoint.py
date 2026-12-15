@@ -17,7 +17,11 @@ WHAT THIS COVERS THAT THE UNIT TESTS CANNOT
   · that the TOP-band box targets are served beside the next-band ones, and are None exactly where
     `plan_tier_targets` refuses them;
   · that a tenant whose plan declares no bands gets the no-bands sentence and NOT the other tenant's
-    ladder.
+    ladder;
+  · (OWNER DIRECTIVE 2026-12-14) that the COUNT — how many more boxes, and how many in total on this
+    rep's own scheduled hours — travels ON THE BAND the employee dashboard and the portal render,
+    that the six rep-row fields DEREFERENCE it rather than computing it again, and that every
+    refusal survives one layer further out.
 """
 import pytest
 
@@ -252,3 +256,122 @@ class TestEveryTenantGetsItsOwnAnswer:
         assert td["stored_tier"] == 1.0 and td["tier_source"] == "plan"
         assert td["kind"] == "bands", "HOUSE must not inherit LuxeLink's 'dlar'"
         assert "75%" not in td["badge"]
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# THE COUNT IS ON THE BAND (OWNER DIRECTIVE 2026-12-14)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# *"these targets should be shown in employee dashboards also"*, after *"how does the productivity
+# per hour calculated in terms of numbers for easy understanding of sales reps rather than doing per
+# hour"*. `/employee` and `/portal` render `tier_display.bands`, which carried RATIOS only, so a rep
+# read "14.78 more to the top tier" while `/my/targets` — reading the rep ROW — told the same rep
+# "21 more boxes". One question, two surfaces, two answers.
+class TestTheBandCarriesTheCountNotJustTheRatio:
+    def test_the_band_the_dashboard_renders_carries_how_many_more_boxes(self, wired, api_client):
+        """15 boxes on 100 hours is 15.0 per 100 — band 2 of 3. The next band is 25 per 100, which
+        on 100 scheduled hours is 25 boxes, 10 more than they have."""
+        _seed(wired, boxes=15, hours=100.0)
+        row, _ = _row(api_client)
+        band = row["tier_display"]["bands"][0]
+        assert band["units_for_next"] == 25
+        assert band["more_units_needed"] == 10
+        assert band["unit_kind"] == "boxes" and band["unit_noun"] == "boxes"
+        assert band["denominator_kind"] == "scheduled_hours"
+        assert band["denominator_value"] == 100.0
+
+    def test_the_sentence_is_composed_by_the_server_so_no_surface_composes_one(self, wired,
+                                                                              api_client):
+        _seed(wired, boxes=15, hours=100.0)
+        row, _ = _row(api_client)
+        td = row["tier_display"]
+        assert ("You need 10 more boxes (25 in total on 100 scheduled hours) to reach tier 3 of 3."
+                == td["bands"][0]["count_sentence"])
+        # …and the HEADLINE carries it, because the browser is not allowed to assemble it.
+        assert "10 more boxes (25 in total on 100 scheduled hours)" in td["headline"]
+
+    def test_the_rep_row_fields_dereference_the_band_rather_than_computing_it_again(self, wired,
+                                                                                   api_client):
+        """ONE FACT, ONE HOME, DEREFERENCED. If these ever disagree, two answers exist again."""
+        _seed(wired, boxes=15, hours=100.0, acc_price=900.0)
+        row, _ = _row(api_client)
+        bands = {b.get("rule_id"): b for b in row["tier_display"]["bands"]}
+        pw = bands[None]
+        assert (row["boxes_for_next_tier"], row["more_boxes_needed"]) == (
+            pw["units_for_next"], pw["more_units_needed"])
+        assert (row["boxes_for_top_tier"], row["more_boxes_to_top"]) == (
+            pw["units_for_top"], pw["more_units_to_top"])
+        for rs in row["rule_standings"]:
+            rb = bands[str(rs["rule_id"])]
+            assert (rs["target_for_next"], rs["more_needed"]) == (
+                rb["units_for_next"], rb["more_units_needed"])
+
+    def test_the_rule_band_counts_accessory_dollars_and_never_calls_them_boxes(self, wired,
+                                                                              api_client):
+        """$900 over 15 boxes is $60 a box — band 2 of 3. The top band is $90 a box, which over 15
+        boxes is $1,350, so $450 more. A field named `boxes_*` on this band would be a lie."""
+        _seed(wired, boxes=15, hours=100.0, acc_price=900.0)
+        row, _ = _row(api_client)
+        acc = [b for b in row["tier_display"]["bands"] if b["kind"] == "rule_scoped"][0]
+        assert acc["unit_kind"] == "accessory_dollars"
+        assert acc["unit_noun"] == "accessory dollars"
+        assert acc["denominator_kind"] == "boxes" and acc["denominator_value"] == 15
+        assert acc["units_for_top"] == 1350 and acc["more_units_to_top"] == 450
+        assert "more boxes" not in str(acc["count_sentence"])
+
+    def test_a_rep_with_no_schedule_is_given_no_count_and_no_sentence(self, wired, api_client):
+        """§COMMCALC-87.4 one layer further out: never a fabricated count, never a 0."""
+        _seed(wired, boxes=30, hours=0)
+        row, _ = _row(api_client)
+        band = row["tier_display"]["bands"][0]
+        assert all(band[k] is None for k in ("units_for_next", "more_units_needed",
+                                            "units_for_top", "more_units_to_top"))
+        assert band["count_sentence"] is None
+        assert "more boxes" not in row["tier_display"]["headline"]
+
+    def test_a_rep_on_the_top_band_has_no_distance_to_it(self, wired, api_client):
+        _seed(wired, boxes=30, hours=100.0)
+        row, _ = _row(api_client)
+        band = row["tier_display"]["bands"][0]
+        assert band["at_top"] is True
+        assert band["more_units_to_top"] is None, "0 would read as a target they have yet to hit"
+        assert band["count_sentence"] is None
+
+    def test_a_tenant_with_no_ladder_is_given_no_count_from_anybody_elses_rows(self, wired,
+                                                                              api_client):
+        """Owner directive 2026-10-30. LuxeLink HAS the 15/25 ladder here; the house org declares
+        none, and must be told so rather than handed LuxeLink's box targets."""
+        _seed(wired, org=LUXE, boxes=30, hours=100.0)
+        _seed(wired, org=HOUSE, ratio=False, boxes=30, hours=100.0)
+        row, body = _row(api_client, org=HOUSE)
+        td = row["tier_display"]
+        assert td["kind"] == "no_ladder" and td["bands"] == []
+        assert "more boxes" not in td["headline"] and "25" not in td["headline"]
+        assert row["boxes_for_next_tier"] is None and row["more_boxes_needed"] is None
+        assert body["ladders"][0]["message"]
+
+    def test_each_tenants_count_comes_from_its_own_scheduled_hours(self, wired, api_client):
+        """Same ladder, the OTHER tenant, different hours — so one tenant's count can never be the
+        other's. The house rep works 200 hours; 25 per 100 is then 50 boxes, not the 25 LuxeLink's
+        100-hour rep is asked for in the test above. (The two orgs are seeded one per test because
+        the fixture shares a plan id; the cross-tenant NON-LEAK is asserted in the no-ladder test
+        above and in `test_one_tenants_stored_tier_cannot_be_read_from_the_others_request`.)"""
+        _seed(wired, org=HOUSE, boxes=15, hours=200.0)
+        row, _ = _row(api_client, org=HOUSE)
+        band = row["tier_display"]["bands"][0]
+        assert band["denominator_value"] == 200.0
+        assert band["units_for_next"] == 30, "15 per 100 over 200 scheduled hours"
+        assert band["units_for_next"] != 25, "never the other tenant's answer at other hours"
+        assert "200 scheduled hours" in str(band["count_sentence"])
+        assert "100 scheduled hours" not in str(band["count_sentence"])
+
+    def test_the_served_count_does_not_depend_on_the_request_text(self, wired, api_client):
+        """IDOR-adjacent: narrowing the roster with `?rep=` is a manager's legitimate filter, and it
+        must not change the ANSWER composed for that rep. For a SELF-scoped caller the argument is
+        not consulted at all — the selector is the roster's own name for that login (§CORE-33.5),
+        proved in `test_my_targets_is_the_viewers_own.py`."""
+        _seed(wired, boxes=15, hours=100.0)
+        plain, _ = _row(api_client)
+        r = api_client.get(TARGETS, params={"org_id": LUXE, "rep": REP})
+        assert r.status_code == 200, r.text
+        rows = [x for x in r.json()["reps"] if str(x.get("rep") or "").upper() == REP.upper()]
+        assert rows and rows[0]["tier_display"] == plain["tier_display"]

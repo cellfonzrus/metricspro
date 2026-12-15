@@ -5,7 +5,7 @@
 // So this fails the build when the one home stops being the one home — when globals.css drifts from
 // the generator, when a page spells a colour of its own, when a token is defined for one theme only,
 // or when a colour arrives on the dark theme that nobody could read.
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as P from './theme_palette.mjs'
 
@@ -104,8 +104,9 @@ check("C'7 …and the old backwards rule really did miss it, so this is a fix an
 
 // ——— §D readable on black ————————————————————————————————————————————————————————————————————
 console.log('§D readable on black')
-const lum = h => { const [r, g, b] = P.rgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
-const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+// The readability bar has ONE home in theme_palette.mjs — this file and prove_nav_accents.mjs each
+// carried a copy, and the copies had drifted at the channel break. Dereferenced, never restated.
+const { lum, contrast } = P
 const DARK_BG = '#000000', DARK_SURFACE = '#0d0e11'
 const fgKeys = lits.filter(k => P.split(k)[0] === 'fg')
 const dim = fgKeys.filter(k => {
@@ -321,6 +322,120 @@ check('H6 NEGATIVE CONTROL: the planted shape that shipped the white rows is cau
 check('H7 NEGATIVE CONTROL: a call through the home is NOT caught',
   [..."<tr style={{ background: rowStripe(ci) }}>".matchAll(STRIPE_IN_BG)]
     .every(m => !/%\s*2\b/.test(m[1])))
+
+// ——— §J one home for a DROPDOWN ROW (index §CORE-15.7) ——————————————————————————————————————————
+// OWNER 2026-12-14: "for all drop down menus the rows to be selected are showing white font on white
+// background cannot see anything".
+//
+// THE CLASS, named rather than the instance. §H fixed "a table row's colour is written by each table"
+// for 46 tables. A dropdown row is the same question one step further out, and worse, because its
+// colour has TWO authors that cannot see each other: the stylesheet gives an <option> its TEXT (by
+// inheritance from the <select>) while the BROWSER paints the row's BACKGROUND from the system
+// palette. Nothing in this app told the browser which palette that is, so on the dark theme the
+// stylesheet said #ffffff text and the browser drew a white row under it — measured, both authors
+// correct on their own, and the result unreadable on all 788 selects in this codebase.
+//
+// THE FIX IS THE MECHANISM, not the row: `color-scheme` declares the palette once per theme so every
+// browser-painted surface follows the theme, and ONE element-level rule gives every option and
+// optgroup its background and text from the same tokens the rest of the app reads — so a select
+// reaches it whatever class or inline style it carries.
+//
+// WHAT WENT WRONG BEFORE: layout.tsx had already patched ONE dropdown, spelling a dark colour on its
+// own <option> elements. That is the per-instance repair the house forbids: 1 of 788 fixed, and the
+// patch would have to be copied 787 times. J4 fails the build if any page spells a row colour again.
+console.log('§J one home for a dropdown row')
+const ROW_RULE = /(?:^|\})\s*(?:select\s+)?option\s*,\s*(?:select\s+)?optgroup\s*\{([^}]*)\}/m
+const rowRule = css.match(ROW_RULE)
+check('J1 one element-level rule gives EVERY option and optgroup its colours', rowRule !== null)
+check('J2 …and it spells no colour of its own — background and text are both tokens',
+  rowRule !== null
+  && /background(?:-color)?\s*:\s*var\(--[a-z0-9-]+\)\s*;/.test(rowRule[1])
+  && /(?:^|[;{\s])color\s*:\s*var\(--[a-z0-9-]+\)\s*;/.test(rowRule[1])
+  && !P.HEX.test(rowRule[1]))
+const rowFg = rowRule && /(?:^|[;{\s])color\s*:\s*var\((--[a-z0-9-]+)\)/.exec(rowRule[1])
+const rowBg = rowRule && /background(?:-color)?\s*:\s*var\((--[a-z0-9-]+)\)/.exec(rowRule[1])
+// Resolve each token in BOTH themes out of the real stylesheet, so the bar is measured on what ships.
+const themeBlock = (sel) => { const i = css.indexOf(sel); const j = css.indexOf('}', i); return css.slice(i, j) }
+const tokenIn = (sel, name) => { const m = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{3,6})`).exec(themeBlock(sel)); return m && m[1] }
+const LIGHT_ROOT = ':root {', DARK_ROOT = ':root[data-theme="dark"] {'
+check('J3 the row\'s two tokens are defined for BOTH themes',
+  rowFg !== null && rowBg !== null
+  && [LIGHT_ROOT, DARK_ROOT].every(r => tokenIn(r, rowFg[1]) && tokenIn(r, rowBg[1])),
+  { fg: rowFg && rowFg[1], bg: rowBg && rowBg[1] })
+for (const [label, root] of [['light', LIGHT_ROOT], ['dark', DARK_ROOT]]) {
+  const fg = rowFg && tokenIn(root, rowFg[1]), bg = rowBg && tokenIn(root, rowBg[1])
+  check(`J3${label[0]} a dropdown row is readable on the ${label} theme (WCAG AA)`,
+    fg !== null && bg !== null && contrast(fg, bg) >= P.AA,
+    fg && bg ? Number(contrast(fg, bg).toFixed(2)) : null)
+}
+const ownRowColour = []
+for (const f of files) {
+  const src = readFileSync(f, 'utf8')
+  for (const m of src.matchAll(/<option\b[^>]*\bstyle=/g)) {
+    ownRowColour.push(f.replace(P.SRC, 'src') + ':' + src.slice(0, m.index).split('\n').length)
+  }
+}
+check('J4 no page spells a dropdown row\'s colour of its own — the 1-of-788 patch cannot come back',
+  ownRowColour.length === 0, ownRowColour.slice(0, 8))
+// THE OTHER DROPDOWN. Three pickers draw their own <li role="option"> rows instead of a native
+// select, and they are the siblings the house rule says to check in the same change: they must
+// answer the row question the SAME way — a house token or inheritance from the themed page, never a
+// literal. A literal there is the same defect wearing a different tag.
+const CUSTOM_ROW = /<li\b[^>]*role="option"[\s\S]{0,1500}?\/li>/g
+const customRowLiteral = []
+for (const f of files) {
+  const src = readFileSync(f, 'utf8')
+  for (const m of src.matchAll(CUSTOM_ROW)) {
+    if (/#[0-9a-fA-F]{3,6}\b|'(?:white|black)'/.test(m[0])) {
+      customRowLiteral.push(f.replace(P.SRC, 'src') + ':' + src.slice(0, m.index).split('\n').length)
+    }
+  }
+}
+check('J5 the custom listboxes answer the row question the same way — token or inheritance, no literal',
+  customRowLiteral.length === 0, customRowLiteral.slice(0, 8))
+// A FRESH regex per file: `CUSTOM_ROW` carries /g, so `.test()` resumes from its own lastIndex and
+// the count would depend on where the previous file's scan happened to stop (the I-G2 lesson).
+const drawsOwnRows = files.filter(f => new RegExp(CUSTOM_ROW.source).test(readFileSync(f, 'utf8')))
+check('J6 the custom listboxes exist and were really looked at (the sweep cannot pass vacuously)',
+  drawsOwnRows.length >= 2, drawsOwnRows.length)
+// color-scheme is the half of the fix the stylesheet cannot express any other way: it is what tells
+// the browser which palette to paint an option row's background, a scrollbar and a date picker with.
+check('J7 the palette the BROWSER paints with is declared once per theme, in the theme blocks',
+  /color-scheme\s*:\s*light\s*;/.test(themeBlock(LIGHT_ROOT))
+  && /color-scheme\s*:\s*dark\s*;/.test(themeBlock(DARK_ROOT)))
+// SWEEPS THE STYLESHEETS TOO, not just the .ts/.tsx `files`. `P.sourceFiles()` walks `.tsx?` only, so
+// a SECOND .css declaring a palette of its own would have slipped past — exactly the second copy this
+// section exists to forbid. There is one stylesheet today; the sweep is written for the day there are two.
+const declaresScheme = (t) => /color-scheme\s*:/.test(t.replace(/prefers-color-scheme/g, ''))
+const otherSheets = []
+const walkCss = (dir) => { for (const e of readdirSync(dir)) {
+  const q = join(dir, e)
+  if (statSync(q).isDirectory()) walkCss(q)
+  else if (e.endsWith('.css') && q !== P.CSS) otherSheets.push(q)
+} }
+walkCss(P.SRC)
+const schemeElsewhere = [...files, ...otherSheets]
+  .filter(f => declaresScheme(readFileSync(f, 'utf8')))
+  .map(f => f.replace(P.SRC, 'src'))
+check('J8 …and nowhere else — no page and no second stylesheet declares a palette of its own',
+  schemeElsewhere.length === 0, schemeElsewhere.slice(0, 8))
+check('J8b CONTROL the sweep really can go red, and reads the one home as a declaration',
+  declaresScheme("style={{ colorScheme: 'light' }}".replace(/colorScheme/, 'color-scheme'))
+  && declaresScheme(css) && !declaresScheme('@media (prefers-color-scheme: dark) { }'))
+check('J8c CONTROL the stylesheet sweep looked at the real tree and excused only the one home',
+  otherSheets.every(f => f !== P.CSS) && existsSync(P.CSS))
+check('J-G1 CONTROL the shape that shipped the defect is caught: a row with no rule at all',
+  !ROW_RULE.test('.select { color: var(--text); }'))
+check('J-G2 CONTROL a row that spelled a literal is caught',
+  !/background(?:-color)?\s*:\s*var\(--[a-z0-9-]+\)\s*;/.test('option, optgroup { background-color: #fff; color: var(--text); }'
+    .match(ROW_RULE)[1]))
+check('J-G3 CONTROL the bar can go red: white text on the white the browser used to paint',
+  contrast('#ffffff', '#ffffff') < P.AA && contrast('#0f172a', '#ffffff') >= P.AA)
+check('J-G4 CONTROL the inline-style sweep sees the exact line layout.tsx shipped',
+  [...`<option key={p} value={p} style={{ color: 'var(--c-fg-0f172a)' }}>{p}</option>`
+    .matchAll(/<option\b[^>]*\bstyle=/g)].length === 1)
+check('J-G5 CONTROL an <option> with no style of its own is left alone',
+  [...'<option key={p} value={p}>{p}</option>'.matchAll(/<option\b[^>]*\bstyle=/g)].length === 0)
 
 console.log(`\n${pass} passed, ${fails.length} failed`)
 if (fails.length) { fails.forEach(f => console.log('  - ' + f)); process.exit(1) }

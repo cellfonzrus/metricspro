@@ -9,7 +9,8 @@
 // Filtering/grouping is client-side over the rows the page already loaded — no backend change to adopt.
 import { Fragment, useCallback, useMemo, useState, useEffect } from 'react'
 import DateField from '@/components/DateField'
-import { ExportButtons, type ExportColumn, type ExportPayload } from '@/lib/export'
+import { ExportButtons, type ExportColumn, type ExportPayload, type ExportScopeItem } from '@/lib/export'
+import { describeStandardFilters, type StandardFilterValue } from '@/lib/standard-filters'
 import { SendReportButton } from '@/lib/send-report'
 import { useColumnResize, ResizeHandle } from '@/lib/col-resize'
 import { computeTotalRow, computeTotalScope, moneyText, isUnmeasured } from '@/lib/report-totals'
@@ -100,7 +101,7 @@ function ymd(v: any): string {
   return s
 }
 
-export function ReportShell({ title, subtitle, notice, noticeTone, filename, columns, rows, compact, right, children, onRowClick, rowStyle, totals, stickyHeader, pinFirst = true, defaultGroupBy, collapsibleGroups, defaultCollapsed, groupPersistKey }: {
+export function ReportShell({ title, subtitle, notice, noticeTone, filename, columns, rows, compact, right, children, onRowClick, rowStyle, totals, stickyHeader, pinFirst = true, defaultGroupBy, collapsibleGroups, defaultCollapsed, groupPersistKey, filters }: {
   title: string
   subtitle?: string
   // ── THE NOTICE BAR, AND WHAT EACH COLUMN MEANS (owner ask 2026-10-14) ───────────────────────
@@ -154,6 +155,13 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
                                             // numeric/money column. Off by default → group rendering unchanged.
   defaultCollapsed?: boolean                // opt-in (with collapsibleGroups): start every group COLLAPSED.
   groupPersistKey?: string                  // opt-in: persist the user's Group-by choice to localStorage.
+  // ── THE PAGE'S OWN STANDARD FILTERS, SO THE EXPORT CAN NAME THEM (index §CORE-85) ───────────
+  // A page can narrow its rows SERVER-side through <StandardFilterBar> and again CLIENT-side here.
+  // This bar always names its own controls; pass the bar's value and the exported file names both,
+  // because a footer stating one of the two narrowings leaves the reader exactly as unable to tell
+  // two runs of the report apart — which is the defect (two Executive MTD exports a minute apart,
+  // 466 activations against 4, both correct, neither saying why).
+  filters?: StandardFilterValue
 }) {
   const allCols = useMemo(() => columns.filter(Boolean), [columns])
   // Column show/hide — a per-report user preference, persisted to localStorage keyed by the report's
@@ -331,6 +339,40 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
     return { columns: wrapped, rows: [...rs, { [TOTAL_ROW]: cells }] }
   }
 
+  // ── WHICH FILTERS PRODUCED THIS FILE (index §CORE-85) ───────────────────────────────────────────
+  // THE DEFECT: the owner exported one report twice a minute apart and read the two files as the
+  // report contradicting itself; both were right and neither said what it had been narrowed by.
+  // An export records who and when, and until now nothing else.
+  //
+  // THIS BAR'S FILTERS ARE ITS OWN, not a StandardFilterValue — rep / store / date / month and any
+  // number of "＋ Add filter" clauses over any column — so it describes them itself, into the SAME
+  // `ExportScopeItem[]` shape `standard-filters.describeStandardFilters` produces. One printed
+  // sentence (built server-side), two surfaces that know their own controls; a shared describe
+  // function would have to know both shapes, which is how a describe function ends up knowing
+  // neither. The `filters` PROP carries a page's standard-bar value on top, because a page can
+  // narrow server-side through the bar AND client-side here, and a footer naming one of the two
+  // leaves the reader exactly as unable to tell two runs apart.
+  //
+  // GROUPING is deliberately absent: it splits the rows across sheets and removes none of them.
+  const shellScope = useMemo((): ExportScopeItem[] => {
+    const out: ExportScopeItem[] = []
+    if (filters) out.push(...describeStandardFilters(filters))
+    if (month) out.push({ label: 'Month', values: [month] })
+    if (dFrom || dTo) {
+      out.push({ label: 'Dates', values: [dFrom && dTo ? `${dFrom} to ${dTo}` : (dFrom ? `from ${dFrom}` : `through ${dTo}`)] })
+    }
+    if (store) out.push({ label: storeCol?.header || 'Store', values: [store] })
+    if (rep) out.push({ label: repCol?.header || 'Person', values: [rep] })
+    // A typed clause names the COLUMN it filters, its operator and its value — all three, because
+    // "Amount 100" is three different filters depending on which operator the user picked.
+    for (const f of custom) {
+      if (!f.value) continue
+      const c = byKey[f.field]
+      out.push({ label: c?.header || f.field, values: [`${f.op} ${f.value}`] })
+    }
+    return out
+  }, [filters, month, dFrom, dTo, store, rep, custom, byKey, storeCol, repCol])
+
   const buildPayload = (): ExportPayload => {
     const mkSheet = (rs: any[]) => totals ? sheetWithTotal(rs) : { columns: cols, rows: rs }
     return {
@@ -338,6 +380,10 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
       sheets: groups
         ? groups.map(([g, rs]) => ({ name: g.slice(0, 28), ...mkSheet(rs) }))
         : [{ name: 'Report', ...mkSheet(view) }],
+      // ALWAYS an array, never undefined: this bar owns every control that narrows it, so it can
+      // always answer the question — and an EMPTY array is the real answer "nothing is narrowing
+      // this", which is a different fact from a surface that does not report its filters at all.
+      scope: shellScope,
     }
   }
 

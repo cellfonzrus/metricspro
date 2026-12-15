@@ -39,6 +39,32 @@ export type TierBandDisplay = {
   what: string
   short: string
   metric_label: string | null
+  /** THE COUNT, IN THE UNIT THE REP CONTROLS (owner directive 2026-12-14).
+   *
+   *  *"these targets should be shown in employee dashboards also"*, after *"how does the
+   *  productivity per hour calculated in terms of numbers for easy understanding of sales reps
+   *  rather than doing per hour"*. The dashboards had only the RATIO distance, so a rep read
+   *  "14.78 from the top band" where `/my/targets` told the same rep "21 more boxes".
+   *
+   *  Named `units_*`, not `boxes_*`: the plan-wide ladder counts boxes and a rule ladder counts
+   *  accessory dollars, and a field called `boxes_*` on a dollar band is a lie waiting to be
+   *  printed. `unit_kind` / `unit_noun` say which it is, in the server's own words.
+   *
+   *  `count_sentence` is composed by `plan_tier_targets._count_sentence` and READ here: no figure
+   *  and no sentence is composed in this file, as the header above says. `null` for a rep the
+   *  ladder could not measure and for one already on the top band — a refusal this file renders as
+   *  nothing at all, never as a 0. */
+  unit_kind: string | null
+  unit_noun: string | null
+  denominator_kind: string | null
+  denominator_value: number | null
+  denominator_noun: string | null
+  units_for_next: number | null
+  more_units_needed: number | null
+  units_for_top: number | null
+  more_units_to_top: number | null
+  count_sentence: string | null
+  rule_id?: string | null
   kind: string
   basis: string
   measured: boolean
@@ -148,6 +174,18 @@ export function gateWithheld(block: TierDisplay | null | undefined): boolean {
 export function topTierBarPct(band: TierBandDisplay | null | undefined): number | null {
   const p = band?.to_top_pct
   return typeof p === 'number' ? Math.round(p * 1000) / 10 : null
+}
+
+/**
+ * THE SERVED COUNT SENTENCE for one band, or '' when the server withheld one.
+ *
+ * Read, never composed — the whole point of the 2026-12-14 change. The server already decided that
+ * an unmeasured rep gets no count, that a rep on the top band has no distance to it, and which noun
+ * the band's own quantity takes; a surface that assembled those words would be a second answer to
+ * the question `plan_tier_targets` answers, which is the defect this repo has shipped three times.
+ */
+export function bandCountSentence(band: TierBandDisplay | null | undefined): string {
+  return band?.count_sentence ? String(band.count_sentence) : ''
 }
 
 /** The rows of a per-band table, in the order the server served them. No sorting, no re-ranking. */

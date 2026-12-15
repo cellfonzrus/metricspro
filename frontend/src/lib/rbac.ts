@@ -226,6 +226,7 @@ const REPORT_TREES: [string, string][] = [
   ['/commcalc/kpi-failing', 'commissions'],
   ['/commcalc/dlar-vs-platform', 'commissions'],
   ['/commcalc/zero-sales', 'commissions'],
+  ['/commcalc/spiff-units', 'commissions'],
   ['/commcalc/discrepancy', 'commissions'], ['/commcalc/sales-recon', 'commissions'],
   ['/commcalc/epay-fee-recon', 'commissions'],
   ['/commcalc/processor-ledger', 'asset'],
@@ -713,6 +714,7 @@ export const NAV: NavGroup[] = [
     // NEW report (owner 2026-09-22): store-days and rep-days with no activation and no upgrade. A
     // store whose feed did not land reads "not reported", never zero — see commcalc/zero_sales.py.
     { href: '/commcalc/zero-sales', label: 'Zero Sales', icon: '🚫', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/commcalc/spiff-units', label: 'Per-unit Spiffs', icon: '🎯', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/closing/store-cash-on-hand', label: 'Store Cash on Hand', icon: '🏦', module: 'closing', scopes: ['all', 'market'], tileOnly: true },
     // NEW report (2026-09-03): owed-to-distributor + payments/payroll/rents due this week per store.
     { href: '/accounts/liabilities-due', label: 'Current Monetary Liabilities', icon: '💳', module: 'accounts', scopes: ['all', 'market'], tileOnly: true },

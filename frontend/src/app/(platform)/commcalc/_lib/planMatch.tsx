@@ -295,7 +295,7 @@ function CheckboxValuePicker({ options, selected, onChange, width = 200, ariaLab
         onClick={() => setOpen(o => !o)}
         style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left',
           padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 13,
-          background: 'var(--surface)', cursor: 'pointer', color: selected.length ? 'var(--text1)' : 'var(--text3)' }}>
+          background: 'var(--surface)', cursor: 'pointer', color: selected.length ? 'var(--text)' : 'var(--text3)' }}>
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{summary}</span>
         <span aria-hidden style={{ fontSize: 10, color: 'var(--text3)' }}>▾</span>
       </button>
@@ -307,7 +307,7 @@ function CheckboxValuePicker({ options, selected, onChange, width = 200, ariaLab
           <input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder="Filter…"
             aria-label={`Filter ${ariaLabel}`}
             style={{ width: '100%', padding: '6px 8px', marginBottom: 4, borderRadius: 6, border: '1px solid var(--border)',
-              fontSize: 12, background: 'var(--surface)', color: 'var(--text1)', boxSizing: 'border-box' }}
+              fontSize: 12, background: 'var(--surface)', color: 'var(--text)', boxSizing: 'border-box' }}
             onKeyDown={e => { if (e.key === 'Escape') { setOpen(false); setQuery('') } }} />
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: 260, overflowY: 'auto' }}>
             {filtered.length === 0 && <li style={{ padding: '7px 8px', fontSize: 12, color: 'var(--text3)' }}>No matching values</li>}

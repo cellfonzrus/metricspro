@@ -71,6 +71,7 @@ from app.modules.commcalc import sales_margin_drilldown as _smdd   # 2026-10-26 
 from app.modules.commcalc import month_focus as _mfocus   # 2026-10-09 — the month's declared focus and the weekly check-in (index §63)
 from app.modules.commcalc import kpi_failing as _kpi_failing
 from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KPI qualification gate: does this rep qualify to be paid at all (index §COMMCALC-120; pure)
+from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-125; pure)
 from app.modules.commcalc import achievement_bonus as _ab   # 2026-12-11 — flat awards for reaching a level on a metric (index §COMMCALC-122; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _bt   # 2026-10-05 — THE Boost engine's resolved terms + KPI bars (one home; pure)
 from app.modules.commcalc import zero_sales as _zs   # 2026-09-22 — zero-sales states/runs/alerts (pure)
@@ -16889,7 +16890,10 @@ def _probe_rep_comm_engine_cols(client, org_id):
               # BinOp iterable would read this fixed probe as a query per item.
               *_kpi_gate.ROW_FIELDS,
               # THE AWARD'S RECORD (mig 1161, §COMMCALC-122) — same reason, same splat.
-              *_ab.ROW_FIELDS):
+              *_ab.ROW_FIELDS,
+              # WHICH RECORD COUNTED EACH PER-UNIT SPIFF (mig 1163, §COMMCALC-125) — same reason,
+              # same splat.
+              *_spiff_units.ROW_FIELDS):
         try:
             client.schema('commcalc').table('rep_commissions').select(c).limit(1).execute()
             cols[c] = True
@@ -17120,7 +17124,7 @@ def _apply_new_engines(client, org_id, period, comms, carrier_mode='boost', noti
     # why has to wait. An unreadable probe drops the stamp — never the other way round.
     # The probe costs one round trip per column, so it is only asked when a row actually carries the
     # stamp — i.e. only for a tenant that has declared a gate. Every other tenant pays nothing.
-    _OPTIONAL_STAMPS = (*_kpi_gate.ROW_FIELDS, *_ab.ROW_FIELDS)
+    _OPTIONAL_STAMPS = (*_kpi_gate.ROW_FIELDS, *_ab.ROW_FIELDS, *_spiff_units.ROW_FIELDS)
     if any(f in r for r in (comms or ()) if isinstance(r, dict) for f in _OPTIONAL_STAMPS):
         try:
             _probed = _probe_rep_comm_engine_cols(client, org_id)
@@ -17131,6 +17135,9 @@ def _apply_new_engines(client, org_id, period, comms, carrier_mode='boost', noti
         # money is already in `total_payout` — the engine added it before any column was probed — so
         # dropping the stamp costs the explanation, never the payment.
         _ab.drop_unsupported_fields(comms, _probed)
+        # THE SPIFF'S RECORD WAITS FOR ITS COLUMN; THE SPIFF ITSELF DOES NOT (§COMMCALC-125), for
+        # exactly the reason above — `custom_comm` is already in `subtotal`.
+        _spiff_units.drop_unsupported_fields(comms, _probed)
     try:
         from app.modules.commcalc import installment_engine, commission_engine
         inst_by_rep = {}
@@ -17554,6 +17561,35 @@ def _calc_inputs(client, org_id, period):
     # is explicitly non-Boost (e.g. Total / luxelink) skips the Boost tier/spiff math and is paid
     # ONLY from its configured Commission Plans + Payout Schedules (applied in _apply_new_engines).
     carrier_mode = _resolve_carrier_mode(fetch('carrier'))
+    # ── WHAT THE REPS DECLARED, for a spiff that is counted from it (§COMMCALC-125) ───────────────
+    # A per-unit spiff may now name WHICH RECORD counts its units, and one of the two records is the
+    # closing sheet. Both reads are DEREFERENCES of the closing module's own one homes — the catalog
+    # (`_metric_catalog`) and THE single read of `closing_metric_line` (`_metric_lines`, whose query
+    # count `harness_metric_catalog_lock.py` §B1 pins) — because a second reader of either is the
+    # duplicate defect, and the per-person fold is `metric_catalog.by_employee`, never re-rolled
+    # here. Keyed on `person_identity.folded_token_key`: the roster spells a rep "Singh, Simarjyot"
+    # and a closing line may carry "Simarjyot Singh", and a join on raw strings paid one of them.
+    # A failure to read leaves BOTH empty, which makes a declaration-counted spiff UNANSWERED and
+    # reported — never a silent zero that reads as "the rep sold none".
+    _metric_keys, _declared_units = (), {}
+    try:
+        from app.modules.closing.router import _metric_catalog as _cl_catalog, _metric_lines as _cl_lines
+        from app.modules.closing import metric_catalog as _cl_mc
+        from app.modules.core import person_identity as _person_identity
+        _lo, _hi = _ledger_month_bounds(period)
+        if _lo:
+            _cat = _cl_catalog(client, org_id)
+            _metric_keys = tuple(m["key"] for m in (_cat or []))
+            _by_person = _cl_mc.by_employee(_cat, _cl_lines(client, org_id, "", _lo, _hi))
+            for _who, _mets in (_by_person or {}).items():
+                _k = _person_identity.folded_token_key(_who)
+                if not _k:
+                    continue
+                _slot = _declared_units.setdefault(_k, {})
+                for _mk, _e in (_mets or {}).items():
+                    _slot[_mk] = (_slot.get(_mk) or 0) + (_e.get("units") or 0)
+    except Exception as _e:
+        _metric_keys, _declared_units = (), {}
     return {"fetch": fetch, "sales": sales, "pay_detail": pay_detail, "mi_rows": mi_rows, "dlar_rep": dlar_rep,
             "dlar_store": dlar_store, "catalog": catalog, "pay_cats": pay_cats, "cfg_rows": cfg_rows,
             "store_map": store_map, "name_map": name_map, "shifts": shifts, "employees": employees,
@@ -17561,7 +17597,11 @@ def _calc_inputs(client, org_id, period):
             # WHERE THE RATES CAME FROM (§COMMCALC-109) — exact row, inherited from an earlier month,
             # or nothing declared. Carried alongside `cfg` so a status/audit surface can say which
             # month's declaration a run was paid on without asking the table a second time.
-            "cfg_in_force": _cfg_in_force}
+            "cfg_in_force": _cfg_in_force,
+            # The TENANT'S OWN declared vocabulary and its reps' own declarations. Required
+            # arguments to the engine, never defaults — see `spiff_units` (owner directive
+            # 2026-10-30).
+            "metric_keys": _metric_keys, "declared_units_by_person": _declared_units}
 
 
 def _calc_rep_rows(inp, period):
@@ -17572,7 +17612,9 @@ def _calc_rep_rows(inp, period):
         dlar_store=inp["dlar_store"], mi_rows=inp["mi_rows"], catalog=inp["catalog"],
         cfg=inp["cfg"], store_mapping=inp["store_map"], shifts=inp["shifts"],
         employees=inp["employees"], stores=inp["stores"], period=period,
-        name_map=inp["name_map"], carrier_mode=inp["carrier_mode"]
+        name_map=inp["name_map"], carrier_mode=inp["carrier_mode"],
+        metric_keys=inp.get("metric_keys"),
+        declared_units_by_person=inp.get("declared_units_by_person"),
     )
 
 
@@ -18641,6 +18683,68 @@ async def get_commissions_drilldown(period: str, authorization: str = Header(def
     totals = (_rir.assemble([period], {period: rows}, _pse_mod())["month_totals"] or [{}])[0]
     return {"period": period, "rows_counted": len(rows), "totals": totals,
             "drilldown": _ridd.month_drilldowns(rows, totals)}
+
+
+@router.get("/spiff-units/{period}")
+async def get_spiff_units(period: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """PER-UNIT SPIFFS: how many units each rep was paid for, and WHICH RECORD said so (§COMMCALC-125).
+
+    One row per (rep x declared spiff), carrying the units, the record that answered (the store's own
+    sales report or what the rep typed at closing), the declared source that answered, the rate and
+    the money. The standard filters, grouping, export and Send bar are `ReportShell`'s, over these
+    columns, exactly as every other report on the platform.
+
+    NO SECOND READ AND NO SECOND CALCULATION. It calls `get_commissions(period)` — THE one read of
+    `rep_commissions` every Rep Incentive surface goes through — IN PROCESS with the caller's own
+    authorization, the same way `/commissions/{period}/drilldown` does. So this report holds
+    precisely the rows that caller was served, after the SELF scope (a rep sees only their own), the
+    manager's span scope and the rep-row allow-list (§6m), and it can disclose nothing the Rep
+    Incentive report would not. Recomputing the units here would be the duplicate derivation the
+    index rules forbid: the engine already decided, and this reports its record.
+
+    A SPIFF NOTHING COULD ANSWER IS A ROW, not an absence. `record: 'none'` with its own reason is
+    the whole point — a declaration that paid nobody because the sales report has no row and nobody
+    declared the category must be VISIBLE, or it reads as a tenant who never declared it.
+
+    READ-ONLY. BOOKS NOTHING, PAYS NOBODY, WRITES NO FLAG, MOVES NO MONEY.
+    """
+    require_org(org_id)
+    rows = await get_commissions(period, authorization=authorization, org_id=org_id)
+    out, unanswered, paid = [], 0, 0.0
+    for r in rows:
+        for d in (r.get(_spiff_units.ROW_SPIFF_DETAIL) or []):
+            if not isinstance(d, dict):
+                continue
+            out.append({
+                "period": r.get("period") or period,
+                "rep": r.get("storeops_name") or r.get("epay_salesperson") or "",
+                "store": r.get("store") or "",
+                "market": r.get("market") or "",
+                "spiff": d.get("name") or "",
+                "units": d.get("units"),
+                # The WORDS a reader needs, resolved from the one vocabulary rather than spelled
+                # here, so the screen and the engine cannot name a record two ways.
+                "record": _spiff_units.RECORD_LABELS.get(str(d.get("record") or ""), ""),
+                "record_key": d.get("record") or "",
+                "source": d.get("source") or "",
+                "rate": d.get("rate"),
+                "amount": d.get("amount"),
+                "why": d.get("why") or "",
+            })
+            paid += safe_float(d.get("amount"))
+            if not d.get("answered"):
+                unanswered += 1
+    return {"period": period, "rows": out, "reps": len(rows),
+            "paid": round(paid, 2), "unanswered": unanswered,
+            # A REPORT THAT CAN BE EMPTY FOR TWO REASONS SAYS WHICH (the pending doctrine): no tenant
+            # declaration at all is not the same as declarations that paid nothing, and a stored row
+            # written before migration 1163 carries no record to report either.
+            "notice": ("" if out else
+                       "No per-unit spiff has been declared for this period, so there is nothing to "
+                       "count. Declare one on Commission Settings, and name which record counts its "
+                       "units." if not rows else
+                       "These reps have pay rows for this period but no per-unit spiff was declared "
+                       "on them.")}
 
 
 @router.get("/commissions-range")
@@ -37704,12 +37808,18 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
                 # `cross_bucket` is the §6d defect (C) — one invoice whose lines land in two buckets,
                 # counted twice by Total Activation and ONCE by the denominator.
                 'cross_bucket': d['cross_bucket'],
-                'trending_box': round(ta * trend_factor),
+                # EVERY PROJECTED FIGURE ON THIS REPORT ASKS THE ONE HOME (§CORE-85.7). These three
+                # multiplied inline, and because each ROW rounded its own projection the TOTAL row —
+                # which summed them — came out differently at each grain (Trending Box 1,110 by
+                # location against 1,112 by employee over the same 466 activations). Same arithmetic
+                # as before to the cent for a row; `_totals` now projects the TOTAL instead of
+                # summing these, which is the fix.
+                'trending_box': _month_trend.carry(ta, trend_factor, unit='count'),
                 'bill_payment_qty': d['bill_qty'], 'amount': round(d['bill_amt'], 2),
                 'conv': round(ta / d['bill_qty'], 4) if d['bill_qty'] else 0.0,
                 'acc_sales': round(d['acc_sales'], 2),
                 'apb': round(d['acc_sales'] / ta, 2) if ta else 0.0,
-                'trending_acc_sales': round(d['acc_sales'] * trend_factor, 2),
+                'trending_acc_sales': _month_trend.carry(d['acc_sales'], trend_factor, unit='dollars'),
                 # ── The accessory TARGET basis, from the SAME cells (2026-07-30 owner bug: "accessory
                 #    sales in Executive MTD are different from the accessory target link"). `acc_sales`
                 #    above is the PURE accessory$ (== the Sales Report's accessory_rev, == the b2bsoft
@@ -37726,7 +37836,8 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
                 'setup_fee_employee_pay': (None if _sf_emp_pct is None
                                            else round(d['setup_fee'] * _sf_emp_pct, 2)),
                 'acc_plus_setup': round(d['acc_sales'] + d['setup_fee'], 2),
-                'trending_acc_plus_setup': round((d['acc_sales'] + d['setup_fee']) * trend_factor, 2),
+                'trending_acc_plus_setup': _month_trend.carry(d['acc_sales'] + d['setup_fee'],
+                                                                trend_factor, unit='dollars'),
                 'activation_fee': round(d['activation_fee'], 2),
                 'total_protect': d['protect']}
 
@@ -37740,10 +37851,24 @@ def _exec_mtd(client, org_id, period, stores=None, markets=None, reps=None, toda
         t = {label_key: 'TOTAL'}
         for k in ('total_activation', 'activation', 'port', 'byod', 'tablet', 'watch', 'home_internet', 'edge',
                   'upgrade', 'total_phones',
-                  'trending_box', 'bill_payment_qty', 'amount', 'acc_sales', 'trending_acc_sales',
-                  'setup_fee', 'acc_plus_setup', 'trending_acc_plus_setup',
+                  'bill_payment_qty', 'amount', 'acc_sales',
+                  'setup_fee', 'acc_plus_setup',
                   'activation_fee', 'total_protect'):
             t[k] = round(sum(r.get(k, 0) for r in rowset), 2)
+        # ── A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (§CORE-85.7) ─────
+        # These three were in the list above, so the total row summed figures each row had already
+        # ROUNDED — which made the answer depend on how many rows the rounding was spread across. Over
+        # ONE December 2026 run of ONE set of sales, Trending Box read 1,110 on the by-location tab
+        # and 1,112 on the by-employee tab (466 activations x 2.384615 = 1,111 either way), and
+        # Trending Acc. Sales 66,324.56 against 66,324.58. A reader comparing the report's two grains
+        # saw the report disagree with itself, which is the same class as the owner's 2026-12-09
+        # ruling in the P&L: a sum of per-part figures answers a different question from the total.
+        #
+        # So each is now projected ONCE, from the total it is a projection OF, through the same
+        # `month_trend.carry` the rows ask — one factor, one arithmetic, one answer at either grain.
+        t['trending_box'] = _month_trend.carry(t['total_activation'], trend_factor, unit='count')
+        t['trending_acc_sales'] = _month_trend.carry(t['acc_sales'], trend_factor, unit='dollars')
+        t['trending_acc_plus_setup'] = _month_trend.carry(t['acc_plus_setup'], trend_factor, unit='dollars')
         # The two set-up-fee economics totals PRESERVE None. Summing an unset percentage to $0.00 would
         # print a total that looks like a real answer to a question nobody has answered.
         for k in ('setup_fee_dealer_share', 'setup_fee_employee_pay'):
@@ -57437,7 +57562,6 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
         pw_m = _plan_prod.measure(metrics.get(pw["metric_key"]), quantities) \
             if pw["bands"] else {"basis": _tier_targets.NO_LADDER, "value": None}
         st = _tier_targets.standing(pw["bands"], pw_m)
-        _scale = ((pw.get("metric") or {}).get("scale"))
         row = {
             "rep": r.get("rep"), "store": r.get("store"), "market": r.get("market"),
             "plan_id": pid, "plan_name": r.get("plan_name"),
@@ -57445,47 +57569,52 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
             # The ladder's own metric DEFINITION travels with the row so the display one-home can
             # name the band in the tenant's own words. Read off the ladder, never re-derived.
             "metric": pw.get("metric"),
-            # THE OWNER'S ACTUAL QUESTION, in the unit the rep controls.
-            "boxes_for_next_tier": _tier_targets.units_for_ratio(
-                (st.get("next") or {}).get("min_ratio"), quantities["scheduled_hours"],
-                scale=_scale) if st.get("next") and _scale else None,
-            "more_boxes_needed": _tier_targets.more_units_needed(
-                (st.get("next") or {}).get("min_ratio"), quantities["boxes"],
-                quantities["scheduled_hours"], scale=_scale) if st.get("next") and _scale else None,
+            # THE OWNER'S ACTUAL QUESTION, in the unit the rep controls — FILLED BY DEREFERENCE
+            # a few lines below, off the band `plan_tier_targets` already computed it on. The field
+            # NAMES are kept because `/my/targets`, the exports and `commissionExport.ts` read them.
+            "boxes_for_next_tier": None,
+            "more_boxes_needed": None,
             # ★ AND THE SAME TWO FIGURES FOR THE **TOP** BAND (owner 2026-12-09) ★ — *"the employee
-            # dashboard shoudl show them how far they are from reaching teh top tier"*. Same two
-            # helpers, same refusals: no hours measured, or already on the top band, yields None
-            # rather than a target computed off hours nobody recorded or a distance of 0.
-            "boxes_for_top_tier": _tier_targets.units_for_ratio(
-                (st.get("top") or {}).get("min_ratio"), quantities["scheduled_hours"],
-                scale=_scale) if st.get("top") and _scale else None,
-            "more_boxes_to_top": _tier_targets.more_units_needed(
-                (st.get("top") or {}).get("min_ratio"), quantities["boxes"],
-                quantities["scheduled_hours"], scale=_scale)
-            if st.get("top") and _scale and not st.get("at_top") else None,
+            # dashboard shoudl show them how far they are from reaching teh top tier"*.
+            "boxes_for_top_tier": None,
+            "more_boxes_to_top": None,
             "rule_standings": [],
         }
         for rl in lad["rule_ladders"]:
             _rm = metrics.get(rl["metric_key"])
             _mm = _plan_prod.measure(_rm, quantities)
             _rst = _tier_targets.standing(rl["bands"], _mm)
-            _rsc = (rl.get("metric") or {}).get("scale")
-            _den = quantities.get((_rm or {}).get("denominator"))
             row["rule_standings"].append({
                 "rule_id": rl["rule_id"], "rule": rl["rule"], "metric_key": rl["metric_key"],
                 "metric": rl.get("metric"),
                 "standing": _rst,
-                "target_for_next": _tier_targets.units_for_ratio(
-                    (_rst.get("next") or {}).get("min_ratio"), _den, scale=_rsc)
-                if _rst.get("next") and _rsc else None,
-                "more_needed": _tier_targets.more_units_needed(
-                    (_rst.get("next") or {}).get("min_ratio"),
-                    quantities.get((_rm or {}).get("numerator")), _den, scale=_rsc)
-                if _rst.get("next") and _rsc else None})
+                # Filled by the same dereference as the four above. A rule ladder's numerator is
+                # `accessory_dollars`, not boxes, which is why the band names them `units_*`.
+                "target_for_next": None,
+                "more_needed": None})
         # ★ THE ONE COMPOSED ANSWER, stamped here so no surface composes its own (§COMMCALC-116) ★
         _sv = _stored_tier.get(str(r.get("rep") or "").strip().upper()) or {}
         row["tier_display"] = _tier_targets.tier_display(
             row, stored_tier=_sv.get("tier"), tier_source=_sv.get("tier_source"), gate_row=_sv)
+        # ── ★ THE COUNT IS DEREFERENCED, NEVER COMPUTED A SECOND TIME (owner dir. 2026-12-14) ★ ──
+        # It used to be worked out HERE as well as — differently — nowhere else, so the employee
+        # dashboard and the portal, which render `tier_display.bands`, had only the RATIO distance
+        # and told a rep "14.78 from the top band" where `/my/targets` told the same rep "21 more
+        # boxes". Two surfaces, one question, two answers: the duplicate defect the house rules
+        # forbid. `plan_tier_targets._band_display` now computes it ONCE, through the same
+        # `units_for_ratio` / `more_units_needed` this block used to call, and these six fields READ
+        # it. The band is matched by its own `rule_id`, not by the order of the bands list.
+        _bands_by_rule = {b.get("rule_id"): b for b in (row["tier_display"].get("bands") or ())}
+        _pwb = _bands_by_rule.get(None) or {}
+        row["boxes_for_next_tier"] = _pwb.get("units_for_next")
+        row["more_boxes_needed"] = _pwb.get("more_units_needed")
+        row["boxes_for_top_tier"] = _pwb.get("units_for_top")
+        row["more_boxes_to_top"] = _pwb.get("more_units_to_top")
+        for _rs in row["rule_standings"]:
+            _rb = _bands_by_rule.get(
+                str(_rs.get("rule_id")) if _rs.get("rule_id") is not None else None) or {}
+            _rs["target_for_next"] = _rb.get("units_for_next")
+            _rs["more_needed"] = _rb.get("more_units_needed")
         out_reps.append(row)
 
     # THE MANAGER'S HALF (owner, 2026-12-02): 12 of 35 reps silently drawing x1.00 is a management
