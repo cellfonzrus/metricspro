@@ -478,7 +478,7 @@ export default function ExecMtdPage() {
           directive 2026-10-30: zero is a plausible-looking wrong answer). The banner names where the
           declaration is made, because a warning that cannot be acted on is noise (§COMMCALC-99). */}
       {!boxesAreDeclared(boxVocab) && (
-        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--warn)', fontSize: 13 }}>
+        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--amber)', fontSize: 13 }}>
           <b>Total Boxes cannot be measured for this company yet.</b> Nothing has been declared as a box,
           so no sale line can be identified as one — the column shows “—” rather than 0, because this
           company may well have sold phones. Declare which {boxVocab?.field === 'department' || !boxVocab?.field ? 'POS departments' : `${boxVocab.field} values`}
@@ -489,7 +489,7 @@ export default function ExecMtdPage() {
           not evidence it works, and this is the shape in which that defect hid for months: a
           confident zero on a month that plainly had sales. The measured fit is on the mapping screen. */}
       {boxDeclarationFitsNothing(boxVocab, total?.boxes, src.feed_rows ?? src.raw_rows) && (
-        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--warn)', fontSize: 13 }}>
+        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--amber)', fontSize: 13 }}>
           <b>No sale line was identified as a box this month</b>, although this month has sales. The
           {' '}{boxVocab?.field || 'department'} values declared as boxes
           {boxVocab?.values?.length ? ` (${boxVocab.values.join(', ')})` : ''} may not be how this
@@ -499,7 +499,7 @@ export default function ExecMtdPage() {
       )}
 
       {boxVocab && boxVocab.refused && (
-        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--warn)', fontSize: 13 }}>
+        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--amber)', fontSize: 13 }}>
           <b>The box mapping for this company was refused</b>, so boxes are being counted the default way
           (the POS department matched exactly): {boxVocab.refused}
         </div>
@@ -508,7 +508,7 @@ export default function ExecMtdPage() {
       {/* THE TARGET COLUMNS COULD NOT BE READ. Said plainly, because empty target cells and "nothing
           left to do" look identical in a table. */}
       {tgt?.degraded && (
-        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--warn)', fontSize: 13 }}>
+        <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: '3px solid var(--amber)', fontSize: 13 }}>
           <b>Targets unavailable.</b> {tgt.degraded_reason}
         </div>
       )}

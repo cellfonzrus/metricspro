@@ -68917,7 +68917,7 @@ picker), the day range inside the month (§COMMCALC-03) and the Send bar (`Repor
 `SendReportButton`). So nothing was built beside it. Three facts it could not state were added, each a
 dereference of the home that owns it.
 
-### 1 · Total boxes — carried, not re-counted
+### Part one · Total boxes — carried, not re-counted
 
 `_sales_cell_agg` has carried `box_count` per (store, rep, day) since mig 218 and Executive MTD simply
 never rolled it up. `_blank()` / `_row()` / `_totals()` now carry `boxes` on both tabs. A box lives in
@@ -68925,7 +68925,7 @@ exactly one cell, so the store total and the person total are the same figure su
 why the two tabs cannot disagree about it (the §CORE-85.7 class, where a projection summed per row read
 differently at each grain).
 
-### 2 · ★ And the box gate was its own copy ★
+### Part two · ★ And the box gate was its own copy ★
 
 That cell pass asked `dept in (acfg['box_departments'] or _BOX_DEPTS)` — a second, narrower field
 extractor beside `device_vocabulary`'s, which has owned the WHOLE declaration since §COMMCALC-115: which
@@ -68953,7 +68953,7 @@ together. Fixing the class fixes all of them in one change (owner directive 2026
   nothing on a month that plainly had sales is named on the page with the mapping screen beside it
   (§COMMCALC-99's rule, and §COMMCALC-115's own class: presence of a mapping is not evidence it works).
 
-### 3 · How far from target — subtracted once
+### Part three · How far from target — subtracted once
 
 `GET /commcalc/exec-mtd/{period}/targets` (DISPLAY-ONLY, `require_org`, same filters, no day range) and
 the pure `commcalc/summary_targets.py`:
