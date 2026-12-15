@@ -90,7 +90,7 @@ def narrow_to_bound(keys: Iterable, bound: Optional[Iterable]) -> list:
 
 
 def manager_entry(*, employee_id, name=None, title=None, store_keys=(), people=(),
-                  markets=(), store_groups: Optional[Iterable] = None,
+                  people_ids=(), markets=(), store_groups: Optional[Iterable] = None,
                   bound_store_keys: Optional[Iterable] = None) -> dict:
     """ONE manager, as the shared filter bar consumes it.
 
@@ -116,6 +116,13 @@ def manager_entry(*, employee_id, name=None, title=None, store_keys=(), people=(
     # The people set is already derived from the bounded store set upstream, so it is bounded by
     # construction — see `manager_coverage` below, which is what feeds it.
     reps = narrow_to_bound(people, None)
+    # THE SAME PEOPLE, BY THE IDENTIFIER A REPORT MAY BE KEYED ON. Most reports print a person's
+    # NAME, and the names above are what they match. A few are keyed on `employee_id` (the CRM
+    # activity report prints that column verbatim), and a NAME compared with an ID matches nothing
+    # at all — a control offered on such a report would be silent, which the directive forbids more
+    # plainly than it forbids a missing control. The ids cost nothing: `reporting_employee_ids`
+    # already returns them and this is the set they came from.
+    rep_ids = narrow_to_bound(people_ids, None)
     survived = {fold_key(s) for s in stores}
     # THE MARKETS OF THE STORES THAT SURVIVED THE BOUND, never of the whole span: several reports
     # are market-grained (they carry a market column and no store column), and judging a market cell
@@ -128,6 +135,7 @@ def manager_entry(*, employee_id, name=None, title=None, store_keys=(), people=(
         "sublabel": str(title or "").strip(),
         "stores": stores,
         "reps": reps,
+        "rep_ids": rep_ids,
         "markets": mkts,
         # One physical store, counted once, however many ways the tenant spells it.
         "store_count": sum(1 for g in groups if any(fold_key(k) in survived for k in g)),
@@ -154,6 +162,7 @@ def manager_entries(rows: Iterable[dict], *, bound_store_keys: Optional[Iterable
             store_groups=(r or {}).get("store_groups"),
             markets=(r or {}).get("markets") or (),
             people=(r or {}).get("people") or (),
+            people_ids=(r or {}).get("people_ids") or (),
             bound_store_keys=bound_store_keys,
         )
         if not e["id"]:
@@ -309,6 +318,7 @@ def manager_coverage(client, org_id: str, *, bound_store_keys: Optional[Iterable
                         groups.append(group)
                 bounded = narrow_to_bound(keys, bound_store_keys)
                 people: list = []
+                people_ids: list = []
                 if bounded:
                     try:
                         # `core.scope.in_keyset` compares `_up(v)`, so a keyset is UPPER-CASED —
@@ -330,11 +340,16 @@ def manager_coverage(client, org_id: str, *, bound_store_keys: Optional[Iterable
                     # person": `core.person_identity.declared_identities`, chain-walked, over the
                     # one home for the links themselves (`money_path_inputs.rep_canon_map`).
                     people = _expand_declared_spellings(people, aliases)
+                    # The ids BEHIND those people, kept beside the names for the reports keyed on
+                    # `employee_id`. Not expanded: an alias is a spelling of a NAME, and an id has
+                    # exactly one spelling.
+                    people_ids = sorted(str(i).strip() for i in ids if str(i or "").strip())
                 mkts = sorted({market_of.get(fold_key(k)) for k in bounded
                                if market_of.get(fold_key(k))})
                 managers.append({"employee_id": eid, "name": e.get("name"),
                                  "title": e.get("role"), "stores": keys,
-                                 "store_groups": groups, "markets": mkts, "people": people})
+                                 "store_groups": groups, "markets": mkts, "people": people,
+                                 "people_ids": people_ids})
         except Exception as e:                                  # pragma: no cover - I/O guard
             print(f"WARN manager_filter coverage read failed: {e}")
 

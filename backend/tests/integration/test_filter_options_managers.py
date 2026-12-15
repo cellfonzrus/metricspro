@@ -292,6 +292,33 @@ def test_E1_the_people_carry_the_feeds_spelling_too(wired, api_client, org):
     assert f"REP1 {org[-2:]}".upper() in people, "the feed's spelling of the same person is missing"
 
 
+# ── §E2 the same people, by the identifier a report may be keyed on (§CORE-87) ────────────────────
+@pytest.mark.parametrize("org", TENANTS)
+def test_E2_the_entry_carries_the_employee_ids_behind_those_people(wired, api_client, org):
+    """A few reports print `employee_id` rather than a name (the CRM activity report does), and a
+    name compared with an id matches NOTHING — the control would be offered and silent."""
+    for m in _opts(api_client, wired, org)["managers"]:
+        assert "rep_ids" in m, m
+        assert all(isinstance(i, str) and i.strip() for i in m["rep_ids"]), m["rep_ids"]
+    ids = {i for m in _opts(api_client, wired, org)["managers"] for i in m["rep_ids"]}
+    assert ids, "the people are known by name, so their ids are known too"
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_E3_nor_another_tenants_employee_id(wired, api_client, org):
+    ids = {i for m in _opts(api_client, wired, org)["managers"] for i in m["rep_ids"]}
+    foreign = {f"E{TENANTS.index(o)}rep1" for o in TENANTS if o != org}
+    assert not (ids & foreign), (ids, foreign)
+
+
+@pytest.mark.parametrize("org", TENANTS)
+def test_E4_an_id_is_never_alias_expanded(wired, api_client, org):
+    """An alias is a spelling of a NAME. An id has exactly one spelling, and a second one would be
+    a key nobody can match."""
+    for m in _opts(api_client, wired, org)["managers"]:
+        assert len(m["rep_ids"]) == len(set(m["rep_ids"])), m["rep_ids"]
+
+
 # ── §F a store no assignment reaches is reported ──────────────────────────────────────────────────
 @pytest.mark.parametrize("org", TENANTS)
 def test_F1_the_org_tree_gap_is_named(wired, api_client, org):

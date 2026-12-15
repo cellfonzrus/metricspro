@@ -42,6 +42,11 @@ export type StandardFilterValue = {
   storeKeys?: string[]
   markets: string[]
   reps: string[]
+  /** THE PEOPLE PICK, RESOLVED INTO EVERY IDENTIFIER A REPORT MAY BE KEYED ON (owner directive
+   *  2026-12-14): the names above AND the `employee_id`s behind them, which is what a manager pick
+   *  fills. `reps` stays what the reader ticked. ABSENT means "compare the pick itself"; the
+   *  `sel.reps.length` guard still decides whether a people filter exists at all. */
+  repKeys?: string[]
   /** WHICH MANAGER'S WORLD (owner directive 2026-12-14) — the employee ids of the managers picked in
    *  the shared bar's Manager control. The pick is RESOLVED into `stores` and `reps` by
    *  `lib/manager-filter.applyManagerPick`, so every consumer that already honours those two
@@ -352,7 +357,11 @@ export function matchesStandardFilter<T>(row: T, sel: StandardFilterValue, acc: 
     if (!keys.some(s => (useSquash ? squashStore(s) : foldKey(s)) === k)) return false
   }
   if (sel.markets.length && acc.market) { const k = foldKey(acc.market(row)); if (!sel.markets.some(m => foldKey(m) === k)) return false }
-  if (sel.reps.length && acc.rep) { const k = foldKey(acc.rep(row)); if (!sel.reps.some(r => foldKey(r) === k)) return false }
+  if (sel.reps.length && acc.rep) {
+    const keys = sel.repKeys ? sel.repKeys : sel.reps
+    const k = foldKey(acc.rep(row))
+    if (!keys.some(r => foldKey(r) === k)) return false
+  }
   if (acc.date && (sel.period || sel.periodTo) && !periodOk(acc.date(row) as string, sel)) return false
   // THE DIRECTIVE, applied once for every adopting report: an inactive store or person is out unless
   // the user asked to see them. Last, so it reads as the final word on a row that otherwise matched.

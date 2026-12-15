@@ -31,6 +31,12 @@ export type ManagerOption = {
   stores: string[]
   /** The people under them — home store UNION where they actually worked — with alias spellings. */
   reps: string[]
+  /** THE SAME PEOPLE, BY `employee_id`. Most reports print a person's NAME and match on the list
+   *  above; a few are keyed on the id (the CRM activity report prints that column verbatim), and a
+   *  name compared with an id matches NOTHING — a control offered on such a report would be silent,
+   *  which is worse than a control that is absent. Optional: a server that has not been upgraded
+   *  yet simply sends none, and the name match is unchanged. */
+  rep_ids?: string[]
   /** The markets of the stores above. Several reports are MARKET-grained (a market column and no
    *  store column at all), and judging a market cell against store spellings would empty every one
    *  of them. Derived server-side from the bounded store set, so it names no market the caller may
@@ -41,7 +47,7 @@ export type ManagerOption = {
   market_count?: number
 }
 
-export type ManagerReach = { stores: string[]; reps: string[]; markets: string[] }
+export type ManagerReach = { stores: string[]; reps: string[]; repIds: string[]; markets: string[] }
 
 /** What a surface says when the tenant has named no manager at all. A blank dropdown reads as a
  *  broken feature; this names the setup step instead. Kept in step with the server's own note by
@@ -71,14 +77,16 @@ export function managerReach(options: ManagerOption[] | undefined, picked: strin
   const want = new Set((picked || []).map(fold).filter(Boolean))
   const stores: string[] = []
   const reps: string[] = []
+  const repIds: string[] = []
   const markets: string[] = []
   for (const o of options || []) {
     if (!want.has(fold(o?.id))) continue
     stores.push(...(o.stores || []))
     reps.push(...(o.reps || []))
+    repIds.push(...(o.rep_ids || []))
     markets.push(...(o.markets || []))
   }
-  return { stores: uniq(stores), reps: uniq(reps), markets: uniq(markets) }
+  return { stores: uniq(stores), reps: uniq(reps), repIds: uniq(repIds), markets: uniq(markets) }
 }
 
 /** True when a manager is picked but their coverage resolves to NOTHING the caller may read. The
@@ -106,7 +114,7 @@ export function applyManagerPick(sel: StandardFilterValue, options: ManagerOptio
   // `storeKeys` travels with `stores` ALWAYS, never through the spread: it is the store pick
   // resolved into every spelling (§CORE-43's fold), so a value left over from a store the reader
   // ticked BEFORE choosing a manager would keep narrowing to that store under the manager's name.
-  if (!ids.length) return { ...sel, managers: [], stores: [], storeKeys: [], reps: [], markets: [] }
+  if (!ids.length) return { ...sel, managers: [], stores: [], storeKeys: [], reps: [], repKeys: [], markets: [] }
   const reach = managerReach(options, ids)
   const inReach = new Set(reach.stores.map(fold))
   const keptStores = (sel.stores || []).filter(s => inReach.has(fold(s)))
@@ -121,6 +129,10 @@ export function applyManagerPick(sel: StandardFilterValue, options: ManagerOptio
     // absent, so that no earlier store pick's spellings survive here.
     storeKeys: keptStores.length ? uniq(keptStores) : reach.stores,
     reps: reach.reps,
+    // `repKeys` is to `reps` what `storeKeys` is to `stores`: the pick resolved into every
+    // identifier a report may be keyed on — the names AND the employee ids behind them. Set here
+    // always, never through the spread, for the same reason.
+    repKeys: uniq([...reach.reps, ...reach.repIds]),
     // The markets are set too, because a market-grained report carries no store column to narrow;
     // a market the user had already picked survives only when the manager covers it.
     markets: keptMarkets.length ? uniq(keptMarkets) : reach.markets,
@@ -151,7 +163,10 @@ export function managerSelectOptions(options: ManagerOption[] | undefined):
 export function rowUnderManager(reach: ManagerReach,
                                 row: { store?: unknown; rep?: unknown; market?: unknown }): boolean {
   const stores = new Set(reach.stores.map(fold))
-  const reps = new Set(reach.reps.map(fold))
+  // The ids count as rep keys here too: a ReportShell report whose person column holds an
+  // `employee_id` must be judged against the ids, or every one of its rows reads as another
+  // manager's and the report comes back empty.
+  const reps = new Set([...reach.reps, ...(reach.repIds || [])].map(fold))
   const markets = new Set((reach.markets || []).map(fold))
   const hasStore = row.store !== undefined && norm(row.store) !== ''
   const hasRep = row.rep !== undefined && norm(row.rep) !== ''
@@ -188,7 +203,7 @@ export type ManagerOptionsPayload = {
 
 type RawManager = {
   id?: unknown; label?: unknown; sublabel?: unknown
-  stores?: unknown; reps?: unknown; markets?: unknown
+  stores?: unknown; reps?: unknown; rep_ids?: unknown; markets?: unknown
   store_count?: unknown; rep_count?: unknown; market_count?: unknown
 }
 
@@ -212,6 +227,7 @@ export function managerOptionsFrom(payload: ManagerOptionsPayload | null | undef
       sublabel: r?.sublabel ? String(r.sublabel) : '',
       stores: strList(r?.stores),
       reps: strList(r?.reps),
+      rep_ids: strList(r?.rep_ids),
       markets: strList(r?.markets),
       store_count: num(r?.store_count),
       rep_count: num(r?.rep_count),

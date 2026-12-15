@@ -273,7 +273,7 @@ export default function StandardFilterBar({
       {right}
       {active && (
         <button className="btn btn-secondary" style={{ fontSize: 12 }}
-          onClick={() => onChange({ period: periodMode === 'range' ? '' : value.period, periodTo: '', stores: [], storeKeys: [], markets: [], reps: [], managers: [], sort: null, showInactive: false })}>
+          onClick={() => onChange({ period: periodMode === 'range' ? '' : value.period, periodTo: '', stores: [], storeKeys: [], markets: [], reps: [], repKeys: [], managers: [], sort: null, showInactive: false })}>
           Clear filters
         </button>
       )}
