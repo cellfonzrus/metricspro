@@ -418,23 +418,137 @@ NOT_A_SCORE_MESSAGE = (
 
 NO_BANDS_BADGE = "No bands"
 
+#: WHAT A QUANTITY IS CALLED IN A SENTENCE, for the one home that composes those sentences.
+#:
+#: These keys are SCHEMA keys — `plan_productivity.RATIO_NUMERATORS` / `.RATIO_DENOMINATORS`, the
+#: allowlist of quantities this engine can measure at all — and NOT a tenant's own vocabulary. The
+#: words a tenant declares (which departments hold its boxes) stay a required argument with no
+#: default (`boxes_declared`, §COMMCALC-49.10); this maps a fixed schema key to English so that a
+#: count is never printed with the wrong noun. One home, because `boxes` reads "boxes" and
+#: `accessory_dollars` reads "accessory dollars" — a field called `boxes_*` on a dollar band is a
+#: lie waiting to be printed, which is why the served fields below are named neutrally.
+#:
+#: A key with no entry yields None and the sentence is WITHHELD rather than composed with a
+#: placeholder noun: an unnameable quantity is a gap to report, not one to paper over.
+UNIT_NOUNS = {
+    "boxes": ("box", "boxes"),
+    "accessory_dollars": ("accessory dollar", "accessory dollars"),
+    "scheduled_hours": ("scheduled hour", "scheduled hours"),
+}
+
+
+def unit_noun(key, count=None):
+    """What `key` is called, singular when `count` is exactly 1. PURE. None for an unknown key."""
+    pair = UNIT_NOUNS.get(str(key or "").strip().lower())
+    if not pair:
+        return None
+    n = _num(count)
+    return pair[0] if (n is not None and abs(n - 1.0) < 1e-9) else pair[1]
+
+
+def _qty(v):
+    """A quantity as a reader sees it: 138.0 reads 138, 137.25 reads 137.25. PURE."""
+    n = _num(v)
+    return None if n is None else f"{n:g}"
+
 
 def _first_word(text, fallback):
     w = str(text or "").strip().split()
     return w[0] if w else fallback
 
 
-def _band_display(what, st, *, kind, metric_label=None):
-    """ONE ladder's standing, in words. PURE. Every sentence here comes from `plan_productivity`."""
+def _count_sentence(*, has_figure, nxt, top, of, unit_kind, den_kind, den_value,
+                    units_next, more_next, units_top, more_top):
+    """THE COUNT, IN ONE SENTENCE, COMPOSED ONCE HERE. PURE. None when there is nothing to say.
+
+    OWNER DIRECTIVE 2026-12-14: *"these targets should be shown in employee dashboards also"*, after
+    *"how does the productivity per hour calculated in terms of numbers for easy understanding of
+    sales reps rather than doing per hour"*. The dashboards rendered the RATIO distance ("14.78 from
+    the top band"), which is the per-hour language the owner asked to be replaced by a count, while
+    the count itself sat on the rep row and was printed by one page only. The sentence lives HERE so
+    the headline the server composes, the dashboard and the portal cannot tell three stories.
+
+    ★ THE REFUSALS ARE THE POINT ★ `has_figure` is False for a rep the ladder could not measure — no
+    recorded hours, an undeclared box vocabulary — and they get None and keep the "could not be
+    measured" sentence, never a fabricated count and never a 0 (§COMMCALC-87.4). A rep already ON the
+    top band has no distance to it, which is None rather than zero. A quantity this module cannot
+    NAME yields None too, rather than a sentence with a placeholder noun in it.
+
+    It is composed in the SERVER because `frontend/src/lib/tierDisplay.ts` says in its own header
+    that no figure and no sentence is composed in the browser (§COMMCALC-116.5).
+    """
+    if not has_figure:
+        return None
+    noun = unit_noun(unit_kind)
+    if not noun:
+        return None
+    den_noun, den_txt = unit_noun(den_kind), _qty(den_value)
+    on = f" on {den_txt} {den_noun}" if (den_txt is not None and den_noun) else ""
+    out = []
+    if nxt and units_next is not None and more_next is not None:
+        out.append(f"You need {more_next} more {unit_noun(unit_kind, more_next)} "
+                   f"({units_next} in total{on}) to reach tier {nxt.get('tier')} of {of}.")
+    if top and units_top is not None and more_top is not None \
+            and (not nxt or top.get("tier") != nxt.get("tier")):
+        out.append(f"The top tier {top.get('tier')} of {of} needs {more_top} more "
+                   f"{unit_noun(unit_kind, more_top)} ({units_top} in total).")
+    return " ".join(out) or None
+
+
+def _band_display(what, st, *, kind, metric, quantities):
+    """ONE ladder's standing, in words AND IN THE UNIT THE REP WORKS IN. PURE.
+
+    Every sentence here comes from `plan_productivity`, and every COUNT from this module's own
+    `units_for_ratio` / `more_units_needed` — the one home the router used to keep a second copy of.
+
+    `metric` and `quantities` are REQUIRED keyword arguments with no default: the band's own metric
+    definition says which quantity is the numerator, which is the denominator and at what scale, and
+    a caller that has not been handed them must not be able to produce a count. The plan-wide
+    ladder's numerator is `boxes` and a rule ladder's is `accessory_dollars`, which is why the served
+    fields below are named `units_*` rather than `boxes_*`.
+    """
     cur = st.get("current") or {}
     nxt = st.get("next") or {}
     top = st.get("top") or {}
     measured = PP.basis_is_measured(st.get("basis"))
     pays_with = PAYS_WITH[kind]
+    m = metric or {}
+    q = quantities or {}
+    unit_kind, den_kind, scale = m.get("numerator"), m.get("denominator"), m.get("scale")
+    numerator = q.get(unit_kind) if unit_kind else None
+    den_value = q.get(den_kind) if den_kind else None
+    # ★ ONE HOME, DEREFERENCED ★ — the same two functions `/my/targets`, the exports and the PDF
+    # tie-out read through. Computed for every band that HAS a next / top row, measured or not, so
+    # the six rep-row fields the router now dereferences keep their exact values; the SENTENCE is
+    # what the refusals withhold, keyed on whether a figure was measured at all.
+    units_next = (units_for_ratio(nxt.get("min_ratio"), den_value, scale=scale)
+                  if nxt and scale else None)
+    more_next = (more_units_needed(nxt.get("min_ratio"), numerator, den_value, scale=scale)
+                 if nxt and scale else None)
+    units_top = (units_for_ratio(top.get("min_ratio"), den_value, scale=scale)
+                 if top and scale else None)
+    # NOT 0 for a rep already there: they have no distance to the top, which is a different fact.
+    more_top = (more_units_needed(top.get("min_ratio"), numerator, den_value, scale=scale)
+                if top and scale and not st.get("at_top") else None)
     return {
         "what": what,
         "short": _first_word(what, "Productivity"),
-        "metric_label": metric_label,
+        "metric_label": m.get("label"),
+        # ── THE COUNT, IN THE UNIT THE REP CONTROLS (owner directive 2026-12-14) ───────────────
+        "unit_kind": unit_kind,
+        "unit_noun": unit_noun(unit_kind),
+        "denominator_kind": den_kind,
+        "denominator_value": den_value,
+        "denominator_noun": unit_noun(den_kind),
+        "units_for_next": units_next,
+        "more_units_needed": more_next,
+        "units_for_top": units_top,
+        "more_units_to_top": more_top,
+        "count_sentence": _count_sentence(
+            has_figure=(st.get("value") is not None), nxt=(nxt or None), top=(top or None),
+            of=(st.get("of") or None), unit_kind=unit_kind, den_kind=den_kind,
+            den_value=den_value, units_next=units_next, more_next=more_next,
+            units_top=units_top, more_top=more_top),
         "kind": kind,
         "basis": st.get("basis"),
         "measured": bool(measured),
@@ -510,17 +624,26 @@ def tier_display(rep_row, *, stored_tier=None, tier_source=None, gate_row=None):
     _gate = _gate_answer(gate_row)
     pw = dict(row.get("standing") or {})
     rules = list(row.get("rule_standings") or ())
+    # The rep's own measured quantities, as `router.rep_tier_targets` put them on the row. Each band
+    # is handed THESE plus ITS OWN metric definition, which is what lets the count be computed once,
+    # here, in the unit that band is measured in (owner directive 2026-12-14).
+    quantities = row.get("quantities") or {}
     bands = []
     if pw.get("basis") != NO_LADDER:
         bands.append(_band_display(
-            str((row.get("metric") or {}).get("label") or "Productivity"),
-            pw, kind=PLAN_WIDE, metric_label=(row.get("metric") or {}).get("label")))
+            str((row.get("metric") or {}).get("label") or "Productivity"), pw,
+            kind=PLAN_WIDE, metric=(row.get("metric") or {}), quantities=quantities))
+        # `rule_id` identifies the band so a caller can DEREFERENCE it instead of matching on the
+        # order of this list. None is the plan-wide ladder, which has no rule.
+        bands[-1]["rule_id"] = None
     for rs in rules:
         st = dict((rs or {}).get("standing") or {})
         if st.get("basis") == NO_LADDER:
             continue
         bands.append(_band_display(str(rs.get("rule") or "Rule"), st, kind=RULE_SCOPED,
-                                   metric_label=(rs.get("metric") or {}).get("label")))
+                                   metric=((rs or {}).get("metric") or {}),
+                                   quantities=quantities))
+        bands[-1]["rule_id"] = (str(rs.get("rule_id")) if rs.get("rule_id") is not None else None)
 
     is_plan = (not tier_source) or str(tier_source).strip().lower() == PLAN_TIER_SOURCE
     if not is_plan:
@@ -557,6 +680,12 @@ def tier_display(rep_row, *, stored_tier=None, tier_source=None, gate_row=None):
                              if b.get("to_top_ratio") is not None else "")))
         else:
             parts.append(f"{b['what']}: not measured — {b['message']}")
+        # ★ AND THE COUNT, IN THE SENTENCE THE SERVER COMPOSES (owner directive 2026-12-14) ★
+        # A ratio distance is not something a rep can act on; a number of boxes is. The sentence is
+        # the band's own `count_sentence`, so the headline, the dashboard and the portal print the
+        # SAME words. None for every rep the ladder could not measure, and for one already on top.
+        if b.get("count_sentence"):
+            parts.append(b["count_sentence"])
     return {"kind": DISPLAY_BANDS, "badge": badge,
             "headline": (" ".join(p.rstrip(".") + "." for p in parts)
                          + (" " + _gate["reason"] if _gate and _gate.get("reason") else "")),

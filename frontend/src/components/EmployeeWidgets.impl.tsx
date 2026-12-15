@@ -14,7 +14,7 @@ import {
 import { targetState } from '@/lib/target-state'
 import { useTargetAxis } from '@/lib/target-axis'
 import ScreenLink from '@/components/ScreenLink'
-import { kpiTierPct, tierBadge, tierBands, topTierBarPct, gateNote, gateWithheld, type RepTierStanding } from '@/lib/tierDisplay'
+import { kpiTierPct, tierBadge, tierBands, topTierBarPct, bandCountSentence, gateNote, gateWithheld, type RepTierStanding } from '@/lib/tierDisplay'
 
 // Shared employee widget grid — rendered by BOTH the admin /employee dashboard (pick-anyone) and the
 // self-service kiosk /portal (scoped to the signed-in employee). Pure presentation: the caller fetches
@@ -375,6 +375,20 @@ export default function EmployeeWidgets({ data, coach, repTargets, tierStanding 
                         borderRadius: 4, width: `${topTierBarPct(b) ?? 0}%`, transition: 'width 0.5s',
                       }} />
                     </div>
+                    {/* ★ THE COUNT FIRST, THE RATIO SECOND (owner directive 2026-12-14) ★
+                        *"these targets should be shown in employee dashboards also"*, after *"how
+                        does the productivity per hour calculated in terms of numbers for easy
+                        understanding of sales reps rather than doing per hour"*. The ratio distance
+                        used to be the whole sentence here, so a rep read "14.78 more to the top
+                        tier" while `/my/targets` told the SAME rep "21 more boxes". The sentence is
+                        the server's own `count_sentence` — nothing is composed, rounded or ceiled in
+                        this file. It is absent, not zero, for a rep the ladder could not measure and
+                        for one already on the top band. */}
+                    {bandCountSentence(b)
+                      ? <div style={{ fontSize: 12, color: 'var(--text)', fontWeight: 600, marginBottom: 2 }}>
+                          🎯 {bandCountSentence(b)}
+                        </div>
+                      : null}
                     <div style={{ fontSize: 12, color: 'var(--text2)' }}>
                       {b.at_top
                         ? <>🏆 You are on the top tier{b.label ? <> — {b.label}</> : null}.</>
@@ -389,7 +403,15 @@ export default function EmployeeWidgets({ data, coach, repTargets, tierStanding 
                     </div>
                   </>
                 ) : (
-                  <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 4 }}>{b.message}</div>
+                  <>
+                    <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 4 }}>{b.message}</div>
+                    {/* A rep MEASURED but under every declared band still gets their count: they
+                        have a figure, so the target is real. A rep with no figure at all gets
+                        nothing here, which is the §COMMCALC-87.4 refusal, not a 0. */}
+                    {bandCountSentence(b)
+                      ? <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 4 }}>🎯 {bandCountSentence(b)}</div>
+                      : null}
+                  </>
                 )}
               </div>
             ))}
