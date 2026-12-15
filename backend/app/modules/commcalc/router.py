@@ -57541,7 +57541,6 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
         pw_m = _plan_prod.measure(metrics.get(pw["metric_key"]), quantities) \
             if pw["bands"] else {"basis": _tier_targets.NO_LADDER, "value": None}
         st = _tier_targets.standing(pw["bands"], pw_m)
-        _scale = ((pw.get("metric") or {}).get("scale"))
         row = {
             "rep": r.get("rep"), "store": r.get("store"), "market": r.get("market"),
             "plan_id": pid, "plan_name": r.get("plan_name"),
@@ -57549,47 +57548,52 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
             # The ladder's own metric DEFINITION travels with the row so the display one-home can
             # name the band in the tenant's own words. Read off the ladder, never re-derived.
             "metric": pw.get("metric"),
-            # THE OWNER'S ACTUAL QUESTION, in the unit the rep controls.
-            "boxes_for_next_tier": _tier_targets.units_for_ratio(
-                (st.get("next") or {}).get("min_ratio"), quantities["scheduled_hours"],
-                scale=_scale) if st.get("next") and _scale else None,
-            "more_boxes_needed": _tier_targets.more_units_needed(
-                (st.get("next") or {}).get("min_ratio"), quantities["boxes"],
-                quantities["scheduled_hours"], scale=_scale) if st.get("next") and _scale else None,
+            # THE OWNER'S ACTUAL QUESTION, in the unit the rep controls — FILLED BY DEREFERENCE
+            # a few lines below, off the band `plan_tier_targets` already computed it on. The field
+            # NAMES are kept because `/my/targets`, the exports and `commissionExport.ts` read them.
+            "boxes_for_next_tier": None,
+            "more_boxes_needed": None,
             # ★ AND THE SAME TWO FIGURES FOR THE **TOP** BAND (owner 2026-12-09) ★ — *"the employee
-            # dashboard shoudl show them how far they are from reaching teh top tier"*. Same two
-            # helpers, same refusals: no hours measured, or already on the top band, yields None
-            # rather than a target computed off hours nobody recorded or a distance of 0.
-            "boxes_for_top_tier": _tier_targets.units_for_ratio(
-                (st.get("top") or {}).get("min_ratio"), quantities["scheduled_hours"],
-                scale=_scale) if st.get("top") and _scale else None,
-            "more_boxes_to_top": _tier_targets.more_units_needed(
-                (st.get("top") or {}).get("min_ratio"), quantities["boxes"],
-                quantities["scheduled_hours"], scale=_scale)
-            if st.get("top") and _scale and not st.get("at_top") else None,
+            # dashboard shoudl show them how far they are from reaching teh top tier"*.
+            "boxes_for_top_tier": None,
+            "more_boxes_to_top": None,
             "rule_standings": [],
         }
         for rl in lad["rule_ladders"]:
             _rm = metrics.get(rl["metric_key"])
             _mm = _plan_prod.measure(_rm, quantities)
             _rst = _tier_targets.standing(rl["bands"], _mm)
-            _rsc = (rl.get("metric") or {}).get("scale")
-            _den = quantities.get((_rm or {}).get("denominator"))
             row["rule_standings"].append({
                 "rule_id": rl["rule_id"], "rule": rl["rule"], "metric_key": rl["metric_key"],
                 "metric": rl.get("metric"),
                 "standing": _rst,
-                "target_for_next": _tier_targets.units_for_ratio(
-                    (_rst.get("next") or {}).get("min_ratio"), _den, scale=_rsc)
-                if _rst.get("next") and _rsc else None,
-                "more_needed": _tier_targets.more_units_needed(
-                    (_rst.get("next") or {}).get("min_ratio"),
-                    quantities.get((_rm or {}).get("numerator")), _den, scale=_rsc)
-                if _rst.get("next") and _rsc else None})
+                # Filled by the same dereference as the four above. A rule ladder's numerator is
+                # `accessory_dollars`, not boxes, which is why the band names them `units_*`.
+                "target_for_next": None,
+                "more_needed": None})
         # ★ THE ONE COMPOSED ANSWER, stamped here so no surface composes its own (§COMMCALC-116) ★
         _sv = _stored_tier.get(str(r.get("rep") or "").strip().upper()) or {}
         row["tier_display"] = _tier_targets.tier_display(
             row, stored_tier=_sv.get("tier"), tier_source=_sv.get("tier_source"), gate_row=_sv)
+        # ── ★ THE COUNT IS DEREFERENCED, NEVER COMPUTED A SECOND TIME (owner dir. 2026-12-14) ★ ──
+        # It used to be worked out HERE as well as — differently — nowhere else, so the employee
+        # dashboard and the portal, which render `tier_display.bands`, had only the RATIO distance
+        # and told a rep "14.78 from the top band" where `/my/targets` told the same rep "21 more
+        # boxes". Two surfaces, one question, two answers: the duplicate defect the house rules
+        # forbid. `plan_tier_targets._band_display` now computes it ONCE, through the same
+        # `units_for_ratio` / `more_units_needed` this block used to call, and these six fields READ
+        # it. The band is matched by its own `rule_id`, not by the order of the bands list.
+        _bands_by_rule = {b.get("rule_id"): b for b in (row["tier_display"].get("bands") or ())}
+        _pwb = _bands_by_rule.get(None) or {}
+        row["boxes_for_next_tier"] = _pwb.get("units_for_next")
+        row["more_boxes_needed"] = _pwb.get("more_units_needed")
+        row["boxes_for_top_tier"] = _pwb.get("units_for_top")
+        row["more_boxes_to_top"] = _pwb.get("more_units_to_top")
+        for _rs in row["rule_standings"]:
+            _rb = _bands_by_rule.get(
+                str(_rs.get("rule_id")) if _rs.get("rule_id") is not None else None) or {}
+            _rs["target_for_next"] = _rb.get("units_for_next")
+            _rs["more_needed"] = _rb.get("more_units_needed")
         out_reps.append(row)
 
     # THE MANAGER'S HALF (owner, 2026-12-02): 12 of 35 reps silently drawing x1.00 is a management

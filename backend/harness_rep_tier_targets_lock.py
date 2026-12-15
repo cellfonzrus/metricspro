@@ -20,6 +20,11 @@ WHAT IT REFUSES TO LET HAPPEN
   (d) A SECOND COPY of the "which band" or "how many more" arithmetic appearing elsewhere.
   (e) THE MODULE LOSING ITS PURITY — a database read inside it would make the proof harness unable
       to exercise the real rules.
+  (h) THE COUNT SLIDING BACK OUT OF THE BAND. The employee dashboard and the portal render
+      `tier_display.bands`; until 2026-12-14 the COUNT lived on the rep row and the band carried
+      ratios only, so one surface told a rep "21 more boxes" and another "14.78 from the top band".
+      The arithmetic now has one home inside `_band_display`, the router DEREFERENCES it, and a
+      surface that renders a band without printing the count fails this build.
   (f) THE LABEL CHECK GOING UNREAD. A label that lies about its own threshold showed reps a target
       five boxes below the one they were paid on (measured live 2026-12-02), so the surface that
       renders labels must be the surface that reports the disagreement.
@@ -199,8 +204,34 @@ for _dir, _subdirs, _files in os.walk(APP):
             _READERS.append(os.path.relpath(_p, APP))
 ok("d1 the box-target arithmetic has exactly ONE reader, the router surface",
    set(_READERS) <= {os.path.relpath(ROUTER, APP)}, f"also in {sorted(_READERS)}")
-ok("d2 and the router reaches it by dereference, never by re-deriving it",
-   "_tier_targets.units_for_ratio(" in ENDPOINT and "_tier_targets.more_units_needed(" in ENDPOINT)
+# ★ WALKED TO THE NEW ADDRESS, NOT RELAXED (owner directive 2026-12-14) ★
+# This used to assert the OPPOSITE — that the endpoint CALLS the two helpers — and that was the
+# defect: the count lived in the router, the band display carried only ratios, and the two surfaces
+# that render bands (the employee dashboard and the portal) therefore had no count to print while
+# `/my/targets`, which reads the rep row, did. The arithmetic now has ONE home inside
+# `plan_tier_targets._band_display`, and the router's six fields READ it. So the direction flips:
+# the endpoint must NOT compute, and must dereference. Strictly stronger — there is now exactly one
+# caller of the helpers in the whole backend, which d1b pins.
+ok("d2 ★ the endpoint COMPUTES no count of its own — the arithmetic moved into the one home",
+   "units_for_ratio(" not in ENDPOINT and "more_units_needed(" not in ENDPOINT,
+   "the router is computing the count a second time")
+ok("d2b …and reaches the figures by DEREFERENCING the band `tier_display` composed",
+   "tier_display(" in ENDPOINT and "'units_for_next'" in ENDPOINT
+   and "'more_units_needed'" in ENDPOINT and "'units_for_top'" in ENDPOINT
+   and "'more_units_to_top'" in ENDPOINT, "the six rep-row fields are not dereferenced")
+ok("d2c …by the band's OWN rule id, never by the position of a band in the list",
+   "rule_id" in ENDPOINT and "_bands_by_rule" in ENDPOINT)
+ok("d2d …and the six field NAMES survive, because /my/targets, the exports and commissionExport.ts "
+   "read them",
+   all(f"'{k}'" in ENDPOINT for k in ("boxes_for_next_tier", "more_boxes_needed",
+                                      "boxes_for_top_tier", "more_boxes_to_top",
+                                      "target_for_next", "more_needed")))
+_CALLERS = [r for r in _READERS
+            if "units_for_ratio(" in strip_text(os.path.join(APP, r))
+            or "more_units_needed(" in strip_text(os.path.join(APP, r))]
+ok("d1b ★ the count arithmetic now has NO caller outside its own module — a second copy appearing "
+   "anywhere under app/ fails this build",
+   not _CALLERS, f"second copy in {sorted(_CALLERS)}")
 _CEIL = [os.path.relpath(os.path.join(d, f), APP)
          for d, _s, fs in os.walk(APP) for f in fs
          if f.endswith(".py") and "boxes_for_next" in src(os.path.join(d, f))]
@@ -241,6 +272,103 @@ ok("g3 the reasons shipped to the surface are the pay path's own words",
    "PP.REASONS[" in TGT and "_plan_prod.REASONS" in ENDPOINT)
 ok("g4 an unmeasured rep's standing claims no tier",
    "'tier': None" in TGT)
+
+# ── (h) THE COUNT TRAVELS ON THE BAND, AND EVERY SURFACE THAT RENDERS A BAND PRINTS IT ───────────
+# OWNER DIRECTIVE 2026-12-14: *"these targets should be shown in employee dashboards also"*. The
+# employee dashboard and the portal render `tier_display.bands`; the rep ROW carried the count and
+# the BAND did not, so one surface said "21 more boxes" and the other said "14.78 from the top
+# band". This section fails the build if the band loses the count, if a surface renders a band
+# without printing it, or if the browser starts composing one.
+_bd = func_node(TARGETS, "_band_display")
+ok("h1 plan_tier_targets._band_display exists", _bd is not None)
+if _bd is not None:
+    _kw = [a.arg for a in _bd.args.kwonlyargs]
+    _kwd = list(_bd.args.kw_defaults or [])
+    ok("h2 it takes the band's OWN `metric` and the rep's `quantities`, keyword-only",
+       {"metric", "quantities"} <= set(_kw), str(_kw))
+    ok("h3 …and NEITHER has a default: a caller that has not been handed the metric and the rep's "
+       "own quantities must not be able to produce a count",
+       all(_kwd[_kw.index(k)] is None for k in ("metric", "quantities") if k in _kw),
+       str([(k, _kwd[_kw.index(k)] is not None) for k in _kw]))
+_BAND_FIELDS = ("unit_kind", "unit_noun", "denominator_kind", "denominator_value",
+                "denominator_noun", "units_for_next", "more_units_needed", "units_for_top",
+                "more_units_to_top", "count_sentence")
+_missing = [k for k in _BAND_FIELDS if f"'{k}'" not in TGT]
+ok("h4 the band carries every served count field", not _missing, f"missing {_missing}")
+ok("h5 the fields are named NEUTRALLY — a rule ladder counts accessory dollars, and a field called "
+   "`boxes_*` on a dollar band is a lie waiting to be printed",
+   not re.search(r"'boxes_(?:for|needed|to)\w*':", TGT))
+ok("h6 the count is computed through the ONE home, inside the band display",
+   "units_for_ratio(" in _q(ast.unparse(_bd)) and "more_units_needed(" in _q(ast.unparse(_bd))
+   if _bd is not None else False)
+ok("h7 the SENTENCE is composed on the server, so three surfaces cannot tell three stories",
+   "def _count_sentence(" in src(TARGETS))
+ok("h8 …and the HEADLINE carries it, because the browser composes nothing",
+   "count_sentence" in func_src(TARGETS, "tier_display"))
+ok("h9 the refusal survives: no figure measured yields no sentence, never a 0",
+   "has_figure" in func_src(TARGETS, "_count_sentence"))
+# The key→English noun map. These are SCHEMA keys, not a tenant's own vocabulary, so one map is
+# right here — but it must COVER the schema, or a sentence is withheld for want of a word.
+_NOUNS = re.search(r"UNIT_NOUNS = \{([^}]*)\}", src(TARGETS))
+ok("h10 the key→noun map exists and has ONE home", _NOUNS is not None and src(TARGETS).count("UNIT_NOUNS = {") == 1)
+if _NOUNS:
+    _have = set(re.findall(r'"([a-z_]+)":', _NOUNS.group(1)))
+    _prod_src = src(PROD)
+    _declared = set()
+    for _grp in re.findall(r"RATIO_(?:NUMERATORS|DENOMINATORS) = \(([^)]*)\)", _prod_src):
+        _declared |= set(re.findall(r'"([a-z_]+)"', _grp))
+    ok("h11 …and it covers every quantity the pay engine can measure, so no count is ever printed "
+       "without its noun",
+       _declared and _declared <= _have, f"unnamed: {sorted(_declared - _have)}")
+
+# ── THE BROWSER SIDE: a surface that renders a band must print the count ─────────────────────────
+FE = os.path.join(os.path.dirname(HERE), "frontend", "src")
+
+
+def fe(rel):
+    with open(os.path.join(FE, rel), encoding="utf-8") as fh:
+        return fh.read()
+
+
+_READER = fe("lib/tierDisplay.ts")
+ok("h12 the reader DECLARES the count fields, so a surface can carry them without an `any`",
+   all(f"{k}:" in _READER for k in _BAND_FIELDS), "TierBandDisplay is missing count fields")
+ok("h13 …and exposes the served sentence through one accessor",
+   "export function bandCountSentence(" in _READER)
+ok("h14 the browser composes NO count — no ceiling, no division by hours, no subtraction of a total",
+   not re.search(r"Math\.ceil", _READER)
+   and not re.search(r"units_for_next\s*-", _READER)
+   and not re.search(r"more_units_needed\s*=", _READER))
+# EVERY surface that renders bands, found by its dereference of the reader rather than by a list a
+# new page can be added outside of.
+_BAND_SURFACES = []
+for _d, _sub, _fs in os.walk(FE):
+    for _f in sorted(_fs):
+        if not _f.endswith((".ts", ".tsx")):
+            continue
+        _rel = os.path.relpath(os.path.join(_d, _f), FE).replace(os.sep, "/")
+        if _rel == "lib/tierDisplay.ts":
+            continue
+        if "tierBands(" in fe(_rel):
+            _BAND_SURFACES.append(_rel)
+ok("h15 at least one surface renders bands, so h16 is not passing vacuously",
+   bool(_BAND_SURFACES), "no band-rendering surface found")
+_silent = [r for r in _BAND_SURFACES if "bandCountSentence" not in fe(r)]
+ok("h16 ★ every surface that renders a band PRINTS THE COUNT — a dashboard showing a rep only a "
+   "ratio distance is the defect of 2026-12-14",
+   not _silent, f"renders bands without the count: {_silent}")
+
+# ── NEGATIVE CONTROLS for (h) — each check above can go red ──────────────────────────────────────
+ok("h17 NEG h5 would catch a `boxes_*` field name coming back",
+   bool(re.search(r"'boxes_(?:for|needed|to)\w*':", "x = {'boxes_for_next': 1}")))
+ok("h18 NEG h16 would catch a band surface that prints no count",
+   "bandCountSentence" not in "const b = tierBands(x)[0]; return <div>{b.to_top_ratio}</div>")
+ok("h19 NEG d2 would catch the router computing the count again",
+   "units_for_ratio(" in "x = _tier_targets.units_for_ratio(a, b, scale=c)")
+ok("h20 NEG d1b tells a CALL apart from a dereference of the same name — a dict key named "
+   "`more_units_needed` is the fix, not the defect",
+   "more_units_needed(" not in "row['x'] = band.get('more_units_needed')"
+   and "more_units_needed(" in "more_units_needed(a, b, c, scale=d)")
 
 print("\n" + "=" * 78)
 for f in FAIL:

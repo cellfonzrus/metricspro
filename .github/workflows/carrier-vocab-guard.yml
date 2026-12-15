@@ -1948,6 +1948,9 @@ on:
       # the sidebar colour rotation lock — the palette's ONE home (globals.css) and the rows that
       # dereference it (the platform layout) are both under frontend/src/**, but the proof itself is not
       - "frontend/prove_nav_accents.mjs"
+      # the tier count-sentence proof (index COMMCALC-88.10) — the reader it drives is under
+      # frontend/src/**, but the proof itself sits at the frontend root, outside that glob
+      - "frontend/prove_tier_count_sentence.mjs"
       - "frontend/prove_theme_tokens.mjs"
       - "frontend/theme_palette.mjs"
       - "frontend/theme_ambiguous_pin.txt"
@@ -2972,6 +2975,23 @@ jobs:
       - name: Run the tiled-landing proof (a tile is never a dead card; hiding is per module and per user and a NEW module is shown by default; nothing but the caller's own gated items can reach a tile; no tile href in the whole real NAV is a permission pattern; the rail obeys pin, hover and a narrow viewport)
         working-directory: frontend
         run: node prove_landing_tiles.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  tier-count-sentence-proof:
+    # OWNER DIRECTIVE 2026-12-14 (index COMMCALC-88.10) - *"these targets should be shown in employee
+    # dashboards also"*. The employee dashboard and the portal render `tier_display.bands`, which
+    # carried RATIOS only, so a rep read "14.78 more to the top tier" while /my/targets told the SAME
+    # rep "7 more boxes". Drives the REAL `src/lib/tierDisplay.ts` through `ts_import.mjs` (Node 22
+    # strips the TypeScript natively, so there is no re-implementation and no npm install), then
+    # reads the dashboard SOURCE to pin that it prints the served sentence and composes no count.
+    name: Tier count-sentence proof (the dashboard prints a COUNT, and the browser composes none)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the tier count-sentence proof (the sentence is READ not composed, an unmeasured rep and a rep on the top band get nothing rather than a 0, one tenant's sentence is unreachable from another's band, and the dashboard ceils nothing)
+        working-directory: frontend
+        run: node prove_tier_count_sentence.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   live-view-session-proof:
     # §COMMCALC-106 — a live view that has LOST its session says so, and a refused input is reported.
