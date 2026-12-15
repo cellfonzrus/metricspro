@@ -901,6 +901,8 @@ on:
       - "backend/app/modules/commcalc/kpi_assessment.py"
       - "backend/harness_kpi_dated_declaration.py"
       - "backend/harness_achievement_bonus.py"
+      - "backend/harness_spiff_units.py"
+      - "backend/app/modules/commcalc/spiff_units.py"
       - "backend/harness_dlar_vs_platform.py"
       - "backend/harness_portal_cell.py"
       - "backend/app/modules/commcalc/portal_cell.py"
@@ -1255,6 +1257,16 @@ on:
       # either must not be able to skip the job.
       - "backend/harness_store_summary_goal.py"
       - "frontend/src/lib/store-summary.ts"
+      # index §COMMCALC-126 — TOTAL BOXES AND HOW FAR FROM TARGET on the store / employee summary.
+      # The locks name THEMSELVES and their homes for the same §13e reason as the lines above: §E of
+      # the harness and §F of the proof are UN-WIRE locks reading the cell pass and the report page's
+      # own source, so a change to either must not be able to skip the job.
+      - "backend/harness_store_employee_summary.py"
+      - "backend/app/modules/commcalc/summary_targets.py"
+      - "backend/app/modules/commcalc/device_vocabulary.py"
+      - "frontend/prove_summary_targets.mjs"
+      - "frontend/src/lib/summary-targets.ts"
+      - "frontend/src/app/(platform)/commcalc/exec/mtd/page.tsx"
       - "frontend/src/app/(platform)/commcalc/targets/page.tsx"
       - "frontend/src/lib/__tests__/store-summary-goal.test.ts"
       # index §CORE-03 — WHICH STORED COLUMNS HOLD A CREDENTIAL. The lock names ITSELF and its home
@@ -1682,6 +1694,11 @@ on:
       - "backend/app/modules/core/setup_fix.py"
       - "frontend/src/lib/fix-it.tsx"
       - "backend/harness_column_render_lock.py"
+      - "backend/harness_export_states_its_filters.py"
+      - "backend/export_scope_pending.txt"
+      - "backend/app/core/export_scope.py"
+      - "frontend/src/lib/standard-filters.ts"
+      - "frontend/src/components/ReportExportBar.tsx"
       - "frontend/src/components/ReportShell.tsx"
       - "frontend/src/components/DataGrid.tsx"
       - "frontend/src/lib/export.tsx"
@@ -1939,6 +1956,13 @@ on:
       - "frontend/prove_plan_window.mjs"
       - "frontend/src/lib/plan-window.ts"
       - "frontend/ts_import.mjs"
+      # index §CORE-84 — the generalized Manager report filter. The server fold, its lock, the
+      # browser fold and its proof: the two locks sit outside the app/src globs above, so a change
+      # to the very thing they guard would otherwise skip them (§13e).
+      - "backend/harness_manager_filter.py"
+      - "backend/app/core/manager_filter.py"
+      - "frontend/prove_manager_filter.mjs"
+      - "frontend/src/lib/manager-filter.ts"
       - "database/migrations/1139_user_ui_pref.sql"
       # index §19.40 — the nav deep-link lock reads every page, NAV, ScreenLink, backend notices and the help docs
       - "backend/harness_nav_deep_link_lock.py"
@@ -1946,6 +1970,9 @@ on:
       # the sidebar colour rotation lock — the palette's ONE home (globals.css) and the rows that
       # dereference it (the platform layout) are both under frontend/src/**, but the proof itself is not
       - "frontend/prove_nav_accents.mjs"
+      # the tier count-sentence proof (index COMMCALC-88.10) — the reader it drives is under
+      # frontend/src/**, but the proof itself sits at the frontend root, outside that glob
+      - "frontend/prove_tier_count_sentence.mjs"
       - "frontend/prove_theme_tokens.mjs"
       - "frontend/theme_palette.mjs"
       - "frontend/theme_ambiguous_pin.txt"
@@ -2665,6 +2692,9 @@ jobs:
       - name: Run the achievement-award lock (a flat award for reaching a level is paid ONCE and after the tier, never inside the subtotal where the tier would halve it; its window is bounded at BOTH ends through the period home, because a declaration carries forward and one with no end is a promise about every month that will ever be; where a metric has a declared paying record the award is judged on that record and not on the carrier's score; it reaches the plan engine too; no metric, level, amount or month is spelled in code — owner directive 2026-12-11, index §COMMCALC-122)
         working-directory: backend
         run: python3 harness_achievement_bonus.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the per-unit-spiff record lock (a per-unit spiff declares WHICH RECORD counts its units and the first record that can ANSWER wins outright, never the sum of two; an answer of zero IS an answer, so a rep the sales report knows who sold none is paid nothing and the ladder stops; a record falls through only when it has no opinion, and nothing answering pays nothing and is reported as not measured rather than as a measured zero; a spiff that declares no source counts byte-identically to the old loop, which is reproduced as the oracle; no product, plan, carrier or tenant word appears in the one home — owner ask 2026-12-14, index §COMMCALC-125)
+        working-directory: backend
+        run: python3 harness_spiff_units.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the feed-vs-transactions proof (every difference attributed to a counting definition, held undecidable behind a stale slice, or reported as the finding; absence is never zero on either side — owner 2026-09-27, index §19.31)
         working-directory: backend
         run: python3 harness_dlar_vs_platform.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2689,6 +2719,9 @@ jobs:
       - name: Run the column-render lock (a column that draws its own cell is DRAWN — every table taking an ExportColumn honours `render`, and an export still carries the figure — owner 2026-10-15, index §CORE-11)
         working-directory: backend
         run: python3 harness_column_render_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the export-scope lock (an exported file SAYS which filters produced it; one sentence builder, every shared export bar answers, "not declared" stays distinct from "none active", and a projected total is projected rather than summed — owner report 2026-12-14, index §CORE-85 and §CORE-85.7)
+        working-directory: backend
+        run: python3 harness_export_states_its_filters.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the envelope-receipt proof (the basis split, the short/over truth table and the envelope_short chargeback contract — owner 2026-09-02 / 2026-10-02, index §47)
         working-directory: backend
         run: python3 harness_envelope_report.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -2968,6 +3001,23 @@ jobs:
         working-directory: frontend
         run: node prove_landing_tiles.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
+  tier-count-sentence-proof:
+    # OWNER DIRECTIVE 2026-12-14 (index COMMCALC-88.10) - *"these targets should be shown in employee
+    # dashboards also"*. The employee dashboard and the portal render `tier_display.bands`, which
+    # carried RATIOS only, so a rep read "14.78 more to the top tier" while /my/targets told the SAME
+    # rep "7 more boxes". Drives the REAL `src/lib/tierDisplay.ts` through `ts_import.mjs` (Node 22
+    # strips the TypeScript natively, so there is no re-implementation and no npm install), then
+    # reads the dashboard SOURCE to pin that it prints the served sentence and composes no count.
+    name: Tier count-sentence proof (the dashboard prints a COUNT, and the browser composes none)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the tier count-sentence proof (the sentence is READ not composed, an unmeasured rep and a rep on the top band get nothing rather than a 0, one tenant's sentence is unreachable from another's band, and the dashboard ceils nothing)
+        working-directory: frontend
+        run: node prove_tier_count_sentence.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
   live-view-session-proof:
     # §COMMCALC-106 — a live view that has LOST its session says so, and a refused input is reported.
     # Measured: 132 of 134 of the owner's live-login clicks were answered 400 ("No live session
@@ -2999,6 +3049,38 @@ jobs:
       - name: Run the plan-window proof (ended / not-started / off told apart; inclusive both ends; an undated plan governs every date; a malformed date is no bound; the screen dereferences the one home; negative controls)
         working-directory: frontend
         run: node prove_plan_window.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  manager-filter-proof:
+    # §CORE-84 — ONE generalized Manager filter (DM / market manager / regional manager) on every
+    # report, built once in the shared layer. Coverage is the EXPLICIT assignment and never a
+    # placement; a pick narrows and can never widen; a manager whose coverage the caller may not see
+    # EMPTIES the report rather than filling it. Drives the REAL `src/lib/manager-filter.ts` and the
+    # real `src/lib/standard-filters.ts` through `ts_import.mjs`, then reads both shared filter bars
+    # so neither can grow a second copy of the fold.
+    name: Manager filter proof (one fold, both bars, a pick that can only narrow)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the manager-filter proof (union reach; an unknown id invents nothing; an empty reach empties the report; a market cell judged on markets; both bars dereference the one home; negative controls)
+        working-directory: frontend
+        run: node prove_manager_filter.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  manager-filter-lock:
+    # The server half of §CORE-84: coverage is `storeops.org_managers` resolved through the ONE
+    # coverage ladder, never `employees.org_unit_id`; the bound is never read for truthiness; the
+    # option source still asks the token for it; and no second home pairs the span RPC with the
+    # assignment table.
+    name: Manager filter lock (the assignment, never the placement; the bound, never its truthiness)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Run the manager-filter lock
+        working-directory: backend
+        run: python3 harness_manager_filter.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
 
   nav-accent-proof:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)
@@ -4591,6 +4673,46 @@ jobs:
       # run by the frontend vitest job, which is the only one that installs node_modules. A second
       # step here would run them in a job that has no npm — exactly how §COMMCALC-93's job first
       # went red.
+
+  # ── TOTAL BOXES, AND HOW FAR FROM TARGET (index §COMMCALC-126) ──────────────────────────────────
+  # The box count on the store / employee summary is rolled up from the ONE shared sales cell pass,
+  # whose box gate used to be its own narrower `department in <values>` test — so a company whose
+  # devices are named in a `>>` category path read ZERO boxes in silence, in that report AND in every
+  # other surface rolled up from the same cell. This job fails the build if that second test comes
+  # back, if the gate stops being dereferenced, or if the "how far from target" figure stops being
+  # `targets_engine.rate_to_close`. Stdlib only, DB-free.
+  store-and-employee-summary:
+    name: Total boxes and how far from target (one gate, one subtraction)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
+      # This proof drives the REAL `_exec_mtd` over a fake client, so it imports the commcalc router
+      # and therefore fastapi. A no-deps job would die with ModuleNotFoundError before check one —
+      # `harness_ci_pipefail_lock.py` fails the build for exactly that, and did for this job.
+      - name: install
+        working-directory: backend
+        run: pip install -r requirements.txt
+      - name: Run the store/employee summary proof (boxes reach both tabs and agree between them, each company is measured against ITS OWN declared gate, nothing declared reads as not-declared and never as zero, a store's 'to go' is carried from the targets report and a person's is rate_to_close over their apportioned goal, a person at two stores is subtracted once, an undeclared category is refused by name, plus the un-wire locks and their negative controls - index COMMCALC-126)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_store_employee_summary.py | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  store-and-employee-summary-display:
+    # The display half of §COMMCALC-126: a cell that prints 0 for a figure nobody measured, or a row
+    # that picks up somebody else's goal, is the same defect in a different costume. Drives the REAL
+    # `src/lib/summary-targets.ts` through `ts_import.mjs` and then reads the report page's own
+    # source, so neither the page nor another page can grow a second copy of either rule.
+    name: Summary targets display proof (absent is absent, and a row finds its own goal)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the summary-targets proof (a row finds its goal by its own label through the server's spelling bridges; the TOTAL row reads the published roll-up; the LABEL KEY picks the book so the export's two sheets cannot swap; no goal / no measurement / a failed read / a stale month are all null; nothing declared states no box count; a declaration that fits nothing is surfaced; negative controls)
+        working-directory: frontend
+        run: node prove_summary_targets.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   # ── ONE HOME FOR "HOW MANY WILL SELL NEXT" (index §COMMCALC-49) ─────────────────────────────────
   # The velocity/horizon projection and the "is this sale line a device" test were each written TWICE

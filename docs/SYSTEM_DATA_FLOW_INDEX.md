@@ -236,6 +236,7 @@ Primary code homes:
 | COMMCALC-114 | **★ PRODUCTIVITY IS MEASURED PER HOUR THE PERSON WAS SCHEDULED, AGAINST THEIR OWN TARGET, AND PEOPLE ARE RANKED — NOT SPELLINGS ★** | *"i need a productivity report per hour the employee has been schduled and their assigned targets vs what they have achieved and a stack ranker for all companies"* (owner 2026-12-09). The report EXISTED — `/commcalc/productivity`, three tabs, output per hour and a weighted stack ranking since §10 — and three things about it were wrong, each measured on live November 2026 data before a line was written. (1) **ITS DENOMINATOR WAS THE CLOCK.** Punch hours against published scheduled hours, tenant by tenant: 4,921.3 / 5,519.2, 3,650.9 / 4,058.0, 356.0 / 543.0 and **0.0 / 17.0** — one tenant publishes shifts and holds NOT ONE punch row, so this report answered that whole tenant with a plausible blank instead of saying it could not measure anybody. The 2026-10-30 directive's own class, and the platform's STATED rule is the schedule: §COMMCALC-89's targets and §COMMCALC-87's commission tier are both proportional to it. So `hours_basis` is a REQUIRED keyword argument, it reaches every row, every total, the export headers and the drill-down's provenance, and the two bases are never blended. (2) **THE TARGET IT SHOWED A PERSON WAS THEIR STORE'S**, from `_prod_targets_by_code`, pinned onto every rep of that store — so a rep on 30 scheduled hours and a rep on 100 at ONE store read identically, which is precisely what the hours-proportional USP exists to prevent. The per-person goal already had a home and had simply never reached this report: the rankings endpoint now AWAITS `GET /targets/{period}/summary`, the one place a store baseline is divided between its people (`rep_target_breakdown` → `proportional_split`), and apportions nothing of its own. (3) **IT RANKED SPELLINGS.** Rows were keyed by one canonicalised spelling, so a person at seven stores or under two spellings ranked more than once — the §COMMCALC-76.11 class, where 84 rows named 40 people. `fold_to_people` / `fold_store_keys` take the fold as a REQUIRED argument and the router hands over `core/person_identity.people`; this layer owns no matcher. A RATE IS RE-DERIVED FROM THE SUMMED PARTS, never averaged, through one implementation (`derive_rates`) the rep row and the person row both pass through — averaging per-store rates weights a four-hour Saturday like a 160-hour month. Throughout, NOT MEASURED ≠ ZERO: an absent hours row is `None` and its person is NAMED on `hours_unmeasured`, a person with no apportioned goal gets no attainment rather than 0%, and a MEASURED zero-hour row is told apart from both — which the old `hours <= 0` flag could not do, because it read an absent key as 0.0. Defaults in CODE, so a tenant that has seeded nothing still sees all of it. Locks `harness_rep_productivity_rank.py` (79), `tests/unit/test_productivity_per_scheduled_hour.py` (11), `tests/integration/test_productivity_per_scheduled_hour_endpoint.py` (31, every assertion over THREE tenants including the no-punch one). No migration, no money path touched. |
 | COMMCALC-115 | **A declaration nobody measures against the feed is not a declaration** | *"we need to get how the phones ar currently being reportedon other companies before we don any change and build that into the mapping tool rather than hard code them"* (owner 2026-12-09). MEASURED FIRST, on all four tenants, read-only. "Is this line a phone / a box" matched each company's declared `accessory_config.box_departments` values against ONE HARD-WIRED ROW FIELD, the POS `department` column (mig 218). That is a house assumption about every company's FEED SHAPE and it is false: **Vzone's feed is a carrier price sheet, all 57,153 rows carry the single department value `Activations (Price Sheet)`, and its devices are named in a `>>`-delimited CATEGORY PATH.** Its declaration was a verbatim COPY of the house's three POS labels, so it matched ZERO rows and **3,805 real phone lines worth $3,854,265.89 read as "no phone sold", in silence.** The ONE DEVICE CLASSIFIER (§6n) already named every one of those lines correctly — phone / tablet / watch, and nothing for rate plans, financing rows and BYOD — so only the department gate threw the answer away before the classifier ever ran. A department list cannot express that company at all. **THE CLASS, and why `box_departments_declared` (§COMMCALC-49.10) could not catch it: Vzone HAD a declaration, so `basis == DECLARED` passed and every surface trusted it.** Presence of a mapping is not evidence it works, and zero is a plausible-looking answer. TWO FACTS NOW, both declared and both dereferenced: WHICH FIELD (`accessory_config.box_gate_field` / `box_gate_op`, mig `1154`, resolved in `router._accessory_config` beside the values, allowlisted by `device_vocabulary.GATE_FIELDS` / `GATE_OPS` and REFUSED rather than stored when undeclarable), and WHAT IT ACTUALLY MATCHES (`device_vocabulary.measure_fit`, rendered live on the Classification screen over `GET /commcalc/box-gate-fit`, so a dead mapping cannot be SAVED in silence; `matched is None` is UNMEASURABLE and not a fit of zero). The gate is one synthetic rule through the classifier's OWN matcher (`installment_category.line_matches`, extracted here) so there is no second field extractor; `is_box_department` is now ONE CASE of `is_box_line` and every existing box count is byte-identical. RULE TWO: the VALUES stay the company's own words with no default, the FIELD is a platform column name, which is why a house resolution is permitted for one and not the other. **NO FIGURE MOVES ON MERGE** — every column defaults to today's behaviour. Verified against all 57,153 live Vzone rows: 0 → **4,246** boxes (3,805 phones + 441 tablets) on the narrow declaration, which also avoids the §59.8 BYOD double-count that the broad `Cellular Equipment` declaration would trip (626 BYOD lines). Vzone's only plan has no per-box rate and no productivity multiplier, so **no pay moves**; the one plan whose pay does ride on boxes already declares correctly. Locks `harness_box_gate.py` (35, three negative controls proven), `tests/unit/test_a_box_declaration_names_its_own_field.py` (14) and `tests/integration/test_a_box_declaration_names_its_own_field_endpoint.py` (9). |
 | COMMCALC-123 | **A plan that is SWITCHED ON is not a plan that PAYS — the employee-facing document was the fifth home of “which plan pays”** | *"i was just cheking the active comision structure it has a double dipping for sales reps, there shoudl be only one plan - LuxeLink Performance Plan … These are discontinued - NY / Luxelink Comp and Total Employee Comp Chicago"* (owner 2026-12-14). MEASURED FIRST, read-only, on all four tenants. **NO REP WAS EVER PAID TWICE and no past month needs restating**: LuxeLink's two retired rep plans already carry `effective_to='2026-11-30'` (the 2026-12-07 cutover) and `router._resolve_plan_by_rep` for December 2026 returns **35 reps on `LuxeLink Performance Plan`, 1 DM, 0 on either retired plan**; the installment engine resolves each sale by **its own date**, so an accrued 3MR month still pays under the plan that earned it and a December sale is matched only by the new plan's 50/0/50. **THE DOUBLE DIP WAS IN THE DOCUMENT** — the one employees read as policy, which is the dangerous direction. `payout_structure.build_doc` asked `is_active` and **never the date**, so the PDF printed all five plans with their full rate tables. **THE CLASS: §COMMCALC-113 taught the four plan-SELECTION paths `plan_in_force`; the DOCUMENT was not one of them because it selects nothing, so it was the last surface answering with the switch alone — and `is_active` is not half the question here, it is reliably the WRONG one, because OWNER DIRECTIVE 2026-11-30 ruling 4 requires a retired plan to stay switched ON so its accrued installments pay to term.** The better a tenant follows the cutover procedure, the more certainly its document mislead. **ONE HOME, DEREFERENCED, NEVER COPIED**: `build_doc` now takes a **required keyword-only `as_of`** and asks `commission_engine.plan_governs_date` — the same predicate the resolver, the exec-MTD override and the installment engine ask. A plan outside its window is **REPORTED in `retired_plans`, never silently dropped** (a rep with months still to come must be told which plan services them), with no rates restated so it cannot read as a second structure. The endpoint's existing `period` argument now bounds the plan branch too (`period_as_of`), so “show me November's structure” answers from November. **THE SIBLING ON THE SCREEN**: every Incentive Plans row showed only “inactive”, so a correctly retired plan looked live — one home `frontend/src/lib/plan-window.ts` (`planWindow` / `plansInForce`), read by the plan row and the plan picker. **MEASURED LIVE AFTER THE FIX, all four tenants**: LuxeLink December → 3 plans + 2 reported retired (was 5), November → the old two + the manager plans and the new plan reported as not started (**the control that matters as much as the fix**), Cellfonz (Boost engine) / NY LOGISTICS (0 plans) / Vzone (1 undated plan) **unchanged**. Locks: `harness_payout_structure.py` section L (16 checks — `as_of` is keyword-only with NO default, an AST walk forbids a second `effective_*` comparison in the module, and a sweep fails the build if any shipped caller stops passing it, each with a negative control), `frontend/prove_plan_window.mjs` (30, drives the real module), `tests/unit/test_payout_structure_dated_plans.py` (15) and `tests/integration/test_payout_structure_dated_plans_endpoint.py` (8). **No migration, no data change, no money moves.** |
+| COMMCALC-126 | **TOTAL BOXES AND HOW FAR FROM TARGET, on the report that already had the rest** | *"Need a summary report on the app which gives an overview of total boxes , sum of new activations , upgrades and accessories sold per store and a tab for employees filtered with standard filters and how many activations away from target accessories and activations , filters should have day range"* (owner 2026-12-15). THE DUPLICATE CHECK CAME FIRST and the report already existed: **Executive MTD** is one row per store, a second tab per employee, new activations / upgrades / accessory$ from the ONE shared sales aggregation, with the standard filters (stores · markets · employees · the §CORE-86 Manager picker), the day range inside the month and the Send bar. Three facts it could not state, each now dereferenced from the home that owns it. (1) **TOTAL BOXES** — `_sales_cell_agg` has carried `box_count` per (store, rep, day) since mig 218 and this report never rolled it up; no second tally was created. (2) ★ **AND THE BOX GATE WAS ITS OWN COPY** ★ — that cell pass tested `dept in box_departments`, a narrower field extractor beside `device_vocabulary`'s, which has owned the whole declaration since §COMMCALC-115: WHICH FIELD carries a company's device signal is half of it. A company whose devices are named in a `>>` category path therefore read ZERO boxes **in silence — and because every box figure on the platform is rolled up from this one cell, that silence reached the Sales Report box count, peer comparison, product mix, the targets `box` metric and marketing actuals together**. Fixing the CLASS fixes all of them (owner directive 2026-09-20); a company gating on `department`/`equals` — every company until one says otherwise — counts byte-identically. The report now also STATES the declaration's basis, so a company that has declared nothing reads *not declared* and a declaration that identified nothing on a month that plainly had sales says so, rather than a confident 0 (owner directive 2026-10-30, and §COMMCALC-115's own class: presence of a mapping is not evidence it works). (3) **HOW FAR FROM TARGET** — a store's goal, its month-to-date achievement and its `need` are carried from `/targets/{period}/summary`; a PERSON's goal is their share of their store's baseline apportioned by their share of its published scheduled hours, read through `_prod_person_targets` (the same fold the productivity ranker asks, so the two reports cannot disagree about what somebody's target is); and the subtraction is `targets_engine.rate_to_close`, asked once over the summed parts. A person at two stores is subtracted once; a person nobody scheduled carries NULL and is named; an undeclared category is refused by name. A target is a MONTH's figure and says so, because the counts narrow with the day range and the gap cannot. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -245,7 +246,7 @@ Primary code homes:
 | COMMCALC-85 | **A declaration nobody can apply twice is a defect generator** | The 29 per-store back-office logins of §COMMCALC-83 arrived sealed and unusable: a login cannot store a row until it DECLARES which report to pull and where that report's rows land, and the editor that writes a declaration had no field for the landing at all — so no declared report anywhere on the platform carried one, which is also why the Team Portal's fifteen reports have imported zero rows since 2026. Two halves of one class. The landing is now the CONNECTOR's own answer, read from the connector and offered per connector rather than typed, so a row cannot be given a landing its connector does not have; and one post applies a declaration to every login of a connector, because typing one identical thing 27 times is not a configuration step. Safe by default: a login that already declares reports is skipped unless overwrite, a dry run writes nothing, and a read that FAILED refuses rather than report success over logins it never touched. |
 | COMMCALC-86 | **A policy declared for a period is not a figure about that period** | Carrier App % was blank on every Cellfonz R Us rep for October and November 2026. Nothing failed to upload: the numerator `raw_dlar_rep.boost_ready_bounty` arrived every month (Sep 426 · Oct 452 · Nov 377). `payout_config` is keyed (org_id, period), the owner's 2026-09-27 ruling about the DENOMINATOR was stored on the September row, and the pay engine read the basis off the ONE row for the period it was calculating — so the ruling scored September (40 of 44 reps, up to 90.3%) and evaporated in October, whose row carried NULL, and in November, which has no row at all. Both fell back to `feed_prepaid`, whose denominator stopped arriving from the portal in July 2026, so the KPI read `no_data` and the owner read a blank column as nothing sold. Which declaration is IN FORCE for a period now has one home, `kpi_failing.basis_in_force` — the latest declaration AT OR BEFORE the period — so a declared policy stands until it is changed and no month before the declaration is re-scored. A blank column is not a declaration; an unrecognised value is reported rather than obeyed. |
 | COMMCALC-87 | **A tier threshold may be a ratio, and a ratio answers with its basis** | the owner's slide 12 asked for one LuxeLink plan paying $8.00 a device box, $4.00 a BYOD line, $0.00 an upgrade, accessories at 8%/12%/16% by the rep's OWN accessory dollars per box, and then a x0.75/x1.00/x1.15 productivity multiplier on boxes per 100 SCHEDULED hours. Two of the four parts were already config rows; the other two could not be written down at all, because `commission_tier` had only an integer unit COUNT and a financing-target ATTAINMENT PERCENT to threshold on and only a multiplier and a per-unit DOLLAR rate to pay with, and `commission_engine.py` read no hours at all. Migration `1142` adds the ratio threshold and the percentage payout to the tier table migration 273 already extended, with the metric vocabulary as per-org config rows; the engine gains a third synthetic match field, `box_class`, dereferencing each org's OWN declared departments as a REQUIRED argument. Every answer carries its BASIS: a rep whose hours cannot be measured is named and reported, never scored zero and never multiplied by a silent 1.0. Inert by construction - with no `min_ratio` row anywhere, which is every tenant today, the payout is byte-identical. It also closes a latent wipe: no writer had ever round-tripped migration 273's tier columns, so a financing rate tier would have been deleted by the next plan save. **Four owner rulings of 2026-11-30 folded in**: a router is a LINE not a box and no department or category can say so (149 of LuxeLink's routers sit in the same department AND category as 613 handsets, so `box_class` resolves through THE ONE DEVICE CLASSIFIER instead of a boolean); which plan governed a sale is a question about the SALE'S DATE, so `effective_from`/`effective_to` let the retiring plan keep servicing its accrued 3MR installments while new sales resolve to the new plan — deactivating it is what would have stopped them; BYOD as the owner defined it resolves 85 lines worth $340.00 of October and is REPORTED as near-zero rather than shipped as a rate that pays nobody; and the 50/0/50 installment option is specified but NOT built, because a percentage of EARNED commission needs the per-line rule payout factored out of the plan engine first and a second copy of rule arithmetic on a money path is the duplicate defect. |
-| COMMCALC-88 | **A rep's tier target is the plan's own tier row, or it is a second copy that will lie** | the owner, 2026-12-02: *"in teh system what the targets wil be based on tier 1 2 and 3 to make it easy for the reps to understand."* A rep cannot act on a multiplier they are told about after the month closes, so `commcalc/plan_tier_targets` answers three questions for one rep at any point in the month — what their own figure is, which band it puts them in, and HOW MANY MORE BOXES reach the next band — and the same three for the accessory ladder in dollars per box. **Not one threshold, rate, multiplier or band count is written in the module or the page**: every band is a `commission_tier` row the owner typed, read through `plan_productivity` (the same helper the PAY path reads them through) and BANDED by `plan_productivity.select_tier` / the new `select_next_tier`, so the target a rep is shown and the band that pays them cannot drift. A tenant whose plan carries no ratio tiers gets an EMPTY ladder and a message, never LuxeLink's 20/30 (the 2026-10-30 directive, §COMMCALC-49.10); a rep whose hours cannot be measured gets their basis and NO fabricated box target (12 of LuxeLink's 35 October reps); and the UNMEASURED are NAMED for their manager, because 12 of 35 silently drawing ×1.00 is a management problem before it is a pay problem. **A band LABEL that lies about its own threshold is reported, not rendered** — measured live 2026-12-02, LuxeLink's rows carried `min_ratio` 0/20/30 under labels reading "under 15" / "15 to 24.99" / "25 or more", so this surface would have shown every rep a target five boxes below the one they are paid on. Two silences in `preview` were found while re-costing October and fixed here: a forced DRAFT plan's ladders were not consulted at all (§COMMCALC-87.14) and the hours window was bounded by a parser that answers JANUARY for a spelling it does not know (§COMMCALC-87.15). |
+| COMMCALC-88 | **A rep's tier target is the plan's own tier row, or it is a second copy that will lie** | the owner, 2026-12-02: *"in teh system what the targets wil be based on tier 1 2 and 3 to make it easy for the reps to understand."* A rep cannot act on a multiplier they are told about after the month closes, so `commcalc/plan_tier_targets` answers three questions for one rep at any point in the month — what their own figure is, which band it puts them in, and HOW MANY MORE BOXES reach the next band — and the same three for the accessory ladder in dollars per box. **Not one threshold, rate, multiplier or band count is written in the module or the page**: every band is a `commission_tier` row the owner typed, read through `plan_productivity` (the same helper the PAY path reads them through) and BANDED by `plan_productivity.select_tier` / the new `select_next_tier`, so the target a rep is shown and the band that pays them cannot drift. A tenant whose plan carries no ratio tiers gets an EMPTY ladder and a message, never LuxeLink's 20/30 (the 2026-10-30 directive, §COMMCALC-49.10); a rep whose hours cannot be measured gets their basis and NO fabricated box target (12 of LuxeLink's 35 October reps); and the UNMEASURED are NAMED for their manager, because 12 of 35 silently drawing ×1.00 is a management problem before it is a pay problem. **A band LABEL that lies about its own threshold is reported, not rendered** — measured live 2026-12-02, LuxeLink's rows carried `min_ratio` 0/20/30 under labels reading "under 15" / "15 to 24.99" / "25 or more", so this surface would have shown every rep a target five boxes below the one they are paid on. **AND THE COUNT NOW TRAVELS ON THE BAND** (owner directive 2026-12-14, §COMMCALC-88.10): the employee dashboard and the portal render `tier_display.bands`, which carried RATIOS only, so a rep read *"14.78 more to the top tier"* while `/my/targets` told the same rep *"7 more boxes"* — one question, two surfaces, two answers. `_band_display` now computes the count once through the same `units_for_ratio` / `more_units_needed`, the server composes the sentence, and the router's six rep-row fields DEREFERENCE it. Two silences in `preview` were found while re-costing October and fixed here: a forced DRAFT plan's ladders were not consulted at all (§COMMCALC-87.14) and the hours window was bounded by a parser that answers JANUARY for a spelling it does not know (§COMMCALC-87.15). |
 | COMMCALC-89 | **A TARGET IS PROPORTIONAL TO THE HOURS THE PERSON IS SCHEDULED — and the parts must FOOT** | ★ **A STATED PRODUCT USP.** the owner, 2026-12-02: *"we have to create the employe targets in teh system based on how many hours theya re schduled for a person with 30 hours cannot ahve the same target as the one with 100 hours, the system was orriginally built around it and that is the USp for this platform and we need ot keep it that way."* ★ He is right that it was built around it — §CORE-17.3's grain is *"a SCOPE-DAY's SCHEDULED HOURS … one calendar day of one store **or one rep**"* and the proration has been live since #10/#11. Measured on LuxeLink's own October data, store 957's two reps on 255.00 and 11.00 scheduled hours are targeted 95.86 and 4.14 activations and $7,669.17 and $330.83 of accessories against a 100 / $8,000 store goal, so a 30-hour rep has never had a 100-hour rep's target. **TWO defects in how the share was derived.** (1) It was taken on PROJECTED hours, and projections do not add up: `project_future_hours` was applied independently to the rep's calendar and the store's, and a store with a concrete shift nearly every day projects almost nothing while an individual rep gets every matching weekday filled in — so each numerator grew and the denominator did not. Measured live as at 15 October 2026, Σ(rep share) was **1.5756** at Diversey and 1.5510 at Grand: the reps of one store collectively targeted at **158% of their store's own goal**, invisible because nobody adds rep targets up and invisible at month end because a complete schedule sums to 1 either way. The share is now taken on CONCRETE hours and projection stays on the per-day spread, which is what it was built for — verified live at `share_total = 1.000000` for all 18 targeted stores at both mid-month and month end. (2) A share that could not be measured was a share of ZERO: 22 of 86 live rep-rows have no shift row and were handed a $0.00 target that reads as *"you have no goal"* rather than *"nobody published your hours"* — nine of them sold boxes. Now REPORTED by name with goals BLANKED, not zeroed. `commcalc/proportional_split` is the one home for the share, the refusal and the footing rule, and it draws its basis vocabulary from `plan_productivity` so the commission tier ladder (boxes per 100 SCHEDULED hours) and the target ladder express ONE principle rather than two. `accessory_order_plan`'s private `_largest_remainder` is moved there and dereferenced; `largest_remainder_cents` is its money sibling and fixes the independently rounded shares that left Narragansett's rep goals a cent short of $1,690.00. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Corrected 2026-11-17 (§COMMCALC-76.8):** profit now quotes the P&L's own `profit_by_store`, not the GP report (the two differed by $366k on one org in one month); aging quotes the whole shelf per carrier, not the owed>0 subset in which everything is already overdue; and a row the scope cannot match is kept on the consolidated pack and counted, never dropped — which is what had made October's commission read as nothing. Every item now carries the sentences that explain it, and the pack downloads as a deck (§COMMCALC-76.9) whose DESIGN has one home in `notify/render.build_pptx` — tone, stat cards, charts and banded tables, so every caller of the house file writer gets the same face (§COMMCALC-76.10). **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers — an administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) and no consolidated pack, and a manager with no assignment is refused in words rather than handed an empty review. |
 | PAYABLES-02 | **A payment date nobody declared is not a payment date** | "i need a report for the expected payments for teh next payout cycle by the day as acalender display for all tenants, also the foloowing report will be how much is owed, which we already ahave and the thent eh irs will be after offseting the payments what isteh cash flow" — and he is right that the owed half exists. The inbound half never did: *when does a carrier pay us* has never been a fact anywhere in this platform. The obvious build puts a day-of-month literal in the report, or infers a weekday from the last few statements, which is one tenant's commercial arrangement answering for all four. What may a calendar draw on a day nobody named, and which way must a cash position point when half of it was never measured? |
@@ -297,6 +298,12 @@ Primary code homes:
 | CORE-82 | **A page's name has one home, and no two rows of a group answer to it** | OWNER DIRECTIVE 2026-12-14, verbatim: *"Change the name store takeover module to finance as that is mis represented"* — said of **Store Takeover Evaluation**, which names the one occasion that first called for it rather than the work it does: a store's finances read from its own uploaded feeds. **Two facts were wrong, and only one was the name.** (1) THE NAME WAS TYPED TWICE: `rbac.NAV` has been the one home for what a page is called since 2026-09-27 (`navLabelForPath`, whose own note says *"a second list of route titles would be the duplicate this file's own invariant forbids"*), and the page's `<h1>` held a SECOND spelling — so renaming the registry row would have renamed the menu row, the tile, the ⌘K entry, the Reports directory and the browser tab, and left the OLD name on the page, on the one occasion nobody is looking at the second copy. (2) THE ASKED-FOR NAME WOULD HAVE COLLIDED: the report is **not a module** — it is one row of the group already called **Finance**, which already holds **Finance Dashboard**, so the bare word would have made the menu, the search list and the Reports directory answer one name with two destinations, and nothing in the suite asked whether a group's rows are distinguishable. Shipped as **Store Financial Evaluation**: `navEntryForPath` is the one home widened to the row's GLYPH (one walk of NAV; `navLabelForPath` is now its label, not a second traversal), the heading dereferences it, and the old wording survives as a **search alias** so a rename cannot make a page unfindable for anyone who searches yesterday's name. ★ **A LABEL IS NOT A GRANT** ★: `href`, `module` and `scopes` are byte-identical, so no tenant and no role gains or loses a page — a nav label is house copy, identical for every tenant, and no tenant vocabulary is read here. Locked by `harness_nav_label_one_home.py` (22 checks, §B sweeping EVERY group for same-name rows, §C proving the heading spells neither the name nor the glyph, §E negative controls incl. the planted duplicate and the replayed defect) + `frontend/src/lib/__tests__/nav-label-one-home.test.ts` (8). **HONEST LIMIT: 294 other pages still spell their own nav label in their copy** — the title one home already serves every browser tab, and rewiring 294 headings is not this rename's to do; this lock covers the renamed page and the collision class for all groups. |
 | NOTIFY-03 | **A report that is EMAILED asks the same permission as the page that shows it** | Found by the access probe, **run 349 (2026-12-14, module `notify`)**, on the blast-radius question after a clean verdict. §CORE-80 gave the Account module ONE gate, `require_finance_access`, on the owner directive of 2026-12-13 that finance is admin-only — and that gate sits on the **handler**. `notify` is a **SECOND DOOR to the same figures**: a report-registry builder calls the account code IN-PROCESS, so whether the gate was asked at all was decided by a per-entry opt-in (`wants_auth`) **whose default is "no caller"**. Two faults, one in each direction, both in `notify/finance_reports.py` — **the file the lock never read**. (1) ★ **A LOCKOUT** ★ `account_pl_range` asks the gate through `AC.get_pl_range` and was never handed a caller, so Python bound FastAPI's `Header` default, the gate degraded CLOSED and **every send of the month-range P&L was refused 403 — including the finance admin whose report it is** (proved in-process: `build_payload` → 403 for every caller, entitled or not). (2) `financial_statement` calls `account.statement_engine.statement` **DIRECTLY** — the same service `GET /account/statement/{period}` fronts behind the gate, as that endpoint's own docstring says — and asked the gate **nowhere**, so the whole P&L + Balance Sheet + Cash Flow could be built for a caller the page would have refused. **THE CLASS: "may this caller read these figures" has one home; a builder is a CALLER of it, and an opt-in that defaults to "no caller" cannot keep a gate honest.** Fixed by DECLARING the grant on the registry entry (`grants`) and asking it at **`build_payload`** — the one chokepoint every send passes through (on-demand, designated, scheduled, in-process) — **before a single figure is read**; `report_gates.can_view_report` is ASKED, never re-implemented, so the "scope is never a grant" ruling and the degrade-closed posture are inherited. ★ **THE LOCK ASKED *WHERE*, NOT *WHAT*** ★: `harness_notify_failure_leads` §E read ONE file while `REPORTS` is assembled from FOUR — the same family as §CORE-81's seven-name list of field spellings — so its subjects are now **DERIVED from the live registry** (every module contributing a `build`), plus **E3** (a builder reaching the books must declare the grant) and **E4** (the chokepoint asks the one home before the builder runs). 94 checks; all three disarm-verified red. Tests: 11 unit + 25 integration across **three tenants**, red first. **HONEST LIMIT: the leak direction was never measured against production** — both probe accounts are confined NY LOGISTICS reps, refused at the rep gate (403 `not_your_access` ×8, hand-reproduced), so who can actually reach `POST /notify/send` is code-proved only and needs a non-admin manager account. No migration, no permission row, no money moved. |
 | CORE-83 | **A reporting scope is not a permission — for every default-closed grant** | OWNER DIRECTIVE 2026-12-14, of the keys §CORE-80 left open: *"close the same way"*. **Measuring corrected the ask twice before code moved:** it is ELEVEN registry keys, not ten (`/commcalc/whatif` has FOUR gated tabs), and a TWELFTH gate existed that could not be ticked — `asset/invoice_due` gates the distributor Invoices Due report on a key never registered in `rbac.ts`, so closing it alone would have locked every non-admin out **with no way back** (§CORE-48's class), and the registry row ships in the same change. **AND THE OWNER HAD ALREADY SAID NO:** production holds NINE of these boxes explicitly `false` — LuxeLink `market_manager` has seven unticked, `accountant` and `company` one each — and every one of those callers passed anyway, because `key in (perms.modules or [])` asks only whether the key is PRESENT (a stored `false` is present) and the scope read overrode it regardless. *A permission screen that cannot say no is not a permission screen.* **THE CLASS, and why §CORE-80's fix reached none of these: EIGHT PRIVATE COPIES of one rule**, each carrying a docstring promising "default-closed, admin-only until granted" above a scope read doing the opposite — a rule stated in eight places is eight rules, and there was nothing to reach. **THE FIX IS ONE HOME**: `app/core/data_grant.holds` — PURE, stdlib only, no import from `app`, reading no scope at all — dereferenced by all eight gates, with `report_gates.SCOPE_IS_NEVER_A_GRANT` now READING the home's declaration so the two cannot drift. Two things narrow further, both stated once: an UNTICKED box is a refusal, and a grant is compared after `strip()`. **THE BROWSER MIRROR DECLARES WHAT IS OPEN, NOT WHAT IS CLOSED** — §CORE-80 listed the tightened keys, which puts the burden on a key added tomorrow to remember the rule, *and a permission that forgets defaults OPEN, the wrong direction for a mistake to fall*; `SCOPE_OPENS_THESE_GRANTS` is now the four-key declaration and the closed set is DERIVED from the registry. `FINANCE_GRANTS` becomes its own export because the `/accounts` layout must gate on finance alone — on every closed key, a `customer_360` grantee would have opened the books. ★ **AN ADMINISTRATOR HAS ONE SPELLING, AND THE SCREEN CHOSE IT** ★ the gates asked `role == 'admin'` while the Roles screen writes, and `isSuperAdmin` reads, `perms.modules.admin`; exactly one role carries the ticked box without the name (Cellfonz `executive`, one active login), so the browser rendered the page and the server answered 403 **with no lock note** — ★ NO LOCKOUT IS A DEFECT OF THE SAME WEIGHT AS A LEAK ★, and `data_grant.is_administrator` is now one answer for both spellings (a consciously TICKED box is the whole difference from a reporting span nobody chose). **MEASURED LIVE, four tenants:** every company-wide non-admin role went 16 gated keys → 0; **4 active logins** (2 `accountant` + 2 `market_manager`, both LuxeLink) lose them, 16 admin logins keep everything, one tick each to restore. **UNTOUCHED AND EXCUSED BY NAME:** settings areas (`perms.settings.<area>`, a declared posture), three management tests carrying no grant key, and `_can_view_carrier_residual`'s declared default-OPEN posture. Locked by `harness_scope_is_never_a_grant.py` §N (17 checks, own CI job), whose §N8 sweeps `app/` for a ninth copy keyed on the defect's FINGERPRINT (a scope read in the same expression as an admin-role read — a scope read alone is a legitimate span question) with every excuse proved non-stale; proven red two ways. **SIX LOCKS RE-EXPRESSED, NOT LOOSENED** — each had pinned the defect — and §M20 of the finance lock was **wrong in SHAPE**: it asserted the mirror held exactly the finance keys, which turned this tightening into a red. No migration, no permission row written, no money moved. |
+| CORE-84 | **No tracker ships without consent and Global Privacy Control** | OWNER DIRECTIVE 2026-12-14: every surface must follow California's privacy rules for cookies and pixels (CCPA/CPRA regulations: opt-out preference signals and symmetry in choice; AB 566 browser opt-out signals from 2027; CIPA wiretap exposure for pixels that fire before consent). **Audited 2026-12-14:** the marketing site (`website/`), the web app (`frontend/`) and the Expo app (`mobile/`) load NO pixel, analytics, ad or attribution SDK; the app's browser storage is strictly necessary (auth token, 2FA marker, UI preferences), matching `website/legal/cookies.html`. The site's one third-party request is Google Fonts (disclosed there). So no banner is needed today and GPC has nothing to switch off. **The lock:** `harness_privacy_guard.py` (stdlib, own CI job `privacy-guard`) fails the build when a tracker signature (Meta, Google tag/GA/GTM, TikTok, LinkedIn, Snap, Pinterest, X, Microsoft UET/Clarity, Hotjar, Mixpanel, Amplitude, Segment, PostHog, Heap, Vercel Analytics, Firebase Analytics, AppsFlyer, Adjust, Branch, ATT/IDFA, `NSPrivacyTracking: true`) appears outside a file listed in `.privacy-guard.json` `consent_gated_files`, and fails if a listed file never reads `navigator.globalPrivacyControl` / `Sec-GPC` or no longer exists. `--self-test` is the negative control (7 trackers caught, 5 look-alikes such as `mixPanels` ignored). Rules for adding one: `docs/PRIVACY_TRACKING_RULES.md`. |
+| CORE-85 | **An exported file says which filters produced it** | OWNER REPORT 2026-12-14, verbatim: *"why are th enumbers different in teh same report when reun differently"*. Two Executive MTD exports of December 2026, **one minute apart**, read 16 stores / 466 activations / $111,089.06 and 1 store / 4 activations / $656.84. ★ **BOTH FILES WERE CORRECT** ★ — the first was filtered to markets NYC + NJ + LI (the nine PA stores dropped), the second to store `1115 Liberty Ave` **and** rep `Mehmood, Kashif`; both were reproduced **to the cent** by running the real `_exec_mtd` read-only against production before a line was written, as was the unfiltered 25-store / 806-activation month that neither file held. **There was no defect in the numbers.** The defect is that nothing in either file said so: an export has only ever recorded `Exported by <who> • <when> • MetricsPro`, so two runs under different filters are indistinguishable from one report changing its mind — and the reader's only remaining move is to stop trusting the report. **THE CLASS** is §58.8's and §48.11's: *a figure must say what it rests on.* **THE FIX IS NOT PER-REPORT** — the scope is DERIVED from the one `StandardFilterValue` the shared filter bar already reads and writes (`describeStandardFilters`), so **a filter the bar can SET cannot be a filter the footer OMITS**, and the printed sentence is built SERVER-side (`app/core/export_scope`) beside the rest of the watermark rather than asserted by the browser. **THREE STATES, AND THE LAST TWO ARE NOT ONE:** a list of filters; an EMPTY list (*this surface reports its filters and none were active*); and NOT DECLARED (*this surface does not report them*) — collapsing those puts "everything" in the mouth of a surface nobody wired, and zero is the plausible-looking answer (owner directive 2026-10-30). An unusable scope degrades to NOT DECLARED, never to "none". **110 surfaces still pending**, each saying so in words, on a shrink-only register. Locked by `harness_export_states_its_filters.py` (60 checks, 11 negative controls, **proven red eight ways** by planting each un-wiring). Mig 1164 adds the audited columns and the watermark does not depend on it (§POS-01). |
+| CORE-85.7 | **A projection is a function of a total, never a sum of projections** | Found while measuring §CORE-85, and inside ONE run of ONE report over ONE set of sales: Executive MTD's own **TOTAL row contradicted itself between its two tabs** — Trending Box **1,110** by location against **1,112** by employee over the same 466 activations (466 × 2.384615 = **1,111**, which is neither), and Trending Acc. Sales 66,324.56 against 66,324.58. The total row SUMMED each row's already-ROUNDED projection, so the answer depended on how many rows the rounding was spread across — 16 stores or 25 people. **THE CLASS is the one the owner's 2026-12-09 ruling already named in the P&L** (*a sum of per-store parts is not the figure the books place at no part*): a total assembled from its parts answers a different question from the total itself. **THE CAUSE was an un-dereferenced one home** — §COMMCALC-72 factored "what is this month trending to" and rewired two inline callers, but these three figures multiplied `* trend_factor` inline, which is what let each row round on its own. `month_trend.carry` is the factor-shaped door to the same arithmetic `project` does from a window (held equal by test), the rows and the total both ask it, and the total is projected ONCE from the figure it is a projection OF. **Re-measured live:** both tabs now read 1,111 and 66,324.57. No money moves — these are projected report columns, not pay. |
+| CORE-86 | **ONE generalized Manager filter, on every report, built once in the shared layer** | OWNER DIRECTIVE 2026-12-14, verbatim: *"i need all sales report under sales report, mtd report, finance reports to have another filter by dm/ market manager/ regionL MAAGER , SO GEENRALIZED TO MANAGER AND A SELECTED MANAGER WHEN SELECTED should show all thier emmployees under them, so logically first search for all reports and then add these to all reports one by one dont leave it to chance"*. **THE INVENTORY CAME FIRST**, derived from `rbac.NAV` + `REPORT_DIRECTORY` rather than typed: **37 reports** — 14 Sales, 3 MTD, 20 Finance — of which 9 already used the shared `<StandardFilterBar>`, 7 the shared `<ReportShell>` bar (1 both) and the rest hand-built controls. **ONE SUBJECT, NOT THREE**: a district, market and regional manager are one question asked at three rungs of one tree, so the subject of the filter is *a person the org has ASSIGNED responsibility for part of the tree*, whatever their title — a control per title would be the per-tenant code RULE TWO forbids, and a tenant spelling the rung "Area Lead" would get no filter at all. **COVERAGE IS THE ASSIGNMENT, NEVER THE PLACEMENT**: `storeops.org_managers` → RPC `org_span_for_manager` → `overhead_allocation.coverage_for(seed_from_placement=False)`, the existing one home; `employees.org_unit_id` says where somebody IS and reading it as responsibility already cost ~$135,000 a year of ordinary store pay onto stores those people never worked at (§STOREOPS-11). People are `core.scope.reporting_employee_ids` (home store ∪ where they actually worked), **expanded through `person_identity.declared_identities` over `money_path_inputs.rep_canon_map`** because sales and commission rows accrue under the FEED's spelling of a name, not the roster's — live that adds 15 spellings on the house org (44 → 59 people) and 8 on LuxeLink. **A PICK NARROWS AND CAN NEVER WIDEN**: every entry is intersected with `scope_keyset` *before it leaves the server*, a manager whose coverage falls wholly outside the bound is not offered, and an id nobody was offered resolves to nothing — so a hand-typed filter cannot reach a store. The falsy-empty-set trap of [[bound-and-filter-are-two-facts]] is answered in BOTH halves: a manager whose coverage this caller may not see **empties the report rather than filling it**. ★ **A MARKET CELL IS JUDGED AGAINST MARKETS, NEVER AGAINST STORE SPELLINGS** ★ found by checking the 37 one at a time instead of trusting the shared bars: `ReportShell.STORE_RE` lumps "market" in with "store", so `cols.find(role === 'store')` returns the MARKET column on every report that lists Market first (`/commcalc/sales-comparison` and `/commcalc/peer-comparison` both do) — the pick would have compared a market name with store spellings and returned NOTHING, and a reader believes a zero. Each entry therefore carries its markets too, derived from the bounded store set through `core.scope`'s canonical union. ★ **AND `store_count` COUNTS PHYSICAL STORES, NEVER SPELLINGS** ★ 19 house stores reach this platform as 39 spellings, and a dropdown reading "39 stores" for a manager of 19 is a figure the reader carries away and acts on. **ONE HOME EACH SIDE**: `app/core/manager_filter.py` (pure above its I/O banner, importing nothing from `app`) and `frontend/src/lib/manager-filter.ts`, which BOTH shared bars dereference — the pick is resolved into the existing `stores`/`markets`/`reps` vocabularies, so every consumer that already honours those (the client fold, the exporters, the server-folded reports' query parameters) honours this with no change of its own, and the reader SEES what the filter did because the pickers beside it tick. **MEASURED LIVE, 3 tenants**: 4 / 4 / 2 assigned managers (7 / 4 / 2 assignment rows — three house managers have an empty span and are correctly not offered), 1.0–2.8s per tenant; a caller bounded to two NY stores is offered exactly the two managers over them, cut to those two stores; a caller bounded to nothing is offered none. **NOTHING DECLARED MEANS NOTHING IDENTIFIED** — a tenant with no assignment gets no control and the sentence naming the setup step, never a silent empty dropdown; and the stores no assignment reaches are REPORTED (live: the house org's nine Pennsylvania stores sit under no org unit) rather than leaving a reader to wonder why every manager together still does not account for the company. Locked by `harness_manager_filter.py` (48 checks, own CI job — the assignment not the placement, no truthiness test on the bound, the option source still asks the token for it, one definition per function, the coverage ladder's caller set; proven red four ways) + `frontend/prove_manager_filter.mjs` (56, driving the REAL `manager-filter.ts` AND `standard-filters.ts`). Regressions: `tests/unit/test_manager_filter.py` (18) + `tests/integration/test_filter_options_managers.py` (47 across 3 tenants, red when the bound is removed). `ts_import.mjs` now resolves a module's relative neighbours, so a proof drives the shipped module instead of a verbatim copy of it. No migration, no money moved. |
+| CORE-87 | **A store the reader ticked is ONE store, however this report's feed spells it** | The second half of the Manager filter (§CORE-86), and the reason the remaining reports could not simply adopt the shared bar. `GET /core/filter-options` composes ONE option per PHYSICAL store, labelled with the roster address; a report's rows carry whichever spelling their own feed wrote — a carrier code (`B-60TH`), the statements' second address (`1 S 60th street`), the roster's own. A bar whose pick is compared letter-for-letter therefore returns NOTHING on such a report, and an empty report under a store's own name reads as "this store sold nothing". **THIS IS THE §58.10 CLASS**, which fixed exactly three pages and left the shared layer answering the question letter-for-letter: there the GP page matched a pick by LEADING STREET NUMBER. **ONE HOME, THE ONE ALREADY THERE**: `frontend/src/lib/store-market.storePickKeys` sits beside `marketOf` (§CORE-43) and shares its accent/case/punctuation squash, so `B - 2612` is `B-2612`; a second module would fold differently within a release. **THE PICK AND ITS RESOLUTION ARE TWO FACTS**: `StandardFilterValue.stores` stays exactly what was ticked (the control renders it, an export's scope footer prints it, and a dropdown reading "39 stores" for a reader who ticked 19 is a figure they carry away), while `storeKeys` carries those stores' other spellings. ABSENT means "compare the pick itself" — what every adopter did before, so this is additive for all 88 of them; PRESENT AND EMPTY means the roster bound none of the picked spellings, which EMPTIES the report rather than widening it, the same bound-is-not-a-filter rule as [[bound-and-filter-are-two-facts]]. `<StandardFilterBar>` is the ONLY writer (one `setStores`, resolving through the `also_known_as` the endpoint already served), and `applyManagerPick` sets `storeKeys` beside `stores` rather than letting the spread carry one over — an earlier store pick's spellings must not keep narrowing under a manager's name. **A ROSTER THAT BINDS NOTHING IDENTIFIES NOTHING**: an empty option list echoes the pick rather than answering from another tenant's vocabulary (directive 2026-10-30), and a spelling no option binds survives verbatim, so nothing a page can show becomes unfilterable. **ADOPTED WITH IT**, each holding the WHOLE filter value in one piece of state: `commcalc/accessory-order-plan`, `commcalc/tax-collected` (its drill-down panels follow the filtered rows), `accounts/trends`, `accounts/residual-per-sub` — all four had built their store and market pickers from their own report payload, and a picker built from a month's data can only offer what that month happened to contain. After this change no page under `frontend/src/app` builds one that way. Regressions: `lib/__tests__/store-spellings.test.ts` (9, over the live house roster's three spellings of one store), `standard-filters-storekeys.test.ts` (6 — B1 IS the defect) and `manager-pick-storekeys.test.ts` (3), each red before the code. No migration, no money moved. |
+| CORE-88 | **A reason that is BORROWED is not a reason — a ledger excuse cannot outlive the one it cites** | Found by access-probe run 350 (2026-12-15) probing `payables`, and it is a fault of THE CONTROL, not of the module under the lamp. `route_authority_coverage.BOOTSTRAP` pins, per module, the routes that cannot ask who is calling, plus a `why` saying why that debt is not closed yet; §B5 of its lock asks only that the `why` is WORDS. The `payables` row passed it with *"payment writes; finance-owned, same reason as account"* — words, and no reason of its own: it pointed at `account`'s. On 2026-12-13 the owner ruled on exactly that audience, `account` gated all 35 of its endpoints and was re-pinned 23/28 -> 13/10 (§CORE-80), and **nothing brought the borrower back in front of a person, because a sentence cannot go red.** The borrowed reason outlived the reason it borrowed, for sixteen days, inside a security control. **THE CLASS: a deferral written as prose is a dependency nothing re-checks** — the same thing CLAUDE.md says of seeded prose that describes config, and the same thing §D6 already says of `supply`'s per-route excuses one level down, where the LEDGER's own cross-module citations were never looked at. **ONE HOME**: `app/core/route_authority.stale_deferrals` (total; reads nothing but its arguments) makes a deferral STRUCTURAL — `defers_to` carries the cited module's debt as it stood when the excuse was written, and the build goes red the moment that pair moves in EITHER direction, because either direction means the cited module's reason is no longer the sentence the borrower leaned on. Re-examining may well conclude "still deferred, for the new reason"; what is forbidden is concluding it silently. **PROSE CANNOT CITE SILENTLY**: any `why` naming another pinned module with nothing structural behind it is reported, and the three live sentences that name one without borrowing from it (`account` -> the notify SECRET, `hr` -> a severity COMPARISON, `payables` -> the open ruling itself) are declared in `REASON_REFERENCES` with a reason each and proved NON-STALE, so the inventory cannot outlive the sentence it excuses — the §CORE-81 `BY_MEANS` discipline. `references` is a REQUIRED argument with no house default behind it (directive 2026-10-30). A module swept by its own declaration carries no pin here, so there is no debt that can move beneath a sentence citing it. **THE INSTANCE IS REPORTED, NOT GUESSED AT**: measured on production the same day, all 21 `payables` operations — 14 reads, 7 writes — take no `authorization` parameter and carry no `Depends(...)`, and the module ships no gate vocabulary at all (`require_`, `Header(` and `authorization` occur in none of its 16 files; it mounts a bare `APIRouter()`), which is precisely why §CORE-80's sweep passed it by — that change replaced `require_org`, and there was no `require_org` here to replace. A stranger gets 401 and a confined employee 403 `not_your_access` on all 14 reads, so the exposed population is the tenant's signed-in NON-confined logins. Whether vendor payables, the cash calendar and the owed-by-date money sit inside the word the owner ruled on is HIS call, and ★ NO LOCKOUT ★ is of equal weight, so the row now states a reason of its own and the question is surfaced rather than answered. Locks: `harness_route_authority_platform.py` §B6-B11 (9 checks, 4 of them disarm controls over the same expression §B6 evaluates, plus an over-catch control) · `tests/unit/test_borrowed_excuse_goes_stale.py` (15) · `tests/integration/test_a_borrowed_excuse_cannot_outlive_its_reason.py` (4). All red before the code. No migration, no money moved, no permission changed. |
 | STOREOPS-20 | **A store's postal address is one fact, and the roster is not its only home** | OWNER REPORT 2026-12-14: *"why is only 1 store shwoing google reviews 1115 and not anytother in cellfonz rus"* — the Google Places lookup read `storeops.stores.address` alone, where 27 of the house org's 29 roster rows are blank, while every one of those addresses had been DECLARED all along in `commcalc.store_mapping.store_address`, the column every money path already keys on. That morning's sweep said so in its own words (`2/29 store(s) · 27 error(s) — No place_id cached and no store address to auto-resolve`), and the two stores that worked worked for two unrelated reasons: one roster row happens to carry an address, and one store had a Place ID pinned by hand. **THE CLASS: "what postal address does this store have" had two homes, and the surface that needed it read the one that happens to be empty** — so a store the platform can name, place and pay reported no rating, which an operator reads as "this store has no reviews" rather than "we never asked". NOT tenant-specific: another tenant pulled 19 of 20 the same morning only because somebody once typed addresses onto its roster rows, and `_sync_store_mapping` copies roster → mapping and never the other way, so any store that arrived through the mapping has the same hole. **THE FIX IS ONE HOME** — `account/store_postal_address.postal_address`: the roster's own address, else the org's declared mapping address for that code, NAMING which (`source`), dereferencing `store_identity.build_code_index` for the map (§ACCOUNT-01, so the code fold comes with it and an ambiguous fold answers nothing) and `store_identity_audit.is_placeholder_address` for "that box holds no location" (§64, so a row whose address is the store CODE is never sent to a geocoder). Nothing is copied between tables. ★ **NOTHING DECLARED MEANS NOTHING IDENTIFIED AND THE SURFACE SAYS SO** ★ — the sweep reports the home's own sentence per store and the Setup page shows where each address came from, where it used to print the empty roster column. The SIBLINGS went with it: the `resolve-place` door answered "no address on file" for a store the org had declared, and the listing printed the roster column. Locked by `harness_store_postal_address_lock.py` (18 checks, four negative controls, §B deriving the Places-caller set so a fourth caller fails the build) + 42-check cross-tenant proof + 11 unit + 7 integration (red without the fix). **What stays DATA and is reported, not coded around:** one store's stored address is a wrong street number and the neighbouring-business guard refusing it is correct. No migration, no schema change, no money moved. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
@@ -7457,7 +7464,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 - `commcalc/archive_read.py` (2026-12-07, PURE, no migration) — THE one home for *"what is in this archive"*. `looks_like_archive` answers by MEMBERS (so a workbook, which is a zip, is not one), `members` reads the central DIRECTORY before anything is decompressed, and `read_members(contents, *, password=None, want=None)` returns `{"files", "problems"}` — three deliberately different sentences for *no password stored*, *stored password refused* and *AES, cannot open*, because they call for three different actions. Every ceiling is `app/core/body_limit`'s, checked from `ZipInfo.file_size` BEFORE any read, and the module declares no size number of its own. It replaced a `try/except: continue` in `email_sweep` under which an encrypted member, a refused password and an unreadable compression were all indistinguishable from an empty archive — a stale feed behind a green sweep. `email_sweep` holds no `zipfile` of its own and the lock fails the build if one returns (§COMMCALC-102.3).
 
 - `commcalc.plan_ratio_metric` (mig `1142`) — THE ratio metrics a commission plan may tier on: one row per (`org_id`, `metric_key`), declaring what a ratio IS (`numerator` / `denominator` / `scale`) and never what it pays. Per org with HOUSE-org defaults a tenant row overrides on the same key — the `report_pull_map` inheritance shape (mig `207`) — which is right here because a metric DEFINITION is a policy, not a tenant's own words. `numerator` and `denominator` may only name a quantity the engine can MEASURE, and that allowlist lives in exactly one place, `commcalc/plan_productivity.RATIO_NUMERATORS` / `RATIO_DENOMINATORS`; a row naming anything else is REFUSED by the normalizer and reported, never measured as zero. Two house rows are seeded (`boxes_per_100_hours`, `accessory_dollars_per_box`) and they pay nobody anything: a metric no `commission_tier` row refers to is never measured. Read in ONE place, `plan_productivity.load_metrics` → `normalise_metrics`. `service_role` grant in the same file (§COMMCALC-87), and its schema is registered in `core/relation_home.SCHEMA_OF` in the same change — §CORE-30's lock derives the list from the migrations, so a relation created without being named there is a reader with nowhere to look and fails the build (§COMMCALC-87).
-- `commcalc/plan_tier_targets.py` (2026-12-02, PURE, no migration) — THE rep-facing answer to *"what tier am I on and how many more boxes reach the next one"*, derived from the PLAN'S OWN `commission_tier` rows and holding **no threshold, rate, multiplier or band count of its own**. `ladder()` takes `tiers` positionally with no default, so a caller that has not been handed this plan's rows cannot produce a ladder; `standing()` chooses the band through `plan_productivity.select_tier` / `.select_next_tier` rather than comparing a threshold itself; `units_for_ratio` / `more_units_needed` translate a band into WHOLE boxes (ceiling, never rounding); `label_disagreements()` reports a band label that states no boundary of the band it sits on; `unmeasured_roster()` names, for a manager, the reps the ladder could not measure. Read in ONE place, `router.rep_tier_targets`. Lock: `harness_rep_tier_targets_lock.py` + checks e5–e7 of `harness_plan_ratio_tiers_lock.py` (§COMMCALC-88).
+- `commcalc/plan_tier_targets.py` (2026-12-02, PURE, no migration) — THE rep-facing answer to *"what tier am I on and how many more boxes reach the next one"*, derived from the PLAN'S OWN `commission_tier` rows and holding **no threshold, rate, multiplier or band count of its own**. `ladder()` takes `tiers` positionally with no default, so a caller that has not been handed this plan's rows cannot produce a ladder; `standing()` chooses the band through `plan_productivity.select_tier` / `.select_next_tier` rather than comparing a threshold itself; `units_for_ratio` / `more_units_needed` translate a band into WHOLE boxes (ceiling, never rounding); `label_disagreements()` reports a band label that states no boundary of the band it sits on; `unmeasured_roster()` names, for a manager, the reps the ladder could not measure. Read in ONE place, `router.rep_tier_targets`. **From 2026-12-14 the COUNT travels on the BAND**: `_band_display` takes the band's own `metric` and the rep's `quantities` as REQUIRED keyword arguments and serves `units_for_next` / `more_units_needed` / `units_for_top` / `more_units_to_top` / `unit_kind` / `unit_noun` / `denominator_*` plus a server-composed `count_sentence` (`_count_sentence`), so the employee dashboard and the portal print the same number `/my/targets` prints instead of a ratio distance; `UNIT_NOUNS` / `unit_noun()` map the SCHEMA quantity key to English in one place; and `router.rep_tier_targets`'s six rep-row fields now DEREFERENCE the band by its `rule_id` rather than computing the arithmetic a second time (§COMMCALC-88.10). Lock: `harness_rep_tier_targets_lock.py` + checks e5–e7 of `harness_plan_ratio_tiers_lock.py` (§COMMCALC-88).
 - `commcalc/proportional_split.py` (2026-12-02, PURE, no migration) — THE one home for *"this person's share of their scope's goal"* and for *"do these parts add up"*. `share_of` / `shares_for_scope` answer with a BASIS drawn from `plan_productivity`'s own vocabulary (never a second set of words) and return `None` — never `0.0` — for a person the schedule holds no row for; `shares_for_scope` REPORTS `share_total` rather than assuming it is 1.0. `largest_remainder` is `accessory_order_plan._largest_remainder` MOVED here verbatim (that module now dereferences it) and `largest_remainder_cents` is its money sibling, so an apportioned goal foots to the cent. `apportion` foots to the MEASURED share of a goal and never absorbs an absent person's slice. Read by `router.get_target_calendar` and `accessory_order_plan`. Lock: `harness_employee_target_share.py` §L (§COMMCALC-89).
 - `commcalc/rep_target_breakdown.py` (2026-12-03, PURE, no migration) — THE one home for *"every person working this scope, and their own share of its goal"*, and for the scope ROLL-UP a market or company baseline is printed from. It computes neither the share nor the footing rule: `shares_for_scope` and `apportion` are dereferenced from `proportional_split` (§COMMCALC-89), so the goal in the export and the goal on the Daily Targets drill-down are the same number. `store_block()` takes `units` as a REQUIRED keyword and REFUSES an undeclared category by name (2026-10-30); `rollup()` / `rollup_by_market()` sum the blocks' OWN baselines and OWN rep rows and derive nothing from hours, so a market figure can never disagree with the store figures above it; a store with no saved goal is listed under `stores_without_goal` with no figure at all. Read in ONE place, `router.get_targets_summary` → `rep_target_scopes`. Lock: `harness_rep_target_breakdown.py` §L (§COMMCALC-92).
 - `commcalc/plan_productivity.month_window` (2026-12-02) — THE corroborated month a period string names, or `(None, None)`. It exists because `calculator.parse_period` answers **JANUARY** for any spelling it does not know, including `"2026-10"`, which the engine's own sales reader accepts — so October's sales were measured against January's schedule and all 35 reps took a silent ×1.00. Dereferenced by `commission_engine.preview`'s hours bound; a period it cannot read is REPORTED as `period_not_bounded`, because a wrong window is worse than no window (§COMMCALC-87.15).
@@ -7558,7 +7565,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.installment_category_rule` (mig 245) — now also **the device an Exec-MTD activation event activated** (`tablet` / new `watch`) · `accessory_config.activation_details_rules.devices` (`{enabled, applies_to}`, no migration) | `POST/DELETE /plan-installments/category-rules` (drop the config memo) · `PUT /accessory-config` | `router._line_rules_resolve` → `line_class.resolve_devices` → `_device_of_lines` (= `installment_category.resolve_chain_category`) → `unit_devices` → `_sales_cell_agg` `_dev_tablet`/`_dev_watch` → `_apply_activation_basis` `act_tablet`/`act_watch` → Exec MTD → `_commission_from_mtd_rows` (§6n) |
 | *(none — §40 One domain creates no table and touches no database; its facts are deploy config, see §18)* | — | — |
 | `commcalc.raw_sales.customer` + `commcalc.raw_sales_invoice.customer` (mig 1012) — as **the customer on a paid commission line** | the sales / sales-by-invoice uploads (unchanged) | THE rule `inventory_sold_recon.sale_customer` / `invoice_customer_map` → `commission_drilldown._sale_customers` (reads `trans_id,customer` only, org-scoped) → `attach_line_identity` → every plan line's `customer` (explain, statements, the range); also `sales_detail_index` (inventory integrity §11b) (§6j) |
-| `commcalc.rep_commissions` — ONE rep's row(s) for one period | `POST /commcalc/recompute-rep` → the full path (`_calc_inputs` → `_calc_rep_rows` → `_apply_new_engines(persist_installments=False)`), writing only `_rows_for_rep` (update in place / insert) | the same readers as the full run's rows (§6k) |
+| `commcalc.rep_commissions` — ONE rep's row(s) for one period | `POST /commcalc/recompute-rep` → the full path (`_calc_inputs` → `_calc_rep_rows` → `_apply_new_engines(persist_installments=False)`), writing only `_rows_for_rep` (update in place / insert) | the same readers as the full run's rows (§6k) | **`custom_spiff_detail`** (mig 1163) records WHICH RECORD counted each per-unit spiff and what it paid (§COMMCALC-125).
 | `commcalc.rep_commissions` + the `/commission-explain` payload — as **what an EMPLOYEE may see of their own commission** | `calc_rep_commissions` / `commission_engine.preview` (unchanged) | THE shapers `payout_audience.employee_rep_row` / `employee_explain` / `employee_drill` (allow-lists; paid lines by `is_paid_line`) → `/commissions`, `/commissions-range`, `/commission-explain`, `/commission-statement(s)`, `/commission-drill`, core `/employee-dashboard`, the notify Incentives email (§6i) |
 | `commcalc.rep_commissions` + the `/commission-explain` / `/commission-drill` payloads — as **what ANY viewer sees on the Rep Incentive report** (no carrier money) | same | THE shapers `payout_audience.rep_incentive_row` / `rep_incentive_explain` / `rep_incentive_drill` for every audience; `_statement_doc` passes `buckets=None` (the `commission_ledger` rollup `_statement_buckets` is no longer read by a statement) (§6m) |
 | `storeops.roles.permissions.data.carrier_commission_view` (per role, per org; JSON, no migration) | Roles & Access (`rbac.ts DATA_GRANTS` checkbox) | THE carrier permission — read ONLY by `payout_audience.carrier_view_allowed` (unset = company-wide roles + the platform super admin) ← `router._can_view_carrier_commission` / `_require_carrier_view` and `core._me_payload` (§6m) |
@@ -7759,10 +7766,13 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 | `commcalc.payment_categories` | the tenant's OWN payment-type → pay-category map (free text, tenant-filled). ONE reader: **`commcalc/payment_category.py`** (`load_map`/`category_of`/`declared_categories`) — nine private readers existed before it and are an exact excused inventory in `harness_payment_category_home_lock.py`, every one a money path. A type with no row is **not** a category: reported as not classified, never guessed (live 2026-10-07: $573,241.39, 72% of 60 days of the house feed). Sentinel + placeable set dereferenced from `pay_data_quality`. Surfaces: the §57.2 Category filter/column on the processor ledger, §55 withholding — §57.1 |
 
+| `core.export_event` | **+ `scope` (JSONB) and `scope_text` (TEXT), mig 1164 (§CORE-85)** — WHICH FILTERS produced an export. `scope` keeps the WHOLE pick as `[{label, values[]}]`; `scope_text` keeps the sentence verbatim as stamped on the file, so a file in hand matches back to its row. **NULL in `scope` is a THIRD state and is load-bearing**: the surface does not report its filters, which is NOT an empty array (*it does, and none were active*). Written only by `POST /core/export-event`; read by the super-admin register `GET /core/export-event`. Sentence built by `app/core/export_scope.sentence`, never in the browser |
+
 ## 17. Cross-reference: by ENDPOINT (high-value)
 
 
 - `GET /commcalc/shipment-recon` — THE SHIPMENT RECONCILIATION: what the carrier BILLED against what the till RANG, at **day × declared service**, plus the invoices a payment is made from. **It is a COUNT match and the response says so in its own `notes`** — measured live 2026-12-07, the invoice carries a tracking number on every shipment line and the POS export carries none, so there is nothing to join one package to one sale on. Verdicts are PURE in `commcalc/shipment_recon.py`; "which declared service is this feed line" is `pos_report_feed.match_metric` (the existing one home and its ladder) over each SOURCE's own `portal_calibration.line_map`, so the invoice's *Next Day Air* and the till's *NDA* are one service because the tenant said so and not because this report decided. The declared catalog is `closing.router._metric_catalog`, handed in as a REQUIRED argument: a company that has declared nothing identifies nothing and is told so, never falling back to another tenant's words. **Which metrics this carrier bills at all** is the invoice source's own `line_map`, so a service the carrier never bills (printing) is LISTED rather than shown as a gap — it read as "10 sold, 0 billed, gap 10" before that. **CORRECTION 2026-12-07: that is NOT true on the live tenant, whose billing source declares no `line_map` at all — an empty billable set reads as *no filter*, so printing is still reconciled. The report now says so (`NO_BILLING_VOCABULARY_NOTE`) and the pay path refuses to act on it; the remaining half is DATA the tenant declares (§COMMCALC-104.5).** **Which side PAYS when the two disagree is §COMMCALC-104** — the rows carry `payable_count`, `payable_reason`, `payable_adjustment` and `payable_note`, and the summary carries the authority and what it cost. Each absence has its own sentence: no invoice landed, no till rows landed, a service nobody declared, a line that names no store. Standard filters `date_from` / `date_to` / `days` / `store` / `market`; the caller's own reach (`scope_keyset`) is applied BEFORE them so a filter can never widen it. Send bar: `notify/report_registry.REPORTS["shipment_recon"]`. Lock: `harness_shipment_recon.py` (71) (§COMMCALC-102).
+- `GET /commcalc/spiff-units/{period}` — PER-UNIT SPIFFS: one row per (rep × declared spiff) with the units, **which record answered** (the store's own sales report, or what the rep typed at closing), the declared `kind:ref` source, the rate and the money. **No second read and no second calculation**: it calls `get_commissions(period)` — THE one read of `rep_commissions` — in process with the caller's own authorization, exactly as `/commissions/{period}/drilldown` does, so it holds precisely the rows that caller was served (SELF scope, span scope, the §6m rep-row allow-list) and can disclose nothing the Rep Incentive report would not. A spiff NOTHING could answer is a ROW with `record: 'none'` and a reason, never an absence and never a measured zero. Standard filters, grouping, export and Send bar are `ReportShell`'s. Read-only (§COMMCALC-125).
 - `POST /commcalc/pos-report/upload` — land a DELIVERED report that arrived as a file, through the SAME ingest the pull uses. **Which ingest is the registry's answer, not one module's**: it looks the source's `processor` up in `router._DELIVERY_INGESTS` and refuses a kind that has no ingest by NAMING the kinds it accepts, derived from the registry so the sentence cannot go stale. Hard-wired to the POS-report connector, this door refused the owner's weekly carrier invoice outright — the only hand-upload door on the platform for a delivered report worked for exactly one of the three feeds that answer the same contract. `shows_in` is read off the module that actually landed the file, so a feed that writes elsewhere links there and a feed with no single table says nothing rather than pointing at another feed's screens. `org_id` is a QUERY parameter and must never become a `Form` field (§CORE-64). The name is kept for its existing callers; the door is no longer POS-only (§COMMCALC-102.7).
 
 - `POST /storevisit/visits` (start) · `POST /storevisit/visits/{visit_id}/end` (end) — THE TWO ENDS OF A DM STORE VISIT. Both TIMES are the server's (a time a phone can name is a time a phone can choose) and both REFUSE with **400** and one declared sentence when the device shared no usable location — `core/store_geofence.fix_refusal`, the one home, switched per tenant by `visit_location_required`. Mandatory SHARING, never mandatory proximity: the fence still only FLAGS. A second `/end` is **409** — the first end is the evidence. Manager-gated by `require_not_individual_contributor`; bounded by the caller's org, so the id in the URL reaches no other tenant's row (404). `GET /storevisit/visits` and `/visits/{visit_id}` strip the coordinates for a non-manager and keep the verdict (§STOREOPS-19).
@@ -7774,14 +7784,14 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /core/ui-pref` · `PUT /core/ui-pref` | `core/router.get_ui_pref` / `put_ui_pref` → `core/user_ui_pref.read_pref` / `write_pref` | a person's OWN UI preference — which module tiles their landing page draws, and whether their left module bar starts pinned open. **The routes take no user and no org**: both ids come from the request's own token (`_uid_from_token`) and its acting membership (`_resolve_caller`), so no shape of this API reads or writes somebody else's row, and `harness_landing_tiles_lock.py` §E3b fails the build if either signature grows one. No role gate, and that is the design: it decides only which of the tiles a person can ALREADY open their landing draws — the same posture as `/account/password`. An undeclared `key` is a 400 before anything is stored; a failed save is a 503 that names no schema or database error (§19.36 / §19.38 would rewrite the sentence if it did) (§CORE-56) |
 | `GET /core/notifications` · `POST /core/notifications/read` · `GET /core/notifications/routes` | the company notification inbox's read surface. **No new gate and no new org clamp**: both are `import_health._gate` (`can_view_attention` + the caller's own org), which is who already hears about broken feeds — a tenant that granted `/admin/import-health` has already decided that. `read_ok` is the silent-zero guard: a caller can tell "nothing to report" from "the read did not happen" | `core/notification_inbox_api.py` → `core/notification_inbox.list_items` | §CORE-49 |
 | `GET /storeops/shifts?mine=1` | the employee's OWN published shifts — the question `/my/schedule` and the `/my` preview ask, answered from the TOKEN (never a client-supplied id) and applied ON TOP of the §14w people gate, so it can only ever narrow. A caller the token cannot name gets NOTHING, the opposite posture to `schedule_emp_ids` on purpose. Matches BOTH id forms of the one person through `payroll_identity.own_id_forms` → `business_id_alias_map`, because a Schedule-page shift stores the numeric `employees.id` while a login carries the business id | `storeops/router.get_shifts` → `own_emp_ids` → `payroll_identity.own_id_forms` | §CORE-33.2 · §14w |
-| `GET /core/filter-options` | the org-scoped option source behind the shared `StandardFilterBar` — stores (+markets) from `storeops.stores` ∪ `commcalc.store_mapping`, reps from `storeops.employees` ∪ `storeops.app_users`. **ACTIVE-ONLY since 2026-11-14** through `core/roster_visibility`, with `include_inactive=1` and an `inactive_hidden` count so hiding is never silent | `core/router.filter_options` → `StandardFilterBar` `optionsUrl` | §CORE-45 · §3d |
+| `GET /core/filter-options` | the org-scoped option source behind the shared `StandardFilterBar` — stores (+markets) from `storeops.stores` ∪ `commcalc.store_mapping`, reps from `storeops.employees` ∪ `storeops.app_users`. **ACTIVE-ONLY since 2026-11-14** through `core/roster_visibility`, with `include_inactive=1` and an `inactive_hidden` count so hiding is never silent | `core/router.filter_options` → `StandardFilterBar` `optionsUrl` **MANAGERS since 2026-12-14** (§CORE-84): `managers`, each with the stores, markets and people under that manager, BOUNDED by `scope_keyset` to what this caller may already read — plus `managers_note` (the setup step, when a tenant has assigned nobody) and `unreached_stores` (the stores no assignment reaches) | `core/router.filter_options` → `StandardFilterBar` `optionsUrl` + the Manager control on both shared bars; manager fold `core/manager_filter.manager_coverage` | §CORE-45 · §CORE-84 · §3d |
 | `POST /storeops/timeclock/clock-in` · `POST /storeops/timeclock/clock-out` | `storeops/router.py` (`_punch_geo_columns` → `core/store_geofence.evaluate_presence`) | WHERE a punch was made, judged against that punch's OWN store (never the rep's home store — a floater ends their shift where they worked it) and stored beside it. The clock-out carried NO location at all before 2026-11-01. **Never refuses a punch** on its location. Gated on `_punch_geo_present` so an un-migrated database behaves exactly as today (§STOREOPS-04) |
 | `GET /storeops/timeclock/geo-config` · `PUT …` | `storeops/router.py` → `core/store_geofence.resolve_config` | the tenant's punch-geofence policy, read and written through the SAME resolver the judging path uses, so a junk payload cannot write a fence the judging code would then obey. Manager/admin only (§STOREOPS-04) |
 | `GET /storeops/stores/geo-pins` · `PUT /storeops/stores/{store_code}/geo-pin` | `storeops/router.py` → `core/store_geofence.store_pin` | declaring where a store is, and which stores are NOT declared. Audited (`geo_pinned_by`/`geo_pinned_at`), org-scoped by construction (another tenant's store is a 404, never a pin), store code matched case-folded through `_norm_store` because `'b-1115'` once created a phantom store holding a day's money, and half a pin is a 400 rather than a store on the prime meridian (§STOREOPS-04) |
 | `POST /core/location-fixes/prune/run-due` | `core/router.py` → `core/geo_retention.sweep_all` | THE GPS retention sweep for every relation that stores where a person was. Clears COORDINATES, keeps the verdict and the distance. Run-secret guarded with a constant-time compare, platform-wide (a scheduler job honouring each tenant's own window, never a tenant request), keyset-paged and bounded, `dry_run` reports before anything is irreversible, and it degrades to `ok: false` naming the migration rather than 500ing the scheduler (§CORE-31) |
 | `GET /core/location-fixes/retention` | `core/router.py` → `core/geo_retention.retention_summary` | What this tenant holds, what is due, and what carries no commitment at all — the measurable replacement for the control box's `unmonitored` declaration. Super-admin; COUNTS ONLY, never a coordinate (§CORE-31) |
 | `GET /commcalc/commission-plans/preview` | `commcalc/router.preview_commission_plan` → `commcalc/commission_engine.preview` (which RESOLVES its own per-org inputs from `commcalc/money_path_inputs` — §COMMCALC-90.8) → `commcalc/plan_productivity` | **2026-12-04: this endpoint's figures MOVED, onto the Calculate path's own inputs.** It passed neither `identity_map` nor `source_mode`, so a roster-bridged rep attached to no plan and was skipped, and a `union`-configured tenant was previewed over the legacy universe. Measured: Vzone Sept 2025 reps=2 $880.00 → reps=4 $1,855.00; Luxelink Aug 2026 $2,248.69 → $8,729.67. Read-only, writes nothing, no stored pay moved. WHAT A PLAN WOULD PAY, now including a band chosen by a RATIO. Gains `box_vocabulary` (which departments this org declared a device, with its basis) and `ratio_tiers` — the metrics read, the metrics REFUSED, the hours basis and window, and every rep who could not be measured, by name and reason. Org-scoped at every read including the declaration itself. Absent any `min_ratio` row the two keys are omitted and every figure is byte-identical (§COMMCALC-87) |
-| `GET /commcalc/rep-tier-targets/{period}` | `commcalc/router.rep_tier_targets` → `commcalc/commission_engine.preview` → `commcalc/plan_tier_targets` | WHAT TIER AM I ON, AND HOW MANY MORE BOXES REACH THE NEXT ONE — the rep-facing surface of the §COMMCALC-87 ladder, plus the accessory ladder in dollars per box, plus the MANAGER's roster of reps the ladder could not measure. **It measures nothing**: the rep's boxes, accessory dollars and scheduled hours are dereferenced from `preview`'s per-rep `ratio_tiers` block, and the bands are the plan's own `commission_tier` rows read through `plan_productivity`, so the target shown and the band that pays can never drift. `require_org` is its FIRST statement; every read carries `org_id`. A plan with no ratio tiers returns `ladders[].productivity.bands == []` and a message, never a borrowed ladder; a rep whose hours are unmeasurable gets their basis and NO box target; a band LABEL that contradicts its own threshold is REPORTED on `label_disagreements` rather than rendered as a target (§COMMCALC-88). A non-self viewer is bounded to `scope_keyset`'s stores, because the page sits under the UNGATED landing subtree (`harness_my_schedule.py` §1h). **GRANTED TO A CONFINED EMPLOYEE** on its own `rep_surface` surface (`tier_target`, tile "My tier target" → `/my/targets`) together with the page, because a page granted whose API is refused is §CORE-33.6; and **the `rep` argument is never the selector** — for a self-scoped caller the handler dereferences `_caller_rep_identity` (§CORE-33.5) and selects under the ROSTER's own name for that login, so `?rep=<colleague>` is answered with the caller's own row, the unmeasured roster names nobody but them, and a login linked to no employee is shown NOTHING with the fix in words |
+| `GET /commcalc/rep-tier-targets/{period}` | `commcalc/router.rep_tier_targets` → `commcalc/commission_engine.preview` → `commcalc/plan_tier_targets` | WHAT TIER AM I ON, AND HOW MANY MORE BOXES REACH THE NEXT ONE — the rep-facing surface of the §COMMCALC-87 ladder, plus the accessory ladder in dollars per box, plus the MANAGER's roster of reps the ladder could not measure. **It measures nothing**: the rep's boxes, accessory dollars and scheduled hours are dereferenced from `preview`'s per-rep `ratio_tiers` block, and the bands are the plan's own `commission_tier` rows read through `plan_productivity`, so the target shown and the band that pays can never drift. `require_org` is its FIRST statement; every read carries `org_id`. A plan with no ratio tiers returns `ladders[].productivity.bands == []` and a message, never a borrowed ladder; a rep whose hours are unmeasurable gets their basis and NO box target; a band LABEL that contradicts its own threshold is REPORTED on `label_disagreements` rather than rendered as a target (§COMMCALC-88). A non-self viewer is bounded to `scope_keyset`'s stores, because the page sits under the UNGATED landing subtree (`harness_my_schedule.py` §1h). **GRANTED TO A CONFINED EMPLOYEE** on its own `rep_surface` surface (`tier_target`, tile "My tier target" → `/my/targets`) together with the page, because a page granted whose API is refused is §CORE-33.6; and **the `rep` argument is never the selector** — for a self-scoped caller the handler dereferences `_caller_rep_identity` (§CORE-33.5) and selects under the ROSTER's own name for that login, so `?rep=<colleague>` is answered with the caller's own row, the unmeasured roster names nobody but them, and a login linked to no employee is shown NOTHING with the fix in words. **The COUNT travels on each served BAND from 2026-12-14** (`units_for_next`, `more_units_needed`, `units_for_top`, `more_units_to_top`, `unit_kind`, `denominator_value`, `count_sentence`), computed ONCE in `plan_tier_targets._band_display` and DEREFERENCED by the six rep-row fields, so the employee dashboard and the portal — which render `tier_display.bands` — stop speaking in ratios (§COMMCALC-88.10) |
 | `POST /commcalc/commission-plans` | `commcalc/router.save_commission_plan` | THE one writer of a plan and its rules and tiers, and it is DELETE-THEN-INSERT over an EXPLICIT column list — which is why a column it does not name is silently destroyed on the next save. It now round-trips mig `273`'s `rule_id` / `unit_rate` / `min_attainment_pct` / `label` (**never round-tripped by any writer before 2026-11-30**) and mig `1142`'s `min_ratio` / `ratio_metric` / `tier_pct` + `commission_plan.tier_ratio_metric`, each behind a column-presence probe so an un-migrated database behaves exactly as today. A blank stays NULL, not 0. Lock (f) of `harness_plan_ratio_tiers_lock.py` fails the build if a tier column exists in a migration and this path does not round-trip it (§COMMCALC-87.6) |
 | `GET /storeops/timeclock/attendance-exceptions` (the `geo` block + `off_site_clock_in` / `off_site_clock_out` rows) | `storeops/attendance_exceptions.compute_attendance_exceptions` pass 3 → `core/store_geofence.punch_off_site_flags` / `punch_geo_coverage` | an off-site punch reaching management, on the board they ALREADY review — not a second report nobody opens. One row per END of the punch. The row carries the DISTANCE and never the coordinates (§23.5). The `geo` block says how many stores are pinned and how many punches could be judged, so zero flags cannot be mistaken for a clean result (§STOREOPS-04) |
 | `GET /commcalc/sales-comparison` | `commcalc/sales_comparison.build` + `expenses_effective.effective_series` / `totals_by_store` | period-over-period change per item sold in **units AND dollars**, plus the month's **store expenses** per store on the same two windows — reported beside the sales and never inside them (§COMMCALC-18); the tile row is SENDABLE through `frontend/src/lib/tile-snapshot.tileSnapshotSheet` + the one sender `SendReportButton`, and a change between two copies of ONE carried expense sheet is withheld as `change_measured: false` by `sales_comparison.expense_change_measured` rather than printed as ± 0% (§COMMCALC-19); a CARRIED month inherits the rent and never the platform's own labour — salary and rep commission come from that month's own actuals through `commcalc/labour_actuals`, with `labour_measured` saying when a month's payroll could not be read (§COMMCALC-23). **DRILL-DOWN §CORE-17.3r:** every per-item and overall figure opens to the rows it was folded from, and THE TWO WINDOWS OPEN SEPARATELY naming their own provenance off each read's OWN meta, because a comparison window is a different period and the union may have answered out of different tables for it (§CORE-17.3n). THREE row lists, therefore three catalogues — the store-and-item rows, the per-store summary and the expense rows, because an expense is not an item sold. Every `Change` and `Change %` gets NO panel (subtracted at the TOTAL, §CORE-17.3k, and both sides drill) and neither do the expense line's unit columns, which the producer pins at 0 because an expense has no unit. Server-folded: the pickers are query parameters. Declaration `commcalc/sales_margin_drilldown.py` (`comparison_drilldowns`), proof `harness_batch18_drilldown.py` §D |
@@ -8168,11 +8178,15 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 - `POST /vision/google/events` — Google Pub/Sub PUSH of a camera event. **Public by necessity**: its only authentication is the OIDC token Pub/Sub attaches, verified against the two server variables through the ONE home `vision/onboarding.push_config_problem` (§49.6) — unset config refuses everything, a token for another audience or another service account is refused, and the refusal is a 401 (retryable) rather than a 204 (accepted and dropped). Tenancy comes from `vision_camera`, never from the body.
 - `GET /vision/onboarding` — the camera setup wizard's steps resolved against this tenant's state: `push_ready` / `push_problem` (the same answer the push endpoint refuses on, §49.6) and step 4's redirect URIs derived for EVERY address the app is served at (`cors_policy.APP_SITE_ORIGINS`, §49.7). `POST /vision/onboarding/verify/{step}` observes a step rather than taking the operator's word; `server_setting` reads the RUNNING server, so an undeployed variable cannot read as done.
 
+- `POST /core/export-event` — **the one chokepoint every user-initiated export reports through** (audit + row cap + watermark, Security Controls item 7, mig 862). **Since §CORE-85 it also takes `scope`** — the filters that produced the file, as `[{label, values[]}]`, DERIVED in the browser from the single `StandardFilterValue` the shared filter bar drives (`lib/standard-filters.describeStandardFilters`) and turned into the printed sentence HERE by `app/core/export_scope.sentence`, so the file's account of itself is server-derived exactly as the "Exported by" half already was. The returned `watermark` is `Exported by <who> • <when> • <Filters: …> • MetricsPro`. **An ABSENT `scope` is not an empty one**: absent says the surface does not report its filters, empty says it does and none were active, and an unusable value degrades to absent rather than to "none". Lock: `harness_export_states_its_filters.py` (§CORE-85).
+- `GET /commcalc/exec-mtd/{period}` — Executive MTD. **Its three projected columns (`trending_box`, `trending_acc_sales`, `trending_acc_plus_setup`) now dereference `month_trend.carry` on the ROWS and the TOTAL alike**, and the total is projected from the total rather than summed from the rows (§CORE-85.7) — before which its own TOTAL row read 1,110 on one tab and 1,112 on the other over the same 466 activations.
+
 ## 18. Cross-reference: by METRIC / KPI
 
 | metric | basis | where it is decided |
 | --- | --- | --- |
 | **What did THIS SOLD LINE earn, and is that figure being split across the months or paid twice?** | the dollars the PLAN engine itself deferred for that line, scaled by the rep's own tier multiplier — never a second calculation | `commcalc/plan_line_earned.earned_index` reads `commission_engine.preview(detail=True)`'s own per-line `would_have_paid` and per-rep `tier_multiplier`; `earned_for_chain` sums the chain's own lines. The plan engine SUPPRESSES those lines at activation (pay-gate code `deferred_installments`), so 50% in month 1 + 50% in month 3 pays the sale ONCE. A chain the plan engine deferred nothing for is `earned_unresolved` and pays NOTHING — a percentage of an unknown number is unknown, not zero. Refused by name: a flat once-per-rep bonus, a rule priced by its own ratio band, a non-qualifying rule. Lock: `harness_pct_earned_installments.py` (§COMMCALC-91) |
+| **How many units of a declared thing did this rep do this month, for a per-unit spiff?** | the record the SPIFF names, in order, and the first that can ANSWER — `name:` / `product:` are the store's own sales report, `metric:` is what the rep declared at closing. Never the sum of two, and never the second record where the first answered ZERO | `commcalc/spiff_units.units_for` — THE one home, returning the units WITH the record that gave them, so no caller can show one without the other. A record falls through only when it has NO OPINION (the report holds no row for that person; the tenant does not declare the category) — an answer of zero IS an answer and stops the ladder. Nothing answered is `record: 'none'`, `answered: false` and a reason, never a silent $0.00. An undeclared spiff resolves to `name:<its own name>`, the identical legacy count. Lock: `harness_spiff_units.py` (§COMMCALC-125) |
 | **Is this store / this person still active?** | the roster row's own `is_active`, where **NULL means ACTIVE** (`BOOLEAN DEFAULT true`, nullable, mig `003`) and only an EXPLICIT false is inactive — the wire spellings `'false'` / `'f'` / `0` count as false, which a bare truthiness test gets backwards | `core/roster_visibility.is_active` / `.visible` / `.hidden_count` — THE one answer, with the browser twin `frontend/src/lib/roster-visibility.ts`. Active-only is the DEFAULT; `include_inactive` (one spelling) is the opt-in the `StandardFilterBar` "Show inactive" checkbox resolves to. `.eq("is_active", True)` is BANNED: it drops NULL, which deleted live employees from every roster. Lock: `harness_roster_visibility.py` (§CORE-45) |
 | **On what day will this earned money reach us?** | the carrier's DECLARED payout cycle — its own statement date, one or more declared weekdays (`payout_weekdays`, mig `1133`), declared days of the month, a declared day of the month, or a declared net-days lag | `payables/receipt_schedule.receipt_date` / `receipt_date_of_row` — THE one home, returning the date WITH the basis so no caller can show one without the other. **No house default**, unlike the outbound `billing_period`: inbound there is only an EARNING date, so a default would invent a payment date out of a sale date. Nothing declared → `cadence_undeclared`, no date, NOT measured. `is_measured` is an ALLOWLIST (§66). Lock: `harness_cash_calendar.py` (§PAYABLES-02) |
 | **What money is expected to come IN, and out of which feed?** | each tenant's OWN declared source (`commcalc.receipt_source_map`, migs `1115` + `1133`), dated through the lineage registry's day column and signed through the tenant's declared sign convention | `payables/expected_receipts.dated_receipts` — org-scoped on every read including the declaration itself, because two tenants' rows sit in the same physical tables. A declaration that cannot be READ is `declared: True` with the failure in words (§COMMCALC-29); a declaration TABLE that does not exist is `declared: False` with the migration named. An empty result is **never** \$0.00 (§PAYABLES-02) |
@@ -8188,7 +8202,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **When does the clocked-only basis START for this org?** | one config date, `payroll_hours_basis_config.clocked_basis_effective_from` (NULL = no floor) | `payroll_hours_basis.effective_from` / `day_is_before_floor` / `config_for_day` — THE one place the boundary is decided; every resolver routes through it and no date is spelled in code (§14y.1, mig `1076`) |
 | **The period's punches and corrections, for a pay path** | `storeops.timelog` + `storeops.manual_hours` over `[lo, hi)`, org-scoped | `storeops/payroll_evidence.read_pay_evidence` — the ONE read; `period_evidence` returns it WITH `coverage` + `interlock`, so no caller can get the evidence without the verdict on it (§14y.1) |
 | **Which commission BAND does this rep land in, when the band is a RATIO?** | the rep's own measured ratio (boxes per 100 scheduled hours; accessory dollars per box) against the `commission_tier` rows the owner typed — highest `min_ratio` at or below the measured value wins, exactly as `min_count` does | `commcalc/plan_productivity.measure` → `.select_tier` → `.multiplier_for` / `.rule_pct_for` — pure, so the band is provable with no database. Returns the band WITH its `basis`; the paying bases are an ALLOWLIST (`MEASURING_BASES`, the §66 posture). Below the lowest band is `below_lowest_tier`, which keeps the rule's own declared rate rather than paying zero. Lock: `harness_plan_ratio_tiers_lock.py` (§COMMCALC-87) |
-| **How many more boxes do I need to reach the next tier?** | the next band's own `min_ratio` from the plan's `commission_tier` rows, against THIS rep's own scheduled hours, in WHOLE boxes | `commcalc/plan_tier_targets.units_for_ratio` / `.more_units_needed` → `plan_productivity.select_next_tier` — pure, and it CEILS, because 31 of the 32 boxes a band needs does not pay. A rep whose hours could not be measured gets `None`, never a target computed off hours nobody recorded. Lock: `harness_rep_tier_targets_lock.py` (§COMMCALC-88) |
+| **How many more boxes do I need to reach the next tier?** | the next band's own `min_ratio` from the plan's `commission_tier` rows, against THIS rep's own scheduled hours, in WHOLE boxes | `commcalc/plan_tier_targets.units_for_ratio` / `.more_units_needed` → `plan_productivity.select_next_tier` — pure, and it CEILS, because 31 of the 32 boxes a band needs does not pay. A rep whose hours could not be measured gets `None`, never a target computed off hours nobody recorded. Served on the BAND every surface renders, not only on the rep row, since 2026-12-14 (§COMMCALC-88.10). Lock: `harness_rep_tier_targets_lock.py` (§COMMCALC-88) |
 | **Does this band's LABEL agree with the threshold it is paid on?** | the numbers in the owner's own label against that row's own `min_ratio` and the band above it | `commcalc/plan_tier_targets.label_disagreements` — a REPORT, never a rewrite, because a label is free text. Measured live 2026-12-02: LuxeLink's rows read 0/20/30 under labels saying 15/25, which would have shown every rep a target five boxes below the one they are paid on (§COMMCALC-88.6) |
 | **★ What is THIS PERSON's target, as against their store's? ★** | their scope's goal in proportion to **their own CONCRETE scheduled hours** — the platform's stated USP, and the same hours the commission ladder measures productivity on | `commcalc/proportional_split.share_of` → `.apportion`, read by `router.get_target_calendar`. CONCRETE hours, not projected: projecting the rep's calendar and the store's independently made Σ(rep share) **1.5756** at one live store, i.e. its reps collectively targeted at 158% of the store's own goal. The parts FOOT to the cent, and a person the schedule holds no row for is NAMED with no target rather than given one of zero. Lock: `harness_employee_target_share.py` §L (§COMMCALC-89) |
 | **Can this person's share of a goal be measured at all?** | whether the scope has scheduled hours (the denominator) and whether the schedule holds a row for this person (the numerator) | `proportional_split.share_of`'s `basis` — `measured`, `not_measured_no_denominator`, or `not_measured_no_person_hours`. **A person scheduled a real zero IS measured; a person the schedule forgot is not**, and the distinction is carried by `targets_engine.scope_hours_by_day` returning `{}` rather than `{day: 0.0}`. 22 of 86 live LuxeLink rep-rows are in the second state, nine of whom sold boxes (§COMMCALC-89.3) |
@@ -8500,6 +8514,9 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | target attainment % | `commcalc.targets` vs the period's actuals | `targets_engine.attainment_pct` — **THE one formula**, dereferenced by `aggregate_stores` (the area roll-up) and by the DM visit plan; no target returns `None`, never 0% or 100% |
 | **What exactly will the payroll company receive?** | the payer group the one home produced, the tenant's own display name, the pay period and the population sentence | `storeops/payroll_approval.statement_for` — **THE one producer** of the finished message (`to` / `label` / `subject` / `html` / `employees` / `hours` / `pay`). Dereferenced by BOTH doors: `POST .../preview` (read it, send nothing) and `POST .../dispatch` (send it), so what a person read is byte-for-byte what goes. `_statement_html` is not a public door. A withheld pay figure drops the column rather than printing a zero. Lock: `harness_payroll_dispatch_set.py` (§STOREOPS-18.6) |
 | **Who is being PAID out of this pay period, and why not the rest?** | the board's own rows for the period, the EXPLICIT tick-box selection, and the resolved payer for each row — three facts the caller must bring; nothing is defaulted on its behalf | `storeops/payroll_dispatch_set.build` — **THE one home**, pure and DB-free. The ticked rows when anything is ticked, every payable row when nothing is (`selection_mode` says which); every other row NAMED with a reason (`not_on_screen` / `not_selected` / `not_payable` / `unroutable` / `not_on_board`) and the words a human reads. An empty population is a first-class answer with its reasons — never a quiet zero and never a send that did not happen. Dereferenced by `POST /storeops/payroll/approvals/dispatch` (the email to the payroll company) and `POST /storeops/payroll/approvals/dispatch-set` (the board's PDF / Excel / Print / email export). Lock: `harness_payroll_dispatch_set.py` (§STOREOPS-18) |
+
+| **"Trending Box" / "Trending Acc. Sales" / "Trending Acc.+Set-up" on Executive MTD** — what this month is heading to | `commcalc/month_trend.carry` (the factor-shaped door) and `.project` (the window-shaped one), held equal over a complete window by test. **ONE answer at either grain**: the TOTAL row is a projection OF the total, never a sum of the rows' rounded projections (§CORE-85.7) | `harness_export_states_its_filters.py` §(g) + `tests/unit/test_trend_total_is_not_a_sum_of_projections.py` + `harness_batch17_drilldown.py` §C1/§C1b, which reads the total row's THREE producers out of the router's own source and reds if a projection rejoins the summed tuple |
+| **"Which filters produced this exported file"** | `frontend/src/lib/standard-filters.describeStandardFilters` (the pick, derived from the shared bar's own value) → `app/core/export_scope.sentence` (the printed line, server-side) → the watermark and `core.export_event.scope` / `.scope_text`. Three states, and "not declared" is never "none" | `harness_export_states_its_filters.py` (60) + `frontend/src/lib/__tests__/export-scope.test.ts` (14) + `tests/unit/test_export_scope.py` (21) — §CORE-85 |
 
 ## 19. Known gaps & inert config
 
@@ -28335,6 +28352,8 @@ status word rather than a blank that reads as nil.
 | COMMCALC-122 | commcalc |
 | COMMCALC-123 | commcalc |
 | COMMCALC-124 | commcalc |
+| COMMCALC-125 | commcalc |
+| COMMCALC-126 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -28435,6 +28454,11 @@ status word rather than a blank that reads as nil.
 | CORE-81 | core, helpdesk, closing, commcalc, storeops, remediation, asset |
 | CORE-82 | core, commcalc |
 | CORE-83 | core, account, commcalc, crm, asset |
+| CORE-84 | core |
+| CORE-85 | core, commcalc |
+| CORE-86 | core, commcalc, storeops, account, pos, crm |
+| CORE-87 | core, commcalc, account |
+| CORE-88 | core, payables |
 | STOREOPS-20 | account, storeops |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
@@ -33484,6 +33508,82 @@ Files: `frontend/theme_palette.mjs`, `frontend/prove_theme_tokens.mjs`,
 fact, one home, dereferenced — never copied) · §COMMCALC-49.10 (a feature is not finished until it
 works for every tenant) · §CORE-25 (`lib/viewport.ts` — the same shape of fix on layout) ·
 §CORE-34/35/36 (the gate index that lists this lock) · §CORE-14 (the nav accent palette, untouched).
+
+### §CORE-15.7 A DROPDOWN ROW HAS TWO AUTHORS THAT CANNOT SEE EACH OTHER (owner report 2026-12-14)
+
+Owner, in his own words: *"for all drop down menus the rows to be selected are showing white font on
+white background cannot see anything, fix"*.
+
+**The instance.** Open any `<select>` on the dark theme and the list of choices was unreadable.
+
+**The mechanism, measured rather than guessed.** A row in an open select has **two authors**. Its
+TEXT comes from this stylesheet, inherited from the `<select>` — `.select` gives it `var(--text)`,
+which is `#ffffff` on the dark theme. Its BACKGROUND is painted by the **browser** from the system
+palette, which knew nothing about `data-theme` because nothing in this app declared `color-scheme`.
+Both authors were individually correct and the result was white on white.
+`getComputedStyle(option)` in a real Chromium, against the real `globals.css`:
+
+| theme | option colour | option background | `color-scheme` |
+|---|---|---|---|
+| light (before) | `rgb(15,23,42)` | `rgba(0,0,0,0)` → UA white | `normal` |
+| dark (before) | `rgb(255,255,255)` | `rgba(0,0,0,0)` → **UA white** | `normal` |
+| light (after) | `rgb(15,23,42)` | `rgb(255,255,255)` | `light` |
+| dark (after) | `rgb(255,255,255)` | `rgb(13,14,17)` | `dark` |
+
+The sidebar's **Period** picker was worse: its select carries near-white text to read on the navy
+rail, so its rows were white-on-white on **both** themes.
+
+**The class, not the instance.** This is §CORE-15.5 / §H one step further out — "who decides a row's
+colour" — and it covers **788 `<select>` elements**. The codebase held **zero** `option` or
+`optgroup` rules and **zero** `color-scheme` declarations. One dropdown had already been repaired
+privately: `layout.tsx` spelled `color: 'var(--c-fg-0f172a)'` on its own `<option>` elements — the
+1-of-788 patch the house forbids, which would have to be copied 787 times. It is **removed** here.
+
+**The fix is the mechanism.** Two declarations, in the one home the tokens already live in:
+
+- `color-scheme: light` / `color-scheme: dark` in the two theme blocks of `globals.css`, which is the
+  only way to tell the browser which palette to paint an option list, a scrollbar, a date picker or
+  an autofilled field with. One per theme, nowhere else.
+- One **element-level** `option, optgroup` rule taking `background-color: var(--surface)` and
+  `color: var(--text)`. An element selector on purpose: 788 call sites cannot each be asked to opt
+  in, and the rule reaches a select whatever class or inline style it carries.
+
+**The siblings, checked in the same change.** Three components draw their own
+`<li role="option">` rows instead of a native select (`CheckboxDropdown`, `EntityPicker`,
+`planMatch`). They already answered correctly — house token for the panel, inheritance for the row —
+and J5/J6 now hold them to it. Six of their colour reads named `--text1`, which **nothing defines**
+(§CORE-15.6), so those declarations painted nothing; they are fixed to `--text` and the shrink-only
+register goes **59 → 53**.
+
+**One home for the readability bar.** Adding a contrast check here would have been the **third**
+private copy of the WCAG formula, and the two existing copies had already **drifted** at the channel
+break (`0.03928` in `prove_theme_tokens.mjs`, `0.04045` in `prove_nav_accents.mjs`). It is now
+`theme_palette.contrast` / `lum` / `AA`, and both proofs dereference it instead of restating it.
+
+**Locked so it cannot un-wire.** New **§J** in `prove_theme_tokens.mjs` (no new CI job — it rides the
+existing *Dark theme lock*): J1/J2 one element-level rule that spells no colour of its own, J3 both
+its tokens defined for both themes, J3l/J3d the row clears WCAG AA computed from the **real**
+stylesheet in each theme, J4 no page may spell a row colour again, J5/J6 the custom listboxes answer
+the same way and are really looked at, J7/J8 `color-scheme` declared once per theme and nowhere else.
+Five negative controls, including the exact `layout.tsx` line and a fresh-built regex per file,
+because a `/g` regex carries `lastIndex` (the §I-G2 lesson — and J6 was caught by it mid-build,
+reporting 1 listbox where there are 3).
+
+**Not per-tenant.** A theme token is a POLICY, not a tenant's vocabulary, so this is the house-default
+case §COMMCALC-49.10 explicitly permits: the same two declarations serve every tenant, and nothing
+here reads an org.
+
+Files: `frontend/src/app/globals.css`, `frontend/theme_palette.mjs`,
+`frontend/prove_theme_tokens.mjs`, `frontend/prove_nav_accents.mjs`,
+`frontend/theme_undefined_token_pending.txt`, `frontend/src/app/(platform)/layout.tsx`,
+`frontend/src/components/CheckboxDropdown.tsx`, `frontend/src/components/EntityPicker.tsx`,
+`frontend/src/app/(platform)/commcalc/_lib/planMatch.tsx`. No migration.
+
+**Cross-references:** §CORE-15 (the theme home this extends — not a sibling mechanism) ·
+§CORE-15.5 / §H (the same question for a table row) · §CORE-15.6 (the undefined tokens this shrinks) ·
+§CORE-14 (the nav accent palette, whose contrast bar is now shared) · §19.18 (one fact, one home,
+dereferenced — never copied) · §COMMCALC-49.10 (house default for a policy, never for a vocabulary) ·
+§CORE-34/35/36 (the gate index that lists this lock).
 
 ## §COMMCALC-11. AN INVISIBLE HUMAN CHECK IS STILL A CHECK (owner report 2026-10-15)
 
@@ -58675,6 +58775,12 @@ strings are only ever COMPARED, and every label on screen comes from the nav.
 
 ### §CORE-56.9 Gates, proofs and tests
 
+- `frontend/prove_tier_count_sentence.mjs` (28) — **the tier target is a COUNT, and the browser only
+  READS it** (§COMMCALC-88.10, §COMMCALC-116). Drives the REAL `src/lib/tierDisplay.ts` through
+  `ts_import.mjs`, then reads `components/EmployeeWidgets.impl.tsx` as text to pin that it prints the
+  served `count_sentence`, ceils nothing, divides by no hours and spells no quantity noun of its own;
+  that an unmeasured rep and a rep already on the top band get NOTHING rather than a 0; and that one
+  tenant's sentence is unreachable from another tenant's band. CI job `tier-count-sentence-proof`.
 - `frontend/prove_landing_tiles.mjs` (62) — the pure logic, **driven through the REAL shipped
   modules**. `frontend/ts_import.mjs` registers one resolve hook for the `@/` alias and Node 22
   strips the TypeScript itself, so `landing-tiles.ts`, `sidebar-mode.ts` and the real `NAV` out of
@@ -60296,9 +60402,11 @@ unearned multiplier — and reports the share at a glance. It re-shapes the pay 
   2026-12 PDFs** (every hours row of `LuxeLink_Rep_Targets_2026-12.pdf` and the worked example of
   `LuxeLink_Employee_Commission_Structure_2026-12.pdf`), determinism, and §Z, an armed negative
   control of six deliberately wrong expectations that must fail.
-- `backend/harness_rep_tier_targets_lock.py` — **36 checks**: the required ladder argument, the
+- `backend/harness_rep_tier_targets_lock.py` — **62 checks**: the required ladder argument, the
   surface measuring nothing, `require_org` as the endpoint's FIRST statement, one copy of the box-ask
-  arithmetic, module purity, and the label check being read by the surface that renders labels.
+  arithmetic, module purity, the label check being read by the surface that renders labels, and
+  (section h, 2026-12-14) the COUNT staying ON the band with every band-rendering surface printing
+  it (§COMMCALC-88.10).
 - `backend/tests/integration/test_commission_plan_ratio_tiers.py` — 13 further tests through the REAL
   app for this section, including both §COMMCALC-87.14/.15 regressions.
 
@@ -60392,9 +60500,92 @@ hole, in its second place). Proof:
 tenants and the same accent/comma spellings as the targets surface, because "whose rows come out of
 this door" is ONE question and a sibling file would be a second answer to it.
 
+### §COMMCALC-88.10 ★ THE COUNT TRAVELS ON THE BAND, SO THE DASHBOARDS STOP SPEAKING IN RATIOS ★ (owner directive 2026-12-14)
+
+The owner, verbatim: *"how does the productivity per hour calculated in terms of numbers for easy
+understanding of sales reps rather than doing per hour, give me the target based on curret schedule
+for the sales reps and does that repflect in their modules as thier targets"*, and then, after the
+gap was reported: **"these targets should be shown in employee dashboards also"**.
+
+**WHAT WAS MEASURED FIRST** (the real endpoint, in-process against production, LuxeLink,
+`GET /commcalc/rep-tier-targets/December 2026`): the box-count targets ALREADY EXISTED on every rep
+row — `boxes_for_next_tier`, `more_boxes_needed`, `boxes_for_top_tier`, `more_boxes_to_top` and, per
+rule, `target_for_next` / `more_needed` — and `/my/targets` printed them. The EMPLOYEE DASHBOARD and
+the PORTAL did not, because both render `tier_display.bands` and `_band_display` carried RATIOS ONLY.
+Kellie Mark's dashboard therefore read *"14.78 more to the top tier … Next tier 2 is 4.78 away"* —
+the per-hour language the owner asked to be replaced — while `/my/targets` told the same rep, from
+the same response, *"7 more boxes … 28 boxes in total on your scheduled hours this month"*. Her real
+figures: 138.0 scheduled hours, 21 boxes, band 1 of 3 at 15.22. 27 of 36 December reps measure; 8
+have no hours denominator and 1 is on the DM plan. **No permission work was needed** — `tier_target`
+is granted (§COMMCALC-88.9), both pages already fetch the endpoint, and all 44 LuxeLink `sales_rep`
+logins are linked to employee records. It was a DISPLAY gap, and the display gap had one cause.
+
+**THE CLASS, NOT THE INSTANCE.** The arithmetic lived in `router.rep_tier_targets` and the band
+display had none, so the rep ROW and the rep BAND were two answers to one question — "how many more
+boxes" — and only one of them reached the dashboards. Naming the class: *a figure that two surfaces
+need must sit on the object both surfaces read, computed once*. So:
+
+1. **`plan_tier_targets._band_display` now CARRIES the count**, computed through the existing one
+   home (`units_for_ratio` / `more_units_needed`) from the band's OWN metric definition and the
+   rep's own quantities — both now **required keyword arguments with no default**, because a caller
+   that has not been handed the metric and the rep's quantities must not be able to answer.
+2. **The fields are named NEUTRALLY** — `units_for_next`, `more_units_needed`, `units_for_top`,
+   `more_units_to_top`, `unit_kind`, `unit_noun`, `denominator_kind`, `denominator_value`,
+   `denominator_noun`. The plan-wide ladder's numerator is `boxes`; a rule ladder's is
+   `accessory_dollars`. A field called `boxes_*` on a dollar band is a lie waiting to be printed,
+   and the accessory band really does serve *"300 more accessory dollars (2,700 in total on 30
+   boxes)"*. `UNIT_NOUNS` maps the SCHEMA key to English in ONE place — these are
+   `plan_productivity.RATIO_NUMERATORS` / `.RATIO_DENOMINATORS` keys, **not** a tenant's declared
+   vocabulary, so the 2026-10-30 ban on house defaults for tenant words does not reach them; the
+   tenant's own words (`boxes_declared`) stay a required argument with no default. A key with no
+   noun yields NO sentence rather than one with a placeholder in it, and lock h11 fails the build if
+   the map stops covering the allowlist.
+3. **The SENTENCE is composed on the server, once** (`_count_sentence`), and the HEADLINE carries it
+   — because `frontend/src/lib/tierDisplay.ts` says in its own header that the browser composes no
+   figure and no sentence (§COMMCALC-116.5). Kellie's band now serves: *"You need 7 more boxes (28 in
+   total on 138 scheduled hours) to reach tier 2 of 3. The top tier 3 of 3 needs 21 more boxes (42 in
+   total)."*
+4. **The router's six rep-row fields DEREFERENCE the band** — matched by the band's own `rule_id`,
+   never by position — instead of computing the same numbers a second time. The field NAMES and the
+   response shape are unchanged, because `/my/targets`, the exports and `commissionExport.ts` read
+   them. A side effect worth stating: the plan-wide pair used to read `quantities["scheduled_hours"]`
+   and `quantities["boxes"]` as literals, and now dereferences the metric's own numerator and
+   denominator — identical for every tenant today, and correct rather than lucky for a plan that
+   declares its multiplier ladder on some other quantity.
+5. **The browser READS it**: `bandCountSentence` in `tierDisplay.ts`, rendered by
+   `EmployeeWidgets.impl.tsx` (mounted by BOTH `/employee` and `/portal`) where the ratio sentence
+   used to stand alone. The ratio is kept beside it — the count is ADDED, nothing a surface already
+   reads was removed.
+
+**EVERY REFUSAL SURVIVES ONE LAYER FURTHER OUT.** A rep with no scheduled-hours denominator gets
+`None` on all four counts, no sentence, and keeps the "could not be measured" words — never a
+fabricated count and never a 0 (§COMMCALC-87.4). A rep already ON the top band has no distance to it,
+which is `None` rather than zero. A tenant with no ladder gets `NO_LADDER_MESSAGE` and no bands at
+all. An org that has declared no box vocabulary cannot be handed a box count. A rep MEASURED but
+under every declared band keeps their count, because they have a figure — a different fact from
+having none.
+
+**LOCKED SO IT CANNOT UN-WIRE.** `harness_rep_tier_targets_lock.py` grew section (h) and **flipped
+d2**: it used to assert the endpoint CALLS `units_for_ratio`, which was the defect, and now asserts
+it calls NEITHER and dereferences instead (d2/d2b/d2c/d2d), with d1b pinning that the arithmetic has
+no caller anywhere under `app/` outside its own module — a dict KEY of the same name is a
+dereference and is told apart from a call by the `(`. h16 walks every frontend file that calls
+`tierBands(` and FAILS THE BUILD if one renders a band without printing the count, so a new
+band-rendering surface cannot ship speaking in ratios; h15 proves h16 is not vacuous.
+
+**PROOF.** `backend/harness_rep_tier_targets.py` §J (28 checks + 5 armed negative controls, 166
+passing in all), `backend/tests/integration/test_rep_tier_display_endpoint.py`
+`TestTheBandCarriesTheCountNotJustTheRatio` (10 tests through the REAL endpoint), and
+`frontend/prove_tier_count_sentence.mjs` (28 checks) — which drives the REAL shipped
+`src/lib/tierDisplay.ts` through `ts_import.mjs` rather than re-implementing it, then reads the
+dashboard SOURCE to pin that it ceils nothing, divides by no hours and spells no noun of its own.
+Cross-tenant: each tenant's count comes from its OWN thresholds and its OWN scheduled hours
+(LuxeLink's 25 at 100 hours, the house org's 30 at 200), and neither is reachable from the other's
+read.
+
 **SEE ALSO:** §COMMCALC-87 (the ladder this shows) § §COMMCALC-89 (the same principle on the TARGET
-side) § §COMMCALC-49.10 (a tenant's vocabulary is a required argument) § §CORE-01.5 (the section
-register).
+side) § §COMMCALC-116 (the composed display answer this extends) § §COMMCALC-49.10 (a tenant's
+vocabulary is a required argument) § §CORE-01.5 (the section register).
 
 ---
 
@@ -66530,6 +66721,12 @@ Wired in the same change:
 | employee dashboard "Incentive Earned" | `tier 100%` | the served badge, with the server's sentence on hover |
 | employee dashboard — NEW "Your tiers" card | nothing | one row per ladder: band of total, what it pays, the distance to the TOP band and a served progress bar |
 | `/my/targets` | the NEXT band only | the next band AND the top band, with the distance, the box target and the bar |
+| employee dashboard + portal "Your tiers" (**2026-12-14**) | the RATIO distance only — *"14.78 more to the top tier"* | the served COUNT sentence first — *"You need 7 more boxes (28 in total on 138 scheduled hours) to reach tier 2 of 3"* — with the ratio kept beside it (§COMMCALC-88.10) |
+
+`bandCountSentence` is the accessor added for that row: it READS the band's served `count_sentence`
+and returns `''` where the server withheld one, so a refusal renders as nothing rather than as a 0.
+`h16` of `harness_rep_tier_targets_lock.py` fails the build if any file calling `tierBands(` stops
+printing it.
 
 ### §COMMCALC-116.6 Locked, and what is EXCUSED rather than fixed
 
@@ -68430,6 +68627,139 @@ found it) § §CORE-81 (the sibling lesson: ask the FACT, not a list of names or
 
 ---
 
+## §COMMCALC-125. WHICH RECORD COUNTS A PER-UNIT SPIFF — the sales report, else what the rep declared (owner 2026-12-14)
+
+Owner, verbatim: *"add starlink sales and xffinity sales to the commisison mix for boost stores and
+make a payout of $5 on Xfinity and $10/15/20 on starlink 3 different plans,, add in the closing sheet
+how many xffinity and strlink the employee did, if tehre is no dataa vaialel in repporting then use
+teh one entered by the sales rep to calculate commision, make is platform wide , nothing hard coded
+with standard filters and export options"*.
+
+**MEASURED FIRST, live, 2026-12-14, and the measurement changed the design twice.**
+
+| what was asked | what the feed actually holds (Jun–Dec 2026, house org) |
+|---|---|
+| "$5 on Xfinity" | 4,862 lines carry the brand name. **524** are a sale (the prepaid internet kit); **4,338** are a *bill-payment refill*, which is not a sale. Paying on the brand word would have paid ≈ **$21,690** on refills instead of ≈ $375/month on sales. |
+| the same, by category | the 524 kit lines sit under **two** categories — 443 under one, **81 under another with a blank department**. A category match silently misses 15% of them. |
+| one sale, one payment | 524 lines carry only **492 transactions**. Counting lines over-pays by 6% — the defect the acima and trade-in spiffs were already fixed for. |
+| "$10/15/20 on starlink" | **zero lines, ever, in either sales feed.** The only record is `raw_dlar_store.starlink_activations` / `starlink_sales`, which arrives **per store, not per rep**, and names no plan. |
+
+So one of the two new payables can be counted from the sales report and the other **cannot be counted
+from anywhere but a rep's own closing entry** — which is exactly the sentence the owner wrote, and it
+is a platform-wide gap, not a detail of either product.
+
+**THE CLASS, named as a class.** "How many units of a declared thing did this rep do this month" had
+two answers in two places and each was **wired to one record**:
+
+* `payout_config.custom_spiffs` — rate × units, monthly, and the only per-unit shape that reaches
+  `rep_commissions.custom_comm`. It could count from exactly one record: a sale **line** whose
+  category or department EQUALS the spiff's own name.
+* the declared side — `closing/metric_catalog` (mig 1072) holds the reps' own per-person counts, and
+  `commcalc/metric_authority` (mig 1078) chose between the declaration and the store's own report as
+  a **tenant-wide either/or switch**. A tenant with one payable its report covers and one it does not
+  cannot be served: set it to the report and the second pays nobody, leave it on the declaration and
+  the first throws away a record the platform already holds.
+
+**THE DUPLICATE CHECK (owner directive 2026-09-02) — what was reused rather than rebuilt.** Four
+existing mechanisms answer a neighbouring question and all four are dereferenced, none forked:
+`closing/metric_catalog` (what the tenant declares, and `by_employee` for the per-person fold),
+`metric_authority` (the two record words), `core/person_identity.folded_token_key` (which person a
+declaration belongs to), and `closing/router._metric_catalog` / `._metric_lines` (**the** single read
+of `closing_metric_line`, whose query-site count `harness_metric_catalog_lock.py` §B1 pins). The two
+existing *pointers* from a declared category to another record — `declared_feed_recon.feed_counterpart`
+(mig 1102, which COMPARES) and `goal_measure` (mig 1144, which REPLACES a typed figure for a GOAL) —
+answer different questions and neither pays, which is why a third was not added to either.
+
+**THE FIX: a declared LADDER, not a third counter.** `commcalc/spiff_units.py` is the one home for
+"how many units does this per-unit spiff pay on, and which record said so". A spiff may carry an
+ordered `unit_sources` of `kind:ref` strings; the first source that can **answer** wins outright.
+
+* `name:<text>` — a sale LINE whose category or department equals the text. The legacy count, kept
+  byte-for-byte.
+* `product:<token>` — **distinct transactions** whose product description carries the token. One sale
+  is one payment, and this is how a product filed under two categories is reached at all.
+* `metric:<key>` — what the rep declared at closing, against one of **this** tenant's own
+  `closing_count_field_def` keys.
+
+**ONE AUTHORITY, NEVER A SUM** (§ACCOUNT-03 at the spiff grain). Where a record answers it IS the
+figure and the other is DROPPED, not added: a report that saw two and a rep who typed five pays two.
+
+**AN ANSWER OF ZERO IS AN ANSWER — the half that makes a fallback safe.** A rep the sales report
+*knows*, who sold none of the thing, has been answered with zero and the ladder stops. Falling
+through there would pay a rep's own typed number over a record that contradicts it, which is the one
+direction a fallback must never run. A record falls through only when it has **no opinion**: the
+report holds no row for that person at all, or the tenant does not declare the category.
+
+**NOTHING ANSWERED PAYS NOTHING, AND SAYS SO.** `record: 'none'`, `answered: false` and a reason in
+words — the absence-needs-the-right-reason doctrine (§CORE-17) where it decides money. A silent
+$0.00 is indistinguishable from "we checked and they sold none".
+
+**BYTE-IDENTICAL UNTIL A TENANT DECLARES A SOURCE.** A spiff with no `unit_sources` resolves to
+`name:<its own name>`, the identical legacy count — the pre-change loop is reproduced in
+`harness_spiff_units.py` §B as the oracle and swept over a corpus. **Proved live 2026-12-14**: the
+real `_calc_inputs` + `_calc_rep_rows` over November 2026, house org, 42 reps, **0 rows differing**
+from the stored `rep_commissions` in `custom_comm` or `total_payout`. Every live `payout_config` row
+on every org holds an empty `custom_spiffs`, so there is no declaration to move.
+
+**THE SIBLING THAT IS EXPLICITLY EXCUSED, not silently left.** `daily_incentive`'s `per_unit` rule
+is the platform's OTHER per-unit payer and it answers the same question at the DAY grain, over the
+same declared vocabulary. It is NOT given the ladder here, and the reason is a money posture rather
+than an oversight: its record choice is already `metric_authority`'s tenant-wide switch, so giving it
+a per-rule fallback would change which record pays an engine that is live for a tenant today, in the
+same change that introduces the mechanism. The ladder is the one home either engine can dereference
+when that is ruled on; nothing here forecloses it, and no second counter was created that would have
+to be unpicked first.
+
+**Files.** `backend/app/modules/commcalc/spiff_units.py` (the one home, pure) ·
+`calculator.calc_rep_commissions` (dereferences it; new `metric_keys` / `declared_units_by_person`
+arguments, both REQUIRED to identify anything — the 2026-10-30 directive's banned default) ·
+`router._calc_inputs` (reads the catalog and the lines through closing's own one homes and folds per
+person) · `router._calc_rep_rows` (passes both) · `payout_audience.EMPLOYEE_REP_ROW_FIELDS` (lets the
+record through to the rep — see the sibling below) · `GET /commcalc/spiff-units/{period}` ·
+`frontend/src/app/(platform)/commcalc/spiff-units/page.tsx` · migration `1163`.
+
+**Stored.** `commcalc.rep_commissions.custom_spiff_detail` (jsonb, mig 1163) — per spiff:
+`{name, rate, units, record, source, answered, why, amount}`. The money is already in `custom_comm`
+and `total_payout`; this is the record of where the units came from. Probed and dropped like every
+other optional engine column, so the pay write cannot 400 before the migration is applied.
+`commcalc.payout_config.custom_spiffs[].unit_sources` is the declaration (no schema change — it is a
+key inside existing JSON, and the old engine ignores it).
+
+**THE SIBLING, FOUND BY THE SAME QUESTION.** §COMMCALC-122's `bonus_comm` / `bonus_detail` were
+written to the pay row three days earlier and then **stripped from every Rep Incentive surface** by
+`payout_audience`'s allow-list, so a rep paid a flat award could see neither the money nor the reason.
+Same class, same answer: both are now on the list beside `custom_spiff_detail`. A field added to the
+row and not to the allow-list reaches nobody — that is the allow-list working as designed, and it is
+why a new stamp must be registered in both places.
+
+**WHAT IS A CONFIG ROW AND NOT CODE.** Both new payables are declarations, and nothing about either
+appears in any source file (asserted, not commented — `harness_spiff_units.py` §F reads the module's
+own text, prose included, which is why the owner's words are cited by section here and not quoted
+there): the closing categories are `closing_count_field_def` rows with `declared_by='employee'`, and
+the rates are `payout_config.custom_spiffs` entries. Both are surfaced for owner approval in
+`/mnt/project-files/spiff-unit-source/`, unapplied.
+
+**⚠ THE TIER STILL MULTIPLIES A PER-UNIT SPIFF.** `custom_comm` sits inside `subtotal`, and the
+engine pays `subtotal × tier` — so a declared $5 reaches a rep at the 0.50 KPI tier as $2.50, exactly
+as every other per-unit spiff has always done (`trade_in_spiff`, `acima_spiff`, `upgrade_flat`). That
+is deliberately unchanged here: §COMMCALC-122 put a FLAT award outside the tier because a flat sum is
+not a rate, and a per-unit rate is. It is **reported to the owner** rather than decided, because most
+of the house org's December reps sit at 0.50 and the answer moves real money.
+
+**Proof.** `backend/harness_spiff_units.py` (40 checks, DB-free; §A reproduces the defect, §B is the
+byte-identical oracle sweep, §C the ladder, §E cross-tenant, §F RULE TWO off the source, §G every
+dereference including the row stamp's probe and drop, §H a negative control) ·
+`backend/tests/unit/test_spiff_units.py` (20) · `backend/tests/integration/test_spiff_units_endpoint.py`
+(15 — the record reaches the wire, a rep sees only their own, no tenant reaches another's, and no
+carrier figure is on any row).
+
+**Cross-references:** §6 (the Boost rep-commission engine this pays through) § §COMMCALC-122 (the
+flat award, and the allow-list sibling) § §COMMCALC-109 (which month's declaration is in force) §
+§COMMCALC-77 (`metric_authority`, the two record words) § §74 (the daily incentive, the other
+per-unit payer, over the same declared vocabulary) § §ACCOUNT-03 (one authority, never a sum) §
+§CORE-08 (the person key) § §CORE-17 (absence needs the right reason).
+---
+
 ## §CORE-83 A REPORTING SCOPE IS NOT A PERMISSION, FOR EVERY DEFAULT-CLOSED GRANT (owner directive 2026-12-14)
 
 OWNER DIRECTIVE 2026-12-14, of the keys §CORE-80 left open: *"close the same way"*.
@@ -68553,6 +68883,116 @@ and the layout gates on the finance set — which is a stronger question than th
 **ALSO FOUND, REPORTED NOT FIXED:** `harness_device_cost_recon.py` is red on `origin/main` for two
 reasons of its own (an org-scoping check and an unpromoted-month feed check, identical in a worktree
 of main). It is on the **declared-unrun** list, so no CI job runs it and no build is blocked.
+## §CORE-84 NO TRACKER SHIPS WITHOUT CONSENT AND GLOBAL PRIVACY CONTROL (owner directive 2026-12-14)
+
+OWNER DIRECTIVE 2026-12-14: every surface follows California's privacy rules for cookies and pixels, and
+that is a rule for all future development, not a one-off audit.
+
+### §CORE-84.1 What was measured (2026-12-14)
+
+The marketing site (`website/`), the web app (`frontend/`) and the Expo app (`mobile/`) load no pixel,
+analytics, advertising or attribution SDK. Browser storage in the app is strictly necessary (auth token,
+2FA marker, screen preferences), which is what `website/legal/cookies.html` already tells the public. The
+site's one third-party request is Google Fonts, disclosed on that page. So no consent banner is needed
+today and Global Privacy Control has nothing to switch off.
+
+### §CORE-84.2 The lock
+
+`backend/harness_privacy_guard.py` (stdlib, CI job `privacy-guard`, also picked up by the
+`for f in harness_*.py` sweep) fails the build when a tracker signature appears in any client-side file
+outside `.privacy-guard.json` `consent_gated_files`, when a listed file never reads
+`navigator.globalPrivacyControl` / `Sec-GPC`, or when a listed file no longer exists. `--self-test` is the
+negative control: seven planted trackers must be caught and five look-alikes (`mixPanels`,
+`amplitudeOfWave`, `"NSPrivacyTracking": false`) must not. The rules for adding a tracker correctly live
+in `docs/PRIVACY_TRACKING_RULES.md`.
+
+## §COMMCALC-126. TOTAL BOXES, AND HOW FAR FROM TARGET — on the report that already had the rest (owner 2026-12-15)
+
+Owner, verbatim: *"Need a summary report on the app which gives an overview of total boxes , sum of new
+activations , upgrades and accessories sold per store and a tab for employees filtered with standard
+filters and how many activations away from target accessories and activations , filters should have day
+range"*.
+
+**THE DUPLICATE CHECK CAME FIRST, AND THE REPORT ALREADY EXISTED.** `GET /commcalc/exec-mtd/{period}`
+(Executive MTD, `frontend/src/app/(platform)/commcalc/exec/mtd/page.tsx`) is one row per store, a second
+tab per employee, new activations / upgrades / accessory$ from the ONE shared sales aggregation
+(`_sales_cell_agg`), with the standard filters (stores · markets · employees · the §CORE-86 Manager
+picker), the day range inside the month (§COMMCALC-03) and the Send bar (`ReportExportBar` →
+`SendReportButton`). So nothing was built beside it. Three facts it could not state were added, each a
+dereference of the home that owns it.
+
+### Part one · Total boxes — carried, not re-counted
+
+`_sales_cell_agg` has carried `box_count` per (store, rep, day) since mig 218 and Executive MTD simply
+never rolled it up. `_blank()` / `_row()` / `_totals()` now carry `boxes` on both tabs. A box lives in
+exactly one cell, so the store total and the person total are the same figure summed two ways — which is
+why the two tabs cannot disagree about it (the §CORE-85.7 class, where a projection summed per row read
+differently at each grain).
+
+### Part two · ★ And the box gate was its own copy ★
+
+That cell pass asked `dept in (acfg['box_departments'] or _BOX_DEPTS)` — a second, narrower field
+extractor beside `device_vocabulary`'s, which has owned the WHOLE declaration since §COMMCALC-115: which
+FIELD carries a company's device signal is half of it. A company whose devices are named in a `>>`
+delimited CATEGORY PATH (measured live 2026-12-09: 57,153 rows under ONE department value, 3,805 real
+phone lines worth $3,854,265.89) matched nothing there and read **zero boxes in silence** — and because
+every box figure on this platform is rolled up from this one cell, that silence reached the **Sales
+Report box count, peer comparison, product mix, the targets `box` metric and marketing actuals**
+together. Fixing the class fixes all of them in one change (owner directive 2026-09-20).
+
+- `device_vocabulary.box_line_test(values, *, field, op)` is the gate as a bound predicate — `field` and
+  `op` keyword-only and REQUIRED, the values normalised once instead of once per row, and the pair
+  validated once. It DEREFERENCES `is_box_line` → `installment_category.line_matches`; there is no second
+  matcher and no fast path with its own semantics.
+- The cell pass binds it from the company's own `_accessory_config` read — the VALUES (its own words,
+  house fallback applied at that one home so every existing box count is byte-identical) and the
+  FIELD/OP (platform column names, which is why they may carry a house resolution while the values may
+  not: owner directive 2026-10-30 draws exactly that line).
+- **Byte-identical for every company gating on `department`/`equals`**, which is every company until one
+  declares otherwise.
+- **The house fallback itself is deliberately untouched** (§COMMCALC-42.4): it sits under a pay path and
+  changing which VALUES are matched is the owner's call. What the report now does is SAY what was
+  matched — `box_vocabulary` carries `values`, `basis`, `field`, `op`, `refused` and a message, so a
+  company that declared nothing reads *not declared* rather than 0, and a declaration that identified
+  nothing on a month that plainly had sales is named on the page with the mapping screen beside it
+  (§COMMCALC-99's rule, and §COMMCALC-115's own class: presence of a mapping is not evidence it works).
+
+### Part three · How far from target — subtracted once
+
+`GET /commcalc/exec-mtd/{period}/targets` (DISPLAY-ONLY, `require_org`, same filters, no day range) and
+the pure `commcalc/summary_targets.py`:
+
+| fact | home |
+|---|---|
+| a store's goal, its MTD achievement and its `need` | `GET /commcalc/targets/{period}/summary` → `targets_engine.compute_scope` (**carried, never recomputed**) |
+| the company roll-up on the TOTAL row | that endpoint's own `collective` (`targets_engine.aggregate_stores`) |
+| a PERSON's goal | `router._prod_person_targets` → `rep_target_breakdown` → `proportional_split` (§COMMCALC-89/92) — the same fold the productivity ranker asks |
+| the subtraction | `targets_engine.rate_to_close` |
+| which spellings are one store / one person | `statement_filter.store_filter_keys` (§58.10) · `_rep_canon_map` (§COMMCALC-90.8), bound on the SERVER by `summary_targets.bind_spellings` |
+
+A person at two stores is subtracted ONCE, after their parts are added — a sum of per-store gaps would
+double-count every store where they are already ahead. A person whose shifts were never published
+carries NULL with the reason, never a goal of 0. A stored goal of zero is the ABSENCE of a target, not a
+target of zero. A category the company has not declared is REFUSED BY NAME. **A target is a MONTH's
+figure and the response says so** (`basis`): the counts narrow with the day range and the gap cannot, and
+a column meaning two things without saying so is §CORE-85's defect.
+
+**It is its own endpoint deliberately** — the counts are a hot read and the targets summary an expensive
+one, so the table still paints when the goals are slow, and the columns then say they could not be
+measured rather than reading as "nothing to go".
+
+### Locks
+
+`backend/harness_store_employee_summary.py` (39 checks, CI job `store-and-employee-summary`): §E fails
+the build if the cell pass stops asking `box_line_test` or grows a membership test of its own, and if
+`summary_targets` performs any subtraction — with negative controls for both.
+`frontend/prove_summary_targets.mjs` (42, CI job `store-and-employee-summary-display`) drives the real
+`src/lib/summary-targets.ts` and then reads the report page: the export's two sheets cannot swap books,
+every new column is declared once with a header tip, the page holds no arithmetic, and no other page
+reads the box declaration for itself. Plus `tests/unit/test_how_far_from_target_is_subtracted_once.py`
+(14) and `tests/integration/test_store_and_employee_summary_endpoint.py` (12, three company shapes).
+**No migration. No money path reads any of this** — `box_count`'s readers are all report surfaces.
+
 ## §COMMCALC-124 A TARGET IS REACHED BY DECLARED ITEMS ONLY — the pay simulator read backwards (owner directive 2026-12-14)
 
 Owner, verbatim: *"teh what if screen is meant for the sales rep see how much commission they make, if
@@ -68818,6 +69258,464 @@ Files: `backend/app/modules/commcalc/pay_goal.py` (**new**),
 `frontend/src/app/(platform)/commcalc/pay-simulator/_components/PayGoal.tsx` (**new**),
 `frontend/src/app/(platform)/commcalc/pay-simulator/page.tsx`, `.github/workflows/tests.yml`,
 `docs/SYSTEM_DATA_FLOW_INDEX.md`, and the four test files above.
+
+---
+
+
+---
+
+## §CORE-85 AN EXPORTED FILE SAYS WHICH FILTERS PRODUCED IT (owner report 2026-12-14)
+
+Owner, verbatim: *"why are th enumbers different in teh same report when reun differently"*, with two
+Executive MTD exports of December 2026 attached.
+
+### §CORE-85.1 What was measured, read-only, before a line was written
+
+Both files were reproduced **to the cent** by running the real `router._exec_mtd` in-process against
+production. Nothing was written.
+
+| run | filters | locations | people | Total Activation | Bill-pay qty | Bill-pay $ | Accessory $ | Set-up fee |
+|---|---|---|---|---|---|---|---|---|
+| `exec_mtd_December_2026 (1).xlsx`, 22:51 UTC | `markets = NYC, NJ, LI` | 16 | 25 | 466 | 1,947 | 111,089.06 | 27,813.53 | 12,242.00 |
+| `exec_mtd_December_2026.xlsx`, 22:50 UTC | `stores = 1115 Liberty Ave` **and** `reps = Mehmood, Kashif` | 1 | 1 | 4 | 12 | 656.84 | 92.60 | 105.00 |
+| *(neither file)* — no filters at all | — | 25 | 34 | 806 | 3,378 | — | 47,381.81 | — |
+
+Every figure of both files matched its filter combination exactly. **There was no defect in the
+numbers.** Two further facts the measurement settled: the nine **PA** stores are what the first file
+was missing (so it was three of the org's four markets, not "all of them"), and the second file's
+`Trending Box` of 10 proves it used the SAME month-to-date window — a date-range filter would have
+changed `trending.basis` to `range` and with it the factor, so the narrowing was store + rep and not
+a slice of days.
+
+### §CORE-85.2 The defect, and why it is not "put the markets in this report's footer"
+
+The only thing an export has ever recorded about itself is
+`Exported by <who> • <when> • MetricsPro`. Who and when; never **what it was narrowed by**. Two
+correct runs of one report under different filters are therefore indistinguishable from one report
+changing its mind, and the reader's only remaining move is to stop trusting the report.
+
+**THE CLASS is §58.8's and §48.11's: a figure must say what it rests on.** §58.8 was the GP figure
+that did not say the declaration behind it had expired; §48.11 was a gap chip that said "vs declared"
+while sitting on the declared basis. A number whose basis is unstated cannot be checked.
+
+So the fix is at the mechanism, for every caller of it:
+
+* **One home for the pick.** `frontend/src/lib/standard-filters.describeStandardFilters` derives the
+  printable scope from the SAME `StandardFilterValue` the shared `<StandardFilterBar>` reads and
+  writes — so **a filter the bar can SET cannot be a filter the footer OMITS**. PURE and total: an
+  absent or hand-built value is a narrowing of nothing, never a thrown export.
+* **One home for the sentence, and it is the server's.** `app/core/export_scope.sentence`. The
+  watermark is server-derived on purpose (the caller does not decide who it says exported the file),
+  and the scope is now part of the same claim. A browser-built footer would be a second copy.
+* **One chokepoint.** `POST /core/export-event`, which every export already reported through.
+
+### §CORE-85.3 ★ THREE STATES, AND THE LAST TWO ARE NOT ONE ★
+
+| state | sentence | meaning |
+|---|---|---|
+| a list | `Filters: Markets = NYC, NJ, LI` | the file was narrowed, and says how |
+| `[]` | `Filters: none (all rows in scope)` | the surface **reports** its filters and none were active |
+| absent | `Filters: not recorded by this report` | the surface **does not report** its filters |
+
+Collapsing the last two would put "everything" in the mouth of a surface nobody has wired, and **zero
+is the plausible-looking answer, which is how this class hides** (owner directive 2026-10-30:
+*nothing declared means nothing identified, and the surface says so*). An **unusable** scope — junk,
+a malformed item, a label that failed to describe itself — degrades to NOT DECLARED and never to
+"none": we cannot tell whether a filter failed to describe itself, and guessing asserts a narrowing
+nobody applied.
+
+Two more decisions, each stated once. The **printed** sentence is bounded (400 chars, six values
+listed then `and N more (M total)`) because it shares a PDF footer and one spreadsheet cell with the
+who/when — while the **audited row keeps the whole pick**, so an export can be re-run from its own
+record. And the separators the sentence is built from (`·`, `=`, `•`) are stripped from browser-
+supplied labels and values alike: the text survives, its ability to punctuate like one of our own
+fields does not.
+
+### §CORE-85.4 What is wired, and the honest limit
+
+| surface | what it names |
+|---|---|
+| `components/ReportShell.tsx` (96 consumers) | **always answers** — it owns its own rep / store / date / month / typed-clause filters, so it describes them itself, into the same shape. A typed clause names the column, the operator **and** the value, because "Amount 100" is three different filters depending on the operator. Its `filters` prop adds the page's standard-bar value on top, because a page can narrow server-side through the bar AND client-side here. |
+| `components/ReportExportBar.tsx` (73 consumers) | names whatever the page hands it as `filters` |
+| `commcalc/exec/mtd/page.tsx` | **wired** — and the lock asserts it passes the SAME value the page sends the server as `stores` / `markets` / `reps`: a footer naming a *different* narrowing from the one the numbers were computed under would be a wrong account rather than a missing one |
+
+★ **HONEST LIMIT: 110 surfaces do not yet pass a filter value**, listed in the shrink-only
+`backend/export_scope_pending.txt`. They are not silently wrong — that is exactly what state three is
+for — and the register may only shrink; wiring one is a single prop plus deleting its line, and the
+lock fails the build if a listed surface is wired without leaving the list, or if the declared COUNT
+disagrees with the lines.
+
+### §CORE-85.5 The lock
+
+`harness_export_states_its_filters.py` — **60 checks, 11 negative controls**, wired into
+`carrier-vocab-guard.yml`. It holds: one sentence builder in the whole repository (needle matched in
+**code only**, so this very section quoting `Filters:` cannot trip or satisfy it — and the comment
+strip order is `harnesslib.js_code_only`'s, per the `//`-before-`/* */` trap); the three states stay
+three; `governExport` sends `scope` and **does not default it to `[]`** (a default there is the
+§CORE-45 "a default copied into data is no longer a default" shape, and would erase state three for
+every surface at once); every shared export bar answers, with the subject set **DERIVED** from the
+source (a component is in scope because it BUILDS an `ExportPayload`, never because it is named) and
+then held **equal** to a named roster rather than to a lower bound — the weak form §CORE-10 gate B
+bans; and every narrowing key of `StandardFilterValue` is read by the describe function.
+
+**The lock was WRONG IN SHAPE once, and the fix was the lock's.** Its "every narrowing key is read"
+assertion first demanded a literal `s.<key>` and went red on `showInactive` — which **is** described,
+through `isStandardInactiveShown`, the module's declared reader for that question since §CORE-45. *A
+lock that forces a caller to bypass a one home is wrong in shape*, so such a key now names its reader
+and the reader must be one the module really exports.
+
+**Proven red eight ways** by planting each un-wiring in turn: `governExport` dropping `scope`; `scope`
+defaulted to `[]`; Executive MTD dropping `filters`; `ReportExportBar` dropping its payload's scope;
+the totals list summing the projections again; a row projecting inline again; a second `Filters:`
+builder appearing; and NOT DECLARED collapsing to "none".
+
+Tests: `frontend/src/lib/__tests__/export-scope.test.ts` (14) + `backend/tests/unit/test_export_scope.py`
+(21), both written before the code.
+
+### §CORE-85.6 Multi-tenant and security
+
+No tenant vocabulary is read anywhere in this change: a scope item's label is a **control's** name
+(Markets, Stores, People, Dates) and its values are whatever that tenant's own roster put in the
+picker, so the mechanism is identical for every tenant and carries no house words. The grant on
+`core.export_event` is unchanged and `service_role`-only — the browser never reads that table, and an
+export register naming who exported which report is the last thing to widen (it was one of the two
+paths §CORE-75 found granted to every confined rep). The scope arrives from a browser and is treated
+as untrusted input throughout: bounded, separator-stripped, never trusted to be well-formed, and
+never able to make an export fail.
+
+Mig 1164 adds the two audited columns. **The watermark does not depend on it** — the sentence is built
+in the request, so the stamped file is correct whether or not the migration has been applied, and
+before it lands the insert raises and is swallowed by the audit's existing best-effort `except`,
+exactly as every other audit fault already is (§POS-01: a feature whose DB support is unapplied
+DEGRADES rather than misreports).
+
+---
+
+### §CORE-85.7 A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (found 2026-12-14)
+
+*Numbered as a subsection of §CORE-85 rather than claiming a COMMCALC id of its own: it was found
+while measuring §CORE-85, ships in the same change and is held by the same lock — and §COMMCALC-124
+and -125 are claimed by PRs still open, so a third number would leave the register's id space with a
+gap it is right to refuse (the number race of index §CORE-01.5).*
+
+Found while measuring §CORE-85, and it is a different defect: not two runs disagreeing, but **one run
+of one report over one set of sales whose own TOTAL row contradicted itself between its two tabs.**
+
+| December 2026, `markets = NYC, NJ, LI` | Total Activation | Trending Box | Trending Acc. Sales |
+|---|---|---|---|
+| By location (16 rows) | 466 | **1,110** | **66,324.56** |
+| By employee (25 rows) | 466 | **1,112** | **66,324.58** |
+| the projection of the total | 466 | **1,111** | 66,324.57 |
+
+Both tabs fold the same 466 activations and the same $27,813.53 of accessories; only the GRAIN
+differs. `_totals` summed each row's **already-ROUNDED** projection, so the answer depended on how
+many rows the rounding was spread across — and **neither tab's figure was the projection of the
+total**.
+
+**THE CLASS is the one the owner's 2026-12-09 ruling already named in the P&L** — *a sum of per-store
+parts is not the figure the books place at no part*. Here it is rounding rather than an unattributed
+dollar, but the shape is identical: a total assembled from its parts answers a different question from
+the total itself, and a reader comparing one report's two grains watches it disagree with itself.
+
+**THE CAUSE WAS AN UN-DEREFERENCED ONE HOME.** §COMMCALC-72 factored "what is this month trending to"
+into `commcalc/month_trend` and rewired two inline callers in the same change — but these three
+figures multiplied `* trend_factor` inline, which is precisely what let each row round on its own and
+the total sum what nobody had declared a projection. `month_trend.carry` is now the factor-shaped door
+to the same arithmetic `project` does from a window (the two are held equal over a complete window by
+test, so this module cannot hold the divergence it exists to prevent), the rows and the total both
+ask it, and the total is projected **once** from the figure it is a projection OF.
+
+`carry` deliberately does **not** distinguish "not measured" from "nothing sold" — an unmeasurable
+input carries to 0, exactly as the inline `round((x or 0) * f)` already did, because a report must not
+500 over a projected column. A caller that must tell those apart holds a window and asks `project`,
+which answers `None` for a window with no completed day.
+
+**Re-measured live after the change:** both tabs read 1,111 and 66,324.57. **No money moves** — these
+are projected report columns, not pay; nothing in the commission engine reads them.
+
+Locked by `harness_export_states_its_filters.py` §(g): every projected assignment inside `_exec_mtd`
+must go through the one home, `_totals` must not carry a projected key in its summed list, and the
+grain-independence property is asserted over four different splits of 466. Tests:
+`backend/tests/unit/test_trend_total_is_not_a_sum_of_projections.py` (13), which reproduces 1,110 and
+1,112 from the real figures as the rule being replaced before asserting the fix.
+## §CORE-86 ONE GENERALIZED MANAGER FILTER, ON EVERY REPORT, BUILT ONCE IN THE SHARED LAYER (owner directive 2026-12-14)
+
+OWNER DIRECTIVE 2026-12-14, verbatim: *"i need all sales report under sales report, mtd report ,
+finance reports to have another filter by dm/ market manager/ regionL MAAGER , SO GEENRALIZED TO
+MANAGER AND A SELECTED MANAGER WHEN SELECTED should show all thier emmployees under them,so
+logically first search for all reports and then add these to all reports one by one dont leave it to
+chance"*.
+
+**ONE control, not three.** DM, market manager and regional manager are one picker, because a role's
+NAME has never decided anything here (RULE TWO) — the ASSIGNMENT does. A report may ask *"whose
+world is this"* and get one answer.
+
+**WHAT WAS BUILT, AND WHAT WAS ONLY DEREFERENCED.** Nothing about coverage is new. The duplicate
+check (§CORE-01) found no generalized manager filter and five existing facts, each read from its own
+home: `storeops.org_managers` → RPC `storeops.org_span_for_manager` →
+`storeops/overhead_allocation.coverage_for(..., seed_from_placement=False)` for the stores;
+`core.scope.reporting_employee_ids` for the people who actually worked them;
+`core.scope.org_store_options` for every spelling of one store and its market;
+`core.person_identity.declared_identities` over `commcalc/money_path_inputs.rep_canon_map` for a feed
+spelling against a roster one; and `storeops.router.scope_keyset` for what the caller may see at all.
+
+**`storeops.employees.org_unit_id` IS A PLACEMENT, NOT COVERAGE** (§STOREOPS-11 — reading it as
+coverage once moved ~$135k/yr of store pay), and §F of the lock fails the build if that column's name
+appears in the new module at all.
+
+**THE NEW CODE IS TWO PURE FOLDS AND ONE FIELD ON AN EXISTING PAYLOAD.**
+
+| | |
+|---|---|
+| `backend/app/core/manager_filter.py` | pure fold above an explicit I/O banner; `manager_coverage` below it |
+| `GET /core/filter-options` | gains `managers`, `managers_note`, `unreached_stores` — no new route |
+| `frontend/src/lib/manager-filter.ts` | the one browser fold, dereferenced by BOTH shared bars |
+
+**A BOUND IS NOT A PICK** (§COMMCALC-103.4). `narrow_to_bound(keys, bound)` treats `bound=None` as
+unbounded and an **empty bound as exhaustive and empty** — never a truthiness test, because an empty
+set is falsy and a caller writing `if bound:` reads *"you may see nothing"* as *"nothing was asked"*
+and serves everything. §H of the lock fails the build if such a test reappears.
+
+**THE PICK RESOLVES INTO THE VOCABULARIES THAT ALREADY EXIST** (`stores` / `markets` / `reps`) rather
+than becoming a fourth private dimension. Every consumer that already honours those honours this with
+no teaching; the neighbouring pickers visibly tick, so the reader SEES what the filter did instead of
+inferring it; and it reaches the server-folded reports through the query params they already send.
+
+**A MARKET CELL IS JUDGED AGAINST MARKETS.** `ReportShell`'s `STORE_RE` deliberately lumps `market`
+in with the store words, so `cols.find(role === 'store')` returns the MARKET column on any report
+that lists Market first (`sales-comparison`, `peer-comparison`). Without the split the filter would
+have compared a market name against store spellings and returned **nothing at all**. Markets are
+carried in the manager entry end-to-end and the frame resolves `mgrStoreCol` and `mgrMarketCol`
+separately (§I3/§I4 of the proof).
+
+**A PAGE THAT REBUILDS THE FILTER VALUE GIVES THE BAR A SHORTER MEMORY.** `/commcalc/gp` held its own
+two arrays and rebuilt `{ ...emptyStandardFilter(), stores, markets }` on every render, so any
+dimension the page does not read itself was dropped on the next change. §K of the proof sweeps every
+page that renders `<StandardFilterBar>` and fails the build if one rebuilds the value as a const,
+hands the bar an object literal, or points `optionsUrl` at an endpoint that does not carry the
+managers — which would hide the control in **silence**.
+
+**NOTHING DECLARED MEANS NOTHING IDENTIFIED, AND THE SURFACE SAYS SO** (owner directive 2026-10-30).
+A tenant with no `org_managers` rows gets no dropdown and a sentence — never another tenant's words,
+and never a silent zero. Measured read-only on 3 tenants: 23 assignment rows, coverage resolving for
+4 + 4 + 2 managers, 1.0–2.8s per tenant; bounded to two stores only the two managers over them
+answer; bounded to the empty set, **0 managers plus the note**. **22 Cellfonz stores are reported
+UNREACHED** — the PA addresses carry no org unit, so no span reaches them. That is the org tree,
+reported rather than papered over.
+
+**SCOPE.** The 37 reports of the Sales, MTD and Finance groups were listed from `rbac.NAV` +
+`REPORT_DIRECTORY` before any code. This section covers the 10 `StandardFilterBar` reports and 5 of
+the 7 `ReportShell` reports; `pos/w9-status` is **excluded on purpose** (wholesale customers, no
+store, rep or market dimension — a control that cannot answer must not be offered), and
+`custom-report`'s columns are server-named and so answered at runtime. The remaining pages with
+hand-built controls adopt the shared bar in follow-up changes.
+
+**LOCKS:** `backend/harness_manager_filter.py` (48 checks, DB-free, every section with a negative
+control — its own CI job) · `frontend/prove_manager_filter.mjs` (65 checks, driving the real
+`manager-filter.ts` and `standard-filters.ts` — its own CI job) ·
+`backend/tests/unit/test_manager_filter.py` (18) · `backend/tests/integration/test_filter_options_managers.py`
+(47, three seeded tenants through the real app, asserting cross-tenant isolation and that the bound
+narrows). Non-vacuity proven by planting each defect back.
+
+## §CORE-87 A STORE THE READER TICKED IS ONE STORE, HOWEVER THIS REPORT'S FEED SPELLS IT (owner directive 2026-12-14)
+
+The second half of §CORE-86, and the reason the remaining reports could not simply adopt the shared
+bar.
+
+**THE QUESTION.** `GET /core/filter-options` composes ONE option per PHYSICAL store, labelled with
+the roster address. A report's rows carry whichever spelling their own feed wrote: a carrier code
+(`B-60TH`), the statements' second address (`1 S 60th street`), the roster's own. A bar that compares
+the ticked label with the row's spelling letter-for-letter returns NOTHING on such a report — and an
+empty report under a store's own name reads as *this store sold nothing*, which is a plausible-looking
+answer and therefore how the class hides.
+
+**IT WAS ALREADY KNOWN, AND FIXED THREE TIMES.** §58.10 gave the P&L, the GP report and the Account
+module one store vocabulary (`statement_filter.store_filter_keys`) after the GP page was found
+matching a pick by LEADING STREET NUMBER. What it did not do was answer the question in the SHARED
+layer, so every other adopter of `<StandardFilterBar>` still compared letter-for-letter. That is the
+duplicate defect the index rules forbid, one copy fixed and the other not.
+
+### One home, the one already there
+
+| fact | home |
+|---|---|
+| which market is this store in | `frontend/src/lib/store-market.buildStoreMarket` (§CORE-43) |
+| **which spellings are ONE store** | **`frontend/src/lib/store-market.storePickKeys`** |
+| every spelling the tenant declares | `GET /core/filter-options` → `core.scope.org_store_options` (`also_known_as`) |
+| which stores may this caller see | `storeops.router.scope_keyset` (unchanged) |
+
+`storePickKeys` sits beside `marketOf` and shares its squash — accent-folded, upper-cased,
+non-alphanumerics dropped — so `B - 2612` is `B-2612`. A module of its own would fold differently
+within a release. It is pure, so `lib/__tests__/store-spellings.test.ts` proves it against the live
+house roster of 2026-12-14 (one store arriving as an address, a code and a second address).
+
+### The pick and its resolution are two facts
+
+`StandardFilterValue.stores` stays exactly what the reader ticked: the control renders it, an export's
+scope footer prints it (§CORE-85), and a picker reading "39 stores" to a reader who ticked 19 is a
+figure they carry away and act on. `storeKeys` carries those same stores' other spellings.
+
+* **ABSENT** means "compare the pick itself" — what every adopter did before this, so the change is
+  additive for all 88 of them.
+* **PRESENT AND EMPTY** means the roster bound none of the picked spellings, which EMPTIES the report
+  rather than widening it. Same rule, same reason as [[bound-and-filter-are-two-facts]]: an empty set
+  is falsy, and `sel.stores.length` — never `storeKeys` — is what decides whether a store filter
+  exists at all.
+* **`<StandardFilterBar>` is the only writer.** One `setStores` resolves through the roster the bar
+  already fetched, so no adopting page carries a matcher of its own.
+* **`applyManagerPick` sets `storeKeys` beside `stores`**, never through the spread: a value left over
+  from a store ticked BEFORE a manager was chosen would keep narrowing to that store under the
+  manager's name.
+
+**A ROSTER THAT BINDS NOTHING IDENTIFIES NOTHING.** `options` is a required argument carrying the
+tenant's own words. An empty roster echoes the pick rather than answering from another tenant's
+vocabulary (directive 2026-10-30), and a spelling no option binds survives verbatim, so nothing a page
+can show becomes unfilterable.
+
+### The same people, by the identifier a report may be keyed on
+
+★ **A NAME COMPARED WITH AN `employee_id` MATCHES NOTHING** ★ The pick's `reps` are NAMES — the
+roster's and the feed's own spellings of them (§CORE-86). Most reports print a person's name and match
+on exactly that. A few are keyed on the id: `/crm/reports`' Rep Activity tab prints that column
+verbatim. A Manager control offered there would have been SILENT, which is worse than one that is
+absent, and silence is indistinguishable from "this manager's people did nothing".
+
+`core.scope.reporting_employee_ids` already returns the ids and the fold was discarding them, so
+`manager_entry` now carries `rep_ids` beside `reps`, from the same bounded people set — **never
+alias-expanded**, because an alias is a spelling of a NAME and an id has exactly one spelling. In the
+browser `ManagerReach.repIds` carries them and `applyManagerPick` fills
+`StandardFilterValue.repKeys` with the names AND the ids: **`repKeys` is to `reps` exactly what
+`storeKeys` is to `stores`**, read the same way, with `sel.reps.length` still the only thing that
+decides whether a people filter exists at all. `rowUnderManager` judges a `<ReportShell>` person
+column against both, for the same reason.
+
+### Adopted with it
+
+Four reports that built their store and market pickers from their OWN report payload — and a picker
+built from a month's data can only offer what that month happened to contain, while a store that
+earned nothing is exactly the store the reader went looking for:
+
+| report | what it had |
+|---|---|
+| `/commcalc/accessory-order-plan` | two `MultiSelect`s over `data.store_options` / `data.markets` |
+| `/commcalc/tax-collected` | ditto over `data.stores`; its drill-down panels narrow to the filtered rows, so they follow untaught |
+| `/accounts/trends` | market + store chip rows built from four payloads' `stores` |
+| `/accounts/residual-per-sub` | ditto over one payload's |
+| `/commcalc/sales-recon` | one store at a time, from this report's own rows; its salesperson column was not filterable at all |
+| `/commcalc/targets/report-cards` | no filter of any kind — on a tenant with thirty assigned managers the reader scrolled to find one |
+| `/crm/reports` (Rep Activity tab) | none; the one report whose person column holds an `employee_id` |
+
+`/commcalc/targets/report-cards` is where the control belongs most: the pick **names a card** (its ids
+are `employee_id`, the cards' own key) rather than being resolved into stores first, and a store pick
+keeps the card of the manager accountable for that store. Nothing is re-fetched and the server's bound
+is untouched, so the filter can only ever hide a card the caller may already see. On `/crm/reports`
+the bar is rendered on the Rep Activity tab ALONE — Conversion is per STAGE and Source per SOURCE,
+with no store, market or person dimension, and a control that cannot change what is on screen must not
+be offered. On `/commcalc/sales-recon` a tab change no longer silently clears the reader's pick: the
+old `<select>` gave no reason for an empty table, while the shared bar states every active filter and
+carries its own Clear, so dropping the pick behind them would now contradict the screen.
+
+**HONESTLY NOT ADOPTED, with the reason stated rather than left to the next reader:**
+
+| report | why not |
+|---|---|
+| `/accounts/inventory`, `/accounts/recon` | both say in their own text that they are server-folded and deliberately NOT narrowed, and `harness_batch23_drilldown.py` §G fails the build in both directions off that text. Their controls are override inputs and a save; a browser filter would make an editable grid disagree with its own total. |
+| `/commcalc/exec` (Owner Overview) | carries no filter control at all — every figure is the server's own fold over the whole month — and `harness_batch17_drilldown.py` §F fails the build if `lib/drill-narrow` appears there. |
+| `/commcalc/sales-analyzer` | its tiles read `data.totals`, the server's fold over the whole period. Its own comment says that the strip and the tables describing different populations under a filter is a REPORTED defect, not one a drill-down may paper over. |
+| `/commcalc/bill-payments` | its store filter is a single typed value sent as `?store=`; a manager covers many stores, so the endpoint must accept a list first — a backend change, not a frontend adoption. |
+| `/pos/w9-status` | wholesale customers: no store, rep or market dimension (already excluded by §CORE-86). |
+
+Each now holds the WHOLE `StandardFilterValue` in one piece of state. A page that rebuilds it per
+render from the dimensions it reads itself drops every other dimension, the Manager pick included —
+measured on `/commcalc/gp` the night §CORE-86 shipped, and swept by §K of `prove_manager_filter.mjs`.
+After this change no page under `frontend/src/app` builds a store or market picker from its own
+report payload.
+
+Locks: `lib/__tests__/store-spellings.test.ts` (9) · `standard-filters-storekeys.test.ts` (6, of which
+**B1 IS the defect itself**, asserted so a rewrite back to the letter-for-letter comparison cannot
+pass) · `manager-pick-storekeys.test.ts` (3) · the §K sweep of `prove_manager_filter.mjs`. Each was
+red before the code that answers it. No migration, no money moved.
+
+
+## §CORE-88 A REASON THAT IS BORROWED IS NOT A REASON (access-probe run 350, 2026-12-15)
+
+**What was probed, and what the probe itself said.** Rotation module `payables`: 21 operations, 51
+probes, **0 findings** from the probe's own verdict, 12 gaps (all writes, by the read-only rule),
+`measured: False` (`cross_tenant` has no account). `harness_security_probe.py` 273/273 before the
+run. Production `/health` reported `bde6f2e`, matching HEAD. Hand-reproduced all 14 reads twice: a
+stranger gets **401 `authentication required`** on every one, and both confined NY LOGISTICS reps get
+**403 `not_your_access`** on every one — the GATE's own wording, so `RepSurfaceMiddleware` fired
+rather than routing failing. **The module's door is shut.**
+
+**★ BLAST RADIUS, where every finding in this programme has come from: a clean report is the moment
+to audit the CONTROL. ★** The question asked of `payables` was *who, among signed-in people, can
+reach it at all* — and the answer is the ledger's. `route_authority_coverage.BOOTSTRAP` pinned
+`payables` at 7 blind writes and 14 blind reads with this entire reason:
+
+> `"payment writes; finance-owned, same reason as account"`
+
+That is words, and §B5 of the lock asks only for words. It is not a reason: it points at
+`account`'s. **Two days earlier the owner ruled on exactly that audience** — *"The access to finance
+should be limited to the people who are allowed for the role access. Nobody else can see that."* —
+`account` wired `require_finance_access` into all 35 of its endpoints and its row was re-pinned
+23/28 -> 13/10 (§CORE-80). The reason `payables` was leaning on had been retired, and nothing
+brought `payables` back in front of a person. **A sentence cannot go red.**
+
+**THE CLASS.** A deferral written as prose is a dependency that nothing re-checks. It is the same
+fact CLAUDE.md states of seeded prose describing config ("goes stale silently"), and the same fact
+§D6 of this very lock already states of `supply`'s per-route excuses — one level down, where the
+LEDGER's own cross-module citations were never in scope. One of the house's oldest rules names it
+too: one fact, one home, DEREFERENCED, never copied. A cited module's state is a fact; a sentence
+about it is a copy.
+
+**THE FIX — the deferral becomes structural, the staleness becomes arithmetic.** One home,
+`app/core/route_authority.stale_deferrals(bootstrap, *, references)` — total, reads nothing but its
+arguments, raises for nothing, answers `[]` when every citation is sound. The declaration keeps no
+logic (it is a declaration), and §B9 fails the build if a second copy appears there.
+
+- **`defers_to`** records the cited module's debt as it stood when the excuse was written:
+  `{"module": "account", "writes_cannot_ask": 23, "reads_cannot_ask": 28}`. The build goes red the
+  moment that pair MOVES — in either direction, because either direction means the cited module's
+  reason is no longer the sentence the borrower leaned on. Re-examining may well conclude *still
+  deferred, for the new reason*; what the check forbids is concluding it silently.
+- **Prose cannot cite silently.** Any `why` naming another pinned module with nothing structural
+  behind it is reported. Word boundaries, never substrings — `core` must not be found inside
+  `scorecard`, the `control_purpose` trap of 2026-12-07.
+- **`REASON_REFERENCES` is the reasoned inventory**, the §CORE-81 `BY_MEANS` discipline: the three
+  live sentences that NAME a pinned module without borrowing from it are declared with the reason
+  each is a reference and not a deferral — `account` -> the notify **SECRET** (a credential, not a
+  debt), `hr` -> a severity **COMPARISON**, `payables` -> the open **RULING** itself. Every entry
+  carries a reason (a reasonless entry is an exemption nobody reviewed) and every entry is proved
+  **NON-STALE**: one whose prose no longer makes the citation is itself reported, so the inventory
+  cannot outlive the sentence it excuses and quietly widen.
+- **`references` is a REQUIRED argument** with no house default behind it (owner directive
+  2026-10-30): a default here would be one module's judgement standing in for another's.
+- A module swept by its **own** declaration (`SWEPT_BY_OWN_DECLARATION`) carries no pin here, so
+  there is no debt that can move beneath a sentence citing it; its own lock holds it.
+
+**THE INSTANCE IS REPORTED, NOT GUESSED AT.** Measured on production 2026-12-15: all 21 `payables`
+operations take no `authorization` parameter and carry no `Depends(...)` gate, and the module ships
+**no gate vocabulary at all** — `require_`, `Header(` and `authorization` occur in none of its 16
+files, and it is mounted as a bare `APIRouter()`. That is why §CORE-80's sweep passed it by: that
+change replaced `require_org`, which checks an org id is non-empty and authorizes nobody, and there
+was no `require_org` here to replace. Authentication still applies (a stranger is refused before
+route matching) and `rep_surface` still confines an individual contributor, both measured; the
+exposed population is the tenant's signed-in **NON-confined** logins — the same population
+`report_gates`' own docstring measured at 24 active non-admin logins across four tenants for the
+books. Whether vendor payables, the cash calendar, the forecast and the owed-by-date money sit
+inside the word the owner ruled on is HIS call, and **★ NO LOCKOUT ★ is of equal weight** — the
+Priority and cash-calendar screens are used on the floor, and gating them to `finance_statements` on
+a guess takes a screen away from the people whose job it is. So the row now states a reason of its
+own, naming the measurement and the open question, and the question is surfaced to the owner rather
+than answered by this pass.
+
+Locks: `harness_route_authority_platform.py` **§B6-B11** — 9 checks, of which **four are disarm
+controls evaluated over the SAME expression §B6 uses** (a moved snapshot, a fresh prose citation, a
+stale reference entry, a reasonless one) plus an over-catch control proving the live ledger is clean
+rather than §B6 passing vacuously · `tests/unit/test_borrowed_excuse_goes_stale.py` (15) ·
+`tests/integration/test_a_borrowed_excuse_cannot_outlive_its_reason.py` (4, over the SHIPPED ledger
+and the real module tree). All red before the code. No migration, no money moved, no permission
+changed.
 
 ---
 

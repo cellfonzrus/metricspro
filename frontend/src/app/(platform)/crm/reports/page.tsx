@@ -7,6 +7,8 @@ import { ExportButtons, type ExportColumn, type ExportPayload } from '@/lib/expo
 import { SendReportButton } from '@/lib/send-report'
 import { panel, input, label, btn, th, cell, fmtMoney } from '@/lib/crm'
 import DrillDownPanel, { DrillTileLinks, useDrillTile, type DrillPanel, type DrillRow } from '@/components/DrillDownPanel'
+import StandardFilterBar from '@/components/StandardFilterBar'
+import { emptyStandardFilter, filterRows, type StandardFilterValue } from '@/lib/standard-filters'
 
 // WHAT IDENTIFIES ONE LEAD IN A DRILL-DOWN — the client side of `crm/reports_drilldown._lead_fields`.
 // `Stage` is the one that earns its comment: a lead whose stage is not in the stage vocabulary is
@@ -48,6 +50,16 @@ type ReportLine = { employee_id?: string; source?: string; stage?: string; count
 
 export default function CrmReportsPage() {
   const [tab, setTab] = useState<TabKey>('conversion')
+  // THE STANDARD FILTERS, ON THE ONE TAB THAT CAN ANSWER THEM (owner directive 2026-12-14). The Rep
+  // Activity tab is per person; the Conversion and Source tabs are per STAGE and per SOURCE and
+  // carry no store, market or person dimension at all, so the bar is not rendered there — a control
+  // that cannot change what is on screen must not be offered.
+  //
+  // ★ THIS TAB'S PERSON COLUMN HOLDS AN `employee_id`, NOT A NAME ★ so the pick is matched through
+  // `repKeys` — the manager pick resolved into the names AND the ids behind them (§CORE-87). Without
+  // that, a name compared with an id would have matched nothing and the control would have been
+  // silent on the one tab it belongs on.
+  const [filt, setFilt] = useState<StandardFilterValue>(() => emptyStandardFilter())
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   const [conv, setConv] = useState<any>(null)
@@ -79,7 +91,7 @@ export default function CrmReportsPage() {
     if (tab === 'activity') {
       return {
         title: 'CRM Rep Activity',
-        rows: act,
+        rows: filterRows(act, filt, { rep: (r: { employee_id?: string }) => r.employee_id }),
         columns: [
           { header: 'Rep', field: 'employee_id', get: (r: any) => r.employee_id, role: 'rep' },
           { header: 'Total touches', field: 'total', get: (r: any) => r.total, type: 'number' },
@@ -114,7 +126,7 @@ export default function CrmReportsPage() {
         { header: 'Probability %', field: 'probability', get: (r: any) => r.probability, type: 'number' },
       ],
     }
-  }, [tab, act, conv, summary])
+  }, [tab, act, conv, summary, filt])
 
   const payload = useCallback((): ExportPayload => ({
     title,
@@ -170,6 +182,15 @@ export default function CrmReportsPage() {
         <ExportButtons payload={payload} compact />
         <SendReportButton title={title} exportPayload={payload} compact filters={{ start, end, report: tab }} />
       </div>
+
+      {/* Only on the tab whose rows are per person — see the note on `filt`. */}
+      {tab === 'activity' && (
+        <div style={{ ...panel, marginBottom: 12 }}>
+          <StandardFilterBar value={filt} onChange={setFilt}
+                             show={{ period: false, stores: false, markets: false }}
+                             periodMode="none" optionsUrl="/api/v1/core/filter-options" />
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
         {([['conversion', 'Conversion & funnel'], ['source', 'Where leads come from'], ['activity', 'Rep activity']] as [TabKey, string][])

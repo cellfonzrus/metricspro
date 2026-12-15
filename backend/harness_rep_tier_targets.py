@@ -28,6 +28,10 @@ WHAT THIS HAS TO PROVE, and why each one is here rather than asserted in prose:
       `LuxeLink_Employee_Commission_Structure_2026-12.pdf` is reproduced from the tier rows, so the
       paper a rep is handed and the screen they log into cannot disagree.
   §H  THE MANAGER ROSTER names the unmeasured and counts them.
+  §J  THE COUNT TRAVELS ON THE BAND (owner directive 2026-12-14), so the employee dashboard and the
+      portal — which render `tier_display.bands` — print the SAME number `/my/targets` prints, in
+      boxes for the plan ladder and in accessory dollars for the rule ladder, with every refusal of
+      §C surviving one layer further out.
   §Z  AN ARMED NEGATIVE CONTROL: six deliberately wrong expectations that MUST fail. A harness that
       cannot fail proves nothing.
 """
@@ -331,6 +335,135 @@ ok("I3 repeated calls are identical",
 ok("I4 the module writes nothing into the rows it is given",
    LUX_TIERS[1]["min_ratio"] == 20.00 and "tier" not in LUX_TIERS[1])
 
+# ── §J THE COUNT TRAVELS ON THE BAND, SO EVERY SURFACE PRINTS THE SAME NUMBER ────────────────────
+# OWNER DIRECTIVE 2026-12-14: *"these targets should be shown in employee dashboards also"*, after
+# *"how does the productivity per hour calculated in terms of numbers for easy understanding of sales
+# reps rather than doing per hour"*. The employee dashboard and the portal render
+# `tier_display.bands`, which carried RATIOS only, so a rep read "14.78 more to the top tier" while
+# `/my/targets` told the SAME rep "21 more boxes". One question, two surfaces, two answers.
+def rep_row(tiers, quantities, *, plan_metric=BOXES, rule_metric=None, metrics=METRICS):
+    """A `router.rep_tier_targets` rep row, built the way the endpoint builds one."""
+    _rows, st, _m = standing_for(tiers, plan_metric, quantities, metrics=metrics)
+    row = {"rep": "Kellie, Mark", "plan_name": "p", "quantities": quantities, "standing": st,
+           "metric": metrics.get(plan_metric), "rule_standings": []}
+    if rule_metric:
+        _rr, rst, _rm = standing_for(tiers, rule_metric, quantities, rule_id=ACC_RULE,
+                                     metrics=metrics)
+        row["rule_standings"].append({"rule_id": ACC_RULE, "rule": "Accessories",
+                                      "metric_key": rule_metric,
+                                      "metric": metrics.get(rule_metric), "standing": rst})
+    return row
+
+
+def disp(tiers, quantities, **kw):
+    return T.tier_display(rep_row(tiers, quantities, **kw), stored_tier=1.0, tier_source="plan")
+
+
+# Kellie Mark's own live December figures, measured in production 2026-12-14: 138.0 scheduled hours,
+# 21 boxes, band 1 of 3 at 15.22 — the rep whose dashboard sentence the owner was reading.
+KELLIE = q(21, 138.0)
+_kb = disp(LUX_TIERS, KELLIE)["bands"][0]
+ok("J1 the band carries HOW MANY MORE BOXES, not only a ratio distance",
+   _kb["more_units_needed"] == 7, str(_kb.get("more_units_needed")))
+ok("J2 …and the TOTAL the band asks for on this rep's own scheduled hours",
+   _kb["units_for_next"] == 28, str(_kb.get("units_for_next")))
+ok("J3 the TOP band's two figures travel beside them",
+   (_kb["units_for_top"], _kb["more_units_to_top"]) == (42, 21),
+   str((_kb.get("units_for_top"), _kb.get("more_units_to_top"))))
+ok("J4 the quantity is NAMED, so a count is never printed with the wrong noun",
+   (_kb["unit_kind"], _kb["unit_noun"]) == ("boxes", "boxes"), str(_kb.get("unit_kind")))
+ok("J5 the denominator travels with its own value and noun, so the sentence can say ON WHAT",
+   (_kb["denominator_kind"], _kb["denominator_value"], _kb["denominator_noun"])
+   == ("scheduled_hours", 138.0, "scheduled hours"), str(_kb.get("denominator_value")))
+ok("J6 ★ the SENTENCE is composed on the server, in boxes, exactly once",
+   _kb["count_sentence"] == ("You need 7 more boxes (28 in total on 138 scheduled hours) to reach "
+                            "tier 2 of 3. The top tier 3 of 3 needs 21 more boxes (42 in total)."),
+   repr(_kb.get("count_sentence")))
+ok("J7 …and the HEADLINE carries it, because the browser composes nothing",
+   "7 more boxes (28 in total on 138 scheduled hours)" in disp(LUX_TIERS, KELLIE)["headline"],
+   disp(LUX_TIERS, KELLIE)["headline"])
+ok("J8 the per-hour ratio is still there — the count is ADDED, nothing a surface reads is removed",
+   round(_kb["to_top_ratio"], 2) == 14.78 and round(_kb["to_next_ratio"], 2) == 4.78,
+   str(_kb.get("to_top_ratio")))
+
+# ★ THE REFUSALS SURVIVE ★ — the whole §COMMCALC-87.4 point, now one layer further out.
+_nb = disp(LUX_TIERS, q(41, None))["bands"][0]
+ok("J9 a rep with NO scheduled hours gets None for every count — never a fabricated target",
+   all(_nb[k] is None for k in ("units_for_next", "more_units_needed", "units_for_top",
+                                "more_units_to_top")), str(_nb))
+ok("J10 …and NO sentence, keeping the 'could not be measured' words",
+   _nb["count_sentence"] is None and "not measured" in disp(LUX_TIERS, q(41, None))["headline"])
+ok("J11 …and never a 0, which would read as a target already met",
+   0 not in (_nb["more_units_needed"], _nb["more_units_to_top"]))
+_tb = disp(LUX_TIERS, q(50, 160.0))["bands"][0]
+ok("J12 a rep ALREADY on the top band has no distance to it — None, not 0",
+   _tb["at_top"] is True and _tb["more_units_to_top"] is None and _tb["count_sentence"] is None,
+   str(_tb.get("more_units_to_top")))
+ok("J13 a tenant with NO ladder gets no bands and the message, never a count",
+   disp([], q(21, 138.0))["bands"] == []
+   and disp([], q(21, 138.0))["headline"] == T.NO_LADDER_MESSAGE)
+ok("J14 an org that has declared no box vocabulary cannot be given a box count",
+   disp(LUX_TIERS, q(21, 138.0, declared=False))["bands"][0]["count_sentence"] is None)
+
+# ★ A DOLLAR BAND IS NOT A BOX BAND ★ — why the served fields are `units_*`, not `boxes_*`.
+_accb = [b for b in disp(LUX_TIERS, q(30, 160.0, acc=2400.0), rule_metric=ACC)["bands"]
+         if b["kind"] == T.RULE_SCOPED][0]
+ok("J15 the accessory band counts ACCESSORY DOLLARS, not boxes",
+   (_accb["unit_kind"], _accb["unit_noun"]) == ("accessory_dollars", "accessory dollars"),
+   str(_accb.get("unit_kind")))
+ok("J16 …over BOXES as its denominator, which is a different quantity from the other ladder's",
+   (_accb["denominator_kind"], _accb["denominator_value"]) == ("boxes", 30),
+   str(_accb.get("denominator_kind")))
+ok("J17 …and its count is the PDF's own $300 more to 16%", _accb["more_units_to_top"] == 300,
+   str(_accb.get("more_units_to_top")))
+ok("J18 no band ever asks a rep for 'more boxes' when what it counts is dollars — the denominator "
+   "may well BE boxes, and says so, but the ask is in the numerator's own noun",
+   "more accessory dollars" in str(_accb["count_sentence"])
+   and "more boxes" not in str(_accb["count_sentence"]), str(_accb["count_sentence"]))
+ok("J19 each band is identified by its OWN rule, so a caller dereferences rather than counting",
+   [b["rule_id"] for b in disp(LUX_TIERS, q(30, 160.0, acc=2400.0), rule_metric=ACC)["bands"]]
+   == [None, ACC_RULE])
+
+ok("J20 one more unit is SINGULAR — '1 more box', never '1 more boxs'",
+   "1 more box (" in str(disp(LUX_TIERS, q(31, 160.0))["bands"][0]["count_sentence"]),
+   str(disp(LUX_TIERS, q(31, 160.0))["bands"][0]["count_sentence"]))
+ok("J21 every quantity this engine can measure has a noun, so no sentence is ever withheld for want "
+   "of a word",
+   all(T.unit_noun(k) for k in set(PP.RATIO_NUMERATORS) | set(PP.RATIO_DENOMINATORS)),
+   str([k for k in set(PP.RATIO_NUMERATORS) | set(PP.RATIO_DENOMINATORS) if not T.unit_noun(k)]))
+ok("J22 a quantity with no noun yields NO sentence rather than one with a placeholder in it",
+   T.unit_noun("widgets") is None)
+
+# ★ ONE HOME ★ — the band's count IS `units_for_ratio` / `more_units_needed`, not a second copy.
+ok("J23 the band's figures equal the one-home helpers called directly",
+   (_kb["units_for_next"], _kb["more_units_needed"])
+   == (T.units_for_ratio(20.0, 138.0, scale=100.0),
+       T.more_units_needed(20.0, 21, 138.0, scale=100.0)))
+# The OLD 15/25 rows: 15.22 per 100 is band 2 there, so the next band is 25 and the ask is 35 boxes
+# — a different target from the 28 the live 20/30 rows ask for, purely because the rows differ.
+_ob24 = disp(old_rows, KELLIE)["bands"][0]
+ok("J24 move the plan's own rows and the COUNT moves with them, with no code change",
+   (_ob24["units_for_next"], _ob24["more_units_needed"])
+   == (T.units_for_ratio(25.0, 138.0, scale=100.0), T.more_units_needed(25.0, 21, 138.0, scale=100.0))
+   == (35, 14) and _ob24["more_units_needed"] != _kb["more_units_needed"],
+   str((_ob24.get("units_for_next"), _ob24.get("more_units_needed"))))
+
+# ★ CROSS-TENANT NON-LEAK, ON THE COUNT ITSELF (owner rule 2026-10-30) ★
+_ob = disp(OTHER_TIERS, q(5, 160.0))["bands"][0]
+ok("J25 the second tenant's count comes from ITS OWN thresholds (band B at 5 per 100)",
+   _ob["units_for_next"] == T.units_for_ratio(5.0, 160.0, scale=100.0) == 8,
+   str(_ob.get("units_for_next")))
+ok("J26 …and is not LuxeLink's 32, which is what the SAME 160 hours ask for on LuxeLink's rows",
+   _ob["units_for_next"] != 32
+   and disp(LUX_TIERS, q(5, 160.0))["bands"][0]["units_for_next"] == 32,
+   str(_ob.get("units_for_next")))
+ok("J27 reading the two in either order changes neither",
+   disp(OTHER_TIERS, q(5, 160.0))["bands"][0]["count_sentence"] == _ob["count_sentence"]
+   and disp(LUX_TIERS, KELLIE)["bands"][0]["count_sentence"] == _kb["count_sentence"])
+ok("J28 the second tenant's sentence names its own band count (4 bands, not 3)",
+   "of 4" in str(_ob["count_sentence"]) and "of 3" not in str(_ob["count_sentence"]),
+   str(_ob["count_sentence"]))
+
 # ── §Z ARMED NEGATIVE CONTROL — these MUST fail, or this harness proves nothing ──────────────────
 NEG = []
 
@@ -350,6 +483,16 @@ neg("Z4 the other tenant reading LuxeLink's band would pass",
 neg("Z5 the stale labels passing silently would pass", T.label_disagreements(STALE) == [])
 neg("Z6 a measured zero reading as a data gap would pass",
     standing_for(LUX_TIERS, BOXES, q(0, 160))[1]["basis"] != PP.MEASURED)
+neg("Z7 the dashboard band carrying no count at all would pass",
+    disp(LUX_TIERS, KELLIE)["bands"][0].get("count_sentence") is None)
+neg("Z8 an unmeasured rep being handed a box count would pass",
+    disp(LUX_TIERS, q(41, None))["bands"][0]["more_units_needed"] is not None)
+neg("Z9 a rep on the top band being told they are 0 boxes away would pass",
+    disp(LUX_TIERS, q(50, 160.0))["bands"][0]["more_units_to_top"] == 0)
+neg("Z10 the accessory band's count being named in BOXES would pass",
+    disp(LUX_TIERS, q(30, 160.0, acc=2400.0), rule_metric=ACC)["bands"][1]["unit_kind"] == "boxes")
+neg("Z11 the headline keeping the ratio alone, with no count in it, would pass",
+    "more boxes" not in disp(LUX_TIERS, KELLIE)["headline"])
 
 for nm, cond in NEG:
     ok(f"NEG {nm} -> correctly FAILS", not cond)

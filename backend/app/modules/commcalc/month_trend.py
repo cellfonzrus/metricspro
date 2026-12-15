@@ -198,6 +198,35 @@ def project(mtd, window: dict, unit: str = 'dollars'):
     return int(round(out)) if str(unit) == 'count' else round(out, 2)
 
 
+def carry(mtd, factor: float, unit: str = 'dollars'):
+    """A month-to-date figure carried to month end at an ALREADY-RESOLVED factor. PURE.
+
+    `project` is the door for a caller holding a WINDOW; this is the door for one holding the factor
+    that window produced — the Executive MTD report resolves its factor once (over the month, or over
+    a date range inside it) and then projects a dozen figures at two grains against it. Both doors do
+    the SAME arithmetic, which `test_carry_agrees_with_project_over_the_same_window` holds.
+
+    WHY THIS EXISTS AT ALL (§CORE-85.7, found 2026-12-14). The report multiplied inline instead of
+    asking here, and because each ROW rounded its own projection, the TOTAL row — which summed those
+    rounded rows — came out differently at each grain: Trending Box read 1,110 by location and 1,112
+    by employee over the SAME 466 activations, so one run of one report contradicted itself. The
+    projection of a total is a function of that total, never a sum of projections of its parts; the
+    same class the owner's 2026-12-09 ruling named in the P&L. With both the rows and the total
+    asking here, the total is projected ONCE from the figure being projected.
+
+    An unmeasurable input carries to 0 rather than raising or returning None: that is exactly what
+    the inline `round((x or 0) * f)` the callers held already did, and a report must not 500 over a
+    projected column. A real zero also carries to zero — nothing sold IS a measurement — so this door
+    deliberately does not distinguish them. A caller that must tell "not measured" from "nothing"
+    holds a window and asks `project`, which answers None for a window with no completed day.
+    """
+    try:
+        v = float(mtd or 0) * float(factor or 0)
+    except (TypeError, ValueError):
+        return 0 if str(unit) == 'count' else 0.0
+    return int(round(v)) if str(unit) == 'count' else round(v, 2)
+
+
 def verdict(projected, target) -> dict:
     """Is that projection going to reach the target? `{kind, gap}` and nothing else.
 

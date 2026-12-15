@@ -1451,7 +1451,10 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/incentive_shortfall.py': ('mc',),
             'app/modules/commcalc/metric_authority.py': ('_mc',),
             'app/modules/commcalc/pos_report_feed.py': ('_mc',),
-            'app/modules/commcalc/router.py': ('_mc',),
+            # §COMMCALC-125 — `_cl_mc` is `_calc_inputs` folding the reps' own closing declarations
+            # per person with `by_employee`, so a per-unit spiff can be counted from them. A second
+            # binding of the SAME home, never a second fold.
+            'app/modules/commcalc/router.py': ('_cl_mc', '_mc'),
             'app/modules/commcalc/targets_engine.py': ('_figure_unit',),
         },
     },
@@ -1521,15 +1524,23 @@ FACTS: dict[str, dict] = {
         # SNAPSHOT — written BY HAND, multi-line, never blessed (§50: `--bless` silently deleted 11
         # of 12 facts on 2026-10-04).
         "callers": {
+            # §CORE-86 — the Manager report filter joined this home because a manager's PEOPLE
+            # list is built from the stores they cover, and commission accrues under the FEED's
+            # spelling of a name while the roster holds another: without the chain-walked fold the
+            # list would name a person the report's own rows never match.
+            'app/core/manager_filter.py': ('_pi',),
             'app/modules/closing/declared_feed_recon.py': ('_person',),
             'app/modules/closing/ops_chargebacks.py': ('_person_identity',),
             'app/modules/closing/router.py': ('_person_identity',),
+            # §COMMCALC-125 — the pay engine keys a rep's closing declarations on the house key,
+            # because the roster and a closing line spell one person two ways.
+            'app/modules/commcalc/calculator.py': ('_person',),
             'app/modules/commcalc/commission_drilldown.py': ('_person_identity',),
             'app/modules/commcalc/commission_engine.py': ('_person_identity',),
             'app/modules/commcalc/kpi_assessment.py': ('_pi',),
             'app/modules/commcalc/management_incentive.py': ('_person_identity',),
             'app/modules/commcalc/payout_audience.py': ('_pi',),
-            'app/modules/commcalc/router.py': ('_pi_identity',),
+            'app/modules/commcalc/router.py': ('_person_identity', '_pi_identity'),
             'app/modules/commcalc/targets_engine.py': ('_person_identity',),
             'app/modules/storeops/payroll_approval.py': ('_pkey',),
             'app/modules/storeops/payroll_identity.py': ('_person_identity',),
@@ -2427,6 +2438,12 @@ FACTS: dict[str, dict] = {
         "locks": ('harness_people_visibility_lock.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
+            # §CORE-86 — the Manager report filter asks this home TWICE, for two different facts:
+            # `reporting_employee_ids` for who worked a manager's stores, and `org_store_options`
+            # for every spelling of one store and its market. It deliberately does NOT ask it who
+            # the CALLER is — that bound arrives from `storeops.router.scope_keyset`, and the
+            # manager pick can only narrow inside it.
+            'app/core/manager_filter.py': ('_scope',),
             'app/modules/account/device_payable.py': ('store_market_resolver',),
             'app/modules/account/device_purchases.py': ('store_market_resolver',),
             'app/modules/account/residual_subs.py': ('_cscope',),
@@ -2451,6 +2468,28 @@ FACTS: dict[str, dict] = {
             'app/modules/storeops/router.py': ('_cscope',),
             'app/modules/storeops/work_week.py': ('market_by_code',),
             'app/modules/storevisit/router.py': ('_cscope',),
+        },
+    },
+    'manager_filter': {
+        # §CORE-86, owner directive 2026-12-14. DM, market manager and regional manager are ONE
+        # control, because a role's NAME has never decided anything here — the ASSIGNMENT does. The
+        # home DERIVES nothing about coverage: it reads `org_managers` through
+        # `overhead_allocation.coverage_for(..., seed_from_placement=False)`, the people through
+        # `core.scope.reporting_employee_ids`, the store spellings through `core.scope
+        # .org_store_options` and the name fold through `core.person_identity`. What it OWNS is the
+        # narrowing: `narrow_to_bound(keys, bound)`, where `bound=None` is unbounded and an EMPTY
+        # bound is exhaustive-and-empty — never a truthiness test, because an empty set is falsy
+        # and `if bound:` reads "you may see nothing" as "nothing was asked" (§COMMCALC-103.4).
+        "question": 'Which managers may this caller filter by, and what does one manager reach?',
+        "homes": ('app/core/manager_filter.py',),
+        "index": ('CORE-86',),
+        "locks": ('harness_manager_filter.py',),
+        # Hand-written, NOT blessed: `--bless` strips the prose from every fact in this file.
+        "callers": {
+            # The option source the shared filter bar already used. It is the ONLY caller on
+            # purpose: both browser bars read the served options rather than asking again, so
+            # there is no second answer to "who are this caller's managers".
+            'app/modules/core/router.py': ('_mf',),
         },
     },
     'helpdesk_ticket_identity': {
@@ -2513,6 +2552,10 @@ FACTS: dict[str, dict] = {
             # rewired in the same change, which is why it appears here for the first time.
             'app/modules/commcalc/achievement_bonus.py': ('_ct',),
             'app/modules/commcalc/kpi_gate.py': ('_ct',),
+            # §COMMCALC-125 — the THIRD optional stamp on `rep_commissions` (which record counted a
+            # per-unit spiff). Same dereference, same reason: the drop is this home's, not a third
+            # private "pop the key when the migration has not landed" loop.
+            'app/modules/commcalc/spiff_units.py': ('_ct',),
             'app/modules/account/billpay_pl.py': ('_ct',),
             'app/modules/account/ledger_pnl.py': ('_ct',),
             'app/modules/account/ma_store_pnl.py': ('_ct',),
@@ -2688,7 +2731,11 @@ FACTS: dict[str, dict] = {
             # vocabulary (`statement_filter.store_filter_keys`) to stamp each row's
             # `filter_keys`, so the shared filter bar's roster spelling binds a row this
             # report spells differently. A READ of strings; no figure passes through it.
-            'app/modules/commcalc/router.py': ('_gp_sf', '_gp_sfk', '_sf', '_sf_peer', 'resolve_store_matcher', 'unbound_spellings'),
+            # `_stmt_filter` since 2026-12-15 (§COMMCALC-126): the store / employee summary's target
+            # columns bind the store SPELLING bridge (`store_filter_keys`) so a row keyed on the
+            # feed's words reads the goal saved under the roster's. A binding of this module, not a
+            # second answer to which spellings are one store.
+            'app/modules/commcalc/router.py': ('_gp_sf', '_gp_sfk', '_sf', '_sf_peer', '_stmt_filter', 'resolve_store_matcher', 'unbound_spellings'),
         },
     },
     'relation_schema': {
@@ -2838,6 +2885,10 @@ FACTS: dict[str, dict] = {
         "callers": {
             'app/modules/commcalc/annual_goal.py': ('_targets_engine',),
             'app/modules/commcalc/router.py': ('_te', 'targets_engine'),
+            # §COMMCALC-126 — the store / employee summary's "how far from target" columns. It asks
+            # the axis for the UNIT a goal is declared in and `rate_to_close` for what is still owed;
+            # it names no category and performs no subtraction of its own.
+            'app/modules/commcalc/summary_targets.py': ('_te',),
             'app/modules/commcalc/targets_drilldown.py': ('_te',),
             'app/modules/storevisit/visit_plan_router.py': ('_te',),
         },

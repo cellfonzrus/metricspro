@@ -261,6 +261,38 @@ def declared_box_gate(client, org_id):
     return {"values": values, "basis": basis, "field": field, "op": op, "refused": refused}
 
 
+def box_line_test(values, *, field, op):
+    """THE BOX GATE AS A REUSABLE PREDICATE, for a pass over many lines. PURE.
+
+    Returns `test(row, catalog_cat="")`, which IS `is_box_line` with the declaration bound — the
+    values normalised once instead of once per row, and the (field, op) validated once. A caller
+    tallying a feed therefore asks the one gate per line without paying to re-read the declaration,
+    and WITHOUT the temptation that produced the defect §COMMCALC-126 closed: the shared sales cell
+    pass (`router._sales_cell_agg`, the one every box count on the platform is rolled up from) kept
+    its own `department in <values>` membership test, which is a second, narrower field extractor.
+    A company whose devices are named in a `>>` category path read ZERO boxes through it, in silence,
+    on every surface at once.
+
+    `field` and `op` are KEYWORD-ONLY AND REQUIRED for the same reason they are on `is_box_line`: a
+    caller that has not asked the company which field carries its device signal must not be able to
+    answer. An UNDECLARABLE pair falls back to the house gate exactly as `declared_box_gate` does,
+    so the two entry points to one declaration cannot behave differently; a surface that needs to
+    SAY so reads `refused` from `declared_box_gate`.
+
+    An EMPTY vocabulary identifies NOTHING, as everywhere else in this module.
+    """
+    vals = tuple(str(v).strip() for v in (values or ()) if str(v).strip())
+    f = str(field or "").strip().lower()
+    o = str(op or "").strip().lower()
+    if not gate_is_declarable(f, o)[0]:
+        f, o = HOUSE_GATE_FIELD, HOUSE_GATE_OP
+
+    def _test(row, catalog_cat=""):
+        return is_box_line(row, vals, field=f, op=o, catalog_cat=catalog_cat)
+
+    return _test
+
+
 def is_box_department(department, departments):
     """Is this sale line's POS department one the org calls a box? PURE.
 

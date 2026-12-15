@@ -905,6 +905,23 @@ class ExportEventIn(StrictModel):
     format: str = ""
     total_rows: int = 0
     sheets: list | None = None
+    # WHICH FILTERS PRODUCED THIS FILE (index §CORE-85). The browser sends the active filters as
+    # `[{label, values}]`, derived in ONE place from the same StandardFilterValue the shared filter
+    # bar drives (`lib/standard-filters.describeStandardFilters`); the sentence is built HERE, by
+    # `app/core/export_scope`, so the file's account of itself is server-derived like the rest of the
+    # watermark. ABSENT (None) is a DIFFERENT fact from an empty list: absent means this surface does
+    # not report its filters, empty means it does and none were active. Never collapse the two —
+    # putting "everything" in an unwired surface's mouth is how the class hides.
+    #
+    # DELIBERATELY UNTYPED, AND AN INTEGRATION TEST IS WHY. Declared `list | None`, a scalar
+    # ("everything", 7) made Pydantic refuse the whole REQUEST with 422 — and `governExport` catches a
+    # failed audit call and returns {}, so the file would then have exported with NO WATERMARK AT ALL:
+    # a malformed footer costing the reader the who and the when as well. AN EXPORT MUST NOT BE LOST,
+    # NOR STRIPPED, OVER ITS OWN FOOTER. So the shape is validated in exactly ONE place —
+    # `export_scope.normalize`, which degrades anything unusable to NOT DECLARED rather than to
+    # "none" — and nothing here can refuse a request over it. The browser only ever sends a list or
+    # nothing; this is about what a malformed one may COST, not about what we expect.
+    scope: Any = None
 
 
 @router.post("/export-event")
@@ -927,17 +944,34 @@ def export_event(body: ExportEventIn, authorization: str = Header(default=""), x
     over = bool(cap > 0 and rows > cap and not caller.get("super_admin"))
     ts = datetime.now(timezone.utc)
     who = email or caller.get("role") or "user"
-    watermark = f"Exported by {who} • {ts.strftime('%Y-%m-%d %H:%M UTC')} • MetricsPro"
+    # WHO, WHEN, AND WHAT IT WAS NARROWED BY (§CORE-85). Two exports of one report a minute apart
+    # disagreed by 462 activations because both were right and neither said which filters produced
+    # it; the scope line is what makes two runs tellable apart, so it is part of the watermark rather
+    # than something a reader has to reconstruct. ONE builder, in app/core/export_scope.
+    from app.core import export_scope
+    scope_rows = export_scope.normalize(body.scope)
+    scope_text = export_scope.sentence(body.scope)
+    watermark = f"Exported by {who} • {ts.strftime('%Y-%m-%d %H:%M UTC')} • {scope_text} • MetricsPro"
     try:
-        get_supabase_admin().schema("core").table("export_event").insert({
+        _row = {
             "org_id": org_id, "actor_auth_id": uid, "actor_email": email or None,
             "actor_role": caller.get("role"), "report": str(body.report or "")[:200],
             "format": str(body.format or "")[:20], "total_rows": rows,
             "sheets": body.sheets or None, "over_cap": over, "blocked": over,
-        }).execute()
+        }
+        # The audited row keeps the WHOLE pick (the sentence abbreviates a long one), so the export
+        # can be re-run from its own record. `scope` is None when the surface did not declare, which
+        # is the state the register must be able to report on while surfaces are still being wired.
+        _row["scope"] = scope_rows
+        _row["scope_text"] = scope_text
+        get_supabase_admin().schema("core").table("export_event").insert(_row).execute()
     except Exception:
-        pass   # best-effort audit
-    return {"ok": True, "watermark": watermark, "over_cap": over, "blocked": over, "max_rows": cap}
+        pass   # best-effort audit — mig 1164 adds the two columns; before it lands the insert raises
+               # and is swallowed here exactly as every other audit fault already is. The WATERMARK
+               # does not depend on the insert, so the stamped file is correct either way (§POS-01:
+               # a feature whose DB support is unapplied DEGRADES rather than misreports).
+    return {"ok": True, "watermark": watermark, "over_cap": over, "blocked": over, "max_rows": cap,
+            "scope_text": scope_text}
 
 
 @router.get("/export-event")
@@ -3206,7 +3240,8 @@ def list_employees(org_id: str = ORG_ID, authorization: str = Header(default="")
 
 
 @router.get("/filter-options")
-def filter_options(org_id: str = ORG_ID, include_inactive: bool = False):
+def filter_options(org_id: str = ORG_ID, include_inactive: bool = False,
+                   authorization: str = Header(default="")):
     """Org-scoped option source for the shared StandardFilterBar (RULE FIVE §3d): the tenant's stores
     (+their markets), distinct markets, and the rep/employee roster (union of the storeops roster and any
     app_users). PICK-DON'T-TYPE source — every value is a real org row, so a filter can never reference
@@ -3219,7 +3254,21 @@ def filter_options(org_id: str = ORG_ID, include_inactive: bool = False):
     is the option source behind the shared StandardFilterBar, almost every report offered closed
     stores and terminated people as things to filter by. `include_inactive=1` is what the bar's
     "Show inactive" checkbox asks for; the rule itself is NOT re-derived here — it is
-    `core.roster_visibility`, the one home shared with every other reader and with the frontend."""
+    `core.roster_visibility`, the one home shared with every other reader and with the frontend.
+
+    MANAGERS (owner directive 2026-12-14, index §CORE-86). `managers` is the option source for the
+    shared bar's generalized Manager control — ONE control for DM / market manager / regional
+    manager, because those are one question asked at three rungs of one tree, and a control per
+    title would be per-tenant code by another name (RULE TWO). Each entry carries the stores and the
+    people under that manager, BOUNDED by `scope_keyset` to what this caller may already read, so a
+    pick can only ever NARROW: the browser is never handed a key it may not use, and a manager whose
+    coverage falls entirely outside the bound is not offered at all. Coverage is the explicit
+    assignment (`storeops.org_managers`), never `employees.org_unit_id` — a placement is not a
+    statement of responsibility. The fold is `core.manager_filter`, copied nowhere. `note` names the
+    setup step when a tenant has assigned nobody, so a surface can say so rather than render an
+    empty dropdown, and `unreached_stores` reports the stores no assignment reaches (live on
+    2026-12-14 the house org’s nine Pennsylvania stores) rather than leaving a reader to wonder why
+    every manager together still does not account for the company."""
     from app.modules.core import roster_visibility as _rv
     client = sb()
     stores: dict[str, str | None] = {}   # store display key → market
@@ -3354,7 +3403,23 @@ def filter_options(org_id: str = ORG_ID, include_inactive: bool = False):
         ({"id": nm, "label": nm, "sublabel": em} if em else {"id": nm, "label": nm})
         for nm, em in sorted(reps.items(), key=lambda kv: kv[0].lower())
     ]
+    # THE MANAGERS, BOUNDED. `scope_keyset` is the one home for "which stores did the SERVER decide
+    # this caller may read" (None = unbounded, e.g. an administrator; an EMPTY set is exhaustive and
+    # means nothing — never read for truthiness, see [[bound-and-filter-are-two-facts]]). Best
+    # effort, like every other source here: if the bound cannot be resolved the control is simply
+    # not offered, which refuses rather than guesses.
+    managers: dict = {"managers": [], "unreached_stores": [], "note": ""}
+    try:
+        from app.modules.storeops.router import scope_keyset as _scope_keyset
+        from app.core import manager_filter as _mf
+        bound = _scope_keyset(authorization, org_id)
+        managers = _mf.manager_coverage(client, org_id, bound_store_keys=bound)
+    except Exception as e:                      # pragma: no cover - options never blank a page
+        print(f"WARN core filter_options manager coverage failed: {e}")
     return {"stores": store_list, "markets": market_list, "reps": rep_list,
+            "managers": managers["managers"],
+            "managers_note": managers["note"],
+            "unreached_stores": managers["unreached_stores"],
             # What the default left out, so a surface can say so rather than shrinking silently.
             # One per STORE, not per spelling: a store reaches here under both its code and its
             # address, and "2 inactive hidden" for one closed store is a lie of its own.

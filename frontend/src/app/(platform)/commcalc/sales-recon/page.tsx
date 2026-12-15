@@ -6,6 +6,8 @@ import { usePeriod } from '@/lib/period-context'
 import { usePosTerm } from '@/lib/report-labels'
 import { useReportKinds } from '@/lib/report-kinds'
 import ReportExportBar, { type ExportColumn } from '@/components/ReportExportBar'
+import StandardFilterBar from '@/components/StandardFilterBar'
+import { emptyStandardFilter, matchesStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
 import { DAILY_FEED_ROUTE, dailyFeedLabel, salesReconEmptyState, salesReconTabs } from './copy'
 
 type Row = {
@@ -46,7 +48,21 @@ export default function SalesReconPage() {
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
   const [tab, setTab] = useState('missing_in_monthly')
-  const [storeFilter, setStoreFilter] = useState('')
+  // THE STANDARD FILTERS (owner directive 2026-12-14 + the report rule). One store at a time became
+  // many, the rep/person dimension this report has always carried became filterable, and the Manager
+  // control arrives with them — a manager's pick resolves into both `stores` and `reps`, which is
+  // exactly the pair this report's rows are keyed on.
+  const [filt, setFilt] = useState<StandardFilterValue>(() => emptyStandardFilter())
+  // Clicking a by-store row still drills to that store. It writes `storeKeys` beside `stores`
+  // because the row's spelling IS the pick here — the bar's resolution must not be left stale.
+  // A TAB CHANGE NO LONGER CLEARS THE FILTER. It used to, because a store with rows in one bucket
+  // may have none in another and the old <select> gave no reason for the empty table; the shared bar
+  // states every active filter and carries its own Clear, so silently dropping the reader's pick
+  // (their manager pick included) would now contradict what the screen says.
+  const pickStore = (st: string) => setFilt(f =>
+    (f.stores.length === 1 && f.stores[0] === st)
+      ? { ...f, stores: [], storeKeys: [] }
+      : { ...f, stores: [st], storeKeys: [st] })
   const [search, setSearch] = useState('')
   const [dayFrom, setDayFrom] = useState('')
   const [dayTo, setDayTo] = useState('')
@@ -88,14 +104,13 @@ export default function SalesReconPage() {
     finally { setSyncing(false) }
   }
 
-  const stores = useMemo(() =>
-    data ? Array.from(new Set(data.rows.map(r => r.store))).sort() : [], [data])
-
   const rows = useMemo(() => {
     if (!data) return []
     return data.rows.filter(r => {
       if (r.bucket !== tab) return false
-      if (storeFilter && r.store !== storeFilter) return false
+      // The shared matcher: stores (resolved into every spelling of the ones ticked), the rep, and
+      // the rule that a manager whose coverage this caller may not see empties the report.
+      if (!matchesStandardFilter(r, filt, { store: x => x.store, rep: x => x.salesperson })) return false
       if (search) {
         const s = search.toLowerCase()
         if (!r.trans_id?.toLowerCase().includes(s) && !r.store?.toLowerCase().includes(s) &&
@@ -106,7 +121,7 @@ export default function SalesReconPage() {
       if (dayTo && d && d > dayTo) return false
       return true
     })
-  }, [data, tab, storeFilter, search, dayFrom, dayTo])
+  }, [data, tab, filt, search, dayFrom, dayTo])
 
   // Export the CURRENTLY-VISIBLE bucket rows (respects the active tab + all filters), plus a by-store sheet.
   const reconCols: ExportColumn[] = [
@@ -223,7 +238,7 @@ export default function SalesReconPage() {
         {TABS.map(t => {
           const active = tab === t.key
           return (
-            <button key={t.key} onClick={() => { setTab(t.key); setStoreFilter('') }}
+            <button key={t.key} onClick={() => setTab(t.key)}
               style={{ padding: '8px 16px', borderRadius: 8, fontSize: 14, fontWeight: 600,
                 border: active ? `2px solid ${t.color}` : '1px solid var(--c-bg-e5e7eb)',
                 background: active ? `${t.color}10` : 'var(--c-bg-ffffff)', color: active ? t.color : 'var(--c-fg-374151)', cursor: 'pointer' }}>
@@ -250,11 +265,9 @@ export default function SalesReconPage() {
 
       {/* Filters */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-        <select value={storeFilter} onChange={e => setStoreFilter(e.target.value)}
-          style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--c-bg-e5e7eb)', fontSize: 14, maxWidth: 260 }}>
-          <option value="">All stores</option>
-          {stores.map(st => <option key={st} value={st}>{st}</option>)}
-        </select>
+        {/* `period` is this page's own day range below. */}
+        <StandardFilterBar value={filt} onChange={setFilt} show={{ period: false }}
+                           periodMode="none" optionsUrl="/api/v1/core/filter-options" />
         <input placeholder="Search Trans ID / store / rep" value={search} onChange={e => setSearch(e.target.value)}
           style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--c-bg-e5e7eb)', fontSize: 14, flex: 1, minWidth: 180 }} />
         <label style={{ fontSize: 12, color: 'var(--c-fg-6b7280)', display: 'flex', alignItems: 'center', gap: 4 }}>From
@@ -263,8 +276,8 @@ export default function SalesReconPage() {
         <label style={{ fontSize: 12, color: 'var(--c-fg-6b7280)', display: 'flex', alignItems: 'center', gap: 4 }}>To
           <input type="date" value={dayTo} onChange={e => setDayTo(e.target.value)}
             style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid var(--c-bg-e5e7eb)', fontSize: 14 }} /></label>
-        {(storeFilter || search || dayFrom || dayTo) && (
-          <button onClick={() => { setStoreFilter(''); setSearch(''); setDayFrom(''); setDayTo('') }}
+        {(search || dayFrom || dayTo) && (
+          <button onClick={() => { setSearch(''); setDayFrom(''); setDayTo('') }}
             style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--c-bg-e5e7eb)', background: 'var(--c-bg-ffffff)', cursor: 'pointer', fontSize: 14 }}>Clear</button>
         )}
         <div style={{ flex: 1 }} />
@@ -293,8 +306,8 @@ export default function SalesReconPage() {
                 </tr></thead>
                 <tbody>
                   {data.by_store.map(st => (
-                    <tr key={st.store} onClick={() => setStoreFilter(storeFilter === st.store ? '' : st.store)}
-                      style={{ borderTop: '1px solid var(--c-bg-f3f4f6)', cursor: 'pointer', background: storeFilter === st.store ? 'var(--c-bg-eff6ff)' : 'var(--c-bg-ffffff)' }}>
+                    <tr key={st.store} onClick={() => pickStore(st.store)}
+                      style={{ borderTop: '1px solid var(--c-bg-f3f4f6)', cursor: 'pointer', background: (filt.stores.length === 1 && filt.stores[0] === st.store) ? 'var(--c-bg-eff6ff)' : 'var(--c-bg-ffffff)' }}>
                       <td style={{ padding: '8px 16px', fontWeight: 500 }}>{st.store}</td>
                       <td style={{ padding: '8px 16px', textAlign: 'right', color: st.missing_in_monthly ? 'var(--c-fg-dc2626)' : 'var(--c-fg-9ca3af)' }}>{st.missing_in_monthly}</td>
                       <td style={{ padding: '8px 16px', textAlign: 'right', color: st.amount_mismatch ? 'var(--c-fg-d97706)' : 'var(--c-fg-9ca3af)' }}>{st.amount_mismatch}</td>

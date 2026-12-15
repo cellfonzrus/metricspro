@@ -60,7 +60,7 @@ export function CheckboxDropdown({
 
   const box: React.CSSProperties = {
     padding: '7px 30px 7px 10px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 13,
-    background: disabled ? 'var(--surface2)' : 'var(--surface)', color: value.length ? 'var(--text1)' : 'var(--text3)',
+    background: disabled ? 'var(--surface2)' : 'var(--surface)', color: value.length ? 'var(--text)' : 'var(--text3)',
     width: '100%', cursor: disabled ? 'default' : 'pointer', userSelect: 'none',
     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', position: 'relative',
   }
@@ -88,7 +88,7 @@ export function CheckboxDropdown({
         }}>
           <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)}
             placeholder="Filter…" aria-label={`Filter ${ariaLabel || placeholder}`}
-            style={{ width: '100%', padding: '6px 8px', marginBottom: 4, borderRadius: 6, border: '1px solid var(--border)', fontSize: 12, background: 'var(--surface)', color: 'var(--text1)' }}
+            style={{ width: '100%', padding: '6px 8px', marginBottom: 4, borderRadius: 6, border: '1px solid var(--border)', fontSize: 12, background: 'var(--surface)', color: 'var(--text)' }}
             onKeyDown={e => { if (e.key === 'Escape') { setOpen(false); setQuery('') } }} />
           <ul id={listId} role="listbox" aria-multiselectable style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: 260, overflowY: 'auto' }}>
             {filtered.length === 0 && <li style={{ padding: '7px 8px', fontSize: 12, color: 'var(--text3)' }}>No options</li>}

@@ -141,6 +141,73 @@ check("B5 every pin states WHY in words, not just a number",
       all(str(v.get("why", "")).strip() for v in cov.BOOTSTRAP.values()),
       f"reasonless: {[k for k, v in cov.BOOTSTRAP.items() if not str(v.get('why','')).strip()]}")
 
+# ── §B6-B11: a reason that is BORROWED, not stated (§CORE-88) ─────────────────────────────────────
+# Found by access-probe run 350 (2026-12-15, module `payables`), and it is a fault of THIS CONTROL,
+# not of the module it was probing. B5 above asks only that a pin states a reason IN WORDS. The
+# `payables` row passed it with *"payment writes; finance-owned, same reason as account"* — words,
+# and no reason: it pointed at `account`'s. Two days before, the owner ruled on that audience,
+# `account` paid its debt down and was re-pinned 23/28 -> 13/10, and nothing here noticed that the
+# row leaning on it had lost what it was leaning on. ★ A sentence cannot go red. ★ Same class as
+# §D6's staleness rule for supply's per-route excuses, one level up: here it is the LEDGER's own
+# cross-module citations, which §D6 never looked at.
+_DEFER = ra.stale_deferrals(cov.BOOTSTRAP, references=cov.REASON_REFERENCES)
+
+check("B6 ★ no pin BORROWS a reason that has gone stale beneath it ★ (§CORE-88)",
+      not _DEFER,
+      "\n      ".join("%s -> %s: %s" % (f["module"], f["cited"], f["why"]) for f in _DEFER))
+
+check("B7 the ledger declares its reference inventory, and the lock DEREFERENCES it",
+      isinstance(getattr(cov, "REASON_REFERENCES", None), dict),
+      "route_authority_coverage.REASON_REFERENCES is missing — the lock cannot tell a reference "
+      "from a borrowed excuse without the ledger's own inventory")
+
+check("B8 every reference entry names a module the ledger actually pins",
+      not [(m, c) for m, cs in cov.REASON_REFERENCES.items() for c in cs
+           if m not in cov.BOOTSTRAP or c not in cov.BOOTSTRAP],
+      f"outside the ledger: {[(m, c) for m, cs in cov.REASON_REFERENCES.items() for c in cs if m not in cov.BOOTSTRAP or c not in cov.BOOTSTRAP]}")
+
+check("B9 the mechanism lives in the ONE home and the ledger holds no logic of its own (RULE TWO)",
+      callable(getattr(ra, "stale_deferrals", None))
+      and "def stale_deferrals" not in open(
+          os.path.join(HERE, "app/core/route_authority_coverage.py"), encoding="utf-8").read(),
+      "either route_authority.stale_deferrals is gone, or a second copy has appeared in the "
+      "declaration, which is a declaration no more")
+
+# ── NEGATIVE CONTROLS over the SAME expression B6 evaluates — a check nobody has seen go red is
+# not a check. Each mutates a COPY of the live ledger; none of them touches the shipped one.
+def _copy(**edits):
+    led = {m: dict(v) for m, v in cov.BOOTSTRAP.items()}
+    for m, patch in edits.items():
+        led[m].update(patch)
+    return led
+
+check("B10a ★ disarm ★ a borrowed reason whose cited debt MOVED is caught",
+      bool(ra.stale_deferrals(
+          _copy(payables={"why": "same reason as account",
+                          "defers_to": {"module": "account", "writes_cannot_ask": 23,
+                                        "reads_cannot_ask": 28}}),
+          references={})),
+      "the staleness check cannot go red — a pre-ruling snapshot of account's debt read as current")
+
+check("B10b ★ disarm ★ a NEW prose citation with no structural deferral is caught",
+      bool(ra.stale_deferrals(_copy(crm={"why": "lead writes; same reason as commcalc"}),
+                              references=cov.REASON_REFERENCES)),
+      "a fresh borrowed excuse would land unnoticed")
+
+check("B10c ★ disarm ★ a reference entry the prose no longer makes is caught as STALE",
+      bool(ra.stale_deferrals(_copy(payables={"why": "a reason naming nobody at all"}),
+                              references=cov.REASON_REFERENCES)),
+      "the inventory may outlive the sentence it excuses, which is how an allowlist widens")
+
+check("B10d ★ disarm ★ a reasonless reference entry is caught",
+      bool(ra.stale_deferrals(cov.BOOTSTRAP,
+                              references={**cov.REASON_REFERENCES, "crm": {"commcalc": "  "}})),
+      "an exemption with no reason reads as reviewed")
+
+check("B11 ★ over-catch control ★ the live ledger is CLEAN under the same expression",
+      not ra.stale_deferrals(cov.BOOTSTRAP, references=cov.REASON_REFERENCES),
+      "B6 would be passing vacuously or failing for prose that cites nobody")
+
 print("\n§C  the pin is a RATCHET — the debt may only shrink\n")
 
 for m, pin in sorted(cov.BOOTSTRAP.items()):

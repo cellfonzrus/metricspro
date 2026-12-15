@@ -112,7 +112,24 @@ EMPLOYEE_REP_ROW_FIELDS = ("id", "org_id", "period", "period_month", "period_yea
                            # two slice fields above are: a rep whose month paid $0.00 is entitled to be
                            # told that a gate did it and which KPI was short. Withholding the reason is
                            # how "a missed gate is not a zero" became a defect in the first place.
-                           "kpi_gate_qualified", "kpi_gate_multiplier", "kpi_gate_detail")
+                           "kpi_gate_qualified", "kpi_gate_multiplier", "kpi_gate_detail",
+                           # WHICH RECORD COUNTED EACH PER-UNIT SPIFF, AND WHAT IT PAID
+                           # (§COMMCALC-125). Allowed for every audience including an employee for
+                           # the same reason as the two slice fields and the gate's three: a rep paid
+                           # per unit is entitled to see how many units they were paid for and
+                           # whether the number came from the sales report or from what they typed
+                           # at closing. A spiff that NOTHING could answer reads as `record: none`
+                           # with a reason, which is precisely what showing it as $0.00 would hide.
+                           # No carrier figure is on it — units, a rate the rep is told anyway, and
+                           # the rep's own money.
+                           "custom_spiff_detail",
+                           # THE SIBLING, FOUND BY THE SAME QUESTION (§COMMCALC-122, 2026-12-11).
+                           # The achievement award's two fields were written to the row and then
+                           # stripped from every Rep Incentive surface by this allow-list, so a rep
+                           # paid a flat award could see neither the money nor the reason. Same
+                           # class, same answer: an award is the rep's own pay, and no carrier
+                           # figure is on it.
+                           "bonus_comm", "bonus_detail")
 # the Boost component drill (/commission-drill): a bucket and one of its items. Price / GP stay ONLY in the
 # buckets the rep is paid a PERCENTAGE of (their own sale's price / margin is the basis of that pay);
 # count-paid buckets carry the transaction, never its money.

@@ -44,6 +44,7 @@ from app.modules.commcalc import comp_trend as ct                        # noqa:
 from app.modules.commcalc import data_lineage_registry as lineage        # noqa: E402
 from app.modules.commcalc import exec_metric_defs as emd                 # noqa: E402
 from app.modules.commcalc import exec_month_drilldown as dd              # noqa: E402
+from app.modules.commcalc import month_trend as _month_trend            # noqa: E402
 from app.modules.commcalc import processor_money_drilldown as pmd        # noqa: E402
 from app.modules.commcalc import targets_drilldown as tdd                # noqa: E402
 from app.modules.core import report_drilldown as rd                      # noqa: E402
@@ -372,24 +373,51 @@ check("B10 AN EMPTY REPORT DRILLS TO NOTHING — a month with no calculated comm
 print("\n== C. executive MTD, against the producer's own total row ==")
 
 
+_CARRY_ASSIGN = re.compile(
+    r"\n        t\['([a-z_]+)'\] = _month_trend\.carry\(t\['([a-z_]+)'\], trend_factor, "
+    r"unit='(count|dollars)'\)")
+
+
 def producer_total_keys():
     """THE PRODUCER'S OWN total-row key tuple, read out of `_exec_mtd._totals`'s source — never
-    re-typed here. The two set-up-fee economics keys are folded in a second loop that PRESERVES
-    None, so they are added separately and the `conv` / `apb` ratios below them are deliberately
-    left out (§CORE-17.3h)."""
+    re-typed here. The total row is built by THREE producers, not one, and this reads all three:
+    the SUMMED tuple; the three PROJECTED figures, each carried once from the total it projects
+    (§CORE-85.7 — before that they sat in the summed tuple and the report disagreed with itself
+    between its two grains); and the two set-up-fee economics keys, folded in a loop that PRESERVES
+    None. The `conv` / `apb` ratios below them are deliberately left out (§CORE-17.3h)."""
     m = re.search(r"def _totals\(rowset, label_key\):.*?for k in \((.*?)\):", ROUTER, re.S)
     if not m:
         return None
     keys = list(re.findall(r"'([a-z_]+)'", m.group(1)))
+    carried = _CARRY_PAIRS
+    if not carried:
+        return None
+    # A PROJECTION MAY NOT ALSO BE SUMMED. If one of these ever rejoins the summed tuple the lock
+    # goes red here rather than measuring a fold that answers a different question at each grain.
+    if set(carried) & set(keys):
+        return None
     if "for k in ('setup_fee_dealer_share', 'setup_fee_employee_pay'):" not in ROUTER:
         return None
-    return tuple(keys + ["setup_fee_dealer_share", "setup_fee_employee_pay"])
+    return tuple(keys + list(carried) + ["setup_fee_dealer_share", "setup_fee_employee_pay"])
 
 
+_CARRY_PAIRS = {k: (src, unit) for k, src, unit in _CARRY_ASSIGN.findall(ROUTER)}
+# 23 since §COMMCALC-126 (2026-12-15) added `boxes` to the summed tuple — the box count the cell
+# aggregation has always carried and this report never rolled up. The count is MEASURED off the
+# producer, so it is re-pinned when the producer folds another column and never relaxed.
 _PKEYS = producer_total_keys()
-check("C1 the producer's own total-row keys were READ OUT OF ITS SOURCE, both loops — a lock that "
-      "cannot find the fold it is about is not a lock",
-      _PKEYS is not None and len(_PKEYS) == 22, str(_PKEYS))
+check("C1 the producer's own total-row keys were READ OUT OF ITS SOURCE, all three producers — the "
+      "summed tuple, the three figures PROJECTED from a total, and the None-preserving economics "
+      "loop. A lock that cannot find the fold it is about is not a lock",
+      _PKEYS is not None and len(_PKEYS) == 23, str(_PKEYS))
+check("C1b AND A PROJECTION IS A FUNCTION OF A TOTAL, NEVER A SUM OF PROJECTIONS (§CORE-85.7) — "
+      "each of the three is carried ONCE, from the total it is a projection OF, through the one "
+      "home every row asks. Summing them made Trending Box read 1,110 by location and 1,112 by "
+      "employee over the same 466 activations",
+      _CARRY_PAIRS == {"trending_box": ("total_activation", "count"),
+                       "trending_acc_sales": ("acc_sales", "dollars"),
+                       "trending_acc_plus_setup": ("acc_plus_setup", "dollars")},
+      str(_CARRY_PAIRS))
 check("C2 and the declaration opens EXACTLY those figures — no column the report folds is left "
       "undrillable, and no column it does not fold is claimed",
       set(dd.mtd_columns()) == set(_PKEYS or ()),
@@ -426,11 +454,19 @@ def mtd_row(label_key, name, **over):
     return r
 
 
+# The pinned rows below project at exactly 2x (a store 31 activations deep trends to 62), so the
+# fixture is grain-independent by construction and C7 ties out at either grain.
+FIXTURE_FACTOR = 2.0
+
+
 def mtd_totals(rows, label_key, econ=True):
     """`_exec_mtd._totals`, reproduced (pinned by C5 and by the key extraction above)."""
     t = {label_key: "TOTAL"}
-    for k in (_PKEYS or ())[:20]:
+    for k in (_PKEYS or ())[:18]:
         t[k] = round(sum(r.get(k, 0) for r in rows), 2)
+    # Projected ONCE, from the total — the producer's own rule, through the producer's own one home.
+    for k, (src, unit) in _CARRY_PAIRS.items():
+        t[k] = _month_trend.carry(t[src], FIXTURE_FACTOR, unit=unit)
     for k in ("setup_fee_dealer_share", "setup_fee_employee_pay"):
         vals = [r.get(k) for r in rows if r.get(k) is not None]
         t[k] = round(sum(vals), 2) if (vals and econ) else None
@@ -443,13 +479,13 @@ META = {"primary": "daily_sales_feed", "primary_rows": 410, "other": "raw_sales"
         "other_rows": 38, "filled_rows": 6}
 STORE_ROWS = [
     mtd_row("store", "1 Main St", total_activation=31, activation=19, port=6, byod=4, upgrade=2,
-            total_phones=28, trending_box=62, bill_payment_qty=140, amount=9814.55,
+            total_phones=28, boxes=28, trending_box=62, bill_payment_qty=140, amount=9814.55,
             acc_sales=4120.80, trending_acc_sales=8241.60, setup_fee=350.00,
             setup_fee_dealer_share=350.00, setup_fee_employee_pay=35.00,
             acc_plus_setup=4470.80, trending_acc_plus_setup=8941.60, activation_fee=620.00,
             total_protect=11),
     mtd_row("store", "2 Oak Ave", total_activation=12, activation=9, port=2, byod=1,
-            total_phones=11, trending_box=24, bill_payment_qty=61, amount=3902.10,
+            total_phones=11, boxes=11, trending_box=24, bill_payment_qty=61, amount=3902.10,
             acc_sales=1515.25, trending_acc_sales=3030.50, setup_fee=120.00,
             setup_fee_dealer_share=120.00, setup_fee_employee_pay=12.00,
             acc_plus_setup=1635.25, trending_acc_plus_setup=3270.50, activation_fee=240.00,
@@ -459,13 +495,13 @@ STORE_ROWS = [
 ]
 EMP_ROWS = [
     mtd_row("employee", "Abid", total_activation=20, activation=13, port=4, byod=3,
-            total_phones=18, trending_box=40, bill_payment_qty=95, amount=6500.10,
+            total_phones=18, boxes=18, trending_box=40, bill_payment_qty=95, amount=6500.10,
             acc_sales=2800.40, trending_acc_sales=5600.80, setup_fee=250.00,
             setup_fee_dealer_share=250.00, setup_fee_employee_pay=25.00,
             acc_plus_setup=3050.40, trending_acc_plus_setup=6100.80, activation_fee=400.00,
             total_protect=8),
     mtd_row("employee", "Dee", total_activation=23, activation=15, port=4, byod=2, upgrade=2,
-            total_phones=21, trending_box=46, bill_payment_qty=109, amount=7277.55,
+            total_phones=21, boxes=21, trending_box=46, bill_payment_qty=109, amount=7277.55,
             acc_sales=2835.65, trending_acc_sales=5671.30, setup_fee=220.00,
             setup_fee_dealer_share=220.00, setup_fee_employee_pay=22.00,
             acc_plus_setup=3055.65, trending_acc_plus_setup=6111.30, activation_fee=460.00,
