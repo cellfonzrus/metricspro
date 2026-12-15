@@ -40,9 +40,29 @@ def _q(org, extra=""):
 
 
 @pytest.fixture
-def wired(monkeypatch, fake_supabase, app_module):
-    """The real app, with the payables router's client swapped for the double."""
+def wired(monkeypatch, fake_supabase, app_module, api_client):
+    """The real app, with the payables router's client swapped for the double.
+
+    THE CALLER IS A GRANTED ADMIN, ON PURPOSE (§CORE-89, owner decision 2026-12-15). Payables now
+    sits behind `report_gates.require_finance_dependency()`, so an ungranted caller never reaches
+    the body these tests are about. This fixture therefore stands in the shoes of the person the
+    owner said may read it, and the tests below stay tests of the CASH CALENDAR.
+
+    This is not a hole in the gate and it does not excuse one: whether the gate refuses everybody
+    else is asserted in `test_payables_reads_need_a_finance_grant.py`, over a route list DERIVED
+    from the router, and that file holds the ★ NO LOCKOUT ★ control proving an admin still gets
+    served. Two files, two questions, neither answering the other's.
+    """
     monkeypatch.setattr("app.modules.payables.router.get_supabase", lambda: fake_supabase)
+    # The gate resolves the bearer token through core, which reaches for the REAL client; without
+    # the double here it degrades CLOSED (by design) and nothing below is reached.
+    monkeypatch.setattr("app.core.database.get_supabase", lambda: fake_supabase, raising=False)
+    monkeypatch.setattr("app.modules.core.router._uid_from_token", lambda *a, **k: "uid-cashcal")
+    monkeypatch.setattr("app.modules.core.router._resolve_caller", lambda *a, **k: {
+        "org_id": ORG_HOUSE, "role": "admin", "super_admin": False, "perms": {}})
+    # The gate reads an Authorization HEADER, so the stand-in admin has to carry one; without it
+    # the real dependency refuses before any of this seeded data is reached.
+    api_client.headers.update({"Authorization": "Bearer cashcal-admin"})
 
     # THE DECLARATIONS — two tenants declare, two have declared nothing. That is the production
     # shape, and the two that declared nothing are the half of the rule that hides: zero looks like
