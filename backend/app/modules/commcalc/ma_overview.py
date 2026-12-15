@@ -384,6 +384,99 @@ def unpaid_tile_value(tile, unpaid_rows) -> float:
     return float(sum(1 for r in (unpaid_rows or []) if match_all(r, tile)))
 
 
+# ── the day window + the market binding (owner ask 2026-12-15: "add date arange") ────────────────
+# A DAY WINDOW IS NOT THE MONTH THE REPORT STATES. The stated side of every tile comes from an
+# uploaded "Overview of Accounts" export, which states a WHOLE MONTH. Narrow our side to a week and
+# the delta stops being a disagreement and becomes the shape of the window — a false discrepancy on
+# a reconciliation screen, which is the one place a false discrepancy costs most. So: the window
+# narrows OURS, the stated figure stays visible labelled as the month's, and the DELTA IS WITHHELD
+# WITH ITS REASON (the posture of §58.10's `bound_nothing` and §CORE-80's withheld figure).
+_DAY_RE = _re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def parse_day_window(date_from, date_to) -> dict:
+    """PURE: the two query parameters → {'from', 'to', 'active'}.
+
+    A value that is not a day is REFUSED (ValueError), never ignored: ignoring it would answer a
+    question nobody asked with month-wide numbers under a window's label. An end before its start
+    is refused too rather than silently swapped — a reader who typed it backwards must be told."""
+    def _day(v, what):
+        s = str(v or "").strip()[:10]
+        if not s:
+            return ""
+        if not _DAY_RE.match(s):
+            raise ValueError(f"{what} must be a date written YYYY-MM-DD (got {str(v)[:30]!r}).")
+        return s
+    f, t = _day(date_from, "The start date"), _day(date_to, "The end date")
+    if f and t and f > t:
+        raise ValueError(f"The end date ({t}) is before the start date ({f}).")
+    return {"from": f, "to": t, "active": bool(f or t)}
+
+
+def rows_in_window(rows, window) -> list:
+    """PURE: the rows whose own `tx_date` falls inside the window (both ends inclusive).
+
+    A row with NO date is dropped under an active window and kept without one: a dateless row
+    cannot be claimed to belong to a day range, and keeping it would put rows in a window that
+    nothing places there. An inactive window returns the rows unchanged, by identity."""
+    if not (window or {}).get("active"):
+        return rows
+    f, t = window.get("from") or "", window.get("to") or ""
+    out = []
+    for r in rows or []:
+        d = _s((r or {}).get("tx_date"))[:10]
+        if not d or (f and d < f) or (t and d > t):
+            continue
+        out.append(r)
+    return out
+
+
+def withhold_window_delta(tile, active=False) -> dict:
+    """PURE: under an active day window, a tile keeps its stated and our figures and LOSES its delta,
+    with the reason carried on the tile itself. A tile with nothing stated keeps its own status —
+    "no report uploaded" is a different sentence from "narrowed" and must not be overwritten."""
+    if not active or tile.get("uploaded") is None:
+        return tile
+    tile["delta"] = None
+    tile["delta_pct"] = None
+    tile["status"] = "window"
+    tile["delta_withheld"] = ("The uploaded report states a whole month; this figure covers only "
+                              "the chosen date range, so the two are not comparable.")
+    return tile
+
+
+def accounts_in_markets(store_index, market_of, markets) -> dict:
+    """PURE: a market pick → the processor accounts it binds, through the ORG's own account→store
+    index and its own market resolver. No market asked returns `accounts: None` — NO NARROWING,
+    which is a different fact from an empty list (a market that binds no account, which must empty
+    the report rather than widen it). An account no market can claim is NAMED in
+    `accounts_with_no_market`, never quietly counted in and never quietly dropped."""
+    asked = {str(m or "").strip().casefold() for m in (markets or ())}
+    asked.discard("")
+    if not asked:
+        return {"accounts": None, "accounts_with_no_market": []}
+    bound, unplaced = [], []
+    for acct, store in sorted((store_index or {}).items()):
+        mk = ""
+        try:
+            mk = str((market_of(store) if market_of else "") or "").strip()
+        except Exception as e:                              # pragma: no cover - resolver guard
+            print(f"WARN ma_overview market resolver failed for {store!r}: {e}")
+            mk = ""
+        if not mk:
+            unplaced.append(acct)
+        elif mk.casefold() in asked:
+            bound.append(acct)
+    return {"accounts": sorted(bound), "accounts_with_no_market": sorted(unplaced)}
+
+
+def bound_nothing(accounts=None) -> bool:
+    """PURE: did the active filter bind NO account? An empty list means the reader's pick resolved
+    to nothing (the report must be empty); None means no filter was applied at all. Treating the
+    two alike is how a filter comes to WIDEN a report — [[bound-and-filter-are-two-facts]]."""
+    return accounts is not None and len(accounts) == 0
+
+
 def delta_status(tile, uploaded, system) -> str:
     """'ok' | 'off' | 'unmapped' | 'no_report'. Tolerances are per-tile config (both default 0 = exact)."""
     if (_s(tile.get("agg")) or "none").lower() == "none":
@@ -778,12 +871,21 @@ def months_elapsed(tx_date, today=None):
 
 
 # ── cube loading (Postgres first, paged scan as the graceful fallback) ───────────────────────────
-def load_cube(client, org_id, source_table, periods, accounts=None):
+def load_cube(client, org_id, source_table, periods, accounts=None, window=None):
     """One row per (account x dimensions) with rows_n + every money column summed. Returns (groups, via)
-    where via is 'rpc' or 'python_fallback'. NEVER raises: a missing migration degrades to the scan."""
+    where via is 'rpc' or 'python_fallback'. NEVER raises: a missing migration degrades to the scan.
+
+    A DAY WINDOW GOES STRAIGHT TO THE SCAN. Mig 268's cube RPCs group by (account x dimensions) for a
+    list of PERIODS; they take no day bounds, so asking them under a window would answer the month
+    and label it the week. The scan narrows on `tx_date` in Postgres, costs a few more round trips,
+    and is only ever paid when a reader asks for a window — which `cube_source` states on the page
+    (`python_fallback`), so the slower path is never silent."""
     spec = SOURCES.get(source_table)
     if not spec:
         return [], "unknown_source"
+    if (window or {}).get("active"):
+        return (_cube_fallback(client, org_id, source_table, periods, accounts, window),
+                "day_window_scan")
     args = {"p_org": org_id, "p_periods": list(periods or []),
             "p_accounts": list(accounts) if accounts else None}
     try:
@@ -795,8 +897,10 @@ def load_cube(client, org_id, source_table, periods, accounts=None):
     return _cube_fallback(client, org_id, source_table, periods, accounts), "python_fallback"
 
 
-def _cube_fallback(client, org_id, source_table, periods, accounts=None):
-    """The same cube, grouped in Python off a paged scan. Only used when migration 268's RPCs are absent."""
+def _cube_fallback(client, org_id, source_table, periods, accounts=None, window=None):
+    """The same cube, grouped in Python off a paged scan. Used when migration 268's RPCs are absent,
+    and whenever a DAY WINDOW is active (the RPCs cannot narrow by day). The window is applied in
+    Postgres on `tx_date`, so a narrowed read fetches less rather than fetching all and discarding."""
     spec = SOURCES[source_table]
     akey = spec["account_key"]
     cols = ",".join((akey, "tx_date", "period") + spec["dims"] + spec["money"] +
@@ -809,6 +913,7 @@ def _cube_fallback(client, org_id, source_table, periods, accounts=None):
             q = (client.schema("commcalc").table(source_table).select(cols).eq("org_id", org_id))
             if periods:
                 q = q.in_("period", list(periods))
+            q = _window_query(q, window)
             chunk = q.range(start, start + page - 1).execute().data or []
         except Exception as e:
             print(f"WARN ma_overview fallback scan of {source_table} failed: {e}")
@@ -862,7 +967,39 @@ def _cube_fallback(client, org_id, source_table, periods, accounts=None):
     return groups
 
 
-def load_account_profile(client, org_id, periods, accounts=None):
+def _account_options(client, org_id, accounts, account_names=None):
+    """I/O: the account picker's rows, from the ONE fold that owns the question
+    (`account/ma_store_pnl.account_display_options` — the module that owns the mig-314
+    account→store index). NEVER raises: if the module or the index is unreadable the picker still
+    lists every account by its id, which is exactly what it did before this fix, and never another
+    tenant's words."""
+    try:
+        from app.modules.account import ma_store_pnl as _msp
+        return _msp.load_account_display_options(client, org_id, accounts,
+                                                 account_names=account_names, with_market=True)
+    except Exception as e:                                  # pragma: no cover - I/O guard
+        print(f"WARN ma_overview account options degraded to ids: {e}")
+        return [{"id": a, "label": a, "store": None,
+                 "account_name": (account_names or {}).get(a) or None,
+                 "market": None, "resolved": False} for a in (accounts or ())]
+
+
+def _window_query(q, window):
+    """Narrow a PostgREST query to the window's days. ONE home for the two bounds, so the cube, the
+    account profile and the date explainer cannot narrow three different ways."""
+    w = window or {}
+    if not w.get("active"):
+        return q
+    if w.get("from"):
+        q = q.gte("tx_date", w["from"])
+    if w.get("to"):
+        # `tx_date` is a date in these feeds; a timestamp would need the day's end, so the bound is
+        # written against the day itself and the pure `rows_in_window` fold agrees with it.
+        q = q.lte("tx_date", w["to"])
+    return q
+
+
+def load_account_profile(client, org_id, periods, accounts=None, window=None):
     """Per merchant account: rows, DISTINCT activation orders, distinct IMEIs, blank-IMEI rows.
 
     Why this is not read off the cube: count(DISTINCT ...) inside a grouped cube is distinct WITHIN each
@@ -873,6 +1010,8 @@ def load_account_profile(client, org_id, periods, accounts=None):
             "p_accounts": list(accounts) if accounts else None}
     out = {}
     try:
+        if (window or {}).get("active"):
+            raise RuntimeError("a day window cannot be asked of the period-grained account RPC")
         data = client.schema("commcalc").rpc("ma_overview_commission_accounts", args).execute().data
         for r in (data or []):
             out[_s(r.get("merchant_account_id")) or "?"] = {
@@ -886,9 +1025,10 @@ def load_account_profile(client, org_id, periods, accounts=None):
     while True:
         try:
             q = (client.schema("commcalc").table("raw_ma_commission")
-                 .select("merchant_account_id,activation_order,imei").eq("org_id", org_id))
+                 .select("merchant_account_id,activation_order,imei,tx_date").eq("org_id", org_id))
             if periods:
                 q = q.in_("period", list(periods))
+            q = _window_query(q, window)
             chunk = q.range(start, start + page - 1).execute().data or []
         except Exception as e:
             print(f"WARN ma_overview account-profile scan failed: {e}")
@@ -1040,12 +1180,34 @@ def _groups_by_account(groups, account_key):
 
 
 def compute(client, org_id, period, pvariants, canon_period, month_year,
-            accounts=None, include_explain=True):
+            accounts=None, include_explain=True, window=None, markets=None,
+            accounts_with_no_market=None):
     """The whole recon for ONE period: tiles (stated vs computed vs delta), the per-account cross-check
     sorted by |delta|, the delta explainers, and the honest 'unmapped tile' candidates.
 
     READ-ONLY. `accounts` (a list of merchant-account ids) narrows BOTH sides — tiles, table, explainers
-    and therefore the exports (WYSIWYG). Every DB call is org-scoped to the caller's org_id."""
+    and therefore the exports (WYSIWYG). Every DB call is org-scoped to the caller's org_id.
+
+    `window` (owner ask 2026-12-15) is `parse_day_window`'s answer and narrows OUR side by `tx_date`
+    only — the uploaded report states a whole month, so each tile's DELTA is withheld with its reason
+    rather than printed as a discrepancy the window itself created.
+
+    `markets` + `accounts_with_no_market` are the market pick as the ROUTE resolved it through the
+    org's own index (`accounts_in_markets`); they are carried here only to be stated on the payload.
+    A pick that bound NO account arrives as `accounts == []` and must empty the report — never widen
+    it, which is what an unguarded falsy check does."""
+    if bound_nothing(accounts):
+        # A MEASURED REFUSAL IS NOT A REPORT OF ZEROS (§58.10). Answering with the org-wide tiles
+        # under a filter's label is the widening defect; answering with 0.00 is a figure nobody
+        # measured. So the read states what it bound and shows nothing.
+        return {"ok": True, "org_id": org_id, "period": canon_period(period) if period else period,
+                "bound_nothing": True, "tiles": [], "per_account": [], "account_options": [],
+                "assumptions": [], "report": {"present": False, "rows": 0, "accounts": 0},
+                "date_window": window or {"from": "", "to": "", "active": False},
+                "filters": {"markets": list(markets or [])},
+                "accounts_with_no_market": list(accounts_with_no_market or []),
+                "note": ("No processor account matches this filter, so there is nothing to "
+                         "cross-check. Widen the market or account selection.")}
     tiles, cfg_source = resolve_tiles(client, org_id)
     variants = list(pvariants(period)) if period else []
     canon = canon_period(period) if period else ""
@@ -1054,12 +1216,12 @@ def compute(client, org_id, period, pvariants, canon_period, month_year,
               if (_s(t.get("agg")) or "none").lower() != "none" and _s(t.get("source_table")) in SOURCES}
     cubes, vias = {}, {}
     for src in sorted(needed) or []:
-        cubes[src], vias[src] = load_cube(client, org_id, src, variants, accounts)
+        cubes[src], vias[src] = load_cube(client, org_id, src, variants, accounts, window)
     # Always load the commission cube: the per-account table, the candidate distributions and the
     # activation/order diagnostics all read it, even when every commission tile is unmapped.
     if "raw_ma_commission" not in cubes:
         cubes["raw_ma_commission"], vias["raw_ma_commission"] = load_cube(
-            client, org_id, "raw_ma_commission", variants, accounts)
+            client, org_id, "raw_ma_commission", variants, accounts, window)
 
     # The follow-up worklist is ROW-level (a cube group that sums non-zero can still hold unpaid lines),
     # so it is loaded once here and every 'unpaid_count' tile counts against it.
@@ -1072,6 +1234,9 @@ def compute(client, org_id, period, pvariants, canon_period, month_year,
                 if f.strip() and f.strip() not in _pay_cols:
                     _pay_cols.append(f.strip())
         unpaid_rows, unpaid_via = load_unpaid_lines(client, org_id, variants, _pay_cols, accounts)
+        # Row-level on BOTH its paths (each row carries its own tx_date), so the window is applied
+        # by the pure fold rather than by a second query shape.
+        unpaid_rows = rows_in_window(unpaid_rows, window)
     m_rates, m_rate_source, m_rate_meta = resolve_m_rates(client, org_id, period, month_year)
 
     up_rows = load_uploaded(client, org_id, variants) if variants else []
@@ -1111,6 +1276,9 @@ def compute(client, org_id, period, pvariants, canon_period, month_year,
             "stated_from_total_row": _s(t.get("uploaded_field")) in used_star,
             "note": t.get("note"),
         })
+        # A STATED MONTH IS NOT A MEASURED WEEK. Applied on the way out, per tile, so the stated
+        # figure stays on screen and only the comparison is withheld.
+        withhold_window_delta(out_tiles[-1], active=bool((window or {}).get("active")))
 
     # ── per-account cross-check (this is how a bad account is actually found) ──
     comm_groups = cubes.get("raw_ma_commission", [])
@@ -1125,12 +1293,27 @@ def compute(client, org_id, period, pvariants, canon_period, month_year,
         if v.get("account_name"):
             acct_names.setdefault(k, v["account_name"])
 
-    profile = load_account_profile(client, org_id, variants, accounts)
+    profile = load_account_profile(client, org_id, variants, accounts, window)
     all_accts = sorted(set(comm_by_acct) | set(tx_by_acct) | set(up_by_account) | set(profile))
+
+    # WHAT EACH ACCOUNT IS CALLED (owner ask 2026-12-15: *"has store id in the drop down list of
+    # account and not the store name"*). ONE FOLD, dereferenced — `ma_store_pnl` owns the mig-314
+    # account→store index and now owns the label too, so this page and `/ma-commission/summary`
+    # cannot name the same account two different ways. This page previously labelled from
+    # `account_name` alone, which is the LEGAL ENTITY: six of the live tenant's 24 accounts share
+    # one, so the picker was a list of ids. Naming only — no tile, no delta and no dollar reads it.
+    acct_opts = _account_options(client, org_id, all_accts, acct_names)
+    opt_by_id = {o["id"]: o for o in acct_opts}
+
     per_account = []
     for a in all_accts:
         gl = comm_by_acct.get(a, []) + tx_by_acct.get(a, [])
+        _opt = opt_by_id.get(a) or {}
         row = {"account_id": a, "account_name": acct_names.get(a) or None,
+               # The store and market the account resolves to, so the TABLE answers "which store is
+               # this?" in the same words as the picker above it. None = unresolved, never guessed.
+               "store": _opt.get("store"), "market": _opt.get("market"),
+               "account_label": _opt.get("label") or a,
                "in_system": a in comm_by_acct or a in tx_by_acct,
                "in_report": a in up_by_account,
                "rows": (profile.get(a) or {}).get(
@@ -1177,8 +1360,19 @@ def compute(client, org_id, period, pvariants, canon_period, month_year,
                    "uploaded_at": max([_s(r.get("updated_at") or r.get("created_at")) for r in up_rows] or [""]) or None,
                    "stated_abbreviated": any(bool((r.get("extra") or {}).get("stated_abbreviated"))
                                              for r in up_rows if isinstance(r.get("extra"), dict))},
-        "account_options": [{"id": a, "label": (acct_names.get(a) or a)} for a in all_accts],
+        "account_options": acct_opts,
         "assumptions": _assumptions(tiles, up_rows),
+        # WHAT THE READER NARROWED, STATED ON THE PAYLOAD so the page, the exported file's scope
+        # footer and a mailed copy all describe the same read (RULE FIVE / WYSIWYG).
+        "bound_nothing": False,
+        "date_window": dict(window or {"from": "", "to": "", "active": False}),
+        "date_window_note": (
+            ("Our side counts only transactions dated "
+             + " to ".join([d for d in ((window or {}).get("from"), (window or {}).get("to")) if d])
+             + ". The uploaded report states the whole month, so the stated figures are shown "
+               "without a delta — the two cover different spans.")
+            if (window or {}).get("active") else None),
+        "accounts_with_no_market": list(accounts_with_no_market or []),
     }
 
     # ── the OWNER'S CROSS-CHECK: what the plan SAYS the M1 commission should be ──

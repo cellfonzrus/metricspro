@@ -47758,10 +47758,13 @@ def ma_commission_summary(period: str = "", stores: str = "", reps: str = "", or
                 _store_names.setdefault(k, None)
     # The picker names the STORE when the mig-314 index knows it, falling back to the processor
     # account name and then the raw id — so "which store is this?" is answerable from the list.
-    store_options = sorted(({"id": k, "label": (_ma_store_idx.get(k) or v or k),
-                             "store": _ma_store_idx.get(k), "account_name": v}
-                            for k, v in _store_names.items()),
-                           key=lambda o: str(o["label"]).lower())
+    # ONE FOLD, NOT A SECOND COPY (owner ask 2026-12-15): this used to be an inline dict
+    # comprehension here while /ma-overview-recon folded its own, index-less, version — so one MA
+    # picker named stores and the other listed bare ids. `ma_store_pnl.account_display_options` is
+    # the one answer both surfaces now dereference; the shape served here is unchanged for this
+    # page's existing reader (`id`/`label`/`store`/`account_name`, plus `market`/`resolved`).
+    store_options = _msp_ma.account_display_options(
+        list(_store_names), store_index=_ma_store_idx, account_names=_store_names)
     rep_options = sorted({(r.get("user_name") or "").strip() for r in comm if (r.get("user_name") or "").strip()})
     # Optional server-side narrowing (blank = no filter).
     store_sel = {s.strip() for s in (stores or "").split(",") if s.strip()}
@@ -47972,8 +47975,38 @@ async def ma_overview_upload_report(file: UploadFile = File(...), period: str = 
     return await upload_file("ma_overview", file, period, False, "", org_id)
 
 
+def _ma_overview_account_filter(client, org_id, accounts, markets):
+    """THE NARROWING, RESOLVED ONCE for the report and its drill-down (owner ask 2026-12-15).
+
+    Returns `(accounts, accounts_with_no_market)`, where `accounts` is None for "no narrowing" and
+    [] for "the pick bound nothing" — two different facts, and treating them alike is how a filter
+    comes to widen a report. A market is bound to processor accounts through the org's OWN mig-314
+    account→store index and its own store→market resolver, because this feed carries neither a store
+    nor a market column. TWO PICKS INTERSECT: a market never re-widens to an account the reader did
+    not tick, and an account never re-widens to another market.
+
+    Two callers, one answer — a second copy here is how a drill-down comes to list rows the tile
+    above it did not count."""
+    acct = [a.strip() for a in (accounts or "").split(",") if a.strip()]
+    mkts = [m.strip() for m in (markets or "").replace("|", ",").split(",") if m.strip()]
+    if not mkts:
+        return (acct or None), []
+    from app.modules.account import ma_store_pnl as _msp_ov
+    from app.core import scope as _scope_ov
+    try:
+        _idx = _msp_ov.canonical_store_index(client, org_id) or {}
+        _resolve_mk, _ = _scope_ov.store_market_resolver(client, org_id)
+    except Exception as e:
+        print(f"WARN ma-overview-recon market index unavailable: {e}")
+        _idx, _resolve_mk = {}, None
+    bound = _ma_ov().accounts_in_markets(_idx, _resolve_mk, mkts)
+    narrowed = sorted(set(bound["accounts"]) & set(acct)) if acct else list(bound["accounts"])
+    return narrowed, bound["accounts_with_no_market"]
+
+
 @router.get("/ma-overview-recon")
-def ma_overview_recon(period: str = "", accounts: str = "", org_id: str = ORG_ID):
+def ma_overview_recon(period: str = "", accounts: str = "", markets: str = "",
+                      date_from: str = "", date_to: str = "", org_id: str = ORG_ID):
     """THE CROSS-CHECK. For `period`: each tile's STATED value (from the uploaded overview report), the
     SAME tile computed from our ingested MA data, the delta, and — where the delta is non-zero — which
     rows plausibly explain it (accounts present on one side only, rows with no IMEI, multi-line
@@ -47982,16 +48015,46 @@ def ma_overview_recon(period: str = "", accounts: str = "", org_id: str = ORG_ID
 
     RULE FIVE: `period` + optional `accounts` (comma-separated merchant-account ids) narrow BOTH sides
     server-side, so the tiles, the table, the explainers AND the exports stay consistent (WYSIWYG).
-    Read-only; org-scoped; degrades to a paged scan (and an empty stated side) when mig 268 is unrun."""
+    Read-only; org-scoped; degrades to a paged scan (and an empty stated side) when mig 268 is unrun.
+
+    OWNER ASK 2026-12-15, two more filters, both resolved HERE so every surface of the read agrees:
+      • `date_from` / `date_to` — a DAY WINDOW inside the period, narrowing OUR side by `tx_date`.
+        The uploaded report states a whole month, so each tile's DELTA is withheld with its reason
+        rather than printed as a discrepancy the window itself manufactured. A value that is not a
+        date, or an end before its start, is REFUSED (400) — never ignored, which would answer with
+        month-wide numbers under a window's label.
+      • `markets` — resolved to processor accounts through the org's OWN account→store index
+        (mig 314) and its own store→market resolver, never a market column on this feed (it has
+        none). An account no market can claim is NAMED on the payload, and a pick that binds no
+        account EMPTIES the report instead of widening it."""
     require_org(org_id)
     mo = _ma_ov()
+    # The window is parsed BEFORE any database handle is built: a request that cannot be answered is
+    # refused without a read, and the refusal is the same whatever state the database is in.
+    try:
+        window = mo.parse_day_window(date_from, date_to)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     client = sb()
-    acct = [a.strip() for a in (accounts or "").split(",") if a.strip()]
     p = (period or "").strip() or _canon_period(_ftp_current_period())
+    mkts = [m.strip() for m in (markets or "").replace("|", ",").split(",") if m.strip()]
+    acct, no_market = _ma_overview_account_filter(client, org_id, accounts, markets)
+
     out = mo.compute(client, org_id, p, _pvariants, _canon_period, _month_year,
-                     accounts=acct or None)
+                     accounts=acct, window=window,
+                     markets=mkts, accounts_with_no_market=no_market)
     out["periods"] = _ma_overview_period_options(client, org_id)
-    out["filters"] = {"period": p, "accounts": acct}
+    out["filters"] = {"period": p, "accounts": list(acct or []), "markets": mkts,
+                      "date_from": window["from"], "date_to": window["to"]}
+    # THE MARKET PICKER'S OPTIONS come from the org's canonical vocabulary (§13c), not from the rows
+    # this month happens to hold — a market with no activations is exactly the one a reader goes
+    # looking for. Never raises: no vocabulary means no control, never another tenant's markets.
+    try:
+        from app.core import scope as _cscope_ov
+        out["market_options"] = _cscope_ov.org_market_options(client, org_id)
+    except Exception as _moe:
+        print(f"WARN ma-overview-recon market options unavailable: {_moe}")
+        out["market_options"] = []
     return out
 
 
@@ -48215,16 +48278,29 @@ def ma_overview_delete_report(period: str, org_id: str = ORG_ID,
 
 
 @router.get("/ma-overview-recon/drill")
-def ma_overview_drill(tile: str, period: str = "", accounts: str = "", limit: int = 300,
+def ma_overview_drill(tile: str, period: str = "", accounts: str = "", markets: str = "",
+                      date_from: str = "", date_to: str = "", limit: int = 300,
                       org_id: str = ORG_ID):
     """The UNDERLYING ROWS behind one tile — the same rows the tile counted/summed, with the tile's own
     per-row contribution. Capped (`limit`, default 300) with the full matched count reported, so a
-    100k-row month never becomes a 30-second response. Read-only."""
+    100k-row month never becomes a 30-second response. Read-only.
+
+    THE SAME NARROWING AS THE TILE (owner ask 2026-12-15): `markets` and the `date_from`/`date_to` day
+    window are resolved through the very helpers the report uses, because a drill-down that lists rows
+    the tile above it did not count is a cross-check that disagrees with itself."""
     require_org(org_id)
     mo = _ma_ov()
+    try:
+        window = mo.parse_day_window(date_from, date_to)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     client = sb()
     p = (period or "").strip() or _canon_period(_ftp_current_period())
-    acct = {a.strip() for a in (accounts or "").split(",") if a.strip()}
+    _acct, _ = _ma_overview_account_filter(client, org_id, accounts, markets)
+    if mo.bound_nothing(_acct):
+        return {"ok": True, "tile": tile, "rows": [], "matched": 0, "bound_nothing": True,
+                "note": "No processor account matches this filter."}
+    acct = set(_acct or ())
     tiles, _src = mo.resolve_tiles(client, org_id)
     t = next((x for x in tiles if str(x.get("tile_key")) == tile), None)
     if not t:
@@ -48242,7 +48318,7 @@ def ma_overview_drill(tile: str, period: str = "", accounts: str = "", limit: in
         pay_cols = [x.strip() for x in str(t.get("value_fields") or "").split(",") if x.strip()]
         rows, via = mo.load_unpaid_lines(client, org_id, _pvariants(p), pay_cols,
                                          sorted(acct) if acct else None)
-        rows = [r for r in rows if mo.match_all(r, t)]
+        rows = mo.rows_in_window([r for r in rows if mo.match_all(r, t)], window)
         for r in rows:
             r["months_elapsed"] = mo.months_elapsed(r.get("tx_date"))
         rows.sort(key=lambda r: (-(r.get("months_elapsed") or 0), str(r.get("tx_date") or "")))
@@ -48270,6 +48346,7 @@ def ma_overview_drill(tile: str, period: str = "", accounts: str = "", limit: in
                  .in_("period", _pvariants(p)))
             if acct:
                 q = q.in_(akey, sorted(acct))
+            q = mo._window_query(q, window)
             chunk = q.range(start, start + page - 1).execute().data or []
         except Exception as e:
             return {"ok": False, "tile": tile, "rows": [], "matched": 0,
