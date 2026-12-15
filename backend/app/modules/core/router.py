@@ -637,8 +637,12 @@ def _platform_authority_census(client):
     if hit and (now - hit[0]) < _AUTHORITY_TTL:
         return hit[1]
     try:
-        legacy = len((client.schema("storeops").table("app_users").select("id")
-                      .eq("super_admin", True).execute().data) or [])
+        _rows = (client.schema("storeops").table("app_users").select("id,super_admin")
+                 .eq("super_admin", True).execute().data) or []
+        # The filter is sent AND the answer is re-checked here: a client that ignores its filter (an
+        # in-memory double does) would otherwise report every login as a key holder and RETIRE the
+        # rung for everybody — a lockout wearing the fix's name.
+        legacy = sum(1 for r in _rows if r.get("super_admin"))
     except Exception:
         legacy = None
     try:
@@ -1236,6 +1240,10 @@ def list_super_admins(authorization: str = Header(default="")):
             riders = []
         for r in riders:
             if r.get("is_active") is False:
+                continue
+            # Re-checked for the same reason as the census: the filter is sent, and the answer is
+            # verified, so a client that ignores it cannot put another tenant's admin on this list.
+            if r.get("org_id") != ORG_ID or str(r.get("role") or "").lower() != "admin":
                 continue
             if str(r.get("email") or "").strip().lower() in seen:
                 continue

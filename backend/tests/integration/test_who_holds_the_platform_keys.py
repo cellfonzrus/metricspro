@@ -138,3 +138,27 @@ def test_another_tenants_admin_is_on_no_list(wired, api_client):
     _no_named_holder(wired)
     rows = api_client.get(URL, headers=_as(wired, HOUSE_ADMIN)).json()["super_admins"]
     assert all(r["email"] != "tenant.admin@example.com" for r in rows), rows
+
+
+# ── the census does not trust the client it is given ─────────────────────────────────────────────
+def test_a_client_that_ignores_its_filter_cannot_retire_the_rung(monkeypatch):
+    """★ A LOCKOUT WEARING THE FIX'S NAME ★ — the census asks for the FLAGGED rows, but if the
+    client hands back every row regardless (an in-memory double does exactly that, and it is how
+    this was caught in CI), every login would read as a key holder and the rung would retire for
+    everybody. The filter is sent AND the answer is re-checked, so the count is the truth."""
+    from app.modules.core import router as core_router
+
+    class _Blind:
+        """Answers every read with every row, filters ignored."""
+        def __init__(self, rows): self._rows = rows
+        def schema(self, _name): return self
+        def table(self, _name): return self
+        def select(self, *_a, **_k): return self
+        def eq(self, *_a, **_k): return self
+        def order(self, *_a, **_k): return self
+        def execute(self): return type("R", (), {"data": self._rows})()
+
+    core_router._platform_authority_census.cache_clear()
+    census = core_router._platform_authority_census(_Blind(_users()))
+    assert census["legacy"] == 1, census          # one row really carries the flag, not three
+    core_router._platform_authority_census.cache_clear()
