@@ -22,6 +22,7 @@ from app.core import scope as _cscope
 from . import org_chain
 from app.core import identity as _identity
 from app.modules.storeops import google_reviews as _gr
+from app.modules.account import store_postal_address as _spa   # THE store postal address (index §STOREOPS-20)
 from app.modules.storeops import alert_log as _alert_log   # the ONE send record (mig 1051)
 # THE one presence decision — "was this punch made at the store it is for?" (mig 1112). It
 # dereferences core/geo.evaluate_checkin, the platform's only geofence rule; a radius compared or a
@@ -8277,7 +8278,9 @@ def list_hours_budgets(week: str = "", authorization: str = Header(default=""), 
         used, used_rows = _store_week_hours_sourced(org_id, sc, ws, we)
         shifts_by_store[sc] = used_rows
         bud = budgets.get(sc)
-        out.append({"store_code": sc, "address": s.get("address"), "market": s.get("market"),
+        out.append({"store_code": sc, "address": s.get("address"),
+                    "address_source": s.get("address_source"),
+                    "address_reason": s.get("address_reason"), "market": s.get("market"),
                     "weekly_hours": bud, "used_hours": round(used, 1),
                     "over": (bud is not None and used > bud + 1e-6),
                     "override": _budget_override_ok(org_id, sc, ws)})
@@ -11649,6 +11652,10 @@ def list_google_review_stores(authorization: str = Header(default=""), org_id: s
     except Exception:
         overlay_rows = []
     overlay = {r["store_code"]: r for r in overlay_rows if r.get("store_code")}
+    # Show the address the LOOKUP will use and where it came from (index §STOREOPS-20) — the setup
+    # page used to print the roster column, so a store whose address is declared in the mapping read
+    # as having none and an operator had no way to see that the sweep could in fact place it.
+    stores = _spa.attach_addresses(stores, _spa.address_index(client, org_id))
     try:
         snaps = (client.table("google_review_snapshot")
                  .select("store_code,rating,review_count,fetched_at")
@@ -11761,13 +11768,18 @@ def post_resolve_place(body: ResolvePlaceIn, authorization: str = Header(default
     if not cfg.get("api_key"):
         raise HTTPException(400, "Set the Google Places API key first.")
     try:
-        st = (client.table("stores").select("address").eq("org_id", org_id)
+        st = (client.table("stores").select("store_code,address").eq("org_id", org_id)
               .eq("store_code", store_code).limit(1).execute().data) or []
     except Exception:
         st = []
-    address = (st[0].get("address") if st else None) or (body.address or "").strip()
+    # The SAME address the sweep would use — asked of the one home (index §STOREOPS-20), so this
+    # door cannot answer "no address on file" for a store whose address the org has declared.
+    resolved = _spa.postal_address(st[0] if st else {"store_code": store_code},
+                                   _spa.address_index(client, org_id))
+    address = resolved["address"] or (body.address or "").strip()
     if not address:
-        raise HTTPException(400, "This store has no address on file — add one, or set the place_id manually.")
+        raise HTTPException(400, resolved.get("reason")
+                            or "This store has no address on file — add one, or set the place_id manually.")
     try:
         row = _gr.resolve_place_for_store(client, org_id, store_code, address, cfg["api_key"],
                                           brand=cfg.get("search_brand"))

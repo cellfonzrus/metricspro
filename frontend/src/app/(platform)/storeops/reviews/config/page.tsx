@@ -27,6 +27,7 @@ interface SweepCfg {
 }
 interface StoreRow {
   store_code: string; address?: string; market?: string; is_active?: boolean
+  address_source?: string | null; address_reason?: string | null
   place_id?: string | null; place_id_source?: string | null; resolved_address?: string | null
   target_override?: number | null; target: number; rating?: number | null; review_count?: number | null
   status: string
@@ -232,7 +233,18 @@ export default function GoogleReviewsConfigPage() {
               {stores.map(s => (
                 <tr key={s.store_code}>
                   <td>{s.store_code}{s.market ? <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>{s.market}</div> : null}</td>
-                  <td style={{ maxWidth: 220 }}>{s.address || '—'}</td>
+                  {/* WHERE the address came from, not just what it is (index §STOREOPS-20): a store
+                      whose address is declared in the store mapping used to read as having none
+                      here, so an operator had no way to see the sweep could place it. */}
+                  <td style={{ maxWidth: 220 }}>
+                    {s.address || '—'}
+                    {s.address_source === 'declared' ? (
+                      <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>from the store mapping</div>
+                    ) : null}
+                    {!s.address && s.address_reason ? (
+                      <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>{s.address_reason}</div>
+                    ) : null}
+                  </td>
                   <td>{s.rating != null ? Number(s.rating).toFixed(1) : '—'} {s.review_count != null ? `(${s.review_count})` : ''}</td>
                   <td>
                     <input style={{ ...inp, width: 70 }} type="number" step="0.1" min={1} max={5}

@@ -6054,7 +6054,7 @@ be a seaprate box in the p&l under wages"
   `925`):** logic in `backend/app/modules/storeops/google_reviews.py` (framework-free; harness
   `harness_people_google_reviews.py`), endpoint glue in `storeops/router.py` (`/google-reviews/*`
   — config, sweep-config, run-now, run-due, stores, store-config, resolve-place, my, dm-dashboard,
-  store/{code}, employee/{id}, employee-summary). Data path: per-store address (+
+  store/{code}, employee/{id}, employee-summary). Data path: per-store address — **`account/store_postal_address.postal_address`, the one home since §STOREOPS-20 (the roster's own address, else the org's DECLARED `commcalc.store_mapping.store_address`, never a guess)** — (+
   `google_review_config.search_brand`) → Places API (New) Text Search → place pin cached in
   `google_review_store` (manual pin wins, `wrong_street_number` guard refuses drifted matches) →
   Place Details → `google_review_snapshot` (rating/count per sweep) + `google_review_item`
@@ -7722,7 +7722,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `storeops.document_extraction` (mig `965` — the AI DRAFT: per-field value + confidence + VERBATIM source snippet/page, clauses with clause number + plain English, extra items, contacts, `applied` audit) | `POST /storeops/document-extract` (gated; `run_in_threadpool`, INSERT only — re-reading appends), `POST /storeops/document-extraction/accept` (stamps `applied`/`status`) | `GET /storeops/document-extraction`; **`doc_intel.apply_plan` is the ONLY door from here to a live column** — refuses ACH targets always and every `MONEY_GUARDED` field without an explicit human money confirmation, so `account/liabilities_due.py` only ever books human-accepted dollars |
 | `storeops.document_contact` (mig `966` — MULTIPLE expiry contacts; `subject_kind` 'lease' + store_code covers that store's lease AND certificate, 'insurance_policy' + policy id) | `PUT /storeops/document-contacts` (gated; replace-set per subject) | `GET /storeops/document-contacts`, `GET /storeops/store-lease` (`contacts`), `GET /storeops/insurance-policies`, and the expiry sweep's recipient list (`doc_intel.expiry_alerts`) |
 | `storeops.tenants.rent_due_default` + `lease_visible_roles` (mig `946` config columns) | `PUT /storeops/store-lease/tenant-defaults` (due default); roles column set per-org via SQL/admin | `store_lease.tenant_lease_config` (adaptive — pre-946 = house first-week + market-manager-and-above), `can_see_lease` gate |
-| `storeops.google_review_config` / `google_review_sweep_config` / `google_review_store` / `google_review_snapshot` / `google_review_item` (migs `411`/`412`, service-role-only; sequence grants mig `951`) | config: `PUT /storeops/google-reviews/config` + `/sweep-config` + `/store-config/{code}`; data: `google_reviews.sweep_store` (place pin upsert, snapshot insert, item dedupe-insert) via run-now/run-due; sweep status: `_gr_set_sweep_status` (`last_detail` carries error samples since 2026-09-04) | `/google-reviews/my`, `/dm-dashboard`, `/store/{code}`, `/stores`, `/employee/{id}`, `/employee-summary` (§14 Google Reviews); below-target → `storeops.action_plan` rows |
+| `storeops.google_review_config` / `google_review_sweep_config` / `google_review_store` / `google_review_snapshot` / `google_review_item` (migs `411`/`412`, service-role-only; sequence grants mig `951`; the ADDRESS each sweep looks a store up at is NOT here — it is `account/store_postal_address`, §STOREOPS-20) | config: `PUT /storeops/google-reviews/config` + `/sweep-config` + `/store-config/{code}`; data: `google_reviews.sweep_store` (place pin upsert, snapshot insert, item dedupe-insert) via run-now/run-due; sweep status: `_gr_set_sweep_status` (`last_detail` carries error samples since 2026-09-04) | `/google-reviews/my`, `/dm-dashboard`, `/store/{code}`, `/stores`, `/employee/{id}`, `/employee-summary` (§14 Google Reviews); below-target → `storeops.action_plan` rows |
 | `core.marketing_config.event_roi_commission_feed_shapes` | which per-line commission feed SHAPES the event ROI sums the paid commission from — `payment_detail_lines` / `subscriber_residual` / `master_agent_lines`. NULL = every shape that has rows (adaptive). A SHAPE, never a carrier or tenant (RULE TWO), same vocabulary as `processor_ledger.FEED_SHAPES` | mig `999` (**written, NOT applied**); resolver `event_sales.resolve_event_sales_config`, read by `router._es_commission_events` (§23s.8) |
 | `core.marketing_event_cost` | what a HUMAN said an event cost (event spend / payroll / per-model phone cost), append-only with who typed it and when | mig `995`; read by `GET /marketing/event-sales/roi` and by NOTHING else — no P&L, statement, payout, accrual or commission figure reads it. `marketing_event_giveaway.unit_cost` is deliberately NOT promoted into this money path (§23s.6) |
 
@@ -68816,3 +68816,119 @@ Files: `backend/app/modules/commcalc/pay_goal.py` (**new**),
 `frontend/src/app/(platform)/commcalc/pay-simulator/_components/PayGoal.tsx` (**new**),
 `frontend/src/app/(platform)/commcalc/pay-simulator/page.tsx`, `.github/workflows/tests.yml`,
 `docs/SYSTEM_DATA_FLOW_INDEX.md`, and the four test files above.
+
+---
+
+## §STOREOPS-20 A STORE'S POSTAL ADDRESS IS ONE FACT, AND THE ROSTER IS NOT ITS ONLY HOME (owner report 2026-12-14)
+
+Owner, verbatim: *"why is only 1 store shwoing google reviews 1115 and not anytother in cellfonz
+rus"*.
+
+**One home:** `backend/app/modules/account/store_postal_address.py` — `postal_address`,
+`attach_addresses`, `address_index`, `ADDRESS_SOURCES`
+**Callers (all of them):** `backend/app/modules/storeops/google_reviews.py` (`sweep_org` builds the
+index ONCE per org, `sweep_store` dereferences it) · `backend/app/modules/storeops/router.py`
+(`POST /api/v1/storeops/google-reviews/resolve-place`, `GET /api/v1/storeops/google-reviews/stores`)
+**Lock:** `backend/harness_store_postal_address_lock.py` — 18 checks with four NEGATIVE CONTROLS
+**Proof:** `backend/harness_store_postal_address.py` — 42 checks, DB-free, cross-tenant §E
+**Tests:** `backend/tests/unit/test_a_store_address_has_one_home.py` (11) ·
+`backend/tests/integration/test_the_sweep_places_a_store_the_mapping_declares.py` (7, two tenants,
+red without the fix)
+**No migration, no new table, no money moved, no schema change.**
+
+### §STOREOPS-20.1 WHAT WAS ON SCREEN, AND WHAT IT WAS MADE OF
+
+Measured live on production 2026-12-14, before a line was changed:
+
+| fact | figure |
+|---|---|
+| house-org stores showing a Google rating | **2 of 29** |
+| that morning's sweep verdict (`google_review_sweep_config.last_detail`, 11:00Z) | `OK — 2/29 store(s) · 27 error(s) — No place_id cached and no store address to auto-resolve` |
+| house-org roster rows (`storeops.stores`) carrying an address | **2 of 29** (`B-1115`, `B-60TH`) |
+| the same stores' addresses declared in `commcalc.store_mapping` | **28 of 29** |
+| the second tenant's sweep the same morning | `19/20 store(s) · 1 error(s)` |
+
+The two that worked, worked for two unrelated reasons: `B-1115` is the one roster row with an
+address, so Places resolved it automatically (88 snapshots, 11 reviews); `B-2612` has no address at
+all but a Place ID pinned by hand (61 snapshots). A third, `B-60TH`, has an address that is WRONG —
+`1 S 60th St` against Google's `11 S 60th St` — and the `wrong_street_number` guard refuses to cache
+a neighbouring business, which is the guard working, not failing.
+
+### §STOREOPS-20.2 THE CLASS — one fact with two homes, and the empty one was read
+
+> **"What postal address does this store have?" had two homes, and the surface that needed it read
+> the one that happens to be empty — so a store the platform can name, place and pay reported no
+> rating, which an operator reads as "this store has no reviews" rather than "we never asked".**
+
+`commcalc.store_mapping.store_address` is the identity column every money path already keys on
+(§64, §ACCOUNT-01); `storeops.stores.address` is filled only when a store is created through the
+StoreOps store form (`_sync_store_mapping` copies roster → mapping, never the other way). Any store
+that arrived through the mapping has the hole, in any tenant, including one added tomorrow. The
+second tenant pulling 19 of 20 that morning is not a difference in the code — it is that somebody
+once typed addresses onto its roster rows, which is exactly why this looked tenant-specific.
+
+**THE DESIGN FIX, one home, dereferenced — never copied.** `postal_address(store_row, code_index)`
+answers with the roster's own address, else the org's DECLARED mapping address for that code, and
+NAMES which (`source`: `roster` / `declared` / `None`). It holds no map and no rule of its own:
+
+* the declared address is read through `store_identity.build_code_index` — THE
+  `{store_code: store_address}` map since §ACCOUNT-01, so the code fold comes with it (a feed's
+  capitals find the declaration) and two codes folding together with DIFFERENT addresses answer
+  NOTHING rather than a winner;
+* "that box holds no location" is `store_identity_audit.is_placeholder_address` — THE rule since
+  §64, so a mapping row whose address is only the store CODE answers nothing instead of sending
+  `wireless store B-1800` to a geocoder, while an address the code was NAMED AFTER (`1800GreatNeckRd`
+  → `1800 Great Neck Rd`) is kept;
+* **nothing declared means nothing identified and the surface says so** (owner directive
+  2026-10-30): `address` is `None`, `source` is `None` and `reason` is the sentence the sweep now
+  reports and the Setup page now shows — never a silent fall back to a neighbouring store's door.
+
+**The siblings, found and fixed in the same change:** the `resolve-place` door answered "This store
+has no address on file" for a store whose address the org had declared, and the Reviews Setup
+listing printed the roster column, so an operator had no way to see that the sweep could in fact
+place the store. Both now read the home, and the listing carries `address_source` /
+`address_reason`. There is no third Places caller in `backend/app` — the lock's §B asserts that set
+and fails the build when a fourth appears without dereferencing the home.
+
+### §STOREOPS-20.3 THE DUPLICATE CHECK
+
+Searched the index and `backend/` for an existing answer to "what address does this store have"
+before writing anything. `store_identity.build_code_index` (§ACCOUNT-01) already owns the code →
+declared-address map and `store_identity_audit.is_placeholder_address` (§64) already owns the
+placeholder rule — **both are dereferenced here, neither is re-derived**, and the lock's §A fails the
+build if this module ever builds a `{store_code: store_address}` dict of its own (which
+`harness_store_identity_lock.py` §F independently forbids across all of `backend/app`). What did not
+exist is the PRECEDENCE — roster-else-declaration, with the source named — which is what every
+Places caller had been answering privately by reading one column.
+
+### §STOREOPS-20.4 WHAT IS DATA AND IS REPORTED, NOT CODED AROUND
+
+The fix makes 26 more house-org stores *placeable*; whether Google then matches each door is a
+question about the stored addresses, and the sweep already reports each failure by name in
+`last_detail`. Two shapes stay data, by design:
+
+* `B-60TH`'s stored address is a wrong street number (`1 S 60th St` vs `11 S 60th St`). The guard
+  refusing it is correct — correct the address or pin the Place ID; it is never "fixed" by relaxing
+  the guard.
+* Mapping addresses carry no city/state, so a search can still drift to a neighbouring business.
+  That drift is REFUSED and named, never cached, and the operator's escape hatch is the manual Place
+  ID the Setup page already offers.
+
+#### §16–18 CROSS-REFERENCES
+
+Depends on: §ACCOUNT-01 (the code→address map and its fold), §64 (store identity, the placeholder
+rule and the "a leading token is not an identity" discipline), §14 Google Reviews (the sweep this
+rewires), §CORE-03 (the credential registry the sweep's key comes through). Neighbours:
+§COMMCALC-49.10 (nothing declared means nothing identified — the same refusal shape), §19.18
+(writing a registry without wiring its callers is not a fix — §B of the lock is what stops that
+here), §STOREOPS-04 (a store's COORDINATES, a different fact with its own home in
+`core/store_geofence.py`).
+
+Files: `backend/app/modules/account/store_postal_address.py` (**new**),
+`backend/app/modules/storeops/google_reviews.py`, `backend/app/modules/storeops/router.py`,
+`backend/app/modules/core/module_graph.py`, `backend/harness_store_postal_address.py` (**new**),
+`backend/harness_store_postal_address_lock.py` (**new**),
+`backend/tests/unit/test_a_store_address_has_one_home.py` (**new**),
+`backend/tests/integration/test_the_sweep_places_a_store_the_mapping_declares.py` (**new**),
+`frontend/src/app/(platform)/storeops/reviews/config/page.tsx`, `.github/workflows/tests.yml`,
+`docs/CI_GATES.md`, `docs/SYSTEM_DATA_FLOW_INDEX.md`.

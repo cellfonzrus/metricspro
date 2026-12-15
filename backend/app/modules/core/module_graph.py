@@ -1535,6 +1535,22 @@ FACTS: dict[str, dict] = {
             'app/modules/storeops/payroll_identity.py': ('_person_identity',),
         },
     },
+    'store_postal_address': {
+        "question": 'What POSTAL ADDRESS does this store have \u2014 the address a place lookup or a '
+                    'geocoder is given? The roster row\'s own address, else the org\'s DECLARED '
+                    'store_mapping address for that code; a box holding only the store CODE is not '
+                    'a location, and NOTHING DECLARED is a named state, never another store\'s '
+                    'door. Asked by the Google Reviews sweep, its resolve-place door and its setup '
+                    'listing. (A store\'s COORDINATES are a different fact \u2014 core/store_geofence.)',
+        "homes": ('app/modules/account/store_postal_address.py',),
+        "index": ('STOREOPS-20',),
+        "locks": ('harness_store_postal_address_lock.py',),
+        # SNAPSHOT \u2014 written BY HAND (\u00a750: `--bless` silently deleted 11 of 12 facts on 2026-10-04).
+        "callers": {
+            'app/modules/storeops/google_reviews.py': ('_spa',),
+            'app/modules/storeops/router.py': ('_spa',),
+        },
+    },
     'store_identity': {
         "question": 'Which STORE is this string? Asked by the GP report, the commission-leg '
                     'trend/breakout, the residual report, flags 7/8, the closing store-day match, '
@@ -1554,6 +1570,7 @@ FACTS: dict[str, dict] = {
             'app/modules/account/residual_subs.py': ('_sid',),
             'app/modules/account/statement_engine.py': ('_sid',),
             'app/modules/account/store_identity_audit.py': ('_sid',),
+            'app/modules/account/store_postal_address.py': ('_sid',),
             'app/modules/closing/router.py': ('_sid_fold', '_store_identity'),
             'app/modules/closing/unfinished_day.py': ('_sid',),
             'app/modules/commcalc/b2b_sweep.py': ('_sid_fold',),
