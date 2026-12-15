@@ -3240,7 +3240,8 @@ def list_employees(org_id: str = ORG_ID, authorization: str = Header(default="")
 
 
 @router.get("/filter-options")
-def filter_options(org_id: str = ORG_ID, include_inactive: bool = False):
+def filter_options(org_id: str = ORG_ID, include_inactive: bool = False,
+                   authorization: str = Header(default="")):
     """Org-scoped option source for the shared StandardFilterBar (RULE FIVE §3d): the tenant's stores
     (+their markets), distinct markets, and the rep/employee roster (union of the storeops roster and any
     app_users). PICK-DON'T-TYPE source — every value is a real org row, so a filter can never reference
@@ -3253,7 +3254,21 @@ def filter_options(org_id: str = ORG_ID, include_inactive: bool = False):
     is the option source behind the shared StandardFilterBar, almost every report offered closed
     stores and terminated people as things to filter by. `include_inactive=1` is what the bar's
     "Show inactive" checkbox asks for; the rule itself is NOT re-derived here — it is
-    `core.roster_visibility`, the one home shared with every other reader and with the frontend."""
+    `core.roster_visibility`, the one home shared with every other reader and with the frontend.
+
+    MANAGERS (owner directive 2026-12-14, index §CORE-86). `managers` is the option source for the
+    shared bar's generalized Manager control — ONE control for DM / market manager / regional
+    manager, because those are one question asked at three rungs of one tree, and a control per
+    title would be per-tenant code by another name (RULE TWO). Each entry carries the stores and the
+    people under that manager, BOUNDED by `scope_keyset` to what this caller may already read, so a
+    pick can only ever NARROW: the browser is never handed a key it may not use, and a manager whose
+    coverage falls entirely outside the bound is not offered at all. Coverage is the explicit
+    assignment (`storeops.org_managers`), never `employees.org_unit_id` — a placement is not a
+    statement of responsibility. The fold is `core.manager_filter`, copied nowhere. `note` names the
+    setup step when a tenant has assigned nobody, so a surface can say so rather than render an
+    empty dropdown, and `unreached_stores` reports the stores no assignment reaches (live on
+    2026-12-14 the house org’s nine Pennsylvania stores) rather than leaving a reader to wonder why
+    every manager together still does not account for the company."""
     from app.modules.core import roster_visibility as _rv
     client = sb()
     stores: dict[str, str | None] = {}   # store display key → market
@@ -3388,7 +3403,23 @@ def filter_options(org_id: str = ORG_ID, include_inactive: bool = False):
         ({"id": nm, "label": nm, "sublabel": em} if em else {"id": nm, "label": nm})
         for nm, em in sorted(reps.items(), key=lambda kv: kv[0].lower())
     ]
+    # THE MANAGERS, BOUNDED. `scope_keyset` is the one home for "which stores did the SERVER decide
+    # this caller may read" (None = unbounded, e.g. an administrator; an EMPTY set is exhaustive and
+    # means nothing — never read for truthiness, see [[bound-and-filter-are-two-facts]]). Best
+    # effort, like every other source here: if the bound cannot be resolved the control is simply
+    # not offered, which refuses rather than guesses.
+    managers: dict = {"managers": [], "unreached_stores": [], "note": ""}
+    try:
+        from app.modules.storeops.router import scope_keyset as _scope_keyset
+        from app.core import manager_filter as _mf
+        bound = _scope_keyset(authorization, org_id)
+        managers = _mf.manager_coverage(client, org_id, bound_store_keys=bound)
+    except Exception as e:                      # pragma: no cover - options never blank a page
+        print(f"WARN core filter_options manager coverage failed: {e}")
     return {"stores": store_list, "markets": market_list, "reps": rep_list,
+            "managers": managers["managers"],
+            "managers_note": managers["note"],
+            "unreached_stores": managers["unreached_stores"],
             # What the default left out, so a surface can say so rather than shrinking silently.
             # One per STORE, not per spelling: a store reaches here under both its code and its
             # address, and "2 inactive hidden" for one closed store is a lie of its own.

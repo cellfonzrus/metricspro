@@ -18,7 +18,7 @@
 import { registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), 'src')
@@ -40,6 +40,18 @@ export function installAlias() {
   registerHooks({
     resolve(spec, ctx, next) {
       if (spec.startsWith('@/')) return next(pathToFileURL(aliasToPath(spec)).href, ctx)
+      // A REAL MODULE IMPORTS ITS NEIGHBOURS RELATIVELY, AND WITHOUT AN EXTENSION. TypeScript
+      // resolves `./table-sort` to `./table-sort.ts`; Node does not, so a proof that drove one
+      // module could not drive any module that imports a sibling — which is most of `src/lib`.
+      // Resolved the way tsconfig would, against the IMPORTING file's own directory.
+      if ((spec.startsWith('./') || spec.startsWith('../')) && !/\.[cm]?[jt]sx?$/.test(spec)
+          && ctx?.parentURL?.startsWith('file:')) {
+        const dir = dirname(fileURLToPath(ctx.parentURL))
+        for (const ext of ['.ts', '.tsx', '.js', '.mjs']) {
+          const cand = resolvePath(dir, spec + ext)
+          if (existsSync(cand)) return next(pathToFileURL(cand).href, ctx)
+        }
+      }
       return next(spec, ctx)
     },
   })

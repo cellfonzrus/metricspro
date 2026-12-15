@@ -15,12 +15,26 @@ import { SendReportButton } from '@/lib/send-report'
 import { useColumnResize, ResizeHandle } from '@/lib/col-resize'
 import { computeTotalRow, computeTotalScope, moneyText, isUnmeasured } from '@/lib/report-totals'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
+import { apiCached, LOOKUP } from '@/lib/cache'
+// WHICH MANAGER'S WORLD (owner directive 2026-12-14, §CORE-86) — the same control the shared
+// <StandardFilterBar> renders, over the SAME fold. `lib/manager-filter` is the one home: this frame
+// has columns where the bar has declared accessors, and a second copy of "which stores is this
+// manager over" would answer the same pick differently on the two halves of the platform.
+import { managerReach, managerFilterApplies, rowUnderManager, managerOptionsFrom, type ManagerOption, type ManagerOptionsPayload } from '@/lib/manager-filter'
 
 type Col = ExportColumn
 type Filter = { field: string; op: string; value: string }
 
 const REP_RE = /\b(rep|salesperson|sales person|employee|advocate|associate|agent|sold ?by|closer|user ?login|username)\b/i
 const STORE_RE = /\b(store|location|address|door|branch|site|market|dealer)\b/i
+// WHICH OF THOSE WORDS IS A MARKET, AND WHICH IS A STORE. `STORE_RE` deliberately lumps them for
+// the quick store dropdown — picking "Market" there still narrows usefully — but the MANAGER filter
+// cannot: a manager's coverage is a set of store spellings and a set of market names, and judging a
+// market cell against store spellings empties the report. Live, `/commcalc/sales-comparison` lists
+// Market BEFORE Store, so `cols.find(role === 'store')` returns its market column; without this
+// split, picking a manager there would have returned nothing and the reader would believe the zero.
+const MARKET_ONLY_RE = /\b(market|region|territory|area)\b/i
+const isMarketHeader = (c: Col) => !c.role && MARKET_ONLY_RE.test(c.header || '')
 const DATE_RE = /\b(date|day)\b/i
 const MONTH_RE = /\b(month|period)\b/i
 
@@ -174,6 +188,12 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
   // Auto-detected quick-filter columns (first of each role).
   const repCol = useMemo(() => cols.find(c => detectRole(c) === 'rep'), [cols])
   const storeCol = useMemo(() => cols.find(c => detectRole(c) === 'store'), [cols])
+  // For the MANAGER filter only: the first column that is really a STORE, and separately the first
+  // that is really a MARKET. The quick dropdown above keeps its existing (looser) column.
+  const mgrStoreCol = useMemo(
+    () => cols.find(c => detectRole(c) === 'store' && !isMarketHeader(c)), [cols])
+  const mgrMarketCol = useMemo(
+    () => cols.find(c => detectRole(c) === 'store' && isMarketHeader(c)), [cols])
   const dateCol = useMemo(() => cols.find(c => detectRole(c) === 'date'), [cols])
   const distinct = (c?: Col) => c ? Array.from(new Set(rows.map(r => str(c.get(r)).trim()).filter(Boolean))).sort() : []
   const repVals = useMemo(() => distinct(repCol), [repCol, rows])
@@ -181,6 +201,23 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
 
   const [rep, setRep] = useState('')
   const [store, setStore] = useState('')
+  // THE MANAGER FILTER. Offered only where this report can answer the question — it needs a person
+  // column or a store column (`managerFilterApplies`); a control that cannot change what is on
+  // screen must not be offered, the same posture the bar takes on sort and "show inactive". The
+  // option list is the SERVER's, already bounded to the stores this caller may read, and the fetch
+  // goes through the shared lookup cache, so N reports on one screen make one request.
+  const [manager, setManager] = useState('')
+  const [mgrOpts, setMgrOpts] = useState<ManagerOption[]>([])
+  const canManager = managerFilterApplies(!!mgrStoreCol, !!repCol, !!mgrMarketCol)
+  useEffect(() => {
+    if (!canManager) return
+    let alive = true
+    apiCached('/api/v1/core/filter-options', LOOKUP).then((d: ManagerOptionsPayload | null) => {
+      if (alive && d) setMgrOpts(managerOptionsFrom(d))
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [canManager])
+  const mgrReach = useMemo(() => managerReach(mgrOpts, manager ? [manager] : []), [mgrOpts, manager])
   const [dFrom, setDFrom] = useState('')
   const [dTo, setDTo] = useState('')
   const [month, setMonth] = useState('')            // YYYY-MM
@@ -212,6 +249,15 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
     return rows.filter(r => {
       if (rep && repCol && str(repCol.get(r)).trim() !== rep) return false
       if (store && storeCol && str(storeCol.get(r)).trim() !== store) return false
+      // UNDER THIS MANAGER? Judged by the one home over this row's own person/store cells. A
+      // manager whose coverage resolves to nothing the caller may see empties the report rather
+      // than filling it — `rowUnderManager` answers false for every row when the reach is empty,
+      // which is the only honest reading of "may see nothing".
+      if (manager && !rowUnderManager(mgrReach, {
+        store: mgrStoreCol ? mgrStoreCol.get(r) : undefined,
+        rep: repCol ? repCol.get(r) : undefined,
+        market: mgrMarketCol ? mgrMarketCol.get(r) : undefined,
+      })) return false
       if (dateCol && (dFrom || dTo || month)) {
         const d = ymd(dateCol.get(r))
         if (month && d.slice(0, 7) !== month) return false
@@ -229,7 +275,8 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
       }
       return true
     })
-  }, [rows, rep, store, dFrom, dTo, month, custom, repCol, storeCol, dateCol, byKey])
+  }, [rows, rep, store, manager, mgrReach, dFrom, dTo, month, custom, repCol, storeCol,
+      mgrStoreCol, mgrMarketCol, dateCol, byKey])
 
   // CLICK-A-HEADER SORT (owner 2026-08-10) — applied to the FILTERED rows, so every downstream consumer
   // (the table, the groups, the exports, Send) sees the same order the user is looking at: what you see
@@ -238,8 +285,8 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
   const getCell = useCallback((r: any, field: string) => byKey[field]?.get(r), [byKey])
   const { sort, toggle, sorted: view } = useTableSort(filtered, getCell)
 
-  const activeCount = (rep ? 1 : 0) + (store ? 1 : 0) + (dFrom || dTo ? 1 : 0) + (month ? 1 : 0) + custom.filter(f => f.value).length
-  const clearAll = () => { setRep(''); setStore(''); setDFrom(''); setDTo(''); setMonth(''); setCustom([]) }
+  const activeCount = (rep ? 1 : 0) + (store ? 1 : 0) + (manager ? 1 : 0) + (dFrom || dTo ? 1 : 0) + (month ? 1 : 0) + custom.filter(f => f.value).length
+  const clearAll = () => { setRep(''); setStore(''); setManager(''); setDFrom(''); setDTo(''); setMonth(''); setCustom([]) }
 
   // Grouped view for the table + export (grand total row for money columns).
   const groupCol = groupBy ? byKey[groupBy] : undefined
@@ -417,6 +464,21 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
             <select style={sel} value={store} onChange={e => setStore(e.target.value)}>
               <option value="">All {storeCol.header.toLowerCase()}</option>
               {storeVals.map(v => <option key={v} value={v}>{v}</option>)}
+            </select></label>
+        )}
+        {/* MANAGER — one control for DM / market manager / regional manager. Each option states
+            its own coverage, so picking a name is not a guess about what it will cut. Absent when
+            the tenant has named no manager: nothing declared means nothing identified. */}
+        {canManager && mgrOpts.length > 0 && (
+          <label style={{ fontSize: 12, color: 'var(--text2)' }}>🧭{' '}
+            <select style={sel} value={manager} onChange={e => setManager(e.target.value)}
+              aria-label="Filter by manager">
+              <option value="">All managers</option>
+              {mgrOpts.map(m => (
+                <option key={m.id} value={m.id}>
+                  {m.label}{m.store_count ? ` · ${m.store_count} store${m.store_count === 1 ? '' : 's'}` : ''}
+                </option>
+              ))}
             </select></label>
         )}
         {dateCol && monthsAvail.length > 0 && (

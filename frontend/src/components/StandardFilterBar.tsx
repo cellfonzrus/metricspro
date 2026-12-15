@@ -29,6 +29,11 @@ import {
   monthNeedsOwnOption, parseSortSelect, sortSelectOptions, sortSelectValue,
 } from '@/lib/standard-filters'
 import { INACTIVE_LABEL, withIncludeInactive } from '@/lib/roster-visibility'
+// WHICH MANAGER'S WORLD (owner directive 2026-12-14) — ONE control for DM / market manager /
+// regional manager, because those are one question asked at three rungs of one tree. The fold is
+// not re-derived here: `lib/manager-filter` is the one home shared with <ReportShell>, so the two
+// bars cannot answer the same pick differently.
+import { applyManagerPick, managerSelectOptions, managerOptionsFrom, type ManagerOption, type ManagerOptionsPayload } from '@/lib/manager-filter'
 
 type OptIn = EntityOption[] | string[] | undefined
 const toOpts = (o: OptIn): EntityOption[] =>
@@ -42,7 +47,7 @@ export type StandardFilterBarProps = {
   onChange: (v: StandardFilterValue) => void
   /** Which core controls to render. Omit market/rep on surfaces where they have no meaning (document the
    *  deviation) — the doctrine allows applying the core set WHERE MEANINGFUL, never substituting it. */
-  show?: { period?: boolean; stores?: boolean; markets?: boolean; reps?: boolean }
+  show?: { period?: boolean; stores?: boolean; markets?: boolean; reps?: boolean; managers?: boolean }
   periodMode?: 'month' | 'range' | 'none'
   /** Month options for month mode (org-scoped, e.g. the periods the data actually has). */
   periods?: string[]
@@ -74,20 +79,27 @@ export type StandardFilterBarProps = {
    *  posture as `sortFields`, because a control that cannot change what is on screen must not be
    *  offered. The page hides the rows itself, through `filterRows`; the bar only holds the switch. */
   inactiveHidden?: number | null
+  /** THE MANAGERS THIS CALLER MAY FILTER BY (owner directive 2026-12-14, §CORE-86). Normally left
+   *  out: when `optionsUrl` is given the bar fetches them with the rest of the roster, already
+   *  bounded by the server. Pass them explicitly only on a surface that already holds them.
+   *  NOTHING DECLARED MEANS NOTHING IDENTIFIED — a tenant with no manager assignments gets no
+   *  control and a note on hover naming the setup step, never a silent empty dropdown. */
+  managerOptions?: ManagerOption[]
   /** Appended module-specific controls (allowed; never replaces the core set). */
   right?: React.ReactNode
   storeLabel?: string
   marketLabel?: string
   repLabel?: string
+  managerLabel?: string
 }
 
 export default function StandardFilterBar({
   value, onChange, show, periodMode = 'month', periods, storeOptions, marketOptions, repOptions,
   optionsUrl, right, storeLabel = 'Stores…', marketLabel = 'Markets…', repLabel = 'People…',
-  cascadeStores, sortFields, inactiveHidden,
+  managerLabel = 'Managers…', cascadeStores, sortFields, inactiveHidden, managerOptions,
 }: StandardFilterBarProps) {
-  const s = { period: true, stores: true, markets: true, reps: true, ...(show || {}) }
-  const [fetched, setFetched] = useState<{ stores?: EntityOption[]; markets?: EntityOption[]; reps?: EntityOption[] }>({})
+  const s = { period: true, stores: true, markets: true, reps: true, managers: true, ...(show || {}) }
+  const [fetched, setFetched] = useState<{ stores?: EntityOption[]; markets?: EntityOption[]; reps?: EntityOption[]; managers?: ManagerOption[] }>({})
 
   // THE OPTIONS FOLLOW THE TICK (owner directive 2026-11-14, §CORE-45). `GET /core/filter-options`
   // is active-only by default now, so without this a user who ticked "Show inactive" would see the
@@ -104,14 +116,35 @@ export default function StandardFilterBar({
       const markets: EntityOption[] = (d.markets || []).map((x: any) => (typeof x === 'string' ? { id: x, label: x } : x))
       const reps: EntityOption[] = (d.reps || []).map((x: any) =>
         typeof x === 'string' ? { id: x, label: x } : { id: x.id ?? x.name, label: x.label ?? x.name, sublabel: x.sublabel ?? x.email ?? undefined })
-      setFetched({ stores, markets, reps })
+      // The managers come from the SAME org-scoped roster call, already bounded by the server to
+      // the stores this caller may read, so the browser never holds a key it may not use.
+      const managers: ManagerOption[] = managerOptionsFrom(d)
+      setFetched({ stores, markets, reps, managers })
     }).catch(() => {})
     return () => { alive = false }
   }, [rosterUrl])
 
+  // EVERY REPORT GETS THE MANAGER CONTROL BY DEFAULT (owner directive 2026-12-14 + the project's
+  // own report rule: the standard filters are present unless a surface cannot answer them). Most
+  // adopters hand the bar a store roster they fetched themselves rather than an `optionsUrl`, so
+  // the manager options are fetched HERE when they were not supplied — otherwise the control would
+  // appear on the handful of pages that happen to use one prop and silently miss the rest, which is
+  // the "left it to chance" the directive forbids. One shared, lookup-cached request per screen.
+  const needManagers = !managerOptions && !optionsUrl
+  useEffect(() => {
+    if (!needManagers) return
+    let alive = true
+    apiCached('/api/v1/core/filter-options', LOOKUP).then((d: ManagerOptionsPayload | null) => {
+      if (alive && d) setFetched(f => ({ ...f, managers: managerOptionsFrom(d) }))
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [needManagers])
+
   const storeOpts = useMemo(() => (storeOptions ? toOpts(storeOptions) : fetched.stores || []), [storeOptions, fetched.stores])
   const marketOpts = useMemo(() => (marketOptions ? toOpts(marketOptions) : fetched.markets || []), [marketOptions, fetched.markets])
   const repOpts = useMemo(() => (repOptions ?? fetched.reps ?? []), [repOptions, fetched.reps])
+  const mgrOpts = useMemo(() => (managerOptions ?? fetched.managers ?? []), [managerOptions, fetched.managers])
+  const mgrSelect = useMemo(() => managerSelectOptions(mgrOpts), [mgrOpts])
 
   const set = (patch: Partial<StandardFilterValue>) => onChange({ ...value, ...patch })
   // A SORT IS NOT A NARROWING, but it IS something the Clear button must be able to undo — otherwise
@@ -151,6 +184,17 @@ export default function StandardFilterBar({
           <label style={lbl}>From <DateField style={sel} value={value.period || ''} onChange={e => set({ period: e.target.value })} aria-label="From date" /></label>
           <label style={lbl}>To <DateField style={sel} value={value.periodTo || ''} onChange={e => set({ periodTo: e.target.value })} aria-label="To date" /></label>
         </>
+      )}
+      {/* MANAGER — first of the WHO controls, because it narrows the two beside it. Picking a
+          manager ticks that manager's stores and people in those pickers (one home:
+          `applyManagerPick`), so the reader can SEE what the filter did instead of inferring it,
+          and every consumer that already honours stores/reps honours this with no change.
+          Rendered only where the tenant has named a manager — nothing declared means nothing
+          identified, never a dropdown with no options in it. */}
+      {s.managers && mgrSelect.length > 0 && (
+        <EntityPicker multi options={mgrSelect} value={value.managers || []}
+          onChange={ids => onChange(applyManagerPick(value, mgrOpts, ids))}
+          placeholder={managerLabel} width={190} ariaLabel="Filter by manager" />
       )}
       {/* Cascade mode wins when a roster-with-market is supplied — market first, then that market's
           stores, both as checkbox dropdowns. `show.markets === false` hides the market control but keeps
@@ -209,7 +253,7 @@ export default function StandardFilterBar({
       {right}
       {active && (
         <button className="btn btn-secondary" style={{ fontSize: 12 }}
-          onClick={() => onChange({ period: periodMode === 'range' ? '' : value.period, periodTo: '', stores: [], markets: [], reps: [], sort: null, showInactive: false })}>
+          onClick={() => onChange({ period: periodMode === 'range' ? '' : value.period, periodTo: '', stores: [], markets: [], reps: [], managers: [], sort: null, showInactive: false })}>
           Clear filters
         </button>
       )}
