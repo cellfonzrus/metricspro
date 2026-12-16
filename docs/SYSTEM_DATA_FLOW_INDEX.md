@@ -317,6 +317,7 @@ Primary code homes:
 | CORE-90 | **Signing in is not qualifying — the cross-tenant persona needs an admin of a tenant** | The access probe's `cross_tenant` persona (§CORE-42) had reported `skipped` on every run since 2026-11-12. On 2026-12-15 its credentials were configured at last and it ran, and the run reported `measured: True` for the first time in the probe's history — on a question the account cannot ask. The account is a full admin of the HOUSE org, and `/api/v1/core/me` answers `user.super_admin: true` for it, because the server's own gate counts a house-org admin as platform authority by the bootstrap rung (`core/router._platform_admin_rungs`, §38.6). Reproduced by hand: `GET /api/v1/core/export-event`, a super-admin-only read, answered that account **200** while a confined rep got **403**. Anything a platform admin reaches in another tenant is correct by design, and anything it is refused is a lockout rather than a boundary — so a clean cross-tenant verdict from it is a FALSE REASSURANCE. The §CORE-53 class in a new direction: there an empty marker set read as clean, here HOLDING A CREDENTIAL read as having asked. Two halves to the fix, because `coverage` had its own copy of the mistake: the standing is now asked of the server's own identity payload before a single request is sent on that persona's behalf, and a persona that SENT nothing no longer reads as having run. The tenant boundary itself held under test: as that admin, a typed `?org_id=` and a foreign `x-active-org` both returned the byte-identical store list. |
 | CORE-91 | **A narrowed report says so on the screen, not only in the exported file** | OWNER ASK 2026-12-15, following his own question of the same afternoon: *"doe sit mean that selecting kashif automatically selected his home store, if that is case then it should not be"*. ★ **IT DID NOT, AND MEASURING SAID SO** ★ — nothing couples a rep pick to a store (`StandardFilterBar` writes only `{ reps }`, `emptyStandardFilter()` starts with no store, and the only writer of stores-from-a-pick is §CORE-86's Manager control, merged the following morning). The store was a SECOND, SEPARATE pick carried over, and it genuinely narrowed: run read-only against production, that rep ALONE reads **30 activations across three stores** (509 Nostrand Ave · 1115 Liberty Ave · 3565 Broadway) where the rep AND the store read **4**. **A rep is not pinned to one store** — the same fact §COMMCALC-121 settled for a plan's store span, asked here of a report's filters. **THE DEFECT THE QUESTION EXPOSED** is one surface earlier than §CORE-85's: the exported FILE now states what produced it, while the SCREEN stated only a DATE narrowing in words and left market, store, person and manager as counts inside dropdowns — so a reader can look at four activations, not notice two pickers are ticked, and take the figure for the month's. **The three states §CORE-85 keeps apart belong to the file**, where a reader has no pickers beside them; on screen the absence of the line and the absence of a tick say the same thing in one glance, so an unnarrowed report says nothing rather than carrying a permanent "Filters: none" that teaches readers to skip the one line that matters. **NOTHING IS RE-DERIVED**: both frames read `describeStandardFilters`, the one home the export footer is built from, so the screen and the file name the same narrowing by construction and a dimension added to the value shape reaches both or neither — only the RENDERING differs (markup in the browser, a bounded sentence server-side, because a file may not assert about itself what only the browser has said). **EACH SURFACE NAMES WHAT IT OWNS**: 18 pages render `<StandardFilterBar>` AND `<ReportShell>` over one value, so the shell names only its own month, day range, pickers and typed clauses (a clause by its column, its operator AND its value — "Amount 100" is three filters depending on the operator) while the FILE still carries the union, having no bar beside it to read. Announced with `role="status"` + `aria-live`, and the shell's own rep/store pickers gained the accessible names they never had. Locked by `harness_export_states_its_filters.py` §(i) — the roster of frames is DERIVED from the accessible name and held EQUAL to a named set, so a third narrowing frame cannot appear silently — proven red four ways. Tests: 14, red before the change. No migration, no money, no permission, no new route. |
 | CORE-93 | **The operator console has a door of its own** | OWNER DIRECTIVE 2026-12-16, asked while reviewing who holds platform authority: *"may be be built a super admin dashboard with its own login rather than a part of main functioning platform and a link from there to log in to whichever tenant is required"*. ★ **MOST OF IT WAS ALREADY BUILT, ON HIS OWN EARLIER DIRECTIVE** ★ — the console that replaces the tenant chrome entirely, its tenant directory and the audited, reason-required, time-boxed link into each company have existed since migration 980 (§22, 2026-09-05). What never existed is the DOOR: being signed into the company application opened the console by typing its address. **And the separation was never cut over** — measured live 2026-12-16, `core.platform_operator_policy` has not changed since the day it was seeded (`legacy_membership_flag_honored: true`, `enforce_scoped_roles: false`, `require_entry_session: false`), so the console was a different-looking window onto the same authority; and **8 active house-org admins hold platform authority, 7 of them only through the bootstrap rung** (§CORE-92, not duplicated here — this builds on it). What makes a re-authentication provable without the password ever reaching this server, why `amr` and not `iat` (a rotated refresh token mints a fresh `iat` with nobody typing anything), why decoding a claim before the provider has validated the token proves nothing, which THREE places were separately proving a password — one of them on the LIVE client, re-issuing the session as a side effect of checking it — and what guarantees that turning this requirement on is never the thing that makes turning it off impossible. |
+| CORE-95 | **The phone is a surface too — a declared rep surface is never desktop-only** | OWNER 2026-12-16: *"nylogistics barcode rscue is not on the app"*, then *"it is on teh desktop not on teh ios ap or android"*. **THE INSTANCE:** barcode rescue (§STOREOPS-12) has been a declared rep tile since 2026-11-20 (§CORE-33.1), the business type has placed it correctly since mig 1136 (a UPS-counter job, not a wireless one), NY LOGISTICS is `ups_store` and rescued five packages on the web the morning this was reported — while the one device the job is actually done on, a phone at the counter with the package in the other hand, had no such screen. ★ **THE CLASS: "what may a store person reach" had TWO answers.** The server declares it once (`app/core/rep_surface.py` + the tenant's `core.tenant_vertical.nav_hidden`); the Expo app held a second, hand-written answer in `mobile/src/modules/registry.ts` whose every entry read `visible: provisioned` — the login exists, therefore show it. A second answer disagrees in BOTH directions, and did: a declared surface was absent from the phone (the report), **and** no mobile module subtracted `nav_hidden` at all, so the business-type placement that is the whole point of mig 1136 stopped at the browser. Neither direction could fail a build. **THE FIX:** the registry DEREFERENCES — each module names the platform address of the same surface (`webPath`) and its `rep_surface` key (`surfaceKey`), and `lib/module-visibility.moduleOffered` is the ONE place both subtractions are applied, with `visibleModules` its one caller. ★ **THE SUBTLETY worth not re-deriving:** the tile-list subtraction asks for a `surfaceKey` FIRST, because a published tile list is exhaustive about surfaces `SURFACES` declares and SILENT about everything else — POS, CRM and the rep's own HR record have no entry there, so reading their absence as a refusal would have taken three working modules off every confined rep's phone on the strength of a question the declaration was never asked. ★ `null` and `[]` are different answers: `/me` carries no `rep_surface` for a manager, and reading that absence as "no tiles" empties their home screen. **THE SCREEN** `mobile/app/(app)/dropoff/index.tsx` is one package at a time where the web takes 25 (what goes wrong on a phone is a photo taken at an angle, which is per-photo and retaken immediately), keys its "check this by eye" on `confirm_required` and never on `source` (§STOREOPS-12.4), carries no look-alike table, never asks for the org-wide `/scans` record, and prints the SERVER's own SVG so a QR label needs no code there. **ONE HOME FOR THE WORDS:** `lib/dropoff-copy.ts` in BOTH packages (mobile cannot import from frontend — the §CORE-77 reason), the reason sentences and the photograph steps the web page used to spell itself. Locked by `harness_mobile_rep_surface_parity.py` (29 checks, 5 negative controls; the two matching rules must agree CHARACTER FOR CHARACTER, every declared tile must have a module or a stated reason, every reason must be non-stale, and every `webPath` must be a page this platform really serves — a typo there makes the subtraction silently never match, the failure mode that looks exactly like working) + 37 mobile unit tests. No migration, no schema change, no money moved. |
 | CORE-94 | **A closed store takes no new entry, and loses none of its past** | OWNER DIRECTIVE 2026-12-16, on two Long Island stores: *"close 103 and 1750 but keep trackling thier commisison without expenses or schdule"*. Two thirds of that already worked: a closed store keeps its IDENTITY so its commission and every past month report in full (§ACCOUNT-04), and scheduling already stops offering it (§CORE-45). ★ **ENTRY did not.** ★ `GET /closing/stores` never looked at the active flag **at all** — it built its option list straight from `storeops.stores` — so a closed store was still offered on the Daily Closing form, and both write endpoints behind it asked nothing either, so the POST was reachable with no picker at all. **THE CLASS: "this store is closed" is one fact, and every surface that acts on it must ask the same question** — §CORE-45 owns the predicate, and what FOLLOWS from it for a WRITE had no home. One home now: `core/store_open_for_entry`, whose `accepts_entry` IS §CORE-45's answer dereferenced, whose `refusal_for` is the single question a caller asks, and whose sentence is delegated into the closing refusal registry exactly as `closing_source.refusal_message` already is. ★ **TWO POSTURES, held as structure because they are how a write gate becomes an outage: UNKNOWN IS NOT CLOSED** (a code the roster does not hold is a feed spelling or an alias, not a closure) **and UNREADABLE IS NOT CLOSED** (an empty index refuses nothing). ★ And the option list **STAMPS, never FILTERS**: fifteen report screens read it to filter past periods, so dropping a closed store would take its money off those reports — the §ACCOUNT-04 mistake from the other direction. The entry form drops them, through the frontend home; the server refuses the write whatever the browser sends. Locked by `harness_store_open_for_entry_lock.py` (19 checks, 7 negative controls, §B deriving the write-path set) + a 30-check cross-tenant proof + 26 unit + 9 integration, red first. No migration, no schema change, no money moved. |
 | CORE-95 | **Which surface a screen belongs to is a fact about the screen, not about who is looking** | OWNER DIRECTIVE 2026-12-16, the morning after §CORE-93 put a door on the operator console: *"console should liv e out side teh main platform"*. The console had replaced the tenant chrome since §22, but **11 of the platform's own screens were still rendering inside the company application** — the company's sidebar, the company's branding, the company's chrome wrapped around `/admin/tenants`, `/admin/billing`, `/admin/pricing`, the platform access log and the control box. The cause is ONE predicate asking the wrong question: `platformOK(entry, user)` asked **who is looking**, so it hid those screens from every tenant admin (right) and kept them in the company application for the one person holding platform authority (wrong). **Which surface a screen belongs to is a fact about THE SCREEN.** `navOffered(entry, surface)` takes no user, cannot reach `super_admin` or `isPlatformAdmin` from inside it, and PARTITIONS every NAV row — each is offered on exactly one surface, never both, never neither; authority is still enforced where it always was. Why the move costs no link, bookmark or permission row (a route group is not part of the URL, so `(platform)/admin/tenants/page.tsx` → `(operator)/admin/tenants/page.tsx` keeps the address and changes only the layout), why the figure is 11 and not the ~25 first estimated (read out of `PLATFORM_ONLY_HREFS`, not counted by eye), and **why four locks crashed the moment a page moved** — each had spelled the page's path itself, and a lock holding its own copy of where a page lives cannot witness the page moving. |
 | STOREOPS-21 | **A salary figure names the people in it, and only a granted reader may open it** | OWNER 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows 6884 … the salaries should have a brakdown if it is clicked on it to get the full details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the loest level, only admin can drill down, the others do not even have the option to click so they feel they are missing out - it shoulud not give them a message that they are not allowed - gate them out as defualt but add option in roles to change"*. "What makes up this store's salary", who may ask it, and the two facts the figure was hiding — hours costed at nothing, and a store no manager covers. |
@@ -28533,6 +28534,7 @@ status word rather than a blank that reads as nil.
 | CORE-93 | core |
 | CORE-94 | core, closing |
 | CORE-95 | core |
+| CORE-96 | core, storeops |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -57391,6 +57393,41 @@ never asked whose person).
 
 ---
 
+### §STOREOPS-12.5. THE RESCUE REACHES THE PHONE IT IS DONE ON (owner 2026-12-16)
+
+*"nylogistics barcode rscue is not on the app ... it is on teh desktop not on teh ios ap or android"*.
+
+The surface had been a declared rep tile since 2026-11-20, the business type had placed it since
+mig 1136, and the web page's own header had said since then that the person who does this is a rep
+"on a phone, standing at the counter, with the package in one hand" — and the phone was the one
+device without it. **Why it could happen at all is §CORE-95**, not this section: the Expo app held a
+second answer to "what may a store person reach" and nothing compared the two. The lock lives there.
+
+What this section owns is the SCREEN, `mobile/app/(app)/dropoff/index.tsx`, and what it refuses to
+re-derive:
+
+| The question | Where it is answered |
+| --- | --- |
+| Which string is this package's reference | the SERVER (`storeops/dropoff_label.py`), off the org's own declarations — the screen renders it |
+| Must a person check this by eye | `confirm_required` on the reading, **never** `source` (the §STOREOPS-12.4 lesson, which the phone would otherwise have repeated from scratch) |
+| Which characters a camera confuses | the server's `ambiguous` marks — the screen MARKS them and never substitutes; it carries no look-alike table |
+| Which code to draw | the server's own SVG, embedded as it came (`dropoff_render.py`), so a label type declared as a QR needs no code on the phone |
+| What to say to the person | `lib/dropoff-copy.ts`, one home per package (§CORE-95) |
+
+Three deliberate differences from the web, each for a reason about the device rather than a
+simplification: **one package at a time** (what goes wrong on a phone is a photo taken at an angle
+under a ceiling light — per-photo, visible at once, retaken at once; a batch of 25 hides that until
+the end, which is right for a desk with a pile of stranded packages and wrong for a counter);
+**quality 0.8 on the capture**, not the 0.5–0.6 the receipt importer uses, because this photograph is
+measured bar by bar and compression smears narrow bars into each other; and **no `/scans`** — the
+org-wide rescue record is a report and a report is a manager's, exactly as `rep_surface` already
+refuses it (§CORE-33.1). `expo-print` prints the sheet; nothing new was added to the backend.
+
+Pure half, provable without a device: `mobile/src/lib/dropoff-reading.ts` (`ambiguousIndexes`,
+`provenanceLine`, `printableRefusal`, `printHtml` — the reference is ESCAPED, because a value a
+person typed is never markup). Client calls: `mobile/src/api/dropoff.ts`, the native twin of the web
+page's four, with no endpoint of its own.
+
 ## §STOREOPS-13. A PRINTED SCHEDULE IS A LINE PER PERSON, NOT A PICTURE OF THE GRID (owner 2026-11-26)
 
 Owner, of the exported week of 2026-11-23: *"the schdule show show line by line which employee is
@@ -72190,3 +72227,128 @@ home for which layout is a route group's shell.
 | Tests | `tests/unit/test_the_console_offers_every_screen_it_owns.py` (6) · `frontend/src/lib/__tests__/the-console-lives-outside-the-platform.test.ts` (6) — both red before the change | |
 
 **No migration, no money, no new route, no permission widened.**
+
+---
+
+## §CORE-96 THE PHONE IS A SURFACE TOO — A DECLARED REP SURFACE IS NEVER DESKTOP-ONLY (owner 2026-12-16)
+
+OWNER: *"nylogistics barcode rscue is not on the app"*, and asked where it worked: *"it is on teh
+desktop not on teh ios ap or android"*.
+
+### §CORE-96.1 The instance, measured before anything was written
+
+Barcode rescue (§STOREOPS-12) was not broken anywhere. Read off production the morning this was
+reported: NY LOGISTICS is vertical `ups_store`; mig 1136 IS applied (`wireless_retail` hides
+`/storeops/dropoff-barcode`, `ups_store` does not); and `storeops.dropoff_label_scan` held **five NY
+LOGISTICS rescues in the previous hour**, all of them from the web. The surface had been a declared
+rep tile since 2026-11-20 (§CORE-33.1) and the web page's own header had said since then that the
+person doing this is a rep *"on a phone, standing at the counter, with the package in one hand"*.
+
+The phone was the one device without it. **Nothing was mis-declared; the declaration never reached
+the app.**
+
+### §CORE-96.2 THE CLASS — "what may a store person reach" had TWO answers
+
+The server declares it ONCE: `app/core/rep_surface.py` says which surfaces belong to an individual
+contributor, and the tenant's declared business type (`core.tenant_vertical.nav_hidden`, mig 1136)
+says which of them this kind of business does at all. The web dereferences both (`lib/rbac`
+`verticalOK` / `repPageAllowed`).
+
+`mobile/src/modules/registry.ts` was a **second, hand-written answer**, and every entry in it read
+`visible: provisioned` — the login exists, therefore show it. A second answer is free to disagree
+with the first in **both** directions, and did:
+
+| Direction | What it looked like |
+| --- | --- |
+| A declared surface ABSENT from the phone | the reported defect — barcode rescue, declared, placed, in daily use, and unreachable on the device it is performed on |
+| A surface the business type HIDES still OFFERED by the phone | the sibling found in the same pass: **no mobile module subtracted `nav_hidden` at all**, so the business-type placement that is the whole point of mig 1136 stopped at the browser |
+
+Neither direction could fail a build, because nothing compared the two answers.
+
+### §CORE-96.3 The fix — the registry dereferences, and decides nothing
+
+Every module names the platform address of the same surface (`ModuleDef.webPath`) and, where it is
+one, the `rep_surface` key (`ModuleDef.surfaceKey`). **One home**,
+`mobile/src/lib/module-visibility.ts`:
+
+| Function | Answers |
+| --- | --- |
+| `hiddenByBusinessType(href, navHidden)` | the tenant's declared business type — applies to EVERY viewer, manager included, because what kind of business this is was never a question about a role |
+| `navHiddenOf(me)` / `repSurfaceTiles(me)` | the two facts off `/core/me`, read and never re-derived |
+| `moduleOffered(m, me)` | the whole decision, and `visibleModules` is its one caller |
+
+No tenant, role or vertical key is spelled in the app (RULE TWO). What the phone DOES keep is the
+matching rule itself — it can run a bundle older than the server, the §CORE-26 reason — so the rule
+is mirrored from `frontend/src/lib/rbac.hrefHiddenByVertical` and the lock compares the two function
+bodies **character for character**.
+
+### §CORE-96.4 ★ The two subtleties worth not re-deriving
+
+**The tile-list subtraction asks for a `surfaceKey` FIRST.** A published tile list is exhaustive
+about the surfaces `SURFACES` declares and **silent about everything else**. POS, CRM and the rep's
+own HR record have no entry there at all — they are native modules with no web twin surface — so
+reading their absence from a tile list as a *refusal* would have taken three working modules off
+every confined rep's phone on the strength of a question the declaration was never asked. Absence of
+a key means "not covered here", never "refused here"; each is still gated at its own route.
+
+**`null` and `[]` are different answers.** `/me` carries no `rep_surface` at all for a viewer who is
+neither confined nor landed — every manager — so reading that absence as "no tiles" would empty
+their home screen. Only a payload carrying a tiles ARRAY is treated as an answer.
+
+### §CORE-96.5 The screen, and the three deliberate differences from the web
+
+`mobile/app/(app)/dropoff/index.tsx` — see §STOREOPS-12.5 for what it refuses to re-derive. The
+differences are about the DEVICE, not simplifications: **one package at a time** (what goes wrong on
+a phone is a photo taken at an angle under a ceiling light, which is per-photo and retaken at once; a
+batch of 25 hides that until the end, which is right for a desk and wrong for a counter);
+**capture quality 0.8** rather than the receipt importer's 0.5–0.6, because this photograph is
+measured bar by bar and compression smears narrow bars together; and **no `/scans`**, the org-wide
+rescue record being a report and a report a manager's, exactly as `rep_surface` already refuses.
+
+### §CORE-96.6 One home for the words
+
+The reason sentences (the server's reason CODES translated for a store person) and the photograph
+steps were spelled in the web page. A copy of a sentence is a future divergence the same way a copy
+of a rate is, so they moved to `lib/dropoff-copy.ts` — **in both packages**, because `mobile/` is a
+separate npm package with no monorepo resolution, the same reason `lib/auth-copy.ts` exists in both
+(§CORE-77). The lock asserts the two files agree string for string, and that the web page no longer
+holds its own.
+
+### §CORE-96.7 The duplicate check
+
+**Nothing new was built on the server.** The screen calls the same endpoints the web page calls
+(`…/read`, `…/profiles`, `…/barcode`); no new table, no new report, no new resolution, no migration.
+`mobile/src/api/dropoff.ts` is their native twin and nothing more. What was EXTENDED is the registry,
+which became a dereference of a declaration that already existed.
+
+### §CORE-96.8 The lock
+
+`backend/harness_mobile_rep_surface_parity.py` (29 checks, 5 negative controls, stdlib, DB-free),
+wired into `org-scope-guard.yml` beside the other employee-reach gates, **with the mobile and
+frontend paths added to that workflow's filters** — without them the lock could only fire on a
+backend change, which is the one place this drift never starts. It fails the build when: a declared
+rep tile has neither a mobile module nor a stated reason (`NOT_ON_THE_PHONE`); a reason is stale or
+thin; a module's `webPath` is not a page this platform serves (**a typo there makes the subtraction
+silently never match — the failure mode that looks exactly like working**); `visibleModules` stops
+dereferencing `moduleOffered`; the registry re-derives either subtraction; a second copy of the
+matching rule appears; the two rules' bodies diverge; or the two halves of the screen copy disagree.
+**Mutation-proved:** deleting the `dropoff` module reddens A1 and A1b.
+
+Depends on: §CORE-33 / §CORE-33.1 (the declaration and the rescue's grant to reps), §CORE-33.7 +
+mig 1136 (rep tiles follow the business type), §STOREOPS-12 / §STOREOPS-12.4 / §STOREOPS-12.5 (the
+rescue itself), §CORE-26 and §CORE-77 (why the phone keeps a promise of its own, twice).
+Neighbours: §CORE-56 (the tiled landing — the same question on the web), §CORE-29 (which code the app
+is running at all).
+
+Files: `mobile/src/lib/module-visibility.ts` (**new**),
+`mobile/src/lib/module-visibility.test.ts` (**new**),
+`mobile/src/lib/dropoff-reading.ts` (**new**),
+`mobile/src/lib/dropoff-reading.test.ts` (**new**),
+`mobile/src/lib/dropoff-copy.ts` (**new**), `mobile/src/api/dropoff.ts` (**new**),
+`mobile/app/(app)/dropoff/index.tsx` (**new**), `mobile/src/modules/registry.ts`,
+`mobile/src/api/core.ts`, `frontend/src/lib/dropoff-copy.ts` (**new**),
+`frontend/src/app/(platform)/storeops/dropoff-barcode/page.tsx`,
+`backend/harness_mobile_rep_surface_parity.py` (**new**), `.github/workflows/org-scope-guard.yml`.
+
+**No migration, no schema change, no money moved** — a screen was added where a declaration already
+said one belonged.

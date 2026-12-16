@@ -9,6 +9,7 @@ import StandardFilterBar from '@/components/StandardFilterBar'
 import { SortableTh, useTableSort } from '@/components/SortableTh'
 import { FixItNotice, useFixGuide } from '@/lib/fix-it'
 import { emptyStandardFilter, filterRows, optionsFromRows, type StandardFilterValue } from '@/lib/standard-filters'
+import { PHOTO_STEPS, REASONS } from '@/lib/dropoff-copy'
 
 // DROP-OFF BARCODE RESCUE (index §STOREOPS-12, mig 1127).
 //
@@ -115,43 +116,11 @@ function errText(e: unknown): string {
   return String(e)
 }
 
-// What each reason means in words a store person can act on. The platform never prints a reason
-// code at somebody holding a package.
-const REASONS: Record<string, string> = {
-  // WRITTEN FOR WHOEVER IS READING IT, which after 2026-11-20 includes a sales rep who CANNOT add
-  // one — declaring a label type is an admin act (§CORE-33.1). The old wording told them to "add
-  // one below", which is a dead end dressed as an instruction, and a dead end is the thing
-  // §CORE-39 exists to stop. It now names the two ways that work for everybody and points at the
-  // notice further down, which already asks the SERVER whether this viewer may close the gap and
-  // offers to ask whoever can. One string, no role test on the page, right for both readers.
-  no_label_types_declared:
-    'The printed text could not be matched, because no label types have been set up for your company yet. Reading the barcode in the photo still works, and so does typing the reference in by hand — and there is a note further down about getting this set up.',
-  no_reference_matched_a_declared_label_type:
-    'Nothing on this photo matched the label types set up for your company.',
-  nothing_readable: 'Nothing readable on this photo — check it shows the barcode or the reference line.',
-  // AN UNREAD PHOTO IS NOT AN EMPTY ONE. Said separately from `nothing_readable` because the two
-  // ask different things of the reader: one means take a better photograph, the other means do not
-  // bother — nobody looked. Printing the first when the second is true sends a store back to
-  // re-shoot a label that was never going to be read (2026-11-20). The server decides which it is,
-  // in ONE place (`dropoff_label_api.unread_reason`); this page only names them.
-  // THREE DIFFERENT THINGS, said differently (2026-11-28). This used to be one sentence ending
-  // "tell your manager the photo reading is not switched on" — and it was shown six times to a rep
-  // whose company HAD it switched on, while the real cause was a defect in the platform's own
-  // gate. A fault reported as a setting sends the store to change something that is already right.
-  // Which one it is comes from the SERVER (`dropoff_label_api.unread_reason`); this page only names
-  // them, and every branch ends with the thing that always works: type the reference in.
-  text_read_did_not_run:
-    'The barcode could not be read, and the printed-character read could not run on this photo — so this is not a problem with your photograph, and nothing on your side needs changing. The platform has recorded why. Type the reference in by hand to carry on.',
-  photo_format_not_readable:
-    'The barcode could not be read, and this photo is in a format the text reader cannot open — phones often save photos as HEIC. Type the reference in by hand to carry on, or set the camera to save photos as JPEG and take it again.',
-  photo_too_large:
-    'The barcode could not be read, and this photo is too large to read text from. Type the reference in by hand to carry on, or take the photo closer in so the file is smaller.',
-  text_read_not_enabled:
-    'The barcode could not be read, and reading the printed characters is not switched on for your company — so there is nothing wrong with your photograph. Type the reference in by hand to carry on.',
-  text_read_limit_reached:
-    "The barcode could not be read, and today's allowance for reading printed characters has been used up. Type the reference in by hand to carry on — photo reading works again later.",
-  not_read_yet: 'Not read — the batch ran out of time. Send this one again on its own.',
-}
+// WHAT EACH REASON MEANS, and what to do before the shutter, both dereferenced from ONE home
+// (`@/lib/dropoff-copy`) rather than written out here. They were written out here until 2026-12-16,
+// when the phone gained the same screen (§CORE-96) and a copy of these sentences would have been a
+// second translation of the server's reason codes, free to drift from this one. The platform never
+// prints a reason code at somebody holding a package, on either surface.
 
 export default function DropoffBarcodePage() {
   // THE declaration's answer, served by /me. `confined` is true for an individual contributor and
@@ -427,12 +396,10 @@ export default function DropoffBarcodePage() {
         <h2 style={h2}>1. Photograph the labels</h2>
         <p style={{ margin: '0 0 8px', fontSize: 14 }}><b>With the package in your hand:</b></p>
         <ol className="dbr-steps">
-          <li>Put the package on the counter with the label facing up, and smooth the label flat if it is creased or curled.</li>
-          <li>Stand so the ceiling light is <b>behind you</b>, not bouncing off the label. Glare across the barcode is the most common reason a photo cannot be read.</li>
-          <li>Hold the phone <b>square to the label</b>, not at an angle, and fill the frame with it. Both the barcode and the line of printed characters need to be in the shot.</li>
-          <li>Tap the screen to focus, wait until it looks sharp, then take the photo. One package per photo is best — several labels laid out flat in one photo works too.</li>
-          <li>Do every stranded package, then press <b>Take photos of the labels</b> and pick them all at once. Up to 25 in one go.</li>
-          <li>On the next step, <b>read each reference against the label</b> before you print. A highlighted character is one a camera often gets wrong.</li>
+          {/* FROM THE ONE HOME, so the words a rep reads before taking the photograph are the same
+              words on the phone. Emphasis is this surface's to add and is deliberately not in the
+              shared strings. */}
+          {PHOTO_STEPS.map((step, n) => <li key={n}>{step}</li>)}
         </ol>
         <label className="dbr-shoot">
           📷 Take photos of the labels
