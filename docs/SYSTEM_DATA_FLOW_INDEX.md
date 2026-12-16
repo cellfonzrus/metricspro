@@ -315,7 +315,8 @@ Primary code homes:
 | CORE-90 | **Signing in is not qualifying — the cross-tenant persona needs an admin of a tenant** | The access probe's `cross_tenant` persona (§CORE-42) had reported `skipped` on every run since 2026-11-12. On 2026-12-15 its credentials were configured at last and it ran, and the run reported `measured: True` for the first time in the probe's history — on a question the account cannot ask. The account is a full admin of the HOUSE org, and `/api/v1/core/me` answers `user.super_admin: true` for it, because the server's own gate counts a house-org admin as platform authority by the bootstrap rung (`core/router._platform_admin_rungs`, §38.6). Reproduced by hand: `GET /api/v1/core/export-event`, a super-admin-only read, answered that account **200** while a confined rep got **403**. Anything a platform admin reaches in another tenant is correct by design, and anything it is refused is a lockout rather than a boundary — so a clean cross-tenant verdict from it is a FALSE REASSURANCE. The §CORE-53 class in a new direction: there an empty marker set read as clean, here HOLDING A CREDENTIAL read as having asked. Two halves to the fix, because `coverage` had its own copy of the mistake: the standing is now asked of the server's own identity payload before a single request is sent on that persona's behalf, and a persona that SENT nothing no longer reads as having run. The tenant boundary itself held under test: as that admin, a typed `?org_id=` and a foreign `x-active-org` both returned the byte-identical store list. |
 | CORE-91 | **A narrowed report says so on the screen, not only in the exported file** | OWNER ASK 2026-12-15, following his own question of the same afternoon: *"doe sit mean that selecting kashif automatically selected his home store, if that is case then it should not be"*. ★ **IT DID NOT, AND MEASURING SAID SO** ★ — nothing couples a rep pick to a store (`StandardFilterBar` writes only `{ reps }`, `emptyStandardFilter()` starts with no store, and the only writer of stores-from-a-pick is §CORE-86's Manager control, merged the following morning). The store was a SECOND, SEPARATE pick carried over, and it genuinely narrowed: run read-only against production, that rep ALONE reads **30 activations across three stores** (509 Nostrand Ave · 1115 Liberty Ave · 3565 Broadway) where the rep AND the store read **4**. **A rep is not pinned to one store** — the same fact §COMMCALC-121 settled for a plan's store span, asked here of a report's filters. **THE DEFECT THE QUESTION EXPOSED** is one surface earlier than §CORE-85's: the exported FILE now states what produced it, while the SCREEN stated only a DATE narrowing in words and left market, store, person and manager as counts inside dropdowns — so a reader can look at four activations, not notice two pickers are ticked, and take the figure for the month's. **The three states §CORE-85 keeps apart belong to the file**, where a reader has no pickers beside them; on screen the absence of the line and the absence of a tick say the same thing in one glance, so an unnarrowed report says nothing rather than carrying a permanent "Filters: none" that teaches readers to skip the one line that matters. **NOTHING IS RE-DERIVED**: both frames read `describeStandardFilters`, the one home the export footer is built from, so the screen and the file name the same narrowing by construction and a dimension added to the value shape reaches both or neither — only the RENDERING differs (markup in the browser, a bounded sentence server-side, because a file may not assert about itself what only the browser has said). **EACH SURFACE NAMES WHAT IT OWNS**: 18 pages render `<StandardFilterBar>` AND `<ReportShell>` over one value, so the shell names only its own month, day range, pickers and typed clauses (a clause by its column, its operator AND its value — "Amount 100" is three filters depending on the operator) while the FILE still carries the union, having no bar beside it to read. Announced with `role="status"` + `aria-live`, and the shell's own rep/store pickers gained the accessible names they never had. Locked by `harness_export_states_its_filters.py` §(i) — the roster of frames is DERIVED from the accessible name and held EQUAL to a named set, so a third narrowing frame cannot appear silently — proven red four ways. Tests: 14, red before the change. No migration, no money, no permission, no new route. |
 | CORE-93 | **The operator console has a door of its own** | OWNER DIRECTIVE 2026-12-16, asked while reviewing who holds platform authority: *"may be be built a super admin dashboard with its own login rather than a part of main functioning platform and a link from there to log in to whichever tenant is required"*. ★ **MOST OF IT WAS ALREADY BUILT, ON HIS OWN EARLIER DIRECTIVE** ★ — the console that replaces the tenant chrome entirely, its tenant directory and the audited, reason-required, time-boxed link into each company have existed since migration 980 (§22, 2026-09-05). What never existed is the DOOR: being signed into the company application opened the console by typing its address. **And the separation was never cut over** — measured live 2026-12-16, `core.platform_operator_policy` has not changed since the day it was seeded (`legacy_membership_flag_honored: true`, `enforce_scoped_roles: false`, `require_entry_session: false`), so the console was a different-looking window onto the same authority; and **8 active house-org admins hold platform authority, 7 of them only through the bootstrap rung** (§CORE-92, not duplicated here — this builds on it). What makes a re-authentication provable without the password ever reaching this server, why `amr` and not `iat` (a rotated refresh token mints a fresh `iat` with nobody typing anything), why decoding a claim before the provider has validated the token proves nothing, which THREE places were separately proving a password — one of them on the LIVE client, re-issuing the session as a side effect of checking it — and what guarantees that turning this requirement on is never the thing that makes turning it off impossible. |
-| CORE-94 | **Which surface a screen belongs to is a fact about the screen, not about who is looking** | OWNER DIRECTIVE 2026-12-16, the morning after §CORE-93 put a door on the operator console: *"console should liv e out side teh main platform"*. The console had replaced the tenant chrome since §22, but **11 of the platform's own screens were still rendering inside the company application** — the company's sidebar, the company's branding, the company's chrome wrapped around `/admin/tenants`, `/admin/billing`, `/admin/pricing`, the platform access log and the control box. The cause is ONE predicate asking the wrong question: `platformOK(entry, user)` asked **who is looking**, so it hid those screens from every tenant admin (right) and kept them in the company application for the one person holding platform authority (wrong). **Which surface a screen belongs to is a fact about THE SCREEN.** `navOffered(entry, surface)` takes no user, cannot reach `super_admin` or `isPlatformAdmin` from inside it, and PARTITIONS every NAV row — each is offered on exactly one surface, never both, never neither; authority is still enforced where it always was. Why the move costs no link, bookmark or permission row (a route group is not part of the URL, so `(platform)/admin/tenants/page.tsx` → `(operator)/admin/tenants/page.tsx` keeps the address and changes only the layout), why the figure is 11 and not the ~25 first estimated (read out of `PLATFORM_ONLY_HREFS`, not counted by eye), and **why four locks crashed the moment a page moved** — each had spelled the page's path itself, and a lock holding its own copy of where a page lives cannot witness the page moving. |
+| CORE-94 | **A closed store takes no new entry, and loses none of its past** | OWNER DIRECTIVE 2026-12-16, on two Long Island stores: *"close 103 and 1750 but keep trackling thier commisison without expenses or schdule"*. Two thirds of that already worked: a closed store keeps its IDENTITY so its commission and every past month report in full (§ACCOUNT-04), and scheduling already stops offering it (§CORE-45). ★ **ENTRY did not.** ★ `GET /closing/stores` never looked at the active flag **at all** — it built its option list straight from `storeops.stores` — so a closed store was still offered on the Daily Closing form, and both write endpoints behind it asked nothing either, so the POST was reachable with no picker at all. **THE CLASS: "this store is closed" is one fact, and every surface that acts on it must ask the same question** — §CORE-45 owns the predicate, and what FOLLOWS from it for a WRITE had no home. One home now: `core/store_open_for_entry`, whose `accepts_entry` IS §CORE-45's answer dereferenced, whose `refusal_for` is the single question a caller asks, and whose sentence is delegated into the closing refusal registry exactly as `closing_source.refusal_message` already is. ★ **TWO POSTURES, held as structure because they are how a write gate becomes an outage: UNKNOWN IS NOT CLOSED** (a code the roster does not hold is a feed spelling or an alias, not a closure) **and UNREADABLE IS NOT CLOSED** (an empty index refuses nothing). ★ And the option list **STAMPS, never FILTERS**: fifteen report screens read it to filter past periods, so dropping a closed store would take its money off those reports — the §ACCOUNT-04 mistake from the other direction. The entry form drops them, through the frontend home; the server refuses the write whatever the browser sends. Locked by `harness_store_open_for_entry_lock.py` (19 checks, 7 negative controls, §B deriving the write-path set) + a 30-check cross-tenant proof + 26 unit + 9 integration, red first. No migration, no schema change, no money moved. |
+| CORE-95 | **Which surface a screen belongs to is a fact about the screen, not about who is looking** | OWNER DIRECTIVE 2026-12-16, the morning after §CORE-93 put a door on the operator console: *"console should liv e out side teh main platform"*. The console had replaced the tenant chrome since §22, but **11 of the platform's own screens were still rendering inside the company application** — the company's sidebar, the company's branding, the company's chrome wrapped around `/admin/tenants`, `/admin/billing`, `/admin/pricing`, the platform access log and the control box. The cause is ONE predicate asking the wrong question: `platformOK(entry, user)` asked **who is looking**, so it hid those screens from every tenant admin (right) and kept them in the company application for the one person holding platform authority (wrong). **Which surface a screen belongs to is a fact about THE SCREEN.** `navOffered(entry, surface)` takes no user, cannot reach `super_admin` or `isPlatformAdmin` from inside it, and PARTITIONS every NAV row — each is offered on exactly one surface, never both, never neither; authority is still enforced where it always was. Why the move costs no link, bookmark or permission row (a route group is not part of the URL, so `(platform)/admin/tenants/page.tsx` → `(operator)/admin/tenants/page.tsx` keeps the address and changes only the layout), why the figure is 11 and not the ~25 first estimated (read out of `PLATFORM_ONLY_HREFS`, not counted by eye), and **why four locks crashed the moment a page moved** — each had spelled the page's path itself, and a lock holding its own copy of where a page lives cannot witness the page moving. |
 | STOREOPS-21 | **A salary figure names the people in it, and only a granted reader may open it** | OWNER 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows 6884 … the salaries should have a brakdown if it is clicked on it to get the full details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the loest level, only admin can drill down, the others do not even have the option to click so they feel they are missing out - it shoulud not give them a message that they are not allowed - gate them out as defualt but add option in roles to change"*. "What makes up this store's salary", who may ask it, and the two facts the figure was hiding — hours costed at nothing, and a store no manager covers. |
 | CORE-92 | **A bootstrap rung is for when there is nobody else** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-15, while wiring the `cross_tenant` persona the owner had just supplied credentials for. `GET /core/me` answered `super_admin: true` for a tenant admin that appeared in NEITHER audit surface — not `GET /core/super-admins`, not the operator roster — and that contradiction is the find. `_require_super_admin` reads TWO rungs through `_platform_admin_rungs`: the `app_users.super_admin` flag, and **any admin of the HOUSE org**, the latter written as a bootstrap *"so the very first operator is never locked out before the flag is seeded"*. **Nothing ever asked whether it had since been seeded.** A rung justified by an ABSENCE that is never conditional on that absence is not a bootstrap, it is a permanent grant. **MEASURED ON PRODUCTION, read-only, the same day:** **8 active `admin` logins in the house org**, each holding every platform capability; `GET /core/super-admins`, whose own docstring calls it *"the audit surface for who holds the keys"*, listed **1** of them, because it reads the `super_admin` COLUMN and nothing else — **a holder no screen can name cannot be revoked**, which is why eight of them went unnoticed; the operator registry held 1 record and the legacy list 1 row, so the bootstrap's own premise was false twice over. ★ **THE TENANT BOUNDARY ITSELF HELD, and the two answers are the class** ★: `tenant_middleware._resolve_identity` computes `super_admin` from the COLUMN alone, so the house rung never bought the no-rewrite branch — sent as that admin, `?org_id=` and `X-Active-Org:` naming another tenant both came back with its own org and no foreign marker. So `/me` and every `_require_super_admin` gate said platform-wide while the middleware said tenant-scoped: **one fact, two answers**. **THE ESCALATION, code-proved and deliberately NOT SENT** (it is a production write): `POST /core/super-admins` is gated by this rung, so a house-org admin can mint or elevate a true `super_admin` — and THAT flag the middleware does honour, so the rung sat one write away from a real cross-tenant bypass. **THE FIX.** Pure `operator.house_bootstrap_decision(legacy_flag_holders=, active_registry_operators=)` — both REQUIRED keywords — retires the rung the moment anybody holds authority by a rung a screen can NAME, and ★ NO LOCKOUT ★ **keeps it when the census cannot be read or believed** (None, a string, a negative, a bool), because stranding the owner outside their own platform is a defect of equal weight; `_platform_authority_census` reads a RAISE as unknown, never as zero, and is cached 60s for `/me`'s hot path. `_platform_admin_rungs` now takes the client as a REQUIRED argument — a caller that cannot ask the platform must not be able to answer for it — and **the keys list names every holder with the rung they are in by**, riders included while that rung is live, plus the rung's own live/why. **THE SIBLING**, found by this change's own lock: `commcalc/router._menu_gate_caller` re-derived the shape inline, so the tile-layout gate kept granting a rung that had retired; it dereferences the one home now. Locks: `harness_platform_authority_rungs.py` (34, with 6 negative controls) · `harness_super_admin_toolbox.py` §H (the call text, repaired for the new signature, expectation untouched). Tests: `tests/unit/test_a_bootstrap_rung_retires_when_it_is_not_needed.py` (15) · `tests/integration/test_who_holds_the_platform_keys.py` (10, red before the code, and re-proved red by disarming the subtraction). No migration, no schema change, no money moved. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
@@ -28509,7 +28510,8 @@ status word rather than a blank that reads as nil.
 | STOREOPS-21 | storeops, account, commcalc |
 | CORE-92 | core, commcalc |
 | CORE-93 | core |
-| CORE-94 | core |
+| CORE-94 | core, closing |
+| CORE-95 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -69283,6 +69285,38 @@ declaration, and an as-of date is required) § §COMMCALC-125 (the product vocab
 Xfinity refill-versus-sale measurement) § §6190 (the installment ladder, a different fact with a
 similar name) § §CORE-13 (a migration grants what it creates).
 
+### Part five · A LIST THAT SHOWS ITS TOP FEW MUST SAY SO (owner report 2026-12-16)
+
+Owner, verbatim: *"it shows rep all but i cannot scroll or pull up all reps"*. Executive MTD's rep list
+was `rows.slice(0, 8)` — **no sentence saying so and no control to open it** — directly beneath a filter
+bar reading `Rep · All`. The screen claimed every rep and drew eight, and there was nothing to scroll
+because the other rows were never rendered. `/core/filter-options` was never the limit (it reads the
+roster at `.limit(10000)`): the cut was entirely on the screen.
+
+**THE CLASS:** a surface may show a slice of a list, but never SILENTLY — a reader cannot tell a short
+list from a cut one, and "the top 8" is the wrong answer to *"how did everyone do"*. One home
+`mobile/src/lib/row-cap.ts` (`capRows` / `moreLabel`, pure) declares the cut, carries the WHOLE list's
+count and the cap itself, and `mobile/src/components/ShowAll.tsx` draws the control — or nothing at all
+when there is nothing to open, because a button that does nothing reads as broken.
+
+- **The sibling was fixed in the same change:** the commission dashboard cut its list at 12. Its
+  sentence was already honest; what it lacked was the way to open it.
+- **The bar is scaled against the LIST's leader, not the visible slice's**, so no row's bar changes
+  length when the list opens — the §CORE-85.7 posture, one grain answering one way.
+- **Sorted whole, THEN cut**, so opening the list appends in the same order rather than re-ordering
+  what the reader is already looking at.
+- **The picker sheet now takes three quarters of the screen** instead of a fixed 360px: with hundreds
+  of reps, an eight-row window read as a list with no more in it. Its title carries the option count.
+- **A search box was NOT added**: matching a typed name needs the accent fold that
+  `frontend/src/lib/store-market.ts` mirrors from `account.store_identity.fold_accents`, and a third
+  copy of that vocabulary is the defect the house rules forbid. Offered to the owner instead.
+
+**Locked** by `mobile/src/lib/row-cap.test.ts` **§SWEEP** (14 checks): it reads every file under
+`mobile/app/(app)/dashboards/` and fails the build on a raw `.slice(0, N)`, on a declared excuse that no
+longer slices (so the list can only shrink), and if either reported screen stops dereferencing the home.
+One excuse is declared in writing — `me.tsx`, a single rep's own reminders, which hide nobody. Proven
+non-vacuous by planting the cut back (1 red).
+
 ## §COMMCALC-124 A TARGET IS REACHED BY DECLARED ITEMS ONLY — the pay simulator read backwards (owner directive 2026-12-14)
 
 Owner, verbatim: *"teh what if screen is meant for the sales rep see how much commission they make, if
@@ -70104,6 +70138,42 @@ question about the stored addresses, and the sweep already reports each failure 
   That drift is REFUSED and named, never cached, and the operator's escape hatch is the manual Place
   ID the Setup page already offers.
 
+### §STOREOPS-20.5 THE DRIFT GUARD WAS BLIND TO A NUMBER THAT WAS THERE (found live 2026-12-16)
+
+The owner supplied his own location list on 2026-12-16 and the full street/city/state/ZIP went onto
+twenty-two house roster rows. The very next resolution exposed the sibling defect: `B-3565`
+("3565 Broadway, New York, NY 10031") was matched to **"Broadway Wireless", inside Key Beverage and
+Liquor, 6542 Broadway Ave, Cleveland, OH 44105** — a real wireless shop 460 miles away — and its 4.9
+over 111 reviews was cached as this store's and printed on the Reviews page as its own figure.
+
+`wrong_street_number` exists to refuse exactly that and did not fire. `street_number` read the number
+at the **start** of the string, and Google had put a prose prefix (`inside <venue>, `) in front of
+the street line, so the `6542` was invisible and the comparison was skipped.
+
+★ **THE CLASS: "the street number of an address" is not "the number the string starts with."** A
+formatted address is a comma-separated list of parts and the street line is whichever part BEGINS
+with a number — not necessarily the first. ★ And the guard **fails open** by design (no number on
+either side means no comparison to make), so being blind is indistinguishable from agreeing: a check
+that cannot see its subject reports the same answer as a check that approves of it.
+
+The repair walks the parts and answers from the first one that begins with a bare number, which also
+keeps the ZIP out of the answer (`NY 11208` does not begin with a digit) and skips a part naming a
+unit rather than a door (`Suite 200`, `Unit A`, `2nd Floor`). It is strictly more protective: the
+guard now fires in cases where it previously could not, and never permits less than before. Note
+that the founding example in the function's own docstring — `WIRELESS WORLD, 113-03 Liberty Ave` —
+was itself only caught because Google happened to lead with the number that day.
+
+Proved by section **J** of `harness_people_google_reviews.py` (14 checks, 6 red before the repair),
+9 unit cases and 4 integration tests that monkeypatch `requests.post` one layer below the sweep
+tests, run the REAL `text_search_place`, and assert that the Cleveland payload production actually
+received leaves `google_review_store` and `google_review_snapshot` empty — with a positive control
+proving the honest answer is still cached.
+
+**The live row was DATA and was repaired as data:** `B-3565`'s cached place was cleared so the next
+sweep re-resolves it from the complete address, and the owner was told his 4.9 was Ohio's. `B-1710`
+(`Total Wireless`, 1710 W 4th St Unit A, Wilmington DE) was checked and is the right door under a
+different listing name, and is left alone.
+
 #### §16–18 CROSS-REFERENCES
 
 Depends on: §ACCOUNT-01 (the code→address map and its fold), §64 (store identity, the placeholder
@@ -70120,6 +70190,9 @@ Files: `backend/app/modules/account/store_postal_address.py` (**new**),
 `backend/harness_store_postal_address_lock.py` (**new**),
 `backend/tests/unit/test_a_store_address_has_one_home.py` (**new**),
 `backend/tests/integration/test_the_sweep_places_a_store_the_mapping_declares.py` (**new**),
+`backend/harness_people_google_reviews.py` (§J, §STOREOPS-20.5),
+`backend/tests/unit/test_the_street_number_an_address_states.py` (**new**, §STOREOPS-20.5),
+`backend/tests/integration/test_a_drifted_google_match_is_refused.py` (**new**, §STOREOPS-20.5),
 `frontend/src/app/(platform)/storeops/reviews/config/page.tsx`, `.github/workflows/tests.yml`,
 `docs/CI_GATES.md`, `docs/SYSTEM_DATA_FLOW_INDEX.md`.
 
@@ -70588,6 +70661,66 @@ fails the build*. **Tests:** `tests/unit/test_a_salary_figure_names_its_people.p
 `tests/integration/test_a_salary_figure_drills_to_its_people.py` (15, two tenant key-space shapes and
 a tenant that declared nothing), `frontend/src/lib/__tests__/salary-drill-affordance.test.ts` (6) —
 every one red before the code. No migration, no schema change, no money moved.
+
+### §STOREOPS-21.7 THE DRILL IS ABOUT THE FIGURE THAT WAS CLICKED (owner report 2026-12-16)
+
+OWNER, verbatim: *"the salary break is giving the break up aof all salries , only the break up is
+required for the store it was clicked for"*.
+
+**THE CLASS.** §STOREOPS-21 taught two builders WHICH lines drill (`coa.PEOPLE_DRILL_LINES`) and
+said nothing about **what a given figure is a figure OF**. A P&L narrowed by its store/market filter,
+or read under a `store:` / `company:` scope, therefore rendered that slice's own wages and asked the
+drill-down about **nothing** — which this endpoint reads, correctly, as the company drill. So the
+reader was handed the estate's entire payroll as the answer to a question about one store.
+***THE SUBJECT IS NO MORE GUESSABLE FROM A LINE KEY THAN THE AFFORDANCE WAS; THE BUILDER THAT
+NARROWED THE FIGURE IS THE ONLY THING THAT KNOWS IT, AND IT NOW SAYS SO ON THE LINE.***
+
+- **`engine._assemble`** stamps `drill_stores = sorted(stores_in_scope)` on a `people_drill` line —
+  the SAME set `_scoped` just summed the amount from, so the subject cannot disagree with the figure.
+  **Consolidated stamps nothing**: `stores_in_scope is None` means *every* store, and an empty list
+  would mean *these zero stores* — a different claim, and the one that answers a company figure with
+  no rows at all.
+- **`statement_filter.aggregate(..., drill_stores=)`** stamps the stores the filter BOUND;
+  `filtered_statement` hands it `matched_addrs`, the very set whose snapshots it summed.
+- **`GET /account/labour-breakdown?stores=&stores=`** takes the SET (repeated params — a canonical
+  address carries commas, so any separator would eventually split one store in two). `store=` stays
+  for the per-store detail row, which has only ever been one. **A blank entry is dropped, never
+  widened**: a page that sends an empty value is asking about nothing it can name, and answering it
+  with the estate is this very defect arriving by another road. Asking about NO store still answers
+  for the whole company, byte-identical.
+- **The three surfaces quote the server's answer** (`stores={l.drill_stores}`); the Gross Profit
+  tile passes the stores of the rows on screen, because `totals` is its own fold of exactly those
+  rows. No page works the subject out from its own filter widgets — that would be three answers to
+  one question.
+
+★ **A LOCK'S NEEDLE MUST BE ABLE TO READ WHAT IT CHECKS** ★ — `harness_finance_read_needs_a_grant`
+§M9 ("every gated route takes the Authorization header") matched `def fn\([^)]*authorization`, and
+every FastAPI marker (`Header(default="")`, `Query(default=[])`) closes a parenthesis INSIDE the
+signature. It passed only because `authorization` happened to come first on every route; the first
+route to declare a `Query(...)` ahead of it was reported as taking no header at all. The needle now
+balances the parentheses. Proven red four ways on the real tree.
+
+**Locked:** `harness_salary_parts_one_home.py` **§I (8 checks) + §Z5/§Z6**, now **58 checks**; §I1
+proven red by removing the engine's stamp. `harness_pl_drill_detail` **D3 re-expressed, not
+loosened** — it compares a one-store filter against that store's own scope the way the real caller
+asks it (passing the subject), and gains D3b/D3c. `harness_royalty_pl`'s oracle gains a FOURTH
+declared set-aside beside the `people_drill` one, for the same reason: a key no figure passes through
+may not fail an identity about figures. **Tests:**
+`tests/unit/test_a_salary_drill_asks_about_one_store.py` (6) and four more in
+`tests/integration/test_a_salary_figure_drills_to_its_people.py` — every one red before the code.
+No migration, no money moved.
+
+### §STOREOPS-21.8 WHAT NOSTRAND'S $1,850 IS, MEASURED (owner report 2026-12-16)
+
+The same message asked why Nostrand's November salary is $1,850 against a store open ~65 hours a
+week. **Measured through the real producer: 304.11 hours, $1,850.60 — and 237.58 of those hours cost
+the figure NOTHING**, because the roster holds `pay_rate = 0` for Purnima Atmuri (226.16 h), Pavan
+Padala (3.00 h) and moza ali (8.42 h) at that store. The hours are there; the RATES are not. This is
+§STOREOPS-21.3's unpriced-hours defect reaching a reader, exactly as the panel's own warning says it
+will, and it is **REPORTED, never repaired by assuming a rate** — at $17/hr those hours would be
+about $4,039, which is the gap the owner estimated. Live Nov 2026, all four tenants: **8 people,
+1,456.28 hours** — LuxeLink 1,113.84 h over 6 people, Cellfonz R Us 342.44 h over 2, Vzone and
+NY LOGISTICS none.
 
 ## §COMMCALC-131. COMMISSION DISCREPANCY — A LINE THE CARRIER PAID FOR AND THEN STOPPED PAYING (owner ask 2026-12-15)
 
@@ -71242,19 +71375,117 @@ ships OFF, so the fail-open direction is today's behaviour rather than a new hol
 **No money moved, no tenant data touched.** Migration 1166 is additive and is surfaced for the owner's
 approval before applying, like every schema change here.
 
-## §CORE-94 WHICH SURFACE A SCREEN BELONGS TO IS A FACT ABOUT THE SCREEN (owner directive 2026-12-16)
+---
+
+## §CORE-94 A CLOSED STORE TAKES NO NEW ENTRY, AND LOSES NONE OF ITS PAST (owner directive 2026-12-16)
+
+OWNER DIRECTIVE 2026-12-16, on two Long Island stores: *"close 103 and 1750 but keep trackling thier
+commisison without expenses or schdule"*.
+
+### §CORE-94.1 What closing a store already did, and the one third that was missing
+
+Three things follow from a store being closed, and two of them already worked:
+
+| What follows | Did it work? | Why |
+|---|---|---|
+| **Commission keeps running** | **Yes** | A closed store keeps its IDENTITY (§ACCOUNT-04), so its sales stay keyable and every period it has data for reports exactly as before. |
+| **Scheduling stops** | **Yes** | `storeops/schedule_week_api` reads §CORE-45 and the store is not offered. |
+| **Entry stops** | ★ **No** ★ | `GET /closing/stores` never looked at the active flag **at all** — it built its option list straight from `storeops.stores` — so a closed store was still offered on the Daily Closing form, and both write endpoints behind it asked nothing either. |
+
+So the owner's instruction was two thirds satisfied by a flag he had already asked for, and the third
+was reachable by anyone who could post to the endpoint, picker or no picker.
+
+### §CORE-94.2 THE CLASS — one fact, and every surface that acts on it must ask the same question
+
+★ **"This store is closed" is one fact.** ★ §CORE-45 (`core/roster_visibility`) owns the PREDICATE —
+is the row active, with NULL meaning active and the string `"false"` meaning not. What was missing is
+what FOLLOWS from it for a **write**, and the closing module answered that nowhere: not in the option
+list, not in the submit, not in the expense line. This is the same shape as §CORE-45 itself one level
+on — there, every caller decided for itself what the flag MEANT; here, nobody asked at all.
+
+The home is `backend/app/modules/core/store_open_for_entry.py`. `accepts_entry` **is**
+`roster_visibility.is_active`, dereferenced, never restated; `refusal_for(store_code, open_index)` is
+the one question a caller asks; `refusal_message` owns the sentence, delegated into
+`closing/submit_refusal.DELEGATED_MESSAGE` exactly as `closing_source.refusal_message` already is, so
+the two registries cannot drift.
+
+### §CORE-94.3 TWO POSTURES, held structurally because they are how a write gate becomes an outage
+
+* ★ **UNKNOWN IS NOT CLOSED.** ★ A store code the roster does not hold is a feed spelling, an alias or
+  an onboarding twin — not a closure. Refusing it would be an outage for every tenant whose store
+  vocabulary has ever split, which is all of them (§29.7, §COMMCALC-18).
+* ★ **UNREADABLE IS NOT CLOSED.** ★ An empty index — the read failed, the table is missing, the org has
+  no rows — refuses nothing. The failure direction of a write gate must keep the business running; the
+  alternative is a store that cannot file its cash and no reason on screen. The same posture the Gross
+  Profit report took for the same fact in §ACCOUNT-04.
+
+Both are asserted by `harness_store_open_for_entry_lock.py` §E as structure, not prose, and each has a
+negative control that must redden the lock.
+
+### §CORE-94.4 THE OPTION LIST STAMPS AND NEVER FILTERS
+
+`GET /closing/stores` now carries `is_active` on every option and **removes none**. Fifteen report
+screens read that same list to filter PAST periods (cash recon, accountability, tender recon, deposit
+recon, cash position, the pickup boards, three commcalc recons), so dropping a closed store would take
+its money off those reports — the §ACCOUNT-04 mistake from the other direction, and §CORE-45's own rule
+that a money surface keeps the rows and names the count. The **entry** form is the one surface that
+drops them, through the frontend home (`roster-visibility.visibleRoster`), never a hand-rolled test;
+and the server refuses the write whatever the browser sends, because the picker is a convenience and
+not the control (house security checklist, item 3).
+
+### §CORE-94.5 The duplicate check
+
+Searched the index for store / active / closed / inactive / visibility / entry before a line was
+written. §CORE-45 already owns the predicate and its frontend twin and was **dereferenced, not
+extended** — a predicate is not a policy, and "may this store be written to" is a different question
+from "should this row be shown". `closing/closing_source` already owns "does this store take a rep
+submission at all" and is the structural precedent this follows (same refusal site, same delegated
+sentence, same position after the identity check); it answers a different question and is untouched.
+`commcalc.store_mapping.is_active` is a flag about a MAPPING ROW and is deliberately **not** consulted:
+§ACCOUNT-04 measured four closed stores still carrying a stale mapping row marked active.
+
+### §CORE-94.6 What is data and is reported, not coded around
+
+`B-103` and `B-1750` were closed on the roster on the owner's instruction (reversible; the undo is
+recorded). Their commission, their past months and their place in every report are untouched, which is
+the whole point of the directive and is why the refusal sentence says so out loud.
+
+#### §16–18 CROSS-REFERENCES
+
+Depends on: §CORE-45 (`core/roster_visibility` — the predicate and its NULL posture), §29.11 (the
+single refusal site for a closing submit), §19.38 (no database or hosting name in submitter copy).
+Neighbours: §ACCOUNT-04 (a closed store keeps its identity, and a report keeps its money),
+§CORE-33 (a store code's case is not its identity), §29.7 (`closing/closing_source`, the other
+question a store's state answers), §STOREOPS-20 (a store's postal address, the other fact a roster row
+was the only home for).
+
+Files: `backend/app/modules/core/store_open_for_entry.py` (**new**),
+`backend/app/modules/closing/router.py`, `backend/app/modules/closing/submit_refusal.py`,
+`backend/app/modules/core/module_graph.py`,
+`backend/harness_store_open_for_entry.py` (**new**),
+`backend/harness_store_open_for_entry_lock.py` (**new**),
+`backend/tests/unit/test_a_closed_store_takes_no_new_entry.py` (**new**),
+`backend/tests/integration/test_a_closed_store_is_not_a_closing_option.py` (**new**),
+`frontend/src/components/ClosingSubmitForm.tsx`.
+
+**No migration, no schema change, no money moved** — a refused entry writes nothing, and no existing
+amount changes.
+
+---
+
+## §CORE-95 WHICH SURFACE A SCREEN BELONGS TO IS A FACT ABOUT THE SCREEN (owner directive 2026-12-16)
 
 OWNER DIRECTIVE 2026-12-16, after §CORE-93 shipped the console's own door:
 *"console should liv e out side teh main platform"*.
 
-### §CORE-94.1 The duplicate check
+### §CORE-95.1 The duplicate check
 
 No second console, no second sidebar, no second navigation registry. `rbac.NAV` stays the ONE
 registry of what the application offers, `PLATFORM_ONLY_HREFS` stays the ONE derivation of which
 rows are the platform's own, and `(operator)` stays the route group §22 created. This change moves
 page files between route groups and replaces ONE predicate. Nothing is re-derived.
 
-### §CORE-94.2 The class — a predicate that asked the wrong question
+### §CORE-95.2 The class — a predicate that asked the wrong question
 
 `platformOK(entry, user)` asked **who is looking**. So the platform's own screens were hidden from
 every tenant admin (right) and still rendered **inside the company application** for the one person
@@ -71278,7 +71509,7 @@ NAV entry: every row is offered on exactly one of them, never both, never neithe
 still enforced where it always was (`isPlatformAdmin` on the shell, `_require_super_admin` and the
 console session on the API); what changed is that it no longer decides WHERE a screen renders.
 
-### §CORE-94.3 What moved, measured rather than guessed
+### §CORE-95.3 What moved, measured rather than guessed
 
 `PLATFORM_ONLY_HREFS` holds **18** entries. Six were already console pages, one is the `/hub/` index
 that is a group rather than a screen, leaving **11** screens stranded in the company application:
@@ -71299,7 +71530,7 @@ chrome around the screen becomes the console's. `(operator)/operator/layout.tsx`
 Each moved screen is named in `operator.CONSOLE_SECTIONS` with the capability that opens it, so a
 narrow-role operator is offered what their role grants and the owner is offered all of it.
 
-### §CORE-94.4 The one door in, and no lockout
+### §CORE-95.4 The one door in, and no lockout
 
 The company sidebar carries exactly ONE link to the console, rendered only for a platform admin, at
 the foot of the sidebar: *"Platform Operator Console"*. It is a link out, not a section — there is no
@@ -71307,7 +71538,7 @@ platform-only group left in the company sidebar to hold it. NO LOCKOUT is assert
 tenant admin's own navigation is byte-identical before and after, and every screen that left the
 company sidebar is offered by the console.
 
-### §CORE-94.5 Where a page lives had five copies
+### §CORE-95.5 Where a page lives had five copies
 
 Four locks and one helper each spelled `frontend/src/app/(platform)/admin/<x>/page.tsx` themselves,
 so they crashed with `FileNotFoundError` the moment a page moved — **a lock holding its own copy of
@@ -71316,7 +71547,7 @@ href)` / `page_source(...)` walk `ROUTE_GROUPS` and answer which file renders an
 `harness_feature_gate_lock`, `harness_tenant_type_surface`, `harness_tenant_vertical` and
 `harness_super_admin_toolbox` dereference it.
 
-### §CORE-94.6 What this change's own security review found
+### §CORE-95.6 What this change's own security review found
 
 **No vulnerability** — the review confirmed what the design claims: the moved pages' server-side gates
 are untouched, the console shell is *stronger* than the tenant shell on the authority question (it asks
@@ -71344,10 +71575,10 @@ fails when the shell only mentions the predicate).
 **Also found: a lock can DIE rather than go red.** `harness_operator_console_door.py` spelled
 `(operator)/operator/layout.tsx` itself, so when the shell moved up to wrap the new screens the check
 read an empty file and failed with a message about the policy screen instead of about the move. Same
-class as §CORE-94.5, asked of a layout: `harnesslib.group_shell_file` / `group_shell_source` is the one
+class as §CORE-95.5, asked of a layout: `harnesslib.group_shell_file` / `group_shell_source` is the one
 home for which layout is a route group's shell.
 
-### §CORE-94.7 Registered
+### §CORE-95.7 Registered
 
 | Kind | What | Where |
 |---|---|---|

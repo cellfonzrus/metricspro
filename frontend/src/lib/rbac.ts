@@ -2153,7 +2153,7 @@ function moduleHiddenByVertical(module: string, v: VerticalInfo): boolean {
 export function isPlatformAdmin(user: { super_admin?: boolean } | null | undefined): boolean {
   return !!user?.super_admin
 }
-// ★ ONE HOME: WHICH SURFACE OFFERS THIS SCREEN ★ (OWNER DIRECTIVE 2026-12-16, index §CORE-94)
+// ★ ONE HOME: WHICH SURFACE OFFERS THIS SCREEN ★ (OWNER DIRECTIVE 2026-12-16, index §CORE-95)
 //
 // This REPLACES `platformOK(entry, user)`, which asked who is looking. §38 marked a screen
 // `platformOnly` and then hid it from every tenant admin — so the platform's own tools stayed

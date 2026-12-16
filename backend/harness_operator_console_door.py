@@ -135,7 +135,7 @@ ok("the policy endpoint is named in CONSOLE_EXEMPT_PREFIXES",
 # ★ The browser half of the same promise: the screen that holds the switch is reachable with the
 #   door shut. MEASURED against the page that actually POSTs the policy, not a guessed path.
 # The console SHELL is whichever layout wraps the whole `(operator)` group — a fact that moved
-# when the eleven screens arrived (§CORE-94), so it is dereferenced, never spelled here.
+# when the eleven screens arrived (§CORE-95), so it is dereferenced, never spelled here.
 _layout = harnesslib.group_shell_source(ROOT, "(operator)")
 _m = re.search(r"policyScreen\s*=\s*path\.startsWith\('([^']+)'\)", _layout)
 ok("the shell exempts a policy screen from the door", bool(_m))

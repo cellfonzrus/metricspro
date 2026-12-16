@@ -387,7 +387,7 @@ check("H15 the dashboard's links come from the Dashboard Designer layout (defaul
       "/api/v1/commcalc/tile-layout?module=" in _dash and "DEFAULT_LINKS" in _dash and "verticalPathOK(href" in _dash
       and "canAccessPath(" in _dash)
 # A page's route group is not part of its address, so WHERE a screen lives moves while its
-# address does not (OWNER DIRECTIVE 2026-12-16, index §CORE-94: the platform's own screens
+# address does not (OWNER DIRECTIVE 2026-12-16, index §CORE-95: the platform's own screens
 # moved out of the company application). Resolve it through the one home rather than
 # spelling a group here — a lock holding its own copy of that cannot witness the move, it
 # just dies with FileNotFoundError, and a dead harness proves nothing.

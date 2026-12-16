@@ -92,7 +92,7 @@ RK = read("backend", "app", "modules", "commcalc", "report_kinds.py")
 RP = read("backend", "app", "modules", "commcalc", "report_pull.py")
 API = read("backend", "app", "modules", "core", "tenant_gates_api.py")
 # A page's route group is not part of its address, so WHERE a screen lives moves while its
-# address does not (OWNER DIRECTIVE 2026-12-16, index §CORE-94: the platform's own screens
+# address does not (OWNER DIRECTIVE 2026-12-16, index §CORE-95: the platform's own screens
 # moved out of the company application). Resolve it through the one home rather than
 # spelling a group here — a lock holding its own copy of that cannot witness the move, it
 # just dies with FileNotFoundError, and a dead harness proves nothing.

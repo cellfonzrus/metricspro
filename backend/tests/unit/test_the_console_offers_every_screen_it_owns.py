@@ -85,7 +85,7 @@ def test_a_narrower_operator_is_never_shown_what_it_cannot_open():
         assert s["capability"] in (None, OP.CAP_AUDIT_READ)
 
 
-# ── §CORE-94: the nav and the path refusal are ONE derivation ───────────────────────────────────
+# ── §CORE-95: the nav and the path refusal are ONE derivation ───────────────────────────────────
 # This change's own /security-review found that moving the eleven screens into the console took them
 # out of the tenant shell's `platformPathOK`, so a narrow-role operator who typed one of their
 # addresses rendered it (and was then 403'd on every read). The server now says which of the

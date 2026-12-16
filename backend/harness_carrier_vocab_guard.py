@@ -390,7 +390,7 @@ def pos_scan_backend(sources, rx, allow, logic=POS_BACKEND_LOGIC, copy=POS_BACKE
     return fails, stale
 
 
-# EITHER route group: a page's href is the same in both, which is the whole point of §CORE-94.
+# EITHER route group: a page's href is the same in both, which is the whole point of §CORE-95.
 _page_re = re.compile(r"app/\((?:platform|operator)\)(/.*)/page\.tsx$")
 
 
@@ -688,7 +688,7 @@ SETUP_REPORTS = os.path.join(ROOT, "backend", "app", "modules", "notify", "repor
 BE_APP = os.path.join(ROOT, "backend", "app")
 SETUP_FE_WORDS = re.compile(r"\bmigrations?\b|(?<![\w-])mig\s*#?\d|\bSQL\s+editor\b|(?-i:\bSupabase\b)", re.I)
 SETUP_SQL_NAME = re.compile(r"\b\d{3,4}[a-z]?_[a-z0-9_]+\.sql\b", re.I)
-# ★ WHERE A PAGE LIVES IS NOT PART OF ITS ADDRESS (index §CORE-94) ★
+# ★ WHERE A PAGE LIVES IS NOT PART OF ITS ADDRESS (index §CORE-95) ★
 # A Next.js route group is not part of a page's URL, so `(platform)/admin/tenants/page.tsx` and
 # `(operator)/admin/tenants/page.tsx` are the SAME screen at `/admin/tenants` — only the chrome around it
 # differs. The registers below name a page by its FILE path, so when the platform's own eleven screens
@@ -730,7 +730,7 @@ SETUP_SUPER_ADMIN_PAGES = _follow_the_screens({
 # renders nothing but an explanation for a non-operator. Verified below.
 SETUP_OPERATOR_TREE = "app/(operator)/"
 # The console SHELL is whichever layout wraps the whole `(operator)` group — it moved up a level when
-# the eleven screens arrived under `(operator)/admin/...` (§CORE-94), so it is dereferenced, not spelled.
+# the eleven screens arrived under `(operator)/admin/...` (§CORE-95), so it is dereferenced, not spelled.
 SETUP_OPERATOR_LAYOUT = os.path.relpath(
     _hl.group_shell_file(ROOT, "(operator)") or os.path.join(FE, "app", "(operator)", "layout.tsx"),
     FE).replace(os.sep, "/")
@@ -804,7 +804,7 @@ def platform_only_hrefs():
 # the super-admin detail ride `<SetupNotice detail=…/>`, exactly as N3 proves GREEN.
 SETUP_PROSE_DEBT = _follow_the_screens({
     # GONE 2026-12-16, and NOT by a conversion: /admin/carrier-documents moved out of the company
-    # application into the operator console (§CORE-94), so the sentence that used to reach a tenant now
+    # application into the operator console (§CORE-95), so the sentence that used to reach a tenant now
     # reaches a platform operator only — the same reason the six entries above are excused rather than
     # pinned. The ratchet is shrink-only, so this line is removed rather than re-pinned at 0.
     "app/(platform)/admin/training/page.tsx": 1,
@@ -1708,7 +1708,7 @@ def infra_guard():
                not red(['        <SetupNotice detail="commcalc.store_mapping" lead="No stores yet." />']))
     ok &= _ctl("I9 a comment naming a table / env / vendor → GREEN",
                not red(["  // reads commcalc.raw_mi; RESEND_API_KEY on Railway", "  {/* raw_comp_report on Supabase */}"]))
-    # The page is wherever it lives now, not wherever this line was written (§CORE-94).
+    # The page is wherever it lives now, not wherever this line was written (§CORE-95).
     sa = _where_it_lives("app/(platform)/admin/fix-requests/page.tsx")
     ok &= _ctl("I10 a NAV-verified super-admin page (admin/fix-requests) may say 'Run this SQL in Supabase' → GREEN (excused)",
                not infra_scan_frontend({sa: fe.get(sa, []) + ["        Run this SQL in Supabase on commcalc.raw_mi"]}, rx)[0]

@@ -307,7 +307,7 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
       // Platform-only groups (the Super Admin Toolbox, index §38) reach the platform super admin alone.
       // OWNER DIRECTIVE 2026-12-16 — the company application offers the company's own screens
       // and nothing of the platform's, for EVERYBODY including its one platform operator; the
-      // operator console offers those (index §CORE-94). One home, and it takes no user.
+      // operator console offers those (index §CORE-95). One home, and it takes no user.
       .filter(g => navOffered(g, 'tenant'))
       .map(g => ({ ...g, items: g.items.filter(it => navOffered(it, 'tenant')).filter(capOK).filter(it => carrierOKActive(it.href, activeCarrier, caps))
         .filter(it => verticalOK(it, tenant?.vertical, caps)) }))
@@ -315,7 +315,7 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
     // `caps`/`capOK` derive from `navCfg` (a new `navCfg.capabilities || {}` each render would defeat
     // this memo), so they are themselves memoized on the stable `navCfg` state object.
     // `user` is gone from this list on purpose: which surface offers a group or item no longer
-    // depends on who is looking (§CORE-94), so re-deriving it when the user changes is dead work.
+    // depends on who is looking (§CORE-95), so re-deriving it when the user changes is dead work.
     [open, permissions, activeCarrier, caps, capOK, tenant?.vertical])
   // Per-org admin layout override (move items between groups / hide) — applied AFTER all access gating,
   // so anything an admin hasn't touched keeps its built-in placement and a newly-enabled item still shows.
@@ -721,7 +721,7 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
           )})}
         </nav>
 
-        {/* ★ THE ONE WAY THROUGH TO THE CONSOLE ★ (OWNER DIRECTIVE 2026-12-16, index §CORE-94)
+        {/* ★ THE ONE WAY THROUGH TO THE CONSOLE ★ (OWNER DIRECTIVE 2026-12-16, index §CORE-95)
             The platform's own screens are no longer offered anywhere in this sidebar, for anybody
             — that is the directive. This is not one of them: it is the DOOR, and it exists because
             removing every path in while the console's own door is also switched on is how the

@@ -478,7 +478,7 @@ _REPO = os.path.abspath(os.path.join(_HERE, ".."))   # anchored: F5 silently fou
 def page_exists(link):
     """Does a 'Fix' button land on a real page?
 
-    ★ A ROUTE GROUP IS NOT PART OF THE ADDRESS (index §CORE-94) ★ This used to look under
+    ★ A ROUTE GROUP IS NOT PART OF THE ADDRESS (index §CORE-95) ★ This used to look under
     `(platform)` alone, so the day the platform's own screens moved into the operator console every
     deep link to one of them read as a 404 — while the button worked perfectly. `page_file` answers
     for every route group, which is the only way this check can go red for the right reason.

@@ -67,7 +67,7 @@ describe('the tenant NAV and the tenant surface cannot disagree', () => {
   })
 })
 
-// ── §CORE-94, the gap this change's own security review found ────────────────────────────────
+// ── §CORE-95, the gap this change's own security review found ────────────────────────────────
 // Moving the eleven screens into `(operator)` took them out of `platformPathOK`'s reach, which had
 // bounced a NARROW-ROLE operator (support / readonly / billing) who typed one of their addresses.
 // The data was never reachable — every endpoint still gates — but an operator could sit looking at

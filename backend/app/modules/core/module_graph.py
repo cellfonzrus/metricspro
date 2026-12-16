@@ -1596,6 +1596,23 @@ FACTS: dict[str, dict] = {
             'app/modules/storeops/payroll_identity.py': ('_person_identity',),
         },
     },
+    'store_open_for_entry': {
+        "question": 'Does this store still accept NEW operational entry \u2014 a daily closing, an '
+                    'expense line? A closed store keeps its identity, its commission and every past '
+                    'month in full (\u00a7ACCOUNT-04); what stops is new entry. The PREDICATE is '
+                    '\u00a7CORE-45\'s, dereferenced here, never restated. UNKNOWN IS NOT CLOSED and '
+                    'UNREADABLE IS NOT CLOSED: a write gate\'s failure direction must keep the '
+                    'business running. Asked by the closing submit, the standalone expense line and '
+                    'the Daily Closing option list, which STAMPS the fact and filters nothing out.',
+        "homes": ('app/modules/core/store_open_for_entry.py',),
+        "index": ('CORE-94',),
+        "locks": ('harness_store_open_for_entry_lock.py',),
+        # SNAPSHOT \u2014 written BY HAND (\u00a750: `--bless` silently deleted 11 of 12 facts on 2026-10-04).
+        "callers": {
+            'app/modules/closing/router.py': ('_store_open',),
+            'app/modules/closing/submit_refusal.py': ('_store_open',),
+        },
+    },
     'store_postal_address': {
         "question": 'What POSTAL ADDRESS does this store have \u2014 the address a place lookup or a '
                     'geocoder is given? The roster row\'s own address, else the org\'s DECLARED '

@@ -49,7 +49,7 @@ export type OperatorMe = {
   sections: OperatorSection[]
   // The console's own screens this caller's capabilities do NOT open. Derived by the SERVER from the
   // same one walk of CONSOLE_SECTIONS that produced `sections`, so the nav and the path refusal
-  // cannot disagree (§CORE-94).
+  // cannot disagree (§CORE-95).
   sections_withheld?: string[]
   active_registry_operators: number
   entry: EntryBanner | null
@@ -59,7 +59,7 @@ export function can(me: OperatorMe | null, cap: OperatorCapability): boolean {
   return !!me?.capabilities?.includes(cap)
 }
 
-// ★ THE ONE PLACE A WITHHELD CONSOLE SCREEN IS REFUSED IN THE BROWSER (§CORE-94) ★
+// ★ THE ONE PLACE A WITHHELD CONSOLE SCREEN IS REFUSED IN THE BROWSER (§CORE-95) ★
 //
 // WHY IT EXISTS. The eleven screens that came out of the company application used to sit behind the
 // tenant shell's `platformPathOK`, which bounced a narrow-role operator who typed their address.

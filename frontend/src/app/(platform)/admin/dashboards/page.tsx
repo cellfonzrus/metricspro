@@ -51,7 +51,7 @@ export default function DashboardDesignerPage() {
 
   // The groups this designer may lay out: a platform-only group (the Super Admin Toolbox, index §38)
   // is designable by the platform super admin alone. This deliberately does NOT read `navOffered`
-  // (index §CORE-94): that answers WHICH SURFACE OFFERS a screen, and the designer is laying out
+  // (index §CORE-95): that answers WHICH SURFACE OFFERS a screen, and the designer is laying out
   // the console's tiles as well as the company's, so the question here really is about the person.
   const designable = useMemo(() => NAV.filter(g => !g.platformOnly || isPlatformAdmin({ super_admin: platformSA })), [platformSA])
   const groupNames = useMemo(

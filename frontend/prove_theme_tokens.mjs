@@ -69,7 +69,7 @@ check('C3 the two role lists share no name (a property cannot be both)',
 // The regression: `c.lamp !== 'green'` and `type Lamp = 'green'` are a STATUS and a type. Converting
 // them changed what the page compared, and the type checker caught it — so the keyword rule is strict.
 check('C4 a keyword is a colour only where it is the VALUE of a colour property, never in a type or a comparison',
-  P.sites([P.pageFile('/admin/control-box')])   // wherever that screen lives now (§CORE-94)
+  P.sites([P.pageFile('/admin/control-box')])   // wherever that screen lives now (§CORE-95)
     .every(s => !s.quoted))
 check('C5 …and a keyword that IS a colour value is still seen, wherever in the value it sits',
   P.roleOf(P.propOfValue("style={{ background: 'white' }}", 22)) === 'bg'

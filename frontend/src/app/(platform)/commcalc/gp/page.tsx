@@ -801,7 +801,15 @@ export default function GPReportPage() {
               color: highlight ? (val >= 0 ? 'var(--green)' : 'var(--red)') : red ? 'var(--red)' : 'var(--accent)' }}>
               {tileAbsent ? '—'
                 : key === 'salary_total'
-                  ? <SalaryDrillLink period={period} label="Salary">{fmt(val || 0)}</SalaryDrillLink>
+                  ? <SalaryDrillLink period={period} label="Salary"
+                      /* ★ THE TILE'S OWN STORES ★ (§STOREOPS-21.7) — `totals` is this page's fold of
+                         the ROWS ON SCREEN, so the tile is already narrowed by the market/store
+                         filter; asking the drill about nothing answered for the whole estate while
+                         the tile showed one market. The same selection `rows` is, so the figure and
+                         its breakdown are one question. */
+                      stores={rows.map(r => String(r.store || '')).filter(Boolean)}>
+                      {fmt(val || 0)}
+                    </SalaryDrillLink>
                   : fmt(val || 0)}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 2 }}>{label}</div>

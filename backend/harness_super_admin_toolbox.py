@@ -154,7 +154,7 @@ for i in copies:
         check("B2 %-28s is an /operator console page or a toolbox-native page" % h, is_op or native,
               "no other NAV group carries it — that is a MOVE, not a duplicate")
 
-# ★ ONE HOME for "which FILE renders this href" (OWNER DIRECTIVE 2026-12-16, index §CORE-94) ★
+# ★ ONE HOME for "which FILE renders this href" (OWNER DIRECTIVE 2026-12-16, index §CORE-95) ★
 # A page's route group is not part of its address, so the eleven platform-only screens moved from
 # `(platform)/admin/x` to `(operator)/admin/x` with their URLs untouched. Every check below that
 # wants a page's source asks THIS, instead of spelling a group — which is what broke when they moved:
@@ -190,7 +190,7 @@ check("C3 the hub slug of '%s' is '%s'" % (GROUP, SLUG),
 # ── D. the one gate ──────────────────────────────────────────────────────────────────────────────
 print("D. the one gate")
 rc = code_only(rbac)
-# ★ OWNER DIRECTIVE 2026-12-16 (index §CORE-94) — `platformOK(entry, user)` IS GONE. ★
+# ★ OWNER DIRECTIVE 2026-12-16 (index §CORE-95) — `platformOK(entry, user)` IS GONE. ★
 # It asked WHO IS LOOKING, so a screen marked platform-only was hidden from every tenant admin and
 # still rendered inside the company application for the one person holding platform authority. Which
 # surface a screen belongs to is a fact about THE SCREEN. `navOffered(entry, surface)` replaces it,
@@ -238,7 +238,7 @@ check("D7 hub precedence: saved layout, then menu subs, then item tiles",
 print("E. every NAV consumer asks platformOK / reads TENANT_NAV")
 # href-lookup consumers that walk bare NAV for a FIXED, non-platform group — justified one by one.
 HREF_LOOKUP_OK = {
-    # ★ THE ONE REASONED EXCEPTION (OWNER DIRECTIVE 2026-12-16, index §CORE-94) ★
+    # ★ THE ONE REASONED EXCEPTION (OWNER DIRECTIVE 2026-12-16, index §CORE-95) ★
     # The Dashboard Designer lays out the tiles of the OPERATOR CONSOLE's groups as well as the
     # company's, so "may this person arrange this group" genuinely IS a question about the person,
     # and it asks `isPlatformAdmin` directly. Reading `navOffered(g, 'tenant')` here would be wrong
@@ -386,7 +386,7 @@ idx = read(INDEX)
 check("F1 index §38 documents the toolbox", "## 38. SUPER ADMIN TOOLBOX" in idx, "register it")
 check("F2 index names this harness", "harness_super_admin_toolbox.py" in idx, "register the lock")
 
-# -- I. A WITHHELD CONSOLE SCREEN IS REFUSED, AND FROM ONE WALK (index SS CORE-94) --------------
+# -- I. A WITHHELD CONSOLE SCREEN IS REFUSED, AND FROM ONE WALK (index SS CORE-95) --------------
 # Found by this change's own /security-review. Moving the eleven screens into `(operator)` took them
 # out of the tenant shell's `platformPathOK`, so a narrow-role operator who TYPED one of their
 # addresses rendered the screen. The data was never reachable -- but "it only renders" is how a

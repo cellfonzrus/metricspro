@@ -389,7 +389,7 @@ def operator_me(authorization: str = Header(default=""), x_active_org: str = Hea
         "legacy_honored": auth["legacy_honored"],
         "policy": OP.effective_policy(_policy_row()),
         # ONE walk of CONSOLE_SECTIONS answers both halves, so the nav and the path refusal can
-        # never disagree (§CORE-94). Both are affordances; the endpoints gate authoritatively.
+        # never disagree (§CORE-95). Both are affordances; the endpoints gate authoritatively.
         "sections": _surface["offered"],
         "sections_withheld": _surface["withheld"],
         "active_registry_operators": _active_operator_count(),

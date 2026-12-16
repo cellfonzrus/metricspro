@@ -79,7 +79,7 @@ export default function OperatorLayout({ children }: { children: React.ReactNode
     return <ConsoleDoor session={door} onOpened={d => setDoor(d)} />
   }
 
-  // ★ A SCREEN THIS OPERATOR'S ROLE DOES NOT OPEN (§CORE-94) ★ Found by this change's own
+  // ★ A SCREEN THIS OPERATOR'S ROLE DOES NOT OPEN (§CORE-95) ★ Found by this change's own
   // /security-review: the eleven screens that came out of the company application used to sit behind
   // the tenant shell's `platformPathOK`, and inside the console that guard does not apply — so a
   // narrow-role operator who TYPED one of their addresses got the screen and a frame of 403s.
@@ -146,7 +146,7 @@ export default function OperatorLayout({ children }: { children: React.ReactNode
                 they would be 403'd on. Nav is convenience; the endpoints gate authoritatively.
                 No entry is marked as leaving the console any more: since the owner's 2026-12-16
                 directive every section renders INSIDE this shell, including the eleven that came out
-                of the company application and kept their `/admin/...` addresses (index §CORE-94).
+                of the company application and kept their `/admin/...` addresses (index §CORE-95).
                 The one link that really leaves is the way back, in the footer. */}
             {me.sections.map(s => {
               const active = s.href === '/operator' ? path === '/operator' : path.startsWith(s.href)

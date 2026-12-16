@@ -63,7 +63,7 @@ export type HubGate = {
 }
 
 export function useHubGate(): HubGate {
-  // No `user`: §CORE-94 took the reader out of the surface question, and nothing else here asks for one.
+  // No `user`: §CORE-95 took the reader out of the surface question, and nothing else here asks for one.
   const { permissions, session, rbacEnabled, tenant } = useAuth()
   const { activeCarrier } = useActiveCarrier()
   // The same cached nav-config entry the sidebar and the generic hub share. Best-effort: a failed
@@ -82,7 +82,7 @@ export function useHubGate(): HubGate {
     && carrierOKActive(it.href, activeCarrier, caps)
     && verticalOK(it, tenant?.vertical, caps)
     && !hidden[it.href]?.hidden
-    // `user` is NOT a dependency any more: the surface predicate takes no user (§CORE-94), and
+    // `user` is NOT a dependency any more: the surface predicate takes no user (§CORE-95), and
     // every other input here is already listed.
   ), [gated, permissions, caps, activeCarrier, tenant?.vertical, hidden])
 

@@ -21,7 +21,7 @@ whatever they need to say.
 import os
 import re
 
-# ── ONE HOME: WHICH FILE RENDERS A GIVEN SCREEN (OWNER DIRECTIVE 2026-12-16, index §CORE-94) ──────
+# ── ONE HOME: WHICH FILE RENDERS A GIVEN SCREEN (OWNER DIRECTIVE 2026-12-16, index §CORE-95) ──────
 #
 # A Next.js ROUTE GROUP is not part of a page's address: `(platform)/admin/tenants/page.tsx` and
 # `(operator)/admin/tenants/page.tsx` both serve `/admin/tenants`, and which group holds it decides
@@ -497,7 +497,7 @@ def group_shell_file(repo_root, group):
     Same fact as `page_file`, asked of a layout, and it moves for the same reason: the console's
     shell was `(operator)/operator/layout.tsx` until the eleven screens arrived under
     `(operator)/admin/...`, at which point it had to move up to `(operator)/layout.tsx` to wrap them
-    (index §CORE-94). A lock that spelled the old path did not go red on that — it DIED, which is
+    (index §CORE-95). A lock that spelled the old path did not go red on that — it DIED, which is
     worse, because a dead check is read as a broken harness rather than as a finding.
 
     Returns the group-root layout when it exists, else the shallowest `layout.tsx` inside the group,

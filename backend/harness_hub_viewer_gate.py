@@ -67,7 +67,7 @@ DESIGNER = os.path.join(PLAT, "admin", "dashboards", "page.tsx")
 CURATED = {"workforce (curated)", "payroll (curated)"}
 
 # The predicate stack the gate must carry, and that no consumer may retype.
-# `platformOK` became `navOffered` (OWNER DIRECTIVE 2026-12-16, index §CORE-94): which surface
+# `platformOK` became `navOffered` (OWNER DIRECTIVE 2026-12-16, index §CORE-95): which surface
 # offers a screen is a fact about the screen, so the predicate no longer takes a user.
 PREDICATES = ["navOffered", "canSeeItem", "carrierOKActive", "verticalOK"]
 

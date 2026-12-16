@@ -161,7 +161,7 @@ check("E2 it draws from NAV (all groups), not just the selected one",
       re.search(r"crossModule\s*\n?\s*\?\s*NAV\.filter", designer) is not None
       or "NAV.filter(g => g.group !== groupName)" in designer
       # index §38: `designable` = NAV less the platform-only groups a non-platform designer may not lay
-      # out. §CORE-94 (OWNER DIRECTIVE 2026-12-16) retired `platformOK` — which surface OFFERS a
+      # out. §CORE-95 (OWNER DIRECTIVE 2026-12-16) retired `platformOK` — which surface OFFERS a
       # screen is now a fact about the screen and takes no user — but the DESIGNER's question really
       # is about the person (it lays out the operator console's tiles as well as the company's), so
       # it asks `isPlatformAdmin` directly. The shape pinned here is "designable is NAV narrowed by

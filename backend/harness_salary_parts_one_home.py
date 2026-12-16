@@ -286,6 +286,43 @@ check("H4 the panel states it BEFORE the rows", "unpriced" in LINK
 check("H5 no rate is ever invented for them",
       not re.search(r"assum\w* rate|default_rate|AVERAGE_RATE", LP_SRC + ACC_CODE, re.I))
 
+# ── §I the drill is about the figure that was clicked ───────────────────────────────────────────
+# §STOREOPS-21.7, owner report 2026-12-16: *"the salary break is giving the break up aof all salries,
+# only the break up is required for the store it was clicked for"*. §G taught the surfaces WHICH
+# figures drill and left WHAT a figure is a figure OF unsaid, so every narrowed statement asked the
+# endpoint about the estate. The subject is not guessable from a line key — the builder that
+# narrowed the figure is the only thing that knows it.
+print("\n§I — A FIGURE SAYS WHICH STORES IT IS A FIGURE OF")
+SF = read("app/modules/account/statement_filter.py")
+check("I1 the engine stamps the subject from the SAME set it summed the amount from",
+      re.search(r"stores_in_scope is not None:\s*\n\s*row\[.drill_stores.\]\s*=\s*sorted\("
+                r"stores_in_scope\)", py_code_only(ENGINE)),
+      "a subject derived from anything but the scope can disagree with the figure")
+check("I2 consolidated names NO store, because 'every store' is not 'these zero stores'",
+      "if stores_in_scope is not None:" in py_code_only(ENGINE))
+check("I3 the filtered builder stamps the stores the filter BOUND",
+      re.search(r"if drill_stores:\s*\n\s*bucket\[.lines.\]\[key\]\[.drill_stores.\]",
+                py_code_only(SF))
+      and re.search(r"aggregate\(\s*picked\s*,\s*st_type\s*,\s*structure=structure\s*,\s*"
+                    r"drill_stores=matched_addrs\s*\)", py_code_only(SF)),
+      "the filtered figure and its drill-down must come from one store set")
+check("I4 only a line that drills to people carries a subject at all",
+      py_code_only(SF).count("drill_stores") and "PEOPLE_DRILL_LINES" in py_code_only(SF))
+check("I5 the endpoint accepts the SET, not one store",
+      re.search(r"def labour_breakdown\([^\n]*stores:\s*List\[str\]", ACC_CODE))
+check("I6 a blank subject is never widened to the estate",
+      re.search(r"if str\(a or \"\"\)\.strip\(\)", ACC_CODE),
+      "a page sending an empty value asks about nothing it can name, not about every store")
+for rel, what in SURFACES.items():
+    check(f"I7 {what} tells the server what its figure is about",
+          re.search(r"stores=\{", frontend(rel)),
+          "a surface that names no subject is answered for the whole estate")
+check("I8 no surface works the subject out from its own filter widgets — the P&L and the hub "
+      "quote the server's own answer",
+      all("drill_stores" in frontend(rel)
+          for rel in SURFACES if "gp/page" not in rel),
+      "three surfaces deciding for themselves is three answers to one question")
+
 # ── negative controls ───────────────────────────────────────────────────────────────────────────
 print("\n§Z — NEGATIVE CONTROLS (the sweep must be able to go red)")
 _fake_body = 'd["amount"] += hrs * rate\n'
@@ -297,6 +334,11 @@ check("Z2 §F3 goes red when the affordance is merely disabled",
 check("Z3 §F4 goes red on a refusal message",
       bool(re.search(r"not allowed|no permission|restricted|denied",
                      "you are not allowed to drill", re.I)))
+check("Z5 §I5 goes red when the endpoint takes one store only",
+      not re.search(r"def labour_breakdown\([^\n]*stores:\s*List\[str\]",
+                    'def labour_breakdown(period: str, store: str = "", authorization=""):'))
+check("Z6 §I7 goes red on a surface that names no subject",
+      not re.search(r"stores=\{", "<SalaryDrillLink period={period} label='Salary'>"))
 check("Z4 §E1 goes red when the key is not registered",
       not bool(re.search(r"\{\s*key:\s*'salary_drilldown'", "export const DATA_GRANTS = []")))
 
