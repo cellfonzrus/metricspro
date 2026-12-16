@@ -384,7 +384,7 @@ ok(sp.verdict(cross, 200, '{"store":"B-1115"}', ()) == sp.NOT_MEASURED,
    "NOTHING DECLARED MEANS NOTHING IDENTIFIED: with no markers it is a gap, never clean")
 ok(sp.verdict(cross, 200, {"store": "B-1115"}, ("B-1115",)) == sp.FOREIGN_ROWS,
    "a dict body is searched too (no silent pass on a non-string)")
-# RE-AIMED 2026-12-16 (§CORE-96), not relaxed. These three asserted a clean answer on a public
+# RE-AIMED 2026-12-16 (§CORE-97), not relaxed. These three asserted a clean answer on a public
 # 2xx with NO marker set, which is precisely the fall-through the fix closes: a body a stranger was
 # ANSWERED with and nobody could ask about is the gap it is. The INTENT — "a public path answering
 # is a pass, and only the platform's own map is reconnaissance" — is kept, and now stated against a
@@ -526,7 +526,7 @@ ok(len(re.findall(r"if not foreign_markers", SRC_FOR_LOCK)) == 0,
 for br in ("EXPECT_REACH", "EXPECT_NO_FOREIGN_ROWS"):
     ok(re.search(r"if expect == " + br + r":.{0,900}?judgeable_verdict", SRC_FOR_LOCK, re.S),
        f"the {br} branch DEREFERENCES that home")
-# RE-AIMED 2026-12-16 (§CORE-96): EXPECT_PUBLIC turns on markers now, and naming it here as the
+# RE-AIMED 2026-12-16 (§CORE-97): EXPECT_PUBLIC turns on markers now, and naming it here as the
 # example of one that does not was itself the pin. EXPECT_UNPROBED takes its place — a row nothing
 # was ever sent for cannot be blinded by an absence.
 ok(sp.judgeable_verdict(sp.EXPECT_REFUSE, ()) is None
@@ -545,7 +545,7 @@ for br in ("EXPECT_REACH", "EXPECT_NO_FOREIGN_ROWS"):
        f"the {br} branch DEREFERENCES the one home rather than deciding for itself")
 
 
-# ── §L3  THE STRANGER'S OWN BODY IS ASKED THE SAME QUESTION (§CORE-96) ───────────────────────────
+# ── §L3  THE STRANGER'S OWN BODY IS ASKED THE SAME QUESTION (§CORE-97) ───────────────────────────
 section("§L3  a declared-public body is asked whose content it carried")
 # THE DEFECT (access probe run 351, 2026-12-16, module `platform`), in two halves that each hid the
 # other. (1) `verdict`'s EXPECT_PUBLIC branch graded a declared-public answer by its STATUS and never
@@ -891,7 +891,7 @@ ok(sp.questions_for(sp.CROSS, sp.EXPECT_NO_FOREIGN_ROWS) == (sp.Q_CROSS_TENANT,)
    "O8 a tenant's OWN admin reading that tenant's rows is the job, not a peer leak")
 ok(sp.questions_for(_A1["label"], sp.EXPECT_REFUSE) == (sp.Q_CROSS_TENANT,),
    "O9 a refusal settles every question at once — no body is read, so no second row")
-# RE-AIMED 2026-12-16 (§CORE-96). O10 rested on O9's premise — "no body is read, so no second row"
+# RE-AIMED 2026-12-16 (§CORE-97). O10 rested on O9's premise — "no body is read, so no second row"
 # — which was true of a refusal and NOT of a declared-public answer: that body is read, and by the
 # most anonymous caller there is. A public surface carrying a COLLEAGUE's rows is a leak of the same
 # weight as one carrying another tenant's, so the employee asks both of it, exactly as it does of

@@ -142,9 +142,14 @@ check("the ruled-IN set is derived from the types themselves, not a second list"
 # EXACTLY these, not "at least this many". A bare lower bound on a set derived FROM the code is a
 # guard that goes blind: it stays green when a type quietly drops out, which is the one thing it is
 # here to catch (`harness_subject_set_lock.py` §B1 fails the build for that shape).
-# OWNER DIRECTIVE 2026-12-16 moved `sales_leak` and `sales_amount_mismatch` from IN to OUT: their
-# detector reads no carrier commission feed, so neither can be evidence that a carrier owes us.
-RULED_IN = ("CHARGEBACK", "RESIDUAL_STOPPED_AFTER_FIRST", "RESIDUAL_NEVER_RECEIVED")
+# OWNER DIRECTIVE 2026-12-16 moved `sales_leak` and `sales_amount_mismatch` from IN to OUT
+# (§COMMCALC-133.12): their detector reads no carrier commission feed, so neither can be evidence
+# that a carrier owes us. §COMMCALC-134 then ruled `BILLPAY_REMITTED_NOT_SETTLED` IN. Both rulings
+# are present on this merged tree — 4 in, 6 out.
+RULED_IN = ("CHARGEBACK", "RESIDUAL_STOPPED_AFTER_FIRST", "RESIDUAL_NEVER_RECEIVED",
+            # §COMMCALC-134, ruled IN 2026-12-16. The reasoning is on the type and in the registry's
+            # ruling table; the pin is EXACT, so adding a fifth without ruling on it fails here.
+            "BILLPAY_REMITTED_NOT_SETTLED")
 RULED_OUT = ("sales_leak", "sales_amount_mismatch", "sales_basis_not_loaded",
              "INSTALLMENT_WITHHELD_UNPAID", "SOLD_LINE_NOT_PAYING",
              "DEVICE_REIMB_CLAIMED_NOT_PAID")

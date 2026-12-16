@@ -17,10 +17,25 @@ export type MeUser = {
   [k: string]: unknown
 }
 
+/** What kind of business this tenant declared (`core.tenant_vertical`, mig 1020/1136). `nav_hidden`
+ *  is the list of platform pages this kind of business does not do — a UPS-counter tenant and a
+ *  wireless store get different ones, and `lib/module-visibility` subtracts them from the home grid
+ *  so the phone offers exactly what the web offers. Optional throughout: an older server sends none,
+ *  and none subtracts nothing. */
+export type TenantVertical = {
+  key?: string | null
+  label?: string | null
+  nav_hidden?: string[] | null
+  hidden_modules?: string[] | null
+  uses_carriers?: boolean | null
+}
+
 export type MePayload = {
   provisioned: boolean
   user: MeUser | null
   permissions: Record<string, unknown>
+  /** The acting tenant, as `/core/me` ships it — carries the declared business type. */
+  tenant?: { vertical?: TenantVertical | null; [k: string]: unknown } | null
 }
 
 export type TenantMembership = {

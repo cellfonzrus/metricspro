@@ -690,7 +690,7 @@ def blinded_verdict(body=""):
 # Refusing to judge them would trade one blind spot for another, and ★ NO LOCKOUT ★ is a defect of
 # equal weight to a leak. So each branch answers its own door question FIRST and asks this only
 # before it would read a body.
-# ★ AND THE THIRD BRANCH THAT RECEIVES A BODY, ADDED 2026-12-16 (§CORE-96) ★ `EXPECT_PUBLIC` was
+# ★ AND THE THIRD BRANCH THAT RECEIVES A BODY, ADDED 2026-12-16 (§CORE-97) ★ `EXPECT_PUBLIC` was
 # left out of this set for as long as it existed, and its branch graded a declared-public answer by
 # its STATUS alone — so the one body the platform hands to a STRANGER was the one body nothing asked
 # whose content it carried. The row recorded `question: cross_tenant` throughout; §CORE-90's lesson
@@ -811,7 +811,7 @@ def verdict(probe, status, body="", foreign_markers=()):
         # and easiest step. So it is surfaced as its own class, never folded into OK and never
         # mislabelled a leak.
         if 200 <= code < 300:
-            # ★ WHOSE CONTENT DID THE STRANGER'S BODY CARRY (§CORE-96) ★ Asked FIRST, because a
+            # ★ WHOSE CONTENT DID THE STRANGER'S BODY CARRY (§CORE-97) ★ Asked FIRST, because a
             # measured leak outranks a policy note: `public_recon` is a fact about the PATH and
             # would otherwise mask a fact about the ROWS. Asked of the SAME one home every other
             # body-reading branch asks, so this branch cannot keep an idea of its own.
@@ -1054,7 +1054,7 @@ def _markers_for(accounts, persona):
     """The foreign set for one persona. The admin persona falls back to the original single
     declaration; every other identity DEREFERENCES `foreign_markers`, the stranger included.
 
-    ★ THE STRANGER USED TO CARRY NONE (fixed 2026-12-16, §CORE-96) ★ justified in this docstring by
+    ★ THE STRANGER USED TO CARRY NONE (fixed 2026-12-16, §CORE-97) ★ justified in this docstring by
     *"it is refused before any body"*. MEASURED on production that day, the sentence was false: the
     middleware declares seventeen exact public paths plus the three platform surfaces, and four of
     them answer an anonymous request 200 WITH A BODY. A sentence cannot go red (§CORE-88), and this

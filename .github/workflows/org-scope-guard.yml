@@ -14,6 +14,18 @@ on:
     paths:
       - "backend/app/modules/commcalc/router.py"
       - "backend/harness_org_scope_guard.py"
+      # §CORE-96 — the mobile-parity lock reads the Expo app's module registry, the phone's copy of
+      # the business-type matching rule and both halves of the screen's shared copy, so a change to
+      # any of them has to run it. Without these the lock could only fire on a backend change, which
+      # is the one place the drift it catches never starts.
+      - "mobile/src/modules/registry.ts"
+      - "mobile/src/lib/module-visibility.ts"
+      - "mobile/src/lib/dropoff-copy.ts"
+      - "mobile/app/(app)/dropoff/**"
+      - "frontend/src/lib/dropoff-copy.ts"
+      - "frontend/src/lib/rbac.ts"
+      - "frontend/src/lib/route-index.ts"
+      - "backend/harness_mobile_rep_surface_parity.py"
       - "backend/app/modules/pos/inventory_integrity_router.py"
       - "backend/app/modules/supply/**"
       - ".github/workflows/org-scope-guard.yml"
@@ -425,6 +437,16 @@ jobs:
       - name: Run the employee-reach lock (stdlib only, no deps)
         working-directory: backend
         run: python3 harness_rep_surface_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # THE PHONE IS A SURFACE TOO (owner 2026-12-16, §CORE-96). A surface this declaration gives a
+      # store person was reaching the web and not the Expo app, because the app held a SECOND,
+      # hand-written answer to "what may a store person reach" and nothing compared the two. Barcode
+      # rescue was declared a rep tile on 2026-11-20 and in daily use on the web while the phone — the
+      # device the job is done on — never offered it. This compares the two answers, and also catches
+      # the other direction: a surface a tenant's declared business type HIDES being offered anyway.
+      # Stdlib only and DB-free, so it runs before the deps install.
+      - name: Run the mobile-parity lock (a declared rep surface is never desktop-only)
+        working-directory: backend
+        run: python3 harness_mobile_rep_surface_parity.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install backend deps for the proof
         working-directory: backend
         run: pip install -r requirements.txt -r requirements-dev.txt

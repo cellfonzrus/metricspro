@@ -322,7 +322,16 @@ print("\nG. THE SCANS STILL MATCH SOMETHING")
 check("the home table resolved to real files",
       all(os.path.exists(p) for p in DEFINED_ONCE_IN.values()))
 check("the type scan actually read modules", scanned > 20, scanned)
-check("the registry really rules three types in", len(REG.COMMISSION_DISCREPANCY) == 3,
+# ★ NOT A COUNT, AND NOT A SECOND PIN. This was `len(...) == 5`, a bare number over a DERIVED set —
+# the shape `harness_subject_set_lock` §B1 fails the build for, because it stays green when one member
+# is swapped for another. The EXACT membership is pinned in ONE place,
+# `harness_flag_label_one_home.py` §B (which also fails on an unruled commission type); writing it
+# here too would be the copied fact this house forbids. What this harness needs is only that the set
+# is real and derived, which is what the fold it tests depends on.
+check("the ruled-in set is non-empty and DERIVED from the types themselves, not a list",
+      REG.COMMISSION_DISCREPANCY
+      and set(REG.COMMISSION_DISCREPANCY) == {k for k, m in REG.TYPES.items()
+                                              if m.get("commission_discrepancy")},
       REG.COMMISSION_DISCREPANCY)
 
 print("\nCONTROL — every rule above can go RED")

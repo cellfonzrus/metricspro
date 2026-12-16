@@ -1,6 +1,6 @@
 """★ THE SAME QUESTION, AGAINST THE APP'S OWN ROUTE TABLE ★ (access probe run 351, 2026-12-16)
 
-Index §CORE-96. The unit file proves `verdict` grades a declared-public body; this one proves the
+Index §CORE-97. The unit file proves `verdict` grades a declared-public body; this one proves the
 surface it grades is REAL and non-empty — that the app really serves declared-public operations, that
 the planner really plans them for the stranger, and that the whole pipeline (plan → verdict →
 findings → coverage) carries a leak in one of those bodies through to a HIGH finding instead of

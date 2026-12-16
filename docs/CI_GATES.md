@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 763 gates
+## Gated — 764 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -122,6 +122,7 @@ the Runs on column is how you can tell.
 | `harness_billpay_fee_not_activation.py` | `carrier-vocab-guard.yml` | Bill-pay fee / activation-candidate proof (DB-free, the real functions) (`billpay-fee-activation-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_billpay_fee_one_home_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_billpay_netting.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_billpay_settlement_gap.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_billpay_threeway.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_boost_neutralization.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_boost_terms.py` | `carrier-vocab-guard.yml` | Boost payout terms — one home for the rates, and the employee PDF prints them (DB-free) (`boost-payout-terms`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -429,6 +430,7 @@ the Runs on column is how you can tell.
 | `harness_metric_gap_fixable.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_mi_residual_store_grain.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_mi_resolve_fail_closed.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_mobile_rep_surface_parity.py` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_module_billing.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_module_graph_guard.py` | `data-qa-guard.yml` | Data assistant — semantic layer, arithmetic, design lock (`data-qa-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_module_graph_guard.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |

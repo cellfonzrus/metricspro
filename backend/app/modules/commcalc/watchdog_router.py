@@ -267,6 +267,75 @@ def _residual_gap_inputs(client, org_id: str, period: str) -> tuple:
     return lines, shape, meta
 
 
+# ── THE REMITTANCE GAP'S INPUTS (§COMMCALC-134) ──────────────────────────────────────────────────
+# OWNER ASK 2026-12-15, answered 2026-12-16 ("The store paid the carrier"): a bill payment the counter
+# took and passed to the carrier, on which nothing ever came back.
+#
+# ★ NOT ONE FEED IS READ HERE. Both legs come from the readers the mig-944 three-way bill-pay recon
+# already uses (`closing/router._sales_billpay_for_days` and `._pos_billpay_for_days`, which
+# themselves dereference `commcalc/router`'s shared classification and the mig-939 processor
+# resolution), and the comparison is that recon's own pure function. This builder resolves the two
+# DECLARATIONS the check needs and nothing else — there is no second derivation of "what did the
+# counter remit and what did the carrier settle", and `harness_billpay_settlement_gap.py` §L fails
+# the build if one appears.
+def _billpay_settlement_inputs(client, org_id: str, period: str) -> tuple:
+    """(recon_rows, shape, meta) for `billpay_settlement_gap.assess`.
+
+    `shape` is which shape this company's own DECLARATIONS put it in — whether it declared which of
+    its point-of-sale lines are bill payments (its OWN `exec_metric_config` row, never a house preset
+    standing in for it), whether it declared bill payments NOT APPLICABLE, and whether a settlement
+    report has been loaded. Nothing is decided here.
+    """
+    from app.modules.commcalc import billpay_settlement_gap as _bsg
+    from app.modules.commcalc import data_lineage_registry as _lineage
+    from app.modules.commcalc import metric_recon as _mr
+    from app.modules.closing.router import _sales_billpay_for_days, _pos_billpay_for_days
+    from app.modules.commcalc.router import _exec_metric_config
+
+    pm, py = _month_year(period)
+    meta = {"days": 0, "sales_source": "none", "processor_source": "none",
+            "settlement_feed": None, "bucket_source": None, "applicable": None}
+    if not (pm and py):
+        # A period whose month cannot be read cannot be swept: a guessed month would re-key every
+        # finding of that period (see `_month_year`). Stated, never guessed.
+        return [], _bsg.NO_BUCKET, dict(meta, detail="the period label states no month")
+
+    # THE TENANT'S OWN DECLARATION. `source` must be 'tenant': a house carrier preset or a built-in
+    # default is another company's words answering this company's question, which the 2026-10-30
+    # directive forbids — so it counts as NOT DECLARED and the surface says so.
+    bucket = ((_exec_metric_config(client, org_id, with_sources=True) or {}).get("bill_payment")
+              or {})
+    meta["bucket_source"] = bucket.get("source")
+    meta["applicable"] = bucket.get("applicable")
+
+    days = ["%04d-%02d-%02d" % (py, pm, d)
+            for d in range(1, _calendar.monthrange(py, pm)[1] + 1)]
+    meta["days"] = len(days)
+    sales, sales_src, _ck = _sales_billpay_for_days(client, org_id, days)
+    processor, proc_src, _ck2 = _pos_billpay_for_days(client, org_id, days)
+    meta["sales_source"] = sales_src
+    meta["processor_source"] = proc_src
+    # WHICH report settles this company's remittances — dereferenced from the registry, never named
+    # at this call site (the one-fact-one-home rule).
+    meta["settlement_feed"] = _lineage.billpay_processor_feed(proc_src)
+
+    shape = _bsg.declaration_shape(
+        bucket_declared=(bucket.get("source") == "tenant"),
+        applicable=bucket.get("applicable"),
+        settlement_feed=meta["settlement_feed"])
+    if not _bsg.shape_answers(shape):
+        return [], shape, meta
+
+    # Leg A (the closing sheet's declaration) is DELIBERATELY ABSENT: this question is Leg B against
+    # Leg C, and the recon now states an absent leg honestly instead of comparing against a fake zero.
+    rows, rsummary = _mr.reconcile_billpay_three_way_days(
+        {}, sales, processor,
+        sales_present=(sales_src != "none"), processor_present=(proc_src != "none"),
+        declared_present=False)
+    meta["recon"] = rsummary
+    return rows, shape, meta
+
+
 def _visible_flags(period: str, authorization: str, org_id: str):
     """The findings this caller may see for a period — THE existing answer, not a new one.
 
@@ -307,24 +376,55 @@ def watchdog_board(period: str = Query(default=""), authorization: str = Header(
 # ── WHAT AN AREA'S CHECKS CANNOT ANSWER FOR A COMPANY (owner ask 2026-12-15) ─────────────────────
 # Keyed on the declared AREA, so an area that gains a feed-shape limitation is a ROW here and never a
 # branch inside the page handler. An area with no provider has no note, which is the normal case.
-def _commission_area_note(client, org_id: str) -> str:
+def _residual_gap_note(client, org_id: str) -> str:
     from app.modules.commcalc import residual_gap as _rg
     return _rg.unanswerable_note(_residual_evidence_shape(client, org_id))
 
 
-_AREA_NOTES = {"commission": _commission_area_note}
+def _billpay_settlement_note(client, org_id: str) -> str:
+    """§COMMCALC-134. Resolves the DECLARATIONS only — it runs no reconciliation, so a page load
+    never pays for a sweep."""
+    from app.modules.commcalc import billpay_settlement_gap as _bsg
+    from app.modules.commcalc import data_lineage_registry as _lineage
+    from app.modules.closing.router import _pos_billpay_for_days
+    from app.modules.commcalc.router import _exec_metric_config
+    bucket = ((_exec_metric_config(client, org_id, with_sources=True) or {}).get("bill_payment")
+              or {})
+    if bucket.get("applicable") is False or bucket.get("source") != "tenant":
+        return _bsg.unanswerable_note(_bsg.declaration_shape(
+            bucket_declared=(bucket.get("source") == "tenant"),
+            applicable=bucket.get("applicable"), settlement_feed=None))
+    # Only a company that HAS declared the bucket needs the feed probed, and one day is enough to
+    # learn whether a settlement report resolves at all.
+    _m, proc_src, _ck = _pos_billpay_for_days(client, org_id, [datetime.now(timezone.utc)
+                                                               .strftime("%Y-%m-%d")])
+    return _bsg.unanswerable_note(_bsg.declaration_shape(
+        bucket_declared=True, applicable=bucket.get("applicable"),
+        settlement_feed=_lineage.billpay_processor_feed(proc_src)))
+
+
+#: ★ ONE ROW PER DETECTOR THAT CAN BE UNABLE TO ANSWER, not one function per area. An area with two
+#: such detectors must publish BOTH sentences: the first version of this table held a single callable
+#: per area, so the second detector's "this company declared nothing" would have been swallowed
+#: silently — which is the exact silent zero the 2026-10-30 directive exists for.
+#: `harness_billpay_settlement_gap.py` §L fails the build if a detector that declares answerability
+#: shapes is missing from this table.
+_AREA_NOTES = {"commission": (_residual_gap_note, _billpay_settlement_note)}
 
 
 def _area_note(client, org_id: str, area: str) -> str:
-    """One sentence, or ''. Never raises: a note is advisory and must not take a queue down."""
-    fn = _AREA_NOTES.get(_s(area))
-    if not fn:
-        return ""
-    try:
-        return fn(client, org_id) or ""
-    except Exception as e:                          # pragma: no cover - I/O guard
-        print(f"WARN watchdog area note unavailable for {area}: {e}")
-        return ""
+    """Every sentence this area's detectors cannot answer with, or ''. Never raises: a note is
+    advisory and must not take a queue down, and ONE provider failing must not hide the others."""
+    out = []
+    for fn in _AREA_NOTES.get(_s(area)) or ():
+        try:
+            n = _s(fn(client, org_id))
+        except Exception as e:                      # pragma: no cover - I/O guard
+            print(f"WARN watchdog area note unavailable for {area}: {e}")
+            continue
+        if n and n not in out:
+            out.append(n)
+    return "\n\n".join(out)
 
 
 # ── One area's findings: the page a manager acts on. ─────────────────────────────────────────────
@@ -924,6 +1024,37 @@ def _run_for_org(client, org_id: str, *, period: str = "", lookback_days: int = 
                                "detail": f"run migration 287 first: {str(e)[:200]}"}
     except Exception as e:
         out["residual_gap"] = {"error": str(e)[:300]}
+
+    # ── THE REMITTANCE THE SETTLEMENT REPORT NEVER CARRIED (§COMMCALC-134) ──────────────────────
+    # Rides THIS sweep for the same reason the residual verdicts do: a new cron line is one more
+    # thing to forget, and two alert sweeps have already shipped correct and silent here for exactly
+    # that reason. A company whose declarations cannot answer raises nothing and SAYS SO.
+    try:
+        from app.modules.commcalc import billpay_settlement_gap as _bsg
+        pm, py = _month_year(p)
+        recon_rows, bshape, bmeta = _billpay_settlement_inputs(client, org_id, p)
+        bs_flags, bs_summary = _bsg.assess(
+            recon_rows, shape=bshape, params=_reg.rule_params(_bsg.V_NOT_SETTLED, rules),
+            period=p, period_month=pm, period_year=py)
+        try:
+            # These findings carry a canonical store KEY and no store_code, so the one home is the
+            # only route to a district manager's board. A private store join here would be the
+            # second spelling §7a's guard forbids.
+            flag_store_resolver.stamp_flags(client, org_id, bs_flags)
+        except Exception as e:
+            print(f"WARN remittance-gap store_code unresolved, flags stay unrouted: {e}")
+        out["billpay_settlement_gap"] = flag_persist.sync(
+            client, org_id, bs_flags, periods=_pvariants(p), sources=[_bsg.SOURCE],
+            reason="the settlement report now carries the remittance, or the difference fell below "
+                   "the threshold in force")
+        out["billpay_settlement_gap"].pop("run_id", None)
+        out["billpay_settlement_gap"]["summary"] = bs_summary
+        out["billpay_settlement_gap"]["meta"] = bmeta
+    except flag_persist.FlagPersistUnavailable as e:
+        out["billpay_settlement_gap"] = {"skipped": "findings cannot be recorded yet",
+                                         "detail": f"run migration 287 first: {str(e)[:200]}"}
+    except Exception as e:
+        out["billpay_settlement_gap"] = {"error": str(e)[:300]}
 
     return out
 

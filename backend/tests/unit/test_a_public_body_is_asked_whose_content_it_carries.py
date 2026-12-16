@@ -1,6 +1,6 @@
 """★ A DECLARED-PUBLIC BODY IS ASKED WHOSE CONTENT IT CARRIED ★ (access probe run 351, 2026-12-16)
 
-Index §CORE-96. Found on the `platform` rotation — the four surfaces outside the API prefix — whose
+Index §CORE-97. Found on the `platform` rotation — the four surfaces outside the API prefix — whose
 verdict was the known policy note (`public_recon` ×9) and whose defect sat in the blast-radius
 question after it: *the probe reads those bodies; does anything ask what is in them?*
 

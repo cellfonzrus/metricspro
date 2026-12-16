@@ -277,6 +277,17 @@ TYPES: dict[str, dict] = {
         "area": "commission", "sev": HIGH, "writer": "commcalc/residual_gap.py",
         "grain": "transaction", "commission_discrepancy": True,
     },
+    # ── THE REMITTANCE THE SETTLEMENT REPORT NEVER CARRIED (owner ask 2026-12-15, answered
+    # 2026-12-16: "The store paid the carrier"; §COMMCALC-134) ───────────────────────────────────
+    # `store_period` grain and it is the HONEST one: a bill payment carries no phone number, no
+    # device and no subscriber, so a reviewer cannot click through to a transaction and the grain
+    # says so rather than implying otherwise. See `commcalc/billpay_settlement_gap.py` for why this
+    # is not a row in `residual_gap._VERDICT_RULES`.
+    "BILLPAY_REMITTED_NOT_SETTLED": {
+        "label": "Commission discrepancy — bill payment remitted to the carrier, never settled back",
+        "area": "commission", "sev": HIGH, "writer": "commcalc/billpay_settlement_gap.py",
+        "grain": "store_period", "commission_discrepancy": True,
+    },
     "INSTALLMENT_WITHHELD_UNPAID": {
         "label": "Installment withheld because the line stopped paying",
         "area": "commission", "sev": MEDIUM, "writer": "commcalc/sale_installment_engine.py",
@@ -534,6 +545,21 @@ def label_of(raw) -> str:
 #:   CHARGEBACK                    commission the carrier TOOK BACK. Same money, pointing backwards.
 #:   RESIDUAL_STOPPED_AFTER_FIRST  the trailing months of a commission the carrier began paying.
 #:   RESIDUAL_NEVER_RECEIVED       the residual on a line the carrier paid an activation for.
+#:   BILLPAY_REMITTED_NOT_SETTLED  a bill payment the counter took and passed to the carrier that the
+#:                                 carrier's settlement report has no record of. RULED IN 2026-12-16,
+#:                                 and the reasoning is meant to be read rather than assumed from the
+#:                                 heading. Taking a customer's bill payment IS a transaction the
+#:                                 dealer is paid for by the carrier; what it is paid rides the
+#:                                 settlement report, and a remittance that report never carried has
+#:                                 had NOTHING paid on it, because the settlement record is the only
+#:                                 place the payment exists on the carrier's side. Same payer, same
+#:                                 direction (incoming), same question — "did the carrier pay us what
+#:                                 it owes for a transaction we performed". It is NOT the
+#:                                 `DEVICE_REIMB_CLAIMED_NOT_PAID` case: nothing here reimburses a
+#:                                 cost we bore, and no device money moves. The one thing that could
+#:                                 overturn it is a company that earns nothing at all on bill
+#:                                 payments — and such a company declares the bucket NOT APPLICABLE,
+#:                                 which stops the detector before a finding is ever raised.
 #:
 #: OUT, and why — each one judged on the principle, not on its heading:
 #:   sales_leak                    ★ RULED OUT 2026-12-16, having been ruled IN on 2026-12-15. The
@@ -741,6 +767,20 @@ DEFAULT_PARAMS: dict[str, dict] = {
     # `harness_flag_label_one_home.py` §D fails the build if a status word appears here.
     "RESIDUAL_STOPPED_AFTER_FIRST": {"min_months_after": 1, "live_statuses": []},
     "RESIDUAL_NEVER_RECEIVED": {"min_months_after": 1, "live_statuses": []},
+    # ── THE REMITTANCE GAP (§COMMCALC-134) ──────────────────────────────────────────────────────
+    # `min_unsettled_amt` — dollars of a store's remittances, across the whole period, that the
+    # settlement report has no record of before it is worth a manager's time. EXCLUSIVE, and a
+    # POLICY rather than a vocabulary, which is why a house default is right here: it names nobody's
+    # words. The per-store-day $1 tolerance of the recon this reads is a separate, finer question
+    # and is NOT re-decided here.
+    # `min_store_days` — how many store-days both reports must have answered for before a difference
+    # between them means anything. One answered day is enough to be a real difference; the key exists
+    # so a tenant can demand more without a code change (RULE TWO).
+    # ★ NO VOCABULARY KEY LIVES HERE. Which lines are bill payments, and which report settles them,
+    # are DECLARATIONS a company makes in its own config — never a threshold and never a default
+    # (owner directive 2026-10-30). `harness_billpay_settlement_gap.py` §D fails the build if a
+    # vocabulary key appears in this row.
+    "BILLPAY_REMITTED_NOT_SETTLED": {"min_unsettled_amt": 25.0, "min_store_days": 1},
 }
 
 
