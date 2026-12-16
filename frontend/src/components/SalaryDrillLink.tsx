@@ -51,6 +51,13 @@ export type SalaryDrillLinkProps = {
   /** Whatever THIS surface renders the figure under — a store code or a canonical address. The
    *  server resolves both to the same physical store, so no caller translates keys. */
   store?: string
+  /** ★ THE STORES THE FIGURE ON SCREEN IS A FIGURE OF ★ (§STOREOPS-21.7, owner report 2026-12-16:
+   *  *"only the break up is required for the store it was clicked for"*). A statement narrowed to a
+   *  market, or read under a company scope, is ONE figure over SEVERAL stores — `store` alone could
+   *  not say so, so these surfaces said nothing and the server answered for the whole estate. The
+   *  SERVER decides this set (`drill_stores` on the line it published); a page never works it out
+   *  from its own filter widgets, or three surfaces would hold three answers. */
+  stores?: string[]
   /** What the figure is called on this screen, for the panel's header. */
   label?: string
   children: React.ReactNode
@@ -61,9 +68,14 @@ export function salaryDrillOffered(permissions: unknown): boolean {
   return hasDataGrant((permissions || {}) as never, 'salary_drilldown')
 }
 
-export default function SalaryDrillLink({ period, store, label, children }: SalaryDrillLinkProps) {
+export default function SalaryDrillLink({ period, store, stores, label, children }: SalaryDrillLinkProps) {
   const { permissions } = useAuth()
   const offered = salaryDrillOffered(permissions)
+  // What this figure is about, as the panel's header says it. One store names itself; several are
+  // counted, because a header listing twenty addresses tells the reader nothing.
+  const subjectLabel = store
+    || ((stores || []).length === 1 ? (stores || [])[0]
+        : (stores || []).length > 1 ? `${(stores || []).length} stores` : '')
   const [open, setOpen] = useState(false)
   const [data, setData] = useState<SalaryBreakdown | null>(null)
   const [err, setErr] = useState('')
@@ -78,6 +90,9 @@ export default function SalaryDrillLink({ period, store, label, children }: Sala
     try {
       const q = new URLSearchParams({ period })
       if (store) q.set('store', store)
+      // REPEATED PARAMS, never a joined string: a canonical address carries commas and spaces, so
+      // any separator we chose would eventually split one store into two.
+      for (const s of (stores || [])) if (s) q.append('stores', s)
       setData(await api(`/api/v1/account/labour-breakdown?${q.toString()}`) as SalaryBreakdown)
       setOpen(true)
     } catch (e: unknown) {
@@ -89,7 +104,7 @@ export default function SalaryDrillLink({ period, store, label, children }: Sala
 
   return (
     <>
-      <button onClick={load} disabled={busy} data-salary-drill={store || 'all'}
+      <button onClick={load} disabled={busy} data-salary-drill={subjectLabel || 'all'}
         title="See the people who make up this figure"
         style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', color: 'inherit',
                  cursor: 'pointer', textDecoration: 'underline dotted', textUnderlineOffset: 3 }}>
@@ -106,7 +121,7 @@ export default function SalaryDrillLink({ period, store, label, children }: Sala
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                           marginBottom: 10 }}>
               <div style={{ fontWeight: 700, fontSize: 15 }}>
-                {label || 'Salary'}{store ? ` · ${store}` : ''} · {period}
+                {label || 'Salary'}{subjectLabel ? ` · ${subjectLabel}` : ''} · {period}
               </div>
               <button onClick={() => setOpen(false)}
                 style={{ border: '1px solid var(--border)', background: 'none', borderRadius: 8,

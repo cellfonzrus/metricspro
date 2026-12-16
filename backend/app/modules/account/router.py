@@ -1,7 +1,7 @@
 """Account Module router — companies + store assignment (#multi-company), manual journal
 entries, the compute/compute-on-demand engine, P&L, Balance Sheet, and the #10 reconciliation."""
-from typing import Any
-from fastapi import APIRouter, HTTPException, Header
+from typing import Any, List
+from fastapi import APIRouter, HTTPException, Header, Query
 from fastapi.concurrency import run_in_threadpool
 from datetime import datetime, timezone
 
@@ -1981,8 +1981,8 @@ def salary_drilldown_offered(authorization: str = "") -> bool:
 
 
 @router.get("/labour-breakdown")
-def labour_breakdown(period: str, store: str = "", authorization: str = Header(default=""),
-                     org_id: str = ORG_ID):
+def labour_breakdown(period: str, store: str = "", stores: List[str] = Query(default=[]),
+                     authorization: str = Header(default=""), org_id: str = ORG_ID):
     """WHAT MAKES UP THIS SALARY FIGURE: one row per person, with their hours, their rate, the
     relation that answered for those hours, and what they cost this store.
 
@@ -2008,15 +2008,33 @@ def labour_breakdown(period: str, store: str = "", authorization: str = Header(d
     from app.modules.storeops import labour_parts as _lp
     from app.modules.storeops import labour_cost as _lc
 
-    codes = _salary_breakdown_code_for_key(org_id, store) if store else []
+    # ★ THE SUBJECT IS WHATEVER FIGURE WAS CLICKED, AND THAT MAY BE SEVERAL STORES ★
+    # (§STOREOPS-21.7, owner report 2026-12-16: *"only the break up is required for the store it was
+    # clicked for"*). A P&L narrowed to a market, or read under a `company:` scope, renders ONE
+    # figure over SEVERAL stores, so a single `store=` cannot name it and the surfaces fell back to
+    # naming nothing — which this endpoint reads as the company drill. `stores` is that set; `store`
+    # stays for the per-store row that has only ever been one. BLANKS ARE DROPPED, NEVER WIDENED: a
+    # page that sends an empty value is asking about nothing it can name, and answering it with the
+    # estate is the reported defect arriving by another road.
+    # A `Query(...)` DEFAULT IS AN OBJECT, NOT A LIST, for an in-process caller that passed nothing
+    # (the trap that made the accessory-gap report read as empty for a month — §19.x). Normalised
+    # here so the harnesses and the books' own callers answer exactly as the HTTP route does.
+    _set = list(stores) if isinstance(stores, (list, tuple, set)) else []
+    asked = [a for a in ([*_set, store] if _set else [store]) if str(a or "").strip()]
+    codes = []
+    for a in asked:
+        for c in _salary_breakdown_code_for_key(org_id, a):
+            if c not in codes:
+                codes.append(c)
     code = codes[0] if codes else ""
+    store = store or (", ".join(asked) if asked else "")
     out = _lc.per_store_parts(org_id, month=month, producer=_salary_breakdown_producer())
     parts, cells, foot = out["parts"], out["cells"], out["foot"]
     unpriced = out.get("unpriced") or {}
     names, rates, homes, active = _salary_breakdown_roster(org_id)
     kw = {"names": names, "rates": rates, "home_stores": homes, "active": active}
 
-    if store:
+    if asked:
         rows = _lp.rows_for_stores(parts, codes, **kw)
         figure = {"hours": round(sum(float((cells.get(_lp._store_key(c)) or {}).get("hours") or 0)
                                      for c in codes), 2),
@@ -2056,7 +2074,7 @@ def labour_breakdown(period: str, store: str = "", authorization: str = Header(d
                                  if {_lp._store_key(c) for c in codes}
                                  & set(pp.get("stores") or [])],
                       "note": unpriced.get("note")}
-                     if store else unpriced),
+                     if asked else unpriced),
         "producer": _lc.PRODUCER,
         "basis_note": ("Each row is this person's own contribution to the figure above, recorded as "
                        "the figure was built — the rows and the total are the same additions."),

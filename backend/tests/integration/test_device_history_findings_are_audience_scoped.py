@@ -25,7 +25,7 @@ IMEI = "350000000000001"
 
 
 def _flag(org, fid, rep, store_code, store_address):
-    return {"org_id": org, "id": fid, "flag_type": "sales_leak", "severity": "critical",
+    return {"org_id": org, "id": fid, "flag_type": "RESIDUAL_NEVER_RECEIVED", "severity": "critical",
             "period": "December 2026", "status": "open", "appeal_status": None, "amount": 300.0,
             "description": "d", "store_code": store_code, "store_address": store_address,
             "epay_salesperson": rep, "mdn": MDN, "imei": IMEI}

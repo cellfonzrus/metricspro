@@ -404,7 +404,7 @@ def scope_predicate(client, org_id, scope):
     return lambda addr: True
 
 
-def aggregate(payloads, statement_type, structure=None):
+def aggregate(payloads, statement_type, structure=None, drill_stores=()):
     """Sum a list of per-store snapshot payloads into one filtered statement payload.
 
     `structure` (optional) — a payload (e.g. the consolidated snapshot) used ONLY to seed the full
@@ -439,6 +439,13 @@ def aggregate(payloads, statement_type, structure=None):
             from app.modules.account.coa import PEOPLE_DRILL_LINES
             if key in PEOPLE_DRILL_LINES:
                 bucket["lines"][key]["people_drill"] = True
+                # ★ AND WHICH STORES THIS FIGURE IS A FIGURE OF ★ (§STOREOPS-21.7). The same
+                # answer `engine` stamps from its own scope, here from the stores the filter
+                # actually BOUND — `filtered_statement` hands over exactly the set whose snapshots
+                # were summed above, so the drill's subject and the figure's amount come from one
+                # set. Empty => not stamped: "no narrowing" and "these zero stores" are two claims.
+                if drill_stores:
+                    bucket["lines"][key]["drill_stores"] = sorted(drill_stores)
         return bucket["lines"][key]
 
     # 1) seed skeleton from `structure` at $0 (shape only, no amounts)
@@ -643,7 +650,10 @@ def filtered_statement(client, org_id, period, st_type, scope, stores_csv, marke
     # through the ONE HOME (§58.9), which is the same read this function used to spell out.
     _cons = scope_snapshot(client, org_id, period, st_type, "consolidated")
     structure = (_cons.get("payload") if _cons else None)
-    agg = aggregate(picked, st_type, structure=structure)
+    # THE STORES THE FILTER BOUND ARE THE DRILL'S SUBJECT (§STOREOPS-21.7) — `matched_addrs` is
+    # the set whose snapshots `picked` holds, so a labour line's drill-down asks about the same
+    # stores the figure was summed from and never about the estate.
+    agg = aggregate(picked, st_type, structure=structure, drill_stores=matched_addrs)
     n = len(matched_addrs)
     label_stores = ", ".join(sorted(matched_addrs)[:3]) + (" …" if n > 3 else "")
     scope_label = (f"Filtered — {n} store(s)"

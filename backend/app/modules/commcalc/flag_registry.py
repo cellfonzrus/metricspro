@@ -115,8 +115,17 @@ AREAS: tuple[tuple[str, str, str], ...] = (
     ("voids", "Voids, Returns & Waived Fees",
      "Transactions that were reversed or had a fee waived — who reversed them, how often, and "
      "whether the same device was sold and voided."),
-    ("commission", "Sales vs Commission",
-     "Sales the carrier never paid for, and sales paid at an amount that does not match the sale."),
+    ("commission", "Carrier Commission",
+     "Commission the carrier owes us and has not paid, has paid short, has taken back, or has "
+     "stopped paying on a line it began paying."),
+    # ADDED 2026-12-16 (OWNER DIRECTIVE: "take out sales leak from commission discrepancy and make it
+    # its own"). The three findings moved here compare the tenant's OWN daily sales feed against its
+    # OWN month-end sales file. No carrier commission feed is read at any point by the detector that
+    # writes them, so they were answering a different question under a commission heading. The
+    # heading they needed is about the sales RECORD, and this is it.
+    ("sales_record", "Sales Records & Month-End Files",
+     "Sales the daily feed and the month-end sales file disagree about, and closed months whose "
+     "month-end file never arrived — gaps that make every figure read off that month wrong."),
     ("fraud", "Fraud & Identity",
      "One device or identity used where it should appear once, and activation patterns that do not "
      "look like retail selling."),
@@ -222,18 +231,23 @@ TYPES: dict[str, dict] = {
         "area": "voids", "sev": MEDIUM, "writer": "commcalc/flags.py", "grain": "rep_period",
     },
 
-    # ── Sales vs Commission ─────────────────────────────────────────────────────────────────────
-    # `commission_discrepancy: True` is the OWNER'S 2026-12-15 wording — see COMMISSION_DISCREPANCY
-    # below for the principle that decides it and for the types it deliberately does NOT cover.
+    # ── Sales Records & Month-End Files ─────────────────────────────────────────────────────────
+    # OWNER DIRECTIVE 2026-12-16: *"take out sales leak from commission discrepancy and make it its
+    # own and redefine sales leak by what it really does than a name sales leak which does not mean
+    # anything to the user"*. All three types below are written by `sales_recon`, which compares the
+    # tenant's daily sales feed against its own month-end sales file at transaction grain — it reads
+    # NO carrier commission feed, so none of them can be evidence about commission the carrier owes.
+    # The stored `flag_type` spellings are unchanged (they are inside the identity hash); what moved
+    # is the AREA, which is a property of the type and is never stored on a row, and the LABEL.
     "sales_leak": {
-        "label": "Commission discrepancy — sale the commission feed never carried",
-        "area": "commission", "sev": HIGH, "writer": "commcalc/sales_recon.py",
-        "grain": "transaction", "commission_discrepancy": True,
+        "label": "Sale in the daily feed, missing from the month-end sales file",
+        "area": "sales_record", "sev": HIGH, "writer": "commcalc/sales_recon.py",
+        "grain": "transaction", "commission_discrepancy": False,
     },
     "sales_amount_mismatch": {
-        "label": "Commission discrepancy — sale paid at a different amount than it was sold for",
-        "area": "commission", "sev": HIGH, "writer": "commcalc/sales_recon.py",
-        "grain": "transaction", "commission_discrepancy": True,
+        "label": "Sale totals disagree between the daily feed and the month-end file",
+        "area": "sales_record", "sev": HIGH, "writer": "commcalc/sales_recon.py",
+        "grain": "transaction", "commission_discrepancy": False,
     },
     # ONE condition for a closed month whose month-end archive never arrived — NOT one finding per
     # transaction. The per-transaction `sales_leak` is a claim about a sale; this is a claim about a
@@ -241,7 +255,7 @@ TYPES: dict[str, dict] = {
     # September raised 11,233 criticals for a single missing archive). See sales_recon.comparability.
     "sales_basis_not_loaded": {
         "label": "Closed month has no month-end sales archive",
-        "area": "commission", "sev": HIGH, "writer": "commcalc/sales_recon.py",
+        "area": "sales_record", "sev": HIGH, "writer": "commcalc/sales_recon.py",
         "grain": "period", "commission_discrepancy": False,
     },
     "CHARGEBACK": {
@@ -528,8 +542,6 @@ def label_of(raw) -> str:
 #: owed".
 #:
 #: IN, and why:
-#:   sales_leak                    a sale the carrier never paid commission on — plainly owed to us.
-#:   sales_amount_mismatch         paid, at the wrong amount — the balance is owed to us.
 #:   CHARGEBACK                    commission the carrier TOOK BACK. Same money, pointing backwards.
 #:   RESIDUAL_STOPPED_AFTER_FIRST  the trailing months of a commission the carrier began paying.
 #:   RESIDUAL_NEVER_RECEIVED       the residual on a line the carrier paid an activation for.
@@ -550,6 +562,17 @@ def label_of(raw) -> str:
 #:                                 which stops the detector before a finding is ever raised.
 #:
 #: OUT, and why — each one judged on the principle, not on its heading:
+#:   sales_leak                    ★ RULED OUT 2026-12-16, having been ruled IN on 2026-12-15. The
+#:   sales_amount_mismatch         2026-12-15 ruling read the registry's own label, which said "sale
+#:                                 the commission feed never carried". The CODE says otherwise:
+#:                                 `sales_recon.sync_recon_flags` compares the daily sales feed to
+#:                                 the month-end sales file and never opens a commission feed, so
+#:                                 neither finding is evidence that a carrier owes us anything. The
+#:                                 23,151 live findings worth $1,805,776.64 (measured 2026-12-16) are
+#:                                 month-end files that did not match the daily feed. A description
+#:                                 is not a measurement, and this is what it cost: a whole family of
+#:                                 findings spent a day in the wrong queue because the label was
+#:                                 believed over the detector. Both moved to the `sales_record` area.
 #:   sales_basis_not_loaded        a claim about a FILE, not about money. The month-end archive never
 #:                                 arrived; nothing is owed, something is missing. Calling it a
 #:                                 commission discrepancy would hide a data gap inside a money queue.

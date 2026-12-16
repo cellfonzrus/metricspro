@@ -109,10 +109,10 @@ for concluded in DA.CONCLUDED_APPEAL_STATES:
 items = DA.pending_items(
     [_recon(id=1, gap=120.0), _recon(id=2, gap=9000.0, appeal_status="appeal_won"),
      _recon(id=3, gap=50.0, status="resolved")],
-    [_flag("sales_leak", id="A", amount=300.0),
+    [_flag("RESIDUAL_NEVER_RECEIVED", id="A", amount=300.0),
      _flag("CHARGEBACK", id="B", amount=40.0, appeal_status="appeal_filed"),
      _flag("CHARGEBACK", id="C", amount=70.0, appeal_status="written_off"),
-     _flag("sales_leak", id="D", amount=99.0, status="resolved"),
+     _flag("RESIDUAL_NEVER_RECEIVED", id="D", amount=99.0, status="resolved"),
      # ruled OUT by the registry: our money withheld from a rep, not the carrier's to pay us.
      _flag("INSTALLMENT_WITHHELD_UNPAID", id="E", amount=500.0)])
 ids = [i["item_id"] for i in items]
@@ -128,14 +128,14 @@ check("both tables fold into ONE shape",
       {i["item_kind"] for i in items} == {"flag", "discrepancy"}
       and all(set(i) == set(items[0]) for i in items))
 
-unpriced = DA.pending_items([], [_flag("sales_leak", id="Z", amount=None),
-                                 _flag("sales_leak", id="Y", amount=5.0)])
+unpriced = DA.pending_items([], [_flag("RESIDUAL_NEVER_RECEIVED", id="Z", amount=None),
+                                 _flag("RESIDUAL_NEVER_RECEIVED", id="Y", amount=5.0)])
 check("a finding nobody priced carries None, never 0.00, and sorts last",
       [i["item_id"] for i in unpriced] == ["Y", "Z"] and unpriced[1]["amount"] is None, unpriced)
 
 rec = [_recon(id=1, gap=10.0), _recon(id=2, gap=1.0, appeal_status="written_off"),
        _recon(id=3, gap=1.0, status="info")]
-fl = [_flag("sales_leak", id="A", amount=2.0), _flag("CHARGEBACK", id="B", status="resolved")]
+fl = [_flag("RESIDUAL_NEVER_RECEIVED", id="A", amount=2.0), _flag("CHARGEBACK", id="B", status="resolved")]
 s = DA.summarize_pending(DA.pending_items(rec, fl), discrepancy_rows=rec, flag_rows=fl)
 check("the summary says WHICH HALF answered",
       s["by_kind"]["discrepancy"]["count"] == 1 and s["by_kind"]["flag"]["count"] == 1, s)
@@ -147,7 +147,7 @@ check("the pending money is the sum of what was measured",
       s["pending_count"] == 2 and s["pending_amount"] == 12.0, s)
 
 print("\nB. THE RULING AND THE LABEL ARE THE REGISTRY'S, AND AN UNDEREFERENCED ROW RAISES")
-raw = {"id": "R", "flag_type": "sales_leak", "amount": 1.0, "status": "open"}
+raw = {"id": "R", "flag_type": "RESIDUAL_NEVER_RECEIVED", "amount": 1.0, "status": "open"}
 for fn, label in ((lambda: DA.pending_items([], [dict(raw)]), "the pending fold"),
                   (lambda: DH.build_flags_block([dict(raw)], show_amounts=True),
                    "the device-history block")):
@@ -225,7 +225,7 @@ sig = inspect.signature(DH.build_flags_block)
 check("show_amounts is REQUIRED — a caller that has not resolved the grant cannot get a figure",
       sig.parameters["show_amounts"].default is inspect.Parameter.empty
       and sig.parameters["show_amounts"].kind is inspect.Parameter.KEYWORD_ONLY)
-rows = [_flag("sales_leak", id="A", amount=300.0), _flag("CHARGEBACK", id="B", amount=40.0)]
+rows = [_flag("RESIDUAL_NEVER_RECEIVED", id="A", amount=300.0), _flag("CHARGEBACK", id="B", amount=40.0)]
 open_b = DH.build_flags_block(rows, show_amounts=True)
 shut_b = DH.build_flags_block(rows, show_amounts=False)
 check("granted: the figures and the total are there",
@@ -249,7 +249,7 @@ check("a scoped block NEVER names how many rows it hid — that count is itself 
                                                               empty_sc["note"], re.I),
       empty_sc["note"])
 mixed = DH.build_flags_block(
-    [_flag("DUPLICATE_IMEI", id="X"), _flag("sales_leak", id="A", amount=1.0)], show_amounts=True)
+    [_flag("DUPLICATE_IMEI", id="X"), _flag("RESIDUAL_NEVER_RECEIVED", id="A", amount=1.0)], show_amounts=True)
 check("commission discrepancy leads, and a finding of another kind still shows under its own count",
       [r["id"] for r in mixed["rows"]] == ["A", "X"]
       and mixed["commission_discrepancy_count"] == 1 and mixed["other_count"] == 1, mixed)
@@ -274,7 +274,7 @@ check("no tenant's status vocabulary is shipped as a house default here (owner d
 print("\nE. EVERY TENANT'S OWN SHAPE, AND NO LEAK BETWEEN THEM")
 # The two live shapes: a company whose findings are detector rows, and one whose findings are recon
 # rows. Each must produce ITS OWN answer, and neither's rows may reach the other's fold.
-tenant_a_flags = [_flag("sales_leak", id="A1", amount=11.0), _flag("CHARGEBACK", id="A2", amount=2.0)]
+tenant_a_flags = [_flag("RESIDUAL_NEVER_RECEIVED", id="A1", amount=11.0), _flag("CHARGEBACK", id="A2", amount=2.0)]
 tenant_b_recon = [_recon(id=71, gap=33.0)]
 a = DA.pending_items([], tenant_a_flags)
 b = DA.pending_items(tenant_b_recon, [])
@@ -340,7 +340,7 @@ check("control: a hand-written pending list would differ from the derived one",
 check("control: the undecorated-row refusal is a real raise, not a falsy return",
       isinstance(getattr(DA, "flag_item", None), type(DA.pending_items)))
 try:
-    DH.build_flags_block([_flag("sales_leak")])             # type: ignore[call-arg]
+    DH.build_flags_block([_flag("RESIDUAL_NEVER_RECEIVED")])             # type: ignore[call-arg]
     check("control: omitting show_amounts is a TypeError", False, "it was accepted")
 except TypeError:
     check("control: omitting show_amounts is a TypeError", True)

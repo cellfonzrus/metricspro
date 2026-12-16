@@ -244,10 +244,27 @@ def _row_is_active(row) -> bool:
     return st in ("", ACTIVE_ROW_STATUS)
 
 
+#: THE DRILL-DOWN FIELDS (owner ask 2026-12-16): *"details to be drilled in which store when what
+#: phone was sold rep etc all pertinent details"*. Carried THROUGH from whichever row the item came
+#: from, never composed here, and ABSENT rather than blank when that table has no such column — a
+#: reconciliation row and a detector finding do not carry the same facts, and printing an empty cell
+#: for a column that does not exist invites a reader to conclude the value is empty.
+DRILL_FIELDS = ("subscriber_id", "customer_plan", "device_model", "activation_date",
+                "transaction_date", "order_number", "store_code", "signals", "signal_sentences",
+                "line_live_sentence", "ever_live_sentence", "rep_finding_count",
+                "store_finding_count")
+
+
+def _drill(row):
+    """PURE. The pertinent details this row actually carries, and only those."""
+    return {k: row[k] for k in DRILL_FIELDS if k in (row or {}) and row[k] not in (None, "")}
+
+
 def _item(kind, row, *, item_id, label, amount, number, device, store, rep, period, detail):
     """The ONE normalized pending-appeal item shape. Both tables fold into this and nothing else."""
     st = normalize_state((row or {}).get("appeal_status"))
     return {
+        "drill": _drill(row or {}),
         "item_kind": kind,
         "item_id": str(item_id),
         "appeal_status": st,

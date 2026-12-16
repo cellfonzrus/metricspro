@@ -47,13 +47,13 @@ def test_pending_means_nobody_has_concluded_it():
 def test_a_retired_finding_is_not_pending_work():
     """A cleared condition retires in place (mig 287). It must not follow anybody into a daily queue."""
     items = DA.pending_items([recon(id=9, gap=1.0, status="resolved")],
-                             [flag("sales_leak", id="R", amount=1.0, status="resolved")])
+                             [flag("RESIDUAL_NEVER_RECEIVED", id="R", amount=1.0, status="resolved")])
     assert items == []
 
 
 def test_both_tables_fold_into_one_shape_biggest_claim_first():
     items = DA.pending_items([recon(id=4, gap=120.0)],
-                             [flag("sales_leak", id="A", amount=300.0),
+                             [flag("RESIDUAL_NEVER_RECEIVED", id="A", amount=300.0),
                               flag("CHARGEBACK", id="B", amount=40.0, appeal_status="appeal_filed")])
     assert [i["item_id"] for i in items] == ["A", "4", "B"]
     assert [i["item_kind"] for i in items] == ["flag", "discrepancy", "flag"]
@@ -62,7 +62,7 @@ def test_both_tables_fold_into_one_shape_biggest_claim_first():
 
 def test_a_finding_nobody_priced_carries_none_and_sorts_last():
     """A zero there would read as 'the carrier owes nothing' — the §COMMCALC-22 defect at this grain."""
-    items = DA.pending_items([], [flag("sales_leak", id="Z"), flag("sales_leak", id="Y", amount=5.0)])
+    items = DA.pending_items([], [flag("RESIDUAL_NEVER_RECEIVED", id="Z"), flag("RESIDUAL_NEVER_RECEIVED", id="Y", amount=5.0)])
     assert [i["item_id"] for i in items] == ["Y", "Z"]
     assert items[1]["amount"] is None
 
@@ -82,7 +82,7 @@ def test_every_type_the_registry_ruled_in_does_enter_it(ruled_in):
 
 def test_an_undecorated_row_raises_in_both_folds():
     """The un-wiring this house has shipped three times must fail LOUDLY, not return a plausible list."""
-    raw = {"id": "R", "flag_type": "sales_leak", "amount": 1.0, "status": "open"}
+    raw = {"id": "R", "flag_type": "RESIDUAL_NEVER_RECEIVED", "amount": 1.0, "status": "open"}
     with pytest.raises(ValueError, match="decorate"):
         DA.pending_items([], [dict(raw)])
     with pytest.raises(ValueError, match="decorate"):
@@ -92,7 +92,7 @@ def test_an_undecorated_row_raises_in_both_folds():
 # ── the summary that keeps a zero honest ──────────────────────────────────────────────────────────
 def test_the_summary_names_which_half_answered_and_what_it_set_aside():
     rec = [recon(id=1, gap=10.0), recon(id=2, gap=1.0, appeal_status="written_off")]
-    fl = [flag("sales_leak", id="A", amount=2.0), flag("CHARGEBACK", id="B", status="resolved")]
+    fl = [flag("RESIDUAL_NEVER_RECEIVED", id="A", amount=2.0), flag("CHARGEBACK", id="B", status="resolved")]
     s = DA.summarize_pending(DA.pending_items(rec, fl), discrepancy_rows=rec, flag_rows=fl)
     assert s["pending_count"] == 2 and s["pending_amount"] == 12.0
     assert s["by_kind"]["discrepancy"]["count"] == 1 and s["by_kind"]["flag"]["count"] == 1
@@ -109,7 +109,7 @@ def test_a_company_with_nothing_still_gets_both_halves_named():
 
 # ── the device-history block ──────────────────────────────────────────────────────────────────────
 def test_the_findings_block_shows_the_finding_and_hides_the_figure_without_the_grant():
-    rows = [flag("sales_leak", id="A", amount=300.0), flag("CHARGEBACK", id="B", amount=40.0)]
+    rows = [flag("RESIDUAL_NEVER_RECEIVED", id="A", amount=300.0), flag("CHARGEBACK", id="B", amount=40.0)]
     shut = DH.build_flags_block(rows, show_amounts=False)
     assert shut["count"] == 2 and shut["commission_discrepancy_count"] == 2
     assert all(r["amount"] is None for r in shut["rows"])
@@ -127,7 +127,7 @@ def test_an_empty_findings_block_never_reads_as_clean_and_never_counts_what_it_h
 
 
 def test_a_finding_of_another_kind_still_shows_under_its_own_count():
-    b = DH.build_flags_block([flag("DUPLICATE_IMEI", id="X"), flag("sales_leak", id="A", amount=1.0)],
+    b = DH.build_flags_block([flag("DUPLICATE_IMEI", id="X"), flag("RESIDUAL_NEVER_RECEIVED", id="A", amount=1.0)],
                              show_amounts=True)
     assert [r["id"] for r in b["rows"]] == ["A", "X"]
     assert b["commission_discrepancy_count"] == 1 and b["other_count"] == 1

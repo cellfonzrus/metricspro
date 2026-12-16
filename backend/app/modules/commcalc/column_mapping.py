@@ -423,7 +423,30 @@ TARGET_FIELDS = {
         ("cost", "Cost", "number", False, "Cost", []),
         ("commission", "Commission", "number", False, "Commission", []),
     ],
+    # ── THE ONE OUTBOUND KEY (owner ask 2026-12-16, §COMMCALC-133) ───────────────────────────────
+    # Every key above maps a carrier's file INTO our tables. This one maps our claim lines OUT into
+    # the carrier's own columns, which is the same fact — which column carries which field — read the
+    # other way, and migration 1006 already settled that such a fact belongs on this table rather
+    # than on a sibling. The field list is NOT spelled here: it is
+    # `claim_export_layout.CLAIM_FIELDS`, so the canonical claim fields have ONE home and the
+    # wizard, the suggester and the exporter cannot disagree about them.
+    #   `source_header` on these rows is the CARRIER'S column heading and `priority` is the column
+    #   ORDER in the exported file. See claim_export_layout's docstring for the whole scheme.
+    "carrier_claim_export": None,     # filled in below from claim_export_layout.CLAIM_FIELDS
 }
+
+def _install_claim_export_fields():
+    """The outbound key's fields are `claim_export_layout.CLAIM_FIELDS` — dereferenced, never copied.
+
+    Done at import so every existing reader (`_base_fields`, `suggest`, `default_mapping`,
+    `known_report_keys`) serves the outbound key with no change of its own.
+    `harness_claim_export_layout.py` §A fails the build if the two lists ever diverge."""
+    from app.modules.commcalc.claim_export_layout import CLAIM_FIELDS, REPORT_KEY
+    TARGET_FIELDS[REPORT_KEY] = list(CLAIM_FIELDS)
+
+
+_install_claim_export_fields()
+
 
 # Amount fields summed into carrier_commission.total_commission (the rep's statement commission).
 CARRIER_COMMISSION_AMOUNTS = ("device_margin", "consumer_margin", "rebate", "mrc_net_discount",

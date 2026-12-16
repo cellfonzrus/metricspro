@@ -267,7 +267,7 @@ function Section({ s, open, setOpen, period }: { s: any; open: Record<string, bo
               <td style={{ padding: '7px 16px', textAlign: 'right', fontSize: 13, color: l.amount ? 'var(--text)' : 'var(--text3)' }}>
                 {l.amount
                   ? (l.people_drill
-                      ? <SalaryDrillLink period={period} label={l.label}>{fmt(l.amount)}</SalaryDrillLink>
+                      ? <SalaryDrillLink period={period} stores={l.drill_stores} label={l.label}>{fmt(l.amount)}</SalaryDrillLink>
                       : fmt(l.amount))
                   : '—'}
               </td>

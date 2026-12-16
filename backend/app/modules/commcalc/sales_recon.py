@@ -366,9 +366,10 @@ def _period_my(plabel: str):
 def sync_recon_flags(period: str, include_mismatch: bool = True, org_id: str = ORG_ID):
     """Persist sales-feed recon findings into commcalc.flags so leaks show on the Flags page and can be
     routed/notified like any other flag. Writes:
-      • missing_in_monthly → flag_type 'sales_leak' (severity 'critical') — money in the daily B2B feed
-        that never reached the authoritative monthly file: a real revenue/commission leak or an
-        unrecorded void.
+      • missing_in_monthly → flag_type 'sales_leak' (severity 'critical') — a sale in the daily B2B
+        feed that never reached the authoritative monthly file: a gap in our own sales record, or an
+        unrecorded void. NOT evidence that a carrier owes us commission — nothing in this module
+        reads a commission feed (OWNER DIRECTIVE 2026-12-16, index §COMMCALC-133.12).
       • amount_mismatch    → flag_type 'sales_amount_mismatch' (severity 'warning'), when include_mismatch.
     (missing_in_daily is a feed-coverage gap, not a money leak — intentionally not flagged.)
     Delete-first by (org_id, period, source='sales_recon') then insert, so re-running is idempotent and

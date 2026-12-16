@@ -53,14 +53,14 @@ def db(monkeypatch):
     s = FakeSupabase()
     s.seed("commcalc.flags", [
         # the per-line company: a detector finding of each kind the registry ruled IN
-        _flag(PER_NUMBER_CO, "sales_leak", "P1", amount=300.0),
+        _flag(PER_NUMBER_CO, "CHARGEBACK", "P1", amount=300.0),
         _flag(PER_NUMBER_CO, "RESIDUAL_NEVER_RECEIVED", "P2", amount=12.0),
         _flag(PER_NUMBER_CO, "CHARGEBACK", "P3", amount=40.0, appeal="appeal_won"),
-        _flag(PER_NUMBER_CO, "sales_leak", "P4", amount=99.0, status="resolved"),
+        _flag(PER_NUMBER_CO, "CHARGEBACK", "P4", amount=99.0, status="resolved"),
         # ruled OUT by the registry — our money withheld from a rep, not the carrier's to pay us
         _flag(PER_NUMBER_CO, "INSTALLMENT_WITHHELD_UNPAID", "P5", amount=500.0),
         # the order-linked company: findings exist, but none of them is a residual verdict
-        _flag(ORDER_LINKED_CO, "sales_leak", "O1", amount=7.0),
+        _flag(ORDER_LINKED_CO, "CHARGEBACK", "O1", amount=7.0),
     ])
     s.seed("commcalc.discrepancy_results", [
         _recon(PER_NUMBER_CO, 1, 120.0),
