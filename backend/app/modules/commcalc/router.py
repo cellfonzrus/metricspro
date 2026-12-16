@@ -19887,14 +19887,20 @@ def get_flags(period: str, authorization: str = Header(default=""),
     rep_keys = _caller_rep_keys(authorization, org_id)
     if rep_keys is not None:
         cmap = _rep_canon_map(client, org_id)
-        return _pa.mine_only(rows, rep_keys, canon=lambda v: _canon(v, cmap))
+        return flag_registry.decorate(_pa.mine_only(rows, rep_keys, canon=lambda v: _canon(v, cmap)))
     ks = scope_keyset(authorization, org_id)   # None = unrestricted (admin / rbac off)
     # `store_code` (mig 285) is the RESOLVED store — the key a manager's span is actually built from.
     # `store_address` stays as a second key so this is a strict SUPERSET of the old filter: a row that
     # matched before still matches, and a row whose free-text spelling the org never recorded is not
     # newly hidden. A row with NEITHER key in the span is not lost — it stays admin-visible and is
     # listed by `/flags-unrouted/{period}` below (owner 2026-08-07: flags route through the DM).
-    return [f for f in rows if in_keyset(ks, f.get('store_code'), f.get('store_address'))]
+    # THE READ-SIDE DEREFERENCE (§COMMCALC-131). Every row leaves here carrying the registry's own
+    # words (`type_label`), its area, its grain and whether it is one of the incoming-commission
+    # findings the owner renamed on 2026-12-15 — so the All Flags page and the EMAILED flags report
+    # print the registry's label instead of each prettifying the raw stored string their own way.
+    # `harness_flag_label_one_home.py` fails the build if this call is removed.
+    return flag_registry.decorate(
+        [f for f in rows if in_keyset(ks, f.get('store_code'), f.get('store_address'))])
 
 
 @router.get("/flags-unrouted/{period}")

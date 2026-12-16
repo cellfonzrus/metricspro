@@ -69,6 +69,10 @@ type Finding = {
 }
 type AreaResp = {
   area: string; label: string; blurb: string
+  // WHAT THIS AREA'S CHECKS CANNOT ANSWER FOR THIS COMPANY (§COMMCALC-131) — empty when they all
+  // can. Rendered as a standing notice, not an error: an empty queue and an unanswered question are
+  // different results, and this is the sentence that tells them apart.
+  area_note?: string
   period?: string; open_count?: number
   types?: string[]
   findings?: Finding[]
@@ -156,6 +160,15 @@ export default function WatchdogAreaPage() {
         </Link>}
         help={data?.blurb}
       />
+
+      {data?.area_note && (
+        <div style={{ border: '1px solid var(--border)', borderLeft: '3px solid var(--amber, var(--c-bg-d97706))',
+                      borderRadius: 8, padding: '10px 12px', marginBottom: 14, fontSize: 13,
+                      color: 'var(--text2)', background: 'var(--c-bg-fffbeb)' }}>
+          <strong style={{ fontWeight: 700 }}>Not every check on this page can answer for this
+          company.</strong>{' '}{data.area_note}
+        </div>
+      )}
 
       {err && (
         <div style={{ border: '1px solid var(--red, var(--c-bg-dc2626))', borderRadius: 8, padding: '10px 12px',

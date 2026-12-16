@@ -286,7 +286,10 @@ async def _flags(org_id, f, authorization=""):
     rows = C.get_flags(period=period, org_id=org_id, authorization=authorization)  # sync `def` handler (see commcalc/router.py::get_flags)
     return {"title": "Flags", "subtitle": period, "filename": f"flags-{period.replace(' ', '-')}",
             "sheets": [{"name": "Flags", "rows": rows or [], "columns": [
-                {"header": "Flag Type", "key": "flag_type"},
+                # The registry's own words, stamped by `flag_registry.decorate` inside `get_flags`
+                # (§COMMCALC-131) — this column printed the raw stored type until 2026-12-16, so an
+                # emailed report disagreed with every screen about what a finding is called.
+                {"header": "Flag Type", "key": "type_label"},
                 {"header": "Severity", "key": "severity"},
                 {"header": "Store", "key": "store_address"},
                 {"header": "Rep", "key": "epay_salesperson"},
