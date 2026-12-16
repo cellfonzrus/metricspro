@@ -323,6 +323,13 @@ export const DATA_GRANTS: { key: string; label: string; help?: string }[] = [
     help: 'The whole Accounts module: the P&L and its drill-downs, balance sheet, cash flow, the finance overview and its store/market filters, manual journal entries, the chart of accounts, inventory values, reconciliations, credit memos, device purchases/payable, franchise royalty and the cost/profit centres (backend account/router.require_finance_access). Also the books\' net income quoted on the Gross Profit report and the P&L panel of the commission dashboard — without it those keep every other column and say the one figure is withheld. DEFAULT-CLOSED — admin-only until granted, and a company-wide reporting scope does NOT grant it.' },
   { key: 'asset_invoice_due', label: 'Distributor invoices due',
     help: 'The Invoices Due report under Assets \u2014 what the dealer owes each distributor, per invoice (backend asset `invoice_due_allowed`). DEFAULT-CLOSED \u2014 admin-only until granted. Registered 2026-12-14: the gate already existed and could not be ticked from this screen, so a non-admin had no way to be given it.' },
+  // ★ THE SALARY DRILL-DOWN (owner directive 2026-12-16) ★ — *"only admin can drill down, the others
+  // do not even have the option to click … gate them out as defualt but add option in roles to
+  // change"*. ITS OWN KEY, not `finance_statements`: reading a store's wages line and reading your
+  // colleagues' pay are two permissions. An ungranted reader is served the figure with NO drill
+  // affordance at all — no lock note, no refusal message, nothing to click.
+  { key: 'salary_drilldown', label: 'Salary drill-down (who makes up a labour figure)',
+    help: 'Click a salary / wages figure on the P&L, the Gross Profit report or the finance dashboard and see the people behind it: each person\'s hours, pay rate, what answered for those hours and what they cost that store (backend GET /account/labour-breakdown, account/report_gates.SALARY_DRILLDOWN). DEFAULT-CLOSED — admin-only until granted, and a company-wide reporting scope does NOT grant it. Without it the figure is shown as plain text with nothing to click.' },
   { key: 'employee_pay_rates', label: 'Employee pay rates & gross pay',
     help: 'See pay-per-hour, gross pay and salary across payroll & workforce reports. Without it those columns are removed server-side.' },
 ]

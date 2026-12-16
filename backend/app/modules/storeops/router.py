@@ -79,6 +79,9 @@ from app.modules.storeops.payroll_identity import (
     reconcile_employee_identity as _reconcile_employee_identity,
 )
 from app.modules.storeops import payroll_salary
+#: §STOREOPS-20 — the per-(store, person) ledger this report's figures are accumulated into, so a
+#: drill-down shows the SAME additions rather than a second derivation of them.
+from app.modules.storeops import labour_parts as _labour_parts
 from app.modules.storeops import pay_visibility as _payvis
 from app.modules.core import roster_visibility as _rv
 from app.modules.storeops import payroll_log_identity as _log_identity
@@ -1198,8 +1201,12 @@ def _merge_inactive_into_payroll(summary, store_hours, emp_map, real_shifts, tim
             sh[st] = sh.get(st, 0.0) + hrs
 
 
-def _merge_inactive_into_by_store(by_store, rate_map, real_shifts, timelog_rows):
-    """Fold an INACTIVE employee's real-activity-only rows into /payroll-by-store's by_store map."""
+def _merge_inactive_into_by_store(by_store, rate_map, real_shifts, timelog_rows, parts=None,
+                                  priced=None):
+    """Fold an INACTIVE employee's real-activity-only rows into /payroll-by-store's by_store map.
+
+    `parts` is §STOREOPS-20's per-(store, person) ledger: a terminated employee's real hours are part
+    of the figure, so they must be part of what the drill-down shows it is made of."""
     for s in real_shifts:
         store = (s.get("store_code") or "").strip()
         if not store:
@@ -1212,6 +1219,10 @@ def _merge_inactive_into_by_store(by_store, rate_map, real_shifts, timelog_rows)
         d = by_store.setdefault(store, {"store_code": store, "hours": 0.0, "amount": 0.0})
         d["hours"] += hrs
         d["amount"] += hrs * rate
+        if parts is not None:
+            _labour_parts.add(parts, store, eid, hours=hrs, amount=hrs * rate,
+                              basis="inactive_shift",
+                              priced=(priced or {}).get(eid, True))
     for t in timelog_rows:
         eid = t.get("employee_id")
         store = (t.get("store_code") or "").strip()
@@ -1222,6 +1233,10 @@ def _merge_inactive_into_by_store(by_store, rate_map, real_shifts, timelog_rows)
         d = by_store.setdefault(store, {"store_code": store, "hours": 0.0, "amount": 0.0})
         d["hours"] += hrs
         d["amount"] += hrs * rate
+        if parts is not None:
+            _labour_parts.add(parts, store, eid, hours=hrs, amount=hrs * rate,
+                              basis="inactive_clock",
+                              priced=(priced or {}).get(eid, True))
 
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1853,7 +1868,7 @@ def _apply_approved_hours(org_id, lo, hi, rows):
 
 def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
                           authorization: str = Header(default=""), org_id: str = ORG_ID, response: Response = None,
-                          so=None):
+                          so=None, with_parts: bool = False):
     """Per-STORE payroll for a month OR an arbitrary start/end range (same precedence as /payroll —
     see _resolve_range), for the Store Expenses 'Employee Salaries' auto-fill.
 
@@ -1872,7 +1887,10 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
     # derivation of its own. Omitted, it is the module's own, exactly as before.
     so = so or sb()
     # All employees (active OR not) — a terminated rep who worked this month still earns; rate=0 if unknown.
-    employees = _employees_with_pay_fields(org_id, "employee_id,pay_rate,is_active,home_store", so=so)
+    # `name` is projected here for §STOREOPS-20's "what is missing" note: an unpriced person must be
+    # NAMEABLE, or the gap cannot be closed by whoever reads it.
+    employees = _employees_with_pay_fields(org_id, "employee_id,name,pay_rate,is_active,home_store",
+                                           so=so)
     rate_map = {e.get("employee_id"): float(e.get("pay_rate") or 0) for e in employees}
     #: THE PER-EMPLOYEE HALF OF THE HOURS BASIS (mig 1073, owner ruling 2026-11-16 "pay from the
     #: schedule is a per-rep option"). This report resolved every row with `employee_row=None`, so
@@ -1880,6 +1898,11 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
     #: finance copy of this computation did read it. Two answers to one question; the row is passed
     #: now, so there is one.
     emp_by_id = {e.get("employee_id"): e for e in employees if e.get("employee_id")}
+    #: WHOSE HOURS CAN BE PRICED AT ALL (§STOREOPS-20). Dereferences `payroll_salary.has_usable_pay`
+    #: — the one test — so the figure, its drill-down and its "what is missing" note cannot disagree
+    #: about who was costed at nothing. A rate of 0 and a rate of None are the same fact here, and
+    #: `rate_map` cannot tell them from a real zero.
+    _priced = {eid: payroll_salary.has_usable_pay(e) for eid, e in emp_by_id.items()}
     #: A failed PUNCH read, carried to the result rather than swallowed (see the read below).
     _punch_read_failed = None
     inactive_ids = _inactive_ids_from(employees)
@@ -1893,6 +1916,13 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
     emp_store_dollars: dict = {}
 
     by_store = {}
+    #: ★ THE FIGURE AND ITS PARTS ARE ACCUMULATED IN ONE PASS ★ (§STOREOPS-20, owner 2026-12-16).
+    #: Every statement below that moves a store's hours or dollars records the same contribution
+    #: against the person it belongs to, so "what makes up this salary" is answered by the additions
+    #: themselves and can never drift from the total the way a second derivation would. Gathered
+    #: unconditionally (it is a dict of floats over rows already in memory) and SERVED only to a
+    #: caller that asked — the HTTP route never does, so this endpoint's payload is unchanged.
+    parts: dict = {}
     # ── THE mig-914 RPC FAST PATH IS RETIRED FROM THE PAY PATH (2026-11-11, §STOREOPS-07) ───────
     # `storeops.payroll_month_rows` decided the precedence `correction > closed punch > schedule`
     # IN SQL. It could not read `storeops.manual_hours` and it could not read
@@ -1962,6 +1992,11 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
         d = by_store.setdefault(store, {"store_code": store, "hours": 0.0, "amount": 0.0})
         d["hours"] += hrs
         d["amount"] += hrs * rate
+        _labour_parts.add(parts, store, eid, hours=hrs, amount=hrs * rate,
+                          priced=_priced.get(eid, True),
+                          basis=("correction"
+                                 if str(s.get("shift_date") or "")[:10]
+                                 in (manual_days.get(eid) or ()) else "schedule"))
         if eid in salaried_ids:
             payroll_salary.accumulate(emp_store_hours, eid, store, hrs)
             payroll_salary.accumulate(emp_store_dollars, eid, store, hrs * rate)
@@ -1986,6 +2021,8 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
             d = by_store.setdefault(store, {"store_code": store, "hours": 0.0, "amount": 0.0})
             d["hours"] += hrs
             d["amount"] += hrs * rate
+            _labour_parts.add(parts, store, eid, hours=hrs, amount=hrs * rate, basis="clock",
+                              priced=_priced.get(eid, True))
             if eid in salaried_ids:
                 payroll_salary.accumulate(emp_store_hours, eid, store, hrs)
                 payroll_salary.accumulate(emp_store_dollars, eid, store, hrs * rate)
@@ -2033,6 +2070,8 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
                     continue
                 _d_row["hours"] += _delta
                 _d_row["amount"] += _delta * _rate
+                _labour_parts.add(parts, _store, _eid, hours=_delta, amount=_delta * _rate,
+                                  basis="correction", priced=_priced.get(_eid, True))
                 if _eid in salaried_ids:
                     payroll_salary.accumulate(emp_store_hours, _eid, _store, _delta)
                     payroll_salary.accumulate(emp_store_dollars, _eid, _store, _delta * _rate)
@@ -2043,7 +2082,8 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
     # function /payroll uses, so both endpoints agree byte-for-byte on which of an inactive employee's
     # hours are "real" vs a leftover schedule-only phantom.
     real_shifts, tl_rows = _inactive_activity_rows(org_id, lo, hi, inactive_ids, so=so)
-    _merge_inactive_into_by_store(by_store, rate_map, real_shifts, tl_rows)
+    _merge_inactive_into_by_store(by_store, rate_map, real_shifts, tl_rows, parts=parts,
+                                  priced=_priced)
 
     # Gate-1 D1 fix (2026-07-28, MODERATE money): _merge_inactive_into_by_store above writes an
     # INACTIVE employee's real-activity hourly $ straight into by_store, but never into
@@ -2145,7 +2185,7 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
             by_store = payroll_salary.apply_to_by_store(
                 by_store, employees, emp_store_hours, emp_store_dollars, _tenant_pp_settings(org_id, so=so),
                 _date.fromisoformat(lo), _date.fromisoformat(hi) - timedelta(days=1),
-                covered_by_emp=_covered_by_emp, spread=_spread_covered)
+                covered_by_emp=_covered_by_emp, spread=_spread_covered, parts=parts)
         except Exception as e:
             _warn_salary_override_failed(response, org_id, "GET /payroll-by-store", e)
 
@@ -2177,6 +2217,12 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
                 _applied = min(_ded, by_store[_store]["hours"])   # negative-hours guard
                 by_store[_store]["hours"] -= _applied
                 by_store[_store]["amount"] -= _applied * _rate
+                # The deduction carries the person's OWN priceability, or an unpriced person's
+                # lunch would come off their hours and not off their unpriced hours — leaving a row
+                # claiming more unpriced hours than it has hours.
+                _labour_parts.add(parts, _store, _eid, hours=-_applied,
+                                  amount=-_applied * _rate, basis="lunch_deduction",
+                                  priced=_priced.get(_eid, True))
             # HONESTY (no-silent-caps doctrine) — see get_payroll's identical comment.
             if _lunch.get("limit_hit"):
                 for r in by_store.values():
@@ -2190,8 +2236,22 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
         r["amount"] = round(r["amount"], 2)
     ks = scope_keyset(authorization, org_id)
     if ks is not None:
-        rows = [r for r in rows if in_keyset(ks, r.get("store_code"))]
+        _kept = {r.get("store_code") for r in rows if in_keyset(ks, r.get("store_code"))}
+        # THE LEDGER NARROWS WITH THE ROWS. A caller served fewer stores must not be able to read
+        # the parts of a store whose row was withheld — the parts are the figure, in more detail.
+        for _r in rows:
+            if _r.get("store_code") not in _kept:
+                _labour_parts.drop_store(parts, _r.get("store_code"))
+        rows = [r for r in rows if r.get("store_code") in _kept]
     out = {"month": month, "stores": sorted(rows, key=lambda x: x["store_code"])}
+    if with_parts:
+        # SERVED ONLY TO A CALLER THAT ASKED FOR IT, and the HTTP route never asks — so this
+        # endpoint's own payload is byte-identical and the per-person money travels only to the
+        # in-process reader (the finance drill-down) that has already passed its own gate.
+        out["employee_parts"] = parts
+        out["parts_foot"] = _labour_parts.foots(parts, {r["store_code"]: r for r in rows})
+        out["unpriced"] = _labour_parts.unpriced_summary(
+            parts, names={e.get("employee_id"): e.get("name") for e in employees})
     if _covered_by_emp:
         # SAY THAT A SALARY WAS SPLIT, and over how many stores (§STOREOPS-11). A store manager
         # reading an unexplained share of somebody else's pay on their own P&L is how a correct

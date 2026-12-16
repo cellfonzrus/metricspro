@@ -56,6 +56,21 @@ COMPANY_VALUATION = "company_valuation"
 # ONE key for the whole module deliberately: the owner asked for one answer to "who may see
 # finance", and a taxonomy he did not ask for is a taxonomy nobody maintains.
 FINANCE_STATEMENTS = "finance_statements"
+# ★ THE SALARY DRILL-DOWN (owner directive 2026-12-16) ★ — *"only admin can drill down, the others do
+# not even have the option to click so they feel they are missing out - it shoulud not give them a
+# message that they are not allowed - gate them out as defualt but add option in roles to change"*.
+#
+# ITS OWN KEY, NOT `finance_statements`. Opening a salary figure names PEOPLE and what each of them
+# earns — strictly more sensitive than the line it sits on, exactly as `company_valuation` is
+# deliberately not bundled under `account_trends`. A store manager who may legitimately read their
+# store's wages line must not thereby read their colleagues' pay.
+#
+# AND THE REFUSAL IS SILENT ON THE SCREEN. The client holds the same answer (rbac.ts
+# `hasDataGrant`), and an ungranted reader is served a figure with NO drill affordance at all —
+# nothing to click, no lock note, no "you are not allowed". The 403 below still exists because the
+# browser is never trusted (security item 3): it is what a hand-made request gets, not what a person
+# sees.
+SALARY_DRILLDOWN = "salary_drilldown"
 
 # Human labels used in the 403 message (the message always NAMES the permission the caller needs).
 REPORT_LABELS = {
@@ -63,7 +78,21 @@ REPORT_LABELS = {
     ACCOUNT_TRENDS: "Trends (all metrics)",
     COMPANY_VALUATION: "Company valuation",
     FINANCE_STATEMENTS: "Finance (P&L, balance sheet, cash flow, journal, royalty)",
+    SALARY_DRILLDOWN: "Salary drill-down (who makes up a labour figure)",
 }
+
+# ★ A GATE ON A FIGURE IS NOT A GATE ON A PAGE ★ (the §58.9 doctrine, stated for the registry)
+#
+# Most keys here OPEN something: without one, the page is not served at all. `salary_drilldown` is
+# different in kind — it gates a DRILL INSIDE a page the caller may already read, so holding it does
+# not open the Accounts module and lacking it does not close it. The `/accounts` layout must gate on
+# the page keys ALONE, or a reader granted only the drill-down would be handed the books.
+#
+# DERIVED, never hand-listed: a key added to REPORT_LABELS tomorrow is a PAGE key unless it is named
+# here, which is the safe direction (a new key closes a page rather than silently opening one), and
+# a size assertion over a derived set is what §CORE-10 forbids.
+FIGURE_GRANTS = (SALARY_DRILLDOWN,)
+FINANCE_PAGE_GRANTS = tuple(k for k in REPORT_LABELS if k not in FIGURE_GRANTS)
 
 # ★ A REPORTING SCOPE IS NOT A PERMISSION ★ (owner directive 2026-12-13, measured defect)
 #
@@ -184,3 +213,27 @@ def require_finance_dependency():
 
     return _finance_grant_required
 
+
+
+# ── the salary drill-down: who may open a labour figure and see the people in it ─────────────────
+def can_view_salary_drilldown(authorization):
+    """May this caller open a salary figure down to the people in it? DEGRADES CLOSED.
+
+    THE ONE ANSWER for all three surfaces (the P&L, the Gross Profit report, the finance dashboard)
+    and for the endpoint behind them, so a figure cannot be drillable on one screen and gated on
+    another."""
+    return can_view_report(authorization, (SALARY_DRILLDOWN,))
+
+
+def require_salary_drilldown(authorization):
+    """Raise 403 unless the caller holds `salary_drilldown`. Admin-only until an admin ticks it.
+
+    DEREFERENCES `can_view_salary_drilldown` rather than asking the gate a second time, so "may this
+    caller drill a salary" has exactly ONE implementation: the endpoint's refusal and the page's
+    affordance cannot disagree about the same person."""
+    if can_view_salary_drilldown(authorization):
+        return
+    label = REPORT_LABELS[SALARY_DRILLDOWN]
+    raise HTTPException(403, f"{label} is restricted — you need the '{SALARY_DRILLDOWN}' data "
+                             f"permission on your role (admin-only by default). Ask an admin to "
+                             f"grant it on your role.")
