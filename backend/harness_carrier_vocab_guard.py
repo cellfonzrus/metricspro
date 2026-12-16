@@ -390,7 +390,8 @@ def pos_scan_backend(sources, rx, allow, logic=POS_BACKEND_LOGIC, copy=POS_BACKE
     return fails, stale
 
 
-_page_re = re.compile(r"app/\(platform\)(/.*)/page\.tsx$")
+# EITHER route group: a page's href is the same in both, which is the whole point of §CORE-94.
+_page_re = re.compile(r"app/\((?:platform|operator)\)(/.*)/page\.tsx$")
 
 
 def nav_carriers():
@@ -687,21 +688,52 @@ SETUP_REPORTS = os.path.join(ROOT, "backend", "app", "modules", "notify", "repor
 BE_APP = os.path.join(ROOT, "backend", "app")
 SETUP_FE_WORDS = re.compile(r"\bmigrations?\b|(?<![\w-])mig\s*#?\d|\bSQL\s+editor\b|(?-i:\bSupabase\b)", re.I)
 SETUP_SQL_NAME = re.compile(r"\b\d{3,4}[a-z]?_[a-z0-9_]+\.sql\b", re.I)
+# ★ WHERE A PAGE LIVES IS NOT PART OF ITS ADDRESS (index §CORE-94) ★
+# A Next.js route group is not part of a page's URL, so `(platform)/admin/tenants/page.tsx` and
+# `(operator)/admin/tenants/page.tsx` are the SAME screen at `/admin/tenants` — only the chrome around it
+# differs. The registers below name a page by its FILE path, so when the platform's own eleven screens
+# moved out of the company application and into the console, each register went stale AT ONCE and this
+# whole lock read them as "the page names nothing any more". That is a false finding of the worst kind:
+# it points at the register instead of at the move. So an entry is resolved to wherever the screen
+# actually lives, and the excusal follows the screen rather than the folder. The REASON each entry gives
+# is unchanged and is still verified against NAV below — a move cannot excuse a page that is not
+# platform-only.
+def _where_it_lives(rel):
+    """The register's path if that file exists, else the same page under another route group."""
+    if os.path.isfile(os.path.join(FE, rel)):
+        return rel
+    m = re.match(r"app/\((?:platform|operator)\)(/.*)$", rel)
+    if m:
+        for g in _hl.ROUTE_GROUPS:
+            cand = "app/%s%s" % (g, m.group(1))
+            if os.path.isfile(os.path.join(FE, cand)):
+                return cand
+    return rel
+
+
+def _follow_the_screens(reg):
+    """Resolve every key of a page register. Order and reasons are untouched."""
+    return {_where_it_lives(k): v for k, v in reg.items()}
+
+
 # A page the platform super admin ALONE can open may keep technical detail. Each entry is VERIFIED below: its
 # href must be platform-only at every NAV occurrence (rbac.PLATFORM_ONLY_HREFS — the route guard bounces anyone
 # else — and its endpoints sit behind core.router._require_super_admin). A stale entry FAILS.
-SETUP_SUPER_ADMIN_PAGES = {
+SETUP_SUPER_ADMIN_PAGES = _follow_the_screens({
     "app/(platform)/admin/billing/page.tsx": "/admin/billing — tenant billing plans + platform costs (vendor names are the data)",
     "app/(platform)/admin/pricing/page.tsx": "/admin/pricing — platform price list + free trial",
     "app/(platform)/admin/access-log/page.tsx": "/admin/access-log — the platform's system access log",
     "app/(platform)/admin/control-box/page.tsx": "/admin/control-box — the platform red/green board (§20); cron migrations are its subject",
     "app/(platform)/admin/fix-requests/page.tsx": "/admin/fix-requests — the auto-fix pipeline; SQL / migrations are its work product",
     "app/(platform)/admin/business-types/page.tsx": "/admin/business-types — the platform's vertical registry editor (§35)",
-}
-# The operator console route group: its layout asks the SERVER (`loadOperatorMe` → GET /core/operator/me) and
+})# The operator console route group: its layout asks the SERVER (`loadOperatorMe` → GET /core/operator/me) and
 # renders nothing but an explanation for a non-operator. Verified below.
 SETUP_OPERATOR_TREE = "app/(operator)/"
-SETUP_OPERATOR_LAYOUT = "app/(operator)/operator/layout.tsx"
+# The console SHELL is whichever layout wraps the whole `(operator)` group — it moved up a level when
+# the eleven screens arrived under `(operator)/admin/...` (§CORE-94), so it is dereferenced, not spelled.
+SETUP_OPERATOR_LAYOUT = os.path.relpath(
+    _hl.group_shell_file(ROOT, "(operator)") or os.path.join(FE, "app", "(operator)", "layout.tsx"),
+    FE).replace(os.sep, "/")
 # Backend strings that name a migration in a shape the detector does not catch — each reviewed: not a setup
 # hint a TENANT reads. (file relative to backend/app, a signature substring) -> reason. Stale FAILS.
 SETUP_BACKEND_ALLOW = {
@@ -770,8 +802,11 @@ def platform_only_hrefs():
 #   · the list can only ever shrink to {}.
 # Remedy for each, when it is taken on: render the tenant sentence through lib/setupNotice.tsx and let
 # the super-admin detail ride `<SetupNotice detail=…/>`, exactly as N3 proves GREEN.
-SETUP_PROSE_DEBT = {
-    "app/(platform)/admin/carrier-documents/page.tsx": 1,
+SETUP_PROSE_DEBT = _follow_the_screens({
+    # GONE 2026-12-16, and NOT by a conversion: /admin/carrier-documents moved out of the company
+    # application into the operator console (§CORE-94), so the sentence that used to reach a tenant now
+    # reaches a platform operator only — the same reason the six entries above are excused rather than
+    # pinned. The ratchet is shrink-only, so this line is removed rather than re-pinned at 0.
     "app/(platform)/admin/training/page.tsx": 1,
     "app/(platform)/admin/whats-new/page.tsx": 1,
     "app/(platform)/commcalc/accessory-definition/page.tsx": 1,
@@ -781,8 +816,7 @@ SETUP_PROSE_DEBT = {
     "app/(platform)/commcalc/ma-class-wiring/page.tsx": 1,
     "app/(platform)/storeops/attendance/page.tsx": 1,
     "app/(platform)/storeops/timeclock/page.tsx": 2,
-}
-
+})
 
 def split_setup_debt(fails, debt=None):
     """(fails, debt) → (real_fails, debt_hits, ledger_problems) against the pinned per-file counts.
@@ -1354,11 +1388,10 @@ _ENV_READ_PY = re.compile(r"""(?:getenv|environ\.get|environ\[|_env)\(?\s*["']([
 _ENV_READ_TS = re.compile(r"process\.env\.([A-Z][A-Z0-9_]+)")
 # Platform-only pages beyond §SETUP's list whose SUBJECT is the platform's own configuration. Each is VERIFIED
 # platform-only at every NAV occurrence (the same rbac reader §SETUP uses); one that no longer names anything is stale.
-INFRA_SUPER_ADMIN_PAGES = {
+INFRA_SUPER_ADMIN_PAGES = _follow_the_screens({
     "app/(platform)/admin/tenants/page.tsx":
         "/admin/tenants — Companies (Tenants), Super Admin Toolbox: the tenant-isolation switches it explains ARE env vars",
-}
-# Reviewed (file relative to frontend/src, a substring of the line) -> reason. Stale FAILS.
+})# Reviewed (file relative to frontend/src, a substring of the line) -> reason. Stale FAILS.
 INFRA_FE_ALLOW = {}
 # Reviewed (file relative to backend/app, a signature substring of the string) -> reason. Each is a string a TENANT
 # never reads (a super-admin-only endpoint) or an API FIELD name the caller itself sends. Stale FAILS.
@@ -1675,7 +1708,8 @@ def infra_guard():
                not red(['        <SetupNotice detail="commcalc.store_mapping" lead="No stores yet." />']))
     ok &= _ctl("I9 a comment naming a table / env / vendor → GREEN",
                not red(["  // reads commcalc.raw_mi; RESEND_API_KEY on Railway", "  {/* raw_comp_report on Supabase */}"]))
-    sa = "app/(platform)/admin/fix-requests/page.tsx"
+    # The page is wherever it lives now, not wherever this line was written (§CORE-94).
+    sa = _where_it_lives("app/(platform)/admin/fix-requests/page.tsx")
     ok &= _ctl("I10 a NAV-verified super-admin page (admin/fix-requests) may say 'Run this SQL in Supabase' → GREEN (excused)",
                not infra_scan_frontend({sa: fe.get(sa, []) + ["        Run this SQL in Supabase on commcalc.raw_mi"]}, rx)[0]
                and not infra_scan_frontend({"app/(operator)/operator/x/page.tsx": ["   Plan state comes from storeops.tenants on Railway"]}, rx)[0])
