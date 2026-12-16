@@ -70092,9 +70092,12 @@ count this sentence used to be missing. It tells **three absences** apart:
 | --- | --- |
 | nothing declared | *"This login declares no report yet, so there was no page to read. Add a report, give it the menu words that reach it on the portal, then press Read this page again."* |
 | declared, but no page came back | *"This login declares N reports, and the capture came back with no page at all."* |
-| pages read, none opened | *"…no page could be opened — the live session may have closed, or a report's address may be wrong."* |
+| pages read, none opened | *"…no page could be opened — each report below says why."* — the summary deliberately does NOT guess the cause, because §COMMCALC-44's per-report panel directly beneath it already names it page by page. |
 
-Only once a page was actually reached does *"no new filter was found to add"* become honest.
+Only once a page was actually reached does *"no new filter was found to add"* become honest —
+a page that could not be OPENED did not decline to offer filters, it was never read. That
+separation is what `tests/unit/test_capture_merges_where_it_is_declared.py`'s §COMMCALC-44
+case now parametrises, instead of expecting one sentence for both.
 
 **WIRED, NOT JUST WRITTEN.** `router._calibration_answer` dereferences it and also returns `declared`;
 `frontend/src/components/commcalc/PortalReportEditor.tsx` `readPage` sets `setNote(r.note || '')` and

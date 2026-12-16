@@ -545,6 +545,9 @@ def capture_note(*, declared, pages, reached, added):
     if added:
         return found + " Nothing was saved. Check what was added, then press Save."
     if reached <= 0:
-        return found + (" Nothing was saved, and no page could be opened — the live session may have "
-                        "closed, or a report's address may be wrong.")
+        # DO NOT GUESS THE CAUSE HERE. §COMMCALC-44's per-report panel, directly below this sentence,
+        # already names it page by page in the portal's own terms ("Could not reach this report —
+        # declare its menu words or its address first."). A guess in the summary would be a second,
+        # vaguer answer to a question that already has a precise one.
+        return found + " Nothing was saved, and no page could be opened — each report below says why."
     return found + " Nothing was saved, and no new filter was found to add."
