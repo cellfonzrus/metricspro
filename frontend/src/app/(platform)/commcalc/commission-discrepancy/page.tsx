@@ -31,6 +31,10 @@ import { type ExportPayload } from '@/lib/export'
 import ReportExportBar from '@/components/ReportExportBar'
 import { usePosTerm } from '@/lib/report-labels'
 import { SetupNotice } from '@/lib/setupNotice'
+// THE THREE SURFACES OWNER ASK 2026-12-16 ADDS TO THIS HUB (§COMMCALC-133). They live in their own
+// file because they are their own reports with their own filter bars and their own Send bars; they
+// are MOUNTED here because the owner asked for them "in comm discrepancies dashboard".
+import { ProductPayVsEvent, NeverPaidMonths } from './UpgradeAndNeverPaid'
 
 type Row = {
   id: number; period: string; imei: string; mdn: string; store: string; rep_username: string
@@ -50,6 +54,9 @@ type PendingItem = {
   item_kind: 'discrepancy' | 'flag'; item_id: string; finding: string
   appeal_status: string; appeal_state_label: string; amount: number | null
   mdn: string; imei: string; store: string; rep: string; period: string; detail: string
+  // The pertinent details the row ACTUALLY carries — absent, never blank, when its table has no such
+  // column (discrepancy_appeals.DRILL_FIELDS). The browser prints what is there and invents nothing.
+  drill?: Record<string, unknown>
 }
 type PendingSummary = {
   pending_count: number; pending_amount: number; unpriced_count: number
@@ -61,8 +68,11 @@ type PendingSummary = {
 // the endpoint does not publish.
 type EvidenceHalf = { shape?: string; answers?: boolean; findings?: number; rows?: number }
 type Evidence = { halves: Record<string, EvidenceHalf>; notes: string[]; answered: boolean }
+// The population read behind the owner's "is it a carrier problem or a deliberate sale" question —
+// `residual_gap.pattern_evidence`'s SUMMARY, which rules on nothing and says so in its own words.
+type Pattern = { total: number; spread_across_reps: boolean; reading: string }
 type Resp = {
-  rows: Row[]; summary: Summary; appeals_ready: boolean
+  rows: Row[]; summary: Summary; appeals_ready: boolean; pattern?: Pattern
   pending?: PendingItem[]; pending_summary?: PendingSummary; evidence?: Evidence
   flags_ready?: boolean
 }
@@ -319,6 +329,14 @@ export default function CommissionDiscrepancyHub() {
               {data.flags_ready === false ? ' · appeal state unreadable on the findings' : ''}
             </div>
           </div>
+          {/* THE POPULATION READ, beside the rows and never instead of them. It says whether the
+              condition is spread (which is what a carrier-side payment problem looks like) or
+              concentrated (a reason to LOOK, never a finding against anybody). */}
+          {data.pattern && data.pattern.total > 0 && (
+            <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 6, lineHeight: 1.55 }}>
+              <b>Carrier or sale?</b> {data.pattern.reading}
+            </div>
+          )}
           {(data.pending || []).length > 0 && (
             <div style={{ overflowX: 'auto', marginTop: 8 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
@@ -330,6 +348,27 @@ export default function CommissionDiscrepancyHub() {
                         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
                           {[r.period, r.store, r.rep, r.mdn || r.imei].filter(Boolean).join(' · ')}
                         </div>
+                        {/* ★ ALL PERTINENT DETAILS, DRILLED IN (owner ask 2026-12-16) — the server's
+                            own fields, printed as they came. A fact the row does not carry is
+                            absent here rather than rendered as an empty cell a reader would read as
+                            "empty". The signal sentences are EVIDENCE: they say what the feed says
+                            and rule on nothing. */}
+                        {r.drill && Object.keys(r.drill).length > 0 && (
+                          <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }}>
+                            {['subscriber_id', 'customer_plan', 'device_model', 'activation_date',
+                              'transaction_date', 'order_number', 'store_code']
+                              .filter(k => r.drill?.[k])
+                              .map(k => `${k.replace(/_/g, ' ')}: ${String(r.drill?.[k])}`).join(' · ')}
+                            {Array.isArray(r.drill.signal_sentences) && (r.drill.signal_sentences as string[]).length > 0 && (
+                              <div style={{ marginTop: 2, fontStyle: 'italic' }}>
+                                Evidence: {(r.drill.signal_sentences as string[]).join('; ')}.
+                              </div>
+                            )}
+                            {typeof r.drill.ever_live_sentence === 'string' && (
+                              <div style={{ marginTop: 2 }}>{String(r.drill.ever_live_sentence)}.</div>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '5px 8px', borderTop: '1px solid var(--border)', color: 'var(--text3)' }}>{r.appeal_state_label}</td>
                       <td style={{ padding: '5px 8px', borderTop: '1px solid var(--border)', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
@@ -348,6 +387,12 @@ export default function CommissionDiscrepancyHub() {
           )}
         </div>
       )}
+
+      {/* OWNER ASK 2026-12-16 — the two reports this hub was asked for, each with its own standard
+          filter bar and its own Send bar. */}
+      X
+      <ProductPayVsEvent dateFrom={filt.period || ''} dateTo={filt.periodTo || ''} />
+      <NeverPaidMonths period={to} />
 
       {/* Open recovery claims — the chase list (mig-098 pipeline, reused; managed on Appeal Recovery). */}
       {claims.length > 0 && (

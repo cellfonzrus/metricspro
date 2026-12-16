@@ -217,6 +217,70 @@ def line_live(ev, live_statuses=()) -> tuple:
             "there is nothing on file that says whether this line is still live")
 
 
+# ── "WAS THE LINE ACTIVE AT ANY POINT?" — the owner's own detection rule ─────────────────────────
+# OWNER DIRECTIVE 2026-12-16, verbatim: *"If any line is active at any point both residual is due and
+# commission is due as per laid out in the expected commision structure"*.
+#
+# ★ THIS IS A DIFFERENT QUESTION FROM `line_live` AND IT IS ASKED ON PURPOSE. `line_live` answers
+# *"is this line live NOW"*, which is what §COMMCALC-131's first reading needed. The owner has now
+# declared that EVER having been active is what makes both legs due — so a line the carrier
+# deactivated last month is still owed what it earned while it was running, and the end date that
+# EXPLAINED the absence under the old reading is, under this one, POSITIVE EVIDENCE that the line
+# lived. An end date cannot be put on a line that never existed.
+#
+# ★ THE WIDENING IS VISIBLE AND COUNTED, NEVER SILENT. `assess` carries `widened_by_ever_live` in its
+# summary: the findings this ruling raises that the "live now" test would have suppressed. A detection
+# rule that quietly starts matching more lines is how a queue triples overnight with nobody able to
+# say why, so the number is on the surface and `harness_residual_gap.py` §H fails the build if either
+# verdict goes back to asking `line_live` for its gate.
+#
+# PRECEDENCE, highest first, and — exactly as in `line_live` — the structural tests come FIRST and
+# name no carrier's words at all, with the tenant's declared vocabulary last and its house default
+# EMPTY (owner directive 2026-10-30):
+EVER_PAID_RESIDUAL = "paid_residual"
+EVER_PAID_ACTIVATION = "paid_activation"
+EVER_END_DATED = "end_dated"
+EVER_DECLARED_STATUS = "declared_status"
+EVER_STILL_REPORTED = "still_reported"
+EVER_NOT_MEASURED = "not_measured"
+
+
+def ever_live(ev, live_statuses=()) -> tuple:
+    """PURE. (True | None, reason_key, sentence) — was this phone line ACTIVE AT ANY POINT?
+
+      1. the carrier PAID a residual on it in some month -> it was live in that month. Nothing is
+         more structural than the carrier's own payment, and it names no vocabulary.
+      2. the carrier paid an ACTIVATION commission on the number -> the line was activated. A
+         carrier does not pay to activate a line that was never active.
+      3. the feed carries an END DATE -> the line ran and then ended. The one rung whose meaning is
+         INVERTED relative to `line_live`, and the reason this predicate exists.
+      4. the line is live NOW by the tenant's declaration or by still being reported -> ever live.
+      5. nothing above applies -> None, "not measured".
+
+    ★ THERE IS NO `False`. "This line was never active at any point" is a claim nothing in these feeds
+    can support: a line absent from every month may be a line the feed never carried. Returning False
+    would invite a caller to read absence as proof, which is the §COMMCALC-131.4 rule (an absence a
+    business rule explains is counted, not accused) pointed the other way. A caller gates on
+    `is True` and treats None as unmeasured.
+    """
+    ev = ev or {}
+    if ev.get("residual_months"):
+        return (True, EVER_PAID_RESIDUAL,
+                "the carrier paid a residual on this line, so it was live at that point")
+    if (ev.get("activation") or {}).get("period"):
+        return (True, EVER_PAID_ACTIVATION,
+                "the carrier paid an activation commission on this number, so the line was activated")
+    if ev.get("end_dated"):
+        return (True, EVER_END_DATED,
+                "the carrier reports an end date on this line, so the line ran before it ended")
+    live, reason, sentence = line_live(ev, live_statuses)
+    if live is True:
+        return (True, EVER_DECLARED_STATUS if reason == LIVE_DECLARED_STATUS
+                else EVER_STILL_REPORTED, sentence)
+    return (None, EVER_NOT_MEASURED,
+            "there is nothing on file that says this line was ever active")
+
+
 # ── The verdicts. ────────────────────────────────────────────────────────────────────────────────
 def _ym_gap(a, b) -> int:
     """PURE. Whole months from YYYYMM `a` to YYYYMM `b`, or 0 when either is unusable."""
@@ -246,8 +310,12 @@ def _money(v) -> float:
         return 0.0
 
 
-def _stopped(ev, params, live):
-    """(b) Paid in its FIRST month and in no month after it, while the line is still live."""
+def _stopped(ev, params, live, ever):
+    """(b) Paid in its FIRST month and in no month after it, on a line that was active at any point.
+
+    GATED ON `ever`, not on `live` — OWNER DIRECTIVE 2026-12-16. The sentence still reports what
+    `line_live` said, so a manager reads whether the line is live TODAY beside a finding raised
+    because it was live THEN."""
     months = sorted(int(m) for m in (ev.get("residual_months") or ()))
     if len(months) != 1:
         return None
@@ -257,7 +325,7 @@ def _stopped(ev, params, live):
     elapsed = _ym_gap(months[0], latest)
     if elapsed < int(params.get("min_months_after") or 1):
         return None
-    if live is not True:
+    if ever is not True:
         return None
     paid = _money(ev.get("residual_paid"))
     return ("The residual report paid this line in " + _ym_label(months[0])
@@ -267,16 +335,20 @@ def _stopped(ev, params, live):
             + str(ev.get("live_sentence") or "the line is still live") + ".")
 
 
-def _never(ev, params, live):
-    """(c) An activation commission was received and the residual report never paid the line."""
+def _never(ev, params, live, ever):
+    """(c) An activation commission was received and the residual report never paid the line.
+
+    GATED ON `ever`, not on `live` — OWNER DIRECTIVE 2026-12-16. Under the previous reading an END
+    DATE suppressed this finding entirely ("a line that ended pays no residual"); under the owner's
+    ruling a line that was active at any point is owed both legs for the months it ran, and the end
+    date is evidence it ran. The suppression is therefore gone, and `assess` COUNTS each finding this
+    changed so the widening is a number on the screen and not a surprise in a queue."""
     act = ev.get("activation") or {}
     if not act.get("period"):
         return None
     if ev.get("residual_months"):
         return None
-    if live is False:
-        # A business rule EXPLAINS the absence: a line that ended pays no residual. Counted as
-        # explained by `summarise`, never raised as a finding against anybody.
+    if ever is not True:
         return None
     latest = ev.get("feed_latest")
     if latest is None:
@@ -323,6 +395,7 @@ def assess(lines, *, params=None, live_statuses=(), shape=PER_NUMBER):
     summary = {"shape": shape, "answers": shape_answers(shape),
                "note": unanswerable_note(shape),
                "lines_examined": 0, "explained_by_end_date": 0, "live_not_measured": 0,
+               "widened_by_ever_live": 0, "ever_live_not_measured": 0,
                "by_verdict": {v: 0 for v in VERDICTS}}
     if not shape_answers(shape):
         return [], summary
@@ -331,17 +404,25 @@ def assess(lines, *, params=None, live_statuses=(), shape=PER_NUMBER):
             continue
         summary["lines_examined"] += 1
         live, reason, sentence = line_live(ev, live_statuses)
+        ever, ever_reason, ever_sentence = ever_live(ev, live_statuses)
         ev = dict(ev)
         ev["live_sentence"] = sentence
+        ev["ever_sentence"] = ever_sentence
         if reason == LIVE_END_DATED:
             summary["explained_by_end_date"] += 1
         if live is None:
             summary["live_not_measured"] += 1
+        if ever is None:
+            summary["ever_live_not_measured"] += 1
         for ftype, rule in _VERDICT_RULES:
-            desc = rule(ev, params, live)
+            desc = rule(ev, params, live, ever)
             if not desc:
                 continue
             summary["by_verdict"][ftype] += 1
+            # THE WIDENING, MEASURED. Would the retired "live NOW" gate have raised this? If not,
+            # this finding exists because of OWNER DIRECTIVE 2026-12-16 and says so.
+            if live is not True:
+                summary["widened_by_ever_live"] += 1
             findings.append({
                 "flag_type": ftype,
                 "source": SOURCE,
@@ -359,6 +440,17 @@ def assess(lines, *, params=None, live_statuses=(), shape=PER_NUMBER):
                 "amount": _money((ev.get("activation") or {}).get("amount")),
                 "description": desc,
                 "coaching_note": COACHING[ftype],
+                # THE EVIDENCE A MANAGER RULES ON (owner ask 2026-12-16). Facts, never a verdict:
+                # what the feed SAYS about the line, so "is it a carrier problem or a deliberate
+                # sale" is answered by the person who can act on it. See `pattern_evidence`.
+                "line_live": live,
+                "line_live_reason": reason,
+                "line_live_sentence": sentence,
+                "ever_live": ever,
+                "ever_live_reason": ever_reason,
+                "ever_live_sentence": ever_sentence,
+                "raised_by_ever_live": live is not True,
+                "transaction_date": ev.get("transaction_date") or "",
             })
             break
     return findings, summary
@@ -375,3 +467,122 @@ COACHING = {
              "residual on the line — check whether the line is registered to this dealer on the "
              "carrier's residual statement.",
 }
+
+
+# ── "IS IT A CARRIER PROBLEM OR A DELIBERATE SALE?" — EVIDENCE, AND THE MANAGER RULES ────────────
+# OWNER ASK 2026-12-16, verbatim: *"1179 paid at activation then over again should be a part of the
+# flag with details to be drilled in which store when what phone was sold rep etc all pertinent
+# details - is it a carrier problem or it is deliberate sale don't by the employee or customer
+# driven"*.
+#
+# ★ THIS NAMES WHAT THE FEED SAYS AND RULES ON NOTHING. The question the owner asked is an
+# ACCUSATION question, and this platform has already paid for answering one of those automatically:
+# §COMMCALC-53 records a `sales_leak` finding landing on an employee's own dashboard as though the
+# rep had done something. So every signal below is a FACT with its own sentence, the verdict field is
+# absent by construction, and the coaching note on both verdicts still opens "Nothing the rep did."
+# A manager with the facts rules; a report that rules is a report that is wrong in public.
+#
+# RULE TWO: no carrier, tenant, store, product or rep name appears here, and the clustering threshold
+# is a `commcalc.watchdog_rule` param like every other threshold in this module.
+
+#: A signal a finding can carry. Each is a statement about the FEED, not about a person.
+SIG_ENDED = "line_ended"
+SIG_NEVER_LIVE = "never_confirmed_live"
+SIG_SHORT_LIFE = "ended_within_window"
+SIG_REP_CLUSTER = "rep_cluster"
+SIG_STORE_CLUSTER = "store_cluster"
+SIG_CARRIER_WIDE = "carrier_wide"
+
+SIGNAL_SENTENCES = {
+    SIG_ENDED: "the carrier reports an end date on this line",
+    SIG_NEVER_LIVE: "nothing on file confirms this line was ever reported live",
+    SIG_SHORT_LIFE: "the line stopped being reported within the window this company counts as short",
+    SIG_REP_CLUSTER: "this salesperson has several lines in the same condition in this range",
+    SIG_STORE_CLUSTER: "this store has several lines in the same condition in this range",
+    SIG_CARRIER_WIDE: "most of the lines in this condition are spread across stores and salespeople, "
+                      "which points at the carrier's payment rather than at any one sale",
+}
+
+#: The share of a range's findings above which the condition is read as spread rather than local.
+#: A HOUSE DEFAULT FOR A POLICY, which is the one kind of default this house allows (owner directive
+#: 2026-10-30) — it is a threshold, not anybody's vocabulary.
+DEFAULT_PATTERN_PARAMS = {"cluster_min": 3, "spread_share": 0.6}
+
+
+def pattern_evidence(findings, *, params=None):
+    """PURE. (findings, summary) — every finding stamped with the signals the feed supports.
+
+    IN PLACE on copies: each returned finding gains `signals` (the keys) and `signal_sentences` (the
+    words), and NOTHING gains a verdict. The summary says how the condition is distributed, which is
+    the only honest way to answer "carrier or sale": one rep with fourteen of them and one carrier
+    paying nobody look identical on a single row and completely different on a population.
+    """
+    p = dict(DEFAULT_PATTERN_PARAMS)
+    p.update({k: v for k, v in (params or {}).items() if k in DEFAULT_PATTERN_PARAMS})
+    try:
+        cluster_min = max(2, int(p["cluster_min"]))
+    except (TypeError, ValueError):
+        cluster_min = DEFAULT_PATTERN_PARAMS["cluster_min"]
+    try:
+        spread_share = float(p["spread_share"])
+    except (TypeError, ValueError):
+        spread_share = DEFAULT_PATTERN_PARAMS["spread_share"]
+
+    rows = [dict(f) for f in (findings or ()) if isinstance(f, dict)]
+    by_rep: dict[str, int] = {}
+    by_store: dict[str, int] = {}
+    for f in rows:
+        rep = str(f.get("epay_salesperson") or "").strip()
+        store = str(f.get("store_code") or f.get("store_address") or "").strip()
+        if rep:
+            by_rep[rep] = by_rep.get(rep, 0) + 1
+        if store:
+            by_store[store] = by_store.get(store, 0) + 1
+    total = len(rows)
+    biggest_rep = max(by_rep.values()) if by_rep else 0
+    # SPREAD: no single salesperson holds more than `spread_share` of the findings. Computed on the
+    # population, stated on every row, and deciding nothing on its own.
+    spread = bool(total) and (biggest_rep / float(total)) <= spread_share
+    for f in rows:
+        sigs = []
+        # ★ A SIGNAL IS ONLY RAISED WHERE ITS EVIDENCE IS ON THE ROW. The three rungs below are
+        # detector-time facts; a STORED finding read back off `commcalc.flags` does not carry them,
+        # and asserting "nothing confirms this line was ever live" about a row that simply never
+        # carried the field would be an accusation manufactured by a missing key. The clustering
+        # signals below need only what every stored row has, which is why they still answer.
+        if "line_live_reason" in f and f["line_live_reason"] == LIVE_END_DATED:
+            sigs.append(SIG_ENDED)
+        if "ever_live" in f and f["ever_live"] is not True:
+            sigs.append(SIG_NEVER_LIVE)
+        if "line_live_reason" in f and f["line_live_reason"] == LIVE_NOT_REPORTED:
+            sigs.append(SIG_SHORT_LIFE)
+        rep = str(f.get("epay_salesperson") or "").strip()
+        store = str(f.get("store_code") or f.get("store_address") or "").strip()
+        if rep and by_rep.get(rep, 0) >= cluster_min:
+            sigs.append(SIG_REP_CLUSTER)
+        if store and by_store.get(store, 0) >= cluster_min:
+            sigs.append(SIG_STORE_CLUSTER)
+        if spread:
+            sigs.append(SIG_CARRIER_WIDE)
+        f["signals"] = sigs
+        f["signal_sentences"] = [SIGNAL_SENTENCES[s] for s in sigs]
+        f["rep_finding_count"] = by_rep.get(rep, 0) if rep else 0
+        f["store_finding_count"] = by_store.get(store, 0) if store else 0
+    summary = {
+        "total": total,
+        "distinct_reps": len(by_rep),
+        "distinct_stores": len(by_store),
+        "largest_rep_share": round(biggest_rep / float(total), 4) if total else None,
+        "spread_across_reps": spread,
+        "cluster_min": cluster_min,
+        "reading": (
+            "These findings are spread across salespeople and stores, which is what a carrier-side "
+            "payment problem looks like. Nothing here says any sale was wrong."
+            if spread and total else
+            "These findings are concentrated on a few salespeople or stores. That is a reason to "
+            "LOOK, not a finding against anybody — the same concentration happens when one store "
+            "sells most of a promotion."
+            if total else
+            "No findings in this range, so there is no pattern to read."),
+    }
+    return rows, summary

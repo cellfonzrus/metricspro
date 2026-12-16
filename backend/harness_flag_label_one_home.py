@@ -126,7 +126,7 @@ rows = [{"flag_type": "sales_leak", "severity": "high"}]
 reg.decorate(rows)
 check("decorate stamps the registry's own words",
       rows[0]["type_label"] == reg.label_of("sales_leak")
-      and rows[0]["area"] == "commission" and rows[0]["severity"] == "HIGH", rows)
+      and rows[0]["area"] == "sales_record" and rows[0]["severity"] == "HIGH", rows)
 unreg = [{"flag_type": "A_TYPE_NOBODY_REGISTERED"}]
 reg.decorate(unreg)
 check("an unregistered finding is still readable, never blank",
@@ -142,9 +142,11 @@ check("the ruled-IN set is derived from the types themselves, not a second list"
 # EXACTLY these, not "at least this many". A bare lower bound on a set derived FROM the code is a
 # guard that goes blind: it stays green when a type quietly drops out, which is the one thing it is
 # here to catch (`harness_subject_set_lock.py` §B1 fails the build for that shape).
-RULED_IN = ("sales_leak", "sales_amount_mismatch", "CHARGEBACK",
-            "RESIDUAL_STOPPED_AFTER_FIRST", "RESIDUAL_NEVER_RECEIVED")
-RULED_OUT = ("sales_basis_not_loaded", "INSTALLMENT_WITHHELD_UNPAID", "SOLD_LINE_NOT_PAYING",
+# OWNER DIRECTIVE 2026-12-16 moved `sales_leak` and `sales_amount_mismatch` from IN to OUT: their
+# detector reads no carrier commission feed, so neither can be evidence that a carrier owes us.
+RULED_IN = ("CHARGEBACK", "RESIDUAL_STOPPED_AFTER_FIRST", "RESIDUAL_NEVER_RECEIVED")
+RULED_OUT = ("sales_leak", "sales_amount_mismatch", "sales_basis_not_loaded",
+             "INSTALLMENT_WITHHELD_UNPAID", "SOLD_LINE_NOT_PAYING",
              "DEVICE_REIMB_CLAIMED_NOT_PAID")
 check("the ruled-IN set is exactly the declared set",
       set(reg.COMMISSION_DISCREPANCY) == set(RULED_IN),

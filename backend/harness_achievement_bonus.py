@@ -157,11 +157,51 @@ ok("a5b and the KPI gate dereferences the same one, not its own loop",
    "drop_optional" in body_of(GATE, "drop_unsupported_fields")
    and "row.pop(" not in body_of(GATE, "drop_unsupported_fields"))
 # A second module deciding "is this award in force" is the duplicate defect.
+#
+# ★ SCOPED TO ONE FUNCTION, 2026-12-16 ★ — this scan used to ask whether the two needles appeared
+# ANYWHERE IN ONE FILE, and `modules/commcalc/router.py` is 58,000 lines serving every surface of
+# the module. It already carried `effective_to` eight times for config windows that have nothing to
+# do with an award, so the first unrelated route to sort display periods through the one period home
+# turned the lock red — which is what happened (§COMMCALC-133 passes
+# `device_history.period_sort_key` to the upgrade report so that report does not spell a month order
+# of its own, the OPPOSITE of the defect this is guarding). A co-occurrence test over a file that
+# large measures nothing but file size, and a lock that goes red for doing the right thing teaches
+# the next author to stop dereferencing the one home.
+#
+# So it asks what it MEANS: does any ONE SCOPE — a function body, or the module's top level — both
+# read an award's end date and compare periods itself. That is the shape of a second module deciding
+# "is this award in force", and it is still red for exactly that; the control below proves it.
+def _scopes(src):
+    """Every function body in `src`, plus the module level with its function bodies removed.
+
+    Sliced by LINE RANGE off the parse tree, not by `str.replace` of each segment: the largest file
+    this walks is ~58,000 lines with ~1,900 functions in it, and cutting each segment out of the
+    whole text in turn is quadratic enough to time the lock out.
+    """
+    lines = src.split("\n")
+    tree = ast.parse(src)
+    out, taken = [], set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            lo, hi = node.lineno - 1, (node.end_lineno or node.lineno)
+            out.append("\n".join(lines[lo:hi]))
+            taken.update(range(lo, hi))
+    out.append("\n".join(l for i, l in enumerate(lines) if i not in taken))
+    return out
+
+
+def _decides_in_force(src):
+    return any("effective_to" in scope and "period_sort_key" in scope for scope in _scopes(src))
+
+
 _WINDOW_OUTSIDE = sorted(
     f for f in py_files()
     if f not in ("modules/commcalc/kpi_failing.py", "modules/commcalc/achievement_bonus.py")
-    and "effective_to" in read(f) and "period_sort_key" in read(f))
+    and "effective_to" in read(f) and "period_sort_key" in read(f)
+    and _decides_in_force(read(f)))
 check("a6 no other module compares an award's end date against a period", _WINDOW_OUTSIDE, [])
+_A6_SABOTAGE = ("def _in_force(award, period):\n"
+                "    return period_sort_key(award['effective_to']) >= period_sort_key(period)\n")
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n── (b) THE WINDOW — bounded at BOTH ends, and never compared as text ────────────")
@@ -357,6 +397,8 @@ def armed(label, cond):
     ok("h %s" % label, not cond, "the sabotage passed — the check above is vacuous")
 
 
+armed("a second home deciding whether an award is in force would pass a6",
+      not _decides_in_force(_A6_SABOTAGE))
 armed("an award ending in December would be refused in December",
       len(ab.resolve_awards([DEC], "December 2026")[0]) == 0)
 armed("a string compare would keep a January-2027 award alive in December 2027",

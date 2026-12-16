@@ -40,6 +40,25 @@ name: watchdog-guard
 #     either fold without `flag_registry.decorate`, or if the device-history findings block can be
 #     asked for a figure without resolving the money grant.
 #
+#   · harness_product_pay_vs_event.py — WHAT THE CARRIER PAID FOR A PRODUCT (owner ask 2026-12-16,
+#     §COMMCALC-133). The report is PERIOD GRAIN because the order numbers on the sale lines and on
+#     the payment lines were measured to intersect at ZERO, and this FAILS THE BUILD if a feed column
+#     name, a carrier word or a sign multiplication appears in the module, if a tenant's declaration
+#     stops being a REQUIRED argument, if an org that declared nothing is answered with a zero instead
+#     of a sentence, or if money on a SALE line is netted into what the carrier paid.
+#
+#   · harness_never_paid_months.py — THE MONTHS 2..7 THE CARRIER NEVER PAID (same ask). FAILS THE
+#     BUILD if a month the feed has not reached is counted as missing, if a claim prices 0.00 for an
+#     undeclared rate, if an unpriced claim sorts ahead of a priced one, if the module acquires an
+#     import (which is what forces the one rate home to arrive as an argument), or if an absent portal
+#     check reads as a negative answer.
+#
+#   · harness_claim_export_layout.py — THE CARRIER'S OWN CLAIM COLUMNS (same ask). FAILS THE BUILD if
+#     a SIBLING MAPPING TABLE appears in database/migrations/, if the canonical claim-field list is
+#     copied rather than dereferenced by commcalc.column_mapping, if the unmapped-column prefix is
+#     spelled outside its one file, if a default layout stops saying it is a default, or if an
+#     unpriced claim exports as 0.00.
+#
 #   · harness_void_watchdog.py — the void register, including the lock that the module reads the pay
 #     path's OWN rule (`gp_report.countable_sale_skip_reason`) rather than growing a private void
 #     test. Removing that dereference turns six checks red, naming the tokens that would be missed.
@@ -62,6 +81,9 @@ on:
       - "backend/harness_residual_gap.py"
       - "backend/harness_flag_label_one_home.py"
       - "backend/harness_commission_discrepancy_appeals.py"
+      - "backend/harness_product_pay_vs_event.py"
+      - "backend/harness_never_paid_months.py"
+      - "backend/harness_claim_export_layout.py"
       - "frontend/src/app/(platform)/commcalc/flags/page.tsx"
       - "frontend/src/app/(platform)/commcalc/commission-discrepancy/page.tsx"
       - "frontend/src/app/(platform)/commcalc/device-history/**"
@@ -79,6 +101,9 @@ on:
       - "backend/harness_residual_gap.py"
       - "backend/harness_flag_label_one_home.py"
       - "backend/harness_commission_discrepancy_appeals.py"
+      - "backend/harness_product_pay_vs_event.py"
+      - "backend/harness_never_paid_months.py"
+      - "backend/harness_claim_export_layout.py"
   workflow_dispatch:
 
 permissions:
@@ -127,3 +152,15 @@ jobs:
       - name: What is pending an appeal has one home, over both tables
         working-directory: backend
         run: python3 harness_commission_discrepancy_appeals.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: "What the carrier paid for a product, beside what we sold of it: period grain, the tenant's own declaration, and no feed column name in the module"
+        working-directory: backend
+        run: python3 harness_product_pay_vs_event.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: "The months the carrier never paid: a month the feed has not reached is not a claim, and an undeclared rate prices None and never 0.00"
+        working-directory: backend
+        run: python3 harness_never_paid_months.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: "The carrier's own claim columns: one mapping table, one unmapped prefix, and a default layout that says it is one"
+        working-directory: backend
+        run: python3 harness_claim_export_layout.py | tee -a "$GITHUB_STEP_SUMMARY"
