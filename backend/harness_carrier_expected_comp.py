@@ -253,7 +253,13 @@ _mig = open(os.path.join(os.path.dirname(HERE), "database", "migrations",
                          "1165_carrier_expected_comp.sql")).read()
 _seeded = set(re.findall(r"'00000000-0000-0000-0000-000000000001',\s*'([a-z_]+)'", _mig))
 _classes = set(icat.CATEGORY_KEYS) - {"unknown"}
-ck("E1 the migration seeds a platform pick-list", len(_seeded) >= 8, "seeded=%r" % (sorted(_seeded),))
+#: THE DECLARED PICK-LIST, written out by a human rather than counted, so a product key that leaves
+#: the migration NAMES ITSELF here instead of passing a size test (the derived-subject rule).
+EXPECTED_SEEDED = {"phone", "tablet", "watch", "home_internet", "sim", "accessory",
+                   "xfinity", "starlink"}
+ck("E1 the migration seeds exactly the declared platform pick-list",
+   _seeded == EXPECTED_SEEDED,
+   "missing %r extra %r" % (sorted(EXPECTED_SEEDED - _seeded), sorted(_seeded - EXPECTED_SEEDED)))
 ck("E2 every device class is offered, spelled exactly as the classifier spells it",
    _classes <= _seeded, "missing %r" % (sorted(_classes - _seeded),))
 ck("E3 and no near-miss spelling of one was coined",
