@@ -52,6 +52,8 @@ import re
 import tempfile
 from datetime import date, datetime, timedelta, timezone
 
+from app.modules.commcalc import url_guard as _url_guard
+
 DEFAULT_WINDOW_DAYS = 7
 MAX_WINDOW_DAYS = 45          # a daily pull that re-fetches months is how a portal starts rate-limiting
 _DOWNLOAD_TIMEOUT_MS = 120000
@@ -845,6 +847,10 @@ def navigate_to_report(page, src_row, spec):
     url = calibrated(src_row, spec["key"], "report_url")
     if url:
         try:
+            # GUARDED (§COMMCALC-133). This address is operator-writable through
+            # `PUT /data-sources/{sid}/reports` and reached `page.goto` with no URL guard — the
+            # gap a security pass noted on 2026-12-09 and nobody owned. One home, `url_guard`.
+            url = _url_guard.assert_safe_url(url, what="report address")
             page.goto(url, wait_until="domcontentloaded", timeout=45000)
             vp._wait_settle(page)
             return True
@@ -1115,6 +1121,54 @@ def make_pull_fn(client, org_id, src_row):
     return _pull
 
 
+# ── WHICH PAGE PROVES A SAVED SESSION IS STILL ALIVE? (§COMMCALC-133, measured 2026-12-16) ────────
+#
+# MEASURED ON PRODUCTION, and the numbers are the whole argument. On the trade-in login at
+# 2026-12-16 17:00 UTC: `_unattended_relogin` signed in headlessly and stamped `auth_status =
+# authenticated`, which IS `vidapay_sweep._classify(page) == "authenticated"` on the page the portal
+# lands on after login (17:00:33). The sweep then retried the pull with that same fresh session —
+# `relogin["row"]` carries the new `storage_state` — this function navigated to the row's
+# `portal_url`, the BARE DOMAIN, and `_classify` did not return authenticated, so the pull raised
+# "The saved portal session is no longer accepted". `last_status` carries the OUTER handler's
+# `error: ` prefix, which is how we know it was the RETRY that raised.
+#
+# ONE SESSION, TWO VERDICTS, SECONDS APART, and the only difference is the URL. A single-page app
+# serves a signed-out shell at its root and renders the signed-in view only on an in-app route, so
+# "load the front door and look for the word logout" asks a question the front door cannot answer.
+#
+# THE CLASS: A LIVENESS CHECK MUST PROBE WHAT THE WORK NEEDS, not the cheapest URL to hand. Every
+# connector whose reports declare a `report_url` was judged on the front door, so this is not one
+# portal's fix.
+def session_check_url(src_row, base_url):
+    """The page this source's session should be judged on. PURE — no page, no clock, no database.
+
+    The FIRST REPORT THE TENANT ACTUALLY ASKS FOR, at its own declared address, because that is a
+    page the pull will really visit; `base_url` when no such address is declared, which is exactly
+    today's behaviour for every source that declares none.
+
+    Dereferenced, never re-derived: `specs_for` is the one home for "which reports has this source
+    declared", `report_requested` for "does the tenant want it pulled" (absence means yes), and
+    `calibrated` for reading one declared field.
+
+    A declared address that `url_guard` refuses is SKIPPED rather than fetched. `report_url` is
+    operator-writable through `PUT /data-sources/{sid}/reports` and until now reached `page.goto`
+    with no guard at all; a probe is the last place that should be the first fetch of an unsafe
+    address.
+    """
+    for spec in specs_for(src_row):
+        key = (spec or {}).get("key")
+        if not key or not report_requested(src_row, key):
+            continue
+        raw = calibrated(src_row, key, "report_url")
+        if not raw:
+            continue
+        try:
+            return _url_guard.assert_safe_url(raw, what="report address")
+        except Exception:
+            continue
+    return base_url
+
+
 def run_cold_sweep(client, org_id, src_row):
     """The SCHEDULED (cold) pull — restores the durable session saved by the live login and pulls.
 
@@ -1149,15 +1203,20 @@ def run_cold_sweep(client, org_id, src_row):
             ctx = vp._new_context(browser, storage_state=state,
                                   proxy=vp._proxy_arg(src_row.get("proxy_url")))
             page = ctx.new_page()
-            page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            # JUDGED ON A PAGE THE PULL NEEDS (§COMMCALC-133), not on the portal's front door.
+            check_url = session_check_url(src_row, url)
+            page.goto(check_url, wait_until="domcontentloaded", timeout=60000)
             vp._wait_settle(page)
             if vp._classify(page) != "authenticated":
                 # The portal invalidated the durable session. This is the ONE moment a human is needed
                 # again — surfaced as needs_2fa so the session-health chip turns actionable and the
                 # owner is notified, instead of the pull quietly returning nothing night after night.
+                # WHICH page was judged is part of the reason. Without it, a session that is
+                # perfectly good and a probe page that cannot show it read identically — which is
+                # exactly how §COMMCALC-133 stayed hidden.
                 raise vp.VidaPayAuthError(
-                    "The saved portal session is no longer accepted — re-link this source on the live "
-                    "login (the portal will ask for its second factor once).")
+                    "The saved portal session is no longer accepted at %s — re-link this source on "
+                    "the live login (the portal will ask for its second factor once)." % check_url)
             res = pull_reports_on_page(client, org_id, src_row, page)
             try:
                 res["storage_state"] = vp.capture_session_state(page, ctx)

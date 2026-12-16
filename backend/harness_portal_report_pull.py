@@ -19,6 +19,7 @@ the cold-session restore) start drifting again — which is the patchwork the ho
 Run:  cd backend && python3 harness_portal_report_pull.py        Exit 0 = all green.
 """
 import ast
+import inspect
 import os
 import re
 import sys
@@ -810,6 +811,59 @@ for _w in ("ssrs", "reportviewer", "theupsstore", "DateTextBox"):
     ok(re.search(r"\b%s\b" % _w, _l_src, re.I) is None,
        "no portal, vendor or tenant control id is named in the mechanism: %r" % _w)
 
+
+
+
+# ── §COMMCALC-133 — A SAVED SESSION IS JUDGED ON A PAGE THE PULL NEEDS ────────────────────────────
+#
+# MEASURED on the trade-in login 2026-12-16 17:00 UTC: ONE session, TWO verdicts, seconds apart —
+# `authenticated` on the page the portal lands on after an unattended sign-in, and "no longer
+# accepted" when `run_cold_sweep` navigated to the row's bare `portal_url`. A single-page app serves
+# a signed-out shell at its root. The front door cannot answer the question that was asked of it.
+_BASE_129 = "https://portal.example.com"
+_R1_129 = "https://portal.example.com/app/main/dashboard/unifiedreport"
+_R2_129 = "https://portal.example.com/app/main/returnManagement/returns"
+
+
+def _row_129(reports, calibration):
+    return {"processor": "trade_in_return", "portal_url": _BASE_129,
+            "portal_reports": reports, "portal_calibration": calibration}
+
+
+ok(prp.session_check_url(_row_129([{"key": "unified_report", "label": "Unified Report"}],
+                                  {"unified_report": {"report_url": _R1_129}}) , _BASE_129) == _R1_129,
+   "the session is judged on the first declared report's OWN address, not the portal's front door")
+ok(prp.session_check_url(_row_129([{"key": "unified_report", "label": "Unified Report"}], {}),
+                         _BASE_129) == _BASE_129,
+   "...and a source that declares no report address still falls back to the portal, as before")
+ok(prp.session_check_url(_row_129(
+       [{"key": "unified_report", "label": "Unified Report", "pull": False},
+        {"key": "returns_page", "label": "Returns"}],
+       {"unified_report": {"report_url": _R1_129}, "returns_page": {"report_url": _R2_129}}),
+       _BASE_129) == _R2_129,
+   "a report the tenant switched OFF is never the probe — the pull would never visit it")
+for _bad_129 in ("http://169.254.169.254/latest/meta-data/", "file:///etc/passwd",
+                 "http://localhost:8000/admin", "http://127.0.0.1/"):
+    ok(prp.session_check_url(_row_129([{"key": "unified_report", "label": "Unified Report"}],
+                                      {"unified_report": {"report_url": _bad_129}}),
+                             _BASE_129) == _BASE_129,
+       "an operator-writable address url_guard refuses is never probed: %r" % _bad_129)
+_cold_129 = inspect.getsource(prp.run_cold_sweep)
+ok("session_check_url(" in _cold_129,
+   "the cold sweep DEREFERENCES the one home rather than choosing a page of its own")
+ok("page.goto(url," not in _cold_129,
+   "...and no longer navigates straight to the normalised portal address")
+ok("check_url" in _cold_129 and "no longer accepted at %s" in _cold_129,
+   "the refusal NAMES the page it judged — without it a good session and a blind probe read alike")
+_nav_129 = inspect.getsource(prp.navigate_to_report)
+ok("assert_safe_url" in _nav_129,
+   "the declared report address is URL-guarded before page.goto — it is operator-writable through "
+   "PUT /data-sources/{sid}/reports and reached the browser unguarded until now")
+ok(prp.session_check_url({}, _BASE_129) == _BASE_129
+   and prp.session_check_url(None, _BASE_129) == _BASE_129,
+   "a shape it cannot read falls back rather than raising — a probe never breaks a pull")
+ok(list(inspect.signature(prp.session_check_url).parameters) == ["src_row", "base_url"],
+   "PURE: no page, no client, no clock, so the choice of probe page is provable on its own")
 
 
 print("\n%d passed, %d failed" % (PASS, FAIL))
