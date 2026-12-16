@@ -154,12 +154,34 @@ for i in copies:
         check("B2 %-28s is an /operator console page or a toolbox-native page" % h, is_op or native,
               "no other NAV group carries it — that is a MOVE, not a duplicate")
 
+# ★ ONE HOME for "which FILE renders this href" (OWNER DIRECTIVE 2026-12-16, index §CORE-94) ★
+# A page's route group is not part of its address, so the eleven platform-only screens moved from
+# `(platform)/admin/x` to `(operator)/admin/x` with their URLs untouched. Every check below that
+# wants a page's source asks THIS, instead of spelling a group — which is what broke when they moved:
+# the lock held a second copy of where each page lives, and a move it was meant to witness crashed it.
+ROUTE_GROUPS = ("(platform)", "(operator)")
+
+
+def page_path(href):
+    """The absolute path of the page.tsx that renders `href`, or None. Searches every route group."""
+    rel = href.strip("/")
+    for grp in ROUTE_GROUPS:
+        c = os.path.join(APP, grp, rel, "page.tsx")
+        if os.path.isfile(c):
+            return c
+    return None
+
+
+def page_rel(href):
+    """The same answer as a path relative to `frontend/src`, for the NAV-consumer tables below."""
+    p = page_path(href)
+    return os.path.relpath(p, FE) if p else os.path.join("app", ROUTE_GROUPS[0], href.strip("/"), "page.tsx")
+
+
 # ── C. routes exist ──────────────────────────────────────────────────────────────────────────────
 print("C. every tile link is a real route")
 for h in hrefs:
-    rel = h.strip("/")
-    cands = [os.path.join(APP, grp, rel, "page.tsx") for grp in ("(platform)", "(operator)")]
-    check("C1 %-28s has a page" % h, any(os.path.isfile(c) for c in cands), "no page.tsx for it")
+    check("C1 %-28s has a page" % h, page_path(h) is not None, "no page.tsx for it")
 check("C2 the generic hub route renders it", os.path.isfile(os.path.join(APP, "(platform)", "hub", "[group]", "page.tsx")),
       "hub route missing")
 check("C3 the hub slug of '%s' is '%s'" % (GROUP, SLUG),
@@ -168,13 +190,27 @@ check("C3 the hub slug of '%s' is '%s'" % (GROUP, SLUG),
 # ── D. the one gate ──────────────────────────────────────────────────────────────────────────────
 print("D. the one gate")
 rc = code_only(rbac)
-m = re.search(r"export function platformOK\([^)]*\)[^{]*\{(.*?)\n\}", rc, re.S)
-check("D1 platformOK is defined in rbac.ts", bool(m), "missing")
+# ★ OWNER DIRECTIVE 2026-12-16 (index §CORE-94) — `platformOK(entry, user)` IS GONE. ★
+# It asked WHO IS LOOKING, so a screen marked platform-only was hidden from every tenant admin and
+# still rendered inside the company application for the one person holding platform authority. Which
+# surface a screen belongs to is a fact about THE SCREEN. `navOffered(entry, surface)` replaces it,
+# takes NO user, and the two surfaces PARTITION every entry.
+m = re.search(r"export function navOffered\([^)]*\)[^{]*\{(.*?)\n\}", rc, re.S)
+check("D1 navOffered is defined in rbac.ts", bool(m), "missing")
 body = (m.group(1) if m else "")
+sig = re.search(r"export function navOffered\(([^)]*)\)", rc)
 m2 = re.search(r"export function isPlatformAdmin\([^)]*\)[^{]*\{(.*?)\n\}", rc, re.S)
 check("D2 isPlatformAdmin reads user.super_admin", bool(m2) and "super_admin" in m2.group(1), "wrong flag")
-check("D3 platformOK goes through isPlatformAdmin and the group's platformOnly",
-      "isPlatformAdmin(" in body and "platformOnly" in body, "gate bypassed")
+check("D3 navOffered answers from the entry and the surface — and TAKES NO USER",
+      "platformOnly" in body and "surface" in body
+      and bool(sig) and "user" not in sig.group(1) and "super_admin" not in sig.group(1),
+      "a question that takes a user can be answered two ways for two people — that was the defect")
+check("D3b ...and cannot reach platform authority from inside",
+      "isPlatformAdmin" not in body and "super_admin" not in body,
+      "the surface answer would depend on who is asking again")
+check("D3c the two surfaces PARTITION every entry (neither both nor neither)",
+      "=== 'console'" in body and "!entry.platformOnly" in body and "!!entry.platformOnly" in body,
+      "a screen offered by both surfaces, or by neither, is the mixing this removed")
 check("D4 neither reads modules.admin / isSuperAdmin (every tenant admin holds it)",
       "isSuperAdmin" not in body and "modules" not in body and (not m2 or "modules" not in m2.group(1)),
       "tenant admins would see the toolbox")
@@ -201,14 +237,22 @@ check("D7 hub precedence: saved layout, then menu subs, then item tiles",
 # ── E. every NAV consumer dereferences the gate ──────────────────────────────────────────────────
 print("E. every NAV consumer asks platformOK / reads TENANT_NAV")
 # href-lookup consumers that walk bare NAV for a FIXED, non-platform group — justified one by one.
-HREF_LOOKUP_OK = {}   # empty: every bare-NAV walker gates (compliance joined in §38.6)
+HREF_LOOKUP_OK = {
+    # ★ THE ONE REASONED EXCEPTION (OWNER DIRECTIVE 2026-12-16, index §CORE-94) ★
+    # The Dashboard Designer lays out the tiles of the OPERATOR CONSOLE's groups as well as the
+    # company's, so "may this person arrange this group" genuinely IS a question about the person,
+    # and it asks `isPlatformAdmin` directly. Reading `navOffered(g, 'tenant')` here would be wrong
+    # in the other direction: it would make the console's own tiles un-designable by anybody.
+    # The designer is not navigation and offers no link — it edits a saved layout.
+    page_rel("/admin/dashboards"):
+        "lays out BOTH surfaces' tiles; gates on isPlatformAdmin, which is pinned by E5 below",
+}
 MUST_TENANT_NAV = [
-    os.path.join("app", "(platform)", "admin", p, "page.tsx")
-    for p in ("roles", "menu", "labels", "business-types", "training", os.path.join("support", "docs"))
+    page_rel("/admin/" + p)
+    for p in ("roles", "menu", "labels", "business-types", "training", "support/docs")
 ] + [os.path.join("components", "ScreenLink.tsx")]
 MUST_PLATFORM_OK = [
     os.path.join("app", "(platform)", "layout.tsx"),
-    os.path.join("app", "(platform)", "admin", "dashboards", "page.tsx"),
     # The hub and /compliance ask it through lib/hub-gate.ts now; §CORE-06 pins that, and E3 below
     # pins each hub dereferencing it.
     os.path.join("lib", "hub-gate.ts"),
@@ -231,11 +275,11 @@ print("   %d file(s) import bare NAV" % len(consumers))
 for rel, src in consumers:
     # Calling the predicate, or dereferencing the ONE home that calls it (index §CORE-06) — a hub
     # that reads useHubGate() has asked platformOK, through groupOK and gateItems.
-    ok = "platformOK(" in src or "useHubGate(" in src or rel in HREF_LOOKUP_OK
+    ok = "navOffered(" in src or "useHubGate(" in src or rel in HREF_LOOKUP_OK
     check("E1 %-44s gates platform-only groups" % rel, ok,
-          "walks NAV without platformOK — use TENANT_NAV, or call platformOK(g, user)")
+          "walks NAV without navOffered — use TENANT_NAV, or call navOffered(g, 'tenant')")
 for rel in MUST_PLATFORM_OK:
-    check("E2 %-44s calls platformOK" % rel, rel in dict(consumers) and "platformOK(" in dict(consumers)[rel],
+    check("E2 %-44s calls navOffered" % rel, rel in dict(consumers) and "navOffered(" in dict(consumers)[rel],
           "the sidebar/hub/designer lost the gate")
 for rel in HUB_CONSUMERS:
     check("E4 %-44s dereferences the hub viewer gate" % rel,
@@ -255,8 +299,20 @@ for rel in MUST_TENANT_NAV:
           ("TENANT_NAV" in names or via_home) and "NAV" not in names,
           "a tenant configuration screen would list the platform copies")
 lay = dict(consumers).get(os.path.join("app", "(platform)", "layout.tsx"), "")
-check("E4 the sidebar filters groups with platformOK(g, user) before any rendering",
-      ".filter(g => platformOK(g, user))" in lay, "sidebar + ⌘K search would show the toolbox to tenant admins")
+# ★ THE EXCEPTION IS NOT A HOLE ★ The one file excused from §E1 must still gate, on the question it
+# really asks. Without this, "excused" would mean "ungated" and the console's groups would be
+# arrangeable by any tenant admin who reached the designer.
+_dsg = dict(consumers).get(page_rel("/admin/dashboards"), "")
+check("E5 the Dashboard Designer gates its group list on isPlatformAdmin",
+      "isPlatformAdmin(" in _dsg and "g.platformOnly" in _dsg,
+      "the one file excused from E1 stopped gating, so 'excused' became 'ungated'")
+check("E5b ...and does not offer a LINK to anything platform-only (it is an editor, not nav)",
+      "href=" not in _dsg or "platformOnly" in _dsg,
+      "an editor that links is navigation and must read navOffered like the rest")
+
+check("E4 the sidebar filters groups with navOffered(g, 'tenant') before any rendering",
+      ".filter(g => navOffered(g, 'tenant'))" in lay,
+      "sidebar + ⌘K search would offer the platform's own screens inside a company")
 
 # ── G. platform-only PAGES (index §38.6) ─────────────────────────────────────────────────────────
 print("G. platform-only pages never reach anyone but the platform super admin")
@@ -272,29 +328,38 @@ for h in OWNER_NAMED + SAME_CLASS:
     check("G1 %-24s every NAV occurrence is platformOnly (%d)" % (h, len(occ)), bool(occ) and all(occ),
           "a tenant admin would see it in the sidebar / a hub")
 # the class, not the list: a page that REFUSES a non-super-admin in its own render must be platform-only in NAV
-for dp, _dn, fns in os.walk(os.path.join(APP, "(platform)")):
+_swept = 0
+for _grp in ROUTE_GROUPS:
+  for dp, _dn, fns in os.walk(os.path.join(APP, _grp)):
     if "page.tsx" not in fns:
         continue
+    _swept += 1
     src = code_only(read(os.path.join(dp, "page.tsx")))
     if not re.search(r"if \(!isSuper\) return", src):
         continue
-    href = "/" + os.path.relpath(dp, os.path.join(APP, "(platform)")).replace(os.sep, "/")
+    href = "/" + os.path.relpath(dp, os.path.join(APP, _grp)).replace(os.sep, "/")
     occ = all_occ.get(href)
     if occ is None:
         continue   # not a NAV page (reached from another page only)
     check("G2 %-24s refuses non-super-admins, so NAV marks it platformOnly" % href, all(occ),
           "page says 'super-admin only' but the menu still offers it to tenant admins")
+# A sweep that walked nothing is a vacuous pass — and this one now spans two route groups, so a
+# mistyped group name would silently stop examining half the application.
+check("G2b the own-render sweep really walked both route groups", _swept >= 150,
+      "only %d page(s) swept — the walk is not reaching the application" % _swept)
+
 check("G3 TENANT_NAV drops platform-only ITEMS too",
       ".map(g => ({ ...g, items: g.items.filter(it => !it.platformOnly) }))" in rc, "role/menu editors would list them")
 check("G4 platformPathOK exists and rides isPlatformAdmin",
       bool(re.search(r"export function platformPathOK\([^)]*\)[^{]*\{\s*if \(isPlatformAdmin\(user\)\) return true", rc)), "missing")
 check("G5 the route guard bounces a platform-only path (effect + render)",
       lay.count("platformPathOK(pathname, user)") >= 2, "reachable by URL")
-check("G6 the sidebar filters ITEMS with platformOK(it, user)", "g.items.filter(it => platformOK(it, user))" in lay, "sidebar leak")
-check("G7 the hub viewer gate filters ITEMS with platformOK(it, user)",
-      "platformOK(it, user)" in hub_gate, "hub leak")
+check("G6 the sidebar filters ITEMS with navOffered(it, 'tenant')",
+      "g.items.filter(it => navOffered(it, 'tenant'))" in lay, "sidebar leak")
+check("G7 the hub viewer gate filters ITEMS with navOffered(it, 'tenant')",
+      "navOffered(it, 'tenant')" in hub_gate, "hub leak")
 check("G7b ...and gates a platform-only GROUP through the same home",
-      "platformOK(group, user)" in hub_gate and "NAV.filter(groupOK)" in hub_page,
+      "navOffered(group, 'tenant')" in hub_gate and "NAV.filter(groupOK)" in hub_page,
       "a hub resolving its own group bypasses §38")
 check("G7c a hub that stops dereferencing that home goes RED",
       "useHubGate(" not in hub_page.replace("useHubGate()", "noGate()"))

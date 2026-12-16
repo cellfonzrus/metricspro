@@ -18,7 +18,41 @@ a defect, so it lives here once.
 A GUARD THAT A TRUTHFUL COMMENT CAN BREAK IS A GUARD THAT GETS DELETED. Read code; let comments say
 whatever they need to say.
 """
+import os
 import re
+
+# ── ONE HOME: WHICH FILE RENDERS A GIVEN SCREEN (OWNER DIRECTIVE 2026-12-16, index §CORE-94) ──────
+#
+# A Next.js ROUTE GROUP is not part of a page's address: `(platform)/admin/tenants/page.tsx` and
+# `(operator)/admin/tenants/page.tsx` both serve `/admin/tenants`, and which group holds it decides
+# only which chrome wraps it. So "where does this screen live on disk" is a fact that MOVES while the
+# screen's address does not.
+#
+# WHY THIS IS HERE. When the platform's own eleven screens moved out of the company application and
+# into the console, FOUR harnesses crashed with FileNotFoundError — each had spelled
+# `(platform)/admin/<x>/page.tsx` itself. A lock that holds its own copy of where a page lives cannot
+# witness the page moving; it just dies, and a dead harness proves nothing. One home, dereferenced.
+ROUTE_GROUPS = ("(platform)", "(operator)")
+
+
+def page_file(repo_root, href, groups=ROUTE_GROUPS):
+    """Absolute path of the `page.tsx` rendering `href`, or None if no route group holds it."""
+    app = os.path.join(repo_root, "frontend", "src", "app")
+    for grp in groups:
+        cand = os.path.join(app, grp, href.strip("/"), "page.tsx")
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+
+def page_source(repo_root, href, groups=ROUTE_GROUPS):
+    """The text of that page, or "" when nothing renders the href. A caller that needs to tell
+    "missing" from "empty" asks `page_file` first; most callers only search the text."""
+    p = page_file(repo_root, href, groups)
+    if not p:
+        return ""
+    with open(p, encoding="utf-8") as f:
+        return f.read()
 
 
 def js_code_only(js: str) -> str:

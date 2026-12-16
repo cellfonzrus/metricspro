@@ -816,8 +816,39 @@ CONSOLE_SECTIONS = (
      "Every operator action, hash-chained and verifiable."),
     ("/operator/notices", "Status Notices", "📣", CAP_NOTICE_WRITE,
      "Broadcast maintenance or an incident to tenants."),
+    # ── THE SCREENS THAT CAME OUT OF THE COMPANY APPLICATION (OWNER DIRECTIVE 2026-12-16) ───────
+    # *"console should liv e out side teh main platform"*. These eleven were marked `platformOnly`
+    # in §38, which HID them from every tenant admin and still rendered them inside the company
+    # application for the one person holding platform authority. They now live in the console's own
+    # route group, and ★ NO LOCKOUT ★ rests on this list: a screen taken out of the company sidebar
+    # and not offered here is a screen nobody can reach.
+    #
+    # Their URLs are DELIBERATELY UNCHANGED. A Next.js route group is not part of the address, so
+    # moving the page from `(platform)/admin/x` to `(operator)/admin/x` swaps the chrome around it
+    # and keeps every existing link and bookmark working. Renaming them to `/operator/...` would
+    # read more tidily and break all of them.
+    ("/admin/tenants", "Companies (Tenants)", "🏢", CAP_TENANT_READ,
+     "The platform-wide company register — create, suspend and configure a tenant."),
+    ("/admin/business-types", "Business Types", "🧭", CAP_TENANT_LIFECYCLE,
+     "The verticals a company can be, and what each one is offered."),
+    ("/admin/tenant-gates", "Tenant Gates", "🚪", CAP_TENANT_LIFECYCLE,
+     "Per-company gates: which modules, pages, reports and uploads each one holds."),
+    ("/admin/carrier-documents", "Carrier Documents", "📄", CAP_TENANT_LIFECYCLE,
+     "Which files each kind of carrier owes, platform-wide."),
+    ("/admin/tenant-readiness", "Onboarding & Integrations", "🧩", CAP_TENANT_READ,
+     "Per company: the files it still owes and the integrations it will have."),
+    ("/admin/billing", "Billing (Tenants)", "💳", CAP_BILLING_READ,
+     "Plans and invoices, per tenant."),
+    ("/admin/pricing", "Pricing & Free Trial", "🏷️", CAP_BILLING_WRITE,
+     "What the platform charges, and the trial it offers."),
+    ("/admin/billing-usage", "Billing Usage & Pricing", "📊", CAP_BILLING_READ,
+     "Metered usage against price, per tenant."),
+    ("/admin/access-log", "Access Log", "🧭", CAP_AUDIT_READ,
+     "Every request the platform served, with the credential redacted (§22)."),
     ("/admin/control-box", "System Control Box", "🛎️", CAP_CONTROL_BOX,
      "The platform red/green board (§20)."),
+    ("/admin/fix-requests", "Auto-Fix Pipeline", "🛠️", CAP_PLATFORM_REPAIR,
+     "System checks and the repairs they propose."),
 )
 
 

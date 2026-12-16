@@ -21,7 +21,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { setActiveOrg } from '@/lib/client'
 import { loadConsoleSession, loadOperatorMe, OPS, type ConsoleSession, type OperatorMe } from '@/lib/operator'
-import ConsoleDoor from './ConsoleDoor'
+import ConsoleDoor from './operator/ConsoleDoor'
 import { OperatorContext } from '@/lib/operator-context'
 
 export default function OperatorLayout({ children }: { children: React.ReactNode }) {
@@ -120,10 +120,13 @@ export default function OperatorLayout({ children }: { children: React.ReactNode
           <nav style={{ padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: 2 }}>
             {/* Sections come from the SERVER, filtered by the caller's capabilities
                 (operator.console_sections) — so a `billing` operator is never shown a Companies link
-                they would be 403'd on. Nav is convenience; the endpoints gate authoritatively. */}
+                they would be 403'd on. Nav is convenience; the endpoints gate authoritatively.
+                No entry is marked as leaving the console any more: since the owner's 2026-12-16
+                directive every section renders INSIDE this shell, including the eleven that came out
+                of the company application and kept their `/admin/...` addresses (index §CORE-94).
+                The one link that really leaves is the way back, in the footer. */}
             {me.sections.map(s => {
               const active = s.href === '/operator' ? path === '/operator' : path.startsWith(s.href)
-              const external = !s.href.startsWith('/operator')
               return (
                 <Link key={s.href} href={s.href} title={s.description}
                   style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px',
@@ -132,7 +135,6 @@ export default function OperatorLayout({ children }: { children: React.ReactNode
                     background: active ? OPS.panelSoft : 'transparent' }}>
                   <span aria-hidden>{s.icon}</span>
                   <span style={{ flex: 1 }}>{s.label}</span>
-                  {external && <span aria-hidden style={{ color: OPS.text3, fontSize: 11 }}>↗</span>}
                 </Link>
               )
             })}

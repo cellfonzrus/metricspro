@@ -160,9 +160,15 @@ check("E1 the designer has a cross-module toggle — without it there is no supp
 check("E2 it draws from NAV (all groups), not just the selected one",
       re.search(r"crossModule\s*\n?\s*\?\s*NAV\.filter", designer) is not None
       or "NAV.filter(g => g.group !== groupName)" in designer
-      # index §38: `designable` = NAV less the platform-only groups a non-platform designer may not lay out
+      # index §38: `designable` = NAV less the platform-only groups a non-platform designer may not lay
+      # out. §CORE-94 (OWNER DIRECTIVE 2026-12-16) retired `platformOK` — which surface OFFERS a
+      # screen is now a fact about the screen and takes no user — but the DESIGNER's question really
+      # is about the person (it lays out the operator console's tiles as well as the company's), so
+      # it asks `isPlatformAdmin` directly. The shape pinned here is "designable is NAV narrowed by
+      # platform authority", whichever predicate expresses it.
       or ("designable.filter(g => g.group !== groupName)" in designer
-          and re.search(r"designable\s*=\s*useMemo\(\(\)\s*=>\s*NAV\.filter\(g => platformOK\(", designer) is not None),
+          and re.search(r"designable\s*=\s*useMemo\(\(\)\s*=>\s*NAV\.filter\("
+                        r"g => (?:platformOK\(|!g\.platformOnly \|\| isPlatformAdmin\()", designer) is not None),
       "designer never widens past navGroup")
 check("E3 the designer still filters by canSeeItem, so a menu_layout-granted manager cannot design "
       "with pages their own role cannot see",

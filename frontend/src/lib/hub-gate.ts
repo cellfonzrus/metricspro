@@ -43,7 +43,7 @@
 import { useCallback, useMemo } from 'react'
 import { useAuth, useActiveCarrier } from '@/lib/auth-context'
 import { useCachedApi, CONFIG } from '@/lib/cache'
-import { NAV, navPath, platformOK, canSeeItem, canAccessPath, carrierOKActive, verticalOK,
+import { NAV, navPath, navOffered, canSeeItem, canAccessPath, carrierOKActive, verticalOK,
          type NavItem, type NavLayout } from '@/lib/rbac'
 import type { HubGroup } from '@/components/HubTiles'
 
@@ -75,7 +75,7 @@ export function useHubGate(): HubGate {
 
   // THE predicate. Everything else in this file is a shape adapter over it.
   const itemOK = useCallback((it: NavItem): boolean => (
-    platformOK(it, user)
+    navOffered(it, 'tenant')
     && (!gated || canSeeItem(permissions, it))
     && (!it.cap || caps[it.cap] !== false)
     && carrierOKActive(it.href, activeCarrier, caps)
@@ -85,7 +85,7 @@ export function useHubGate(): HubGate {
 
   // The GROUP half of the same question (index §38): a platform-only group opens for the platform
   // super admin alone. Here rather than retyped per hub, for the same reason as the item half.
-  const groupOK = useCallback((group: { platformOnly?: boolean }) => platformOK(group, user), [user])
+  const groupOK = useCallback((group: { platformOnly?: boolean }) => navOffered(group, 'tenant'), [])
 
   const gateItems = useCallback((items: NavItem[]) => items
     .filter(it => !it.href.startsWith('/hub/'))   // a dashboard must not tile a link to itself
@@ -96,7 +96,7 @@ export function useHubGate(): HubGate {
     // An EXACT NAV entry (including a deep-link entry like '/hr?tab=employees', which carries its
     // page's module + scopes verbatim) is answered by the item predicate.
     for (const g of NAV) {
-      if (!platformOK(g, user)) continue
+      if (!navOffered(g, 'tenant')) continue
       for (const it of g.items) if (it.href === href || it.href === path) return itemOK(it)
     }
     // No NAV entry: the route guard's own answer, so a tile and the guard can never disagree.

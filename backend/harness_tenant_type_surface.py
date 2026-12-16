@@ -69,8 +69,14 @@ def strip_comments(src):
 
 HOME = "frontend/src/lib/tenant-type-surface.ts"
 GRID = "frontend/src/components/TenantTypeModuleGrid.tsx"
-GATES = "frontend/src/app/(platform)/admin/tenant-gates/page.tsx"
-TYPES_PAGE = "frontend/src/app/(platform)/admin/business-types/page.tsx"
+# A page's route group is not part of its address, so WHERE a screen lives moves while its
+# address does not (OWNER DIRECTIVE 2026-12-16, index §CORE-94: the platform's own screens
+# moved out of the company application). Resolve it through the one home rather than
+# spelling a group here — a lock holding its own copy of that cannot witness the move, it
+# just dies with FileNotFoundError, and a dead harness proves nothing.
+from harnesslib import page_file  # noqa: E402
+GATES = os.path.relpath(page_file(ROOT, "/admin/tenant-gates"), ROOT)
+TYPES_PAGE = os.path.relpath(page_file(ROOT, "/admin/business-types"), ROOT)
 WIZARD = "frontend/src/app/(platform)/commcalc/onboarding/page.tsx"
 BACKEND_VERT = "backend/app/modules/core/verticals.py"
 BACKEND_ROUTER = "backend/app/modules/core/router.py"
