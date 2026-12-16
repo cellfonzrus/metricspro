@@ -653,6 +653,107 @@ def canonical_store_index(client, org_id):
     return {a: (resolve_addr(addr) or addr) for a, addr in raw.items()}
 
 
+# ── what a processor account is CALLED (owner ask 2026-12-15) ────────────────────────────────────
+# Owner, of /commcalc/ma-overview-recon: "MA Overview — cross-check has store id in the drop down
+# list of account and not the store name".
+#
+# THE CLASS: "what is this processor account called to a human" had TWO private answers, and the
+# module that OWNS the account→store index held neither. `/ma-commission/summary` folded
+# {id: store or account_name or id} inline in the router (right answer, private copy);
+# `ma_overview.compute` folded {id: account_name or id} and never read the index at all — which is
+# the bare-id picker the owner reported. The transaction feed's `account_name` is the LEGAL ENTITY,
+# not the store: measured live 2026-12-15, SIX of the tenant's 24 accounts all read "Novawave
+# Communications INC", so a picker labelled from it names no store whatsoever. All 24 resolve
+# through the mig-314 index and all 24 bind a roster option.
+#
+# So the fold lives HERE, next to the index it dereferences, and both surfaces read it. This decides
+# NAMING ONLY: no money, no payout, and not the store-ATTRIBUTION question (`account_store_index`'s,
+# gated by `pl_ma_store_attribution`) — a picker must be readable whether or not an org books per
+# store, and a label can never move a dollar.
+def account_display_label(account_id, store=None, account_name=None) -> str:
+    """PURE: the words a picker shows for ONE processor account.
+
+    Precedence, deliberate and documented rather than guessed:
+      1. the canonical STORE the mig-314 index resolves — the only one of the three that is this
+         account's own place, and the one the owner asked for;
+      2. the processor's own entity name WITH the id in brackets — a legal entity is shared across
+         stores, so it is never allowed to pass itself off as one (it names the company, and the id
+         is what still identifies the account);
+      3. the account id itself — honest, and never a blank, because a blank option cannot be ticked.
+    A blank id is not an account and gets no label at all."""
+    acct = str(account_id or "").strip()
+    st = str(store or "").strip()
+    nm = str(account_name or "").strip()
+    if not acct:
+        return ""
+    if st:
+        return st
+    if nm:
+        return f"{nm} ({acct})"
+    return acct
+
+
+def account_display_options(accounts, store_index=None, account_names=None, market_of=None) -> list:
+    """PURE: the ids a surface holds → the option rows a picker renders, one per account.
+
+    `store_index` is the ORG's own `canonical_store_index`; `account_names` its own
+    {id: account_name}. BOTH DEFAULT TO NOTHING AND NEVER TO A HOUSE VOCABULARY (owner directive
+    2026-10-30): an unreadable index degrades to ids, never to another tenant's words. An account
+    the index cannot resolve is still OFFERED, flagged `resolved: False` — dropping it would make
+    its rows unfilterable, and that is the opposite of what a filter is for.
+
+    `market_of` is an OPTIONAL resolver (`core.scope.store_market_resolver`) applied to the resolved
+    store. It may raise — an index read sits behind it — and a market that cannot be resolved is
+    None, never a guess and never a reason for the picker to fail."""
+    idx = store_index or {}
+    names = account_names or {}
+    seen, out = set(), []
+    for a in (accounts or ()):
+        acct = str(a or "").strip()
+        if not acct or acct in seen:
+            continue
+        seen.add(acct)
+        store = str(idx.get(acct) or "").strip() or None
+        nm = str(names.get(acct) or "").strip() or None
+        market = None
+        if store and market_of:
+            try:
+                market = str(market_of(store) or "").strip() or None
+            except Exception as e:                              # pragma: no cover - resolver guard
+                print(f"WARN ma_store_pnl account_display_options market resolver failed: {e}")
+                market = None
+        out.append({"id": acct, "label": account_display_label(acct, store, nm),
+                    "store": store, "account_name": nm, "market": market,
+                    "resolved": bool(store)})
+    out.sort(key=lambda o: (str(o["label"]).casefold(), o["id"]))
+    return out
+
+
+def load_account_display_options(client, org_id, accounts, account_names=None,
+                                 with_market=False) -> list:
+    """I/O twin: the same option rows off the org's own index. NEVER raises — an unreadable index
+    degrades to ids (the picker still works, it just cannot name a store), which is the same
+    posture `canonical_store_index` itself takes."""
+    try:
+        idx = canonical_store_index(client, org_id) or {}
+    except Exception as e:                                      # pragma: no cover - I/O guard
+        print(f"WARN ma_store_pnl load_account_display_options index read failed: {e}")
+        idx = {}
+    resolver = None
+    if with_market:
+        try:
+            from app.core import scope as _scope
+            # `store_market_resolver` answers with a PAIR — (resolve, the markets it can bind) — and
+            # only the first half is a resolver. Passing the tuple itself silently produced `market:
+            # None` on every option, which the endpoint test caught and the unit tests could not.
+            resolver, _markets = _scope.store_market_resolver(client, org_id)
+        except Exception as e:                                  # pragma: no cover - I/O guard
+            print(f"WARN ma_store_pnl load_account_display_options market resolver failed: {e}")
+            resolver = None
+    return account_display_options(accounts, store_index=idx, account_names=account_names,
+                                   market_of=resolver)
+
+
 # ── pure booking functions ───────────────────────────────────────────────────────────────────────
 def ma_commission_bookings(rows, cfg=None, legs=None, leg_cfg=None):
     """PURE: raw_ma_commission rows + resolved mig-314 config → ordered bookings

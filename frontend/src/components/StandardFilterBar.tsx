@@ -53,7 +53,11 @@ export type StandardFilterBarProps = {
   /** Which core controls to render. Omit market/rep on surfaces where they have no meaning (document the
    *  deviation) — the doctrine allows applying the core set WHERE MEANINGFUL, never substituting it. */
   show?: { period?: boolean; stores?: boolean; markets?: boolean; reps?: boolean; managers?: boolean }
-  periodMode?: 'month' | 'range' | 'none'
+  /** 'month' — one month; 'range' — two free days; 'month-range' — a month AND an optional day
+   *  window inside it (owner ask 2026-12-15), for a report FILED by month whose reader wants a few
+   *  of its days: the month stays in `period` because it selects which stored report is compared,
+   *  and the days land in `dayFrom`/`dayTo`; 'none' — no period control. */
+  periodMode?: 'month' | 'range' | 'month-range' | 'none'
   /** Month options for month mode (org-scoped, e.g. the periods the data actually has). */
   periods?: string[]
   storeOptions?: OptIn
@@ -205,7 +209,7 @@ export default function StandardFilterBar({
     <>
     <div style={{ display: 'flex', gap: 10, alignItems: 'center',
                   marginBottom: scopeItems.length ? 8 : 14, flexWrap: 'wrap' }}>
-      {s.period && periodMode === 'month' && (
+      {s.period && (periodMode === 'month' || periodMode === 'month-range') && (
         <label style={lbl}>Month
           {periods && periods.length > 0
             ? <select style={sel} value={monthSelectValue(value.period)} onChange={e => set({ period: e.target.value })}>
@@ -214,6 +218,16 @@ export default function StandardFilterBar({
               </select>
             : <input type="month" style={sel} value={value.period || ''} onChange={e => set({ period: e.target.value })} />}
         </label>
+      )}
+      {/* THE DAY WINDOW INSIDE THE MONTH. Rendered by the shared bar rather than bolted onto one
+          page, so the fields look and behave like every other date control (the same <DateField>
+          whose calendar opens on a click) and so `isStandardFilterActive` and Clear know about
+          them — a page-local pair of inputs is invisible to both. */}
+      {s.period && periodMode === 'month-range' && (
+        <>
+          <label style={lbl}>From <DateField style={sel} value={value.dayFrom || ''} onChange={e => set({ dayFrom: e.target.value })} aria-label="From date" /></label>
+          <label style={lbl}>To <DateField style={sel} value={value.dayTo || ''} onChange={e => set({ dayTo: e.target.value })} aria-label="To date" /></label>
+        </>
       )}
       {s.period && periodMode === 'range' && (
         <>
@@ -295,7 +309,10 @@ export default function StandardFilterBar({
       {right}
       {active && (
         <button className="btn btn-secondary" style={{ fontSize: 12 }}
-          onClick={() => onChange({ period: periodMode === 'range' ? '' : value.period, periodTo: '', stores: [], storeKeys: [], markets: [], reps: [], repKeys: [], managers: [], sort: null, showInactive: false })}>
+          onClick={() => onChange({ period: periodMode === 'range' ? '' : value.period, periodTo: '',
+            // The month SURVIVES a Clear in 'month-range' mode (it is which report, not a
+            // narrowing); the days inside it do not.
+            dayFrom: '', dayTo: '', stores: [], storeKeys: [], markets: [], reps: [], repKeys: [], managers: [], sort: null, showInactive: false })}>
           Clear filters
         </button>
       )}
