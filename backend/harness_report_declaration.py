@@ -322,5 +322,52 @@ armed("saving no rows clears the reports but keeps the other calibration entries
           "login": SRC["portal_calibration"]["login"]}))
 
 
+
+# ── §J — A CAPTURE WITH NOTHING TO READ SAYS SO (§COMMCALC-128, owner report 2026-12-15) ───────────
+#
+# OWNER, of the trade-in portal: *"live login is not shwoing me anything"*. His live login worked
+# (start 200, eighteen frames 200, two calibrates 200 in `core.access_log` on 2026-12-10); the
+# login simply declared no report, so the capture read zero pages and answered *"Reached 0 of 0
+# report pages and added 0 filters. Nothing was saved, and no new filter was found to add."*
+#
+# ONE ABSENCE, TWO FACTS. `added == 0` meant both "read and found nothing" and "nothing was asked
+# for". The count that separates them is `declared`, and nothing read it. These locks hold the
+# separation, hold the counts as REQUIRED keywords, and hold the sentence to ONE home: the browser
+# composed its own counts in front of the server's note, so the pair had two authors.
+_HERE_FE = os.path.join(_HERE, "..", "frontend", "src", "components", "commcalc",
+                        "PortalReportEditor.tsx")
+
+armed("a login that declares nothing is not told its portal gave nothing",
+      lambda: "no report" in rd.capture_note(declared=0, pages=0, reached=0, added=0).lower()
+      and "no new filter was found" not in rd.capture_note(
+          declared=0, pages=0, reached=0, added=0).lower())
+armed("…and it is told what to do instead of what was not found",
+      lambda: "add a report" in rd.capture_note(declared=0, pages=0, reached=0, added=0).lower())
+armed("a declared report that produced no page is a THIRD answer, not the first two",
+      lambda: "add a report" not in rd.capture_note(
+          declared=4, pages=0, reached=0, added=0).lower()
+      and "0 of 0" not in rd.capture_note(declared=4, pages=0, reached=0, added=0))
+armed("pages read but none opened names the session, not the filters",
+      lambda: "no page could be opened" in rd.capture_note(
+          declared=3, pages=3, reached=0, added=0).lower())
+armed("read and nothing new keeps the sentence that was always right",
+      lambda: "no new filter was found" in rd.capture_note(
+          declared=2, pages=2, reached=2, added=0).lower())
+armed("something added asks for the Save that stores it",
+      lambda: "press save" in rd.capture_note(declared=2, pages=2, reached=2, added=5).lower())
+armed("every count is a REQUIRED keyword, so a caller that never counted cannot answer",
+      lambda: all(
+          __import__("inspect").signature(rd.capture_note).parameters[n].kind
+          is __import__("inspect").Parameter.KEYWORD_ONLY
+          and __import__("inspect").signature(rd.capture_note).parameters[n].default
+          is __import__("inspect").Parameter.empty
+          for n in ("declared", "pages", "reached", "added")))
+armed("the sentence is ONE home: the browser no longer composes the counts itself",
+      lambda: ("Reached ${reached} of ${pages}" not in
+               open(_HERE_FE, encoding="utf-8").read()))
+armed("…and it displays what the server returned",
+      lambda: "setNote(r.note" in open(_HERE_FE, encoding="utf-8").read())
+
+
 print("\n%d passed, %d failed" % (PASS, FAIL))
 sys.exit(1 if FAIL else 0)
