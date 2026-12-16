@@ -72,6 +72,7 @@ from app.modules.commcalc import month_focus as _mfocus   # 2026-10-09 — the m
 from app.modules.commcalc import kpi_failing as _kpi_failing
 from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KPI qualification gate: does this rep qualify to be paid at all (index §COMMCALC-120; pure)
 from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-125; pure)
+from app.modules.commcalc import carrier_expected_comp as cec  # 2026-12-15 — THE one home for WHAT THE CARRIER SHOULD PAY US, per org x carrier x product x component x effective date (index §COMMCALC-130, mig 1165; pure)
 from app.modules.commcalc import achievement_bonus as _ab   # 2026-12-11 — flat awards for reaching a level on a metric (index §COMMCALC-122; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _bt   # 2026-10-05 — THE Boost engine's resolved terms + KPI bars (one home; pure)
 from app.modules.commcalc import zero_sales as _zs   # 2026-09-22 — zero-sales states/runs/alerts (pure)
@@ -28096,6 +28097,182 @@ def upsert_comp_rate(payload: dict, org_id: str = ORG_ID):
 def delete_comp_rate(comp_rate_id: int, org_id: str = ORG_ID):
     client = sb()
     client.schema("commcalc").table("comp_rates")        .delete().eq("org_id", org_id).eq("id", comp_rate_id).execute()
+    return {"status": "ok"}
+
+
+# ─────────────────────────────────────────────
+# EXPECTED COMMISSION PER CARRIER AND PRODUCT — the one declared home (§COMMCALC-130, mig 1165)
+#
+# The rate card above (`/comp-rates`) is the LEGACY store: one unkeyed table, no carrier column, no
+# product column, and an editor carrier-gated to one tenant. These endpoints serve the keyed home and
+# are reachable by EVERY tenant. They add no second resolver: every read goes through
+# `carrier_expected_comp`, the module `discrepancy_engine` now dereferences for the same fact.
+# ─────────────────────────────────────────────
+
+@router.get("/carrier-expected-comp")
+def get_carrier_expected_comp(as_of: str = "", authorization: str = Header(default=""),
+                              org_id: str = ORG_ID):
+    """WHAT EACH CARRIER SHOULD PAY US, per product and payment component (§COMMCALC-130).
+
+    One payload for the whole editor: this org's carriers, the product pick-list it may choose from,
+    WHICH PRODUCTS EACH CARRIER IS DECLARED TO HAVE, and the declared rates themselves.
+
+    NOTHING DECLARED MEANS NOTHING IDENTIFIED, AND THIS SAYS SO (owner directive 2026-10-30). A
+    carrier with no availability rows is returned with an EMPTY product list and a `notice` in words
+    — never another tenant's product mix, and never the platform pick-list standing in for a
+    declaration it is not.
+
+    NO SECOND RESOLVER. The rows and the store that answered come from `carrier_expected_comp`
+    (`fetch_rows`), the one home the discrepancy engine reads, so this screen can never disagree with
+    the engine about what a carrier owes. READ-ONLY; books nothing, pays nobody, moves no money.
+    """
+    require_org(org_id)
+    client = sb()
+    rows, store = cec.fetch_rows(client, org_id=org_id)
+    carriers = (client.schema("commcalc").table("carrier")
+                .select("id,name,code").eq("org_id", org_id).order("name").execute().data) or []
+    try:
+        catalog_rows = (client.schema("commcalc").table("carrier_product_catalog")
+                        .select("*").in_("org_id", [org_id, ORG_ID]).execute().data) or []
+    except Exception:
+        catalog_rows = []
+    try:
+        availability = (client.schema("commcalc").table("carrier_product_availability")
+                        .select("*").eq("org_id", org_id).execute().data) or []
+    except Exception:
+        availability = []
+    catalog = cec.catalog_for(catalog_rows, org_id=org_id, house_org_id=ORG_ID)
+    # The products each carrier HAS, answered from this org's own declaration and nothing else.
+    per_carrier = [cec.products_for(availability, carrier_id=c.get("id"), catalog=catalog)
+                   for c in carriers]
+    by_carrier = {p["carrier_id"]: p for p in per_carrier}
+    cname = {c.get("id"): c.get("name") for c in carriers}
+    out = []
+    for r in rows:
+        out.append({
+            "id": r["id"],
+            "carrier_id": r["carrier_id"],
+            "carrier": cname.get(r["carrier_id"]) or ("Any carrier" if r["carrier_id"] is None
+                                                      else "(unknown carrier)"),
+            "product_key": r["product_key"],
+            "product": (next((c["label"] for c in catalog if c["product_key"] == r["product_key"]),
+                             r["product_key"]) if r["product_key"] else "Any product"),
+            "component_key": r["component_key"],
+            "plan_category": r["plan_category"],
+            "rate_type": r["rate_type"],
+            "value": None if r["value"] is None else float(r["value"]),
+            "duration_months": r["duration_months"],
+            "effective_date": r["effective_date"],
+            "notes": r["notes"],
+            "store": r["store"],
+            "store_label": cec.STORE_LABELS.get(r["store"], r["store"]),
+        })
+    undeclared = [c for c in carriers if not by_carrier.get(c.get("id"), {}).get("products")]
+    notice = ""
+    if store == cec.STORE_LEGACY and out:
+        notice = ("These rates come from " + cec.STORE_LABELS[cec.STORE_LEGACY] + ", so they apply to "
+                  "every carrier and every product alike. Declaring a rate below moves this org onto "
+                  "the keyed card; nothing changes until you do.")
+    elif not out:
+        notice = ("No expected commission is declared for this org yet, so no claim against any "
+                  "carrier can be sized. That is not the same as a carrier owing nothing.")
+    if undeclared:
+        notice = ((notice + " ") if notice else "") + cec.NOTHING_DECLARED
+    return {
+        "org_id": org_id,
+        "as_of": as_of or _date.today().isoformat(),
+        "store": store,
+        "store_label": cec.STORE_LABELS.get(store, store),
+        "carriers": carriers,
+        "catalog": catalog,
+        "availability": availability,
+        "products_by_carrier": per_carrier,
+        "rows": out,
+        "carriers_without_products": [c.get("name") for c in undeclared],
+        "notice": notice,
+    }
+
+
+@router.post("/carrier-expected-comp")
+def upsert_carrier_expected_comp(payload: dict, authorization: str = Header(default=""),
+                                 org_id: str = ORG_ID):
+    """Declare (or re-declare) what a carrier should pay for one product and component.
+
+    Send: carrier_id, product_key, component_key, plan_category, rate_type, value, duration_months,
+    effective_date, notes. `carrier_id` / `product_key` / `plan_category` may be null, which means
+    ANY — the same semantics the legacy card's null category already had.
+
+    A PRODUCT MUST BE ONE THE CARRIER IS DECLARED TO HAVE. A rate for a product nobody said this
+    carrier sells is a rate that will never match anything, and storing it silently is how a tenant
+    comes to believe a claim is priced when it is not. Refused with the reason, not guessed.
+    """
+    require_org(org_id)
+    client = sb()
+    row = {k: payload.get(k) for k in
+           ("carrier_id", "product_key", "component_key", "plan_category", "rate_type",
+            "value", "duration_months", "effective_date", "notes")}
+    if not row.get("component_key"):
+        raise HTTPException(400, "component_key is required: a rate must say WHAT the carrier pays "
+                                 "for, in the words its own statement uses")
+    if row.get("value") is None:
+        raise HTTPException(400, "value is required")
+    if not row.get("effective_date"):
+        raise HTTPException(400, "effective_date is required: a rate is a dated declaration and a "
+                                 "month nobody re-declared is not a month with no rates "
+                                 "(index §COMMCALC-109)")
+    if row.get("rate_type") and row["rate_type"] not in cec.RATE_TYPES:
+        raise HTTPException(400, "rate_type must be one of %s" % (cec.RATE_TYPES,))
+    row["rate_type"] = row.get("rate_type") or "flat"
+    if row.get("product_key") and row.get("carrier_id"):
+        availability = (client.schema("commcalc").table("carrier_product_availability")
+                        .select("*").eq("org_id", org_id).execute().data) or []
+        offered = cec.products_for(availability, carrier_id=row["carrier_id"])
+        if row["product_key"] not in [p["product_key"] for p in offered["products"]]:
+            raise HTTPException(400, offered["notice"] or
+                                ("This carrier is not declared to have that product, so a rate for "
+                                 "it could never match a sale. Declare the product for this carrier "
+                                 "first."))
+    row["org_id"] = org_id
+    row["updated_by"] = _caller_uid(authorization)
+    # The on-conflict target is DERIVED from the one home's own key tuple, never spelled here: a
+    # column list written at a call site is a second statement of the table's key.
+    client.schema("commcalc").table("carrier_expected_comp").upsert(
+        row, on_conflict=cec.ON_CONFLICT
+    ).execute()
+    return {"status": "ok"}
+
+
+@router.delete("/carrier-expected-comp/{row_id}")
+def delete_carrier_expected_comp(row_id: str, authorization: str = Header(default=""),
+                                 org_id: str = ORG_ID):
+    """Withdraw one declared rate. Org-scoped, so no tenant can reach another's declaration."""
+    require_org(org_id)
+    (sb().schema("commcalc").table("carrier_expected_comp")
+     .delete().eq("org_id", org_id).eq("id", row_id).execute())
+    return {"status": "ok"}
+
+
+@router.put("/carrier-expected-comp/availability")
+def put_carrier_product_availability(payload: dict, authorization: str = Header(default=""),
+                                     org_id: str = ORG_ID):
+    """DECLARE WHICH PRODUCTS A CARRIER HAS. Send: carrier_id, product_key, is_available.
+
+    This is the declaration the editor offers products from, and it has NO house default behind it on
+    purpose (owner directive 2026-10-30). `is_available = false` is a declared NO — the carrier was
+    considered and does not have it — which is deliberately different from no row at all, which means
+    nobody has said either way.
+    """
+    require_org(org_id)
+    carrier_id = payload.get("carrier_id")
+    product_key = payload.get("product_key")
+    if not carrier_id or not product_key:
+        raise HTTPException(400, "carrier_id and product_key are required")
+    (sb().schema("commcalc").table("carrier_product_availability").upsert({
+        "org_id": org_id, "carrier_id": carrier_id, "product_key": product_key,
+        "is_available": bool(payload.get("is_available", True)),
+        "notes": payload.get("notes"),
+        "updated_by": _caller_uid(authorization),
+    }, on_conflict=cec.AVAILABILITY_ON_CONFLICT).execute())
     return {"status": "ok"}
 
 
