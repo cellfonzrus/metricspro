@@ -71286,6 +71286,7 @@ sent: a zero in a carrier's amount column is a claim for nothing.
 | `harness_relation_home_lock.py` A3 | `line_payment_verification` is not registered in `core/relation_home.SCHEMA_OF` |
 | `harness_db_resilience.py` I0 | the route count is not 1916 |
 | `frontend/tools/eslint-ratchet.mjs` | any new lint finding — the new component adds ZERO rows to `eslint_pending.txt` |
+| `harness_table_sort_lock.py` | a new data table ships unsorted — BOTH new tables click-to-sort through `useTableSort` / `SortableTh` and NEITHER is added to `frontend/table_sort_pending.txt`, whose pin may only shrink (owner directive 2026-08-10, §19.29). The Month header sorts on `period_sort`, the `period_key` answer the server carries ON THE ROW, so the browser never learns what a month is; an unpriced claim is `null` and keeps sorting LAST in both directions, because an absence is not the smallest amount |
 
 Cross-tenant tests: `tests/unit/test_every_tenant_declares_its_own_upgrade_vocabulary.py` (11, four
 shapes including one that declares nothing and one that declares half) and

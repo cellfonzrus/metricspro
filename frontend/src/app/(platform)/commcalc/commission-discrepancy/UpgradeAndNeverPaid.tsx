@@ -32,12 +32,18 @@ import { emptyStandardFilter, matchesStandardFilter, type StandardFilterValue } 
 // A SETUP DETAIL REACHES THE PLATFORM SUPER ADMIN AND NOBODY ELSE. A tenant-facing sentence that
 // names a migration file is the §19.36 breach `harness_carrier_vocab_guard.py` fails the build on —
 // it caught this file's first draft, which printed the filename verbatim.
+// HEADERS SORT THROUGH THE ONE HOME (owner directive 2026-08-10, index §19.29). Neither table
+// compares a value of its own: `useTableSort` holds the direction and `sortRows` holds the
+// comparison, so a money column that is NULL for "nothing declared" sorts LAST in both directions
+// here exactly as it does everywhere else — which is the whole point on these two tables, where an
+// absence is the finding and must never be read as a zero.
+import { SortableTh, useTableSort } from '@/components/SortableTh'
 import { SetupNotice } from '@/lib/setupNotice'
 
 type Family = { family: string; label: string; rows: number; amount: number }
 type LadderCell = { month: number; rows: number; amount: number }
 type PayPeriod = {
-  period: string; events: number; paid_total: number; paid_per_event: number | null
+  period: string; period_sort?: number; events: number; paid_total: number; paid_per_event: number | null
   by_family: Family[]; ladder: LadderCell[]; event_charges: number; event_charge_rows: number
 }
 type PayResp = {
@@ -157,6 +163,19 @@ export function ProductPayVsEvent({ dateFrom, dateTo }: { dateFrom: string; date
   const periods = useMemo(() => data?.periods || [], [data])
   const families = useMemo(() => data?.families || [], [data])
   const ladder = useMemo(() => data?.ladder_months || [], [data])
+  // The server's own order is the DEFAULT (no initial sort), and the month column sorts through
+  // `canon_display_period`'s sort key carried on the row — a locale compare would put August before
+  // February. Nothing else here is compared by this file.
+  const payCell = useCallback((r: PayPeriod, field: string) => {
+    if (field === 'period') return r.period_sort ?? r.period
+    if (field === 'events') return r.events
+    if (field === 'paid_total') return r.paid_total
+    if (field === 'paid_per_event') return r.paid_per_event
+    if (field.startsWith('fam:')) return r.by_family.find(x => x.family === field.slice(4))?.amount ?? null
+    if (field.startsWith('mon:')) return r.ladder.find(x => x.month === Number(field.slice(4)))?.amount ?? null
+    return null
+  }, [])
+  const ps = useTableSort<PayPeriod>(periods, payCell)
 
   const sheets = useMemo(() => ([{
     name: 'Paid vs sold', rows: periods, columns: [
@@ -233,20 +252,26 @@ export function ProductPayVsEvent({ dateFrom, dateTo }: { dateFrom: string; date
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  <th style={th}>Month</th>
-                  <th style={{ ...th, textAlign: 'right' }}>Sold</th>
-                  <th style={{ ...th, textAlign: 'right' }}>Paid</th>
-                  <th style={{ ...th, textAlign: 'right' }}>Paid per sale</th>
-                  {families.map(f => <th key={f.family} style={{ ...th, textAlign: 'right' }}>{f.label}</th>)}
+                  <SortableTh field="period" sort={ps.sort} onSort={ps.toggle} style={th}>Month</SortableTh>
+                  <SortableTh field="events" sort={ps.sort} onSort={ps.toggle}
+                              style={{ ...th, textAlign: 'right' }}>Sold</SortableTh>
+                  <SortableTh field="paid_total" sort={ps.sort} onSort={ps.toggle}
+                              style={{ ...th, textAlign: 'right' }}>Paid</SortableTh>
+                  <SortableTh field="paid_per_event" sort={ps.sort} onSort={ps.toggle}
+                              style={{ ...th, textAlign: 'right' }}>Paid per sale</SortableTh>
+                  {families.map(f => (
+                    <SortableTh key={f.family} field={`fam:${f.family}`} sort={ps.sort} onSort={ps.toggle}
+                                style={{ ...th, textAlign: 'right' }}>{f.label}</SortableTh>
+                  ))}
                   {ladder.map(m => (
-                    <th key={m} style={{ ...th, textAlign: 'right' }} title="a month of the declared payment ladder">
-                      M{m}
-                    </th>
+                    <SortableTh key={m} field={`mon:${m}`} sort={ps.sort} onSort={ps.toggle}
+                                style={{ ...th, textAlign: 'right' }}
+                                title="a month of the declared payment ladder">M{m}</SortableTh>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {periods.map(p => (
+                {ps.sorted.map(p => (
                   <tr key={p.period}>
                     <td style={td}>{p.period}</td>
                     <td style={{ ...td, textAlign: 'right' }}>{p.events}</td>
@@ -330,6 +355,31 @@ export function NeverPaidMonths({ period }: { period: string }) {
     }
     return true
   }), [rows, filt, onlyUnchecked, search])
+  // The server already sorts priced-first and UNPRICED LAST, and `useTableSort` with no initial sort
+  // preserves that order until a header is clicked. A claim with no declared rate carries `null`, so
+  // it keeps sorting last in BOTH directions once one is — an absence is not the smallest amount.
+  const neverCell = useCallback((r: NeverRow, field: string) => {
+    switch (field) {
+      case 'mdn': return r.mdn
+      case 'store': return r.store_address || r.store_code
+      case 'rep': return r.rep
+      case 'imei': return r.imei
+      case 'customer_plan': return r.customer_plan
+      case 'activation_period': return r.activation_period
+      case 'checked': return r.verification.checked ? 1 : 0
+      case 'customer_paid': return r.verification.customer_paid
+      case 'qualifies': return r.verification.qualifies
+      case 'claim': return r.claim.amount
+      case 'why': return r.claim_reason
+      default:
+        if (field.startsWith('mon:')) {
+          const m = r.ladder.months.find(x => x.month_of_life === Number(field.slice(4)))
+          return m ? m.state : null
+        }
+        return null
+    }
+  }, [])
+  const ns = useTableSort<NeverRow>(filtered, neverCell)
 
   const saveCheck = async (row: NeverRow, patch: Partial<Verification>) => {
     setSaving(row.line_key); setMsg('')
@@ -521,25 +571,28 @@ export function NeverPaidMonths({ period }: { period: string }) {
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              <th style={th}>Phone number</th>
-              <th style={th}>Store</th>
-              <th style={th}>Salesperson</th>
-              <th style={th}>Device</th>
-              <th style={th}>Plan</th>
-              <th style={th}>Activated</th>
+              <SortableTh field="mdn" sort={ns.sort} onSort={ns.toggle} style={th}>Phone number</SortableTh>
+              <SortableTh field="store" sort={ns.sort} onSort={ns.toggle} style={th}>Store</SortableTh>
+              <SortableTh field="rep" sort={ns.sort} onSort={ns.toggle} style={th}>Salesperson</SortableTh>
+              <SortableTh field="imei" sort={ns.sort} onSort={ns.toggle} style={th}>Device</SortableTh>
+              <SortableTh field="customer_plan" sort={ns.sort} onSort={ns.toggle} style={th}>Plan</SortableTh>
+              <SortableTh field="activation_period" sort={ns.sort} onSort={ns.toggle} style={th}>Activated</SortableTh>
               {(win ? Array.from({ length: Math.max(0, win.month_to - win.month_from + 1) },
                                  (_, i) => win.month_from + i) : []).map(m => (
-                <th key={m} style={{ ...th, textAlign: 'center' }}>M{m}</th>
+                <SortableTh key={m} field={`mon:${m}`} sort={ns.sort} onSort={ns.toggle}
+                            style={{ ...th, textAlign: 'center' }}>M{m}</SortableTh>
               ))}
-              <th style={{ ...th, textAlign: 'center' }}>Checked</th>
-              <th style={th}>Customer paid</th>
-              <th style={th}>Qualify</th>
-              <th style={{ ...th, textAlign: 'right' }}>Claim</th>
-              <th style={th}>Why</th>
+              <SortableTh field="checked" sort={ns.sort} onSort={ns.toggle}
+                          style={{ ...th, textAlign: 'center' }}>Checked</SortableTh>
+              <SortableTh field="customer_paid" sort={ns.sort} onSort={ns.toggle} style={th}>Customer paid</SortableTh>
+              <SortableTh field="qualifies" sort={ns.sort} onSort={ns.toggle} style={th}>Qualify</SortableTh>
+              <SortableTh field="claim" sort={ns.sort} onSort={ns.toggle}
+                          style={{ ...th, textAlign: 'right' }}>Claim</SortableTh>
+              <SortableTh field="why" sort={ns.sort} onSort={ns.toggle} style={th}>Why</SortableTh>
             </tr>
           </thead>
           <tbody>
-            {filtered.map(r => (
+            {ns.sorted.map(r => (
               <tr key={r.line_key}>
                 <td style={{ ...td, fontFamily: 'var(--font-mono, monospace)' }}>{r.mdn}</td>
                 <td style={td}>{r.store_address || r.store_code}</td>

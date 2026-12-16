@@ -273,6 +273,13 @@ def build(rows, vocabulary, *, name_field, amount_field, period_field, conventio
         # Paid per sale is a RATIO of two month totals, not a per-sale price, and it is None — never
         # 0.00 — when nothing was sold that month (§COMMCALC-22: a zero reads as "nothing is owed").
         b["paid_per_event"] = round(b["paid_total"] / b["events"], 2) if b["events"] else None
+        # THE SORT KEY TRAVELS WITH THE ROW, so the browser's Month header sorts chronologically
+        # without the browser knowing what a month is. A display period is a month NAME and a year, so
+        # a locale compare puts them in alphabetical order of the name — the eighth month ahead of the
+        # second. The one home for this order is the `period_key` the caller passed, and carrying its
+        # answer on the row is what keeps the surface from re-deriving it (owner directive 2026-08-10
+        # — the headers sort, through ONE comparison home).
+        b["period_sort"] = key(period)
         periods.append(b)
     totals = {
         "events": sum(b["events"] for b in periods),
