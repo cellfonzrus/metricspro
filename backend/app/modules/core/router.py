@@ -646,6 +646,37 @@ def _require_super_admin(authorization: str, active_org: str = ""):
     u = _pick_membership(rows, (active_org or "").strip() or None)
     legacy, house = _platform_admin_rungs(rows, u)
 
+    # ── THE CONSOLE'S OWN DOOR (§CORE-93, mig 1166) ─────────────────────────────────────────────
+    # ★ WHY HERE AND NOT ON THE OPERATOR ROUTER ★ The door first gated `/api/v1/core/operator/*`
+    # alone, and this PR's own security review found that platform authority is not confined there:
+    # `POST /core/super-admins` MINTS A SUPER-ADMIN, and `/core/tenants`, the password-reset routes
+    # and `/core/access-log` are gated by THIS function alone. A stolen bearer token — the very
+    # threat a step-up door exists to stop — was refused at the console and could still escalate.
+    # That is the §CORE-75 class: a control asking a smaller question than the thing it governs. So
+    # the requirement is consulted where authority is RESOLVED, which is the one place every
+    # super-admin surface already passes through.
+    #
+    # The PATH comes from `tenant_middleware.current_route()` — the contextvar introduced for mig
+    # 984 for exactly this ("how a SCOPED operator role can gate the pre-existing super-admin
+    # endpoints without editing every one of their call sites"). No second copy of that fact.
+    #
+    # ★ NO LOCKOUT ★ Three ways out, in order: the requirement is OFF by default, so this costs one
+    # cached policy read and changes no answer; an EXEMPT path (the door, the session read, identity
+    # and THE POLICY ENDPOINT THAT TURNS THIS OFF) is never narrowed; and an UNKNOWN path — an
+    # in-process caller the middleware never saw, such as a report builder — falls back to today's
+    # answer, the same posture the scoped-role layer above takes and for the same reason.
+    if uid and (legacy or house):
+        try:
+            from app.core.tenant_middleware import current_route
+            from app.modules.core.operator_api import console_session_verdict
+            _cpath, _ = current_route()
+        except Exception:
+            _cpath, console_session_verdict = None, None
+        if _cpath and console_session_verdict is not None:
+            _cv = console_session_verdict(uid, _cpath)
+            if _cv is not None and not _cv["allowed"]:
+                raise HTTPException(403, _cv["message"])
+
     verdict = None
     if uid:
         try:

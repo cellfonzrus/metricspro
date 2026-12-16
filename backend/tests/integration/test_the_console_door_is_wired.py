@@ -36,7 +36,9 @@ GATED_PATH = "/api/v1/core/operator/roster"
 #: ★ THE KILL SWITCH ★
 POLICY_PATH = "/api/v1/core/operator/policy"
 
-OPERATOR_UID = "auth-operator-1"
+#: Real auth ids are UUIDs — `acting_actor.caller_uid` canonicalises and rejects
+#: anything that is not one, so these fixtures use real ones.
+OPERATOR_UID = "9f1c7a52-0b44-4c1e-9a77-2e0d5b6a1c33"
 ORG_HOUSE = "00000000-0000-0000-0000-000000000001"
 ORG_NYLOG = "ba084e25-adcf-4d4d-9cc5-d3728775513f"
 
@@ -325,7 +327,7 @@ def test_a_proof_token_belonging_to_somebody_else_is_refused(api_client, console
     import app.modules.core.operator_api as API
 
     other = _token()
-    monkeypatch.setattr(API, "_uid_of_token", lambda tok: "auth-somebody-else")
+    monkeypatch.setattr(API, "_uid_of_token", lambda tok: "5c4d3e2f-1a09-4b87-9e65-7f3a2b1c0d99")
     res = api_client.post(SIGNIN_PATH, json={"token": other.split(" ", 1)[1]},
                           headers={"Authorization": _token()})
     assert res.status_code in (401, 403), res.text
@@ -348,3 +350,157 @@ def test_the_callers_own_fresh_token_opens_the_door(api_client, console, monkeyp
                           headers={"Authorization": _token(age_seconds=9 * 3600)})
     assert res.status_code == 200, res.text
     assert console["sessions"], "a proved re-sign-in did not open the console"
+
+
+# ── 8. ★ THE KILL SWITCH MUST ACTUALLY FLIP ★ ──────────────────────────────────────────────────
+# Found by this PR's own security review: the no-lockout argument rested on `POST
+# /core/operator/policy` being able to turn the requirement off — and `PolicyIn` had no field for it,
+# so the switch could be flipped ON in SQL and never flipped back through the product. A SENTENCE
+# CANNOT GO RED: the claim sat in the code, the migration header and the PR body, and nothing tested
+# it. The fix is not "add four fields" but "a policy key nobody can set is not a policy key".
+
+def test_every_policy_key_can_actually_be_set_through_the_endpoint():
+    """The settable set is DERIVED from POLICY_DEFAULTS, so a key added later without a way to set it
+    fails here rather than being discovered by somebody locked out of their own console."""
+    import app.modules.core.operator_api as API
+    fields = set(API.PolicyIn.model_fields.keys())
+    missing = set(OP.POLICY_DEFAULTS) - fields
+    assert not missing, (
+        "these policy keys cannot be changed through the product at all: %s" % sorted(missing))
+
+
+def test_the_console_requirement_can_be_turned_off_again(api_client, console, monkeypatch):
+    import app.modules.core.operator_api as API
+    console["policy"] = {"require_console_session": True}
+    saved = {}
+    monkeypatch.setattr(API, "_persist_policy", lambda p: saved.update(p), raising=False)
+    monkeypatch.setattr(API, "_active_operator_count", lambda: 1)
+    monkeypatch.setattr(API, "_active_operator_rows", lambda: [{"operator_role": "owner",
+                                                                "is_active": True}])
+    res = api_client.post(POLICY_PATH, json={"require_console_session": False},
+                          headers={"Authorization": _token()})
+    assert res.status_code == 200, res.text
+    assert saved.get("require_console_session") is False, (
+        "the switch the no-lockout argument rests on did not reach the row")
+
+
+# ── 9. ★ THE DOOR MUST COVER PLATFORM AUTHORITY, NOT ONE SUB-ROUTER ★ ──────────────────────────
+# Found by this PR's own security review, and it is the §CORE-75 class exactly: a control that asks a
+# SMALLER question than the thing it governs. The dependency covered `/api/v1/core/operator/*` while
+# platform authority is not confined there — `POST /core/super-admins` MINTS A SUPER-ADMIN, and
+# `/core/tenants`, the password-reset routes and `/core/access-log` are all gated by
+# `_require_super_admin` alone. A stolen bearer token (the very threat a step-up door exists to stop)
+# was refused at the console and could still escalate. The fix goes where authority is RESOLVED.
+
+SUPER_ADMINS_PATH = "/api/v1/core/super-admins"
+
+
+@pytest.fixture
+def platform_gate(monkeypatch, console):
+    """The real `_require_super_admin`, with its membership reads faked — so the console requirement
+    is exercised where authority is resolved rather than where one router happens to be mounted."""
+    import app.modules.core.router as R
+
+    monkeypatch.setattr(R, "_uid_from_token",
+                        lambda authorization: (OPERATOR_UID if str(authorization or "").lower()
+                                               .startswith("bearer ") else None))
+    monkeypatch.setattr(R, "_real_uid_from_token",
+                        lambda authorization: (OPERATOR_UID if str(authorization or "").lower()
+                                               .startswith("bearer ") else None))
+    monkeypatch.setattr(R, "sb", lambda: None)        # evaluated as _memberships' argument
+    monkeypatch.setattr(R, "_memberships", lambda _c, _uid: [
+        {"auth_id": OPERATOR_UID, "org_id": ORG_HOUSE, "email": "operator@example.com",
+         "role": "admin", "super_admin": True, "is_active": True}])
+    return console
+
+
+def test_minting_a_super_admin_is_behind_the_console_door(api_client, platform_gate):
+    """★ THE REGRESSION FOR FINDING 1 ★ — the escalation route, with the door shut."""
+    platform_gate["policy"] = {"require_console_session": True}
+    res = api_client.post(SUPER_ADMINS_PATH, json={"email": "attacker@example.com"},
+                          headers={"Authorization": _token()})
+    assert res.status_code == 403, res.text
+    assert "console" in res.text.lower(), (
+        "refused, but not by the console door — check it is the door that refused, not luck")
+
+
+def test_the_same_route_answers_normally_once_the_door_is_open(api_client, platform_gate):
+    platform_gate["policy"] = {"require_console_session": True}
+    _open_session(platform_gate)
+    res = api_client.post(SUPER_ADMINS_PATH, json={"email": "colleague@example.com"},
+                          headers={"Authorization": _token()})
+    assert res.status_code != 403 or "console" not in res.text.lower(), (
+        "an open console session must not be refused by the door")
+
+
+def test_with_the_switch_off_platform_routes_are_untouched(api_client, platform_gate):
+    platform_gate["policy"] = {"require_console_session": False}
+    res = api_client.get(SUPER_ADMINS_PATH, headers={"Authorization": _token()})
+    assert res.status_code != 403, res.text
+
+
+def test_the_kill_switch_still_answers_with_the_door_shut(api_client, platform_gate):
+    """★ NO LOCKOUT ★ The policy endpoint goes through `_require_super_admin` too, so extending the
+    gate must not be what makes turning the requirement off impossible."""
+    platform_gate["policy"] = {"require_console_session": True}
+    res = api_client.get(POLICY_PATH, headers={"Authorization": _token()})
+    assert res.status_code != 403, res.text
+
+
+# ── 10. ★ A CONSOLE SIGN-IN NAMES THE REAL HUMAN ★ ─────────────────────────────────────────────
+# Found by this PR's own security review. The gate looked the session up by the REAL token uid while
+# the sign-in wrote `caller["auth_id"]`, which is the IMPERSONATED identity when a "view as employee"
+# grant is active — so a console session and its audit row could be written in somebody else's name.
+# §CORE-79 and §CORE-81 settled this for every other audited row: ASK THE COLUMN, and the answer is
+# the real human. This dereferences that one home (`core.acting_actor.caller_uid`) instead of a third.
+
+def test_the_sign_in_is_recorded_against_the_real_human_not_an_impersonated_one(
+        api_client, console, monkeypatch):
+    import app.modules.core.operator_api as API
+
+    # `_authority` hands back the impersonated identity, as the real gate does under a grant.
+    real = {"auth_id": "3b2e9d41-7c58-4a19-8f62-1d4e7a9b0c55", "email": "employee@example.com"}
+    monkeypatch.setattr(API, "_authority",
+                        lambda authorization="", active_org="": (real, {"is_operator": True,
+                                                                        "capabilities": []}))
+    res = api_client.post(SIGNIN_PATH, json={}, headers={"Authorization": _token()})
+    assert res.status_code == 200, res.text
+    assert console["sessions"], "no session written"
+    assert console["sessions"][0]["actor_auth_id"] == OPERATOR_UID, (
+        "the console session was opened in the impersonated employee's name, not the operator's")
+
+
+def test_the_gate_and_the_writer_resolve_the_same_identity():
+    """Source-level: both sides must dereference the ONE home for the real human, so they cannot
+    drift into looking a session up under one id and writing it under another."""
+    import inspect
+    import app.modules.core.operator_api as API
+    src = inspect.getsource(API.console_sign_in)
+    assert "caller_uid" in src or "_real_uid_from_token" in src, (
+        "the sign-in writes an identity it did not resolve as the real human")
+    assert 'caller.get("auth_id")' not in src, (
+        "`caller['auth_id']` is the IMPERSONATED identity under a grant (§CORE-79)")
+
+
+# ── 11. ★ SIGNING OUT DOES NOT CLAIM SUCCESS IT DID NOT HAVE ★ ─────────────────────────────────
+# Found by this PR's own security review: the update error was swallowed and `{"ok": true}` returned,
+# so a transient write failure left the session OPEN while the operator was told they had left.
+
+def test_a_failed_sign_out_says_so_instead_of_reporting_success(api_client, console, monkeypatch):
+    import app.modules.core.operator_api as API
+    _open_session(console)
+
+    class _Boom:
+        def schema(self, _s):
+            return self
+
+        def table(self, _t):
+            return self
+
+        def update(self, _p):
+            raise RuntimeError("write refused")
+
+    monkeypatch.setattr(API, "adm", lambda: _Boom())
+    res = api_client.post(SIGNOUT_PATH, headers={"Authorization": _token()})
+    assert res.status_code == 503, res.text
+    assert "still signed in" in res.text.lower()

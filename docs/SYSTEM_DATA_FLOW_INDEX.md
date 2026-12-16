@@ -71096,9 +71096,52 @@ This is the owner's own account on a live platform, and the requirement is acces
 - **The browser half of the same promise**: the shell exempts the screen that actually POSTs the
   policy. That path is **measured against the page that posts it**, not a guessed `/operator/policy` —
   a lock anchored on a name that matches no screen passes vacuously (§CORE-53).
-- **One gate, not N.** Enforcement is a single router-level `Depends`, so a route added later inherits
-  it. §CORE-75 and §CORE-88 are the same lesson twice: a control each route must remember is a control
-  the next route forgets.
+- **One gate, not N.** Enforcement is consulted where platform authority is RESOLVED
+  (`core.router._require_super_admin`) and in the operator router's own dependency, both reading ONE
+  answer (`operator_api.console_session_verdict`). §CORE-75 and §CORE-88 are the same lesson twice: a
+  control each route must remember is a control the next route forgets.
+
+### §CORE-93.7 What this change's own security review found — four real defects
+
+The review was run against the diff before the PR left draft, and every one of these was a genuine
+defect in the first implementation. They are recorded because three of them are repeats of classes
+this index already names.
+
+1. **★ THE DOOR GUARDED THE CONSOLE AND NOT PLATFORM AUTHORITY ★** — the §CORE-75 class again. The
+   requirement was a dependency on `operator_api.router`, so it covered `/api/v1/core/operator/*`
+   while platform power is not confined there: **`POST /core/super-admins` MINTS A SUPER-ADMIN**, and
+   `/core/tenants`, `POST /core/tenants/{org}/reset-admin-password`, `/core/users/reset-password`,
+   `/core/reinstate-login` and `/core/access-log` are gated by `_require_super_admin` alone. A stolen
+   bearer token — *the very threat a step-up door exists to stop* — was refused at the console and
+   could still escalate to persistent platform authority. The door was a UI speed bump. **Fixed where
+   authority is resolved**, taking the path from `tenant_middleware.current_route()` (the contextvar
+   mig 984 introduced for exactly this, so no second copy of that fact), gated on `legacy or house` so
+   it costs nothing for an ordinary caller, with an unknown path left unnarrowed for in-process
+   callers. Regression: `test_minting_a_super_admin_is_behind_the_console_door`.
+2. **★ THE ADVERTISED KILL SWITCH DID NOT EXIST ★** — and the whole no-lockout argument rested on it.
+   `PolicyIn` had **no field for any console key**, so `POST /core/operator/policy` could not turn the
+   requirement off: once flipped on in SQL it could only be reverted in SQL. A SENTENCE CANNOT GO RED
+   (§CORE-88) — the claim sat in the code, the migration header and the PR body, and nothing tested
+   it. The fix is not "add four fields": `requested` is now **DERIVED from `POLICY_DEFAULTS`**, and a
+   test plus a lock check fail the build the next time a policy key arrives with no way to set it. A
+   hand-kept second list is exactly how the four went missing in silence.
+3. **A console sign-in could name the wrong human.** The gate looked a session up by the REAL token
+   uid while the writer used `caller["auth_id"]`, which `_uid_from_token` resolves to the
+   **impersonated** identity while a "view as employee" grant is open — so a session and its audit row
+   could be written in somebody else's name. §CORE-79 / §CORE-81 settled this for every other audited
+   row; this now dereferences that one home (`core.acting_actor.caller_uid`) and, when it cannot
+   resolve a real human, **refuses rather than falling back** — a door that cannot name the person
+   opening it does not open.
+4. **Signing out reported success after a failed write.** The update error was swallowed and
+   `{"ok": true}` returned, leaving the session open while the operator was told they had left. Now a
+   503 that says so.
+
+**One finding was kept, with its reasoning written down** rather than silently left: `_policy_row()`
+swallows read errors and so an unreadable POLICY row removes the door, while an unreadable SESSION
+ledger REFUSES. The two halves fail in opposite directions **on purpose** — a policy read failing on
+every request would otherwise brick the console for its only operator with no way back, whereas a
+ledger that cannot record a sign-in is precisely what the setting exists to prevent — and the switch
+ships OFF, so the fail-open direction is today's behaviour rather than a new hole.
 
 ### §CORE-93.6 Registered
 
@@ -71111,8 +71154,8 @@ This is the owner's own account on a live platform, and the requirement is acces
 | Endpoint | `POST /core/operator/console/sign-out` | leaves the console, not the tenant application |
 | Functions | `operator.console_requirement_decision` / `console_signin_decision` / `console_proof_decision` / `is_console_exempt`; `operator_api._require_console_session` / `_console_claims` / `_console_session_row` / `_console_recent_failures` / `_uid_of_token` | |
 | Browser | `lib/reauth.mintProofToken` (the one home); `lib/operator.loadConsoleSession` / `consoleSignIn` / `consoleSignOut`; `(operator)/operator/ConsoleDoor.tsx` | |
-| Lock | `backend/harness_operator_console_door.py` — 84 checks, 8 negative controls, proven red three ways | §A default-off · §B kill switch · §C it bites · §D one gate · §E one re-auth home · §F no credential · §G verify-then-read · §H RULE TWO · §I controls |
-| Tests | `tests/unit/test_the_console_has_a_door_of_its_own.py` (59) · `tests/integration/test_the_console_door_is_wired.py` (28, red first, 6 of them re-proved red by disarming the dependency) | |
+| Lock | `backend/harness_operator_console_door.py` — 93 checks, 8 negative controls, proven red five ways | §A default-off · §B kill switch · §C it bites · §D one gate · §E one re-auth home · §F no credential · §G verify-then-read · §H RULE TWO · §I controls |
+| Tests | `tests/unit/test_the_console_has_a_door_of_its_own.py` (59) · `tests/integration/test_the_console_door_is_wired.py` (37, red first, 6 re-proved red by disarming the dependency, 4 more written red for the security-review defects) | |
 
 **No money moved, no tenant data touched.** Migration 1166 is additive and is surfaced for the owner's
 approval before applying, like every schema change here.

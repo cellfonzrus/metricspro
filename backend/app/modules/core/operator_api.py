@@ -37,6 +37,36 @@ from app.core.schemas import LaxModel
 from app.modules.core import operator as OP
 from app.modules.core import tenant_identity  # one home for the tenant's name (§POS-02)
 
+# ★ THE ONE DELIBERATE ASYMMETRY, STATED ★ `_policy_row()` swallows read errors and returns None,
+# which `effective_policy` reads as the requirement being OFF — so an unreadable POLICY row removes
+# the door, while an unreadable SESSION ledger REFUSES (`console_ledger_unreadable`). The two halves
+# fail in opposite directions on purpose, and the reason is the no-lockout rule: a policy read that
+# fails on every request would otherwise brick the console for its only operator with no way back,
+# whereas a ledger that cannot record a sign-in is precisely what the setting exists to prevent. The
+# switch also ships OFF, so the fail-open direction is today's behaviour rather than a new hole.
+# Raised by this change's own security review; kept, with the reasoning written down rather than
+# left for the next reader to re-derive.
+def console_session_verdict(uid: str, path: str):
+    """Is this identity allowed to act, given the console-door requirement? None = not applicable.
+
+    ★ THE ONE ANSWER ★ read by BOTH callers: `core.router._require_super_admin` (which every
+    super-admin surface in the platform passes through) and the operator router's own dependency.
+    A second derivation would be a second answer waiting to diverge, and the §CORE-93 lock fails the
+    build if a third caller appears or if either of these two stops dereferencing it.
+
+    Returns the verdict dict, or None when the requirement is off or the path is exempt — so a
+    caller that gets None behaves exactly as it did before this shipped.
+    """
+    pol = _policy_row()
+    if not OP.effective_policy(pol)["require_console_session"]:
+        return None
+    if OP.is_console_exempt(path):
+        return None
+    row, failed = _console_session_row(uid)
+    return OP.console_requirement_decision(policy=pol, session=row, session_lookup_failed=failed,
+                                           path=path)
+
+
 def _require_console_session(request: Request):
     """ROUTER-LEVEL enforcement of the console's own door (§CORE-93).
 
@@ -51,8 +81,7 @@ def _require_console_session(request: Request):
     one policy read and changes no answer.
     """
     path = str(getattr(getattr(request, "url", None), "path", "") or "")
-    pol = _policy_row()
-    if not OP.effective_policy(pol)["require_console_session"]:
+    if not OP.effective_policy(_policy_row())["require_console_session"]:
         return
     if OP.is_console_exempt(path):
         return
@@ -61,10 +90,8 @@ def _require_console_session(request: Request):
     uid = _real_uid_from_token(authorization)
     if not uid:
         raise HTTPException(401, "not authenticated")
-    row, failed = _console_session_row(uid)
-    verdict = OP.console_requirement_decision(policy=pol, session=row, session_lookup_failed=failed,
-                                              path=path)
-    if not verdict["allowed"]:
+    verdict = console_session_verdict(uid, path)
+    if verdict is not None and not verdict["allowed"]:
         raise HTTPException(403, verdict["message"])
 
 
@@ -110,6 +137,12 @@ class OperatorIn(LaxModel):
 
 
 class PolicyIn(LaxModel):
+    # ★ EVERY KEY OF `operator.POLICY_DEFAULTS` MUST APPEAR HERE ★ A policy key with no field is a
+    # setting nobody can change through the product — flippable in SQL and never flippable back,
+    # which is how a no-lockout argument comes to rest on a switch that does not exist (found by
+    # §CORE-93's own security review). `test_every_policy_key_can_actually_be_set_through_the
+    # _endpoint` DERIVES the expected set from POLICY_DEFAULTS and fails the build on the next key
+    # added without one.
     legacy_membership_flag_honored: Any = None
     require_entry_session: Any = None
     enforce_scoped_roles: Any = None
@@ -117,6 +150,14 @@ class PolicyIn(LaxModel):
     entry_min_minutes: Any = None
     entry_max_minutes: Any = None
     entry_default_minutes: Any = None
+    require_console_session: Any = None
+    console_session_minutes: Any = None
+    console_max_attempts: Any = None
+    console_attempt_window_minutes: Any = None
+    anomaly_burst_actions: Any = None
+    anomaly_burst_minutes: Any = None
+    anomaly_fanout_tenants: Any = None
+    anomaly_denied_streak: Any = None
 
 
 class NoticeIn(LaxModel):
@@ -704,15 +745,11 @@ def set_policy(body: PolicyIn, authorization: str = Header(default=""),
     never flips it, and flipping it back is the same call with `true`."""
     caller, auth = _authority(authorization, x_active_org)
     _need(auth, OP.CAP_POLICY_WRITE)
-    requested = {k: v for k, v in {
-        "legacy_membership_flag_honored": body.legacy_membership_flag_honored,
-        "require_entry_session": body.require_entry_session,
-        "enforce_scoped_roles": body.enforce_scoped_roles,
-        "entry_reason_required": body.entry_reason_required,
-        "entry_min_minutes": body.entry_min_minutes,
-        "entry_max_minutes": body.entry_max_minutes,
-        "entry_default_minutes": body.entry_default_minutes,
-    }.items() if v is not None}
+    # DERIVED from POLICY_DEFAULTS rather than re-typed: a hand-kept second list is how four console
+    # keys came to be unsettable while the code, the migration header and the PR all claimed they
+    # were the kill switch (§CORE-93's own security review).
+    requested = {k: getattr(body, k) for k in OP.POLICY_DEFAULTS
+                 if getattr(body, k, None) is not None}
     cur = OP.effective_policy(_policy_row())
     rows = _active_operator_rows()
     d = OP.policy_change_decision(current_policy=cur, requested=requested,
@@ -1104,7 +1141,21 @@ def console_sign_in(body: ConsoleSignInIn, request: Request = None,
     refusal is what makes the rate limit possible and what puts a hammered door on the anomaly
     surface."""
     caller, auth = _authority(authorization, x_active_org)
-    uid = caller.get("auth_id")
+    # ★ THE REAL HUMAN, NOT THE IMPERSONATED ONE (§CORE-79/§CORE-81) ★ `caller["auth_id"]` comes
+    # through `_uid_from_token`, which resolves the IMPERSONATED identity while a "view as employee"
+    # grant is open — and the gate looks a session up by the REAL uid. Writing one and reading the
+    # other would open a console session in somebody else's name and name the wrong human in the
+    # audit chain. `acting_actor.caller_uid` is the one home for this question; impersonation cannot
+    # change its answer. (Found by this change's own security review.)
+    from app.core.acting_actor import caller_uid
+    uid = caller_uid(authorization)
+    if not uid:
+        # NO FALLBACK. Falling back to `caller["auth_id"]` would write whatever identity the request
+        # was acting as — the impersonated one under a grant — which is the defect this resolves. A
+        # door that cannot name the human opening it does not open: `_authority` has already refused
+        # an unauthenticated caller, so reaching here means the identity is genuinely unresolvable.
+        raise HTTPException(401, "Your sign-in could not be matched to an account, so the console "
+                                 "door stayed shut.")
     pol = _policy_row()
 
     decision = OP.console_signin_decision(authority=auth, minutes=body.minutes,
@@ -1138,6 +1189,8 @@ def console_sign_in(body: ConsoleSignInIn, request: Request = None,
     # it is for every other mutating operator act.
     _write_action(caller, "console.signin",
                   detail={"minutes": decision["minutes"], "method": proof["method"]})
+    caller = dict(caller)
+    caller["auth_id"] = uid          # the audit row names the real human too
     row = {
         "actor_auth_id": uid,
         "actor_email": caller.get("email") or "",
@@ -1164,7 +1217,11 @@ def console_sign_out(authorization: str = Header(default=""), x_active_org: str 
         try:
             (adm().schema(_SCHEMA).table(_T_CONSOLE).update({"ended_at": OP._now().isoformat()})
              .eq("id", row.get("id")).execute())
-        except Exception:
-            pass
+        except Exception as e:
+            # ★ SAYING "ok" AFTER A FAILED WRITE IS THE WORST ANSWER ★ The operator believes they
+            # left the console and the session is still open. Told plainly instead, with the session
+            # it really is in. (Found by this change's own security review.)
+            raise HTTPException(503, "You are still signed in to the console: leaving it could not "
+                                     "be recorded (%s). Try again." % e)
         _write_action(caller, "console.signout", required=False)
     return {"ok": True, "session": _console_payload(uid, policy=_policy_row())}

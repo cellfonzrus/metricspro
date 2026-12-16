@@ -205,6 +205,52 @@ ok("exactly one module calls the requirement decision (%s)" % _copies,
    _copies == ["app/modules/core/operator_api.py"],
    "a second caller is a second answer waiting to diverge")
 
+# ★ THE GATE REACHES PLATFORM AUTHORITY, NOT ONE SUB-ROUTER ★ This change's own security review found
+# the door covering `/api/v1/core/operator/*` while `POST /core/super-admins` — which MINTS a
+# super-admin — sits behind `core.router._require_super_admin` alone. The §CORE-75 class: a control
+# asking a smaller question than the thing it governs. These checks fail the build if that regresses.
+_router_src = read(os.path.join(HERE, "app", "modules", "core", "router.py"))
+_rsa = re.search(r"\ndef _require_super_admin\(.*?\n(.*?)\n\ndef ", _router_src, re.S)
+_rsa_body = code_only(_rsa.group(1)) if _rsa else ""
+ok("the one super-admin gate consults the console requirement", bool(_rsa_body)
+   and "console_session_verdict" in _rsa_body,
+   "without this a stolen token is refused at the console and can still mint a super-admin")
+ok("  …and takes the path from the ONE home for it, not a second copy",
+   "current_route" in _rsa_body,
+   "tenant_middleware.current_route is the contextvar mig 984 introduced for exactly this")
+ok("  …and only for a caller that holds platform authority",
+   re.search(r"if\s+uid\s+and\s+\(legacy\s+or\s+house\)", _rsa_body) is not None)
+ok("  …and an UNKNOWN path is not narrowed (in-process callers, no lockout)",
+   re.search(r"if\s+_cpath\s+and", _rsa_body) is not None)
+_verdict_callers = []
+for _dirpath, _dirnames, _files in os.walk(os.path.join(HERE, "app")):
+    for _f in _files:
+        if not _f.endswith(".py"):
+            continue
+        _rel2 = os.path.relpath(os.path.join(_dirpath, _f), HERE)
+        _src2 = code_only(read(os.path.join(_dirpath, _f)))
+        if re.search(r"console_session_verdict\s*\(", _src2):
+            _verdict_callers.append(_rel2)
+ok("exactly two callers dereference the shared verdict (%s)" % sorted(_verdict_callers),
+   sorted(_verdict_callers) == ["app/modules/core/operator_api.py",
+                                "app/modules/core/router.py"],
+   "the router gate and the router-level dependency — a third is a third answer")
+
+# ★ A POLICY KEY NOBODY CAN SET IS NOT A POLICY KEY ★ The no-lockout argument rests on the switch
+# being reachable through the product, and it was NOT: `PolicyIn` had no field for any console key,
+# so it could be flipped on in SQL and never flipped back. A SENTENCE CANNOT GO RED.
+_policy_in = re.search(r"class PolicyIn\(LaxModel\):(.*?)\n\n", _api, re.S)
+_policy_fields = set(re.findall(r"^\s{4}(\w+):", _policy_in.group(1), re.M)) if _policy_in else set()
+_unsettable = set(OP.POLICY_DEFAULTS) - _policy_fields
+ok("every policy key can be set through the endpoint (missing: %s)" % sorted(_unsettable),
+   not _unsettable,
+   "a setting with no field is flippable in SQL and never flippable back")
+_set_policy = re.search(r"\ndef set_policy\(.*?\n(.*?)\n\n\n", _api, re.S)
+ok("the settable set is DERIVED from POLICY_DEFAULTS, not re-typed",
+   bool(_set_policy) and "POLICY_DEFAULTS" in _set_policy.group(1),
+   "a hand-kept second list is how four keys came to be unsettable in silence")
+
+
 
 # ── §E  ONE RE-AUTH HOME ────────────────────────────────────────────────────────────────────────
 print("\n§E  ONE RE-AUTH HOME — proving a password has exactly one implementation")
@@ -291,6 +337,15 @@ ok("a handed-over proof token must resolve to the SAME caller",
    "a token proves only its own human — accepting another's is an IDOR")
 ok("a refused sign-in is recorded (what makes the rate limit real)",
    "console.signin_denied" in _sh)
+# ★ THE SIGN-IN NAMES THE REAL HUMAN (§CORE-79/§CORE-81) ★ The gate looks a session up by the REAL
+# token uid; the writer used `caller["auth_id"]`, which is the IMPERSONATED identity while a
+# "view as employee" grant is open. Found by this change's own security review.
+ok("the sign-in resolves the real human, not the request's acting identity",
+   "caller_uid" in _sh,
+   "caller['auth_id'] is the IMPERSONATED identity while a view-as grant is open")
+ok("  …and does NOT fall back to the acting identity",
+   'caller.get("auth_id")' not in _sh,
+   "a door that cannot name the human opening it does not open")
 ok("the rate limit is read from the sealed audit chain, not memory",
    "_console_recent_failures" in _api and "_T_ACTION" in _api)
 # the proof itself
