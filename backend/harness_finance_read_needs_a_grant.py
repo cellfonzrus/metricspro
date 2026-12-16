@@ -217,10 +217,30 @@ _ungated = [(mth, path, fn) for mth, path, fn in _aroutes
 check("M8 EVERY Account route asks the one gate", not _ungated,
       "ungated: " + ", ".join(f"{m} {p} ({f})" for m, p, f in _ungated))
 
+# ★ A PARAMETER LIST IS READ BY BALANCING ITS PARENTHESES, NOT BY `[^)]*` ★ (§STOREOPS-21.7).
+# Every FastAPI marker — `Header(default="")`, `Query(default=[])`, `Depends(...)` — closes a paren
+# INSIDE the signature, so the old needle stopped at the first one and could not see a parameter
+# declared after it. It passed only because `authorization` happened to come first everywhere; the
+# day a route declared a `Query(...)` ahead of it, the lock reported a gated route as taking no
+# header at all. A security control that cannot read the thing it checks has to be fixed, never
+# worked around by reordering the code it checks.
+def _param_list(src, fn):
+    """The text between the parentheses of `def fn(...)`, parens balanced. '' if absent."""
+    m = re.search(r"def\s+%s\s*\(" % re.escape(fn), src)
+    if not m:
+        return ""
+    i, depth = m.end(), 1
+    while i < len(src) and depth:
+        if src[i] == "(":
+            depth += 1
+        elif src[i] == ")":
+            depth -= 1
+        i += 1
+    return src[m.end():i - 1]
+
+
 _noauth = [fn for _m, _p, fn in _aroutes
-           if fn not in EXCUSED and "authorization" not in (_funcs.get(fn) or "").split("\n")[0]
-           and not re.search(r"def\s+%s\s*\(" % re.escape(fn) + r"[^)]*authorization",
-                             AROUTER, re.S)]
+           if fn not in EXCUSED and "authorization" not in _param_list(AROUTER, fn)]
 check("M9 every gated route takes the Authorization header", not _noauth,
       "no header parameter, so the gate can never see a caller: " + ", ".join(_noauth))
 

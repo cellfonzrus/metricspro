@@ -70660,6 +70660,66 @@ fails the build*. **Tests:** `tests/unit/test_a_salary_figure_names_its_people.p
 a tenant that declared nothing), `frontend/src/lib/__tests__/salary-drill-affordance.test.ts` (6) —
 every one red before the code. No migration, no schema change, no money moved.
 
+### §STOREOPS-21.7 THE DRILL IS ABOUT THE FIGURE THAT WAS CLICKED (owner report 2026-12-16)
+
+OWNER, verbatim: *"the salary break is giving the break up aof all salries , only the break up is
+required for the store it was clicked for"*.
+
+**THE CLASS.** §STOREOPS-21 taught two builders WHICH lines drill (`coa.PEOPLE_DRILL_LINES`) and
+said nothing about **what a given figure is a figure OF**. A P&L narrowed by its store/market filter,
+or read under a `store:` / `company:` scope, therefore rendered that slice's own wages and asked the
+drill-down about **nothing** — which this endpoint reads, correctly, as the company drill. So the
+reader was handed the estate's entire payroll as the answer to a question about one store.
+***THE SUBJECT IS NO MORE GUESSABLE FROM A LINE KEY THAN THE AFFORDANCE WAS; THE BUILDER THAT
+NARROWED THE FIGURE IS THE ONLY THING THAT KNOWS IT, AND IT NOW SAYS SO ON THE LINE.***
+
+- **`engine._assemble`** stamps `drill_stores = sorted(stores_in_scope)` on a `people_drill` line —
+  the SAME set `_scoped` just summed the amount from, so the subject cannot disagree with the figure.
+  **Consolidated stamps nothing**: `stores_in_scope is None` means *every* store, and an empty list
+  would mean *these zero stores* — a different claim, and the one that answers a company figure with
+  no rows at all.
+- **`statement_filter.aggregate(..., drill_stores=)`** stamps the stores the filter BOUND;
+  `filtered_statement` hands it `matched_addrs`, the very set whose snapshots it summed.
+- **`GET /account/labour-breakdown?stores=&stores=`** takes the SET (repeated params — a canonical
+  address carries commas, so any separator would eventually split one store in two). `store=` stays
+  for the per-store detail row, which has only ever been one. **A blank entry is dropped, never
+  widened**: a page that sends an empty value is asking about nothing it can name, and answering it
+  with the estate is this very defect arriving by another road. Asking about NO store still answers
+  for the whole company, byte-identical.
+- **The three surfaces quote the server's answer** (`stores={l.drill_stores}`); the Gross Profit
+  tile passes the stores of the rows on screen, because `totals` is its own fold of exactly those
+  rows. No page works the subject out from its own filter widgets — that would be three answers to
+  one question.
+
+★ **A LOCK'S NEEDLE MUST BE ABLE TO READ WHAT IT CHECKS** ★ — `harness_finance_read_needs_a_grant`
+§M9 ("every gated route takes the Authorization header") matched `def fn\([^)]*authorization`, and
+every FastAPI marker (`Header(default="")`, `Query(default=[])`) closes a parenthesis INSIDE the
+signature. It passed only because `authorization` happened to come first on every route; the first
+route to declare a `Query(...)` ahead of it was reported as taking no header at all. The needle now
+balances the parentheses. Proven red four ways on the real tree.
+
+**Locked:** `harness_salary_parts_one_home.py` **§I (8 checks) + §Z5/§Z6**, now **58 checks**; §I1
+proven red by removing the engine's stamp. `harness_pl_drill_detail` **D3 re-expressed, not
+loosened** — it compares a one-store filter against that store's own scope the way the real caller
+asks it (passing the subject), and gains D3b/D3c. `harness_royalty_pl`'s oracle gains a FOURTH
+declared set-aside beside the `people_drill` one, for the same reason: a key no figure passes through
+may not fail an identity about figures. **Tests:**
+`tests/unit/test_a_salary_drill_asks_about_one_store.py` (6) and four more in
+`tests/integration/test_a_salary_figure_drills_to_its_people.py` — every one red before the code.
+No migration, no money moved.
+
+### §STOREOPS-21.8 WHAT NOSTRAND'S $1,850 IS, MEASURED (owner report 2026-12-16)
+
+The same message asked why Nostrand's November salary is $1,850 against a store open ~65 hours a
+week. **Measured through the real producer: 304.11 hours, $1,850.60 — and 237.58 of those hours cost
+the figure NOTHING**, because the roster holds `pay_rate = 0` for Purnima Atmuri (226.16 h), Pavan
+Padala (3.00 h) and moza ali (8.42 h) at that store. The hours are there; the RATES are not. This is
+§STOREOPS-21.3's unpriced-hours defect reaching a reader, exactly as the panel's own warning says it
+will, and it is **REPORTED, never repaired by assuming a rate** — at $17/hr those hours would be
+about $4,039, which is the gap the owner estimated. Live Nov 2026, all four tenants: **8 people,
+1,456.28 hours** — LuxeLink 1,113.84 h over 6 people, Cellfonz R Us 342.44 h over 2, Vzone and
+NY LOGISTICS none.
+
 ## §COMMCALC-131. COMMISSION DISCREPANCY — A LINE THE CARRIER PAID FOR AND THEN STOPPED PAYING (owner ask 2026-12-15)
 
 Owner, verbatim: *"Add the following flags … Commission received in 1st month but not in any of the

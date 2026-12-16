@@ -297,7 +297,20 @@ EXPECTED_DELTA = {
               "list_inventory_values", "list_stores", "on_demand_statement",
               "overview_narrative", "pl_sales_map", "pl_sales_map_save",
               "put_inventory_values", "residual_per_sub", "sweep_credit_memos",
-              "sync_recon_flags", "update_company"},
+              "sync_recon_flags", "update_company",
+              # §STOREOPS-21.7 2026-12-16 — OWNER REPORT *"the salary break is giving the break up
+              # aof all salries , only the break up is required for the store it was clicked for"*.
+              # `labour_breakdown` gains a `stores: List[str] = Query(default=[])` parameter and
+              # resolves THAT SET in place of the single `store` it accepted before, because a
+              # statement narrowed to a market or read under a company scope is one figure over
+              # several stores and no single value can name it. A READ-ONLY drill-down: it books
+              # nothing, writes nothing and no figure of the books passes through it — the figure it
+              # publishes is still summed from the same producer cells, now over the asked-for
+              # stores instead of over every store when the caller could not name one. Asking about
+              # NO store still answers for the whole company, byte-identical to before, which is
+              # what keeps the consolidated P&L's own drill unchanged;
+              # `tests/integration/test_a_salary_figure_drills_to_its_people.py` holds both halves.
+              "labour_breakdown"},
     PCOSTS: {"_anthropic_cost", "fetch_cost"},
     BROUTER: {"refresh_platform_costs"},
 }
