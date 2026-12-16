@@ -70102,6 +70102,42 @@ question about the stored addresses, and the sweep already reports each failure 
   That drift is REFUSED and named, never cached, and the operator's escape hatch is the manual Place
   ID the Setup page already offers.
 
+### §STOREOPS-20.5 THE DRIFT GUARD WAS BLIND TO A NUMBER THAT WAS THERE (found live 2026-12-16)
+
+The owner supplied his own location list on 2026-12-16 and the full street/city/state/ZIP went onto
+twenty-two house roster rows. The very next resolution exposed the sibling defect: `B-3565`
+("3565 Broadway, New York, NY 10031") was matched to **"Broadway Wireless", inside Key Beverage and
+Liquor, 6542 Broadway Ave, Cleveland, OH 44105** — a real wireless shop 460 miles away — and its 4.9
+over 111 reviews was cached as this store's and printed on the Reviews page as its own figure.
+
+`wrong_street_number` exists to refuse exactly that and did not fire. `street_number` read the number
+at the **start** of the string, and Google had put a prose prefix (`inside <venue>, `) in front of
+the street line, so the `6542` was invisible and the comparison was skipped.
+
+★ **THE CLASS: "the street number of an address" is not "the number the string starts with."** A
+formatted address is a comma-separated list of parts and the street line is whichever part BEGINS
+with a number — not necessarily the first. ★ And the guard **fails open** by design (no number on
+either side means no comparison to make), so being blind is indistinguishable from agreeing: a check
+that cannot see its subject reports the same answer as a check that approves of it.
+
+The repair walks the parts and answers from the first one that begins with a bare number, which also
+keeps the ZIP out of the answer (`NY 11208` does not begin with a digit) and skips a part naming a
+unit rather than a door (`Suite 200`, `Unit A`, `2nd Floor`). It is strictly more protective: the
+guard now fires in cases where it previously could not, and never permits less than before. Note
+that the founding example in the function's own docstring — `WIRELESS WORLD, 113-03 Liberty Ave` —
+was itself only caught because Google happened to lead with the number that day.
+
+Proved by section **J** of `harness_people_google_reviews.py` (14 checks, 6 red before the repair),
+9 unit cases and 4 integration tests that monkeypatch `requests.post` one layer below the sweep
+tests, run the REAL `text_search_place`, and assert that the Cleveland payload production actually
+received leaves `google_review_store` and `google_review_snapshot` empty — with a positive control
+proving the honest answer is still cached.
+
+**The live row was DATA and was repaired as data:** `B-3565`'s cached place was cleared so the next
+sweep re-resolves it from the complete address, and the owner was told his 4.9 was Ohio's. `B-1710`
+(`Total Wireless`, 1710 W 4th St Unit A, Wilmington DE) was checked and is the right door under a
+different listing name, and is left alone.
+
 #### §16–18 CROSS-REFERENCES
 
 Depends on: §ACCOUNT-01 (the code→address map and its fold), §64 (store identity, the placeholder
@@ -70118,6 +70154,9 @@ Files: `backend/app/modules/account/store_postal_address.py` (**new**),
 `backend/harness_store_postal_address_lock.py` (**new**),
 `backend/tests/unit/test_a_store_address_has_one_home.py` (**new**),
 `backend/tests/integration/test_the_sweep_places_a_store_the_mapping_declares.py` (**new**),
+`backend/harness_people_google_reviews.py` (§J, §STOREOPS-20.5),
+`backend/tests/unit/test_the_street_number_an_address_states.py` (**new**, §STOREOPS-20.5),
+`backend/tests/integration/test_a_drifted_google_match_is_refused.py` (**new**, §STOREOPS-20.5),
 `frontend/src/app/(platform)/storeops/reviews/config/page.tsx`, `.github/workflows/tests.yml`,
 `docs/CI_GATES.md`, `docs/SYSTEM_DATA_FLOW_INDEX.md`.
 

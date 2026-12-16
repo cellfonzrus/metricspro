@@ -328,10 +328,25 @@ def stores_for_employees(client, org_id: str, employee_ids: list[str],
 
 # ── Google Places API (New) — pure HTTP calls, mockable by monkeypatching these two names ──────
 def street_number(addr: str) -> str:
-    """The leading street number of an address ('104-08 Lefferts Blvd' -> '104-08'). Keeps hyphens,
-    because Queens-style numbers ARE hyphenated and '104-08' vs '10408' must not be conflated."""
-    m = _re.match(r"\s*([0-9][0-9\-]*)", str(addr or ""))
-    return (m.group(1).rstrip("-") if m else "")
+    """The street number an address states ('104-08 Lefferts Blvd' -> '104-08'). Keeps hyphens,
+    because Queens-style numbers ARE hyphenated and '104-08' vs '10408' must not be conflated.
+
+    A formatted address is a COMMA-SEPARATED list of parts, and the street line is whichever part
+    BEGINS with a number — not necessarily the first one. Google puts a prose prefix in front of the
+    street line whenever the place sits inside another venue, and reading only the leading number
+    made that number invisible: found live 2026-12-16, when house store B-3565 ("3565 Broadway, New
+    York") was resolved to "inside Key Beverage and Liquor, 6542 Broadway Ave, Cleveland, OH" and
+    `wrong_street_number` could not see the 6542 to refuse it. Walking the parts also keeps the ZIP
+    out of the answer, because "NY 11208" does not begin with a digit.
+
+    A part naming a unit rather than a door ("Suite 200", "Unit A", "2nd Floor") is skipped for the
+    same reason: it does not begin with a bare number. "2nd Floor" does, so the digit must be
+    followed by a separator or end of part, never by a letter."""
+    for part in str(addr or "").split(","):
+        m = _re.match(r"\s*([0-9][0-9\-]*)(?![0-9\-])(?=\s|$)", part)
+        if m:
+            return m.group(1).rstrip("-")
+    return ""
 
 
 def wrong_street_number(query_address: str, formatted_address: str) -> bool:
