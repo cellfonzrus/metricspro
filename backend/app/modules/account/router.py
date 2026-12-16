@@ -1839,3 +1839,225 @@ def pl_sales_map_save(body: SalesMapIn, authorization: str = Header(default=""),
 def health():
     return {"ok": True, "engine_configured": bool(settings.ANTHROPIC_API_KEY),
             "model": settings.ACCOUNT_ENGINE_MODEL}
+
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════
+# THE SALARY DRILL-DOWN — a labour figure names the people in it (index §STOREOPS-21)
+#
+# OWNER REPORT 2026-12-16, verbatim: *"what is the break up of the salary for lincoln heights for
+# november, it shows 6884, the salaries should have a brakdown if it is clicked on it to get the full
+# details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill
+# down should take to the loest level, only admin can drill down, the others do not even have the
+# option to click so they feel they are missing out - it shoulud not give them a message that they
+# are not allowed - gate them out as defualt but add option in roles to change"*.
+#
+# ONE ENDPOINT FOR ALL THREE SURFACES. The P&L's `wages` line, the Gross Profit report's salary
+# column and the finance dashboard's labour tile are three renderings of ONE figure — the one
+# `GET /storeops/payroll-by-store` produces and `storeops/labour_cost` is the door onto (§STOREOPS-10)
+# — so they drill through one read. Three drill endpoints would be three answers the first time one
+# of them learned a rule, which is the duplicate defect the index rules forbid.
+#
+# AND IT RE-DERIVES NOTHING. `labour_cost.per_store_parts` asks the producer for the additions it
+# already made (§STOREOPS-21's ledger). The rows a reader sees ARE the figure's own parts; `foots`
+# is published beside them so a disagreement is stated rather than left for the reader to discover
+# by adding the rows up.
+# ════════════════════════════════════════════════════════════════════════════════════════════════
+def _salary_breakdown_producer():
+    """The live per-store payroll producer, resolved through its own door. Injectable for tests."""
+    from app.modules.storeops import labour_cost as _lc
+    return _lc._producer_fn()
+
+
+def _salary_breakdown_roster(org_id, so=None):
+    """(names, rates, home_stores, active) for this org's people — READ, never derived here.
+
+    Org-scoped on every read (RULE ONE). A person the roster does not name keeps a `None` name in
+    the rows: the dollars are in the figure either way, and naming somebody else would be worse."""
+    client = so or get_supabase().schema("storeops")
+    rows = (client.table("employees")
+            .select("employee_id,name,pay_rate,home_store,is_active")
+            .eq("org_id", org_id).limit(10000).execute().data) or []
+    names, rates, homes, active = {}, {}, {}, {}
+    for e in rows:
+        eid = e.get("employee_id")
+        if not eid:
+            continue
+        names[eid] = e.get("name")
+        if e.get("pay_rate") is not None:
+            rates[eid] = e.get("pay_rate")
+        homes[eid] = e.get("home_store")
+        active[eid] = e.get("is_active")
+    return names, rates, homes, active
+
+
+def _salary_breakdown_code_for_key(org_id, key, so=None):
+    """Resolve whatever the SCREEN rendered the figure under to EVERY producer `store_code` that is
+    the same physical store — a list, best spelling first.
+
+    ★ THE THREE SURFACES HOLD THE STORE IN TWO KEY SPACES, AND A STORE HAS SEVERAL SPELLINGS ★. The
+    P&L keys a labour figure by canonical ADDRESS, the Gross Profit report by the feed's own CODE
+    (`labour_cost.cells_by_address` is where that split is already declared), and one physical store
+    routinely carries two or three codes — measured live 2026-12-16: the P&L's `639 W Lincoln Hwy`
+    resolves to `LUX-CHI-LINCOLN` while every shift of that store carries `Chicago heights`. A
+    drill-down that compared letter-for-letter would answer the Gross Profit report and return
+    NOTHING on the P&L, which a reader reads as "nobody was paid here" (§CORE-87's class).
+
+    `account/coa.store_code_to_address` is the map the books themselves are keyed by and
+    `coa._norm_store` its folding rule; both are DEREFERENCED, so this answer cannot fold differently
+    from the figure it explains. A key the map does not know is its own answer — the money stays
+    reachable under whatever it is actually spelled."""
+    k = str(key or "").strip()
+    if not k:
+        return []
+    try:
+        code2addr = coa.store_code_to_address(so or get_supabase(), org_id) or {}
+    except Exception:
+        code2addr = {}
+    fold = coa._norm_store
+    if not code2addr:
+        return [k]
+    want = {fold(k)}
+    # The key may be a code (the Gross Profit report's space) — then its address widens the set.
+    for code, addr in code2addr.items():
+        if fold(code) == fold(k) and addr:
+            want.add(fold(addr))
+    # …or an address (the P&L's space) — then every code mapping onto it is the same store.
+    out = [c for c in code2addr if fold(c) in want or fold(code2addr.get(c) or "") in want]
+    if fold(k) not in {fold(c) for c in out}:
+        out.insert(0, k)      # never lose the reader's own spelling
+    return out
+
+
+def _salary_panel(rows, figure, month, store_code):
+    """The per-person rows as the HOUSE drill panel (§CORE-17's one shape).
+
+    Each row NAMES THE RELATIONS it was built from — the roster row the rate came from and the
+    evidence that answered for the hours — through `report_drilldown.origin`, which is the one home
+    for provenance. No table is guessed: a basis word the producer did not give yields a row with no
+    evidence origin rather than a claim nothing checked."""
+    from app.modules.core import report_drilldown as _rd
+    _EVIDENCE = {"clock": "timelog", "inactive_clock": "timelog",
+                 "schedule": "shifts", "inactive_shift": "shifts",
+                 "correction": "manual_hours", "salary": "employees",
+                 "lunch_deduction": "timelog"}
+    out = []
+    for r in rows:
+        keys = {"org_store_code": store_code, "employee_id": r.get("employee_id"),
+                "period": month}
+        origins = [_rd.origin("employees", schema="storeops", keys={"employee_id": r.get("employee_id")},
+                              column="pay_rate",
+                              note=("no pay rate or salary on file — these hours were costed at "
+                                    "nothing") if r.get("unpriced") else None)]
+        for word in sorted((r.get("hours_by_basis") or {})):
+            t = _EVIDENCE.get(word)
+            if t:
+                origins.append(_rd.origin(t, schema="storeops", keys=keys, column="hours",
+                                          note=f"hours answered by: {word}"))
+        out.append(_rd.drill_row(
+            r.get("name") or "(not on the roster)", origins,
+            amount=r.get("amount"), subject=r.get("employee_id"),
+            measured=(not r.get("unpriced")),
+            reason=("unpriced_hours" if r.get("unpriced") else None),
+            row_key={"store_code": store_code, "employee_id": r.get("employee_id")},
+            fields={"Hours": r.get("hours"), "Pay rate": r.get("pay_rate"),
+                    "Basis": r.get("basis_of_amount"),
+                    "Unpriced hours": r.get("unpriced_hours") or None,
+                    "Home store": r.get("home_store")}))
+    return _rd.panel(f"Salary · {store_code or 'all stores'} · {month}",
+                     (figure or {}).get("amount"), out,
+                     subject=store_code or None, subject_kind="store",
+                     note=("Each row is one person's own contribution to this figure, recorded as "
+                           "the figure was built."))
+
+
+def salary_drilldown_offered(authorization: str = "") -> bool:
+    """★ THE SERVER DECIDES WHETHER THE CLICK EXISTS ★ (owner directive 2026-12-16).
+
+    A reader without the grant is served a plain figure with NO affordance — not a locked button,
+    not a "you are not allowed" message. So the page must be TOLD, and this is the one answer it is
+    told by; `rbac.ts`'s mirror decides the same thing in the browser for the first paint. Neither
+    is trusted by the endpoint, which asks the gate again for itself (security item 3)."""
+    return bool(report_gates.can_view_salary_drilldown(authorization))
+
+
+@router.get("/labour-breakdown")
+def labour_breakdown(period: str, store: str = "", authorization: str = Header(default=""),
+                     org_id: str = ORG_ID):
+    """WHAT MAKES UP THIS SALARY FIGURE: one row per person, with their hours, their rate, the
+    relation that answered for those hours, and what they cost this store.
+
+    `period` is 'YYYY-MM'. `store` is whatever the surface rendered the figure under — a store code
+    or a canonical address, resolved to the producer's own code above; omitted, every store the
+    period holds is returned (the company drill).
+
+    DEFAULT-CLOSED, ADMIN-ONLY, ITS OWN KEY. `finance_statements` does not open it: reading a wages
+    line and reading your colleagues' pay are two permissions."""
+    # THE MODULE'S ONE GATE, asked with this report's OWN key (§CORE-80's `keys=` shape, the same
+    # one the four narrow finance reports use): `salary_drilldown` ALONE satisfies it, so holding
+    # `finance_statements` does not open a colleague's pay and holding this does not open the books.
+    require_finance_access(org_id, authorization, keys=(report_gates.SALARY_DRILLDOWN,))
+    # THE PLATFORM'S OWN PERIOD SPELLINGS, through the one parser (`account/_period`, §19.47): the
+    # three surfaces hold a month as 'November 2026' (the period switcher) or '2026-11'. A drill-down
+    # that accepted only one of them would refuse the very screen that rendered the figure. A month
+    # with NO YEAR is REFUSED by name rather than guessed at (§CORE-66).
+    pm, py = _period.parse_period(period)
+    if not (1 <= pm <= 12) or not py:
+        raise HTTPException(400, "period must name a month and a year, e.g. 'November 2026' "
+                                 "or '2026-11'")
+    month = f"{py:04d}-{pm:02d}"
+    from app.modules.storeops import labour_parts as _lp
+    from app.modules.storeops import labour_cost as _lc
+
+    codes = _salary_breakdown_code_for_key(org_id, store) if store else []
+    code = codes[0] if codes else ""
+    out = _lc.per_store_parts(org_id, month=month, producer=_salary_breakdown_producer())
+    parts, cells, foot = out["parts"], out["cells"], out["foot"]
+    unpriced = out.get("unpriced") or {}
+    names, rates, homes, active = _salary_breakdown_roster(org_id)
+    kw = {"names": names, "rates": rates, "home_stores": homes, "active": active}
+
+    if store:
+        rows = _lp.rows_for_stores(parts, codes, **kw)
+        figure = {"hours": round(sum(float((cells.get(_lp._store_key(c)) or {}).get("hours") or 0)
+                                     for c in codes), 2),
+                  "amount": round(sum(float((cells.get(_lp._store_key(c)) or {}).get("amount") or 0)
+                                      for c in codes), 2)}
+    else:
+        rows = [r for rs in _lp.all_rows(parts, **kw).values() for r in rs]
+        rows.sort(key=lambda r: -(r.get("amount") or 0))
+        figure = {"hours": round(sum(c["hours"] for c in cells.values()), 2),
+                  "amount": round(sum(c["amount"] for c in cells.values()), 2)}
+    return {
+        "org_id": org_id, "period": month, "store": store, "store_code": code,
+        # EVERY spelling this one physical store is known by, so a reader can see WHY a figure under
+        # one name is explained by rows carrying another.
+        "store_codes": codes,
+        "figure": {"hours": round(float(figure.get("hours") or 0), 2),
+                   "amount": round(float(figure.get("amount") or 0), 2)},
+        "rows": rows,
+        "people": len(rows),
+        # NOT MEASURED IS NOT ZERO: a period that produced nothing says so, so a screen never prints
+        # "$0.00 of salary" over a month the producer could not answer for.
+        "measured": bool(rows),
+        "foots": foot,
+        # ★ SERVED IN THE HOUSE DRILL SHAPE, NOT A SHAPE OF ITS OWN ★ (the duplicate check, CLAUDE.md).
+        # `core/report_drilldown.panel` is already the one shape every drill-down is served in and
+        # `DrillDownPanel.tsx` the one renderer — a salary panel of its own would be a 74th shape
+        # with its own tie-out and its own idea of provenance. The rows above stay on the payload
+        # because they carry per-person facts a generic row has no field for (the rate, the basis
+        # tally, whether the person is unpriced).
+        "drilldown": _salary_panel(rows, figure, month, code),
+        # ★ WHAT THIS FIGURE DOES NOT CONTAIN ★ (owner report 2026-12-16) — hours in it that were
+        # costed at nothing because the roster holds no rate or salary for the person. Narrowed to
+        # the store being drilled, so the panel says it about THIS figure and not about the estate.
+        "unpriced": ({"hours": round(sum(float((unpriced.get("by_store") or {}).get(
+                          _lp._store_key(c), 0.0) or 0.0) for c in codes), 2),
+                      "people": [pp for pp in (unpriced.get("people") or [])
+                                 if {_lp._store_key(c) for c in codes}
+                                 & set(pp.get("stores") or [])],
+                      "note": unpriced.get("note")}
+                     if store else unpriced),
+        "producer": _lc.PRODUCER,
+        "basis_note": ("Each row is this person's own contribution to the figure above, recorded as "
+                       "the figure was built — the rows and the total are the same additions."),
+    }

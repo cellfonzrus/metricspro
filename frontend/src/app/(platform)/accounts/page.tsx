@@ -16,6 +16,7 @@ import {
   type DrillLevel, type ScopeRow, type Statement,
 } from './_components/scopeFinancials'
 import { plQuery } from './_components/plStatement'
+import SalaryDrillLink from '@/components/SalaryDrillLink'
 
 /** The headline figures of one drill rung, as `levelTotals` reports them. */
 type LevelTotals = ReturnType<typeof levelTotals>
@@ -793,7 +794,19 @@ function ScopeDrillDown({ row, period }: { row: ScopeRow; period: string }) {
                             )}
                           </td>
                           <td style={{ padding: '6px 4px', textAlign: 'right', fontSize: 12.5, color: l.amount ? 'var(--text)' : 'var(--text3)' }}>
-                            {l.amount ? fmt(l.amount) : '—'}
+                            {/* ★ A LABOUR LINE OPENS THE PEOPLE IN IT ★ (§STOREOPS-21). WHICH lines
+                                is the SERVER'S answer (`people_drill`), the same flag the P&L page
+                                reads, so the hub and the report cannot offer different figures a
+                                drill. An ungranted reader sees a plain number and nothing to click. */}
+                            {l.amount
+                              ? ((l as { people_drill?: boolean }).people_drill
+                                  ? <SalaryDrillLink period={period} label={String(l.label || 'Salary')}
+                                      store={path.length && path[path.length - 1].kind === 'store'
+                                        ? String(path[path.length - 1].key) : undefined}>
+                                      {fmt(l.amount)}
+                                    </SalaryDrillLink>
+                                  : fmt(l.amount))
+                              : '—'}
                           </td>
                         </tr>
                         {open && drill.map(([dl, dv]) => (

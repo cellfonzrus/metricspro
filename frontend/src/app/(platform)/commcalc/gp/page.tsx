@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo, Fragment } from 'react'
 import { api, fmt, ORG_ID } from '@/lib/client'
 import { usePeriod } from '@/lib/period-context'
+import SalaryDrillLink from '@/components/SalaryDrillLink'
 import { SendReportButton } from '@/lib/send-report'
 import { ExportButtons, type ExportColumn, type ExportPayload } from '@/lib/export'
 import { TrendChart } from '@/components/TrendChart'
@@ -186,6 +187,10 @@ interface StoreRow {
   [k: `comm_month_${string}`]: any
   mi: number; atu: number; total_rev: number
   rep_pay: number; exp_total: number; net_phone_cost: number
+  /** The labour share of `exp_total` — the figure the salary drill-down explains. NULL (not 0)
+   *  when the org's payroll-row vocabulary was not resolved, because a $0.00 salary column would
+   *  say this store paid nobody. */
+  salary_total?: number | null
   net_profit: number; net_excl_mdf: number; net_profit_target?: number; net_profit_attainment?: number
 }
 
@@ -283,6 +288,11 @@ const COLS_BASE: ColDef[] = [
   { key: 'total_rev',    label: 'Total Rev',   group: 'Summary', bold: true },
   { key: 'rep_pay',      label: '−Rep Pay',    group: 'Deductions', red: true },
   { key: 'exp_total',    label: '−Expenses',   group: 'Deductions', red: true },
+  // ★ THE SALARY INSIDE THOSE EXPENSES, ON ITS OWN SO IT CAN BE DRILLED ★ (§STOREOPS-21, owner
+  // directive 2026-12-16). Offering the drill on −Expenses would explain the salary part and call
+  // it the whole; this column is the part the per-person rows actually add up to.
+  { key: 'salary_total', label: 'of which Salary', group: 'Deductions', red: true, quoted: true,
+    title: 'The wages and salary inside −Expenses — the same figure the P&L books, produced by the payroll report. Blank means this company has not told us which of its expense rows are payroll, which is not $0.00. Click it (with the salary drill-down permission) to see each person, their hours and their rate.' },
   { key: 'net_phone_cost', label: '−Phone Cost', group: 'Deductions', red: true },
   { key: 'net_profit',   label: 'Net Profit',  group: 'Summary', bold: true, highlight: true },
   { key: 'net_income_pl_basis', label: 'Net Income (books)', group: 'Summary', bold: true, quoted: true,
@@ -587,7 +597,7 @@ export default function GPReportPage() {
     return typeof v === 'number' ? v : (c.quoted ? null : 0)
   }
 
-  function Cell({ val, col }: { val: number | null; col: ColDef }) {
+  function Cell({ val, col, store }: { val: number | null; col: ColDef; store?: string }) {
     // ABSENT IS NOT ZERO (§58.9). Only a quoted column can be absent; every column this report
     // computes itself always has a figure, so the dash can never hide one of its own blanks.
     const absent = val === null || val === undefined
@@ -598,7 +608,10 @@ export default function GPReportPage() {
     return (
       <td title={absent ? 'The books place no money at this store this month, so there is no net income to quote — this is not $0.00.' : undefined}
           style={{ textAlign: 'right', fontWeight: col.bold ? 700 : 400, color: absent ? 'var(--text3)' : color, fontSize: 12, padding: '8px 10px', borderBottom: '1px solid var(--border)' }}>
-        {absent ? '—' : fmt(n)}
+        {absent ? '—'
+          : col.key === 'salary_total'
+            ? <SalaryDrillLink period={period} store={store} label="Salary">{fmt(n)}</SalaryDrillLink>
+            : fmt(n)}
       </td>
     )
   }
@@ -771,16 +784,25 @@ export default function GPReportPage() {
           { label: 'Phone Cost', key: 'net_phone_cost', icon: '📱', red: true, sub: 'net of rebates and reimbursement' },
           { label: 'Rep Incentives', key: 'rep_pay', icon: '👥', red: true },
           { label: 'Store Expenses', key: 'exp_total', icon: '🏪', red: true },
+          { label: 'of which Salary', key: 'salary_total', icon: '💵', red: true, sub: 'click for the people in it' },
           { label: 'Net Profit', key: 'net_profit', icon: '📊', highlight: true },
         ] as { label: string; key: string; icon: string; sub?: string; red?: boolean; highlight?: boolean }[])
         .map(({ label, key, icon, sub, red, highlight }) => {
           const val = gpTile(key)
+          // ABSENT IS NOT ZERO (§CORE-17.3i): the salary tile is blank, not $0.00, when the company
+          // has never told us which of its expense rows are payroll — a zero there would say nobody
+          // was paid anywhere.
+          const tileAbsent = key === 'salary_total'
+            && (data?.totals as { salary_total?: number | null } | undefined)?.salary_total == null
           return (
           <div key={label} className="card">
             <div style={{ fontSize: 22 }}>{icon}</div>
             <div style={{ fontSize: 20, fontWeight: 700, marginTop: 8,
               color: highlight ? (val >= 0 ? 'var(--green)' : 'var(--red)') : red ? 'var(--red)' : 'var(--accent)' }}>
-              {fmt(val || 0)}
+              {tileAbsent ? '—'
+                : key === 'salary_total'
+                  ? <SalaryDrillLink period={period} label="Salary">{fmt(val || 0)}</SalaryDrillLink>
+                  : fmt(val || 0)}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 2 }}>{label}</div>
             {sub && <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 2, lineHeight: 1.3 }}>{sub}</div>}
@@ -1554,7 +1576,7 @@ export default function GPReportPage() {
                       {r.market || '—'}
                     </span>
                   </td>
-                  {COLS.map(c => <Cell key={c.key} val={cellOf(r, c)} col={c} />)}
+                  {COLS.map(c => <Cell key={c.key} val={cellOf(r, c)} col={c} store={r.store} />)}
                 </tr>
               ))}
               {rows.length === 0 && (
