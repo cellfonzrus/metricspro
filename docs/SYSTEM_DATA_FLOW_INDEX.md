@@ -70309,6 +70309,8 @@ report filed by month it selects WHICH stored report is compared, so the days ca
 active filter in every mode, and Clear removes the days while keeping the month. The other two modes
 are byte-identical; no adopter migrates.
 
+**CODE** — `backend/app/modules/account/ma_store_pnl.py` (`account_display_label`, `account_display_options`, `load_account_display_options`, beside the `canonical_store_index` they read) · `backend/app/modules/commcalc/ma_overview.py` (`parse_day_window`, `rows_in_window`, `withhold_window_delta`, `accounts_in_markets`, `bound_nothing`, `_window_query`, `_account_options`, and `compute`/`load_cube`/`load_account_profile` threading the window) · `backend/app/modules/commcalc/router.py` (`_ma_overview_account_filter`, `GET /commcalc/ma-overview-recon` and its `/drill`, and `ma_commission_summary` rewired off its inline fold) · `frontend/src/lib/standard-filters.ts`, `frontend/src/components/StandardFilterBar.tsx` and `frontend/src/app/(platform)/commcalc/ma-overview-recon/page.tsx`.
+
 **LOCKS** — `tests/unit/test_processor_account_is_named_by_its_store.py` (19), whose two halves were
 each **proven red by hand** against an un-wired caller and a re-introduced `account_name or` fold, and
 which reads each caller's OWN function body via AST rather than asking whether the module mentions a
