@@ -29,6 +29,10 @@ import { actorLabel } from '@/lib/actor'
 import ReportExportBar from '@/components/ReportExportBar'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, matchesStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
+// A SETUP DETAIL REACHES THE PLATFORM SUPER ADMIN AND NOBODY ELSE. A tenant-facing sentence that
+// names a migration file is the §19.36 breach `harness_carrier_vocab_guard.py` fails the build on —
+// it caught this file's first draft, which printed the filename verbatim.
+import { SetupNotice } from '@/lib/setupNotice'
 
 type Family = { family: string; label: string; rows: number; amount: number }
 type LadderCell = { month: number; rows: number; amount: number }
@@ -458,8 +462,8 @@ export function NeverPaidMonths({ period }: { period: string }) {
       {data?.evidence?.unanswerable_note ? <Notice tone="warn">{data.evidence.unanswerable_note}</Notice> : null}
       {data && data.evidence.verifications_ready === false && (
         <Notice tone="warn">
-          The portal check-off cannot be saved yet — migration
-          1166_upgrade_vocabulary_and_line_verification.sql has not been applied. The lines below still list.
+          <SetupNotice lead="The portal check-off cannot be saved yet. The lines below still list, and the claim for each one is still priced."
+                       detail="1166_upgrade_vocabulary_and_line_verification.sql" />
         </Notice>
       )}
       {/* THE OWNER'S OWN FIRST QUESTION, answered with the measurement behind it. */}

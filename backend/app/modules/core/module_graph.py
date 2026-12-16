@@ -2410,6 +2410,10 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/ledger_ma_sync.py': ('commission_ledger',),
             'app/modules/commcalc/onboarding_intake.py': ('CL',),
             'app/modules/commcalc/pos_report_feed.py': ('_ledger',),
+            # §COMMCALC-133: WHICH SIGN OF A FEED'S MONEY COLUMN IS EARNED, asked of the one home so
+            # the pay-versus-sold report holds no sign multiplication of its own. A reader that sums
+            # a payout-negative column RAW reports a tenant's income as a debt.
+            'app/modules/commcalc/product_pay_vs_event.py': ('_ledger',),
             # §COMMCALC-131: which month-of-life a commission label states, asked of the one home
             # so no payment-type literal appears in the residual-gap sweep.
             'app/modules/commcalc/watchdog_router.py': ('_ledger',),

@@ -243,6 +243,7 @@ Primary code homes:
 | COMMCALC-130 | **ONE DECLARED HOME FOR WHAT THE CARRIER SHOULD PAY US — keyed per carrier, product, payment component and effective date** | *"Then we need to have e place where the expected commission should be set up for each carrier let us do that for all products offered like activations upgrades , tablet s, home internet , xfinity , starlink etc based on which product is avaibke with which carrier , and the same should be back wired into boost without changing anything so the data does not move on the boost front"* (owner 2026-12-15). **THE CLASS, not the instance: the expected side of commission had ONE UNKEYED TABLE.** `commcalc.comp_rates` was the platform's only expected-commission rate card and it had NO carrier column and no product column, so a platform with four carriers could hold exactly one carrier's rates — measured live 2026-12-15, house org 20 rows, LuxeLink 1 (dead), Vzone 0, UPS Store 0 — and the editor was carrier-GATED to the one tenant whose vocabulary it happened to fit, so the other three could not even see the screen. Three relations (mig `1165`): a product PICK-LIST, the per-carrier PRODUCT AVAILABILITY declaration (seeded for nobody, **no house default, ever**), and the keyed rate card. One resolver, `commcalc/carrier_expected_comp.resolve`, which `discrepancy_engine._get_rate` now dereferences in one line. **NO BOOST FIGURE MOVES AND IT IS MEASURED, NOT ASSERTED**: the 20 live rows are pinned as a fixture and replayed through both the retired semantics and the new resolver over 780 cells (13 components x 4 categories x 15 as-of dates straddling every effective date) — every cell identical, Nones included — plus 60 more for the other tenant's one row, whose dead `plan_category='all'` is REPORTED and deliberately not revived. Also reported, not fixed: two same-date `PLUG_SPIFF` rows with different values resolved by whatever order PostgREST returned, and `duration_months` / `rate_type` declared and read by nobody. Migration UNAPPLIED and surfaced for approval; the code degrades to the legacy card without it. |
 | COMMCALC-131 | **COMMISSION DISCREPANCY — a line the carrier paid for and then stopped paying, and the rename that fixed one screen of four** | *"Commission received in 1st month but not in any of the following month even after the payment was made and the line is active in system - this can be found by the residual report / Commission received for a certain number but residual not received … Rename all these flags as commission discrepancy if they a re related to incoming commissions"* (owner 2026-12-15). **ONE MECHANISM, TWO VERDICTS** (`commcalc/residual_gap.py`, pure): `RESIDUAL_STOPPED_AFTER_FIRST` (**1,179** live) and `RESIDUAL_NEVER_RECEIVED` (**803** live), from ONE pass over ONE per-line evidence record, with `_VERDICT_RULES` an ORDERED table so the owner's held third flag is a row and not a branch. **A residual ROW IS NOT A PAYMENT** — the feed carries every active subscriber every month, so the receipt is the non-zero payout, which is `residual_subs`' own test and is not re-decided here. **★ MEASURED BEFORE A LINE WAS WRITTEN: the master-agent feeds CANNOT answer this question**, and the finding says so in words on the screen rather than returning a silent zero — its trailing commission is real (**24,330 rows, $529,043.19**) and names no phone line: 5,948 of 5,950 activation orders are unambiguous and every one appears on the cash report EXACTLY ONCE, as its own activation row, while the commission sheet's `spiff_m2…m6` are non-zero on 344/4/294/0/0 of 6,454 rows and its `line_status` is NULL on 6,435 (§COMMCALC-17's two-feed finding). **"IS THE LINE LIVE" NAMES NO CARRIER'S WORDS** unless a tenant declares them: an END DATE, then the tenant's own declared statuses, then whether the carrier still reported the line — `live_statuses` ships EMPTY and must stay empty (the one place a house default is BANNED), and the five private copies of that question are NAMED rather than silently excused. **THE RENAME IS A LABEL CHANGE AND NOTHING ELSE**: `flag_type` is inside `flag_persist`'s identity hash, so re-spelling one orphans every manager's ruling — **25,058 live rows** across the three renamed types, none rewritten. And changing the label alone would have fixed ONE SCREEN OF FOUR: `label_of` had a single caller and the All Flags page, the employee widget and the EMAILED report each printed the raw stored string. `flag_registry.decorate` is now the read-side twin of `stamp` and all four dereference it. Ruled IN on one principle (*is this money the carrier owes us for selling or activating*): `sales_leak`, `sales_amount_mismatch`, `CHARGEBACK` + the two new ones; ruled OUT, explicitly: `sales_basis_not_loaded` (a missing FILE), the two installment flags (OUR money withheld from a REP) and `DEVICE_REIMB_CLAIMED_NOT_PAID` (a reimbursement of a COST, not a commission). Locked by `harness_residual_gap.py` (71) + `harness_flag_label_one_home.py`; tests `test_residual_gap.py` (16) and `test_a_residual_flag_says_when_the_feed_cannot_answer.py` (7, two feed shapes, both ways). **No migration** — the thresholds are mig 1056 `watchdog_rule` rows — no new page, no new cron line, no money moved. |
 | COMMCALC-132 | **THE FINDINGS REACH THE NUMBER, AND WHAT IS PENDING REACHES THE INBOX** | *"All of these need to get updated in thr phone number and imei device history when pulling up thr device history"* and *"All of these must end up in the appeals report generated everyday of what has been pending under these flags"* (owner 2026-12-15). Nothing is DETECTED here — the commission-discrepancy findings are made reachable from the two places a human starts: a phone number at the counter, and an inbox. **NO MIGRATION, no money moved, no payout path reads anything added.** **★ "WHAT IS PENDING AN APPEAL" HAD NO HOME AND SPANS TWO TABLES.** The appeal state machine was already one home for both (mig `947` on `discrepancy_results`, mig `1060`'s byte-identical four on `commcalc.flags` — **verified APPLIED in production 2026-12-16**, which memory recorded as unapplied), but the hub read one table, the withholding report read ONE TYPE of the other, and the daily report needs both. A THIRD reader was the obvious wrong answer; instead `discrepancy_appeals` gained the pending DECLARATION beside the states that define it (`PENDING_APPEAL_STATES`, `_row_is_active`, `pending_items`, `summarize_pending`) and the hub endpoint folds both through it, with the daily report riding that one reader exactly as the mailed flags report rides `get_flags`. **WHICH FINDINGS COUNT IS THE REGISTRY'S RULING**: both folds read `is_commission_discrepancy` as `decorate` stamped it and RAISE on an undecorated row; the lock fails the build on a second collection of the ruled-in types. **★ THE GATE DECISION, MADE EXPLICITLY AND NOT BY DEFAULT**: device history bypassed the flags RBAC entirely, so an ungated block would have let anybody who can type a phone number read any rep's finding at any store (an IDOR). The ROWS are audience-scoped through the SAME `mine_only` / `in_keyset` ladder `get_flags` walks — no third audience rule — and the FIGURES stay behind the `device_commission` grant that already gates the money table, with `show_amounts` a REQUIRED argument so a caller cannot get a figure by forgetting to ask. A scoped block never names how many rows it hid. **PHONE NUMBER AND IMEI ARE NOT TWO SEARCHES** — `commcalc.flags` already carries `mdn` and `imei`, so ONE read beside the existing `raw_payment_detail` read answers both halves and no capture path is duplicated. **MEASURED PER TENANT BEFORE A SUBSCRIPTION WAS PROPOSED** (live 2026-12-16): house **18,713** pending ($22,995.65 recon + $997,032.93 findings), LuxeLink **8,407** (755 of them at **$0.00**, the carrier-claim defect, and its residual half CANNOT answer and says so), **Vzone and UPS Store 0 — and the subtitle leads "NOT A FULL MEASUREMENT" with a sheet of what could not be seen, because two zeros meaning different things is exactly how this class hides**. Also: `raw_mi.subscriber_status` was read and shown nowhere, so a finding saying the carrier stopped paying sat beside a tenure block that never said the line was dead — the carrier's own word is now reported verbatim and interpreted nowhere. The withholding PATCH accepted ONE type, so four of the five renamed findings could be listed as pending and never worked; one shared `_patch_flag_appeal` body now serves both endpoints, the hub's using the registry's predicate. **The Send-bar breach on `/commcalc/commission-discrepancy` is fixed** (`ReportExportBar` + the page's own filters). REPORTED not fixed: the two residual types have ZERO persisted rows because no sweep has run; the hub's 5,000-row read ceiling silently served a prefix of the house org's 18,133 rows. Locked by `harness_commission_discrepancy_appeals.py`; `harness_flag_label_one_home.py`'s surface table 7 → 10. **A subscription row is DATA and none was created** — §COMMCALC-132.10 names the one the owner needs. |
+| COMMCALC-133 | **WHAT THE CARRIER PAID FOR UPGRADES, THE MONTHS IT NEVER PAID, AND THE CLAIM FILE IN THE CARRIER'S OWN COLUMNS** | *"I'm curious to see what total pays for upgrades , is it for upgrades on edge ? Since they don't declare any commission on upgrade"* · *"1179 paid at activation then over again should be a part of the flag with details to be drilled in"* · *"803 paid with no residual … make the dashboard for these lines where we never got paid the second to the 7 mo th commision witha checkbox agains it"* · *"If any line is active at any point both residual is due and commission is due"* (owner 2026-12-16). **★ THE OWNER'S RULING IS THE DETECTION RULE, AND THE WIDENING IS COUNTED.** `residual_gap.ever_live` is a SECOND predicate beside `line_live`, and the rung whose meaning it INVERTS is the point: an END DATE made a line not-live-now and therefore explained its missing residual, and under the owner's ruling it is evidence the line RAN — an end date cannot be put on a line that never existed. Both verdicts now gate on `ever` and `assess` carries `widened_by_ever_live`, so a detector that quietly starts matching more lines is a NUMBER on the screen. There is NO `False`: "never active" is a claim these feeds cannot support. **★ THE UPGRADE REPORT IS PERIOD GRAIN AND CAN NEVER BE LINE GRAIN — MEASURED FIRST.** 538 upgrade EVENTS and 330 upgrade PAYMENTS worth **$9,245.14** on the one tenant whose feed carries them, and the intersection of their order numbers is **ZERO**, so there is no join to make and `GRAIN_NOTE` says so on the screen. **THE DECLARATION ALREADY EXISTED** — `ma_product_class_map` (mig 254) has been the one home for "what kind of money is this product-name line" since 2026-08, exact-match, per org, with `unmapped` loud; it gains THREE nullable columns (`product_key`, `component_role`, `ladder_month`) and NO new table, and a tenant that declares nothing is TOLD so rather than shown a zero. **★ REPORTED, NOT REPAIRED: 53 of the 538 sale lines carry money of their own (+$823.32, against us)** — shown as its own figure and never netted into what the carrier paid; and only 2 of the 7 upgrade payment families are mapped at all for that tenant, one of them under a family that is not what it pays. **THE CHECK-OFF IS NOT AN APPEAL**: `commcalc.line_payment_verification` (mig `1166`, SURFACED AND UNAPPLIED) records whether anybody has LOOKED in the carrier portal and what they found, which is a PREREQUISITE to a claim — recording "the customer never paid, so nothing is owed" as `appeal_denied` would say the carrier refused a claim nobody made, so `discrepancy_appeals` is untouched. A checked, qualifying line is priced from `carrier_expected_comp.resolve` and **a month nothing is declared for prices `None` and SORTS LAST, never 0.00** — and this is the FIRST reader of the `duration_months` §COMMCALC-130 recorded as declared and read by nobody. **THE CARRIER'S CLAIM COLUMNS ARE `commcalc.column_mapping` ROWS**, under one reserved outbound report key, which is mig `1006`'s own precedent (*"a fact about ONE COLUMN OF ONE FILE"*) and therefore NO second mapping table; a column of theirs we hold no value for is KEPT and exported empty. No sample file was supplied, so the upload slot ships beside a default layout that every surface NAMES as a default. Locked by `harness_product_pay_vs_event.py`, `harness_never_paid_months.py`, `harness_claim_export_layout.py` and `harness_residual_gap.py` §J/§K; cross-tenant tests assert each shape produces its answer and that no tenant's declaration leaks into another's read. Route pin 1911 → **1916**. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -7459,10 +7460,16 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 ## 16. Cross-reference: by TABLE
 
 - `storeops.shifts` / `storeops.timelog` / `storeops.manual_hours` / `storeops.employees` — these four are what a SALARY drill row names as its provenance (§STOREOPS-21): the schedule, the time clock, a hand-typed correction and the roster row the pay rate was read from. No table is guessed — a basis word the producer did not give yields a row with no evidence origin rather than a claim nothing checked, and `employees` carries the note when the roster holds no usable rate at all.
+- `commcalc/product_pay_vs_event.py` (2026-12-16, PURE) — THE one answer to *"what did the carrier total-pay us for this product, beside what we sold of it"*. **PERIOD GRAIN AND IT CANNOT BE LINE GRAIN**: measured live, the order numbers on the sale lines and on the payment lines intersect at ZERO, so `GRAIN_NOTE` says on the screen that it must never be read as a per-sale settlement and `build` returns no per-line key at all. `product_key` and the vocabulary are both REQUIRED arguments with NO house default; `declared_vocabulary` reads the org's own `ma_product_class_map` rows and returns `NOTHING_DECLARED` in words for a product nobody has declared. Holds NO feed column name and NO sign multiplication — `ma_product_class.source_def` says which column is the money (and refuses the invoice-number column) and `commission_ledger.signed_amount` says which sign is EARNED. A SALE line that carries money of its own is REPORTED as its own figure and never netted. Lock: `harness_product_pay_vs_event.py` (56) (§COMMCALC-133).
+- `commcalc/never_paid_months.py` (2026-12-16, PURE — it imports NOTHING, which is what forces the rate home to arrive as an argument) — THE months 2..7 the carrier never paid, per line. Three month states and only one is a claim: `paid`, `missing`, and `not_yet_due`, which is NEVER folded in (a line activated three months ago has no seventh month, and inventing one is six false claims per line). The window is a POLICY with a house default, per-org overridable. `price_claim` takes the resolver as an argument — the one home behind it is `carrier_expected_comp.resolve` — and returns `None`, never 0.00, for an undeclared rate. `claim_is_due` is why a checked line that does NOT qualify produces no claim WITH THE REASON rather than a claim priced at zero. `overlap` MEASURES the owner's own *"are they a part of the 1179"* on every run instead of asserting it. Lock: `harness_never_paid_months.py` (46) (§COMMCALC-133).
+- `commcalc/claim_export_layout.py` (2026-12-16, PURE) — THE carrier's own claim-file columns. `CLAIM_FIELDS` is the ONE list of our canonical claim fields and `column_mapping.TARGET_FIELDS` DEREFERENCES it; `rows_for_headers` turns an uploaded header row into `column_mapping` rows in the FILE'S OWN ORDER, matching through `column_mapping.suggest` so this module never matches a header itself; `resolve_layout` always says WHICH basis it is rendering, because a default layout presented as the carrier's format is how a file is rejected at the other end with nobody able to say why. An unpriced claim renders BLANK, never 0.00. Lock: `harness_claim_export_layout.py` (29) (§COMMCALC-133).
 - `commcalc/carrier_expected_comp.py` (2026-12-15, PURE apart from one `client` argument, mig `1165`) — THE one home for *"what should the carrier pay US"*. `resolve` / `rate_value` / `candidates` are the ONLY implementation of which declared rate applies, keyed org x carrier x product x payment component x effective date; `adapt_legacy_rows` reads a `commcalc.comp_rates` row as the (carrier NULL, product NULL) row it always was, so the unkeyed card is dereferenced rather than duplicated or migrated; `fetch_rows` is the ONE read and declares the precedence in words (the keyed home where the org has declared anything in it, the legacy card otherwise) and falls back when mig 1165 is unapplied. NULL means ANY on all three dimensions — the semantics `comp_rates.plan_category` already had, which is why 780 replayed cells come back identical. `products_for` takes the org's availability rows as a REQUIRED argument with NO house default and returns `NOTHING_DECLARED` in words for an org x carrier that has declared nothing (owner directive 2026-10-30); `catalog_for` composes the platform pick-list with the org's own rows, the org's winning. Carries `rate_type` and `duration_months` on every resolution — DECLARED and, for now, read by nobody (§COMMCALC-130 reports that rather than moving money). Read by `discrepancy_engine._get_rate` and the four `/commcalc/carrier-expected-comp*` endpoints. Lock: `harness_carrier_expected_comp.py` (45) (§COMMCALC-130).
 - `commcalc.carrier_expected_comp` (mig `1165`) — THE keyed rate card: one row per (`org_id`, `carrier_id`, `product_key`, `component_key`, `plan_category`, `effective_date`), unique with `NULLS NOT DISTINCT` so "any carrier / any product / any category" is ONE row. `component_key` is the carrier's own statement word and never a platform enum, for the reason `carrier_category_map.raw_category` is not one. The pair it REFUSES to hold is the pair the legacy card contains (two same-date rows for one component with different values), which is why the optional backfill asks for a decision instead of making one. `grant … to service_role` in the same file. Read ONLY through `commcalc/carrier_expected_comp.py` (§COMMCALC-130).
 - `commcalc.carrier_product_availability` (mig `1165`) — WHICH PRODUCTS A CARRIER ACTUALLY HAS, per (`org_id`, `carrier_id`, `product_key`). **Seeded for nobody and there is no house default behind it, ever** — a product mix is a tenant's own statement about its own carrier (owner directive 2026-10-30). Three distinct states: available, a declared `is_available = false` (considered and does not have it), and NO ROW (nobody has said either way, which every surface reports in words). `grant … to service_role` in the same file (§COMMCALC-130).
 - `commcalc.carrier_product_catalog` (mig `1165`) — the product PICK-LIST, per (`org_id`, `product_key`); house-org rows are the platform list and a tenant's own row for a key wins, the `report_pull_map` (mig `207`) inheritance shape, which is right here because a word to PICK is a policy and not a tenant's own vocabulary. The device-class keys are spelled exactly as `installment_category.CATEGORY_KEYS` spells them and `harness_carrier_expected_comp.py` §E fails the build if they drift. **A catalog entry is not an availability claim**: offering a word to pick asserts nothing about any carrier. `grant … to service_role` in the same file (§COMMCALC-130).
+- `commcalc.line_payment_verification` (mig `1166`, **SURFACED AND UNAPPLIED**) — THE ANNUAL PORTAL CHECK on one phone line: has anybody LOOKED it up in the carrier portal, did the customer make the payments, and do we qualify. Keyed `(org_id, line_key, as_of_period)` so the annual cadence keeps a HISTORY rather than a latest value. **It is a PREREQUISITE to a claim and NOT an appeal state** — `commcalc/discrepancy_appeals.py` remains the one home for what we are DOING about a claim and is untouched, because recording "the customer never paid, so nothing is owed" as `appeal_denied` would say the carrier refused a claim nobody made. Holds NO amount: a checked, qualifying line is priced at read time from `carrier_expected_comp.resolve`, and a month nothing is declared for prices `None` and sorts LAST, never 0.00. The actor is `app.core.acting_actor.caller_uid` (§CORE-79) — a uid or NULL, never a name typed by the client. `grant … to service_role` in the same file; registered in `core/relation_home.SCHEMA_OF`. Read and written ONLY through `commcalc/never_paid_months.py` + `GET /commcalc/never-paid-months` / `PUT /commcalc/never-paid-months/verify` (§COMMCALC-133).
+- `commcalc.ma_product_class` · `commcalc.ma_product_class_map` (mig `254`, **EXTENDED by mig `1166`**) — the declaration that ALREADY EXISTED for *"what kind of money is this product-name line"*, and the one §COMMCALC-133 extends rather than duplicates. Three nullable columns: `product_key` (which product of `carrier_product_catalog` this class of money is about — the pick-list word DEREFERENCED, never a second vocabulary), `component_role` (`event` = lines of this class record a SALE, `payment` = money the carrier PAID; a class with neither is not read at all, which is every pre-1166 row) and `ladder_month` on the MAP row (which month of a multi-month ladder THIS name pays — on the map row because the month varies per name while the family does not). NOTHING is backfilled and NULL means what the absent column meant. **The class list inherits from the house org (a pick-list is a POLICY); the MAPPINGS inherit NOTHING** — another tenant's product names must never answer for this one (owner directive 2026-10-30), and `router._ma_class_declarations` is the one fold of that distinction. Read for this purpose ONLY through `commcalc/product_pay_vs_event.declared_vocabulary` (§COMMCALC-133).
+- `commcalc.column_mapping` · `report_key = 'carrier_claim_export'` (mig `042`, no new migration) — THE OUTBOUND LAYOUT: our claim lines in the CARRIER'S own columns, in their order. `source_header` is their column heading, `target_field` is our canonical claim field and `priority` is the column ORDER. **No second mapping table, on migration `1006`'s own written precedent** (*"a fact about ONE COLUMN OF ONE FILE — the same thing commcalc.column_mapping already records for every other column"*); `harness_claim_export_layout.py` §D greps `database/migrations/` for a sibling and fails the build if one appears. A carrier column we hold no value for is KEPT under `claim_export_layout.UNMAPPED_PREFIX` and exported EMPTY — present and empty is a different statement from absent, and the one their parser expects. Read ONLY through `commcalc/claim_export_layout.py` (§COMMCALC-133).
 - `commcalc.comp_rates` (console-created, never in `database/migrations/`) — the LEGACY unkeyed expected-commission card: (`comp_type`, `plan_category`, `effective_date`), **no carrier column, no product column**. Kept in place on purpose so no live figure moves, and read ONLY through `carrier_expected_comp.adapt_legacy_rows` / `fetch_rows`; `harness_carrier_expected_comp.py` §D5 fails the build if a second module selects it. Its CRUD (`/comp-rates`, `router:28066+`) and the Boost-gated `/commcalc/settings` tab remain for the rows that still live there (§COMMCALC-130, §15).
 - `commcalc/shipment_recon.py` (2026-12-07, PURE, no migration) — THE one home for *"did the carrier bill what the store rang"*. `reconcile(invoice_lines, pos_lines, *, catalog, invoice_line_map, pos_line_map, store_blind)` answers at **day × declared service** and holds no vocabulary of its own: the catalog is REQUIRED (no house default behind it) and both sides are matched through `pos_report_feed.match_metric`, the same function object, so a service cannot mean one thing on the invoice and another on the till. THREE verdicts, not one mismatch: `match`, `billed_not_sold` (the carrier charged for more than was rung) and `sold_not_billed` (the till rang more than was charged for) — the two gaps mean and cost different things. A line nobody declared is listed with its money and its `basis`, never counted as zero; a metric this carrier does not bill is listed separately; `by_rep` counts the TILL's lines only, because the invoice names no employee and this report feeds a per-unit incentive, so an invented count would be somebody's pay. Five named sentences carry what the report cannot see (`GRAIN_NOTE`, `NO_INVOICE_NOTE`, `NO_POS_NOTE`, `UNDECLARED_NOTE`, `NOT_BILLED_NOTE`, `STORE_UNKNOWN_NOTE`). Read in ONE place, `router.get_shipment_recon`. **`billed_side` and `billable_metrics` are the statement's own read, factored out 2026-12-07 so the PAY path reads the bill through the same fold rather than a second one (§COMMCALC-104.6); `reconcile` returns the `billable` SET, not only its size.** **An EMPTY billable set is `NO_BILLING_VOCABULARY_NOTE`, not a complete answer** — the live billing source declares no `line_map`, so `reconcile` read the empty set as *no filter* and every service the tenant counts was reconciled, printing included (§COMMCALC-104.5). Lock: `harness_shipment_recon.py` (77) (§COMMCALC-102).
 - `commcalc.supplier_invoice` (mig `1148`) — THE invoice's own HEADER record, one row per (`org_id`, `source_id`, `invoice_number`), written by `supplier_invoice_sweep.store_invoice` and by nothing else. It holds the supplier's OWN figures AS WRITTEN (`charges_this_period`, `amount_outstanding`, `total_outstanding`, `incentive_savings`) **beside** the measured `lines_amount` and `lines_read`, with `crosscheck_ok` / `crosscheck_gap` saying whether the two agree — never one reconciled figure, because which of them is wrong is the whole question when they differ. The three money facts are separate columns: paying `total_outstanding` when `charges_this_period` was meant pays an old invoice twice. The lines stay in `commcalc.supplier_invoice_line` (mig `1098`), not duplicated here. `grant … to service_role` in the same file; the unique index mirrors the writer's `INVOICE_ON_CONFLICT` byte for byte (§COMMCALC-102).
@@ -7794,6 +7801,10 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 - `GET /commcalc/discrepancy-appeals` — **EXTENDED 2026-12-15 to answer the question over BOTH tables the one appeal state machine governs.** It still returns the `discrepancy_results` rows and summary byte-compatibly, and now also `flag_rows` (the commission-discrepancy findings in `commcalc.flags`, DECORATED), `pending` (the folded items — `discrepancy_appeals.pending_items`, the ONE declaration of what pending means), `pending_summary` (which HALF answered, plus the concluded and not-in-the-active-queue counts, so a zero is never read beside silence) and `evidence` (what this company's feeds CANNOT answer, in words, from `residual_gap` through `watchdog_router._residual_evidence_shape`). The GATE stays on the endpoint (`_require_carrier_view(…, "commission_discrepancy")`) and the READ sits below it in `commission_discrepancy_appeals_data`, so the daily mailed report dereferences the same one reader rather than querying the tables a third time. Reconciliation leg still capped at 5,000 rows — a REPORTED pre-existing ceiling the report now calls out in words (§COMMCALC-132).
 - `PATCH /commcalc/discrepancy-appeals/flag/{flag_id}` — move ONE commission-discrepancy FINDING through the appeal state machine; the hub's sibling to `PATCH /discrepancy-appeals/{row_id}`, which patches a reconciliation row. **Which findings it accepts is `flag_registry.is_commission_discrepancy` and never a literal here**: before it, the only route was the withholding report's, which accepts `CHARGEBACK` alone, so four of the five renamed types could be listed as pending and never worked. Gated by the hub's OWN `commission_discrepancy` permission — the two surfaces are separately granted and neither inherits the other's audience. Both endpoints share ONE body, `router._patch_flag_appeal`, and one state machine, `discrepancy_appeals.apply_appeal` (§COMMCALC-132).
 - `GET /commcalc/device-history?q=` — **EXTENDED 2026-12-15 with `flags` and `line_status`.** `flags` is `device_history.build_flags_block`: the findings recorded against this number OR this device, commission discrepancy first and counted separately, with the registry's own `type_label`. **The ROWS are audience-scoped and the FIGURES are grant-gated, and those are two different questions** — the rows go through the same `_caller_rep_keys` → `mine_only` → `scope_keyset` → `in_keyset` ladder `get_flags` walks (no third audience rule), and `show_amounts` is the resolved `device_commission` grant and is a REQUIRED argument, so the block cannot become a side door round the money table. A scoped block NEVER names how many rows it hid. `line_status` is the carrier's own last word on the line, verbatim and interpreted nowhere — `raw_mi.subscriber_status` was selected here and shown nowhere, which with findings on screen read as a contradiction (§COMMCALC-132).
+- `GET /commcalc/product-pay-vs-event` — WHAT THE CARRIER TOTAL-PAID FOR A PRODUCT, beside what we SOLD of it, per month, split by the payment families this company declared and with a multi-month ladder as its own month columns. **`product_key` IS REQUIRED and has NO house default** (owner directive 2026-10-30): called without one it returns the products this org has declared lines for and ANSWERS NOTHING, because a caller that has not asked which product must not be handed a figure. A product with no declaration comes back with a notice IN WORDS and no periods, never a zero. **Bounded by the declaration itself** — only the declared product names are selected, so a 130,000-row feed is a few hundred rows and no page ceiling can silently serve a prefix. Gated by the Commission Discrepancy hub's own `commission_discrepancy` permission; read-only, moves no money (§COMMCALC-133).
+- `GET /commcalc/never-paid-months` — THE LINES WE WERE NEVER PAID THE SECOND TO THE SEVENTH MONTH ON, with every pertinent detail the owner asked to drill into (store, date, device, salesperson, plan), the portal check-off state, and the claim priced from the DECLARED expected commission or carrying `None` and sorting LAST. The per-line evidence is `watchdog_router._residual_gap_inputs` DEREFERENCED — the same record the two residual verdicts are decided from, so the report and the findings cannot disagree about which months were paid. **The carrier-format EXPORT rides this ONE read** (`export`), so the file and the screen can never disagree about what is being claimed, and the gate is on the endpoint with the read below it (`_never_paid_rows`) so a future scheduled send needs no second query (§COMMCALC-133).
+- `PUT /commcalc/never-paid-months/verify` — SOMEBODY CHECKED THIS LINE IN THE CARRIER PORTAL: checked / did the customer pay / do we qualify / a note, upserted on `(org, line, cycle)` so the annual check keeps its history. The actor is `_caller_uid` → `core/acting_actor` (§CORE-79), never a name typed by the client. **It is NOT an appeal** and touches no appeal column; a recorded "we do not qualify" produces NO claim, with the note as the evidence. Returns a 400 naming migration 1166 rather than a 500 when the relation is absent (§COMMCALC-133).
+- `GET /commcalc/carrier-claim-layout` · `POST /commcalc/carrier-claim-layout` — the columns the claim file is exported in, and the slot that UPLOADS the carrier's own claim file to set them. The POST takes the HEADER ROW only — a claim layout is a list of column names, and the carrier's own data is not wanted and never leaves the browser. Stored as `commcalc.column_mapping` rows under ONE reserved outbound report key (mig 1006's precedent — **no new mapping table**), in the file's own order. A heading nothing of ours answers is KEPT under the declared unmapped prefix and exported empty. Both legs org-scoped and gated by the hub's own permission (§COMMCALC-133).
 - `GET /commcalc/carrier-expected-comp` — WHAT EACH CARRIER SHOULD PAY US, per product and payment component, with the org's carriers, its product pick-list, WHICH PRODUCTS EACH CARRIER IS DECLARED TO HAVE and the declared rates in one payload. **Reachable by EVERY tenant** — module-gated only, unlike the carrier-gated rate-card tab it supersedes. Resolves through `carrier_expected_comp.fetch_rows`, the same one home `discrepancy_engine` dereferences, so the screen cannot disagree with the engine about what a carrier owes, and it NAMES the store that answered (`store` / `store_label`) because a run priced from the legacy unkeyed card and one priced from keyed declarations are two different statements. A carrier with nothing declared is returned with an EMPTY product list and a notice in words, never another tenant's product mix. Standard filters, grouping, export and Send bar are `ReportShell`'s. Read-only (§COMMCALC-130).
 - `POST /commcalc/carrier-expected-comp` · `DELETE /commcalc/carrier-expected-comp/{row_id}` · `PUT /commcalc/carrier-expected-comp/availability` — declare, withdraw, and declare which products a carrier has. Org-scoped on every leg, actor-stamped through `_caller_uid` (§19.34). A rate with no `component_key`, no `value` or **no `effective_date`** is refused by name (a rate is a dated declaration — §COMMCALC-109), and **a rate for a product the carrier is not declared to have is refused with the reason** rather than stored to match nothing, because a declaration that can never match is how a tenant comes to believe a claim is priced when it is not (§COMMCALC-130).
 
@@ -8440,6 +8451,11 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **Which of these findings is still unworked — across BOTH tables?** | the appeal state ('' or `appeal_filed` = nobody has concluded it) on a row still in the ACTIVE queue (mig `287` retired findings and engine-set statuses drop out, counted and named rather than dropped), over the reconciliation rows in `commcalc.discrepancy_results` AND the findings in `commcalc.flags` the REGISTRY rules in | `commcalc/discrepancy_appeals.PENDING_APPEAL_STATES` / `._row_is_active` / `.pending_items` / `.summarize_pending` — THE one declaration, beside the state machine whose states define it. Both folds read `is_commission_discrepancy` as `flag_registry.decorate` stamped it and RAISE on an undecorated row, so the ruling can never be re-spelled; an item nobody priced carries `None` and sorts LAST, never a `0.00` that reads as "the carrier owes nothing". Read by `GET /commcalc/discrepancy-appeals`, the hub page and the DAILY `commission_discrepancy_appeals` report — one question, one reader. Lock: `harness_commission_discrepancy_appeals.py` (§COMMCALC-132) |
 | **What has been flagged against THIS phone number or THIS device?** | the findings in `commcalc.flags` matching the number OR the device under the lookup's own spelling candidates — `commcalc.flags` already carries `mdn` and `imei`, so no capture path is duplicated and the two halves of the owner's ask are ONE read | `commcalc/device_history.build_flags_block` over the audience-scoped rows, with `flag_registry.decorate`'s words. ROWS audience-scoped, FIGURES grant-gated (§COMMCALC-132.3) |
 | **What did the carrier last say about this line?** | `raw_mi.subscriber_status` on the latest period the feed reported the line, **verbatim** — None when the feed carries no status, because absent and "active" are different statements | `commcalc/device_history.latest_reported_status`. It JUDGES NOTHING: a status word is a tenant's vocabulary, so deciding whether the line is live is `residual_gap.line_live`'s job and needs the declaration this lookup has not been given (§COMMCALC-132.4) |
+| **What did the carrier total-pay us for this product, and what did we sell of it?** | per MONTH: the declared SALE lines counted, and the declared PAYMENT lines summed through the feed's own declared sign, split by the tenant's own payment families with a multi-month ladder as its own month columns. **Never per sale** — measured live, the order numbers on the two sides intersect at ZERO, so no join exists and the surface says so | `commcalc/product_pay_vs_event.declared_vocabulary` + `.build` — the org's OWN `ma_product_class_map` declaration (mig 254, extended by 1166), with `product_key` and the vocabulary both REQUIRED and no house default behind either. Nothing declared returns `NOTHING_DECLARED` in words, never a zero. The money column and its sign are `ma_product_class.source_def` and `commission_ledger.signed_amount`, dereferenced. Lock: `harness_product_pay_vs_event.py` (§COMMCALC-133) |
+| **Which months of this line's commission ladder did the carrier never pay — and is that a claim?** | months 2..7 of life (a POLICY, per-org overridable) in three states, where only `missing` is a claim: a month the feed HAS NOT REACHED is `not_yet_due` and is counted on its own. It becomes a CLAIM only once somebody has checked the line in the carrier portal and recorded that we qualify, and it is then priced from the declared structure — `None`, never 0.00, for a month nothing is declared for | `commcalc/never_paid_months.months_of_life` / `.claim_is_due` / `.price_claim`, over `watchdog_router._residual_gap_inputs`' evidence (the SAME record the residual verdicts use) and `carrier_expected_comp.resolve`'s rate — the first reader of the `duration_months` §COMMCALC-130 recorded as declared and read by nobody. Lock: `harness_never_paid_months.py` (§COMMCALC-133) |
+| **Was this phone line ACTIVE AT ANY POINT?** | the carrier's own residual payment, then its activation commission, then an END DATE (which means the line RAN and then ended — the rung whose meaning is INVERTED relative to "is it live now"), then live-now by declaration or by still being reported. **There is no `False`**: "never active" is a claim these feeds cannot support, so a caller gates on `is True` and treats `None` as unmeasured | `commcalc/residual_gap.ever_live` — OWNER DIRECTIVE 2026-12-16 (*"If any line is active at any point both residual is due and commission is due"*), and the gate BOTH residual verdicts now use. `line_live` still answers *"is it live NOW"* and still supplies the sentence. The widening is COUNTED (`widened_by_ever_live`, `raised_by_ever_live`) so a detector that starts matching more lines is a number on the screen. Lock: `harness_residual_gap.py` §J (§COMMCALC-133) |
+| **Is this missing residual a carrier problem or a deliberate sale?** | NOT ANSWERED — EVIDENCE ONLY. Per finding, the signals its own row supports, each with its own sentence; per POPULATION, whether the condition is SPREAD across salespeople (what a carrier-side payment problem looks like) or concentrated (*"a reason to LOOK, not a finding against anybody"*). A signal is raised ONLY where its evidence is on the row — a stored finding does not carry the detector-time facts, and a missing key must never become an accusation | `commcalc/residual_gap.pattern_evidence`. **No verdict field is ever produced** and the coaching note on both verdicts still opens "Nothing the rep did" (the §COMMCALC-53 lesson). The cluster threshold is a param. Lock: `harness_residual_gap.py` §K (§COMMCALC-133) |
+| **Which columns does the carrier's claim file want, and in what order?** | the `column_mapping` rows under the ONE reserved outbound report key, ordered by the stored priority (the uploaded file's own column order). A column of theirs we hold no value for is PRESENT and EMPTY, never absent. When nothing has been uploaded the answer is our own field names and the surface says IT IS A DEFAULT | `commcalc/claim_export_layout.resolve_layout` / `.render` / `.export_note` — no second mapping table (mig 1006's precedent) and no second spelling of the unmapped prefix. An unpriced claim exports BLANK: a zero in a carrier's amount column is a claim for nothing. Lock: `harness_claim_export_layout.py` (§COMMCALC-133) |
 | **Was a residual received for THIS phone line in THIS month — and if the carrier paid for the activation, did anything follow it?** | the residual report's own receipt test (a NON-ZERO payout on the line that month, never the presence of a row — the feed carries every active subscriber every month) against the activation commission whose own label states month-of-life 1 | `commcalc/residual_gap.assess` — ONE pass, two verdicts, and the verdict rules are an ordered table so a third is a row. **Answerable only where the feed attributes a trailing receipt to a line**: `EVIDENCE_SHAPES` declares which do, and a feed that cannot answer raises NOTHING and publishes the sentence saying why — measured, the master-agent trailing legs are $529,043.19 of real money that names no number (§COMMCALC-131.2). *"Is the line still live"* is `residual_gap.line_live`, whose first two rungs name no carrier's words at all and whose status vocabulary is a tenant DECLARATION with an EMPTY house default. An absence a business rule explains is counted, not accused (§COMMCALC-131) |
 | The processor payment MADE against an activation, beside what was taken back | the feed's CREDIT legs for the same keys — reported in parallel and **never summed** with the clawback: they are two facts and one net number hides both | `withholding_report.epay_leg`; `GET /commcalc/commission-withholding` (§55.3) |
 | Commission not received + APPEAL pipeline (open $ / appeal filed / won / denied / written off, per range) | `discrepancy_results` rows (both engines) + mig-947 appeal columns; buckets computed by the PURE `discrepancy_appeals.summarize_appeals` (`no_rule_count` = the LITERAL `'no business rule configured'` marker only — evidence-first, never inferred) | `GET /discrepancy-appeals` → Commission Discrepancy hub cards (`commission-discrepancy/page.tsx`); chase list = mig-098 `/recovery/claims` (reused) |
@@ -28394,6 +28410,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-130 | commcalc |
 | COMMCALC-131 | commcalc |
 | COMMCALC-132 | commcalc |
+| COMMCALC-133 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -70998,3 +71015,288 @@ filters     {}           — the builder defaults to this month and the two befo
 `role_scopes: ["market","region","regional","all"]` already bounds WHO may receive it, resolved from
 the `roles.permissions.scope` vocabulary — the same declaration and resolver the daily fraud report
 uses, and the reason there is no typed recipient list anywhere in the entry.
+
+---
+
+## §COMMCALC-133. WHAT THE CARRIER PAID FOR UPGRADES, THE MONTHS IT NEVER PAID, AND THE CLAIM FILE IN THE CARRIER'S OWN COLUMNS (owner ask 2026-12-16)
+
+The follow-up to §COMMCALC-130 / §COMMCALC-131 / §COMMCALC-132, verbatim:
+
+> *"I'm curious to see what total pays for upgrades , is it for upgrades on edge ? Since they don't
+> declare any commission on upgrade - find and make a report for the same in comm discrepancies
+> dashboard ."*
+>
+> *"1179 paid at activation then over again should be a part of the flag with details to be drilled
+> in which store when what phone was sold rep etc all pertinent details - is it a carrier problem or
+> it is deliberate sale don't by the employee or customer driven"*
+>
+> *"803 paid with no residual - are they a part of the 1179 , the it could be the customer never paid
+> a bill , make the dashboard for these lines where we never got paid the second to the 7 mo th
+> commision witha checkbox agains it to have somebody annually check these lines in vidapay if thr
+> customer made those payments or not and do we qualify for the commission and residual , if they are
+> checked off then it should create a discrepancy statement based on the expected commission and
+> ready to export , an option to upload the carrier format should be provided so the report is
+> exported as per the columns laid out in the carrier file."*
+>
+> *"If any line is active at any point both residual is due and commission is due as per laid out in
+> the expected commision structure"*
+
+💰 **MONEY POSTURE.** Nothing here writes an amount to a pay, ledger, accrual or P&L table, and no
+payout path reads anything it produces. The ONE write is a human's portal check, which holds no
+amount. Migration `1166` is **SURFACED FOR APPROVAL AND NOT APPLIED**; every surface degrades to
+"nothing declared, nothing identified" in words without it.
+
+### §COMMCALC-133.1 The duplicate check, stated (build gate)
+
+Searched the index and the tree BEFORE each of the four parts, for the QUESTION each answers rather
+than for a copy of its arithmetic — which is the search §COMMCALC-49's device-line defect records as
+having been done the wrong way round.
+
+| What was needed | What already answered it | What was done |
+|---|---|---|
+| which product-name lines of a carrier feed belong to which kind of money | **`commcalc.ma_product_class_map` (mig 254)** — one row per OBSERVED name, EXACT match after `strip()`, per org, proposed/confirmed lifecycle, `unmapped` loud and never a money bucket | **EXTENDED** with three nullable columns. No new table, no second vocabulary, and the existing admin screen edits it |
+| which column of that feed is the money, and which sign is EARNED | **`ma_product_class.source_def` / `is_money_column`** (which already REFUSES the invoice-number column that once reported −$492m of "residual") and **`commission_ledger.signed_amount`** (mig 1006) | **DEREFERENCED.** `harness_product_pay_vs_event.py` §C fails the build if a column name or a sign multiplication appears in the new module |
+| which rate a claim is priced at | **`carrier_expected_comp.resolve`** (§COMMCALC-130) | **DEREFERENCED**, and this is the first reader of the `duration_months` that section recorded as declared and read by nobody |
+| the per-line evidence of which months were paid | **`watchdog_router._residual_gap_inputs`** — the SAME record the two residual verdicts are decided from | **DEREFERENCED.** The report and the findings cannot disagree about which months the carrier paid |
+| the carrier's own claim-file columns | **`commcalc.column_mapping` (mig 042)**, and mig `1006`'s own written precedent: *"It is a fact about ONE COLUMN OF ONE FILE — the same thing commcalc.column_mapping already records for every other column"* | **EXTENDED** with one reserved OUTBOUND report key. No second mapping table — `harness_claim_export_layout.py` §D greps the migrations for one and fails if it appears |
+| who checked a line, when, and what they found | **nothing.** The appeal state machine (`discrepancy_appeals`, migs 947 + 1060) answers *"what are we DOING about this claim"* | **A NEW RELATION, with the rejection written down** — see §COMMCALC-133.5 |
+| the labels, the areas and the commission-discrepancy ruling on a finding | **`flag_registry.decorate`** (§COMMCALC-131) | **DEREFERENCED.** No second labelling or scoping path; the audience ladder stays `_caller_rep_keys` → `mine_only` → `scope_keyset` and the dollars stay behind `data_grant.holds(caller, 'device_commission')` |
+
+### §COMMCALC-133.2 ★ THE OWNER'S RULING IS THE DETECTION RULE — and the widening is COUNTED
+
+> *"If any line is active at any point both residual is due and commission is due as per laid out in
+> the expected commision structure"*
+
+`residual_gap.line_live` answers *"is this line live NOW"*. The owner has declared that EVER having
+been active is what makes both legs due, which is a different question, so it is a different
+predicate: **`residual_gap.ever_live`**, with the same precedence shape — structural rungs first,
+the tenant's declared status words last, the house default EMPTY.
+
+```
+1. the carrier PAID a residual on it            -> live at that point. Its own payment; no vocabulary.
+2. the carrier paid an ACTIVATION commission    -> the line was activated.
+3. the feed carries an END DATE                 -> the line RAN and then ended.   ← INVERTED
+4. live NOW by declaration or by still being reported
+5. nothing above                                -> None, "not measured"
+```
+
+**Rung 3 is the whole point.** An end date made a line not-live-now and therefore EXPLAINED its
+missing residual — `_never` returned nothing on it, and the §131 harness and unit test both asserted
+that. Under the owner's ruling an end date cannot be put on a line that never existed, so it is
+POSITIVE evidence the line ran, and the line is owed what it earned while it did.
+
+**★ THERE IS NO `False`.** "This line was never active at any point" is a claim these feeds cannot
+support: a line absent from every month may be a line the feed never carried. Returning `False` would
+invite a caller to read an absence as proof — §COMMCALC-131.4's rule pointed the other way. A caller
+gates on `is True` and treats `None` as unmeasured.
+
+**★ THE WIDENING IS A NUMBER ON THE SCREEN, NOT A SURPRISE IN A QUEUE.** Both verdicts now gate on
+`ever` and `assess` carries `widened_by_ever_live` — the findings this ruling raises that the retired
+"live now" gate would have suppressed — and each finding carries `raised_by_ever_live`. A detection
+rule that quietly starts matching more lines is how a queue triples overnight with nobody able to say
+why. `harness_residual_gap.py` §J fails the build if either verdict goes back to asking `line_live`
+for its gate, and the two tests that asserted the old rule were REWRITTEN to assert the new one by
+name rather than deleted.
+
+### §COMMCALC-133.3 ★ THE UPGRADE REPORT IS PERIOD GRAIN, AND THAT WAS MEASURED BEFORE A LINE WAS WRITTEN
+
+Measured live 2026-12-16 on the one tenant whose master-agent daily feed carries this money:
+
+```
+  538  upgrade EVENT rows                                  (the sale; 485 unpriced, 53 NOT — see below)
+  330  upgrade PAYMENT rows worth $9,245.14, in 4 families:
+         upgrade commission          105 rows   $2,625.00
+         upgrade processing fee       54 rows   $1,350.00
+         financing processing fee     23 rows     $575.00
+         the FINANCING LADDER        148 rows   $4,695.14   month 1..5 + two unmonthed lines
+    0  order numbers in common between the event rows and the payment rows
+```
+
+**The intersection is ZERO**, which is the same structural fact §COMMCALC-131.2 measured for the
+activation ladder: the carrier books a trailing payment under its own, contemporaneous order number.
+So there is no join to make, the report answers *"what did we sell, and what did the carrier pay, in
+this month"*, and `GRAIN_NOTE` says on the screen that it must never be read as a per-sale
+settlement. `build` returns NO per-line key at all — a shape that cannot be mistaken for one.
+
+**The monthly ladder is the FINANCING tender, not the upgrade commission**, and that distinction is
+why the match is byte-exact: `ma_product_class`'s docstring already records that a `contains 'edge'`
+rule bills a handset model as a spiff. The live feed carries 30 rows of a handset whose MODEL NAME
+contains the ladder's word; not one is read as a payment.
+
+### §COMMCALC-133.4 Three nullable columns, and what each answers
+
+Nothing is backfilled and NULL means exactly what the absent column meant.
+
+| Column | On | Answers |
+|---|---|---|
+| `product_key` | `commcalc.ma_product_class` | which product of `carrier_product_catalog` (mig 1165) this class of money is about — the pick-list word, DEREFERENCED, never a second vocabulary |
+| `component_role` | `commcalc.ma_product_class` | `event` (lines of this class record a SALE) or `payment` (money the carrier PAID). A class with neither is not read at all, which is every pre-1166 row |
+| `ladder_month` | `commcalc.ma_product_class_map` | which month of a multi-month ladder THIS name pays. On the map row, not the class row, because the month varies per name while the family does not |
+
+Migration 1166 also seeds the two pick-list words the owner named FIRST in the 2026-12-15 ask and the
+§COMMCALC-130 seed did not carry — `activation` and `upgrade`. A word to PICK is a POLICY, so the
+house org holds it and a tenant's own row for the same key wins (the mig 207 `report_pull_map`
+inheritance shape); a catalog entry asserts nothing about any carrier.
+
+**★ THE CLASS VOCABULARY INHERITS AND THE MAPPINGS DO NOT**, and the two are different on purpose.
+The class list is a pick-list (a policy). The MAPPINGS are a tenant's own statement about its own
+feed and inherit NOTHING — another tenant's product names must never answer for this one (owner
+directive 2026-10-30). `router._ma_class_declarations` is the one fold of that, and the cross-tenant
+tests assert both halves: each shape produces its answer, and one tenant's declaration run over
+another's feed identifies NOT ONE ROW.
+
+### §COMMCALC-133.5 Why the check-off is its own relation, with the rejection written down
+
+Two homes were weighed:
+
+- **the appeal state machine** (`discrepancy_appeals`, migs 947 + 1060) — **REJECTED**. It answers
+  *"what are we DOING about this claim"*. The owner's checkbox answers *"has anybody LOOKED at this
+  line in the carrier portal, and did the customer actually pay"* — a PREREQUISITE to there being a
+  claim at all. It carries two answers an appeal state cannot (did the customer pay / do we qualify)
+  and an ANNUAL cadence that keeps a history rather than a latest value. Recording *"the customer
+  never paid, so nothing is owed"* as `appeal_denied` would say the carrier refused a claim nobody
+  made.
+- **`commcalc.line_payment_verification`** (mig 1166) — **CHOSEN**, keyed `(org_id, line_key,
+  as_of_period)` so the annual check keeps its history and an upsert refreshes one cycle without
+  erasing another. The appeal machine is untouched by this change.
+
+The actor is `app.core.acting_actor.caller_uid` through `router._caller_uid` — the ONE home, which
+resolves the REAL human even under "view as" (§CORE-79). A name typed by the client is never stored.
+
+**A recorded NO produces NO claim, with the reason, rather than a claim priced at zero.**
+`never_paid_months.claim_is_due` returns `(False, <sentence>)` for every shape of that: nobody has
+looked; we do not qualify; the customer did not pay; checked but neither question answered.
+
+### §COMMCALC-133.6 A month the feed has not reached is NOT a missing month
+
+Three states, and only one of them is a claim:
+
+```
+  paid          the residual report paid this line in that month of life (a NON-ZERO payout — the
+                residual report's own test; a ROW is tenure, not payment)
+  missing       the feed reached that month of life and paid nothing
+  not_yet_due   the feed has not reached it. NOT a claim, counted on its own, NEVER folded in
+```
+
+A line activated three months ago has no seventh month. Reporting one would invent six claims per
+line, on every line, forever — the absence-shaped defect §COMMCALC-22 already paid for. The window
+itself (`DEFAULT_LADDER`, the owner's "second to the 7 mo th") is a POLICY with a house default,
+overridable by a `commcalc.watchdog_rule` row like every other threshold in this family.
+
+**Pricing never returns 0.00.** A partly-declared ladder is priced as far as it is declared and the
+rest is NAMED; a ladder nothing is declared for carries `None`, sorts LAST, and says why in words.
+
+**The owner's own first question is MEASURED, not asserted.** *"are they a part of the 1179"* — no,
+and `never_paid_months.overlap` measures it on every run rather than printing a sentence somebody
+wrote once and nobody re-checked (the stale-prose defect OWNER INSTRUCTION 2026-12-09 names). The
+two verdicts are disjoint BY CONSTRUCTION: `_VERDICT_RULES` is ordered and `assess` breaks on the
+first match.
+
+### §COMMCALC-133.7 "Carrier problem or deliberate sale" — EVIDENCE, and the manager rules
+
+The owner asked an ACCUSATION question, and this platform has already paid for answering one of those
+automatically: §COMMCALC-53 records a `sales_leak` finding landing on an employee's own dashboard as
+though the rep had done something. So `residual_gap.pattern_evidence` produces FACTS and no verdict:
+
+- per finding, the signals the row's own evidence supports (`line_ended`, `never_confirmed_live`,
+  `ended_within_window`, `rep_cluster`, `store_cluster`, `carrier_wide`), each with its own sentence;
+- per POPULATION, whether the condition is SPREAD across salespeople — which is what a carrier-side
+  payment problem looks like — or concentrated, which is *"a reason to LOOK, not a finding against
+  anybody"* in the summary's own words. One rep with fourteen of them and one carrier paying nobody
+  look identical on a single row and completely different on a population.
+
+**★ A SIGNAL IS ONLY RAISED WHERE ITS EVIDENCE IS ON THE ROW.** A STORED finding read back off
+`commcalc.flags` does not carry the detector-time facts, and asserting "nothing confirms this line
+was ever live" about a row that never carried the field would be an accusation manufactured by a
+missing key. The clustering signals need only what every stored row has, which is why they still
+answer. Locked by `harness_residual_gap.py` §K, which also fails the build if any verdict field
+appears on a finding.
+
+The hub's pending list carries `drill` — `discrepancy_appeals.DRILL_FIELDS`, the pertinent details
+the row ACTUALLY carries, **absent rather than blank** when its table has no such column, because a
+reconciliation row and a detector finding do not carry the same facts and an empty cell invites a
+reader to conclude the value is empty.
+
+### §COMMCALC-133.8 The carrier's own claim columns — no second mapping table
+
+```
+  report_key    carrier_claim_export   (claim_export_layout.REPORT_KEY, registered in
+                                        column_mapping.TARGET_FIELDS so the wizard, the suggester and
+                                        the readiness matrix all serve it with NO new machinery)
+  carrier_id    whose layout this is — the column the inbound side already uses for exactly that
+  target_field  OUR canonical claim field (claim_export_layout.CLAIM_FIELDS — the ONE list)
+  source_header THE CARRIER'S OWN column heading, verbatim from their file
+  priority      the COLUMN ORDER in the exported file
+```
+
+A carrier column we hold NO value for cannot key on a `target_field` — so it is stored under
+`UNMAPPED_PREFIX + <heading>`, which keeps the key unique, is a DECLARED spelling rather than an
+accident, and renders as an empty column the surface NAMES. It is never dropped: the carrier laid that
+column out and their parser expects it.
+
+**No sample file has been supplied** — the owner was asked and has not sent one. So the upload slot
+ships beside `DEFAULT_LAYOUT` and **every surface says which of the two it is rendering**
+(`BASIS_DECLARED` / `BASIS_DEFAULT`). A default layout presented as the carrier's format is how a file
+is rejected at the other end with nobody able to say why. The default is allowed here because every
+heading in it is OUR OWN field name — not a tenant's vocabulary, which is what the 2026-10-30
+directive bans defaulting.
+
+An **unpriced claim exports BLANK, never 0.00**, and the count of those is stated before the file is
+sent: a zero in a carrier's amount column is a claim for nothing.
+
+### §COMMCALC-133.9 ★ FOUND IN LIVE DATA AND REPORTED, NOT FIXED
+
+1. **53 of the 538 upgrade SALE lines carry money of their own, +$823.32 — positive, i.e. charged to
+   us.** A sale line is a record that something was sold. Folding that into "what the carrier paid"
+   would overstate or understate the answer in opposite directions, so it is carried as its own figure
+   (`event_charges`), stated in words (`event_charge_note`), and never netted.
+2. **Only 2 of the 7 upgrade payment families are mapped at all** for that tenant, and one of them —
+   the financing processing fee — is mapped under a family that is not what it pays. The whole
+   month-1-to-5 ladder, the plain processing fee and the sale line itself are UNMAPPED. The report
+   therefore shows that tenant almost nothing until somebody declares them, which is the correct
+   behaviour and is said in words rather than shown as a zero.
+3. **Two residual flag types still have ZERO persisted rows** (§COMMCALC-132 reported this first): no
+   watchdog sweep has run since #949 merged, so every count in §COMMCALC-133.3 and the 1,179 / 803 were
+   measured by replaying the ladder, not read from `commcalc.flags`. The never-paid dashboard reads the
+   same evidence builder, so it answers today regardless — but the hub's overlap figure reads the
+   STORED findings and will say `0 / 0` until a sweep runs.
+4. **The two `commcalc.ma_payment_rule` Upgrade-exclusion rows** (priority 110 and 100,
+   "contract_type contains Upgrade → not_paid") hold ~206 activations off the claim list while the
+   carrier demonstrably pays upgrades. `raw_ma_commission.activation_type` for that tenant is only
+   `Add` / `New` and never `Upgrade`, so those rows are matching the POS/sales side. **They are DATA
+   and nothing here deletes or edits one.**
+5. **`sales_leak` does not read a carrier commission feed at all.** `sales_recon.sync_recon_flags`
+   compares the daily POS feed against the tenant's own month-end sales archive at `trans_id` grain —
+   23,151 live rows / $1,805,776.64, nothing after October 2026. §COMMCALC-131 ruled it INTO the
+   commission-discrepancy family on a description that does not match the code. **Its
+   `commission_discrepancy` property is deliberately UNCHANGED** — the owner has been asked and has not
+   answered. Also unchanged and reported: `sales_recon.ORG_ID` is a module-level house default reaching
+   `sync_recon_flags(org_id=ORG_ID)`.
+
+### §COMMCALC-133.10 Locked so it cannot un-wire
+
+| Lock | Fails the build when |
+|---|---|
+| `harness_product_pay_vs_event.py` (56) | a FEED column name, a carrier word or a sign multiplication appears in the module · a declaration stops being a REQUIRED argument · an org that declared nothing gets a zero instead of a sentence · a sale line's money is netted into what the carrier paid · a per-line key reaches the output · a proposal classifies money |
+| `harness_never_paid_months.py` (46) | a not-yet-due month is counted as missing · a claim prices 0.00 for an undeclared rate · an unpriced claim sorts ahead of a priced one · the module imports anything, so the rate home could only arrive as an argument · a check-off absence reads as a negative answer |
+| `harness_claim_export_layout.py` (29) | the claim-field list is copied instead of dereferenced · a sibling mapping table appears in `database/migrations/` · the unmapped prefix is spelled outside its one file · a default layout stops saying it is a default · an unpriced amount exports as 0.00 |
+| `harness_residual_gap.py` §J/§K (+22, 93 total) | a verdict goes back to gating on `line_live` · `ever_live` ever returns `False` · the widening stops being counted · a signal is raised from a key the row never carried · any verdict field appears on a finding |
+| `harness_relation_home_lock.py` A3 | `line_payment_verification` is not registered in `core/relation_home.SCHEMA_OF` |
+| `harness_db_resilience.py` I0 | the route count is not 1916 |
+| `frontend/tools/eslint-ratchet.mjs` | any new lint finding — the new component adds ZERO rows to `eslint_pending.txt` |
+
+Cross-tenant tests: `tests/unit/test_every_tenant_declares_its_own_upgrade_vocabulary.py` (11, four
+shapes including one that declares nothing and one that declares half) and
+`tests/unit/test_never_paid_months_is_checked_before_it_is_claimed.py` (13).
+
+### §COMMCALC-133.11 What was NOT built, and why
+
+- **No new page.** The owner asked for these *"in comm discrepancies dashboard"*, so they are
+  sections of `/commcalc/commission-discrepancy` — already in `rbac.ts`, `route-index.ts` and the
+  reports category. Nothing new to register there, and no second surface answering one question.
+- **No sweep change.** The two residual flags are still written by the Management Watchdog sweep. The
+  `ever_live` ruling changes WHICH lines that sweep raises; it does not add a second writer, a second
+  cron line or a second `source` on `commcalc.flags`.
+- **No backfill, and no figure moved.** Migration 1166 adds three nullable columns and one relation.
+  Nothing is written to any existing row, and no caller's arithmetic changes.
+- **The `sales_leak` ruling is untouched** — see §COMMCALC-133.9 item 5.
