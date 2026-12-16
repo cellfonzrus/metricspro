@@ -1183,6 +1183,67 @@ def section_attention():
     IH.PROVIDERS[:] = before   # never pollute the process-wide registry for other harnesses
 
 
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════
+# J — the drift guard: street_number / wrong_street_number
+#
+# WHY THIS SECTION EXISTS (found live 2026-12-16, house store B-3565). Once the owner's own address
+# list reached the roster, the sweep resolved "3565 Broadway, New York, NY 10031" to
+# "inside Key Beverage and Liquor, 6542 Broadway Ave, Cleveland, OH 44105, USA" — a real wireless
+# shop 460 miles away, whose 4.9 over 111 reviews was cached as this store's and printed on the
+# Reviews page. The guard that exists to refuse exactly that did not fire: it read the street
+# number at the START of the address, and Google had put a prose prefix ("inside <venue>, ") in
+# front of the street line, so the number was invisible to it and the comparison was skipped.
+#
+# THE CLASS: "the street number of an address" is not "the number the string starts with". A
+# formatted address is a COMMA-SEPARATED list of parts, and the street line is whichever part
+# begins with a number — not necessarily the first. A guard that cannot see a number cannot refuse
+# a mismatch, and this one fails OPEN, so blindness is indistinguishable from agreement.
+# ═══════════════════════════════════════════════════════════════════════════════════════════════
+def section_drift_guard():
+    print("\n-- J. street-number drift guard --")
+    sn, wrong = gr.street_number, gr.wrong_street_number
+
+    # J1-J4: the contract the guard already had, re-proved so the fix cannot regress it.
+    ok("J1 a plain street line still answers its leading number", sn("1115 Liberty Ave") == "1115")
+    ok("J2 a hyphenated Queens number is kept whole", sn("104-08 Lefferts Blvd") == "104-08")
+    ok("J3 a full postal address answers the STREET number, never the ZIP",
+       sn("1115 Liberty Ave, Brooklyn, NY 11208, USA") == "1115",
+       sn("1115 Liberty Ave, Brooklyn, NY 11208, USA"))
+    ok("J4 an address with no number at all answers nothing", sn("Cherry Hill Mall") == "")
+
+    # J5-J8: THE DEFECT. A prose prefix before the street line must not hide the number.
+    cleveland = "inside Key Beverage and Liquor, 6542 Broadway Ave, Cleveland, OH 44105, USA"
+    ok("J5 a venue prefix does not hide the street number", sn(cleveland) == "6542", sn(cleveland))
+    ok("J6 THE LIVE DEFECT: Manhattan's 3565 Broadway never accepts Cleveland's 6542 Broadway Ave",
+       wrong("3565 Broadway, New York, NY 10031", cleveland) is True)
+    ok("J7 a unit prefix does not hide the street number either",
+       sn("Unit A, 1710 W 4th St, Wilmington, DE 19805, USA") == "1710")
+    ok("J8 a floor prefix does not hide it", sn("2nd Floor, 509 Nostrand Ave, Brooklyn, NY") == "509")
+
+    # J9: a prefix that is ITSELF numeric must not be read as the street number. "Suite 200" names a
+    # unit, not a door, so the first part beginning with a bare number is still the street line.
+    ok("J9 a numbered suite before the street line is not read as the street number",
+       sn("Suite 200, 418 Uniondale Ave, Uniondale, NY 11553") == "418",
+       sn("Suite 200, 418 Uniondale Ave, Uniondale, NY 11553"))
+
+    # J10-J13: the guard still refuses what it always refused, and still permits agreement.
+    ok("J10 the neighbouring-business case the guard was written for still refuses",
+       wrong("1115 Liberty Ave", "WIRELESS WORLD, 113-03 Liberty Ave, Queens, NY") is True)
+    ok("J11 an exact agreement is permitted",
+       wrong("6507 Castor Avenue", "6507 Castor Ave, Philadelphia, PA 19149, USA") is False)
+    ok("J12 an agreement behind a venue prefix is permitted too",
+       wrong("3565 Broadway, New York, NY 10031",
+             "inside Lobby, 3565 Broadway, New York, NY 10031, USA") is False)
+    ok("J13 a number-less address on either side is left to the other checks (fails OPEN, by design)",
+       wrong("Cherry Hill Mall", "1 S 60th St, Philadelphia, PA") is False
+       and wrong("1 S 60th St", "Cherry Hill Mall, NJ") is False)
+
+    # J14: the real refusal the owner saw on B-60TH — a neighbouring door at the same street name.
+    ok("J14 B-60TH's neighbouring door is still refused",
+       wrong("1 S 60th St, Philadelphia, PA 19139", "11 S 60th St, Philadelphia, PA 19139, USA") is True)
+
+
 def main():
     section_pure()
     section_logic()
@@ -1190,6 +1251,7 @@ def main():
     section_router()
     section_phase15_router()
     section_attention()
+    section_drift_guard()
     print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
     if FAIL:
         print("\nFAILED:")

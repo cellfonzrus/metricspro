@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 
 import { colors, font, radius, spacing } from '@/theme'
 import type { FilterOptions } from '@/api/reports'
@@ -101,6 +101,12 @@ function MultiPick({ title, options, selected, onChange }: {
   title: string; options: Opt[]; selected: string[]; onChange: (next: string[]) => void
 }) {
   const [open, setOpen] = useState(false)
+  const { height } = useWindowDimensions()
+  // THE SHEET IS A FRACTION OF THE SCREEN, NOT A FIXED 360px (owner report 2026-12-16: "i cannot
+  // scroll or pull up all reps"). A tenant can have hundreds of reps, and a window eight rows deep on
+  // a modern phone made the list feel like it had no more in it. The list keeps the room the header
+  // and the Done button do not need, and never grows past three quarters of the screen.
+  const listMax = Math.max(240, Math.round(height * 0.75) - 140)
   const count = selected.length
   const toggle = (v: string) =>
     onChange(selected.includes(v) ? selected.filter((x) => x !== v) : [...selected, v])
@@ -118,10 +124,12 @@ function MultiPick({ title, options, selected, onChange }: {
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
           <Pressable style={styles.sheet} onPress={() => {}}>
             <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>{title}</Text>
+              <Text style={styles.sheetTitle}>
+                {title}{options.length ? ` · ${options.length}` : ''}
+              </Text>
               <Pressable onPress={() => onChange([])}><Text style={styles.clear}>Clear</Text></Pressable>
             </View>
-            <ScrollView style={{ maxHeight: 360 }}>
+            <ScrollView style={{ maxHeight: listMax }} keyboardShouldPersistTaps="handled">
               {options.length === 0 ? (
                 <Text style={styles.empty}>No options for your scope.</Text>
               ) : options.map((o) => {

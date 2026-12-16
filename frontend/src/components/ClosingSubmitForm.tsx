@@ -8,6 +8,7 @@ import { startTour } from '@/lib/tours'
 import { useReportLabels } from '@/lib/report-labels'
 import { useAuth } from '@/lib/auth-context'
 import { canPickAnyCloser, isPlatformAdmin } from '@/lib/rbac'
+import { visibleRoster } from '@/lib/roster-visibility'
 
 // Rep-facing in-app closing form — one row per rep per day. Posts to /closing/row (source='manual').
 // Money is captured by the 6 tender types that mirror the POS X-report (cash / credit / external CC /
@@ -94,7 +95,7 @@ function draftHasContent(d: Draft | null): boolean {
 // already fetched it, so the form knows BEFORE a rep fills anything in — the backend refuses a
 // submission for a feed-derived store, and letting someone count an envelope and type seven tender
 // figures only to be told that is a worse outcome than saying so up front.
-type StoreOpt = { sfid?: string; store_code?: string; store_address?: string; store_name?: string; market?: string; closing_source?: string }
+type StoreOpt = { sfid?: string; store_code?: string; store_address?: string; store_name?: string; market?: string; closing_source?: string; is_active?: boolean | null }
 type TenderDef = { tender_key: string; label?: string; recon_class?: string }
 type CountDef = { field_key: string; label?: string }
 // mig 1072 — the declared-metric catalog. `storage` is the HOME's own answer to "where does this
@@ -369,7 +370,13 @@ export default function ClosingSubmitForm({ defaultEmployeeName = '', onSubmitte
     } catch { /* OCR best-effort */ } finally { setOcrBusy(false) }
   }
 
-  useEffect(() => { apiCached('/api/v1/closing/stores', LOOKUP).then((s: StoreOpt[] | null) => setStores(s || [])).catch(() => {}) }, [])
+  // A CLOSED STORE IS NOT A CLOSING OPTION (owner directive 2026-12-16, index §CORE-94). The option
+  // list carries each store's state rather than hiding anything, because fifteen REPORT screens read
+  // the same list to filter past periods and a closed store's money must stay on those. The ENTRY
+  // form is the one surface that drops them, through the frontend home for the predicate — never a
+  // hand-rolled copy of the predicate. The server refuses the write as well: the form not offering a
+  // store is a convenience, not the control (house security checklist, item 3).
+  useEffect(() => { apiCached('/api/v1/closing/stores', LOOKUP).then((s: StoreOpt[] | null) => setStores(visibleRoster(s || [], false))).catch(() => {}) }, [])
   // Configured tenders (mig 111): render the tenant's own tender fields; null → the built-in 7 (static).
   // A company with its OWN list (`configured`) gets exactly its ACTIVE tenders — a switched-off tender never
   // reappears through the built-in fallback (index §29.9). No list at all → the built-in 7, as before.
