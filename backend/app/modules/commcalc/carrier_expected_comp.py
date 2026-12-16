@@ -78,6 +78,19 @@ STORE_LABELS = {
     STORE_LEGACY: "The unkeyed rate card this replaces (no carrier, no product)",
 }
 
+#: THE TABLE'S OWN KEY, in the migration's order, and the ONLY place it is written down. The upsert's
+#: on-conflict target is DERIVED from it (`ON_CONFLICT`) rather than spelled at the call site, so the
+#: key the router upserts on and the key the unique index enforces cannot drift apart — and no caller
+#: hand-writes a column list of this table. `harness_carrier_expected_comp.py` §D checks both the
+#: migration's index and the router against this tuple.
+KEY_FIELDS = ("org_id", "carrier_id", "product_key", "component_key", "plan_category",
+              "effective_date")
+ON_CONFLICT = ",".join(KEY_FIELDS)
+
+#: The availability declaration's key, same rule.
+AVAILABILITY_KEY_FIELDS = ("org_id", "carrier_id", "product_key")
+AVAILABILITY_ON_CONFLICT = ",".join(AVAILABILITY_KEY_FIELDS)
+
 #: The canonical row shape. A caller builds rows with `normalize_row`; nothing reads raw dicts.
 ROW_FIELDS = ("id", "carrier_id", "product_key", "component_key", "plan_category",
               "rate_type", "value", "duration_months", "effective_date", "notes", "store")

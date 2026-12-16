@@ -245,6 +245,19 @@ ck("D5 no module but the one home resolves from the legacy card",
 _router = open(os.path.join(HERE, "app", "modules", "commcalc", "router.py")).read()
 ck("D6 the router's expected-comp endpoints go through the one home",
    "carrier_expected_comp as cec" in _router or "import carrier_expected_comp" in _router)
+# THE TABLE'S KEY IS WRITTEN DOWN ONCE. An upsert that spells its own column list is a second
+# statement of the key, and the two drift the day the key grows a dimension.
+ck("D7 the upserts derive their on-conflict target from the one home's key tuple",
+   "on_conflict=cec.ON_CONFLICT" in _router
+   and "on_conflict=cec.AVAILABILITY_ON_CONFLICT" in _router)
+ck("D8 and no caller spells this table's column list",
+   cec.ON_CONFLICT not in _router and cec.AVAILABILITY_ON_CONFLICT not in _router)
+_mig_src = open(os.path.join(os.path.dirname(HERE), "database", "migrations",
+                             "1165_carrier_expected_comp.sql")).read()
+_idx = re.search(r"carrier_expected_comp_key[\s\S]*?\(([^)]*)\)", _mig_src)
+_idx_cols = tuple(c.strip() for c in (_idx.group(1) if _idx else "").replace("\n", " ").split(","))
+ck("D9 the migration's unique index enforces exactly that key, in that order",
+   _idx_cols == cec.KEY_FIELDS, "index=%r home=%r" % (_idx_cols, cec.KEY_FIELDS))
 
 
 # ── §E  the product vocabulary is reused, not re-spelled ────────────────────────────────────────
@@ -361,6 +374,8 @@ _bad = sum(1 for comp, cat, when in xprod(_components, _cats, AS_OF_DATES)
 ck("H1 a single moved rate would fail §B2", _bad > 0, "bad=%d" % _bad)
 _planted_eng = _eng.replace("cec.rate_value(", "_inlined_rate(")
 ck("H2 removing the dereference would fail §D1", "cec.rate_value(" not in _planted_eng)
+_planted_key = ("org_id", "carrier_id", "product_key", "component_key", "plan_category")
+ck("H2b a key that lost a dimension would fail §D9", _planted_key != cec.KEY_FIELDS)
 _planted_src = _prose_stripped + "\n_carrier = 'boost'\n"
 ck("H3 a carrier word reaching the one home would fail §E4",
    any(w in _planted_src.lower() for w in _FORBIDDEN))

@@ -28222,8 +28222,10 @@ def upsert_carrier_expected_comp(payload: dict, authorization: str = Header(defa
                                  "first."))
     row["org_id"] = org_id
     row["updated_by"] = _caller_uid(authorization)
+    # The on-conflict target is DERIVED from the one home's own key tuple, never spelled here: a
+    # column list written at a call site is a second statement of the table's key.
     client.schema("commcalc").table("carrier_expected_comp").upsert(
-        row, on_conflict="org_id,carrier_id,product_key,component_key,plan_category,effective_date"
+        row, on_conflict=cec.ON_CONFLICT
     ).execute()
     return {"status": "ok"}
 
@@ -28258,7 +28260,7 @@ def put_carrier_product_availability(payload: dict, authorization: str = Header(
         "is_available": bool(payload.get("is_available", True)),
         "notes": payload.get("notes"),
         "updated_by": _caller_uid(authorization),
-    }, on_conflict="org_id,carrier_id,product_key").execute())
+    }, on_conflict=cec.AVAILABILITY_ON_CONFLICT).execute())
     return {"status": "ok"}
 
 
