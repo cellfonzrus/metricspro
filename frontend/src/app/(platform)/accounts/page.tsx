@@ -801,8 +801,11 @@ function ScopeDrillDown({ row, period }: { row: ScopeRow; period: string }) {
                             {l.amount
                               ? ((l as { people_drill?: boolean }).people_drill
                                   ? <SalaryDrillLink period={period} label={String(l.label || 'Salary')}
-                                      store={path.length && path[path.length - 1].kind === 'store'
-                                        ? String(path[path.length - 1].key) : undefined}>
+                                      stores={(l as { drill_stores?: string[] }).drill_stores}
+                                      store={(l as { drill_stores?: string[] }).drill_stores
+                                        ? undefined
+                                        : (path.length && path[path.length - 1].kind === 'store'
+                                          ? String(path[path.length - 1].key) : undefined)}>
                                       {fmt(l.amount)}
                                     </SalaryDrillLink>
                                   : fmt(l.amount))

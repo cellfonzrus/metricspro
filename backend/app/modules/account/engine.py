@@ -122,6 +122,21 @@ def _assemble(inputs, journal_rows, spec, label_map, sections_def, scope, stores
         # vocabulary the books already book those lines from.
         if key in coa.PEOPLE_DRILL_LINES:
             row["people_drill"] = True
+            # ★ AND WHAT THE FIGURE IS A FIGURE *OF* ★ (§STOREOPS-21.7, owner report 2026-12-16:
+            # *"only the break up is required for the store it was clicked for"*). Saying WHICH
+            # lines drill was only half the answer: a statement read under a `store:` or `company:`
+            # scope renders that scope's own wages, and a drill-down that names no subject is asked
+            # about the whole estate — so the reader got everybody's pay for an answer about one
+            # store. `stores_in_scope` is the SAME set `_scoped` just summed the amount from, so the
+            # subject cannot disagree with the figure; it is not derivable from the line key, which
+            # is exactly why the page must be told rather than left to guess.
+            #
+            # CONSOLIDATED NAMES NOTHING, deliberately: `stores_in_scope is None` means "every
+            # store", which is the company drill the endpoint already serves when it is asked about
+            # no store. An EMPTY LIST would mean "these zero stores" — a different claim, and the
+            # one that would answer a company figure with nothing at all.
+            if stores_in_scope is not None:
+                row["drill_stores"] = sorted(stores_in_scope)
         lines_by_section[section].append(row)
 
     # fold in manual journal entries (match by label to a spec line, else append)

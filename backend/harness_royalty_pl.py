@@ -262,9 +262,18 @@ def without_store_detail(pay):
         # from `coa.PEOPLE_DRILL_LINES` alone, no amount or detail dollar passes through it, and
         # `harness_salary_parts_one_home.py` §G holds it to that one home. Dropped on EVERY scope,
         # consolidated included, because the flag is a property of the LINE and not of the slice.
+        # …AND THE FOURTH, its other half (§STOREOPS-21.7, 2026-12-16). The same labour line now also
+        # carries `drill_stores` — WHICH stores the figure is a figure of — because a drill-down that
+        # named no subject was answered for the whole estate while the line showed one store (the
+        # owner's report: *"only the break up is required for the store it was clicked for"*). It is
+        # the SCOPE the engine was already summing from (`stores_in_scope`), restated on the line so
+        # the page need not guess; no amount, detail dollar or ordering passes through it. Dropped
+        # here for the same reason the flag is: the oracle predates it, and a figure it cannot change
+        # must not be allowed to fail an identity about figures.
         for sec in st.get("sections") or []:
             for ln in sec.get("lines") or []:
                 ln.pop("people_drill", None)
+                ln.pop("drill_stores", None)
         if not str(scope).startswith("store:"):
             continue
         for sec in st.get("sections") or []:

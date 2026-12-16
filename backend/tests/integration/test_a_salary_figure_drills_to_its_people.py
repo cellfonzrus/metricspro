@@ -189,3 +189,64 @@ def test_a_period_with_no_year_is_refused_by_name_not_guessed(bad, monkeypatch):
     with pytest.raises(HTTPException) as e:
         AR.labour_breakdown(period=bad, store="B-1", authorization="x", org_id="o")
     assert e.value.status_code == 400
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════
+# §STOREOPS-21.7 — THE DRILL IS ABOUT THE FIGURE THAT WAS CLICKED, WHICH MAY BE SEVERAL STORES
+#
+# Owner report 2026-12-16: *"the salary break is giving the break up aof all salries , only the
+# break up is required for the store it was clicked for"*. A P&L narrowed to a market, or read
+# under a company scope, is ONE figure over SEVERAL stores — so the subject the page sends is a
+# SET, and a single `store=` could not express it. Red first: `stores` was not a parameter.
+# ═══════════════════════════════════════════════════════════════════════════════════════════════
+def _two_store_world(monkeypatch):
+    from app.modules.storeops import labour_parts as LP
+    parts = {}
+    LP.add(parts, "B-1", "e1", hours=10.0, amount=170.0, basis="clock")
+    LP.add(parts, "B-2", "e2", hours=20.0, amount=340.0, basis="clock")
+    LP.add(parts, "B-3", "e3", hours=30.0, amount=510.0, basis="clock")
+    stores = [{"store_code": "B-1", "hours": 10.0, "amount": 170.0},
+              {"store_code": "B-2", "hours": 20.0, "amount": 340.0},
+              {"store_code": "B-3", "hours": 30.0, "amount": 510.0}]
+    monkeypatch.setattr(AR, "_salary_breakdown_producer", lambda: _producer(stores, parts))
+    monkeypatch.setattr(AR, "_salary_breakdown_roster",
+                        lambda o, so=None: ({"e1": "One", "e2": "Two", "e3": "Three"},
+                                            {"e1": 17.0, "e2": 17.0, "e3": 17.0}, {}, {}))
+    monkeypatch.setattr(AR, "_salary_breakdown_code_for_key", lambda o, key, so=None: [key])
+    monkeypatch.setattr(report_gates, "can_view_report", lambda a, k: True)
+
+
+def test_a_figure_over_several_stores_is_explained_by_those_stores_and_no_others(monkeypatch):
+    _two_store_world(monkeypatch)
+    out = AR.labour_breakdown(period="2026-11", stores=["B-1", "B-2"],
+                              authorization="Bearer x", org_id="org-x")
+    assert {r["employee_id"] for r in out["rows"]} == {"e1", "e2"}
+    assert out["figure"] == {"hours": 30.0, "amount": 510.0}
+    assert out["store_codes"] == ["B-1", "B-2"]
+
+
+def test_one_store_passed_as_a_set_answers_exactly_as_the_single_store_does(monkeypatch):
+    _two_store_world(monkeypatch)
+    many = AR.labour_breakdown(period="2026-11", stores=["B-2"],
+                               authorization="Bearer x", org_id="org-x")
+    one = AR.labour_breakdown(period="2026-11", store="B-2",
+                              authorization="Bearer x", org_id="org-x")
+    assert many["rows"] == one["rows"]
+    assert many["figure"] == one["figure"] == {"hours": 20.0, "amount": 340.0}
+
+
+def test_asking_about_no_store_still_answers_for_the_whole_company(monkeypatch):
+    _two_store_world(monkeypatch)
+    out = AR.labour_breakdown(period="2026-11", authorization="Bearer x", org_id="org-x")
+    assert {r["employee_id"] for r in out["rows"]} == {"e1", "e2", "e3"}
+    assert out["figure"]["amount"] == 1020.0
+
+
+def test_a_blank_entry_in_the_set_is_not_a_request_for_every_store(monkeypatch):
+    """A page that sends `stores=` with an empty value must not silently widen to the estate —
+    that is the very defect this section fixes, arriving by another road."""
+    _two_store_world(monkeypatch)
+    out = AR.labour_breakdown(period="2026-11", stores=["B-1", "", "  "],
+                              authorization="Bearer x", org_id="org-x")
+    assert {r["employee_id"] for r in out["rows"]} == {"e1"}
+    assert out["figure"]["amount"] == 170.0

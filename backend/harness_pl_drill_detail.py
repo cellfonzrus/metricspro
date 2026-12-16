@@ -272,8 +272,21 @@ ok("D1 the aggregate of two store snapshots sums their drill rows",
 ok("D2 …and ties to the aggregated summary line",
    round(sum(line_of(agg, "store_opex")["detail"].values()), 2)
    == line_of(agg, "store_opex")["amount"] == 8711.11)
-ok("D3 a one-store filter equals that store's own scope, drill rows included",
-   SF.aggregate([SNAPS["store:" + S1]], "pl") == SNAPS["store:" + S1])
+# ★ ASKED THE WAY THE REAL CALLER ASKS IT ★ (§STOREOPS-21.7): `filtered_statement` always hands the
+# aggregate the stores its filter BOUND, because a labour figure now states which stores it is a
+# figure of. Comparing a filter of one store against that store's own scope WITHOUT passing the
+# subject would be comparing two different questions — and the equality is stronger with it, since
+# it now holds for the subject as well as for every figure and drill row.
+ok("D3 a one-store filter equals that store's own scope, drill rows and subject included",
+   SF.aggregate([SNAPS["store:" + S1]], "pl", drill_stores=[S1]) == SNAPS["store:" + S1])
+ok("D3b …and the subject is the store, on the labour line, both ways of arriving at it",
+   line_of(SNAPS["store:" + S1], "wages").get("drill_stores") == [S1]
+   and line_of(SF.aggregate([SNAPS["store:" + S1]], "pl", drill_stores=[S1]),
+               "wages").get("drill_stores") == [S1])
+ok("D3c a filter that bound TWO stores names both, and a labour figure is never explained "
+   "by a store outside it",
+   line_of(SF.aggregate([SNAPS["store:" + S1], SNAPS["store:" + S2]], "pl",
+                        drill_stores=[S2, S1]), "wages").get("drill_stores") == sorted([S1, S2]))
 ok("D4 the aggregate equals the scope assembled over the same stores, drill for drill",
    line_of(agg, "store_opex")["detail"] == line_of(assemble(inp, {S1, S2}, False),
                                                    "store_opex")["detail"])
