@@ -175,6 +175,7 @@ SCHEMA_OF = {
     "journal_entries": "commcalc",
     "kpi_actual": "commcalc",
     "ledger_sync_config": "commcalc",
+    "line_payment_verification": "commcalc",
     "ma_account_store_map": "commcalc",
     "ma_class_income_leg": "commcalc",
     "ma_class_wiring_config": "commcalc",
