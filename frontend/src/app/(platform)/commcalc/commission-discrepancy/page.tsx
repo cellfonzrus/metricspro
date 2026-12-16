@@ -56,7 +56,11 @@ type PendingSummary = {
   by_kind: Record<string, { count: number; amount: number }>
   concluded: Record<string, number>; inactive_count: number
 }
-type Evidence = { halves: Record<string, any>; notes: string[]; answered: boolean }
+// `halves` is the server's per-feed verdict: whether that half of the report could answer at all,
+// and how many findings or rows it carried. Typed rather than `any`, so the page cannot read a key
+// the endpoint does not publish.
+type EvidenceHalf = { shape?: string; answers?: boolean; findings?: number; rows?: number }
+type Evidence = { halves: Record<string, EvidenceHalf>; notes: string[]; answered: boolean }
 type Resp = {
   rows: Row[]; summary: Summary; appeals_ready: boolean
   pending?: PendingItem[]; pending_summary?: PendingSummary; evidence?: Evidence

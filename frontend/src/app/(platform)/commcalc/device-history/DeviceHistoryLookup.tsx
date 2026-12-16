@@ -16,7 +16,7 @@ import { useAuth } from '@/lib/auth-context'
 import { hasDataGrant } from '@/lib/rbac'
 import { usePosTerm } from '@/lib/report-labels'
 import ReportExportBar from '@/components/ReportExportBar'
-import { buildDeviceHistoryExport } from './deviceHistoryExport'
+import { buildDeviceHistoryExport, type FlagExportRow } from './deviceHistoryExport'
 
 const cell: React.CSSProperties = { padding: '6px 10px', borderTop: '1px solid var(--border)', fontSize: 13 }
 const cellR: React.CSSProperties = { ...cell, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
@@ -47,8 +47,14 @@ function AgingBadge({ bucket }: { bucket: any }) {
 // was found or nothing was permitted — a blank section reads as "this line is clean", which is the one
 // thing it must never say by accident. Amounts follow the same `device_commission` grant as the money
 // table; when it is absent the FINDING still shows and the figure does not.
-function FlagsSection({ flags }: { flags: any }) {
-  const rows: any[] = flags?.rows || []
+type FlagsBlock = {
+  count?: number; commission_discrepancy_count?: number; other_count?: number
+  amounts_visible?: boolean; commission_discrepancy_amount?: number | null
+  scoped?: boolean; note?: string; rows?: FlagExportRow[]
+}
+function FlagsSection({ flags }: { flags?: FlagsBlock }) {
+  const f: FlagsBlock = flags || {}
+  const rows: FlagExportRow[] = f.rows || []
   const sev = (s: string) => (
     s === 'CRITICAL' ? { bg: 'var(--c-bg-fde8e8)', fg: 'var(--c-fg-c81e1e)' }
       : s === 'HIGH' ? { bg: 'var(--c-bg-fff4e5)', fg: 'var(--c-fg-b45309)' }
@@ -57,17 +63,17 @@ function FlagsSection({ flags }: { flags: any }) {
     <div>
       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text2)', marginBottom: 4 }}>
         Commission discrepancy &amp; other findings
-        {flags?.commission_discrepancy_count > 0 && (
+        {(f.commission_discrepancy_count || 0) > 0 && (
           <span style={{ fontWeight: 500, color: 'var(--text3)' }}>
-            {' '}· {flags.commission_discrepancy_count} commission discrepancy
-            {flags.amounts_visible && flags.commission_discrepancy_amount != null
-              ? ` · ${fmt(flags.commission_discrepancy_amount)}` : ''}
-            {flags.other_count > 0 ? ` · ${flags.other_count} other` : ''}
+            {' '}· {f.commission_discrepancy_count} commission discrepancy
+            {f.amounts_visible && f.commission_discrepancy_amount != null
+              ? ` · ${fmt(f.commission_discrepancy_amount)}` : ''}
+            {(f.other_count || 0) > 0 ? ` · ${f.other_count} other` : ''}
           </span>
         )}
       </div>
       {rows.length === 0 ? (
-        <div style={{ fontSize: 13, color: 'var(--text3)' }}>ⓘ {flags?.note}</div>
+        <div style={{ fontSize: 13, color: 'var(--text3)' }}>ⓘ {f.note}</div>
       ) : (
         <>
           <div style={{ overflowX: 'auto' }}>
@@ -76,7 +82,7 @@ function FlagsSection({ flags }: { flags: any }) {
                 {rows.map((r, i) => (
                   <tr key={r.id || i}>
                     <td style={{ ...cell, width: 96 }}>
-                      <span style={{ ...sev(r.severity), borderRadius: 6, padding: '2px 7px', fontSize: 11, fontWeight: 700 }}>
+                      <span style={{ ...sev(r.severity || ''), borderRadius: 6, padding: '2px 7px', fontSize: 11, fontWeight: 700 }}>
                         {r.severity || '—'}
                       </span>
                     </td>
@@ -97,7 +103,7 @@ function FlagsSection({ flags }: { flags: any }) {
             </table>
           </div>
           <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4 }}>
-            ⓘ {flags?.note}{' '}
+            ⓘ {f.note}{' '}
             <a href="/commcalc/commission-discrepancy" style={{ color: 'var(--accent)' }}>Appeals are worked on Commission Discrepancy.</a>
           </div>
         </>

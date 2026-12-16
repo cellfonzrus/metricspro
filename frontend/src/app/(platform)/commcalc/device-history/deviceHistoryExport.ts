@@ -12,6 +12,15 @@
 import { type ExportColumn } from '@/lib/export'
 
 export type ExportSheet = { name: string; columns: ExportColumn[]; rows: any[] }
+
+// One finding as the server hands it over (device_history.build_flags_block). `amount` is null
+// whenever the caller does not hold the `device_commission` grant — the backend blanks it, so there
+// is nothing here for an export to leak.
+export type FlagExportRow = {
+  id?: string; flag_type?: string; type_label?: string; is_commission_discrepancy?: boolean
+  severity?: string; period?: string; status?: string; appeal_status?: string
+  store?: string; rep?: string; description?: string; amount?: number | null
+}
 export type DeviceHistoryExport = { title: string; filename: string; sheets: ExportSheet[] }
 
 const kv: ExportColumn[] = [
@@ -74,20 +83,20 @@ export function buildDeviceHistorySheets(res: any): ExportSheet[] {
     sheets.push({
       name: 'Findings',
       columns: [
-        { header: 'Severity', get: (r: any) => r.severity || '' },
-        { header: 'Finding', get: (r: any) => r.type_label || '' },
-        { header: 'Commission discrepancy', get: (r: any) => (r.is_commission_discrepancy ? 'Yes' : 'No') },
-        { header: 'Period', get: (r: any) => r.period || '' },
-        { header: 'Store', get: (r: any) => r.store || '' },
-        { header: 'Rep', get: (r: any) => r.rep || '' },
-        { header: 'Row status', get: (r: any) => r.status || '' },
-        { header: 'Appeal', get: (r: any) => r.appeal_status || 'no appeal yet' },
-        { header: 'Amount', money: true, get: (r: any) => r.amount },
-        { header: 'Detail', get: (r: any) => r.description || '' },
+        { header: 'Severity', get: (r: FlagExportRow) => r.severity || '' },
+        { header: 'Finding', get: (r: FlagExportRow) => r.type_label || '' },
+        { header: 'Commission discrepancy', get: (r: FlagExportRow) => (r.is_commission_discrepancy ? 'Yes' : 'No') },
+        { header: 'Period', get: (r: FlagExportRow) => r.period || '' },
+        { header: 'Store', get: (r: FlagExportRow) => r.store || '' },
+        { header: 'Rep', get: (r: FlagExportRow) => r.rep || '' },
+        { header: 'Row status', get: (r: FlagExportRow) => r.status || '' },
+        { header: 'Appeal', get: (r: FlagExportRow) => r.appeal_status || 'no appeal yet' },
+        { header: 'Amount', money: true, get: (r: FlagExportRow) => r.amount },
+        { header: 'Detail', get: (r: FlagExportRow) => r.description || '' },
       ],
       // The server's own sentence rides as a row, so a file with no findings still SAYS whether
       // nothing was found or nothing was permitted (never a blank sheet read as "clean").
-      rows: (fl.rows || []).length ? fl.rows : [{ type_label: fl.note || '' }],
+      rows: ((fl.rows || []).length ? fl.rows : [{ type_label: fl.note || '' }]) as FlagExportRow[],
     })
   }
 
