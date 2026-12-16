@@ -59,7 +59,37 @@ export function buildDeviceHistorySheets(res: any): ExportSheet[] {
     { k: 'Months active', v: t.months_active != null ? `${t.months_active} (${t.basis || 'residual months'})` : '—' },
     { k: 'Last seen', v: t.last_seen_period || '—' },
   ]
+  info.push({ k: 'Carrier last reported the line as',
+              v: res.line_status ? `${res.line_status.status} (${res.line_status.period})` : '—' })
   const sheets: ExportSheet[] = [{ name: 'Device & tenure', columns: kv, rows: info }]
+
+  // ── Findings sheet (owner ask 2026-12-15) — UNGATED ROWS, GATED FIGURES ──
+  // The findings themselves are already audience-scoped by the server (a rep's own, a manager's span,
+  // an admin's all), so what reaches the browser is what this caller may read and the export carries
+  // exactly that. The AMOUNT is a separate question: the backend blanks it unless the caller holds the
+  // `device_commission` grant, so a non-granted export cannot leak a figure — there is none in `res`.
+  // The label is `type_label`, stamped by `flag_registry.decorate`; nothing here composes one.
+  const fl = res.flags || {}
+  if ((fl.rows || []).length || fl.note) {
+    sheets.push({
+      name: 'Findings',
+      columns: [
+        { header: 'Severity', get: (r: any) => r.severity || '' },
+        { header: 'Finding', get: (r: any) => r.type_label || '' },
+        { header: 'Commission discrepancy', get: (r: any) => (r.is_commission_discrepancy ? 'Yes' : 'No') },
+        { header: 'Period', get: (r: any) => r.period || '' },
+        { header: 'Store', get: (r: any) => r.store || '' },
+        { header: 'Rep', get: (r: any) => r.rep || '' },
+        { header: 'Row status', get: (r: any) => r.status || '' },
+        { header: 'Appeal', get: (r: any) => r.appeal_status || 'no appeal yet' },
+        { header: 'Amount', money: true, get: (r: any) => r.amount },
+        { header: 'Detail', get: (r: any) => r.description || '' },
+      ],
+      // The server's own sentence rides as a row, so a file with no findings still SAYS whether
+      // nothing was found or nothing was permitted (never a blank sheet read as "clean").
+      rows: (fl.rows || []).length ? fl.rows : [{ type_label: fl.note || '' }],
+    })
+  }
 
   // ── Sheets 2+3: GATED money rows — present ONLY when the backend granted them ──
   if (res.commission_visible && res.money) {

@@ -34,6 +34,78 @@ function AgingBadge({ bucket }: { bucket: any }) {
   )
 }
 
+// ── THE FINDINGS AGAINST THIS NUMBER / THIS DEVICE (owner ask 2026-12-15) ─────────────────────────
+// *"All of these need to get updated in thr phone number and imei device history when pulling up thr
+// device history"*. One block serves both halves of the ask because the backend probes `commcalc.flags`
+// on its device key AND its number key — the phone lookup and the IMEI lookup are not two searches.
+//
+// ★ THE WORDS ARE THE REGISTRY'S AND THIS FILE HOLDS NO LABELLING RULE. `type_label` is stamped by
+// `flag_registry.decorate` on the server (§COMMCALC-131); nothing here prettifies a `flag_type`, and
+// `harness_flag_label_one_home.py` fails the build if that comes back.
+//
+// ★ WHAT IS ABSENT IS NAMED. An empty block carries the server's own sentence saying whether nothing
+// was found or nothing was permitted — a blank section reads as "this line is clean", which is the one
+// thing it must never say by accident. Amounts follow the same `device_commission` grant as the money
+// table; when it is absent the FINDING still shows and the figure does not.
+function FlagsSection({ flags }: { flags: any }) {
+  const rows: any[] = flags?.rows || []
+  const sev = (s: string) => (
+    s === 'CRITICAL' ? { bg: 'var(--c-bg-fde8e8)', fg: 'var(--c-fg-c81e1e)' }
+      : s === 'HIGH' ? { bg: 'var(--c-bg-fff4e5)', fg: 'var(--c-fg-b45309)' }
+        : { bg: 'var(--surface2)', fg: 'var(--text2)' })
+  return (
+    <div>
+      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text2)', marginBottom: 4 }}>
+        Commission discrepancy &amp; other findings
+        {flags?.commission_discrepancy_count > 0 && (
+          <span style={{ fontWeight: 500, color: 'var(--text3)' }}>
+            {' '}· {flags.commission_discrepancy_count} commission discrepancy
+            {flags.amounts_visible && flags.commission_discrepancy_amount != null
+              ? ` · ${fmt(flags.commission_discrepancy_amount)}` : ''}
+            {flags.other_count > 0 ? ` · ${flags.other_count} other` : ''}
+          </span>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <div style={{ fontSize: 13, color: 'var(--text3)' }}>ⓘ {flags?.note}</div>
+      ) : (
+        <>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={r.id || i}>
+                    <td style={{ ...cell, width: 96 }}>
+                      <span style={{ ...sev(r.severity), borderRadius: 6, padding: '2px 7px', fontSize: 11, fontWeight: 700 }}>
+                        {r.severity || '—'}
+                      </span>
+                    </td>
+                    <td style={cell}>
+                      {/* the registry's own words — never composed here */}
+                      <div style={{ fontWeight: 600 }}>{r.type_label}</div>
+                      {r.description && <div style={{ fontSize: 11, color: 'var(--text3)' }}>{r.description}</div>}
+                      <div style={{ fontSize: 11, color: 'var(--text3)' }}>
+                        {[r.period, r.store, r.rep].filter(Boolean).join(' · ')}
+                        {r.status && r.status !== 'open' ? ` · ${r.status}` : ''}
+                        {r.appeal_status ? ` · appeal: ${r.appeal_status}` : ''}
+                      </div>
+                    </td>
+                    <td style={cellR}>{r.amount != null ? fmt(r.amount) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4 }}>
+            ⓘ {flags?.note}{' '}
+            <a href="/commcalc/commission-discrepancy" style={{ color: 'var(--accent)' }}>Appeals are worked on Commission Discrepancy.</a>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 // MA-fed (Total / VidaPay) money section. raw_ma_commission carries per-IMEI-per-period money: M1–M6
 // spiffs, rebate, equipment margins, plan MRC (informational) + line status. Amounts arrive already
 // paid-to-dealer normalized from the backend (negative=payout → shown positive). Multiple rows per
@@ -262,6 +334,9 @@ export default function DeviceHistoryLookup() {
               )}
             </div>
 
+            {/* FINDINGS — the commission-discrepancy flags against this number / device. */}
+            <FlagsSection flags={res.flags} />
+
             {/* AGING & PURCHASE — inventory aging trail + OUR cost. Ungated: reps may see the price
                 (owner directive 2026-07-17). Honest empty states — never a fake zero. */}
             {(res.purchase_price || res.aging) && (
@@ -330,6 +405,16 @@ export default function DeviceHistoryLookup() {
                     <div><div style={{ fontSize: 11, color: 'var(--text3)' }}>Last seen</div><div style={{ fontSize: 18, fontWeight: 700 }}>{res.tenure.last_seen_period}</div></div>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 6 }}>{res.tenure.note}</div>
+                  {/* WHAT THE CARRIER LAST SAID, verbatim. `subscriber_status` was read by the
+                      backend and shown nowhere; a finding saying the carrier stopped paying, beside a
+                      tenure block that never said the line was dead, read as a contradiction. The word
+                      is the carrier's and is interpreted NOWHERE — judging it needs the tenant's own
+                      declared status vocabulary, which this lookup has not been given. */}
+                  {res.line_status && (
+                    <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }}>
+                      Carrier last reported this line as <b>{res.line_status.status}</b> in {res.line_status.period} (the carrier&apos;s own word, shown as reported).
+                    </div>
+                  )}
                 </>
               ) : (
                 <div style={{ fontSize: 13, color: 'var(--text3)' }}>{res.tenure?.note || 'No residual history on file.'}</div>

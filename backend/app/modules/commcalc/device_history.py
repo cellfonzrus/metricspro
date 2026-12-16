@@ -711,6 +711,141 @@ def build_ma_money_table(commission_rows, carrier_label=None):
     }
 
 
+# ═══ THE FINDINGS AGAINST THIS NUMBER / THIS DEVICE (owner ask 2026-12-15) ════════════════════════
+#
+# OWNER ASK, verbatim: *"All of these need to get updated in thr phone number and imei device history
+# when pulling up thr device history"* — said of the commission-discrepancy findings.
+#
+# ★ PHONE NUMBER AND IMEI ARE NOT TWO SEARCHES, AND THAT IS WHY ONE BLOCK ANSWERS BOTH. `detect_shape`
+# is a LABEL HINT; `query_candidates` builds every spelling and the router probes each table on BOTH
+# its device key and its number key. `commcalc.flags` already carries `mdn` and `imei` (plus
+# `subscriber_id` / `source_ref` — `flag_persist.ident_of`'s own ladder), so the findings join on the
+# keys this lookup already uses and NO new capture path exists.
+#
+# ★ THE LABEL AND THE RULING ARE THE REGISTRY'S. Rows must arrive DECORATED
+# (`flag_registry.decorate`, §COMMCALC-131) and this builder reads `type_label` /
+# `is_commission_discrepancy` rather than re-spelling either. An undecorated row RAISES: a surface
+# that stopped dereferencing the one home must fail loudly, not print a plausible label of its own.
+#
+# ★ THE DOLLARS ARE GATED AND THE ROWS ARE AUDIENCE-SCOPED, and those are two different facts.
+# WHICH findings a caller may see is the platform's existing audience resolution (a rep sees their own,
+# a manager their span, an admin all) — applied by the router, never re-decided here. WHETHER the
+# figures are shown is the `device_commission` grant that already gates the money table, so this
+# block cannot become a side door around it. `show_amounts` is therefore REQUIRED: a caller that has
+# not resolved the grant cannot get a figure out of here by forgetting to ask.
+
+
+def flag_block_note(count, *, show_amounts, scoped):
+    """PURE. The sentence that rides the findings block, so an EMPTY block is never read as
+    'this line is clean'. Absence of a finding and absence of permission are different facts and
+    this says which one the reader is looking at."""
+    bits = []
+    if count:
+        bits.append("Findings shown are the ones in your own view."
+                    if scoped else "Every finding recorded against this line or device.")
+    else:
+        bits.append("No commission-discrepancy finding is recorded against this line or device "
+                    "in your view." if scoped else
+                    "No commission-discrepancy finding is recorded against this line or device.")
+    if not show_amounts:
+        bits.append("Amounts are restricted \u2014 they need the 'device_commission' data grant.")
+    return " ".join(bits)
+
+
+def build_flags_block(flag_rows, *, show_amounts, scoped=False):
+    """PURE. The device-history FINDINGS block: what has been flagged against this number/device.
+
+    `flag_rows` are DECORATED `commcalc.flags` rows the router has already audience-scoped and
+    key-matched. `show_amounts` is the resolved `device_commission` grant and is REQUIRED (see the
+    note above). `scoped` says whether an audience filter was applied, so the note can be honest
+    about it WITHOUT naming how many rows it hid \u2014 a count of another rep's findings is itself the
+    leak this block is gated to prevent.
+
+    Commission discrepancy comes FIRST and is counted separately, because that is the owner's own
+    heading; other registered findings on the same line still show, under their own count, rather
+    than being hidden by a report that was asked about one family of them.
+    """
+    rows = []
+    for r in flag_rows or ():
+        if not isinstance(r, dict):
+            continue
+        if "is_commission_discrepancy" not in r:
+            raise ValueError(
+                "a flags row reached the device-history block without flag_registry.decorate \u2014 the "
+                "label and the commission-discrepancy ruling are the registry's one home and must be "
+                "dereferenced, never re-spelled")
+        amt = r.get("amount")
+        try:
+            amt = None if amt in (None, "") else round(float(amt), 2)
+        except (TypeError, ValueError):
+            amt = None
+        rows.append({
+            "id": str(r.get("id") or ""),
+            "flag_type": r.get("flag_type") or "",
+            "type_label": r.get("type_label") or "",
+            "is_commission_discrepancy": bool(r.get("is_commission_discrepancy")),
+            "severity": r.get("severity") or "",
+            "area": r.get("area") or "",
+            "period": canon_display_period(r.get("period")),
+            "status": r.get("status") or "",
+            "appeal_status": r.get("appeal_status") or "",
+            "store": (r.get("store_address") or r.get("store_code") or "") or "",
+            "rep": r.get("epay_salesperson") or "",
+            "description": r.get("description") or "",
+            "amount": (amt if show_amounts else None),
+            "mdn": r.get("mdn") or "",
+            "imei": r.get("imei") or "",
+        })
+    rows.sort(key=lambda x: (not x["is_commission_discrepancy"],
+                             period_sort_key(x["period"]) * -1, x["type_label"]))
+    cd = [x for x in rows if x["is_commission_discrepancy"]]
+    total = None
+    if show_amounts:
+        total = round(sum(x["amount"] or 0.0 for x in cd), 2)
+    return {
+        "count": len(rows),
+        "commission_discrepancy_count": len(cd),
+        "other_count": len(rows) - len(cd),
+        "amounts_visible": bool(show_amounts),
+        "commission_discrepancy_amount": total,
+        "scoped": bool(scoped),
+        "rows": rows,
+        "note": flag_block_note(len(rows), show_amounts=show_amounts, scoped=scoped),
+    }
+
+
+# ── WHAT THE CARRIER LAST SAID ABOUT THIS LINE (the contradiction this block had to stop) ───────────
+# `raw_mi.subscriber_status` has been READ by the device-history handler since the widget shipped and
+# USED BY NOTHING. With findings on the screen that is no longer merely untidy: a finding saying the
+# carrier stopped paying, beside a tenure block that never says the line is dead, reads as a
+# contradiction the reader has to resolve on their own.
+#
+# ★ IT IS REPORTED VERBATIM AND NEVER INTERPRETED. A status WORD is a tenant's vocabulary, which the
+# 2026-10-30 directive forbids defaulting to house words \u2014 `residual_gap.live_statuses` ships EMPTY
+# for exactly that reason. So this returns the carrier's own string and the month it was said in, and
+# decides nothing about whether the line is live. The one home for that judgement is
+# `residual_gap.line_live`, which needs the tenant's declaration this lookup has not been given.
+
+
+def latest_reported_status(mi_rows, status_key="subscriber_status"):
+    """PURE. The status the residual feed last reported for this line, and the period it said it in.
+
+    Returns None when the feed carries no status for the line at all \u2014 absent and 'active' are not
+    the same statement and this must never collapse them.
+    """
+    best = None
+    for r in mi_rows or ():
+        if not isinstance(r, dict):
+            continue
+        st = str(r.get(status_key) or "").strip()
+        if not st:
+            continue
+        k = period_sort_key(r.get("period"))
+        if best is None or k >= best[0]:
+            best = (k, {"status": st, "period": canon_display_period(r.get("period"))})
+    return best[1] if best else None
+
+
 def carrier_response_fields(carrier_mode):
     """The EXTRA top-level device-history response fields for a given carrier_mode. Boost → {} so the
     Boost payload key-set is BYTE-IDENTICAL to the pre-carrier-aware shape (the owner constraint: Boost

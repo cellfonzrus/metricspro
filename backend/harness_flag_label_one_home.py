@@ -91,6 +91,20 @@ SURFACES = (
     (os.path.join(FRONT, "app", "(platform)", "watchdog", "[area]", "page.tsx"),
      ("type_label",),
      (r"flag_type[^\n]{0,30}\.replace\(/_/g",)),
+    # ── Added 2026-12-16 (§COMMCALC-132). The findings now also reach the device-history lookup and
+    #    the Commission Discrepancy hub, which is three more places a label could be re-spelled.
+    (os.path.join(FRONT, "app", "(platform)", "commcalc", "device-history", "DeviceHistoryLookup.tsx"),
+     ("r.type_label",),
+     (r"flag_type[^\n]{0,30}\.replace\(/_/g",)),
+    (os.path.join(FRONT, "app", "(platform)", "commcalc", "device-history", "deviceHistoryExport.ts"),
+     ("r.type_label",),
+     (r"flag_type[^\n]{0,30}\.replace\(/_/g",)),
+    # The hub prints `finding`, which the SERVER derives from `type_label` in
+    # `discrepancy_appeals.flag_item` — the dereference is one hop away and the page holds no rule of
+    # its own, which is what `forbid` asserts here.
+    (os.path.join(FRONT, "app", "(platform)", "commcalc", "commission-discrepancy", "page.tsx"),
+     ("r.finding",),
+     (r"flag_type[^\n]{0,30}\.replace\(/_/g", r"type_label.*\.replace\(")),
 )
 
 print("\nA. EVERY LABEL SURFACE DEREFERENCES THE ONE HOME")
@@ -190,7 +204,7 @@ print("\nF. THE SCANS STILL MATCH SOMETHING")
 # A guard whose pattern has rotted passes vacuously — the defect `harness_activation_bucketing.py`
 # taught this repo (RED on main for three weeks against a function that no longer existed).
 check("the surface table is not empty and every path resolved",
-      len(SURFACES) == 7 and all(os.path.exists(p) for p, _n, _f in SURFACES))
+      len(SURFACES) == 10 and all(os.path.exists(p) for p, _n, _f in SURFACES))
 rendered = 0
 for root, _dirs, files in os.walk(FRONT):
     for fn in files:
@@ -201,6 +215,15 @@ for root, _dirs, files in os.walk(FRONT):
             rendered += 1
             check(f"no undeclared surface prettifies a flag_type: {fn}", False, os.path.join(root, fn))
 check("the frontend sweep found no self-labelling surface at all", rendered == 0)
+# THE ONE HOP THE HUB PAGE RELIES ON. Its `finding` column is only a dereference while
+# `discrepancy_appeals.flag_item` reads the stamped `type_label` and REFUSES an undecorated row; if
+# it ever composed a label of its own, the page would be self-labelling by proxy (§COMMCALC-132).
+_da_src = read(os.path.join(APP, "commcalc", "discrepancy_appeals.py"))
+check("the pending fold reads the stamped label and refuses an undecorated row",
+      'row.get("type_label")' in _da_src and "is_commission_discrepancy" in _da_src
+      and "raise ValueError(" in _da_src)
+check("...and it re-spells no label of its own",
+      not re.search(r'"Commission discrepancy', _da_src))
 
 print("\nCONTROL — every rule above can go RED")
 check("control: a missing needle fails rule A",
