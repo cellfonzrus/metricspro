@@ -42,6 +42,7 @@ PURE: no I/O, no framework import. The router turns a `Refusal` into the HTTP er
 REFUSED_COLUMNS = ("refused", "refusal_code", "refusal_detail")
 
 from . import closing_source as _closing_source
+from app.modules.core import store_open_for_entry as _store_open
 
 #: Codes whose SENTENCE is owned by ANOTHER registry; only the HTTP status is declared here. The
 #: router MUST pass that registry's own text as `message=` — retyping it here would be the second
@@ -50,6 +51,7 @@ from . import closing_source as _closing_source
 #: exactly one place the words exist. Locked by harness_closing_submit_refusal §A/§H.
 DELEGATED_MESSAGE = {
     "closing_source_not_rep": "closing.closing_source.refusal_message",
+    "store_closed": "core.store_open_for_entry.refusal_message",
 }
 
 #: code -> (http_status, the sentence the submitter reads)
@@ -97,6 +99,11 @@ REFUSALS = {
     # (owner 2026-10-02, mig 1035 — `closing/closing_source`). DELEGATED: the words are that
     # module's, dereferenced, so the two registries can never drift apart.
     "closing_source_not_rep": (409, _closing_source.refusal_message(None)),
+    # The store is CLOSED, so it takes no new closing or expense (owner directive 2026-12-16,
+    # index §CORE-94). DELEGATED: the words are `core/store_open_for_entry`'s, dereferenced, so the
+    # closing form and the expense endpoint cannot drift apart on what a closure means. 409 rather
+    # than 403: nothing is wrong with the person or their permission — the store's state is.
+    "store_closed": (409, _store_open.refusal_message(None)),
 }
 
 

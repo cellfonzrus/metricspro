@@ -52,6 +52,7 @@ from . import submit_refusal as _refusal
 from . import dedup_key as _dedup
 from . import unfinished_day as _unfinished
 from . import closing_source as _closing_src
+from app.modules.core import store_open_for_entry as _store_open
 from . import closing_grain as _grain_src
 from app.modules.account.store_identity import fold_accents as _sid_fold  # noqa: E402
 from app.modules.account import store_identity as _store_identity  # noqa: E402
@@ -796,8 +797,13 @@ def closing_stores(org_id: str = ORG_ID):
     client = sb()
     sm = (client.schema("commcalc").table("store_mapping")
           .select("salesforce_id,store_code,store_address").eq("org_id", org_id).execute().data) or []
+    # `is_active` rides along so every surface can SAY what a store's state is (owner directive
+    # 2026-12-16, index §CORE-94). No option is REMOVED here: fifteen report screens read this list
+    # to filter PAST periods, and dropping a closed store would take its money off those reports —
+    # the §ACCOUNT-04 mistake from the other direction. The ENTRY form drops them (its own rule,
+    # from the same fact), and the write endpoints refuse them whatever the browser sends.
     stores = _overlay_canonical_market(client, org_id,
-             (client.schema("storeops").table("stores").select("store_code,address,market").eq("org_id", org_id).execute().data) or [])
+             (client.schema("storeops").table("stores").select("store_code,address,market,is_active").eq("org_id", org_id).execute().data) or [])
     mkt = {s.get("store_code"): s.get("market") for s in stores if s.get("store_code")}
     addr = {s.get("store_code"): s.get("address") for s in stores if s.get("store_code")}
     canonical = {c for c in ((s.get("store_code") or "").strip() for s in stores) if c}
@@ -863,6 +869,14 @@ def closing_stores(org_id: str = ORG_ID):
     _srcmap = _closing_source_map(client, org_id, [str(r.get("store_code") or "") for r in out])
     for r in out:
         r["closing_source"] = _srcmap.get(str(r.get("store_code") or ""), _closing_src.HOUSE_DEFAULT)
+
+    # ── IS THIS STORE STILL OPEN (owner directive 2026-12-16, index §CORE-94). Stamped, not
+    #    filtered: see the note on the roster read above. Off the ONE home, from a SINGLE roster read
+    #    for the whole list, and an option the roster does not hold reads OPEN — unknown is not
+    #    closed, that module's own posture. ──
+    _openmap = _store_open.open_index(client, org_id)
+    for r in out:
+        r["is_active"] = _store_open.refusal_for(r.get("store_code"), _openmap) is None
 
     out.sort(key=lambda s: str(s.get("store_address") or ""))
     return out
@@ -2350,6 +2364,18 @@ async def create_row(payload: dict, org_id: str = ORG_ID, authorization: str = H
         _refuse(client, org_id, d, body, "closing_source_not_rep",
                 detail=f"store {str(body.get('store_code') or '')[:40]!r} takes its closing from the feed",
                 message=_closing_src.refusal_message(body.get("store_code")))
+    # ── IS THIS STORE STILL OPEN FOR ENTRY (owner directive 2026-12-16, index §CORE-94) ──────────
+    #    A closed store keeps its commission and its past months in full; what stops is NEW entry.
+    #    One home, dereferenced — `core/store_open_for_entry`, which is §CORE-45's predicate plus the
+    #    sentence that follows from it. UNKNOWN and UNREADABLE both PERMIT (that module's two stated
+    #    postures), so this can never shut a door it cannot ask about. Checked after identity and
+    #    after the source, because asking it needs a store code.
+    _closed_why = _store_open.refusal_for(body.get("store_code"),
+                                          _store_open.open_index(client, org_id))
+    if _closed_why:
+        _refuse(client, org_id, d, body, "store_closed",
+                detail=f"store {str(body.get('store_code') or '')[:40]!r} is closed on the roster",
+                message=_closed_why)
     # Robustness (owner-reported 2026-08-19 — Ali "Cellfonz ru ma" + Rashika "Cellfonz r us": the
     # envelope photo wasn't accepted and the app bounced to the main page). The envelope image can now
     # ride the submit as a RAW data-url and be uploaded server-side here — not only as a pre-uploaded
@@ -12247,6 +12273,14 @@ def create_expense_line(payload: CreateExpenseLineIn, org_id: str = ORG_ID, auth
     if not close_date:
         raise HTTPException(400, "valid close_date required")
     client = sb()
+    # A CLOSED STORE TAKES NO NEW EXPENSE (owner directive 2026-12-16, index §CORE-94). The same one
+    # home the closing form asks, so the two cannot disagree about what a closure means — and asked
+    # on the SERVER, because hiding the option in the picker leaves this POST reachable without it
+    # (house security checklist, item 3). 409 with the home's own sentence, never a bare 403.
+    _closed_why = _store_open.refusal_for(payload.store_code,
+                                          _store_open.open_index(client, org_id))
+    if _closed_why:
+        raise HTTPException(409, _closed_why)
     # _validate_expense_line is a shared dict-based helper (also called with nested rows from
     # create_row); hand it the line fields as a plain dict so its `.get()` reads still work.
     clean = _validate_expense_line(client, org_id, {
