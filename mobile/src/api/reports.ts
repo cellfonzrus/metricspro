@@ -1,5 +1,6 @@
 import { api } from './client'
 import { todayISO } from '@/lib/period'
+import type { BoxVocabulary, TargetsPayload } from '@/lib/summary-targets'
 
 // ── Reporting / dashboard API ────────────────────────────────────────────────────────────────────
 // The native twin of the web reporting pages. Every function hits the SAME endpoint the corresponding
@@ -79,6 +80,10 @@ export type ExecTotal = {
   home_internet?: number
   upgrade?: number
   total_phones?: number
+  // `boxes` is the device gate's own verdict per sales line, rolled up from the one shared cell
+  // aggregation (index §COMMCALC-126). It is only a figure where `box_vocabulary.basis` says the
+  // company declared its own words — see `boxValue` in @/lib/summary-targets.
+  boxes?: number
   amount?: number
   acc_sales?: number
   [k: string]: unknown
@@ -89,6 +94,8 @@ export type ExecMtd = {
   by_location?: { rows: ExecRow[]; total: ExecTotal }
   by_employee?: { rows: ExecRow[]; total: ExecTotal }
   activation_source?: string
+  /** What the box count was gated on — declared or not, and on which field and operator. */
+  box_vocabulary?: BoxVocabulary
   [k: string]: unknown
 }
 // Full SERVER-SIDE filtering: stores/markets/reps + an inclusive date window (clamped to the month).
@@ -98,6 +105,13 @@ export function getExecMtd(period: string, f: ReportFilters = {}) {
     { stores: f.stores, markets: f.markets, reps: f.reps },
   )
   return api.get<ExecMtd>(`/api/v1/commcalc/exec-mtd/${enc(period)}${q}`)
+}
+// commcalc/exec-mtd/{period}/targets — the SAME report's goals, served separately so the counts can
+// paint while the targets fold runs (index §COMMCALC-126). It honours stores / markets / reps and
+// takes NO date range on purpose: a target is a MONTH's figure, and the payload's `basis` says so.
+export function getExecMtdTargets(period: string, f: ReportFilters = {}) {
+  const q = qs({ today: todayISO() }, { stores: f.stores, markets: f.markets, reps: f.reps })
+  return api.get<TargetsPayload>(`/api/v1/commcalc/exec-mtd/${enc(period)}/targets${q}`)
 }
 export function getExecMtdNarrative(period: string) {
   return api.get<Narrative>(`/api/v1/commcalc/exec-mtd/${enc(period)}/narrative?today=${enc(todayISO())}`)
