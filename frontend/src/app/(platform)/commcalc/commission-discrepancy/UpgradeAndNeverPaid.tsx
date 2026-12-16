@@ -355,10 +355,20 @@ export function NeverPaidMonths({ period }: { period: string }) {
     finally { setSaving('') }
   }
 
+  // A CLAIM LAYOUT IS A HEADER ROW, so the whole file is never needed and the cap is generous but
+  // real: `file.text()` on a 200 MB export freezes the tab, and a frozen tab is a denial of service
+  // the user performs on themselves. Only the first line is parsed and only the headings are sent.
+  const MAX_LAYOUT_BYTES = 5 * 1024 * 1024
+
   const uploadLayout = async (file: File) => {
     setLayoutMsg(''); setErr('')
+    if (file.size > MAX_LAYOUT_BYTES) {
+      setLayoutMsg('That file is larger than 5 MB. A claim layout is just its column headings — '
+        + 'save the header row on its own and upload that.')
+      return
+    }
     try {
-      const text = await file.text()
+      const text = await file.slice(0, 256 * 1024).text()
       const firstLine = (text.split(/\r?\n/).find(l => l.trim()) || '')
       // The header ROW is all that is read, and all that is sent. A claim layout is a list of column
       // names; the carrier's own data is not wanted here and never leaves the browser.

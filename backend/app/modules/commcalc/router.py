@@ -58881,7 +58881,14 @@ def set_carrier_claim_layout(payload: dict, org_id: str = ORG_ID,
     is how a file is rejected at the other end with nobody able to say why.
     """
     _require_carrier_view(authorization, org_id, "commission_discrepancy")
-    headers = [h for h in ((payload or {}).get("headers") or []) if str(h or "").strip()]
+    # NEVER TRUST THE FRONTEND (security item 3). The browser reads a header row; this bounds what it
+    # may claim a header row IS. A carrier claim file with 300 columns is not a thing, and a 4,000-
+    # character "heading" is not a heading — both are refused by name rather than stored.
+    raw = (payload or {}).get("headers") or []
+    if not isinstance(raw, list) or len(raw) > 256:
+        raise HTTPException(400, "That does not look like a claim file's header row — a claim layout "
+                                 "has at most 256 columns.")
+    headers = [str(h).strip()[:200] for h in raw if str(h or "").strip()]
     if not headers:
         raise HTTPException(400, "No column headings were found in that file. The claim layout is "
                                  "its header row — check the file has one.")
