@@ -307,10 +307,13 @@ print("H. the screen's super_admin = the server gate's rungs")
 core = read(os.path.join(ROOT, "backend", "app", "modules", "core", "router.py"))
 check("H1 _platform_admin_rungs is defined once", core.count("def _platform_admin_rungs(") == 1, "missing / duplicated")
 m4 = re.search(r"def _require_super_admin\(.*?\n(?=def )", core, re.S)
-check("H2 _require_super_admin reads it", bool(m4) and "_platform_admin_rungs(rows, u)" in m4.group(0), "gate drifted")
+check("H2 _require_super_admin reads it", bool(m4) and "_platform_admin_rungs(rows, u, sb())" in m4.group(0), "gate drifted")
+# §CORE-92: the rung helper gained a REQUIRED client argument (it cannot answer for a platform it
+# cannot ask). The EXPECTATION here is untouched — both callers still read the one home — only the
+# call text this guard reaches for has moved.
 m5 = re.search(r"def _me_payload\(.*?\n(?=def |@router)", core, re.S)
 check("H3 /me sets user.super_admin from it (login-level, not the acting row)",
-      bool(m5) and '"super_admin": any(_platform_admin_rungs(rows, u))' in m5.group(0), "screen and server disagree")
+      bool(m5) and '"super_admin": any(_platform_admin_rungs(rows, u, client))' in m5.group(0), "screen and server disagree")
 
 # ── F. registered ────────────────────────────────────────────────────────────────────────────────
 print("F. registered in the index")
