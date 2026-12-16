@@ -29,11 +29,11 @@ app/(platform)/accounts/journal/page.tsx
 app/(platform)/accounts/liabilities-due/page.tsx
 app/(platform)/accounts/page.tsx
 app/(platform)/accounts/pl/page.tsx
-app/(platform)/admin/fix-requests/page.tsx
+app/(operator)/admin/fix-requests/page.tsx
 app/(platform)/admin/support/failures/page.tsx
 app/(platform)/admin/support/fix-requests/page.tsx
 app/(platform)/admin/support/page.tsx
-app/(platform)/admin/tenant-readiness/page.tsx
+app/(operator)/admin/tenant-readiness/page.tsx
 app/(platform)/admin/whats-new/page.tsx
 app/(platform)/closing/_lib/ClosingPickupStatus.tsx
 app/(platform)/closing/_lib/SubmissionsTable.tsx
