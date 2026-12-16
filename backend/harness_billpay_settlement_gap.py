@@ -18,12 +18,11 @@ WHAT EACH SECTION DEFENDS
      detectors dereference it, no detector re-derives a feed, and a detector that declares shapes is
      wired into the area notes. Fails the build if any of that un-wires.
 """
+import ast
 import inspect
-import io
 import os
 import re
 import sys
-import tokenize
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -48,16 +47,28 @@ def read(path):
         return fh.read()
 
 
-def code_only(src):
-    """The EXECUTABLE source with every comment and string literal removed, so a lock about what the
-    code READS cannot be tripped by a docstring that correctly NAMES the declaration's one home —
-    and cannot be satisfied by moving a real read into a string either."""
-    out = []
-    for tok in tokenize.generate_tokens(io.StringIO(src).readline):
-        if tok.type in (tokenize.COMMENT, tokenize.STRING):
-            continue
-        out.append(tok.string)
-    return " ".join(out)
+def code_identifiers(src):
+    """Every identifier the module's EXECUTABLE source spells — names, attributes, functions,
+    arguments and imports — read with `ast`.
+
+    Why not a text scan: a lock about what the code READS must not be tripped by a docstring that
+    correctly NAMES the declaration's one home, and must not be satisfied by hiding a real read
+    inside a string. `ast` sees neither comments nor string contents, so both halves hold, and it
+    reads no string TOKENS at all (which is what `harness_*` rule C3 requires of a harness).
+    """
+    names = set()
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            names.add(node.attr)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.arg):
+            names.add(node.arg)
+        elif isinstance(node, ast.alias):
+            names.add(node.asname or node.name)
+    return names
 
 
 def row(store, day, sales, processor):
@@ -276,13 +287,17 @@ check("L6 the area note publishes EVERY provider's sentence, not the first",
       "for fn in _AREA_NOTES.get(" in wd and 'join(out)' in wd)
 # THE SECOND HALF OF THE DESIGN FIX: this detector derives nothing. It reads the recon that already
 # existed, and the sweep hands it the legs from the readers that recon already uses.
-code = code_only(src)
+ids = code_identifiers(src)
+FORBIDDEN_READS = {"client", "table", "schema", "get_supabase", "execute", "rpc"}
 check("L7 the detector touches no database and no feed",
-      not re.search(r"\b(client|table|schema|get_supabase)\b", code), code[:0])
-check("L8 ...and names no feed table or classifier of its own in executable code",
-      not re.search(r"\braw_\w+\b|_sales_cell_agg|\bexec_metric_config\b", code))
-check("L8b the scan is NOT vacuous — it reads real code, not a stripped file",
-      "def assess" in code and len(code) > 1500)
+      not (ids & FORBIDDEN_READS), sorted(ids & FORBIDDEN_READS))
+FORBIDDEN_FEEDS = {"_sales_cell_agg", "exec_metric_config", "_exec_metric_config",
+                   "reconcile_billpay_three_way_days", "billpay_processor_feed"}
+check("L8 ...and names no feed, classifier or derivation of its own in executable code",
+      not (ids & FORBIDDEN_FEEDS) and not {n for n in ids if n.startswith("raw_")},
+      sorted((ids & FORBIDDEN_FEEDS) | {n for n in ids if n.startswith("raw_")}))
+check("L8b the scan is NOT vacuous — it read the real module",
+      {"assess", "fold_by_store", "declaration_shape"} <= ids and len(ids) > 40, len(ids))
 check("L9 the sweep builds both legs from the recon's OWN readers",
       "_sales_billpay_for_days" in wd and "_pos_billpay_for_days" in wd
       and "reconcile_billpay_three_way_days" in wd)
@@ -310,6 +325,10 @@ check("control: a shape that cannot answer would be caught answering",
 check("control: the L1 scan would notice a third declaring detector",
       bool(re.search(r"flag_answerability\s+as\s+_?\w+",
                      "from app.modules.commcalc import flag_answerability as _a")))
+check("control: the identifier scan really sees a forbidden read",
+      "client" in code_identifiers("def f(client):\n    return client.table('x')\n"))
+check("control: ...and does NOT see one that exists only in a docstring",
+      "client" not in code_identifiers('"""a client reads the table here."""\nX = 1\n'))
 check("control: the L5 pattern really matches a private ladder",
       bool(re.search(r'\.get\(\s*["\']answers["\']\s*\)', 'SHAPES.get(k).get("answers")')))
 check("control: the honest Leg A really is a change (a fake zero would read 0.0)",
