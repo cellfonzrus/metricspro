@@ -495,3 +495,59 @@ def merge_suggestion(editor_rows, key, suggestion):
                 r[field] = got
         out.append(r)
     return out
+
+
+# ── WHAT A §COMMCALC-39 CAPTURE FOUND, IN ONE SENTENCE (§COMMCALC-128, owner report 2026-12-15) ────
+#
+# OWNER, of the trade-in portal: *"live login is not shwoing me anything"*.
+#
+# MEASURED FIRST. His live login worked — `core.access_log` holds `POST …/live-login/start` 200 and
+# eighteen `…/frame` 200s on 2026-12-10 23:07, then two `…/live-login/calibrate` **200** at 23:10 —
+# and the row signed in ("Live session closed after inactivity (post-login)."). What was missing was
+# the DECLARATION: `portal_reports` on that login is NULL. The capture therefore read zero pages,
+# because zero were asked for, and said *"Reached 0 of 0 report pages and added 0 filters. Nothing
+# was saved, and no new filter was found to add."*
+#
+# THE CLASS, for the fifth time in this module: ONE ABSENCE, TWO FACTS. `added == 0` meant BOTH
+# "the pages were read and offered nothing new" AND "there were no pages to read at all", and only
+# the first was ever spelled. The count that separates them, `pages`, was already in the payload and
+# no sentence read it. An operator who has declared nothing is told his portal gave nothing.
+#
+# AND A SECOND SPELLING OF ONE SENTENCE. The router composed a `note` and the browser composed its
+# own counts in front of it, so "what did this capture find" had two homes — the divergence class the
+# house rules forbid. This is now the ONE home; the browser displays what it returns.
+def capture_note(*, declared, pages, reached, added):
+    """The one sentence a capture answers with. PURE — every count is handed in.
+
+    `declared` is how many reports the login declares, `pages` how many the capture came back with,
+    `reached` how many of those it could open, `added` how many filters were folded in. All four are
+    REQUIRED keywords: a default would let a caller that never counted the declaration answer the
+    question, which is the 2026-10-30 rule in its smallest form — and it is precisely the count this
+    sentence used to be missing.
+
+    THREE ABSENCES, THREE ANSWERS, and nothing is summed away:
+      · nothing DECLARED → there was no page to read, and the next step is to declare one;
+      · declared but no page came BACK → the capture itself produced nothing for them;
+      · pages read and none reached → the portal did not open them.
+    Only once a page was actually reached does "no new filter was found" become the honest answer.
+    """
+    declared, pages = int(declared or 0), int(pages or 0)
+    reached, added = int(reached or 0), int(added or 0)
+    if declared <= 0:
+        return ("This login declares no report yet, so there was no page to read. Add a report, give "
+                "it the menu words that reach it on the portal, then press Read this page again. "
+                "Nothing was saved.")
+    if pages <= 0:
+        return (f"This login declares {declared} report{'' if declared == 1 else 's'}, and the "
+                f"capture came back with no page at all. Nothing was saved.")
+    found = (f"Reached {reached} of {pages} report page{'' if pages == 1 else 's'} and added "
+             f"{added} filter{'' if added == 1 else 's'}.")
+    if added:
+        return found + " Nothing was saved. Check what was added, then press Save."
+    if reached <= 0:
+        # DO NOT GUESS THE CAUSE HERE. §COMMCALC-44's per-report panel, directly below this sentence,
+        # already names it page by page in the portal's own terms ("Could not reach this report —
+        # declare its menu words or its address first."). A guess in the summary would be a second,
+        # vaguer answer to a question that already has a precise one.
+        return found + " Nothing was saved, and no page could be opened — each report below says why."
+    return found + " Nothing was saved, and no new filter was found to add."
