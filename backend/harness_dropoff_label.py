@@ -380,11 +380,30 @@ check("an unrecognised refusal code is treated as the platform's fault, never as
 check("CONTROL: 'off' and 'failed' really are different answers",
       WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:disabled"}, text="")
       != WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:unknown_check"}, text=""))
+# ★ WHERE THE SCREEN COPY LIVES, asked ONCE (2026-12-16, §CORE-95). These two checks used to open
+# `page.tsx` and `.split("text_read_did_not_run:")[1]` on it. When the phone gained the same screen
+# the sentences moved to `frontend/src/lib/dropoff-copy.ts` — one home, mirrored in `mobile/` — and
+# this harness DIED with an IndexError instead of going red, which reads as a broken harness rather
+# than as a finding (the §CORE-93 lesson, in the command you reach for to check it). So: one path,
+# and a missing anchor FAILS the check rather than raising.
+_COPY_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                          "frontend", "src", "lib", "dropoff-copy.ts")
+_copy_src = open(_COPY_FILE, encoding="utf-8").read()
+
+
+def _between(text, start, end):
+    """The slice between two anchors, or '' when either is missing — never an IndexError."""
+    i = text.find(start)
+    if i < 0:
+        return ""
+    j = text.find(end, i + len(start))
+    return text[i + len(start):] if j < 0 else text[i + len(start):j]
+
+
+check("CONTROL: the screen-copy anchors still resolve (a dead read is not a pass)",
+      bool(_between(_copy_src, "text_read_did_not_run:", "photo_format_not_readable")))
 check("the screen never tells anybody to switch on something that IS on",
-      "not switched on" in open(os.path.join(
-          os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "src", "app",
-          "(platform)", "storeops", "dropoff-barcode", "page.tsx"),
-          encoding="utf-8").read().split("text_read_did_not_run:")[1].split("text_read_not_enabled")[0],
+      "not switched on" in _between(_copy_src, "text_read_did_not_run:", "photo_format_not_readable"),
       False)
 check("★ but a photo that WAS read and yielded nothing IS called unreadable",
       WHY(profiles=TENANT_A, ai_meta={"skipped": "not_attempted"}, text="RED Fri 11/13 no reference"),
@@ -398,10 +417,16 @@ check("CONTROL: the two answers really are different strings",
       != WHY(profiles=TENANT_A, ai_meta={}, text=""))
 # The screen must have a sentence for every reason this can return, or a rep sees a bare fallback.
 import re as _re                                                             # noqa: E402
-_page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          "frontend", "src", "app", "(platform)", "storeops",
-                          "dropoff-barcode", "page.tsx"), encoding="utf-8").read()
-_named = set(_re.findall(r"^\s{2}([a-z_]+):", _page[_page.index("const REASONS"):], _re.M))
+# The SAME one home as above — and both halves of it, because the phone carries a mirror of these
+# words (mobile/ is a separate npm package and cannot import from frontend/, the §CORE-77 reason).
+# A reason with a sentence on one surface and none on the other is a rep somewhere seeing a bare
+# code, so coverage is asked of BOTH files or of neither.
+_named = set(_re.findall(r"^\s{2}([a-z_]+):", _between(_copy_src, "const REASONS", "\n}"), _re.M))
+_mobile_copy = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                 "mobile", "src", "lib", "dropoff-copy.ts"),
+                    encoding="utf-8").read()
+_named_app = set(_re.findall(r"^\s{2}([a-z_]+):", _between(_mobile_copy, "const REASONS", "\n}"), _re.M))
+check("the phone's copy of the sentences names exactly the same reasons", sorted(_named ^ _named_app), [])
 _returned = {"no_label_types_declared", "nothing_readable", "text_read_did_not_run",
              "text_read_not_enabled", "text_read_limit_reached"}
 check("every reason the server can return has a sentence on the screen",
