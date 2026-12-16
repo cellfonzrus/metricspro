@@ -223,15 +223,17 @@ TYPES: dict[str, dict] = {
     },
 
     # ── Sales vs Commission ─────────────────────────────────────────────────────────────────────
+    # `commission_discrepancy: True` is the OWNER'S 2026-12-15 wording — see COMMISSION_DISCREPANCY
+    # below for the principle that decides it and for the types it deliberately does NOT cover.
     "sales_leak": {
-        "label": "Sale the commission feed never carried",
+        "label": "Commission discrepancy — sale the commission feed never carried",
         "area": "commission", "sev": HIGH, "writer": "commcalc/sales_recon.py",
-        "grain": "transaction",
+        "grain": "transaction", "commission_discrepancy": True,
     },
     "sales_amount_mismatch": {
-        "label": "Sale paid at a different amount than it was sold for",
+        "label": "Commission discrepancy — sale paid at a different amount than it was sold for",
         "area": "commission", "sev": HIGH, "writer": "commcalc/sales_recon.py",
-        "grain": "transaction",
+        "grain": "transaction", "commission_discrepancy": True,
     },
     # ONE condition for a closed month whose month-end archive never arrived — NOT one finding per
     # transaction. The per-transaction `sales_leak` is a claim about a sale; this is a claim about a
@@ -240,21 +242,36 @@ TYPES: dict[str, dict] = {
     "sales_basis_not_loaded": {
         "label": "Closed month has no month-end sales archive",
         "area": "commission", "sev": HIGH, "writer": "commcalc/sales_recon.py",
-        "grain": "period",
+        "grain": "period", "commission_discrepancy": False,
     },
     "CHARGEBACK": {
-        "label": "Commission clawed back",
+        "label": "Commission discrepancy — commission clawed back",
         "area": "commission", "sev": HIGH, "writer": "commcalc/flags.py", "grain": "transaction",
+        "commission_discrepancy": True,
+    },
+    # ── THE RESIDUAL GAP (owner ask 2026-12-15, §COMMCALC-131) ──────────────────────────────────
+    # ONE mechanism, two verdicts: `commcalc/residual_gap.assess`. Both are about money the CARRIER
+    # owes US on a line it has already paid for once, which is why both carry the owner's wording.
+    # `transaction` grain is honest here: each finding names ONE phone line a manager can look up.
+    "RESIDUAL_STOPPED_AFTER_FIRST": {
+        "label": "Commission discrepancy — paid at activation, then nothing in any later month",
+        "area": "commission", "sev": HIGH, "writer": "commcalc/residual_gap.py",
+        "grain": "transaction", "commission_discrepancy": True,
+    },
+    "RESIDUAL_NEVER_RECEIVED": {
+        "label": "Commission discrepancy — paid for the activation, residual never received",
+        "area": "commission", "sev": HIGH, "writer": "commcalc/residual_gap.py",
+        "grain": "transaction", "commission_discrepancy": True,
     },
     "INSTALLMENT_WITHHELD_UNPAID": {
         "label": "Installment withheld because the line stopped paying",
         "area": "commission", "sev": MEDIUM, "writer": "commcalc/sale_installment_engine.py",
-        "grain": "transaction",
+        "grain": "transaction", "commission_discrepancy": False,
     },
     "SOLD_LINE_NOT_PAYING": {
         "label": "Sold line not paying, so the rep's commission is gated",
         "area": "commission", "sev": MEDIUM, "writer": "commcalc/sale_installment_engine.py",
-        "grain": "transaction",
+        "grain": "transaction", "commission_discrepancy": False,
     },
 
     # ── Fraud & Identity ────────────────────────────────────────────────────────────────────────
@@ -393,7 +410,7 @@ TYPES: dict[str, dict] = {
     "DEVICE_REIMB_CLAIMED_NOT_PAID": {
         "label": "Distributor claims a device reimbursement the carrier never paid",
         "area": "distributor", "sev": HIGH, "writer": "commcalc/device_reimb_recon.py",
-        "grain": "store_period",
+        "grain": "store_period", "commission_discrepancy": False,
     },
 
     # ── Feed & Data Integrity ───────────────────────────────────────────────────────────────────
@@ -482,6 +499,65 @@ def label_of(raw) -> str:
     return TYPES[k]["label"] if k else str(raw or "").strip()
 
 
+#: ── "COMMISSION DISCREPANCY" — the owner's own word for the findings about INCOMING money ───────
+#:
+#: OWNER ASK 2026-12-15, verbatim: *"Rename all these flags as commission discrepancy if they a re
+#: related to incoming commissions"*.
+#:
+#: ★ THE RENAME IS A LABEL CHANGE AND CAN NEVER BE ANYTHING ELSE. `flag_type` is INSIDE the identity
+#: hash — `flag_persist._material` builds `v1|<YYYYMM>|<FLAG_TYPE>|…`, mirrored byte-for-byte by
+#: `commcalc.flag_key_material` (mig 287) — so re-spelling a stored type orphans every manager's
+#: ruling and re-raises every finding as new. The rule at the top of this file already said so; this
+#: is the first change that had to obey it at scale. 25,058 live rows carry the three renamed types
+#: (23,151 `sales_leak`, 1,907 `CHARGEBACK`, 0 `sales_amount_mismatch`, measured 2026-12-16) and not
+#: one of them is rewritten.
+#:
+#: THE PRINCIPLE, stated so the next type does not need a ruling: **is this money the carrier owes
+#: US for selling or activating?** Not the area it happens to sit in, and not merely "money we are
+#: owed".
+#:
+#: IN, and why:
+#:   sales_leak                    a sale the carrier never paid commission on — plainly owed to us.
+#:   sales_amount_mismatch         paid, at the wrong amount — the balance is owed to us.
+#:   CHARGEBACK                    commission the carrier TOOK BACK. Same money, pointing backwards.
+#:   RESIDUAL_STOPPED_AFTER_FIRST  the trailing months of a commission the carrier began paying.
+#:   RESIDUAL_NEVER_RECEIVED       the residual on a line the carrier paid an activation for.
+#:
+#: OUT, and why — each one judged on the principle, not on its heading:
+#:   sales_basis_not_loaded        a claim about a FILE, not about money. The month-end archive never
+#:                                 arrived; nothing is owed, something is missing. Calling it a
+#:                                 commission discrepancy would hide a data gap inside a money queue.
+#:   INSTALLMENT_WITHHELD_UNPAID   OUR money, withheld from a REP. The direction is outbound: the
+#:   SOLD_LINE_NOT_PAYING          carrier owes us nothing on either of these.
+#:   DEVICE_REIMB_CLAIMED_NOT_PAID the carrier not paying a device REIMBURSEMENT. Incoming carrier
+#:                                 money, but not commission — it reimburses a COST. Renaming it
+#:                                 would force the same rename on `Equipment Rebate Not Received`,
+#:                                 `RMA Reimbursement Gap` and `Hotsheet Underpayment`, which are
+#:                                 device money by anyone's reading, and would move a `distributor`
+#:                                 finding under a commission heading its reviewer does not work.
+#:                                 This is the judgement call of the set and it is stated, not hidden.
+#:
+#: A NEW TYPE MUST DECIDE. `harness_flag_label_one_home.py` §B fails the build when a type in the
+#: `commission` area carries no `commission_discrepancy` key at all, so the next detector cannot be
+#: shipped without someone ruling on it either way.
+COMMISSION_DISCREPANCY_PREFIX = "Commission discrepancy"
+
+#: Types the owner's wording covers, in registry order. DERIVED from the declaration on each type —
+#: a second hand-written list is the copied fact this house forbids.
+COMMISSION_DISCREPANCY = tuple(k for k, m in TYPES.items() if m.get("commission_discrepancy"))
+
+#: Types RULED OUT explicitly, so "nobody looked" and "looked and said no" are different states.
+#: Their rows carry `commission_discrepancy: False` — the absence of the key is not a ruling.
+COMMISSION_DISCREPANCY_RULED_OUT = tuple(
+    k for k, m in TYPES.items() if m.get("commission_discrepancy") is False)
+
+
+def is_commission_discrepancy(raw) -> bool:
+    """PURE. Is a stored `flag_type` one of the findings about incoming carrier commission?"""
+    k = canon_type(raw)
+    return bool(k and TYPES[k].get("commission_discrepancy"))
+
+
 def grain_of(raw) -> str | None:
     """PURE. 'transaction' | 'store_day' | 'rep_period' | 'store_period' for a stored type, else None.
 
@@ -537,6 +613,44 @@ def stamp(rows):
     return rows
 
 
+#: ── THE READ-SIDE DEREFERENCE (owner ask 2026-12-15) ─────────────────────────────────────────────
+#: The names of the fields `decorate` adds. Declared so a surface and this module cannot drift about
+#: what the label field is called, and so the lock harness can assert on it by identity.
+LABEL_FIELD = "type_label"
+DECORATED_FIELDS = (LABEL_FIELD, "area", "grain", "is_commission_discrepancy")
+
+
+def decorate(rows):
+    """THE READ-SIDE DEREFERENCE. Stamp the registry's words onto findings, IN PLACE, and return them.
+
+    `stamp()` is the write-side twin (it canonicalises severity as a finding is born); this is what
+    every surface that SHOWS a finding calls, and it is what makes the label a dereference rather
+    than four copies of a string.
+
+    ★ WHY THIS EXISTS, and what it cost to find out. `label_of` had exactly ONE caller — the
+    Management Watchdog pages. The three other surfaces that print a flag's kind each printed the RAW
+    stored `flag_type` with the underscores swapped for spaces: the All Flags page, the employee's own
+    widget, and the EMAILED flags report. So renaming a label in this registry would have changed the
+    words on one screen of four, which is the "wrote the registry without wiring the callers" non-fix
+    CLAUDE.md records as having happened three times here. All four now call THIS, and
+    `harness_flag_label_one_home.py` fails the build if any of them stops.
+
+    A row with no `flag_type` is left with the raw value as its label rather than a blank — the same
+    posture `label_of` already takes, because an unregistered finding must still be readable.
+    """
+    for r in rows or ():
+        if not isinstance(r, dict):
+            continue
+        ft = r.get("flag_type")
+        r[LABEL_FIELD] = label_of(ft)
+        r["area"] = area_of(ft)
+        r["grain"] = grain_of(ft)
+        r["is_commission_discrepancy"] = is_commission_discrepancy(ft)
+        if str(r.get("severity") or "").strip():
+            r["severity"] = canon_sev(r.get("severity"))
+    return rows
+
+
 def unregistered_types(rows) -> list[str]:
     """PURE. The distinct `flag_type` values in `rows` that this registry does not cover, sorted.
 
@@ -589,6 +703,21 @@ DEFAULT_PARAMS: dict[str, dict] = {
     # always on two receipts already and the key could never change an outcome. The reasoning is kept
     # on `byod_upgrade_day.CLASSES_KEY` so nobody adds it back.
     "BYOD_AND_UPGRADE_SAME_NUMBER": {"classes": ["byod", "upgrade"]},
+    # ── THE RESIDUAL GAP (§COMMCALC-131) ────────────────────────────────────────────────────────
+    # `min_months_after` — how many months of residual reporting must have PASSED before a missing
+    # residual is a finding rather than "too early to tell". 1 is the quietest number that can mean
+    # anything: a line activated in the month being reported has had no later month to be paid in.
+    #
+    # `live_statuses` — the carrier status words THIS COMPANY declares as "the line is still live".
+    # ★ EMPTY ON PURPOSE AND IT MUST STAY EMPTY. A status word is a tenant's vocabulary, and a house
+    # default here would be one company's words answering another company's question — the one place
+    # the house-default pattern is BANNED (owner directive 2026-10-30). Nothing is lost by leaving it
+    # empty: `residual_gap.line_live` answers from the feed's own STRUCTURE (an end date on the line,
+    # and whether the carrier still reported it in the latest month loaded) and publishes which test
+    # it used. A tenant that declares words gets them obeyed ahead of the structural test.
+    # `harness_flag_label_one_home.py` §D fails the build if a status word appears here.
+    "RESIDUAL_STOPPED_AFTER_FIRST": {"min_months_after": 1, "live_statuses": []},
+    "RESIDUAL_NEVER_RECEIVED": {"min_months_after": 1, "live_statuses": []},
 }
 
 

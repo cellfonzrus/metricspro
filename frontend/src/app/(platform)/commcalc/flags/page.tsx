@@ -10,10 +10,22 @@ const SEVERITY_COLORS: Record<string, string> = {
   CRITICAL: '#dc2626', HIGH: '#d97706', MEDIUM: '#2563eb', LOW: '#64748b',
 }
 
+// WHAT A MANAGER READS FOR A FINDING'S KIND — the server's `type_label` and nothing else of our own.
+// The fallback is the raw stored value, never a prettified guess: an unregistered finding must show
+// the words its author wrote (the same posture `flag_registry.label_of` takes on the server), and a
+// `.replace(/_/g,' ')` here would be this file quietly inventing a second labelling rule again.
+const typeLabel = (f: { type_label?: string; flag_type?: string }) =>
+  (f.type_label || '').trim() || (f.flag_type || '').trim()
+
 // The flag row shape the table + exports read (the endpoint returns more; these are the used fields).
 interface Flag {
   id?: string
   flag_type?: string; severity?: string; days_active?: number | null
+  // THE REGISTRY'S OWN WORDS, stamped server-side by `flag_registry.decorate` inside GET
+  // /commcalc/flags (§COMMCALC-131). This page used to prettify the RAW stored `flag_type`, so a
+  // label renamed in the registry never reached this screen — three of four surfaces were like that.
+  // `typeLabel()` below is the ONE place this file reads it; no component re-derives a label.
+  type_label?: string; area?: string; is_commission_discrepancy?: boolean
   epay_salesperson?: string; store_address?: string; store_code?: string; mdn?: string; imei?: string
   phone_model?: string; customer_plan?: string
   activation_date?: string; transaction_date?: string
@@ -91,6 +103,13 @@ export default function FlagsPage() {
   // keeps the RULE FIVE store filter, the store matrix and every export agreeing on one value.
   const storeOf = (f: Flag) => (f.store_address || '').trim() || (f.store_code || '').trim()
 
+  // Stored type -> the registry's label, built from the rows the server already labelled. Keyed on
+  // the stored value because that is the filter's identity; only the WORDS come from the server.
+  const labelByType = useMemo(() => {
+    const m: Record<string, string> = {}
+    for (const f of flags) if (f.flag_type && !m[f.flag_type]) m[f.flag_type] = typeLabel(f)
+    return m
+  }, [flags])
   const types  = useMemo(() => [...new Set(flags.map(f => f.flag_type).filter(Boolean))].sort(), [flags])
   const reps   = useMemo(() => [...new Set(flags.map(f => f.epay_salesperson).filter(Boolean))].sort(), [flags])
   const stores = useMemo(() => [...new Set(flags.map(storeOf).filter(Boolean))].sort(), [flags])
@@ -191,7 +210,7 @@ export default function FlagsPage() {
       subtitle: `${period} · ${filtered.length}${filtered.length !== flags.length ? ` of ${flags.length}` : ''} flags · at risk ${fmt(totalAtRisk)}${fd ? ` · ${fd}` : ''}`,
       filename: `flags-${period.replace(/ /g, '-')}${filtered.length !== flags.length ? '-filtered' : ''}`.toLowerCase(),
       sheets: [{ name: 'Flags', rows: filtered, columns: [
-        { header: 'Flag Type', get: (f: Flag) => (f.flag_type || '').replace(/_/g, ' ') },
+        { header: 'Flag Type', get: (f: Flag) => typeLabel(f) },
         { header: 'Severity', get: (f: Flag) => f.severity },
         { header: 'Days Active', get: (f: Flag) => (f.days_active ?? ''), align: 'right' },
         { header: 'Rep', get: (f: Flag) => f.epay_salesperson || '' },
@@ -243,7 +262,7 @@ export default function FlagsPage() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
         <select className="select" value={fType} onChange={e => setFType(e.target.value)}>
           <option value="">All types</option>
-          {types.map(t => <option key={t} value={t}>{t.replace(/_/g,' ')}</option>)}
+          {types.map(t => <option key={t} value={t}>{labelByType[t] || t}</option>)}
         </select>
         <select className="select" value={fRep} onChange={e => setFRep(e.target.value)}>
           <option value="">All reps</option>
@@ -306,7 +325,7 @@ export default function FlagsPage() {
                   <th style={{ padding: '8px 10px', fontSize: 10, fontWeight: 700, textAlign: 'left', position: 'sticky', left: 0, background: 'var(--c-bg-1e3a5f)', color: 'var(--c-fg-ffffff)' }}>Store</th>
                   {allTypes.map(t => (
                     <th key={t} style={{ padding: '8px 6px', fontSize: 9, fontWeight: 700, textAlign: 'center', background: 'var(--c-bg-1e3a5f)', color: 'var(--c-fg-ffffff)', whiteSpace: 'nowrap' }}>
-                      {t.replace(/_/g, ' ')}
+                      {labelByType[t] || t}
                     </th>
                   ))}
                   <th style={{ padding: '8px 10px', fontSize: 10, fontWeight: 700, textAlign: 'center', background: 'var(--c-bg-0f2540)', color: 'var(--c-fg-ffffff)' }}>Total</th>
@@ -338,7 +357,7 @@ export default function FlagsPage() {
             padding: '8px 14px', cursor: 'pointer', border: fType === type ? '2px solid var(--accent)' : '1px solid var(--border)',
             display: 'flex', flexDirection: 'column', gap: 2, minWidth: 120,
           }}>
-            <span style={{ fontSize: 11, color: 'var(--text3)', fontWeight: 600 }}>{type.replace(/_/g, ' ')}</span>
+            <span style={{ fontSize: 11, color: 'var(--text3)', fontWeight: 600 }}>{labelByType[type] || type}</span>
             <span style={{ fontSize: 16, fontWeight: 700 }}>{s.count}</span>
             {s.amt > 0 && <span style={{ fontSize: 11, color: 'var(--red)' }}>{fmt(s.amt)}</span>}
           </button>
@@ -377,7 +396,7 @@ export default function FlagsPage() {
                   borderBottom: '1px solid var(--border)',
                   opacity: (f.status && f.status !== 'open') ? 0.62 : 1,
                 }}>
-                  <td style={{ padding: '8px 10px', fontSize: 12, fontWeight: 600 }}>{f.flag_type?.replace(/_/g,' ')}</td>
+                  <td style={{ padding: '8px 10px', fontSize: 12, fontWeight: 600 }}>{typeLabel(f)}</td>
                   <td style={{ padding: '8px 10px' }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: SEVERITY_COLORS[f.severity] || 'var(--c-fg-64748b)',
                       background: (SEVERITY_COLORS[f.severity] || 'var(--c-bg-64748b)') + '18', padding: '2px 7px', borderRadius: 999 }}>
@@ -433,7 +452,7 @@ export default function FlagsPage() {
             style={{ width: 520, maxWidth: '100%', padding: 20, background: 'var(--c-bg-ffffff)' }}>
             <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Review flag</h3>
             <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text2)' }}>
-              {(reviewing.flag_type || '').replace(/_/g, ' ')} · {reviewing.epay_salesperson || 'no rep'} ·{' '}
+              {typeLabel(reviewing)} · {reviewing.epay_salesperson || 'no rep'} ·{' '}
               {storeOf(reviewing) || 'no store'}
             </p>
             <p style={{ margin: '8px 0 0', fontSize: 13 }}>{reviewing.description}</p>

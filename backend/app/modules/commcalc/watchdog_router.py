@@ -68,6 +68,15 @@ def _s(v) -> str:
     return str(v or "").strip()
 
 
+def _f(v) -> float:
+    """A feed value as money. Mirrors `calculator.safe_float` — a blank or junk cell is 0.0, never a
+    raise, because one unreadable cell must not take a whole sweep down."""
+    try:
+        return float(str(v).replace(",", "").replace("$", "") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -95,6 +104,162 @@ def _month_year(period: str):
         if parts[0].lower() in names:
             return names[parts[0].lower()], int(parts[1])
     return None, None
+
+
+# ── THE RESIDUAL GAP'S INPUTS (§COMMCALC-131) ────────────────────────────────────────────────────
+# ONE place the per-line evidence record is built, for the sweep and for the read-only view alike, so
+# the screen and the queue can never disagree about which lines are findings.
+#
+# RULE TWO: nothing here names a carrier, tenant or product. WHICH table holds the live feed comes
+# from `data_lineage_registry`; WHICH month-of-life a commission label states comes from
+# `commission_ledger.month_leg_of` (the one home, locked by harness_ma_income_one_home_guard.py);
+# WHICH door owns a line comes from `portout_flags._sf_to_code`. This builder derives none of them.
+_RESIDUAL_PAGE = 20000
+#: A sanity ceiling, not a window. Past it the sweep REPORTS that it did not finish rather than
+#: raising findings from a partial history — a "never paid" verdict computed from half the months is
+#: an accusation built on an absence this code created (the §19.26 rule: missing beats wrong).
+_RESIDUAL_MAX_ROWS = 2_000_000
+
+
+def _page_all(client, table, cols, org_id, *, page=_RESIDUAL_PAGE, cap=_RESIDUAL_MAX_ROWS):
+    """Every row of one org's feed, paged. (rows, truncated)."""
+    out, start = [], 0
+    while True:
+        chunk = (client.schema("commcalc").table(table).select(cols)
+                 .eq("org_id", org_id).range(start, start + page - 1).execute().data) or []
+        out.extend(chunk)
+        if len(chunk) < page:
+            return out, False
+        start += page
+        if start >= cap:
+            return out, True
+
+
+def _residual_evidence_shape(client, org_id: str) -> str:
+    """Which feed family answers the per-line residual question for THIS org.
+
+    Chosen by which data EXISTS, exactly as `account/residual_subs._aggregate` chooses its source for
+    the store-grain report — so the flag and the report cannot disagree about which feed answers.
+    Never by a tenant or carrier name.
+    """
+    from app.modules.commcalc import data_lineage_registry as _lin
+    from app.modules.commcalc import residual_gap as _rg
+    for table, shape in ((_lin.MI_RESIDUAL, _rg.PER_NUMBER),
+                         (_lin.MA_COMMISSION, _rg.ORDER_LINKED),
+                         (_lin.MA_DAILY_TX, _rg.ORDER_LINKED)):
+        try:
+            if (client.schema("commcalc").table(table).select("org_id")
+                    .eq("org_id", org_id).limit(1).execute().data):
+                return shape
+        except Exception as e:                      # pragma: no cover - I/O guard
+            print(f"WARN residual-gap shape probe {table} failed: {e}")
+    return _rg.NO_FEED
+
+
+def _residual_gap_inputs(client, org_id: str, period: str) -> tuple:
+    """(lines, shape, meta) — one evidence record per phone line, for `residual_gap.assess`.
+
+    A line's record carries the months the residual report PAID it (never the months it merely
+    appeared in), the activation commission already received for that number, whether the feed
+    carries an end date, and the latest month the feed reported it. Nothing is decided here.
+    """
+    from app.modules.commcalc import data_lineage_registry as _lin
+    from app.modules.commcalc import commission_ledger as _cl
+    from app.modules.commcalc import portout_flags as _po
+    from app.modules.commcalc import residual_gap as _rg
+
+    shape = _residual_evidence_shape(client, org_id)
+    pm, py = _month_year(period)
+    meta = {"shape": shape, "truncated": False, "residual_rows": 0, "activation_rows": 0}
+    if shape != _rg.PER_NUMBER:
+        return [], shape, meta
+
+    mi_rows, trunc_mi = _page_all(
+        client, _lin.MI_RESIDUAL,
+        "phone_number,device_serial,subscriber_id,customer_plan,salesforce_id,rep_username,"
+        "period_year,period_month,actual_mi_payout,actual_atu_payout,subscriber_status,"
+        "mi_deactivation_date,residual_transfer_out_date", org_id)
+    pay_rows, trunc_pay = _page_all(
+        client, _lin.PAYMENT_DETAIL,
+        "mdn,amount,payment_type,period_year,period_month", org_id)
+    meta.update(residual_rows=len(mi_rows), activation_rows=len(pay_rows),
+                truncated=bool(trunc_mi or trunc_pay))
+    if meta["truncated"]:
+        return [], shape, meta
+
+    # The ACTIVATION commission already received, per number: the net of every payment whose own
+    # label states month-of-life 1. `month_leg_of` is the one home for that question and the ONLY
+    # thing consulted — no payment-type literal appears here.
+    act: dict = {}
+    for r in pay_rows:
+        num = str(r.get("mdn") or "").replace(".0", "").strip()
+        if not num or _cl.month_leg_of(r.get("payment_type")) != 1:
+            continue
+        try:
+            ym = int(r.get("period_year") or 0) * 100 + int(r.get("period_month") or 0)
+        except (TypeError, ValueError):
+            continue
+        a = act.setdefault(num, {"period": None, "amount": 0.0})
+        a["amount"] += _f(r.get("amount"))
+        if ym > 9999 and (a["period"] is None or ym < a["period"]):
+            a["period"] = ym
+
+    sf_to_code = _po._sf_to_code(
+        (client.schema("commcalc").table("store_mapping")
+         .select("salesforce_id,store_code,store_address")
+         .eq("org_id", org_id).limit(20000).execute().data) or [])
+
+    by_num: dict = {}
+    latest = None
+    for r in mi_rows:
+        num = str(r.get("phone_number") or "").replace(".0", "").strip()
+        if not num:
+            continue
+        try:
+            ym = int(r.get("period_year") or 0) * 100 + int(r.get("period_month") or 0)
+        except (TypeError, ValueError):
+            continue
+        if ym <= 9999:
+            continue
+        latest = ym if latest is None else max(latest, ym)
+        e = by_num.setdefault(num, {
+            "mdn": num, "imei": "", "subscriber_id": "", "customer_plan": "", "rep": "",
+            "store_code": None, "store_address": "",
+            "residual_months": set(), "residual_paid": 0.0,
+            "end_dated": False, "status": "", "last_seen": None, "first_seen": None,
+            "_status_ym": None,
+        })
+        paid = _f(r.get("actual_mi_payout")) + _f(r.get("actual_atu_payout"))
+        if paid != 0:
+            e["residual_months"].add(ym)
+            e["residual_paid"] += paid
+        if r.get("mi_deactivation_date") or r.get("residual_transfer_out_date"):
+            e["end_dated"] = True
+        e["last_seen"] = ym if e["last_seen"] is None else max(e["last_seen"], ym)
+        e["first_seen"] = ym if e["first_seen"] is None else min(e["first_seen"], ym)
+        if e["_status_ym"] is None or ym >= e["_status_ym"]:
+            e["_status_ym"] = ym
+            e["status"] = _s(r.get("subscriber_status"))
+            e["imei"] = str(r.get("device_serial") or "").replace(".0", "").strip()
+            e["subscriber_id"] = _s(r.get("subscriber_id"))
+            e["customer_plan"] = _s(r.get("customer_plan"))
+            e["rep"] = _s(r.get("rep_username"))
+            e["store_code"] = sf_to_code.get(_s(r.get("salesforce_id")).upper()) or e["store_code"]
+
+    lines = []
+    for num, e in by_num.items():
+        e.pop("_status_ym", None)
+        e["residual_months"] = sorted(e["residual_months"])
+        e["residual_paid"] = round(e["residual_paid"], 2)
+        e["feed_latest"] = latest
+        e["activation"] = act.get(num) or {}
+        e["period"] = period
+        e["period_month"] = pm
+        e["period_year"] = py
+        lines.append(e)
+    meta["lines"] = len(lines)
+    meta["feed_latest"] = latest
+    return lines, shape, meta
 
 
 def _visible_flags(period: str, authorization: str, org_id: str):
@@ -134,6 +299,29 @@ def watchdog_board(period: str = Query(default=""), authorization: str = Header(
     }
 
 
+# ── WHAT AN AREA'S CHECKS CANNOT ANSWER FOR A COMPANY (owner ask 2026-12-15) ─────────────────────
+# Keyed on the declared AREA, so an area that gains a feed-shape limitation is a ROW here and never a
+# branch inside the page handler. An area with no provider has no note, which is the normal case.
+def _commission_area_note(client, org_id: str) -> str:
+    from app.modules.commcalc import residual_gap as _rg
+    return _rg.unanswerable_note(_residual_evidence_shape(client, org_id))
+
+
+_AREA_NOTES = {"commission": _commission_area_note}
+
+
+def _area_note(client, org_id: str, area: str) -> str:
+    """One sentence, or ''. Never raises: a note is advisory and must not take a queue down."""
+    fn = _AREA_NOTES.get(_s(area))
+    if not fn:
+        return ""
+    try:
+        return fn(client, org_id) or ""
+    except Exception as e:                          # pragma: no cover - I/O guard
+        print(f"WARN watchdog area note unavailable for {area}: {e}")
+        return ""
+
+
 # ── One area's findings: the page a manager acts on. ─────────────────────────────────────────────
 @router.get("/watchdog/area/{area}")
 def watchdog_area(area: str, period: str = Query(default=""),
@@ -153,17 +341,17 @@ def watchdog_area(area: str, period: str = Query(default=""),
     mine.sort(key=lambda r: (_reg.sev_rank(r.get("severity")),
                              _s(r.get("flag_type")), _s(r.get("store_code")),
                              _s(r.get("transaction_date"))))
-    out = []
-    for r in mine:
-        d = dict(r)
-        d["type_label"] = _reg.label_of(r.get("flag_type"))
-        d["grain"] = _reg.grain_of(r.get("flag_type"))
-        d["severity"] = _reg.canon_sev(r.get("severity"))
-        out.append(d)
+    # THE READ-SIDE DEREFERENCE, not three hand-set fields. `flag_registry.decorate` is the one home
+    # for a finding's words and it is what the other three surfaces now call too (§COMMCALC-131).
+    out = _reg.decorate([dict(r) for r in mine])
     return {
         "area": a,
         "label": _reg.AREA_LABELS.get(a, _reg.UNASSIGNED_LABEL),
         "blurb": _reg.AREA_BLURBS.get(a, ""),
+        # WHAT THIS AREA'S CHECKS CANNOT ANSWER FOR THIS COMPANY — empty when they all can. An empty
+        # queue and an unanswered question are different results and a manager must be able to tell
+        # them apart (owner directive 2026-10-30).
+        "area_note": _area_note(get_supabase(), org_id, a),
         "period": p, "as_of": _now(),
         "open_count": len(out),
         "types": list(_reg.types_in_area(a)),
@@ -688,6 +876,45 @@ def _run_for_org(client, org_id: str, *, period: str = "", lookback_days: int = 
                                "detail": f"run migration 287 first: {str(e)[:200]}"}
     except Exception as e:
         out["byod_upgrade"] = {"error": str(e)[:300]}
+
+    # ── COMMISSION DISCREPANCY — the residual gap (owner ask 2026-12-15, §COMMCALC-131). ────────
+    #
+    # Rides THIS sweep rather than bringing a cron line of its own. The §53 header already records
+    # two alert sweeps that shipped correct and silent because their `cron.schedule` line was never
+    # pasted; one line is one thing to forget, so the two residual verdicts are detectors here.
+    #
+    # A tenant whose feeds CANNOT answer the question raises nothing and SAYS SO — `note` carries the
+    # sentence and the surface prints it. Zero findings and an unanswered question are different
+    # results and only one of them is good news (owner directive 2026-10-30).
+    try:
+        from app.modules.commcalc import residual_gap as _rg
+        lines, shape, rmeta = _residual_gap_inputs(client, org_id, p)
+        if rmeta.get("truncated"):
+            out["residual_gap"] = {
+                "shape": shape, "answers": False, "skipped": "the residual history did not finish "
+                "loading, so no finding is raised from a partial history", "meta": rmeta}
+        else:
+            # Thresholds and the tenant's own live-status DECLARATION, both through the one home.
+            # The two verdicts share them: a tenant tunes "how long is too long" once.
+            rparams = _reg.rule_params(_rg.V_NEVER, rules)
+            live_statuses = _reg.rule_params(_rg.V_STOPPED, rules).get("live_statuses") or []
+            rg_flags, rg_summary = _rg.assess(
+                lines, params=rparams, live_statuses=live_statuses, shape=shape)
+            try:
+                flag_store_resolver.stamp_flags(client, org_id, rg_flags)
+            except Exception as e:
+                print(f"WARN residual-gap store_code unresolved, door code kept: {e}")
+            out["residual_gap"] = flag_persist.sync(
+                client, org_id, rg_flags, periods=_pvariants(p), sources=[_rg.SOURCE],
+                reason="the carrier paid a residual on the line, or the line is no longer live")
+            out["residual_gap"].pop("run_id", None)
+            out["residual_gap"]["summary"] = rg_summary
+            out["residual_gap"]["meta"] = rmeta
+    except flag_persist.FlagPersistUnavailable as e:
+        out["residual_gap"] = {"skipped": "findings cannot be recorded yet",
+                               "detail": f"run migration 287 first: {str(e)[:200]}"}
+    except Exception as e:
+        out["residual_gap"] = {"error": str(e)[:300]}
 
     return out
 

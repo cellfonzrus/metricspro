@@ -240,6 +240,7 @@ Primary code homes:
 | COMMCALC-127 | **A PORTAL WITH NO SECOND FACTOR MAY SIGN IN UNATTENDED** | *"cant we not do live login as tehre is no 2fa for this it is asimpole login"* (owner 2026-12-10), of a trade-in portal that is a plain username and password. He was right. **THE CLASS — ONE ABSENCE, TWO FACTS** (§CORE-17.3i, and the fourth time in this family): *"this login has no code source saved"* was read as *"this login cannot sign in"*, when for a portal that never challenges it means *"no code is needed"*. `vidapay_sweep.login_unattended` **already** returned the session when the portal did not challenge — its very next branch — so nothing but a pre-flight guard stood between a simple login and an unattended pull, and every such login was sent to the watchable live window instead. **THE FIX IS NOT A THIRD VALUE OF `unattended_code_source`**: that function answers *where does the CODE come from*, and `None` stays the honest answer when there is no code — folding *"may we try?"* into it would make one value mean two things, which is the defect wearing the fix's name. So `connector_registry.unattended_signin_plan(row, *, has_mailbox)` is a SECOND answer that **dereferences** it and holds no copy of its rules; the fact *was a second factor asked for at all* moved onto every `unattended_code_source` answer as `asked`, beside the two row reads it comes from. The refusal still exists and has moved to the only moment it is true: **after** the portal has asked. **THE HALF DELIBERATELY NOT RELAXED** — a login that ASKED for a code source and has none (mailbox on with no mailbox, or a stored secret that will not parse) is still refused unattempted, because that is misconfiguration rather than a simple login and an attempt on it only spends the account's lockout counter. **BACK OFF IF CHALLENGED** (the owner's own choice over declaring *no 2FA* per login, which would have cost a migration and a tick box): a sign-in ending anywhere but authenticated now arms the same escalating cooldown every other login path uses, so a scheduled pull cannot retry nightly against a portal that will always ask. Locked by `harness_live_login_offer.py` §L (126 checks, 4 red on the unmodified code, including a POSITIONAL check that the refusal comes after `_begin` — a textual one passed vacuously); tests `test_a_simple_login_signs_in_without_a_code.py` (9, two tenants, driver injected so no browser or mailbox is needed). |
 | COMMCALC-128 | **A CAPTURE WITH NOTHING TO READ SAYS SO** | *"live login is not shwoing me anything"* (owner 2026-12-15), of the trade-in portal. **MEASURED BEFORE A LINE WAS WRITTEN, AND THE LIVE LOGIN WAS NOT THE DEFECT:** `core.access_log` holds `POST …/live-login/start` 200, eighteen `…/frame` 200s and two `…/live-login/calibrate` **200** on 2026-12-10 23:07–23:10, and the row signed in. `commcalc.data_source.portal_reports` on that login is NULL — so **👁 Read this page** read zero pages because zero were declared, and answered *"Reached 0 of 0 report pages and added 0 filters. Nothing was saved, and no new filter was found to add."* **THE CLASS — ONE ABSENCE, TWO FACTS** (§CORE-17.3i, fifth time in this module): `added == 0` meant BOTH *the pages were read and offered nothing new* AND *there were no pages to read at all*, and only the first was ever spelled; the count that separates them, `pages`, was already in the payload and no sentence read it. **AND A SECOND SPELLING OF ONE SENTENCE**: the router composed a `note` and the browser composed its own counts in front of it, so *what did this capture find* had two authors. `report_declaration.capture_note(*, declared, pages, reached, added)` is now the ONE home — PURE, every count a REQUIRED keyword so a caller that never counted the declaration cannot answer — and it tells THREE absences apart: nothing declared (and what to declare), declared but no page came back, and pages that could not be opened. `router._calibration_answer` dereferences it and also returns `declared`; the editor displays the sentence it is given. Locked by `harness_report_declaration.py` §J (85 checks, 9 red on the unmodified code, two of them reading the editor's own source so the browser cannot start composing counts again); tests `test_a_capture_with_no_report_says_so.py` (9) and `test_a_capture_answer_counts_the_declaration.py` (9, two tenants, DB-free). |
 | COMMCALC-129 | **A PROCESSOR ACCOUNT IS NAMED BY ITS STORE, and a stated month is not a measured week** | *"MA Overview — cross-check has store id in the drop down list of account and not the store name - fix that and add date arange"* (owner 2026-12-15). **THE DUPLICATE CHECK FOUND THE ANSWER ALREADY SHIPPED, ONCE**: `/ma-commission/summary` has named the real store through the mig-314 account→store index (`ma_store_pnl.canonical_store_index`) since 2026-09-21, folding `{id: store or account_name or id}` INLINE in the router; `ma_overview.compute` folded `{id: account_name or id}` and never read the index at all. So "what is this processor account called to a human" had TWO private answers and the module that owns the index held neither — and the one that was WRONG is the one the owner reported. **`account_name` IS THE LEGAL ENTITY, NOT THE STORE**: measured live 2026-12-15, SIX of the tenant's 24 accounts all read *Novawave Communications INC*, so the picker named no store whatsoever; all 24 resolve through the index and all 24 bind a roster option. **ONE FOLD, beside the index it reads**: `ma_store_pnl.account_display_label` / `account_display_options` / `load_account_display_options` — store ▸ entity with its id in brackets ▸ the bare id, never a blank; an account the index cannot resolve is still OFFERED and flagged `resolved: false` (dropping it makes its rows unfilterable), and the index is a REQUIRED argument with no house vocabulary behind it (directive 2026-10-30). Naming only: no tile, no delta and no dollar reads it, and the store-ATTRIBUTION switch `pl_ma_store_attribution` is untouched — a picker must be readable whether or not an org books per store. **THE DAY WINDOW**: `date_from`/`date_to` narrow OUR side by `tx_date`, and because the uploaded report states a WHOLE MONTH each tile keeps both figures and LOSES its delta with the reason on the tile (`withhold_window_delta`) — a delta between our week and their month is a discrepancy the window invented, on the one screen where a false discrepancy costs most. A window sends the cube read to the scan (`day_window_scan`), because mig 268's RPCs are period-grained and would answer the month under the window's label; a value that is not a date, or an end before its start, is REFUSED 400 before any database handle is built. **THE MARKET FILTER** the page's own comment excused as impossible ("processor account-keyed data with no store_mapping linkage" — true until mig 314) binds markets to accounts through that same index, names every account no market claims, and EMPTIES the report when it binds none (`bound_nothing`) rather than widening to the org. The drill-down resolves through the same helper, so it cannot list rows the tile above it did not count. Locked by `tests/unit/test_processor_account_is_named_by_its_store.py` (19 checks, both halves proven red by hand: an un-wired caller AND a second `account_name or` fold), `test_a_day_window_is_not_the_month_the_report_states.py` (17) and `tests/integration/test_ma_overview_recon_filters.py` (25, every assertion over THREE tenants with their own accounts, store spellings and markets). No migration, no money moved. |
+| COMMCALC-131 | **COMMISSION DISCREPANCY — a line the carrier paid for and then stopped paying, and the rename that fixed one screen of four** | *"Commission received in 1st month but not in any of the following month even after the payment was made and the line is active in system - this can be found by the residual report / Commission received for a certain number but residual not received … Rename all these flags as commission discrepancy if they a re related to incoming commissions"* (owner 2026-12-15). **ONE MECHANISM, TWO VERDICTS** (`commcalc/residual_gap.py`, pure): `RESIDUAL_STOPPED_AFTER_FIRST` (**1,179** live) and `RESIDUAL_NEVER_RECEIVED` (**803** live), from ONE pass over ONE per-line evidence record, with `_VERDICT_RULES` an ORDERED table so the owner's held third flag is a row and not a branch. **A residual ROW IS NOT A PAYMENT** — the feed carries every active subscriber every month, so the receipt is the non-zero payout, which is `residual_subs`' own test and is not re-decided here. **★ MEASURED BEFORE A LINE WAS WRITTEN: the master-agent feeds CANNOT answer this question**, and the finding says so in words on the screen rather than returning a silent zero — its trailing commission is real (**24,330 rows, $529,043.19**) and names no phone line: 5,948 of 5,950 activation orders are unambiguous and every one appears on the cash report EXACTLY ONCE, as its own activation row, while the commission sheet's `spiff_m2…m6` are non-zero on 344/4/294/0/0 of 6,454 rows and its `line_status` is NULL on 6,435 (§COMMCALC-17's two-feed finding). **"IS THE LINE LIVE" NAMES NO CARRIER'S WORDS** unless a tenant declares them: an END DATE, then the tenant's own declared statuses, then whether the carrier still reported the line — `live_statuses` ships EMPTY and must stay empty (the one place a house default is BANNED), and the five private copies of that question are NAMED rather than silently excused. **THE RENAME IS A LABEL CHANGE AND NOTHING ELSE**: `flag_type` is inside `flag_persist`'s identity hash, so re-spelling one orphans every manager's ruling — **25,058 live rows** across the three renamed types, none rewritten. And changing the label alone would have fixed ONE SCREEN OF FOUR: `label_of` had a single caller and the All Flags page, the employee widget and the EMAILED report each printed the raw stored string. `flag_registry.decorate` is now the read-side twin of `stamp` and all four dereference it. Ruled IN on one principle (*is this money the carrier owes us for selling or activating*): `sales_leak`, `sales_amount_mismatch`, `CHARGEBACK` + the two new ones; ruled OUT, explicitly: `sales_basis_not_loaded` (a missing FILE), the two installment flags (OUR money withheld from a REP) and `DEVICE_REIMB_CLAIMED_NOT_PAID` (a reimbursement of a COST, not a commission). Locked by `harness_residual_gap.py` (71) + `harness_flag_label_one_home.py`; tests `test_residual_gap.py` (16) and `test_a_residual_flag_says_when_the_feed_cannot_answer.py` (7, two feed shapes, both ways). **No migration** — the thresholds are mig 1056 `watchdog_rule` rows — no new page, no new cron line, no money moved. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -6786,6 +6787,7 @@ sites already rely on.
   flags ask had done nothing**: every per-rep narrowing in the platform hangs off this one answer. It
   now also returns True for a role declaring `people_visibility = 'self'`, so the schedule, the punch
   list and the per-rep report rows all follow one declaration.
+- `GET /commcalc/flags/{period}` · `GET /commcalc/watchdog/area/{area}` — **EVERY FINDING NOW LEAVES THE BACKEND CARRYING THE REGISTRY'S OWN WORDS.** Both handlers (and the employee bundle in `core/router`, and the EMAILED flags report, which rides `get_flags` itself) call `flag_registry.decorate`, which stamps `type_label`, `area`, `grain` and `is_commission_discrepancy` on each row — the READ-side twin of `stamp`. Before 2026-12-16 only the Watchdog area dereferenced `label_of` and the other three prettified the RAW stored `flag_type`, so a label renamed in the one home changed one screen of four. The browser holds no labelling rule of its own. The area response also carries `area_note`: what this area's checks CANNOT answer for this company, empty when they all can. Lock: `harness_flag_label_one_home.py` (§COMMCALC-131).
 - **`GET /commcalc/flags/{period}`** gates on the person through the EXISTING one-homes —
   `_caller_rep_keys` ("which rep rows are mine") and `payout_audience.mine_only` ("is this row
   mine"), which the commission, coaching and action-plan surfaces already share. A flag names
@@ -7525,6 +7527,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.commission_org_config.mdf_entitlement_config` (mig `1068`, **NOT applied** — surfaced for owner approval) — the per-org declaration for the entitlement-month completeness report: `term_months` (how many months the entitlement runs per store, a DECLARED number — never a literal in code), `entitlement_categories` (the org's OWN `payment_categories` label whose payments ARE the entitlement, so adding a payment type is one row in §57's home and not here), `store_windows` ({canonical store key → `'YYYY-MM'` first entitled month} — **seeded EMPTY on purpose: nothing in any feed says when a store's entitlement began, and a store absent here is reported `not_measured`, never accused of its whole term**), optional `monthly_amounts`, and the feed column names. RULE TWO: no carrier, tenant, store, product or month count exists in code | the owner (the migration's own commented UPDATE — he has not yet supplied any store's start month) | ONE reader `commcalc/router._mdf_entitlement_run` → `entitlement_coverage.config_from_rows` (the house row behind the tenant row); degrades to `CODE_DEFAULT` when the column is absent and the report then says `configured: false` and calls no month missing — §68 |
 | `commcalc.flags` · `flag_type='DEVICE_REIMB_CLAIMED_NOT_PAID'` / `'DEVICE_REIMB_NOT_MEASURED'` | `commcalc/router.device_reimbursement_recon_sync_flags` → `device_reimb_recon.recon_flags`, written through the ADDITIVE `flag_persist.sync` (mig 287) at **store_period** grain, keyed `source_ref = '<YYYY-MM>|<store>'` so a re-read refreshes the one row instead of accumulating | the existing all-flags board (`GET /commcalc/flags/{period}`, the "All Flags" tile, mig `1002`) and the Management Watchdog areas `distributor` / `feed`. Registered in `flag_registry` — §19.53 |
 | `commcalc.flags` · `flag_type='sales_basis_not_loaded'` | `sales_recon.sync_recon_flags` via `_persist` — **grain `period`** (the first type at that grain), keyed `source_ref = plabel` so re-running replaces the one row instead of accumulating, and retired by the same additive `flag_persist` path the per-transaction findings use | ONE condition for a closed month whose month-end archive never arrived — it REPLACED 11,233 September + 3,001 October per-transaction criticals. Registered in `flag_registry`, severity HIGH — §19.52 |
+| `commcalc.flags` · `flag_type='RESIDUAL_STOPPED_AFTER_FIRST'` / `'RESIDUAL_NEVER_RECEIVED'` | `watchdog_router._run_for_org` → `_residual_gap_inputs` → `residual_gap.assess`, written through the ADDITIVE `flag_persist.sync` (mig `287`) under `source='residual_gap'` at **transaction** grain (keyed on the phone line), so a re-run refreshes the one row and a manager's ruling survives. Reads `raw_mi` (the residual RECEIPT: a non-zero `actual_mi_payout + actual_atu_payout`, never the presence of a row) and `raw_payment_detail` (the activation commission, via `commission_ledger.month_leg_of` and no payment-type literal) | the existing All Flags board (`GET /commcalc/flags/{period}`) and the Management Watchdog `commission` area. **A tenant whose feed cannot answer gets NO rows and the area's `area_note` sentence instead of a silent zero.** Registered in `flag_registry` with `commission_discrepancy: True` — §COMMCALC-131 |
 | `commcalc.month_focus` (mig `1065`) — **the month's DECLARED focus**: the headline, the pay type named as driving its spiffs, the temporary spiffs on the table (status `proposed`/`approved`/`live`/`ended`) and the weekly check-ins done. One row per (org, period), `declaration jsonb`. A DECLARATION, never a pay table — nothing is paid from it, and `commcalc.payout_config` stays the only money. Plus `commcalc.commission_org_config.focus_declaration_days` / `focus_checkin_weekday` — the two policy knobs, NULL ⇒ the house defaults (7 days, Monday) | `PUT /commcalc/month-focus/{period}` and `POST …/checkin` — the only writers; the shape is `month_focus.normalise_declaration`'s | `router._month_focus_payload` → `month_focus.outstanding` / `spiff_reconciliation` / `plays`, read by the page, the platform banner and the login attention provider `commcalc_month_focus` — §63. A declared spiff carries BOTH `rate` (what we pay per unit) and `carrier_rate` (what the carrier pays us for it); the margin between them is DERIVED by `month_focus.spiff_economics` on every read and is never a stored column or key |
 | `commcalc.payment_categories` — **the org's OWN declaration** of what each carrier payment type IS. Read through the §57 one home `commcalc/payment_category.load_map`, whose own lock (`harness_payment_category_home_lock.py`) owns the EXACT reader inventory. §58's component ruling dereferences it and keeps no copy of the read or the folding rule; §66 adds that a declaration this org's component map cannot honour is NEVER overridden by the keyword ladder when a column is chosen; §69 adds that such a declaration is a HOLE IN THE VOCABULARY — every category `pay_data_quality.PLACEABLE_CATEGORIES` names must be expressible as a component, so the declaration places the dollar on the P&L too and `basis` reads `declared` | the setup/CRUD screens in `commcalc/router.py` | `carrier_dollar_class.load_declarations` (itself §57's `payment_category.load_map`, dereferenced) ← `account/coa.py` (the P&L carrier block), `commcalc/gp_report.py` + `router._compute_gp` (the GROSS PROFIT columns, §58.7) and `commcalc/router.py::_recon_payment_bucketer`; `pay_data_quality.reconcile_pay_feed` is HANDED the map (§19.48, §57, §58) |
 | `commcalc.carrier_category_map` — the platform's generic keyword LADDER. Since §58 it is the FALLBACK for an undeclared payment type only, never an override of the org's declaration | carrier onboarding (rows, not code) | `carrier_map.load_rules` / `classify`, reached only through `carrier_dollar_class.classify` (§58) |
@@ -8420,6 +8423,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **MA daily-tx booking COVERAGE (“everything has a reason”)** | every `raw_ma_daily_tx` `retail_cost` dollar, grouped by `order_type`, split into BOOKED (the line `ma_tx_bookings` books it to) and UNBOOKED with a reason — per-org `commission_org_config.pl_ma_unbooked_reasons` (mig `992`), else the literal `'no business rule configured'` (= `ma_recon.NO_RULE_REASON`, mig `312`) | `ma_store_pnl.ma_tx_coverage` (PURE; re-runs the SAME classification, moves no dollar) + `load_unbooked_reasons`; proof `harness_commission_backoffice_recon.py` §E |
 | B2B sold vs MA paid (activation discrepancy) | sold: `SALES_DISPLAY_SOURCES` rows with non-blank `contract_type` (no swap/void), keyed on digit-normalized `serial_1`; paid: `raw_ma_commission.spiff_m1`+`rebate`/`device_margin` ∪ `raw_ma_daily_tx` month-1 / activation-order evidence (two-hop join, +1-month lookahead) | `ma_recon.reconcile_ma_activations` via `sale_installment_engine._gate_met_ma_tx` (mig `312`); unpaid rows → `discrepancy_results` `source='ma'` with rule attribution or `'no business rule configured'` |
 | Commission the carrier TOOK BACK, and whether it came back (per activation: taken back / paid back later and in which months / still out / not known) | the processor feed's DEBIT legs (`clawback.classify_row` — the direction the money moved, never a category name) folded per activation; the recovery is commission paid STRICTLY AFTER the last clawback leg, looked up by the one number-OR-device join with its IMEI fence | `withholding_report.withheld_findings` → `recovery` → `epay_leg` → `summarize`; findings persist as `commcalc.flags` CHARGEBACK rows via `flag_persist` (no new writer). The still-out total EXCLUDES every activation that could not be looked up and names the excluded amount (§55.3) |
+| **Was a residual received for THIS phone line in THIS month — and if the carrier paid for the activation, did anything follow it?** | the residual report's own receipt test (a NON-ZERO payout on the line that month, never the presence of a row — the feed carries every active subscriber every month) against the activation commission whose own label states month-of-life 1 | `commcalc/residual_gap.assess` — ONE pass, two verdicts, and the verdict rules are an ordered table so a third is a row. **Answerable only where the feed attributes a trailing receipt to a line**: `EVIDENCE_SHAPES` declares which do, and a feed that cannot answer raises NOTHING and publishes the sentence saying why — measured, the master-agent trailing legs are $529,043.19 of real money that names no number (§COMMCALC-131.2). *"Is the line still live"* is `residual_gap.line_live`, whose first two rungs name no carrier's words at all and whose status vocabulary is a tenant DECLARATION with an EMPTY house default. An absence a business rule explains is counted, not accused (§COMMCALC-131) |
 | The processor payment MADE against an activation, beside what was taken back | the feed's CREDIT legs for the same keys — reported in parallel and **never summed** with the clawback: they are two facts and one net number hides both | `withholding_report.epay_leg`; `GET /commcalc/commission-withholding` (§55.3) |
 | Commission not received + APPEAL pipeline (open $ / appeal filed / won / denied / written off, per range) | `discrepancy_results` rows (both engines) + mig-947 appeal columns; buckets computed by the PURE `discrepancy_appeals.summarize_appeals` (`no_rule_count` = the LITERAL `'no business rule configured'` marker only — evidence-first, never inferred) | `GET /discrepancy-appeals` → Commission Discrepancy hub cards (`commission-discrepancy/page.tsx`); chase list = mig-098 `/recovery/claims` (reused) |
 | Card settlement recon — store→MARKET + the market option list | THE canonical union index ONLY (`core.scope.market_by_code` / `org_market_options`, §13a/§13c) — the roster read takes ADDRESS only, so no market-vocabulary site exists to pin. Deliberately CANONICAL rather than the closing family's OVERLAY: a settlement-only store has no roster row, and a `store_mapping`-only market would otherwise vanish from the filter | `closing/router.external_credit_recon` (pinned `CANONICAL` in `harness_market_enumeration_guard`; nothing to pin in `harness_market_resolution_guard`); truth table `harness_external_credit_recon.py` §J |
@@ -28370,6 +28374,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-127 | commcalc |
 | COMMCALC-128 | commcalc |
 | COMMCALC-129 | commcalc |
+| COMMCALC-131 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -70430,3 +70435,218 @@ fails the build*. **Tests:** `tests/unit/test_a_salary_figure_names_its_people.p
 `tests/integration/test_a_salary_figure_drills_to_its_people.py` (15, two tenant key-space shapes and
 a tenant that declared nothing), `frontend/src/lib/__tests__/salary-drill-affordance.test.ts` (6) —
 every one red before the code. No migration, no schema change, no money moved.
+
+## §COMMCALC-131. COMMISSION DISCREPANCY — A LINE THE CARRIER PAID FOR AND THEN STOPPED PAYING (owner ask 2026-12-15)
+
+Owner, verbatim: *"Add the following flags … Commission received in 1st month but not in any of the
+following month even after the payment was made and the line is active in system - this can be found
+by the residual report / Commission received for a certain number but residual not received … Rename
+all these flags as commission discrepancy if they a re related to incoming commissions"*.
+
+**Module:** `backend/app/modules/commcalc/residual_gap.py` (PURE — the mechanism and both verdicts) ·
+`backend/app/modules/commcalc/watchdog_router.py` (`_residual_gap_inputs`, `_residual_evidence_shape`,
+`_area_note`, and the detector block inside `_run_for_org`) ·
+`backend/app/modules/commcalc/flag_registry.py` (`decorate`, `COMMISSION_DISCREPANCY`,
+`is_commission_discrepancy`)
+**Locks:** `backend/harness_residual_gap.py` (71 checks) · `backend/harness_flag_label_one_home.py`
+(the four-surface label lock) — both run by `watchdog-guard.yml`
+**Tests:** `tests/unit/test_residual_gap.py` (16) · `tests/integration/test_a_residual_flag_says_when_the_feed_cannot_answer.py` (7, two tenants with different feed shapes, both ways)
+**Migration:** none, and deliberately. The thresholds are `commcalc.watchdog_rule` rows (mig `1056`),
+which is the mechanism this platform already has for exactly this; a second config table would be the
+duplicate defect. **No money moves:** a flag is a visibility record (`flag_persist`'s own rule).
+
+### §COMMCALC-131.1 The duplicate check, and what was reused
+
+Searched the index for an existing mechanism answering *"was a residual received for this number in
+this month"*: there is none at the number grain. What was REUSED rather than re-derived:
+
+| fact | reused home | not re-derived |
+|---|---|---|
+| what counts as a residual RECEIPT | `account/residual_subs._aggregate_boost`'s own test — a non-zero payout, never the presence of a row | no second definition of "paid" |
+| which table is this org's live residual feed | `data_lineage_registry.MI_RESIDUAL` / `.MA_COMMISSION` / `.MA_DAILY_TX` | no table name at the call site |
+| which feed ANSWERS for an org | chosen by which data EXISTS, exactly as `residual_subs._aggregate` chooses | the report and the flag cannot disagree |
+| which month-of-life a commission label states | `commission_ledger.month_leg_of` (locked by `harness_ma_income_one_home_guard.py`) | no payment-type literal anywhere in this feature |
+| which door owns a line | `portout_flags._sf_to_code` | no second salesforce-id map |
+| a finding's store code | `flag_store_resolver.stamp_flags` | no second store spelling |
+| the additive write, and a manager's ruling surviving it | `flag_persist.sync` (mig `287`) | no new writer of `commcalc.flags` |
+| thresholds per org | `flag_registry.rule_params` over `commcalc.watchdog_rule` | no new config table, no new migration |
+| when it runs | the EXISTING `/watchdog/run-now` + `/watchdog/run-due` sweep | **no new cron line** — §53 already records two sweeps that shipped correct and silent because theirs was never pasted |
+| where a manager sees it | the existing All Flags page and the `commission` Watchdog area | no new page, no `route-index` row, no nav entry |
+
+**ONE MECHANISM, TWO VERDICTS.** The two asks overlap — both are *"we were paid for this line and the
+residual did not come"* — and differ only in which first-month evidence starts the clock. They are
+produced by ONE pass over ONE per-line evidence record, and `residual_gap._VERDICT_RULES` is an
+ORDERED table, so a line matching more than one rule raises one finding and the owner's **third** flag
+drops in as a row rather than a branch.
+
+| stored `flag_type` | the condition | live count |
+|---|---|---|
+| `RESIDUAL_STOPPED_AFTER_FIRST` | the residual report paid the line in its FIRST month and in no month after it, the feed carried later months, and the line is still live | **1,179** on the per-number tenant |
+| `RESIDUAL_NEVER_RECEIVED` | an ACTIVATION commission was received for the number and the residual report has never paid it | **803** on the per-number tenant |
+
+### §COMMCALC-131.2 ★ WHICH FEEDS CAN ANSWER THE QUESTION AT ALL — measured before a line was written
+
+This is the *"every feature is for EVERY tenant"* rule (owner directive 2026-10-30) applied in front
+of the build, because the silent zero here is lethal: a per-number residual flag answers *"nothing
+wrong"* for a whole company whose feed cannot be asked.
+
+**Measured live 2026-12-16.** The master-agent-fed tenant's trailing-month commission is REAL and
+large — **24,330 rows, $529,043.19** on the cash report, in month legs 2 → 6 — and **none of it names
+a phone line or a device**:
+
+* **the order link itself is sound**: 5,948 of 5,950 IMEIs paid at activation carry an UNAMBIGUOUS
+  activation order (2 shared, 0 missing), and 5,658 of those orders DO appear on the cash report, so
+  this is not a join that failed;
+* **every one of them appears exactly once** — as its own `Activation Order` row, in its activation
+  month. Not one trailing-month row carries an activation order: the trailing legs are booked under
+  their own, contemporaneous order numbers;
+* **the commission sheet cannot answer either**: `spiff_m2…m6` are non-zero on 344 / 4 / 294 / 0 / 0
+  of 6,454 rows (its M1 column is exact — this is §COMMCALC-17's *"the first month and the trailing
+  months are reported on different feeds"*), and `line_status` is **NULL on 6,435 of 6,454**, so
+  *"is the line still live"* has no answer there either.
+
+So `residual_gap.EVIDENCE_SHAPES` declares, per feed family, whether a trailing receipt is
+attributable to one line — `per_number_residual` answers, `order_linked_cash` and `none` do not — and
+a shape that cannot answer **raises nothing and SAYS SO**, in words, on the `commission` Watchdog area
+page (`area_note`, a standing notice and not an error). An unknown shape reads as *cannot answer*,
+the §66 allowlist posture: the cost of being wrong is a whole tenant told it has no findings.
+
+**★ A DEFECT THIS MEASUREMENT FOUND AND THIS PR DOES NOT FIX, reported instead.** The device-history
+MA tenure augmentation (`commcalc/router.py`, the carrier-aware tenure block) states that *"every
+order-linked tx month evidences the line was active that month"* and takes all order types
+deliberately. On the measurement above that augmentation can only ever add the ACTIVATION month a
+device already had from its backbone: an activation order appears on the cash report exactly once.
+It adds nothing for all 5,658 matched orders and is presented on the screen as residual history.
+Reported, not papered over.
+
+### §COMMCALC-131.3 "Is the line still live" — and the one vocabulary question
+
+`residual_gap.line_live` answers with a precedence whose first two rungs name **no carrier's words at
+all**, which is why a tenant that has declared nothing is still answered rather than silently skipped:
+
+1. the feed carries an **END DATE** on the line (deactivated, or its residual transferred to another
+   dealer) → not live. A date is a date in every carrier's vocabulary.
+2. the tenant has **DECLARED** which status words mean live (`watchdog_rule.params.live_statuses`) and
+   the line carries a status → that declaration decides, either way.
+3. the carrier **still reported** the line in the latest month loaded → live. Structural.
+4. nothing above applies → `None`, *"not measured"* — never *"the line is dead"*, and no finding that
+   needs a live line is raised on it.
+
+**The house default for `live_statuses` is EMPTY and must stay empty.** A carrier status word is a
+tenant's own vocabulary, and a house default here would be one company's words answering another
+company's question — the one place the house-default pattern is BANNED. `harness_flag_label_one_home.py`
+§D fails the build if a status literal appears in the registry or the mechanism, and the integration
+test asserts both directions: the tenant that declares a status live gets its finding and the tenant
+that does not, does not. **Named, not hidden:** five modules carry a private copy of *"is this line
+active"* today (`portout_flags` with `'PORTED-OUT'` / `'ACTIVE'` literals,
+`sale_installment_engine._gate_met`'s `startswith("activ")`, `installment_engine`,
+`imei_rebate_report`, `discrepancy_engine`). They are NOT factored here and that is stated rather
+than silently excused: three of them gate rep pay, so moving them is a money change with its own
+approval. This feature adds no sixth copy.
+
+### §COMMCALC-131.4 Evidence-first, and the absences that are not findings
+
+A finding names its evidence in the words a manager reads: the month the residual was paid and the
+dollars, the month the measurement ran through, the activation payment that started the clock, and
+**which live test answered**. Three absences are explicitly NOT accusations:
+
+* a line with an **end date** — a business rule explains the missing residual; the finding is not
+  raised and the explanation is COUNTED (`explained_by_end_date`);
+* a line nothing can place — `live_not_measured`, counted and reported;
+* **too early to tell** — `min_months_after` (house default 1, a tenant's to raise) means a line
+  activated in the month being reported has had no later month to be paid in.
+
+A residual **row is not a residual payment**: the feed carries every active subscriber every month
+whether a cent was paid or not, so a line present-but-unpaid with no activation payment behind it is
+not a finding — nobody was promised anything. And a residual history that did not finish loading
+raises **nothing** and reports that it did not finish: a *"never paid"* verdict computed from half the
+months is an accusation built on an absence this code created.
+
+### §COMMCALC-131.5 ★ THE RENAME — and why changing a label fixed only one screen of four
+
+**The rename is a LABEL change and can never be anything else.** `flag_type` is INSIDE the identity
+hash — `flag_persist._material` builds `v1|<YYYYMM>|<FLAG_TYPE>|<source>|<ident>|<REP>|<STORE>`,
+mirrored byte-for-byte by `commcalc.flag_key_material` (mig `287`) — so re-spelling a stored type
+orphans every manager's ruling and re-raises every finding as new. **25,058 live rows** carry the
+three renamed types (23,151 `sales_leak`, 1,907 `CHARGEBACK`, 0 `sales_amount_mismatch`, measured
+2026-12-16) and **not one is rewritten**; `harness_flag_label_one_home.py` §E proves the keys are
+untouched and that no migration re-spells one.
+
+**AND CHANGING THE LABEL ALONE WOULD HAVE FIXED ONE SURFACE OF FOUR.** `flag_registry.label_of` had
+exactly ONE caller — the Watchdog area page. The other three printed the RAW stored string with its
+underscores swapped for spaces: the All Flags page (`page.tsx`, in its table, its export, its type
+FILTER, its summary tiles, its store matrix headers and its review dialog), the employee's own widget
+(`EmployeeWidgets.impl.tsx`) and the **EMAILED** flags report (`notify/report_registry.py`, column key
+`flag_type`). That is verbatim the *"wrote the registry without wiring the callers"* non-fix CLAUDE.md
+records as having happened three times here.
+
+**ONE HOME, DEREFERENCED BY ALL FOUR.** `flag_registry.decorate(rows)` is the READ-side twin of
+`stamp(rows)`: it stamps `type_label`, `area`, `grain` and `is_commission_discrepancy` on every
+finding. `GET /commcalc/flags/{period}` calls it, so the All Flags page and the emailed report (which
+rides that same handler) both get the registry's words; the employee bundle
+(`core/router`) and the Watchdog area call it too. The browser holds NO labelling rule of its own —
+`typeLabel()` reads the server's field and falls back to the raw value, never to a prettified guess.
+**`harness_flag_label_one_home.py` fails the build** if any declared surface stops dereferencing, if a
+`.replace(/_/g,' ')` over a `flag_type` reappears ANYWHERE in the frontend, or if a commission-area
+type ships without ruling on the owner's wording.
+
+**THE PRINCIPLE, so the next type needs no ruling: is this money the carrier owes US for selling or
+activating?** Not the area it sits in, and not merely "money we are owed".
+
+| ruled IN | why |
+|---|---|
+| `sales_leak` | a sale the carrier never paid commission on |
+| `sales_amount_mismatch` | paid, at the wrong amount — the balance is owed to us |
+| `CHARGEBACK` | commission the carrier TOOK BACK. The same money, pointing backwards |
+| `RESIDUAL_STOPPED_AFTER_FIRST` | the trailing months of a commission the carrier began paying |
+| `RESIDUAL_NEVER_RECEIVED` | the residual on a line the carrier paid an activation for |
+
+| ruled OUT | why |
+|---|---|
+| `sales_basis_not_loaded` | a claim about a FILE. Nothing is owed; something is MISSING. Calling it a commission discrepancy hides a data gap inside a money queue |
+| `INSTALLMENT_WITHHELD_UNPAID` · `SOLD_LINE_NOT_PAYING` | OUR money, withheld from a REP. The direction is outbound and the carrier owes us nothing on either |
+| `DEVICE_REIMB_CLAIMED_NOT_PAID` | the carrier not paying a device REIMBURSEMENT — incoming carrier money, but it reimburses a COST, not a commission. Renaming it forces the same rename on `Equipment Rebate Not Received`, `RMA Reimbursement Gap` and `Hotsheet Underpayment`, which are device money by anyone's reading, and moves a `distributor` finding under a heading its reviewer does not work. **The judgement call of the set, stated rather than hidden** |
+
+Each ruling is a `commission_discrepancy: True` / `False` key ON THE TYPE, and
+`COMMISSION_DISCREPANCY` is DERIVED from them — a second hand-written list is the copied fact this
+house forbids. The absence of the key is not a ruling, which is what makes the lock bite.
+
+### §COMMCALC-131.6 The third flag is ON HOLD — and the measurement that will answer it in an hour
+
+The owner's first flag, *"for commission not received but store made the payment"*, has two readings
+and he is being asked which. **Neither was built.** What was measured, so the answer is an
+implementation and not another investigation:
+
+**Reading 1 — the store REMITTED money to the carrier.** The records are each org's own declared
+bill-payment vocabulary (`commcalc.exec_metric_config.bucket='bill_payment'`, the predicate
+`exec_metric_defs.line_match` every bill-pay surface already rides) over the POS sales lines, against
+the processor settlement feed that org resolved (`data_lineage_registry.billpay_processor_feed`).
+Measured 2026-12-16: **82,800** POS bill-payment lines on the per-number tenant against **12,578**
+processor settlement rows; **34,758** on the master-agent tenant against its own processor feed; one
+tenant declares `applicable: false` (the reading does not apply to it at all) and one declares
+nothing. **A bill payment earns no activation commission**, so under this reading the flag is a
+remittance-vs-settlement RECON — and that recon already exists (`/metric-recon` Leg B, the mig-944
+three-way recon). Extending it is the index-correct move; a new flag beside it would be a sibling.
+
+**Reading 2 — the sale happened and was paid for.** The records are the POS sale lines against the
+commission feed, which is EXACTLY `commcalc/sales_recon` → `sales_leak` — already built, already
+renamed by this PR, and already holding **23,151 findings** (14,370 / 8,781 across the two live
+tenants, 19,908 open). Under this reading the owner's flag needs no code at all; it needed the
+rename, which he has.
+
+So both readings are already served or nearly served, and the third verdict slot in
+`residual_gap._VERDICT_RULES` is shaped for whichever he picks.
+
+### §COMMCALC-131.7 Defects reported, not fixed
+
+* the MA tenure augmentation that cannot add a month — §COMMCALC-131.2 above.
+* **`IMEI_FRAUD` is written to `commcalc.flags` and is not registered** — 5 live rows, all on the
+  per-number tenant, landing in the board's `Unclassified` bucket. Counted and named by
+  `flag_registry.unregistered_types`, which is working as designed; the type still needs a ruling from
+  whoever owns that detector.
+* **`sales_amount_mismatch` has never fired** — 0 rows platform-wide. It is registered, emitted by
+  `sales_recon` and renamed here; whether its condition is reachable is a separate question.
+* **`harness_flag_review_persistence.py` is RED on `main`** (44 passed / 1 failed, `C9 a chargeback
+  with neither IMEI nor MDN still gets an identity from its payment type + date`) and is **in no CI
+  workflow**, so nothing was going to tell anybody. Verified red on an unmodified `origin/main`
+  checkout; untouched by this PR.

@@ -608,7 +608,7 @@ export default function EmployeeWidgets({ data, coach, repTargets, tierStanding 
                 return (
                   <div key={i} style={{ borderLeft: `4px solid ${color}`, background: 'var(--surface2)', borderRadius: 8, padding: '8px 10px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                      <span style={{ fontWeight: 600, fontSize: 12, color, textTransform: 'capitalize' }}>{(f.flag_type || 'flag').replace(/_/g, ' ')}</span>
+                      <span style={{ fontWeight: 600, fontSize: 12, color, textTransform: 'capitalize' }}>{(f.type_label || '').trim() || (f.flag_type || 'flag')}</span>
                       {f.amount != null && <span style={{ fontSize: 12, fontWeight: 600 }}>{fmt(Math.abs(f.amount))}</span>}
                     </div>
                     {f.description && <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>{f.description}</div>}
