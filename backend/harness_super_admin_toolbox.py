@@ -386,6 +386,45 @@ idx = read(INDEX)
 check("F1 index §38 documents the toolbox", "## 38. SUPER ADMIN TOOLBOX" in idx, "register it")
 check("F2 index names this harness", "harness_super_admin_toolbox.py" in idx, "register the lock")
 
+# -- I. A WITHHELD CONSOLE SCREEN IS REFUSED, AND FROM ONE WALK (index SS CORE-94) --------------
+# Found by this change's own /security-review. Moving the eleven screens into `(operator)` took them
+# out of the tenant shell's `platformPathOK`, so a narrow-role operator who TYPED one of their
+# addresses rendered the screen. The data was never reachable -- but "it only renders" is how a
+# control stops being checked. These pin the repair in both halves and, above all, that the nav and
+# the refusal are ONE derivation: two walks of CONSOLE_SECTIONS drift, and the silent direction is
+# the unsafe one.
+print()
+print("I. a console screen a role does not open")
+import harnesslib
+_op_py = read(os.path.join(ROOT, "backend", "app", "modules", "core", "operator.py"))
+_op_api = read(os.path.join(ROOT, "backend", "app", "modules", "core", "operator_api.py"))
+_op_ts = read(os.path.join(FE, "lib", "operator.ts"))
+_shell = harnesslib.group_shell_source(ROOT, "(operator)")
+
+check("I1 console_surface answers both halves", "def console_surface(" in _op_py, "the one walk is gone")
+check("I2 the nav is DERIVED from it, not re-walked",
+      'return console_surface(authority)["offered"]' in _op_py,
+      "console_sections walks CONSOLE_SECTIONS a second time -- the two lists will drift")
+check("I3 the withheld list is derived from it too",
+      'return console_surface(authority)["withheld"]' in _op_py, "a second walk")
+check("I4 only ONE loop over CONSOLE_SECTIONS builds the surface",
+      _op_py.count("for href, label, icon, cap, desc in CONSOLE_SECTIONS") == 1,
+      "a second loop over the sections appeared")
+check("I5 /me ships the withheld list", '"sections_withheld": _surface["withheld"]' in _op_api,
+      "the browser cannot refuse what the server does not say")
+check("I6 /me ships the nav from the SAME surface", '"sections": _surface["offered"]' in _op_api,
+      "two calls, two answers")
+check("I7 the browser has one home for the refusal",
+      "export function consoleScreenRefused(" in _op_ts, "the refusal has no one home")
+check("I8 it matches whole path SEGMENTS, never raw text",
+      "path.startsWith(h + '/')" in _op_ts,
+      "/admin/tenants would withhold /admin/tenant-gates -- another screen, another capability")
+check("I9 the console shell APPLIES it", "consoleScreenRefused(path, me.sections_withheld)" in _shell,
+      "the predicate exists and nothing dereferences it")
+check("I10 control: the shell does not merely mention it in a comment",
+      _shell.count("consoleScreenRefused") >= 2 and "if (consoleScreenRefused(" in _shell,
+      "mentioned, not applied")
+
 print()
 print("%d FAIL(s)" % len(FAILS) if FAILS else "ALL PASS")
 sys.exit(1 if FAILS else 0)

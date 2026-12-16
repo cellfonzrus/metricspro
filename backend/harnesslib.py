@@ -489,3 +489,37 @@ class FakeDB:
 
     def from_(self, name):
         return _FakeQuery(self.store, name)
+
+
+def group_shell_file(repo_root, group):
+    """Absolute path of a route group's own SHELL — the `layout.tsx` that wraps everything in it.
+
+    Same fact as `page_file`, asked of a layout, and it moves for the same reason: the console's
+    shell was `(operator)/operator/layout.tsx` until the eleven screens arrived under
+    `(operator)/admin/...`, at which point it had to move up to `(operator)/layout.tsx` to wrap them
+    (index §CORE-94). A lock that spelled the old path did not go red on that — it DIED, which is
+    worse, because a dead check is read as a broken harness rather than as a finding.
+
+    Returns the group-root layout when it exists, else the shallowest `layout.tsx` inside the group,
+    else None. Shallowest, because that is the one whose refusals every page inherits.
+    """
+    base = os.path.join(repo_root, "frontend", "src", "app", group)
+    root = os.path.join(base, "layout.tsx")
+    if os.path.isfile(root):
+        return root
+    best = None
+    for dirpath, _dirs, files in os.walk(base):
+        if "layout.tsx" in files:
+            cand = os.path.join(dirpath, "layout.tsx")
+            if best is None or cand.count(os.sep) < best.count(os.sep):
+                best = cand
+    return best
+
+
+def group_shell_source(repo_root, group):
+    """The text of `group_shell_file`, or "" when the group has no shell at all."""
+    f = group_shell_file(repo_root, group)
+    if not f:
+        return ""
+    with open(f, "r", encoding="utf-8") as fh:
+        return fh.read()

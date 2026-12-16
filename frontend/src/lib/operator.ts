@@ -47,12 +47,37 @@ export type OperatorMe = {
   legacy_honored: boolean
   policy: Record<string, any>
   sections: OperatorSection[]
+  // The console's own screens this caller's capabilities do NOT open. Derived by the SERVER from the
+  // same one walk of CONSOLE_SECTIONS that produced `sections`, so the nav and the path refusal
+  // cannot disagree (§CORE-94).
+  sections_withheld?: string[]
   active_registry_operators: number
   entry: EntryBanner | null
 }
 
 export function can(me: OperatorMe | null, cap: OperatorCapability): boolean {
   return !!me?.capabilities?.includes(cap)
+}
+
+// ★ THE ONE PLACE A WITHHELD CONSOLE SCREEN IS REFUSED IN THE BROWSER (§CORE-94) ★
+//
+// WHY IT EXISTS. The eleven screens that came out of the company application used to sit behind the
+// tenant shell's `platformPathOK`, which bounced a narrow-role operator who typed their address.
+// Inside the console that guard no longer applies, so without this a `billing` operator could reach
+// `/admin/tenants` by typing it and sit looking at a frame of 403s.
+//
+// WHY IT IS AN AFFORDANCE AND NOT A GATE. The data is refused server-side either way — every one of
+// these endpoints resolves authority through `_require_super_admin` and, when the owner enforces
+// scoped roles, `endpoint_decision`. This function decides what to RENDER, nothing more. That is
+// why it is deliberately TOTAL AND FAIL-OPEN: a browser that could not read the withheld list must
+// never lock an operator out of a console whose endpoints would answer them.
+//
+// PATH MATCHING IS SEGMENT-WISE, NOT STRING-WISE. `/admin/tenants` must not withhold
+// `/admin/tenant-gates` — a different screen with a different capability. A raw `startsWith` gets
+// that wrong, which is the §CORE-33.2 class (a path compared as text rather than as segments).
+export function consoleScreenRefused(path: string, withheld: string[] | undefined | null): boolean {
+  if (!path || !Array.isArray(withheld)) return false
+  return withheld.some(h => !!h && (path === h || path.startsWith(h + '/')))
 }
 
 export function loadOperatorMe(): Promise<OperatorMe> {

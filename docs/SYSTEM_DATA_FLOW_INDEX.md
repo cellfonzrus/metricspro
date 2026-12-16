@@ -71316,10 +71316,45 @@ href)` / `page_source(...)` walk `ROUTE_GROUPS` and answer which file renders an
 `harness_feature_gate_lock`, `harness_tenant_type_surface`, `harness_tenant_vertical` and
 `harness_super_admin_toolbox` dereference it.
 
-### §CORE-94.6 Registered
+### §CORE-94.6 What this change's own security review found
+
+**No vulnerability** — the review confirmed what the design claims: the moved pages' server-side gates
+are untouched, the console shell is *stronger* than the tenant shell on the authority question (it asks
+`GET /core/operator/me` and fails closed on any non-2xx, rather than trusting a client flag), no page
+lost a provider it reads, and the new sidebar link is gated and carries no data.
+
+**One gap it did find, and it is repaired here.** The eleven screens used to sit behind the tenant
+shell's `platformPathOK`, which bounced a NARROW-ROLE operator (`support`, `readonly`, `billing`) who
+typed one of their addresses. Inside the console that guard does not apply, so such an operator
+rendered the screen and then met a frame of 403s. The data was never reachable — but *"it only
+renders"* is how a control stops being checked.
+
+**The repair is one derivation, not a second list.** `operator.console_surface(authority)` walks
+`CONSOLE_SECTIONS` **once** and returns `{offered, withheld}`, which PARTITION it by construction;
+`console_sections` and `console_sections_withheld` are both defined in terms of it, and `/core/operator/me`
+ships both halves from the same call. A nav list and a "may I open this address" list computed
+separately would be two answers to one question — and the direction that fails silently is the unsafe
+one. In the browser, `operator.consoleScreenRefused(path, withheld)` is the ONE place it is applied; it
+matches whole path **segments**, so `/admin/tenants` cannot withhold `/admin/tenant-gates`, and it is
+TOTAL AND DELIBERATELY FAIL-OPEN, because it hides an affordance rather than protecting data: a
+browser that could not read the list must not lock an operator out of a console their endpoints would
+answer. Locked by `harness_super_admin_toolbox.py` §I (10 checks, one of them a negative control that
+fails when the shell only mentions the predicate).
+
+**Also found: a lock can DIE rather than go red.** `harness_operator_console_door.py` spelled
+`(operator)/operator/layout.tsx` itself, so when the shell moved up to wrap the new screens the check
+read an empty file and failed with a message about the policy screen instead of about the move. Same
+class as §CORE-94.5, asked of a layout: `harnesslib.group_shell_file` / `group_shell_source` is the one
+home for which layout is a route group's shell.
+
+### §CORE-94.7 Registered
 
 | Kind | What | Where |
 |---|---|---|
+| Function | `operator.console_surface(authority)` → `{offered, withheld}` — ONE walk of `CONSOLE_SECTIONS`; `console_sections` / `console_sections_withheld` dereference it | the nav and the path refusal cannot disagree |
+| Function | `lib/operator.consoleScreenRefused(path, withheld)` | the one place the browser refuses a withheld console screen |
+| Function | `harnesslib.group_shell_file` / `group_shell_source` | the one home for which layout is a route group's shell |
+| Endpoint | `GET /core/operator/me` gains `sections_withheld` | same call, same walk |
 | Function | `rbac.navOffered(entry, surface)` — REPLACES `platformOK(entry, user)`, which is gone | the one answer to which surface offers a row |
 | Type | `rbac.NavSurface` = `'tenant' \| 'console'` | |
 | Function | `harnesslib.page_file` / `page_source` / `ROUTE_GROUPS` | the one home for which file renders an href |

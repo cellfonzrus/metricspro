@@ -852,15 +852,41 @@ CONSOLE_SECTIONS = (
 )
 
 
-def console_sections(authority):
-    """The console nav for this operator. A section with `capability=None` always shows; every other
-    is filtered by `has_capability`. Nav is CONVENIENCE — every endpoint gates independently."""
-    out = []
+def console_surface(authority):
+    """★ ONE WALK OF `CONSOLE_SECTIONS`, answering BOTH halves of the question ★
+
+    `offered` is the console nav for this operator (a section with `capability=None` always shows;
+    every other is filtered by `has_capability`). `withheld` is the hrefs of the console's own
+    screens that this operator's capabilities do NOT open.
+
+    THE TWO ARE ONE DERIVATION ON PURPOSE. A nav list and a "may I open this address" list computed
+    separately are two answers to one question, which is the duplicate defect the house rules forbid
+    — and the direction it fails in is the dangerous one: a screen withheld from the nav but not from
+    the address is a screen an operator reaches by typing. Offered and withheld PARTITION
+    `CONSOLE_SECTIONS` by construction here, so neither can drift from the other.
+
+    Nav and path refusal are both CONVENIENCE: every endpoint gates independently, server-side,
+    through `core.router._require_super_admin` and (when the owner enforces scoped roles)
+    `endpoint_decision`. This exists so a narrow-role operator is not shown a screen that will 403
+    on them, and is not left looking at an empty frame when they type its address."""
+    offered, withheld = [], []
     for href, label, icon, cap, desc in CONSOLE_SECTIONS:
         if cap is None or has_capability(authority, cap):
-            out.append({"href": href, "label": label, "icon": icon, "capability": cap,
-                        "description": desc})
-    return out
+            offered.append({"href": href, "label": label, "icon": icon, "capability": cap,
+                            "description": desc})
+        else:
+            withheld.append(href)
+    return {"offered": offered, "withheld": withheld}
+
+
+def console_sections(authority):
+    """The console nav for this operator — `console_surface`'s offered half, never a second walk."""
+    return console_surface(authority)["offered"]
+
+
+def console_sections_withheld(authority):
+    """The console screens this operator's capabilities do not open — the same one walk."""
+    return console_surface(authority)["withheld"]
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════

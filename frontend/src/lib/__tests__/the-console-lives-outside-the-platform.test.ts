@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import * as rbac from '@/lib/rbac'
 import { NAV, TENANT_NAV, PLATFORM_ONLY_HREFS, navOffered } from '@/lib/rbac'
+import { consoleScreenRefused } from '@/lib/operator'
 
 describe('which surface offers a screen is a fact about the screen', () => {
   it('takes no user, so it cannot answer two ways', () => {
@@ -63,5 +64,45 @@ describe('the tenant NAV and the tenant surface cannot disagree', () => {
 
   it('platformOK is gone — the company surface no longer asks who is looking', () => {
     expect((rbac as Record<string, unknown>).platformOK).toBeUndefined()
+  })
+})
+
+// ── §CORE-94, the gap this change's own security review found ────────────────────────────────
+// Moving the eleven screens into `(operator)` took them out of `platformPathOK`'s reach, which had
+// bounced a NARROW-ROLE operator (support / readonly / billing) who typed one of their addresses.
+// The data was never reachable — every endpoint still gates — but an operator could sit looking at
+// a frame of refusals. The server now says which of the console's own screens a caller's
+// capabilities do not open, and this pure function is the one place that answer is applied.
+describe('a console screen the operator s role does not open', () => {
+  it('refuses the withheld screen and nothing else', () => {
+    const withheld = ['/admin/tenants', '/admin/pricing']
+    expect(consoleScreenRefused('/admin/tenants', withheld)).toBe(true)
+    expect(consoleScreenRefused('/admin/tenants/42', withheld)).toBe(true)
+    expect(consoleScreenRefused('/admin/pricing', withheld)).toBe(true)
+    expect(consoleScreenRefused('/admin/billing', withheld)).toBe(false)
+    expect(consoleScreenRefused('/operator', withheld)).toBe(false)
+  })
+
+  it('never refuses a path that merely starts with the same letters', () => {
+    // `/admin/tenants` must not withhold `/admin/tenant-gates`, which is a different screen with a
+    // different capability. A prefix test on raw strings gets this wrong.
+    expect(consoleScreenRefused('/admin/tenant-gates', ['/admin/tenants'])).toBe(false)
+    expect(consoleScreenRefused('/admin/billing-usage', ['/admin/billing'])).toBe(false)
+  })
+
+  it('refuses nothing when the server withheld nothing', () => {
+    // The owner holds every capability, so this is the ordinary case and it must cost nothing.
+    for (const p of ['/operator', '/admin/tenants', '/admin/control-box', '/anything'])
+      expect(consoleScreenRefused(p, [])).toBe(false)
+  })
+
+  it('is total — a missing or malformed list refuses nothing, never everything', () => {
+    // FAIL-OPEN IS CORRECT HERE AND ONLY HERE: this function hides an affordance, it does not
+    // protect data. A browser that could not read the list must not lock an operator out of a
+    // console their endpoints would answer. The refusal that matters is the API's.
+    expect(consoleScreenRefused('/admin/tenants', undefined as unknown as string[])).toBe(false)
+    expect(consoleScreenRefused('/admin/tenants', null as unknown as string[])).toBe(false)
+    expect(consoleScreenRefused('', ['/admin/tenants'])).toBe(false)
+    expect(consoleScreenRefused('/admin/tenants', ['' as string])).toBe(false)
   })
 })

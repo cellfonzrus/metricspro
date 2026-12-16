@@ -20,7 +20,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { setActiveOrg } from '@/lib/client'
-import { loadConsoleSession, loadOperatorMe, OPS, type ConsoleSession, type OperatorMe } from '@/lib/operator'
+import { consoleScreenRefused, loadConsoleSession, loadOperatorMe, OPS, type ConsoleSession, type OperatorMe } from '@/lib/operator'
 import ConsoleDoor from './operator/ConsoleDoor'
 import { OperatorContext } from '@/lib/operator-context'
 
@@ -77,6 +77,29 @@ export default function OperatorLayout({ children }: { children: React.ReactNode
   const policyScreen = path.startsWith('/operator/operators')
   if (door?.required && !door.open && !policyScreen) {
     return <ConsoleDoor session={door} onOpened={d => setDoor(d)} />
+  }
+
+  // ★ A SCREEN THIS OPERATOR'S ROLE DOES NOT OPEN (§CORE-94) ★ Found by this change's own
+  // /security-review: the eleven screens that came out of the company application used to sit behind
+  // the tenant shell's `platformPathOK`, and inside the console that guard does not apply — so a
+  // narrow-role operator who TYPED one of their addresses got the screen and a frame of 403s.
+  // The server says which screens their capabilities withhold, derived from the same one walk that
+  // produced the nav, and this says so plainly instead. The endpoints refuse the DATA regardless.
+  if (consoleScreenRefused(path, me.sections_withheld)) {
+    return (
+      <Splash>
+        <div style={{ maxWidth: 460, textAlign: 'center' }}>
+          <div style={{ fontSize: 34, marginBottom: 12 }}>🔒</div>
+          <h1 style={{ fontSize: 19, margin: '0 0 10px', color: OPS.text }}>Not in your operator role</h1>
+          <p style={{ color: OPS.text2, fontSize: 13.5, lineHeight: 1.65, margin: '0 0 20px' }}>
+            This screen belongs to the platform operator console, but it is not one your role
+            {me.operator_role ? <> (<strong>{me.operator_role}</strong>)</> : null} opens. The console
+            menu shows everything you can reach.
+          </p>
+          <Link href="/operator" style={{ ...btn, textDecoration: 'none' }}>← Operator console</Link>
+        </div>
+      </Splash>
+    )
   }
 
   const onlyLegacy = me.sources.length === 1 && me.sources[0] === 'legacy'

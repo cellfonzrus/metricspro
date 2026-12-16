@@ -83,3 +83,46 @@ def test_a_narrower_operator_is_never_shown_what_it_cannot_open():
     reader = {"is_operator": True, "capabilities": [OP.CAP_AUDIT_READ]}
     for s in OP.console_sections(reader):
         assert s["capability"] in (None, OP.CAP_AUDIT_READ)
+
+
+# ── §CORE-94: the nav and the path refusal are ONE derivation ───────────────────────────────────
+# This change's own /security-review found that moving the eleven screens into the console took them
+# out of the tenant shell's `platformPathOK`, so a narrow-role operator who typed one of their
+# addresses rendered it (and was then 403'd on every read). The server now says which of the
+# console's own screens a role withholds — and it must say it from the SAME walk that builds the
+# nav, or the two lists drift and the dangerous direction is the silent one.
+
+def test_offered_and_withheld_partition_every_section():
+    for who in (OWNER, {"is_operator": True, "capabilities": [OP.CAP_AUDIT_READ]},
+                {"is_operator": True, "capabilities": []}):
+        surface = OP.console_surface(who)
+        offered = [s["href"] for s in surface["offered"]]
+        withheld = surface["withheld"]
+        assert set(offered).isdisjoint(withheld), "a screen cannot be both offered and withheld"
+        assert set(offered) | set(withheld) == {h for h, *_ in OP.CONSOLE_SECTIONS}, \
+            "every console screen is offered or withheld — never neither"
+        assert len(offered) + len(withheld) == len(OP.CONSOLE_SECTIONS), "no screen counted twice"
+
+
+def test_the_owner_has_nothing_withheld():
+    """★ NO LOCKOUT ★ The one person who must always reach the whole console."""
+    assert OP.console_surface(OWNER)["withheld"] == []
+    assert OP.console_sections_withheld(OWNER) == []
+
+
+def test_a_narrow_role_withholds_the_screens_it_cannot_open():
+    reader = {"is_operator": True, "capabilities": [OP.CAP_AUDIT_READ]}
+    withheld = OP.console_sections_withheld(reader)
+    assert "/admin/tenants" in withheld, "a reader cannot create or suspend a company"
+    assert "/admin/pricing" in withheld, "a reader cannot set the platform's prices"
+    for href, label, icon, cap, desc in OP.CONSOLE_SECTIONS:
+        if cap in (None, OP.CAP_AUDIT_READ):
+            assert href not in withheld, f"{href} is open to this role and must not be withheld"
+
+
+def test_the_two_helpers_never_disagree_with_the_surface():
+    """Both are defined in terms of one walk, and this is what fails if someone re-derives either."""
+    for who in (OWNER, {"is_operator": True, "capabilities": [OP.CAP_BILLING_READ]}):
+        surface = OP.console_surface(who)
+        assert OP.console_sections(who) == surface["offered"]
+        assert OP.console_sections_withheld(who) == surface["withheld"]
