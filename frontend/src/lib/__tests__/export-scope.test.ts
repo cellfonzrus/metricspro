@@ -113,7 +113,7 @@ describe('describeStandardFilters — the filters an export must name', () => {
     expect(labels).toEqual(['Dates', 'Markets', 'Stores', 'People', 'Manager', 'Showing'])
   })
 
-  // ── THE DAY WINDOW INSIDE A MONTH (§COMMCALC-127, owner ask 2026-12-15) ──────────────────────
+  // ── THE DAY WINDOW INSIDE A MONTH (§COMMCALC-128, owner ask 2026-12-15) ──────────────────────
   // The same rule as the date range above, for the mode where the month stays in `period`: a
   // narrowing the shared bar can SET must be a narrowing the exported file NAMES, or two runs of
   // one report disagree and nothing in either file says why (§CORE-85's whole reason).

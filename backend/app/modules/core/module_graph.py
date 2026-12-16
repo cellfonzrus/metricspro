@@ -2137,12 +2137,12 @@ FACTS: dict[str, dict] = {
             'app/modules/account/statement_engine.py': ('_msp',),
             'app/modules/commcalc/commission_received.py': ('ma_commission_components',),
             'app/modules/commcalc/comp_trend.py': ('_msp', '_rs'),
-            # `_msp_ov` joined 2026-12-15 (§COMMCALC-127): /ma-overview-recon binds the account→store
+            # `_msp_ov` joined 2026-12-15 (§COMMCALC-128): /ma-overview-recon binds the account→store
             # index to resolve a MARKET pick to processor accounts, and to label the account picker
             # with each account's store. Hand-added, not blessed — the binding is the fact.
             'app/modules/commcalc/router.py': ('_MA_LEG_COMPONENTS', '_msp', '_msp_gp', '_msp_leg', '_msp_ma', '_msp_ov', '_rs_gp', '_rsub', 'load_store_index'),
             'app/modules/commcalc/whatif.py': ('residual_subs',),
-            # §COMMCALC-127: the recon reads the one label fold (`account_display_options`), which
+            # §COMMCALC-128: the recon reads the one label fold (`account_display_options`), which
             # lives in `ma_store_pnl` beside the index it dereferences.
             'app/modules/commcalc/ma_overview.py': ('_msp',),
             'app/modules/marketing/router.py': ('_MA_COMPONENTS',),
@@ -2454,7 +2454,7 @@ FACTS: dict[str, dict] = {
             'app/modules/account/device_purchases.py': ('store_market_resolver',),
             'app/modules/account/residual_subs.py': ('_cscope',),
             'app/modules/account/router.py': ('_cscope',),
-            # §COMMCALC-127: the mig-314 account→store module resolves the STORE's market so an MA
+            # §COMMCALC-128: the mig-314 account→store module resolves the STORE's market so an MA
             # account picker can carry one. It asks the canonical resolver; it answers nothing about
             # a store→market question itself. Hand-added, not blessed.
             'app/modules/account/ma_store_pnl.py': ('_scope',),
@@ -2466,7 +2466,7 @@ FACTS: dict[str, dict] = {
             'app/modules/closing/router.py': ('_cscope', '_cscope_opts'),
             'app/modules/commcalc/month_focus.py': ('is_market_or_wider',),
             'app/modules/commcalc/processor_ledger.py': ('_cscope',),
-            # `_cscope_ov` / `_scope_ov` joined 2026-12-15 (§COMMCALC-127): /ma-overview-recon reads
+            # `_cscope_ov` / `_scope_ov` joined 2026-12-15 (§COMMCALC-128): /ma-overview-recon reads
             # the canonical market vocabulary for its new market picker's OPTIONS, and the
             # store→market resolver to bind a market pick to processor accounts. Hand-added.
             'app/modules/commcalc/router.py': ('_core_scope', '_cscope', '_cscope_ov', '_scope_ov', '_tso_omo', 'sanitize_market_label'),

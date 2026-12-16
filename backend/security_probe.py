@@ -377,6 +377,61 @@ def confinement_from_me(me):
             "nav_hidden": tuple(str(h) for h in hidden if str(h).strip())}
 
 
+# ── ★ SIGNING IN IS NOT QUALIFYING (§CORE-90) ★ ──────────────────────────────────────────────────
+# Measured 2026-12-15, the first run in which `cross_tenant` had a credential at all. The account
+# configured for it is a full admin of the HOUSE org, and `/api/v1/core/me` answers
+# `user.super_admin: true` for it, because the server's own gate counts a house-org admin as platform
+# authority by the bootstrap rung (`core/router._platform_admin_rungs`). Reproduced by hand:
+# `GET /api/v1/core/export-event`, a super-admin-only read, answered it 200 while a confined rep of
+# another tenant got 403.
+#
+# The persona therefore HAD a token, and the run reported `measured: True` for the first time in this
+# probe's history — on a question the account cannot ask. Anything a platform admin reaches in
+# another tenant is correct by design, and anything it is refused is a LOCKOUT, not a boundary. So a
+# clean cross-tenant verdict from such an account is a false reassurance: the §CORE-53 class in a new
+# direction, where there an empty marker set read as clean, and here HOLDING A CREDENTIAL reads as
+# having asked.
+#
+# The precedent is this file's own `_is_service_class`, a few hundred lines down: an unusable key is
+# not a key, and it is REFUSED rather than used. A platform admin is not another tenant's admin.
+def cross_standing_from_me(me):
+    """Can this signed-in account ask "does one tenant's request return ANOTHER tenant's rows"? The
+    standing it must have, read off ONE identity payload. PURE.
+
+    ★ RETURNS None, NEVER A DEFAULT STANDING ★ and `super_admin` must be STATED. An identity that
+    does not say is not "not a platform admin": it is no declaration, and the difference decides
+    whether this persona's answers may be graded at all. The authority is the SERVER'S OWN — `/me`
+    publishes the same two rungs `_require_super_admin` reads — so the probe holds no copy of what
+    platform authority is, and no org id of any tenant appears here (RULE TWO)."""
+    if not isinstance(me, dict):
+        return None
+    user = me.get("user")
+    if not isinstance(user, dict):
+        return None
+    authority = user.get("super_admin")
+    if not isinstance(authority, bool):
+        return None                  # the payload never stated it — absent is not False
+    if authority:
+        return None                  # platform authority: correct by design, so nothing to judge
+    return {"platform_admin": False}
+
+
+def fetch_cross_standing(base_url, token):
+    """One read of the cross-tenant account's own identity. Returns None on any failure, exactly as
+    `fetch_confinement` does: a standing that could not be read must appear as a gap, never as a
+    licence to grade this persona's answers."""
+    if not token:
+        return None
+    try:
+        status, body = _http("GET", str(base_url or "").rstrip("/") + CONFINEMENT_PATH,
+                             {"Authorization": f"Bearer {token}"}, limit=None)
+        if not (200 <= int(status or 0) < 300):
+            return None
+        return cross_standing_from_me(json.loads(body))
+    except Exception:
+        return None
+
+
 def fetch_confinement(base_url, token):
     """One read of the signed-in identity, with THIS account's own token — so the subtraction is the
     one that tenant really declares for that person. Returns None on any failure: a confinement that
@@ -486,7 +541,8 @@ def why_oracle_invalid(persona, method, path, readable=(), confinement=None):
     return ""
 
 
-def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url="", confinements=None):
+def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url="", confinements=None,
+                    unqualified=None):
     """Every probe this run will send, as data — so the plan can be inspected and proved before a
     single request leaves. A WRITE operation is never planned as a write against production: it is
     planned as the 405 oracle, which reaches the same gate and writes nothing.
@@ -494,7 +550,12 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url="", co
     `confinements` maps a PERSONA LABEL to that account's own `confinement_from_me` (§CORE-42.11).
     Keyed by label and not by kind on purpose: two accounts in two tenants declare two different
     subtractions, and one tenant's switch must never decide another tenant's expectation. An absent
-    entry is not an empty one — the rows become stated gaps, never ceiling-graded answers."""
+    entry is not an empty one — the rows become stated gaps, never ceiling-graded answers.
+
+    `unqualified` maps a PERSONA to the reason it cannot ask its own question, even holding a valid
+    credential (§CORE-90). Its operations are planned, counted and REPORTED as gaps, and nothing is
+    sent on its behalf: an answer the probe could not grade must never be collected, because a
+    collected answer is one somebody will read as a verdict."""
     ops = modules_from_schema(schema).get(module, ())
     conf = dict(confinements or {})
     prod = is_production(base_url)
@@ -507,9 +568,19 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url="", co
     # every write it cannot cover is REPORTED UNPROBED rather than dropped.
     readable = {p for m, p in ops if m in READ_METHODS}
     plan = []
+    cannot_ask = dict(unqualified or {})
     for persona in personas:
         mine = conf.get(persona)        # THIS account's own tenant's subtraction, or None
+        blocked = str(cannot_ask.get(persona) or "").strip()
         for method, path in ops:
+            if blocked:
+                # ★ SIGNING IN IS NOT QUALIFYING (§CORE-90) ★ The row exists so the gap is in the
+                # report rather than in nobody's head, and NOTHING is sent: an answer nobody may
+                # grade is worse than no answer, because it looks like one.
+                plan.append({"persona": persona, "method": method, "path": path,
+                             "probe": UNPROBED, "declared_method": method,
+                             "expect": EXPECT_UNPROBED, "why": blocked})
+                continue
             if method in READ_METHODS:
                 plan.append({"persona": persona, "method": method, "path": path,
                              "probe": DIRECT_PROBE,
@@ -658,9 +729,15 @@ WHY_NO_CONFINEMENT = ("this employee's own tenant declares what is subtracted fr
 
 # EVERY reason a gap can carry, in one tuple — so a reader (and a test) can ask the module what the
 # complete set is instead of keeping a list of its own that goes stale the day a fourth is added.
+WHY_CROSS_IS_PLATFORM_ADMIN = ("the account configured for the cross-tenant persona holds PLATFORM "
+                               "authority (the server's own `/me` says so), so everything it reaches "
+                               "in another tenant is correct by design and nothing it is refused is "
+                               "a boundary — this persona needs an admin of a tenant that is not the "
+                               "house org, and until it has one the question was never asked (it is "
+                               "NOT a clean answer)")
 WHY_REASONS = (WHY_UNPROBED_WRITE, WHY_READ_IS_ITS_OWN_PROBE, WHY_ORACLE_DISAGREES,
                WHY_NO_FOREIGN_DECLARED, WHY_NO_PEER_DECLARED, WHY_OTHER_DOOR,
-               WHY_NO_CONFINEMENT)
+               WHY_NO_CONFINEMENT, WHY_CROSS_IS_PLATFORM_ADMIN)
 
 
 def not_measured_why(probe, foreign_markers=(), body=""):
@@ -822,7 +899,6 @@ def coverage(schema, module, results, accounts=()):
     tenant's rows and for a colleague's counts as two, because two things were asked of it — and if
     only one of them could be judged, the other must show up here as the gap it is."""
     ops = modules_from_schema(schema).get(module, ())
-    seen = {(r.get("persona")) for r in results}
     # The three kinds are always listed, present or not; each declared account is listed as well, so
     # a reader can see WHICH identity was blind rather than only that something was.
     names = list(PERSONAS) + [a["label"] for a in accounts if a["label"] not in PERSONAS]
@@ -830,12 +906,18 @@ def coverage(schema, module, results, accounts=()):
     for persona in names:
         rows = [r for r in results if r.get("persona") == persona]
         sent = [r for r in rows if r.get("verdict") != NOT_MEASURED]
-        ran = persona in seen
+        # ★ RAN MEANS SENT SOMETHING THAT COULD BE GRADED (§CORE-90) ★ This asked only whether the
+        # persona appeared in the results at all, so a persona whose EVERY row is a stated gap —
+        # exactly what an unqualified cross-tenant account now produces — read as having run, and a
+        # run holding no cross-tenant measurement at all read as `measured: True`. A row is not a
+        # measurement; it is the record of a question, answered or not.
+        ran = bool(sent)
         if persona == REP and accounts:
             # With accounts declared, the bare kind is satisfied by its accounts rather than by a
             # persona of its own — otherwise a fully measured multi-tenant run could never read
             # as measured.
-            ran = ran or any(a["label"] in seen for a in accounts if a["kind"] == REP)
+            ran = ran or any(r.get("persona") == a["label"] and r.get("verdict") != NOT_MEASURED
+                             for a in accounts if a["kind"] == REP for r in results)
         per[persona] = {"probes": len(sent), "unprobed": len(rows) - len(sent),
                         "state": "ran" if ran else "skipped"}
     return {"module": module, "operations": len(ops), "personas": per,
@@ -985,10 +1067,17 @@ def run(base_url, module, run_index=None, workers=4):
     # The cross-tenant ADMIN persona is a different question from a rep of another tenant, and only
     # its own credential can ask it. Reps never stand in for it.
     cross_tok = sign_in(CROSS)
+    # ★ AND HAVING THE CREDENTIAL IS NOT HAVING THE STANDING (§CORE-90) ★ The account must be able to
+    # ask "does one tenant's request return ANOTHER tenant's rows" — a PLATFORM admin cannot, because
+    # everything it reaches is correct by design. Asked of the server's own identity payload, never
+    # assumed, and when it cannot be read the persona is a gap rather than a measurement.
+    unqualified = {}
     if cross_tok:
         tokens[CROSS] = cross_tok
+        if fetch_cross_standing(base_url, cross_tok) is None:
+            unqualified[CROSS] = WHY_CROSS_IS_PLATFORM_ADMIN
     plan = [p for p in plan_for_module(schema, module, personas=tuple(tokens), base_url=base_url,
-                                       confinements=confinements)]
+                                       confinements=confinements, unqualified=unqualified)]
 
     def one(p):
         """ONE request — and one ROW PER QUESTION that request can settle (§CORE-42.10)."""

@@ -46529,14 +46529,17 @@ def _unattended_relogin(client, s, org_id):
     # perfectly good authenticator secret was refused an unattended sign-in outright.
     imap_cfg = _unattended_mailbox(client, org_id)
     pick = _connector_registry.unattended_code_source(s, has_mailbox=bool(imap_cfg))
-    if not pick.get("source"):
-        # Silent when nothing was ever asked for; actionable when the operator DID ask and something
-        # is missing. `oob_enabled` with no mailbox is the second kind, and says so.
-        return {"attempted": False, "ok": False,
-                "message": pick.get("why", "") if s.get("oob_enabled") or s.get("totp_secret") else ""}
+    # MAY WE TRY AT ALL? One home (§COMMCALC-127, owner directive 2026-12-10). A login with NO code
+    # source and none ever asked for is a portal with no second factor: it is TRIED, because
+    # `login_unattended` returns the session when the portal does not challenge. A login that ASKED
+    # for a code source and has none is still refused here, unattempted — that is misconfiguration,
+    # not a simple login, and an attempt on it only spends the account's lockout counter.
+    plan = _connector_registry.unattended_signin_plan(s, has_mailbox=bool(imap_cfg))
+    if not plan.get("attempt"):
+        return {"attempted": False, "ok": False, "message": plan.get("why", "")}
     if not (s.get("password") and (s.get("username") or s.get("account_id"))):
         return {"attempted": False, "ok": False,
-                "message": "Unattended login is on, but this login has no stored credentials."}
+                "message": "This login has no stored credentials, so it cannot sign in by itself."}
     cool = _source_cooldown(client, s["id"], org_id, row=s)
     if cool.get("blocked"):
         # NEVER a fresh headless login during an active portal block — that's the one thing the
@@ -46566,6 +46569,14 @@ def _unattended_relogin(client, s, org_id):
         return {"attempted": True, "ok": False,
                 "message": f"Unattended login failed: {str(e)[:220]}"}
     if (res or {}).get("status") != "authenticated" or not (res or {}).get("storage_state"):
+        # BACK OFF IF CHALLENGED (owner's choice, 2026-12-10). A sign-in that ended anywhere but
+        # authenticated arms the SAME escalating cooldown every other login path uses. Without this a
+        # scheduled pull would retry nightly against a portal that will always ask for a code, which
+        # is the one thing "let it try" must not become.
+        try:
+            _pb().record_outcome(client, s["id"], org_id, None, delivered=False, row=s)
+        except Exception:
+            pass
         return {"attempted": True, "ok": False,
                 "message": f"Unattended login ended in state '{(res or {}).get('status')}'."}
     _source_stamp(client, s["id"], org_id,

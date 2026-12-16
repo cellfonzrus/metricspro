@@ -3885,23 +3885,33 @@ def login_unattended(url, account_id, user, pw, imap_cfg=None, oob_rules=None, p
     _begin = begin_fn or begin_login
     _complete = complete_fn or complete_2fa
     started = (_now or _dt.now(_tz.utc))
-    if not str(totp_secret or "").strip() and imap_cfg is None:
-        # NEITHER source. Refused before the portal is touched: a headless login that cannot answer
-        # the second factor only spends an attempt against the account's lockout counter.
-        #
-        # `is None` — "no mailbox was handed to me" — NOT a falsy test. A caller that passes a
-        # mailbox config has CHOSEN the mailbox path, and an empty one is its own problem to report
-        # from the read (harness_oob_code drives this function with `{}` and stubbed I/O). Reading
-        # `{}` as "no source" refuses a caller that named one, which is the opposite mistake.
-        raise VidaPayLoginError(
-            "No code source for an unattended sign-in: this login has neither a stored authenticator "
-            "secret nor a mailbox to read an emailed code from.")
+    # NO CODE SOURCE IS NOT THE SAME FACT AS NO SIGN-IN (owner 2026-12-10, §COMMCALC-127). This used
+    # to refuse HERE, before the portal was touched, which meant a portal with no second factor at all
+    # could never be signed into unattended — though the very next branch already returns the session
+    # when the portal does not challenge. The refusal still exists; it has moved to the only moment it
+    # is true, which is after the portal HAS asked for a code. `connector_registry.unattended_signin_plan`
+    # is the one home that decides whether to get this far, and it still refuses a login that ASKED for
+    # a code source and has none — that one is misconfigured, and an attempt on it only spends the
+    # account's lockout counter.
+    #
+    # `imap_cfg is None` — "no mailbox was handed to me" — NOT a falsy test. A caller that passes a
+    # mailbox config has CHOSEN the mailbox path, and an empty one is its own problem to report from
+    # the read (harness_oob_code drives this function with `{}` and stubbed I/O). Reading `{}` as "no
+    # source" refuses a caller that named one, which is the opposite mistake.
+    _no_code_source = not str(totp_secret or "").strip() and imap_cfg is None
     res = _begin(url, account_id, user, pw, proxy_url=proxy_url)
     if (res or {}).get("status") == "authenticated":
         return res                              # portal trusted this device; no second factor needed
     if (res or {}).get("status") != "needs_2fa":
         raise VidaPayLoginError(f"Unexpected login state '{(res or {}).get('status')}' — cannot continue "
                                 "unattended.")
+    if _no_code_source:
+        # THE PORTAL DID CHALLENGE and nothing here can answer it. Now — and only now — the original
+        # refusal is the truth. One attempt has been spent, which is the price the owner accepted for
+        # not having to sign in by hand to a portal that usually does not ask.
+        raise VidaPayLoginError(
+            "No code source for an unattended sign-in: the portal asked this login for a code and it "
+            "has neither a stored authenticator secret nor a mailbox to read an emailed code from.")
 
     if str(totp_secret or "").strip():
         # THE AUTHENTICATOR BRANCH — the code is derived from the secret we were given, which is

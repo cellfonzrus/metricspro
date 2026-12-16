@@ -285,7 +285,7 @@ export function describeStandardFilters(sel: StandardFilterValue,
   const to = String(s.periodTo || '').trim()
   if (to) out.push({ label: 'Dates', values: [from ? `${from} to ${to}` : `through ${to}`] })
 
-  // THE SAME RULE FOR A DAY WINDOW INSIDE A MONTH ('month-range', §COMMCALC-127). The month itself
+  // THE SAME RULE FOR A DAY WINDOW INSIDE A MONTH ('month-range', §COMMCALC-128). The month itself
   // is still not printed — it is in the title — but the days inside it are the narrowing that makes
   // two runs of one report disagree, and the one §CORE-85 exists to name. Either end alone counts.
   const dFrom = String(s.dayFrom || '').trim()
