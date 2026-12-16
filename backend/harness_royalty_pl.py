@@ -256,6 +256,15 @@ def without_store_detail(pay):
         # Only this one key is dropped: the per-line `note` and the statement `notes` are still
         # compared verbatim on both sides, so a spurious SENTENCE on this fixture still fails here.
         st.pop("integrity", None)
+        # THE THIRD SET-ASIDE, narrower still (index §STOREOPS-21, 2026-12-16). A labour line now
+        # carries `people_drill: True` — the SERVER's answer to "which figure drills to the people in
+        # it", so the page never guesses from a line key. It is a FLAG, not a figure: it is derived
+        # from `coa.PEOPLE_DRILL_LINES` alone, no amount or detail dollar passes through it, and
+        # `harness_salary_parts_one_home.py` §G holds it to that one home. Dropped on EVERY scope,
+        # consolidated included, because the flag is a property of the LINE and not of the slice.
+        for sec in st.get("sections") or []:
+            for ln in sec.get("lines") or []:
+                ln.pop("people_drill", None)
         if not str(scope).startswith("store:"):
             continue
         for sec in st.get("sections") or []:
@@ -389,8 +398,12 @@ check("a rule books the unclaimed line to its revenue head at its store; the voi
       L_mp["shipping_sales"]["by_store"] == {B: 25.5} and L_mp["shipping_sales"]["detail"] == {"Shipping": 25.5})
 check("a rule naming a non-revenue line is ignored (the line stays reported unbooked)",
       [u["category"] for u in L_mp["_unbooked_sales"]["unbooked"]] == ["Notary"] and not L_mp["store_opex"]["detail"].get("Notary"))
+# Both sides go through the ONE declared set-aside (`without_store_detail`), so the §STOREOPS-21
+# labour flag — which the oracle predates — is dropped from the new payload and from the oracle by
+# the same rule, and every amount, label and note is still compared verbatim.
 check("every OTHER line of the house P&L is unchanged by the rule",
-      all(payload(L_mp, coa.PL_SPEC, [A])["consolidated"]["sections"][i]["lines"] == [l for l in ORACLE["consolidated"]["sections"][i]["lines"]]
+      all(without_store_detail(payload(L_mp, coa.PL_SPEC, [A]))["consolidated"]["sections"][i]["lines"]
+          == ORACLE_NO_STORE_DETAIL["consolidated"]["sections"][i]["lines"]
           for i in (1, 2, 3)))
 both = Client({**base_tables(FR), **fr_royalty, "pl_sales_line_map": [
     {"org_id": FR, "match_field": "department", "match_value": "Shipping", "pl_line_key": "shipping_sales"}]})
@@ -441,8 +454,8 @@ _mx = Client({**_marg, "pl_sales_line_map": [
 check("NEGATIVE CONTROL: an unrecognised basis reads the house default, never nothing",
       coa.build_inputs(_mx, HOUSE, PER)["commission_income"]["by_store"], {A: 1000.0})
 check("every OTHER line of the house P&L is unchanged by the margin rules",
-      all(payload(L_mb, coa.PL_SPEC, [A])["consolidated"]["sections"][i]["lines"]
-          == ORACLE["consolidated"]["sections"][i]["lines"] for i in (1, 2, 3)))
+      all(without_store_detail(payload(L_mb, coa.PL_SPEC, [A]))["consolidated"]["sections"][i]["lines"]
+          == ORACLE_NO_STORE_DETAIL["consolidated"]["sections"][i]["lines"] for i in (1, 2, 3)))
 check("statement meta carries the unbooked MARGIN total beside the gross",
       SE.side_meta(L_pre)["unbooked_sales"]["unbooked_gp_total"] == round(35.5 + 85.0 + 27.5, 2),
       True)
