@@ -2245,18 +2245,26 @@ _all_routes = _flatten_routes(real_app.routes)
 # the four appeal columns, through the one `apply_appeal`). MEASURED the house way on this tree:
 # `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows that single addition and
 # nothing removed, and the count came from importing app.main here rather than from 1910 + 1.
-# 1914 since §CORE-93 (2026-12-16), which adds exactly THREE routes — the operator console's own
-# door: `GET /core/operator/console/session`, `POST /core/operator/console/sign-in` and
-# `POST /core/operator/console/sign-out`. All three sit on the operator router, so they inherit its
-# `_authority` gate (which itself calls the ONE existing `_require_super_admin`) plus the new
-# router-level console-session dependency; the first two are EXEMPT from that dependency by declared
-# prefix, because a read that needed the thing it reports on could never answer "no session". They
-# move no money and touch no tenant data. MEASURED the house way on this tree:
-# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows those three additions and
-# nothing removed, and the count came from importing app.main through this file's own
-# `_flatten_routes` — not from 1911 + 3, because arithmetic on a pin is how a pin ends up right
-# about a number and wrong about the tree.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1914"))
+#
+# 1919 on this tree. TWO changes landed on 2026-12-16 and the pin is the SUM OF THE TREE, never of
+# two pins: §CORE-93 added THREE routes on main (the operator console's own door —
+# `GET /core/operator/console/session`, `POST /core/operator/console/sign-in` and
+# `POST /core/operator/console/sign-out`), and §COMMCALC-133 adds FIVE here:
+# `GET /commcalc/product-pay-vs-event` (what the carrier paid for a product beside what we sold),
+# `GET /commcalc/never-paid-months` and `PUT /commcalc/never-paid-months/verify` (the months 2..7 the
+# carrier never paid, and the annual portal check-off on one line), and
+# `GET /commcalc/carrier-claim-layout` + `POST /commcalc/carrier-claim-layout` (the carrier's own
+# claim-file columns, stored as `commcalc.column_mapping` rows under one reserved report key — no new
+# mapping table). All five commcalc routes are `require_org`-gated like every other route of that
+# module and sit behind the Commission Discrepancy hub's own `commission_discrepancy` permission;
+# both writes are org-scoped and neither touches a payout, a ledger or an amount.
+#
+# MEASURED the house way AFTER merging main into this branch, by importing `app.main` through this
+# file's own `_flatten_routes` — not 1914 + 5 and not 1911 + 3 + 5, because arithmetic on a pin is how
+# a pin ends up right about a number and wrong about the tree. Cross-checked with
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'`, which shows the five additions and
+# nothing removed.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1919"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
