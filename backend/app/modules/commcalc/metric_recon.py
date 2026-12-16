@@ -556,7 +556,8 @@ def ma_billpay_predicate(order_types=None, exact_products=None, product_tokens=N
 
 
 def reconcile_billpay_three_way_days(declared_by_sd, sales_by_sd, processor_by_sd,
-                                     tolerance_amt=1.0, sales_present=None, processor_present=None):
+                                     tolerance_amt=1.0, sales_present=None, processor_present=None,
+                                     declared_present=None):
     """THE 3-WAY bill-payment reconciliation per (store, DAY) (owner directive 2026-09-02 #2).
 
     Leg A `declared_by_sd`  {(store, day): amount} — the closing sheet's declared bill payments
@@ -568,16 +569,26 @@ def reconcile_billpay_three_way_days(declared_by_sd, sales_by_sd, processor_by_s
           portal / ePay feed, or the daily-TX report), per the org's metric_source_of_truth
           resolution.
 
-    HONEST-GAP semantics (the no_pos_data precedent): `sales_present` / `processor_present` say
-    whether each feed produced ANYTHING for the range — False ⇒ that leg is None on every row
-    (status can never be 'mismatch' against an absent feed, and never a fake zero); True with a
-    silent store-day ⇒ honest 0.0 (the feed reported for the range but has nothing here). None ⇒
-    derived from the map's truthiness. Rows appear for every key any present leg knows.
+    HONEST-GAP semantics (the no_pos_data precedent): `sales_present` / `processor_present` /
+    `declared_present` say whether each feed produced ANYTHING for the range — False ⇒ that leg is
+    None on every row (status can never be 'mismatch' against an absent feed, and never a fake zero);
+    True with a silent store-day ⇒ honest 0.0 (the feed reported for the range but has nothing here).
+    None ⇒ derived from the map's truthiness. Rows appear for every key any present leg knows.
+
+    ★ LEG A GAINED THE SAME HONESTY AS ITS TWO SIBLINGS (§COMMCALC-134). It used to be assumed
+    present always, so a range with NO closing sheets at all read as "$0.00 declared, mismatch" on
+    every store-day — the fake zero the other two legs are explicitly written to avoid. It is now
+    derived from the map's truthiness like them, and a caller asking only the Leg-B-vs-Leg-C question
+    (did the settlement report carry what the counter remitted?) runs THIS function with no declared
+    leg instead of deriving the pair a second time. Every existing caller passes a populated declared
+    map and is byte-identical; `harness_billpay_threeway.py` pins both halves of that.
 
     Per-row status: 'ok' (every PRESENT pair within tolerance), 'mismatch' (some present pair
-    out), 'declared_only' (both cross-legs absent). `gaps` lists 'no_sales_data' /
-    'no_processor_data' when a leg is absent for the range. Deltas are None when a side is None.
-    Returns (rows, summary). PURE; no I/O."""
+    out), 'declared_only' (declared present, both cross-legs absent), 'one_leg_only' (declared
+    ABSENT and only one cross leg present, so there is no pair to compare — reachable only when
+    `declared_present` is false, which no pre-§COMMCALC-134 caller could produce). `gaps` lists
+    'no_declared_data' / 'no_sales_data' / 'no_processor_data' when a leg is absent for the range.
+    Deltas are None when a side is None. Returns (rows, summary). PURE; no I/O."""
     declared_by_sd = declared_by_sd or {}
     sales_by_sd = sales_by_sd or {}
     processor_by_sd = processor_by_sd or {}
@@ -585,6 +596,8 @@ def reconcile_billpay_three_way_days(declared_by_sd, sales_by_sd, processor_by_s
         sales_present = bool(sales_by_sd)
     if processor_present is None:
         processor_present = bool(processor_by_sd)
+    if declared_present is None:
+        declared_present = bool(declared_by_sd)
     tol = abs(float(tolerance_amt or 0.0))
 
     def _amt(m, k):
@@ -597,7 +610,7 @@ def reconcile_billpay_three_way_days(declared_by_sd, sales_by_sd, processor_by_s
             return float(pos_billpay_total(v) or 0.0)
         return float(v or 0.0)
 
-    keys = set(declared_by_sd)
+    keys = set(declared_by_sd) if declared_present else set()
     if sales_present:
         keys |= set(sales_by_sd)
     if processor_present:
@@ -607,21 +620,23 @@ def reconcile_billpay_three_way_days(declared_by_sd, sales_by_sd, processor_by_s
     for k in sorted(keys, key=lambda kk: (str(kk[1]) if isinstance(kk, tuple) and len(kk) == 2 else "",
                                           str(kk[0]) if isinstance(kk, tuple) and len(kk) == 2 else str(kk))):
         st, day = (k if isinstance(k, tuple) and len(k) == 2 else (str(k), ""))
-        a = round(_amt(declared_by_sd, k), 2)
+        a = round(_amt(declared_by_sd, k), 2) if declared_present else None
         b = round(_amt(sales_by_sd, k), 2) if sales_present else None
         c = round(_amt(processor_by_sd, k), 2) if processor_present else None
         sslot = sales_by_sd.get(k) if isinstance(sales_by_sd.get(k), dict) else {}
         gaps = []
+        if not declared_present:
+            gaps.append("no_declared_data")
         if not sales_present:
             gaps.append("no_sales_data")
         if not processor_present:
             gaps.append("no_processor_data")
-        d_ab = round(a - b, 2) if b is not None else None
-        d_ac = round(a - c, 2) if c is not None else None
+        d_ab = round(a - b, 2) if (a is not None and b is not None) else None
+        d_ac = round(a - c, 2) if (a is not None and c is not None) else None
         d_bc = round(b - c, 2) if (b is not None and c is not None) else None
         present_deltas = [d for d in (d_ab, d_ac, d_bc) if d is not None]
         if not present_deltas:
-            status = "declared_only"
+            status = "declared_only" if declared_present else "one_leg_only"
             gaps_n += 1
         elif all(abs(d) <= tol for d in present_deltas):
             status = "ok"
@@ -641,8 +656,9 @@ def reconcile_billpay_three_way_days(declared_by_sd, sales_by_sd, processor_by_s
     summary = {
         "store_days": len(rows), "mismatched": mismatched, "declared_only": gaps_n,
         "sales_present": bool(sales_present), "processor_present": bool(processor_present),
+        "declared_present": bool(declared_present),
         "tolerance_amt": tol,
-        "declared": round(sum(r["declared"] for r in rows), 2),
+        "declared": (round(sum(r["declared"] for r in rows), 2) if declared_present else None),
         "sales": (round(sum(r["sales"] for r in rows), 2) if sales_present else None),
         "sales_card": (round(sum(r["sales_card"] or 0.0 for r in rows), 2) if sales_present else None),
         "processor": (round(sum(r["processor"] for r in rows), 2) if processor_present else None),

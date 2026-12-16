@@ -137,7 +137,14 @@ def test_the_order_linked_tenant_is_told_the_question_cannot_be_answered(client)
 
 
 def test_the_tenant_whose_feed_answers_gets_no_excuse_on_its_screen(client):
-    assert W._area_note(client, PER_NUMBER_TENANT, "commission") == ""
+    # The AREA's note is every one of its detectors' sentences (§COMMCALC-134.3 made it a tuple of
+    # providers, because a single callable per area would have swallowed the second detector's
+    # "this company declared nothing"). What this test is about is the RESIDUAL sentence: a tenant
+    # whose residual feed answers must not be shown it.
+    note = W._area_note(client, PER_NUMBER_TENANT, "commission")
+    assert "cannot be answered" not in note
+    assert RG.unanswerable_note(RG.ORDER_LINKED) not in note
+    assert RG.unanswerable_note(RG.NO_FEED) not in note
     assert W._area_note(client, PER_NUMBER_TENANT, "cash") == "", "only declared areas carry a note"
 
 

@@ -33,6 +33,15 @@ name: watchdog-guard
 #     wording, if a tenant's status vocabulary appears as a house default, or if a migration re-spells
 #     a stored flag_type (which would orphan every manager's ruling).
 #
+#   · harness_billpay_settlement_gap.py — THE REMITTANCE THE SETTLEMENT REPORT NEVER CARRIED (owner
+#     ask 2026-12-15, answered 2026-12-16; §COMMCALC-134). A bill payment the counter took and passed
+#     to the carrier, on which nothing came back. The detector DERIVES NOTHING — it reads the rows of
+#     the mig-944 three-way bill-pay recon that already answers that question — and this FAILS THE
+#     BUILD if it starts reading a feed of its own, if either commission detector stops dereferencing
+#     the one home for "can this company's records answer this check at all", if a detector that
+#     declares those shapes is not wired into the area notes, or if a company that declared nothing is
+#     shown a zero instead of the sentence saying so.
+#
 #   · harness_commission_discrepancy_appeals.py — ONE HOME FOR "WHAT IS PENDING AN APPEAL" (owner ask
 #     2026-12-15, §COMMCALC-132). The question spans TWO tables the one appeal state machine already
 #     governs, so the answer lives beside the machine and this FAILS THE BUILD if a surface answers it
@@ -61,6 +70,7 @@ on:
       - "backend/harness_void_watchdog.py"
       - "backend/harness_residual_gap.py"
       - "backend/harness_flag_label_one_home.py"
+      - "backend/harness_billpay_settlement_gap.py"
       - "backend/harness_commission_discrepancy_appeals.py"
       - "frontend/src/app/(platform)/commcalc/flags/page.tsx"
       - "frontend/src/app/(platform)/commcalc/commission-discrepancy/page.tsx"
@@ -78,6 +88,7 @@ on:
       - "backend/harness_void_watchdog.py"
       - "backend/harness_residual_gap.py"
       - "backend/harness_flag_label_one_home.py"
+      - "backend/harness_billpay_settlement_gap.py"
       - "backend/harness_commission_discrepancy_appeals.py"
   workflow_dispatch:
 
@@ -123,6 +134,10 @@ jobs:
       - name: Every surface that names a finding asks the registry for the words
         working-directory: backend
         run: python3 harness_flag_label_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: A remittance the settlement report never carried, derived from the recon that exists
+        working-directory: backend
+        run: python3 harness_billpay_settlement_gap.py | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: What is pending an appeal has one home, over both tables
         working-directory: backend

@@ -18,11 +18,21 @@ module asking the same question of the same feed is the duplicate defect the ind
   RESIDUAL_NEVER_RECEIVED       an ACTIVATION commission was received for this number and the
                                 residual report has never paid it at all.
 
-A THIRD VERDICT DROPS IN AS A ROW, NOT A BRANCH. `_VERDICT_RULES` is an ordered tuple of
-(flag_type, predicate, description builder). The owner's third flag — "commission not received but
-store made the payment" (OWNER ASK 2026-12-15) — is on hold pending which payment he means, and when
-that is answered it is one more row here plus one more registry entry. Nothing about this module's
-shape has to change, and no second sweep is created.
+A FOURTH VERDICT DROPS IN AS A ROW, NOT A BRANCH — WHEN ITS EVIDENCE IS PER-LINE.
+`_VERDICT_RULES` is an ordered tuple of (flag_type, predicate), keyed on ONE per-line evidence
+record, and a verdict about a phone line belongs here rather than in a module of its own.
+
+★ THE THIRD FLAG THE OWNER HELD DID NOT COME HERE, AND THE REASON IS THE GRAIN (OWNER DIRECTIVE
+2026-12-16). "Commission not received but store made the payment" was answered on 2026-12-16 as *the
+store paid the carrier* — a bill payment taken at the counter and remitted on. Its evidence is not a
+phone line at all: a remittance is reconciled per (STORE, DAY) against the settlement report, so the
+finding's grain is the store-period and the record it is made from carries no number, no device and
+no subscriber. Forcing it into `_VERDICT_RULES` would have meant inventing a per-line evidence record
+that the feeds do not produce — a grain that is not there — so it lives in the pure module beside
+this one, `billpay_settlement_gap` (§COMMCALC-134), which READS the rows of the bill-pay recon that
+already exists rather than deriving a second answer to the same question. What the two share — "can
+this company's records answer this check at all, and the sentence that says so" — was factored into
+`flag_answerability` in that change, so there is one home for it and not two copies.
 
 EVIDENCE-FIRST (CLAUDE.md, reconciliation rule). Every finding names the evidence that produced it:
 which record proved the activation payment, which months the residual report paid, what the feed says
@@ -96,6 +106,8 @@ Registered in docs/SYSTEM_DATA_FLOW_INDEX.md §COMMCALC-131.
 """
 from __future__ import annotations
 
+from app.modules.commcalc import flag_answerability as _answerability
+
 #: The `source` this writer owns on `commcalc.flags`. `flag_persist.sync` scopes its retire step to
 #: this value, so a run of this detector can never retire another module's finding.
 SOURCE = "residual_gap"
@@ -117,7 +129,7 @@ PER_NUMBER = "per_number_residual"
 ORDER_LINKED = "order_linked_cash"
 NO_FEED = "none"
 
-EVIDENCE_SHAPES: dict[str, dict] = {
+EVIDENCE_SHAPES: dict[str, dict] = _answerability.declare({
     PER_NUMBER: {
         "answers": True,
         "label": "the per-subscriber residual report — one row per phone line per month, "
@@ -141,29 +153,25 @@ EVIDENCE_SHAPES: dict[str, dict] = {
         "reason": "no residual or commission report has been loaded for this company, so there is "
                   "nothing to measure a missing residual against. Load one and the check runs.",
     },
-}
+})
 
 
 def shape_answers(shape) -> bool:
     """PURE. Can this feed family answer the per-line residual question at all?
 
-    An UNKNOWN shape answers False — the §66 allowlist posture. A shape this version has never heard
-    of must not be treated as able to answer, because the cost of being wrong is a whole tenant told
-    it has no findings.
+    DEREFERENCES `flag_answerability.answers` — the one home for this property since §COMMCALC-134,
+    when a second detector needed the identical ladder. An UNKNOWN shape answers False (the §66
+    allowlist posture): a shape this version has never heard of must not be treated as able to
+    answer, because the cost of being wrong is a whole tenant told it has no findings.
     """
-    return bool((EVIDENCE_SHAPES.get(str(shape or "").strip()) or {}).get("answers"))
+    return _answerability.answers(EVIDENCE_SHAPES, shape)
 
 
 def unanswerable_note(shape) -> str:
     """PURE. The sentence a surface prints when the tenant's feed cannot answer. Never empty for a
-    shape that cannot answer, and empty for one that can — a caller renders it or renders nothing."""
-    m = EVIDENCE_SHAPES.get(str(shape or "").strip())
-    if m is None:
-        return ("This company's residual records are in a shape this check does not recognise, so "
-                "no finding is raised. That is not a clean result — it is an unanswered question.")
-    if m.get("answers"):
-        return ""
-    return str(m.get("reason") or "")
+    shape that cannot answer, and empty for one that can — a caller renders it or renders nothing.
+    DEREFERENCES `flag_answerability.note`; the unknown-shape sentence is that module's own."""
+    return _answerability.note(EVIDENCE_SHAPES, shape)
 
 
 # ── "Is the line still live?" ────────────────────────────────────────────────────────────────────

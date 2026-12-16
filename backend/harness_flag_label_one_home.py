@@ -143,7 +143,10 @@ check("the ruled-IN set is derived from the types themselves, not a second list"
 # guard that goes blind: it stays green when a type quietly drops out, which is the one thing it is
 # here to catch (`harness_subject_set_lock.py` §B1 fails the build for that shape).
 RULED_IN = ("sales_leak", "sales_amount_mismatch", "CHARGEBACK",
-            "RESIDUAL_STOPPED_AFTER_FIRST", "RESIDUAL_NEVER_RECEIVED")
+            "RESIDUAL_STOPPED_AFTER_FIRST", "RESIDUAL_NEVER_RECEIVED",
+            # §COMMCALC-134, ruled IN 2026-12-16. The reasoning is on the type and in the registry's
+            # ruling table; the pin is EXACT, so adding a sixth without ruling on it fails here.
+            "BILLPAY_REMITTED_NOT_SETTLED")
 RULED_OUT = ("sales_basis_not_loaded", "INSTALLMENT_WITHHELD_UNPAID", "SOLD_LINE_NOT_PAYING",
              "DEVICE_REIMB_CLAIMED_NOT_PAID")
 check("the ruled-IN set is exactly the declared set",

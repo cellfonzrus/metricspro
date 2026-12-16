@@ -243,6 +243,7 @@ Primary code homes:
 | COMMCALC-130 | **ONE DECLARED HOME FOR WHAT THE CARRIER SHOULD PAY US — keyed per carrier, product, payment component and effective date** | *"Then we need to have e place where the expected commission should be set up for each carrier let us do that for all products offered like activations upgrades , tablet s, home internet , xfinity , starlink etc based on which product is avaibke with which carrier , and the same should be back wired into boost without changing anything so the data does not move on the boost front"* (owner 2026-12-15). **THE CLASS, not the instance: the expected side of commission had ONE UNKEYED TABLE.** `commcalc.comp_rates` was the platform's only expected-commission rate card and it had NO carrier column and no product column, so a platform with four carriers could hold exactly one carrier's rates — measured live 2026-12-15, house org 20 rows, LuxeLink 1 (dead), Vzone 0, UPS Store 0 — and the editor was carrier-GATED to the one tenant whose vocabulary it happened to fit, so the other three could not even see the screen. Three relations (mig `1165`): a product PICK-LIST, the per-carrier PRODUCT AVAILABILITY declaration (seeded for nobody, **no house default, ever**), and the keyed rate card. One resolver, `commcalc/carrier_expected_comp.resolve`, which `discrepancy_engine._get_rate` now dereferences in one line. **NO BOOST FIGURE MOVES AND IT IS MEASURED, NOT ASSERTED**: the 20 live rows are pinned as a fixture and replayed through both the retired semantics and the new resolver over 780 cells (13 components x 4 categories x 15 as-of dates straddling every effective date) — every cell identical, Nones included — plus 60 more for the other tenant's one row, whose dead `plan_category='all'` is REPORTED and deliberately not revived. Also reported, not fixed: two same-date `PLUG_SPIFF` rows with different values resolved by whatever order PostgREST returned, and `duration_months` / `rate_type` declared and read by nobody. Migration UNAPPLIED and surfaced for approval; the code degrades to the legacy card without it. |
 | COMMCALC-131 | **COMMISSION DISCREPANCY — a line the carrier paid for and then stopped paying, and the rename that fixed one screen of four** | *"Commission received in 1st month but not in any of the following month even after the payment was made and the line is active in system - this can be found by the residual report / Commission received for a certain number but residual not received … Rename all these flags as commission discrepancy if they a re related to incoming commissions"* (owner 2026-12-15). **ONE MECHANISM, TWO VERDICTS** (`commcalc/residual_gap.py`, pure): `RESIDUAL_STOPPED_AFTER_FIRST` (**1,179** live) and `RESIDUAL_NEVER_RECEIVED` (**803** live), from ONE pass over ONE per-line evidence record, with `_VERDICT_RULES` an ORDERED table so the owner's held third flag is a row and not a branch. **A residual ROW IS NOT A PAYMENT** — the feed carries every active subscriber every month, so the receipt is the non-zero payout, which is `residual_subs`' own test and is not re-decided here. **★ MEASURED BEFORE A LINE WAS WRITTEN: the master-agent feeds CANNOT answer this question**, and the finding says so in words on the screen rather than returning a silent zero — its trailing commission is real (**24,330 rows, $529,043.19**) and names no phone line: 5,948 of 5,950 activation orders are unambiguous and every one appears on the cash report EXACTLY ONCE, as its own activation row, while the commission sheet's `spiff_m2…m6` are non-zero on 344/4/294/0/0 of 6,454 rows and its `line_status` is NULL on 6,435 (§COMMCALC-17's two-feed finding). **"IS THE LINE LIVE" NAMES NO CARRIER'S WORDS** unless a tenant declares them: an END DATE, then the tenant's own declared statuses, then whether the carrier still reported the line — `live_statuses` ships EMPTY and must stay empty (the one place a house default is BANNED), and the five private copies of that question are NAMED rather than silently excused. **THE RENAME IS A LABEL CHANGE AND NOTHING ELSE**: `flag_type` is inside `flag_persist`'s identity hash, so re-spelling one orphans every manager's ruling — **25,058 live rows** across the three renamed types, none rewritten. And changing the label alone would have fixed ONE SCREEN OF FOUR: `label_of` had a single caller and the All Flags page, the employee widget and the EMAILED report each printed the raw stored string. `flag_registry.decorate` is now the read-side twin of `stamp` and all four dereference it. Ruled IN on one principle (*is this money the carrier owes us for selling or activating*): `sales_leak`, `sales_amount_mismatch`, `CHARGEBACK` + the two new ones; ruled OUT, explicitly: `sales_basis_not_loaded` (a missing FILE), the two installment flags (OUR money withheld from a REP) and `DEVICE_REIMB_CLAIMED_NOT_PAID` (a reimbursement of a COST, not a commission). Locked by `harness_residual_gap.py` (71) + `harness_flag_label_one_home.py`; tests `test_residual_gap.py` (16) and `test_a_residual_flag_says_when_the_feed_cannot_answer.py` (7, two feed shapes, both ways). **No migration** — the thresholds are mig 1056 `watchdog_rule` rows — no new page, no new cron line, no money moved. |
 | COMMCALC-132 | **THE FINDINGS REACH THE NUMBER, AND WHAT IS PENDING REACHES THE INBOX** | *"All of these need to get updated in thr phone number and imei device history when pulling up thr device history"* and *"All of these must end up in the appeals report generated everyday of what has been pending under these flags"* (owner 2026-12-15). Nothing is DETECTED here — the commission-discrepancy findings are made reachable from the two places a human starts: a phone number at the counter, and an inbox. **NO MIGRATION, no money moved, no payout path reads anything added.** **★ "WHAT IS PENDING AN APPEAL" HAD NO HOME AND SPANS TWO TABLES.** The appeal state machine was already one home for both (mig `947` on `discrepancy_results`, mig `1060`'s byte-identical four on `commcalc.flags` — **verified APPLIED in production 2026-12-16**, which memory recorded as unapplied), but the hub read one table, the withholding report read ONE TYPE of the other, and the daily report needs both. A THIRD reader was the obvious wrong answer; instead `discrepancy_appeals` gained the pending DECLARATION beside the states that define it (`PENDING_APPEAL_STATES`, `_row_is_active`, `pending_items`, `summarize_pending`) and the hub endpoint folds both through it, with the daily report riding that one reader exactly as the mailed flags report rides `get_flags`. **WHICH FINDINGS COUNT IS THE REGISTRY'S RULING**: both folds read `is_commission_discrepancy` as `decorate` stamped it and RAISE on an undecorated row; the lock fails the build on a second collection of the ruled-in types. **★ THE GATE DECISION, MADE EXPLICITLY AND NOT BY DEFAULT**: device history bypassed the flags RBAC entirely, so an ungated block would have let anybody who can type a phone number read any rep's finding at any store (an IDOR). The ROWS are audience-scoped through the SAME `mine_only` / `in_keyset` ladder `get_flags` walks — no third audience rule — and the FIGURES stay behind the `device_commission` grant that already gates the money table, with `show_amounts` a REQUIRED argument so a caller cannot get a figure by forgetting to ask. A scoped block never names how many rows it hid. **PHONE NUMBER AND IMEI ARE NOT TWO SEARCHES** — `commcalc.flags` already carries `mdn` and `imei`, so ONE read beside the existing `raw_payment_detail` read answers both halves and no capture path is duplicated. **MEASURED PER TENANT BEFORE A SUBSCRIPTION WAS PROPOSED** (live 2026-12-16): house **18,713** pending ($22,995.65 recon + $997,032.93 findings), LuxeLink **8,407** (755 of them at **$0.00**, the carrier-claim defect, and its residual half CANNOT answer and says so), **Vzone and UPS Store 0 — and the subtitle leads "NOT A FULL MEASUREMENT" with a sheet of what could not be seen, because two zeros meaning different things is exactly how this class hides**. Also: `raw_mi.subscriber_status` was read and shown nowhere, so a finding saying the carrier stopped paying sat beside a tenure block that never said the line was dead — the carrier's own word is now reported verbatim and interpreted nowhere. The withholding PATCH accepted ONE type, so four of the five renamed findings could be listed as pending and never worked; one shared `_patch_flag_appeal` body now serves both endpoints, the hub's using the registry's predicate. **The Send-bar breach on `/commcalc/commission-discrepancy` is fixed** (`ReportExportBar` + the page's own filters). REPORTED not fixed: the two residual types have ZERO persisted rows because no sweep has run; the hub's 5,000-row read ceiling silently served a prefix of the house org's 18,133 rows. Locked by `harness_commission_discrepancy_appeals.py`; `harness_flag_label_one_home.py`'s surface table 7 → 10. **A subscription row is DATA and none was created** — §COMMCALC-132.10 names the one the owner needs. |
+| COMMCALC-134 | **COMMISSION DISCREPANCY — a bill payment the store remitted that the settlement report never carried** | *"for commission not received but store made the payment"* (owner 2026-12-15), answered by the owner on **2026-12-16: "The store paid the carrier"** — the store remitted a bill payment and nothing came back. **A BILL PAYMENT EARNS NO ACTIVATION COMMISSION**, so this is a remittance-vs-settlement recon, and that recon ALREADY EXISTED: the detector (`commcalc/billpay_settlement_gap.py`, pure) READS the rows of the mig-`944` three-way bill-pay recon and derives nothing — it touches no client, table or feed in executable code and the lock proves it. **THE GRAIN DECIDED WHERE THE VERDICT WENT**: `residual_gap._VERDICT_RULES` invites a third verdict, but its rules are predicates over a per-LINE record and a remittance has no line — the recon is keyed on (store, day), so the finding is `store_period` and lives in a module beside it rather than inventing a grain the feeds do not produce. **What the two share was FACTORED, not copied**: "can this company's records answer this at all, and what sentence replaces the zero" is now `commcalc/flag_answerability.py`, dereferenced by both. **BOTH DECLARATIONS ARE REQUIRED AND NEITHER HAS A HOUSE DEFAULT** — which POS lines are bill payments (the org's OWN `exec_metric_config` row; a house preset is NOT a declaration) and which report settles them (`data_lineage_registry.billpay_processor_feed`) — and `assess`'s `shape` is a required keyword with no default, so a caller that has not asked the org cannot answer. Four shapes, all reachable, measured per tenant 2026-12-16: 82,800 POS lines vs 12,578 settlement rows, 34,758 vs its own feed, one tenant `applicable: false`, one declaring nothing — **three of four would be lied to by a zero**. Ruled **IN** (`commission_discrepancy: True`): taking a bill payment is a transaction the carrier pays the dealer for, and the settlement report is the only record of it. Also FIXED in the one home: the recon's Leg A was a fake $0.00 when no closing sheet existed, and is now honest like its two siblings. Locked by `harness_billpay_settlement_gap.py` (87) + `harness_flag_label_one_home.py`. **No migration, no new endpoint, no new page, no new cron line, no money moved.** |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -7538,6 +7539,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.flags` · `flag_type='sales_basis_not_loaded'` | `sales_recon.sync_recon_flags` via `_persist` — **grain `period`** (the first type at that grain), keyed `source_ref = plabel` so re-running replaces the one row instead of accumulating, and retired by the same additive `flag_persist` path the per-transaction findings use | ONE condition for a closed month whose month-end archive never arrived — it REPLACED 11,233 September + 3,001 October per-transaction criticals. Registered in `flag_registry`, severity HIGH — §19.52 |
 | `commcalc.flags` (READ, the commission-discrepancy types only) | `commcalc/router.commission_discrepancy_appeals_data` (the ONE reader of *"what is pending an appeal"*, folding this table with `commcalc.discrepancy_results` through `discrepancy_appeals.pending_items`) and `router.get_device_history` (ONE `_rows("flags", …, ("imei","mdn"))` beside the existing `raw_payment_detail` read — the number and the device are not two searches). Both org-scoped; the device-history read is additionally AUDIENCE-scoped through the same `payout_audience.mine_only` / `in_keyset` ladder `get_flags` walks, and both pass rows through `flag_registry.decorate` before anything reads a label or a ruling | the Commission Discrepancy hub, the DAILY `commission_discrepancy_appeals` mailed report, and the device-history findings block. **Write side unchanged** — nothing here inserts, retires or re-spells a finding; the only write is the four appeal columns through `router._patch_flag_appeal` → `discrepancy_appeals.apply_appeal` — §COMMCALC-132 |
 | `commcalc.flags` · `flag_type='RESIDUAL_STOPPED_AFTER_FIRST'` / `'RESIDUAL_NEVER_RECEIVED'` | `watchdog_router._run_for_org` → `_residual_gap_inputs` → `residual_gap.assess`, written through the ADDITIVE `flag_persist.sync` (mig `287`) under `source='residual_gap'` at **transaction** grain (keyed on the phone line), so a re-run refreshes the one row and a manager's ruling survives. Reads `raw_mi` (the residual RECEIPT: a non-zero `actual_mi_payout + actual_atu_payout`, never the presence of a row) and `raw_payment_detail` (the activation commission, via `commission_ledger.month_leg_of` and no payment-type literal) | the existing All Flags board (`GET /commcalc/flags/{period}`) and the Management Watchdog `commission` area. **A tenant whose feed cannot answer gets NO rows and the area's `area_note` sentence instead of a silent zero.** Registered in `flag_registry` with `commission_discrepancy: True` — §COMMCALC-131 |
+| `commcalc.flags` · `flag_type='BILLPAY_REMITTED_NOT_SETTLED'` | `watchdog_router._run_for_org` → `_billpay_settlement_inputs` → `billpay_settlement_gap.assess`, written through the ADDITIVE `flag_persist.sync` (mig `287`) under `source='billpay_settlement_gap'` at **store_period** grain (a remittance names no phone line, device or subscriber, and the grain says so). **Reads NO feed**: both legs arrive from the mig-`944` three-way recon's own readers (`closing/router._sales_billpay_for_days` / `._pos_billpay_for_days`) and the comparison is `metric_recon.reconcile_billpay_three_way_days` itself, with Leg A deliberately absent | the existing All Flags board (`GET /commcalc/flags/{period}`) and the Management Watchdog `commission` area. **A company that has declared no bill-payment vocabulary, or declared bill payments not applicable, or has no settlement report loaded, gets NO rows and its own `area_note` sentence instead of a silent zero.** Registered in `flag_registry` with `commission_discrepancy: True` — §COMMCALC-134 |
 | `commcalc.month_focus` (mig `1065`) — **the month's DECLARED focus**: the headline, the pay type named as driving its spiffs, the temporary spiffs on the table (status `proposed`/`approved`/`live`/`ended`) and the weekly check-ins done. One row per (org, period), `declaration jsonb`. A DECLARATION, never a pay table — nothing is paid from it, and `commcalc.payout_config` stays the only money. Plus `commcalc.commission_org_config.focus_declaration_days` / `focus_checkin_weekday` — the two policy knobs, NULL ⇒ the house defaults (7 days, Monday) | `PUT /commcalc/month-focus/{period}` and `POST …/checkin` — the only writers; the shape is `month_focus.normalise_declaration`'s | `router._month_focus_payload` → `month_focus.outstanding` / `spiff_reconciliation` / `plays`, read by the page, the platform banner and the login attention provider `commcalc_month_focus` — §63. A declared spiff carries BOTH `rate` (what we pay per unit) and `carrier_rate` (what the carrier pays us for it); the margin between them is DERIVED by `month_focus.spiff_economics` on every read and is never a stored column or key |
 | `commcalc.payment_categories` — **the org's OWN declaration** of what each carrier payment type IS. Read through the §57 one home `commcalc/payment_category.load_map`, whose own lock (`harness_payment_category_home_lock.py`) owns the EXACT reader inventory. §58's component ruling dereferences it and keeps no copy of the read or the folding rule; §66 adds that a declaration this org's component map cannot honour is NEVER overridden by the keyword ladder when a column is chosen; §69 adds that such a declaration is a HOLE IN THE VOCABULARY — every category `pay_data_quality.PLACEABLE_CATEGORIES` names must be expressible as a component, so the declaration places the dollar on the P&L too and `basis` reads `declared` | the setup/CRUD screens in `commcalc/router.py` | `carrier_dollar_class.load_declarations` (itself §57's `payment_category.load_map`, dereferenced) ← `account/coa.py` (the P&L carrier block), `commcalc/gp_report.py` + `router._compute_gp` (the GROSS PROFIT columns, §58.7) and `commcalc/router.py::_recon_payment_bucketer`; `pay_data_quality.reconcile_pay_feed` is HANDED the map (§19.48, §57, §58) |
 | `commcalc.carrier_category_map` — the platform's generic keyword LADDER. Since §58 it is the FALLBACK for an undeclared payment type only, never an override of the org's declaration | carrier onboarding (rows, not code) | `carrier_map.load_rules` / `classify`, reached only through `carrier_dollar_class.classify` (§58) |
@@ -8444,6 +8446,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **What has been flagged against THIS phone number or THIS device?** | the findings in `commcalc.flags` matching the number OR the device under the lookup's own spelling candidates — `commcalc.flags` already carries `mdn` and `imei`, so no capture path is duplicated and the two halves of the owner's ask are ONE read | `commcalc/device_history.build_flags_block` over the audience-scoped rows, with `flag_registry.decorate`'s words. ROWS audience-scoped, FIGURES grant-gated (§COMMCALC-132.3) |
 | **What did the carrier last say about this line?** | `raw_mi.subscriber_status` on the latest period the feed reported the line, **verbatim** — None when the feed carries no status, because absent and "active" are different statements | `commcalc/device_history.latest_reported_status`. It JUDGES NOTHING: a status word is a tenant's vocabulary, so deciding whether the line is live is `residual_gap.line_live`'s job and needs the declaration this lookup has not been given (§COMMCALC-132.4) |
 | **Was a residual received for THIS phone line in THIS month — and if the carrier paid for the activation, did anything follow it?** | the residual report's own receipt test (a NON-ZERO payout on the line that month, never the presence of a row — the feed carries every active subscriber every month) against the activation commission whose own label states month-of-life 1 | `commcalc/residual_gap.assess` — ONE pass, two verdicts, and the verdict rules are an ordered table so a third is a row. **Answerable only where the feed attributes a trailing receipt to a line**: `EVIDENCE_SHAPES` declares which do, and a feed that cannot answer raises NOTHING and publishes the sentence saying why — measured, the master-agent trailing legs are $529,043.19 of real money that names no number (§COMMCALC-131.2). *"Is the line still live"* is `residual_gap.line_live`, whose first two rungs name no carrier's words at all and whose status vocabulary is a tenant DECLARATION with an EMPTY house default. An absence a business rule explains is counted, not accused (§COMMCALC-131) |
+| **Did the carrier settle the bill payments this store took at the counter — and can this company's records even be asked?** | the mig-`944` three-way recon's Leg B (the POS bill-payment lines under the org's OWN declared vocabulary) against its Leg C (the settlement report that org resolved), folded (store, day) → store over the period. The per-store-day $1 tolerance of the recon is NOT re-decided; the period threshold is a `watchdog_rule` row | `commcalc/billpay_settlement_gap.assess` — it READS the recon's rows and derives nothing, and `fold_by_store` takes the delta from the recon's own `delta_sales_processor` so the two can never disagree about the subtraction. **A day either side could not answer for is EXCLUDED and COUNTED**, never compared against an absent feed — a missing settlement report is a DATA gap and this check refuses to call it a settlement gap. Whether the question can be asked at all is `flag_answerability` over `billpay_settlement_gap.declaration_shape`, whose every argument is required (§COMMCALC-134) |
 | The processor payment MADE against an activation, beside what was taken back | the feed's CREDIT legs for the same keys — reported in parallel and **never summed** with the clawback: they are two facts and one net number hides both | `withholding_report.epay_leg`; `GET /commcalc/commission-withholding` (§55.3) |
 | Commission not received + APPEAL pipeline (open $ / appeal filed / won / denied / written off, per range) | `discrepancy_results` rows (both engines) + mig-947 appeal columns; buckets computed by the PURE `discrepancy_appeals.summarize_appeals` (`no_rule_count` = the LITERAL `'no business rule configured'` marker only — evidence-first, never inferred) | `GET /discrepancy-appeals` → Commission Discrepancy hub cards (`commission-discrepancy/page.tsx`); chase list = mig-098 `/recovery/claims` (reused) |
 | Card settlement recon — store→MARKET + the market option list | THE canonical union index ONLY (`core.scope.market_by_code` / `org_market_options`, §13a/§13c) — the roster read takes ADDRESS only, so no market-vocabulary site exists to pin. Deliberately CANONICAL rather than the closing family's OVERLAY: a settlement-only store has no roster row, and a `store_mapping`-only market would otherwise vanish from the filter | `closing/router.external_credit_recon` (pinned `CANONICAL` in `harness_market_enumeration_guard`; nothing to pin in `harness_market_resolution_guard`); truth table `harness_external_credit_recon.py` §J |
@@ -28397,6 +28400,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-130 | commcalc |
 | COMMCALC-131 | commcalc |
 | COMMCALC-132 | commcalc |
+| COMMCALC-134 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -70835,11 +70839,17 @@ Each ruling is a `commission_discrepancy: True` / `False` key ON THE TYPE, and
 `COMMISSION_DISCREPANCY` is DERIVED from them — a second hand-written list is the copied fact this
 house forbids. The absence of the key is not a ruling, which is what makes the lock bite.
 
-### §COMMCALC-131.6 The third flag is ON HOLD — and the measurement that will answer it in an hour
+### §COMMCALC-131.6 The third flag — ANSWERED 2026-12-16 and BUILT in §COMMCALC-134
 
-The owner's first flag, *"for commission not received but store made the payment"*, has two readings
-and he is being asked which. **Neither was built.** What was measured, so the answer is an
-implementation and not another investigation:
+> **RESOLVED.** The owner chose reading 1 on **2026-12-16: "The store paid the carrier"**. It shipped
+> as **§COMMCALC-134**, which EXTENDS the mig-`944` three-way bill-pay recon named below rather than
+> deriving the question a second time — and it did NOT become a row in `_VERDICT_RULES`, because the
+> evidence is (store, day) and a remittance has no phone line. The grain decision, and the shared
+> answerability home both detectors now dereference, are in §COMMCALC-134.2. Reading 2 remains what
+> it says below: `sales_leak`, already built, which needed only the rename.
+
+The measurement that answered it, kept because it is what made the build an implementation rather
+than another investigation:
 
 **Reading 1 — the store REMITTED money to the carrier.** The records are each org's own declared
 bill-payment vocabulary (`commcalc.exec_metric_config.bucket='bill_payment'`, the predicate
@@ -70858,8 +70868,9 @@ renamed by this PR, and already holding **23,151 findings** (14,370 / 8,781 acro
 tenants, 19,908 open). Under this reading the owner's flag needs no code at all; it needed the
 rename, which he has.
 
-So both readings are already served or nearly served, and the third verdict slot in
-`residual_gap._VERDICT_RULES` is shaped for whichever he picks.
+So both readings were already served or nearly served. The slot in `residual_gap._VERDICT_RULES`
+was offered to the chosen reading and **declined on the evidence** — see §COMMCALC-134.2 for why, and
+for what was factored out instead of copied.
 
 ### §COMMCALC-131.7 Defects reported, not fixed
 
@@ -71075,6 +71086,198 @@ filters     {}           — the builder defaults to this month and the two befo
 `role_scopes: ["market","region","regional","all"]` already bounds WHO may receive it, resolved from
 the `roles.permissions.scope` vocabulary — the same declaration and resolver the daily fraud report
 uses, and the reason there is no typed recipient list anywhere in the entry.
+---
+
+## §COMMCALC-134. COMMISSION DISCREPANCY — A BILL PAYMENT THE STORE REMITTED THAT THE SETTLEMENT REPORT NEVER CARRIED (owner ask 2026-12-15, answered 2026-12-16)
+
+> *"for commission not received but store made the payment"* — the owner, 2026-12-15, the third of
+> the commission-discrepancy flags; held because the words carry two readings.
+>
+> Asked which payment he meant, the owner chose on **2026-12-16: "The store paid the carrier"** — a
+> bill payment taken at the counter and passed on to the carrier, on which nothing ever came back.
+> The reading he REJECTED, *"we sold and bought the device"*, is `sales_recon` → `sales_leak`, which
+> already exists and already holds **23,151** findings; under that reading the flag needed no code,
+> only the §COMMCALC-131 rename it already has.
+
+**Module:** `backend/app/modules/commcalc/billpay_settlement_gap.py` (PURE — the verdict) ·
+`backend/app/modules/commcalc/flag_answerability.py` (PURE — the ONE home for "can this company's
+records answer this check at all") · `backend/app/modules/commcalc/watchdog_router.py`
+(`_billpay_settlement_inputs`, `_billpay_settlement_note`, `_AREA_NOTES` as a table of PROVIDERS, and
+the detector block inside `_run_for_org`) · `backend/app/modules/commcalc/metric_recon.py`
+(`reconcile_billpay_three_way_days` gained `declared_present`) ·
+`backend/app/modules/commcalc/flag_registry.py` (the type, its ruling and its thresholds) ·
+`backend/app/modules/commcalc/residual_gap.py` (now DEREFERENCES `flag_answerability`)
+**Locks:** `backend/harness_billpay_settlement_gap.py` (87 checks, §L is the design-fix lock) ·
+`backend/harness_flag_label_one_home.py` (the ruled-in/out pin) ·
+`backend/harness_flag_registry_lock.py` · `backend/harness_billpay_threeway.py` — all in
+`watchdog-guard.yml` / the bill-pay guards
+**Tests:** `tests/unit/test_billpay_settlement_gap.py` (20) ·
+`tests/integration/test_a_remittance_flag_says_when_a_company_declared_nothing.py` (9, all four live
+company shapes, and that one company's declaration never reaches another's answer)
+**Migration:** NONE, and deliberately — see below.
+**Frontend:** none. No new page, no new endpoint and no new report surface: the finding appears on
+the All Flags board and the Management Watchdog `commission` area that already render every
+registered type through `flag_registry.decorate`, both of which already carry the standard filters
+and the Send bar. Nothing was added that would need either.
+
+**★ A BILL PAYMENT EARNS NO ACTIVATION COMMISSION.** Stated first, and stated where a reader will
+find it (it is also the second paragraph of `commcalc/billpay_settlement_gap.py`'s docstring),
+because it is the fact that decides what this is. Nobody is paid an activation commission for taking
+a customer's phone bill over the counter. What the dealer is owed on a remittance rides the carrier's
+own SETTLEMENT report, and a remittance that report never carried has had NOTHING paid on it at all —
+commission included — because the settlement record is the only place the payment exists on the
+carrier's side. So this is a **remittance-vs-settlement reconciliation**, not an activation-commission
+one, and the whole design follows from that.
+
+**No money moves, NO MIGRATION SHIPS, and no payout path reads anything added here.** A flag is a
+visibility record. The thresholds are `commcalc.watchdog_rule` rows (mig `1056`) through
+`flag_registry.rule_params`, and both declarations this check needs already have a home — so there is
+no new table, and nothing was surfaced for the owner's approval because nothing needed applying.
+
+### §COMMCALC-134.1 The duplicate check, stated (build gate)
+
+| Asked of the index | Found | What was done |
+| --- | --- | --- |
+| Is there already a reconciliation of "what the counter remitted" against "what the carrier settled"? | **YES — the mig-`944` three-way bill-payment recon** (`metric_recon.reconcile_billpay_three_way_days`, §12, on `GET /closing/cash-recon-management` and behind `/metric-recon`). Leg B is the point-of-sale bill-payment lines under each org's own declared vocabulary; Leg C is the settlement feed that org resolved | **EXTENDED, and it derives the answer.** The new detector reads THAT recon's own rows and turns the Leg-B-vs-Leg-C verdict into a finding. It reads no feed, names no table and holds no classifier — locked, see §134.5 |
+| Is there already a reader of each leg? | YES — `closing/router._sales_billpay_for_days` (Leg B, through the shared `_sales_cell_agg` classification) and `._pos_billpay_for_days` (Leg C, through the mig-`939` processor resolution) | **REUSED UNTOUCHED.** The sweep hands their output straight to the recon. A private read of either feed would have been the sibling derivation the index rules forbid |
+| Is there already a declaration of which POS lines are bill payments? | YES — `commcalc.exec_metric_config` `bucket='bill_payment'`, with the mig-`963` `applicable` flag | REUSED. Resolved with `with_sources=True`, because WHOSE words they are decides whether the check may run at all (§134.3) |
+| Is there already a declaration of which report settles them? | YES — `data_lineage_registry.billpay_processor_feed` | REUSED, dereferenced at the one call site; no feed table is named in the detector or in the sweep |
+| Is there already a place a new commission-discrepancy verdict goes? | YES — `residual_gap._VERDICT_RULES`, whose docstring invites exactly this flag | **DECLINED ON THE EVIDENCE, and the reason is the grain** — §134.2. The invitation was taken seriously; what the two share was FACTORED instead |
+
+### §COMMCALC-134.2 ★ THE GRAIN DECISION — why this is not a row in `residual_gap._VERDICT_RULES`
+
+`residual_gap` states that its third verdict "is one more row here plus one more registry entry.
+Nothing about this module's shape has to change". That is true of a verdict about a PHONE LINE, and
+every one of its rules is a predicate over a per-LINE evidence record: the months the residual report
+paid that number, whether the feed carries an end date on it, whether the carrier still reported it.
+
+**A remittance has no line.** A bill payment carries no phone number, no device and no subscriber; the
+reconciliation that answers this question is keyed on **(store, day)**, and the finding is honest only
+at the **store-period** grain. Forcing it into `_VERDICT_RULES` would have meant inventing a per-line
+evidence record the feeds do not produce — a grain that is not there, which is worse than a module
+beside it, and which would have put a "click through to the transaction" promise on a board where no
+transaction exists. So the verdict lives in a pure module beside it and the registered type carries
+`"grain": "store_period"`, which is the honest answer to *"why can't I see which sale this was"*.
+
+**What the two genuinely share was factored, not copied.** Both detectors must answer *"can this
+company's records answer this check at all, and what sentence does the surface print when they
+cannot"* — the property §COMMCALC-131 introduced and the 2026-10-30 directive requires. Writing it
+twice is the copied fact this house forbids, and the copy would drift exactly where drift is
+invisible, because both copies produce a plausible-looking zero when they rot. It now lives in
+**`commcalc/flag_answerability.py`** — `declare` / `answers` / `note` / `label` — and `residual_gap`
+DEREFERENCES it (`shape_answers` and `unanswerable_note` are now one line each; its behaviour is
+pinned byte-for-byte by §L13 of the new harness and by the whole of `harness_residual_gap.py`).
+`declare` REFUSES, at import time, a shape that cannot answer and cannot say why.
+
+### §COMMCALC-134.3 Every tenant, against its own declarations — the four shapes, measured
+
+Two declarations are REQUIRED and **neither has a house default**, because both are a company's own
+words about its own business (owner directive 2026-10-30: a default that is really one tenant's
+vocabulary is the per-tenant code RULE TWO forbids).
+
+`billpay_settlement_gap.declaration_shape(*, bucket_declared, applicable, settlement_feed)` — every
+argument required and keyword-only — resolves one of four shapes, and `assess`'s `shape` is a
+**required keyword with no default**, so a caller that has not asked the org cannot answer at all:
+
+| shape | when | what the surface says |
+| --- | --- | --- |
+| `declared_bucket_and_feed` | the org declared the bucket IN ITS OWN ROW (`source == 'tenant'`) and a settlement report resolves | the check runs |
+| `declared_not_applicable` | the org declared `applicable: false` on the bucket | "this company has declared that bill payments are not part of its business" — a DECLARATION, not an empty result. Answered FIRST, so such a company is never told it has no vocabulary for a thing it has told us it does not do |
+| `no_billpay_vocabulary` | the org has NOT declared the bucket — including when a house carrier preset or the built-in default is standing in for it | "the question has not been asked yet", with what to declare. **A house preset is NOT a declaration here**: it would answer one company's question with another company's words |
+| `no_settlement_feed` | the bucket is declared but no settlement report has been loaded | "a missing report is a data gap, **not a settlement gap**, and this check will not call it one". The `sales_basis_not_loaded` lesson, applied before a finding exists |
+
+An **unknown** shape answers False and prints `flag_answerability.UNKNOWN_NOTE` — the §66 allowlist
+posture, because the cost of being wrong is a whole company told it has no findings.
+
+**MEASURED LIVE 2026-12-16, all four companies, each against its own declarations** (recorded so the
+next reader does not re-measure): the per-number tenant **82,800** POS bill-payment lines against
+**12,578** settlement rows; the master-agent tenant **34,758** POS lines against its own resolved
+feed; one tenant declares the bucket **`applicable: false`** (`declared_not_applicable`); and one
+declares **nothing at all** (`no_billpay_vocabulary`). **Three of the four would be lied to by a
+zero**, which is why all four shapes are reachable and each publishes its own sentence.
+
+**The area note now publishes EVERY detector's sentence.** `watchdog_router._AREA_NOTES` was a map of
+area → ONE callable; the commission area now has two detectors that can be unable to answer, so it is
+a map of area → a TUPLE of providers and `_area_note` joins every non-empty sentence (one provider
+failing never hides the others). The first version of this change held the single callable and would
+have swallowed the second detector's "this company declared nothing" silently — which is exactly the
+silent zero the directive exists for. **`harness_billpay_settlement_gap.py` §L3 fails the build if a
+detector that declares answerability shapes is missing from that table.**
+
+### §COMMCALC-134.4 The one change to the recon it reads: Leg A is now honest like its siblings
+
+`reconcile_billpay_three_way_days` gave Leg B and Leg C full honest-gap treatment (`sales_present` /
+`processor_present`: an absent feed is `None`, never a fake zero, and can never be "mismatched"
+against) and **assumed Leg A present always**. So a range with no closing sheets at all read as
+"$0.00 declared, mismatch" on every store-day — the fake zero the other two legs exist to avoid, in
+the same function.
+
+It now takes `declared_present` (default `None` ⇒ derived from the map's truthiness, like its two
+siblings). A caller asking only the B-vs-C question runs **this** function with no declared leg
+instead of deriving the pair a second time. A row with an absent Leg A carries `declared: None`, the
+gap `no_declared_data`, and no delta against it; the new status **`one_leg_only`** (declared absent
+and only one cross leg present, so there is no pair to compare) is reachable ONLY in this regime, so
+no existing consumer can regress on it, and `declared_only` still means what it always meant.
+**Every existing caller passes a populated declared map and is byte-identical** —
+`harness_billpay_settlement_gap.py` §E pins both halves, and the four sibling harnesses
+(`harness_billpay_threeway`, `harness_billpay_fee_basis`, `harness_billpay_pickup`,
+`harness_deposit_accountability`, `harness_cash_pickup`) stay green untouched.
+
+### §COMMCALC-134.5 The mechanism, and the lock that keeps it one
+
+| Piece | Where | What it is |
+| --- | --- | --- |
+| the verdict | `backend/app/modules/commcalc/billpay_settlement_gap.py` — `assess(recon_rows, *, shape, params, period, period_month, period_year)`, `fold_by_store`, `declaration_shape`, `shape_answers`, `unanswerable_note` | PURE, stdlib only. Reads the recon's rows, folds (store, day) → store, and raises one finding per store whose remittances the settlement report has no record of |
+| answerability | `backend/app/modules/commcalc/flag_answerability.py` — `declare`, `answers`, `note`, `label`, `UNKNOWN_NOTE` | PURE. The ONE home for "can this company's records answer this check", dereferenced by both commission detectors |
+| the inputs | `watchdog_router._billpay_settlement_inputs` | Resolves the two DECLARATIONS and nothing else; both legs come from the recon's own readers and the comparison is the recon's own function |
+| the sweep | `watchdog_router._run_for_org` → `out["billpay_settlement_gap"]` | Rides the EXISTING `POST /commcalc/watchdog/run-now` + `/run-due` tick. **No new cron, no new endpoint, no new page** — a new cron line is one more thing to forget, and two alert sweeps have already shipped correct and silent here for exactly that reason |
+| the type | `flag_registry.TYPES["BILLPAY_REMITTED_NOT_SETTLED"]` | area `commission`, sev `HIGH`, writer `commcalc/billpay_settlement_gap.py`, grain `store_period`, **`commission_discrepancy: True`** |
+| the thresholds | `flag_registry.DEFAULT_PARAMS["BILLPAY_REMITTED_NOT_SETTLED"]` = `{"min_unsettled_amt": 25.0, "min_store_days": 1}` | POLICY, not vocabulary, which is why a house default is right here — it names nobody's words. §D4 of the harness fails the build if a vocabulary key appears in that row |
+| the proof + the lock | `backend/harness_billpay_settlement_gap.py` (87 checks, in `watchdog-guard.yml`) | §A the verdict · §B honest gaps · §C all four shapes + the leak test · §D RULE TWO and the ruling · §E the recon extension · **§L the design fix** |
+
+**§L, the check that fails the build if the design un-wires:** the declaring detectors are derived by
+SCANNING for `flag_answerability … .declare(` and compared against an **EXACT** pin (not a lower
+bound — `harness_subject_set_lock` §B1's lesson), so a third detector that declares shapes without
+being wired into the area notes turns it red; each declaring module must dereference `answers` /
+`note` / `declare` and must hold **no private copy of the ladder** (`.get("answers")` anywhere in it
+is a failure); the detector must touch no client, table, schema or feed **in executable code** (the
+scan strips comments and string literals with `tokenize`, so a docstring may correctly NAME the
+declaration's home and a real read cannot hide in a string); and the sweep must build both legs from
+the recon's own readers and resolve the settlement report from the registry.
+
+### §COMMCALC-134.6 ★ The ruling — is this money the carrier owes US for selling or activating?
+
+`harness_flag_label_one_home.py` §B fails the build on a `commission`-area type with no ruling, and
+the exact ruled-in / ruled-out sets are pinned there. **`BILLPAY_REMITTED_NOT_SETTLED` is RULED IN**,
+and the reasoning is written to be read rather than assumed from the heading:
+
+Taking a customer's bill payment **is a transaction the dealer performs and is paid for by the
+carrier**. What it is paid rides the settlement report; a remittance that report never carried has had
+nothing paid on it, because the settlement record is the only place the payment exists on the
+carrier's side. Same payer, same direction (incoming), same question as every other ruled-in type —
+*did the carrier pay us what it owes for a transaction we performed*. It is **not** the
+`DEVICE_REIMB_CLAIMED_NOT_PAID` case, which was ruled OUT for reimbursing a COST: nothing here
+reimburses a cost we bore and no device money moves.
+
+**The one thing that could overturn it, stated rather than hidden:** a company that earns nothing at
+all on bill payments. Such a company declares the bucket **not applicable**, which stops the detector
+before a finding is ever raised — so the ruling and the declaration cannot contradict each other in
+practice.
+
+### §COMMCALC-134.7 Defects reported, not fixed
+
+* **The fake-zero Leg A in the mig-944 recon** — found while reading it, named in §134.4, and FIXED
+  in the one home for every caller rather than worked around here.
+* **`/commcalc/commission-discrepancy` carries `ExportButtons` but no `SendReportButton`** — still a
+  live breach of the "every report carries the Send bar" rule (owner rule 2026-10-30). Unchanged by
+  this PR, which adds no report surface of its own; §COMMCALC-133 owns that page.
+* **`harness_flag_review_persistence.py` is RED on `main`** (44 passed / 1 failed, check C9) and is
+  **in no CI workflow** — re-verified on an unmodified checkout, still true, still untouched here.
+* **`branch-base-guard` has never run** (`startup_failure` on every recent run) and a startup failure
+  posts no check run, so nothing on any PR says the gate did not run.
+* **`IMEI_FRAUD` is written to `commcalc.flags` and is not registered** — 5 live rows landing in
+  `Unclassified`; counted and named by `flag_registry.unregistered_types`, working as designed.
+
 ## §CORE-92 A BOOTSTRAP RUNG IS FOR WHEN THERE IS NOBODY ELSE (access probe, 2026-12-15)
 
 **Read §CORE-90 beside this.** The same day, from the other side: §CORE-90 found that an account
