@@ -71173,6 +71173,13 @@ This is the owner's own account on a live platform, and the requirement is acces
   (`core.router._require_super_admin`) and in the operator router's own dependency, both reading ONE
   answer (`operator_api.console_session_verdict`). §CORE-75 and §CORE-88 are the same lesson twice: a
   control each route must remember is a control the next route forgets.
+- **And a router-level gate can stand down** (§CORE-48, caught by this change's own CI). A dependency
+  on an `APIRouter` runs for EVERY route it mounts, declared-public ones included — which is how
+  every emailed W-9 return link was dead for four weeks while every control proved the gate REFUSES
+  and none proved it STANDS DOWN. `_require_console_session` asks `app.core.router_gate.stand_down`
+  before it can refuse, and is declared in `harness_router_gate_dereference.DECLARED_GATES`. No
+  operator path is declared public today; the point is that the mechanism is asked, so one declared
+  public tomorrow is not refused by a door nobody remembered to teach.
 
 ### §CORE-93.7 What this change's own security review found — four real defects
 

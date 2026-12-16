@@ -62,6 +62,14 @@ DECLARED_GATES = {
     "modules/account/royalty_router.py::report_gates.require_finance_dependency()",
     "modules/approvals/router.py::_require_member",
     "modules/chat/router.py::_require_member",
+    # §CORE-93 2026-12-16 — the platform console's OWN door (owner directive that day: a super-admin
+    # dashboard with its own login). Declared on the APIRouter so every operator operation that
+    # exists and every one added later inherits it; `operator.CONSOLE_EXEMPT_PREFIXES` is the single
+    # declared list of what it deliberately does not cover (the door itself, the session read,
+    # identity, and THE SWITCH THAT TURNS IT OFF). It asks `stand_down`: no operator path is declared
+    # public today and none is expected to be, but a router-level gate that CANNOT ask is the
+    # §CORE-48 defect regardless of its rule.
+    "modules/core/operator_api.py::_require_console_session",
     "modules/marketing/router.py::require_module('marketing')",
     # §CORE-89 2026-12-15 — the OWNER extended the 2026-12-13 finance ruling to VENDOR PAYABLES on a
     # card put to him by access-probe run 350. All 21 payables operations had no gate of any kind:

@@ -80,6 +80,14 @@ def _require_console_session(request: Request):
     `console_requirement_decision` returns allowed before anything is read, so this dependency costs
     one policy read and changes no answer.
     """
+    # ★ §CORE-48 ★ A ROUTER-LEVEL dependency runs for every route this router mounts, so it must ask
+    # whether the platform declared this path public BEFORE it refuses — that is the one home
+    # `app.core.router_gate.stand_down`, never a copy of the allowlist. No operator path is declared
+    # public today; a gate that CANNOT ask is the defect, whatever its rule says, and that is what
+    # made every W-9 return link dead for four weeks.
+    from app.core.router_gate import stand_down
+    if stand_down(request):
+        return
     path = str(getattr(getattr(request, "url", None), "path", "") or "")
     if not OP.effective_policy(_policy_row())["require_console_session"]:
         return

@@ -91,7 +91,7 @@ export default function ConsoleDoor(
             style={inputStyle} />
 
           {err ? (
-            <p role="alert" style={{ color: '#fca5a5', fontSize: 12.5, lineHeight: 1.55,
+            <p role="alert" style={{ color: 'var(--red)', fontSize: 12.5, lineHeight: 1.55,
               margin: '12px 0 0' }}>{err}</p>
           ) : null}
 

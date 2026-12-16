@@ -507,3 +507,34 @@ def test_a_failed_sign_out_says_so_instead_of_reporting_success(api_client, cons
     res = api_client.post(SIGNOUT_PATH, headers={"Authorization": _token()})
     assert res.status_code == 503, res.text
     assert "still signed in" in res.text.lower()
+
+
+# ── 12. ★ A ROUTER-LEVEL GATE MUST BE ABLE TO STAND DOWN ★ ─────────────────────────────────────
+# §CORE-48, found again by this PR's CI. A router-level dependency runs for EVERY route the router
+# mounts, declared-public ones included — which is how every emailed W-9 return link was dead for
+# four weeks while every control proved the gate REFUSES and none proved it STANDS DOWN. No operator
+# path is declared public today; the point is that the mechanism is asked, so a path declared public
+# tomorrow is not refused by a door nobody remembered to teach.
+
+def test_the_door_asks_whether_the_platform_declared_this_path_public(console, monkeypatch):
+    import app.modules.core.operator_api as API
+    import app.core.router_gate as RG
+    from fastapi import HTTPException
+
+    console["policy"]["require_console_session"] = True
+
+    class _Req:
+        url = type("U", (), {"path": "/api/v1/core/operator/roster"})()
+        method = "GET"
+        headers: dict = {}
+
+    # Not declared public: the door does its job (no identity on the request ⇒ refused).
+    monkeypatch.setattr(RG, "stand_down", lambda request: False)
+    with pytest.raises(HTTPException):
+        API._require_console_session(_Req())
+
+    # Declared public for this method: the door stands down BEFORE it can refuse.
+    monkeypatch.setattr(RG, "stand_down", lambda request: True)
+    assert API._require_console_session(_Req()) is None, (
+        "the console door refused a path the platform itself declares public"
+    )
