@@ -58562,6 +58562,16 @@ def product_pay_vs_event_report(product_key: str = "", period_from: str = "", pe
     comes back with a notice in words and no periods, never a zero.
     """
     _require_carrier_view(authorization, org_id, "commission_discrepancy")
+    # ★ `source_report` SELECTS A DECLARED SOURCE AND IS NOT FREE TEXT. `ma_product_class.source_def`
+    # already refuses to take a table or a money column from a caller — it returns the DEFAULTS for a
+    # key it does not know — but the same string also chooses which feed's SIGN CONVENTION is read,
+    # and a sign convention decides whether this company's money reads as income or as a debt. An
+    # unknown key is therefore refused by name rather than quietly answered under another feed's
+    # declaration (security item 3: never trust the frontend).
+    src_key = str(source_report or "").strip() or "ma_daily_tx"
+    if src_key not in ma_product_class.DEFAULT_SOURCES:
+        raise HTTPException(400, "That is not a source report this company classifies product names "
+                                 "on.")
     client = sb()
     classes, maps = _ma_class_declarations(client, org_id)
     declared_products = sorted({str(c.get("product_key") or "").strip() for c in classes
@@ -58577,8 +58587,8 @@ def product_pay_vs_event_report(product_key: str = "", period_from: str = "", pe
             "as_of": _wd_now(),
         }
     vocab = _ppe.declared_vocabulary(classes, maps, product_key=pk)
-    src = ma_product_class.source_def(source_report)
-    conv, conv_meta = _feed_sign_convention(client, org_id, source_report)
+    src = ma_product_class.source_def(src_key)
+    conv, conv_meta = _feed_sign_convention(client, org_id, src_key)
     names = sorted(set(vocab["events"]) | set(vocab["payments"]))
     rows = []
     if names:
