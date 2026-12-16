@@ -2245,7 +2245,19 @@ _all_routes = _flatten_routes(real_app.routes)
 # the four appeal columns, through the one `apply_appeal`). MEASURED the house way on this tree:
 # `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows that single addition and
 # nothing removed, and the count came from importing app.main here rather than from 1910 + 1.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1911"))
+#
+# 1916 since §COMMCALC-133 (2026-12-16), which adds exactly FIVE routes:
+# `GET /commcalc/product-pay-vs-event` (what the carrier paid for a product beside what we sold),
+# `GET /commcalc/never-paid-months` and `PUT /commcalc/never-paid-months/verify` (the months 2..7 the
+# carrier never paid, and the annual portal check-off on one line), and
+# `GET /commcalc/carrier-claim-layout` + `POST /commcalc/carrier-claim-layout` (the carrier's own
+# claim-file columns, stored as `commcalc.column_mapping` rows under one reserved report key — no new
+# mapping table). All five are `require_org`-gated like every other commcalc route and sit behind the
+# Commission Discrepancy hub's own `commission_discrepancy` permission; both writes are org-scoped and
+# neither touches a payout, a ledger or an amount. MEASURED the house way on this tree:
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly those five additions
+# and nothing removed, and the count came from importing app.main here — never from 1911 + 5.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1916"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

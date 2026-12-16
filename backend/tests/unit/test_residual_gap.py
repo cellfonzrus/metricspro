@@ -89,16 +89,41 @@ def test_one_tenants_status_vocabulary_never_answers_for_another():
     with_decl, _ = M.assess(hot, params=HOUSE, live_statuses=["ACTIVE"])
     other_decl, _ = M.assess(hot, params=HOUSE, live_statuses=["PORTED-OUT"])
     assert len(with_decl) == 1, "the tenant that calls this status live gets its finding"
-    assert other_decl == [], "the tenant that does not, does not"
+    # ★ OWNER DIRECTIVE 2026-12-16: *"If any line is active at any point both residual is due and
+    # commission is due as per laid out in the expected commision structure"*. A declared not-live
+    # word NO LONGER suppresses a line the carrier demonstrably PAID a residual on — it was active at
+    # that point, so both legs are due. The declaration still decides the SENTENCE, and the house
+    # default is still empty.
+    assert len(other_decl) == 1, "the owner's ruling: ever-active is what makes the legs due"
+    assert "does not declare as live" in other_decl[0]["line_live_sentence"]
+    assert other_decl[0]["ever_live_reason"] == M.EVER_PAID_RESIDUAL
     assert REG.default_params(M.V_STOPPED)["live_statuses"] == [], "and the house declares none"
 
 
-# ── An absence a business rule explains is not a finding. ────────────────────────────────────────
-def test_a_line_that_ended_explains_its_own_missing_residual():
+# ── An absence NOTHING can place is not a finding; an absence on a line that RAN is. ─────────────
+def test_a_line_that_ended_is_still_owed_what_it_earned_while_it_ran():
+    """OWNER DIRECTIVE 2026-12-16 — the rule this test used to assert the other way round.
+
+    An end date used to EXPLAIN the missing residual and suppress the finding. The owner has ruled
+    that a line active at ANY point is owed both legs, and an end date cannot be put on a line that
+    never existed — so it is now evidence the line RAN. The explanation is still counted, and the
+    widening is counted separately so it is a number on the screen rather than a surprise in a queue.
+    """
     found, summary = M.assess([line(activation={"period": 202604, "amount": 12.0},
                                     end_dated=True)], params=HOUSE)
-    assert found == []
+    assert len(found) == 1
+    assert found[0]["raised_by_ever_live"] is True
     assert summary["explained_by_end_date"] == 1, "the explanation is counted, never dropped"
+    assert summary["widened_by_ever_live"] == 1, "and the widening is never silent"
+
+
+def test_ever_live_never_claims_a_line_was_never_active():
+    """There is no False. "This line was never active" is a claim these feeds cannot support, and a
+    caller handed one would read an absence as proof."""
+    for ev in (line(), line(end_dated=True), line(residual_months=[202603]),
+               line(activation={"period": 202604, "amount": 1.0}),
+               line(last_seen=None, feed_latest=None)):
+        assert M.ever_live(ev)[0] in (True, None)
 
 
 def test_a_line_nothing_can_place_is_reported_as_not_measured():

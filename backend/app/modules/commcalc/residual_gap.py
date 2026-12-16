@@ -545,11 +545,16 @@ def pattern_evidence(findings, *, params=None):
     spread = bool(total) and (biggest_rep / float(total)) <= spread_share
     for f in rows:
         sigs = []
-        if f.get("line_live_reason") == LIVE_END_DATED:
+        # ★ A SIGNAL IS ONLY RAISED WHERE ITS EVIDENCE IS ON THE ROW. The three rungs below are
+        # detector-time facts; a STORED finding read back off `commcalc.flags` does not carry them,
+        # and asserting "nothing confirms this line was ever live" about a row that simply never
+        # carried the field would be an accusation manufactured by a missing key. The clustering
+        # signals below need only what every stored row has, which is why they still answer.
+        if "line_live_reason" in f and f["line_live_reason"] == LIVE_END_DATED:
             sigs.append(SIG_ENDED)
-        if f.get("ever_live") is not True:
+        if "ever_live" in f and f["ever_live"] is not True:
             sigs.append(SIG_NEVER_LIVE)
-        if f.get("line_live_reason") == LIVE_NOT_REPORTED:
+        if "line_live_reason" in f and f["line_live_reason"] == LIVE_NOT_REPORTED:
             sigs.append(SIG_SHORT_LIFE)
         rep = str(f.get("epay_salesperson") or "").strip()
         store = str(f.get("store_code") or f.get("store_address") or "").strip()

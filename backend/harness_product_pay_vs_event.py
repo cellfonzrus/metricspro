@@ -187,6 +187,17 @@ check("no per-line key reaches the output", not any(
       sorted(R["periods"][0]))
 check("the grain is stated on the surface, in a manager's words",
       "never as a per-sale settlement" in R["grain_note"])
+# A FEED THAT SPELLS A MONTH IN WORDS IS ORDERED BY THE ONE HOME, PASSED IN. A plain string sort puts
+# April after August, and a second month-name table in this module is the copied fact this house bans.
+from app.modules.commcalc import device_history as _dh   # noqa: E402
+_worded = [row("A Device Upgrade", 0.0, "August 2026"), row("A Device Upgrade", 0.0, "April 2026")]
+check("a worded month sorts chronologically when the one home is handed in",
+      [p["period"] for p in pv.build(_worded, V, period_key=_dh.period_sort_key, **F)["periods"]]
+      == ["April 2026", "August 2026"])
+import re as _re  # noqa: E402
+_body = _re.sub(r'(?s)""".*?"""', "", SRC)   # code only: docstrings are prose, not a table
+check("...and this module keeps no month-name table of its own",
+      not any(m in _body for m in ("January", "April", "August", "_MONTHS", "strftime")))
 check("paid-per-sale is None when nothing was sold, never 0.00",
       pv.build([row("An Upgrade Commission", -25.0)], V, **F)["periods"][0]["paid_per_event"] is None)
 

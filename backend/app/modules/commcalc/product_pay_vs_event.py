@@ -178,7 +178,8 @@ def declared_vocabulary(class_rows, map_rows, *, product_key, confirmed_only=Tru
     }
 
 
-def build(rows, vocabulary, *, name_field, amount_field, period_field, convention=None):
+def build(rows, vocabulary, *, name_field, amount_field, period_field, convention=None,
+          period_key=None):
     """PURE. The report: one row per PERIOD, with what was sold and what was paid, by family.
 
     `rows`        feed rows, already org-scoped and read by the caller.
@@ -188,6 +189,10 @@ def build(rows, vocabulary, *, name_field, amount_field, period_field, conventio
                   the source report's OWN columns, from `ma_product_class.source_def`. They are
                   arguments and not literals so that no column name lives in this file, and so that a
                   second source report is onboarded by a config row rather than a branch.
+    `period_key`  how to order the periods, when the feed spells a month in words. The ONE home for
+                  that is `device_history.period_sort_key`, which the caller passes in rather than
+                  this module keeping a second month-name table (a feed writes "May 2026" and a plain
+                  string sort puts April after August).
     `convention`  the feed's declared sign convention (`commission_ledger.convention_from_mapping`).
                   None is the platform default, which is exactly what every reader had before the
                   convention existed.
@@ -255,7 +260,8 @@ def build(rows, vocabulary, *, name_field, amount_field, period_field, conventio
             ladder_gap += amount
             ladder_gap_rows += 1
     periods = []
-    for period in sorted(out):
+    key = period_key if callable(period_key) else (lambda p: p)
+    for period in sorted(out, key=key):
         b = out[period]
         b["paid_total"] = round(b["paid_total"], 2)
         b["event_charges"] = round(b["event_charges"], 2)

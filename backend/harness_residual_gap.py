@@ -267,6 +267,15 @@ check("a spread population reads as the carrier's payment",
 check("the cluster threshold is a param, not a literal",
       rg.pattern_evidence(_f, params={"cluster_min": 99})[0][0]["signals"].count(
           rg.SIG_REP_CLUSTER) == 0)
+# ★ A STORED FINDING READ BACK OFF THE TABLE DOES NOT CARRY THE DETECTOR-TIME EVIDENCE, and a
+# missing key must never become an accusation.
+_stored = [{"flag_type": rg.V_NEVER, "epay_salesperson": "REP-A", "store_code": "S1",
+            "description": "x"} for _ in range(4)]
+_sr, _ss = rg.pattern_evidence(_stored)
+check("a stored row raises NO never-live signal from a key it never carried",
+      rg.SIG_NEVER_LIVE not in _sr[0]["signals"], _sr[0]["signals"])
+check("...but the clustering signals, which need only what every row has, still answer",
+      rg.SIG_REP_CLUSTER in _sr[0]["signals"] and _ss["distinct_reps"] == 1, _sr[0]["signals"])
 check("no rep, store, carrier or product name appears in the evidence vocabulary",
       not any(ch.isdigit() for ch in "".join(rg.SIGNAL_SENTENCES.values())),
       rg.SIGNAL_SENTENCES)

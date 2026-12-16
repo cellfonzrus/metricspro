@@ -154,6 +154,10 @@ from app.modules.commcalc import ma_class_wiring
 from app.modules.commcalc import accessory_definition
 from app.modules.commcalc import expected_commission
 from app.modules.commcalc import device_history
+from app.modules.commcalc import product_pay_vs_event as _ppe   # 2026-12-16 — what the carrier PAID for a product beside what we SOLD of it, at period grain (index §COMMCALC-133; pure)
+from app.modules.commcalc import never_paid_months as _npm      # 2026-12-16 — the months 2..7 the carrier never paid, the portal check-off and the priced claim (index §COMMCALC-133; pure)
+from app.modules.commcalc import claim_export_layout as _cxl    # 2026-12-16 — the carrier's OWN claim-file columns, as commcalc.column_mapping rows (index §COMMCALC-133; pure)
+from app.modules.commcalc.watchdog_router import _now as _wd_now, _period_now as _wd_period_now  # the one UTC stamp and the one current-period spelling (no second clock)
 from app.modules.commcalc import carrier_recon   # carrier reconciliation (upload & reconcile) parser
 from app.modules.commcalc import template_clone
 from app.modules.commcalc import custom_report
@@ -31506,8 +31510,24 @@ def commission_discrepancy_appeals_data(*, period_from="", period_to="", source=
         flag_rows = [f for f in flag_rows if not str(f.get("appeal_status") or "").strip()]
     elif _ap:
         flag_rows = [f for f in flag_rows if str(f.get("appeal_status") or "").lower() == _ap]
+    # ★ THE CARRIER-OR-SALE READ (owner ask 2026-12-16) — EVIDENCE, AND IT RULES ON NOTHING.
+    # `residual_gap.pattern_evidence` stamps each residual finding with the signals the stored row
+    # actually supports and says, on the POPULATION, whether the condition is spread across
+    # salespeople (which is what a carrier-side payment problem looks like) or concentrated (which is
+    # a reason to LOOK, never a finding against anybody — the §COMMCALC-53 lesson). A signal whose
+    # evidence is not on the row is NOT raised: a missing key must never become an accusation.
+    _resid_rows = [f for f in flag_rows if str(f.get("flag_type") or "") in residual_gap.VERDICTS]
+    pattern = {"total": 0, "spread_across_reps": False, "reading": ""}
+    if _resid_rows:
+        _stamped, pattern = residual_gap.pattern_evidence(_resid_rows)
+        _by_id = {str(r.get("id") or ""): r for r in _stamped}
+        flag_rows = [dict(f, **{k: v for k, v in (_by_id.get(str(f.get("id") or "")) or {}).items()
+                                if k in ("signals", "signal_sentences", "rep_finding_count",
+                                         "store_finding_count")})
+                     for f in flag_rows]
     pending = _da.pending_items(rows, flag_rows)
     return {"rows": rows, "summary": _da.summarize_appeals(rows),
+            "pattern": pattern,
             "appeals_ready": appeals_ready,
             "flag_rows": flag_rows, "flags_ready": flags_ready,
             "pending": pending,
@@ -58455,6 +58475,441 @@ def get_trade_in_returns(date_from: str = "", date_to: str = "", days: int = 0, 
                       "market": market, "state": state, "include_done": include_done}
     res["states"] = list(_tirf.DUE_STATES)
     return res
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# UPGRADES, THE MONTHS WE WERE NEVER PAID, AND THE CARRIER'S OWN CLAIM COLUMNS
+# (owner ask 2026-12-16, index §COMMCALC-133, mig 1166 — SURFACED, UNAPPLIED)
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# THREE READS AND ONE WRITE, all on the Commission Discrepancy hub's OWN permission. Every decision is
+# PURE in `_ppe.py`, `_npm.py` and `_cxl.py` (proofs
+# harness__ppe.py, harness__npm.py, harness__cxl.py);
+# these endpoints only query, and the one write touches ONE relation that holds no amount.
+#
+# ★ NO SECOND DERIVATION OF ANYTHING (the duplicate-check build gate, stated in the PR):
+#   · the per-line evidence is `watchdog_router._residual_gap_inputs` — the SAME record the two
+#     residual findings are decided from, so this report and those findings can never disagree about
+#     which months the carrier paid. It is dereferenced, not re-queried.
+#   · which product-name lines belong to a product is `commcalc.ma_product_class_map` (mig 254), the
+#     declaration that already existed, extended by three nullable columns and read in one place.
+#   · which column of the feed is the money, and which sign means EARNED, are
+#     `ma_product_class.source_def` and `commission_ledger.convention_from_mapping`.
+#   · the claim-file layout is `commcalc.column_mapping` rows under ONE reserved report key — mig
+#     1006's own precedent for a fact about one column of one file. No new mapping table.
+#   · what the carrier SHOULD pay is `cec.resolve` (§COMMCALC-130) and nothing here
+#     holds a rate. A month nothing is declared for prices as None and SORTS LAST, never as 0.00.
+#
+# 💰 MOVES NO MONEY. No payout, ledger, accrual or P&L path reads anything these produce.
+
+_CLAIM_LAYOUT_KEY = _cxl.REPORT_KEY
+
+
+def _ma_class_declarations(client, org_id: str):
+    """(class rows, map rows) for this org — the org's OWN declaration, with the house pick-list behind
+    the CLASS VOCABULARY only.
+
+    ★ WHAT INHERITS AND WHAT DOES NOT, and why they are different. The class vocabulary is a
+    pick-list (a POLICY: house rows are the platform list, a tenant's own row for a key wins — the mig
+    207 `report_pull_map` shape). The MAPPINGS are the tenant's own statement about its own feed and
+    inherit NOTHING: another tenant's product names must never answer for this one (owner directive
+    2026-10-30). Both legs org-scoped.
+    """
+    classes, maps = [], []
+    try:
+        classes = ((client.schema("commcalc").table("ma_product_class").select("*")
+                    .in_("org_id", [org_id, ORG_ID]).limit(500).execute().data) or [])
+    except Exception as e:                                    # pragma: no cover - I/O guard
+        print(f"WARN ma_product_class read failed: {e}")
+    try:
+        maps = ((client.schema("commcalc").table("ma_product_class_map").select("*")
+                 .eq("org_id", org_id).limit(5000).execute().data) or [])
+    except Exception as e:                                    # pragma: no cover - I/O guard
+        print(f"WARN ma_product_class_map read failed: {e}")
+    # A tenant's own class row wins over the house row of the same key; a house key the tenant has not
+    # re-declared stands. One fold, here, so no surface re-decides the inheritance.
+    by_key = {}
+    for r in sorted(classes, key=lambda r: r.get("org_id") == org_id):
+        if r.get("class_key"):
+            by_key[r["class_key"]] = r
+    return list(by_key.values()), maps
+
+
+def _feed_sign_convention(client, org_id: str, report_key: str):
+    """The feed's DECLARED sign convention, through the one home. Default on any read failure — which
+    is byte-identical to every reader's behaviour before the convention existed (mig 1006)."""
+    try:
+        rules = column_mapping.load_rules(client, org_id, report_key)
+    except Exception:
+        rules = []
+    conv, meta = commission_ledger.convention_from_mapping(rules)
+    return conv, meta
+
+
+@router.get("/product-pay-vs-event")
+def product_pay_vs_event_report(product_key: str = "", period_from: str = "", period_to: str = "",
+                                source_report: str = "ma_daily_tx", org_id: str = ORG_ID,
+                                authorization: str = Header(default="")):
+    """WHAT THE CARRIER TOTAL-PAID FOR A PRODUCT, BESIDE WHAT WE SOLD OF IT (owner ask 2026-12-16).
+
+    *"I'm curious to see what total pays for upgrades , is it for upgrades on edge ?"* — the answer is
+    a PERIOD-GRAIN comparison and it may never be read as a per-sale settlement. Measured live
+    2026-12-16: the order numbers on the sale lines and on the payment lines have an intersection of
+    ZERO, so no join exists to make. `grain_note` says that on the screen.
+
+    `product_key` IS REQUIRED and has NO house default (owner directive 2026-10-30). Called without
+    one, this returns the products this org HAS declared lines for and answers nothing — a caller that
+    has not asked which product must not be handed a figure. A product with no declaration at all
+    comes back with a notice in words and no periods, never a zero.
+    """
+    _require_carrier_view(authorization, org_id, "commission_discrepancy")
+    client = sb()
+    classes, maps = _ma_class_declarations(client, org_id)
+    declared_products = sorted({str(c.get("product_key") or "").strip() for c in classes
+                                if str(c.get("product_key") or "").strip()})
+    pk = str(product_key or "").strip()
+    if not pk:
+        return {
+            "product_key": "", "answers": False, "periods": [], "products": declared_products,
+            "notice": ("Pick a product. This report answers for the product you ask about and has no "
+                       "default — a default here would be one company's product word answering "
+                       "another company's question."),
+            "grain_note": _ppe.GRAIN_NOTE,
+            "as_of": _wd_now(),
+        }
+    vocab = _ppe.declared_vocabulary(classes, maps, product_key=pk)
+    src = ma_product_class.source_def(source_report)
+    conv, conv_meta = _feed_sign_convention(client, org_id, source_report)
+    names = sorted(set(vocab["events"]) | set(vocab["payments"]))
+    rows = []
+    if names:
+        # ★ BOUNDED BY THE DECLARATION ITSELF. Only the declared lines are read, so a 130,000-row feed
+        # is a few hundred rows here and no page ceiling can silently serve a prefix of the answer.
+        q = (client.schema(column_mapping.table_schema(src["source_table"]))
+             .table(src["source_table"])
+             .select(",".join([src["name_column"], src["amount_column"], src["period_column"],
+                               src["date_column"]]))
+             .eq("org_id", org_id).in_(src["name_column"], names))
+        if period_from:
+            q = q.gte(src["date_column"], str(period_from)[:10])
+        if period_to:
+            q = q.lte(src["date_column"], str(period_to)[:10])
+        try:
+            rows = (q.limit(50000).execute().data) or []
+        except Exception as e:                                # pragma: no cover - I/O guard
+            raise HTTPException(400, f"Could not read the product feed. [{e}]")
+    out = _ppe.build(
+        rows, vocab, name_field=src["name_column"], amount_field=src["amount_column"],
+        period_field=src["period_column"], convention=conv,
+        period_key=device_history.period_sort_key)
+    out["products"] = declared_products
+    out["source_label"] = src.get("label") or ""
+    out["sign_convention_meta"] = conv_meta
+    # A LIVE CONDITION, REPORTED AND NOT REPAIRED: sale lines that carry money of their own.
+    out["event_charge_note"] = _ppe.event_charge_note(out["totals"])
+    out["as_of"] = _wd_now()
+    return out
+
+
+def _never_paid_rows(client, org_id: str, period: str):
+    """(rows, meta) — the never-paid ladder for this org, from the ONE evidence builder.
+
+    THE GATE IS ON THE ENDPOINT AND THE READ IS HERE, the §COMMCALC-132 shape, so a future scheduled
+    send can dereference this reader without this endpoint's HTTP concerns and without a second query.
+    """
+    from app.modules.commcalc import watchdog_router as _wd
+    lines, shape, meta = _wd._residual_gap_inputs(client, org_id, period)
+    # THE THRESHOLDS ARE THE REGISTRY'S, PER ORG — read through the SAME `_read_rules` the sweep
+    # reads, so this report and the finding cannot disagree about a tenant's declared window.
+    params = flag_registry.rule_params(residual_gap.V_NEVER, _wd._read_rules(client, org_id))
+    ver_rows = []
+    verifications_ready = True
+    try:
+        ver_rows = ((client.schema("commcalc").table("line_payment_verification").select("*")
+                     .eq("org_id", org_id).limit(20000).execute().data) or [])
+    except Exception:
+        # PRE-1166: the control is withheld and the report still lists every line, the posture migs
+        # 947 and 1060 both shipped with. `verifications_ready: false` says so rather than erroring.
+        verifications_ready = False
+    verifications = {}
+    for r in ver_rows:
+        key = str(r.get("line_key") or "").strip()
+        if key and str(r.get("as_of_period") or "") >= str(
+                (verifications.get(key) or {}).get("as_of_period") or ""):
+            verifications[key] = r
+    expected_rows, expected_store = [], ""
+    try:
+        expected_rows, expected_store = cec.fetch_rows(client, org_id=org_id)
+    except Exception:
+        expected_rows, expected_store = [], ""
+    rows = _npm.build(
+        lines, verifications=verifications, params=params,
+        resolve=_claim_resolver(expected_rows, period), as_of=_wd_now())
+    meta = dict(meta or {})
+    meta.update(shape=shape, verifications_ready=verifications_ready,
+                expected_comp_store=expected_store,
+                expected_comp_rows=len(expected_rows),
+                unanswerable_note=residual_gap.unanswerable_note(shape))
+    return rows, meta
+
+
+def _claim_resolver(expected_rows, period):
+    """The rate resolver handed to `_npm.price_claim` — `cec.resolve`
+    and nothing else, bound to this org's declared rows.
+
+    ★ NOTHING DECLARED RESOLVES TO None, NEVER 0.00 (§COMMCALC-22 at the rate grain). The component a
+    month of life is paid under is the CARRIER'S own statement word, which is declared per org on the
+    keyed rate card — so when the structure declares nothing for a month, the claim is unpriced and
+    SAYS so, which is a different statement from a claim worth nothing.
+    """
+    def resolve(month_of_life, ym):
+        if not expected_rows:
+            return None
+        as_of = _period_as_of_date(ym)
+        for row in expected_rows:
+            # The declaration carries the month it pays (`duration_months`), which §COMMCALC-130
+            # recorded as DECLARED and read by nobody. This is the first reader of it, and it reads it
+            # rather than assuming a window — which is the whole reason it was carried.
+            if row.get("duration_months") in (None, ""):
+                continue
+            try:
+                if int(row["duration_months"]) != int(month_of_life):
+                    continue
+            except (TypeError, ValueError):
+                continue
+            r = cec.resolve(
+                expected_rows, component=row.get("component_key"),
+                product=row.get("product_key"), plan_category=row.get("plan_category"),
+                as_of=as_of, carrier_id=row.get("carrier_id"))
+            if r is not None:
+                return r.value
+        return None
+    return resolve
+
+
+def _period_as_of_date(ym):
+    """A YYYYMM int -> the ISO first-of-month a rate is resolved as of. A rate is a DATED declaration
+    and 'now' is not a date a report may assume (§COMMCALC-109)."""
+    try:
+        y, m = divmod(int(ym), 100)
+        if 1 <= m <= 12 and y:
+            return "%04d-%02d-01" % (y, m)
+    except (TypeError, ValueError):
+        pass
+    return _wd_now()[:10]
+
+
+@router.get("/never-paid-months")
+def never_paid_months_report(period: str = "", store: str = "", rep: str = "",
+                             checked: str = "", org_id: str = ORG_ID,
+                             authorization: str = Header(default="")):
+    """THE LINES WE WERE NEVER PAID THE SECOND TO THE SEVENTH MONTH ON (owner ask 2026-12-16).
+
+    Every pertinent detail the owner asked to drill into travels with the row — which store, which
+    date, which device, which salesperson, which plan — and the claim is priced from the DECLARED
+    expected commission structure, or carries None and sorts last when nothing is declared for it.
+
+    ★ A MONTH THE FEED HAS NOT REACHED IS NOT A MISSING MONTH, and is counted on its own. A line
+    activated three months ago has no seventh month; reporting one would invent six claims per line.
+
+    ★ THE OWNER'S OWN FIRST QUESTION IS ANSWERED, MEASURED: *"are they a part of the 1179"*. The two
+    residual findings are disjoint by construction and `overlap` measures that on every run rather
+    than asserting it.
+
+    The carrier-format EXPORT rides this one read (`export`), so the file and the screen can never
+    disagree about what is being claimed.
+    """
+    _require_carrier_view(authorization, org_id, "commission_discrepancy")
+    client = sb()
+    p = str(period or "").strip() or _period_wd_now()
+    rows, meta = _never_paid_rows(client, org_id, p)
+    if store:
+        want = str(store).strip().lower()
+        rows = [r for r in rows if want in (r["store_address"] or "").lower()
+                or want == (r["store_code"] or "").lower()]
+    if rep:
+        want = str(rep).strip().lower()
+        rows = [r for r in rows if want in (r["rep"] or "").lower()]
+    if checked in ("yes", "no"):
+        rows = [r for r in rows if r["verification"]["checked"] == (checked == "yes")]
+    layout_rules = []
+    try:
+        layout_rules = column_mapping.load_rules(client, org_id, _CLAIM_LAYOUT_KEY)
+    except Exception:
+        layout_rules = []
+    cols, basis, basis_note, gaps = _cxl.resolve_layout(layout_rules)
+    claimable = [r for r in rows if r["claim_due"]]
+    items = [_claim_item(r) for r in claimable]
+    summary = _npm.summarize(rows)
+    return {
+        "period": p, "as_of": _wd_now(),
+        "rows": rows,
+        "summary": summary,
+        "evidence": meta,
+        "window": {"month_from": _npm.ladder_window()[0],
+                   "month_to": _npm.ladder_window()[1]},
+        "overlap": _npm.overlap(
+            [r["line_key"] for r in rows],
+            [str(f.get("mdn") or "") for f in _stopped_line_keys(client, org_id, p)]),
+        "export": {
+            "basis": basis, "basis_note": basis_note, "columns": cols, "gaps": gaps,
+            "rows": _cxl.render(items, cols),
+            "note": _cxl.export_note(
+                basis, gaps,
+                unpriced=sum(1 for r in claimable if r["claim"]["amount"] is None)),
+            "claim_count": len(items),
+        },
+    }
+
+
+def _claim_item(row):
+    """ONE never-paid row -> the claim line the carrier's file carries. The fields are
+    `_cxl.CLAIM_FIELDS` and nothing else, so the layout and the values cannot drift."""
+    months = [str(m["month_of_life"]) for m in row["ladder"]["months"]
+              if m["state"] == _npm.MISSING]
+    return {
+        # The claim's own period is the month of the EARLIEST month being claimed — the carrier's
+        # statements are filed by the month the money was due, not by the month we noticed.
+        "claim_period": next((str(m["period"]) for m in row["ladder"]["months"]
+                              if m["state"] == _npm.MISSING), ""),
+        "mdn": row["mdn"], "imei": row["imei"], "subscriber_id": row["subscriber_id"],
+        "store_code": row["store_code"], "store_address": row["store_address"],
+        "activation_period": str(row.get("activation_period") or ""),
+        "months_claimed": ", ".join(months),
+        "claim_amount": row["claim"]["amount"],
+        "claim_reason": row["claim_reason"],
+        "verified_by": row["verification"]["checked_by"],
+        "verified_at": row["verification"]["checked_at"],
+    }
+
+
+def _stopped_line_keys(client, org_id: str, period: str):
+    """The phone lines carrying the OTHER residual finding, for the owner's overlap question. A READ of
+    `commcalc.flags` and never a second detection — org-scoped, and empty when no sweep has run."""
+    try:
+        return ((client.schema("commcalc").table("flags")
+                 .select("mdn").eq("org_id", org_id)
+                 .eq("flag_type", residual_gap.V_STOPPED).limit(20000).execute().data) or [])
+    except Exception:                                         # pragma: no cover - I/O guard
+        return []
+
+
+@router.put("/never-paid-months/verify")
+def set_line_payment_verification(payload: dict, org_id: str = ORG_ID,
+                                  authorization: str = Header(default="")):
+    """SOMEBODY CHECKED THIS LINE IN THE CARRIER PORTAL (owner ask 2026-12-16).
+
+    *"witha checkbox agains it to have somebody annually check these lines in vidapay if thr customer
+    made those payments or not and do we qualify for the commission and residual"*.
+
+    ★ THE ACTOR IS THE AUDITED ONE AND IT HAS ONE HOME. `_caller_uid` -> `core/acting_actor`, which
+    resolves the REAL human even under "view as" (§CORE-79). A name typed by the client is never
+    stored as the checker.
+
+    ★ THIS IS NOT AN APPEAL. It records whether anybody has LOOKED and what they found, which is a
+    prerequisite to a claim existing; `discrepancy_appeals` remains the one home for what we are DOING
+    about a claim, and nothing here touches it. A recorded "we do not qualify" produces NO claim, with
+    the note as the evidence, rather than a claim priced at zero.
+    """
+    _require_carrier_view(authorization, org_id, "commission_discrepancy")
+    line_key = str((payload or {}).get("line_key") or "").strip()
+    if not line_key:
+        raise HTTPException(400, "line_key is required — a check has to be about a line")
+    as_of = str((payload or {}).get("as_of_period") or "").strip() or _period_wd_now()
+    row = {
+        "org_id": org_id,
+        "line_key": line_key,
+        "as_of_period": as_of,
+        "checked": bool((payload or {}).get("checked")),
+        "customer_paid": _npm._answer((payload or {}).get("customer_paid")),
+        "qualifies": _npm._answer((payload or {}).get("qualifies")),
+        "note": str((payload or {}).get("note") or "")[:2000],
+        "checked_by": _caller_uid(authorization),
+        "checked_at": _wd_now(),
+        "updated_at": _wd_now(),
+    }
+    try:
+        (sb().schema("commcalc").table("line_payment_verification")
+         .upsert(row, on_conflict="org_id,line_key,as_of_period").execute())
+    except Exception as e:
+        raise HTTPException(400, "Could not save the check — run migration "
+                                 f"1166_upgrade_vocabulary_and_line_verification.sql first. [{e}]")
+    return {"ok": True, **row}
+
+
+@router.get("/carrier-claim-layout")
+def get_carrier_claim_layout(carrier_id: str = "", org_id: str = ORG_ID,
+                             authorization: str = Header(default="")):
+    """THE COLUMNS THE CLAIM FILE IS EXPORTED IN — the carrier's own, when they have been uploaded.
+
+    Returns the stored layout, which of the two bases it is, and the two honest gaps a layout can have
+    (a column of theirs we hold no value for; a required field of ours their layout has no column
+    for). NEITHER blocks the export — a file the user can see is short a column beats no file and no
+    explanation.
+    """
+    _require_carrier_view(authorization, org_id, "commission_discrepancy")
+    try:
+        rules = column_mapping.load_rules(sb(), org_id, _CLAIM_LAYOUT_KEY,
+                                          carrier_id=carrier_id or None)
+    except Exception:
+        rules = []
+    cols, basis, basis_note, gaps = _cxl.resolve_layout(rules)
+    return {
+        "report_key": _CLAIM_LAYOUT_KEY, "carrier_id": carrier_id or None,
+        "columns": cols, "basis": basis, "basis_note": basis_note, "gaps": gaps,
+        "claim_fields": column_mapping.target_fields(_CLAIM_LAYOUT_KEY),
+        "note": _cxl.export_note(basis, gaps),
+        "as_of": _wd_now(),
+    }
+
+
+@router.post("/carrier-claim-layout")
+def set_carrier_claim_layout(payload: dict, org_id: str = ORG_ID,
+                             authorization: str = Header(default="")):
+    """UPLOAD THE CARRIER'S CLAIM FILE AND THE EXPORT COMES OUT IN THEIR COLUMNS (owner ask 2026-12-16).
+
+    Takes the HEADERS of their file (the browser reads the header row; the file's own data is not
+    wanted and is not sent — a claim layout is a list of column names, not a data import). Each
+    heading becomes a `commcalc.column_mapping` row under this module's one reserved report key, in
+    the FILE'S OWN ORDER, with `column_mapping.suggest` — the platform's ONE header-matching answer —
+    choosing which of our fields sits under it.
+
+    ★ A HEADING NOTHING OF OURS ANSWERS IS KEPT, not dropped: the carrier laid that column out and
+    their parser expects it, so it is stored under the declared unmapped prefix and exported empty.
+
+    ★ NO SAMPLE FILE HAS BEEN SUPPLIED by the owner, which is why the upload slot ships beside a
+    DEFAULT layout that every surface names as a default. A default presented as the carrier's format
+    is how a file is rejected at the other end with nobody able to say why.
+    """
+    _require_carrier_view(authorization, org_id, "commission_discrepancy")
+    headers = [h for h in ((payload or {}).get("headers") or []) if str(h or "").strip()]
+    if not headers:
+        raise HTTPException(400, "No column headings were found in that file. The claim layout is "
+                                 "its header row — check the file has one.")
+    carrier_id = str((payload or {}).get("carrier_id") or "").strip() or None
+    client = sb()
+    try:
+        existing = column_mapping.load_rules(client, org_id, _CLAIM_LAYOUT_KEY, carrier_id=carrier_id)
+    except Exception:
+        existing = []
+    rows = _cxl.rows_for_headers(
+        headers, column_mapping.suggest(headers, _CLAIM_LAYOUT_KEY, existing, client, org_id))
+    try:
+        # REPLACE the layout for this (org, carrier): a layout is ONE file's column list, and merging
+        # two uploads would produce a file in neither carrier's order.
+        (client.schema("commcalc").table("column_mapping").delete()
+         .eq("org_id", org_id).eq("report_key", _CLAIM_LAYOUT_KEY).execute()
+         if not carrier_id else
+         client.schema("commcalc").table("column_mapping").delete()
+         .eq("org_id", org_id).eq("report_key", _CLAIM_LAYOUT_KEY)
+         .eq("carrier_id", carrier_id).execute())
+        (client.schema("commcalc").table("column_mapping").insert(
+            [dict(r, org_id=org_id, report_key=_CLAIM_LAYOUT_KEY, carrier_id=carrier_id,
+                  is_active=True) for r in rows]).execute())
+    except Exception as e:
+        raise HTTPException(400, f"Could not save the carrier's claim layout. [{e}]")
+    cols, basis, basis_note, gaps = _cxl.resolve_layout(rows)
+    return {"ok": True, "columns": cols, "basis": basis, "basis_note": basis_note, "gaps": gaps,
+            "note": _cxl.export_note(basis, gaps)}
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
