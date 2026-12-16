@@ -100,7 +100,7 @@ type CaptureRow = {
 }
 type Capture = {
   ok?: boolean; error?: string; reports?: Row[]; capture?: CaptureRow[]
-  reached?: number; pages?: number; added?: number; note?: string
+  reached?: number; pages?: number; added?: number; declared?: number; note?: string
 }
 
 /** The message off a thrown value, without widening it to `any` first. */
@@ -191,9 +191,12 @@ export default function PortalReportEditor(
       if (r?.ok === false) { setErr(r.error || 'The report pages could not be read.'); return }
       if (r.reports) setRows(r.reports)
       setCapture(r.capture || [])
-      const pages = r.pages ?? 0, reached = r.reached ?? 0, added = r.added ?? 0
-      setNote(`Reached ${reached} of ${pages} report page${pages === 1 ? '' : 's'} and added `
-        + `${added} filter${added === 1 ? '' : 's'}. ${r.note || ''}`.trim())
+      // WHAT THE CAPTURE FOUND IS THE SERVER'S ONE SENTENCE (§COMMCALC-128). This used to compose
+      // its own counts in front of `r.note`, so "what did this capture find" had two homes — and the
+      // pair read "Reached 0 of 0 report pages and added 0 filters. Nothing was saved, and no new
+      // filter was found to add." for a login that simply declares no report yet. Only the server
+      // holds the count that separates "read and found nothing" from "nothing was asked for".
+      setNote(r.note || '')
     } catch (e: unknown) { setErr(why(e)) } finally { setBusy(null) }
   }
 

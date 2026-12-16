@@ -138,3 +138,29 @@ def per_store(org_id, *, month=None, start=None, end=None, so=None,
     # default — which is TRUTHY — from ever reaching the scope check through this door.
     out = fn(month=month, start=start, end=end, org_id=org_id, so=so, authorization="") or {}
     return fold_rows(out.get("stores") if isinstance(out, dict) else out)
+
+
+def per_store_parts(org_id, *, month=None, start=None, end=None, so=None,
+                    producer: Optional[Callable] = None) -> Dict[str, Any]:
+    """THE SAME DOOR, asked for the PARTS as well (§STOREOPS-21, owner report 2026-12-16).
+
+    Returns `{'cells', 'parts', 'foot'}` — the per-store figures this module has always shaped, the
+    per-(store, person) ledger the producer accumulated them FROM, and the producer's own footing
+    verdict. There is no second computation: `with_parts=True` asks the one producer to hand back the
+    additions it already made, which is the whole reason the parts can never disagree with the
+    figure.
+
+    `authorization=""` for exactly the reason stated in `per_store`: the books are computed for the
+    whole org. WHO MAY SEE a person's pay is decided by the CALLER, above this door
+    (`account/report_gates.SALARY_DRILLDOWN` for the drill-down, `storeops/pay_visibility` for the
+    payroll surfaces) — a door that answered it here would be a second permission rule."""
+    fn = producer or _producer_fn()
+    out = fn(month=month, start=start, end=end, org_id=org_id, so=so, authorization="",
+             with_parts=True) or {}
+    rows = out.get("stores") if isinstance(out, dict) else out
+    return {"cells": fold_rows(rows),
+            "parts": (out.get("employee_parts") if isinstance(out, dict) else None) or {},
+            "foot": (out.get("parts_foot") if isinstance(out, dict) else None) or {},
+            #: WHAT THE FIGURES DO NOT CONTAIN — carried through this door VERBATIM, never
+            #: recomputed, so every reader states the same gap (owner report 2026-12-16).
+            "unpriced": (out.get("unpriced") if isinstance(out, dict) else None) or {}}

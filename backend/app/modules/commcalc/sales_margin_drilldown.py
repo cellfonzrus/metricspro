@@ -491,6 +491,18 @@ def carrier_placement_all_evidence(payload):
 GP_TILE_COLUMNS = ("total_rev", "comm_m1", "comm_m2_12", "net_phone_cost", "rep_pay", "exp_total",
                    "net_profit")
 
+#: ★ A TILE WHOSE DRILL IS SOMEBODY ELSE'S ★ (§STOREOPS-21, 2026-12-16). `salary_total` is a GP tile
+#: the page prints and a reader clicks, but its evidence is NOT a table origin — it is the people the
+#: figure is made of, served by `GET /account/labour-breakdown` from the per-(store, person) ledger
+#: the producer records while accumulating the figure. Putting it in `GP_TILE_COLUMNS` would give one
+#: tile TWO drills and so two answers, which is the duplicate defect the house forbids; leaving it
+#: undeclared would let the page's tile list drift from this one silently. So it is declared HERE,
+#: in the same home, as a tile this catalogue deliberately does not serve — the same refusal
+#: `net_profit_target` carries in `gp_drilldowns`' own docstring, said in a way a lock can read.
+GP_TILES_DRILLED_ELSEWHERE = {
+    "salary_total": "account/labour-breakdown — the people in the figure (§STOREOPS-21)",
+}
+
 #: WHAT THE READER SEES ON EACH GP FIGURE — the page's own tile wording, in the panel's words.
 GP_LABELS = {
     "total_rev": "Total revenue",

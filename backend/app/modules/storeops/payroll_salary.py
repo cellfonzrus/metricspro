@@ -140,6 +140,27 @@ def resolve_pay_basis(emp: dict):
     return basis, amount
 
 
+def has_usable_pay(emp: dict) -> bool:
+    """CAN THIS PERSON'S HOURS BE PRICED AT ALL? (§STOREOPS-21, owner report 2026-12-16.)
+
+    THE ONE TEST, so a figure, its drill-down and its "what is missing" note cannot disagree about
+    who is unpriced. True when the roster holds either a positive hourly rate or a usable salary
+    amount. False means their hours were multiplied by zero — which the readers must STATE, not
+    smooth: measured live November 2026, 1,113.84 hours at one tenant and 342.44 at another were
+    costed at nothing inside figures that printed as complete.
+
+    It asks the ROSTER ROW, never a role name, a store or a tenant word (RULE TWO), and it answers
+    about PRICEABILITY only — never about whether somebody should be paid."""
+    e = emp or {}
+    try:
+        if float(e.get("pay_rate") or 0) > 0:
+            return True
+    except (TypeError, ValueError):
+        pass
+    basis, amount = resolve_pay_basis(e)
+    return basis in SALARY_BASES and amount is not None and amount > 0
+
+
 def period_length_days(pay_period_type) -> int:
     """Matches core.router.pay_period_for's own `length = 14 if pay_period_type == 'biweekly' else 7`."""
     return 14 if pay_period_type == "biweekly" else 7
@@ -446,8 +467,16 @@ def synthesize_zero_activity_rows(rows, employees, settings, lo: date, hi: date)
     return out
 
 
+def _parts_mod():
+    """§STOREOPS-21's per-(store, person) ledger, imported LAZILY: `labour_parts` dereferences
+    `labour_cost`, which imports this module for `UNASSIGNED_STORE`, so a module-level import here
+    would close a cycle. Nothing in this module's arithmetic depends on it."""
+    from app.modules.storeops import labour_parts as _lp
+    return _lp
+
+
 def apply_to_by_store(by_store, employees, emp_store_hours, emp_store_dollars, settings,
-                      lo: date, hi: date, covered_by_emp=None, spread=None):
+                      lo: date, hi: date, covered_by_emp=None, spread=None, parts=None):
     """GET /payroll-by-store's post-aggregation salary override (Deliverable 4). For each salaried
     employee with a USABLE derived figure: subtract their hourly-computed $ contribution from every
     store bucket it landed in (emp_store_dollars — gathered by router.py's own per-row loops, the
@@ -492,6 +521,12 @@ def apply_to_by_store(by_store, employees, emp_store_hours, emp_store_dollars, s
         for store, amt in old_dollars.items():
             if store in out:
                 out[store]["amount"] = round(out[store]["amount"] - amt, 2)
+            if parts is not None:
+                # THE PARTS MOVE IN THE SAME PASS (§STOREOPS-21). This override does not add to the
+                # figure, it REPLACES this person's hourly dollars with their share of a derived
+                # salary; a drill-down still showing the hourly dollars would be explaining a figure
+                # that no longer contains them.
+                _parts_mod().replace_amount(parts, store, eid, 0.0, basis="salary")
         # THE COVERED SET, if the org has assigned this person one. `covered_by_emp` is resolved by
         # the caller through `overhead_allocation.coverage_for` — the one home for the question —
         # and is EMPTY for anyone the org has assigned nothing, which is why the hours rule stays
@@ -503,4 +538,6 @@ def apply_to_by_store(by_store, employees, emp_store_hours, emp_store_dollars, s
         for store, amt in alloc.items():
             d = out.setdefault(store, {"store_code": store, "hours": 0.0, "amount": 0.0})
             d["amount"] = round(d["amount"] + amt, 2)
+            if parts is not None:
+                _parts_mod().replace_amount(parts, store, eid, amt, basis="salary")
     return out

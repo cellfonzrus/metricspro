@@ -128,21 +128,28 @@ def test_an_unsaved_edit_is_merged_into_and_never_over():
     assert len(out["reports"][0]["params"]) == 2
 
 
-@pytest.mark.parametrize("entry,reached,suggested", [
+@pytest.mark.parametrize("entry,reached,suggested,note_says", [
     ({"report": "tender_summary", "label": "Tender Summary", "reached": False,
       "error": "Could not reach this report — declare its menu words or its address first."},
-     False, 0),
+     False, 0, "no page could be opened"),
     ({"report": "tender_summary", "label": "Tender Summary", "reached": True, "controls_seen": 0,
-      "error": "Reached the page but it offered no readable controls."}, True, 0),
+      "error": "Reached the page but it offered no readable controls."},
+     True, 0, "no new filter was found"),
 ])
-def test_zero_filters_says_which_of_the_reasons_it_was(entry, reached, suggested):
-    """§COMMCALC-44 — an absence needs the RIGHT reason. "Read 14 pages" was none of them."""
+def test_zero_filters_says_which_of_the_reasons_it_was(entry, reached, suggested, note_says):
+    """§COMMCALC-44 — an absence needs the RIGHT reason. "Read 14 pages" was none of them.
+
+    THE SUMMARY SENTENCE NOW SEPARATES THESE TWO TOO (§COMMCALC-128). It used to say "no new filter
+    was found to add" for both, which is honest only for the second: a page that could not be OPENED
+    did not decline to offer filters, it was never read. `note_says` is the fragment each case must
+    carry, and the summary deliberately stops there — the per-report `capture` entry below it names
+    the cause, and a guess in the summary would be a second, vaguer answer to a settled question."""
     out = _answer({"reports": [entry]}, HIS_ROWS)
     c = out["capture"][0]
     assert c["reached"] is reached and c["suggested"] == suggested and c["added"] == 0
     assert c["error"] and c["report"] == "tender_summary"
     assert out["reached"] == (1 if reached else 0)
-    assert "no new filter was found" in out["note"]
+    assert note_says in out["note"], out["note"]
 
 
 def test_the_controls_nobody_could_name_reach_the_operator():

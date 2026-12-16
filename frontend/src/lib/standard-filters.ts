@@ -31,6 +31,15 @@ export type StandardFilterValue = {
   period?: string
   /** 'YYYY-MM-DD' range end (inclusive). Only meaningful in range mode. */
   periodTo?: string
+  /** A DAY WINDOW INSIDE A MONTH (owner ask 2026-12-15, 'month-range' mode). On a report FILED by
+   *  month — the MA Overview cross-check compares against a carrier report stored per month — the
+   *  month must stay in `period`, because it selects WHICH stored report is being cross-checked.
+   *  So the days get fields of their own rather than borrowing `period`/`periodTo`, whose meaning
+   *  in range mode is the start and end THEMSELVES. Absent / '' = the whole month, which is what
+   *  every existing adopter has. */
+  dayFrom?: string
+  /** 'YYYY-MM-DD' day-window end (inclusive). See `dayFrom`. */
+  dayTo?: string
   stores: string[]
   /** THE PICK, RESOLVED INTO EVERY SPELLING (owner directive 2026-12-14). `stores` remains exactly
    *  what the reader ticked — the canonical label per physical store, which is what the control
@@ -226,8 +235,8 @@ export function monthNeedsOwnOption(period: string | undefined, periods?: string
 }
 
 export function emptyStandardFilter(period = ''): StandardFilterValue {
-  return { period, periodTo: '', stores: [], markets: [], reps: [], managers: [], sort: null,
-           showInactive: false }
+  return { period, periodTo: '', dayFrom: '', dayTo: '', stores: [], markets: [], reps: [],
+           managers: [], sort: null, showInactive: false }
 }
 
 /** True when any of the four core filters is narrowing the result. Period alone counts only in range mode
@@ -237,6 +246,10 @@ export function isStandardFilterActive(sel: StandardFilterValue, countPeriod = f
   return (
     sel.stores.length > 0 || sel.markets.length > 0 || sel.reps.length > 0 ||
     (sel.managers || []).length > 0 ||
+    // A DAY WINDOW IS A NARROWING WHATEVER THE PERIOD MODE IS, which is why it is not behind
+    // `countPeriod`: in 'month-range' mode the month drives the server query (not a narrowing) and
+    // the days narrow inside it, so the two cannot share one answer.
+    !!sel.dayFrom || !!sel.dayTo ||
     (countPeriod && (!!sel.period || !!sel.periodTo))
   )
 }
@@ -271,6 +284,16 @@ export function describeStandardFilters(sel: StandardFilterValue,
   const from = String(s.period || '').trim()
   const to = String(s.periodTo || '').trim()
   if (to) out.push({ label: 'Dates', values: [from ? `${from} to ${to}` : `through ${to}`] })
+
+  // THE SAME RULE FOR A DAY WINDOW INSIDE A MONTH ('month-range', §COMMCALC-129). The month itself
+  // is still not printed — it is in the title — but the days inside it are the narrowing that makes
+  // two runs of one report disagree, and the one §CORE-85 exists to name. Either end alone counts.
+  const dFrom = String(s.dayFrom || '').trim()
+  const dTo = String(s.dayTo || '').trim()
+  if (dFrom || dTo) {
+    out.push({ label: 'Dates',
+               values: [dFrom && dTo ? `${dFrom} to ${dTo}` : (dFrom ? `from ${dFrom}` : `through ${dTo}`)] })
+  }
 
   // Market before store before person: widest narrowing first, so the footer reads top-down like the
   // bar itself does.

@@ -27,7 +27,8 @@ import { usePeriod } from '@/lib/period-context'
 import { actorLabel } from '@/lib/actor'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, matchesStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
-import { ExportButtons, ExportPayload } from '@/lib/export'
+import { type ExportPayload } from '@/lib/export'
+import ReportExportBar from '@/components/ReportExportBar'
 import { usePosTerm } from '@/lib/report-labels'
 import { SetupNotice } from '@/lib/setupNotice'
 
@@ -43,7 +44,28 @@ type Summary = {
   by_appeal: Record<string, { count: number; gap: number }>
   open_count: number; open_gap: number; no_rule_count: number; total_rows: number
 }
-type Resp = { rows: Row[]; summary: Summary; appeals_ready: boolean }
+// The pending fold, across BOTH tables the one appeal state machine governs — the server's shape
+// (discrepancy_appeals.pending_items), never re-derived here.
+type PendingItem = {
+  item_kind: 'discrepancy' | 'flag'; item_id: string; finding: string
+  appeal_status: string; appeal_state_label: string; amount: number | null
+  mdn: string; imei: string; store: string; rep: string; period: string; detail: string
+}
+type PendingSummary = {
+  pending_count: number; pending_amount: number; unpriced_count: number
+  by_kind: Record<string, { count: number; amount: number }>
+  concluded: Record<string, number>; inactive_count: number
+}
+// `halves` is the server's per-feed verdict: whether that half of the report could answer at all,
+// and how many findings or rows it carried. Typed rather than `any`, so the page cannot read a key
+// the endpoint does not publish.
+type EvidenceHalf = { shape?: string; answers?: boolean; findings?: number; rows?: number }
+type Evidence = { halves: Record<string, EvidenceHalf>; notes: string[]; answered: boolean }
+type Resp = {
+  rows: Row[]; summary: Summary; appeals_ready: boolean
+  pending?: PendingItem[]; pending_summary?: PendingSummary; evidence?: Evidence
+  flags_ready?: boolean
+}
 type Claim = { id: string; period_label: string; device_count: number; total_amount: number; status: string; generated_at: string }
 
 // Display twin of discrepancy_appeals.ALLOWED_TRANSITIONS (server-authoritative; buttons only).
@@ -189,6 +211,24 @@ export default function CommissionDiscrepancyHub() {
           { header: 'Appeal note', get: (r: Row) => r.appeal_note || '' },
           { header: 'Appealed at', get: (r: Row) => r.appealed_at || '' },
         ],
+      }, {
+        // ★ THE OTHER HALF OF "WHAT IS PENDING" (owner ask 2026-12-15). The detector findings live
+        // in a different table with a different lifecycle, and the one home that folds both is
+        // `discrepancy_appeals.pending_items` — served by this page's own endpoint, so the screen,
+        // this file and the DAILY mailed report cannot disagree about what pending means. `finding`
+        // is the registry's own label (`flag_registry.decorate`); nothing here composes one.
+        name: 'Pending an appeal', rows: data?.pending || [], columns: [
+          { header: 'Finding', get: (r: PendingItem) => r.finding },
+          { header: 'From', get: (r: PendingItem) => r.item_kind },
+          { header: 'Appeal state', get: (r: PendingItem) => r.appeal_state_label },
+          { header: 'Period', get: (r: PendingItem) => r.period },
+          { header: 'Store', get: (r: PendingItem) => r.store },
+          { header: 'Rep', get: (r: PendingItem) => r.rep },
+          { header: 'MDN', get: (r: PendingItem) => r.mdn },
+          { header: 'IMEI', get: (r: PendingItem) => r.imei },
+          { header: 'Amount', get: (r: PendingItem) => r.amount, money: true },
+          { header: 'Detail', get: (r: PendingItem) => r.detail },
+        ],
       }],
     }
   }
@@ -213,7 +253,20 @@ export default function CommissionDiscrepancyHub() {
           <label style={{ fontSize: 12, color: 'var(--text2)' }}>To{' '}
             <input type="month" value={to} onChange={e => setTo(e.target.value)} style={selStyle} /></label>
           <button className="btn" onClick={() => { setFrom(monthsBack(cur, 2)); setTo(cur) }} style={{ fontSize: 12 }}>Last 3 months</button>
-          {filtered.length > 0 && <ExportButtons payload={buildPayload} />}
+          {/* THE SEND BAR (house rule: every report carries it by default). This page had
+              `ExportButtons` alone and NO SendReportButton — a live breach, fixed here. `filters` is
+              the page's own StandardFilterBar value, and passing it is not optional: omitted, the
+              export footer reads "Filters: not recorded by this report" and
+              `harness_export_states_its_filters.py` counts it down (index §CORE-85). The page's
+              documented RULE FIVE deviation stands unchanged — market is still omitted from the bar
+              because a discrepancy row carries no market field. */}
+          {filtered.length > 0 && (
+            <ReportExportBar title="Commission Discrepancy"
+                             subtitle={`${from} → ${to} · commission not received + appeals`}
+                             filename={`commission-discrepancy-${from}-${to}`}
+                             sheets={buildPayload().sheets}
+                             filters={filt} />
+          )}
         </div>
       </div>
 
@@ -233,6 +286,68 @@ export default function CommissionDiscrepancyHub() {
         {card('Written off', fmt(buckets.written_off?.gap || 0), `${buckets.written_off?.count || 0} rows`, APPEAL_COLOR.written_off)}
         {card('No business rule', String(sum?.no_rule_count || 0), 'rows with no configured explanation', '#7c3aed')}
       </div>
+
+      {/* ★ WHAT THIS SCREEN COULD NOT SEE, BEFORE ANY COUNT IS READ (owner directive 2026-10-30).
+          Three of the four live companies raise no residual finding at all, so "0 pending" is true
+          for entirely different reasons on each; a bare zero reads as a clean bill of health nobody
+          earned. The sentences are the server's own (residual_gap's declaration of which feed family
+          can attribute a trailing payment to a phone line) — this page composes none of them. */}
+      {data?.evidence?.notes?.length ? (
+        <div className="card" style={{ padding: '10px 16px', margin: '0 0 14px', fontSize: 12.5, color: 'var(--text2)' }}>
+          <b>ⓘ Read this first:</b>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {data.evidence.notes.map((n, i) => <li key={i} style={{ marginBottom: 3 }}>{n}</li>)}
+          </ul>
+        </div>
+      ) : null}
+
+      {/* PENDING AN APPEAL — across BOTH tables the one appeal state machine governs. The findings
+          in commcalc.flags and the reconciliation rows in discrepancy_results are folded by ONE
+          server-side home (discrepancy_appeals.pending_items), so this list, the export and the
+          DAILY mailed report are the same answer. `finding` carries the registry's own label. */}
+      {data?.pending_summary && (
+        <div className="card" style={{ padding: '12px 16px', margin: '0 0 14px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700 }}>
+              ⏳ Pending an appeal — {data.pending_summary.pending_count} item(s)
+              {data.pending_summary.pending_amount ? ` · ${fmt(data.pending_summary.pending_amount)}` : ''}
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text3)' }}>
+              {data.pending_summary.by_kind?.discrepancy?.count || 0} reconciliation ·{' '}
+              {data.pending_summary.by_kind?.flag?.count || 0} detector findings ·{' '}
+              {data.pending_summary.inactive_count || 0} not in the active queue
+              {data.flags_ready === false ? ' · appeal state unreadable on the findings' : ''}
+            </div>
+          </div>
+          {(data.pending || []).length > 0 && (
+            <div style={{ overflowX: 'auto', marginTop: 8 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                <tbody>
+                  {(data.pending || []).slice(0, 25).map(r => (
+                    <tr key={`${r.item_kind}-${r.item_id}`}>
+                      <td style={{ padding: '5px 8px', borderTop: '1px solid var(--border)' }}>
+                        <div style={{ fontWeight: 600 }}>{r.finding}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text3)' }}>
+                          {[r.period, r.store, r.rep, r.mdn || r.imei].filter(Boolean).join(' · ')}
+                        </div>
+                      </td>
+                      <td style={{ padding: '5px 8px', borderTop: '1px solid var(--border)', color: 'var(--text3)' }}>{r.appeal_state_label}</td>
+                      <td style={{ padding: '5px 8px', borderTop: '1px solid var(--border)', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                        {r.amount != null ? fmt(r.amount) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {(data.pending || []).length > 25 && (
+                <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4 }}>
+                  Showing the 25 largest of {(data.pending || []).length} — the export and the daily report carry them all.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Open recovery claims — the chase list (mig-098 pipeline, reused; managed on Appeal Recovery). */}
       {claims.length > 0 && (

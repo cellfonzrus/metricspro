@@ -21,6 +21,25 @@ name: watchdog-guard
 #     reported defect: the measured B-117 / 2026-10-01 store-day, $194.17 cash over and $123.41
 #     credit over, entered, refused twice and never corrected.
 #
+#   · harness_residual_gap.py — THE RESIDUAL GAP (owner ask 2026-12-15, §COMMCALC-131): the two
+#     verdicts about a line the carrier paid for and then stopped paying residual on, proved over the
+#     live feed shapes — including that a feed which CANNOT answer the question raises nothing and
+#     says so, which is the silent zero the 2026-10-30 directive exists for.
+#
+#   · harness_flag_label_one_home.py — THE LABEL LOCK. `label_of` had one caller and three other
+#     surfaces printed the RAW stored flag_type, so the owner's rename to "Commission discrepancy"
+#     would have changed one screen of four. This FAILS THE BUILD if any of the four stops
+#     dereferencing the registry, if a commission-area type ships without ruling on the owner's
+#     wording, if a tenant's status vocabulary appears as a house default, or if a migration re-spells
+#     a stored flag_type (which would orphan every manager's ruling).
+#
+#   · harness_commission_discrepancy_appeals.py — ONE HOME FOR "WHAT IS PENDING AN APPEAL" (owner ask
+#     2026-12-15, §COMMCALC-132). The question spans TWO tables the one appeal state machine already
+#     governs, so the answer lives beside the machine and this FAILS THE BUILD if a surface answers it
+#     privately, if a module carries a second collection of the ruled-in flag types, if a row reaches
+#     either fold without `flag_registry.decorate`, or if the device-history findings block can be
+#     asked for a figure without resolving the money grant.
+#
 #   · harness_void_watchdog.py — the void register, including the lock that the module reads the pay
 #     path's OWN rule (`gp_report.countable_sale_skip_reason`) rather than growing a private void
 #     test. Removing that dereference turns six checks red, naming the tokens that would be missed.
@@ -40,6 +59,14 @@ on:
       - "backend/harness_flag_registry_lock.py"
       - "backend/harness_cash_watchdog.py"
       - "backend/harness_void_watchdog.py"
+      - "backend/harness_residual_gap.py"
+      - "backend/harness_flag_label_one_home.py"
+      - "backend/harness_commission_discrepancy_appeals.py"
+      - "frontend/src/app/(platform)/commcalc/flags/page.tsx"
+      - "frontend/src/app/(platform)/commcalc/commission-discrepancy/page.tsx"
+      - "frontend/src/app/(platform)/commcalc/device-history/**"
+      - "frontend/src/app/(platform)/watchdog/**"
+      - "frontend/src/components/EmployeeWidgets.impl.tsx"
       - "database/migrations/1056_watchdog_rule.sql"
       - ".github/workflows/watchdog-guard.yml"
   push:
@@ -49,6 +76,9 @@ on:
       - "backend/harness_flag_registry_lock.py"
       - "backend/harness_cash_watchdog.py"
       - "backend/harness_void_watchdog.py"
+      - "backend/harness_residual_gap.py"
+      - "backend/harness_flag_label_one_home.py"
+      - "backend/harness_commission_discrepancy_appeals.py"
   workflow_dispatch:
 
 permissions:
@@ -85,3 +115,15 @@ jobs:
       - name: Voids and returns are visible, and read the pay path's own rule
         working-directory: backend
         run: python3 harness_void_watchdog.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The residual gap — two verdicts, and a feed that cannot answer says so
+        working-directory: backend
+        run: python3 harness_residual_gap.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Every surface that names a finding asks the registry for the words
+        working-directory: backend
+        run: python3 harness_flag_label_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: What is pending an appeal has one home, over both tables
+        working-directory: backend
+        run: python3 harness_commission_discrepancy_appeals.py | tee -a "$GITHUB_STEP_SUMMARY"

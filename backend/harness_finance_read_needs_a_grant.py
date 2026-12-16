@@ -170,6 +170,7 @@ DECLARED_ACCOUNT_ROUTES = {
     "GET /analysis", "GET /balance-sheet/{period}", "GET /cash-flow/{period}", "GET /companies",
     "GET /config", "GET /credit-memos/{period}", "GET /device-payable", "GET /device-purchases",
     "GET /health", "GET /inventory-recon", "GET /inventory-values", "GET /journal/{period}",
+    "GET /labour-breakdown",
     "GET /liabilities-due", "GET /overview/{period}", "GET /overview/{period}/narrative",
     "GET /pl-range", "GET /pl-sales-map", "GET /pl/{period}", "GET /projection",
     "GET /recon/{period}", "GET /residual-per-sub", "GET /statement/{period}", "GET /stores",
@@ -315,10 +316,22 @@ check("M20 the mirror derives the closed set from the registry, not a hand-kept 
 check("M20b not one finance key is declared open to a company-wide scope",
       _open_keys is not None and not (_open_keys & set(rg.REPORT_LABELS)),
       f"declared-open {sorted(_open_keys or [])} overlaps finance {sorted(rg.REPORT_LABELS)}")
-check("M20c the finance set the layout gates on IS the backend gate's key set",
-      _fin_keys == set(rg.REPORT_LABELS),
-      f"frontend {sorted(_fin_keys)} vs backend {sorted(rg.REPORT_LABELS)} — a key tightened on one "
-      "side only is a key the screen and the server disagree about")
+# ★ COMPARED AGAINST THE PAGE KEYS, NOT EVERY KEY THIS MODULE GATES ★ (§STOREOPS-20). A key that
+# gates a FIGURE INSIDE an already-open page (`salary_drilldown`) must not be in the set the
+# `/accounts` layout opens on — a reader granted only the salary drill-down would otherwise be handed
+# the whole books. Both sets are DERIVED on their own side; checked both ways, never as a size.
+check("M20c the finance set the layout gates on IS the backend's PAGE key set",
+      _fin_keys == set(rg.FINANCE_PAGE_GRANTS),
+      f"frontend {sorted(_fin_keys)} vs backend {sorted(rg.FINANCE_PAGE_GRANTS)} — a key tightened "
+      "on one side only is a key the screen and the server disagree about")
+check("M20d a figure grant opens no page, and every page key is gated",
+      set(rg.FIGURE_GRANTS).isdisjoint(set(rg.FINANCE_PAGE_GRANTS))
+      and set(rg.FIGURE_GRANTS) | set(rg.FINANCE_PAGE_GRANTS) == set(rg.REPORT_LABELS),
+      f"figure {sorted(rg.FIGURE_GRANTS)} vs page {sorted(rg.FINANCE_PAGE_GRANTS)} do not partition "
+      f"{sorted(rg.REPORT_LABELS)}")
+check("M20e every figure grant is TICKABLE in the Roles screen",
+      all(re.search(r"\{\s*key:\s*'%s'" % k, RCODE_JS) for k in rg.FIGURE_GRANTS),
+      "a key closed with no way to grant it locks everyone out for good (§CORE-48)")
 
 check("M21 hasDataGrant consults the mirror before passing a scope",
       re.search(r"SCOPE_IS_NEVER_A_GRANT\s*\.\s*includes\s*\(\s*key\s*\)[^\n]*scope", RCODE_JS)

@@ -72,6 +72,7 @@ from app.modules.commcalc import month_focus as _mfocus   # 2026-10-09 — the m
 from app.modules.commcalc import kpi_failing as _kpi_failing
 from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KPI qualification gate: does this rep qualify to be paid at all (index §COMMCALC-120; pure)
 from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-125; pure)
+from app.modules.commcalc import carrier_expected_comp as cec  # 2026-12-15 — THE one home for WHAT THE CARRIER SHOULD PAY US, per org x carrier x product x component x effective date (index §COMMCALC-130, mig 1165; pure)
 from app.modules.commcalc import achievement_bonus as _ab   # 2026-12-11 — flat awards for reaching a level on a metric (index §COMMCALC-122; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _bt   # 2026-10-05 — THE Boost engine's resolved terms + KPI bars (one home; pure)
 from app.modules.commcalc import zero_sales as _zs   # 2026-09-22 — zero-sales states/runs/alerts (pure)
@@ -19886,14 +19887,20 @@ def get_flags(period: str, authorization: str = Header(default=""),
     rep_keys = _caller_rep_keys(authorization, org_id)
     if rep_keys is not None:
         cmap = _rep_canon_map(client, org_id)
-        return _pa.mine_only(rows, rep_keys, canon=lambda v: _canon(v, cmap))
+        return flag_registry.decorate(_pa.mine_only(rows, rep_keys, canon=lambda v: _canon(v, cmap)))
     ks = scope_keyset(authorization, org_id)   # None = unrestricted (admin / rbac off)
     # `store_code` (mig 285) is the RESOLVED store — the key a manager's span is actually built from.
     # `store_address` stays as a second key so this is a strict SUPERSET of the old filter: a row that
     # matched before still matches, and a row whose free-text spelling the org never recorded is not
     # newly hidden. A row with NEITHER key in the span is not lost — it stays admin-visible and is
     # listed by `/flags-unrouted/{period}` below (owner 2026-08-07: flags route through the DM).
-    return [f for f in rows if in_keyset(ks, f.get('store_code'), f.get('store_address'))]
+    # THE READ-SIDE DEREFERENCE (§COMMCALC-131). Every row leaves here carrying the registry's own
+    # words (`type_label`), its area, its grain and whether it is one of the incoming-commission
+    # findings the owner renamed on 2026-12-15 — so the All Flags page and the EMAILED flags report
+    # print the registry's label instead of each prettifying the raw stored string their own way.
+    # `harness_flag_label_one_home.py` fails the build if this call is removed.
+    return flag_registry.decorate(
+        [f for f in rows if in_keyset(ks, f.get('store_code'), f.get('store_address'))])
 
 
 @router.get("/flags-unrouted/{period}")
@@ -26206,6 +26213,12 @@ def _compute_gp(client, org_id, period, market=""):
                             # P&L reads the same declaration whatever this report's mode is.
                             box_departments=_gp_box_depts,
                             store_active_by_code=_gp_store_active,
+                            # THE ORG'S OWN PAYROLL-ROW VOCABULARY, so the salary share of
+                            # `exp_total` can be named and drilled (§STOREOPS-21). It is the SAME
+                            # resolved answer the salary half of this report already books by —
+                            # handed over rather than re-resolved, and never defaulted to house
+                            # words inside the engine (directive 2026-10-30).
+                            payroll_row_names=_lc_names,
                             # ── THE CHARGEBACK EXPENSE, FROM ITS ONE HOME ──────────────────────
                             # (owner ruling 2026-12-09: *"The gross profit report should read the
                             # same way the other reports read to be on the same page"*.)
@@ -28087,6 +28100,182 @@ def upsert_comp_rate(payload: dict, org_id: str = ORG_ID):
 def delete_comp_rate(comp_rate_id: int, org_id: str = ORG_ID):
     client = sb()
     client.schema("commcalc").table("comp_rates")        .delete().eq("org_id", org_id).eq("id", comp_rate_id).execute()
+    return {"status": "ok"}
+
+
+# ─────────────────────────────────────────────
+# EXPECTED COMMISSION PER CARRIER AND PRODUCT — the one declared home (§COMMCALC-130, mig 1165)
+#
+# The rate card above (`/comp-rates`) is the LEGACY store: one unkeyed table, no carrier column, no
+# product column, and an editor carrier-gated to one tenant. These endpoints serve the keyed home and
+# are reachable by EVERY tenant. They add no second resolver: every read goes through
+# `carrier_expected_comp`, the module `discrepancy_engine` now dereferences for the same fact.
+# ─────────────────────────────────────────────
+
+@router.get("/carrier-expected-comp")
+def get_carrier_expected_comp(as_of: str = "", authorization: str = Header(default=""),
+                              org_id: str = ORG_ID):
+    """WHAT EACH CARRIER SHOULD PAY US, per product and payment component (§COMMCALC-130).
+
+    One payload for the whole editor: this org's carriers, the product pick-list it may choose from,
+    WHICH PRODUCTS EACH CARRIER IS DECLARED TO HAVE, and the declared rates themselves.
+
+    NOTHING DECLARED MEANS NOTHING IDENTIFIED, AND THIS SAYS SO (owner directive 2026-10-30). A
+    carrier with no availability rows is returned with an EMPTY product list and a `notice` in words
+    — never another tenant's product mix, and never the platform pick-list standing in for a
+    declaration it is not.
+
+    NO SECOND RESOLVER. The rows and the store that answered come from `carrier_expected_comp`
+    (`fetch_rows`), the one home the discrepancy engine reads, so this screen can never disagree with
+    the engine about what a carrier owes. READ-ONLY; books nothing, pays nobody, moves no money.
+    """
+    require_org(org_id)
+    client = sb()
+    rows, store = cec.fetch_rows(client, org_id=org_id)
+    carriers = (client.schema("commcalc").table("carrier")
+                .select("id,name,code").eq("org_id", org_id).order("name").execute().data) or []
+    try:
+        catalog_rows = (client.schema("commcalc").table("carrier_product_catalog")
+                        .select("*").in_("org_id", [org_id, ORG_ID]).execute().data) or []
+    except Exception:
+        catalog_rows = []
+    try:
+        availability = (client.schema("commcalc").table("carrier_product_availability")
+                        .select("*").eq("org_id", org_id).execute().data) or []
+    except Exception:
+        availability = []
+    catalog = cec.catalog_for(catalog_rows, org_id=org_id, house_org_id=ORG_ID)
+    # The products each carrier HAS, answered from this org's own declaration and nothing else.
+    per_carrier = [cec.products_for(availability, carrier_id=c.get("id"), catalog=catalog)
+                   for c in carriers]
+    by_carrier = {p["carrier_id"]: p for p in per_carrier}
+    cname = {c.get("id"): c.get("name") for c in carriers}
+    out = []
+    for r in rows:
+        out.append({
+            "id": r["id"],
+            "carrier_id": r["carrier_id"],
+            "carrier": cname.get(r["carrier_id"]) or ("Any carrier" if r["carrier_id"] is None
+                                                      else "(unknown carrier)"),
+            "product_key": r["product_key"],
+            "product": (next((c["label"] for c in catalog if c["product_key"] == r["product_key"]),
+                             r["product_key"]) if r["product_key"] else "Any product"),
+            "component_key": r["component_key"],
+            "plan_category": r["plan_category"],
+            "rate_type": r["rate_type"],
+            "value": None if r["value"] is None else float(r["value"]),
+            "duration_months": r["duration_months"],
+            "effective_date": r["effective_date"],
+            "notes": r["notes"],
+            "store": r["store"],
+            "store_label": cec.STORE_LABELS.get(r["store"], r["store"]),
+        })
+    undeclared = [c for c in carriers if not by_carrier.get(c.get("id"), {}).get("products")]
+    notice = ""
+    if store == cec.STORE_LEGACY and out:
+        notice = ("These rates come from " + cec.STORE_LABELS[cec.STORE_LEGACY] + ", so they apply to "
+                  "every carrier and every product alike. Declaring a rate below moves this org onto "
+                  "the keyed card; nothing changes until you do.")
+    elif not out:
+        notice = ("No expected commission is declared for this org yet, so no claim against any "
+                  "carrier can be sized. That is not the same as a carrier owing nothing.")
+    if undeclared:
+        notice = ((notice + " ") if notice else "") + cec.NOTHING_DECLARED
+    return {
+        "org_id": org_id,
+        "as_of": as_of or _date.today().isoformat(),
+        "store": store,
+        "store_label": cec.STORE_LABELS.get(store, store),
+        "carriers": carriers,
+        "catalog": catalog,
+        "availability": availability,
+        "products_by_carrier": per_carrier,
+        "rows": out,
+        "carriers_without_products": [c.get("name") for c in undeclared],
+        "notice": notice,
+    }
+
+
+@router.post("/carrier-expected-comp")
+def upsert_carrier_expected_comp(payload: dict, authorization: str = Header(default=""),
+                                 org_id: str = ORG_ID):
+    """Declare (or re-declare) what a carrier should pay for one product and component.
+
+    Send: carrier_id, product_key, component_key, plan_category, rate_type, value, duration_months,
+    effective_date, notes. `carrier_id` / `product_key` / `plan_category` may be null, which means
+    ANY — the same semantics the legacy card's null category already had.
+
+    A PRODUCT MUST BE ONE THE CARRIER IS DECLARED TO HAVE. A rate for a product nobody said this
+    carrier sells is a rate that will never match anything, and storing it silently is how a tenant
+    comes to believe a claim is priced when it is not. Refused with the reason, not guessed.
+    """
+    require_org(org_id)
+    client = sb()
+    row = {k: payload.get(k) for k in
+           ("carrier_id", "product_key", "component_key", "plan_category", "rate_type",
+            "value", "duration_months", "effective_date", "notes")}
+    if not row.get("component_key"):
+        raise HTTPException(400, "component_key is required: a rate must say WHAT the carrier pays "
+                                 "for, in the words its own statement uses")
+    if row.get("value") is None:
+        raise HTTPException(400, "value is required")
+    if not row.get("effective_date"):
+        raise HTTPException(400, "effective_date is required: a rate is a dated declaration and a "
+                                 "month nobody re-declared is not a month with no rates "
+                                 "(index §COMMCALC-109)")
+    if row.get("rate_type") and row["rate_type"] not in cec.RATE_TYPES:
+        raise HTTPException(400, "rate_type must be one of %s" % (cec.RATE_TYPES,))
+    row["rate_type"] = row.get("rate_type") or "flat"
+    if row.get("product_key") and row.get("carrier_id"):
+        availability = (client.schema("commcalc").table("carrier_product_availability")
+                        .select("*").eq("org_id", org_id).execute().data) or []
+        offered = cec.products_for(availability, carrier_id=row["carrier_id"])
+        if row["product_key"] not in [p["product_key"] for p in offered["products"]]:
+            raise HTTPException(400, offered["notice"] or
+                                ("This carrier is not declared to have that product, so a rate for "
+                                 "it could never match a sale. Declare the product for this carrier "
+                                 "first."))
+    row["org_id"] = org_id
+    row["updated_by"] = _caller_uid(authorization)
+    # The on-conflict target is DERIVED from the one home's own key tuple, never spelled here: a
+    # column list written at a call site is a second statement of the table's key.
+    client.schema("commcalc").table("carrier_expected_comp").upsert(
+        row, on_conflict=cec.ON_CONFLICT
+    ).execute()
+    return {"status": "ok"}
+
+
+@router.delete("/carrier-expected-comp/{row_id}")
+def delete_carrier_expected_comp(row_id: str, authorization: str = Header(default=""),
+                                 org_id: str = ORG_ID):
+    """Withdraw one declared rate. Org-scoped, so no tenant can reach another's declaration."""
+    require_org(org_id)
+    (sb().schema("commcalc").table("carrier_expected_comp")
+     .delete().eq("org_id", org_id).eq("id", row_id).execute())
+    return {"status": "ok"}
+
+
+@router.put("/carrier-expected-comp/availability")
+def put_carrier_product_availability(payload: dict, authorization: str = Header(default=""),
+                                     org_id: str = ORG_ID):
+    """DECLARE WHICH PRODUCTS A CARRIER HAS. Send: carrier_id, product_key, is_available.
+
+    This is the declaration the editor offers products from, and it has NO house default behind it on
+    purpose (owner directive 2026-10-30). `is_available = false` is a declared NO — the carrier was
+    considered and does not have it — which is deliberately different from no row at all, which means
+    nobody has said either way.
+    """
+    require_org(org_id)
+    carrier_id = payload.get("carrier_id")
+    product_key = payload.get("product_key")
+    if not carrier_id or not product_key:
+        raise HTTPException(400, "carrier_id and product_key are required")
+    (sb().schema("commcalc").table("carrier_product_availability").upsert({
+        "org_id": org_id, "carrier_id": carrier_id, "product_key": product_key,
+        "is_available": bool(payload.get("is_available", True)),
+        "notes": payload.get("notes"),
+        "updated_by": _caller_uid(authorization),
+    }, on_conflict=cec.AVAILABILITY_ON_CONFLICT).execute())
     return {"status": "ok"}
 
 
@@ -31203,8 +31392,37 @@ def list_discrepancy_appeals(period_from: str = "", period_to: str = "", source:
     agnostic via discrepancy_appeals.period_range_variants — the _pvariants doctrine), engine
     source ('boost' includes pre-312 NULL rows / 'ma'), row status, appeal state ('none' = no
     appeal activity), store, and an activation-date range. Returns rows + the pure summary buckets
-    + `appeals_ready` (False on a pre-947 database — rows still return, appeal filters degrade)."""
+    + `appeals_ready` (False on a pre-947 database — rows still return, appeal filters degrade).
+
+    THE GATE IS HERE AND THE READ IS BELOW IT. `commission_discrepancy_appeals_data` holds the read
+    so the DAILY mailed report can dereference the same one reader without this endpoint's HTTP
+    concerns — see its own note for why a scheduled run cannot pass this gate and what bounds it
+    instead. There is no second query and no second notion of "pending"."""
     _require_carrier_view(authorization, org_id, "commission_discrepancy")
+    return commission_discrepancy_appeals_data(
+        period_from=period_from, period_to=period_to, source=source, status=status,
+        appeal_state=appeal_status, store=store, date_from=date_from, date_to=date_to,
+        org_id=org_id)
+
+
+# `appeal_state` and not `appeal_status`: what this reader takes is a FILTER over the column, which
+# is a different thing from the column, and `harness_appeal_one_machine_lock.py` §C is right to treat
+# an `appeal_status=` keyword outside the patch builder as a write until proven otherwise. Naming the
+# filter for what it is keeps the lock sharp rather than teaching it an exception.
+def commission_discrepancy_appeals_data(*, period_from="", period_to="", source="", status="",
+                                        appeal_state="", store="", date_from="", date_to="",
+                                        org_id=ORG_ID):
+    """THE ONE READER for *"what is pending an appeal"* — both tables, org-scoped, no HTTP, no gate.
+
+    ★ WHY IT IS A FUNCTION AND NOT JUST THE ENDPOINT. The daily mailed report must read exactly what
+    the hub screen reads, and a scheduled send carries NO credential — `_require_carrier_view("")`
+    refuses it, as a default-closed carrier gate should. The two wrong answers were (a) let the
+    builder query the tables itself, which is the third reader the index rules forbid and a second
+    door around the gate, and (b) weaken the gate. So the READ lives here, the GATE stays on the
+    endpoint above, and the mailed report's blast radius is bounded by its registry entry's
+    `role_scopes` declaration instead of by a credential it does not have. That blank-credential
+    posture is the platform's, not this report's, and it is reported rather than relied on quietly.
+    """
     from app.modules.commcalc import discrepancy_appeals as _da
     try:
         pvars = _da.period_range_variants(period_from, period_to)
@@ -31229,7 +31447,7 @@ def list_discrepancy_appeals(period_from: str = "", period_to: str = "", source:
         if (date_to or "").strip():
             q = q.lte("activation_date", date_to.strip())
         if with_appeal_filter:
-            ap = (appeal_status or "").strip().lower()
+            ap = (appeal_state or "").strip().lower()
             if ap == "none":
                 q = q.is_("appeal_status", "null")
             elif ap:
@@ -31247,9 +31465,117 @@ def list_discrepancy_appeals(period_from: str = "", period_to: str = "", source:
             rows = _q(False)
         except Exception as e:
             raise HTTPException(500, f"discrepancy query failed: {e}")
+    # ── THE OTHER TABLE THE SAME APPEAL STATE MACHINE GOVERNS (owner ask 2026-12-15) ──────────────
+    # *"All of these must end up in the appeals report generated everyday of what has been pending
+    # under these flags"*.
+    #
+    # ★ THE STRUCTURAL PROBLEM, AND THE CHOICE MADE. "Everything pending under these flags" spans
+    # TWO tables: the recon rows in `discrepancy_results` (which this hub has always read) and the
+    # detector findings in `commcalc.flags`. The appeal STATE MACHINE is already one home for both —
+    # mig 947's four columns and mig 1060's byte-identical four, one `apply_appeal`. So rather than
+    # write a THIRD reader for the daily report, THIS endpoint was extended to fold both, the pending
+    # declaration was given a home beside the machine (`discrepancy_appeals.pending_items`), and the
+    # daily report rides this handler exactly as the mailed flags report rides `get_flags`. One
+    # question, one reader; the hub's cards and the mailed file cannot disagree.
+    #
+    # WHICH findings count is `flag_registry`'s ruling and never this handler's: the rows are
+    # DECORATED and the fold reads `is_commission_discrepancy` as stamped. A `flag_type` literal here
+    # would be the copied fact the house forbids, so there is none.
+    flag_rows, flags_ready = [], True
+    _fq = (client.schema("commcalc").table("flags")
+           .select("id,flag_type,severity,period,status,appeal_status,appeal_note,appealed_by,"
+                   "appealed_at,amount,description,store_code,store_address,epay_salesperson,mdn,imei")
+           .eq("org_id", org_id)
+           .in_("flag_type", list(flag_registry.COMMISSION_DISCREPANCY))
+           .in_("period", pvars))
+    try:
+        flag_rows = _fq.limit(20000).execute().data or []
+    except Exception as _fe:
+        # Pre-1060 database (the four appeal columns absent on `flags`): the findings cannot carry an
+        # appeal state at all, so they are reported as UNREADABLE rather than as "none pending".
+        flags_ready = False
+        print(f"WARN commission-discrepancy flags leg degraded (run migration 1060?): {_fe}")
+    flag_registry.decorate(flag_rows)
+    if (store or "").strip():
+        # The recon leg filters `store` (the engine's own spelling); a finding carries `store_code`
+        # (mig 285, the RESOLVED store) AND `store_address`. Matching EITHER keeps this a strict
+        # superset rather than silently emptying the findings leg when the two vocabularies differ.
+        _st = store.strip().casefold()
+        flag_rows = [f for f in flag_rows
+                     if _st in (str(f.get("store_code") or "").casefold(),
+                                str(f.get("store_address") or "").casefold())]
+    _ap = (appeal_state or "").strip().lower()
+    if _ap == "none":       # 'none' = no appeal activity, the same spelling the recon leg accepts
+        flag_rows = [f for f in flag_rows if not str(f.get("appeal_status") or "").strip()]
+    elif _ap:
+        flag_rows = [f for f in flag_rows if str(f.get("appeal_status") or "").lower() == _ap]
+    pending = _da.pending_items(rows, flag_rows)
     return {"rows": rows, "summary": _da.summarize_appeals(rows),
             "appeals_ready": appeals_ready,
+            "flag_rows": flag_rows, "flags_ready": flags_ready,
+            "pending": pending,
+            "pending_summary": _da.summarize_pending(pending, discrepancy_rows=rows,
+                                                     flag_rows=flag_rows),
+            "evidence": _commission_discrepancy_evidence(client, org_id, rows, flag_rows,
+                                                         appeals_ready, flags_ready),
             "period_from": (period_from or period_to), "period_to": (period_to or period_from)}
+
+
+def _commission_discrepancy_evidence(client, org_id, rows, flag_rows, appeals_ready, flags_ready):
+    """WHICH HALF ANSWERED, FOR THIS COMPANY — in words, before any count is read.
+
+    ★ ZERO IS A PLAUSIBLE-LOOKING ANSWER, WHICH IS WHY THIS CLASS HIDES (owner directive 2026-10-30,
+    said of a report that told one tenant it had sold nothing). Three of the four live companies raise
+    NO residual finding at all, and one of those also has no recon rows — so "0 pending" is true for
+    very different reasons on each, and a daily mail that says only "0" is read as a clean bill of
+    health nobody earned. Every sentence here names what COULD NOT be answered, never a shrug.
+
+    The residual half's answer is `residual_gap`'s own: WHICH FEED FAMILY can attribute a trailing
+    receipt to one phone line, resolved by `watchdog_router._residual_evidence_shape` — the same one
+    home the detector itself asks, so the report and the detector cannot disagree about it. No tenant
+    or carrier name appears here; the shape is chosen by which data exists.
+    """
+    from app.modules.commcalc import residual_gap as _rg
+    from app.modules.commcalc.watchdog_router import _residual_evidence_shape
+    from app.core import setup_notice as _sn
+    notes, halves = [], {}
+    try:
+        shape = _residual_evidence_shape(client, org_id)
+    except Exception as e:                                        # pragma: no cover - I/O guard
+        shape = _rg.NO_FEED
+        notes.append(f"The residual feed could not be identified for this company ({e}).")
+    halves["residual"] = {"shape": shape, "answers": _rg.shape_answers(shape)}
+    if not _rg.shape_answers(shape):
+        notes.append(_rg.unanswerable_note(shape))
+    _resid = [f for f in flag_rows if str(f.get("flag_type") or "") in _rg.VERDICTS]
+    halves["residual"]["findings"] = len(_resid)
+    if _rg.shape_answers(shape) and not _resid:
+        notes.append("The residual half of this report can be answered for this company and has "
+                     "raised nothing in the months loaded — the detector runs on the management "
+                     "watchdog sweep, so a sweep that has not run for these months is not a zero.")
+    _sales = [f for f in flag_rows if str(f.get("flag_type") or "") not in _rg.VERDICTS]
+    halves["detector"] = {"findings": len(_sales)}
+    halves["recon"] = {"rows": len(rows)}
+    if not rows:
+        notes.append("No reconciliation rows exist for these months — the discrepancy engines write "
+                     "them when detection is run, so this is 'nothing was measured', not 'nothing "
+                     "was found'.")
+    # ★ THE CUSTOMER SENTENCE NAMES NO INTERNALS (§19.36). These ride under `notes`, which is DATA and
+    # not one of the message keys `setup_notice`'s boundary reads, so a migration filename put here
+    # would reach a recipient verbatim — `harness_carrier_vocab_guard.py` §K caught exactly that in
+    # this function's first draft. The technical detail goes to the server log instead.
+    if not appeals_ready:
+        notes.append("Appeal tracking is not switched on for the reconciliation rows yet, so their "
+                     "appeal state is unknown rather than empty. Contact support to enable it.")
+        _sn.log_neutralized("commission-discrepancy appeals evidence",
+                            ["discrepancy_results appeal columns absent — migration 947 is not applied"])
+    if not flags_ready:
+        notes.append("Appeal tracking is not switched on for the detector findings yet, so their "
+                     "appeal state is unknown rather than empty. Contact support to enable it.")
+        _sn.log_neutralized("commission-discrepancy appeals evidence",
+                            ["commcalc.flags appeal columns absent — migration 1060 is not applied"])
+    return {"halves": halves, "notes": notes,
+            "answered": bool(rows or flag_rows) and appeals_ready and flags_ready}
 
 
 @router.patch("/discrepancy-appeals/{row_id}")
@@ -31279,6 +31605,32 @@ def set_discrepancy_appeal(row_id: int, payload: dict, org_id: str = ORG_ID,
         raise HTTPException(400, "Could not save the appeal state — run migration "
                                  f"947_commission_discrepancy_hub.sql first. [{e}]")
     return {"ok": True, "id": row_id, **patch}
+
+
+@router.patch("/discrepancy-appeals/flag/{flag_id}")
+def set_discrepancy_flag_appeal(flag_id: str, payload: dict, org_id: str = ORG_ID,
+                                authorization: str = Header(default="")):
+    """Move ONE commission-discrepancy FINDING through the appeal state machine (owner ask 2026-12-15).
+
+    The hub's sibling to `PATCH /discrepancy-appeals/{row_id}`: that one patches a reconciliation row
+    in `discrepancy_results`, this one patches a detector finding in `commcalc.flags`. Both run the
+    same `discrepancy_appeals.apply_appeal` and both touch ONLY the four appeal columns.
+
+    ★ WHICH FINDINGS IT ACCEPTS IS THE REGISTRY'S RULING, NOT A LITERAL HERE. Before this endpoint the
+    only way to appeal a finding was the withholding route, which accepts `CHARGEBACK` and nothing
+    else — so four of the five types the owner renamed could be listed as pending and never worked.
+    `flag_registry.is_commission_discrepancy` is the predicate, so a type ruled in tomorrow becomes
+    appealable with no edit here, and a type ruled out can never be appealed through a commission
+    surface by accident.
+
+    Gated by the hub's OWN permission (`commission_discrepancy`), not the withholding report's: the
+    two surfaces are separately granted and neither inherits the other's audience.
+    """
+    _require_carrier_view(authorization, org_id, "commission_discrepancy")
+    return _patch_flag_appeal(
+        flag_id, payload, org_id, authorization,
+        accept=flag_registry.is_commission_discrepancy,
+        refusal="that finding is not one of the commission-discrepancy findings")
 
 
 # ═══ COMMISSION WITHHOLDING — the activations the carrier took commission back on (owner ask
@@ -31486,14 +31838,31 @@ def set_withholding_appeal(flag_id: str, payload: dict, org_id: str = ORG_ID,
     manager's separate `reviewed_by` / `action_taken` review trail.
     """
     _require_carrier_view(authorization, org_id, "commission_withholding")
+    return _patch_flag_appeal(flag_id, payload, org_id, authorization,
+                              accept=lambda ft: ft == _WITHHOLDING_FLAG_TYPE,
+                              refusal="that finding is not a commission withholding finding")
+
+
+def _patch_flag_appeal(flag_id, payload, org_id, authorization, *, accept, refusal):
+    """ONE body for "move a `commcalc.flags` finding through the appeal state machine".
+
+    ★ THE CLASS, not the instance. Two endpoints move a finding's appeal state — the withholding
+    report's and the Commission Discrepancy hub's — and before 2026-12-16 only the first existed, so
+    every commission-discrepancy finding that was not a clawback could be SEEN as pending and never
+    appealed. Rather than copy twenty lines into a second endpoint (the divergence this house calls a
+    defect), the read, the state transition, the org scope and the pre-1060 message live here ONCE and
+    each endpoint supplies only its own `accept` predicate and its own permission gate. The state
+    machine itself is still the single `discrepancy_appeals.apply_appeal` —
+    `harness_appeal_one_machine_lock.py` fails the build if a second one appears.
+    """
     from app.modules.commcalc import discrepancy_appeals as _da
     client = sb()
     cur = (client.schema("commcalc").table("flags").select("id,flag_type,appeal_status")
            .eq("org_id", org_id).eq("id", flag_id).limit(1).execute().data) or []
     if not cur:
         raise HTTPException(404, "finding not found for this org")
-    if str(cur[0].get("flag_type") or "") != _WITHHOLDING_FLAG_TYPE:
-        raise HTTPException(400, "that finding is not a commission withholding finding")
+    if not accept(str(cur[0].get("flag_type") or "")):
+        raise HTTPException(400, refusal)
     try:
         patch = _da.apply_appeal(cur[0].get("appeal_status"), payload.get("appeal_status"),
                                  payload.get("appeal_note"), _caller_uid(authorization),
@@ -31863,6 +32232,52 @@ def get_device_history(q: str = "", authorization: str = Header(default=""), org
     pay_rows = [r for r in _rows("raw_payment_detail", pay_cols, ("imei", "mdn"))
                 if device_history.keys_match(cands, r.get("imei"), r.get("mdn"))]
 
+    # ── THE FINDINGS AGAINST THIS NUMBER / THIS DEVICE (owner ask 2026-12-15) ─────────────────────
+    # *"All of these need to get updated in thr phone number and imei device history when pulling up
+    # thr device history"* — the commission-discrepancy findings.
+    #
+    # ONE READ, BOTH HALVES OF THE ASK. `commcalc.flags` already carries `mdn` and `imei`
+    # (flag_persist.ident_of's own ladder), so `_rows` probes it on BOTH keys exactly as it probes
+    # every other table here — the phone-number lookup and the IMEI lookup are not two searches, and
+    # NO new capture path is created for data that already flows.
+    #
+    # ★ WHO MAY SEE WHICH FINDING — the gate decision, stated. `GET /commcalc/flags/{period}` already
+    # resolves this: a self-scoped rep sees only rows that are theirs (`payout_audience.mine_only`),
+    # a manager only their span (`in_keyset`), anyone unrestricted sees all. THIS ENDPOINT BYPASSES
+    # NONE OF THAT ANY MORE — it dereferences the SAME resolution rather than inventing a third
+    # audience rule, because a findings block added ungated would let anybody who can type a phone
+    # number read any rep's finding at any store (an IDOR, item 9 of the security checklist).
+    # The money GRANT is a separate question and stays separate: it decides whether the FIGURES show,
+    # exactly as it already decides the money table, so this block cannot become a side door round it.
+    flag_cols = ("id,flag_type,severity,period,status,appeal_status,amount,description,"
+                 "store_code,store_address,epay_salesperson,mdn,imei")
+    flag_rows = [r for r in _rows("flags", flag_cols, ("imei", "mdn"))
+                 if device_history.keys_match(cands, r.get("imei"), r.get("mdn"))]
+    _seen_flag_ids, _dedup = set(), []
+    for _fr in flag_rows:                       # a row matching on BOTH keys is read twice by `_rows`
+        if _fr.get("id") in _seen_flag_ids:
+            continue
+        _seen_flag_ids.add(_fr.get("id"))
+        _dedup.append(_fr)
+    flag_rows = _dedup
+    from app.modules.storeops.router import scope_keyset as _dh_keyset, in_keyset as _dh_in_keyset
+    from app.modules.commcalc import payout_audience as _dh_pa
+    _rep_keys = _caller_rep_keys(authorization, org_id)
+    _flags_scoped = False
+    if _rep_keys is not None:
+        _cmap = _rep_canon_map(client, org_id)
+        flag_rows = _dh_pa.mine_only(flag_rows, _rep_keys, canon=lambda v: _canon(v, _cmap))
+        _flags_scoped = True
+    else:
+        _ks = _dh_keyset(authorization, org_id)     # None = unrestricted (admin / rbac off)
+        if _ks is not None:
+            flag_rows = [f for f in flag_rows
+                         if _dh_in_keyset(_ks, f.get("store_code"), f.get("store_address"))]
+            _flags_scoped = True
+    # THE READ-SIDE DEREFERENCE (§COMMCALC-131): the words, the area and the commission-discrepancy
+    # ruling are the registry's. `harness_flag_label_one_home.py` fails the build if this is removed.
+    flag_registry.decorate(flag_rows)
+
     def _pay_period(r):
         try:
             mo, yr = int(r.get("period_month") or 0), int(r.get("period_year") or 0)
@@ -32052,17 +32467,28 @@ def get_device_history(q: str = "", authorization: str = Header(default=""), org
         money_locked = {"note": "Commission details are restricted — this requires the "
                                 "'device_commission' data grant (admin-only by default)."}
 
+    flags_block = device_history.build_flags_block(
+        flag_rows, show_amounts=can_money, scoped=_flags_scoped)
+
     return {
         "query": q, "detected": shape, "org_id": org_id,
         # carrier_mode is added ONLY for non-Boost modes → the Boost payload key-set stays byte-identical
         # to the pre-carrier-aware shape (device_history.carrier_response_fields, proved in the harness).
         **device_history.carrier_response_fields(carrier_mode),
-        "found": bool(sale_rows or mi_rows or pay_rows or asset_rows or inv_rows or ma_comm_rows),
+        "found": bool(sale_rows or mi_rows or pay_rows or asset_rows or inv_rows or ma_comm_rows
+                      or flag_rows),
         "device": device,
         "sold_by_us": sold_by_us,
         "prompt": device_history.prompt_for(sold_by_us, device.get("sold_date") if device else None),
         "tenure": tenure,
         "residual_periods": tenure["months_active"],
+        # WHAT THE CARRIER LAST SAID ABOUT THE LINE, verbatim and uninterpreted — `subscriber_status`
+        # was read here and used by nothing. A finding saying the carrier stopped paying, beside a
+        # tenure block that never says the line is dead, is a contradiction the reader had to resolve
+        # alone. None when the feed carries no status: absent and "active" are different statements.
+        "line_status": device_history.latest_reported_status(mi_rows),
+        # THE FINDINGS — audience-scoped rows, figures gated by the same grant as the money table.
+        "flags": flags_block,
         "aging": aging,
         "purchase_price": purchase_price,
         "commission_visible": can_money,
@@ -47413,10 +47839,16 @@ def _calibration_answer(client, org_id, sid, res, editing=None):
             "error": e.get("error"),
         })
     reached = sum(1 for c in capture if c["reached"])
+    # WHAT THIS CAPTURE FOUND, in the ONE sentence that knows how to say it (§COMMCALC-128). The
+    # count that used to be missing is `declared`: with nothing declared this answered "0 of 0 … no
+    # new filter was found to add", telling an operator his portal gave nothing when nothing had been
+    # asked of it. `len(work)` is the declaration as it stands on the screen, which is the right
+    # count — an operator who has just typed a report and not saved it HAS declared one.
     return {"ok": True, "reports": work, "capture": capture,
             "reached": reached, "pages": len(capture), "added": added_total,
-            "note": ("Nothing was saved. Check what was added, then press Save."
-                     if added_total else "Nothing was saved, and no new filter was found to add.")}
+            "declared": len(work),
+            "note": rd.capture_note(declared=len(work), pages=len(capture),
+                                    reached=reached, added=added_total)}
 
 
 @router.post("/data-sources/{sid}/live-login/calibrate")
@@ -47772,10 +48204,13 @@ def ma_commission_summary(period: str = "", stores: str = "", reps: str = "", or
                 _store_names.setdefault(k, None)
     # The picker names the STORE when the mig-314 index knows it, falling back to the processor
     # account name and then the raw id — so "which store is this?" is answerable from the list.
-    store_options = sorted(({"id": k, "label": (_ma_store_idx.get(k) or v or k),
-                             "store": _ma_store_idx.get(k), "account_name": v}
-                            for k, v in _store_names.items()),
-                           key=lambda o: str(o["label"]).lower())
+    # ONE FOLD, NOT A SECOND COPY (owner ask 2026-12-15): this used to be an inline dict
+    # comprehension here while /ma-overview-recon folded its own, index-less, version — so one MA
+    # picker named stores and the other listed bare ids. `ma_store_pnl.account_display_options` is
+    # the one answer both surfaces now dereference; the shape served here is unchanged for this
+    # page's existing reader (`id`/`label`/`store`/`account_name`, plus `market`/`resolved`).
+    store_options = _msp_ma.account_display_options(
+        list(_store_names), store_index=_ma_store_idx, account_names=_store_names)
     rep_options = sorted({(r.get("user_name") or "").strip() for r in comm if (r.get("user_name") or "").strip()})
     # Optional server-side narrowing (blank = no filter).
     store_sel = {s.strip() for s in (stores or "").split(",") if s.strip()}
@@ -47986,8 +48421,38 @@ async def ma_overview_upload_report(file: UploadFile = File(...), period: str = 
     return await upload_file("ma_overview", file, period, False, "", org_id)
 
 
+def _ma_overview_account_filter(client, org_id, accounts, markets):
+    """THE NARROWING, RESOLVED ONCE for the report and its drill-down (owner ask 2026-12-15).
+
+    Returns `(accounts, accounts_with_no_market)`, where `accounts` is None for "no narrowing" and
+    [] for "the pick bound nothing" — two different facts, and treating them alike is how a filter
+    comes to widen a report. A market is bound to processor accounts through the org's OWN mig-314
+    account→store index and its own store→market resolver, because this feed carries neither a store
+    nor a market column. TWO PICKS INTERSECT: a market never re-widens to an account the reader did
+    not tick, and an account never re-widens to another market.
+
+    Two callers, one answer — a second copy here is how a drill-down comes to list rows the tile
+    above it did not count."""
+    acct = [a.strip() for a in (accounts or "").split(",") if a.strip()]
+    mkts = [m.strip() for m in (markets or "").replace("|", ",").split(",") if m.strip()]
+    if not mkts:
+        return (acct or None), []
+    from app.modules.account import ma_store_pnl as _msp_ov
+    from app.core import scope as _scope_ov
+    try:
+        _idx = _msp_ov.canonical_store_index(client, org_id) or {}
+        _resolve_mk, _ = _scope_ov.store_market_resolver(client, org_id)
+    except Exception as e:
+        print(f"WARN ma-overview-recon market index unavailable: {e}")
+        _idx, _resolve_mk = {}, None
+    bound = _ma_ov().accounts_in_markets(_idx, _resolve_mk, mkts)
+    narrowed = sorted(set(bound["accounts"]) & set(acct)) if acct else list(bound["accounts"])
+    return narrowed, bound["accounts_with_no_market"]
+
+
 @router.get("/ma-overview-recon")
-def ma_overview_recon(period: str = "", accounts: str = "", org_id: str = ORG_ID):
+def ma_overview_recon(period: str = "", accounts: str = "", markets: str = "",
+                      date_from: str = "", date_to: str = "", org_id: str = ORG_ID):
     """THE CROSS-CHECK. For `period`: each tile's STATED value (from the uploaded overview report), the
     SAME tile computed from our ingested MA data, the delta, and — where the delta is non-zero — which
     rows plausibly explain it (accounts present on one side only, rows with no IMEI, multi-line
@@ -47996,16 +48461,46 @@ def ma_overview_recon(period: str = "", accounts: str = "", org_id: str = ORG_ID
 
     RULE FIVE: `period` + optional `accounts` (comma-separated merchant-account ids) narrow BOTH sides
     server-side, so the tiles, the table, the explainers AND the exports stay consistent (WYSIWYG).
-    Read-only; org-scoped; degrades to a paged scan (and an empty stated side) when mig 268 is unrun."""
+    Read-only; org-scoped; degrades to a paged scan (and an empty stated side) when mig 268 is unrun.
+
+    OWNER ASK 2026-12-15, two more filters, both resolved HERE so every surface of the read agrees:
+      • `date_from` / `date_to` — a DAY WINDOW inside the period, narrowing OUR side by `tx_date`.
+        The uploaded report states a whole month, so each tile's DELTA is withheld with its reason
+        rather than printed as a discrepancy the window itself manufactured. A value that is not a
+        date, or an end before its start, is REFUSED (400) — never ignored, which would answer with
+        month-wide numbers under a window's label.
+      • `markets` — resolved to processor accounts through the org's OWN account→store index
+        (mig 314) and its own store→market resolver, never a market column on this feed (it has
+        none). An account no market can claim is NAMED on the payload, and a pick that binds no
+        account EMPTIES the report instead of widening it."""
     require_org(org_id)
     mo = _ma_ov()
+    # The window is parsed BEFORE any database handle is built: a request that cannot be answered is
+    # refused without a read, and the refusal is the same whatever state the database is in.
+    try:
+        window = mo.parse_day_window(date_from, date_to)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     client = sb()
-    acct = [a.strip() for a in (accounts or "").split(",") if a.strip()]
     p = (period or "").strip() or _canon_period(_ftp_current_period())
+    mkts = [m.strip() for m in (markets or "").replace("|", ",").split(",") if m.strip()]
+    acct, no_market = _ma_overview_account_filter(client, org_id, accounts, markets)
+
     out = mo.compute(client, org_id, p, _pvariants, _canon_period, _month_year,
-                     accounts=acct or None)
+                     accounts=acct, window=window,
+                     markets=mkts, accounts_with_no_market=no_market)
     out["periods"] = _ma_overview_period_options(client, org_id)
-    out["filters"] = {"period": p, "accounts": acct}
+    out["filters"] = {"period": p, "accounts": list(acct or []), "markets": mkts,
+                      "date_from": window["from"], "date_to": window["to"]}
+    # THE MARKET PICKER'S OPTIONS come from the org's canonical vocabulary (§13c), not from the rows
+    # this month happens to hold — a market with no activations is exactly the one a reader goes
+    # looking for. Never raises: no vocabulary means no control, never another tenant's markets.
+    try:
+        from app.core import scope as _cscope_ov
+        out["market_options"] = _cscope_ov.org_market_options(client, org_id)
+    except Exception as _moe:
+        print(f"WARN ma-overview-recon market options unavailable: {_moe}")
+        out["market_options"] = []
     return out
 
 
@@ -48229,16 +48724,29 @@ def ma_overview_delete_report(period: str, org_id: str = ORG_ID,
 
 
 @router.get("/ma-overview-recon/drill")
-def ma_overview_drill(tile: str, period: str = "", accounts: str = "", limit: int = 300,
+def ma_overview_drill(tile: str, period: str = "", accounts: str = "", markets: str = "",
+                      date_from: str = "", date_to: str = "", limit: int = 300,
                       org_id: str = ORG_ID):
     """The UNDERLYING ROWS behind one tile — the same rows the tile counted/summed, with the tile's own
     per-row contribution. Capped (`limit`, default 300) with the full matched count reported, so a
-    100k-row month never becomes a 30-second response. Read-only."""
+    100k-row month never becomes a 30-second response. Read-only.
+
+    THE SAME NARROWING AS THE TILE (owner ask 2026-12-15): `markets` and the `date_from`/`date_to` day
+    window are resolved through the very helpers the report uses, because a drill-down that lists rows
+    the tile above it did not count is a cross-check that disagrees with itself."""
     require_org(org_id)
     mo = _ma_ov()
+    try:
+        window = mo.parse_day_window(date_from, date_to)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     client = sb()
     p = (period or "").strip() or _canon_period(_ftp_current_period())
-    acct = {a.strip() for a in (accounts or "").split(",") if a.strip()}
+    _acct, _ = _ma_overview_account_filter(client, org_id, accounts, markets)
+    if mo.bound_nothing(_acct):
+        return {"ok": True, "tile": tile, "rows": [], "matched": 0, "bound_nothing": True,
+                "note": "No processor account matches this filter."}
+    acct = set(_acct or ())
     tiles, _src = mo.resolve_tiles(client, org_id)
     t = next((x for x in tiles if str(x.get("tile_key")) == tile), None)
     if not t:
@@ -48256,7 +48764,7 @@ def ma_overview_drill(tile: str, period: str = "", accounts: str = "", limit: in
         pay_cols = [x.strip() for x in str(t.get("value_fields") or "").split(",") if x.strip()]
         rows, via = mo.load_unpaid_lines(client, org_id, _pvariants(p), pay_cols,
                                          sorted(acct) if acct else None)
-        rows = [r for r in rows if mo.match_all(r, t)]
+        rows = mo.rows_in_window([r for r in rows if mo.match_all(r, t)], window)
         for r in rows:
             r["months_elapsed"] = mo.months_elapsed(r.get("tx_date"))
         rows.sort(key=lambda r: (-(r.get("months_elapsed") or 0), str(r.get("tx_date") or "")))
@@ -48284,6 +48792,7 @@ def ma_overview_drill(tile: str, period: str = "", accounts: str = "", limit: in
                  .in_("period", _pvariants(p)))
             if acct:
                 q = q.in_(akey, sorted(acct))
+            q = mo._window_query(q, window)
             chunk = q.range(start, start + page - 1).execute().data or []
         except Exception as e:
             return {"ok": False, "tile": tile, "rows": [], "matched": 0,

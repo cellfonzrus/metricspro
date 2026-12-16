@@ -241,6 +241,10 @@ FACTS: dict[str, dict] = {
                   'harness_batch25_drilldown.py'),
         # SNAPSHOT — written BY HAND (§50: `--bless` silently deleted 11 of 12 facts on 2026-10-04).
         "callers": {
+            # §STOREOPS-21 (2026-12-16): the salary drill-down's panel. `account/router._salary_panel`
+            # builds the HOUSE panel shape rather than a second one, so a figure's people render in
+            # the same renderer every other drill-down uses.
+            'app/modules/account/router.py': ('_rd',),
             'app/modules/account/device_billing_drilldown.py': ('report_drilldown',),
             'app/modules/account/inventory_value_drilldown.py': ('report_drilldown',),
             'app/modules/account/liabilities_drilldown.py': ('report_drilldown',),
@@ -1715,6 +1719,9 @@ FACTS: dict[str, dict] = {
             'app/modules/closing/ops_chargebacks.py': ('_reg',),
             'app/modules/commcalc/byod_upgrade_day.py': ('_reg',),
             'app/modules/commcalc/flags.py': ('_reg',),
+            # §COMMCALC-131: the READ side. The employee's own widget printed the raw stored
+            # flag_type until 2026-12-16, so a label renamed in the one home never reached it.
+            'app/modules/core/router.py': ('_reg',),
             'app/modules/commcalc/multi_handset_day.py': ('_reg',),
             'app/modules/commcalc/portout_flags.py': ('_reg',),
             'app/modules/commcalc/router.py': ('flag_registry',),
@@ -2110,6 +2117,8 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/auto_calc.py': ('_lineage',),
             'app/modules/commcalc/carrier_owed_drilldown.py': ('_lineage',),
             'app/modules/commcalc/carrier_pay_drilldown.py': ('_lineage',),
+            # §COMMCALC-131: which table is this org's live residual / commission feed.
+            'app/modules/commcalc/watchdog_router.py': ('_lineage',),
             'app/modules/commcalc/derived_builds.py': ('_lineage',),
             'app/modules/commcalc/device_financing_drilldown.py': ('_lineage',),
             'app/modules/commcalc/dlar_sweep.py': ('_lineage',),
@@ -2177,8 +2186,14 @@ FACTS: dict[str, dict] = {
             'app/modules/account/statement_engine.py': ('_msp',),
             'app/modules/commcalc/commission_received.py': ('ma_commission_components',),
             'app/modules/commcalc/comp_trend.py': ('_msp', '_rs'),
-            'app/modules/commcalc/router.py': ('_MA_LEG_COMPONENTS', '_msp', '_msp_gp', '_msp_leg', '_msp_ma', '_rs_gp', '_rsub', 'load_store_index'),
+            # `_msp_ov` joined 2026-12-15 (§COMMCALC-129): /ma-overview-recon binds the account→store
+            # index to resolve a MARKET pick to processor accounts, and to label the account picker
+            # with each account's store. Hand-added, not blessed — the binding is the fact.
+            'app/modules/commcalc/router.py': ('_MA_LEG_COMPONENTS', '_msp', '_msp_gp', '_msp_leg', '_msp_ma', '_msp_ov', '_rs_gp', '_rsub', 'load_store_index'),
             'app/modules/commcalc/whatif.py': ('residual_subs',),
+            # §COMMCALC-129: the recon reads the one label fold (`account_display_options`), which
+            # lives in `ma_store_pnl` beside the index it dereferences.
+            'app/modules/commcalc/ma_overview.py': ('_msp',),
             'app/modules/marketing/router.py': ('_MA_COMPONENTS',),
             'app/modules/payables/engine.py': ('_msp',),
         },
@@ -2435,6 +2450,9 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/ledger_ma_sync.py': ('commission_ledger',),
             'app/modules/commcalc/onboarding_intake.py': ('CL',),
             'app/modules/commcalc/pos_report_feed.py': ('_ledger',),
+            # §COMMCALC-131: which month-of-life a commission label states, asked of the one home
+            # so no payment-type literal appears in the residual-gap sweep.
+            'app/modules/commcalc/watchdog_router.py': ('_ledger',),
             'app/modules/commcalc/router.py': ('_cled', '_month_token', 'commission_ledger'),
             'app/modules/commcalc/sale_installment_engine.py': ('month_leg_of',),
             'app/modules/payables/expected_receipts.py': ('_ledger',),
@@ -2488,6 +2506,10 @@ FACTS: dict[str, dict] = {
             'app/modules/account/device_purchases.py': ('store_market_resolver',),
             'app/modules/account/residual_subs.py': ('_cscope',),
             'app/modules/account/router.py': ('_cscope',),
+            # §COMMCALC-129: the mig-314 account→store module resolves the STORE's market so an MA
+            # account picker can carry one. It asks the canonical resolver; it answers nothing about
+            # a store→market question itself. Hand-added, not blessed.
+            'app/modules/account/ma_store_pnl.py': ('_scope',),
             'app/modules/account/statement_filter.py': ('core_scope',),
             'app/modules/asset/purchase_orders.py': ('_cscope',),
             'app/modules/asset/router.py': ('_cscope',),
@@ -2496,7 +2518,10 @@ FACTS: dict[str, dict] = {
             'app/modules/closing/router.py': ('_cscope', '_cscope_opts'),
             'app/modules/commcalc/month_focus.py': ('is_market_or_wider',),
             'app/modules/commcalc/processor_ledger.py': ('_cscope',),
-            'app/modules/commcalc/router.py': ('_core_scope', '_cscope', '_tso_omo', 'sanitize_market_label'),
+            # `_cscope_ov` / `_scope_ov` joined 2026-12-15 (§COMMCALC-129): /ma-overview-recon reads
+            # the canonical market vocabulary for its new market picker's OPTIONS, and the
+            # store→market resolver to bind a market pick to processor accounts. Hand-added.
+            'app/modules/commcalc/router.py': ('_core_scope', '_cscope', '_cscope_ov', '_scope_ov', '_tso_omo', 'sanitize_market_label'),
             'app/modules/core/onboarding.py': ('_cscope',),
             'app/modules/core/router.py': ('_cscope', '_omo', '_scope', '_tir_scope'),
             'app/modules/payables/router.py': ('_cscope',),
@@ -2562,7 +2587,10 @@ FACTS: dict[str, dict] = {
             # engine's `suppressed` column for itself, which lock (c) forbids every module but the
             # home — the same rule, and the same reason, as the second paid-line rule it bans.
             'app/modules/commcalc/pay_simulator.py': ('_pa',),
-            'app/modules/commcalc/router.py': ('_pa', '_pa_fold'),
+            # §COMMCALC-132 — the device-history findings block joined this home rather than
+            # inventing a third audience rule: an ungated block would have let anybody who can type
+            # a phone number read any rep's finding at any store.
+            'app/modules/commcalc/router.py': ('_dh_pa', '_pa', '_pa_fold'),
             'app/modules/core/router.py': ('_pa',),
         },
     },
@@ -2803,6 +2831,10 @@ FACTS: dict[str, dict] = {
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
             'app/modules/commcalc/carrier_device_money.py': ('_feed_read',),
+            # §COMMCALC-131 (owner ask 2026-12-15): the residual-gap sweep reads a tenant's WHOLE
+            # residual history, because "never paid" computed from a partial or unordered read is
+            # an accusation built on an absence the reader created.
+            'app/modules/commcalc/watchdog_router.py': ('_IncompleteRead', '_feed_read'),
             'app/modules/commcalc/installment_engine.py': ('_feed_read',),
             'app/modules/commcalc/router.py': ('_feed_read',),
             'app/modules/commcalc/trade_in_return_board.py': ('fr',),
@@ -2844,8 +2876,11 @@ FACTS: dict[str, dict] = {
         "question": 'What are the legal appeal states for money the carrier has not paid, which '
                     'transitions are allowed, and who may stamp them?',
         "homes": ('app/modules/commcalc/discrepancy_appeals.py',),
-        "index": ('15.3', '55.4'),
-        "locks": ('harness_appeal_one_machine_lock.py',),
+        "index": ('15.3', '55.4', 'COMMCALC-132'),
+        "locks": ('harness_appeal_one_machine_lock.py',
+                  # §COMMCALC-132 — the states also define WHAT IS PENDING, which spans both row
+                  # homes; that declaration lives beside them and this lock keeps it single.
+                  'harness_commission_discrepancy_appeals.py'),
         # TWO row homes, ONE machine: discrepancy_results (mig 947) and commcalc.flags (mig 1060)
         # carry byte-identical column names so `apply_appeal` patches either with no branch.
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.

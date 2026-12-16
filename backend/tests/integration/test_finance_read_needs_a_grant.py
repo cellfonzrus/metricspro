@@ -46,7 +46,8 @@ def _amp(path):
 EXCUSED = {"run_due", "health"}
 
 # Required query parameters, by handler name — see the note in `_account_gets`.
-REQUIRED_QUERY = {"get_pl_range": "?period_from=October%202026"}
+REQUIRED_QUERY = {"get_pl_range": "?period_from=October%202026",
+                  "labour_breakdown": "?period=October%202026"}
 
 
 def _account_gets():

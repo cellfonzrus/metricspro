@@ -342,8 +342,21 @@ ALLOWED_NEW = {
     #   33 call sites, deliberately, so a new endpoint cannot answer "who may read the books"
     #   differently; `harness_finance_read_needs_a_grant.py` fails the build if a route stops
     #   dereferencing it, and derives the route list from the router rather than keeping one by hand.
+    #   account/router.py +{labour_breakdown, _salary_breakdown_producer, _salary_breakdown_roster,
+    #   _salary_breakdown_code_for_key, _salary_panel, salary_drilldown_offered} 2026-12-16
+    #   (§STOREOPS-21, OWNER DIRECTIVE *"the salaries should have a brakdown if it is clicked on it
+    #   to get the full details"*). A READ-ONLY drill-down: `labour_breakdown` is a GET that books
+    #   nothing, writes nothing and derives no money — it asks `storeops/labour_cost.per_store_parts`
+    #   for the per-(store, person) ledger the PRODUCER of the figure records as it accumulates it,
+    #   so there is no second derivation to drift from the figure on screen. The helpers are its
+    #   roster read (names and rates, org-scoped), the store-key resolution (`coa` vocabulary, so an
+    #   address and a code answer alike) and the house drill panel shape. Gated by
+    #   `require_finance_access(..., keys=(report_gates.SALARY_DRILLDOWN,))`, default-closed.
+    #   Locked by harness_salary_parts_one_home.py §A–§Z (45 checks).
     AROUTER: {"device_purchases", "device_payable", "pl_single_month", "get_pl_range", "get_pl_range._run",
-              "_overview_filtered", "require_finance_access"},
+              "_overview_filtered", "require_finance_access",
+              "labour_breakdown", "_salary_breakdown_producer", "_salary_breakdown_roster",
+              "_salary_breakdown_code_for_key", "_salary_panel", "salary_drilldown_offered"},
     #   account/coa.py +{chargeback_expense_by_store, opex_off_the_sheet, opex_off_the_sheet._bump}
     #   (2026-12-09, index §ACCOUNT-03.10, OWNER RULING *"The gross profit report should read the
     #   same way the other reports read to be on the same page"*). NOTHING NEW IS DERIVED and no
@@ -651,7 +664,15 @@ MONEY_MODULE_DELTA = {
 #   `bound_nothing` with a sentence instead of a statement of zeros — the §58.10 ruling that a
 #   measured nothing is never published as $0.00. Measured live on three tenants: every filter that
 #   binds at least one store returns the same figures as main, to the cent.
-    f"{MOD}/account/statement_filter.py": ({"aggregate", "filtered_statement"},
+#   statement_filter.py {aggregate._ensure_line} 2026-12-16 (§STOREOPS-21) — THREE lines, no money.
+#   This builder makes its OWN line objects, so a flag the unfiltered statement carries is lost the
+#   moment a reader picks one store: the drill affordance would vanish under every filter. It now
+#   asks the SAME home `engine` asks (`coa.PEOPLE_DRILL_LINES`) rather than copying the flag off the
+#   input line, so the two paths cannot answer "which lines drill to people" differently. No amount,
+#   detail dollar or key is read or written by the change; `harness_pl_drill_detail.py` D3 (a
+#   one-store filter equals that store's own scope) is what caught the absence and now proves it.
+    f"{MOD}/account/statement_filter.py": ({"aggregate", "filtered_statement",
+                                            "aggregate._ensure_line"},
                                            {"unbound_spellings", "scope_snapshot",
                                             "scope_pl_totals", "store_filter_keys"}),
 }

@@ -496,6 +496,7 @@ def calc_gp_report(
     store_active_by_code: dict = None,
     opex_off_the_sheet: float = 0.0,
     pl_statements: dict = None,
+    payroll_row_names=None,
 ) -> dict:
     """
     Returns store_rows (by store) and rep_rows (by rep).
@@ -873,6 +874,22 @@ def calc_gp_report(
     # no store, and the fix for an unattributable dollar is a mapping or roster row, never code —
     # so the names are carried with the figure, because a reader cannot ask for that row without
     # knowing what the money is.
+    # ★ THE LABOUR SHARE OF THIS STORE'S EXPENSES, published so it can be DRILLED ★ (§STOREOPS-21,
+    # owner directive 2026-12-16). `exp_total` is rent and supplies and salary together; a drill-down
+    # offered on it would explain a fraction of it and call that the whole, so the salary is named on
+    # its own column — the SAME dollars, folded by the SAME one home (`totals_by_store`) over the
+    # rows the org's own payroll vocabulary names.
+    #
+    # THE VOCABULARY IS A REQUIRED ARGUMENT (directive 2026-10-30). `payroll_row_names` comes from
+    # `labour_vocabulary.resolve`, which already answers for this ORG; a caller that passes nothing
+    # gets NO salary column and a stated reason — never this file's own guess at what a tenant calls
+    # its payroll rows, which is exactly the default-with-house-words this platform has banned.
+    _payroll_names = {str(n).strip().casefold() for n in (payroll_row_names or ()) if str(n).strip()}
+    salary_by_code: dict[str, float] = (
+        _expfx.totals_by_store([e for e in expenses
+                                if str(e.get('expense_name') or '').strip().casefold()
+                                in _payroll_names])
+        if _payroll_names else {})
     exp_no_store = round(exp_by_code.get('', 0.0), 2)
     exp_no_store_by_line: dict[str, float] = {}
     for e in expenses:
@@ -1135,6 +1152,11 @@ def calc_gp_report(
             **_legs.to_public('atu', atu_legs),
             'total_rev': total_rev, 'rep_pay': rep_pay,
             'exp_total': exp_total, 'net_phone_cost': net_phone_cost,
+            # The labour share of `exp_total`, or None when the org's payroll vocabulary was not
+            # handed over — ABSENT IS NOT ZERO, and a $0.00 salary column would say this store paid
+            # nobody (§CORE-17.3i).
+            'salary_total': (round(sum(salary_by_code.get(_c, 0) for _c in exp_codes), 2)
+                             if _payroll_names else None),
             'net_profit': net_profit, 'net_excl_mdf': net_excl_mdf,
         })
 
@@ -1369,6 +1391,8 @@ def calc_gp_report(
         'total_rev': sum(r['total_rev'] for r in store_rows),
         'rep_pay': sum(r['rep_pay'] for r in store_rows),
         'exp_total': sum(r['exp_total'] for r in store_rows),
+        'salary_total': (round(sum(r.get('salary_total') or 0 for r in store_rows), 2)
+                         if _payroll_names else None),
         # OWNER-REPORTED 2026-09-12, "the numbers are totally off". `net_phone_cost` is one of the
         # four terms of `net_profit` (total_rev - rep_pay - exp_total - net_phone_cost) and it was
         # computed per store but NEVER summed into `totals`, so the summary could not be reconciled

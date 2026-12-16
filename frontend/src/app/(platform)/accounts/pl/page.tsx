@@ -12,6 +12,7 @@ import type { EntityOption } from '@/components/EntityPicker'
 import type { ExportSheet } from '@/lib/export'
 import { StalenessBanner } from '../_components/StalenessBanner'
 import ScreenLink from '@/components/ScreenLink'
+import SalaryDrillLink from '@/components/SalaryDrillLink'
 import { statementInfoSheet, statementSubtitle, type StatementMeta } from '../_components/statementExport'
 import PLRangeExport from '../_components/PLRangeExport'
 import PLPerStorePrint from '../_components/PLPerStorePrint'
@@ -180,11 +181,11 @@ function PLInner() {
           <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <tbody>
-                {['revenue', 'cogs'].map(t => <Section key={t} s={sec(t)} open={open} setOpen={setOpen} />)}
+                {['revenue', 'cogs'].map(t => <Section key={t} s={sec(t)} open={open} setOpen={setOpen} period={period} />)}
                 <TotalRow label="Gross Profit" v={st.gross_profit} strong />
-                {['opex'].map(t => <Section key={t} s={sec(t)} open={open} setOpen={setOpen} />)}
+                {['opex'].map(t => <Section key={t} s={sec(t)} open={open} setOpen={setOpen} period={period} />)}
                 <TotalRow label="Net Operating Income" v={st.net_operating_income} strong />
-                {['other'].map(t => <Section key={t} s={sec(t)} open={open} setOpen={setOpen} />)}
+                {['other'].map(t => <Section key={t} s={sec(t)} open={open} setOpen={setOpen} period={period} />)}
                 <TotalRow label="Net Income" v={st.net_income} strong accent />
               </tbody>
             </table>
@@ -209,7 +210,11 @@ function PLInner() {
   )
 }
 
-function Section({ s, open, setOpen }: { s: any; open: Record<string, boolean>; setOpen: any }) {
+// `period` is threaded down for the people-drill (§STOREOPS-21): a labour line's figure, and each
+// store row under it, opens the people it is made of. WHICH lines drill is the SERVER's answer
+// (`people_drill`, stamped from `coa.PEOPLE_DRILL_LINES`) — this page holds no idea of its own about
+// which figure is a salary.
+function Section({ s, open, setOpen, period }: { s: any; open: Record<string, boolean>; setOpen: any; period: string }) {
   if (!s) return null
   return (
     <>
@@ -259,12 +264,22 @@ function Section({ s, open, setOpen }: { s: any; open: Record<string, boolean>; 
                   </div>
                 )}
               </td>
-              <td style={{ padding: '7px 16px', textAlign: 'right', fontSize: 13, color: l.amount ? 'var(--text)' : 'var(--text3)' }}>{l.amount ? fmt(l.amount) : '—'}</td>
+              <td style={{ padding: '7px 16px', textAlign: 'right', fontSize: 13, color: l.amount ? 'var(--text)' : 'var(--text3)' }}>
+                {l.amount
+                  ? (l.people_drill
+                      ? <SalaryDrillLink period={period} label={l.label}>{fmt(l.amount)}</SalaryDrillLink>
+                      : fmt(l.amount))
+                  : '—'}
+              </td>
             </tr>
             {hasDetail && open[k] && Object.entries(l.detail).map(([dl, dv]: any) => (
               <tr key={k + ':' + dl} style={{ background: 'var(--c-bg-fafbfc)' }}>
                 <td style={{ padding: '4px 16px 4px 40px', fontSize: 12, color: 'var(--text2)' }}>↳ {dl}</td>
-                <td style={{ padding: '4px 16px', textAlign: 'right', fontSize: 12, color: 'var(--text2)' }}>{fmt(dv)}</td>
+                <td style={{ padding: '4px 16px', textAlign: 'right', fontSize: 12, color: 'var(--text2)' }}>
+                  {l.people_drill
+                    ? <SalaryDrillLink period={period} store={String(dl)} label={`${l.label} · ${dl}`}>{fmt(dv)}</SalaryDrillLink>
+                    : fmt(dv)}
+                </td>
               </tr>
             ))}
           </>
