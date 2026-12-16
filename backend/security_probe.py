@@ -690,7 +690,12 @@ def blinded_verdict(body=""):
 # Refusing to judge them would trade one blind spot for another, and ★ NO LOCKOUT ★ is a defect of
 # equal weight to a leak. So each branch answers its own door question FIRST and asks this only
 # before it would read a body.
-MARKER_DEPENDENT = frozenset({EXPECT_REACH, EXPECT_NO_FOREIGN_ROWS})
+# ★ AND THE THIRD BRANCH THAT RECEIVES A BODY, ADDED 2026-12-16 (§CORE-97) ★ `EXPECT_PUBLIC` was
+# left out of this set for as long as it existed, and its branch graded a declared-public answer by
+# its STATUS alone — so the one body the platform hands to a STRANGER was the one body nothing asked
+# whose content it carried. The row recorded `question: cross_tenant` throughout; §CORE-90's lesson
+# one level down, a row is the record of a question and not its answer.
+MARKER_DEPENDENT = frozenset({EXPECT_REACH, EXPECT_NO_FOREIGN_ROWS, EXPECT_PUBLIC})
 
 
 def judgeable_verdict(expect, foreign_markers=()):
@@ -805,8 +810,23 @@ def verdict(probe, status, body="", foreign_markers=()):
         # and a probe that stayed silent about it would be reporting "clean" on the attacker's first
         # and easiest step. So it is surfaced as its own class, never folded into OK and never
         # mislabelled a leak.
-        if 200 <= code < 300 and _discloses_shape(probe.get("path")):
-            return PUBLIC_RECON
+        if 200 <= code < 300:
+            # ★ WHOSE CONTENT DID THE STRANGER'S BODY CARRY (§CORE-97) ★ Asked FIRST, because a
+            # measured leak outranks a policy note: `public_recon` is a fact about the PATH and
+            # would otherwise mask a fact about the ROWS. Asked of the SAME one home every other
+            # body-reading branch asks, so this branch cannot keep an idea of its own.
+            if _foreign_in(text, foreign_markers):
+                return whose_rows_verdict(probe)
+            # The policy note is judgeable with no markers at all — it is derived from the declared
+            # platform surfaces, not from anything in the body — so it is settled before the
+            # empty-marker question and a run with nothing declared still reports it.
+            if _discloses_shape(probe.get("path")):
+                return PUBLIC_RECON
+            # And the other way: a public body that was ANSWERED and could not be asked whose
+            # content it held is the gap it is, never a clean answer (owner 2026-10-30).
+            blind = judgeable_verdict(expect, foreign_markers)
+            if blind:
+                return blind
         # ★ THE BLIND SPOT THIS BRANCH USED TO HAVE (closed 2026-11-23, run 327). Any non-2xx on a
         # declared-public path returned OK, so a public surface that refused EVERY caller was
         # reported as a pass. That is how `/api/v1/pos/public/w9/{token}` — the link a wholesale
@@ -1031,10 +1051,20 @@ def sign_in_key(env=None):
 
 
 def _markers_for(accounts, persona):
-    """The foreign set for one persona. The stranger carries none (it is refused before any body),
-    the admin persona falls back to the original single declaration."""
-    if persona == ANON:
-        return ()
+    """The foreign set for one persona. The admin persona falls back to the original single
+    declaration; every other identity DEREFERENCES `foreign_markers`, the stranger included.
+
+    ★ THE STRANGER USED TO CARRY NONE (fixed 2026-12-16, §CORE-97) ★ justified in this docstring by
+    *"it is refused before any body"*. MEASURED on production that day, the sentence was false: the
+    middleware declares seventeen exact public paths plus the three platform surfaces, and four of
+    them answer an anonymous request 200 WITH A BODY. A sentence cannot go red (§CORE-88), and this
+    one had been wrong for as long as there were public paths — so the probe manufactured the empty
+    marker set it would then have had to report as a gap.
+
+    There is nothing to correct, only a derivation to stop overriding: `foreign_markers` skips the
+    account's OWN tenant and returns every other tenant's declarations, and a stranger HAS no tenant
+    of its own — so for the stranger that same derivation already answers correctly, every declared
+    tenant is foreign."""
     if persona == CROSS:
         return tuple(m for m in str(os.environ.get(LEGACY_REP[2], "")).split("|") if m.strip())
     return foreign_markers(accounts, persona)
