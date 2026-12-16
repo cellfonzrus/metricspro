@@ -5,7 +5,11 @@
 
 WHAT A SALES LEAK IS, AND WHY IT WAS ON THE WRONG SCREEN. `commcalc/sales_recon.sync_recon_flags`
 writes flag_type 'sales_leak' (severity critical) for a sale that IS in the daily B2B feed and is
-MISSING from the monthly statement — money the carrier has not paid us yet. The row carries the rep
+MISSING from the month-end sales file. CORRECTED 2026-12-16: this line used to end "money the carrier
+has not paid us yet", which the next paragraph of this same docstring already contradicted — the
+comparison is between two of OUR OWN feeds and no carrier commission feed is read. That half-sentence
+is what the 2026-12-15 rename believed, which is why the finding spent a day in the commission queue;
+OWNER DIRECTIVE 2026-12-16 moved it to its own `sales_record` area. The row carries the rep
 who made the sale because that is how the sale is identified, NOT because the rep did anything. On
 their own dashboard it read as a red critical mark against them for a reconciliation gap between two
 of OUR OWN feeds, about which they can do exactly nothing.
