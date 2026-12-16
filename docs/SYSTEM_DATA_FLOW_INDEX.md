@@ -71291,6 +71291,15 @@ Cross-tenant tests: `tests/unit/test_every_tenant_declares_its_own_upgrade_vocab
 shapes including one that declares nothing and one that declares half) and
 `tests/unit/test_never_paid_months_is_checked_before_it_is_claimed.py` (13).
 
+**The SWEEP's own test moved with the ruling.**
+`tests/integration/test_a_residual_flag_says_when_the_feed_cannot_answer.py` (§COMMCALC-131) pinned
+the OLD rule by name — *"an ended line explains its own missing residual"* — over a fixture line
+paid its month-1 activation bounty and then ported out. Under the ruling that line is now RAISED, and
+the test asserts the ruling instead: the finding is present, `raised_by_ever_live` is `True`, the end
+date still supplies the sentence and `explained_by_end_date` is still counted. A behaviour test that
+encodes a superseded rule is updated to the new rule by NAME, never weakened to pass — the same
+treatment the two `harness_residual_gap.py` checks got.
+
 ### §COMMCALC-133.11 What was NOT built, and why
 
 - **No new page.** The owner asked for these *"in comm discrepancies dashboard"*, so they are

@@ -154,6 +154,7 @@ from app.modules.commcalc import ma_class_wiring
 from app.modules.commcalc import accessory_definition
 from app.modules.commcalc import expected_commission
 from app.modules.commcalc import device_history
+from app.modules.commcalc import residual_gap        # the one home for the two residual verdicts, their rule params and their pattern evidence (index §COMMCALC-131/133)
 from app.modules.commcalc import product_pay_vs_event as _ppe   # 2026-12-16 — what the carrier PAID for a product beside what we SOLD of it, at period grain (index §COMMCALC-133; pure)
 from app.modules.commcalc import never_paid_months as _npm      # 2026-12-16 — the months 2..7 the carrier never paid, the portal check-off and the priced claim (index §COMMCALC-133; pure)
 from app.modules.commcalc import claim_export_layout as _cxl    # 2026-12-16 — the carrier's OWN claim-file columns, as commcalc.column_mapping rows (index §COMMCALC-133; pure)
@@ -58733,7 +58734,7 @@ def never_paid_months_report(period: str = "", store: str = "", rep: str = "",
     """
     _require_carrier_view(authorization, org_id, "commission_discrepancy")
     client = sb()
-    p = str(period or "").strip() or _period_wd_now()
+    p = str(period or "").strip() or _wd_period_now()
     rows, meta = _never_paid_rows(client, org_id, p)
     if store:
         want = str(store).strip().lower()
@@ -58827,7 +58828,7 @@ def set_line_payment_verification(payload: dict, org_id: str = ORG_ID,
     line_key = str((payload or {}).get("line_key") or "").strip()
     if not line_key:
         raise HTTPException(400, "line_key is required — a check has to be about a line")
-    as_of = str((payload or {}).get("as_of_period") or "").strip() or _period_wd_now()
+    as_of = str((payload or {}).get("as_of_period") or "").strip() or _wd_period_now()
     row = {
         "org_id": org_id,
         "line_key": line_key,

@@ -100,8 +100,18 @@ def test_the_per_number_tenant_gets_both_verdicts_from_its_own_feed(client):
     assert found["5550001"]["flag_type"] == RG.V_STOPPED
     assert found["5550003"]["flag_type"] == RG.V_NEVER
     assert "5550002" not in found, "a line still being paid is not a finding"
-    assert "5550004" not in found, "an ended line explains its own missing residual"
+    # OWNER DIRECTIVE 2026-12-16 — "If any line is active at any point both residual is due and
+    # commission is due as per laid out in the expected commision structure". 5550004 was paid its
+    # month-1 activation bounty and then ported out, and until that ruling the port-out date
+    # EXPLAINED the missing residual and suppressed the finding. An end date cannot be put on a line
+    # that never existed, so it is now evidence the line RAN: the months it ran are owed, and the
+    # sweep raises it. The sentence is still produced and still counted — the end date remains the
+    # reason the residual stopped — it just no longer cancels the claim.
+    assert "5550004" in found, "a line that ended still earned what it ran for (ruling 2026-12-16)"
+    assert found["5550004"]["raised_by_ever_live"] is True
+    assert "end date" in str(found["5550004"]["line_live_sentence"]).lower()
     assert summary["explained_by_end_date"] == 1
+    assert summary["widened_by_ever_live"] >= 1
     assert meta["residual_rows"] == 13 and meta["truncated"] is False
 
 
