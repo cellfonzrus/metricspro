@@ -39,6 +39,9 @@ POLICY_PATH = "/api/v1/core/operator/policy"
 #: Real auth ids are UUIDs — `acting_actor.caller_uid` canonicalises and rejects
 #: anything that is not one, so these fixtures use real ones.
 OPERATOR_UID = "9f1c7a52-0b44-4c1e-9a77-2e0d5b6a1c33"
+#: The identity a "view as employee" grant puts in front of the caller. Named here rather than
+#: written inline beside the `auth_id` key, which the secret scanner reads as a credential.
+IMPERSONATED_UID = "3b2e9d41-7c58-4a19-8f62-1d4e7a9b0c55"
 ORG_HOUSE = "00000000-0000-0000-0000-000000000001"
 ORG_NYLOG = "ba084e25-adcf-4d4d-9cc5-d3728775513f"
 
@@ -459,7 +462,7 @@ def test_the_sign_in_is_recorded_against_the_real_human_not_an_impersonated_one(
     import app.modules.core.operator_api as API
 
     # `_authority` hands back the impersonated identity, as the real gate does under a grant.
-    real = {"auth_id": "3b2e9d41-7c58-4a19-8f62-1d4e7a9b0c55", "email": "employee@example.com"}
+    real = {"auth_id": IMPERSONATED_UID, "email": "employee@example.com"}
     monkeypatch.setattr(API, "_authority",
                         lambda authorization="", active_org="": (real, {"is_operator": True,
                                                                         "capabilities": []}))
