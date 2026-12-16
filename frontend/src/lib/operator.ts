@@ -84,3 +84,41 @@ export function countdown(seconds: number): string {
   const m = Math.floor(seconds / 60), s = seconds % 60
   return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`
 }
+
+// ── THE CONSOLE'S OWN DOOR (index §CORE-93, owner directive 2026-12-16) ─────────────────────────
+// "a super admin dashboard with its own login rather than a part of main functioning platform".
+//
+// The console has had its own SHELL since 2026-09-05; this is its own LOGIN. Being signed into the
+// tenant application no longer opens it once the owner turns the requirement on — the operator proves
+// their password again, at this door, and that act is recorded.
+export type ConsoleSession = {
+  /** Has the owner turned the requirement on? While false the console opens as it always has. */
+  required: boolean
+  state: 'active' | 'expired' | 'ended' | 'none'
+  open: boolean
+  expires_at: string | null
+  started_at: string | null
+  verdict: { required: boolean; allowed: boolean; code: string; message: string }
+  session_minutes: number
+}
+
+export function loadConsoleSession(): Promise<ConsoleSession> {
+  return api('/api/v1/core/operator/console/session') as Promise<ConsoleSession>
+}
+
+/**
+ * Open a console session. `token` is a freshly minted proof from `mintProofToken` — the password
+ * itself never reaches this platform's server, and the server re-verifies the token and checks it
+ * belongs to the caller before the door opens.
+ */
+export function consoleSignIn(token: string, minutes?: number): Promise<{ ok: boolean; session: ConsoleSession }> {
+  return api('/api/v1/core/operator/console/sign-in', {
+    method: 'POST',
+    body: JSON.stringify(minutes ? { token, minutes } : { token }),
+  }) as Promise<{ ok: boolean; session: ConsoleSession }>
+}
+
+/** Leave the console. Does NOT sign the person out of the tenant application: two doors. */
+export function consoleSignOut(): Promise<{ ok: boolean; session: ConsoleSession }> {
+  return api('/api/v1/core/operator/console/sign-out', { method: 'POST' }) as Promise<{ ok: boolean; session: ConsoleSession }>
+}

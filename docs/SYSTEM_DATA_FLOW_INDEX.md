@@ -314,6 +314,7 @@ Primary code homes:
 | CORE-89 | **Vendor payables is the company's money, so it asks the company's money permission** | The OWNER's decision of 2026-12-15, answering a card put to him by access-probe run 350: the finance permission he ruled on for the books on 2026-12-13 (§CORE-80) **also covers vendor payables** — gate all 21 operations, admin-only until a role is ticked. **WHAT WAS MEASURED FIRST**, on production the same day: all 21 payables operations — 14 reads, 7 writes — took no `authorization` parameter and carried no `Depends(...)`, and the module shipped **no gate vocabulary at all** (`require_`, `Header(` and `authorization` occur in none of its 16 files; it mounts a bare `APIRouter()`). Its own docstring said *"GETs are open for easy curl verification"* and *"The only mutating endpoint is POST /rebuild"* — the first a decision nobody revisited as the module grew to serve the cash calendar, the forecast and what the carrier owes by date; the second simply stale, there are SEVEN, including the receipt-source and settings rows that decide what money is expected and when. A stranger got 401 and a confined employee 403 on all 14 reads, so the exposed population was the tenant's signed-in NON-confined logins — the population §CORE-80 measured at 24 active non-admin logins across four tenants for the books. ★ **WHY §CORE-80's OWN SWEEP COULD NOT HAVE REACHED IT, and it generalises** ★: that change REPLACED `require_org`, which checks an org id is non-empty and authorizes nobody — and there was no `require_org` here to replace. **A sweep that upgrades a weak gate is blind to a module that has none; look for the ABSENCE, not only for the weak version.** **ONE GATE, NOT 21 CALLS**: `payables/router.py` dereferences `account/report_gates.require_finance_dependency()` on its `APIRouter` — the same mechanism the royalty / cost-centre router already uses, extended rather than copied — so reads, writes and a route written tomorrow all inherit it, and the dependency stands down on a declared-public path (§CORE-70's lockout class; no payables path is public and none is a cron entrypoint, both measured, so it never fires here). **THE CLIENT MIRROR** is `commcalc/_components/FinanceSurfaceGate.tsx`, wrapping Vendor Payables and the Cash Calendar from OUTSIDE their bodies so hook order never changes; it dereferences the shared `FINANCE_GRANTS` + `hasAnyDataGrant` and imports the accounts group's `RestrictedReport` rather than drawing a second lock note, so a key added to finance opens these pages with no edit. **THE PIN DOES NOT MOVE, AND THE LEDGER SAYS WHY**: `route_authority_coverage`'s sweep asks the vocabulary-free question of HANDLER bodies and cannot see a router-level dependency, exactly as `account`'s own remainder says of itself — so payables stays 7/14 rather than being lowered to a figure that sweep did not measure, and the row names the lock that CAN read the fix. **§CORE-88's first real use caught its own author**: the `REASON_REFERENCES` entry written that morning said this row named the ruling as *"the open question itself"*; the owner answered it hours later, the sentence stopped being true, and the staleness check went red on it. Locks: `tests/integration/test_payables_reads_need_a_finance_grant.py` (51, of which 35 were red before the code — route list DERIVED from the router, both directions, every tenant shape, an untickable scope, an unticked grant, an unresolvable caller, and the writes) · `harness_router_gate_dereference.py` §A (the new gate DECLARED, compared both ways) · `harness_finance_read_needs_a_grant.py` (unchanged and still green, so the books' own gate did not move). No migration, no money moved, no schema change. |
 | CORE-90 | **Signing in is not qualifying — the cross-tenant persona needs an admin of a tenant** | The access probe's `cross_tenant` persona (§CORE-42) had reported `skipped` on every run since 2026-11-12. On 2026-12-15 its credentials were configured at last and it ran, and the run reported `measured: True` for the first time in the probe's history — on a question the account cannot ask. The account is a full admin of the HOUSE org, and `/api/v1/core/me` answers `user.super_admin: true` for it, because the server's own gate counts a house-org admin as platform authority by the bootstrap rung (`core/router._platform_admin_rungs`, §38.6). Reproduced by hand: `GET /api/v1/core/export-event`, a super-admin-only read, answered that account **200** while a confined rep got **403**. Anything a platform admin reaches in another tenant is correct by design, and anything it is refused is a lockout rather than a boundary — so a clean cross-tenant verdict from it is a FALSE REASSURANCE. The §CORE-53 class in a new direction: there an empty marker set read as clean, here HOLDING A CREDENTIAL read as having asked. Two halves to the fix, because `coverage` had its own copy of the mistake: the standing is now asked of the server's own identity payload before a single request is sent on that persona's behalf, and a persona that SENT nothing no longer reads as having run. The tenant boundary itself held under test: as that admin, a typed `?org_id=` and a foreign `x-active-org` both returned the byte-identical store list. |
 | CORE-91 | **A narrowed report says so on the screen, not only in the exported file** | OWNER ASK 2026-12-15, following his own question of the same afternoon: *"doe sit mean that selecting kashif automatically selected his home store, if that is case then it should not be"*. ★ **IT DID NOT, AND MEASURING SAID SO** ★ — nothing couples a rep pick to a store (`StandardFilterBar` writes only `{ reps }`, `emptyStandardFilter()` starts with no store, and the only writer of stores-from-a-pick is §CORE-86's Manager control, merged the following morning). The store was a SECOND, SEPARATE pick carried over, and it genuinely narrowed: run read-only against production, that rep ALONE reads **30 activations across three stores** (509 Nostrand Ave · 1115 Liberty Ave · 3565 Broadway) where the rep AND the store read **4**. **A rep is not pinned to one store** — the same fact §COMMCALC-121 settled for a plan's store span, asked here of a report's filters. **THE DEFECT THE QUESTION EXPOSED** is one surface earlier than §CORE-85's: the exported FILE now states what produced it, while the SCREEN stated only a DATE narrowing in words and left market, store, person and manager as counts inside dropdowns — so a reader can look at four activations, not notice two pickers are ticked, and take the figure for the month's. **The three states §CORE-85 keeps apart belong to the file**, where a reader has no pickers beside them; on screen the absence of the line and the absence of a tick say the same thing in one glance, so an unnarrowed report says nothing rather than carrying a permanent "Filters: none" that teaches readers to skip the one line that matters. **NOTHING IS RE-DERIVED**: both frames read `describeStandardFilters`, the one home the export footer is built from, so the screen and the file name the same narrowing by construction and a dimension added to the value shape reaches both or neither — only the RENDERING differs (markup in the browser, a bounded sentence server-side, because a file may not assert about itself what only the browser has said). **EACH SURFACE NAMES WHAT IT OWNS**: 18 pages render `<StandardFilterBar>` AND `<ReportShell>` over one value, so the shell names only its own month, day range, pickers and typed clauses (a clause by its column, its operator AND its value — "Amount 100" is three filters depending on the operator) while the FILE still carries the union, having no bar beside it to read. Announced with `role="status"` + `aria-live`, and the shell's own rep/store pickers gained the accessible names they never had. Locked by `harness_export_states_its_filters.py` §(i) — the roster of frames is DERIVED from the accessible name and held EQUAL to a named set, so a third narrowing frame cannot appear silently — proven red four ways. Tests: 14, red before the change. No migration, no money, no permission, no new route. |
+| CORE-93 | **The operator console has a door of its own** | OWNER DIRECTIVE 2026-12-16, asked while reviewing who holds platform authority: *"may be be built a super admin dashboard with its own login rather than a part of main functioning platform and a link from there to log in to whichever tenant is required"*. ★ **MOST OF IT WAS ALREADY BUILT, ON HIS OWN EARLIER DIRECTIVE** ★ — the console that replaces the tenant chrome entirely, its tenant directory and the audited, reason-required, time-boxed link into each company have existed since migration 980 (§22, 2026-09-05). What never existed is the DOOR: being signed into the company application opened the console by typing its address. **And the separation was never cut over** — measured live 2026-12-16, `core.platform_operator_policy` has not changed since the day it was seeded (`legacy_membership_flag_honored: true`, `enforce_scoped_roles: false`, `require_entry_session: false`), so the console was a different-looking window onto the same authority; and **8 active house-org admins hold platform authority, 7 of them only through the bootstrap rung** (§CORE-92, not duplicated here — this builds on it). What makes a re-authentication provable without the password ever reaching this server, why `amr` and not `iat` (a rotated refresh token mints a fresh `iat` with nobody typing anything), why decoding a claim before the provider has validated the token proves nothing, which THREE places were separately proving a password — one of them on the LIVE client, re-issuing the session as a side effect of checking it — and what guarantees that turning this requirement on is never the thing that makes turning it off impossible. |
 | STOREOPS-21 | **A salary figure names the people in it, and only a granted reader may open it** | OWNER 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows 6884 … the salaries should have a brakdown if it is clicked on it to get the full details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the loest level, only admin can drill down, the others do not even have the option to click so they feel they are missing out - it shoulud not give them a message that they are not allowed - gate them out as defualt but add option in roles to change"*. "What makes up this store's salary", who may ask it, and the two facts the figure was hiding — hours costed at nothing, and a store no manager covers. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
@@ -28504,6 +28505,7 @@ status word rather than a blank that reads as nil.
 | CORE-90 | core |
 | CORE-91 | core, commcalc |
 | STOREOPS-21 | storeops, account, commcalc |
+| CORE-93 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -70998,3 +71000,119 @@ filters     {}           — the builder defaults to this month and the two befo
 `role_scopes: ["market","region","regional","all"]` already bounds WHO may receive it, resolved from
 the `roles.permissions.scope` vocabulary — the same declaration and resolver the daily fraud report
 uses, and the reason there is no typed recipient list anywhere in the entry.
+
+## §CORE-93 THE OPERATOR CONSOLE HAS A DOOR OF ITS OWN (owner directive 2026-12-16)
+
+OWNER DIRECTIVE 2026-12-16, asked while reviewing who holds platform authority:
+*"Who are the 8 admins and all of them except me should be assigned tenant level admin access not
+platform wide , need to fix this , may be be built a super admin dashboard with its own login rather
+than a part of main functioning platform and a link from there to log in to whichever tenant is
+required"*.
+
+### §CORE-93.1 The duplicate check — most of this was already built
+
+Searched the index for super-admin / console / tenant switch / login / step-up / re-auth before a line
+was written. **The dashboard, the tenant list and the link into each company have existed since
+migration 980** (§22, owner directive 2026-09-05) and the platform-only screens since §38. Nothing here
+builds a second console, a second tenant directory or a second audit chain:
+
+| Already there | Where | What this did with it |
+|---|---|---|
+| The console shell that replaces the tenant chrome entirely | `(operator)/operator/layout.tsx` | EXTENDED — the door renders in front of it. |
+| The audited way INTO a company (reason, time box, banner, hash-chained record) | `operator.entry_decision`, `POST /core/operator/enter` | UNTOUCHED. That is "log in to whichever tenant is required", and it already worked. |
+| "May this operator act as another company without a record" | `operator.entry_requirement_decision` (mig 985) | The SIBLING question. `console_requirement_decision` is deliberately its twin — same shape, same vocabulary, same fail-closed posture. |
+| "Is this session row live" | `operator.session_state` | REUSED verbatim. An unparseable expiry is EXPIRED for both. |
+| The tamper-evident audit chain | `operator.audit_row`, `operator_api._write_action` | REUSED. The sign-in and every refusal are recorded there, not in a second ledger. |
+| "Prove this password without disturbing the live session" | inlined in `auth-context.unlockClockPunch` | FACTORED into `lib/reauth.mintProofToken` and all callers rewired — see §CORE-93.4. |
+
+**What was genuinely missing is the DOOR.** Being signed into the tenant application opened the console
+by typing its address. Measured live on 2026-12-16: `core.platform_operator_policy` has not changed
+since 2026-09-05 — `legacy_membership_flag_honored: true`, `enforce_scoped_roles: false`,
+`require_entry_session: false` — so the separation model shipped in migration 980 was never cut over,
+and the console was a different-looking window onto the same authority. Also measured: **8 active
+`admin` rows in the house org**, 7 of them holding platform authority only through the bootstrap rung
+(§CORE-92 / PR #942 — that half is NOT duplicated here and this builds on top of it).
+
+### §CORE-93.2 What ships, and what it refuses
+
+`core.operator_console_session` (mig **1166**) is one row per sign-in at the console's own door, keyed
+by auth id and belonging to **no organisation** — an operator's authority is not a property of any
+company, so neither is their sign-in. `require_console_session` (same migration, same policy row,
+**default false, flip COMMENTED OUT**) makes an open session a precondition.
+
+Two pure decisions in the existing one home, `app/modules/core/operator.py`:
+
+- `console_requirement_decision(*, policy, session, session_lookup_failed, path, now)` →
+  `{required, allowed, code, message}`. Off ⇒ allowed before anything is read. On ⇒ no / expired /
+  ended / unreadable each refused **with its own sentence**, because "expired" and "never signed in"
+  ask the person for different things (the §COMMCALC-74 lesson).
+- `console_signin_decision(*, authority, recent_failures, minutes, policy, now)` — who may open one,
+  for how long (clamped into `[CONSOLE_MIN_MINUTES, CONSOLE_MAX_MINUTES]`, so a console session is
+  never unbounded), and how often they may try. **Rate limiting is decided here, not in the route**,
+  so every caller of the door inherits it and a second door cannot be built without one.
+
+### §CORE-93.3 The password never reaches this server
+
+`console_proof_decision(*, claims, now, max_age_seconds)` asks whether the human behind the token
+authenticated **just now**. The browser re-authenticates with the identity provider directly, so the
+credential never reaches this application; the provider's token then carries the proof and the server
+reads it from a token whose signature the provider itself has just validated.
+
+- **`amr`, not `iat`.** A rotated refresh token mints a brand-new `iat` without anybody typing
+  anything, so freshness of the TOKEN is not freshness of the HUMAN. `amr` names the method and the
+  moment and survives a refresh unchanged.
+- **Verify, then read.** `operator_api._console_claims` decodes but never validates; validation is
+  `_real_uid_from_token`'s job and has already happened in `_authority`. Decoding first would let
+  anyone mint their own proof. §G of the lock asserts the ordering, reading CODE and not the docstring
+  that explains it.
+- **A token proves only its own human.** A handed-over proof token must resolve to the same caller, or
+  the door is an IDOR wearing a re-authentication's clothes.
+- Absent or unparseable claims are **refused, never guessed**.
+
+### §CORE-93.4 The siblings — one home for proving a password
+
+The §E sweep of this change's own lock found **three** places doing this, and all three are rewired in
+the same PR rather than left beside the new home:
+
+| Site | What it was | Now |
+|---|---|---|
+| `lib/auth-context.unlockClockPunch` | the original inlined throwaway-client dance | dereferences `mintProofToken` |
+| `app/portal/page.tsx` (manager override) | a THIRD copy of the same four flags | dereferences `mintProofToken` |
+| `components/pos/RegisterLock.tsx` | re-verified on the **LIVE** client, re-issuing the session as a side effect of checking a password | dereferences `mintProofToken` |
+
+A security primitive with several copies is one `persistSession` flag away from signing the person out
+of their own session, and only one copy would ever be fixed. The allowlist of files that may call
+`signInWithPassword` at all is explicit, with a reason per entry.
+
+### §CORE-93.5 No lockout — the property that matters most
+
+This is the owner's own account on a live platform, and the requirement is access-cutting.
+
+- **Default OFF.** The lock proves every input combination is allowed while the switch is off — the
+  state production is in, so the day this ships nothing changes.
+- **The kill switch is exempt in every state**, including an unreadable ledger:
+  `CONSOLE_EXEMPT_PREFIXES` holds the door, the session read, identity and
+  `/api/v1/core/operator/policy`. Turning this on must never be what makes turning it off impossible.
+- **The browser half of the same promise**: the shell exempts the screen that actually POSTs the
+  policy. That path is **measured against the page that posts it**, not a guessed `/operator/policy` —
+  a lock anchored on a name that matches no screen passes vacuously (§CORE-53).
+- **One gate, not N.** Enforcement is a single router-level `Depends`, so a route added later inherits
+  it. §CORE-75 and §CORE-88 are the same lesson twice: a control each route must remember is a control
+  the next route forgets.
+
+### §CORE-93.6 Registered
+
+| Kind | What | Where |
+|---|---|---|
+| Table | `core.operator_console_session` (mig 1166, `service_role` granted in the same file) | the sign-in record |
+| Config | `platform_operator_policy.require_console_session` / `console_session_minutes` / `console_max_attempts` / `console_attempt_window_minutes` (mig 1166) | RULE TWO, defaults mirror `POLICY_DEFAULTS` |
+| Endpoint | `GET /core/operator/console/session` | is a session open, and is one required |
+| Endpoint | `POST /core/operator/console/sign-in` | the door |
+| Endpoint | `POST /core/operator/console/sign-out` | leaves the console, not the tenant application |
+| Functions | `operator.console_requirement_decision` / `console_signin_decision` / `console_proof_decision` / `is_console_exempt`; `operator_api._require_console_session` / `_console_claims` / `_console_session_row` / `_console_recent_failures` / `_uid_of_token` | |
+| Browser | `lib/reauth.mintProofToken` (the one home); `lib/operator.loadConsoleSession` / `consoleSignIn` / `consoleSignOut`; `(operator)/operator/ConsoleDoor.tsx` | |
+| Lock | `backend/harness_operator_console_door.py` — 84 checks, 8 negative controls, proven red three ways | §A default-off · §B kill switch · §C it bites · §D one gate · §E one re-auth home · §F no credential · §G verify-then-read · §H RULE TWO · §I controls |
+| Tests | `tests/unit/test_the_console_has_a_door_of_its_own.py` (59) · `tests/integration/test_the_console_door_is_wired.py` (28, red first, 6 of them re-proved red by disarming the dependency) | |
+
+**No money moved, no tenant data touched.** Migration 1166 is additive and is surfaced for the owner's
+approval before applying, like every schema change here.
