@@ -7,8 +7,10 @@ import { atLeast, scopeOf } from '@/lib/scope'
 import { getExecMtd, getExecMtdTargets, getFilterOptions, type ExecRow } from '@/api/reports'
 import { money, count } from '@/lib/format'
 import { monthOf } from '@/lib/daterange'
+import { capRows, moreLabel } from '@/lib/row-cap'
 import { boxDeclarationFitsNothing, boxValue, boxesAreDeclared, targetCell } from '@/lib/summary-targets'
 import { Screen, Loading, ErrorView, EmptyState, Body } from '@/components/ui'
+import { ShowAll } from '@/components/ShowAll'
 import { BarRow, Kpi, KpiGrid, SectionTitle, StatRow } from '@/components/dash'
 import { FilterBar, defaultFilter, type FilterState } from '@/components/FilterBar'
 import { colors, spacing } from '@/theme'
@@ -29,6 +31,9 @@ export default function ExecMtdScreen() {
   const { me } = useAuth()
   const allowed = atLeast(scopeOf(me), 'market')
   const [filter, setFilter] = useState<FilterState>(() => defaultFilter('month'))
+  // Both lists open on their own: a reader who wants every rep does not also want every store.
+  const [allStores, setAllStores] = useState(false)
+  const [allReps, setAllReps] = useState(false)
   const period = monthOf(filter.range.to)
 
   const opts = useQuery({ queryKey: ['filter-options'], queryFn: getFilterOptions, enabled: allowed })
@@ -78,12 +83,18 @@ export default function ExecMtdScreen() {
     ].filter((x): x is string => !!x)
     return parts.length ? parts.join('  ·  ') : undefined
   }
-  const stores = (q.data?.by_location?.rows || []).slice()
-    .sort((a, b) => (Number(b.total_activation) || 0) - (Number(a.total_activation) || 0)).slice(0, 8)
-  const reps = (q.data?.by_employee?.rows || []).slice()
-    .sort((a, b) => (Number(b.total_activation) || 0) - (Number(a.total_activation) || 0)).slice(0, 8)
-  const maxStore = Math.max(1, ...stores.map((r) => Number(r.total_activation) || 0))
-  const maxRep = Math.max(1, ...reps.map((r) => Number(r.total_activation) || 0))
+  // Sorted whole, THEN cut — so "the top 8" is the top of every row the server sent, and opening the
+  // list adds the rest in the same order rather than re-ordering what was already on screen.
+  const byActivations = (rows: ExecRow[] | undefined) => (rows || []).slice()
+    .sort((a, b) => (Number(b.total_activation) || 0) - (Number(a.total_activation) || 0))
+  const storeCap = capRows(byActivations(q.data?.by_location?.rows), 8, allStores)
+  const repCap = capRows(byActivations(q.data?.by_employee?.rows), 8, allReps)
+  const stores = storeCap.shown
+  const reps = repCap.shown
+  // The bar is scaled against the LIST's leader, not the visible slice's, so a row's bar does not
+  // change length when the list is opened.
+  const maxStore = Math.max(1, ...byActivations(q.data?.by_location?.rows).map((r) => Number(r.total_activation) || 0))
+  const maxRep = Math.max(1, ...byActivations(q.data?.by_employee?.rows).map((r) => Number(r.total_activation) || 0))
 
   return (
     <Screen>
@@ -142,21 +153,29 @@ export default function ExecMtdScreen() {
               </>
             )}
 
-            <SectionTitle>Top stores · activations</SectionTitle>
+            <SectionTitle>
+              {storeCap.capped ? `Top ${stores.length} of ${storeCap.total} stores · activations`
+                : `Stores · activations (${storeCap.total})`}
+            </SectionTitle>
             {stores.length === 0 ? <Body dim>No store activity for this filter.</Body> :
               stores.map((r, i) => (
                 <BarRow key={i} label={rowLabel(r)} value={Number(r.total_activation) || 0}
                   valueText={count(r.total_activation)} max={maxStore} tone="info"
                   right={rightOf('store', r)} />
               ))}
+            <ShowAll label={moreLabel(storeCap, 'stores')} onPress={() => setAllStores(!allStores)} />
 
-            <SectionTitle>Top reps · activations</SectionTitle>
+            <SectionTitle>
+              {repCap.capped ? `Top ${reps.length} of ${repCap.total} reps · activations`
+                : `Reps · activations (${repCap.total})`}
+            </SectionTitle>
             {reps.length === 0 ? <Body dim>No rep activity for this filter.</Body> :
               reps.map((r, i) => (
                 <BarRow key={i} label={rowLabel(r)} value={Number(r.total_activation) || 0}
                   valueText={count(r.total_activation)} max={maxRep} tone="good"
                   right={rightOf('employee', r)} />
               ))}
+            <ShowAll label={moreLabel(repCap, 'reps')} onPress={() => setAllReps(!allReps)} />
           </>
         )}
       </ScrollView>
