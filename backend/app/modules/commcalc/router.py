@@ -22169,7 +22169,8 @@ def _menu_gate_caller(authorization, active_org):
     harness_tile_layout.py). `super_admin` uses `_require_super_admin`'s exact rule — the
     login-level flag on ANY membership, OR the house-org-admin bootstrap."""
     try:
-        from app.modules.core.router import _uid_from_token, _resolve_caller, _can_edit_setting
+        from app.modules.core.router import (_uid_from_token, _resolve_caller, _can_edit_setting,
+                                             _platform_admin_rungs)
     except Exception:
         raise HTTPException(503, "Permissions are temporarily unavailable — try again in a moment.")
     uid = _uid_from_token(authorization)
@@ -22182,8 +22183,10 @@ def _menu_gate_caller(authorization, active_org):
     if caller is None:
         raise HTTPException(403, "This login isn't attached to a tenant, so it can't change menu or "
                                  "dashboard layouts. Ask an administrator to add you.")
-    is_super = bool(caller.get("super_admin")) or (
-        caller.get("org_id") == ORG_ID and (caller.get("role") or "").lower() == "admin")
+    # §CORE-92: the house-org bootstrap rung is ONE fact with ONE home — this gate re-derived its
+    # SHAPE inline (house org + role admin) and so kept granting it after the rung had retired.
+    # Same membership material as before (this caller's own row); the rung is now subtracted.
+    is_super = bool(caller.get("super_admin")) or _platform_admin_rungs([caller], caller, sb())[1]
     return {"org_id": caller.get("org_id"), "super_admin": is_super,
             "can_edit": bool(_can_edit_setting(caller, "menu_layout"))}
 
