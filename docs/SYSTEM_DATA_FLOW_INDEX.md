@@ -317,6 +317,7 @@ Primary code homes:
 | CORE-91 | **A narrowed report says so on the screen, not only in the exported file** | OWNER ASK 2026-12-15, following his own question of the same afternoon: *"doe sit mean that selecting kashif automatically selected his home store, if that is case then it should not be"*. ★ **IT DID NOT, AND MEASURING SAID SO** ★ — nothing couples a rep pick to a store (`StandardFilterBar` writes only `{ reps }`, `emptyStandardFilter()` starts with no store, and the only writer of stores-from-a-pick is §CORE-86's Manager control, merged the following morning). The store was a SECOND, SEPARATE pick carried over, and it genuinely narrowed: run read-only against production, that rep ALONE reads **30 activations across three stores** (509 Nostrand Ave · 1115 Liberty Ave · 3565 Broadway) where the rep AND the store read **4**. **A rep is not pinned to one store** — the same fact §COMMCALC-121 settled for a plan's store span, asked here of a report's filters. **THE DEFECT THE QUESTION EXPOSED** is one surface earlier than §CORE-85's: the exported FILE now states what produced it, while the SCREEN stated only a DATE narrowing in words and left market, store, person and manager as counts inside dropdowns — so a reader can look at four activations, not notice two pickers are ticked, and take the figure for the month's. **The three states §CORE-85 keeps apart belong to the file**, where a reader has no pickers beside them; on screen the absence of the line and the absence of a tick say the same thing in one glance, so an unnarrowed report says nothing rather than carrying a permanent "Filters: none" that teaches readers to skip the one line that matters. **NOTHING IS RE-DERIVED**: both frames read `describeStandardFilters`, the one home the export footer is built from, so the screen and the file name the same narrowing by construction and a dimension added to the value shape reaches both or neither — only the RENDERING differs (markup in the browser, a bounded sentence server-side, because a file may not assert about itself what only the browser has said). **EACH SURFACE NAMES WHAT IT OWNS**: 18 pages render `<StandardFilterBar>` AND `<ReportShell>` over one value, so the shell names only its own month, day range, pickers and typed clauses (a clause by its column, its operator AND its value — "Amount 100" is three filters depending on the operator) while the FILE still carries the union, having no bar beside it to read. Announced with `role="status"` + `aria-live`, and the shell's own rep/store pickers gained the accessible names they never had. Locked by `harness_export_states_its_filters.py` §(i) — the roster of frames is DERIVED from the accessible name and held EQUAL to a named set, so a third narrowing frame cannot appear silently — proven red four ways. Tests: 14, red before the change. No migration, no money, no permission, no new route. |
 | CORE-93 | **The operator console has a door of its own** | OWNER DIRECTIVE 2026-12-16, asked while reviewing who holds platform authority: *"may be be built a super admin dashboard with its own login rather than a part of main functioning platform and a link from there to log in to whichever tenant is required"*. ★ **MOST OF IT WAS ALREADY BUILT, ON HIS OWN EARLIER DIRECTIVE** ★ — the console that replaces the tenant chrome entirely, its tenant directory and the audited, reason-required, time-boxed link into each company have existed since migration 980 (§22, 2026-09-05). What never existed is the DOOR: being signed into the company application opened the console by typing its address. **And the separation was never cut over** — measured live 2026-12-16, `core.platform_operator_policy` has not changed since the day it was seeded (`legacy_membership_flag_honored: true`, `enforce_scoped_roles: false`, `require_entry_session: false`), so the console was a different-looking window onto the same authority; and **8 active house-org admins hold platform authority, 7 of them only through the bootstrap rung** (§CORE-92, not duplicated here — this builds on it). What makes a re-authentication provable without the password ever reaching this server, why `amr` and not `iat` (a rotated refresh token mints a fresh `iat` with nobody typing anything), why decoding a claim before the provider has validated the token proves nothing, which THREE places were separately proving a password — one of them on the LIVE client, re-issuing the session as a side effect of checking it — and what guarantees that turning this requirement on is never the thing that makes turning it off impossible. |
 | CORE-94 | **A closed store takes no new entry, and loses none of its past** | OWNER DIRECTIVE 2026-12-16, on two Long Island stores: *"close 103 and 1750 but keep trackling thier commisison without expenses or schdule"*. Two thirds of that already worked: a closed store keeps its IDENTITY so its commission and every past month report in full (§ACCOUNT-04), and scheduling already stops offering it (§CORE-45). ★ **ENTRY did not.** ★ `GET /closing/stores` never looked at the active flag **at all** — it built its option list straight from `storeops.stores` — so a closed store was still offered on the Daily Closing form, and both write endpoints behind it asked nothing either, so the POST was reachable with no picker at all. **THE CLASS: "this store is closed" is one fact, and every surface that acts on it must ask the same question** — §CORE-45 owns the predicate, and what FOLLOWS from it for a WRITE had no home. One home now: `core/store_open_for_entry`, whose `accepts_entry` IS §CORE-45's answer dereferenced, whose `refusal_for` is the single question a caller asks, and whose sentence is delegated into the closing refusal registry exactly as `closing_source.refusal_message` already is. ★ **TWO POSTURES, held as structure because they are how a write gate becomes an outage: UNKNOWN IS NOT CLOSED** (a code the roster does not hold is a feed spelling or an alias, not a closure) **and UNREADABLE IS NOT CLOSED** (an empty index refuses nothing). ★ And the option list **STAMPS, never FILTERS**: fifteen report screens read it to filter past periods, so dropping a closed store would take its money off those reports — the §ACCOUNT-04 mistake from the other direction. The entry form drops them, through the frontend home; the server refuses the write whatever the browser sends. Locked by `harness_store_open_for_entry_lock.py` (19 checks, 7 negative controls, §B deriving the write-path set) + a 30-check cross-tenant proof + 26 unit + 9 integration, red first. No migration, no schema change, no money moved. |
+| CORE-96 | **A declared-public body is asked whose content it carried** | Found by the daily adversarial access probe (§CORE-42, run 351, 2026-12-16, module `platform`) on the blast-radius question after a verdict that was the known policy note. `verdict`'s `EXPECT_PUBLIC` branch graded a declared-public answer by its STATUS and never read the body, and `_markers_for` handed the stranger an EMPTY marker set justified by *"it is refused before any body"* — a sentence measured FALSE the same day (four of the seventeen declared-public exact paths answer an anonymous request 200 with a body). So **the one body the platform hands to a STRANGER was the one nothing asked whose content it carried**, while the row recorded `question: cross_tenant` throughout. Two halves, each hiding the other; the fix DELETES the special case rather than correcting it, because a stranger has no tenant of its own and the existing derivation already answers for it. Honest limit: nothing is leaking through those bodies today. Full account: §CORE-42.12. |
 | CORE-95 | **Which surface a screen belongs to is a fact about the screen, not about who is looking** | OWNER DIRECTIVE 2026-12-16, the morning after §CORE-93 put a door on the operator console: *"console should liv e out side teh main platform"*. The console had replaced the tenant chrome since §22, but **11 of the platform's own screens were still rendering inside the company application** — the company's sidebar, the company's branding, the company's chrome wrapped around `/admin/tenants`, `/admin/billing`, `/admin/pricing`, the platform access log and the control box. The cause is ONE predicate asking the wrong question: `platformOK(entry, user)` asked **who is looking**, so it hid those screens from every tenant admin (right) and kept them in the company application for the one person holding platform authority (wrong). **Which surface a screen belongs to is a fact about THE SCREEN.** `navOffered(entry, surface)` takes no user, cannot reach `super_admin` or `isPlatformAdmin` from inside it, and PARTITIONS every NAV row — each is offered on exactly one surface, never both, never neither; authority is still enforced where it always was. Why the move costs no link, bookmark or permission row (a route group is not part of the URL, so `(platform)/admin/tenants/page.tsx` → `(operator)/admin/tenants/page.tsx` keeps the address and changes only the layout), why the figure is 11 and not the ~25 first estimated (read out of `PLATFORM_ONLY_HREFS`, not counted by eye), and **why four locks crashed the moment a page moved** — each had spelled the page's path itself, and a lock holding its own copy of where a page lives cannot witness the page moving. |
 | STOREOPS-21 | **A salary figure names the people in it, and only a granted reader may open it** | OWNER 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows 6884 … the salaries should have a brakdown if it is clicked on it to get the full details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the loest level, only admin can drill down, the others do not even have the option to click so they feel they are missing out - it shoulud not give them a message that they are not allowed - gate them out as defualt but add option in roles to change"*. "What makes up this store's salary", who may ask it, and the two facts the figure was hiding — hours costed at nothing, and a store no manager covers. |
 | CORE-92 | **A bootstrap rung is for when there is nobody else** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-15, while wiring the `cross_tenant` persona the owner had just supplied credentials for. `GET /core/me` answered `super_admin: true` for a tenant admin that appeared in NEITHER audit surface — not `GET /core/super-admins`, not the operator roster — and that contradiction is the find. `_require_super_admin` reads TWO rungs through `_platform_admin_rungs`: the `app_users.super_admin` flag, and **any admin of the HOUSE org**, the latter written as a bootstrap *"so the very first operator is never locked out before the flag is seeded"*. **Nothing ever asked whether it had since been seeded.** A rung justified by an ABSENCE that is never conditional on that absence is not a bootstrap, it is a permanent grant. **MEASURED ON PRODUCTION, read-only, the same day:** **8 active `admin` logins in the house org**, each holding every platform capability; `GET /core/super-admins`, whose own docstring calls it *"the audit surface for who holds the keys"*, listed **1** of them, because it reads the `super_admin` COLUMN and nothing else — **a holder no screen can name cannot be revoked**, which is why eight of them went unnoticed; the operator registry held 1 record and the legacy list 1 row, so the bootstrap's own premise was false twice over. ★ **THE TENANT BOUNDARY ITSELF HELD, and the two answers are the class** ★: `tenant_middleware._resolve_identity` computes `super_admin` from the COLUMN alone, so the house rung never bought the no-rewrite branch — sent as that admin, `?org_id=` and `X-Active-Org:` naming another tenant both came back with its own org and no foreign marker. So `/me` and every `_require_super_admin` gate said platform-wide while the middleware said tenant-scoped: **one fact, two answers**. **THE ESCALATION, code-proved and deliberately NOT SENT** (it is a production write): `POST /core/super-admins` is gated by this rung, so a house-org admin can mint or elevate a true `super_admin` — and THAT flag the middleware does honour, so the rung sat one write away from a real cross-tenant bypass. **THE FIX.** Pure `operator.house_bootstrap_decision(legacy_flag_holders=, active_registry_operators=)` — both REQUIRED keywords — retires the rung the moment anybody holds authority by a rung a screen can NAME, and ★ NO LOCKOUT ★ **keeps it when the census cannot be read or believed** (None, a string, a negative, a bool), because stranding the owner outside their own platform is a defect of equal weight; `_platform_authority_census` reads a RAISE as unknown, never as zero, and is cached 60s for `/me`'s hot path. `_platform_admin_rungs` now takes the client as a REQUIRED argument — a caller that cannot ask the platform must not be able to answer for it — and **the keys list names every holder with the rung they are in by**, riders included while that rung is live, plus the rung's own live/why. **THE SIBLING**, found by this change's own lock: `commcalc/router._menu_gate_caller` re-derived the shape inline, so the tile-layout gate kept granting a rung that had retired; it dereferences the one home now. Locks: `harness_platform_authority_rungs.py` (34, with 6 negative controls) · `harness_super_admin_toolbox.py` §H (the call text, repaired for the new signature, expectation untouched). Tests: `tests/unit/test_a_bootstrap_rung_retires_when_it_is_not_needed.py` (15) · `tests/integration/test_who_holds_the_platform_keys.py` (10, red before the code, and re-proved red by disarming the subtraction). No migration, no schema change, no money moved. |
@@ -28529,6 +28530,7 @@ status word rather than a blank that reads as nil.
 | CORE-93 | core |
 | CORE-94 | core, closing |
 | CORE-95 | core |
+| CORE-96 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -53672,6 +53674,10 @@ being correctly refused while the universal purpose is its POST, which `any sign
 No migration. No schema or permission change. **`cross_tenant` is STILL `skipped`** and
 `person_markers` still undeclared, so this run is `measured: False` like every one before it.
 
+### §CORE-42.12 THE ONE BODY HANDED TO A STRANGER WAS THE ONE NOTHING ASKED ABOUT (2026-12-16)
+
+Run 351, module **`platform`**. The verdict was the known policy note (`public_recon` ×9) and the defect sat in the blast-radius question after it: the probe reads those bodies and nothing asked what was in them. Full account, the two halves and what the published map really carries: **§CORE-96**.
+
 ## §ACCOUNT-02. A FROZEN COPY OF A MEASUREMENT MUST NOT OUTRANK IT IN SILENCE (reported 2026-11-12)
 
 Owner, verbatim, after pressing **⚙️ Compute statements** on `/accounts`: *"in the accoutn module i
@@ -71981,3 +71987,78 @@ home for which layout is a route group's shell.
 | Tests | `tests/unit/test_the_console_offers_every_screen_it_owns.py` (6) · `frontend/src/lib/__tests__/the-console-lives-outside-the-platform.test.ts` (6) — both red before the change | |
 
 **No migration, no money, no new route, no permission widened.**
+
+
+## §CORE-96 A DECLARED-PUBLIC BODY IS ASKED WHOSE CONTENT IT CARRIED (access probe run 351, 2026-12-16)
+
+Found on the daily access pass, module **`platform`** — the four surfaces outside the API prefix —
+whose verdict was the known policy note (`public_recon` ×9, hand-reproduced: `/docs`,
+`/openapi.json` and `/redoc` each answer any stranger `200`) and whose defect sat in the
+blast-radius question after it: *the probe reads those bodies; does anything ask what is in them?*
+
+**THE DEFECT, in two halves that each hid the other.**
+
+1. `verdict`'s `EXPECT_PUBLIC` branch graded a declared-public answer **by its STATUS alone** — 2xx
+   plus a declared path fact meant `public_recon`, anything else meant `ok` or `locked_out` — so a
+   public surface answering a stranger with another tenant's rows was reported `ok`. Every other
+   branch that can receive a body has asked `_foreign_in` since 2026-11-23 (§L); this one was left
+   out, the one-branch-checks-and-another-does-not shape §CORE-53 was created to close.
+2. `_markers_for` handed the stranger an **EMPTY marker set**, justified in its own docstring by
+   *"it is refused before any body"*. MEASURED on production the same day, that sentence is false:
+   the middleware declares **17 exact public paths** plus the three platform surfaces, and **four of
+   them answer an anonymous request 200 WITH A BODY** (`/core/auth-config`, `/core/signup-status`,
+   `/core/password-policy/public`, `/billing/public-pricing`). **A SENTENCE CANNOT GO RED**
+   (§CORE-88), and this one had been wrong for as long as there were public paths — so the control
+   manufactured the empty set it would then have had to report as a gap (§CORE-42.8's class).
+
+So the row recorded `"question": "cross_tenant"` throughout and the question was never asked —
+★ **§CORE-90's lesson one level down: a row is not a measurement, it is the record of a question** ★.
+Either half would have been caught by the other had the other been right.
+
+**HONEST LIMIT, stated because the probe's whole value rests on it.** Nothing is leaking through
+those four bodies today: each was re-read by hand on 2026-12-16 and carries policy and pricing — a
+password policy, a signup switch, an `rbac_enabled` flag — and no tenant's rows. This closes a blind
+spot; it does **not** repair a measured leak.
+
+**THE FIX IS TO DEREFERENCE WHAT WAS ALREADY THERE, and the special case is DELETED rather than
+corrected.** `foreign_markers(accounts, label)` skips the account's OWN tenant and returns every
+other tenant's declarations — and a stranger HAS no tenant of its own, so for the stranger that same
+derivation already answers correctly: **every declared tenant is foreign to it**. `EXPECT_PUBLIC`
+joins `MARKER_DEPENDENT`, and the branch asks the same two one homes every other body-reading branch
+asks, in an order that is itself the design:
+
+| asked | why in that place |
+|---|---|
+| `_foreign_in` / `whose_rows_verdict` | FIRST — a measured leak outranks a policy note, or `public_recon` masks a fact about the rows |
+| `_discloses_shape` → `public_recon` | a fact about the PATH, judgeable with no markers, so a run that declared nothing still reports it and the finding is never downgraded to a gap |
+| `judgeable_verdict` | LAST and only before there is nothing else to say — an ANSWERED public body nobody could ask about is the gap it is |
+| ★ NO LOCKOUT ★ | the 4xx branch is untouched and asks no markers: a lockout is a fact about the DOOR, and gating the platform's map still CLEARS rather than accusing the fix |
+
+**MEASURED AGAINST THE SAME HOST AFTER THE FIX:** 16 probes (was 12), 15 findings, and **4 honest
+new gaps** — both probe accounts are reps of the SAME tenant, so neither has a foreign tenant or a
+declared colleague, and `/health`'s body now says so instead of reading `ok`. `measured` stays
+`False`; `cross_tenant` is still `skipped` (§CORE-90).
+
+**THE POLICY QUESTION IS UNCHANGED AND IS THE OWNER'S** (`_PUBLIC_EXACT` marks the three
+*"currently open"*). What the published map carries was measured this run and is **more than the
+route shapes the note claims**: four tenant and partner names, **four secret-gated bypass header
+names** with prose for one of them explaining exactly what the secret unlocks across tenants, 13
+internal landing-table names, 155 migration numbers and **654 KB of internal engineering prose**
+including owner directives quoted verbatim and measured per-tenant business facts. **No credential
+value, no token and no tenant row is published** — verified by hand. It is reconnaissance of a high
+grade, not a data leak, and whether it stays open is not an agent's to change unasked.
+
+**Locks.** `harness_security_probe.py` **§L3** (19 checks), disarm-verified both ways: re-adding the
+stranger's special case trips L3p + L3q, and un-wiring the branch from `_foreign_in` trips L3a, L3b,
+L3c and L3l. Five existing checks had pinned the defect and were **RE-AIMED, NOT RELAXED** — §F's
+three asserted a clean answer on a public 2xx with no marker set (precisely the fall-through), §L2
+named `EXPECT_PUBLIC` as its example of an expectation that does *not* turn on markers, and §O10
+rested on O9's premise *"no body is read, so no second row"*, true of a refusal and not of a
+declared-public answer.
+
+**Tests.** `tests/unit/test_a_public_body_is_asked_whose_content_it_carries.py` (13) +
+`tests/integration/test_a_public_body_is_asked_whose_content_it_carries.py` (5, derived from the
+app's own route table with a tripwire against a vacuous sweep); **8 of them red before the code**.
+
+No migration, no schema change, no permission row, no money moved, and nothing written to
+production.

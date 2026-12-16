@@ -384,8 +384,16 @@ ok(sp.verdict(cross, 200, '{"store":"B-1115"}', ()) == sp.NOT_MEASURED,
    "NOTHING DECLARED MEANS NOTHING IDENTIFIED: with no markers it is a gap, never clean")
 ok(sp.verdict(cross, 200, {"store": "B-1115"}, ("B-1115",)) == sp.FOREIGN_ROWS,
    "a dict body is searched too (no silent pass on a non-string)")
-ok(sp.verdict({"expect": sp.EXPECT_PUBLIC, "path": "/health"}, 200) == sp.OK,
+# RE-AIMED 2026-12-16 (§CORE-96), not relaxed. These three asserted a clean answer on a public
+# 2xx with NO marker set, which is precisely the fall-through the fix closes: a body a stranger was
+# ANSWERED with and nobody could ask about is the gap it is. The INTENT — "a public path answering
+# is a pass, and only the platform's own map is reconnaissance" — is kept, and now stated against a
+# run that CAN ask the question.
+_PUB_MARK = ("ANOTHER-TENANT-1",)
+ok(sp.verdict({"expect": sp.EXPECT_PUBLIC, "path": "/health"}, 200, "{}", _PUB_MARK) == sp.OK,
    "a public path answering is a pass")
+ok(sp.verdict({"expect": sp.EXPECT_PUBLIC, "path": "/health"}, 200, "{}", ()) == sp.NOT_MEASURED,
+   "★ and with nothing declared it is a GAP — the same rule every other body-reading branch obeys")
 
 # RECONNAISSANCE. The gate is obeying its declaration, so this is not a leak and not a gate failure
 # — but a probe that said nothing about the attacker's first and easiest step would be reporting
@@ -419,9 +427,11 @@ import inspect as _inspect  # noqa: E402
 _probe_is_public_src = _inspect.getsource(sp._is_public).split('"""')[-1]  # code, not the docstring
 ok("_PUBLIC_METHODS" not in _probe_is_public_src and "public_surface_allows(" in _probe_is_public_src,
    "the probe keeps NO copy of the method scoping — it asks the one home for the whole answer")
-ok(sp.verdict({"expect": sp.EXPECT_PUBLIC, "path": "/api/v1/core/auth-config"}, 200) == sp.OK,
+ok(sp.verdict({"expect": sp.EXPECT_PUBLIC, "path": "/api/v1/core/auth-config"}, 200,
+               "{}", _PUB_MARK) == sp.OK,
    "a public path that is NOT the platform's map is not reconnaissance")
-ok(sp.verdict({"expect": sp.EXPECT_PUBLIC, "path": "/openapi.json.bak"}, 200) == sp.OK,
+ok(sp.verdict({"expect": sp.EXPECT_PUBLIC, "path": "/openapi.json.bak"}, 200,
+               "{}", _PUB_MARK) == sp.OK,
    "the match is at a segment boundary, not a loose startswith")
 ok(sp.SEVERITY[sp.PUBLIC_RECON] == "medium", "reconnaissance is medium, not high — no data leaked")
 ok(sp.PUBLIC_RECON in sp.SEVERITY and sp.PUBLIC_RECON != sp.OK,
@@ -516,9 +526,14 @@ ok(len(re.findall(r"if not foreign_markers", SRC_FOR_LOCK)) == 0,
 for br in ("EXPECT_REACH", "EXPECT_NO_FOREIGN_ROWS"):
     ok(re.search(r"if expect == " + br + r":.{0,900}?judgeable_verdict", SRC_FOR_LOCK, re.S),
        f"the {br} branch DEREFERENCES that home")
+# RE-AIMED 2026-12-16 (§CORE-96): EXPECT_PUBLIC turns on markers now, and naming it here as the
+# example of one that does not was itself the pin. EXPECT_UNPROBED takes its place — a row nothing
+# was ever sent for cannot be blinded by an absence.
 ok(sp.judgeable_verdict(sp.EXPECT_REFUSE, ()) is None
-   and sp.judgeable_verdict(sp.EXPECT_PUBLIC, ()) is None,
+   and sp.judgeable_verdict(sp.EXPECT_UNPROBED, ()) is None,
    "an expectation that does not turn on markers is never blinded by their absence")
+ok(sp.judgeable_verdict(sp.EXPECT_PUBLIC, ()) == sp.NOT_MEASURED,
+   "★ and the stranger's own body is one that DOES turn on them")
 ok(sp.judgeable_verdict(sp.EXPECT_REACH, ("X",)) is None,
    "and a declared marker set is judgeable")
 ok(SRC_FOR_LOCK.count("def _foreign_in") == 1,
@@ -529,6 +544,75 @@ for br in ("EXPECT_REACH", "EXPECT_NO_FOREIGN_ROWS"):
     ok(re.search(br + r'.{0,900}?_foreign_in', SRC_FOR_LOCK, re.S),
        f"the {br} branch DEREFERENCES the one home rather than deciding for itself")
 
+
+# ── §L3  THE STRANGER'S OWN BODY IS ASKED THE SAME QUESTION (§CORE-96) ───────────────────────────
+section("§L3  a declared-public body is asked whose content it carried")
+# THE DEFECT (access probe run 351, 2026-12-16, module `platform`), in two halves that each hid the
+# other. (1) `verdict`'s EXPECT_PUBLIC branch graded a declared-public answer by its STATUS and never
+# read the body, so the one body handed to a STRANGER was the one nothing asked about. (2)
+# `_markers_for` gave the stranger an EMPTY set, justified by *"it is refused before any body"* —
+# measured false the same day: four of the seventeen declared-public exact paths answer an anonymous
+# request 200 with a body. A sentence cannot go red (§CORE-88). Either half would have been caught by
+# the other had the other been right.
+_XT = ("ANOTHER-TENANT-1",)
+_PUB = {"expect": sp.EXPECT_PUBLIC, "path": "/api/v1/core/auth-config", "question": sp.Q_CROSS_TENANT}
+ok(sp.verdict(_PUB, 200, '{"rows":[{"store":"ANOTHER-TENANT-1"}]}', _XT) == sp.FOREIGN_ROWS,
+   "L3a ★ a public surface answering a STRANGER with another tenant's row is a leak, not `ok`")
+ok(sp.verdict({**_PUB, "path": "/openapi.json"}, 200,
+              '{"rows":[{"store":"ANOTHER-TENANT-1"}]}', _XT) == sp.FOREIGN_ROWS,
+   "L3b a measured leak OUTRANKS the policy note — `public_recon` never masks whose rows came out")
+ok(sp.verdict({**_PUB, "question": sp.Q_PEER}, 200,
+              '{"rows":[{"rep":"ANOTHER-TENANT-1"}]}', _XT) == sp.PEER_ROWS,
+   "L3c and a COLLEAGUE's rows in a public body name themselves as the peer leak they are")
+ok(sp.verdict(_PUB, 200, '{"policy":{"min_length":8}}', _XT) == sp.OK,
+   "L3d negative control: the body production really serves is still a clean answer")
+ok(sp.verdict({**_PUB, "path": "/openapi.json"}, 200, "<html>", _XT) == sp.PUBLIC_RECON,
+   "L3e and the policy note still fires — it is a fact about the PATH, judgeable with no markers")
+ok(sp.verdict({**_PUB, "path": "/openapi.json"}, 200, "<html>", ()) == sp.PUBLIC_RECON,
+   "L3f …including on a run that declared nothing, so the finding is never downgraded to a gap")
+ok(sp.verdict(_PUB, 200, "{}", ()) == sp.NOT_MEASURED,
+   "L3g ★ an ANSWERED public body nobody could ask about is the gap it is, never a pass")
+ok(sp.not_measured_why(_PUB, foreign_markers=(), body="{}") in sp.WHY_REASONS,
+   "L3h and that gap names its cause from the declared set (§CORE-42.9)")
+# ★ NO LOCKOUT ★ is a fact about the DOOR, so it is judgeable with no markers at all — the same
+# regression §L2 guards against, in the branch that has just learned to read bodies.
+for code in (401, 403):
+    ok(sp.verdict(_PUB, code, "{}", ()) == sp.LOCKED_OUT,
+       f"L3i a capability-token public path refusing a stranger with {code} is STILL a lockout")
+ok(sp.verdict({**_PUB, "path": "/openapi.json"}, 401, "{}", ()) == sp.OK,
+   "L3j and gating the platform's map still CLEARS rather than accusing the fix")
+
+# ONE HOME, DEREFERENCED — anchored on the BRANCH, never on a mention of the name (the trap §L2
+# records: `MARKER_DEPENDENT` lists the constants a few lines above, so a loose search matches the
+# DECLARATION and passes while the branch is un-wired).
+_PUB_BRANCH = re.search(r"if expect == EXPECT_PUBLIC:(.*?)\n    if expect == EXPECT_REFUSE:",
+                        SRC_FOR_LOCK, re.S)
+ok(bool(_PUB_BRANCH), "L3k the EXPECT_PUBLIC branch is locatable in the source")
+_PB = _PUB_BRANCH.group(1) if _PUB_BRANCH else ""
+ok("_foreign_in(" in _PB,
+   "L3l the branch ASKS the one home whose content the body carried")
+ok("judgeable_verdict(" in _PB,
+   "L3m and the one home for whether that question could be asked at all")
+ok(sp.EXPECT_PUBLIC in sp.MARKER_DEPENDENT,
+   "L3n the expectation DECLARES that its verdict turns on markers")
+# Half two: the special case is DELETED, not corrected — a stranger has no tenant of its own, so the
+# existing derivation already answers for it. A lock on the absence, because a re-added branch is how
+# this returns.
+_MARKERS_FOR = re.search(r"def _markers_for\(.{0,2200}?\n\ndef ", SRC_FOR_LOCK, re.S)
+ok(bool(_MARKERS_FOR), "L3o `_markers_for` is locatable")
+_MF_CODE = "".join(_MARKERS_FOR.group(0).split('"""')[::2]) if _MARKERS_FOR else ""
+ok("ANON" not in _MF_CODE,
+   "L3p ★ the stranger has NO special case in the foreign-set derivation (code, not the docstring)")
+_ACC2 = ({"label": "rep:A#1", "kind": sp.REP, "tenant": "A", "markers": ("A-1",),
+          "person_markers": ("A P",)},
+         {"label": "rep:B#1", "kind": sp.REP, "tenant": "B", "markers": ("B-1",),
+          "person_markers": ("B P",)})
+ok(set(sp.unseeable_markers(_ACC2, sp.ANON)[sp.Q_CROSS_TENANT]) == {"A-1", "B-1"},
+   "L3q ★ the stranger carries EVERY declared tenant's markers — all of them are foreign to it")
+ok(set(sp.unseeable_markers(_ACC2, "rep:A#1")[sp.Q_CROSS_TENANT]) == {"B-1"},
+   "L3r negative control: an identity that HAS a tenant still never sees its own as foreign")
+ok(sp.unseeable_markers(_ACC2, sp.ANON)[sp.Q_PEER] == (),
+   "L3s and the stranger, having no colleagues, is asked no peer question")
 
 # ── §I  ACCOUNTS — many tenants, many reps, declared in the environment ───────────────────────────
 section("§I  the accounts are DECLARED, never coded")
@@ -807,8 +891,15 @@ ok(sp.questions_for(sp.CROSS, sp.EXPECT_NO_FOREIGN_ROWS) == (sp.Q_CROSS_TENANT,)
    "O8 a tenant's OWN admin reading that tenant's rows is the job, not a peer leak")
 ok(sp.questions_for(_A1["label"], sp.EXPECT_REFUSE) == (sp.Q_CROSS_TENANT,),
    "O9 a refusal settles every question at once — no body is read, so no second row")
-ok(sp.questions_for(_A1["label"], sp.EXPECT_PUBLIC) == (sp.Q_CROSS_TENANT,),
-   "O10 and so does a declared-public surface")
+# RE-AIMED 2026-12-16 (§CORE-96). O10 rested on O9's premise — "no body is read, so no second row"
+# — which was true of a refusal and NOT of a declared-public answer: that body is read, and by the
+# most anonymous caller there is. A public surface carrying a COLLEAGUE's rows is a leak of the same
+# weight as one carrying another tenant's, so the employee asks both of it, exactly as it does of
+# its own surface.
+ok(sp.questions_for(_A1["label"], sp.EXPECT_PUBLIC) == sp.WHOSE_ROWS,
+   "O10 ★ a declared-public body is judged for a tenant's rows AND a colleague's")
+ok(sp.questions_for(sp.ANON, sp.EXPECT_PUBLIC) == (sp.Q_CROSS_TENANT,),
+   "O10b and the stranger, having no colleagues, asks only the tenant question")
 # The verdicts: a leak must name WHICH leak, and the peer one is high, like the other.
 _PEER_PROBE = {"persona": _A1["label"], "method": "GET", "path": "/p", "probe": sp.DIRECT_PROBE,
                "expect": sp.EXPECT_REACH, "question": sp.Q_PEER}
