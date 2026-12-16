@@ -20,7 +20,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import { api, ORG_ID } from '@/lib/client'
 import { invalidateApiCache } from '@/lib/cache'
 import { useAuth } from '@/lib/auth-context'
-import { NAV, platformOK, canSeeItem, isSuperAdmin, canEditSettingArea, type NavItem } from '@/lib/rbac'
+import { NAV, isPlatformAdmin, canSeeItem, isSuperAdmin, canEditSettingArea, type NavItem } from '@/lib/rbac'
 import HubTiles, { type HubGroup, type HubItem } from '@/components/HubTiles'
 import { slugGroup, defaultHubGroups, layoutToHubGroups, hubGroupsToLayout,
          type TileLayout } from '@/lib/tile-hubs'
@@ -50,8 +50,10 @@ export default function DashboardDesignerPage() {
   const platformSA = tenants.some(t => t.super_admin)
 
   // The groups this designer may lay out: a platform-only group (the Super Admin Toolbox, index §38)
-  // is designable by the platform super admin alone — through the same platformOK the sidebar reads.
-  const designable = useMemo(() => NAV.filter(g => platformOK(g, { super_admin: platformSA })), [platformSA])
+  // is designable by the platform super admin alone. This deliberately does NOT read `navOffered`
+  // (index §CORE-95): that answers WHICH SURFACE OFFERS a screen, and the designer is laying out
+  // the console's tiles as well as the company's, so the question here really is about the person.
+  const designable = useMemo(() => NAV.filter(g => !g.platformOnly || isPlatformAdmin({ super_admin: platformSA })), [platformSA])
   const groupNames = useMemo(
     () => designable.map(g => g.group).filter(n => n !== 'Configuration' && n !== 'Reports'), [designable])
   const [groupName, setGroupName] = useState(groupNames[0] || '')

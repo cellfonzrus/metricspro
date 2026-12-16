@@ -43,7 +43,7 @@
 import { useCallback, useMemo } from 'react'
 import { useAuth, useActiveCarrier } from '@/lib/auth-context'
 import { useCachedApi, CONFIG } from '@/lib/cache'
-import { NAV, navPath, platformOK, canSeeItem, canAccessPath, carrierOKActive, verticalOK,
+import { NAV, navPath, navOffered, canSeeItem, canAccessPath, carrierOKActive, verticalOK,
          type NavItem, type NavLayout } from '@/lib/rbac'
 import type { HubGroup } from '@/components/HubTiles'
 
@@ -63,7 +63,8 @@ export type HubGate = {
 }
 
 export function useHubGate(): HubGate {
-  const { permissions, session, rbacEnabled, tenant, user } = useAuth()
+  // No `user`: §CORE-95 took the reader out of the surface question, and nothing else here asks for one.
+  const { permissions, session, rbacEnabled, tenant } = useAuth()
   const { activeCarrier } = useActiveCarrier()
   // The same cached nav-config entry the sidebar and the generic hub share. Best-effort: a failed
   // read means no capability/layout refinement, never a blank hub.
@@ -75,17 +76,19 @@ export function useHubGate(): HubGate {
 
   // THE predicate. Everything else in this file is a shape adapter over it.
   const itemOK = useCallback((it: NavItem): boolean => (
-    platformOK(it, user)
+    navOffered(it, 'tenant')
     && (!gated || canSeeItem(permissions, it))
     && (!it.cap || caps[it.cap] !== false)
     && carrierOKActive(it.href, activeCarrier, caps)
     && verticalOK(it, tenant?.vertical, caps)
     && !hidden[it.href]?.hidden
-  ), [user, gated, permissions, caps, activeCarrier, tenant?.vertical, hidden])
+    // `user` is NOT a dependency any more: the surface predicate takes no user (§CORE-95), and
+    // every other input here is already listed.
+  ), [gated, permissions, caps, activeCarrier, tenant?.vertical, hidden])
 
   // The GROUP half of the same question (index §38): a platform-only group opens for the platform
   // super admin alone. Here rather than retyped per hub, for the same reason as the item half.
-  const groupOK = useCallback((group: { platformOnly?: boolean }) => platformOK(group, user), [user])
+  const groupOK = useCallback((group: { platformOnly?: boolean }) => navOffered(group, 'tenant'), [])
 
   const gateItems = useCallback((items: NavItem[]) => items
     .filter(it => !it.href.startsWith('/hub/'))   // a dashboard must not tile a link to itself
@@ -96,12 +99,12 @@ export function useHubGate(): HubGate {
     // An EXACT NAV entry (including a deep-link entry like '/hr?tab=employees', which carries its
     // page's module + scopes verbatim) is answered by the item predicate.
     for (const g of NAV) {
-      if (!platformOK(g, user)) continue
+      if (!navOffered(g, 'tenant')) continue
       for (const it of g.items) if (it.href === href || it.href === path) return itemOK(it)
     }
     // No NAV entry: the route guard's own answer, so a tile and the guard can never disagree.
     return !gated || canAccessPath(permissions, path)
-  }, [user, itemOK, gated, permissions])
+  }, [itemOK, gated, permissions])
 
   const gateHubGroups = useCallback((groups: HubGroup[]) => groups
     .map(g => ({ ...g, items: g.items.filter(i => canOpen(i.href)) }))

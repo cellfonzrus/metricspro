@@ -317,6 +317,7 @@ Primary code homes:
 | CORE-91 | **A narrowed report says so on the screen, not only in the exported file** | OWNER ASK 2026-12-15, following his own question of the same afternoon: *"doe sit mean that selecting kashif automatically selected his home store, if that is case then it should not be"*. ★ **IT DID NOT, AND MEASURING SAID SO** ★ — nothing couples a rep pick to a store (`StandardFilterBar` writes only `{ reps }`, `emptyStandardFilter()` starts with no store, and the only writer of stores-from-a-pick is §CORE-86's Manager control, merged the following morning). The store was a SECOND, SEPARATE pick carried over, and it genuinely narrowed: run read-only against production, that rep ALONE reads **30 activations across three stores** (509 Nostrand Ave · 1115 Liberty Ave · 3565 Broadway) where the rep AND the store read **4**. **A rep is not pinned to one store** — the same fact §COMMCALC-121 settled for a plan's store span, asked here of a report's filters. **THE DEFECT THE QUESTION EXPOSED** is one surface earlier than §CORE-85's: the exported FILE now states what produced it, while the SCREEN stated only a DATE narrowing in words and left market, store, person and manager as counts inside dropdowns — so a reader can look at four activations, not notice two pickers are ticked, and take the figure for the month's. **The three states §CORE-85 keeps apart belong to the file**, where a reader has no pickers beside them; on screen the absence of the line and the absence of a tick say the same thing in one glance, so an unnarrowed report says nothing rather than carrying a permanent "Filters: none" that teaches readers to skip the one line that matters. **NOTHING IS RE-DERIVED**: both frames read `describeStandardFilters`, the one home the export footer is built from, so the screen and the file name the same narrowing by construction and a dimension added to the value shape reaches both or neither — only the RENDERING differs (markup in the browser, a bounded sentence server-side, because a file may not assert about itself what only the browser has said). **EACH SURFACE NAMES WHAT IT OWNS**: 18 pages render `<StandardFilterBar>` AND `<ReportShell>` over one value, so the shell names only its own month, day range, pickers and typed clauses (a clause by its column, its operator AND its value — "Amount 100" is three filters depending on the operator) while the FILE still carries the union, having no bar beside it to read. Announced with `role="status"` + `aria-live`, and the shell's own rep/store pickers gained the accessible names they never had. Locked by `harness_export_states_its_filters.py` §(i) — the roster of frames is DERIVED from the accessible name and held EQUAL to a named set, so a third narrowing frame cannot appear silently — proven red four ways. Tests: 14, red before the change. No migration, no money, no permission, no new route. |
 | CORE-93 | **The operator console has a door of its own** | OWNER DIRECTIVE 2026-12-16, asked while reviewing who holds platform authority: *"may be be built a super admin dashboard with its own login rather than a part of main functioning platform and a link from there to log in to whichever tenant is required"*. ★ **MOST OF IT WAS ALREADY BUILT, ON HIS OWN EARLIER DIRECTIVE** ★ — the console that replaces the tenant chrome entirely, its tenant directory and the audited, reason-required, time-boxed link into each company have existed since migration 980 (§22, 2026-09-05). What never existed is the DOOR: being signed into the company application opened the console by typing its address. **And the separation was never cut over** — measured live 2026-12-16, `core.platform_operator_policy` has not changed since the day it was seeded (`legacy_membership_flag_honored: true`, `enforce_scoped_roles: false`, `require_entry_session: false`), so the console was a different-looking window onto the same authority; and **8 active house-org admins hold platform authority, 7 of them only through the bootstrap rung** (§CORE-92, not duplicated here — this builds on it). What makes a re-authentication provable without the password ever reaching this server, why `amr` and not `iat` (a rotated refresh token mints a fresh `iat` with nobody typing anything), why decoding a claim before the provider has validated the token proves nothing, which THREE places were separately proving a password — one of them on the LIVE client, re-issuing the session as a side effect of checking it — and what guarantees that turning this requirement on is never the thing that makes turning it off impossible. |
 | CORE-94 | **A closed store takes no new entry, and loses none of its past** | OWNER DIRECTIVE 2026-12-16, on two Long Island stores: *"close 103 and 1750 but keep trackling thier commisison without expenses or schdule"*. Two thirds of that already worked: a closed store keeps its IDENTITY so its commission and every past month report in full (§ACCOUNT-04), and scheduling already stops offering it (§CORE-45). ★ **ENTRY did not.** ★ `GET /closing/stores` never looked at the active flag **at all** — it built its option list straight from `storeops.stores` — so a closed store was still offered on the Daily Closing form, and both write endpoints behind it asked nothing either, so the POST was reachable with no picker at all. **THE CLASS: "this store is closed" is one fact, and every surface that acts on it must ask the same question** — §CORE-45 owns the predicate, and what FOLLOWS from it for a WRITE had no home. One home now: `core/store_open_for_entry`, whose `accepts_entry` IS §CORE-45's answer dereferenced, whose `refusal_for` is the single question a caller asks, and whose sentence is delegated into the closing refusal registry exactly as `closing_source.refusal_message` already is. ★ **TWO POSTURES, held as structure because they are how a write gate becomes an outage: UNKNOWN IS NOT CLOSED** (a code the roster does not hold is a feed spelling or an alias, not a closure) **and UNREADABLE IS NOT CLOSED** (an empty index refuses nothing). ★ And the option list **STAMPS, never FILTERS**: fifteen report screens read it to filter past periods, so dropping a closed store would take its money off those reports — the §ACCOUNT-04 mistake from the other direction. The entry form drops them, through the frontend home; the server refuses the write whatever the browser sends. Locked by `harness_store_open_for_entry_lock.py` (19 checks, 7 negative controls, §B deriving the write-path set) + a 30-check cross-tenant proof + 26 unit + 9 integration, red first. No migration, no schema change, no money moved. |
+| CORE-95 | **Which surface a screen belongs to is a fact about the screen, not about who is looking** | OWNER DIRECTIVE 2026-12-16, the morning after §CORE-93 put a door on the operator console: *"console should liv e out side teh main platform"*. The console had replaced the tenant chrome since §22, but **11 of the platform's own screens were still rendering inside the company application** — the company's sidebar, the company's branding, the company's chrome wrapped around `/admin/tenants`, `/admin/billing`, `/admin/pricing`, the platform access log and the control box. The cause is ONE predicate asking the wrong question: `platformOK(entry, user)` asked **who is looking**, so it hid those screens from every tenant admin (right) and kept them in the company application for the one person holding platform authority (wrong). **Which surface a screen belongs to is a fact about THE SCREEN.** `navOffered(entry, surface)` takes no user, cannot reach `super_admin` or `isPlatformAdmin` from inside it, and PARTITIONS every NAV row — each is offered on exactly one surface, never both, never neither; authority is still enforced where it always was. Why the move costs no link, bookmark or permission row (a route group is not part of the URL, so `(platform)/admin/tenants/page.tsx` → `(operator)/admin/tenants/page.tsx` keeps the address and changes only the layout), why the figure is 11 and not the ~25 first estimated (read out of `PLATFORM_ONLY_HREFS`, not counted by eye), and **why four locks crashed the moment a page moved** — each had spelled the page's path itself, and a lock holding its own copy of where a page lives cannot witness the page moving. |
 | STOREOPS-21 | **A salary figure names the people in it, and only a granted reader may open it** | OWNER 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows 6884 … the salaries should have a brakdown if it is clicked on it to get the full details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the loest level, only admin can drill down, the others do not even have the option to click so they feel they are missing out - it shoulud not give them a message that they are not allowed - gate them out as defualt but add option in roles to change"*. "What makes up this store's salary", who may ask it, and the two facts the figure was hiding — hours costed at nothing, and a store no manager covers. |
 | CORE-92 | **A bootstrap rung is for when there is nobody else** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-15, while wiring the `cross_tenant` persona the owner had just supplied credentials for. `GET /core/me` answered `super_admin: true` for a tenant admin that appeared in NEITHER audit surface — not `GET /core/super-admins`, not the operator roster — and that contradiction is the find. `_require_super_admin` reads TWO rungs through `_platform_admin_rungs`: the `app_users.super_admin` flag, and **any admin of the HOUSE org**, the latter written as a bootstrap *"so the very first operator is never locked out before the flag is seeded"*. **Nothing ever asked whether it had since been seeded.** A rung justified by an ABSENCE that is never conditional on that absence is not a bootstrap, it is a permanent grant. **MEASURED ON PRODUCTION, read-only, the same day:** **8 active `admin` logins in the house org**, each holding every platform capability; `GET /core/super-admins`, whose own docstring calls it *"the audit surface for who holds the keys"*, listed **1** of them, because it reads the `super_admin` COLUMN and nothing else — **a holder no screen can name cannot be revoked**, which is why eight of them went unnoticed; the operator registry held 1 record and the legacy list 1 row, so the bootstrap's own premise was false twice over. ★ **THE TENANT BOUNDARY ITSELF HELD, and the two answers are the class** ★: `tenant_middleware._resolve_identity` computes `super_admin` from the COLUMN alone, so the house rung never bought the no-rewrite branch — sent as that admin, `?org_id=` and `X-Active-Org:` naming another tenant both came back with its own org and no foreign marker. So `/me` and every `_require_super_admin` gate said platform-wide while the middleware said tenant-scoped: **one fact, two answers**. **THE ESCALATION, code-proved and deliberately NOT SENT** (it is a production write): `POST /core/super-admins` is gated by this rung, so a house-org admin can mint or elevate a true `super_admin` — and THAT flag the middleware does honour, so the rung sat one write away from a real cross-tenant bypass. **THE FIX.** Pure `operator.house_bootstrap_decision(legacy_flag_holders=, active_registry_operators=)` — both REQUIRED keywords — retires the rung the moment anybody holds authority by a rung a screen can NAME, and ★ NO LOCKOUT ★ **keeps it when the census cannot be read or believed** (None, a string, a negative, a bool), because stranding the owner outside their own platform is a defect of equal weight; `_platform_authority_census` reads a RAISE as unknown, never as zero, and is cached 60s for `/me`'s hot path. `_platform_admin_rungs` now takes the client as a REQUIRED argument — a caller that cannot ask the platform must not be able to answer for it — and **the keys list names every holder with the rung they are in by**, riders included while that rung is live, plus the rung's own live/why. **THE SIBLING**, found by this change's own lock: `commcalc/router._menu_gate_caller` re-derived the shape inline, so the tile-layout gate kept granting a rung that had retired; it dereferences the one home now. Locks: `harness_platform_authority_rungs.py` (34, with 6 negative controls) · `harness_super_admin_toolbox.py` §H (the call text, repaired for the new signature, expectation untouched). Tests: `tests/unit/test_a_bootstrap_rung_retires_when_it_is_not_needed.py` (15) · `tests/integration/test_who_holds_the_platform_keys.py` (10, red before the code, and re-proved red by disarming the subtraction). No migration, no schema change, no money moved. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
@@ -28527,6 +28528,7 @@ status word rather than a blank that reads as nil.
 | CORE-92 | core, commcalc |
 | CORE-93 | core |
 | CORE-94 | core, closing |
+| CORE-95 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -71854,3 +71856,128 @@ Files: `backend/app/modules/core/store_open_for_entry.py` (**new**),
 
 **No migration, no schema change, no money moved** — a refused entry writes nothing, and no existing
 amount changes.
+
+---
+
+## §CORE-95 WHICH SURFACE A SCREEN BELONGS TO IS A FACT ABOUT THE SCREEN (owner directive 2026-12-16)
+
+OWNER DIRECTIVE 2026-12-16, after §CORE-93 shipped the console's own door:
+*"console should liv e out side teh main platform"*.
+
+### §CORE-95.1 The duplicate check
+
+No second console, no second sidebar, no second navigation registry. `rbac.NAV` stays the ONE
+registry of what the application offers, `PLATFORM_ONLY_HREFS` stays the ONE derivation of which
+rows are the platform's own, and `(operator)` stays the route group §22 created. This change moves
+page files between route groups and replaces ONE predicate. Nothing is re-derived.
+
+### §CORE-95.2 The class — a predicate that asked the wrong question
+
+`platformOK(entry, user)` asked **who is looking**. So the platform's own screens were hidden from
+every tenant admin (right) and still rendered **inside the company application** for the one person
+holding platform authority (wrong) — the company's sidebar, the company's branding, the company's
+chrome, wrapped around a screen that governs every company. The URL said `/admin/tenants` with no
+hint that it was not this tenant's.
+
+**Which surface a screen belongs to is a fact about THE SCREEN, not about who is looking.** The
+replacement takes no user at all:
+
+```ts
+export type NavSurface = 'tenant' | 'console'
+export function navOffered(entry: { platformOnly?: boolean }, surface: NavSurface): boolean {
+  return surface === 'console' ? !!entry.platformOnly : !entry.platformOnly
+}
+```
+
+Two arguments, no `user` parameter, no reach to `super_admin` or `isPlatformAdmin` from inside it —
+so it **cannot** answer differently for different readers, and the two surfaces **partition** every
+NAV entry: every row is offered on exactly one of them, never both, never neither. Authority is
+still enforced where it always was (`isPlatformAdmin` on the shell, `_require_super_admin` and the
+console session on the API); what changed is that it no longer decides WHERE a screen renders.
+
+### §CORE-95.3 What moved, measured rather than guessed
+
+`PLATFORM_ONLY_HREFS` holds **18** entries. Six were already console pages, one is the `/hub/` index
+that is a group rather than a screen, leaving **11** screens stranded in the company application:
+
+`/admin/tenants` · `/admin/business-types` · `/admin/tenant-gates` · `/admin/carrier-documents` ·
+`/admin/tenant-readiness` · `/admin/billing` · `/admin/pricing` · `/admin/billing-usage` ·
+`/admin/access-log` · `/admin/control-box` · `/admin/fix-requests`
+
+(An earlier estimate of "~25" was wrong and is corrected here; the figure above is read out of the
+registry, not counted by eye.)
+
+**A route group is not part of the URL.** Moving `(platform)/admin/tenants/page.tsx` to
+`(operator)/admin/tenants/page.tsx` keeps the address `/admin/tenants` and changes only which layout
+wraps it — so every existing link, bookmark, ⌘K entry and permission row keeps working while the
+chrome around the screen becomes the console's. `(operator)/operator/layout.tsx` moved up to
+`(operator)/layout.tsx` so the console shell wraps the whole group rather than one sub-path.
+
+Each moved screen is named in `operator.CONSOLE_SECTIONS` with the capability that opens it, so a
+narrow-role operator is offered what their role grants and the owner is offered all of it.
+
+### §CORE-95.4 The one door in, and no lockout
+
+The company sidebar carries exactly ONE link to the console, rendered only for a platform admin, at
+the foot of the sidebar: *"Platform Operator Console"*. It is a link out, not a section — there is no
+platform-only group left in the company sidebar to hold it. NO LOCKOUT is asserted directly: a
+tenant admin's own navigation is byte-identical before and after, and every screen that left the
+company sidebar is offered by the console.
+
+### §CORE-95.5 Where a page lives had five copies
+
+Four locks and one helper each spelled `frontend/src/app/(platform)/admin/<x>/page.tsx` themselves,
+so they crashed with `FileNotFoundError` the moment a page moved — **a lock holding its own copy of
+where a page lives cannot witness the page moving.** One home now: `harnesslib.page_file(repo_root,
+href)` / `page_source(...)` walk `ROUTE_GROUPS` and answer which file renders an href.
+`harness_feature_gate_lock`, `harness_tenant_type_surface`, `harness_tenant_vertical` and
+`harness_super_admin_toolbox` dereference it.
+
+### §CORE-95.6 What this change's own security review found
+
+**No vulnerability** — the review confirmed what the design claims: the moved pages' server-side gates
+are untouched, the console shell is *stronger* than the tenant shell on the authority question (it asks
+`GET /core/operator/me` and fails closed on any non-2xx, rather than trusting a client flag), no page
+lost a provider it reads, and the new sidebar link is gated and carries no data.
+
+**One gap it did find, and it is repaired here.** The eleven screens used to sit behind the tenant
+shell's `platformPathOK`, which bounced a NARROW-ROLE operator (`support`, `readonly`, `billing`) who
+typed one of their addresses. Inside the console that guard does not apply, so such an operator
+rendered the screen and then met a frame of 403s. The data was never reachable — but *"it only
+renders"* is how a control stops being checked.
+
+**The repair is one derivation, not a second list.** `operator.console_surface(authority)` walks
+`CONSOLE_SECTIONS` **once** and returns `{offered, withheld}`, which PARTITION it by construction;
+`console_sections` and `console_sections_withheld` are both defined in terms of it, and `/core/operator/me`
+ships both halves from the same call. A nav list and a "may I open this address" list computed
+separately would be two answers to one question — and the direction that fails silently is the unsafe
+one. In the browser, `operator.consoleScreenRefused(path, withheld)` is the ONE place it is applied; it
+matches whole path **segments**, so `/admin/tenants` cannot withhold `/admin/tenant-gates`, and it is
+TOTAL AND DELIBERATELY FAIL-OPEN, because it hides an affordance rather than protecting data: a
+browser that could not read the list must not lock an operator out of a console their endpoints would
+answer. Locked by `harness_super_admin_toolbox.py` §I (10 checks, one of them a negative control that
+fails when the shell only mentions the predicate).
+
+**Also found: a lock can DIE rather than go red.** `harness_operator_console_door.py` spelled
+`(operator)/operator/layout.tsx` itself, so when the shell moved up to wrap the new screens the check
+read an empty file and failed with a message about the policy screen instead of about the move. Same
+class as §CORE-95.5, asked of a layout: `harnesslib.group_shell_file` / `group_shell_source` is the one
+home for which layout is a route group's shell.
+
+### §CORE-95.7 Registered
+
+| Kind | What | Where |
+|---|---|---|
+| Function | `operator.console_surface(authority)` → `{offered, withheld}` — ONE walk of `CONSOLE_SECTIONS`; `console_sections` / `console_sections_withheld` dereference it | the nav and the path refusal cannot disagree |
+| Function | `lib/operator.consoleScreenRefused(path, withheld)` | the one place the browser refuses a withheld console screen |
+| Function | `harnesslib.group_shell_file` / `group_shell_source` | the one home for which layout is a route group's shell |
+| Endpoint | `GET /core/operator/me` gains `sections_withheld` | same call, same walk |
+| Function | `rbac.navOffered(entry, surface)` — REPLACES `platformOK(entry, user)`, which is gone | the one answer to which surface offers a row |
+| Type | `rbac.NavSurface` = `'tenant' \| 'console'` | |
+| Function | `harnesslib.page_file` / `page_source` / `ROUTE_GROUPS` | the one home for which file renders an href |
+| Config | `operator.CONSOLE_SECTIONS` gains the 11 moved screens, each with its capability | RULE TWO |
+| Pages | 11 `page.tsx` files moved `(platform)/admin/*` → `(operator)/admin/*`; `(operator)/operator/layout.tsx` → `(operator)/layout.tsx` | URLs unchanged |
+| Lock | `harness_super_admin_toolbox.py` §D/§E — `navOffered` is defined, takes no user, cannot reach platform authority, and the two surfaces partition NAV; §G sweeps BOTH route groups with a non-vacuity floor | |
+| Tests | `tests/unit/test_the_console_offers_every_screen_it_owns.py` (6) · `frontend/src/lib/__tests__/the-console-lives-outside-the-platform.test.ts` (6) — both red before the change | |
+
+**No migration, no money, no new route, no permission widened.**

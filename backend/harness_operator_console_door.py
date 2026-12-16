@@ -33,6 +33,9 @@ WHAT IT HAS TO PROVE
     §I  NEGATIVE CONTROLS  — the sweep can go red. A lock that cannot fail is not a lock.
 """
 import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import harnesslib
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -131,7 +134,9 @@ ok("the policy endpoint is named in CONSOLE_EXEMPT_PREFIXES",
    any("policy" in p for p in OP.CONSOLE_EXEMPT_PREFIXES))
 # ★ The browser half of the same promise: the screen that holds the switch is reachable with the
 #   door shut. MEASURED against the page that actually POSTs the policy, not a guessed path.
-_layout = read(os.path.join(FRONT, "app", "(operator)", "operator", "layout.tsx"))
+# The console SHELL is whichever layout wraps the whole `(operator)` group — a fact that moved
+# when the eleven screens arrived (§CORE-95), so it is dereferenced, never spelled here.
+_layout = harnesslib.group_shell_source(ROOT, "(operator)")
 _m = re.search(r"policyScreen\s*=\s*path\.startsWith\('([^']+)'\)", _layout)
 ok("the shell exempts a policy screen from the door", bool(_m))
 if _m:

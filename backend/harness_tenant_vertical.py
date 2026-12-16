@@ -386,7 +386,13 @@ _dash = read("frontend/src/app/(platform)/franchise/page.tsx")
 check("H15 the dashboard's links come from the Dashboard Designer layout (default only as fallback) and are access-filtered",
       "/api/v1/commcalc/tile-layout?module=" in _dash and "DEFAULT_LINKS" in _dash and "verticalPathOK(href" in _dash
       and "canAccessPath(" in _dash)
-_bt = read("frontend/src/app/(platform)/admin/business-types/page.tsx")
+# A page's route group is not part of its address, so WHERE a screen lives moves while its
+# address does not (OWNER DIRECTIVE 2026-12-16, index §CORE-95: the platform's own screens
+# moved out of the company application). Resolve it through the one home rather than
+# spelling a group here — a lock holding its own copy of that cannot witness the move, it
+# just dies with FileNotFoundError, and a dead harness proves nothing.
+from harnesslib import page_source  # noqa: E402
+_bt = page_source(ROOT, "/admin/business-types")
 check("H16 the Business Types editor reads everything from the backend + NAV and names no business type",
       "/api/v1/core/verticals/admin" in _bt and not re.search(r"['\"](%s|%s)['\"]" % (UPS, WL), _bt))
 _lb = read("frontend/src/app/(platform)/admin/labels/page.tsx")
