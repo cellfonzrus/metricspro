@@ -30,7 +30,7 @@ all read that one list.
 | --- | --- | --- |
 | My performance | `GET /core/employee-dashboard?employee_id=` | commission, tier, KPIs met (own record only, #13) |
 | Store KPIs | `GET /pos/reports/kpis` | today / week / month sales, stock on hand (server-scoped) |
-| Executive MTD | `GET /commcalc/exec-mtd/{period}` | activations, phones, sales, accessories; top stores & reps |
+| Executive MTD | `GET /commcalc/exec-mtd/{period}` + `/targets` | activations, **total boxes**, sales, accessories; **activations / accessories still to go**; top stores & reps, each with its own boxes and gap (index §COMMCALC-126) |
 | Sales report | `GET /commcalc/sales-report?period=` | revenue, GP, txns, activations + mix |
 | P&L / Accounts | `GET /account/overview/{period}` (+ `/narrative`) | revenue, GP, net income, margin; by company |
 | Store P&L | `GET /commcalc/gp/{period}` | total revenue, net profit, commission; net profit + attainment by store |
