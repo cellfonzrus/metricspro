@@ -1,6 +1,6 @@
 import type { Reading } from '@/api/dropoff'
 
-// ── THE PURE HALF OF BARCODE RESCUE ON THE PHONE (index §STOREOPS-12, §CORE-95) ──────────────────
+// ── THE PURE HALF OF BARCODE RESCUE ON THE PHONE (index §STOREOPS-12, §CORE-96) ──────────────────
 //
 // Separated from the screen so CI can prove it without a device: this is where a wrong answer costs
 // a store a package. Everything here is a rendering of the SERVER's answer; nothing here forms one.

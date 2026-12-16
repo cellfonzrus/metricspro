@@ -816,20 +816,77 @@ CONSOLE_SECTIONS = (
      "Every operator action, hash-chained and verifiable."),
     ("/operator/notices", "Status Notices", "📣", CAP_NOTICE_WRITE,
      "Broadcast maintenance or an incident to tenants."),
+    # ── THE SCREENS THAT CAME OUT OF THE COMPANY APPLICATION (OWNER DIRECTIVE 2026-12-16) ───────
+    # *"console should liv e out side teh main platform"*. These eleven were marked `platformOnly`
+    # in §38, which HID them from every tenant admin and still rendered them inside the company
+    # application for the one person holding platform authority. They now live in the console's own
+    # route group, and ★ NO LOCKOUT ★ rests on this list: a screen taken out of the company sidebar
+    # and not offered here is a screen nobody can reach.
+    #
+    # Their URLs are DELIBERATELY UNCHANGED. A Next.js route group is not part of the address, so
+    # moving the page from `(platform)/admin/x` to `(operator)/admin/x` swaps the chrome around it
+    # and keeps every existing link and bookmark working. Renaming them to `/operator/...` would
+    # read more tidily and break all of them.
+    ("/admin/tenants", "Companies (Tenants)", "🏢", CAP_TENANT_READ,
+     "The platform-wide company register — create, suspend and configure a tenant."),
+    ("/admin/business-types", "Business Types", "🧭", CAP_TENANT_LIFECYCLE,
+     "The verticals a company can be, and what each one is offered."),
+    ("/admin/tenant-gates", "Tenant Gates", "🚪", CAP_TENANT_LIFECYCLE,
+     "Per-company gates: which modules, pages, reports and uploads each one holds."),
+    ("/admin/carrier-documents", "Carrier Documents", "📄", CAP_TENANT_LIFECYCLE,
+     "Which files each kind of carrier owes, platform-wide."),
+    ("/admin/tenant-readiness", "Onboarding & Integrations", "🧩", CAP_TENANT_READ,
+     "Per company: the files it still owes and the integrations it will have."),
+    ("/admin/billing", "Billing (Tenants)", "💳", CAP_BILLING_READ,
+     "Plans and invoices, per tenant."),
+    ("/admin/pricing", "Pricing & Free Trial", "🏷️", CAP_BILLING_WRITE,
+     "What the platform charges, and the trial it offers."),
+    ("/admin/billing-usage", "Billing Usage & Pricing", "📊", CAP_BILLING_READ,
+     "Metered usage against price, per tenant."),
+    ("/admin/access-log", "Access Log", "🧭", CAP_AUDIT_READ,
+     "Every request the platform served, with the credential redacted (§22)."),
     ("/admin/control-box", "System Control Box", "🛎️", CAP_CONTROL_BOX,
      "The platform red/green board (§20)."),
+    ("/admin/fix-requests", "Auto-Fix Pipeline", "🛠️", CAP_PLATFORM_REPAIR,
+     "System checks and the repairs they propose."),
 )
 
 
-def console_sections(authority):
-    """The console nav for this operator. A section with `capability=None` always shows; every other
-    is filtered by `has_capability`. Nav is CONVENIENCE — every endpoint gates independently."""
-    out = []
+def console_surface(authority):
+    """★ ONE WALK OF `CONSOLE_SECTIONS`, answering BOTH halves of the question ★
+
+    `offered` is the console nav for this operator (a section with `capability=None` always shows;
+    every other is filtered by `has_capability`). `withheld` is the hrefs of the console's own
+    screens that this operator's capabilities do NOT open.
+
+    THE TWO ARE ONE DERIVATION ON PURPOSE. A nav list and a "may I open this address" list computed
+    separately are two answers to one question, which is the duplicate defect the house rules forbid
+    — and the direction it fails in is the dangerous one: a screen withheld from the nav but not from
+    the address is a screen an operator reaches by typing. Offered and withheld PARTITION
+    `CONSOLE_SECTIONS` by construction here, so neither can drift from the other.
+
+    Nav and path refusal are both CONVENIENCE: every endpoint gates independently, server-side,
+    through `core.router._require_super_admin` and (when the owner enforces scoped roles)
+    `endpoint_decision`. This exists so a narrow-role operator is not shown a screen that will 403
+    on them, and is not left looking at an empty frame when they type its address."""
+    offered, withheld = [], []
     for href, label, icon, cap, desc in CONSOLE_SECTIONS:
         if cap is None or has_capability(authority, cap):
-            out.append({"href": href, "label": label, "icon": icon, "capability": cap,
-                        "description": desc})
-    return out
+            offered.append({"href": href, "label": label, "icon": icon, "capability": cap,
+                            "description": desc})
+        else:
+            withheld.append(href)
+    return {"offered": offered, "withheld": withheld}
+
+
+def console_sections(authority):
+    """The console nav for this operator — `console_surface`'s offered half, never a second walk."""
+    return console_surface(authority)["offered"]
+
+
+def console_sections_withheld(authority):
+    """The console screens this operator's capabilities do not open — the same one walk."""
+    return console_surface(authority)["withheld"]
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════

@@ -12,7 +12,7 @@ import { useAuth, useActiveCarrier } from '@/lib/auth-context'
 import { setActiveOrg, api } from '@/lib/client'
 import { setupRedirect, setupGateApplies, confineRedirect, clockGateConfinement, type SetupGate } from '@/lib/setup-gate'
 import { apiCached, CONFIG } from '@/lib/cache'
-import { NAV, platformOK, platformPathOK, isPlatformAdmin, canSeeItem, canAccessPath, carrierOKActive, verticalOK, verticalPathOK, isSuperAdmin, safeHomeFor, applyNavLayout, carrierCode, isReportCategoryGroup, type NavItem, type NavLayout, type Scope } from '@/lib/rbac'
+import { NAV, navOffered, platformPathOK, isPlatformAdmin, canSeeItem, canAccessPath, carrierOKActive, verticalOK, verticalPathOK, isSuperAdmin, safeHomeFor, applyNavLayout, carrierCode, isReportCategoryGroup, type NavItem, type NavLayout, type Scope } from '@/lib/rbac'
 import { carrierDisplayName } from '@/lib/carrier-scope'
 import { actingCompany, switcherOptions, switcherVisible, switchConfirmText } from '@/lib/tenant-scope'
 import HelpPanel from '@/components/HelpPanel'
@@ -305,13 +305,18 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
   const filteredGroups = useMemo(
     () => (open ? NAV : NAV.map(g => ({ ...g, items: g.items.filter(it => canSeeItem(permissions, it)) })))
       // Platform-only groups (the Super Admin Toolbox, index §38) reach the platform super admin alone.
-      .filter(g => platformOK(g, user))
-      .map(g => ({ ...g, items: g.items.filter(it => platformOK(it, user)).filter(capOK).filter(it => carrierOKActive(it.href, activeCarrier, caps))
+      // OWNER DIRECTIVE 2026-12-16 — the company application offers the company's own screens
+      // and nothing of the platform's, for EVERYBODY including its one platform operator; the
+      // operator console offers those (index §CORE-95). One home, and it takes no user.
+      .filter(g => navOffered(g, 'tenant'))
+      .map(g => ({ ...g, items: g.items.filter(it => navOffered(it, 'tenant')).filter(capOK).filter(it => carrierOKActive(it.href, activeCarrier, caps))
         .filter(it => verticalOK(it, tenant?.vertical, caps)) }))
       .filter(g => g.items.length > 0),
     // `caps`/`capOK` derive from `navCfg` (a new `navCfg.capabilities || {}` each render would defeat
     // this memo), so they are themselves memoized on the stable `navCfg` state object.
-    [open, permissions, activeCarrier, caps, capOK, tenant?.vertical, user])
+    // `user` is gone from this list on purpose: which surface offers a group or item no longer
+    // depends on who is looking (§CORE-95), so re-deriving it when the user changes is dead work.
+    [open, permissions, activeCarrier, caps, capOK, tenant?.vertical])
   // Per-org admin layout override (move items between groups / hide) — applied AFTER all access gating,
   // so anything an admin hasn't touched keeps its built-in placement and a newly-enabled item still shows.
   const groups = useMemo(
@@ -715,6 +720,23 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
             </div>
           )})}
         </nav>
+
+        {/* ★ THE ONE WAY THROUGH TO THE CONSOLE ★ (OWNER DIRECTIVE 2026-12-16, index §CORE-95)
+            The platform's own screens are no longer offered anywhere in this sidebar, for anybody
+            — that is the directive. This is not one of them: it is the DOOR, and it exists because
+            removing every path in while the console's own door is also switched on is how the
+            platform's only operator gets stranded. It shows only for a platform operator, and it
+            leaves the company application rather than nesting inside it. */}
+        {isPlatformAdmin(user) && (
+          <Link href="/operator" title="Leave this company and open the platform operator console"
+            style={{ display: 'flex', alignItems: 'center', gap: 9,
+              padding: collapsed ? '9px 0' : '9px 14px', textDecoration: 'none', fontSize: 12.5,
+              justifyContent: collapsed ? 'center' : 'flex-start',
+              borderTop: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.62)' }}>
+            <span aria-hidden>🛰️</span>
+            {!collapsed && <span>Platform Operator Console</span>}
+          </Link>
+        )}
 
         <div style={{ padding: collapsed ? '10px 0' : '10px 14px', borderTop: '1px solid rgba(255,255,255,0.08)',
           display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between',

@@ -12,7 +12,7 @@ import { Body, Button, Card, H1, H2, Input, Screen } from '@/components/ui'
 import { OfflineBanner } from '@/components/OfflineBanner'
 import { colors, font, radius, spacing } from '@/theme'
 
-// ── BARCODE RESCUE, ON THE PHONE (index §STOREOPS-12, §CORE-95) ──────────────────────────────────
+// ── BARCODE RESCUE, ON THE PHONE (index §STOREOPS-12, §CORE-96) ──────────────────────────────────
 //
 // A customer brings a return, the printer produces a carrier label, and at the end of the day every
 // package is consolidated by scanning that label's reference barcode. When the barcode will not

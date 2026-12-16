@@ -380,7 +380,7 @@ check("an unrecognised refusal code is treated as the platform's fault, never as
 check("CONTROL: 'off' and 'failed' really are different answers",
       WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:disabled"}, text="")
       != WHY(profiles=TENANT_A, ai_meta={"skipped": "ai_gate:unknown_check"}, text=""))
-# ★ WHERE THE SCREEN COPY LIVES, asked ONCE (2026-12-16, §CORE-95). These two checks used to open
+# ★ WHERE THE SCREEN COPY LIVES, asked ONCE (2026-12-16, §CORE-96). These two checks used to open
 # `page.tsx` and `.split("text_read_did_not_run:")[1]` on it. When the phone gained the same screen
 # the sentences moved to `frontend/src/lib/dropoff-copy.ts` — one home, mirrored in `mobile/` — and
 # this harness DIED with an IndexError instead of going red, which reads as a broken harness rather

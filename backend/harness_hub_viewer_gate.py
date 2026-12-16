@@ -67,7 +67,9 @@ DESIGNER = os.path.join(PLAT, "admin", "dashboards", "page.tsx")
 CURATED = {"workforce (curated)", "payroll (curated)"}
 
 # The predicate stack the gate must carry, and that no consumer may retype.
-PREDICATES = ["platformOK", "canSeeItem", "carrierOKActive", "verticalOK"]
+# `platformOK` became `navOffered` (OWNER DIRECTIVE 2026-12-16, index §CORE-95): which surface
+# offers a screen is a fact about the screen, so the predicate no longer takes a user.
+PREDICATES = ["navOffered", "canSeeItem", "carrierOKActive", "verticalOK"]
 
 P = F = 0
 
@@ -121,7 +123,7 @@ check("canOpen keys on navPath (query/anchor stripped)", calls(gate, "navPath"))
 check("gateItems never tiles a link to the hub itself", "'/hub/'" in gate)
 # §38: both halves of the platform-only question live here — the GROUP half as well as the item half,
 # so a hub resolving its own nav group cannot bypass it (that is how /compliance did, pre-fix).
-check("groupOK is the platform-only GROUP gate", "platformOK(group, user)" in gate)
+check("groupOK is the platform-only GROUP gate", "navOffered(group, 'tenant')" in gate)
 check("a tile left with no reachable page is dropped",
       re.search(r"items\.length\s*>\s*0", gate) is not None)
 

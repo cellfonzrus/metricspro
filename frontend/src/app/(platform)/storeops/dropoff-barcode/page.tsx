@@ -118,7 +118,7 @@ function errText(e: unknown): string {
 
 // WHAT EACH REASON MEANS, and what to do before the shutter, both dereferenced from ONE home
 // (`@/lib/dropoff-copy`) rather than written out here. They were written out here until 2026-12-16,
-// when the phone gained the same screen (§CORE-95) and a copy of these sentences would have been a
+// when the phone gained the same screen (§CORE-96) and a copy of these sentences would have been a
 // second translation of the server's reason codes, free to drift from this one. The platform never
 // prints a reason code at somebody holding a package, on either surface.
 

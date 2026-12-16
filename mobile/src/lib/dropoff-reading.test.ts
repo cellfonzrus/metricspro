@@ -1,4 +1,4 @@
-// The pure half of barcode rescue on the phone (index §STOREOPS-12, §CORE-95).
+// The pure half of barcode rescue on the phone (index §STOREOPS-12, §CORE-96).
 //
 // Every rule here exists because getting it wrong prints a barcode that scans perfectly into the
 // WRONG record, which is worse for the store than the package sitting on the shelf. So: what the

@@ -15,7 +15,7 @@
 #
 # ── owed a registry entry (a tenant CAN close these; the steps simply are not written yet) ──────
 app/(platform)/accounts/liabilities-due/page.tsx          # owed a gap for the distributor-payable basis declaration
-app/(platform)/admin/business-types/page.tsx              # the gap is a platform build state, not a tenant setting
+app/(operator)/admin/business-types/page.tsx              # the gap is a platform build state, not a tenant setting
 app/(platform)/admin/impersonation/page.tsx               # owed a gap for the impersonation policy area
 app/(platform)/admin/import-health/page.tsx               # owed a gap for the feed-schedule declaration
 app/(platform)/commcalc/daily-commission/page.tsx         # owed a gap for the daily commission basis

@@ -318,6 +318,7 @@ Primary code homes:
 | CORE-93 | **The operator console has a door of its own** | OWNER DIRECTIVE 2026-12-16, asked while reviewing who holds platform authority: *"may be be built a super admin dashboard with its own login rather than a part of main functioning platform and a link from there to log in to whichever tenant is required"*. ★ **MOST OF IT WAS ALREADY BUILT, ON HIS OWN EARLIER DIRECTIVE** ★ — the console that replaces the tenant chrome entirely, its tenant directory and the audited, reason-required, time-boxed link into each company have existed since migration 980 (§22, 2026-09-05). What never existed is the DOOR: being signed into the company application opened the console by typing its address. **And the separation was never cut over** — measured live 2026-12-16, `core.platform_operator_policy` has not changed since the day it was seeded (`legacy_membership_flag_honored: true`, `enforce_scoped_roles: false`, `require_entry_session: false`), so the console was a different-looking window onto the same authority; and **8 active house-org admins hold platform authority, 7 of them only through the bootstrap rung** (§CORE-92, not duplicated here — this builds on it). What makes a re-authentication provable without the password ever reaching this server, why `amr` and not `iat` (a rotated refresh token mints a fresh `iat` with nobody typing anything), why decoding a claim before the provider has validated the token proves nothing, which THREE places were separately proving a password — one of them on the LIVE client, re-issuing the session as a side effect of checking it — and what guarantees that turning this requirement on is never the thing that makes turning it off impossible. |
 | CORE-95 | **The phone is a surface too — a declared rep surface is never desktop-only** | OWNER 2026-12-16: *"nylogistics barcode rscue is not on the app"*, then *"it is on teh desktop not on teh ios ap or android"*. **THE INSTANCE:** barcode rescue (§STOREOPS-12) has been a declared rep tile since 2026-11-20 (§CORE-33.1), the business type has placed it correctly since mig 1136 (a UPS-counter job, not a wireless one), NY LOGISTICS is `ups_store` and rescued five packages on the web the morning this was reported — while the one device the job is actually done on, a phone at the counter with the package in the other hand, had no such screen. ★ **THE CLASS: "what may a store person reach" had TWO answers.** The server declares it once (`app/core/rep_surface.py` + the tenant's `core.tenant_vertical.nav_hidden`); the Expo app held a second, hand-written answer in `mobile/src/modules/registry.ts` whose every entry read `visible: provisioned` — the login exists, therefore show it. A second answer disagrees in BOTH directions, and did: a declared surface was absent from the phone (the report), **and** no mobile module subtracted `nav_hidden` at all, so the business-type placement that is the whole point of mig 1136 stopped at the browser. Neither direction could fail a build. **THE FIX:** the registry DEREFERENCES — each module names the platform address of the same surface (`webPath`) and its `rep_surface` key (`surfaceKey`), and `lib/module-visibility.moduleOffered` is the ONE place both subtractions are applied, with `visibleModules` its one caller. ★ **THE SUBTLETY worth not re-deriving:** the tile-list subtraction asks for a `surfaceKey` FIRST, because a published tile list is exhaustive about surfaces `SURFACES` declares and SILENT about everything else — POS, CRM and the rep's own HR record have no entry there, so reading their absence as a refusal would have taken three working modules off every confined rep's phone on the strength of a question the declaration was never asked. ★ `null` and `[]` are different answers: `/me` carries no `rep_surface` for a manager, and reading that absence as "no tiles" empties their home screen. **THE SCREEN** `mobile/app/(app)/dropoff/index.tsx` is one package at a time where the web takes 25 (what goes wrong on a phone is a photo taken at an angle, which is per-photo and retaken immediately), keys its "check this by eye" on `confirm_required` and never on `source` (§STOREOPS-12.4), carries no look-alike table, never asks for the org-wide `/scans` record, and prints the SERVER's own SVG so a QR label needs no code there. **ONE HOME FOR THE WORDS:** `lib/dropoff-copy.ts` in BOTH packages (mobile cannot import from frontend — the §CORE-77 reason), the reason sentences and the photograph steps the web page used to spell itself. Locked by `harness_mobile_rep_surface_parity.py` (29 checks, 5 negative controls; the two matching rules must agree CHARACTER FOR CHARACTER, every declared tile must have a module or a stated reason, every reason must be non-stale, and every `webPath` must be a page this platform really serves — a typo there makes the subtraction silently never match, the failure mode that looks exactly like working) + 37 mobile unit tests. No migration, no schema change, no money moved. |
 | CORE-94 | **A closed store takes no new entry, and loses none of its past** | OWNER DIRECTIVE 2026-12-16, on two Long Island stores: *"close 103 and 1750 but keep trackling thier commisison without expenses or schdule"*. Two thirds of that already worked: a closed store keeps its IDENTITY so its commission and every past month report in full (§ACCOUNT-04), and scheduling already stops offering it (§CORE-45). ★ **ENTRY did not.** ★ `GET /closing/stores` never looked at the active flag **at all** — it built its option list straight from `storeops.stores` — so a closed store was still offered on the Daily Closing form, and both write endpoints behind it asked nothing either, so the POST was reachable with no picker at all. **THE CLASS: "this store is closed" is one fact, and every surface that acts on it must ask the same question** — §CORE-45 owns the predicate, and what FOLLOWS from it for a WRITE had no home. One home now: `core/store_open_for_entry`, whose `accepts_entry` IS §CORE-45's answer dereferenced, whose `refusal_for` is the single question a caller asks, and whose sentence is delegated into the closing refusal registry exactly as `closing_source.refusal_message` already is. ★ **TWO POSTURES, held as structure because they are how a write gate becomes an outage: UNKNOWN IS NOT CLOSED** (a code the roster does not hold is a feed spelling or an alias, not a closure) **and UNREADABLE IS NOT CLOSED** (an empty index refuses nothing). ★ And the option list **STAMPS, never FILTERS**: fifteen report screens read it to filter past periods, so dropping a closed store would take its money off those reports — the §ACCOUNT-04 mistake from the other direction. The entry form drops them, through the frontend home; the server refuses the write whatever the browser sends. Locked by `harness_store_open_for_entry_lock.py` (19 checks, 7 negative controls, §B deriving the write-path set) + a 30-check cross-tenant proof + 26 unit + 9 integration, red first. No migration, no schema change, no money moved. |
+| CORE-95 | **Which surface a screen belongs to is a fact about the screen, not about who is looking** | OWNER DIRECTIVE 2026-12-16, the morning after §CORE-93 put a door on the operator console: *"console should liv e out side teh main platform"*. The console had replaced the tenant chrome since §22, but **11 of the platform's own screens were still rendering inside the company application** — the company's sidebar, the company's branding, the company's chrome wrapped around `/admin/tenants`, `/admin/billing`, `/admin/pricing`, the platform access log and the control box. The cause is ONE predicate asking the wrong question: `platformOK(entry, user)` asked **who is looking**, so it hid those screens from every tenant admin (right) and kept them in the company application for the one person holding platform authority (wrong). **Which surface a screen belongs to is a fact about THE SCREEN.** `navOffered(entry, surface)` takes no user, cannot reach `super_admin` or `isPlatformAdmin` from inside it, and PARTITIONS every NAV row — each is offered on exactly one surface, never both, never neither; authority is still enforced where it always was. Why the move costs no link, bookmark or permission row (a route group is not part of the URL, so `(platform)/admin/tenants/page.tsx` → `(operator)/admin/tenants/page.tsx` keeps the address and changes only the layout), why the figure is 11 and not the ~25 first estimated (read out of `PLATFORM_ONLY_HREFS`, not counted by eye), and **why four locks crashed the moment a page moved** — each had spelled the page's path itself, and a lock holding its own copy of where a page lives cannot witness the page moving. |
 | STOREOPS-21 | **A salary figure names the people in it, and only a granted reader may open it** | OWNER 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows 6884 … the salaries should have a brakdown if it is clicked on it to get the full details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the loest level, only admin can drill down, the others do not even have the option to click so they feel they are missing out - it shoulud not give them a message that they are not allowed - gate them out as defualt but add option in roles to change"*. "What makes up this store's salary", who may ask it, and the two facts the figure was hiding — hours costed at nothing, and a store no manager covers. |
 | CORE-92 | **A bootstrap rung is for when there is nobody else** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-15, while wiring the `cross_tenant` persona the owner had just supplied credentials for. `GET /core/me` answered `super_admin: true` for a tenant admin that appeared in NEITHER audit surface — not `GET /core/super-admins`, not the operator roster — and that contradiction is the find. `_require_super_admin` reads TWO rungs through `_platform_admin_rungs`: the `app_users.super_admin` flag, and **any admin of the HOUSE org**, the latter written as a bootstrap *"so the very first operator is never locked out before the flag is seeded"*. **Nothing ever asked whether it had since been seeded.** A rung justified by an ABSENCE that is never conditional on that absence is not a bootstrap, it is a permanent grant. **MEASURED ON PRODUCTION, read-only, the same day:** **8 active `admin` logins in the house org**, each holding every platform capability; `GET /core/super-admins`, whose own docstring calls it *"the audit surface for who holds the keys"*, listed **1** of them, because it reads the `super_admin` COLUMN and nothing else — **a holder no screen can name cannot be revoked**, which is why eight of them went unnoticed; the operator registry held 1 record and the legacy list 1 row, so the bootstrap's own premise was false twice over. ★ **THE TENANT BOUNDARY ITSELF HELD, and the two answers are the class** ★: `tenant_middleware._resolve_identity` computes `super_admin` from the COLUMN alone, so the house rung never bought the no-rewrite branch — sent as that admin, `?org_id=` and `X-Active-Org:` naming another tenant both came back with its own org and no foreign marker. So `/me` and every `_require_super_admin` gate said platform-wide while the middleware said tenant-scoped: **one fact, two answers**. **THE ESCALATION, code-proved and deliberately NOT SENT** (it is a production write): `POST /core/super-admins` is gated by this rung, so a house-org admin can mint or elevate a true `super_admin` — and THAT flag the middleware does honour, so the rung sat one write away from a real cross-tenant bypass. **THE FIX.** Pure `operator.house_bootstrap_decision(legacy_flag_holders=, active_registry_operators=)` — both REQUIRED keywords — retires the rung the moment anybody holds authority by a rung a screen can NAME, and ★ NO LOCKOUT ★ **keeps it when the census cannot be read or believed** (None, a string, a negative, a bool), because stranding the owner outside their own platform is a defect of equal weight; `_platform_authority_census` reads a RAISE as unknown, never as zero, and is cached 60s for `/me`'s hot path. `_platform_admin_rungs` now takes the client as a REQUIRED argument — a caller that cannot ask the platform must not be able to answer for it — and **the keys list names every holder with the rung they are in by**, riders included while that rung is live, plus the rung's own live/why. **THE SIBLING**, found by this change's own lock: `commcalc/router._menu_gate_caller` re-derived the shape inline, so the tile-layout gate kept granting a rung that had retired; it dereferences the one home now. Locks: `harness_platform_authority_rungs.py` (34, with 6 negative controls) · `harness_super_admin_toolbox.py` §H (the call text, repaired for the new signature, expectation untouched). Tests: `tests/unit/test_a_bootstrap_rung_retires_when_it_is_not_needed.py` (15) · `tests/integration/test_who_holds_the_platform_keys.py` (10, red before the code, and re-proved red by disarming the subtraction). No migration, no schema change, no money moved. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
@@ -28528,7 +28529,8 @@ status word rather than a blank that reads as nil.
 | CORE-92 | core, commcalc |
 | CORE-93 | core |
 | CORE-94 | core, closing |
-| CORE-95 | core, storeops |
+| CORE-95 | core |
+| CORE-96 | core, storeops |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -71892,12 +71894,139 @@ Files: `backend/app/modules/core/store_open_for_entry.py` (**new**),
 **No migration, no schema change, no money moved** — a refused entry writes nothing, and no existing
 amount changes.
 
-## §CORE-95 THE PHONE IS A SURFACE TOO — A DECLARED REP SURFACE IS NEVER DESKTOP-ONLY (owner 2026-12-16)
+---
+
+## §CORE-95 WHICH SURFACE A SCREEN BELONGS TO IS A FACT ABOUT THE SCREEN (owner directive 2026-12-16)
+
+OWNER DIRECTIVE 2026-12-16, after §CORE-93 shipped the console's own door:
+*"console should liv e out side teh main platform"*.
+
+### §CORE-95.1 The duplicate check
+
+No second console, no second sidebar, no second navigation registry. `rbac.NAV` stays the ONE
+registry of what the application offers, `PLATFORM_ONLY_HREFS` stays the ONE derivation of which
+rows are the platform's own, and `(operator)` stays the route group §22 created. This change moves
+page files between route groups and replaces ONE predicate. Nothing is re-derived.
+
+### §CORE-95.2 The class — a predicate that asked the wrong question
+
+`platformOK(entry, user)` asked **who is looking**. So the platform's own screens were hidden from
+every tenant admin (right) and still rendered **inside the company application** for the one person
+holding platform authority (wrong) — the company's sidebar, the company's branding, the company's
+chrome, wrapped around a screen that governs every company. The URL said `/admin/tenants` with no
+hint that it was not this tenant's.
+
+**Which surface a screen belongs to is a fact about THE SCREEN, not about who is looking.** The
+replacement takes no user at all:
+
+```ts
+export type NavSurface = 'tenant' | 'console'
+export function navOffered(entry: { platformOnly?: boolean }, surface: NavSurface): boolean {
+  return surface === 'console' ? !!entry.platformOnly : !entry.platformOnly
+}
+```
+
+Two arguments, no `user` parameter, no reach to `super_admin` or `isPlatformAdmin` from inside it —
+so it **cannot** answer differently for different readers, and the two surfaces **partition** every
+NAV entry: every row is offered on exactly one of them, never both, never neither. Authority is
+still enforced where it always was (`isPlatformAdmin` on the shell, `_require_super_admin` and the
+console session on the API); what changed is that it no longer decides WHERE a screen renders.
+
+### §CORE-95.3 What moved, measured rather than guessed
+
+`PLATFORM_ONLY_HREFS` holds **18** entries. Six were already console pages, one is the `/hub/` index
+that is a group rather than a screen, leaving **11** screens stranded in the company application:
+
+`/admin/tenants` · `/admin/business-types` · `/admin/tenant-gates` · `/admin/carrier-documents` ·
+`/admin/tenant-readiness` · `/admin/billing` · `/admin/pricing` · `/admin/billing-usage` ·
+`/admin/access-log` · `/admin/control-box` · `/admin/fix-requests`
+
+(An earlier estimate of "~25" was wrong and is corrected here; the figure above is read out of the
+registry, not counted by eye.)
+
+**A route group is not part of the URL.** Moving `(platform)/admin/tenants/page.tsx` to
+`(operator)/admin/tenants/page.tsx` keeps the address `/admin/tenants` and changes only which layout
+wraps it — so every existing link, bookmark, ⌘K entry and permission row keeps working while the
+chrome around the screen becomes the console's. `(operator)/operator/layout.tsx` moved up to
+`(operator)/layout.tsx` so the console shell wraps the whole group rather than one sub-path.
+
+Each moved screen is named in `operator.CONSOLE_SECTIONS` with the capability that opens it, so a
+narrow-role operator is offered what their role grants and the owner is offered all of it.
+
+### §CORE-95.4 The one door in, and no lockout
+
+The company sidebar carries exactly ONE link to the console, rendered only for a platform admin, at
+the foot of the sidebar: *"Platform Operator Console"*. It is a link out, not a section — there is no
+platform-only group left in the company sidebar to hold it. NO LOCKOUT is asserted directly: a
+tenant admin's own navigation is byte-identical before and after, and every screen that left the
+company sidebar is offered by the console.
+
+### §CORE-95.5 Where a page lives had five copies
+
+Four locks and one helper each spelled `frontend/src/app/(platform)/admin/<x>/page.tsx` themselves,
+so they crashed with `FileNotFoundError` the moment a page moved — **a lock holding its own copy of
+where a page lives cannot witness the page moving.** One home now: `harnesslib.page_file(repo_root,
+href)` / `page_source(...)` walk `ROUTE_GROUPS` and answer which file renders an href.
+`harness_feature_gate_lock`, `harness_tenant_type_surface`, `harness_tenant_vertical` and
+`harness_super_admin_toolbox` dereference it.
+
+### §CORE-95.6 What this change's own security review found
+
+**No vulnerability** — the review confirmed what the design claims: the moved pages' server-side gates
+are untouched, the console shell is *stronger* than the tenant shell on the authority question (it asks
+`GET /core/operator/me` and fails closed on any non-2xx, rather than trusting a client flag), no page
+lost a provider it reads, and the new sidebar link is gated and carries no data.
+
+**One gap it did find, and it is repaired here.** The eleven screens used to sit behind the tenant
+shell's `platformPathOK`, which bounced a NARROW-ROLE operator (`support`, `readonly`, `billing`) who
+typed one of their addresses. Inside the console that guard does not apply, so such an operator
+rendered the screen and then met a frame of 403s. The data was never reachable — but *"it only
+renders"* is how a control stops being checked.
+
+**The repair is one derivation, not a second list.** `operator.console_surface(authority)` walks
+`CONSOLE_SECTIONS` **once** and returns `{offered, withheld}`, which PARTITION it by construction;
+`console_sections` and `console_sections_withheld` are both defined in terms of it, and `/core/operator/me`
+ships both halves from the same call. A nav list and a "may I open this address" list computed
+separately would be two answers to one question — and the direction that fails silently is the unsafe
+one. In the browser, `operator.consoleScreenRefused(path, withheld)` is the ONE place it is applied; it
+matches whole path **segments**, so `/admin/tenants` cannot withhold `/admin/tenant-gates`, and it is
+TOTAL AND DELIBERATELY FAIL-OPEN, because it hides an affordance rather than protecting data: a
+browser that could not read the list must not lock an operator out of a console their endpoints would
+answer. Locked by `harness_super_admin_toolbox.py` §I (10 checks, one of them a negative control that
+fails when the shell only mentions the predicate).
+
+**Also found: a lock can DIE rather than go red.** `harness_operator_console_door.py` spelled
+`(operator)/operator/layout.tsx` itself, so when the shell moved up to wrap the new screens the check
+read an empty file and failed with a message about the policy screen instead of about the move. Same
+class as §CORE-95.5, asked of a layout: `harnesslib.group_shell_file` / `group_shell_source` is the one
+home for which layout is a route group's shell.
+
+### §CORE-95.7 Registered
+
+| Kind | What | Where |
+|---|---|---|
+| Function | `operator.console_surface(authority)` → `{offered, withheld}` — ONE walk of `CONSOLE_SECTIONS`; `console_sections` / `console_sections_withheld` dereference it | the nav and the path refusal cannot disagree |
+| Function | `lib/operator.consoleScreenRefused(path, withheld)` | the one place the browser refuses a withheld console screen |
+| Function | `harnesslib.group_shell_file` / `group_shell_source` | the one home for which layout is a route group's shell |
+| Endpoint | `GET /core/operator/me` gains `sections_withheld` | same call, same walk |
+| Function | `rbac.navOffered(entry, surface)` — REPLACES `platformOK(entry, user)`, which is gone | the one answer to which surface offers a row |
+| Type | `rbac.NavSurface` = `'tenant' \| 'console'` | |
+| Function | `harnesslib.page_file` / `page_source` / `ROUTE_GROUPS` | the one home for which file renders an href |
+| Config | `operator.CONSOLE_SECTIONS` gains the 11 moved screens, each with its capability | RULE TWO |
+| Pages | 11 `page.tsx` files moved `(platform)/admin/*` → `(operator)/admin/*`; `(operator)/operator/layout.tsx` → `(operator)/layout.tsx` | URLs unchanged |
+| Lock | `harness_super_admin_toolbox.py` §D/§E — `navOffered` is defined, takes no user, cannot reach platform authority, and the two surfaces partition NAV; §G sweeps BOTH route groups with a non-vacuity floor | |
+| Tests | `tests/unit/test_the_console_offers_every_screen_it_owns.py` (6) · `frontend/src/lib/__tests__/the-console-lives-outside-the-platform.test.ts` (6) — both red before the change | |
+
+**No migration, no money, no new route, no permission widened.**
+
+---
+
+## §CORE-96 THE PHONE IS A SURFACE TOO — A DECLARED REP SURFACE IS NEVER DESKTOP-ONLY (owner 2026-12-16)
 
 OWNER: *"nylogistics barcode rscue is not on the app"*, and asked where it worked: *"it is on teh
 desktop not on teh ios ap or android"*.
 
-### §CORE-95.1 The instance, measured before anything was written
+### §CORE-96.1 The instance, measured before anything was written
 
 Barcode rescue (§STOREOPS-12) was not broken anywhere. Read off production the morning this was
 reported: NY LOGISTICS is vertical `ups_store`; mig 1136 IS applied (`wireless_retail` hides
@@ -71909,7 +72038,7 @@ person doing this is a rep *"on a phone, standing at the counter, with the packa
 The phone was the one device without it. **Nothing was mis-declared; the declaration never reached
 the app.**
 
-### §CORE-95.2 THE CLASS — "what may a store person reach" had TWO answers
+### §CORE-96.2 THE CLASS — "what may a store person reach" had TWO answers
 
 The server declares it ONCE: `app/core/rep_surface.py` says which surfaces belong to an individual
 contributor, and the tenant's declared business type (`core.tenant_vertical.nav_hidden`, mig 1136)
@@ -71927,7 +72056,7 @@ with the first in **both** directions, and did:
 
 Neither direction could fail a build, because nothing compared the two answers.
 
-### §CORE-95.3 The fix — the registry dereferences, and decides nothing
+### §CORE-96.3 The fix — the registry dereferences, and decides nothing
 
 Every module names the platform address of the same surface (`ModuleDef.webPath`) and, where it is
 one, the `rep_surface` key (`ModuleDef.surfaceKey`). **One home**,
@@ -71944,7 +72073,7 @@ matching rule itself — it can run a bundle older than the server, the §CORE-2
 is mirrored from `frontend/src/lib/rbac.hrefHiddenByVertical` and the lock compares the two function
 bodies **character for character**.
 
-### §CORE-95.4 ★ The two subtleties worth not re-deriving
+### §CORE-96.4 ★ The two subtleties worth not re-deriving
 
 **The tile-list subtraction asks for a `surfaceKey` FIRST.** A published tile list is exhaustive
 about the surfaces `SURFACES` declares and **silent about everything else**. POS, CRM and the rep's
@@ -71957,7 +72086,7 @@ a key means "not covered here", never "refused here"; each is still gated at its
 neither confined nor landed — every manager — so reading that absence as "no tiles" would empty
 their home screen. Only a payload carrying a tiles ARRAY is treated as an answer.
 
-### §CORE-95.5 The screen, and the three deliberate differences from the web
+### §CORE-96.5 The screen, and the three deliberate differences from the web
 
 `mobile/app/(app)/dropoff/index.tsx` — see §STOREOPS-12.5 for what it refuses to re-derive. The
 differences are about the DEVICE, not simplifications: **one package at a time** (what goes wrong on
@@ -71967,7 +72096,7 @@ batch of 25 hides that until the end, which is right for a desk and wrong for a 
 measured bar by bar and compression smears narrow bars together; and **no `/scans`**, the org-wide
 rescue record being a report and a report a manager's, exactly as `rep_surface` already refuses.
 
-### §CORE-95.6 One home for the words
+### §CORE-96.6 One home for the words
 
 The reason sentences (the server's reason CODES translated for a store person) and the photograph
 steps were spelled in the web page. A copy of a sentence is a future divergence the same way a copy
@@ -71976,14 +72105,14 @@ separate npm package with no monorepo resolution, the same reason `lib/auth-copy
 (§CORE-77). The lock asserts the two files agree string for string, and that the web page no longer
 holds its own.
 
-### §CORE-95.7 The duplicate check
+### §CORE-96.7 The duplicate check
 
 **Nothing new was built on the server.** The screen calls the same endpoints the web page calls
 (`…/read`, `…/profiles`, `…/barcode`); no new table, no new report, no new resolution, no migration.
 `mobile/src/api/dropoff.ts` is their native twin and nothing more. What was EXTENDED is the registry,
 which became a dereference of a declaration that already existed.
 
-### §CORE-95.8 The lock
+### §CORE-96.8 The lock
 
 `backend/harness_mobile_rep_surface_parity.py` (29 checks, 5 negative controls, stdlib, DB-free),
 wired into `org-scope-guard.yml` beside the other employee-reach gates, **with the mobile and

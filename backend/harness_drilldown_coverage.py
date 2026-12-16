@@ -28,6 +28,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import harnesslib as _hl   # noqa: E402 — one home for which file renders an href (§CORE-95)
+
 PASS, FAIL = [], []
 
 
@@ -148,9 +151,17 @@ print("\n== D. a declared state is true of the code ==")
 
 
 def _page(route):
+    """Where the page that renders this route lives.
+
+    ★ A ROUTE GROUP IS NOT PART OF THE ADDRESS (index §CORE-95) ★ `(platform)/admin/tenants` and
+    `(operator)/admin/tenants` both serve `/admin/tenants`; which group holds one decides only which
+    chrome wraps it. Spelling `(platform)` here made D3 report "a page nobody can find" for two
+    screens that had simply moved into the operator console — a finding about this harness, not about
+    the code. `harnesslib.page_file` answers for every route group.
+    """
     if route in PAGE_OVERRIDE:
         return f"{ROOT}/{PAGE_OVERRIDE[route]}"
-    return f"{ROOT}/frontend/src/app/(platform){route}/page.tsx"
+    return _hl.page_file(ROOT, route) or f"{ROOT}/frontend/src/app/(platform){route}/page.tsx"
 
 
 def _src(route):

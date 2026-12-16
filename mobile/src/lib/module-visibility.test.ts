@@ -1,4 +1,4 @@
-// WHICH MODULES DOES THE PHONE OFFER — the client half of §CORE-95.
+// WHICH MODULES DOES THE PHONE OFFER — the client half of §CORE-96.
 //
 // THE DEFECT (owner, 2026-12-16): *"nylogistics barcode rscue is not on the app ... it is on teh
 // desktop not on teh ios ap or android"*. Barcode rescue is declared a REP TILE by

@@ -23,9 +23,9 @@
 # 81 files, 152 bare date inputs, as measured 2026-10-29.
 
 src/app/(platform)/accounts/device-payable/page.tsx
-src/app/(platform)/admin/access-log/page.tsx
-src/app/(platform)/admin/billing/page.tsx
-src/app/(platform)/admin/fix-requests/page.tsx
+src/app/(operator)/admin/access-log/page.tsx
+src/app/(operator)/admin/billing/page.tsx
+src/app/(operator)/admin/fix-requests/page.tsx
 src/app/(platform)/admin/support/failures/page.tsx
 src/app/(platform)/admin/tenant-settings/page.tsx
 src/app/(platform)/admin/whats-new/page.tsx

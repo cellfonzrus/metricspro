@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """LOCK — a surface the platform declares for a store person cannot be desktop-only in silence.
 
+Index §CORE-96 (see also §STOREOPS-12.5 for the screen itself).
+
 OWNER, 2026-12-16: *"nylogistics barcode rscue is not on the app"*, then, asked where it was
 working: *"it is on teh desktop not on teh ios ap or android"*.
 

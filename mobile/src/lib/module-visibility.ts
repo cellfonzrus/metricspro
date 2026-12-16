@@ -1,6 +1,6 @@
 import type { MePayload } from '@/api/core'
 
-// ── WHICH MODULES THE PHONE OFFERS (index §CORE-95) ──────────────────────────────────────────────
+// ── WHICH MODULES THE PHONE OFFERS (index §CORE-96) ──────────────────────────────────────────────
 //
 // OWNER, 2026-12-16: *"nylogistics barcode rscue is not on the app"*, then *"it is on teh desktop
 // not on teh ios ap or android"*.

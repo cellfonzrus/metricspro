@@ -20,8 +20,8 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { setActiveOrg } from '@/lib/client'
-import { loadConsoleSession, loadOperatorMe, OPS, type ConsoleSession, type OperatorMe } from '@/lib/operator'
-import ConsoleDoor from './ConsoleDoor'
+import { consoleScreenRefused, loadConsoleSession, loadOperatorMe, OPS, type ConsoleSession, type OperatorMe } from '@/lib/operator'
+import ConsoleDoor from './operator/ConsoleDoor'
 import { OperatorContext } from '@/lib/operator-context'
 
 export default function OperatorLayout({ children }: { children: React.ReactNode }) {
@@ -79,6 +79,29 @@ export default function OperatorLayout({ children }: { children: React.ReactNode
     return <ConsoleDoor session={door} onOpened={d => setDoor(d)} />
   }
 
+  // ★ A SCREEN THIS OPERATOR'S ROLE DOES NOT OPEN (§CORE-95) ★ Found by this change's own
+  // /security-review: the eleven screens that came out of the company application used to sit behind
+  // the tenant shell's `platformPathOK`, and inside the console that guard does not apply — so a
+  // narrow-role operator who TYPED one of their addresses got the screen and a frame of 403s.
+  // The server says which screens their capabilities withhold, derived from the same one walk that
+  // produced the nav, and this says so plainly instead. The endpoints refuse the DATA regardless.
+  if (consoleScreenRefused(path, me.sections_withheld)) {
+    return (
+      <Splash>
+        <div style={{ maxWidth: 460, textAlign: 'center' }}>
+          <div style={{ fontSize: 34, marginBottom: 12 }}>🔒</div>
+          <h1 style={{ fontSize: 19, margin: '0 0 10px', color: OPS.text }}>Not in your operator role</h1>
+          <p style={{ color: OPS.text2, fontSize: 13.5, lineHeight: 1.65, margin: '0 0 20px' }}>
+            This screen belongs to the platform operator console, but it is not one your role
+            {me.operator_role ? <> (<strong>{me.operator_role}</strong>)</> : null} opens. The console
+            menu shows everything you can reach.
+          </p>
+          <Link href="/operator" style={{ ...btn, textDecoration: 'none' }}>← Operator console</Link>
+        </div>
+      </Splash>
+    )
+  }
+
   const onlyLegacy = me.sources.length === 1 && me.sources[0] === 'legacy'
 
   return (
@@ -120,10 +143,13 @@ export default function OperatorLayout({ children }: { children: React.ReactNode
           <nav style={{ padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: 2 }}>
             {/* Sections come from the SERVER, filtered by the caller's capabilities
                 (operator.console_sections) — so a `billing` operator is never shown a Companies link
-                they would be 403'd on. Nav is convenience; the endpoints gate authoritatively. */}
+                they would be 403'd on. Nav is convenience; the endpoints gate authoritatively.
+                No entry is marked as leaving the console any more: since the owner's 2026-12-16
+                directive every section renders INSIDE this shell, including the eleven that came out
+                of the company application and kept their `/admin/...` addresses (index §CORE-95).
+                The one link that really leaves is the way back, in the footer. */}
             {me.sections.map(s => {
               const active = s.href === '/operator' ? path === '/operator' : path.startsWith(s.href)
-              const external = !s.href.startsWith('/operator')
               return (
                 <Link key={s.href} href={s.href} title={s.description}
                   style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px',
@@ -132,7 +158,6 @@ export default function OperatorLayout({ children }: { children: React.ReactNode
                     background: active ? OPS.panelSoft : 'transparent' }}>
                   <span aria-hidden>{s.icon}</span>
                   <span style={{ flex: 1 }}>{s.label}</span>
-                  {external && <span aria-hidden style={{ color: OPS.text3, fontSize: 11 }}>↗</span>}
                 </Link>
               )
             })}

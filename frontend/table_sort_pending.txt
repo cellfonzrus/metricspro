@@ -29,9 +29,9 @@ app/(platform)/accounts/recon/page.tsx
 app/(platform)/accounts/residual-per-sub/page.tsx
 app/(platform)/accounts/royalty/page.tsx
 app/(platform)/accounts/royalty/recon/page.tsx
-app/(platform)/admin/access-log/page.tsx
-app/(platform)/admin/billing-usage/page.tsx
-app/(platform)/admin/billing/page.tsx
+app/(operator)/admin/access-log/page.tsx
+app/(operator)/admin/billing-usage/page.tsx
+app/(operator)/admin/billing/page.tsx
 app/(platform)/admin/impersonation/page.tsx
 app/(platform)/admin/import-health/page.tsx
 app/(platform)/admin/kpi-metrics/page.tsx

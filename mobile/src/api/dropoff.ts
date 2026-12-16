@@ -1,6 +1,6 @@
 import { api } from './client'
 
-// ── DROP-OFF BARCODE RESCUE, on the phone (index §STOREOPS-12, §CORE-95) ─────────────────────────
+// ── DROP-OFF BARCODE RESCUE, on the phone (index §STOREOPS-12, §CORE-96) ─────────────────────────
 //
 // THE DUPLICATE CHECK, stated here because it is the whole design of this file: nothing new is
 // built. The platform already answers every question this screen asks, through the four endpoints

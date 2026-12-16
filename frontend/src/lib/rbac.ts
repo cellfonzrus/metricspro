@@ -430,7 +430,8 @@ export function hasAnyDataGrant(perms: Permissions, keys: string[]): boolean {
 // workflow has no row, has two, or if a hub page stops reading them.
 // `platformOnly` (optional, index §38.6): the PAGE itself is for the platform super admin alone (its
 // endpoints call _require_super_admin), so every other viewer never sees it — in the sidebar, search,
-// any hub, or by URL (platformPathOK). Same field and same gate (`platformOK`) as NavGroup.platformOnly.
+// any hub, or by URL (platformPathOK). Same field and same surface answer (`navOffered`) as
+// NavGroup.platformOnly.
 export type NavItem = { href: string; label: string; icon: string; module: string; scopes?: Scope[]; cap?: string; tileOnly?: boolean; tile?: string; workflow?: string; blurb?: string; platformOnly?: boolean }
 
 // ── DEEP-LINK ENTRIES — a second DOOR into a page, never a second GATE (owner 2026-10-02, index §19.40) ──
@@ -467,7 +468,7 @@ export function deepLinkPage(item: { href: string }): NavItem | null {
 export type NavSub = { name: string; items: NavItem[] }
 // `platformOnly` (index §38): the WHOLE group is for the platform super admin (AppUser.super_admin —
 // NOT modules.admin, which every tenant admin role holds). It never reaches a tenant's sidebar, search,
-// hub, role editor or menu editor: every consumer reads it through `platformOK` / `TENANT_NAV` below.
+// hub, role editor or menu editor: every consumer reads it through `navOffered` / `TENANT_NAV` below.
 export type NavGroup = { group: string; icon?: string; module: string; items: NavItem[]; subs?: NavSub[]; platformOnly?: boolean }
 
 // scopes (when present) further restricts an item to those scope tiers, e.g. settings = admin only.
@@ -1454,7 +1455,7 @@ export const NAV: NavGroup[] = [
   // item's `tile` is the built-in tiling of /hub/super-admin-toolbox, re-arrangeable in the Dashboard
   // Designer (module key 'super-admin-toolbox'). Every page still gates itself server-side.
   // harness_super_admin_toolbox.py locks: each copy has a home elsewhere, each route exists, and every
-  // NAV consumer dereferences platformOK / TENANT_NAV.
+  // NAV consumer dereferences navOffered / TENANT_NAV.
   { group: 'Super Admin Toolbox', icon: '🧪', module: 'admin', platformOnly: true, items: [
     { href: '/hub/super-admin-toolbox', label: 'Super Admin Toolbox', icon: '🧰', module: 'admin' },
     { href: '/admin/tenants', label: 'Companies (Tenants)', icon: '🏢', module: 'admin', tileOnly: true, tile: 'Companies & Onboarding' },
@@ -2152,9 +2153,25 @@ function moduleHiddenByVertical(module: string, v: VerticalInfo): boolean {
 export function isPlatformAdmin(user: { super_admin?: boolean } | null | undefined): boolean {
   return !!user?.super_admin
 }
+// ★ ONE HOME: WHICH SURFACE OFFERS THIS SCREEN ★ (OWNER DIRECTIVE 2026-12-16, index §CORE-95)
+//
+// This REPLACES `platformOK(entry, user)`, which asked who is looking. §38 marked a screen
+// `platformOnly` and then hid it from every tenant admin — so the platform's own tools stayed
+// INSIDE the company application, chrome and all, for the one person holding platform authority.
+// "rather than a part of main functioning platform" is not satisfied by hiding it from everybody
+// else.
+//
+// THE CLASS: which surface a screen belongs to is a fact about THE SCREEN. A question that takes a
+// user can be answered two ways for two people, and that is exactly how it went wrong. So this
+// takes NO user, and the two surfaces PARTITION every entry: the company application offers what is
+// not platform-only, the operator console offers what is, and neither offers both.
+//
+// Presentation only, as `platformOK` was — every page still gates itself server-side, and the
+// console's own authority check (`GET /core/operator/me`) and its door are what actually refuse.
+export type NavSurface = 'tenant' | 'console'
 // Takes a NAV group OR a NAV item — both carry the same `platformOnly` field.
-export function platformOK(entry: { platformOnly?: boolean }, user: { super_admin?: boolean } | null | undefined): boolean {
-  return !entry.platformOnly || isPlatformAdmin(user)
+export function navOffered(entry: { platformOnly?: boolean }, surface: NavSurface): boolean {
+  return surface === 'console' ? !!entry.platformOnly : !entry.platformOnly
 }
 // The NAV a TENANT configures (role editor, menu editor, label editor): every platform-only group removed,
 // so its duplicate copies never masquerade as tenant pages or overwrite an item's real home group.
@@ -2170,7 +2187,7 @@ export const PLATFORM_ONLY_HREFS: ReadonlySet<string> = (() => {
   }
   return new Set([...occ].filter(([, po]) => po).map(([h]) => h))
 })()
-// Route-guard twin of platformOK: may this viewer open this PATH? The page is the longest platform-only
+// Route-guard twin: may this viewer open this PATH? The page is the longest platform-only
 // href the path sits under (e.g. /admin/billing-usage/x → /admin/billing-usage, never /admin/billing).
 export function platformPathOK(path: string, user: { super_admin?: boolean } | null | undefined): boolean {
   if (isPlatformAdmin(user)) return true
