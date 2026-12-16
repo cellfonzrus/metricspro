@@ -2245,7 +2245,18 @@ _all_routes = _flatten_routes(real_app.routes)
 # the four appeal columns, through the one `apply_appeal`). MEASURED the house way on this tree:
 # `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows that single addition and
 # nothing removed, and the count came from importing app.main here rather than from 1910 + 1.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1911"))
+# 1914 since §CORE-93 (2026-12-16), which adds exactly THREE routes — the operator console's own
+# door: `GET /core/operator/console/session`, `POST /core/operator/console/sign-in` and
+# `POST /core/operator/console/sign-out`. All three sit on the operator router, so they inherit its
+# `_authority` gate (which itself calls the ONE existing `_require_super_admin`) plus the new
+# router-level console-session dependency; the first two are EXEMPT from that dependency by declared
+# prefix, because a read that needed the thing it reports on could never answer "no session". They
+# move no money and touch no tenant data. MEASURED the house way on this tree:
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows those three additions and
+# nothing removed, and the count came from importing app.main through this file's own
+# `_flatten_routes` — not from 1911 + 3, because arithmetic on a pin is how a pin ends up right
+# about a number and wrong about the tree.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1914"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

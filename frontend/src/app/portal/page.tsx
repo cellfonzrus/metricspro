@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { createClient } from '@supabase/supabase-js'
+import { mintProofToken } from '@/lib/reauth'
 import { api, ORG_ID, localToday, supabase } from '@/lib/client'
 import { apiUrl } from '@/lib/apiBase'
 import { createPunchQueue, runPunchWithRetry, optimisticMessage, syncingMessage, type PunchItem } from '@/lib/punchQueue'
@@ -357,16 +357,17 @@ export default function PortalPage() {
     if (!ovr) return
     setMgr(m => ({ ...m, busy: true, err: '' }))
     try {
-      const tmp = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'mp-mgr-override' } })
-      const { data, error } = await tmp.auth.signInWithPassword({ email: mgr.email.trim(), password: mgr.pw })
-      if (error || !data?.session?.access_token) throw new Error(error?.message || 'Manager sign-in failed')
-      const mtoken = data.session.access_token
+      // §CORE-93: was a third inlined copy of the throwaway-client dance. It now dereferences the
+      // ONE home — `mintProofToken` sets persistSession/autoRefreshToken/storageKey and signs the
+      // throwaway client out itself, so the employee's kiosk session is untouched by construction
+      // rather than by three files remembering the same four flags.
+      const mtoken = (await mintProofToken({
+        email: mgr.email.trim(), password: mgr.pw, storageKey: 'mp-mgr-override',
+      })).token
       const res: any = await api('/api/v1/storeops/timeclock/override', {
         method: 'POST', headers: { Authorization: `Bearer ${mtoken}` },
         body: JSON.stringify({ employee_id: empId, store_code: ovr.store_code, selfie: ovr.selfie,
           device: 'kiosk-override', gps_lat: ovr.g?.lat, gps_lng: ovr.g?.lng, gps_accuracy_m: ovr.g?.acc }) })
-      try { await tmp.auth.signOut() } catch { /* throwaway */ }
       setMsg(`✅ Clocked in at ${res?.data?.time || ''} (approved by ${res?.override_by || 'manager'}).`)
       setOvr(null); setMgr({ email: '', pw: '', busy: false, err: '' }); refreshStatus()
     } catch (e: any) {

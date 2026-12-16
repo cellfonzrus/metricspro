@@ -154,6 +154,19 @@ POLICY_DEFAULTS = {
     # `endpoint_decision`, so a `support` operator stops being all-powerful outside the console.
     # ACCESS-CUTTING ⇒ default OFF, seeded COMMENTED OUT, reversible from the same control.
     "enforce_scoped_roles": False,
+    # ★ THE CONSOLE'S OWN DOOR (§CORE-93, owner directive 2026-12-16) ★ False (default) = being
+    # signed into the tenant application opens the console, exactly as it does today. True = an
+    # operator must sign in AT THE CONSOLE'S OWN DOOR before any operator surface answers them.
+    # ACCESS-CUTTING ⇒ default OFF, seeded COMMENTED OUT, reversible from the same control — and
+    # the door, the session read and THE SWITCH ITSELF are exempt, so no state locks the owner out.
+    "require_console_session": False,
+    # How long one console sign-in lasts. Clamped into [CONSOLE_MIN_MINUTES, CONSOLE_MAX_MINUTES]:
+    # a console session is never unbounded, whatever a policy row or a caller asks for.
+    "console_session_minutes": 60,
+    # Rate limiting (security checklist item 4) decided HERE rather than in the route, so every
+    # caller of the door inherits it and a second door cannot be built without one.
+    "console_max_attempts": 5,
+    "console_attempt_window_minutes": 15,
     "entry_reason_required": True,
     "entry_min_minutes": 5,
     "entry_max_minutes": 60,
@@ -165,7 +178,12 @@ POLICY_DEFAULTS = {
     "anomaly_denied_streak": 5,       # consecutive refused attempts
 }
 _BOOL_KEYS = ("legacy_membership_flag_honored", "require_entry_session", "entry_reason_required",
-              "enforce_scoped_roles")
+              "enforce_scoped_roles", "require_console_session")
+
+#: Bounds on the console session length. These bound the CONFIG (a policy row cannot declare a
+#: 10,000-minute console session), which is why they are constants rather than policy themselves.
+CONSOLE_MIN_MINUTES = 5
+CONSOLE_MAX_MINUTES = 720
 
 
 def effective_policy(row):
@@ -199,6 +217,9 @@ def effective_policy(row):
         out["entry_max_minutes"] = out["entry_min_minutes"]
     out["entry_default_minutes"] = _clamp(out["entry_default_minutes"],
                                           out["entry_min_minutes"], out["entry_max_minutes"])
+    # A console session is never unbounded and never absurd, whatever the row says.
+    out["console_session_minutes"] = _clamp(out["console_session_minutes"],
+                                            CONSOLE_MIN_MINUTES, CONSOLE_MAX_MINUTES)
     return out
 
 
@@ -1137,3 +1158,216 @@ def entry_requirement_decision(*, policy=None, path=None, requested_org=None, me
             "message": (why + " Open one from the operator console (Companies → Enter): it records "
                         "who entered, why, and for how long."),
             "org_id": org}
+
+
+# ── THE CONSOLE'S OWN DOOR ───────────────────────────────────────────────────────────────────────
+# OWNER DIRECTIVE 2026-12-16: "may be be built a super admin dashboard with its own login rather than
+# a part of main functioning platform and a link from there to log in to whichever tenant is
+# required".
+#
+# WHAT WAS ALREADY THERE (duplicate check, CLAUDE.md build gate — the index was searched for
+# super-admin / console / login / session / step-up / re-auth before a line was written):
+#
+#   · THE CONSOLE ITSELF (§22, owner directive 2026-09-05) already replaces the tenant chrome and
+#     already carries the audited way INTO a tenant. It is EXTENDED here, never duplicated: no second
+#     console, no second tenant list, no second audit chain.
+#   · `entry_requirement_decision` answers the sibling question — may this operator act as ANOTHER
+#     COMPANY without a record. This one answers may they open THE CONSOLE AT ALL. Same shape, same
+#     vocabulary, same fail-closed posture, deliberately: a reader who knows one knows the other.
+#   · `session_state` is REUSED verbatim for a console session rather than re-deriving "is this row
+#     live" a second time. One fact, one home — an unparseable expiry is EXPIRED in both.
+#   · `audit_row` / the hash chain records the sign-in. No second ledger.
+#
+# NOTHING HERE VERIFIES A CREDENTIAL. Proving the human re-typed their password is I/O and belongs to
+# the route; this layer decides WHO MAY ask, FOR HOW LONG and HOW OFTEN. A password therefore never
+# reaches these functions and never appears in what they return.
+
+#: Paths that are NEVER gated by a console session. ★ THIS TUPLE IS THE NO-LOCKOUT PROOF ★ — it holds
+#: the door itself, the read that asks whether a session is open, the shell's identity bootstrap and,
+#: above all, THE POLICY ENDPOINT: the switch that turns this requirement off must be reachable in
+#: every state, or turning it on becomes irreversible.
+CONSOLE_EXEMPT_PREFIXES = (
+    "/api/v1/core/operator/console",   # the door, and the read that asks whether it is open
+    "/api/v1/core/operator/policy",    # ★ THE KILL SWITCH ★
+    "/api/v1/core/operator/me",        # the shell asks the server who it is talking to
+    "/api/v1/core/me",                 # identity bootstrap, shared with the tenant application
+    "/api/v1/core/auth",               # signing in and out can never require being signed in
+)
+
+#: What the console answers while the requirement is on and no session is open. A refusal, never a
+#: silent half-rendered console.
+CONSOLE_REFUSAL_CODE = "operator_console_session_required"
+
+
+def is_console_exempt(path) -> bool:
+    """Is `path` outside the console-session requirement? PURE."""
+    p = _norm_path(path)
+    return any(_prefix_hit(p, x) for x in CONSOLE_EXEMPT_PREFIXES)
+
+
+def console_requirement_decision(*, policy=None, session=None, session_lookup_failed=False,
+                                 path=None, now=None):
+    """MAY this operator request be served without an open CONSOLE session? PURE.
+
+    Returns {"required", "allowed", "code", "message"}. `required` False means this function
+    contributed nothing and every surface behaves exactly as it did before §CORE-93 — which is the
+    default, and is the first half of the no-lockout proof.
+
+    `session` is the caller's most recent `core.operator_console_session` row (or None);
+    `session_lookup_failed` says the ledger could not be read at all, which is REFUSED rather than
+    waved through: an unrecorded console sign-in is precisely what this setting exists to prevent.
+    """
+    pol = effective_policy(policy)
+
+    def ok(code):
+        return {"required": False, "allowed": True, "code": code, "message": ""}
+
+    if not pol["require_console_session"]:
+        return ok("not_required")
+    if is_console_exempt(path):
+        return ok("exempt")
+    if session_lookup_failed:
+        return {"required": True, "allowed": False, "code": "console_ledger_unreadable",
+                "message": ("The console sign-in log could not be read, so opening the operator "
+                            "console cannot be recorded — and an unrecorded sign-in is exactly what "
+                            "this setting exists to prevent. The tenant application is unaffected.")}
+    state = session_state(session, now=now)
+    if state == "active":
+        return {"required": True, "allowed": True, "code": "ok", "message": ""}
+    # Each state gets its OWN sentence: one sentence covering states with different remedies is the
+    # §COMMCALC-74 defect, and "expired" and "never signed in" ask the person for different things.
+    refusal = {
+        "expired": ("console_session_expired",
+                    "Your console sign-in has expired. Sign in at the console door again to continue."),
+        "ended":   ("console_session_ended",
+                    "You signed out of the operator console. Sign in at the console door to return."),
+        "none":    ("console_session_required",
+                    "The operator console has a sign-in of its own. Being signed into the company "
+                    "application does not open it — sign in at the console door."),
+    }
+    code, message = refusal.get(state, refusal["none"])
+    return {"required": True, "allowed": False, "code": code, "message": message}
+
+
+def console_signin_decision(*, authority=None, recent_failures=0, minutes=None, policy=None,
+                            now=None):
+    """MAY this identity open a console session, and for how long? PURE.
+
+    Returns {"allowed", "code", "message", "minutes", "expires_at"}. The caller has already proved
+    the human re-typed their credential; this decides whether that human is an operator at all, that
+    they have not been hammering the door, and the time box.
+    """
+    pol = effective_policy(policy)
+    minutes_out = _clamp(pol["console_session_minutes"], CONSOLE_MIN_MINUTES, CONSOLE_MAX_MINUTES)
+    # A length that was ASKED FOR is clamped into the band; a length that is absent, unparseable or
+    # non-positive is NOT an ask, and nothing asked falls back to the declared policy rather than
+    # silently to the floor (`_clamp` alone would answer 5, which reads like a decision nobody made).
+    if minutes is not None:
+        try:
+            asked = int(minutes)
+        except (TypeError, ValueError):
+            asked = 0
+        if asked > 0:
+            minutes_out = _clamp(asked, CONSOLE_MIN_MINUTES, CONSOLE_MAX_MINUTES)
+
+    def refuse(code, message):
+        return {"allowed": False, "code": code, "message": message, "minutes": minutes_out,
+                "expires_at": None}
+
+    if not isinstance(authority, dict) or not authority.get("is_operator"):
+        # Said plainly rather than as a bare 403: a tenant admin who reaches this door has not done
+        # anything wrong, and a console that dead-ends them is a support ticket.
+        return refuse("not_an_operator",
+                      "This console is for people who operate the platform itself, not for "
+                      "administering a company inside it.")
+    try:
+        failures = int(recent_failures or 0)
+    except (TypeError, ValueError):
+        failures = 0
+    ceiling = _clamp(pol["console_max_attempts"], 1, 50)
+    if failures >= ceiling:
+        return refuse("too_many_attempts",
+                      "Too many sign-in attempts at the console door. Wait "
+                      f"{pol['console_attempt_window_minutes']} minutes and try again.")
+    return {"allowed": True, "code": "ok", "message": "", "minutes": minutes_out,
+            "expires_at": (_now(now) + _minutes(minutes_out)).isoformat()}
+
+
+#: How recently the human must have authenticated for the console door to open, and the bound on that
+#: window. A door whose freshness window is a whole day is not a door, so the window is CLAMPED here
+#: rather than trusted from a caller.
+CONSOLE_PROOF_SECONDS = 300
+CONSOLE_PROOF_MAX_SECONDS = 900
+
+#: Authentication methods that count as a human having proved themselves. A method this platform has
+#: never heard of is NOT refused outright — it is the identity provider's vocabulary, not ours
+#: (RULE TWO) — but a claim that names no method at all is, because that is the absence of an answer.
+_ANONYMOUS_METHODS = ("anonymous",)
+
+
+def console_proof_decision(*, claims=None, now=None, max_age_seconds=None):
+    """Did the human behind this token authenticate JUST NOW? PURE.
+
+    Returns {"proved", "code", "message", "method", "age_seconds"}.
+
+    ★ WHY A CLAIM AND NOT A PASSWORD ★ The browser re-authenticates with the identity provider
+    directly, so the credential never reaches this application at all — there is nothing here to log,
+    leak or store. The provider's token then carries the proof, and the caller reads it from a token
+    whose signature the provider itself has just validated (`router._real_uid_from_token`). Decoding
+    claims out of an UNVERIFIED token would prove nothing; that ordering is the whole security of this
+    function and is asserted by the lock.
+
+    ★ WHY `amr` AND NOT `iat` ★ A rotated refresh token mints a brand-new `iat` without anybody
+    typing anything, so freshness of the TOKEN is not freshness of the HUMAN. `amr` ("authentication
+    methods reference") names the method and the moment of the authentication act and survives a
+    refresh unchanged — it is the only claim here that answers the question actually being asked.
+
+    FAIL-CLOSED. A token that cannot say when its human last authenticated is refused, never given
+    the benefit of the doubt: nothing declared means nothing identified.
+    """
+    window = _clamp(max_age_seconds if max_age_seconds is not None else CONSOLE_PROOF_SECONDS,
+                    1, CONSOLE_PROOF_MAX_SECONDS)
+
+    def refuse(code, message, method=None, age=None):
+        return {"proved": False, "code": code, "message": message, "method": method,
+                "age_seconds": age}
+
+    if not isinstance(claims, dict):
+        return refuse("no_authentication_claim", _PROOF_ABSENT)
+    amr = claims.get("amr")
+    if not isinstance(amr, (list, tuple)) or not amr:
+        return refuse("no_authentication_claim", _PROOF_ABSENT)
+
+    # The most recent named authentication act in the claim.
+    best = None
+    for item in amr:
+        if not isinstance(item, dict):
+            continue
+        method = str(item.get("method") or "").strip().lower()
+        ts = item.get("timestamp")
+        if not method or method in _ANONYMOUS_METHODS:
+            continue
+        try:
+            ts = int(ts)
+        except (TypeError, ValueError):
+            continue
+        if best is None or ts > best[1]:
+            best = (method, ts)
+    if best is None:
+        return refuse("no_authentication_claim", _PROOF_ABSENT)
+
+    method, ts = best
+    from datetime import datetime, timezone
+    age = int((_now(now) - datetime.fromtimestamp(ts, tz=timezone.utc)).total_seconds())
+    if age < 0:
+        # A timestamp in the future is clock skew or a forged claim. Either way it is not proof.
+        return refuse("stale_authentication", _PROOF_STALE, method=method, age=age)
+    if age > window:
+        return refuse("stale_authentication", _PROOF_STALE, method=method, age=age)
+    return {"proved": True, "code": "ok", "message": "", "method": method, "age_seconds": age}
+
+
+_PROOF_ABSENT = ("Your sign-in could not be confirmed, so the console door stayed shut. Sign out and "
+                 "sign in again, then open the console.")
+_PROOF_STALE = ("The operator console needs you to sign in again, right now — being signed into the "
+                "company application is not enough to open it.")

@@ -20,7 +20,8 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { setActiveOrg } from '@/lib/client'
-import { loadOperatorMe, OPS, type OperatorMe } from '@/lib/operator'
+import { loadConsoleSession, loadOperatorMe, OPS, type ConsoleSession, type OperatorMe } from '@/lib/operator'
+import ConsoleDoor from './ConsoleDoor'
 import { OperatorContext } from '@/lib/operator-context'
 
 export default function OperatorLayout({ children }: { children: React.ReactNode }) {
@@ -28,12 +29,18 @@ export default function OperatorLayout({ children }: { children: React.ReactNode
   const [me, setMe] = useState<OperatorMe | null>(null)
   const [err, setErr] = useState('')
   const [ready, setReady] = useState(false)
+  // §CORE-93 — the console's own door. `null` means "not asked yet"; the shell does not decide
+  // whether a door is required, the SERVER does, so a browser that cannot ask gets no console.
+  const [door, setDoor] = useState<ConsoleSession | null>(null)
   const path = usePathname()
   const router = useRouter()
 
   useEffect(() => {
     if (loading) return
-    loadOperatorMe().then(m => { setMe(m); setReady(true) })
+    // Both reads are exempt from the console-session requirement server-side, so this pair always
+    // answers — including in the state where the door is shut.
+    Promise.all([loadOperatorMe(), loadConsoleSession().catch(() => null)])
+      .then(([m, d]) => { setMe(m); setDoor(d); setReady(true) })
       .catch(e => { setErr(e?.message || 'Not a platform operator'); setReady(true) })
   }, [loading, user?.email])
 
@@ -55,6 +62,21 @@ export default function OperatorLayout({ children }: { children: React.ReactNode
         </div>
       </Splash>
     )
+  }
+
+  // ★ THE DOOR (§CORE-93) ★ Only once the SERVER says a console session is required and none is
+  // open. While the owner has not turned the requirement on, `required` is false and this is exactly
+  // the console that has been here since 2026-09-05 — nothing changes.
+  //
+  // The Policy screen is deliberately NOT behind the door: it is where the requirement is turned off
+  // again, and a switch you can only reach by satisfying the thing it switches off is a one-way door.
+  // MEASURED, not assumed: the switch lives on the Operators screen (`/operator/operators`, which
+  // POSTs /core/operator/policy). Anchoring this on a guessed path such as '/operator/policy' would
+  // have left the kill switch behind the very door it turns off — the §CORE-53 class, where a lock
+  // anchored on a NAME matches nothing and passes vacuously.
+  const policyScreen = path.startsWith('/operator/operators')
+  if (door?.required && !door.open && !policyScreen) {
+    return <ConsoleDoor session={door} onOpened={d => setDoor(d)} />
   }
 
   const onlyLegacy = me.sources.length === 1 && me.sources[0] === 'legacy'
