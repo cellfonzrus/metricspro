@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
 import ReportShell from '@/components/ReportShell'
+import DateField from '@/components/DateField'
 
 // EXPECTED COMMISSION — what each carrier should pay US, per product and payment component
 // (owner ask 2026-12-15, index §COMMCALC-127).
@@ -200,13 +201,13 @@ export default function CarrierExpectedCompPage() {
                        onChange={e => setDraft(d => ({ ...d, value: e.target.value }))} />
                 <input aria-label="Months" placeholder="Months (optional)" value={draft.duration_months}
                        onChange={e => setDraft(d => ({ ...d, duration_months: e.target.value }))} />
-                <input aria-label="Effective date" type="date" value={draft.effective_date}
-                       onChange={e => setDraft(d => ({ ...d, effective_date: e.target.value }))} />
+                <DateField aria-label="Effective date" value={draft.effective_date}
+                           onChange={e => setDraft(d => ({ ...d, effective_date: e.target.value }))} />
                 <button className="btn" disabled={saving || !draft.component_key || !draft.effective_date
                                                   || draft.value === ''}
                         onClick={saveRate}>Declare</button>
               </div>
-              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>
+              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text3)' }}>
                 A product is what was sold; a payment component is what the carrier pays for it, in the
                 words its own statement uses. Both are part of the key, and a rate with no effective
                 date cannot exist — a month nobody re-declared is not a month with no rates.
