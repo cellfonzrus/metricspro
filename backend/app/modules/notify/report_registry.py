@@ -953,7 +953,13 @@ async def _commission_discrepancy_appeals(org_id, f, authorization=""):
     # which is what an admin-configured subscription means. That blank-credential posture is the
     # platform's standing question, not this report's, and the PR reports it as such.
     if str(authorization or "").strip():
-        C._require_carrier_view(authorization, org_id, "commission_discrepancy")
+        # `authorization=` BY KEYWORD, and that is not style: `harness_payout_audience_lock` §(h)
+        # requires every in-process call into a commission handler to carry the caller explicitly,
+        # because a positional one is how a builder comes to pass the Header SENTINEL and the audience
+        # decision reads it as "no caller" — i.e. the MANAGER view (found 2026-09-26 on Pay
+        # Discrepancy + Phantom Payments). The guard caught this call's first draft.
+        C._require_carrier_view(authorization=authorization, org_id=org_id,
+                                key="commission_discrepancy")
     out = C.commission_discrepancy_appeals_data(
         period_from=pf, period_to=pt,
         store=str(f.get("store") or "").strip(),
