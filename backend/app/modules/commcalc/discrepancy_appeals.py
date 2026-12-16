@@ -185,3 +185,194 @@ def summarize_appeals(rows):
     return {"by_appeal": by_appeal, "open_count": open_count,
             "open_gap": round(open_gap, 2), "no_rule_count": no_rule_count,
             "total_rows": len(rows)}
+
+
+# ═══ "WHAT IS PENDING AN APPEAL" — ONE HOME, TWO TABLES (owner ask 2026-12-15) ═════════════════════
+#
+# OWNER ASK, verbatim: *"All of these must end up in the appeals report generated everyday of what
+# has been pending under these flags"* — said of the commission-discrepancy findings.
+#
+# ★ THE STRUCTURAL PROBLEM THIS SOLVES, STATED ONCE SO NOBODY RE-DERIVES IT.
+# The appeal STATE MACHINE above is already one home for two tables: migration 947 put four appeal
+# columns on `commcalc.discrepancy_results` and migration 1060 put the BYTE-IDENTICAL four on
+# `commcalc.flags`, which is why `apply_appeal` patches both and `harness_appeal_one_machine_lock.py`
+# fails the build if a second machine appears. But "WHAT IS PENDING" had no home at all: the hub
+# endpoint read `discrepancy_results` only, the withholding report read `flags` of ONE type only, and
+# a daily report of "everything pending under these flags" spans both. Writing a third reader to
+# answer it is the duplicate defect the index rules forbid, so the ANSWER lives here, beside the
+# machine whose states define it, and both the hub endpoint and the daily report dereference it.
+#
+# ★ WHAT "PENDING" MEANS, AND WHY — a DECLARATION, not an inference.
+# A finding is pending an appeal when nobody has concluded it: either no appeal activity at all, or
+# an appeal FILED and not yet answered. `appeal_won`, `appeal_denied` and `written_off` are
+# conclusions and are reported as counts, never as pending work. A retired finding (status left
+# 'open' — mig 287) is not pending either: its condition has cleared, and a cleared accusation must
+# not follow anybody into a daily queue. Both halves of that are stated here rather than re-decided
+# per surface, which is how the hub's cards and the mailed file cannot disagree.
+#
+# ★ WHICH FINDINGS COUNT IS THE REGISTRY'S RULING, NEVER THIS MODULE'S.
+# `pending_items` reads `is_commission_discrepancy` as `flag_registry.decorate` STAMPED it, and
+# RAISES when it is absent. A caller that has not dereferenced the one home cannot get an answer out
+# of here — the un-wiring CLAUDE.md records as having happened three times fails loudly instead of
+# returning a plausible-looking list.
+
+#: The appeal states that mean "still to be worked". '' is the stored NULL.
+PENDING_APPEAL_STATES = ("", "appeal_filed")
+
+#: The states that mean somebody has concluded the finding. Derived, so a new state cannot be
+#: forgotten here: every state that is not pending is a conclusion, by definition.
+CONCLUDED_APPEAL_STATES = tuple(s for s in APPEAL_STATES if s not in PENDING_APPEAL_STATES)
+
+#: The row status (mig 287 / mig 312) a finding must still carry to be worked. A finding whose
+#: condition cleared is retired in place and drops out.
+ACTIVE_ROW_STATUS = "open"
+
+#: The two shapes a pending item can have, and the table each comes from. A surface shows the kind
+#: so a reader can tell a recon row from a detector finding without guessing at the id's type.
+ITEM_KINDS = ("discrepancy", "flag")
+
+
+def is_pending_appeal(appeal_status) -> bool:
+    """PURE. Is this appeal state one that still needs working? (See PENDING_APPEAL_STATES.)"""
+    return normalize_state(appeal_status) in PENDING_APPEAL_STATES
+
+
+def _row_is_active(row) -> bool:
+    """A finding still in the active queue. A row with NO status at all counts as active: the
+    pre-287 shape had no column, and dropping those would silently empty the queue."""
+    st = str((row or {}).get("status") or "").strip().lower()
+    return st in ("", ACTIVE_ROW_STATUS)
+
+
+def _item(kind, row, *, item_id, label, amount, number, device, store, rep, period, detail):
+    """The ONE normalized pending-appeal item shape. Both tables fold into this and nothing else."""
+    st = normalize_state((row or {}).get("appeal_status"))
+    return {
+        "item_kind": kind,
+        "item_id": str(item_id),
+        "appeal_status": st,
+        "appeal_state_label": st or "no appeal yet",
+        "appeal_note": (row or {}).get("appeal_note") or "",
+        "appealed_by": (row or {}).get("appealed_by") or "",
+        "appealed_at": (row or {}).get("appealed_at") or "",
+        "allowed_next": allowed_next(st),
+        "finding": label,
+        "amount": amount,
+        "mdn": number or "",
+        "imei": device or "",
+        "store": store or "",
+        "rep": rep or "",
+        "period": period or "",
+        "detail": detail or "",
+    }
+
+
+def _f_or_none(v):
+    if v is None or str(v).strip() == "":
+        return None
+    try:
+        return round(float(v), 2)
+    except (TypeError, ValueError):
+        return None
+
+
+def discrepancy_item(row):
+    """PURE. ONE `commcalc.discrepancy_results` row → the normalized item.
+
+    The money carried is the GAP the engine measured — what it says the carrier still owes. A row
+    whose engine said `no business rule configured` carries that sentence as its detail rather than
+    an invented reason (evidence-first; the hub's `no_rule` bucket counts the same sentence)."""
+    detail = str(row.get("rule_reason") or row.get("notes") or "").strip()
+    return _item("discrepancy", row,
+                 item_id=row.get("id"),
+                 label=str(row.get("comp_type") or "Commission not received").strip(),
+                 amount=_f_or_none(row.get("gap")),
+                 number=row.get("mdn"), device=row.get("imei"),
+                 store=row.get("store"), rep=row.get("rep_username"),
+                 period=row.get("period"), detail=detail)
+
+
+def flag_item(row):
+    """PURE. ONE DECORATED `commcalc.flags` row → the normalized item.
+
+    `type_label` and `is_commission_discrepancy` must already be on the row — this reads the
+    registry's answer, it does not re-spell it (`flag_registry.decorate`, §COMMCALC-131). The money
+    carried is the finding's own `amount`, which for these types is what the detector measured and
+    NOT a priced claim: pricing one is `carrier_claim_value`'s job and nothing here does it."""
+    if "is_commission_discrepancy" not in row:
+        raise ValueError(
+            "a flags row reached the pending fold without flag_registry.decorate — the label and the "
+            "commission-discrepancy ruling are the registry's and must be dereferenced, never re-spelled")
+    return _item("flag", row,
+                 item_id=row.get("id"),
+                 label=str(row.get("type_label") or row.get("flag_type") or "").strip(),
+                 amount=_f_or_none(row.get("amount")),
+                 number=row.get("mdn"), device=row.get("imei"),
+                 store=row.get("store_address") or row.get("store_code"),
+                 rep=row.get("epay_salesperson"),
+                 period=row.get("period"),
+                 detail=str(row.get("description") or "").strip())
+
+
+def pending_items(discrepancy_rows=(), flag_rows=()):
+    """PURE. THE one answer to *"what is pending an appeal"*, across both tables.
+
+    `flag_rows` must be DECORATED (see `flag_item`) and only the rows the registry ruled IN as
+    commission discrepancy are folded — the predicate is the registry's, never this module's.
+    Returned worst-money-first so a mailed file leads with the biggest unworked claim; an item with
+    no measured amount sorts last rather than as a zero, because nobody measured it.
+    """
+    items = []
+    for r in discrepancy_rows or ():
+        if isinstance(r, dict) and _row_is_active(r) and is_pending_appeal(r.get("appeal_status")):
+            items.append(discrepancy_item(r))
+    for r in flag_rows or ():
+        if not isinstance(r, dict):
+            continue
+        it = flag_item(r)               # raises when the caller skipped the registry
+        if r.get("is_commission_discrepancy") and _row_is_active(r) \
+                and is_pending_appeal(r.get("appeal_status")):
+            items.append(it)
+    items.sort(key=lambda i: (i["amount"] is None, -(i["amount"] or 0.0), i["finding"]))
+    return items
+
+
+def summarize_pending(items, *, discrepancy_rows=(), flag_rows=()):
+    """PURE. The counts a surface needs so a ZERO IS NEVER READ AS 'nothing is pending'.
+
+    `by_kind` says WHICH HALF ANSWERED — the recon rows, the detector findings, or neither — which
+    is the whole point on a tenant where one half raises nothing (owner directive 2026-10-30). The
+    concluded counts ride along so "0 pending" can be read beside "and 12 were concluded" rather
+    than beside silence.
+    """
+    by_kind = {k: {"count": 0, "amount": 0.0} for k in ITEM_KINDS}
+    unpriced = 0
+    for it in items:
+        b = by_kind[it["item_kind"]]
+        b["count"] += 1
+        if it["amount"] is None:
+            unpriced += 1
+        else:
+            b["amount"] += it["amount"]
+    for b in by_kind.values():
+        b["amount"] = round(b["amount"], 2)
+    concluded = {s: 0 for s in CONCLUDED_APPEAL_STATES}
+    # NOT IN THE ACTIVE QUEUE — a finding retired in place (mig 287 moved its status off 'open') or a
+    # reconciliation row the engine filed under a status of its own. Counted and named rather than
+    # dropped, because "0 pending" beside "997 are not in the active queue" is a different sentence
+    # from "0 pending" alone, and only one of them can be read as a clean bill of health.
+    inactive = 0
+    for r in list(discrepancy_rows or ()) + list(flag_rows or ()):
+        if not isinstance(r, dict):
+            continue
+        st = normalize_state(r.get("appeal_status"))
+        if st in concluded:
+            concluded[st] += 1
+        elif not _row_is_active(r):
+            inactive += 1
+    return {"pending_count": len(items),
+            "pending_amount": round(sum(i["amount"] or 0.0 for i in items), 2),
+            "unpriced_count": unpriced,
+            "by_kind": by_kind,
+            "concluded": concluded,
+            "inactive_count": inactive}

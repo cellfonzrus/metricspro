@@ -2232,11 +2232,20 @@ _all_routes = _flatten_routes(real_app.routes)
 # `_flatten_routes`, not got by adding 4 to the old pin, and verified the house way — `git diff
 # origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly those four additions and
 # nothing removed.
-# 1910 on this merged tree (§STOREOPS-21 + §COMMCALC-130 both landed): main's +1 and this
-# branch's +4 are all present. MEASURED on the merged tree by importing app.main through this
+# 1910 on that merged tree (§STOREOPS-21 + §COMMCALC-130 both landed): main's +1 and that
+# branch's +4 were all present. MEASURED on the merged tree by importing app.main through this
 # file's own `_flatten_routes` — NOT 1906 + 4 and NOT 1909 + 1, because arithmetic on two pins is
 # how a pin ends up right about a number and wrong about the tree.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1910"))
+#
+# 1911 since §COMMCALC-132 (2026-12-16), which adds exactly ONE route:
+# `PATCH /commcalc/discrepancy-appeals/flag/{flag_id}` — the Commission Discrepancy hub's sibling to
+# the appeal PATCH it already had, so a finding the owner renamed can be worked and not merely
+# listed. `require_org` + `_require_carrier_view(…, "commission_discrepancy")` gated like every
+# other commcalc route, org-scoped on the read and the write, and it moves no money (it touches only
+# the four appeal columns, through the one `apply_appeal`). MEASURED the house way on this tree:
+# `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows that single addition and
+# nothing removed, and the count came from importing app.main here rather than from 1910 + 1.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1911"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

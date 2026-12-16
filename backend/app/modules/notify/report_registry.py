@@ -912,6 +912,121 @@ async def _trade_in_returns(org_id, f, authorization=""):
             ]}
 
 
+# ═══ THE DAILY COMMISSION-DISCREPANCY APPEALS REPORT (owner ask 2026-12-15) ════════════════════════
+#
+# OWNER ASK, verbatim: *"All of these must end up in the appeals report generated everyday of what has
+# been pending under these flags"*.
+#
+# ★ IT READS THE HUB'S OWN HANDLER AND NOTHING ELSE. "What is pending under these flags" spans TWO
+# tables (the recon rows and the detector findings) and the answer now has ONE home beside the appeal
+# state machine that defines it — `discrepancy_appeals.pending_items`, folded by the hub endpoint.
+# This builder therefore calls `C.list_discrepancy_appeals` exactly as `_flags` calls `C.get_flags`:
+# no second query, no second notion of "pending", and the mailed file cannot disagree with the screen.
+#
+# ★ WHAT THIS REPORT COULD NOT SEE COMES FIRST, BEFORE ANYTHING IT FOUND. Three of the four live
+# companies raise no residual finding at all and one has no reconciliation rows either, so "0 pending"
+# is true for entirely different reasons on each. A daily mail that says only "0" is read as a clean
+# bill of health nobody earned (owner directive 2026-10-30), so the first sheet is the evidence
+# sentences the endpoint publishes and the subtitle says which half answered.
+
+#: How far back a DAILY run looks when the subscription names no months. A look-back window is a
+#: POLICY, so a house default belongs here — unlike a tenant's own vocabulary, which may never have
+#: one. Three months is the hub page's own default, so the mail and the screen open on one range.
+_APPEALS_LOOKBACK_MONTHS = 2
+
+
+def _ym_back(n: int) -> str:
+    t = date.today()
+    tot = t.year * 12 + (t.month - 1) - n
+    return f"{tot // 12:04d}-{tot % 12 + 1:02d}"
+
+
+async def _commission_discrepancy_appeals(org_id, f, authorization=""):
+    """DAILY — every commission-discrepancy finding still pending an appeal, biggest claim first."""
+    f = f or {}
+    pf = str(f.get("period_from") or "").strip() or _ym_back(_APPEALS_LOOKBACK_MONTHS)
+    pt = str(f.get("period_to") or "").strip() or _ym_back(0)
+    # ★ THE GATE, AND THE ONE CASE IT CANNOT ANSWER. A person sending this on demand is held to the
+    # hub's own carrier permission — the SAME gate the screen applies, asked and never copied. A
+    # SCHEDULED run carries no credential at all, and a default-closed carrier gate refuses a blank
+    # one (correctly); so a schedule is bounded by this entry's `role_scopes` declaration instead,
+    # which is what an admin-configured subscription means. That blank-credential posture is the
+    # platform's standing question, not this report's, and the PR reports it as such.
+    if str(authorization or "").strip():
+        # `authorization=` BY KEYWORD, and that is not style: `harness_payout_audience_lock` §(h)
+        # requires every in-process call into a commission handler to carry the caller explicitly,
+        # because a positional one is how a builder comes to pass the Header SENTINEL and the audience
+        # decision reads it as "no caller" — i.e. the MANAGER view (found 2026-09-26 on Pay
+        # Discrepancy + Phantom Payments). The guard caught this call's first draft.
+        C._require_carrier_view(authorization=authorization, org_id=org_id,
+                                key="commission_discrepancy")
+    out = C.commission_discrepancy_appeals_data(
+        period_from=pf, period_to=pt,
+        store=str(f.get("store") or "").strip(),
+        appeal_state=str(f.get("appeal_status") or "").strip(),
+        org_id=org_id)
+    items = out.get("pending") or []
+    psum = out.get("pending_summary") or {}
+    ev = out.get("evidence") or {}
+    halves = ev.get("halves") or {}
+    by_kind = psum.get("by_kind") or {}
+    subtitle = (
+        "%s–%s · %d pending an appeal (%d from the reconciliation rows, %d from the detector "
+        "findings) · %d of them carry no measured amount · %d concluded already · %d not in the "
+        "active queue"
+        % (pf, pt, psum.get("pending_count") or 0,
+           (by_kind.get("discrepancy") or {}).get("count") or 0,
+           (by_kind.get("flag") or {}).get("count") or 0,
+           psum.get("unpriced_count") or 0,
+           sum((psum.get("concluded") or {}).values()),
+           psum.get("inactive_count") or 0))
+    if not ev.get("answered"):
+        subtitle = "NOT A FULL MEASUREMENT — read the first sheet · " + subtitle
+    notes = [{"note": n} for n in (ev.get("notes") or []) if n]
+    if not notes:
+        notes = [{"note": "Both halves of this report could be answered for this company: the "
+                          "reconciliation rows and the detector findings were both readable, and "
+                          "the residual feed can attribute a trailing payment to a phone line."}]
+    # THE READ'S OWN CEILING, SAID OUT LOUD. The hub's reconciliation query has taken at most 5,000
+    # rows since it shipped, and the house company holds 18,133 of them — so a wide range silently
+    # served a PREFIX. That ceiling is pre-existing and is REPORTED, not widened here (changing it
+    # changes what the hub screen shows too); what this report will not do is print a truncated
+    # count as if it were the whole.
+    if len(out.get("rows") or []) >= 5000:
+        notes.append({"note": "The reconciliation half hit its 5,000-row read ceiling, so the "
+                              "pending count from that half is a LOWER BOUND. Narrow the month "
+                              "range to see all of it."})
+    notes.append({"note": "Residual feed family for this company: %s (can answer: %s). Detector "
+                          "findings in range: %d. Reconciliation rows in range: %d."
+                          % ((halves.get("residual") or {}).get("shape") or "unknown",
+                             "yes" if (halves.get("residual") or {}).get("answers") else "NO",
+                             (halves.get("detector") or {}).get("findings") or 0,
+                             (halves.get("recon") or {}).get("rows") or 0)})
+    return {
+        "title": "Commission Discrepancy — appeals pending",
+        "subtitle": subtitle,
+        "filename": "commission-discrepancy-appeals-%s" % date.today().isoformat(),
+        "sheets": [
+            {"name": "What this could not see", "rows": notes,
+             "columns": [{"header": "Read this first", "key": "note"}]},
+            {"name": "Pending an appeal", "rows": items, "columns": [
+                # THE REGISTRY'S OWN WORDS. `finding` carries `flag_registry.label_of` for a detector
+                # row (stamped by `decorate`, dereferenced by `discrepancy_appeals.flag_item`) — this
+                # column never prints a raw stored `flag_type`.
+                {"header": "Finding", "key": "finding"},
+                {"header": "From", "key": "item_kind"},
+                {"header": "Appeal state", "key": "appeal_state_label"},
+                {"header": "Period", "key": "period"},
+                {"header": "Store", "key": "store"},
+                {"header": "Rep", "key": "rep"},
+                {"header": "MDN", "key": "mdn"},
+                {"header": "IMEI", "key": "imei"},
+                {"header": "Amount", "key": "amount", "money": True},
+                {"header": "Detail", "key": "detail"},
+            ]},
+        ]}
+
+
 REPORTS = {
     "trade_in_returns": {
         # Owner 2026-12-07: the employee dashboard and the manager report must show "the required
@@ -1003,6 +1118,29 @@ REPORTS = {
     "flags": {
         "label": "Flags", "filters": ["period"],
         "live_path": lambda f: "/commcalc/flags", "build": _flags, "wants_auth": True},
+    "commission_discrepancy_appeals": {
+        # Owner 2026-12-15: *"All of these must end up in the appeals report generated everyday of
+        # what has been pending under these flags"*. DAILY, and `urgent` for the same reason the
+        # port-out fraud report is: an unworked carrier claim ages out of appealability.
+        #
+        # `wants_auth` is REQUIRED, not decorative — the handler takes `authorization` as a FastAPI
+        # `Header`, and calling it in-process without one binds the SENTINEL and 500s inside the
+        # permission gate (see this module's header note).
+        #
+        # `role_scopes` is what makes "who may receive this" a RESOLUTION against the
+        # `roles.permissions.scope` vocabulary rather than a typed recipient list — the same
+        # declaration and the same resolver the daily fraud report uses. A commission discrepancy is
+        # a carrier-money finding across a market, so the reach matches that report's.
+        #
+        # ★ A SUBSCRIPTION ROW IS DATA. Registering a report sends nothing: "daily" is a
+        # `notify.subscriptions` row (`frequency='daily'` + `hour` + `timezone`) created through
+        # `POST /notify/subscriptions`. None is created here, and the PR names the row to create.
+        "label": "Commission Discrepancy — appeals pending (daily)",
+        "filters": ["period_from", "period_to", "store", "appeal_status"],
+        "live_path": lambda f: "/commcalc/commission-discrepancy",
+        "build": _commission_discrepancy_appeals, "wants_auth": True,
+        "urgent": True,
+        "role_scopes": ["market", "region", "regional", "all"]},
     "commissions": {
         "label": "Incentives", "filters": ["period"],
         "live_path": lambda f: "/commcalc/reports", "build": _commissions, "wants_auth": True},

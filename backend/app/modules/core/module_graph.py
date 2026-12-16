@@ -2547,7 +2547,10 @@ FACTS: dict[str, dict] = {
             # engine's `suppressed` column for itself, which lock (c) forbids every module but the
             # home — the same rule, and the same reason, as the second paid-line rule it bans.
             'app/modules/commcalc/pay_simulator.py': ('_pa',),
-            'app/modules/commcalc/router.py': ('_pa', '_pa_fold'),
+            # §COMMCALC-132 — the device-history findings block joined this home rather than
+            # inventing a third audience rule: an ungated block would have let anybody who can type
+            # a phone number read any rep's finding at any store.
+            'app/modules/commcalc/router.py': ('_dh_pa', '_pa', '_pa_fold'),
             'app/modules/core/router.py': ('_pa',),
         },
     },
@@ -2833,8 +2836,11 @@ FACTS: dict[str, dict] = {
         "question": 'What are the legal appeal states for money the carrier has not paid, which '
                     'transitions are allowed, and who may stamp them?',
         "homes": ('app/modules/commcalc/discrepancy_appeals.py',),
-        "index": ('15.3', '55.4'),
-        "locks": ('harness_appeal_one_machine_lock.py',),
+        "index": ('15.3', '55.4', 'COMMCALC-132'),
+        "locks": ('harness_appeal_one_machine_lock.py',
+                  # §COMMCALC-132 — the states also define WHAT IS PENDING, which spans both row
+                  # homes; that declaration lives beside them and this lock keeps it single.
+                  'harness_commission_discrepancy_appeals.py'),
         # TWO row homes, ONE machine: discrepancy_results (mig 947) and commcalc.flags (mig 1060)
         # carry byte-identical column names so `apply_appeal` patches either with no branch.
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
