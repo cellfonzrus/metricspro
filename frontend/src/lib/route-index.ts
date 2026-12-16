@@ -162,6 +162,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/commcalc/atu-opportunity' },
   { path: '/commcalc/bill-payments' },
   { path: '/commcalc/carrier-comm-file' },
+  { path: '/commcalc/carrier-expected-comp', aliases: ['expected commission', 'carrier rate card', 'what the carrier should pay', 'comp rates by carrier', 'carrier products'] },
   { path: '/commcalc/carrier-mapping' },
   { path: '/commcalc/carrier-recon' },
   { path: '/commcalc/carrier-vs-pay' },

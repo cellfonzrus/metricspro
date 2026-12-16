@@ -6,6 +6,11 @@ from app.core.database import get_supabase
 # carrier-statement recon dereferences the same module, so the two writers that fill
 # `discrepancy_results` can never disagree about an unpriced claim again.
 from app.modules.commcalc import carrier_claim_value as ccv
+# THE one home for "what should the carrier pay us" (§COMMCALC-130) — expected commission, keyed per
+# org x carrier x product x payment component x effective date. This engine RESOLVES through it and
+# keeps no candidate filter of its own; `harness_carrier_expected_comp.py` §D fails the build if the
+# dereference goes away or a second filter appears.
+from app.modules.commcalc import carrier_expected_comp as cec
 
 ORG_ID = "00000000-0000-0000-0000-000000000001"
 
@@ -86,15 +91,18 @@ def _months_between(start, end):
 
 
 def _get_rate(comp_type, plan_cat, as_of, rates):
-    cands = [
-        r for r in rates
-        if r["comp_type"] == comp_type
-        and (r["plan_category"] is None or r["plan_category"] == plan_cat)
-        and date.fromisoformat(r["effective_date"]) <= as_of
-    ]
-    if not cands:
-        return None
-    return float(max(cands, key=lambda r: r["effective_date"])["value"])
+    """The declared rate for this payment component, or None. ONE LINE, BY DESIGN.
+
+    This used to BE the rule — the only implementation of "which declared rate applies here" on the
+    expected side, with no way to say which carrier owed it or which product it was for. The rule now
+    lives in `carrier_expected_comp.resolve` and this is a dereference of it, so a second carrier or a
+    per-product rate is a config row instead of a second filter in a second engine.
+
+    None, never 0.00: a rate nobody declared cannot size a claim, and `add()` already carries an
+    unsized claim as NULL rather than a zero gap (§COMMCALC-22).
+    """
+    return cec.rate_value(rates, component=comp_type, product=None,
+                          plan_category=plan_cat, as_of=as_of, carrier_id=None)
 
 
 def _parse_mrc_from_plan(product_desc):
@@ -114,9 +122,12 @@ def run_discrepancy(period, org_id=ORG_ID):
     today = date.today()
     plabel = _period_label(period)
 
-    # ── Reference rates ──────────────────────────────────────────────
-    rates = (client.schema("commcalc").table("comp_rates")
-             .select("*").eq("org_id", org_id).execute().data) or []
+    # ── Reference rates: the ONE home for what the carrier should pay us (§COMMCALC-130) ──
+    # `fetch_rows` reads the keyed home where this org has declared anything in it and the legacy
+    # `comp_rates` card otherwise, adapting the older shape itself. An org that has declared nothing
+    # new is answered exactly as it was before — proved byte-for-byte in
+    # `harness_carrier_expected_comp.py` §B over the live rows.
+    rates, rate_store = cec.fetch_rows(client, org_id=org_id)
 
     # ── MI lines for this period: index by phone_number and device_serial ──
     mi_rows = (client.schema("commcalc").table("raw_mi")
@@ -322,4 +333,10 @@ def run_discrepancy(period, org_id=ORG_ID):
         "discrepancy_rows_saved": len(rows_to_save),
         "flagged_underpaid": flagged,
         "total_gap_usd": round(total_gap, 2),
+        # WHICH STORE PRICED THIS RUN, reported rather than assumed: a run answered by the legacy
+        # card and a run answered by the keyed declarations are two different statements about the
+        # same period, and a reader is entitled to know which they are looking at.
+        "rate_store": rate_store,
+        "rate_store_label": cec.STORE_LABELS.get(rate_store, rate_store),
+        "declared_rates": len(rates),
     }
