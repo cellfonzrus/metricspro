@@ -78,7 +78,7 @@ export default function SalaryDrillLink({ period, store, label, children }: Sala
     try {
       const q = new URLSearchParams({ period })
       if (store) q.set('store', store)
-      setData(await api(`/account/labour-breakdown?${q.toString()}`) as SalaryBreakdown)
+      setData(await api(`/api/v1/account/labour-breakdown?${q.toString()}`) as SalaryBreakdown)
       setOpen(true)
     } catch (e: unknown) {
       // The server's own words, never a reassuring paraphrase.

@@ -242,6 +242,15 @@ for rel, what in SURFACES.items():
 #: that they are not allowed"), so a check that greps the raw file is answered by the very sentence
 #: it is enforcing — the [[a-lock-that-reads-prose-is-not-a-lock]] trap, in the file that explains it.
 LINK = js_code_only(frontend("src/components/SalaryDrillLink.tsx"))
+#: ★ THE API PREFIX IS THE ADDRESS ★ (§CORE-44, and it bit this component): `api()` prefixes
+#: nothing, so a path written without `/api/v1` reaches the Next app, 404s, and the caller's own
+#: `catch` presents that 404 as the server's answer — a drill that looks refused rather than
+#: misaddressed. Asserted on the SERVED path, in the same code-only text, so a later edit that drops
+#: the prefix fails here rather than in the browser. `harness_one_domain_lock` holds the general
+#: claim across every frontend call; this one is about THIS endpoint by name.
+check("F2b the affordance calls the endpoint at the address the site proxies",
+      re.search(r"api\(`/api/v1/account/labour-breakdown\?", LINK) is not None,
+      "a path without /api/v1 reaches the Next app and 404s")
 check("F3 the affordance is ABSENT, not disabled, for an ungranted reader",
       "if (!offered) return <>{children}</>" in LINK,
       "the directive is that there is nothing to click and no refusal message")
