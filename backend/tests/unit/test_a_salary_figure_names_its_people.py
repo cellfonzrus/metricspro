@@ -1,4 +1,4 @@
-"""THE PARTS OF A LABOUR FIGURE FOOT TO IT, AND THEY NAME PEOPLE (index §STOREOPS-20).
+"""THE PARTS OF A LABOUR FIGURE FOOT TO IT, AND THEY NAME PEOPLE (index §STOREOPS-21).
 
 Owner 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows
 6884 … the salaries should have a brakdown if it is clicked on it to get the full details"*.

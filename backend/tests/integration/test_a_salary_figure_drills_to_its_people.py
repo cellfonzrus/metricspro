@@ -1,4 +1,4 @@
-"""GET /account/labour-breakdown — the drill-down behind every salary figure (§STOREOPS-20).
+"""GET /account/labour-breakdown — the drill-down behind every salary figure (§STOREOPS-21).
 
 Owner 2026-12-16: *"the salaries should have a brakdown if it is clicked on it to get the full
 details what is making up those salaries on all p&l , gross profit , finance dashboard … only admin
@@ -138,3 +138,53 @@ def test_the_two_key_spaces_resolve_to_the_SAME_store(monkeypatch):
     # A key the books do not know stays its own answer rather than resolving to nothing.
     assert AR._salary_breakdown_code_for_key("o", "B-NEW") == ["B-NEW"]
     assert AR._salary_breakdown_code_for_key("o", "") == []
+
+
+def test_the_breakdown_is_served_as_the_HOUSE_drill_panel(monkeypatch):
+    """DUPLICATE CHECK (CLAUDE.md build gate): `core/report_drilldown.panel` is already the ONE shape
+    every drill-down is served in and `DrillDownPanel.tsx` the ONE renderer. A salary panel of its
+    own would be a 74th shape with its own tie-out — so this one is BUILT by that home."""
+    code = "B-1"
+    stores = [{"store_code": code, "hours": 10.0, "amount": 200.0}]
+    from app.modules.storeops import labour_parts as LP
+    parts = {}
+    LP.add(parts, code, "e1", hours=10.0, amount=200.0, basis="clock")
+    monkeypatch.setattr(AR, "_salary_breakdown_producer", lambda: _producer(stores, parts))
+    monkeypatch.setattr(AR, "_salary_breakdown_roster",
+                        lambda o, so=None: ({"e1": "A Rep"}, {"e1": 20.0}, {}, {}))
+    monkeypatch.setattr(AR, "_salary_breakdown_code_for_key", lambda o, key, so=None: [code])
+    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: True)
+    out = AR.labour_breakdown(period="2026-11", store=code, authorization="Bearer x", org_id="o")
+    p = out["drilldown"]
+    assert p["schema"]                                   # the house panel's own version marker
+    assert p["figure"]["amount"] == pytest.approx(200.0)
+    assert p["tie_out"]["ties"] is True
+    assert p["rows"][0]["label"] == "A Rep"
+    # Provenance: the rows name the relations they were built from, never a guessed one.
+    assert any(o.get("table") for o in p["rows"][0]["origins"])
+
+
+@pytest.mark.parametrize("spelling", ["2026-11", "November 2026", "nov 2026"])
+def test_every_period_spelling_the_surfaces_hold_is_accepted(spelling, monkeypatch):
+    """The period switcher says 'November 2026'; the API path says '2026-11'. A drill that took one
+    of them would refuse the screen that rendered the figure."""
+    code = "B-1"
+    from app.modules.storeops import labour_parts as LP
+    parts = {}
+    LP.add(parts, code, "e1", hours=1.0, amount=2.0)
+    monkeypatch.setattr(AR, "_salary_breakdown_producer",
+                        lambda: _producer([{"store_code": code, "hours": 1.0, "amount": 2.0}], parts))
+    monkeypatch.setattr(AR, "_salary_breakdown_roster", lambda o, so=None: ({}, {}, {}, {}))
+    monkeypatch.setattr(AR, "_salary_breakdown_code_for_key", lambda o, key, so=None: [code])
+    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: True)
+    out = AR.labour_breakdown(period=spelling, store=code, authorization="x", org_id="o")
+    assert out["period"] == "2026-11"
+
+
+@pytest.mark.parametrize("bad", ["", "october", "Q3", "FY26"])
+def test_a_period_with_no_year_is_refused_by_name_not_guessed(bad, monkeypatch):
+    from fastapi import HTTPException
+    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: True)
+    with pytest.raises(HTTPException) as e:
+        AR.labour_breakdown(period=bad, store="B-1", authorization="x", org_id="o")
+    assert e.value.status_code == 400

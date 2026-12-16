@@ -1842,7 +1842,7 @@ def health():
 
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════
-# THE SALARY DRILL-DOWN — a labour figure names the people in it (index §STOREOPS-20)
+# THE SALARY DRILL-DOWN — a labour figure names the people in it (index §STOREOPS-21)
 #
 # OWNER REPORT 2026-12-16, verbatim: *"what is the break up of the salary for lincoln heights for
 # november, it shows 6884, the salaries should have a brakdown if it is clicked on it to get the full
@@ -1858,7 +1858,7 @@ def health():
 # of them learned a rule, which is the duplicate defect the index rules forbid.
 #
 # AND IT RE-DERIVES NOTHING. `labour_cost.per_store_parts` asks the producer for the additions it
-# already made (§STOREOPS-20's ledger). The rows a reader sees ARE the figure's own parts; `foots`
+# already made (§STOREOPS-21's ledger). The rows a reader sees ARE the figure's own parts; `foots`
 # is published beside them so a disagreement is stated rather than left for the reader to discover
 # by adding the rows up.
 # ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1928,6 +1928,48 @@ def _salary_breakdown_code_for_key(org_id, key, so=None):
     return out
 
 
+def _salary_panel(rows, figure, month, store_code):
+    """The per-person rows as the HOUSE drill panel (§CORE-17's one shape).
+
+    Each row NAMES THE RELATIONS it was built from — the roster row the rate came from and the
+    evidence that answered for the hours — through `report_drilldown.origin`, which is the one home
+    for provenance. No table is guessed: a basis word the producer did not give yields a row with no
+    evidence origin rather than a claim nothing checked."""
+    from app.modules.core import report_drilldown as _rd
+    _EVIDENCE = {"clock": "timelog", "inactive_clock": "timelog",
+                 "schedule": "shifts", "inactive_shift": "shifts",
+                 "correction": "manual_hours", "salary": "employees",
+                 "lunch_deduction": "timelog"}
+    out = []
+    for r in rows:
+        keys = {"org_store_code": store_code, "employee_id": r.get("employee_id"),
+                "period": month}
+        origins = [_rd.origin("employees", schema="storeops", keys={"employee_id": r.get("employee_id")},
+                              column="pay_rate",
+                              note=("no pay rate or salary on file — these hours were costed at "
+                                    "nothing") if r.get("unpriced") else None)]
+        for word in sorted((r.get("hours_by_basis") or {})):
+            t = _EVIDENCE.get(word)
+            if t:
+                origins.append(_rd.origin(t, schema="storeops", keys=keys, column="hours",
+                                          note=f"hours answered by: {word}"))
+        out.append(_rd.drill_row(
+            r.get("name") or "(not on the roster)", origins,
+            amount=r.get("amount"), subject=r.get("employee_id"),
+            measured=(not r.get("unpriced")),
+            reason=("unpriced_hours" if r.get("unpriced") else None),
+            row_key={"store_code": store_code, "employee_id": r.get("employee_id")},
+            fields={"Hours": r.get("hours"), "Pay rate": r.get("pay_rate"),
+                    "Basis": r.get("basis_of_amount"),
+                    "Unpriced hours": r.get("unpriced_hours") or None,
+                    "Home store": r.get("home_store")}))
+    return _rd.panel(f"Salary · {store_code or 'all stores'} · {month}",
+                     (figure or {}).get("amount"), out,
+                     subject=store_code or None, subject_kind="store",
+                     note=("Each row is one person's own contribution to this figure, recorded as "
+                           "the figure was built."))
+
+
 def salary_drilldown_offered(authorization: str = "") -> bool:
     """★ THE SERVER DECIDES WHETHER THE CLICK EXISTS ★ (owner directive 2026-12-16).
 
@@ -1953,9 +1995,15 @@ def labour_breakdown(period: str, store: str = "", authorization: str = Header(d
     if not org_id:
         raise HTTPException(400, "org_id required")
     report_gates.require_salary_drilldown(authorization)
-    month = str(period or "").strip()[:7]
-    if len(month) != 7 or month[4] != "-":
-        raise HTTPException(400, "period must be 'YYYY-MM'")
+    # THE PLATFORM'S OWN PERIOD SPELLINGS, through the one parser (`account/_period`, §19.47): the
+    # three surfaces hold a month as 'November 2026' (the period switcher) or '2026-11'. A drill-down
+    # that accepted only one of them would refuse the very screen that rendered the figure. A month
+    # with NO YEAR is REFUSED by name rather than guessed at (§CORE-66).
+    pm, py = _period.parse_period(period)
+    if not (1 <= pm <= 12) or not py:
+        raise HTTPException(400, "period must name a month and a year, e.g. 'November 2026' "
+                                 "or '2026-11'")
+    month = f"{py:04d}-{pm:02d}"
     from app.modules.storeops import labour_parts as _lp
     from app.modules.storeops import labour_cost as _lc
 
@@ -1991,6 +2039,13 @@ def labour_breakdown(period: str, store: str = "", authorization: str = Header(d
         # "$0.00 of salary" over a month the producer could not answer for.
         "measured": bool(rows),
         "foots": foot,
+        # ★ SERVED IN THE HOUSE DRILL SHAPE, NOT A SHAPE OF ITS OWN ★ (the duplicate check, CLAUDE.md).
+        # `core/report_drilldown.panel` is already the one shape every drill-down is served in and
+        # `DrillDownPanel.tsx` the one renderer — a salary panel of its own would be a 74th shape
+        # with its own tie-out and its own idea of provenance. The rows above stay on the payload
+        # because they carry per-person facts a generic row has no field for (the rate, the basis
+        # tally, whether the person is unpriced).
+        "drilldown": _salary_panel(rows, figure, month, code),
         # ★ WHAT THIS FIGURE DOES NOT CONTAIN ★ (owner report 2026-12-16) — hours in it that were
         # costed at nothing because the roster holds no rate or salary for the person. Narrowed to
         # the store being drilled, so the panel says it about THIS figure and not about the estate.

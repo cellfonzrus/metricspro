@@ -141,7 +141,7 @@ def resolve_pay_basis(emp: dict):
 
 
 def has_usable_pay(emp: dict) -> bool:
-    """CAN THIS PERSON'S HOURS BE PRICED AT ALL? (§STOREOPS-20, owner report 2026-12-16.)
+    """CAN THIS PERSON'S HOURS BE PRICED AT ALL? (§STOREOPS-21, owner report 2026-12-16.)
 
     THE ONE TEST, so a figure, its drill-down and its "what is missing" note cannot disagree about
     who is unpriced. True when the roster holds either a positive hourly rate or a usable salary
@@ -468,7 +468,7 @@ def synthesize_zero_activity_rows(rows, employees, settings, lo: date, hi: date)
 
 
 def _parts_mod():
-    """§STOREOPS-20's per-(store, person) ledger, imported LAZILY: `labour_parts` dereferences
+    """§STOREOPS-21's per-(store, person) ledger, imported LAZILY: `labour_parts` dereferences
     `labour_cost`, which imports this module for `UNASSIGNED_STORE`, so a module-level import here
     would close a cycle. Nothing in this module's arithmetic depends on it."""
     from app.modules.storeops import labour_parts as _lp
@@ -522,7 +522,7 @@ def apply_to_by_store(by_store, employees, emp_store_hours, emp_store_dollars, s
             if store in out:
                 out[store]["amount"] = round(out[store]["amount"] - amt, 2)
             if parts is not None:
-                # THE PARTS MOVE IN THE SAME PASS (§STOREOPS-20). This override does not add to the
+                # THE PARTS MOVE IN THE SAME PASS (§STOREOPS-21). This override does not add to the
                 # figure, it REPLACES this person's hourly dollars with their share of a derived
                 # salary; a drill-down still showing the hourly dollars would be explaining a figure
                 # that no longer contains them.

@@ -1,4 +1,4 @@
-"""THE ONE HOME for "WHICH PEOPLE make up this store's labour figure" (index §STOREOPS-20).
+"""THE ONE HOME for "WHICH PEOPLE make up this store's labour figure" (index §STOREOPS-21).
 
 OWNER REPORT 2026-12-16, verbatim: *"what is the break up of the salary for lincoln heights for
 november, it shows 6884, the salaries should have a brakdown if it is clicked on it to get the full

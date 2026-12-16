@@ -22,7 +22,7 @@ from app.core import scope as _cscope
 from . import org_chain
 from app.core import identity as _identity
 from app.modules.storeops import google_reviews as _gr
-from app.modules.account import store_postal_address as _spa   # THE store postal address (index §STOREOPS-20)
+from app.modules.account import store_postal_address as _spa   # THE store postal address (index §STOREOPS-21)
 from app.modules.storeops import alert_log as _alert_log   # the ONE send record (mig 1051)
 # THE one presence decision — "was this punch made at the store it is for?" (mig 1112). It
 # dereferences core/geo.evaluate_checkin, the platform's only geofence rule; a radius compared or a
@@ -79,7 +79,7 @@ from app.modules.storeops.payroll_identity import (
     reconcile_employee_identity as _reconcile_employee_identity,
 )
 from app.modules.storeops import payroll_salary
-#: §STOREOPS-20 — the per-(store, person) ledger this report's figures are accumulated into, so a
+#: §STOREOPS-21 — the per-(store, person) ledger this report's figures are accumulated into, so a
 #: drill-down shows the SAME additions rather than a second derivation of them.
 from app.modules.storeops import labour_parts as _labour_parts
 from app.modules.storeops import pay_visibility as _payvis
@@ -1205,7 +1205,7 @@ def _merge_inactive_into_by_store(by_store, rate_map, real_shifts, timelog_rows,
                                   priced=None):
     """Fold an INACTIVE employee's real-activity-only rows into /payroll-by-store's by_store map.
 
-    `parts` is §STOREOPS-20's per-(store, person) ledger: a terminated employee's real hours are part
+    `parts` is §STOREOPS-21's per-(store, person) ledger: a terminated employee's real hours are part
     of the figure, so they must be part of what the drill-down shows it is made of."""
     for s in real_shifts:
         store = (s.get("store_code") or "").strip()
@@ -1887,7 +1887,7 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
     # derivation of its own. Omitted, it is the module's own, exactly as before.
     so = so or sb()
     # All employees (active OR not) — a terminated rep who worked this month still earns; rate=0 if unknown.
-    # `name` is projected here for §STOREOPS-20's "what is missing" note: an unpriced person must be
+    # `name` is projected here for §STOREOPS-21's "what is missing" note: an unpriced person must be
     # NAMEABLE, or the gap cannot be closed by whoever reads it.
     employees = _employees_with_pay_fields(org_id, "employee_id,name,pay_rate,is_active,home_store",
                                            so=so)
@@ -1898,7 +1898,7 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
     #: finance copy of this computation did read it. Two answers to one question; the row is passed
     #: now, so there is one.
     emp_by_id = {e.get("employee_id"): e for e in employees if e.get("employee_id")}
-    #: WHOSE HOURS CAN BE PRICED AT ALL (§STOREOPS-20). Dereferences `payroll_salary.has_usable_pay`
+    #: WHOSE HOURS CAN BE PRICED AT ALL (§STOREOPS-21). Dereferences `payroll_salary.has_usable_pay`
     #: — the one test — so the figure, its drill-down and its "what is missing" note cannot disagree
     #: about who was costed at nothing. A rate of 0 and a rate of None are the same fact here, and
     #: `rate_map` cannot tell them from a real zero.
@@ -1916,7 +1916,7 @@ def get_payroll_by_store(month: str = None, start: str = None, end: str = None,
     emp_store_dollars: dict = {}
 
     by_store = {}
-    #: ★ THE FIGURE AND ITS PARTS ARE ACCUMULATED IN ONE PASS ★ (§STOREOPS-20, owner 2026-12-16).
+    #: ★ THE FIGURE AND ITS PARTS ARE ACCUMULATED IN ONE PASS ★ (§STOREOPS-21, owner 2026-12-16).
     #: Every statement below that moves a store's hours or dollars records the same contribution
     #: against the person it belongs to, so "what makes up this salary" is answered by the additions
     #: themselves and can never drift from the total the way a second derivation would. Gathered
@@ -11712,7 +11712,7 @@ def list_google_review_stores(authorization: str = Header(default=""), org_id: s
     except Exception:
         overlay_rows = []
     overlay = {r["store_code"]: r for r in overlay_rows if r.get("store_code")}
-    # Show the address the LOOKUP will use and where it came from (index §STOREOPS-20) — the setup
+    # Show the address the LOOKUP will use and where it came from (index §STOREOPS-21) — the setup
     # page used to print the roster column, so a store whose address is declared in the mapping read
     # as having none and an operator had no way to see that the sweep could in fact place it.
     stores = _spa.attach_addresses(stores, _spa.address_index(client, org_id))
@@ -11832,7 +11832,7 @@ def post_resolve_place(body: ResolvePlaceIn, authorization: str = Header(default
               .eq("store_code", store_code).limit(1).execute().data) or []
     except Exception:
         st = []
-    # The SAME address the sweep would use — asked of the one home (index §STOREOPS-20), so this
+    # The SAME address the sweep would use — asked of the one home (index §STOREOPS-21), so this
     # door cannot answer "no address on file" for a store whose address the org has declared.
     resolved = _spa.postal_address(st[0] if st else {"store_code": store_code},
                                    _spa.address_index(client, org_id))

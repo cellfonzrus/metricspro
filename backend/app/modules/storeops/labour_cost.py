@@ -142,7 +142,7 @@ def per_store(org_id, *, month=None, start=None, end=None, so=None,
 
 def per_store_parts(org_id, *, month=None, start=None, end=None, so=None,
                     producer: Optional[Callable] = None) -> Dict[str, Any]:
-    """THE SAME DOOR, asked for the PARTS as well (§STOREOPS-20, owner report 2026-12-16).
+    """THE SAME DOOR, asked for the PARTS as well (§STOREOPS-21, owner report 2026-12-16).
 
     Returns `{'cells', 'parts', 'foot'}` — the per-store figures this module has always shaped, the
     per-(store, person) ledger the producer accumulated them FROM, and the producer's own footing
