@@ -1679,6 +1679,9 @@ FACTS: dict[str, dict] = {
             'app/modules/closing/ops_chargebacks.py': ('_reg',),
             'app/modules/commcalc/byod_upgrade_day.py': ('_reg',),
             'app/modules/commcalc/flags.py': ('_reg',),
+            # §COMMCALC-131: the READ side. The employee's own widget printed the raw stored
+            # flag_type until 2026-12-16, so a label renamed in the one home never reached it.
+            'app/modules/core/router.py': ('_reg',),
             'app/modules/commcalc/multi_handset_day.py': ('_reg',),
             'app/modules/commcalc/portout_flags.py': ('_reg',),
             'app/modules/commcalc/router.py': ('flag_registry',),
@@ -2074,6 +2077,8 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/auto_calc.py': ('_lineage',),
             'app/modules/commcalc/carrier_owed_drilldown.py': ('_lineage',),
             'app/modules/commcalc/carrier_pay_drilldown.py': ('_lineage',),
+            # §COMMCALC-131: which table is this org's live residual / commission feed.
+            'app/modules/commcalc/watchdog_router.py': ('_lineage',),
             'app/modules/commcalc/derived_builds.py': ('_lineage',),
             'app/modules/commcalc/device_financing_drilldown.py': ('_lineage',),
             'app/modules/commcalc/dlar_sweep.py': ('_lineage',),
@@ -2405,6 +2410,9 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/ledger_ma_sync.py': ('commission_ledger',),
             'app/modules/commcalc/onboarding_intake.py': ('CL',),
             'app/modules/commcalc/pos_report_feed.py': ('_ledger',),
+            # §COMMCALC-131: which month-of-life a commission label states, asked of the one home
+            # so no payment-type literal appears in the residual-gap sweep.
+            'app/modules/commcalc/watchdog_router.py': ('_ledger',),
             'app/modules/commcalc/router.py': ('_cled', '_month_token', 'commission_ledger'),
             'app/modules/commcalc/sale_installment_engine.py': ('month_leg_of',),
             'app/modules/payables/expected_receipts.py': ('_ledger',),
@@ -2780,6 +2788,10 @@ FACTS: dict[str, dict] = {
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
             'app/modules/commcalc/carrier_device_money.py': ('_feed_read',),
+            # §COMMCALC-131 (owner ask 2026-12-15): the residual-gap sweep reads a tenant's WHOLE
+            # residual history, because "never paid" computed from a partial or unordered read is
+            # an accusation built on an absence the reader created.
+            'app/modules/commcalc/watchdog_router.py': ('_IncompleteRead', '_feed_read'),
             'app/modules/commcalc/installment_engine.py': ('_feed_read',),
             'app/modules/commcalc/router.py': ('_feed_read',),
             'app/modules/commcalc/trade_in_return_board.py': ('fr',),

@@ -114,25 +114,24 @@ def _month_year(period: str):
 # from `data_lineage_registry`; WHICH month-of-life a commission label states comes from
 # `commission_ledger.month_leg_of` (the one home, locked by harness_ma_income_one_home_guard.py);
 # WHICH door owns a line comes from `portout_flags._sf_to_code`. This builder derives none of them.
+#: Page size for the residual history. NOT a ceiling: `core/feed_read.read_all` keeps asking until a
+#: short page says there are no more, so the row count is a property of the DATA (§19.48's class).
 _RESIDUAL_PAGE = 20000
-#: A sanity ceiling, not a window. Past it the sweep REPORTS that it did not finish rather than
-#: raising findings from a partial history — a "never paid" verdict computed from half the months is
-#: an accusation built on an absence this code created (the §19.26 rule: missing beats wrong).
-_RESIDUAL_MAX_ROWS = 2_000_000
 
 
-def _page_all(client, table, cols, org_id, *, page=_RESIDUAL_PAGE, cap=_RESIDUAL_MAX_ROWS):
-    """Every row of one org's feed, paged. (rows, truncated)."""
-    out, start = [], 0
-    while True:
-        chunk = (client.schema("commcalc").table(table).select(cols)
-                 .eq("org_id", org_id).range(start, start + page - 1).execute().data) or []
-        out.extend(chunk)
-        if len(chunk) < page:
-            return out, False
-        start += page
-        if start >= cap:
-            return out, True
+def _page_all(client, table, cols, org_id, *, page=_RESIDUAL_PAGE):
+    """Every row of one org's feed — THE one paged read, never a private copy of the loop.
+
+    `core/feed_read.read_all` is the home: it pages on a stable order key, because an OFFSET read of
+    an UNORDERED set serves some rows twice and never serves others (measured: 49,080 duplicate
+    copies out of 137,374 rows), and it raises `IncompleteRead` rather than returning a partial list
+    so no caller can mistake a failed read for an empty feed. Both matter more here than anywhere:
+    a "never paid" verdict computed from a scrambled or half-read history is an accusation built on
+    an absence this code created.
+    """
+    from app.modules.core import feed_read as _feed_read
+    factory = _feed_read.table_reader(client, "commcalc", table, cols)
+    return _feed_read.read_all(factory(lambda q: q.eq("org_id", org_id)), page=page)
 
 
 def _residual_evidence_shape(client, org_id: str) -> str:
@@ -142,11 +141,11 @@ def _residual_evidence_shape(client, org_id: str) -> str:
     the store-grain report — so the flag and the report cannot disagree about which feed answers.
     Never by a tenant or carrier name.
     """
-    from app.modules.commcalc import data_lineage_registry as _lin
+    from app.modules.commcalc import data_lineage_registry as _lineage
     from app.modules.commcalc import residual_gap as _rg
-    for table, shape in ((_lin.MI_RESIDUAL, _rg.PER_NUMBER),
-                         (_lin.MA_COMMISSION, _rg.ORDER_LINKED),
-                         (_lin.MA_DAILY_TX, _rg.ORDER_LINKED)):
+    for table, shape in ((_lineage.MI_RESIDUAL, _rg.PER_NUMBER),
+                         (_lineage.MA_COMMISSION, _rg.ORDER_LINKED),
+                         (_lineage.MA_DAILY_TX, _rg.ORDER_LINKED)):
         try:
             if (client.schema("commcalc").table(table).select("org_id")
                     .eq("org_id", org_id).limit(1).execute().data):
@@ -163,8 +162,8 @@ def _residual_gap_inputs(client, org_id: str, period: str) -> tuple:
     appeared in), the activation commission already received for that number, whether the feed
     carries an end date, and the latest month the feed reported it. Nothing is decided here.
     """
-    from app.modules.commcalc import data_lineage_registry as _lin
-    from app.modules.commcalc import commission_ledger as _cl
+    from app.modules.commcalc import data_lineage_registry as _lineage
+    from app.modules.commcalc import commission_ledger as _ledger
     from app.modules.commcalc import portout_flags as _po
     from app.modules.commcalc import residual_gap as _rg
 
@@ -174,18 +173,23 @@ def _residual_gap_inputs(client, org_id: str, period: str) -> tuple:
     if shape != _rg.PER_NUMBER:
         return [], shape, meta
 
-    mi_rows, trunc_mi = _page_all(
-        client, _lin.MI_RESIDUAL,
-        "phone_number,device_serial,subscriber_id,customer_plan,salesforce_id,rep_username,"
-        "period_year,period_month,actual_mi_payout,actual_atu_payout,subscriber_status,"
-        "mi_deactivation_date,residual_transfer_out_date", org_id)
-    pay_rows, trunc_pay = _page_all(
-        client, _lin.PAYMENT_DETAIL,
-        "mdn,amount,payment_type,period_year,period_month", org_id)
-    meta.update(residual_rows=len(mi_rows), activation_rows=len(pay_rows),
-                truncated=bool(trunc_mi or trunc_pay))
-    if meta["truncated"]:
+    # A read that did not finish is NOT an empty feed and not a partial one: `read_all` raises, the
+    # sweep reports it, and NOTHING is raised against anybody from a history it did not finish.
+    from app.modules.core.feed_read import IncompleteRead as _IncompleteRead
+    try:
+        mi_rows = _page_all(
+            client, _lineage.MI_RESIDUAL,
+            "phone_number,device_serial,subscriber_id,customer_plan,salesforce_id,rep_username,"
+            "period_year,period_month,actual_mi_payout,actual_atu_payout,subscriber_status,"
+            "mi_deactivation_date,residual_transfer_out_date", org_id)
+        pay_rows = _page_all(
+            client, _lineage.PAYMENT_DETAIL,
+            "mdn,amount,payment_type,period_year,period_month", org_id)
+    except _IncompleteRead as e:
+        meta["truncated"] = True
+        meta["detail"] = str(e)[:300]
         return [], shape, meta
+    meta.update(residual_rows=len(mi_rows), activation_rows=len(pay_rows))
 
     # The ACTIVATION commission already received, per number: the net of every payment whose own
     # label states month-of-life 1. `month_leg_of` is the one home for that question and the ONLY
@@ -193,7 +197,7 @@ def _residual_gap_inputs(client, org_id: str, period: str) -> tuple:
     act: dict = {}
     for r in pay_rows:
         num = str(r.get("mdn") or "").replace(".0", "").strip()
-        if not num or _cl.month_leg_of(r.get("payment_type")) != 1:
+        if not num or _ledger.month_leg_of(r.get("payment_type")) != 1:
             continue
         try:
             ym = int(r.get("period_year") or 0) * 100 + int(r.get("period_month") or 0)

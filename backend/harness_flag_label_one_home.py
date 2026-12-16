@@ -71,13 +71,13 @@ def read(path):
 #:   forbid   patterns that mean "this file is labelling a finding by itself again"
 SURFACES = (
     (os.path.join(APP, "commcalc", "router.py"),
-     ("_flag_reg.decorate(",),
+     ("flag_registry.decorate(",),
      ()),
     (os.path.join(APP, "commcalc", "watchdog_router.py"),
      ("_reg.decorate(",),
      ()),
     (os.path.join(APP, "core", "router.py"),
-     ("_flag_reg.decorate(",),
+     ("_reg.decorate(",),
      ()),
     (os.path.join(APP, "notify", "report_registry.py"),
      ('"key": "type_label"',),
@@ -125,9 +125,19 @@ check("no commission-area type is undecided", not undecided, undecided)
 check("the ruled-IN set is derived from the types themselves, not a second list",
       set(reg.COMMISSION_DISCREPANCY)
       == {k for k, m in reg.TYPES.items() if m.get("commission_discrepancy")})
-check("something was ruled IN and something was ruled OUT",
-      len(reg.COMMISSION_DISCREPANCY) >= 5 and len(reg.COMMISSION_DISCREPANCY_RULED_OUT) >= 4,
-      (reg.COMMISSION_DISCREPANCY, reg.COMMISSION_DISCREPANCY_RULED_OUT))
+# EXACTLY these, not "at least this many". A bare lower bound on a set derived FROM the code is a
+# guard that goes blind: it stays green when a type quietly drops out, which is the one thing it is
+# here to catch (`harness_subject_set_lock.py` §B1 fails the build for that shape).
+RULED_IN = ("sales_leak", "sales_amount_mismatch", "CHARGEBACK",
+            "RESIDUAL_STOPPED_AFTER_FIRST", "RESIDUAL_NEVER_RECEIVED")
+RULED_OUT = ("sales_basis_not_loaded", "INSTALLMENT_WITHHELD_UNPAID", "SOLD_LINE_NOT_PAYING",
+             "DEVICE_REIMB_CLAIMED_NOT_PAID")
+check("the ruled-IN set is exactly the declared set",
+      set(reg.COMMISSION_DISCREPANCY) == set(RULED_IN),
+      set(reg.COMMISSION_DISCREPANCY) ^ set(RULED_IN))
+check("the ruled-OUT set is exactly the declared set",
+      set(reg.COMMISSION_DISCREPANCY_RULED_OUT) == set(RULED_OUT),
+      set(reg.COMMISSION_DISCREPANCY_RULED_OUT) ^ set(RULED_OUT))
 check("the two sets are disjoint",
       not (set(reg.COMMISSION_DISCREPANCY) & set(reg.COMMISSION_DISCREPANCY_RULED_OUT)))
 
@@ -194,7 +204,7 @@ check("the frontend sweep found no self-labelling surface at all", rendered == 0
 
 print("\nCONTROL — every rule above can go RED")
 check("control: a missing needle fails rule A",
-      "_flag_reg.decorate(" not in "def get_flags(): return rows")
+      "decorate(" not in "def get_flags(): return rows")
 check("control: the forbidden pattern really matches the shape it describes",
       bool(re.search(r"flag_type[^\n]{0,30}\.replace\(/_/g",
                      "{(f.flag_type || '').replace(/_/g, ' ')}")))

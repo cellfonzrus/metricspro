@@ -5619,8 +5619,8 @@ def employee_dashboard(employee_id: str = "", period: str = "",
     # THE READ-SIDE DEREFERENCE (§COMMCALC-131) — the rep's widget printed the raw stored
     # `flag_type` with its underscores swapped for spaces, so a label renamed in the registry never
     # reached this screen. `flag_registry.decorate` is the one home for a finding's words.
-    from app.modules.commcalc import flag_registry as _flag_reg
-    out["flags"] = _flag_reg.decorate(myf)
+    from app.modules.commcalc import flag_registry as _reg
+    out["flags"] = _reg.decorate(myf)
     cbs = client.schema("commcalc").table("chargeback_items").select("*").eq("org_id", org_id).in_("period", pvar).execute().data or []
     mycb = [c for c in cbs if _is_me(c, "epay_salesperson")]
     out["chargebacks"] = mycb
