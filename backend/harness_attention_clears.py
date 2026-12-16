@@ -471,12 +471,20 @@ ok("F4 EVERY item carries a fix deep link + a button label (the provider contrac
 
 # every deep link must be a REAL page, and must be a page where the fix is possible
 import os                                                              # noqa: E402
-FRONT = os.path.join(_HERE, "../frontend/src/app/(platform)")   # anchored: F5 silently found ZERO pages when run from the repo root
+import harnesslib as _hl                                                # noqa: E402
+_REPO = os.path.abspath(os.path.join(_HERE, ".."))   # anchored: F5 silently found ZERO pages when run from the repo root
 
 
 def page_exists(link):
-    p = link.split("?")[0].split("#")[0].strip("/")
-    return os.path.isfile(os.path.join(FRONT, p, "page.tsx"))
+    """Does a 'Fix' button land on a real page?
+
+    ★ A ROUTE GROUP IS NOT PART OF THE ADDRESS (index §CORE-94) ★ This used to look under
+    `(platform)` alone, so the day the platform's own screens moved into the operator console every
+    deep link to one of them read as a 404 — while the button worked perfectly. `page_file` answers
+    for every route group, which is the only way this check can go red for the right reason.
+    """
+    href = link.split("?")[0].split("#")[0]
+    return _hl.page_file(_REPO, href) is not None
 
 
 bad = [i["deep_link"] for i in agg["items"] if not page_exists(i["deep_link"])]

@@ -314,7 +314,9 @@ function PlatformShell({ children, open }: { children: React.ReactNode; open: bo
       .filter(g => g.items.length > 0),
     // `caps`/`capOK` derive from `navCfg` (a new `navCfg.capabilities || {}` each render would defeat
     // this memo), so they are themselves memoized on the stable `navCfg` state object.
-    [open, permissions, activeCarrier, caps, capOK, tenant?.vertical, user])
+    // `user` is gone from this list on purpose: which surface offers a group or item no longer
+    // depends on who is looking (§CORE-94), so re-deriving it when the user changes is dead work.
+    [open, permissions, activeCarrier, caps, capOK, tenant?.vertical])
   // Per-org admin layout override (move items between groups / hide) — applied AFTER all access gating,
   // so anything an admin hasn't touched keeps its built-in placement and a newly-enabled item still shows.
   const groups = useMemo(
