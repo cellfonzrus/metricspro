@@ -14,9 +14,20 @@
 // uploaded report's header spellings) is CONFIG — edit it under ⚙ Tile mapping; the page never hard-codes
 // a carrier. RULE THREE: period + account are pickers over what the org actually has. RULE FOUR: the
 // export set (Excel/PDF/Print/Send) is on every table. RULE FIVE: the standard filter bar drives the
-// tiles, the tables, the explainers AND the exports. There is no market/rep dimension here — this is
-// processor account-keyed data with no store_mapping linkage (the same documented deviation as
-// /commcalc/ma-commission).
+// tiles, the tables, the explainers AND the exports.
+//
+// OWNER ASK 2026-12-15: *"MA Overview — cross-check has store id in the drop down list of account and
+// not the store name - fix that and add date arange"*. Both answered through homes that already
+// existed, and the note that used to sit here — "no market/rep dimension; processor account-keyed
+// data with no store_mapping linkage" — was TRUE UNTIL MIG 314 and false since:
+//   • the account picker is labelled by the STORE each processor account resolves to
+//     (`ma_store_pnl.account_display_options`, the one fold `/commcalc/ma-commission` also reads);
+//   • a MARKET filter is therefore possible, and is here — bound to accounts server-side through the
+//     same index, never a market column on this feed (it has none);
+//   • a DAY WINDOW inside the month narrows OUR side. The uploaded report states a whole month, so
+//     each tile's stated figure stays and its DELTA is withheld with its reason on the tile — a
+//     delta between our week and their month is a discrepancy the window invented.
+// There is still no REP dimension: a processor account has no salesperson of its own here.
 import { useEffect, useRef, useState } from 'react'
 import { api, apiUpload, fmt } from '@/lib/client'
 import ReportExportBar, { type ExportColumn } from '@/components/ReportExportBar'
@@ -38,6 +49,8 @@ type Tile = {
   mapped: boolean; config_problems: string[]
   source: { table: string; agg: string; fields: string | null; sign: string; filter: string | null }
   uploaded_field: string; stated_from_total_row: boolean; note: string | null
+  /** Set only when a day window withheld the comparison — the reason, in the reader's words. */
+  delta_withheld?: string | null
 }
 
 const STATUS: Record<string, { tint: string; text: string; label: string }> = {
@@ -46,6 +59,9 @@ const STATUS: Record<string, { tint: string; text: string; label: string }> = {
   unmapped: { tint: 'rgba(148,163,184,.12)', text: 'var(--text2)', label: 'no source mapped' },
   no_report: { tint: 'rgba(148,163,184,.12)', text: 'var(--text2)', label: 'no report uploaded' },
   config_error: { tint: 'rgba(245,158,11,.12)', text: 'var(--c-fg-b45309)', label: 'mapping error' },
+  // A STATED MONTH IS NOT A MEASURED WEEK: under a day window the tile keeps both figures and loses
+  // the comparison, and says which. Neutral, not red — nothing is wrong, the spans differ.
+  window: { tint: 'rgba(148,163,184,.12)', text: 'var(--text2)', label: 'date range — no delta' },
 }
 
 const fmtVal = (v: number | null | undefined, kind: string) =>
@@ -53,6 +69,18 @@ const fmtVal = (v: number | null | undefined, kind: string) =>
 
 function currentPeriod() {
   return new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
+}
+
+/** THE READ'S QUERY, BUILT ONCE (RULE FIVE / WYSIWYG). The tiles, the tables, the explainers and the
+ *  drill-down must all be narrowed by the same thing; two builders here is how a drill-down comes to
+ *  show rows the tile above it did not count. Every value is the shared filter value's own. */
+export function reconQuery(f: StandardFilterValue): URLSearchParams {
+  const qs = new URLSearchParams({ period: (f.period || currentPeriod()).trim() })
+  if (f.stores.length) qs.set('accounts', f.stores.join(','))
+  if (f.markets.length) qs.set('markets', f.markets.join('|'))
+  if (f.dayFrom) qs.set('date_from', f.dayFrom)
+  if (f.dayTo) qs.set('date_to', f.dayTo)
+  return qs
 }
 
 export default function MaOverviewReconPage() {
@@ -70,9 +98,7 @@ export default function MaOverviewReconPage() {
   async function load(f: StandardFilterValue = filt) {
     setBusy(true); setMsg('')
     try {
-      const qs = new URLSearchParams({ period: (f.period || currentPeriod()).trim() })
-      if (f.stores.length) qs.set('accounts', f.stores.join(','))
-      setD(await api(`/api/v1/commcalc/ma-overview-recon?${qs.toString()}`))
+      setD(await api(`/api/v1/commcalc/ma-overview-recon?${reconQuery(f).toString()}`))
     } catch (e: any) { setMsg('❌ ' + (e?.message || e)) }
     setBusy(false)
   }
@@ -101,8 +127,8 @@ export default function MaOverviewReconPage() {
   async function openDrill(tileKey: string) {
     setDrill({ loading: true, tile: tileKey })
     try {
-      const qs = new URLSearchParams({ tile: tileKey, period: (filt.period || currentPeriod()).trim() })
-      if (filt.stores.length) qs.set('accounts', filt.stores.join(','))
+      const qs = reconQuery(filt)
+      qs.set('tile', tileKey)
       setDrill(await api(`/api/v1/commcalc/ma-overview-recon/drill?${qs.toString()}`))
     } catch (e: any) { setDrill({ error: e?.message || String(e), tile: tileKey }) }
   }
@@ -151,7 +177,14 @@ export default function MaOverviewReconPage() {
   }
 
   const tiles: Tile[] = d?.tiles || []
-  const accountOpts: EntityOption[] = (d?.account_options || []).map((o: any) => ({ id: o.id, label: o.label }))
+  // THE LABEL IS THE SERVER'S (one fold, `ma_store_pnl.account_display_options`) — the page adds only
+  // the HINT, because a cross-check reader still needs the processor account id beside the store name.
+  // An account the index could not resolve already says so in its own label, so it gets no store hint.
+  const accountOpts: EntityOption[] = (d?.account_options || []).map((o: any) => ({
+    id: o.id, label: o.resolved ? `${o.label} · ${o.id}` : o.label,
+  }))
+  const marketOpts: string[] = d?.market_options || []
+  const win = d?.date_window || {}
   const ex = d?.explain || {}
   const rep = d?.report || {}
 
@@ -168,7 +201,12 @@ export default function MaOverviewReconPage() {
     { header: 'Our source', field: 'src_text', get: (r: any) => srcText(r) },
   ]
   const acctCols: ExportColumn[] = [
-    col('Account', 'account_id', { role: 'store' }),
+    // THE STORE FIRST, because that is the column a human reads this table by (owner 2026-12-15).
+    // The processor account id stays — it is what the carrier's own report is keyed on, so a
+    // cross-check cannot drop it — and the legal entity stays as what it is.
+    col('Store', 'store', { role: 'store' }),
+    col('Market', 'market'),
+    col('Account', 'account_id'),
     col('Name', 'account_name'),
     { header: 'In report', field: 'in_report', get: (r: any) => (r.in_report ? 'yes' : 'no') },
     { header: 'In system', field: 'in_system', get: (r: any) => (r.in_system ? 'yes' : 'no') },
@@ -207,11 +245,13 @@ export default function MaOverviewReconPage() {
       <StandardFilterBar
         value={filt}
         onChange={setFilt}
-        periodMode="month"
+        periodMode="month-range"
         periods={d?.periods || []}
-        show={{ period: true, stores: true, markets: false, reps: false }}
+        show={{ period: true, stores: true, markets: marketOpts.length > 0, reps: false }}
         storeOptions={accountOpts}
+        marketOptions={marketOpts}
         storeLabel="Accounts…"
+        marketLabel="Markets…"
         right={
           <>
             <input ref={fileRef} type="file" accept=".csv,.txt,.xls,.xlsx" style={{ display: 'none' }}
@@ -234,6 +274,30 @@ export default function MaOverviewReconPage() {
 
       {msg && <div style={{ ...card, background: 'var(--surface2)' }}>{msg}</div>}
       {busy && <div style={{ color: 'var(--text2)', fontSize: 13, marginBottom: 8 }}>Loading…</div>}
+
+      {/* A FILTER THAT BOUND NOTHING SAYS SO, and the page shows nothing rather than the whole org's
+          tiles under the filter's label (§58.10) or a screen of zeros nobody measured. */}
+      {d?.bound_nothing && (
+        <div style={{ ...card, background: 'rgba(245,158,11,.10)' }}>⚠ {d.note}</div>
+      )}
+
+      {/* WHAT THE DAY WINDOW DID, stated where the figures are read. */}
+      {win.active && !d?.bound_nothing && (
+        <div style={{ ...card, background: 'var(--surface2)', fontSize: 13 }}>
+          🗓 {d?.date_window_note}
+        </div>
+      )}
+
+      {/* AN ACCOUNT NO MARKET CLAIMS IS NAMED — under a market filter it is neither counted in
+          silently nor dropped in silence, which is the only honest answer for a store the roster
+          has not placed yet. */}
+      {!!(d?.accounts_with_no_market || []).length && (filt.markets.length > 0) && (
+        <div style={{ ...card, background: 'var(--surface2)', fontSize: 12, color: 'var(--text2)' }}>
+          {d.accounts_with_no_market.length} processor account(s) belong to no market in the roster and
+          are therefore outside every market filter: <code>{d.accounts_with_no_market.join(', ')}</code>.
+          Give their store a market under Stores, or pin the account in the account→store map.
+        </div>
+      )}
 
       {/* ── the stored report's provenance ── */}
       <div style={{ ...card, display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
@@ -292,6 +356,10 @@ export default function MaOverviewReconPage() {
               )}
               {t.stated_from_total_row && (
                 <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4 }}>stated from the report-level total row</div>
+              )}
+              {/* WHY THERE IS NO Δ, on the tile itself rather than in a footnote nobody reads. */}
+              {t.delta_withheld && (
+                <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4 }}>⌛ {t.delta_withheld}</div>
               )}
             </div>
           )
