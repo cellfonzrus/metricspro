@@ -147,8 +147,11 @@ def section_sentence():
     ok("D1 it names the store", "B-103" in msg, msg)
     ok("D2 it says what the state IS", "closed" in msg.lower(), msg)
     ok("D3 it says what to do about it", "reopen" in msg.lower(), msg)
-    ok("D4 it never names a person (owner instruction 2026-12-09)",
-       not any(w in msg.lower() for w in ("owner", "sanjot")), msg)
+    # Never spell a person's name as a needle here: harness_owner_name_not_in_declarations (§CORE-73)
+    # allowlists that literal only inside the security locks whose CONTROL it is, and this is not one
+    # of them. The attribution words are enough, and they are what a declaration would actually use.
+    ok("D4 it attributes the rule to nobody (owner instruction 2026-12-09)",
+       not any(w in msg.lower() for w in ("owner", "directive", "per ")), msg)
     ok("D5 it is one sentence a submitter can act on, not a bare code",
        len(msg) > 40 and msg.endswith("."), msg)
     ok("D6 a blank code still yields a usable sentence", bool(soe.refusal_message("")))
