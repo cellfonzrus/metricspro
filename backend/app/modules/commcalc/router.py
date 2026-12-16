@@ -47410,10 +47410,16 @@ def _calibration_answer(client, org_id, sid, res, editing=None):
             "error": e.get("error"),
         })
     reached = sum(1 for c in capture if c["reached"])
+    # WHAT THIS CAPTURE FOUND, in the ONE sentence that knows how to say it (§COMMCALC-128). The
+    # count that used to be missing is `declared`: with nothing declared this answered "0 of 0 … no
+    # new filter was found to add", telling an operator his portal gave nothing when nothing had been
+    # asked of it. `len(work)` is the declaration as it stands on the screen, which is the right
+    # count — an operator who has just typed a report and not saved it HAS declared one.
     return {"ok": True, "reports": work, "capture": capture,
             "reached": reached, "pages": len(capture), "added": added_total,
-            "note": ("Nothing was saved. Check what was added, then press Save."
-                     if added_total else "Nothing was saved, and no new filter was found to add.")}
+            "declared": len(work),
+            "note": rd.capture_note(declared=len(work), pages=len(capture),
+                                    reached=reached, added=added_total)}
 
 
 @router.post("/data-sources/{sid}/live-login/calibrate")
