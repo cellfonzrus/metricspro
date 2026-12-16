@@ -170,6 +170,7 @@ DECLARED_ACCOUNT_ROUTES = {
     "GET /analysis", "GET /balance-sheet/{period}", "GET /cash-flow/{period}", "GET /companies",
     "GET /config", "GET /credit-memos/{period}", "GET /device-payable", "GET /device-purchases",
     "GET /health", "GET /inventory-recon", "GET /inventory-values", "GET /journal/{period}",
+    "GET /labour-breakdown",
     "GET /liabilities-due", "GET /overview/{period}", "GET /overview/{period}/narrative",
     "GET /pl-range", "GET /pl-sales-map", "GET /pl/{period}", "GET /projection",
     "GET /recon/{period}", "GET /residual-per-sub", "GET /statement/{period}", "GET /stores",

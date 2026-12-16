@@ -226,11 +226,14 @@ def can_view_salary_drilldown(authorization):
 
 
 def require_salary_drilldown(authorization):
-    """Raise 403 unless the caller holds `salary_drilldown`. Admin-only until an admin ticks it.
+    """Raise 403 unless the caller holds `salary_drilldown`.
 
-    DEREFERENCES `can_view_salary_drilldown` rather than asking the gate a second time, so "may this
-    caller drill a salary" has exactly ONE implementation: the endpoint's refusal and the page's
-    affordance cannot disagree about the same person."""
+    DEREFERENCES `can_view_salary_drilldown`, so "may this caller drill a salary" has exactly ONE
+    implementation and the endpoint's refusal cannot disagree with the page's affordance about the
+    same person. The drill-down endpoint reaches this through the Account module's own one gate
+    (`router.require_finance_access(..., keys=(SALARY_DRILLDOWN,))`), which lands on the same
+    `can_view_report` -> `grant_allowed` -> `data_grant.holds` resolution; this named form is for a
+    caller outside that module."""
     if can_view_salary_drilldown(authorization):
         return
     label = REPORT_LABELS[SALARY_DRILLDOWN]

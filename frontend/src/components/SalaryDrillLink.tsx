@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { api, fmt } from '@/lib/client'
 import { useAuth } from '@/lib/auth-context'
 import { hasDataGrant } from '@/lib/rbac'
-import DrillDownPanel from '@/components/DrillDownPanel'
+import DrillDownPanel, { type DrillPanel } from '@/components/DrillDownPanel'
 
 // ★ A SALARY FIGURE NAMES THE PEOPLE IN IT — THE ONE AFFORDANCE ★ (index §STOREOPS-21)
 //
@@ -31,6 +31,20 @@ import DrillDownPanel from '@/components/DrillDownPanel'
 //
 // Proof: `frontend/src/lib/__tests__/salary-drill-affordance.test.ts`.
 
+// THE PAYLOAD, TYPED (the frontend's explicit-`any` ratchet — a new `any` fails the build, and a
+// payload read through `any` is a read nothing checks). This is what
+// `GET /account/labour-breakdown` publishes; every field the component renders is named here.
+export type SalaryUnpricedPerson = { employee_id: string; name: string | null; hours: number }
+export type SalaryBreakdown = {
+  figure?: { hours: number; amount: number }
+  people?: number
+  producer?: string
+  measured?: boolean
+  store_codes?: string[]
+  drilldown?: DrillPanel
+  unpriced?: { hours: number; note?: string; people?: SalaryUnpricedPerson[] }
+}
+
 export type SalaryDrillLinkProps = {
   /** 'YYYY-MM'. */
   period: string
@@ -51,7 +65,7 @@ export default function SalaryDrillLink({ period, store, label, children }: Sala
   const { permissions } = useAuth()
   const offered = salaryDrillOffered(permissions)
   const [open, setOpen] = useState(false)
-  const [data, setData] = useState<any>(null)
+  const [data, setData] = useState<SalaryBreakdown | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -64,11 +78,11 @@ export default function SalaryDrillLink({ period, store, label, children }: Sala
     try {
       const q = new URLSearchParams({ period })
       if (store) q.set('store', store)
-      setData(await api(`/account/labour-breakdown?${q.toString()}`))
+      setData(await api(`/account/labour-breakdown?${q.toString()}`) as SalaryBreakdown)
       setOpen(true)
-    } catch (e: any) {
+    } catch (e: unknown) {
       // The server's own words, never a reassuring paraphrase.
-      setErr(String(e?.message || e))
+      setErr(String((e as { message?: string } | null)?.message || e))
       setOpen(true)
     } finally { setBusy(false) }
   }
@@ -87,7 +101,7 @@ export default function SalaryDrillLink({ period, store, label, children }: Sala
                    display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
                    padding: '48px 16px', overflow: 'auto' }}>
           <div onClick={e => e.stopPropagation()}
-            style={{ background: 'var(--surface, #fff)', borderRadius: 12, maxWidth: 1040,
+            style={{ background: 'var(--surface)', borderRadius: 12, maxWidth: 1040,
                      width: '100%', padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                           marginBottom: 10 }}>
@@ -103,15 +117,15 @@ export default function SalaryDrillLink({ period, store, label, children }: Sala
                 pay rate for were costed at nothing, so the figure is UNDERSTATED. Said before the
                 rows, because a reader who adds the rows up and gets the total would otherwise
                 conclude the figure is complete. */}
-            {data?.unpriced?.hours > 0 && (
+            {(data?.unpriced?.hours ?? 0) > 0 && (
               <div style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, fontSize: 12.5,
                             lineHeight: 1.5, background: 'var(--c-bg-fef3c7)',
                             color: 'var(--c-fg-92400e)' }}>
-                <strong>{data.unpriced.hours} hours in this figure cost it nothing.</strong>{' '}
-                {data.unpriced.note}{' '}
-                {(data.unpriced.people || []).length > 0 && (
-                  <>No pay rate on file for: {(data.unpriced.people || [])
-                    .map((p: any) => `${p.name || p.employee_id} (${p.hours} h)`).join(', ')}.</>
+                <strong>{data?.unpriced?.hours} hours in this figure cost it nothing.</strong>{' '}
+                {data?.unpriced?.note}{' '}
+                {(data?.unpriced?.people || []).length > 0 && (
+                  <>No pay rate on file for: {(data?.unpriced?.people || [])
+                    .map(p => `${p.name || p.employee_id} (${p.hours} h)`).join(', ')}.</>
                 )}
               </div>
             )}
@@ -121,9 +135,9 @@ export default function SalaryDrillLink({ period, store, label, children }: Sala
               </div>
             )}
             {data?.drilldown && <DrillDownPanel panel={data.drilldown} />}
-            {data?.store_codes?.length > 1 && (
+            {(data?.store_codes?.length ?? 0) > 1 && (
               <div style={{ fontSize: 11.5, color: 'var(--text3)', marginTop: 8 }}>
-                This store is spelled {data.store_codes.join(' · ')} across our feeds; all of them are
+                This store is spelled {(data?.store_codes || []).join(' · ')} across our feeds; all of them are
                 counted here.
               </div>
             )}

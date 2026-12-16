@@ -432,6 +432,13 @@ def aggregate(payloads, statement_type, structure=None):
             bucket["order"].append(key)
             bucket["lines"][key] = {"key": key, "label": ln.get("label"),
                                     "kind": ln.get("kind"), "amount": 0.0, "detail": {}}
+            # ★ A FILTERED READ IS STILL THE SAME LINE ★ (§STOREOPS-21). This builder makes its own
+            # line objects, so a flag the unfiltered statement carries is LOST unless it is asked for
+            # again here — and the affordance would vanish the moment a reader picked one store.
+            # Asked of the SAME home `engine` asks, never copied off the input line.
+            from app.modules.account.coa import PEOPLE_DRILL_LINES
+            if key in PEOPLE_DRILL_LINES:
+                bucket["lines"][key]["people_drill"] = True
         return bucket["lines"][key]
 
     # 1) seed skeleton from `structure` at $0 (shape only, no amounts)

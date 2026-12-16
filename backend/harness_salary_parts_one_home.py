@@ -181,10 +181,17 @@ check("C4 'can this person's hours be priced' has ONE test",
 
 # ── §D the gate ─────────────────────────────────────────────────────────────────────────────────
 print("\n§D — DEFAULT-CLOSED, ADMIN-ONLY, AND A SCOPE IS NEVER A GRANT")
-check("D1 the drill-down endpoint asks the gate", "require_salary_drilldown" in ACC_CODE)
-check("D2 the gate has ONE implementation the affordance and the refusal share",
-      "if can_view_salary_drilldown(authorization)" in GATES,
-      "require_* asks the registry a second time, so the page and the server can disagree")
+check("D1 the drill-down endpoint asks the module's one gate WITH THIS REPORT'S OWN KEY",
+      re.search(r"require_finance_access\([^)]*keys=\(report_gates\.SALARY_DRILLDOWN,\)\)",
+                ACC_CODE) is not None,
+      "it must pass the module gate (§CORE-80's lock) and pass it the narrow key, so holding "
+      "`finance_statements` does not open a colleague's pay")
+check("D2 the affordance and the refusal resolve through ONE answer",
+      "if can_view_salary_drilldown(authorization)" in GATES
+      and "can_view_report(authorization, (SALARY_DRILLDOWN,))" in GATES
+      and "report_gates.can_view_salary_drilldown" in ACC_CODE,
+      "the page's affordance and the server's refusal must land on the same resolution, or they "
+      "can disagree about the same person")
 check("D3 the gate reads no scope",
       "scope" not in py_code_only(GATES).split("def can_view_salary_drilldown")[-1],
       "a reporting span has started standing in for a permission")

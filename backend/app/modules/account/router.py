@@ -1992,9 +1992,10 @@ def labour_breakdown(period: str, store: str = "", authorization: str = Header(d
 
     DEFAULT-CLOSED, ADMIN-ONLY, ITS OWN KEY. `finance_statements` does not open it: reading a wages
     line and reading your colleagues' pay are two permissions."""
-    if not org_id:
-        raise HTTPException(400, "org_id required")
-    report_gates.require_salary_drilldown(authorization)
+    # THE MODULE'S ONE GATE, asked with this report's OWN key (§CORE-80's `keys=` shape, the same
+    # one the four narrow finance reports use): `salary_drilldown` ALONE satisfies it, so holding
+    # `finance_statements` does not open a colleague's pay and holding this does not open the books.
+    require_finance_access(org_id, authorization, keys=(report_gates.SALARY_DRILLDOWN,))
     # THE PLATFORM'S OWN PERIOD SPELLINGS, through the one parser (`account/_period`, §19.47): the
     # three surfaces hold a month as 'November 2026' (the period switcher) or '2026-11'. A drill-down
     # that accepted only one of them would refuse the very screen that rendered the figure. A month

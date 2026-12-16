@@ -54,7 +54,7 @@ def test_an_admin_gets_the_people_behind_the_figure_for_every_tenant_shape(shape
                                             {}, {}))
     monkeypatch.setattr(AR, "_salary_breakdown_code_for_key",
                         lambda o, key, so=None: [code])
-    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: True)
+    monkeypatch.setattr(report_gates, "can_view_report", lambda a, k: True)
 
     out = AR.labour_breakdown(period="2026-11", store=rendered_key, authorization="Bearer x",
                               org_id=org)
@@ -74,7 +74,7 @@ def test_a_tenant_with_nothing_declared_gets_an_empty_breakdown_not_another_tena
     monkeypatch.setattr(AR, "_salary_breakdown_producer", lambda: _producer([], {}))
     monkeypatch.setattr(AR, "_salary_breakdown_roster", lambda o, so=None: ({}, {}, {}, {}))
     monkeypatch.setattr(AR, "_salary_breakdown_code_for_key", lambda o, key, so=None: ["B-9"])
-    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: True)
+    monkeypatch.setattr(report_gates, "can_view_report", lambda a, k: True)
     out = AR.labour_breakdown(period="2026-11", store="B-9", authorization="Bearer x",
                               org_id="org-empty")
     assert out["rows"] == []
@@ -84,8 +84,9 @@ def test_a_tenant_with_nothing_declared_gets_an_empty_breakdown_not_another_tena
 
 def test_a_caller_without_the_grant_is_refused(monkeypatch):
     from fastapi import HTTPException
-    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: False)
-    monkeypatch.setattr(report_gates, "can_view_finance", lambda a: True)
+    # Only the SALARY key is refused: holding the books (`finance_statements`) must not open it.
+    monkeypatch.setattr(report_gates, "can_view_report",
+                        lambda a, k: report_gates.SALARY_DRILLDOWN not in tuple(k))
     with pytest.raises(HTTPException) as e:
         AR.labour_breakdown(period="2026-11", store="B-1", authorization="Bearer x", org_id="o")
     assert e.value.status_code == 403
@@ -113,9 +114,9 @@ def test_the_grant_is_its_own_key_and_is_closed_by_default():
 def test_an_ungranted_caller_sees_no_affordance_rather_than_a_refusal(monkeypatch):
     """THE WHOLE POINT OF THE DIRECTIVE: the server tells the page whether to offer the click, so an
     ungranted reader is never shown something they cannot use."""
-    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: False)
+    monkeypatch.setattr(report_gates, "can_view_report", lambda a, k: False)
     assert AR.salary_drilldown_offered(authorization="Bearer x") is False
-    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: True)
+    monkeypatch.setattr(report_gates, "can_view_report", lambda a, k: True)
     assert AR.salary_drilldown_offered(authorization="Bearer x") is True
 
 
@@ -153,7 +154,7 @@ def test_the_breakdown_is_served_as_the_HOUSE_drill_panel(monkeypatch):
     monkeypatch.setattr(AR, "_salary_breakdown_roster",
                         lambda o, so=None: ({"e1": "A Rep"}, {"e1": 20.0}, {}, {}))
     monkeypatch.setattr(AR, "_salary_breakdown_code_for_key", lambda o, key, so=None: [code])
-    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: True)
+    monkeypatch.setattr(report_gates, "can_view_report", lambda a, k: True)
     out = AR.labour_breakdown(period="2026-11", store=code, authorization="Bearer x", org_id="o")
     p = out["drilldown"]
     assert p["schema"]                                   # the house panel's own version marker
@@ -176,7 +177,7 @@ def test_every_period_spelling_the_surfaces_hold_is_accepted(spelling, monkeypat
                         lambda: _producer([{"store_code": code, "hours": 1.0, "amount": 2.0}], parts))
     monkeypatch.setattr(AR, "_salary_breakdown_roster", lambda o, so=None: ({}, {}, {}, {}))
     monkeypatch.setattr(AR, "_salary_breakdown_code_for_key", lambda o, key, so=None: [code])
-    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: True)
+    monkeypatch.setattr(report_gates, "can_view_report", lambda a, k: True)
     out = AR.labour_breakdown(period=spelling, store=code, authorization="x", org_id="o")
     assert out["period"] == "2026-11"
 
@@ -184,7 +185,7 @@ def test_every_period_spelling_the_surfaces_hold_is_accepted(spelling, monkeypat
 @pytest.mark.parametrize("bad", ["", "october", "Q3", "FY26"])
 def test_a_period_with_no_year_is_refused_by_name_not_guessed(bad, monkeypatch):
     from fastapi import HTTPException
-    monkeypatch.setattr(report_gates, "can_view_salary_drilldown", lambda a: True)
+    monkeypatch.setattr(report_gates, "can_view_report", lambda a, k: True)
     with pytest.raises(HTTPException) as e:
         AR.labour_breakdown(period=bad, store="B-1", authorization="x", org_id="o")
     assert e.value.status_code == 400
