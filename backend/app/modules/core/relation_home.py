@@ -373,6 +373,7 @@ SCHEMA_OF = {
     "module_usage_daily": "core",
     "notification_inbox": "core",
     "operator_action": "core",
+    "operator_console_session": "core",
     "operator_entry_session": "core",
     "operator_route_capability": "core",
     "organizations": "core",

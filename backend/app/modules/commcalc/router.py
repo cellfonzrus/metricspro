@@ -58483,7 +58483,7 @@ def get_trade_in_returns(date_from: str = "", date_to: str = "", days: int = 0, 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 # UPGRADES, THE MONTHS WE WERE NEVER PAID, AND THE CARRIER'S OWN CLAIM COLUMNS
-# (owner ask 2026-12-16, index §COMMCALC-133, mig 1166 — SURFACED, UNAPPLIED)
+# (owner ask 2026-12-16, index §COMMCALC-133, mig 1167 — SURFACED, UNAPPLIED)
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 # THREE READS AND ONE WRITE, all on the Commission Discrepancy hub's OWN permission. Every decision is
 # PURE in `_ppe.py`, `_npm.py` and `_cxl.py` (proofs
@@ -58846,7 +58846,7 @@ def set_line_payment_verification(payload: dict, org_id: str = ORG_ID,
          .upsert(row, on_conflict="org_id,line_key,as_of_period").execute())
     except Exception as e:
         raise HTTPException(400, "Could not save the check — run migration "
-                                 f"1166_upgrade_vocabulary_and_line_verification.sql first. [{e}]")
+                                 f"1167_upgrade_vocabulary_and_line_verification.sql first. [{e}]")
     return {"ok": True, **row}
 
 

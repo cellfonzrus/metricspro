@@ -523,7 +523,7 @@ export function NeverPaidMonths({ period }: { period: string }) {
       {data && data.evidence.verifications_ready === false && (
         <Notice tone="warn">
           <SetupNotice lead="The portal check-off cannot be saved yet. The lines below still list, and the claim for each one is still priced."
-                       detail="1166_upgrade_vocabulary_and_line_verification.sql" />
+                       detail="1167_upgrade_vocabulary_and_line_verification.sql" />
         </Notice>
       )}
       {/* THE OWNER'S OWN FIRST QUESTION, answered with the measurement behind it. */}

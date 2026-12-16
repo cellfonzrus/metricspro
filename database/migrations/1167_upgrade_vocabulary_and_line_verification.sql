@@ -1,4 +1,4 @@
--- MIGRATION 1166: WHICH FEED LINES BELONG TO WHICH PRODUCT, AND WHO CHECKED THE LINE IN THE PORTAL
+-- MIGRATION 1167: WHICH FEED LINES BELONG TO WHICH PRODUCT, AND WHO CHECKED THE LINE IN THE PORTAL
 -- Band 1000+ (mod-platform-core). Additive + idempotent (safe to re-run).
 --
 -- OWNER ASK 2026-12-16 (index §COMMCALC-133), the two halves this file serves:
@@ -67,7 +67,7 @@ ALTER TABLE commcalc.ma_product_class
 COMMENT ON COLUMN commcalc.ma_product_class.product_key IS
   'Which product of commcalc.carrier_product_catalog (mig 1165) this class of money belongs to — the '
   'pick-list word, dereferenced and never a second vocabulary. NULL = this class says nothing about '
-  'any product, which is what every pre-1166 row means and why nothing is backfilled. Read ONLY '
+  'any product, which is what every pre-1167 row means and why nothing is backfilled. Read ONLY '
   'through commcalc/product_pay_vs_event.declared_vocabulary (index §COMMCALC-133).';
 COMMENT ON COLUMN commcalc.ma_product_class.component_role IS
   'event = lines of this class record that the product was SOLD; payment = lines of this class are '
@@ -93,7 +93,7 @@ ALTER TABLE commcalc.ma_product_class_map
 
 COMMENT ON COLUMN commcalc.ma_product_class_map.ladder_month IS
   'Which month of a multi-month payment ladder this product name pays (1 = the first). NULL = this '
-  'name is not part of a ladder, which is what every pre-1166 row means. A name in a class that DOES '
+  'name is not part of a ladder, which is what every pre-1167 row means. A name in a class that DOES '
   'pay by month and carries no month here is reported as a declaration gap rather than folded into a '
   'total nobody would look in (product_pay_vs_event.build, ladder_gap_amount).';
 
@@ -188,6 +188,6 @@ ALTER TABLE commcalc.line_payment_verification ENABLE ROW LEVEL SECURITY;
 GRANT SELECT, INSERT, UPDATE, DELETE ON commcalc.line_payment_verification TO service_role;
 
 NOTIFY pgrst, 'reload schema';
-SELECT 'Migration 1166 complete — product/role/ladder declarations added (0 rows backfilled), '
+SELECT 'Migration 1167 complete — product/role/ladder declarations added (0 rows backfilled), '
        || (SELECT count(*) FROM commcalc.line_payment_verification)
        || ' portal check(s) on file' AS status;

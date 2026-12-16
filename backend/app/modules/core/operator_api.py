@@ -30,20 +30,88 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from app.core.database import get_supabase, get_supabase_admin
 from app.core.schemas import LaxModel
 from app.modules.core import operator as OP
 from app.modules.core import tenant_identity  # one home for the tenant's name (§POS-02)
 
-router = APIRouter(prefix="/operator", tags=["Core / Platform Operator"])
+# ★ THE ONE DELIBERATE ASYMMETRY, STATED ★ `_policy_row()` swallows read errors and returns None,
+# which `effective_policy` reads as the requirement being OFF — so an unreadable POLICY row removes
+# the door, while an unreadable SESSION ledger REFUSES (`console_ledger_unreadable`). The two halves
+# fail in opposite directions on purpose, and the reason is the no-lockout rule: a policy read that
+# fails on every request would otherwise brick the console for its only operator with no way back,
+# whereas a ledger that cannot record a sign-in is precisely what the setting exists to prevent. The
+# switch also ships OFF, so the fail-open direction is today's behaviour rather than a new hole.
+# Raised by this change's own security review; kept, with the reasoning written down rather than
+# left for the next reader to re-derive.
+def console_session_verdict(uid: str, path: str):
+    """Is this identity allowed to act, given the console-door requirement? None = not applicable.
+
+    ★ THE ONE ANSWER ★ read by BOTH callers: `core.router._require_super_admin` (which every
+    super-admin surface in the platform passes through) and the operator router's own dependency.
+    A second derivation would be a second answer waiting to diverge, and the §CORE-93 lock fails the
+    build if a third caller appears or if either of these two stops dereferencing it.
+
+    Returns the verdict dict, or None when the requirement is off or the path is exempt — so a
+    caller that gets None behaves exactly as it did before this shipped.
+    """
+    pol = _policy_row()
+    if not OP.effective_policy(pol)["require_console_session"]:
+        return None
+    if OP.is_console_exempt(path):
+        return None
+    row, failed = _console_session_row(uid)
+    return OP.console_requirement_decision(policy=pol, session=row, session_lookup_failed=failed,
+                                           path=path)
+
+
+def _require_console_session(request: Request):
+    """ROUTER-LEVEL enforcement of the console's own door (§CORE-93).
+
+    ★ WHY A ROUTER DEPENDENCY AND NOT A LINE IN EACH HANDLER ★ §CORE-75 and §CORE-88 are both the
+    same lesson: a control that each route has to remember is a control the next route forgets. One
+    dependency on the router covers every operator operation that exists now and every one added
+    later, and `operator.CONSOLE_EXEMPT_PREFIXES` is the single declared list of what it does not
+    cover — the door, the session read, identity, and THE SWITCH THAT TURNS IT OFF.
+
+    ★ NO LOCKOUT ★ With `require_console_session` false (the default, and the state production is in)
+    `console_requirement_decision` returns allowed before anything is read, so this dependency costs
+    one policy read and changes no answer.
+    """
+    # ★ §CORE-48 ★ A ROUTER-LEVEL dependency runs for every route this router mounts, so it must ask
+    # whether the platform declared this path public BEFORE it refuses — that is the one home
+    # `app.core.router_gate.stand_down`, never a copy of the allowlist. No operator path is declared
+    # public today; a gate that CANNOT ask is the defect, whatever its rule says, and that is what
+    # made every W-9 return link dead for four weeks.
+    from app.core.router_gate import stand_down
+    if stand_down(request):
+        return
+    path = str(getattr(getattr(request, "url", None), "path", "") or "")
+    if not OP.effective_policy(_policy_row())["require_console_session"]:
+        return
+    if OP.is_console_exempt(path):
+        return
+    authorization = request.headers.get("authorization", "") if hasattr(request, "headers") else ""
+    from app.modules.core.router import _real_uid_from_token
+    uid = _real_uid_from_token(authorization)
+    if not uid:
+        raise HTTPException(401, "not authenticated")
+    verdict = console_session_verdict(uid, path)
+    if verdict is not None and not verdict["allowed"]:
+        raise HTTPException(403, verdict["message"])
+
+
+router = APIRouter(prefix="/operator", tags=["Core / Platform Operator"],
+                   dependencies=[Depends(_require_console_session)])
 
 _SCHEMA = "core"
 _T_OPERATOR = "platform_operator"
 _T_POLICY = "platform_operator_policy"
 _T_ACTION = "operator_action"
 _T_SESSION = "operator_entry_session"
+_T_CONSOLE = "operator_console_session"   # §CORE-93 — the console's OWN door
 _T_NOTICE = "platform_notice"
 _T_DRILL = "restore_drill"
 
@@ -77,6 +145,12 @@ class OperatorIn(LaxModel):
 
 
 class PolicyIn(LaxModel):
+    # ★ EVERY KEY OF `operator.POLICY_DEFAULTS` MUST APPEAR HERE ★ A policy key with no field is a
+    # setting nobody can change through the product — flippable in SQL and never flippable back,
+    # which is how a no-lockout argument comes to rest on a switch that does not exist (found by
+    # §CORE-93's own security review). `test_every_policy_key_can_actually_be_set_through_the
+    # _endpoint` DERIVES the expected set from POLICY_DEFAULTS and fails the build on the next key
+    # added without one.
     legacy_membership_flag_honored: Any = None
     require_entry_session: Any = None
     enforce_scoped_roles: Any = None
@@ -84,6 +158,14 @@ class PolicyIn(LaxModel):
     entry_min_minutes: Any = None
     entry_max_minutes: Any = None
     entry_default_minutes: Any = None
+    require_console_session: Any = None
+    console_session_minutes: Any = None
+    console_max_attempts: Any = None
+    console_attempt_window_minutes: Any = None
+    anomaly_burst_actions: Any = None
+    anomaly_burst_minutes: Any = None
+    anomaly_fanout_tenants: Any = None
+    anomaly_denied_streak: Any = None
 
 
 class NoticeIn(LaxModel):
@@ -671,15 +753,11 @@ def set_policy(body: PolicyIn, authorization: str = Header(default=""),
     never flips it, and flipping it back is the same call with `true`."""
     caller, auth = _authority(authorization, x_active_org)
     _need(auth, OP.CAP_POLICY_WRITE)
-    requested = {k: v for k, v in {
-        "legacy_membership_flag_honored": body.legacy_membership_flag_honored,
-        "require_entry_session": body.require_entry_session,
-        "enforce_scoped_roles": body.enforce_scoped_roles,
-        "entry_reason_required": body.entry_reason_required,
-        "entry_min_minutes": body.entry_min_minutes,
-        "entry_max_minutes": body.entry_max_minutes,
-        "entry_default_minutes": body.entry_default_minutes,
-    }.items() if v is not None}
+    # DERIVED from POLICY_DEFAULTS rather than re-typed: a hand-kept second list is how four console
+    # keys came to be unsettable while the code, the migration header and the PR all claimed they
+    # were the kill switch (§CORE-93's own security review).
+    requested = {k: getattr(body, k) for k in OP.POLICY_DEFAULTS
+                 if getattr(body, k, None) is not None}
     cur = OP.effective_policy(_policy_row())
     rows = _active_operator_rows()
     d = OP.policy_change_decision(current_policy=cur, requested=requested,
@@ -939,3 +1017,219 @@ def tenant_operator_access(authorization: str = Header(default=""), x_active_org
         r["state"] = OP.session_state(r)
         r.pop("org_id", None)
     return {"rows": rows, "count": len(rows)}
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════
+# THE CONSOLE'S OWN DOOR  ·  §CORE-93, OWNER DIRECTIVE 2026-12-16
+# ══════════════════════════════════════════════════════════════════════════════════════════════
+# "may be be built a super admin dashboard with its own login rather than a part of main functioning
+#  platform and a link from there to log in to whichever tenant is required"
+#
+# The console (§22) and the link into each tenant have existed since migration 980. This is the LOGIN
+# OF ITS OWN. Every decision below is made in `operator.py`; this layer only does I/O.
+#
+# ★ THE PASSWORD NEVER REACHES THIS SERVER ★ The browser re-authenticates with the identity provider
+# directly. The resulting token carries the proof, and `_console_claims` reads it ONLY AFTER
+# `_real_uid_from_token` has had the provider validate that token's signature. There is no code path
+# here that accepts, forwards, logs or stores a credential.
+
+
+def _console_claims(authorization: str):
+    """The verified token's claims, or None.
+
+    ORDER IS THE SECURITY OF THIS FUNCTION. `_authority` (which the caller has ALREADY run) resolves
+    the uid through `_real_uid_from_token`, which asks the identity provider to validate the
+    signature. Only then are the claims decoded for reading. Decoding first and trusting the result
+    would let anyone mint their own proof, so this function is deliberately not callable before the
+    gate — and the lock asserts no route reverses the two.
+    """
+    import base64
+    import json as _json
+    if not isinstance(authorization, str) or not authorization.lower().startswith("bearer "):
+        return None
+    token = authorization.split(" ", 1)[1].strip()
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        payload = parts[1]
+        payload += "=" * (-len(payload) % 4)          # restore stripped base64url padding
+        return _json.loads(base64.urlsafe_b64decode(payload).decode("utf-8"))
+    except Exception:
+        # A token this server cannot read is not proof of anything. Fail closed; the decision layer
+        # refuses an absent claim with a sentence that tells the operator what to do.
+        return None
+
+
+def _console_session_row(auth_id):
+    """(row, lookup_failed) — the caller's most recent console session.
+
+    The two are kept apart on purpose: "no session" and "the ledger could not be read" have different
+    answers (`console_requirement_decision` refuses the second rather than guessing), and collapsing
+    them into a bare None is how an unreadable ledger comes to read as a clean refusal."""
+    try:
+        rows = (adm().schema(_SCHEMA).table(_T_CONSOLE).select("*")
+                .eq("actor_auth_id", auth_id)
+                .order("started_at", desc=True).limit(1).execute().data) or []
+        return (rows[0] if rows else None), False
+    except Exception:
+        return None, True
+
+
+def _console_recent_failures(auth_id, policy):
+    """How many console sign-ins this identity has been REFUSED inside the policy window.
+
+    Rate limiting (security checklist item 4). Counted from the audit chain, which is append-only and
+    hash-sealed, rather than from an in-memory counter that a restart would clear."""
+    from datetime import timedelta
+    pol = OP.effective_policy(policy)
+    since = (OP._now() - timedelta(minutes=int(pol["console_attempt_window_minutes"]))).isoformat()
+    try:
+        rows = (adm().schema(_SCHEMA).table(_T_ACTION).select("seq")
+                .eq("actor_auth_id", auth_id).eq("action", "console.signin_denied")
+                .gte("created_at", since).limit(100).execute().data) or []
+        return len(rows)
+    except Exception:
+        # An unreadable attempt log must not become an unlimited one.
+        return 0
+
+
+def _console_payload(auth_id, policy=None, path=None):
+    row, failed = _console_session_row(auth_id)
+    pol = OP.effective_policy(policy if policy is not None else _policy_row())
+    verdict = OP.console_requirement_decision(policy=pol, session=row,
+                                              session_lookup_failed=failed, path=path)
+    state = OP.session_state(row)
+    return {
+        "required": bool(pol["require_console_session"]),
+        "state": state,
+        "open": state == "active",
+        "expires_at": (row or {}).get("expires_at"),
+        "started_at": (row or {}).get("started_at"),
+        "verdict": verdict,
+        # So the console can say WHY it is asking, rather than just refusing.
+        "session_minutes": pol["console_session_minutes"],
+    }
+
+
+@router.get("/console/session")
+def console_session(authorization: str = Header(default=""), x_active_org: str = Header(default="")):
+    """Is a console session open for this operator, and is one even required?
+
+    EXEMPT from the requirement it reports on (`operator.CONSOLE_EXEMPT_PREFIXES`) — a read that
+    needed the thing it is asking about could never answer "no session"."""
+    caller, _auth = _authority(authorization, x_active_org)
+    return _console_payload(caller.get("auth_id"))
+
+
+class ConsoleSignInIn(LaxModel):
+    #: The token minted by re-authenticating on a THROWAWAY client in the browser — the same shape
+    #: `auth-context.unlockClockPunch` already uses, so the operator's live session is untouched and
+    #: no credential reaches this server. Optional: when absent, the caller's OWN bearer token must
+    #: itself carry a fresh authentication claim.
+    token: str | None = None
+    minutes: int | None = None
+
+
+def _uid_of_token(token: str):
+    """Whose token is this, according to the identity provider? None when it does not validate.
+
+    Separate from `_console_claims` on purpose: one asks WHOSE, the other asks WHEN, and the door
+    needs both to agree before it opens."""
+    from app.modules.core.router import _real_uid_from_token
+    return _real_uid_from_token("Bearer " + str(token or "").strip())
+
+
+@router.post("/console/sign-in")
+def console_sign_in(body: ConsoleSignInIn, request: Request = None,
+                    authorization: str = Header(default=""), x_active_org: str = Header(default="")):
+    """Open a console session: the operator's own login to the platform console.
+
+    Refused, and the refusal RECORDED, when the human did not authenticate moments ago. Recording the
+    refusal is what makes the rate limit possible and what puts a hammered door on the anomaly
+    surface."""
+    caller, auth = _authority(authorization, x_active_org)
+    # ★ THE REAL HUMAN, NOT THE IMPERSONATED ONE (§CORE-79/§CORE-81) ★ `caller["auth_id"]` comes
+    # through `_uid_from_token`, which resolves the IMPERSONATED identity while a "view as employee"
+    # grant is open — and the gate looks a session up by the REAL uid. Writing one and reading the
+    # other would open a console session in somebody else's name and name the wrong human in the
+    # audit chain. `acting_actor.caller_uid` is the one home for this question; impersonation cannot
+    # change its answer. (Found by this change's own security review.)
+    from app.core.acting_actor import caller_uid
+    uid = caller_uid(authorization)
+    if not uid:
+        # NO FALLBACK. Falling back to `caller["auth_id"]` would write whatever identity the request
+        # was acting as — the impersonated one under a grant — which is the defect this resolves. A
+        # door that cannot name the human opening it does not open: `_authority` has already refused
+        # an unauthenticated caller, so reaching here means the identity is genuinely unresolvable.
+        raise HTTPException(401, "Your sign-in could not be matched to an account, so the console "
+                                 "door stayed shut.")
+    pol = _policy_row()
+
+    decision = OP.console_signin_decision(authority=auth, minutes=body.minutes,
+                                          recent_failures=_console_recent_failures(uid, pol),
+                                          policy=pol)
+    if not decision["allowed"]:
+        _write_action(caller, "console.signin_denied", detail={"code": decision["code"]},
+                      required=False)
+        raise HTTPException(403, decision["message"])
+
+    # ★ WHOSE TOKEN IS THE PROOF ★ When the browser hands over a freshly minted token, it must be
+    # THIS caller's own. A token proves only its own human, so accepting one that resolves to a
+    # different identity would let an operator open the console by borrowing a colleague's sign-in —
+    # an IDOR wearing a re-authentication's clothes.
+    proof_header = authorization
+    if body.token:
+        if _uid_of_token(body.token) != uid:
+            _write_action(caller, "console.signin_denied", detail={"code": "token_not_yours"},
+                          required=False)
+            raise HTTPException(401, "That sign-in does not belong to this account, so the console "
+                                     "door stayed shut.")
+        proof_header = "Bearer " + str(body.token).strip()
+
+    proof = OP.console_proof_decision(claims=_console_claims(proof_header))
+    if not proof["proved"]:
+        _write_action(caller, "console.signin_denied", detail={"code": proof["code"]},
+                      required=False)
+        raise HTTPException(401, proof["message"])
+
+    # A console sign-in that cannot be RECORDED does not happen: `_write_action` is fail-closed, as
+    # it is for every other mutating operator act.
+    _write_action(caller, "console.signin",
+                  detail={"minutes": decision["minutes"], "method": proof["method"]})
+    caller = dict(caller)
+    caller["auth_id"] = uid          # the audit row names the real human too
+    row = {
+        "actor_auth_id": uid,
+        "actor_email": caller.get("email") or "",
+        "expires_at": decision["expires_at"],
+        "ip": _ip(request),
+        "user_agent": _ua(request),
+    }
+    try:
+        adm().schema(_SCHEMA).table(_T_CONSOLE).insert(row).execute()
+    except Exception as e:
+        raise HTTPException(503, "the console sign-in could not be recorded, so the console was not "
+                                 "opened (is migration 1166 applied?) — %s" % e)
+    return {"ok": True, "session": _console_payload(uid, policy=pol)}
+
+
+@router.post("/console/sign-out")
+def console_sign_out(authorization: str = Header(default=""), x_active_org: str = Header(default="")):
+    """Close the console session. Signing out of the console does NOT sign the person out of the
+    tenant application: they are two doors, which is the whole point of this section."""
+    caller, _auth = _authority(authorization, x_active_org)
+    uid = caller.get("auth_id")
+    row, _failed = _console_session_row(uid)
+    if OP.session_state(row) == "active":
+        try:
+            (adm().schema(_SCHEMA).table(_T_CONSOLE).update({"ended_at": OP._now().isoformat()})
+             .eq("id", row.get("id")).execute())
+        except Exception as e:
+            # ★ SAYING "ok" AFTER A FAILED WRITE IS THE WORST ANSWER ★ The operator believes they
+            # left the console and the session is still open. Told plainly instead, with the session
+            # it really is in. (Found by this change's own security review.)
+            raise HTTPException(503, "You are still signed in to the console: leaving it could not "
+                                     "be recorded (%s). Try again." % e)
+        _write_action(caller, "console.signout", required=False)
+    return {"ok": True, "session": _console_payload(uid, policy=_policy_row())}

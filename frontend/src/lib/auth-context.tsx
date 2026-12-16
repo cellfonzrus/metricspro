@@ -1,6 +1,6 @@
 'use client'
 import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react'
-import { createClient, type Session } from '@supabase/supabase-js'
+import { type Session } from '@supabase/supabase-js'
 import { supabase, setSessionOrgId, getActiveOrg, setActiveOrg, set2faToken, get2faToken,
          onSessionInvalid, clearSessionInvalid,
          onTenantChoiceRequired, clearTenantChoiceRequired,
@@ -11,6 +11,7 @@ import type { Permissions, CarrierRef } from './rbac'
 import { carrierCode, defaultActiveCarrier, type VerticalInfo } from './rbac'
 import { apiUrl } from './apiBase'
 import { reloadAs } from './navigate-away'
+import { mintProofToken } from './reauth'
 
 
 export type AppUser = {
@@ -462,24 +463,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!session?.access_token) throw new Error('not signed in')
     const email = (imp.target_email || '').trim()
     if (!email) throw new Error('That employee has no email on file, so their password cannot be checked.')
-    const tmp = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'mp-impersonation-reauth' } })
-    const { data, error } = await tmp.auth.signInWithPassword({ email, password })
-    if (error || !data?.session?.access_token) throw new Error(error?.message || 'That password did not work.')
-    const empToken = data.session.access_token
-    try {
-      const res = await fetch(apiUrl(`/api/v1/core/impersonation/reauth`), {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: imp.session_id, token: empToken }),
-      })
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'Could not unlock clock in/out')
-      const d = await res.json()
-      setImpersonationReauth({ marker: d.reauth, expires_at: d.expires_at })
-      return { valid_minutes: Number(d.valid_minutes || 5) }
-    } finally {
-      try { await tmp.auth.signOut() } catch { /* throwaway */ }
-    }
+    // §CORE-93: this used to inline the throwaway-client dance. It now dereferences the ONE home for
+    // "prove this password without disturbing the live session", shared with the operator console
+    // door — a security primitive with two copies is one `persistSession` flag away from signing the
+    // person out of their own session, and only one of the copies would ever be fixed.
+    const empToken = (await mintProofToken({ email, password, storageKey: 'mp-impersonation-reauth' })).token
+    // The throwaway client is signed out inside `mintProofToken`'s own `finally`, so the local
+    // try/finally that used to do it here is gone rather than duplicated.
+    const res = await fetch(apiUrl(`/api/v1/core/impersonation/reauth`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: imp.session_id, token: empToken }),
+    })
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'Could not unlock clock in/out')
+    const d = await res.json()
+    setImpersonationReauth({ marker: d.reauth, expires_at: d.expires_at })
+    return { valid_minutes: Number(d.valid_minutes || 5) }
   }, [session])
 
   // The server ended the session out from under us (expired, exited in another tab, employee
