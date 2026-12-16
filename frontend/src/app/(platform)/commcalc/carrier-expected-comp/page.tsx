@@ -5,7 +5,7 @@ import ReportShell from '@/components/ReportShell'
 import DateField from '@/components/DateField'
 
 // EXPECTED COMMISSION — what each carrier should pay US, per product and payment component
-// (owner ask 2026-12-15, index §COMMCALC-127).
+// (owner ask 2026-12-15, index §COMMCALC-130).
 //
 // THE ONE THING THIS SCREEN MUST NOT DO IS OFFER A PRODUCT NOBODY SAID THE CARRIER HAS. Which
 // products a carrier sells is the org's OWN declaration and there is no house default behind it

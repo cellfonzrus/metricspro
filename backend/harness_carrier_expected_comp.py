@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PROOF + BUILD LOCK — ONE declared home for "what should the carrier pay US" (index §COMMCALC-127).
+"""PROOF + BUILD LOCK — ONE declared home for "what should the carrier pay US" (index §COMMCALC-130).
 
 OWNER ASK 2026-12-15: a place where the expected commission is set up for each carrier, for every
 product that carrier has, *"and the same should be back wired into boost without changing anything so
@@ -88,7 +88,7 @@ LIVE_OTHER_TENANT_ROWS = [
      "plan_category": "all", "effective_date": "2026-06-29"},
 ]
 
-# DEFECTS VISIBLE IN THE FIXTURE ITSELF, reported in §COMMCALC-127 and NOT repaired by this change:
+# DEFECTS VISIBLE IN THE FIXTURE ITSELF, reported in §COMMCALC-130 and NOT repaired by this change:
 #   · ids 18 and 21 are the SAME component on the SAME effective_date with DIFFERENT values ($5.00
 #     and $25.00), and ids 16 and 20 are a byte-identical duplicate pair. `max()` keeps the first of
 #     equal keys, and the live select carries NO `order by`, so which of the two $-values applies is

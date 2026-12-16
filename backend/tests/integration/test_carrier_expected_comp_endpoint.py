@@ -7,7 +7,7 @@ by the legacy card unchanged, and that one tenant's declaration cannot be reache
 request.
 
 OWNER ASK 2026-12-15: a place where the expected commission is set up for each carrier, for every
-product that carrier has, back-wired so no Boost figure moves. Index §COMMCALC-127, migration 1165.
+product that carrier has, back-wired so no Boost figure moves. Index §COMMCALC-130, migration 1165.
 
 Two tenants of different shapes, because a feature is for every tenant (owner directive 2026-10-30):
 one whose rates still live in the legacy unkeyed card (the live house-org shape) and one that has

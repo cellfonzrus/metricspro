@@ -1,6 +1,6 @@
 -- 1165_carrier_expected_comp.sql — ONE DECLARED HOME for "what should the carrier pay US", keyed per
 -- org x carrier x product x payment component x effective date, plus the per-carrier PRODUCT
--- AVAILABILITY declaration that says which products a carrier even has (index §COMMCALC-127).
+-- AVAILABILITY declaration that says which products a carrier even has (index §COMMCALC-130).
 --
 -- OWNER ASK 2026-12-15: *"Then we need to have e place where the expected commission should be set
 -- up for each carrier let us do that for all products offered like activations upgrades , tablet s,
@@ -88,7 +88,7 @@ create table if not exists commcalc.carrier_product_catalog (
 );
 
 comment on table commcalc.carrier_product_catalog is
-  'THE PICK-LIST of product words for the expected-commission rate card (§COMMCALC-127). A row says
+  'THE PICK-LIST of product words for the expected-commission rate card (§COMMCALC-130). A row says
    only WHAT a product is called, never which carrier has it (that is
    carrier_product_availability) and never what it pays (that is carrier_expected_comp). Rows on the
    house org are the PLATFORM list every tenant may pick from; a tenant adds its own rows for
@@ -117,7 +117,7 @@ create index if not exists cpa_lookup
   on commcalc.carrier_product_availability (org_id, carrier_id);
 
 comment on table commcalc.carrier_product_availability is
-  'WHICH PRODUCTS THIS CARRIER ACTUALLY HAS, declared per org x carrier (§COMMCALC-127). This is the
+  'WHICH PRODUCTS THIS CARRIER ACTUALLY HAS, declared per org x carrier (§COMMCALC-130). This is the
    fact the editor offers products from, so a carrier is never shown a product it does not sell.
    THERE IS NO HOUSE DEFAULT AND THERE MUST NEVER BE ONE (owner directive 2026-10-30): a product mix
    is a tenant''s own statement about its own carrier, and a default here would answer one tenant''s
@@ -160,7 +160,7 @@ create index if not exists cec_lookup
   on commcalc.carrier_expected_comp (org_id, carrier_id, component_key, effective_date desc);
 
 comment on table commcalc.carrier_expected_comp is
-  'WHAT THE CARRIER SHOULD PAY US — the one declared home of expected commission (§COMMCALC-127),
+  'WHAT THE CARRIER SHOULD PAY US — the one declared home of expected commission (§COMMCALC-130),
    keyed org x carrier x product x payment component x effective date. The EARNED side (what the
    carrier actually paid) is raw_payment_detail / the statement recon; the PAY-THE-REP side is
    commission_plan + payout_config. This table is only the expectation, and the gap between it and
@@ -174,7 +174,7 @@ comment on table commcalc.carrier_expected_comp is
    table moves no figure.
    duration_months and rate_type are DECLARED HERE AND READ BY THE CALLER: the legacy reader ignored
    both (the month window was hardcoded in the engine body and flat-vs-percent was implicit in the
-   call site). That is REPORTED, not silently changed, by §COMMCALC-127 — this migration gives the
+   call site). That is REPORTED, not silently changed, by §COMMCALC-130 — this migration gives the
    facts a home; teaching the engine to obey them is a money move and its own decision.
    commcalc.comp_rates remains the LEGACY STORE and is read through the same module, so an org that
    has declared nothing here is answered exactly as before.';

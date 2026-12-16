@@ -80,6 +80,8 @@ MONTH_TREND = os.path.join(BE, "app", "modules", "commcalc", "month_trend.py")
 EXPORT_LIB = os.path.join(FE, "lib", "export.tsx")
 STD_FILTERS = os.path.join(FE, "lib", "standard-filters.ts")
 EXEC_MTD = os.path.join(FE, "app", "(platform)", "commcalc", "exec", "mtd", "page.tsx")
+FILTER_BAR = os.path.join(FE, "components", "StandardFilterBar.tsx")
+REPORT_SHELL = os.path.join(FE, "components", "ReportShell.tsx")
 PENDING = os.path.join(BE, "export_scope_pending.txt")
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "carrier-vocab-guard.yml")
 
@@ -94,6 +96,24 @@ EXPORT_BARS = {
         "the export set for surfaces keeping their own rendering — takes the page's "
         "StandardFilterValue through its `filters` prop",
 }
+# ── (i) THE SCREEN SAYS IT TOO (owner ask 2026-12-15, §CORE-91) ───────────────────────────────────
+# The two frames that render a report's own filter controls, each named with why it is in the roster.
+# (i) derives the same set from the source and holds the two equal, so a third frame cannot start
+# narrowing a report silently and an existing one cannot stop saying so.
+SCREEN_FRAMES = {
+    "components/StandardFilterBar.tsx":
+        "the shared bar — owns period/market/store/person/manager, so it names those",
+    "components/ReportShell.tsx":
+        "the universal frame — owns its month, day range, rep/store pickers and typed clauses, and "
+        "names ONLY those, because most pages render the bar beside it over the same value",
+}
+# The on-screen line is found by the ACCESSIBLE NAME it is announced under, not by a variable name:
+# the name is the thing a reader (or a screen reader) actually gets, and a renamed local would
+# otherwise slip past.
+SCREEN_LABEL = 'aria-label="Filters narrowing this report"'
+SCREEN_LIVE = re.compile(r'role="status"[^>]*aria-live="polite"|aria-live="polite"[^>]*role="status"',
+                         re.S)
+
 # A component BUILDS an export payload when it constructs one for the export buttons. That is the
 # shape that can silently stop naming its filters; a page that merely holds an ExportPayload type
 # import does not.
@@ -359,6 +379,54 @@ _wired = [p for p in pend if "filters={" in js_code_only(read(os.path.join(FE, *
 check("(ratchet) no surface on the pending list has quietly been wired without leaving it",
       not _wired, _wired)
 
+# ══ (i) A NARROWED REPORT SAYS SO ON THE SCREEN, NOT ONLY IN THE FILE ═════════════════════════════
+# §CORE-85 made the FILE state what produced it. The screen kept the older blindness: a date
+# narrowing was stated in words while market, store, person and manager sat as counts inside
+# dropdowns — which is how a reader takes 4 activations for a month's work (the owner's follow-up,
+# 2026-12-15: a rep alone had 30 across three stores). The screen and the file must name the SAME
+# narrowing, which is why both read `describeStandardFilters` instead of wording it twice.
+derived_frames = set()
+for rel, src in walk(FE, (".tsx",)):
+    if not rel.startswith("components/"):
+        continue
+    if SCREEN_LABEL in js_code_only(src):
+        derived_frames.add(rel)
+check("(i) the derived set of frames that say what narrowed the report IS the named roster",
+      derived_frames == set(SCREEN_FRAMES), sorted(derived_frames ^ set(SCREEN_FRAMES)))
+for rel, why in sorted(SCREEN_FRAMES.items()):
+    code = js_code_only(read(os.path.join(FE, *rel.split("/"))))
+    check("(i) %s says on screen what is narrowing it  [%s]" % (rel, why[:44]),
+          SCREEN_LABEL in code)
+    check("(i) %s DERIVES that from the one home rather than wording it" % rel,
+          "describeStandardFilters" in code)
+    check("(i) %s announces it to a screen reader, not only to the eye" % rel,
+          bool(SCREEN_LIVE.search(code)))
+
+_bar_code = js_code_only(read(FILTER_BAR))
+check("(i) the bar asks the one home with the value it renders",
+      re.search(r"describeStandardFilters\(\s*value\b", _bar_code) is not None)
+check("(i) …and names a manager pick the way the footer does, empty coverage included",
+      "managerLabels" in _bar_code and "managerPickIsEmpty" in _bar_code)
+check("(i) an UNNARROWED screen says nothing — the pickers beside it already say it",
+      re.search(r"scopeItems\.length\s*>\s*0\s*&&", _bar_code) is not None)
+
+_shell_code = js_code_only(read(REPORT_SHELL))
+# EACH SURFACE NAMES WHAT IT OWNS. 18 pages render both frames over one value, so a shell that put
+# the bar's picks on screen too would print one narrowing twice — while the FILE must still carry
+# both, because it has no bar beside it to read.
+_own = re.search(r"const ownScope = useMemo\(\(\): ExportScopeItem\[\] => \{(.*?)"
+                 r"\n  \}", _shell_code, re.S)
+check("(i) the shell derives its OWN narrowings separately", _own is not None)
+check("(i) …and its own list does NOT re-describe the shared bar's pick",
+      _own is not None and "describeStandardFilters" not in _own.group(1), (_own.group(1)[:200] if _own else ""))
+check("(i) …while the EXPORTED file still carries both",
+      re.search(r"const shellScope = useMemo\(\s*\(\): ExportScopeItem\[\] =>\s*\[\s*\.\.\.\(filters \? describeStandardFilters\(filters\) : \[\]\),\s*\.\.\.ownScope",
+                _shell_code) is not None)
+check("(i) …and the payload sends the union, not the screen's half",
+      re.search(r"scope:\s*shellScope\b", _shell_code) is not None)
+check("(i) the shell's own pickers can be NAMED by a screen reader",
+      _shell_code.count("aria-label={`Filter by ${") >= 2)
+
 # ══ (h) NEGATIVE CONTROLS — every assertion above can go red ══════════════════════════════════════
 check("(h) control: the 'Filters:' needle fires on a second builder's CODE",
       bool(FILTERS_PREFIX.search(js_code_only("const w = `Filters: ${x}`"))))
@@ -392,6 +460,18 @@ check("(h) control: …and the untyped form is not",
 check("(h) control: the grain-independence property can fail",
       len({sum(round(n * 2.384615) for n in g)
            for g in ([466], [58, 53, 47, 39, 38, 31, 27, 25, 22, 21, 21, 19, 18, 18, 16, 13])}) == 2)
+
+check("(h) control: a frame that renders the line is found by its accessible NAME, not a variable",
+      SCREEN_LABEL in js_code_only('<div role="status" aria-label="Filters narrowing this report">'))
+check("(h) control: …and prose quoting that name does not satisfy it",
+      SCREEN_LABEL not in js_code_only('// renders aria-label="Filters narrowing this report" below'))
+check("(h) control: a frame that shows the line WITHOUT asking the one home would be caught",
+      "describeStandardFilters" not in js_code_only(
+          '<div aria-label="Filters narrowing this report">{`Stores: ${sel.stores}`}</div>'))
+check("(h) control: a shell that re-described the bar's pick in its OWN list would be caught",
+      "describeStandardFilters" in "out.push(...describeStandardFilters(filters))")
+check("(h) control: a line rendered unconditionally — 'Filters: none' on every screen — is caught",
+      re.search(r"scopeItems\.length\s*>\s*0\s*&&", "{scopeItems.map(i => <b>{i.label}</b>)}") is None)
 
 # ── wired, or it is not a lock ────────────────────────────────────────────────────────────────────
 wf = read(WORKFLOW)

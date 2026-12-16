@@ -25,15 +25,15 @@ import { apiCached, LOOKUP } from '@/lib/cache'
 import type { SortFieldDecl, StandardFilterValue } from '@/lib/standard-filters'
 import type { StoreOpt } from '@/lib/market-store-cascade'
 import {
-  isStandardFilterActive, isStandardInactiveShown, isStandardSortActive, monthSelectValue,
-  monthNeedsOwnOption, parseSortSelect, sortSelectOptions, sortSelectValue,
+  describeStandardFilters, isStandardFilterActive, isStandardInactiveShown, isStandardSortActive,
+  monthSelectValue, monthNeedsOwnOption, parseSortSelect, sortSelectOptions, sortSelectValue,
 } from '@/lib/standard-filters'
 import { INACTIVE_LABEL, withIncludeInactive } from '@/lib/roster-visibility'
 // WHICH MANAGER'S WORLD (owner directive 2026-12-14) — ONE control for DM / market manager /
 // regional manager, because those are one question asked at three rungs of one tree. The fold is
 // not re-derived here: `lib/manager-filter` is the one home shared with <ReportShell>, so the two
 // bars cannot answer the same pick differently.
-import { applyManagerPick, managerSelectOptions, managerOptionsFrom, type ManagerOption, type ManagerOptionsPayload } from '@/lib/manager-filter'
+import { applyManagerPick, managerPickIsEmpty, managerSelectOptions, managerOptionsFrom, type ManagerOption, type ManagerOptionsPayload } from '@/lib/manager-filter'
 // WHICH SPELLINGS ARE ONE STORE (owner directive 2026-12-14) — the reader ticks the one canonical
 // label this endpoint composes per physical store, and the report's rows carry whichever spelling
 // their own feed wrote. `lib/store-market` is the browser's one home for that fold (§CORE-43); the
@@ -53,7 +53,11 @@ export type StandardFilterBarProps = {
   /** Which core controls to render. Omit market/rep on surfaces where they have no meaning (document the
    *  deviation) — the doctrine allows applying the core set WHERE MEANINGFUL, never substituting it. */
   show?: { period?: boolean; stores?: boolean; markets?: boolean; reps?: boolean; managers?: boolean }
-  periodMode?: 'month' | 'range' | 'none'
+  /** 'month' — one month; 'range' — two free days; 'month-range' — a month AND an optional day
+   *  window inside it (owner ask 2026-12-15), for a report FILED by month whose reader wants a few
+   *  of its days: the month stays in `period` because it selects which stored report is compared,
+   *  and the days land in `dayFrom`/`dayTo`; 'none' — no period control. */
+  periodMode?: 'month' | 'range' | 'month-range' | 'none'
   /** Month options for month mode (org-scoped, e.g. the periods the data actually has). */
   periods?: string[]
   storeOptions?: OptIn
@@ -181,9 +185,31 @@ export default function StandardFilterBar({
   // store/market control at all and silently fall back to nothing, instead of the plain pickers.
   const cascade = !!(cascadeStores && cascadeStores.length)
 
+  // ── A NARROWED REPORT SAYS SO ON THE SCREEN (owner ask 2026-12-15, index §CORE-91) ──────────────
+  // §CORE-85 made an exported FILE state what produced it. The screen kept the older blindness: it
+  // states a DATE narrowing in words (each adopting page's own range banner) while market, store,
+  // person and manager sit as counts inside dropdowns — so a reader can look at four activations,
+  // not notice that a store AND a person are both ticked, and take the figure for the month's. That
+  // is the same reading that made two correct exports look like one report contradicting itself,
+  // one surface earlier.
+  //
+  // THE ITEMS ARE NOT RE-DERIVED HERE. `describeStandardFilters` is the one home the export footer
+  // is built from, so the screen and the file name the same narrowing by construction and cannot
+  // drift: a dimension added to the value shape reaches both, or neither. Only the RENDERING differs
+  // — markup here, a bounded sentence server-side (`app/core/export_scope`), because a file may not
+  // assert about itself what the browser alone has said.
+  const scopeItems = useMemo(
+    () => describeStandardFilters(value, {
+      managerLabels: Object.fromEntries(mgrOpts.map(m => [m.id, m.label])),
+      managerPickIsEmpty: managerPickIsEmpty(value),
+    }),
+    [value, mgrOpts])
+
   return (
-    <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
-      {s.period && periodMode === 'month' && (
+    <>
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center',
+                  marginBottom: scopeItems.length ? 8 : 14, flexWrap: 'wrap' }}>
+      {s.period && (periodMode === 'month' || periodMode === 'month-range') && (
         <label style={lbl}>Month
           {periods && periods.length > 0
             ? <select style={sel} value={monthSelectValue(value.period)} onChange={e => set({ period: e.target.value })}>
@@ -192,6 +218,16 @@ export default function StandardFilterBar({
               </select>
             : <input type="month" style={sel} value={value.period || ''} onChange={e => set({ period: e.target.value })} />}
         </label>
+      )}
+      {/* THE DAY WINDOW INSIDE THE MONTH. Rendered by the shared bar rather than bolted onto one
+          page, so the fields look and behave like every other date control (the same <DateField>
+          whose calendar opens on a click) and so `isStandardFilterActive` and Clear know about
+          them — a page-local pair of inputs is invisible to both. */}
+      {s.period && periodMode === 'month-range' && (
+        <>
+          <label style={lbl}>From <DateField style={sel} value={value.dayFrom || ''} onChange={e => set({ dayFrom: e.target.value })} aria-label="From date" /></label>
+          <label style={lbl}>To <DateField style={sel} value={value.dayTo || ''} onChange={e => set({ dayTo: e.target.value })} aria-label="To date" /></label>
+        </>
       )}
       {s.period && periodMode === 'range' && (
         <>
@@ -273,10 +309,33 @@ export default function StandardFilterBar({
       {right}
       {active && (
         <button className="btn btn-secondary" style={{ fontSize: 12 }}
-          onClick={() => onChange({ period: periodMode === 'range' ? '' : value.period, periodTo: '', stores: [], storeKeys: [], markets: [], reps: [], repKeys: [], managers: [], sort: null, showInactive: false })}>
+          onClick={() => onChange({ period: periodMode === 'range' ? '' : value.period, periodTo: '',
+            // The month SURVIVES a Clear in 'month-range' mode (it is which report, not a
+            // narrowing); the days inside it do not.
+            dayFrom: '', dayTo: '', stores: [], storeKeys: [], markets: [], reps: [], repKeys: [], managers: [], sort: null, showInactive: false })}>
           Clear filters
         </button>
       )}
     </div>
+    {/* Rendered ONLY when something is narrowing the report. An unnarrowed screen shows its empty
+        pickers right above this, so a permanent "Filters: none" line would be noise that teaches
+        readers to skip the one place that matters. The three states §CORE-85 keeps apart live in the
+        FILE, where a reader has no pickers to look at; here the absence of the line and the absence
+        of a tick say the same thing in the same glance. `role="status"` + `aria-live` so the
+        narrowing is announced rather than seen only by a reader who looks up. */}
+    {scopeItems.length > 0 && (
+      <div role="status" aria-live="polite" aria-label="Filters narrowing this report"
+           style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap',
+                    marginBottom: 14, fontSize: 12, color: 'var(--text2)' }}>
+        <span>Showing</span>
+        {scopeItems.map((item) => (
+          <span key={item.label} style={{ background: 'var(--surface2)', borderRadius: 8,
+                                          padding: '3px 9px' }}>
+            {item.label}: <b style={{ color: 'var(--text)' }}>{item.values.join(', ')}</b>
+          </span>
+        ))}
+      </div>
+    )}
+    </>
   )
 }

@@ -1,7 +1,7 @@
 """THE ONE HOME for "what should the carrier pay US" — expected commission, per org x carrier x
 product x payment component x effective date.
 
-Index §COMMCALC-127, migration 1165. PURE — rows in, answers out. No DB handle is imported here; the
+Index §COMMCALC-130, migration 1165. PURE — rows in, answers out. No DB handle is imported here; the
 one function that reads a store takes the client as an argument, so this module can be proved
 DB-free and cannot acquire a hidden second source.
 
@@ -48,7 +48,7 @@ declared nothing gets an EMPTY list with a reason in words — never another ten
 never the platform pick-list standing in for a declaration. The pick-list (`carrier_product_catalog`)
 says only what a product may be CALLED; it is not a claim that any carrier has it.
 
-WHAT IS DECLARED HERE AND NOT YET OBEYED, reported rather than quietly fixed (§COMMCALC-127). The
+WHAT IS DECLARED HERE AND NOT YET OBEYED, reported rather than quietly fixed (§COMMCALC-130). The
 retired reader ignored `duration_months` and `rate_type` entirely: the month window was hardcoded in
 the engine's body and flat-versus-percent was implicit in each call site. This module carries both
 facts on the resolution so a caller CAN obey them, and changes no caller's arithmetic in this

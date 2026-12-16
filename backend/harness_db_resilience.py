@@ -2215,7 +2215,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # of `/targets/{period}/summary` and `targets_engine.rate_to_close`). Verified the house way — `git
 # diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly that one addition and
 # nothing removed.
-# 1909 since 2026-12-15 (§COMMCALC-127): +4 routes, the expected-commission one home —
+# 1909 since 2026-12-15 (§COMMCALC-130): +4 routes, the expected-commission one home —
 # `GET /commcalc/carrier-expected-comp`, `POST /commcalc/carrier-expected-comp`,
 # `DELETE /commcalc/carrier-expected-comp/{row_id}` and
 # `PUT /commcalc/carrier-expected-comp/availability`. All four are `require_org`-gated like every

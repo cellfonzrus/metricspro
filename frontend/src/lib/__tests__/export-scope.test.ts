@@ -113,6 +113,28 @@ describe('describeStandardFilters — the filters an export must name', () => {
     expect(labels).toEqual(['Dates', 'Markets', 'Stores', 'People', 'Manager', 'Showing'])
   })
 
+  // ── THE DAY WINDOW INSIDE A MONTH (§COMMCALC-129, owner ask 2026-12-15) ──────────────────────
+  // The same rule as the date range above, for the mode where the month stays in `period`: a
+  // narrowing the shared bar can SET must be a narrowing the exported file NAMES, or two runs of
+  // one report disagree and nothing in either file says why (§CORE-85's whole reason).
+  it('names a day window inside the month', () => {
+    const d = describeStandardFilters(withFilters({ period: 'October 2026', dayFrom: '2026-10-05',
+                                                    dayTo: '2026-10-09' }))
+    expect(d).toEqual([{ label: 'Dates', values: ['2026-10-05 to 2026-10-09'] }])
+  })
+
+  it('names an open-ended day window from either end', () => {
+    expect(describeStandardFilters(withFilters({ period: 'October 2026', dayFrom: '2026-10-05' })))
+      .toEqual([{ label: 'Dates', values: ['from 2026-10-05'] }])
+    expect(describeStandardFilters(withFilters({ period: 'October 2026', dayTo: '2026-10-09' })))
+      .toEqual([{ label: 'Dates', values: ['through 2026-10-09'] }])
+  })
+
+  it('still names only the month-mode month not at all', () => {
+    // A month alone is already in the report's title and file name; it is not a narrowing to print.
+    expect(describeStandardFilters(withFilters({ period: 'October 2026' }))).toEqual([])
+  })
+
   it('ignores a sort, which reorders the rows and removes none of them', () => {
     const sort: SortState = { field: 'amount', dir: 'desc' }
     expect(describeStandardFilters(withFilters({ sort }))).toEqual([])

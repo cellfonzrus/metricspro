@@ -1,4 +1,4 @@
-"""Unit: ONE declared home for what the carrier should pay US (index §COMMCALC-127).
+"""Unit: ONE declared home for what the carrier should pay US (index §COMMCALC-130).
 
 THE REGRESSION FIRST. The reported defect is not "a rate is wrong"; it is that the expected side of
 commission had ONE UNKEYED TABLE — a rate could not say which carrier owed it or which product it was

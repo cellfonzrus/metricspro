@@ -6,7 +6,7 @@ from app.core.database import get_supabase
 # carrier-statement recon dereferences the same module, so the two writers that fill
 # `discrepancy_results` can never disagree about an unpriced claim again.
 from app.modules.commcalc import carrier_claim_value as ccv
-# THE one home for "what should the carrier pay us" (§COMMCALC-127) — expected commission, keyed per
+# THE one home for "what should the carrier pay us" (§COMMCALC-130) — expected commission, keyed per
 # org x carrier x product x payment component x effective date. This engine RESOLVES through it and
 # keeps no candidate filter of its own; `harness_carrier_expected_comp.py` §D fails the build if the
 # dereference goes away or a second filter appears.
@@ -122,7 +122,7 @@ def run_discrepancy(period, org_id=ORG_ID):
     today = date.today()
     plabel = _period_label(period)
 
-    # ── Reference rates: the ONE home for what the carrier should pay us (§COMMCALC-127) ──
+    # ── Reference rates: the ONE home for what the carrier should pay us (§COMMCALC-130) ──
     # `fetch_rows` reads the keyed home where this org has declared anything in it and the legacy
     # `comp_rates` card otherwise, adapting the older shape itself. An org that has declared nothing
     # new is answered exactly as it was before — proved byte-for-byte in
