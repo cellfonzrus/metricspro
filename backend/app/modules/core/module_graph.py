@@ -83,6 +83,12 @@ FACTS: dict[str, dict] = {
             # §CORE-81 (probe run 348): the readable shape, for columns a screen prints raw.
             'app/modules/asset/purchase_orders.py': ('_acting',),
             'app/modules/remediation/router.py': ('_acting',),
+            # §CORE-93 (2026-12-16): the platform console's own sign-in. It writes WHO opened the
+            # door, and under a "view as employee" grant `caller["auth_id"]` is the IMPERSONATED
+            # employee — the exact §CORE-79 defect, found by this change's own security review. It
+            # REFUSES rather than falling back, because a console session in the wrong name is worse
+            # than no console session.
+            'app/modules/core/operator_api.py': ('caller_uid',),
         },
     },
     # ── §CORE-92 (access probe run 351, 2026-12-15) — a bootstrap rung retires ───────────────────

@@ -1191,6 +1191,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_operator_entry_enforcement.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_operator_console_door
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_operator_console_door.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_pay_sim_actuals_basis
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

@@ -3,12 +3,13 @@
 // Register lock (POS Settings > Enable cash register lock) — ported from the standalone
 // pos-system app's components/RegisterLock.tsx.
 // Renders a 🔒 Lock button for the register header plus a full-screen overlay when locked;
-// unlocking re-verifies the signed-in user's password via supabase.auth.signInWithPassword
+// unlocking re-verifies the signed-in user's password through `lib/reauth.mintProofToken`
+// (§CORE-93) — on a throwaway client, so checking the password never re-issues the session
 // (the platform login's email comes from useAuth). Optional auto-lock after N minutes of
 // inactivity (pointerdown/keydown reset the timer).
 
 import { useEffect, useRef, useState } from 'react'
-import { supabase } from '@/lib/client'
+import { mintProofToken } from '@/lib/reauth'
 import { useAuth } from '@/lib/auth-context'
 
 export default function RegisterLock({ autoLockMinutes }: { autoLockMinutes: number }) {
@@ -45,12 +46,18 @@ export default function RegisterLock({ autoLockMinutes }: { autoLockMinutes: num
     if (!email) { setUnlockError('No signed-in email found — sign in again from the login page.'); return }
     setUnlocking(true)
     setUnlockError(null)
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    setUnlocking(false)
-    if (error) {
-      setUnlockError(error.message === 'Invalid login credentials' ? 'Wrong password — try again.' : error.message)
+    // §CORE-93: this used to re-verify on the LIVE client, which re-issues the session as a
+    // side effect of merely checking a password. It now goes through the ONE home, on a throwaway
+    // client, so unlocking the register cannot disturb the session it is unlocking.
+    try {
+      await mintProofToken({ email, password, storageKey: 'mp-register-unlock' })
+    } catch (e: unknown) {
+      setUnlocking(false)
+      const msg = (e as Error)?.message || 'Wrong password — try again.'
+      setUnlockError(msg === 'Invalid login credentials' ? 'Wrong password — try again.' : msg)
       return
     }
+    setUnlocking(false)
     setPassword('')
     setUnlockError(null)
     setLocked(false)
