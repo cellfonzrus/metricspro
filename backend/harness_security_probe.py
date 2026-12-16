@@ -611,6 +611,51 @@ ran = [{"persona": sp.ANON, "verdict": sp.OK}] + \
 ok(sp.coverage(SCHEMA, "storeops", ran, accounts=accts)["measured"] is False,
    "★ still NOT measured while the cross-tenant ADMIN persona has no account — reps are not admins")
 
+# ── §K2  SIGNING IN IS NOT QUALIFYING — a platform admin cannot ask the cross-tenant question ─────
+# Measured 2026-12-15, the FIRST run in which `cross_tenant` had a credential at all. The account is
+# a full admin of the HOUSE org, and `/api/v1/core/me` answers `user.super_admin: true` for it,
+# because the server's own gate (`core/router._platform_admin_rungs`) counts a house-org admin as
+# platform authority by the bootstrap rung. Reproduced by hand: `GET /api/v1/core/export-event`, a
+# super-admin-only read, answered that account 200 while the confined rep got 403.
+#
+# So the persona had a token and the run reported `measured: True` for the first time in the probe's
+# history — on a question the account CANNOT ask. Anything a platform admin reaches in another
+# tenant is correct by design, and anything it is refused is a lockout, not a boundary. A clean
+# cross-tenant verdict from such an account is a FALSE REASSURANCE, which is the §CORE-53 class in a
+# new direction: there, an empty marker set read as clean; here, HOLDING A CREDENTIAL reads as
+# having asked.
+#
+# The precedent is this file's own `_is_service_class`: an unusable key is not a key, and it is
+# REFUSED rather than used. A platform admin is not another tenant's admin.
+section("§K2 signing in is not qualifying — the cross-tenant account must be able to ask")
+ok(callable(getattr(sp, "cross_standing_from_me", None)),
+   "there is ONE home for whether the cross-tenant account can ask its question")
+_PLAT = {"user": {"super_admin": True, "role": "admin"}, "permissions": {"scope": "all"}}
+_TENANT_ADMIN = {"user": {"super_admin": False, "role": "admin"}, "permissions": {"scope": "all"}}
+ok(sp.cross_standing_from_me(_PLAT) is None,
+   "★ a PLATFORM admin cannot ask it — everything it reaches is correct by design")
+ok(sp.cross_standing_from_me(_TENANT_ADMIN) is not None,
+   "★ NO LOCKOUT: a real admin of another tenant still qualifies, which is the whole persona")
+ok(sp.cross_standing_from_me(None) is None and sp.cross_standing_from_me({}) is None,
+   "an identity that could not be read is not a qualification either")
+ok(sp.cross_standing_from_me({"user": {"role": "admin"}}) is None,
+   "and neither is a payload that never states the authority — absent is not False here, because "
+   "the probe must not assume a standing the server did not declare")
+ok(sp.WHY_CROSS_IS_PLATFORM_ADMIN in sp.WHY_REASONS,
+   "the gap names its cause, dereferenced from the one list of reasons (§CORE-42.9)")
+_cov = sp.coverage(SCHEMA, "storeops",
+                   ran + [{"persona": sp.CROSS, "verdict": sp.NOT_MEASURED,
+                           "why": sp.WHY_CROSS_IS_PLATFORM_ADMIN}], accounts=accts)
+ok(_cov["personas"][sp.CROSS]["state"] != "ran",
+   "★ a persona whose every row is a gap is never reported as having run")
+ok(_cov["measured"] is False,
+   "★★ and the run is NOT measured — the defect this section exists to stop")
+_ok_cov = sp.coverage(SCHEMA, "storeops",
+                      ran + [{"persona": sp.CROSS, "verdict": sp.OK}], accounts=accts)
+ok(_ok_cov["personas"][sp.CROSS]["state"] == "ran" and _ok_cov["measured"] is True,
+   "negative control: a cross-tenant persona that really answered still reads as measured, so the "
+   "rule did not simply switch the persona off")
+
 
 # ── §M  the sign-in key has ONE home ──────────────────────────────────────────────────────────────
 section("§M  the sign-in credential is the HOUSE's, not a second name for it")
@@ -711,9 +756,9 @@ ok(_PSRC.count("def not_measured_why(") == 1, "N11 ONE home for 'why was this no
 _REASONS_DECLARED = (sp.WHY_UNPROBED_WRITE, sp.WHY_READ_IS_ITS_OWN_PROBE,
                      sp.WHY_ORACLE_DISAGREES, sp.WHY_NO_FOREIGN_DECLARED,
                      sp.WHY_NO_PEER_DECLARED, sp.WHY_OTHER_DOOR,
-                     sp.WHY_NO_CONFINEMENT)
+                     sp.WHY_NO_CONFINEMENT, sp.WHY_CROSS_IS_PLATFORM_ADMIN)
 ok(set(sp.WHY_REASONS) == set(_REASONS_DECLARED),
-   "N14 the reasons are EXACTLY the declared seven — an eighth has to name itself here")
+   "N14 the reasons are EXACTLY the declared eight — a ninth has to name itself here")
 # The sixth, added 2026-12-02 (§CORE-61): `path in readable` and "the read is not refused" are two
 # different facts, and one sentence for both told the reader the opposite of the truth on a path
 # that simply has a read of its own.

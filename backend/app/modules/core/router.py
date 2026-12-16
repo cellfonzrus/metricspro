@@ -55,7 +55,7 @@ from app.core import impersonation as _impersonation
 # and this file share trial.py as the single source of how a trial is stamped and read.
 from app.modules.billing import trial as _trial
 from app.modules.core import self_lockout as _self_lockout
-from app.modules.core import operator as _operator   # the platform-authority rungs (§CORE-90)
+from app.modules.core import operator as _operator   # the platform-authority rungs (§CORE-91)
 # "What is this tenant called / what does a human pick it by" — the ONE home (index §POS-02).
 from app.modules.core import tenant_identity as _tenant_identity
 from app.modules.core import geo_retention as _geo_ret
@@ -622,7 +622,7 @@ _AUTHORITY_TTL = 60.0
 
 
 def _platform_authority_census(client):
-    """HOW MANY logins already hold platform authority by a rung a screen can NAME (index §CORE-90).
+    """HOW MANY logins already hold platform authority by a rung a screen can NAME (index §CORE-91).
 
         {"legacy": int|None, "registry": int|None}      None = could not be read
 
@@ -667,7 +667,7 @@ def _platform_admin_rungs(rows, u, client):
     tenant whose row lacked the flag saw every platform page as "super-admin only" and the server
     disagreed — one fact, two answers. Now both ask this.
 
-    ★ THE BOOTSTRAP RUNG RETIRES (§CORE-90, access probe 2026-12-15) ★ `house` used to be the SHAPE
+    ★ THE BOOTSTRAP RUNG RETIRES (§CORE-91, access probe 2026-12-15) ★ `house` used to be the SHAPE
     alone — org is the house org, role is admin — justified as *"so the very first operator is never
     locked out before the flag is seeded"*. Nothing asked whether it had since been seeded, so on
     production EIGHT house-org admins held every platform capability permanently and ONE of them
@@ -1222,7 +1222,7 @@ def list_super_admins(authorization: str = Header(default="")):
             .select("id,email,full_name,role,org_id,is_active,last_login")
             .eq("super_admin", True).order("email").execute().data) or []
     out = [{**r, "rungs": ["flag"]} for r in rows]
-    # ★ A HOLDER NO SCREEN CAN NAME CANNOT BE REVOKED (§CORE-90) ★ This list read the `super_admin`
+    # ★ A HOLDER NO SCREEN CAN NAME CANNOT BE REVOKED (§CORE-91) ★ This list read the `super_admin`
     # COLUMN and nothing else, so everybody riding the house-org bootstrap rung was invisible to the
     # one surface that exists to find them — 8 on production, 1 of them listed. While that rung is
     # live its riders hold every platform capability, so they belong here, named, with the rung they

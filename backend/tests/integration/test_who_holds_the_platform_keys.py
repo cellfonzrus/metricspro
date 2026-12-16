@@ -1,4 +1,4 @@
-"""Integration: WHO HOLDS THE PLATFORM KEYS — through the REAL app (index §CORE-90).
+"""Integration: WHO HOLDS THE PLATFORM KEYS — through the REAL app (index §CORE-91).
 
 Real routing, the real gate, the real handler body, over the in-memory database double
 (docs/TESTING.md — there is no staging Supabase, so "integration" means the app, not a database).

@@ -1,4 +1,4 @@
-"""PROOF HARNESS + LOCK — §CORE-90, "a bootstrap rung is for when there is nobody else". DB-free.
+"""PROOF HARNESS + LOCK — §CORE-91, "a bootstrap rung is for when there is nobody else". DB-free.
 
 THE DEFECT, measured on production 2026-12-15 by the access probe (§CORE-42) while wiring the
 `cross_tenant` persona. `/core/me` answered `super_admin: true` for a tenant admin that appeared in
@@ -229,7 +229,7 @@ red("6 a decision that shuts the door on an unknown census is caught",
 # ── §H registered ────────────────────────────────────────────────────────────────────────────────
 print("H. registered")
 idx = src("../docs/SYSTEM_DATA_FLOW_INDEX.md")
-ok("CORE-90" in idx, "H1 §CORE-90 is in the index")
+ok("CORE-91" in idx, "H1 §CORE-91 is in the index")
 ok("house_bootstrap_decision" in idx, "H2 the one home is named in the index")
 
 print(f"\n{'=' * 78}\nplatform-authority rung lock: {PASS} passed, {FAIL} failed")
