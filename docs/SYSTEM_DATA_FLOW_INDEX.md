@@ -71291,6 +71291,21 @@ Cross-tenant tests: `tests/unit/test_every_tenant_declares_its_own_upgrade_vocab
 shapes including one that declares nothing and one that declares half) and
 `tests/unit/test_never_paid_months_is_checked_before_it_is_claimed.py` (13).
 
+**A LOCK FROM ANOTHER SECTION WENT RED FOR DOING THE RIGHT THING, and was scoped rather than
+excused.** `harness_achievement_bonus.py` a6 (§COMMCALC-122) forbids a second module deciding *"is
+this award in force"*, and it asked whether `effective_to` and `period_sort_key` both appear
+ANYWHERE IN ONE FILE. `commcalc/router.py` is ~58,000 lines serving every surface of the module and
+already carried `effective_to` eight times for config windows that have nothing to do with an award,
+so the first route to sort display periods through the one period home turned it red — and that
+route passes `device_history.period_sort_key` into the upgrade report precisely so the report spells
+no month order of its own, which is the OPPOSITE of the defect being guarded. A co-occurrence test
+over a file that size measures file size, and a lock that goes red for dereferencing the one home
+teaches the next author to stop. It now asks what it MEANS — does any ONE SCOPE (a function body, or
+the module level) both read an award's end date and compare periods itself — sliced by LINE RANGE off
+the parse tree, because cutting 1,900 function segments out of 58,000 lines in turn timed the lock
+out. A new armed control (`_A6_SABOTAGE`) proves the narrowed form is still RED for a real second
+`_in_force`. 81 checks → 82. **Scoped, not excused, and not allowlisted.**
+
 **The SWEEP's own test moved with the ruling.**
 `tests/integration/test_a_residual_flag_says_when_the_feed_cannot_answer.py` (§COMMCALC-131) pinned
 the OLD rule by name — *"an ended line explains its own missing residual"* — over a fixture line
