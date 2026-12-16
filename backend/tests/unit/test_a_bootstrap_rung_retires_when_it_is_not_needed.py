@@ -1,4 +1,4 @@
-"""Unit: A BOOTSTRAP RUNG IS FOR WHEN THERE IS NOBODY ELSE (index §CORE-91).
+"""Unit: A BOOTSTRAP RUNG IS FOR WHEN THERE IS NOBODY ELSE (index §CORE-92).
 
 Found by the daily access probe on 2026-12-15, while wiring the `cross_tenant` persona. `/core/me`
 answered `super_admin: true` for a tenant admin that appeared in NEITHER audit surface, because

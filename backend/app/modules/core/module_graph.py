@@ -85,7 +85,7 @@ FACTS: dict[str, dict] = {
             'app/modules/remediation/router.py': ('_acting',),
         },
     },
-    # ── §CORE-91 (access probe run 351, 2026-12-15) — a bootstrap rung retires ───────────────────
+    # ── §CORE-92 (access probe run 351, 2026-12-15) — a bootstrap rung retires ───────────────────
     'platform_authority_rungs': {
         "question": 'BY WHICH RUNG DOES THIS LOGIN HOLD PLATFORM AUTHORITY, AND IS THAT RUNG STILL '
                     'LIVE? `_require_super_admin` has always read two: the `app_users.super_admin` '
@@ -107,7 +107,7 @@ FACTS: dict[str, dict] = {
             "app/modules/core/operator.py"
         ],
         "index": [
-            "CORE-91"
+            "CORE-92"
         ],
         "locks": [
             "harness_platform_authority_rungs.py"
@@ -120,7 +120,7 @@ FACTS: dict[str, dict] = {
             # function in it.
             'app/modules/core/operator_api.py': ('OP',),
             'app/core/tenant_middleware.py': ('OP', '_OP'),
-            # NOTE: `commcalc/router._menu_gate_caller` (§CORE-91.8) reads the rung INDIRECTLY, by
+            # NOTE: `commcalc/router._menu_gate_caller` (§CORE-92.8) reads the rung INDIRECTLY, by
             # importing `core.router._platform_admin_rungs` — the second copy of the shape it used to
             # keep. It is pinned by §C2/§D1 of this fact's lock, not by an import of this home.
         },

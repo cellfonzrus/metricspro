@@ -334,7 +334,7 @@ jobs:
         run: python backend/harness_stored_id_shape.py
 
   platform-authority-rungs:
-    # Enforcing (index §CORE-91). `_require_super_admin` carries a BOOTSTRAP rung — any admin of the
+    # Enforcing (index §CORE-92). `_require_super_admin` carries a BOOTSTRAP rung — any admin of the
     # house org — justified as "so the very first operator is never locked out before the flag is
     # seeded", and nothing asked whether it had since been seeded. Measured on production by the
     # access probe (run 351, 2026-12-15): EIGHT house-org admins held every platform capability and

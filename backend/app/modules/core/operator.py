@@ -270,7 +270,7 @@ def operator_row_active(row, now=None) -> bool:
     return True
 
 
-# ── ★ THE BOOTSTRAP RUNG IS FOR WHEN THERE IS NOBODY ELSE (index §CORE-91) ★ ────────────────────
+# ── ★ THE BOOTSTRAP RUNG IS FOR WHEN THERE IS NOBODY ELSE (index §CORE-92) ★ ────────────────────
 def house_bootstrap_decision(*, legacy_flag_holders, active_registry_operators):
     """Is the house-org-admin bootstrap rung LIVE? PURE — reads nothing, never raises.
 

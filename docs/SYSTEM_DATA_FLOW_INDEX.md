@@ -308,7 +308,8 @@ Primary code homes:
 | STOREOPS-20 | **A store's postal address is one fact, and the roster is not its only home** | OWNER REPORT 2026-12-14: *"why is only 1 store shwoing google reviews 1115 and not anytother in cellfonz rus"* — the Google Places lookup read `storeops.stores.address` alone, where 27 of the house org's 29 roster rows are blank, while every one of those addresses had been DECLARED all along in `commcalc.store_mapping.store_address`, the column every money path already keys on. That morning's sweep said so in its own words (`2/29 store(s) · 27 error(s) — No place_id cached and no store address to auto-resolve`), and the two stores that worked worked for two unrelated reasons: one roster row happens to carry an address, and one store had a Place ID pinned by hand. **THE CLASS: "what postal address does this store have" had two homes, and the surface that needed it read the one that happens to be empty** — so a store the platform can name, place and pay reported no rating, which an operator reads as "this store has no reviews" rather than "we never asked". NOT tenant-specific: another tenant pulled 19 of 20 the same morning only because somebody once typed addresses onto its roster rows, and `_sync_store_mapping` copies roster → mapping and never the other way, so any store that arrived through the mapping has the same hole. **THE FIX IS ONE HOME** — `account/store_postal_address.postal_address`: the roster's own address, else the org's declared mapping address for that code, NAMING which (`source`), dereferencing `store_identity.build_code_index` for the map (§ACCOUNT-01, so the code fold comes with it and an ambiguous fold answers nothing) and `store_identity_audit.is_placeholder_address` for "that box holds no location" (§64, so a row whose address is the store CODE is never sent to a geocoder). Nothing is copied between tables. ★ **NOTHING DECLARED MEANS NOTHING IDENTIFIED AND THE SURFACE SAYS SO** ★ — the sweep reports the home's own sentence per store and the Setup page shows where each address came from, where it used to print the empty roster column. The SIBLINGS went with it: the `resolve-place` door answered "no address on file" for a store the org had declared, and the listing printed the roster column. Locked by `harness_store_postal_address_lock.py` (18 checks, four negative controls, §B deriving the Places-caller set so a fourth caller fails the build) + 42-check cross-tenant proof + 11 unit + 7 integration (red without the fix). **What stays DATA and is reported, not coded around:** one store's stored address is a wrong street number and the neighbouring-business guard refusing it is correct. No migration, no schema change, no money moved. |
 | CORE-89 | **Vendor payables is the company's money, so it asks the company's money permission** | The OWNER's decision of 2026-12-15, answering a card put to him by access-probe run 350: the finance permission he ruled on for the books on 2026-12-13 (§CORE-80) **also covers vendor payables** — gate all 21 operations, admin-only until a role is ticked. **WHAT WAS MEASURED FIRST**, on production the same day: all 21 payables operations — 14 reads, 7 writes — took no `authorization` parameter and carried no `Depends(...)`, and the module shipped **no gate vocabulary at all** (`require_`, `Header(` and `authorization` occur in none of its 16 files; it mounts a bare `APIRouter()`). Its own docstring said *"GETs are open for easy curl verification"* and *"The only mutating endpoint is POST /rebuild"* — the first a decision nobody revisited as the module grew to serve the cash calendar, the forecast and what the carrier owes by date; the second simply stale, there are SEVEN, including the receipt-source and settings rows that decide what money is expected and when. A stranger got 401 and a confined employee 403 on all 14 reads, so the exposed population was the tenant's signed-in NON-confined logins — the population §CORE-80 measured at 24 active non-admin logins across four tenants for the books. ★ **WHY §CORE-80's OWN SWEEP COULD NOT HAVE REACHED IT, and it generalises** ★: that change REPLACED `require_org`, which checks an org id is non-empty and authorizes nobody — and there was no `require_org` here to replace. **A sweep that upgrades a weak gate is blind to a module that has none; look for the ABSENCE, not only for the weak version.** **ONE GATE, NOT 21 CALLS**: `payables/router.py` dereferences `account/report_gates.require_finance_dependency()` on its `APIRouter` — the same mechanism the royalty / cost-centre router already uses, extended rather than copied — so reads, writes and a route written tomorrow all inherit it, and the dependency stands down on a declared-public path (§CORE-70's lockout class; no payables path is public and none is a cron entrypoint, both measured, so it never fires here). **THE CLIENT MIRROR** is `commcalc/_components/FinanceSurfaceGate.tsx`, wrapping Vendor Payables and the Cash Calendar from OUTSIDE their bodies so hook order never changes; it dereferences the shared `FINANCE_GRANTS` + `hasAnyDataGrant` and imports the accounts group's `RestrictedReport` rather than drawing a second lock note, so a key added to finance opens these pages with no edit. **THE PIN DOES NOT MOVE, AND THE LEDGER SAYS WHY**: `route_authority_coverage`'s sweep asks the vocabulary-free question of HANDLER bodies and cannot see a router-level dependency, exactly as `account`'s own remainder says of itself — so payables stays 7/14 rather than being lowered to a figure that sweep did not measure, and the row names the lock that CAN read the fix. **§CORE-88's first real use caught its own author**: the `REASON_REFERENCES` entry written that morning said this row named the ruling as *"the open question itself"*; the owner answered it hours later, the sentence stopped being true, and the staleness check went red on it. Locks: `tests/integration/test_payables_reads_need_a_finance_grant.py` (51, of which 35 were red before the code — route list DERIVED from the router, both directions, every tenant shape, an untickable scope, an unticked grant, an unresolvable caller, and the writes) · `harness_router_gate_dereference.py` §A (the new gate DECLARED, compared both ways) · `harness_finance_read_needs_a_grant.py` (unchanged and still green, so the books' own gate did not move). No migration, no money moved, no schema change. |
 | CORE-90 | **Signing in is not qualifying — the cross-tenant persona needs an admin of a tenant** | The access probe's `cross_tenant` persona (§CORE-42) had reported `skipped` on every run since 2026-11-12. On 2026-12-15 its credentials were configured at last and it ran, and the run reported `measured: True` for the first time in the probe's history — on a question the account cannot ask. The account is a full admin of the HOUSE org, and `/api/v1/core/me` answers `user.super_admin: true` for it, because the server's own gate counts a house-org admin as platform authority by the bootstrap rung (`core/router._platform_admin_rungs`, §38.6). Reproduced by hand: `GET /api/v1/core/export-event`, a super-admin-only read, answered that account **200** while a confined rep got **403**. Anything a platform admin reaches in another tenant is correct by design, and anything it is refused is a lockout rather than a boundary — so a clean cross-tenant verdict from it is a FALSE REASSURANCE. The §CORE-53 class in a new direction: there an empty marker set read as clean, here HOLDING A CREDENTIAL read as having asked. Two halves to the fix, because `coverage` had its own copy of the mistake: the standing is now asked of the server's own identity payload before a single request is sent on that persona's behalf, and a persona that SENT nothing no longer reads as having run. The tenant boundary itself held under test: as that admin, a typed `?org_id=` and a foreign `x-active-org` both returned the byte-identical store list. |
-| CORE-91 | **A bootstrap rung is for when there is nobody else** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-15, while wiring the `cross_tenant` persona the owner had just supplied credentials for. `GET /core/me` answered `super_admin: true` for a tenant admin that appeared in NEITHER audit surface — not `GET /core/super-admins`, not the operator roster — and that contradiction is the find. `_require_super_admin` reads TWO rungs through `_platform_admin_rungs`: the `app_users.super_admin` flag, and **any admin of the HOUSE org**, the latter written as a bootstrap *"so the very first operator is never locked out before the flag is seeded"*. **Nothing ever asked whether it had since been seeded.** A rung justified by an ABSENCE that is never conditional on that absence is not a bootstrap, it is a permanent grant. **MEASURED ON PRODUCTION, read-only, the same day:** **8 active `admin` logins in the house org**, each holding every platform capability; `GET /core/super-admins`, whose own docstring calls it *"the audit surface for who holds the keys"*, listed **1** of them, because it reads the `super_admin` COLUMN and nothing else — **a holder no screen can name cannot be revoked**, which is why eight of them went unnoticed; the operator registry held 1 record and the legacy list 1 row, so the bootstrap's own premise was false twice over. ★ **THE TENANT BOUNDARY ITSELF HELD, and the two answers are the class** ★: `tenant_middleware._resolve_identity` computes `super_admin` from the COLUMN alone, so the house rung never bought the no-rewrite branch — sent as that admin, `?org_id=` and `X-Active-Org:` naming another tenant both came back with its own org and no foreign marker. So `/me` and every `_require_super_admin` gate said platform-wide while the middleware said tenant-scoped: **one fact, two answers**. **THE ESCALATION, code-proved and deliberately NOT SENT** (it is a production write): `POST /core/super-admins` is gated by this rung, so a house-org admin can mint or elevate a true `super_admin` — and THAT flag the middleware does honour, so the rung sat one write away from a real cross-tenant bypass. **THE FIX.** Pure `operator.house_bootstrap_decision(legacy_flag_holders=, active_registry_operators=)` — both REQUIRED keywords — retires the rung the moment anybody holds authority by a rung a screen can NAME, and ★ NO LOCKOUT ★ **keeps it when the census cannot be read or believed** (None, a string, a negative, a bool), because stranding the owner outside their own platform is a defect of equal weight; `_platform_authority_census` reads a RAISE as unknown, never as zero, and is cached 60s for `/me`'s hot path. `_platform_admin_rungs` now takes the client as a REQUIRED argument — a caller that cannot ask the platform must not be able to answer for it — and **the keys list names every holder with the rung they are in by**, riders included while that rung is live, plus the rung's own live/why. **THE SIBLING**, found by this change's own lock: `commcalc/router._menu_gate_caller` re-derived the shape inline, so the tile-layout gate kept granting a rung that had retired; it dereferences the one home now. Locks: `harness_platform_authority_rungs.py` (34, with 6 negative controls) · `harness_super_admin_toolbox.py` §H (the call text, repaired for the new signature, expectation untouched). Tests: `tests/unit/test_a_bootstrap_rung_retires_when_it_is_not_needed.py` (15) · `tests/integration/test_who_holds_the_platform_keys.py` (10, red before the code, and re-proved red by disarming the subtraction). No migration, no schema change, no money moved. |
+| CORE-91 | **A narrowed report says so on the screen, not only in the exported file** | OWNER ASK 2026-12-15, following his own question of the same afternoon: *"doe sit mean that selecting kashif automatically selected his home store, if that is case then it should not be"*. ★ **IT DID NOT, AND MEASURING SAID SO** ★ — nothing couples a rep pick to a store (`StandardFilterBar` writes only `{ reps }`, `emptyStandardFilter()` starts with no store, and the only writer of stores-from-a-pick is §CORE-86's Manager control, merged the following morning). The store was a SECOND, SEPARATE pick carried over, and it genuinely narrowed: run read-only against production, that rep ALONE reads **30 activations across three stores** (509 Nostrand Ave · 1115 Liberty Ave · 3565 Broadway) where the rep AND the store read **4**. **A rep is not pinned to one store** — the same fact §COMMCALC-121 settled for a plan's store span, asked here of a report's filters. **THE DEFECT THE QUESTION EXPOSED** is one surface earlier than §CORE-85's: the exported FILE now states what produced it, while the SCREEN stated only a DATE narrowing in words and left market, store, person and manager as counts inside dropdowns — so a reader can look at four activations, not notice two pickers are ticked, and take the figure for the month's. **The three states §CORE-85 keeps apart belong to the file**, where a reader has no pickers beside them; on screen the absence of the line and the absence of a tick say the same thing in one glance, so an unnarrowed report says nothing rather than carrying a permanent "Filters: none" that teaches readers to skip the one line that matters. **NOTHING IS RE-DERIVED**: both frames read `describeStandardFilters`, the one home the export footer is built from, so the screen and the file name the same narrowing by construction and a dimension added to the value shape reaches both or neither — only the RENDERING differs (markup in the browser, a bounded sentence server-side, because a file may not assert about itself what only the browser has said). **EACH SURFACE NAMES WHAT IT OWNS**: 18 pages render `<StandardFilterBar>` AND `<ReportShell>` over one value, so the shell names only its own month, day range, pickers and typed clauses (a clause by its column, its operator AND its value — "Amount 100" is three filters depending on the operator) while the FILE still carries the union, having no bar beside it to read. Announced with `role="status"` + `aria-live`, and the shell's own rep/store pickers gained the accessible names they never had. Locked by `harness_export_states_its_filters.py` §(i) — the roster of frames is DERIVED from the accessible name and held EQUAL to a named set, so a third narrowing frame cannot appear silently — proven red four ways. Tests: 14, red before the change. No migration, no money, no permission, no new route. |
+| CORE-92 | **A bootstrap rung is for when there is nobody else** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-15, while wiring the `cross_tenant` persona the owner had just supplied credentials for. `GET /core/me` answered `super_admin: true` for a tenant admin that appeared in NEITHER audit surface — not `GET /core/super-admins`, not the operator roster — and that contradiction is the find. `_require_super_admin` reads TWO rungs through `_platform_admin_rungs`: the `app_users.super_admin` flag, and **any admin of the HOUSE org**, the latter written as a bootstrap *"so the very first operator is never locked out before the flag is seeded"*. **Nothing ever asked whether it had since been seeded.** A rung justified by an ABSENCE that is never conditional on that absence is not a bootstrap, it is a permanent grant. **MEASURED ON PRODUCTION, read-only, the same day:** **8 active `admin` logins in the house org**, each holding every platform capability; `GET /core/super-admins`, whose own docstring calls it *"the audit surface for who holds the keys"*, listed **1** of them, because it reads the `super_admin` COLUMN and nothing else — **a holder no screen can name cannot be revoked**, which is why eight of them went unnoticed; the operator registry held 1 record and the legacy list 1 row, so the bootstrap's own premise was false twice over. ★ **THE TENANT BOUNDARY ITSELF HELD, and the two answers are the class** ★: `tenant_middleware._resolve_identity` computes `super_admin` from the COLUMN alone, so the house rung never bought the no-rewrite branch — sent as that admin, `?org_id=` and `X-Active-Org:` naming another tenant both came back with its own org and no foreign marker. So `/me` and every `_require_super_admin` gate said platform-wide while the middleware said tenant-scoped: **one fact, two answers**. **THE ESCALATION, code-proved and deliberately NOT SENT** (it is a production write): `POST /core/super-admins` is gated by this rung, so a house-org admin can mint or elevate a true `super_admin` — and THAT flag the middleware does honour, so the rung sat one write away from a real cross-tenant bypass. **THE FIX.** Pure `operator.house_bootstrap_decision(legacy_flag_holders=, active_registry_operators=)` — both REQUIRED keywords — retires the rung the moment anybody holds authority by a rung a screen can NAME, and ★ NO LOCKOUT ★ **keeps it when the census cannot be read or believed** (None, a string, a negative, a bool), because stranding the owner outside their own platform is a defect of equal weight; `_platform_authority_census` reads a RAISE as unknown, never as zero, and is cached 60s for `/me`'s hot path. `_platform_admin_rungs` now takes the client as a REQUIRED argument — a caller that cannot ask the platform must not be able to answer for it — and **the keys list names every holder with the rung they are in by**, riders included while that rung is live, plus the rung's own live/why. **THE SIBLING**, found by this change's own lock: `commcalc/router._menu_gate_caller` re-derived the shape inline, so the tile-layout gate kept granting a rung that had retired; it dereferences the one home now. Locks: `harness_platform_authority_rungs.py` (34, with 6 negative controls) · `harness_super_admin_toolbox.py` §H (the call text, repaired for the new signature, expectation untouched). Tests: `tests/unit/test_a_bootstrap_rung_retires_when_it_is_not_needed.py` (15) · `tests/integration/test_who_holds_the_platform_keys.py` (10, red before the code, and re-proved red by disarming the subtraction). No migration, no schema change, no money moved. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -28468,6 +28469,7 @@ status word rather than a blank that reads as nil.
 | CORE-89 | core, payables, account |
 | CORE-90 | core |
 | CORE-91 | core, commcalc |
+| CORE-92 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -69088,6 +69090,31 @@ reads the box declaration for itself. Plus `tests/unit/test_how_far_from_target_
 (14) and `tests/integration/test_store_and_employee_summary_endpoint.py` (12, three company shapes).
 **No migration. No money path reads any of this** — `box_count`'s readers are all report surfaces.
 
+### Part four · The same three facts on the PHONE (owner 2026-12-15: *"update the app on ios also"*)
+
+`mobile/app/(app)/dashboards/exec-mtd.tsx` reads the same two endpoints: **Total boxes** replaces the
+Phones tile, the company's **Activations to go / Accessories to go** sit under it, and each store and
+rep row carries its own box count and gap beside its activations. The same three refusals travel with
+them — an undeclared vocabulary prints an em-dash and its message, a declaration that matched nothing on
+a month with sales is named, and a failed targets read is `degraded` and withholds the goal lines rather
+than reading as "everybody is on target". The targets query key deliberately omits the date range: the
+goals do not narrow with one, and the screen says so.
+
+**The module exists twice, and a gate holds the two identical.** `mobile/src/lib/summary-targets.ts` is
+the app's home for these rules; `mobile/` is a separate npm package with its own bundler and no monorepo
+resolution against `frontend/`, the same excuse `mobile/src/lib/auth-copy.ts` carries (§CORE-77). So
+`mobile/src/lib/summary-targets.test.ts` **§PARITY** reads BOTH files and fails the build if one
+character of the shared declaration diverges (18 checks in all, the parity ones mutation-tested); it runs
+in the `mobile-tests` job, which has no path filter and therefore cannot be skipped by touching only the
+web copy. A JavaScript-only change reaches installed phones by itself — the `mobile over-the-air update`
+workflow publishes on merge to `main` (§CORE-26), so no store review stands between this and the owner's
+device.
+
+**Measured while doing it, reported not repaired:** `mobile/` has no typecheck or lint job in CI, and both
+are red on `main` today — `app/(app)/dm/checklist.tsx:142` sends `check_in_at`, a field `CreateVisitIn`
+does not declare (§STOREOPS-19's area), and `npm run lint` cannot start at all because the config was
+never migrated to ESLint 9's flat format.
+
 ## §COMMCALC-124 A TARGET IS REACHED BY DECLARED ITEMS ONLY — the pay simulator read backwards (owner directive 2026-12-14)
 
 Owner, verbatim: *"teh what if screen is meant for the sales rep see how much commission they make, if
@@ -70052,7 +70079,102 @@ those four initially passed VACUOUSLY as a text search, and is now POSITIONAL: t
 `raise VidaPayLoginError` must come after the first `_begin(` call, which is the whole defect.
 **Tests:** `backend/tests/integration/test_a_simple_login_signs_in_without_a_code.py` — 9, two tenants,
 with the login driver pair injected so no browser and no mailbox are needed.
-## §CORE-91 A BOOTSTRAP RUNG IS FOR WHEN THERE IS NOBODY ELSE (access probe, 2026-12-15)
+## §CORE-91 A NARROWED REPORT SAYS SO ON THE SCREEN, NOT ONLY IN THE FILE (owner ask 2026-12-15)
+
+Owner, hours after §CORE-85 shipped: *"doe sit mean that selecting kashif automatically selected his
+home store, if that is case then it should not be"*.
+
+### §CORE-91.1 The question, answered by measuring
+
+**It did not.** Nothing in the platform couples a person pick to a store:
+
+- `StandardFilterBar` writes `{ reps: ids }` and nothing else when a person is ticked.
+- `emptyStandardFilter()` starts with no store, and the Executive MTD page sets `stores` from nothing
+  — in particular not from the caller's own store pin, which is §COMMCALC-121's defect and was the
+  first thing checked.
+- The ONLY writer of stores-from-a-pick is §CORE-86's Manager control, and that merged the following
+  morning — after the two exports that raised the question.
+
+Run read-only against production (house org, December 2026, `_exec_mtd` in-process):
+
+| filter | stores returned | Total Act | bill pays | acc $ |
+|---|---|---|---|---|
+| that rep ALONE | 509 Nostrand Ave · 1115 Liberty Ave · 3565 Broadway | **30** | 103 | 1,897.49 |
+| that rep **and** 1115 Liberty Ave | 1115 Liberty Ave | **4** | 12 | 92.60 |
+
+So the store was a second, separate pick that had been carried over — the bar keeps a pick until
+Clear — and it hid 26 of that rep's 30 December activations. **A REP IS NOT PINNED TO ONE STORE**:
+three in one month. That is the same fact §COMMCALC-121 settled for a plan's store span, asked here
+of a report's filters, and it is why the pairing cannot be inferred and has to be *shown*.
+
+### §CORE-91.2 The defect the question exposed — one surface earlier than §CORE-85's
+
+§CORE-85 made the exported FILE state what produced it. The SCREEN kept the older blindness: each
+adopting page states a DATE narrowing in plain words (`<ReportShell>`'s range banner, Executive MTD's
+`dr.active` line) while market, store, person and manager sit as COUNTS INSIDE DROPDOWNS. A reader
+can look at four activations, not notice that a store and a person are both ticked, and take the
+figure for the month's work. That is the reading that made two correct exports look like one report
+contradicting itself — met one step earlier, before the file is even written.
+
+**The three states §CORE-85 keeps apart belong to the FILE.** A file is read with no pickers beside
+it, so it must distinguish *these filters* from *none active* from *this surface does not report
+them*. On screen the pickers are right there: the absence of the line and the absence of a tick say
+the same thing in one glance. So an unnarrowed report says **nothing**, rather than carrying a
+permanent "Filters: none" on every untouched screen — a line that is always present is a line
+readers learn to skip, which would cost exactly the attention this section exists to buy.
+
+### §CORE-91.3 One derivation, two renderings
+
+Both frames read **`lib/standard-filters.describeStandardFilters`** — the one home the export footer
+is built from. The screen and the file therefore name the same narrowing *by construction*: a
+dimension added to `StandardFilterValue` reaches both or neither, and neither can drift from the
+other. Only the RENDERING differs, and deliberately:
+
+- **markup in the browser** (a chip per item), because the screen is the browser's own statement
+  about what it is showing;
+- **a bounded sentence server-side** (`app/core/export_scope.sentence`), because a FILE may not
+  assert about itself what only the browser has said (§CORE-85.2).
+
+### §CORE-91.4 Each surface names what it owns
+
+18 pages render `<StandardFilterBar>` **and** `<ReportShell>` over one value. A shell that also named
+the bar's picks would print one narrowing twice on one screen, and a reader who sees
+`Stores: 1115 Liberty Ave` in two places has to work out whether that is one filter or two. So:
+
+| frame | names | does not name |
+|---|---|---|
+| `StandardFilterBar` | period/range · markets · stores · people · manager (by name, empty coverage included) · "showing inactive" | — |
+| `ReportShell` | its own month · its own day range · its own rep/store pickers · each typed clause | the shared bar's pick, which the bar names beside it |
+
+A typed clause is named by its **column, its operator AND its value** — "Amount 100" is three
+different filters depending on which operator was chosen. A clause with no value yet narrows nothing
+and is not named.
+
+**The EXPORTED FILE still carries the union** (`shellScope` = the bar's items ⧺ the shell's own),
+because a file has no bar beside it to read. The screen's half is `ownScope`; the two are built from
+one derivation, never two.
+
+Announced with `role="status"` + `aria-live="polite"`, so the narrowing reaches a screen reader
+rather than only an eye that happens to look up. The shell's own rep and store pickers gained the
+accessible names they had never had (the manager picker already had one) — a control a screen reader
+cannot name is a control a blind reader cannot tell is narrowing their report.
+
+### §CORE-91.5 The lock
+
+`harness_export_states_its_filters.py` **§(i)**, in the same lock as §CORE-85 because it is the same
+claim one surface earlier. The roster of frames that say what narrowed a report is **DERIVED** from
+the accessible name they are announced under — not from a variable name, which a rename would slip
+past — and held **EQUAL** to a named set, so a third narrowing frame cannot appear silently and an
+existing one cannot stop answering. It also asserts each frame dereferences the one home, that the
+shell's own list does NOT re-describe the bar's pick while the payload still sends the union, and
+that an unnarrowed screen stays silent. Proven red four ways by planting: the line removed; the
+wording done locally instead of asked of the one home; the shell repeating the bar's pick; the line
+rendered unconditionally.
+
+Tests: `components/__tests__/StandardFilterBar.says-its-filters.test.tsx` (6) and
+`ReportShell.says-its-filters.test.tsx` (8), all red before the change. No migration, no money, no
+permission change, no new route.
+## §CORE-92 A BOOTSTRAP RUNG IS FOR WHEN THERE IS NOBODY ELSE (access probe, 2026-12-15)
 
 **Read §CORE-90 beside this.** The same day, from the other side: §CORE-90 found that an account
 riding this rung CANNOT ASK the cross-tenant question (everything it reaches in another tenant is
@@ -70060,7 +70182,7 @@ correct by design), and repaired the PROBE so a clean verdict from it is not rep
 measurement. This section repairs the RUNG itself. Neither supersedes the other: one stops the
 control lying, the other stops eight logins holding keys nobody can name.
 
-**§CORE-91.1 — what was found.** The `cross_tenant` persona of the access probe (§CORE-42) ran for
+**§CORE-92.1 — what was found.** The `cross_tenant` persona of the access probe (§CORE-42) ran for
 the first time on 2026-12-15, with an admin login of the house org the owner had just supplied.
 `GET /core/me` reported `super_admin: true` for it; `GET /core/super-admins` did not contain it and
 neither did `GET /core/operator/roster`. `_require_super_admin` reads two rungs via
@@ -70069,7 +70191,7 @@ membership) and `house` (the acting membership is an `admin` of `ORG_ID`). The s
 as a bootstrap — *"so the very first operator is never locked out before the flag is seeded"* — and
 was never made conditional on the flag being unseeded.
 
-**§CORE-91.2 — measured on production, read-only, 2026-12-15.** 8 active `admin` logins in the house
+**§CORE-92.2 — measured on production, read-only, 2026-12-15.** 8 active `admin` logins in the house
 org, each holding every platform capability by this rung. The keys list named 1. The operator
 registry held 1 active record and the legacy list 1 row, so the bootstrap's premise was false twice
 over. The tenant boundary HELD: `tenant_middleware` computes `super_admin` from the column alone, and
@@ -70077,47 +70199,47 @@ as this admin both `?org_id=<other tenant>` and `X-Active-Org: <other tenant>` r
 with no foreign marker in the body. The probe itself reported 543 probes, 0 findings,
 `measured: true` — the first fully measured run in the series.
 
-**§CORE-91.3 — the class.** A rung justified by an ABSENCE must be conditional on that absence, or it
+**§CORE-92.3 — the class.** A rung justified by an ABSENCE must be conditional on that absence, or it
 is a permanent grant wearing a bootstrap's name. And a holder no surface can NAME cannot be revoked:
 the audit surface read one column, so the rung's riders were invisible to the only screen that exists
 to find them.
 
-**§CORE-91.4 — the escalation, code-proved and NOT SENT.** `POST /core/super-admins` is gated by this
+**§CORE-92.4 — the escalation, code-proved and NOT SENT.** `POST /core/super-admins` is gated by this
 rung, so a house-org admin could mint or elevate a true `super_admin`, and that flag the middleware
 DOES honour (`"Super-admin ⇒ no rewrite; the client-supplied org_id is honored"`). Writing one on a
 live tenant is a production write and the probe may not make one, so this is proved from the code and
 the gate, never from an attempt.
 
-**§CORE-91.5 — the one home.** `app/modules/core/operator.house_bootstrap_decision(*,
+**§CORE-92.5 — the one home.** `app/modules/core/operator.house_bootstrap_decision(*,
 legacy_flag_holders, active_registry_operators)` → `{live, why}`. PURE, TOTAL, never raises. Both
 counts are REQUIRED keywords. ★ NO LOCKOUT ★ — a count it cannot believe (None, a string, a float, a
 negative, a bool) is UNKNOWN and KEEPS the rung; only a census it can read, showing authority held by
 a named rung, retires it. `resolve_authority` already carried `house_bootstrap` as a source and is
 handed the subtracted value, so there is still exactly one union decision.
 
-**§CORE-91.6 — the census.** `core/router._platform_authority_census(client)` →
+**§CORE-92.6 — the census.** `core/router._platform_authority_census(client)` →
 `{legacy: int|None, registry: int|None}`. An empty table is a real 0; a read that RAISED is None. An
 operator row's validity is `operator.operator_row_active`, not re-derived. Cached 60 s because `/me`
 asks on every request; the cache can only be 60 s stale, and in neither direction permanently: a
 revoked last holder restores the rung within the TTL, a new holder retires it within the TTL.
 
-**§CORE-91.7 — the surface.** `GET /core/super-admins` returns `super_admins[].rungs`
+**§CORE-92.7 — the surface.** `GET /core/super-admins` returns `super_admins[].rungs`
 (`flag` / `house_bootstrap`) and `bootstrap: {live, why}`, and lists the rung's riders — read from
 `app_users`, not inferred — while it is live. When it has retired the list is the flag holders alone.
 
-**§CORE-91.8 — the sibling.** `commcalc/router._menu_gate_caller` re-derived the shape inline
+**§CORE-92.8 — the sibling.** `commcalc/router._menu_gate_caller` re-derived the shape inline
 (`org_id == ORG_ID and role == 'admin'`), so the nav/tile-layout gate (§14 D1, §38) kept granting a
 retired rung. It dereferences `_platform_admin_rungs` now, over the same membership material it
 already had.
 
-**§CORE-91.9 — locked.** `harness_platform_authority_rungs.py` (34 checks, 6 negative controls):
+**§CORE-92.9 — locked.** `harness_platform_authority_rungs.py` (34 checks, 6 negative controls):
 §A the pure decision, §B the one home subtracts, §C no two-argument call survives, §D the shape lives
-in ONE function (an AST sweep of every `app/` function, which is what found §CORE-91.8), §E the
+in ONE function (an AST sweep of every `app/` function, which is what found §CORE-92.8), §E the
 surface names every holder, §F the census reads a failure as unknown, §G the controls, §H registered.
 `harness_super_admin_toolbox.py` §H2/§H3 pin the call text and were repaired for the new signature —
 reachability, never the expectation.
 
-**§CORE-91.10 — what this changes for a live platform.** The house-org admins who hold platform
+**§CORE-92.10 — what this changes for a live platform.** The house-org admins who hold platform
 authority today by this rung alone stop holding it; the named flag holder and the registry operator
 are untouched, and `DELETE /core/super-admins` still refuses to remove the last one. That is an
 access change to real logins, so it is stated here and in the pull request rather than shipped

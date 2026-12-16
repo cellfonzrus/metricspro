@@ -22176,7 +22176,7 @@ def _menu_gate_caller(authorization, active_org):
     if caller is None:
         raise HTTPException(403, "This login isn't attached to a tenant, so it can't change menu or "
                                  "dashboard layouts. Ask an administrator to add you.")
-    # §CORE-91: the house-org bootstrap rung is ONE fact with ONE home — this gate re-derived its
+    # §CORE-92: the house-org bootstrap rung is ONE fact with ONE home — this gate re-derived its
     # SHAPE inline (house org + role admin) and so kept granting it after the rung had retired.
     # Same membership material as before (this caller's own row); the rung is now subtracted.
     is_super = bool(caller.get("super_admin")) or _platform_admin_rungs([caller], caller, sb())[1]
