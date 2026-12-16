@@ -345,6 +345,7 @@ const REFUSAL_WORDS: Record<string, string> = {
   expense_line_invalid: 'an expense line was incomplete',
   identity_missing: 'no store or no employee name',
   closing_source_not_rep: 'the store takes its closing from the sales feed',
+  store_closed: 'the store is closed and takes no new entry',
 }
 
 function lastTry(g: any) { return g.tries?.[g.tries.length - 1] || {} }

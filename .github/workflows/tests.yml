@@ -1337,6 +1337,17 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_store_market_resolution.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # index §CORE-94 — A CLOSED STORE TAKES NO NEW ENTRY. The proof imports the one home (which
+      # imports §CORE-45's roster_visibility) and the lock imports the module graph, so both run HERE
+      # rather than in the dependency-free carrier-vocab-guard job.
+      - name: harness_store_open_for_entry
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_store_open_for_entry.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_store_open_for_entry_lock
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_store_open_for_entry_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_store_timezone
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
