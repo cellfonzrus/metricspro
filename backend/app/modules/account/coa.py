@@ -1178,6 +1178,16 @@ _EXPENSE_ROUTES = {
 _EXPENSE_PREFIX_ROUTES = (
     ("closing_expense:", ("store_opex", "Store expense")),
 )
+
+# ★ WHICH P&L LINES DRILL DOWN TO THE PEOPLE IN THEM ★ (§STOREOPS-21, owner directive 2026-12-16:
+# *"the salaries should have a brakdown if it is clicked on it"*).
+#
+# DERIVED FROM THE ROUTES ABOVE, never hand-listed: every line this chart books MEASURED LABOUR onto
+# is a line whose figure `storeops/labour_cost` produced and whose parts the §STOREOPS-21 ledger
+# holds. A chart that gains another labour route tomorrow gains the drill with it, and a size
+# assertion over a derived set is what §CORE-10 forbids. The ENGINE stamps the flag and the SCREEN
+# reads it, so no page holds its own idea of which figure is a salary.
+PEOPLE_DRILL_LINES = frozenset(line for line, _label in _EXPENSE_ROUTES.values())
 _DEFAULT_EXPENSE_ROUTE = ("store_opex", "Expense")
 
 # ONLY these source_keys carry the EXACT gross payroll and therefore SUPPRESS the StoreOps

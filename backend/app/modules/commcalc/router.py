@@ -26204,6 +26204,12 @@ def _compute_gp(client, org_id, period, market=""):
                             # P&L reads the same declaration whatever this report's mode is.
                             box_departments=_gp_box_depts,
                             store_active_by_code=_gp_store_active,
+                            # THE ORG'S OWN PAYROLL-ROW VOCABULARY, so the salary share of
+                            # `exp_total` can be named and drilled (§STOREOPS-21). It is the SAME
+                            # resolved answer the salary half of this report already books by —
+                            # handed over rather than re-resolved, and never defaulted to house
+                            # words inside the engine (directive 2026-10-30).
+                            payroll_row_names=_lc_names,
                             # ── THE CHARGEBACK EXPENSE, FROM ITS ONE HOME ──────────────────────
                             # (owner ruling 2026-12-09: *"The gross profit report should read the
                             # same way the other reports read to be on the same page"*.)

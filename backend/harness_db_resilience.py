@@ -2215,6 +2215,14 @@ _all_routes = _flatten_routes(real_app.routes)
 # of `/targets/{period}/summary` and `targets_engine.rate_to_close`). Verified the house way — `git
 # diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly that one addition and
 # nothing removed.
+# 1906 since 2026-12-16 (§STOREOPS-21): +1 route, `GET /account/labour-breakdown` — the salary
+# drill-down. A READ: it writes nothing, derives no money (it asks the PRODUCER of the figure for the
+# per-(store, person) parts it recorded while accumulating it), and it is default-CLOSED behind
+# `require_finance_access(..., keys=(report_gates.SALARY_DRILLDOWN,))`, so it grants no reach anybody
+# had before a role is ticked. Verified the house way, not by arithmetic on the old pin:
+# `git diff origin/main HEAD -- backend/app/ | grep -E '^[+-].*@router\.'` shows exactly that one
+# addition and nothing removed, and the number below was MEASURED by importing app.main on this tree
+# through this file's own `_flatten_routes`.
 # 1909 since 2026-12-15 (§COMMCALC-130): +4 routes, the expected-commission one home —
 # `GET /commcalc/carrier-expected-comp`, `POST /commcalc/carrier-expected-comp`,
 # `DELETE /commcalc/carrier-expected-comp/{row_id}` and
@@ -2224,7 +2232,11 @@ _all_routes = _flatten_routes(real_app.routes)
 # `_flatten_routes`, not got by adding 4 to the old pin, and verified the house way — `git diff
 # origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly those four additions and
 # nothing removed.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1909"))
+# 1910 on this merged tree (§STOREOPS-21 + §COMMCALC-130 both landed): main's +1 and this
+# branch's +4 are all present. MEASURED on the merged tree by importing app.main through this
+# file's own `_flatten_routes` — NOT 1906 + 4 and NOT 1909 + 1, because arithmetic on two pins is
+# how a pin ends up right about a number and wrong about the tree.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1910"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

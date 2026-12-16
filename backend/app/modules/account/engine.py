@@ -115,6 +115,13 @@ def _assemble(inputs, journal_rows, spec, label_map, sections_def, scope, stores
         cs = (inputs.get(key) or {}).get("commission_source")
         if cs:
             row["commission_source"] = cs
+        # ★ WHICH LINES DRILL TO PEOPLE ★ (§STOREOPS-21, owner directive 2026-12-16). THE SERVER
+        # SAYS SO — the page must not guess from a line key which figure is a labour figure, or the
+        # day a tenant's chart gains another one the screen would silently stop offering the drill.
+        # Declared ONCE in `coa.PEOPLE_DRILL_LINES`, which is itself derived from the labour
+        # vocabulary the books already book those lines from.
+        if key in coa.PEOPLE_DRILL_LINES:
+            row["people_drill"] = True
         lines_by_section[section].append(row)
 
     # fold in manual journal entries (match by label to a spec line, else append)

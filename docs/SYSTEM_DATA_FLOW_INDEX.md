@@ -312,6 +312,7 @@ Primary code homes:
 | CORE-89 | **Vendor payables is the company's money, so it asks the company's money permission** | The OWNER's decision of 2026-12-15, answering a card put to him by access-probe run 350: the finance permission he ruled on for the books on 2026-12-13 (§CORE-80) **also covers vendor payables** — gate all 21 operations, admin-only until a role is ticked. **WHAT WAS MEASURED FIRST**, on production the same day: all 21 payables operations — 14 reads, 7 writes — took no `authorization` parameter and carried no `Depends(...)`, and the module shipped **no gate vocabulary at all** (`require_`, `Header(` and `authorization` occur in none of its 16 files; it mounts a bare `APIRouter()`). Its own docstring said *"GETs are open for easy curl verification"* and *"The only mutating endpoint is POST /rebuild"* — the first a decision nobody revisited as the module grew to serve the cash calendar, the forecast and what the carrier owes by date; the second simply stale, there are SEVEN, including the receipt-source and settings rows that decide what money is expected and when. A stranger got 401 and a confined employee 403 on all 14 reads, so the exposed population was the tenant's signed-in NON-confined logins — the population §CORE-80 measured at 24 active non-admin logins across four tenants for the books. ★ **WHY §CORE-80's OWN SWEEP COULD NOT HAVE REACHED IT, and it generalises** ★: that change REPLACED `require_org`, which checks an org id is non-empty and authorizes nobody — and there was no `require_org` here to replace. **A sweep that upgrades a weak gate is blind to a module that has none; look for the ABSENCE, not only for the weak version.** **ONE GATE, NOT 21 CALLS**: `payables/router.py` dereferences `account/report_gates.require_finance_dependency()` on its `APIRouter` — the same mechanism the royalty / cost-centre router already uses, extended rather than copied — so reads, writes and a route written tomorrow all inherit it, and the dependency stands down on a declared-public path (§CORE-70's lockout class; no payables path is public and none is a cron entrypoint, both measured, so it never fires here). **THE CLIENT MIRROR** is `commcalc/_components/FinanceSurfaceGate.tsx`, wrapping Vendor Payables and the Cash Calendar from OUTSIDE their bodies so hook order never changes; it dereferences the shared `FINANCE_GRANTS` + `hasAnyDataGrant` and imports the accounts group's `RestrictedReport` rather than drawing a second lock note, so a key added to finance opens these pages with no edit. **THE PIN DOES NOT MOVE, AND THE LEDGER SAYS WHY**: `route_authority_coverage`'s sweep asks the vocabulary-free question of HANDLER bodies and cannot see a router-level dependency, exactly as `account`'s own remainder says of itself — so payables stays 7/14 rather than being lowered to a figure that sweep did not measure, and the row names the lock that CAN read the fix. **§CORE-88's first real use caught its own author**: the `REASON_REFERENCES` entry written that morning said this row named the ruling as *"the open question itself"*; the owner answered it hours later, the sentence stopped being true, and the staleness check went red on it. Locks: `tests/integration/test_payables_reads_need_a_finance_grant.py` (51, of which 35 were red before the code — route list DERIVED from the router, both directions, every tenant shape, an untickable scope, an unticked grant, an unresolvable caller, and the writes) · `harness_router_gate_dereference.py` §A (the new gate DECLARED, compared both ways) · `harness_finance_read_needs_a_grant.py` (unchanged and still green, so the books' own gate did not move). No migration, no money moved, no schema change. |
 | CORE-90 | **Signing in is not qualifying — the cross-tenant persona needs an admin of a tenant** | The access probe's `cross_tenant` persona (§CORE-42) had reported `skipped` on every run since 2026-11-12. On 2026-12-15 its credentials were configured at last and it ran, and the run reported `measured: True` for the first time in the probe's history — on a question the account cannot ask. The account is a full admin of the HOUSE org, and `/api/v1/core/me` answers `user.super_admin: true` for it, because the server's own gate counts a house-org admin as platform authority by the bootstrap rung (`core/router._platform_admin_rungs`, §38.6). Reproduced by hand: `GET /api/v1/core/export-event`, a super-admin-only read, answered that account **200** while a confined rep got **403**. Anything a platform admin reaches in another tenant is correct by design, and anything it is refused is a lockout rather than a boundary — so a clean cross-tenant verdict from it is a FALSE REASSURANCE. The §CORE-53 class in a new direction: there an empty marker set read as clean, here HOLDING A CREDENTIAL read as having asked. Two halves to the fix, because `coverage` had its own copy of the mistake: the standing is now asked of the server's own identity payload before a single request is sent on that persona's behalf, and a persona that SENT nothing no longer reads as having run. The tenant boundary itself held under test: as that admin, a typed `?org_id=` and a foreign `x-active-org` both returned the byte-identical store list. |
 | CORE-91 | **A narrowed report says so on the screen, not only in the exported file** | OWNER ASK 2026-12-15, following his own question of the same afternoon: *"doe sit mean that selecting kashif automatically selected his home store, if that is case then it should not be"*. ★ **IT DID NOT, AND MEASURING SAID SO** ★ — nothing couples a rep pick to a store (`StandardFilterBar` writes only `{ reps }`, `emptyStandardFilter()` starts with no store, and the only writer of stores-from-a-pick is §CORE-86's Manager control, merged the following morning). The store was a SECOND, SEPARATE pick carried over, and it genuinely narrowed: run read-only against production, that rep ALONE reads **30 activations across three stores** (509 Nostrand Ave · 1115 Liberty Ave · 3565 Broadway) where the rep AND the store read **4**. **A rep is not pinned to one store** — the same fact §COMMCALC-121 settled for a plan's store span, asked here of a report's filters. **THE DEFECT THE QUESTION EXPOSED** is one surface earlier than §CORE-85's: the exported FILE now states what produced it, while the SCREEN stated only a DATE narrowing in words and left market, store, person and manager as counts inside dropdowns — so a reader can look at four activations, not notice two pickers are ticked, and take the figure for the month's. **The three states §CORE-85 keeps apart belong to the file**, where a reader has no pickers beside them; on screen the absence of the line and the absence of a tick say the same thing in one glance, so an unnarrowed report says nothing rather than carrying a permanent "Filters: none" that teaches readers to skip the one line that matters. **NOTHING IS RE-DERIVED**: both frames read `describeStandardFilters`, the one home the export footer is built from, so the screen and the file name the same narrowing by construction and a dimension added to the value shape reaches both or neither — only the RENDERING differs (markup in the browser, a bounded sentence server-side, because a file may not assert about itself what only the browser has said). **EACH SURFACE NAMES WHAT IT OWNS**: 18 pages render `<StandardFilterBar>` AND `<ReportShell>` over one value, so the shell names only its own month, day range, pickers and typed clauses (a clause by its column, its operator AND its value — "Amount 100" is three filters depending on the operator) while the FILE still carries the union, having no bar beside it to read. Announced with `role="status"` + `aria-live`, and the shell's own rep/store pickers gained the accessible names they never had. Locked by `harness_export_states_its_filters.py` §(i) — the roster of frames is DERIVED from the accessible name and held EQUAL to a named set, so a third narrowing frame cannot appear silently — proven red four ways. Tests: 14, red before the change. No migration, no money, no permission, no new route. |
+| STOREOPS-21 | **A salary figure names the people in it, and only a granted reader may open it** | OWNER 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows 6884 … the salaries should have a brakdown if it is clicked on it to get the full details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the loest level, only admin can drill down, the others do not even have the option to click so they feel they are missing out - it shoulud not give them a message that they are not allowed - gate them out as defualt but add option in roles to change"*. "What makes up this store's salary", who may ask it, and the two facts the figure was hiding — hours costed at nothing, and a store no manager covers. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
 | CORE-42 | **A gate proved in-process is a claim, not a measurement** | "create a testng agent who deciatedly is checking the data leakage, unwanted access to modules even if theya re gated like the case of manan and we discovered by accident, c annot have an accident of this sort, put it on schdule and one module at a time from the front end as though somebnbody was trying to hack in to the system". Every access control here is proved by a harness that imports the handler — which catches a wrong rule and not a right rule that was never reached. Who asks the DEPLOYED platform what it actually answers an unprivileged outsider, one module at a time, and what stops that probe from writing to production or from reporting a pass on a question it never asked? |
@@ -7454,6 +7455,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 ## 16. Cross-reference: by TABLE
 
+- `storeops.shifts` / `storeops.timelog` / `storeops.manual_hours` / `storeops.employees` — these four are what a SALARY drill row names as its provenance (§STOREOPS-21): the schedule, the time clock, a hand-typed correction and the roster row the pay rate was read from. No table is guessed — a basis word the producer did not give yields a row with no evidence origin rather than a claim nothing checked, and `employees` carries the note when the roster holds no usable rate at all.
 - `commcalc/carrier_expected_comp.py` (2026-12-15, PURE apart from one `client` argument, mig `1165`) — THE one home for *"what should the carrier pay US"*. `resolve` / `rate_value` / `candidates` are the ONLY implementation of which declared rate applies, keyed org x carrier x product x payment component x effective date; `adapt_legacy_rows` reads a `commcalc.comp_rates` row as the (carrier NULL, product NULL) row it always was, so the unkeyed card is dereferenced rather than duplicated or migrated; `fetch_rows` is the ONE read and declares the precedence in words (the keyed home where the org has declared anything in it, the legacy card otherwise) and falls back when mig 1165 is unapplied. NULL means ANY on all three dimensions — the semantics `comp_rates.plan_category` already had, which is why 780 replayed cells come back identical. `products_for` takes the org's availability rows as a REQUIRED argument with NO house default and returns `NOTHING_DECLARED` in words for an org x carrier that has declared nothing (owner directive 2026-10-30); `catalog_for` composes the platform pick-list with the org's own rows, the org's winning. Carries `rate_type` and `duration_months` on every resolution — DECLARED and, for now, read by nobody (§COMMCALC-130 reports that rather than moving money). Read by `discrepancy_engine._get_rate` and the four `/commcalc/carrier-expected-comp*` endpoints. Lock: `harness_carrier_expected_comp.py` (45) (§COMMCALC-130).
 - `commcalc.carrier_expected_comp` (mig `1165`) — THE keyed rate card: one row per (`org_id`, `carrier_id`, `product_key`, `component_key`, `plan_category`, `effective_date`), unique with `NULLS NOT DISTINCT` so "any carrier / any product / any category" is ONE row. `component_key` is the carrier's own statement word and never a platform enum, for the reason `carrier_category_map.raw_category` is not one. The pair it REFUSES to hold is the pair the legacy card contains (two same-date rows for one component with different values), which is why the optional backfill asks for a decision instead of making one. `grant … to service_role` in the same file. Read ONLY through `commcalc/carrier_expected_comp.py` (§COMMCALC-130).
 - `commcalc.carrier_product_availability` (mig `1165`) — WHICH PRODUCTS A CARRIER ACTUALLY HAS, per (`org_id`, `carrier_id`, `product_key`). **Seeded for nobody and there is no house default behind it, ever** — a product mix is a tenant's own statement about its own carrier (owner directive 2026-10-30). Three distinct states: available, a declared `is_available = false` (considered and does not have it), and NO ROW (nobody has said either way, which every surface reports in words). `grant … to service_role` in the same file (§COMMCALC-130).
@@ -7783,6 +7785,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 ## 17. Cross-reference: by ENDPOINT (high-value)
 
 
+- `GET /account/labour-breakdown?period=&store=` — ★ **WHAT MAKES UP THIS SALARY FIGURE** ★ (§STOREOPS-21): one row per PERSON behind a store's labour cost — their hours, their pay rate, which relation answered for those hours (the time clock / a typed correction / the schedule / a derived salary), and what they cost this store. ONE endpoint for all three surfaces (the P&L's wages line, the Gross Profit report's `of which Salary` column, the finance hub's line drill). It RE-DERIVES NOTHING: `labour_cost.per_store_parts` asks `GET /storeops/payroll-by-store` for the additions it already made (§STOREOPS-21's ledger), so the rows and the figure cannot drift. Serves the house `drilldown` panel (§CORE-17), `foots` (a disagreement is STATED), `unpriced` (hours in the figure that were costed at nothing, with the people named and NO dollar assumed) and `store_codes` (every spelling of the one physical store). Gated by `report_gates.SALARY_DRILLDOWN` — default-closed, admin-only, its own key: holding `finance_statements` does not open it.
 - `GET /commcalc/carrier-expected-comp` — WHAT EACH CARRIER SHOULD PAY US, per product and payment component, with the org's carriers, its product pick-list, WHICH PRODUCTS EACH CARRIER IS DECLARED TO HAVE and the declared rates in one payload. **Reachable by EVERY tenant** — module-gated only, unlike the carrier-gated rate-card tab it supersedes. Resolves through `carrier_expected_comp.fetch_rows`, the same one home `discrepancy_engine` dereferences, so the screen cannot disagree with the engine about what a carrier owes, and it NAMES the store that answered (`store` / `store_label`) because a run priced from the legacy unkeyed card and one priced from keyed declarations are two different statements. A carrier with nothing declared is returned with an EMPTY product list and a notice in words, never another tenant's product mix. Standard filters, grouping, export and Send bar are `ReportShell`'s. Read-only (§COMMCALC-130).
 - `POST /commcalc/carrier-expected-comp` · `DELETE /commcalc/carrier-expected-comp/{row_id}` · `PUT /commcalc/carrier-expected-comp/availability` — declare, withdraw, and declare which products a carrier has. Org-scoped on every leg, actor-stamped through `_caller_uid` (§19.34). A rate with no `component_key`, no `value` or **no `effective_date`** is refused by name (a rate is a dated declaration — §COMMCALC-109), and **a rate for a product the carrier is not declared to have is refused with the reason** rather than stored to match nothing, because a declaration that can never match is how a tenant comes to believe a claim is priced when it is not (§COMMCALC-130).
 
@@ -8200,6 +8203,8 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 
 | metric | basis | where it is decided |
 | --- | --- | --- |
+| **Which PEOPLE make up this store's salary figure, and does the list add up to it?** | the per-(store, person) contributions the ONE producer recorded AS IT BUILT the figure — never a second read of the shifts, punches, corrections, lunch deductions and salary override | `storeops/labour_parts` (the ledger, §STOREOPS-21), written by `GET /storeops/payroll-by-store`, read through `labour_cost.per_store_parts`, served by `GET /account/labour-breakdown`. `foots()` is the verdict and it is PUBLISHED, because a drill-down that silently explains less than its figure is worse than none. |
+| **How much of a labour figure rests on hours nobody can price?** | hours worked by a person for whom the roster holds neither a positive rate nor a usable salary amount — counted in the hours, costed at ZERO in the money, and therefore UNDERSTATING the figure | `payroll_salary.has_usable_pay` is the one test; `labour_parts.unpriced_summary` publishes the hours, the stores and the people and derives NO dollar (§STOREOPS-21.3). Live Nov 2026: 1,113.84 h at LuxeLink, 342.44 h at Cellfonz R Us. |
 | **What is this carrier supposed to pay us for this product, on this date?** | the DECLARED rate whose carrier, product and plan category each match or are NULL ("any"), with the LATEST effective date on or before the as-of date — and a tie on that date resolved to the first row the store returned, exactly as the retired reader resolved it | `commcalc/carrier_expected_comp.resolve` / `.rate_value` — THE one home, returning the value WITH the row, the store and the `rate_type` / `duration_months` the declaration carried. **None, never 0.00**: a rate nobody declared cannot size a claim, and a zero there reads as "the carrier owes nothing" (§COMMCALC-22's defect at the rate grain). An as-of date is REQUIRED (§COMMCALC-109). The legacy unkeyed card is adapted into the same shape rather than resolved a second way, and 780 replayed cells over the live rows prove no figure moves. Lock: `harness_carrier_expected_comp.py` (§COMMCALC-130) |
 | **What did THIS SOLD LINE earn, and is that figure being split across the months or paid twice?** | the dollars the PLAN engine itself deferred for that line, scaled by the rep's own tier multiplier — never a second calculation | `commcalc/plan_line_earned.earned_index` reads `commission_engine.preview(detail=True)`'s own per-line `would_have_paid` and per-rep `tier_multiplier`; `earned_for_chain` sums the chain's own lines. The plan engine SUPPRESSES those lines at activation (pay-gate code `deferred_installments`), so 50% in month 1 + 50% in month 3 pays the sale ONCE. A chain the plan engine deferred nothing for is `earned_unresolved` and pays NOTHING — a percentage of an unknown number is unknown, not zero. Refused by name: a flat once-per-rep bonus, a rule priced by its own ratio band, a non-qualifying rule. Lock: `harness_pct_earned_installments.py` (§COMMCALC-91) |
 | **How many units of a declared thing did this rep do this month, for a per-unit spiff?** | the record the SPIFF names, in order, and the first that can ANSWER — `name:` / `product:` are the store's own sales report, `metric:` is what the rep declared at closing. Never the sum of two, and never the second record where the first answered ZERO | `commcalc/spiff_units.units_for` — THE one home, returning the units WITH the record that gave them, so no caller can show one without the other. A record falls through only when it has NO OPINION (the report holds no row for that person; the tenant does not declare the category) — an answer of zero IS an answer and stops the ladder. Nothing answered is `record: 'none'`, `answered: false` and a reason, never a silent $0.00. An undeclared spiff resolves to `name:<its own name>`, the identical legacy count. Lock: `harness_spiff_units.py` (§COMMCALC-125) |
@@ -28483,6 +28488,7 @@ status word rather than a blank that reads as nil.
 | CORE-89 | core, payables, account |
 | CORE-90 | core |
 | CORE-91 | core, commcalc |
+| STOREOPS-21 | storeops, account, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -70440,6 +70446,8 @@ report filed by month it selects WHICH stored report is compared, so the days ca
 active filter in every mode, and Clear removes the days while keeping the month. The other two modes
 are byte-identical; no adopter migrates.
 
+**CODE** — `backend/app/modules/account/ma_store_pnl.py` (`account_display_label`, `account_display_options`, `load_account_display_options`, beside the `canonical_store_index` they read) · `backend/app/modules/commcalc/ma_overview.py` (`parse_day_window`, `rows_in_window`, `withhold_window_delta`, `accounts_in_markets`, `bound_nothing`, `_window_query`, `_account_options`, and `compute`/`load_cube`/`load_account_profile` threading the window) · `backend/app/modules/commcalc/router.py` (`_ma_overview_account_filter`, `GET /commcalc/ma-overview-recon` and its `/drill`, and `ma_commission_summary` rewired off its inline fold) · `frontend/src/lib/standard-filters.ts`, `frontend/src/components/StandardFilterBar.tsx` and `frontend/src/app/(platform)/commcalc/ma-overview-recon/page.tsx`.
+
 **LOCKS** — `tests/unit/test_processor_account_is_named_by_its_store.py` (19), whose two halves were
 each **proven red by hand** against an un-wired caller and a re-introduced `account_name or` fold, and
 which reads each caller's OWN function body via AST rather than asking whether the module mentions a
@@ -70449,3 +70457,113 @@ pass while un-wired*); `tests/unit/test_a_day_window_is_not_the_month_the_report
 over THREE tenants** with their own accounts, store spellings and markets, including that no tenant's
 store names reach another's picker; `frontend/src/components/__tests__/StandardFilterBar.monthrange.test.tsx`
 (6). No migration, no money moved, no schema change.
+
+---
+
+## §STOREOPS-21 A SALARY FIGURE NAMES THE PEOPLE IN IT, AND ONLY A GRANTED READER MAY OPEN IT (owner directive 2026-12-16)
+
+OWNER, verbatim: *"what is the break up of the salary for liconln heights for november, it shows 6884,
+, the salaries should have a brakdown if it is clicked on it to get the full details what is making up
+those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the
+loest level, only admin can drill down, the others do not even have the option to click so they feel
+they are missing out - it shoulud not give them a message that they are not allowed - gate them out as
+defualt but add option in roles to change"*, then, measuring the first answer: *"check for all stores
+if they include the dm and regioanl magaers salary in their expenses, also why ny market is not
+capturing the salaries for all employees some stores are showing less some are more like qv is 9084
+and lefferets is 2752 … we need accurate accounting for stors"*.
+
+### §STOREOPS-21.1 THE ANSWER HE ASKED FOR, MEASURED FIRST
+
+`Chicago heights` (639 W Lincoln Hwy), LuxeLink, **November 2026: $6,884.00 over 243.01 hours, five
+people** — Nathalie Mendoza $3,708.79 (174.58 h, 165.08 of them clocked), Cartos Vega $1,864.77
+(68.43 h), and **$1,310.44 of three market managers' salary** (Brenda Romero $510.99, Luis Martinez
+$478.02, Jose Utrera $321.43) divided over the stores they cover (§STOREOPS-11). Both store staff are
+SALARIED, so their dollars are a derived salary share and not hours × rate, which is why the figure
+cannot be checked by multiplying anything on screen — the whole reason the drill-down was asked for.
+
+### §STOREOPS-21.2 THE CLASS — A FIGURE THAT FORGOT WHAT IT WAS MADE OF
+
+`GET /storeops/payroll-by-store` is the ONE producer of per-store labour cost (§STOREOPS-10) and every
+money surface reads it through `storeops/labour_cost`. It accumulated one dollar per store across
+seven legs — the schedule, the time clock, a typed correction, an inactive employee's real activity,
+the lunch deduction, the salary override, a manager's covered-store split — **and kept no record of
+whose pay each addition was.**
+
+A drill-down could have re-read all seven. ***THAT IS THE SIBLING DERIVATION THE INDEX RULES
+FORBID***: two paths answering "whose pay is in this figure", and the day one of them learns a rule
+the other does not, the rows stop adding up to the figure they explain. §ACCOUNT-03 already cost this
+platform exactly that, in the same subject.
+
+**SO THERE IS NO SECOND DERIVATION.** `storeops/labour_parts` is a LEDGER the producer writes at the
+same statements that move the figure. ***The rows a reader sees ARE the additions the figure was made
+of***, and `foots()` publishes the verdict rather than asserting it — measured live on 23 LuxeLink
+stores, every one footing to the cent.
+
+### §STOREOPS-21.3 WHAT THE FIGURE WAS HIDING, FOUND BY THE LEDGER ON ITS FIRST RUN
+
+1. ★ **HOURS COSTED AT NOTHING** ★. A person the roster holds no rate and no salary for has their
+   hours counted and multiplied by zero, so the store reads cheap. Live November 2026: **1,113.84
+   LuxeLink hours** (Graham 188.25 of 188.25, Nostrand 237.58 of 304.11, Third Ave 173.35 of 190.83)
+   and **342.44 at Cellfonz R Us** across ten stores. `payroll_salary.has_usable_pay` is the ONE test
+   of priceability; `labour_parts.unpriced_summary` publishes the hours, the stores and the people,
+   and ***derives no dollar, because the dollar is precisely what is not known*** — a guessed rate
+   turns a visible gap into an invisible error.
+2. **A STORE NO MANAGER COVERS CARRIES NONE OF THEIR SALARY.** LuxeLink: 20 of 23 stores carry a
+   share, `3738 26TH STREET` / `Ave U` / `Narragansett` none. Cellfonz R Us: **no DM salary reaches
+   any store** (the covered record says $1/year). NY LOGISTICS: **$8,571.42 booked under no store at
+   all**, no coverage assigned. ***REPORTED, NEVER CODED AROUND*** — runbook
+   `/mnt/project-files/salary-gaps-2026-12-16/` (three sheets + how to apply), the owner's to approve.
+
+And the two stores the owner compared were not comparable: **QV's $9,084.34 is $8,678.58 of manager
+salary over ~$406 of its own staff**, while Lefferts' $2,752.24 is mostly unpriced staff. *A figure
+can be wrong in two opposite directions at once and look merely inconsistent.*
+
+### §STOREOPS-21.4 THE DUPLICATE CHECK (build gate)
+
+| the question | the home that already answered it | reused? |
+|---|---|---|
+| what did this store's labour cost | `storeops/labour_cost` → `GET /storeops/payroll-by-store` (§STOREOPS-10) | **yes — the parts come from that producer, not a second read** |
+| how is a drill-down SHAPED and rendered | `core/report_drilldown.panel` + `DrillDownPanel.tsx` (§CORE-17) | **yes — a 74th shape with its own tie-out was the alternative** |
+| which expense rows are payroll | `commcalc/labour_vocabulary.resolve` (§4e) | **yes — handed to `calc_gp_report` as a REQUIRED argument, never defaulted to house words (2026-10-30)** |
+| which spellings are one physical store | `account/coa.store_code_to_address` + `_norm_store` (§64 / §CORE-87) | **yes — the P&L's address space and the GP report's code space resolve through it** |
+| does a role hold a default-closed grant | `app/core/data_grant.holds` (§CORE-83) | **yes — `report_gates.SALARY_DRILLDOWN` dereferences it and reads no scope** |
+| this pay belongs to no store | `labour_cost.is_unattributed` | **yes — the ledger's store key dereferences it** |
+| who may see pay on a payroll surface | `storeops/pay_visibility` | untouched — this is a FINANCE drill with its own key |
+
+### §STOREOPS-21.5 WHAT SHIPPED
+
+- **`app/modules/storeops/labour_parts.py`** — the one home: `add` / `replace_amount` / `drop_store` /
+  `totals` / `foots` / `rows_for_store` / `rows_for_stores` / `all_rows` / `unpriced_summary`. Pure,
+  stdlib only, DB-free. Rounds ONCE at the total (§ACCOUNT-09). A contribution of nothing is not a part.
+- **`GET /storeops/payroll-by-store`** keeps the ledger as it accumulates. `with_parts` is a
+  FUNCTION-level argument the HTTP route never passes, so that endpoint's payload is unchanged and the
+  per-person money travels only to the in-process reader that has passed its own gate. The ledger
+  NARROWS with a caller's keyset.
+- **`payroll_salary.apply_to_by_store(..., parts=)`** moves the parts when the salary override replaces
+  a salaried person's hourly dollars — the figure and its parts never diverge.
+- **`labour_cost.per_store_parts`** — the same door, asked for the parts as well.
+- **`GET /account/labour-breakdown?period=&store=`** — ONE endpoint for all three surfaces. Accepts
+  either period spelling through `account/_period` and REFUSES a month with no year by name (§CORE-66).
+  Serves `rows`, the house `drilldown` panel, `figure`, `foots`, `unpriced`, `store_codes`, `measured`.
+- **`report_gates.SALARY_DRILLDOWN`** — its own default-closed, admin-only key, registered in
+  `rbac.ts` `DATA_GRANTS` so it is TICKABLE (§CORE-48 — a key closed with no way to grant it locks
+  everyone out for good). `FIGURE_GRANTS` / `FINANCE_PAGE_GRANTS` partition `REPORT_LABELS`, derived,
+  so ***a gate on a FIGURE opens no PAGE***: holding the books does not open a colleague's pay, and
+  holding the drill does not open the books.
+- **`frontend/src/components/SalaryDrillLink.tsx`** — the one affordance, mounted by the P&L, the
+  Gross Profit report and the finance hub. ★ **For an ungranted reader it renders its children and
+  NOTHING ELSE** ★ — no button, no padlock, no tooltip, no refusal message. That is the directive's
+  actual requirement: *a refusal they can see is the thing he asked us not to build.*
+- **`coa.PEOPLE_DRILL_LINES`** (derived from `_EXPENSE_ROUTES`) + `engine` stamping `people_drill` —
+  ***the SERVER says which figures drill***, so no page holds its own idea of which line is a salary.
+- **Gross Profit report:** `salary_total` per store row and on the totals — the labour share of
+  `exp_total`, folded by the SAME `expenses_effective.totals_by_store`. Offering the drill on
+  `−Expenses` would explain the salary part and call it the whole. **NULL, never 0.00**, when the org
+  has declared no payroll vocabulary.
+
+**Locked:** `harness_salary_parts_one_home.py` — **45 checks, 4 negative controls**, §B deriving the
+producer's own money statements so *a future pay rule that moves a figure without recording its part
+fails the build*. **Tests:** `tests/unit/test_a_salary_figure_names_its_people.py` (11),
+`tests/integration/test_a_salary_figure_drills_to_its_people.py` (15, two tenant key-space shapes and
+a tenant that declared nothing), `frontend/src/lib/__tests__/salary-drill-affordance.test.ts` (6) —
+every one red before the code. No migration, no schema change, no money moved.

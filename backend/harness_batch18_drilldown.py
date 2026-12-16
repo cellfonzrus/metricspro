@@ -333,8 +333,17 @@ check("B17 the declared tile list is the PAGE's own tile list — read out of th
       True)
 GP_PAGE = read("frontend/src/app/(platform)/commcalc/gp/page.tsx")
 _page_keys = re.findall(r"\{ label: '[^']+', key: '([a-z_0-9]+)'", GP_PAGE)
-check("B17b and they agree exactly, in order",
-      tuple(_page_keys) == tuple(dd.GP_TILE_COLUMNS), str(_page_keys))
+# A TILE MAY BE DRILLED BY ANOTHER MECHANISM, BUT IT MAY NOT GO UNDECLARED (§STOREOPS-21): the
+# page's list is compared against this catalogue's columns PLUS the tiles the same home declares it
+# deliberately does not serve, so adding a tile to the page still fails the build unless somebody
+# says in that home which drill answers for it.
+check("B17b and they agree exactly, in order — every page tile is either served by this catalogue "
+      "or declared as drilled elsewhere, in the same home",
+      tuple(k for k in _page_keys if k not in dd.GP_TILES_DRILLED_ELSEWHERE)
+      == tuple(dd.GP_TILE_COLUMNS)
+      and set(dd.GP_TILES_DRILLED_ELSEWHERE) <= set(_page_keys)
+      and not set(dd.GP_TILES_DRILLED_ELSEWHERE) & set(dd.GP_TILE_COLUMNS),
+      str(_page_keys))
 #: The sentence the carrier panels add when the §66 allowlist says part of this period's money
 #: was PLACED by a keyword rule rather than by a declaration. Asserted by the words the reader
 #: actually sees, so a reworded note cannot leave this lock passing over copy that no longer says it.

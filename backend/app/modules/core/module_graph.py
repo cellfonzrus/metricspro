@@ -201,6 +201,10 @@ FACTS: dict[str, dict] = {
                   'harness_batch25_drilldown.py'),
         # SNAPSHOT — written BY HAND (§50: `--bless` silently deleted 11 of 12 facts on 2026-10-04).
         "callers": {
+            # §STOREOPS-21 (2026-12-16): the salary drill-down's panel. `account/router._salary_panel`
+            # builds the HOUSE panel shape rather than a second one, so a figure's people render in
+            # the same renderer every other drill-down uses.
+            'app/modules/account/router.py': ('_rd',),
             'app/modules/account/device_billing_drilldown.py': ('report_drilldown',),
             'app/modules/account/inventory_value_drilldown.py': ('report_drilldown',),
             'app/modules/account/liabilities_drilldown.py': ('report_drilldown',),
