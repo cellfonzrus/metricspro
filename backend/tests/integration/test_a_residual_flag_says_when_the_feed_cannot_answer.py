@@ -105,12 +105,18 @@ def test_the_per_number_tenant_gets_both_verdicts_from_its_own_feed(client):
     assert meta["residual_rows"] == 13 and meta["truncated"] is False
 
 
-def test_the_finding_carries_the_store_and_the_rep_the_feed_named(client):
-    found, _shape, _s, _m = _findings(client, PER_NUMBER_TENANT)
+def test_the_finding_carries_the_rep_and_reaches_a_store_through_the_one_home(client):
+    """The residual feed carries no store STRING, so the door behind the number is the only route to
+    a district manager's board — and `flag_store_resolver` is the one home that walks it (it also
+    refuses a number seen at two doors, which is why the raw door rows are handed to it unreduced)."""
+    found, _shape, _s, meta = _findings(client, PER_NUMBER_TENANT)
     f = found["5550001"]
-    assert f["store_code"] == "B-1115" and f["epay_salesperson"] == "tarora"
-    assert f["source"] == RG.SOURCE
+    assert f["epay_salesperson"] == "tarora" and f["source"] == RG.SOURCE
     assert f["period"] == PERIOD and f["period_month"] == 12 and f["period_year"] == 2026
+    from app.modules.commcalc import flag_store_resolver as FSR
+    FSR.invalidate(PER_NUMBER_TENANT)
+    FSR.stamp_flags(client, PER_NUMBER_TENANT, [f], mi_rows=meta["door_rows"])
+    assert f["store_code"] == "B-1115"
 
 
 def test_only_a_first_month_payment_counts_as_the_activation_commission(client):

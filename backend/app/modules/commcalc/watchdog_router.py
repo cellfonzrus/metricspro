@@ -113,7 +113,8 @@ def _month_year(period: str):
 # RULE TWO: nothing here names a carrier, tenant or product. WHICH table holds the live feed comes
 # from `data_lineage_registry`; WHICH month-of-life a commission label states comes from
 # `commission_ledger.month_leg_of` (the one home, locked by harness_ma_income_one_home_guard.py);
-# WHICH door owns a line comes from `portout_flags._sf_to_code`. This builder derives none of them.
+# WHICH store_code a dealer door is comes from `flag_store_resolver` (it is handed the door rows and
+# refuses ambiguity itself). This builder derives none of them.
 #: Page size for the residual history. NOT a ceiling: `core/feed_read.read_all` keeps asking until a
 #: short page says there are no more, so the row count is a property of the DATA (§19.48's class).
 _RESIDUAL_PAGE = 20000
@@ -164,7 +165,6 @@ def _residual_gap_inputs(client, org_id: str, period: str) -> tuple:
     """
     from app.modules.commcalc import data_lineage_registry as _lineage
     from app.modules.commcalc import commission_ledger as _ledger
-    from app.modules.commcalc import portout_flags as _po
     from app.modules.commcalc import residual_gap as _rg
 
     shape = _residual_evidence_shape(client, org_id)
@@ -208,11 +208,6 @@ def _residual_gap_inputs(client, org_id: str, period: str) -> tuple:
         if ym > 9999 and (a["period"] is None or ym < a["period"]):
             a["period"] = ym
 
-    sf_to_code = _po._sf_to_code(
-        (client.schema("commcalc").table("store_mapping")
-         .select("salesforce_id,store_code,store_address")
-         .eq("org_id", org_id).limit(20000).execute().data) or [])
-
     by_num: dict = {}
     latest = None
     for r in mi_rows:
@@ -228,7 +223,7 @@ def _residual_gap_inputs(client, org_id: str, period: str) -> tuple:
         latest = ym if latest is None else max(latest, ym)
         e = by_num.setdefault(num, {
             "mdn": num, "imei": "", "subscriber_id": "", "customer_plan": "", "rep": "",
-            "store_code": None, "store_address": "",
+            "store_address": "",
             "residual_months": set(), "residual_paid": 0.0,
             "end_dated": False, "status": "", "last_seen": None, "first_seen": None,
             "_status_ym": None,
@@ -248,7 +243,13 @@ def _residual_gap_inputs(client, org_id: str, period: str) -> tuple:
             e["subscriber_id"] = _s(r.get("subscriber_id"))
             e["customer_plan"] = _s(r.get("customer_plan"))
             e["rep"] = _s(r.get("rep_username"))
-            e["store_code"] = sf_to_code.get(_s(r.get("salesforce_id")).upper()) or e["store_code"]
+
+    # THE DOOR ROWS the one home resolves a flag's store code from. Carried, not resolved here:
+    # `flag_store_resolver` is the platform's one answer to "which store_code is this dealer door",
+    # and it REFUSES a number seen at two doors in one pull rather than picking a winner. A private
+    # `salesforce_id -> store` join here would be the second copy §7a's F7 guard forbids.
+    meta["door_rows"] = [{"phone_number": r.get("phone_number"),
+                          "salesforce_id": r.get("salesforce_id")} for r in mi_rows]
 
     lines = []
     for num, e in by_num.items():
@@ -905,9 +906,13 @@ def _run_for_org(client, org_id: str, *, period: str = "", lookback_days: int = 
             rg_flags, rg_summary = _rg.assess(
                 lines, params=rparams, live_statuses=live_statuses, shape=shape)
             try:
-                flag_store_resolver.stamp_flags(client, org_id, rg_flags)
+                # The MI door fallback is the one home's own path: these findings carry no store
+                # STRING (the residual feed has none), so the door behind the number is the only
+                # route to a district manager's board.
+                flag_store_resolver.stamp_flags(client, org_id, rg_flags,
+                                                mi_rows=rmeta.get("door_rows"))
             except Exception as e:
-                print(f"WARN residual-gap store_code unresolved, door code kept: {e}")
+                print(f"WARN residual-gap store_code unresolved, flags stay unrouted: {e}")
             out["residual_gap"] = flag_persist.sync(
                 client, org_id, rg_flags, periods=_pvariants(p), sources=[_rg.SOURCE],
                 reason="the carrier paid a residual on the line, or the line is no longer live")
