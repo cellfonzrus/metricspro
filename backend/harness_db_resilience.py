@@ -2215,7 +2215,16 @@ _all_routes = _flatten_routes(real_app.routes)
 # of `/targets/{period}/summary` and `targets_engine.rate_to_close`). Verified the house way — `git
 # diff origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly that one addition and
 # nothing removed.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1905"))
+# 1909 since 2026-12-15 (§COMMCALC-127): +4 routes, the expected-commission one home —
+# `GET /commcalc/carrier-expected-comp`, `POST /commcalc/carrier-expected-comp`,
+# `DELETE /commcalc/carrier-expected-comp/{row_id}` and
+# `PUT /commcalc/carrier-expected-comp/availability`. All four are `require_org`-gated like every
+# other commcalc route; the GET is read-only and the three writes touch only this org's own
+# declarations. MEASURED on this tree by importing app.main through this file's own
+# `_flatten_routes`, not got by adding 4 to the old pin, and verified the house way — `git diff
+# origin/main -- backend/ | grep -E '^[+-].*@router\.'` shows exactly those four additions and
+# nothing removed.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1909"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

@@ -903,6 +903,8 @@ on:
       - "backend/harness_achievement_bonus.py"
       - "backend/harness_spiff_units.py"
       - "backend/app/modules/commcalc/spiff_units.py"
+      - "backend/harness_carrier_expected_comp.py"
+      - "backend/app/modules/commcalc/carrier_expected_comp.py"
       - "backend/harness_dlar_vs_platform.py"
       - "backend/harness_portal_cell.py"
       - "backend/app/modules/commcalc/portal_cell.py"
@@ -2695,6 +2697,9 @@ jobs:
       - name: Run the per-unit-spiff record lock (a per-unit spiff declares WHICH RECORD counts its units and the first record that can ANSWER wins outright, never the sum of two; an answer of zero IS an answer, so a rep the sales report knows who sold none is paid nothing and the ladder stops; a record falls through only when it has no opinion, and nothing answering pays nothing and is reported as not measured rather than as a measured zero; a spiff that declares no source counts byte-identically to the old loop, which is reproduced as the oracle; no product, plan, carrier or tenant word appears in the one home — owner ask 2026-12-14, index §COMMCALC-125)
         working-directory: backend
         run: python3 harness_spiff_units.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the expected-commission one-home lock (what the carrier should pay us has ONE declared home, keyed per org x carrier x product x payment component x effective date; the 20 live rows of the unkeyed card this supersedes are replayed through both the retired semantics and the new resolver over 780 cells and every cell is IDENTICAL, so no figure moves; the other tenant's dead row stays dead and is reported rather than revived; the engine keeps no candidate filter of its own and no second module reads the legacy card; which products a carrier has is the org's own declaration with no house default behind it, and nothing declared is said in words — owner ask 2026-12-15, index §COMMCALC-127)
+        working-directory: backend
+        run: python3 harness_carrier_expected_comp.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the feed-vs-transactions proof (every difference attributed to a counting definition, held undecidable behind a stale slice, or reported as the finding; absence is never zero on either side — owner 2026-09-27, index §19.31)
         working-directory: backend
         run: python3 harness_dlar_vs_platform.py | tee -a "$GITHUB_STEP_SUMMARY"
