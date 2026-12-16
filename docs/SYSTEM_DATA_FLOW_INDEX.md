@@ -69281,6 +69281,38 @@ declaration, and an as-of date is required) § §COMMCALC-125 (the product vocab
 Xfinity refill-versus-sale measurement) § §6190 (the installment ladder, a different fact with a
 similar name) § §CORE-13 (a migration grants what it creates).
 
+### Part five · A LIST THAT SHOWS ITS TOP FEW MUST SAY SO (owner report 2026-12-16)
+
+Owner, verbatim: *"it shows rep all but i cannot scroll or pull up all reps"*. Executive MTD's rep list
+was `rows.slice(0, 8)` — **no sentence saying so and no control to open it** — directly beneath a filter
+bar reading `Rep · All`. The screen claimed every rep and drew eight, and there was nothing to scroll
+because the other rows were never rendered. `/core/filter-options` was never the limit (it reads the
+roster at `.limit(10000)`): the cut was entirely on the screen.
+
+**THE CLASS:** a surface may show a slice of a list, but never SILENTLY — a reader cannot tell a short
+list from a cut one, and "the top 8" is the wrong answer to *"how did everyone do"*. One home
+`mobile/src/lib/row-cap.ts` (`capRows` / `moreLabel`, pure) declares the cut, carries the WHOLE list's
+count and the cap itself, and `mobile/src/components/ShowAll.tsx` draws the control — or nothing at all
+when there is nothing to open, because a button that does nothing reads as broken.
+
+- **The sibling was fixed in the same change:** the commission dashboard cut its list at 12. Its
+  sentence was already honest; what it lacked was the way to open it.
+- **The bar is scaled against the LIST's leader, not the visible slice's**, so no row's bar changes
+  length when the list opens — the §CORE-85.7 posture, one grain answering one way.
+- **Sorted whole, THEN cut**, so opening the list appends in the same order rather than re-ordering
+  what the reader is already looking at.
+- **The picker sheet now takes three quarters of the screen** instead of a fixed 360px: with hundreds
+  of reps, an eight-row window read as a list with no more in it. Its title carries the option count.
+- **A search box was NOT added**: matching a typed name needs the accent fold that
+  `frontend/src/lib/store-market.ts` mirrors from `account.store_identity.fold_accents`, and a third
+  copy of that vocabulary is the defect the house rules forbid. Offered to the owner instead.
+
+**Locked** by `mobile/src/lib/row-cap.test.ts` **§SWEEP** (14 checks): it reads every file under
+`mobile/app/(app)/dashboards/` and fails the build on a raw `.slice(0, N)`, on a declared excuse that no
+longer slices (so the list can only shrink), and if either reported screen stops dereferencing the home.
+One excuse is declared in writing — `me.tsx`, a single rep's own reminders, which hide nobody. Proven
+non-vacuous by planting the cut back (1 red).
+
 ## §COMMCALC-124 A TARGET IS REACHED BY DECLARED ITEMS ONLY — the pay simulator read backwards (owner directive 2026-12-14)
 
 Owner, verbatim: *"teh what if screen is meant for the sales rep see how much commission they make, if

@@ -7,7 +7,9 @@ import { atLeast, scopeOf } from '@/lib/scope'
 import { getCommissions, getFilterOptions, type CommissionRow } from '@/api/reports'
 import { money, count } from '@/lib/format'
 import { currentPeriod } from '@/lib/period'
+import { capRows, moreLabel } from '@/lib/row-cap'
 import { Screen, Loading, ErrorView, EmptyState, Body } from '@/components/ui'
+import { ShowAll } from '@/components/ShowAll'
 import { BarRow, Kpi, KpiGrid, PeriodSwitcher, SectionTitle } from '@/components/dash'
 import { FilterBar, defaultFilter, type FilterState } from '@/components/FilterBar'
 import { colors, spacing } from '@/theme'
@@ -26,6 +28,8 @@ export default function CommissionScreen() {
   const opts = useQuery({ queryKey: ['filter-options'], queryFn: getFilterOptions, enabled: allowed })
   const q = useQuery({ queryKey: ['dash', 'commissions', period], queryFn: () => getCommissions(period), enabled: allowed })
 
+  const [allReps, setAllReps] = useState(false)
+
   const { rows, totalPayout } = useMemo(() => {
     const all = (q.data || []).filter((r) =>
       (filter.markets.length === 0 || filter.markets.includes(String((r as CommissionRow).market ?? ''))) &&
@@ -38,8 +42,12 @@ export default function CommissionScreen() {
     return <Screen><EmptyState title="No access" subtitle="Commission payouts need company-wide reporting access." /></Screen>
   }
 
-  const top = rows.slice(0, 12)
-  const maxPay = Math.max(1, ...top.map((r) => Number(r.total_payout) || 0))
+  // The same rule as every other cut list (src/lib/row-cap.ts): the sentence below was already
+  // honest here, but there was no way to OPEN the list, which is the half the owner reported.
+  const repCap = capRows(rows, 12, allReps)
+  const top = repCap.shown
+  // Scaled against the whole list's leader, so a bar does not change length when the list opens.
+  const maxPay = Math.max(1, ...rows.map((r) => Number(r.total_payout) || 0))
 
   return (
     <Screen>
@@ -73,7 +81,8 @@ export default function CommissionScreen() {
                     valueText={money(r.total_payout)} max={maxPay} tone="good" right={kpi} />
                 )
               })}
-            {rows.length > top.length ? <Body dim>Showing top {top.length} of {rows.length} reps.</Body> : null}
+            {repCap.capped ? <Body dim>Showing top {top.length} of {repCap.total} reps.</Body> : null}
+            <ShowAll label={moreLabel(repCap, 'reps')} onPress={() => setAllReps(!allReps)} />
           </>
         )}
       </ScrollView>
