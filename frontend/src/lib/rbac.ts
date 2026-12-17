@@ -830,6 +830,32 @@ export const NAV: NavGroup[] = [
     { href: '/closing/tender-recon-3way', label: '3-Way Tender Recon', icon: '🧮', module: 'closing', scopes: ['all', 'market'], tileOnly: true },
     { href: '/closing/recon', label: 'Reconciliation', icon: '🔎', module: 'closing', scopes: ['all', 'market'], tileOnly: true },
   ]},
+  // ── Sales & Performance ────────────────────────────────────────────────────────────────────
+  // OWNER DIRECTIVE 2026-12-17: *"move sales and performance to its own tab on the side bar out of
+  // the icnentives"*. These thirteen pages were Incentives rows, reachable only as the mig-947
+  // "Sales & Performance" master tile two clicks inside the Incentives dashboard — sales reporting
+  // filed under pay. A page's group has ONE answer, its own NAV row (§CORE-58), so the move is the
+  // whole fix: the sidebar, /home tiles, ⌘K, the Reports directory and /hub/[group] all read this
+  // row. RBAC is untouched — every row keeps the module and scopes it carried in Incentives, so the
+  // move widens nothing. Index §CORE-98; mig 1169 follows the declaration with the house tile layout.
+  { group: 'Sales & Performance', icon: '📈', module: 'commissions', items: [
+    // D2 hub entry: the group's tiled dashboard is the primary entry; every other item is tileOnly
+    // (sidebar render-skip only — NAV membership, gating, ⌘K and the Reports directory are untouched).
+    { href: '/hub/sales-performance', label: 'Sales & Performance Dashboard', icon: '📈', module: 'commissions' },
+    { href: '/commcalc', label: 'Dashboard', icon: '📊', module: 'commissions', tileOnly: true },
+    { href: '/commcalc/sales-report', label: 'Sales Report', icon: '🧾', module: 'commissions', tileOnly: true },
+    { href: '/commcalc/sales-comparison', label: 'Sales Comparison', icon: '📈', module: 'commissions', tileOnly: true },
+    { href: '/commcalc/custom-report', label: 'Custom Report', icon: '🧩', module: 'commissions', tileOnly: true },
+    { href: '/commcalc/exec', label: 'Owner Overview', icon: '🏆', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/commcalc/exec/mtd', label: 'Executive MTD', icon: '📅', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/commcalc/activations', label: 'Activations', icon: '📲', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/commcalc/kpi', label: 'KPI Metrics', icon: '🎯', module: 'commissions', tileOnly: true },
+    { href: '/commcalc/device-history', label: 'Device History', icon: '📱', module: 'commissions', tileOnly: true },
+    { href: '/commcalc/productivity', label: 'Productivity & Reviews', icon: '🏅', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/commcalc/productivity-insights', label: 'Productivity Insights', icon: '💡', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/commcalc/sales-analyzer', label: 'Retention Analysis', icon: '📉', module: 'commissions', scopes: ['all', 'market', 'store'], tileOnly: true },
+    { href: '/commcalc/whatif', label: 'What‑If Analysis', icon: '🔮', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+  ]},
   { group: 'Incentives', icon: '🏆', module: 'commissions', items: [
     // D2 hub entry (dashboard-builder Phase D2, owner spec 2026-09-01): the group's tiled
     // dashboard is the primary entry; every other item below is tileOnly (sidebar render-skip
@@ -838,19 +864,10 @@ export const NAV: NavGroup[] = [
     // items (omitted when any item is unrestricted), so the hub link never widens RBAC.
     { href: '/hub/incentives', label: 'Incentives Dashboard', icon: '📊', module: 'commissions' },
       { href: '/commcalc/pay-simulator', label: 'What Would I Make?', icon: '🎚️', module: 'commissions', tileOnly: true },
-    { href: '/commcalc', label: 'Dashboard', icon: '📊', module: 'commissions', tileOnly: true },
-    { href: '/commcalc/sales-report', label: 'Sales Report', icon: '🧾', module: 'commissions', tileOnly: true },
-    { href: '/commcalc/sales-comparison', label: 'Sales Comparison', icon: '📈', module: 'commissions', tileOnly: true },
-    { href: '/commcalc/custom-report', label: 'Custom Report', icon: '🧩', module: 'commissions', tileOnly: true },
-    { href: '/commcalc/exec', label: 'Owner Overview', icon: '🏆', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
-    { href: '/commcalc/exec/mtd', label: 'Executive MTD', icon: '📅', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
-    { href: '/commcalc/activations', label: 'Activations', icon: '📲', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/schematic', label: 'System Schematic', icon: '🗺️', module: 'commissions', scopes: ['all'], tileOnly: true },
     { href: '/commcalc/reports-index', label: 'Reports Index', icon: '🗂️', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/onboarding', label: 'Setup Wizard', icon: '🧭', module: 'commissions', scopes: ['all'], tileOnly: true },
     { href: '/commcalc/reports', label: 'Rep Incentive Report', icon: '📋', module: 'commissions', tileOnly: true },
-    { href: '/commcalc/kpi', label: 'KPI Metrics', icon: '🎯', module: 'commissions', tileOnly: true },
-    { href: '/commcalc/device-history', label: 'Device History', icon: '📱', module: 'commissions', tileOnly: true },
     { href: '/commcalc/ma-handsets', label: 'Handset COGS', icon: '📦', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/device-cost-recon', label: 'Device Cost Recon', icon: '🧮', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     // Inventory vs Sold answers PRESENCE ("is this unit still here"), which is a different question
@@ -860,11 +877,7 @@ export const NAV: NavGroup[] = [
     // Bill Payments — the bill-pay lines EXTRACTED from the sales export by the ONE bill_payment rule, beside the
     // carrier's own bill-pay report when one is present (owner 2026-09-20). Carrier-agnostic: the rule is config.
     { href: '/commcalc/bill-payments', label: 'Bill Payments', icon: '🧾', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
-    { href: '/commcalc/productivity', label: 'Productivity & Reviews', icon: '🏅', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
-    { href: '/commcalc/productivity-insights', label: 'Productivity Insights', icon: '💡', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/coaching', label: 'Rep Coaching', icon: '🎓', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
-    { href: '/commcalc/sales-analyzer', label: 'Retention Analysis', icon: '📉', module: 'commissions', scopes: ['all', 'market', 'store'], tileOnly: true },
-    { href: '/commcalc/whatif', label: 'What‑If Analysis', icon: '🔮', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/comp-trend', label: 'Total Compensation', icon: '📡', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/commission-ledger', label: 'Commission Ledger', icon: '🧾', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/ma-commission', label: 'Total Processor', icon: '📡', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },

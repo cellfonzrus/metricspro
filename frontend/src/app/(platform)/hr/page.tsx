@@ -17,7 +17,8 @@ import { SendReportButton } from '@/lib/send-report'
 import StatTile from '@/components/StatTile'
 import { PAY_BASES, PAY_BASIS_LABEL, periodPayPreviewLabel, type PayBasis } from '../storeops/lib/pay-basis'
 import { planRowSave, runRowSave, commitSaved, rowSaveMessage, rowDirty, dirtySlices, pendingRowCount, rebaseRows, fieldChanged } from '@/lib/rowSave'
-import { HR_EMPLOYEE_ROW_SLICES, buildPayFromScheduleWrite } from '@/lib/employeeRowSlices'
+import { HR_EMPLOYEE_ROW_SLICES, buildPayFromScheduleWrite, buildPayAllocationWrite } from '@/lib/employeeRowSlices'
+import type { PayAllocation } from '@/lib/employeeRowSlices'
 import { useUnsavedGuard } from '@/lib/useUnsavedGuard'
 import { useUrlTab } from '@/lib/useUrlTab'
 import ScreenLink from '@/components/ScreenLink'
@@ -37,6 +38,20 @@ const tdR: React.CSSProperties = { ...td, textAlign: 'right' }
 // The tabs this page declares — the ONLY keys a `/hr?tab=` link may name (harness_nav_deep_link_lock.py).
 const HR_TABS = ['comp', 'employees', 'payroll', 'timeoff'] as const
 type Tab = typeof HR_TABS[number]
+
+/** The roster row this screen's "Salary belongs to" control reads and writes (§STOREOPS-22), and
+ *  the server's answer. Typed rather than `any`: a new payload read is where a type belongs, and
+ *  this file's explicit-`any` register may only shrink. */
+type PayAllocationRow = {
+  id: number
+  employee_id?: string | null
+  pay_allocation?: string | null
+}
+type PayAllocationSaved = {
+  pay_allocation?: string | null
+  company_wide?: boolean
+  default_rule?: string
+}
 
 // `useUrlTab` reads useSearchParams, so the body sits inside a Suspense boundary (lib/useUrlTab.ts).
 export default function HRPage() {
@@ -146,6 +161,43 @@ function HRPageBody() {
   const canSeePay = emps.length === 0 || emps.some(e => Object.prototype.hasOwnProperty.call(e, 'pay_rate'))
   const pfsAvailable = emps.some(e => Object.prototype.hasOwnProperty.call(e, 'pay_from_schedule'))
   const pfsModeOf = (e: any) => e.pay_from_schedule === true ? 'yes' : e.pay_from_schedule === false ? 'no' : 'default'
+
+  // WHERE A SALARY BELONGS (mig 1168, index §STOREOPS-22, OWNER DIRECTIVE 2026-12-17 "company
+  // overhead, no store"). Same posture as the tick box above — its own endpoint, saves on change,
+  // rolls back on failure — and the column only appears where the roster read actually carried the
+  // field, so a database without migration 1168 shows nothing rather than a control that 400s.
+  // It is offered only on a SALARIED row: an hourly person's pay is already placed by the hours
+  // they worked, so the declaration would change nothing and reading it as a choice would mislead.
+  const [paBusy, setPaBusy] = useState<Record<string, boolean>>({})
+  const [paMsg, setPaMsg] = useState<Record<string, { ok: boolean; text: string }>>({})
+  const paAvailable = emps.some(e => Object.prototype.hasOwnProperty.call(e, 'pay_allocation'))
+  const paModeOf = (e: { pay_allocation?: string | null }) =>
+    String(e.pay_allocation || '').trim().toLowerCase() === 'company' ? 'company'
+      : String(e.pay_allocation || '').trim().toLowerCase() === 'stores' ? 'stores' : 'default'
+
+  // TYPED, not `any`: the explicit-`any` register for this file may only shrink, and a new read of
+  // a payload is exactly where a type belongs (§ACCOUNT-03.11's ratchet lesson).
+  async function setPayAllocation(e: PayAllocationRow, mode: string) {
+    const prev = e.pay_allocation ?? null
+    const next: PayAllocation | null = mode === 'company' ? 'company' : mode === 'stores' ? 'stores' : null
+    const key = String(e.id)
+    setEmpField(e.id, { pay_allocation: next })
+    setPaBusy(b => ({ ...b, [key]: true }))
+    try {
+      const w = buildPayAllocationWrite(String(e.employee_id || ''), next)
+      if (!w) throw new Error('this person has no employee id yet, so there is nothing to set')
+      const r: PayAllocationSaved = await api(w.path, { method: w.method, body: JSON.stringify(w.body) })
+      // The server says what the row now means, including the rule that applies when nothing is
+      // declared — one rendering of one rule.
+      setPaMsg(m => ({ ...m, [key]: { ok: true, text: r?.company_wide
+        ? 'saved — no store carries this pay'
+        : `saved — ${r?.default_rule || 'the platform decides from the assignment, hours and home store'}` } }))
+    } catch (err: unknown) {
+      setEmpField(e.id, { pay_allocation: prev })   // rollback — never show a fake success
+      setPaMsg(m => ({ ...m, [key]: { ok: false,
+        text: (err instanceof Error && err.message) ? err.message : 'save failed' } }))
+    } finally { setPaBusy(b => ({ ...b, [key]: false })) }
+  }
 
   async function setPayFromSchedule(e: any, mode: string) {
     const prev = e.pay_from_schedule
@@ -343,7 +395,8 @@ function HRPageBody() {
               <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
                   <thead><tr style={{ background: 'var(--surface2)' }}>
-                    {['Name', ...(pfsAvailable ? ['Pay from schedule'] : []), 'Emp ID', 'Home store', 'Role', 'Pay basis',
+                    {['Name', ...(pfsAvailable ? ['Pay from schedule'] : []),
+                      ...(paAvailable ? ['Salary belongs to'] : []), 'Emp ID', 'Home store', 'Role', 'Pay basis',
                       ...(salaryFieldsAvailable ? ['Salary amount', 'Pay $/hr', 'Terminated'] : ['Pay $/hr']),
                       'Lunch (auto-deduct)', 'Face recognition', 'Email', 'Phone'].map(h => <th key={h} style={th}>{h}</th>)}
                   </tr></thead>
@@ -398,6 +451,40 @@ function HRPageBody() {
                               <span style={{ fontSize: 12, color: 'var(--text3)' }}
                                 title="This decides whether somebody is paid for a day nobody clocked, so it is gated with the pay figures — market manager and above.">
                                 {pfsModeOf(e) === 'default' ? 'Default (org)' : pfsModeOf(e) === 'yes' ? 'Yes' : 'No'} 🔒
+                              </span>
+                            )}
+                          </td>
+                        )}
+                        {paAvailable && (
+                          <td style={td}>
+                            {!isSalaried ? (
+                              <span style={{ fontSize: 12, color: 'var(--text3)' }}
+                                title="An hourly person's pay already lands on the store whose hours they worked, so there is nothing to declare here.">
+                                Hours worked
+                              </span>
+                            ) : canSeePay ? (
+                              <>
+                                <select value={paModeOf(e)} disabled={!!paBusy[String(e.id)]}
+                                  title={'Where this salary lands. Left on Default the platform decides: the stores this person '
+                                    + 'is assigned to manage, else the stores they worked, else their home store — which is how a '
+                                    + 'whole salary can move between stores when a schedule changes. Company overhead keeps it on '
+                                    + 'the wages line with no store carrying any of it. Saves itself — there is no Save to press.'}
+                                  onChange={ev => setPayAllocation(e, ev.target.value)}
+                                  style={{ padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12, background: 'var(--surface)' }}>
+                                  <option value="default">Default (the platform decides)</option>
+                                  <option value="stores">The stores — assignment, hours, home store</option>
+                                  <option value="company">Company overhead — no store</option>
+                                </select>
+                                {paMsg[String(e.id)] && (
+                                  <div style={{ fontSize: 11, marginTop: 2, maxWidth: 260, color: paMsg[String(e.id)].ok ? 'var(--c-fg-15803d)' : 'var(--c-fg-b42318)' }}>
+                                    {paMsg[String(e.id)].ok ? '✅ ' : '❌ '}{paMsg[String(e.id)].text}
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <span style={{ fontSize: 12, color: 'var(--text3)' }}
+                                title="This moves a salary between a store and the company, so it is gated with the pay figures — market manager and above.">
+                                {paModeOf(e) === 'company' ? 'Company overhead' : paModeOf(e) === 'stores' ? 'The stores' : 'Default'} 🔒
                               </span>
                             )}
                           </td>

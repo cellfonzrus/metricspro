@@ -55,7 +55,12 @@ HOUSE_VERTICALS = [
          "/closing/billpay-pickup", "/closing/epay-recon", "/onboarding/intake",
          "/commcalc/carrier-comm-file", "/commcalc/epay", "/commcalc/dlar", "/commcalc/gp-category-map",
          # mig 1136 — a UPS store sells no handsets, so the per-rep phone-aging page is not its page.
-         "/commcalc/asset/my-shelf"
+         "/commcalc/asset/my-shelf",
+         # mig 1169 — every page of the new Sales & Performance group (§CORE-98) is already hidden
+         # above, so its hub would render an empty dashboard: a tab that opens on nothing. Hiding the
+         # hub of a group this type keeps NO page of is the Distributors precedent, now locked for
+         # every type and every group by harness_nav_reachability.py §G.
+         "/hub/sales-performance"
      ], "sort_order": 20,
      # mig 1024 — closing-form inputs this vertical does not use (the form's own section keys).
      "closing_hidden": ["acc_sale", "bill_payments", "activation_counts", "tender:acima"]},
