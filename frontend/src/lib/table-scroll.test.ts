@@ -1,4 +1,4 @@
-// Unit tests for the one home of "where does a table's scroll bar sit" (index §CORE-99).
+// Unit tests for the one home of "where does a table's scroll bar sit" (index §CORE-100).
 //
 // Owner 2026-12-17: the horizontal bar sat at the bottom of the TABLE, so a 300-row employee table
 // had to be scrolled to its end before it could be scrolled sideways. The numbers below are the ones

@@ -1,4 +1,4 @@
-// The integration test for the app-wide table scroll box (index §CORE-99): the REAL component, in a
+// The integration test for the app-wide table scroll box (index §CORE-100): the REAL component, in a
 // REAL DOM, over pages shaped like this app's — one that uses the old `table-wrapper` class, one that
 // has never heard of it, and one whose rows arrive after the first paint.
 //
